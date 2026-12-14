@@ -1,5 +1,5 @@
 import { Agent } from "@vibest/schema/agent"
-import { MachineIncompatible, MachineUnavailable, MachineNotFound } from "@vibest/schema/machine"
+import { EnvironmentIncompatible, EnvironmentUnavailable, EnvironmentNotFound } from "@vibest/schema/environment"
 import { AgentEntry, InvalidAgent } from "@vibest/schema/session"
 import { Schema } from "effect"
 import { HttpApiEndpoint, HttpApiGroup, HttpApiSchema, OpenApi } from "effect/http-api"
@@ -12,7 +12,7 @@ import { Page } from "../page.ts"
 const endpoints = HttpApiGroup.make("server.agent").add(
   HttpApiEndpoint.get("agent.list", "/api/agent", {
     success: Page("AgentPage", AgentEntry, { invalid: Schema.Array(InvalidAgent) }),
-    error: [Forbidden, MachineNotFound, MachineUnavailable, MachineIncompatible],
+    error: [Forbidden, EnvironmentNotFound, EnvironmentUnavailable, EnvironmentIncompatible],
   }).pipe(described("List agent definitions", "open", { codemode: "default" })),
   HttpApiEndpoint.get("experimental.agent.outdated", "/api/experimental/agent/outdated", {
     success: Page("OutdatedAgentPage", Agent.Outdated),
@@ -26,7 +26,7 @@ const endpoints = HttpApiGroup.make("server.agent").add(
     error: [Forbidden],
   })
     .middleware(CallerMiddleware)
-    .pipe(described("Restart outdated agents", "agent")),
+    .pipe(described("Restart outdated agents", "agent", { here: "process" })),
 )
 
 export type AgentEndpoint = HttpApiGroup.Endpoints<typeof endpoints>

@@ -16,6 +16,17 @@ package, the E2E world code it reuses (`e2e/src`), the pinned harness versions a
 - **What needs a new recording.** A change to the text vibest delivers into a conversation (a task, a message, a
   result or a notice), to the tools a harness offers the model (a harness version or its configuration), or to the flow
   itself (who is started, who reports to whom, in which order). A change to vibest's system prompts or skills does not.
+- **Local envelope migration.** The five single-environment recordings from 2026-12-09 retain their original metadata,
+  responses and order. In expected user text only, each local agent envelope gained the line
+  `<environment-id><environment></environment-id>` immediately after `</session-id>`, before any attachment.
+  This includes repeated history and the two S62 title requests. Removing just that line and its trailing newline
+  from all 91 copies reproduces the original files byte for byte. No task, report or notice text changed.
+  The first request binds `<environment>` to the world’s database UUID, which exists only after startup. A missing
+  or different UUID cannot match. The generic `<uuid:1>` would accept any first UUID in each request.
+- **Terminal snapshots.** S22 matches the exact exit notice delivered by vibest to the root about the killed child.
+  Only the screen varies. A short screen or the verified tail of a saved screen maps to the same recorded
+  `<terminal:1>`. For a saved screen, replay checks the child's terminal file in the world's project scratchpad,
+  its line count and the displayed tail (last ten lines, each cut to 200 characters). A missing spill fails the check.
 - **Schedule.** Every model response is held, and one is released only when the team is at rest (every live session
   with an open execution has a request held, every idle session has an empty inbox). The recorded order is the
   schedule, and replay enforces it; a replay that cannot come to rest for 120 s fails, naming the busy sessions.

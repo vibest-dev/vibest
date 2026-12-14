@@ -1,5 +1,5 @@
+import { Remote } from "@vibest/core/environment/remote"
 import { IssueStore } from "@vibest/core/issue/store"
-import { Remote } from "@vibest/core/machine/remote"
 import { VibestApi } from "@vibest/protocol/api"
 import { pageOf, pageReply, pageRequest } from "@vibest/schema/page"
 import { Effect } from "effect"
@@ -7,7 +7,7 @@ import { HttpApiBuilder } from "effect/http-api"
 
 import * as Listing from "../listing.ts"
 import * as CallerChecks from "./caller.ts"
-import { Routing } from "./remote.ts"
+import { issueScope, Routing } from "./remote.ts"
 
 export const IssueHandler = HttpApiBuilder.group(VibestApi, "server.issue", (handlers) =>
   Effect.gen(function* () {
@@ -51,16 +51,16 @@ export const IssueHandler = HttpApiBuilder.group(VibestApi, "server.issue", (han
               ? yield* issues.anywhere(params.issueId)
               : yield* issues.get(project.id, params.issueId)
 
-          const away = yield* remote.list(yield* listScope(undefined), { stopped: true })
-          const named = new Set(issue.sessions)
+          const away = yield* remote.list(
+            issueScope(yield* listScope(undefined), issue.projectId),
+            { stopped: true },
+            undefined,
+            issue.sessions,
+          )
 
-          return {
-            issue,
-            sessions: [
-              ...(yield* listing.onIssue(issue.projectId, issue.sessions)),
-              ...away.sessions.filter((session) => named.has(session.sessionId)),
-            ],
-          }
+          const rows = [...(yield* listing.onIssue(issue.projectId, issue.sessions)), ...away.sessions]
+
+          return { issue, sessions: Listing.mergedPage(rows, [], Math.max(rows.length, 1)).data }
         }),
       )
   }),

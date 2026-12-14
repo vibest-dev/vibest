@@ -37,7 +37,14 @@ directory that is not empty is kept as it was.
 
 `vibest issue create` numbers a Project's issues I-1, I-2, … with a status (`todo` unless told), the sessions working on
 them and their artifacts; `vibest issue update` changes them, from the user or from an agent, and `vibest issue ls`
-shows them by number. `vibest run --issue <n>` puts the new session on the issue as it is created; without it the new
+shows them by number. Each `--session` on create or `--add-session` / `--remove-session` on update takes one JSON
+object with both full IDs ([S67](sessions.md#s67-session-links)). Repeat the flag for another session:
+
+```sh
+vibest issue update I-1 --add-session '{"environmentId":"00000000-0000-4000-8000-000000000002","sessionId":"ses_0123456789abABCDEFGHIJKLMN"}'
+```
+
+`issue.sessions` contains these references, not display names. `vibest run --issue <n>` puts the new session on the issue on the caller’s side; without it the new
 session is on no issue. `vibest issue get <n>` prints `{ issue, sessions }`: the issue, and its sessions as `vibest ls --issue <n>` lists
 them, each with its state. An artifact is `artifacts/<path>` or an http(s) URL: an absolute path or one that leaves
 `artifacts/` is refused.

@@ -6,7 +6,7 @@ import { card, foldRow } from "../../shared/card.ts"
 import { harnessVisual } from "../../shared/harness-visual.ts"
 import { ICON } from "../../shared/icon-button.ts"
 import { showPanelTab } from "../../shared/panel-tabs.ts"
-import { groupAgents } from "../../shared/project-groups.ts"
+import { groupAgents, type ProjectGroup } from "../../shared/project-groups.ts"
 import { peekSession, relativeTime, type Selected, statusLabel } from "../../shared/session-ui.ts"
 import { SMALL, TEXT } from "../../shared/text-size.ts"
 import type { Theme } from "../../shared/theme-colors.ts"
@@ -22,10 +22,16 @@ import {
   TAG_HEIGHT,
   TAG_INSET_X,
 } from "../../shared/tokens.ts"
-import { LOCAL, STATUS_TONE, type VibestState } from "../../shared/vibest-model.ts"
+import { STATUS_TONE, type VibestState } from "../../shared/vibest-model.ts"
 import type { VibestIssue } from "../../shared/vibest-source.ts"
 import type { InspectorUi } from "./inspector-types.ts"
-import { type AgentCard, agentCards, machineNote, type ProjectBundle, projectOfflineMachines } from "./panel-data.ts"
+import {
+  type AgentCard,
+  agentCards,
+  environmentNote,
+  type ProjectBundle,
+  projectOfflineEnvironments,
+} from "./panel-data.ts"
 import { statusIcon } from "./panel-parts.ts"
 
 const FINISHED = "agents-finished"
@@ -70,11 +76,17 @@ const issueTag = (t: Theme, issue: VibestIssue): Element =>
     .child(statusIcon(t, issue.status))
     .child(div().text_color(t.muted).child(`I-${issue.number}`))
 
-const agentCard = (t: Theme, item: AgentCard, quiet: boolean, now: number): Element => {
+const agentCard = (
+  t: Theme,
+  item: AgentCard,
+  quiet: boolean,
+  now: number,
+  group: ProjectGroup | undefined,
+): Element => {
   const s = item.session
-  const placed = item.issues.length > 0 || s.branch !== "" || item.startedBy !== null || s.machine !== LOCAL
+  const placed = item.issues.length > 0 || s.branch !== "" || item.startedBy !== null || !s.local
 
-  return card(t, v_flex().id(`agent-${s.machine}-${s.session.sessionId}`).flex_none(), "raised")
+  return card(t, v_flex().id(`agent-${s.session.environmentId}-${s.session.sessionId}`).flex_none(), "raised")
     .gap(CARD_PART_GAP)
     .when(s.address !== null, (el) =>
       el
@@ -111,7 +123,7 @@ const agentCard = (t: Theme, item: AgentCard, quiet: boolean, now: number): Elem
           .children(item.issues.map((issue) => issueTag(t, issue)))
           .when(s.branch !== "", (row) => row.child(cardAttribute(t, firstBranch(s.branch))))
           .when(item.startedBy !== null, (row) => row.child(cardAttribute(t, `from ${item.startedBy}`)))
-          .when(s.machine !== LOCAL, (row) =>
+          .when(!s.local, (row) =>
             row.child(
               div()
                 .flex_none()
@@ -120,7 +132,10 @@ const agentCard = (t: Theme, item: AgentCard, quiet: boolean, now: number): Elem
                 .bg(t.hover)
                 .text_size(SMALL())
                 .text_color(t.muted)
-                .child(s.machine),
+                .child(
+                  group?.members.find((m) => m.environmentId === s.session.environmentId)?.label ??
+                    s.session.environmentId,
+                ),
             ),
           ),
       ),
@@ -138,7 +153,7 @@ export const agentsBody = (
   const group = shown?.group
   const rows = shown ? groupAgents(shown.group, shown.top) : []
   const cards = agentCards(rows, bundle?.issues ?? [], bundle?.attention ?? [])
-  const offline = projectOfflineMachines(group, state.machines)
+  const offline = projectOfflineEnvironments(group, state.environments)
   const folding = cards.active.length > 0 && cards.finished.length > 1
   const finishedShown = !folding || ui.flipped.has(FINISHED)
 
@@ -157,22 +172,22 @@ export const agentsBody = (
           .child(group ? "No agents under this conversation." : "No vibest projects yet."),
       ),
     )
-    .children(cards.active.map((item) => agentCard(t, item, false, now)))
+    .children(cards.active.map((item) => agentCard(t, item, false, now, group)))
     .when(folding, (el) =>
       el.child(
         foldRow(t, FINISHED, `${cards.finished.length} finished`, finishedShown, (cx) => ui.toggleGroup(FINISHED, cx)),
       ),
     )
-    .when(finishedShown, (el) => el.children(cards.finished.map((item) => agentCard(t, item, true, now))))
+    .when(finishedShown, (el) => el.children(cards.finished.map((item) => agentCard(t, item, true, now, group))))
     .children(
       offline.map((m) =>
         div()
-          .id(`offline-${m.name}`)
+          .id(`offline-${m.environmentId}`)
           .px(CARD_INSET_X)
           .text_size(SMALL())
           .text_color(t.dim)
           .truncate()
-          .child(machineNote(m)),
+          .child(environmentNote(m)),
       ),
     )
 }

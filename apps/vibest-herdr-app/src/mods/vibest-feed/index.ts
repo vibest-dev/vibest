@@ -13,11 +13,10 @@ import {
   tokenSpacing,
 } from "../../shared/composer.ts"
 import { consumeQuoteAction, type MenuPlace, openReplySelectionMenu } from "../../shared/context-menu.ts"
-import { markRepliesRead, readReplies, sessionKey } from "../../shared/feed-view.ts"
+import { markRepliesRead, readReplies } from "../../shared/feed-view.ts"
 import { stoppedSession } from "../../shared/session-ui.ts"
 import { themeColors } from "../../shared/theme-colors.ts"
-import type { TurnReply } from "../../shared/turn-replies.ts"
-import { type VibestSession } from "../../shared/vibest-model.ts"
+import { sessionKey, type TurnReply, type VibestSession } from "../../shared/vibest-model.ts"
 import { sendMessage, SharedVibestState, TurnReplies } from "../../shared/vibest-source.ts"
 import { type FeedUi, feedView } from "./view.ts"
 
@@ -102,7 +101,7 @@ export default class Feed extends View implements FeedUi {
     const session = this.session()
 
     if (session !== null) {
-      this.readKey = sessionKey(session)
+      this.readKey = sessionKey(session.session)
       this.read = new Set(
         markRepliesRead(
           this.readKey,
@@ -204,7 +203,7 @@ export default class Feed extends View implements FeedUi {
       cleared.notify()
 
       cleared.spawn(async (task) => {
-        const sent = await sendMessage(session.session.sessionId, session.machine, message).then(
+        const sent = await sendMessage(session.session, message).then(
           () => true,
           () => false,
         )
@@ -228,7 +227,7 @@ export default class Feed extends View implements FeedUi {
     const session = this.session()
 
     if (!checking()) {
-      this.replies.follow(session?.session.sessionId ?? null, this.cx, session?.machine)
+      this.replies.follow(session?.session ?? null, this.cx)
 
       const quoted = consumeQuoteAction()
 
@@ -240,12 +239,12 @@ export default class Feed extends View implements FeedUi {
       {
         replies: this.replies.replies,
         repliesFailed: this.replies.failed,
-        read: this.readOf(session === null ? null : sessionKey(session)),
+        read: this.readOf(session === null ? null : sessionKey(session.session)),
         open: this.open,
         openRuns: this.openRuns,
         query: this.query,
         here: session !== null,
-        stopped: session !== null && session.address === null,
+        stopped: session?.session.terminal === null,
         now: Date.now(),
       },
       this,

@@ -1,4 +1,4 @@
-import { sessionLabel } from "@vibest/schema/id"
+import { type SessionId, sessionLabel } from "@vibest/schema/id"
 import { Layout } from "@vibest/schema/layout"
 import { LayerNode } from "@vibest/util/layer-node"
 import { Clock, Context, Effect, Layer, Option, Path } from "effect"
@@ -20,7 +20,7 @@ import { limitSeen, Subscriptions } from "./subscriptions.ts"
 export * as Integration from "./integration.ts"
 
 export type HookCaller = {
-  readonly id: string
+  readonly id: SessionId
   readonly harness: string
   readonly process?: number | undefined
 }
@@ -69,7 +69,7 @@ const make = Effect.gen(function* () {
       return { ...end, ...limitSeen(yield* subscriptions.list, end.harness, provider, now) }
     })
 
-  const failedNotice = (id: string, end: ObservedEnd) =>
+  const failedNotice = (id: SessionId, end: ObservedEnd) =>
     Effect.gen(function* () {
       const label = sessionLabel((yield* sessionStore.getSession(id)) ?? { id, title: "" })
 
@@ -97,7 +97,7 @@ const make = Effect.gen(function* () {
     const definition = harnesses.find(who.harness)
 
     if (definition === undefined) return
-    const end = executionEndOf(definition, raw, yield* Clock.currentTimeMillis)
+    const end = yield* executionEndOf(definition, raw, yield* Clock.currentTimeMillis)
 
     if (!end) return yield* noteConversation(definition, who, raw)
 

@@ -26,19 +26,18 @@ with `vibest interrupt`, and the message is the next input delivered, alone in a
 message queued earlier. Several steered messages waiting together go newest first, each alone. Messages already queued
 stay in the queue and are delivered afterwards, batched as in S2 and S70 (a message from the user goes apart from
 messages from sessions, plugins and vibest, which can put one in a later execution). It needs the right to interrupt
-that session as well as to send to it, and reaches only sessions on this machine. On an idle session it is a plain
+that session as well as to send to it, so a routed steer must reach the owner live. A queued return to the sender’s origin cannot steer ([M2](environments.md#m2-messages-survive-a-lost-connection)). On an idle session it is a plain
 send, a session waiting for a free slot keeps its place, and on a session with no live process it is plain pending
 input, which starts or resumes the session.
 
-## S80. A typed message keeps the person's draft
+## S80. A typed message does not clear the box first
 
-A harness that takes messages typed into its input box (agy, grok) gets nothing cleared before a message: with
-text the person typed sitting unsent in the box, `vibest send` delivers the message, the text is not erased, and the
-message arrives. On herdr-core the message waits behind the draft only for the core's own hold after the person's last
-key; a draft left longer is submitted together with the message (on herdr and Rex, which have no hold, at once).
-The harness's clear keys are sent only right after `vibest interrupt` of an execution vibest typed, to remove the
-prompt the harness drew back. Check `S80` types the draft through an attached herdr-core client into a typed
-harness definition running a real Pi, and reads the screen and what the model received.
+A harness that takes messages typed into its input box (agy, grok) gets nothing cleared before a message. That is
+not a promise that an unsent draft stays unsent. On herdr-core the message waits behind the draft only for the core's
+own hold after the person's last key; a draft left longer is submitted together with the message. On herdr and Rex,
+which have no hold, the message is typed after the draft and submitted with it at once. The harness's clear keys follow the tracked open execution after an observed stop: `Typed.prompt` for a typed handoff, or `openFirst` for the launch's first message in argv. `session.interrupt`, a steered `session.send`, `session.stop`, and `session.archive` call that interrupt. The stop is observed when the terminal has left working and blocked, or that execution succeeded, failed, or was interrupted, within the stop wait. The keys remove the prompt the harness drew back, and can erase a draft the person typed while that execution was running. An unobserved stop sends no keys. Check `S80` types the draft through an
+attached herdr-core client into a typed harness definition running a real Pi, and reads the screen and what the model
+received: the draft is still on screen, or it went out with the message.
 
 ## S53. A Claude session takes its messages when idle
 
@@ -73,7 +72,7 @@ earliest inbox row.
 ## S11. Claude root session inbox
 
 A Claude root session takes its messages from vibestd when it is idle, one batch at a time; the batch opens an execution when Claude starts it
-and is recorded as that execution's input; a message from a session still arrives as `Message from @General · <title> (<id>)` plus its first line, with its context after the
+and is recorded as that execution's input; a message from a session still arrives as `Message from @General · <title> (<id> on <uuid>)` plus its first line, with its context after the
 conversation is cleared, and after the root session is stopped and resumed in the same pane.
 
 ## S12. Pi root session inbox and its screen

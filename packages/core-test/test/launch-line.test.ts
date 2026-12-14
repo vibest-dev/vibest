@@ -1,10 +1,9 @@
 import { assert, describe, it } from "@effect/vitest"
 import { launchLine } from "@vibest/core/agent/launch"
+import { tempDirectory } from "@vibest/core/fakes/directory"
 import { typedLine } from "@vibest/plugin/builtin/launch"
 import * as Platform from "@vibest/testkit/bun"
 import { Effect, FileSystem, Path } from "effect"
-
-import { tempDirectory } from "../../core/fakes/directory.ts"
 
 const argvOf = (command: ReadonlyArray<string>) =>
   Effect.gen(function* () {

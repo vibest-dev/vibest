@@ -1,8 +1,9 @@
 import { Schema } from "effect"
 
 import { GuidedError } from "./error.ts"
-import { generatedId, ProjectId, SessionId } from "./id.ts"
+import { generatedId, ProjectId } from "./id.ts"
 import { Issue } from "./issue.ts"
+import { Id as SessionId } from "./session-id.ts"
 
 export * as Attention from "./attention.ts"
 
@@ -26,7 +27,10 @@ export type ResolveReason = typeof ResolveReason.Type
 export const UI = Schema.Struct({
   type: Schema.Literal("a2ui"),
   source: Schema.String.annotate({ description: "The ui as A2UI Express, as the agent wrote it" }),
-}).annotate({ identifier: "AttentionUi" })
+}).annotate({
+  identifier: "AttentionUi",
+  description: 'JSON {"type":"a2ui","source":"<source>"}: the A2UI Express the agent wrote',
+})
 
 export type UI = typeof UI.Type
 

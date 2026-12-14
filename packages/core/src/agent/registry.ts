@@ -1,4 +1,5 @@
 import type { InvalidAgent } from "@vibest/plugin/builtin"
+import { Agent } from "@vibest/schema/agent"
 import { AgentNotFound } from "@vibest/schema/session"
 import { LayerNode } from "@vibest/util/layer-node"
 import { Context, Effect, Layer } from "effect"
@@ -8,10 +9,8 @@ import * as Registry from "../plugin/registry.ts"
 
 export * as Agents from "./registry.ts"
 
-const AGENT_ID = /^[a-z][a-z0-9-]{0,31}$/
-
 export const agentProblem = (definition: AgentDefinition): string | undefined => {
-  if (!AGENT_ID.test(definition.id))
+  if (!Agent.isAcceptedName(definition.id))
     return `the id ${JSON.stringify(definition.id)} must be lowercase letters, digits and -, start with a letter and have at most 32 characters`
 
   if (definition.description.trim() === "") return "the description is empty"
@@ -53,7 +52,7 @@ const editorFor = (state: State, plugin: string) => {
     add: (definition: AgentDefinition) => {
       const problem = agentProblem(definition)
 
-      if (problem === undefined) definitions.add({ ...definition, plugin })
+      if (problem === undefined) definitions.add({ ...definition, id: Agent.Name.make(definition.id), plugin })
       else reject({ id: definition.id, source: plugin, error: problem })
     },
     invalid: reject,

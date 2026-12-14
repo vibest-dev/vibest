@@ -1,27 +1,40 @@
-import type { Machine } from "@vibest/schema/machine"
+import { Session } from "@vibest/schema"
+import { isAcceptedName } from "@vibest/schema/agent"
+import type { Environment } from "@vibest/schema/environment"
 import { PluginContext } from "@vibest/schema/plugin-context"
 import type { SubscriptionLimit } from "@vibest/schema/subscription"
-import { Schema } from "effect"
 
-export type { Machine } from "@vibest/schema/machine"
+import {
+  SessionRefused,
+  SessionSendFailed,
+  SessionStopFailed,
+  ToolRefused,
+  type AgentFailures,
+  type SessionFailures,
+  type ToolFailures,
+  type Writable,
+} from "./public/failures.ts"
+
+export type { Environment } from "@vibest/schema/environment"
 
 export type { Session } from "@vibest/schema/session"
 
-export class SessionRefused extends Schema.TaggedError<SessionRefused>()("SessionRefused", { reason: Schema.String }) {}
+export { isAcceptedName }
 
-export class ToolRefused extends Schema.TaggedError<ToolRefused>()("ToolRefused", { reason: Schema.String }) {}
+export {
+  SessionRefused,
+  SessionSendFailed,
+  SessionStopFailed,
+  ToolRefused,
+  type AgentFailures,
+  type SessionFailures,
+  type ToolFailures,
+  type Writable,
+}
 
-export class SessionSendFailed extends Schema.TaggedError<SessionSendFailed>()("SessionSendFailed", {
-  message: Schema.String,
-}) {}
+export const SendInput = Session.SendInput
 
-export class SessionStopFailed extends Schema.TaggedError<SessionStopFailed>()("SessionStopFailed", {
-  message: Schema.String,
-}) {}
-
-export const SendInput = PluginContext.SendInput
-
-export type SessionSend = PluginContext.SendInput
+export type SendInput = typeof SendInput.Type
 
 export type SessionStop = PluginContext.StopInput
 
@@ -31,12 +44,10 @@ export interface SubscriptionReport {
   readonly limits: ReadonlyArray<SubscriptionLimit>
 }
 
-export interface MachineNote {
+export interface EnvironmentNote {
   readonly message: string
   readonly fix?: string
 }
-
-export type Writable<T, K extends keyof T> = Omit<T, K> & { -readonly [P in K]: T[P] }
 
 export const { IssueRef, SessionCarrier, AgentChoice, SessionStart, ToolExecution } = PluginContext
 
@@ -48,7 +59,7 @@ export type AgentChooseBefore = Writable<typeof AgentChoice.Type, "agent">
 
 export type SessionStartBefore = Writable<
   typeof SessionStart.Type,
-  "prompt" | "harness" | "provider" | "model" | "machine" | "runtime"
+  "prompt" | "harness" | "provider" | "model" | "environmentId" | "runtime"
 >
 
 export type ToolExecuteBefore = typeof ToolExecution.Type
@@ -57,24 +68,12 @@ export interface SessionHooks {
   readonly "start.before": SessionStartBefore
 }
 
-export interface SessionFailures extends Record<keyof SessionHooks, unknown> {
-  readonly "start.before": SessionRefused
-}
-
 export interface AgentHooks {
   readonly "experimental.choose.before": AgentChooseBefore
 }
 
-export interface AgentFailures extends Record<keyof AgentHooks, unknown> {
-  readonly "experimental.choose.before": SessionRefused
-}
-
 export interface ToolHooks {
   readonly "experimental.execute.before": ToolExecuteBefore
-}
-
-export interface ToolFailures extends Record<keyof ToolHooks, unknown> {
-  readonly "experimental.execute.before": ToolRefused
 }
 
 export interface AgentDefinition {
@@ -99,25 +98,25 @@ export interface AgentEditor {
   invalid(agent: InvalidAgent): void
 }
 
-export interface MachineHooks {
-  readonly "connect.after": Machine.Info
-  readonly "remove.after": Machine.Info
+export interface EnvironmentHooks {
+  readonly "connect.after": Environment.Info
+  readonly "remove.after": Environment.Info
 }
 
 export const HOOKS = {
   session: ["start.before"],
   agent: ["experimental.choose.before"],
   tool: ["experimental.execute.before"],
-  machine: ["connect.after", "remove.after"],
+  environment: ["connect.after", "remove.after"],
 } as const satisfies {
   readonly session: ReadonlyArray<keyof SessionHooks>
   readonly agent: ReadonlyArray<keyof AgentHooks>
   readonly tool: ReadonlyArray<keyof ToolHooks>
-  readonly machine: ReadonlyArray<keyof MachineHooks>
+  readonly environment: ReadonlyArray<keyof EnvironmentHooks>
 }
 
-export interface MachineHookOptions {
+export interface EnvironmentHookOptions {
   readonly runtime?: string
 }
 
-export type PluginOptions = Schema.JsonObject
+export type { PluginOptions } from "./public/failures.ts"

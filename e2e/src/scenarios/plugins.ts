@@ -2,13 +2,9 @@ import fs from "node:fs/promises"
 import path from "node:path"
 import url from "node:url"
 
-import {
-  HARNESS_HEADER,
-  PROJECT_HEADER,
-  PROTOCOL_HEADER,
-  SESSION_HEADER,
-} from "../../../packages/schema/src/headers.ts"
-import { PROTOCOL } from "../../../packages/schema/src/version.ts"
+import { HARNESS_HEADER, PROJECT_HEADER, PROTOCOL_HEADER, SESSION_HEADER } from "@vibest/schema/headers"
+import { PROTOCOL } from "@vibest/schema/version"
+
 import type { Check } from "../check.ts"
 import { expect, until, type World } from "../world.ts"
 import pluginSessions from "./plugin-sessions.ts"
@@ -673,4 +669,4 @@ export default Plugin.define({
   },
 ]
 
-export default [...checks, ...pluginSessions]
+export default { source: import.meta.filename, checks: [...checks, ...pluginSessions] }

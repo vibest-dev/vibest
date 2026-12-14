@@ -8,7 +8,7 @@ const allowed = {
   schema: [],
   a2ui: [],
   plugin: ["@vibest/schema"],
-  protocol: ["@vibest/util", "@vibest/schema"],
+  protocol: ["@vibest/schema"],
   client: ["@vibest/schema", "@vibest/protocol"],
   mcp: ["@vibest/util", "@vibest/schema", "@vibest/core"],
   codemode: ["@vibest/util", "@vibest/schema"],
@@ -25,6 +25,7 @@ const allowed = {
     "@vibest/server",
     "@vibest/plugin-builtins",
     "@vibest/herdr-sdk",
+    "@vibest/herdr-core-sdk",
     "@vibest/a2ui",
   ],
   "plugin-builtins": [

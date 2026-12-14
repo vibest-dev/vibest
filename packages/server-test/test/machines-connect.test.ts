@@ -1,26 +1,26 @@
 import { assert, describe, it } from "@effect/vitest"
-import { Machines } from "@vibest/core/machine/machines"
+import { Environments } from "@vibest/core/environment/environments"
 import { until } from "@vibest/testkit/fakes"
 import { twoMachines } from "@vibest/testkit/machines-fakes"
 import * as Platform from "@vibest/testkit/platform"
 import { Effect } from "effect"
 
-describe("machine.connect", () => {
-  it.live("connects at once leave one supervisor, which machine remove stops", () =>
+describe("environment.connect", () => {
+  it.live("connects at once leave one supervisor, which environment remove stops", () =>
     Effect.gen(function* () {
       const { net, a, b } = yield* twoMachines()
       net.fail("b-host", 255, "ssh: connect to host b-host port 22: Connection refused")
       yield* net.cutAll("b-host")
       yield* until(
-        a.cli(a.raw["server.machine"]["machine.list"]({}).pipe(Effect.map((page) => page.data))),
+        a.cli(a.raw["server.environment"]["environment.list"]({}).pipe(Effect.map((page) => page.data))),
         (rows) => rows[0]?.status === "unreachable",
       )
       net.route("b-host", b.layout.socket)
 
-      const machines = yield* a.run(Machines.Service)
+      const environments = yield* a.run(Environments.Service)
 
       const all = yield* Effect.all(
-        Array.from({ length: 8 }, () => machines.connect("mb")),
+        Array.from({ length: 8 }, () => environments.connect(b.id)),
         { concurrency: "unbounded" },
       )
 
@@ -28,7 +28,7 @@ describe("machine.connect", () => {
         all.map((m) => m.status),
         Array.from({ length: 8 }, () => "connected"),
       )
-      yield* a.cli(a.raw["server.machine"]["machine.remove"]({ params: { machine: "mb" } }))
+      yield* a.cli(a.raw["server.environment"]["environment.remove"]({ params: { environmentId: b.id } }))
       const dialed = net.argv.length
       yield* Effect.sleep("300 millis")
       assert.strictEqual(net.open("b-host"), 0)

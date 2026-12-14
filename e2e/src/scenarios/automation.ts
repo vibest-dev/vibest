@@ -261,7 +261,7 @@ const checks: ReadonlyArray<Check> = [
         await until(
           "vibest doctor to report the limit",
           async () =>
-            (await w.vibest(["doctor"], opts)).stdout.includes("at most 1 live harness processes on this machine"),
+            (await w.vibest(["doctor"], opts)).stdout.includes("at most 1 live harness processes in this environment"),
           30_000,
         )
         const entry = (await w.entryOf(p.repo))!
@@ -366,7 +366,7 @@ const checks: ReadonlyArray<Check> = [
         await until(
           "vibest doctor to report the limit",
           async () =>
-            (await w.vibest(["doctor"], opts)).stdout.includes("at most 1 live harness processes on this machine"),
+            (await w.vibest(["doctor"], opts)).stdout.includes("at most 1 live harness processes in this environment"),
           30_000,
         )
 
@@ -432,4 +432,4 @@ const checks: ReadonlyArray<Check> = [
   },
 ]
 
-export default checks
+export default { source: import.meta.filename, checks }

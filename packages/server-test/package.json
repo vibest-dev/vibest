@@ -1,27 +1,33 @@
 {
   "name": "@vibest/server-test",
-  "version": "0.0.2-dev",
   "private": true,
   "license": "Apache-2.0",
   "type": "module",
   "scripts": {
-    "typecheck": "tsrs --noEmit --fast -p test/tsconfig.json",
-    "test": "cd ../.. && bun ./node_modules/vitest/vitest.mjs run packages/server-test/",
+    "typecheck": "tsrs --noEmit --fast",
+    "test": "bun ./node_modules/vitest/vitest.mjs run --config @vibest/vitest/config packages/server-test/",
     "lint": "cd ../.. && oxlint packages/server-test"
   },
   "devDependencies": {
     "@effect/platform-bun": "catalog:",
+    "@effect/vitest": "catalog:",
+    "@types/bun": "catalog:",
     "@vibest/client": "workspace:*",
     "@vibest/codemode": "workspace:*",
     "@vibest/core": "workspace:*",
+    "@vibest/docs": "workspace:*",
     "@vibest/plugin": "workspace:*",
     "@vibest/plugin-harnesses": "workspace:*",
     "@vibest/protocol": "workspace:*",
     "@vibest/runtime-herdr": "workspace:*",
     "@vibest/schema": "workspace:*",
     "@vibest/server": "workspace:*",
+    "@vibest/skills": "workspace:*",
     "@vibest/testkit": "workspace:*",
+    "@vibest/typescript": "workspace:*",
     "@vibest/util": "workspace:*",
-    "effect": "catalog:"
+    "@vibest/vitest": "workspace:*",
+    "effect": "catalog:",
+    "vitest": "catalog:"
   }
 }

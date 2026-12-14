@@ -9,7 +9,11 @@ import {
   PublicEvents,
   toPublic,
 } from "../src/durable-event-manifest.ts"
+import { EnvironmentEvent } from "../src/environment-event.ts"
+import { Environment } from "../src/environment.ts"
+import { EventStream } from "../src/event-stream.ts"
 import { Event, Actor } from "../src/event.ts"
+import { SessionId } from "../src/id.ts"
 import { Identifier } from "../src/identifier.ts"
 import { ProcessEvent } from "../src/process-event.ts"
 import { SessionEvent } from "../src/session-event.ts"
@@ -131,7 +135,7 @@ describe("event primitives and manifest", () => {
     assert.strictEqual(Ping.durability, "ephemeral")
     assert.strictEqual(Ping.durable, undefined)
 
-    const id = `evt_${Identifier.make().ascending(1_700_000_000_000)}`
+    const id = `evt_${Identifier.encode(false, 1_700_000_000_000, 1, "00000000000000")}`
     assert.strictEqual(id.length, 30)
 
     const decoded = Schema.decodeUnknownSync(Ping)({
@@ -145,35 +149,53 @@ describe("event primitives and manifest", () => {
 
     assert.strictEqual(SessionEvent.Created.durability, "durable")
     assert.strictEqual(SessionEvent.Created.durable.aggregate, "sessionId")
-    assert.strictEqual(SessionEvent.Created.durable.version, 3)
+    assert.strictEqual(SessionEvent.Created.durable.version, 4)
   })
 
-  it("PublicEvents has 23 public events and zero process.*, automation.*, or internal events; DurableEvents has 73 versioned entries", () => {
+  it("PublicEvents has 23 public events and zero process.*, automation.*, or internal events; DurableEvents has 93 versioned entries", () => {
     assert.strictEqual(PublicEvents.length, 23)
-    assert.strictEqual(AllDurableDefinitions.length, 39)
-    assert.strictEqual(DurableEvents.size, 73)
+    assert.strictEqual(AllDurableDefinitions.length, 40)
+    assert.strictEqual(DurableEvents.size, 93)
 
     const publicTypes = PublicEvents.map((definition) => definition.type)
     assert.isFalse(publicTypes.some((type) => type.startsWith("process.")))
     assert.isFalse(publicTypes.some((type) => type.startsWith("automation.")))
     assert.isFalse(publicTypes.includes("session.inbox.delivery.started" as never))
-    assert.isFalse(publicTypes.includes("machine.connected" as never))
+    assert.isFalse(publicTypes.includes("session.inbox.delivery.returned" as never))
+    assert.isFalse(publicTypes.includes("environment.connected" as never))
     assert.isFalse(publicTypes.includes("remote.seen" as never))
     assert.isFalse(publicTypes.includes("remote.outbox.queued" as never))
     assert.isFalse(publicTypes.includes("remote.outbox.acked" as never))
     assert.isFalse(publicTypes.includes("session.execution.allocated" as never))
     assert.isFalse(publicTypes.includes("session.execution.input.typed" as never))
 
-    assert.strictEqual(DurableEvents.get("session.created.1"), SessionEvent.Created)
-    assert.strictEqual(DurableEvents.get("session.created.2"), SessionEvent.Created)
-    assert.strictEqual(DurableEvents.get("session.created.3"), SessionEvent.Created)
-    assert.strictEqual(DurableEvents.get("session.handoff.1"), SessionEvent.HandedOff)
-    assert.strictEqual(DurableEvents.get("session.handoff.done.3"), SessionEvent.HandedOff)
+    assert.strictEqual(DurableEvents.get("session.created.1"), SessionEvent.HistoricalCreated)
+    assert.strictEqual(DurableEvents.get("session.created.2"), SessionEvent.HistoricalCreated)
+    assert.strictEqual(DurableEvents.get("session.created.3"), SessionEvent.HistoricalCreated)
+    assert.strictEqual(DurableEvents.get("session.handoff.1"), SessionEvent.HistoricalHandedOff)
+    assert.strictEqual(DurableEvents.get("session.handoff.done.3"), SessionEvent.HistoricalHandedOff)
     assert.strictEqual(DurableEvents.get("process.started.1"), ProcessEvent.Started)
+    assert.strictEqual(DurableEvents.get("machine.added.1"), EnvironmentEvent.HistoricalAdded)
+    assert.strictEqual(DurableEvents.get("machine.added.2"), EnvironmentEvent.HistoricalAdded)
+    assert.strictEqual(DurableEvents.get("machine.added.3"), EnvironmentEvent.HistoricalAdded)
+
+    const keys = (type: string) =>
+      Object.keys(PublicEvents.find((definition) => definition.type === type)?.data.fields ?? {})
+
+    assert.isFalse(keys("session.created").includes("routing"))
+    assert.isFalse(keys("session.handoff.done").includes("routing"))
+    assert.isFalse(keys("environment.added").includes("target"))
+    assert.notStrictEqual(
+      PublicEvents.find((definition) => definition.type === "environment.added"),
+      EnvironmentEvent.Added,
+    )
+    assert.ok("target" in EnvironmentEvent.Added.data.fields)
+    assert.ok("routing" in SessionEvent.Created.data.fields)
+    assert.ok("routing" in SessionEvent.HandedOff.data.fields)
   })
 
   it("toPublic drops the fields the public event set leaves out", () => {
-    const id = `evt_${Identifier.make().ascending(100)}`
+    const id = `evt_${Identifier.encode(false, 100, 1, "00000000000000")}`
 
     assert.deepStrictEqual(
       toPublic({
@@ -194,11 +216,102 @@ describe("event primitives and manifest", () => {
         data: { sessionId: "ses_1", executionId: 1 },
       }),
     )
+
+    const routing = { decisions: { harness: "p" }, trace: [] }
+
+    const environmentId = Environment.Id.make("00000000-0000-4000-8000-000000000001")
+    const name = Environment.Name.make("mc")
+
+    const created = toPublic({
+      id,
+      type: "session.created",
+      created: 1,
+      durable: { aggregateId: "ses_1", seq: 1, version: 4 },
+      data: {
+        sessionId: "ses_1",
+        projectId: "prj_1",
+        agent: "general",
+        title: "alpha",
+        directory: "/w",
+        origin: {
+          environmentId,
+          projectId: "prj_2",
+          sessionId: SessionId.make(`ses_${Identifier.encode(false, 101, 1, "00000000000000")}`),
+        },
+        messageId: 4,
+        harness: "pi",
+        runtime: "herdr",
+        routing,
+      },
+    })
+
+    assert.deepStrictEqual(created?.data, {
+      sessionId: "ses_1",
+      projectId: "prj_1",
+      agent: "general",
+      title: "alpha",
+      directory: "/w",
+      harness: "pi",
+    })
+
+    const handedOff = toPublic({
+      id,
+      type: "session.handoff.done",
+      created: 1,
+      durable: { aggregateId: "ses_1", seq: 2, version: 4 },
+      data: {
+        sessionId: "ses_1",
+        harness: "pi",
+        runtime: "herdr",
+        routing,
+        processId: 2,
+        actor: { type: "user" },
+      },
+    })
+
+    assert.deepStrictEqual(handedOff?.data, {
+      sessionId: "ses_1",
+      harness: "pi",
+      actor: { type: "user" },
+    })
+
+    const added = toPublic({
+      id,
+      type: "environment.added",
+      created: 1,
+      durable: { aggregateId: environmentId, seq: 1, version: 1 },
+      data: { name, environmentId, target: { type: "ssh", destination: "mc" } },
+    })
+
+    assert.deepStrictEqual(added?.data, { name, environmentId })
+
+    const source = Environment.Id.make("00000000-0000-4000-8000-000000000002")
+    const encode = Schema.encodeUnknownSync(Schema.toCodecJson(EventStream.Item))
+
+    for (const item of [created, handedOff, added]) {
+      assert.strictEqual(item?.createdAt, 1)
+      assert.match(item?.eventId ?? "", /^evt_/)
+      assert.isFalse(item !== undefined && ("id" in item || "created" in item))
+      assert.ok(item)
+      assert.notProperty(item, "environmentId")
+      const wire = encode(EventStream.fact(item, source))
+      assert.deepInclude(wire, { environmentId: source })
+      const json = JSON.stringify(wire)
+
+      assert.isTrue(json.includes('"eventId"') && json.includes('"createdAt"'))
+      assert.isFalse(
+        json.includes('"id"') ||
+          json.includes('"created"') ||
+          json.includes('"routing"') ||
+          json.includes('"target"') ||
+          json.includes('"runtime"'),
+      )
+    }
   })
 
   it.effect("decodeRow decodes versioned types and refuses unknown types", () =>
     Effect.gen(function* () {
-      const id = `evt_${Identifier.make().ascending(100)}`
+      const id = `evt_${Identifier.encode(false, 100, 1, "00000000000000")}`
 
       const decoded = yield* decodeRow({
         id,
@@ -230,7 +343,7 @@ describe("event primitives and manifest", () => {
   it.effect("decodeRow reads earlier versions and earlier type strings in the current shape", () =>
     Effect.gen(function* () {
       const row = (type: string, data: string) => ({
-        id: `evt_${Identifier.make().ascending(100)}`,
+        id: `evt_${Identifier.encode(false, 100, 1, "00000000000000")}`,
         aggregateId: "s1",
         seq: 1,
         created: 100,
@@ -303,6 +416,22 @@ describe("event primitives and manifest", () => {
         ),
       )
 
+      const longRequest = "opaque:".repeat(50)
+
+      const older = yield* decodeRow(
+        row(
+          "session.inbox.enqueued.1",
+          JSON.stringify({
+            sessionId: "s1",
+            messageId: 2,
+            sender: { type: "user" },
+            content: "hi",
+            requestId: longRequest,
+          }),
+        ),
+      )
+
+      assert.deepInclude(older.data, { requestId: longRequest })
       assert.deepStrictEqual(enqueued.durable.version, 3)
       assert.deepInclude(enqueued.data, {
         sender: { type: "session", sessionId: "s2", agent: "lead", machine: "mb" },
@@ -330,6 +459,53 @@ describe("event primitives and manifest", () => {
           trace: [{ plugin: "p", hook: "h", outcome: "ok", durationMs: 3, changes: [] }],
         },
       })
+      assert.isUndefined(toPublic(handedOff))
+    }),
+  )
+
+  it.effect("decodeRow keeps legacy and current machine.added rows, and the public view drops target", () =>
+    Effect.gen(function* () {
+      const row = (type: string, data: string) => ({
+        id: `evt_${Identifier.encode(false, 100, 1, "00000000000000")}`,
+        aggregateId: "mc",
+        seq: 1,
+        created: 100,
+        type,
+        data,
+      })
+
+      const current = { name: "mc", machineId: "m1", target: { type: "ssh" as const, destination: "mc" } }
+
+      for (const [type, data] of [
+        ["machine.added.1", { name: "mc", target: "mc", remote: "m1" }],
+        ["machine.added.2", { name: "mc", target: "mc", machineId: "m1" }],
+        ["machine.added.3", current],
+      ] as const) {
+        const decoded = yield* decodeRow(row(type, JSON.stringify(data)))
+
+        assert.strictEqual(decoded.type, "machine.added")
+        assert.deepStrictEqual(decoded.data, current)
+        assert.isUndefined(toPublic(decoded))
+      }
+
+      const created = yield* decodeRow(
+        row(
+          "session.created.3",
+          JSON.stringify({
+            sessionId: "s1",
+            projectId: "prj_1",
+            agent: "general",
+            title: "alpha",
+            directory: "/w",
+            harness: "pi",
+            runtime: "herdr",
+            routing: { decisions: { harness: "p" }, trace: [] },
+          }),
+        ),
+      )
+
+      assert.deepInclude(created.data, { runtime: "herdr", routing: { decisions: { harness: "p" }, trace: [] } })
+      assert.isUndefined(toPublic(created))
     }),
   )
 })

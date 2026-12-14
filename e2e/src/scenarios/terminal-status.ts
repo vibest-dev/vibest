@@ -1,6 +1,7 @@
 import fs from "node:fs/promises"
 import path from "node:path"
 
+import type { Session } from "@vibest/schema/session"
 import { Predicate, type Schema } from "effect"
 
 import type { Check } from "../check.ts"
@@ -190,6 +191,7 @@ const statusCore = async (
     env.ZDOTDIR,
     path.join(env.XDG_CONFIG_HOME, "herdr-core"),
     path.join(w.root, "status-output"),
+    path.join(w.root, "status-idle"),
     path.join(w.root, "bin"),
   ])
     await fs.mkdir(dir, { recursive: true, mode: 0o700 })
@@ -343,11 +345,47 @@ const checks: ReadonlyArray<Check> = [
     run: (w, evidence) =>
       statusCore(w, evidence, "S82", "claude", async ({ env, model, terminal, worker }) => {
         const claude = await worker("claude")
-        const state = path.join(w.root, "status-state")
-        await fs.mkdir(state, { recursive: true })
+        const report = path.join(w.root, "status-idle", terminal())
+        const target = path.basename(w.root) + "/" + terminal()
 
-        const idle = async () => {
-          await fs.writeFile(path.join(state, terminal()), "idle")
+        const openExecution = () =>
+          row<{ id: number }>(
+            w,
+            `SELECT e.id FROM execution e
+             JOIN session s ON s.id = e.session_id AND s.process_id = e.process_id
+             JOIN process p ON p.session_id = s.id AND p.id = s.process_id
+             JOIN inbox i ON i.recipient_session_id = s.id AND i.recipient_execution_id = e.id
+             WHERE i.status = 'delivered' AND (i.id = s.message_id OR i.text LIKE '%SECOND-ASK%')
+               AND s.id = ? AND p.runtime = 'status-fixture' AND p.terminal ->> '$.id' = ? AND p.ended_at IS NULL
+               AND e.owner = 1 AND e.started_at IS NOT NULL AND e.outcome IS NULL`,
+            claude,
+            target,
+          )?.id
+
+        const observe = async (execution: number, status: "working" | "idle") => {
+          const event = `${claude} execution ${execution} on ${target} reported ${status}`
+          await until(
+            event,
+            async () => {
+              const statuses = await w.json<typeof Session.Statuses.Encoded>(["api", "session.status"], { env })
+              const current = statuses[claude]
+
+              return (
+                current?.environmentId === w.environmentId &&
+                current.sessionId === claude &&
+                current.status === status &&
+                openExecution() === execution
+              )
+            },
+            status === "working" ? 60_000 : 3_000,
+          )
+          model.stages.push({ at: Date.now(), event })
+        }
+
+        const idle = async (execution: number) => {
+          await observe(execution, "working")
+          await fs.writeFile(report, "", { flag: "wx" })
+          await observe(execution, "idle")
           await Bun.sleep(2_000)
         }
 
@@ -357,13 +395,14 @@ const checks: ReadonlyArray<Check> = [
           ) === true
 
         await until("the first execution at the model", () => model.waiting.length > 0, 60_000)
-        await idle()
+        await idle(1)
         await model.next("first-answer")
         await until("the first execution's reply", replied("first-answer"), 60_000)
+        await fs.unlink(report)
         await Bun.sleep(12_000)
         await w.okViaEntry(["send", claude, "--", "SECOND-ASK"], { env })
         await until("the taken send at the model", () => model.waiting.length > 0, 60_000)
-        await idle()
+        await idle(2)
         await Bun.sleep(2_000)
         await model.next("second-answer")
         await until("the taken send's reply", replied("second-answer"), 60_000)
@@ -402,4 +441,4 @@ const checks: ReadonlyArray<Check> = [
   },
 ]
 
-export default checks
+export default { source: import.meta.filename, checks }

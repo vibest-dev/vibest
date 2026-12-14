@@ -4,6 +4,7 @@ import type { Issue } from "@vibest/schema/issue"
 import type { SessionRefused, PluginsNotActive } from "@vibest/schema/plugin"
 import {
   ExecutionAllocationFailed,
+  RequestConflict,
   type AmbiguousSession,
   type Session as SessionSchema,
   NoCallingSession,
@@ -12,9 +13,9 @@ import {
   SessionNotFound,
   RuntimeUnreachable,
   SessionBusy,
+  type SessionArchiveRefused,
   type AgentNotFound,
   HarnessUnavailable,
-  type Delivery as SendDelivery,
 } from "@vibest/schema/session"
 import { canonicalTarget } from "@vibest/schema/terminal"
 import { KeyedMutex } from "@vibest/util/keyed-mutex"
@@ -32,7 +33,7 @@ import { Infos } from "./session/infos.ts"
 import { SessionLive } from "./session/live.ts"
 import { SessionLocks } from "./session/locks.ts"
 import { Reconcile } from "./session/reconcile.ts"
-import type { SendRefused } from "./session/sends.ts"
+import type { Sends } from "./session/sends.ts"
 import { SessionStore, type SessionFilter, requireSession } from "./session/store.ts"
 import { type Outdated, Update } from "./session/update.ts"
 
@@ -80,6 +81,7 @@ export interface Interface {
     input: RunInput,
   ) => Effect.Effect<
     Accepted,
+    | RequestConflict
     | ExecutionAllocationFailed
     | HarnessUnavailable
     | NoCallingSession
@@ -95,50 +97,41 @@ export interface Interface {
     | Issue.AmbiguousIssue
   >
   readonly handoff: Handoff
-  readonly send: (
-    id: string,
-    text: string,
-    sender?: Actor,
-    request?: string,
-    delivery?: SendDelivery,
-  ) => Effect.Effect<boolean, SessionNotFound>
-  readonly admit: (
-    sender: { readonly sessionId: string; readonly projectId: string },
-    input: string,
-    text: string,
-    request?: string,
-    delivery?: SendDelivery,
-  ) => Effect.Effect<
-    { readonly sessionId: string; readonly queued?: boolean },
-    SessionNotFound | AmbiguousSession | SendRefused
-  >
+  readonly send: Sends.Interface["send"]
+  readonly admit: Sends.Interface["admit"]
   readonly interrupt: (
-    id: string,
+    id: SessionSchema.Id,
     only?: number,
     actor?: Actor,
   ) => Effect.Effect<{ message: string }, NoRuntime | SessionNotFound | SessionBusy | RuntimeUnreachable>
   readonly archive: (
-    id: string,
+    id: SessionSchema.Id,
     options?: Archive.ArchiveOptions,
-  ) => Effect.Effect<ArchiveOutcome, NoRuntime | SessionNotFound | SessionBusy | RuntimeUnreachable | RuntimeError>
+  ) => Effect.Effect<
+    ArchiveOutcome,
+    NoRuntime | SessionNotFound | SessionBusy | SessionArchiveRefused | RuntimeUnreachable | RuntimeError
+  >
   readonly stop: (
-    id: string,
+    id: SessionSchema.Id,
     actor: Actor,
     idleSince?: number,
   ) => Effect.Effect<
     { stopped: boolean; message: string },
     NoRuntime | SessionNotFound | SessionBusy | RuntimeUnreachable
   >
-  readonly get: (id: string) => Effect.Effect<SessionSchema.Info, SessionNotFound>
-  readonly result: (id: string) => Effect.Effect<SessionSchema.Result, SessionNotFound>
-  readonly status: (id: string) => Effect.Effect<SessionSchema.Status, SessionNotFound>
+  readonly get: (id: SessionSchema.Id) => Effect.Effect<SessionSchema.Info, SessionNotFound>
+  readonly result: (id: SessionSchema.Id) => Effect.Effect<SessionSchema.Result, SessionNotFound>
+  readonly status: (id: SessionSchema.Id) => Effect.Effect<SessionSchema.Status, SessionNotFound>
   readonly statuses: (filter?: SessionFilter) => Effect.Effect<SessionSchema.Statuses>
-  readonly read: (id: string, lines: number) => Effect.Effect<string, SessionNotFound | NoRuntime | RuntimeUnreachable>
+  readonly read: (
+    id: SessionSchema.Id,
+    lines: number,
+  ) => Effect.Effect<string, SessionNotFound | NoRuntime | RuntimeUnreachable>
   readonly seen: (id: string, finished: number) => Effect.Effect<void, SessionNotFound | RuntimeUnreachable>
   readonly list: (filter?: SessionFilter) => Effect.Effect<ReadonlyArray<SessionSchema.Info>>
-  readonly check: (id: string, bound?: number) => Effect.Effect<void>
+  readonly check: (id: SessionSchema.Id, bound?: number) => Effect.Effect<void>
   readonly userPrompt: (id: string, text: string, at?: number, process?: number) => Effect.Effect<number | undefined>
-  readonly typeTaken: (id: string, ids: ReadonlyArray<number>) => Effect.Effect<void>
+  readonly typeTaken: (id: SessionSchema.Id, ids: ReadonlyArray<number>) => Effect.Effect<void>
   readonly inMemory: Effect.Effect<{
     readonly tracked: number
     readonly locks: number
@@ -167,7 +160,7 @@ export const make = Effect.gen(function* () {
     const identity = yield* sessionStore.sessionIdentity(id)
 
     if (identity === undefined) return yield* new SessionNotFound({ sessionId: id, message: `no session ${id}` })
-    const at = yield* sessionStore.getSession(id)
+    const at = yield* sessionStore.getSession(identity.id)
     const terminal = at === undefined ? null : terminalOf(at)
 
     if (terminal === null) return
@@ -187,7 +180,7 @@ export const make = Effect.gen(function* () {
     }).pipe(seenLocked.withLock(`${terminal.runtime}\n${canonicalTarget(terminal.target)}`))
   })
 
-  const read = Effect.fn("Session.read")(function* (id: string, lines: number) {
+  const read = Effect.fn("Session.read")(function* (id: SessionSchema.Id, lines: number) {
     const session = yield* requireSession(sessionStore, id)
     const terminal = terminalOf(session)
 

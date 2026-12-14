@@ -8,8 +8,9 @@ counts as working.
 `vibest harness ls` shows one entry per loaded harness (Claude, Pi, agy, grok and opencode): its id, binary, version, a
 `status` (`available`, or `missing`, `outdated`, `setup` or `plugin` with the message saying why it cannot start) and a
 `listing` (`pending` until its first model listing ends, then `listed` with `listedAt` or `failed` with `listedAt` and the
-reason). A harness whose CLI is missing says so. `status` is worked out again on every read; nothing watches the binary, the plugin files or the harness's config. The event stream sends a `harness.updated` row when a listing ends (start-up, a background listing after the 5 minutes, or a replaced or removed binary), after `vibest harness setup` applies a change, and when a read sees that the binary changed (the row then shows `pending`), so the stream and the list differ for at most one read about the binary. A plugin folder that disappeared or a config edited outside vibest shows on the next read and on the next `harness.updated` row, not as an event of its own. A client reads the list after the stream's `server.connected` and applies the rows that arrive after it. Another machine's rows come on the same stream tagged with `machine`, the way its sessions and projects do; its relayed `server.connected` (each time it connects or reconnects) is the signal to read its list with `--machine`; while it is away nothing comes (its `machine.updated` row says so). `--machine <name>` lists another machine's harnesses (see
-[machines.md](machines.md) M9). The list is the whole machine's and never waits on a harness listing its models (H23).
+reason). A harness whose CLI is missing says so. `status` is worked out again on every read; nothing watches the binary, the plugin files or the harness's config. The event stream sends a `harness.updated` row when a listing ends (start-up, a background listing after the 5 minutes, or a replaced or removed binary), after `vibest harness setup` applies a change, and when a read sees that the binary changed (the row then shows `pending`), so the stream and the list differ for at most one read about the binary. A plugin folder that disappeared or a config edited outside vibest shows on the next read and on the next `harness.updated` row, not as an event of its own. A client reads the list after the stream's `server.connected` and applies the rows that arrive after it. A peer's rows arrive on the same stream with its `environmentId`. On its relayed `server.connected`, refresh
+with `vibest harness ls --environment-id <uuid>`. The local `environment.updated` reports a disconnection
+([M9](environments.md#m9-listing-another-environments-harnesses)). A list covers one environment and never waits for model listing (H23).
 
 ## H2. Listing models
 
@@ -23,20 +24,23 @@ after a failure) and lists again in the background when someone asks after that;
 problem under it, and ends with a verdict: one line per harness, and a herdr line for each harness that can run. Each
 runtime shows its name and version (`herdr 0.9.5`, `herdr-core 0.1.22`). When one runtime is online with nothing failing,
 a runtime that is not installed or not started is a note, not a problem, so a machine with only one of them is
-`Ready.`; with none online, each is a problem.
+`Ready.`; with none online, each is a problem. A check vibestd does not answer is named as not checked, and that report does not end `Ready.`. The command still exits 0; the verdict is the last line of the report.
 
 ## H5. A run inherits the caller's harness
 
-`vibest run` without a harness takes the caller's harness, provider and model: from the session that runs it. Naming a
-harness drops the provider and model. With nothing to inherit and nothing choosing a harness (the builtin default removed
-with `"-vibest.harness-default"`, or Claude not available, and no plugin picking one), it fails saying there is no harness to
-inherit; otherwise the default applies (H7).
+A local `vibest run` without `--harness` starts with the caller's harness, provider and model as one group, unless the
+agent's definition names a harness. `session.start.before` hooks see that group; a hook that picks another harness
+takes none of the caller's provider or model. A flag provider that differs from the caller's takes no model from it.
+With nothing to inherit and no plugin picking a harness, the default applies (H7); when neither the default nor Claude
+can start, it fails saying there is no harness to inherit.
 
 ## H6. Which harness `vibest` starts
 
-`vibest --continue` or `vibest --resume <id>` without `--harness` reopens the session on the harness it last used. A new
-root session (bare `vibest`) without `--harness` runs on `defaultHarness` from `vibest.json` when that harness is available, else on Claude when Claude is available, and fails asking for `--harness` when it is not or when
-`"-vibest.harness-default"` is in `vibest.json`'s `plugins`.
+`vibest --continue` or `vibest --resume <id>` reopens the session on the harness, provider and model it last used, and
+no plugin changes them. `--harness` naming another harness keeps neither its provider nor its model, and `--provider`
+naming another provider keeps no model. A new root session (bare `vibest`) without `--harness` runs on
+`defaultHarness` from `vibest.json` when that harness is available, else on Claude when Claude is available, and fails
+asking for `--harness` when neither is.
 
 Entering a project checks only that a harness can start there (its binary on `PATH`, vibest's plugin folder for it) and
 lists no models, so it waits on no harness CLI; a harness that is installed but cannot answer (for example signed out)
@@ -87,8 +91,8 @@ its terminal is gone, a message resumes the same conversation with that message 
 ## H12. An agy root session takes messages
 
 With agy as the root session (`vibest --harness agy`) on herdr, a message sent while it is idle is typed into agy and
-completes as an execution of the root session. A draft the user left in its input box is not erased when a message is
-typed, and the message arrives. A prompt the user types in the pane opens an execution at agy's first model call;
+completes as an execution of the root session. Nothing is cleared before that message. That does not keep a draft
+in the box unsent: on herdr the message is typed after the draft and submitted with it. A prompt the user types in the pane opens an execution at agy's first model call;
 a message sent while it works waits for its `Stop`.
 
 ## H14. vibest's guard checks agy's tool calls
@@ -130,7 +134,7 @@ session state). The `--plugin-dir` value is vibest's grok plugin directory (base
 `--add-dir`, so no other folder is added to the session. grok loads only the hooks of vibest's plugin, not skills: a grok
 agent reads vibest's skills with `vibest skill get <name>`. The execution completes at grok's `Stop` with its last reply, fails
 at `StopFailure` naming the error, and is interrupted at a `StopCancelled` the user caused (`vibest interrupt` sends
-`Ctrl+C`). A `vibest send` while it is idle is typed as the next execution; a draft in the box is not cleared (`Ctrl+A Ctrl+K`, sent only after vibest interrupts an execution it typed, empties the box; `Esc Esc` would open grok's rewind picker). When its
+`Ctrl+C`). A `vibest send` while it is idle is typed as the next execution and the box is not cleared first (`Ctrl+A Ctrl+K` follows the tracked open execution (`Typed.prompt` or `openFirst`) after an observed stop (the terminal left working and blocked, or that execution succeeded, failed, or was interrupted, within the stop wait); interrupt, a steered send, stop, and archive call that interrupt, and the keys can erase a draft typed during that execution. An unobserved stop sends no keys; `Esc Esc` would open grok's rewind picker). Not clearing first does not keep a draft unsent: the runtime may submit it with the message. When its
 pane closes, the next send resumes the same grok harness session with `grok -r <id>`. A tool call vibest's guard refuses does not
 run. Prompts and turn ends of grok's own subagents are not reported as the session's.
 

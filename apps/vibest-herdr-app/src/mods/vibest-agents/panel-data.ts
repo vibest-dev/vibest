@@ -3,13 +3,15 @@ import { ProjectFolder } from "@vibest/schema/project-folder"
 import type { AgentStatus } from "@vibest/schema/session"
 
 import type { PanelFile } from "../../shared/panel-file.ts"
-import type { AgentRow, MachineMember, ProjectGroup } from "../../shared/project-groups.ts"
-import { local } from "../../shared/project-space.ts"
+import type { AgentRow, ProjectMember, ProjectGroup } from "../../shared/project-groups.ts"
 import {
   isBusy,
-  LOCAL,
+  sameSession,
+  sessionKey,
+  type SessionRef,
+  type IssueUpdate,
   loginCommand,
-  type VibestMachine,
+  type VibestEnvironment,
   type VibestSession,
   type VibestState,
 } from "../../shared/vibest-model.ts"
@@ -23,7 +25,7 @@ export type BundleFailure = "load" | "reply" | "dismiss"
 export interface ProjectBundle {
   readonly memberKey: string
   readonly directory: string
-  readonly machine: string
+  readonly environmentId: string
   readonly loading: boolean
   readonly issues: readonly VibestIssue[]
   readonly failure: BundleFailure | null
@@ -60,18 +62,18 @@ export const withIssueUpdates = (bundle: ProjectBundle, updates: readonly Vibest
 export const withFeedIssues = (
   bundle: ProjectBundle | null,
   projectId: string | undefined,
-  updates: readonly VibestIssue[],
+  updates: readonly IssueUpdate[],
 ): ProjectBundle | null =>
   bundle === null || projectId === undefined
     ? bundle
     : withIssueUpdates(
         bundle,
-        updates.filter((issue) => issue.projectId === projectId),
+        updates.filter((issue) => issue.projectId === projectId && issue.environmentId === bundle.environmentId),
       )
 
-export const artifactFile = (artifacts: string, rel: string, machine: string): PanelFile => ({
+export const artifactFile = (artifacts: string, rel: string, machine: string | null): PanelFile => ({
   path: `${artifacts}/${rel}`,
-  on: machine === LOCAL ? null : machine,
+  on: machine,
 })
 
 export const failedBundle = (bundle: ProjectBundle, failure: BundleFailure): ProjectBundle => ({
@@ -80,13 +82,15 @@ export const failedBundle = (bundle: ProjectBundle, failure: BundleFailure): Pro
   failure,
 })
 
-const isListed = (state: VibestState, member: MachineMember): boolean =>
-  state.projects.some((p) => p.project.projectId === member.project.project.projectId && p.machine === member.machine)
+const isListed = (state: VibestState, member: ProjectMember): boolean =>
+  state.projects.some(
+    (p) => p.project.projectId === member.project.project.projectId && p.environmentId === member.environmentId,
+  )
 
 export const mayRead = (
   state: VibestState,
   lease: WatchLease | null,
-  member: MachineMember,
+  member: ProjectMember,
   since: number,
   now: number,
 ): boolean => state.note === "" && leaseRenewedSince(lease, since, now) && isListed(state, member)
@@ -97,7 +101,7 @@ export const LOADING = "Loading…"
 
 export const ISSUES_NOT_LOADED = "Couldn't load issues"
 
-export const overviewUnknown = (member: MachineMember | null, bundle: ProjectBundle | null): string => {
+export const overviewUnknown = (member: ProjectMember | null, bundle: ProjectBundle | null): string => {
   if (member === null) return NO_PROJECT
 
   if (bundle?.failure === "load") return ISSUES_NOT_LOADED
@@ -108,18 +112,22 @@ export const overviewUnknown = (member: MachineMember | null, bundle: ProjectBun
 export const activeProjectMember = (
   group: ProjectGroup | null | undefined,
   selectedSession: VibestSession | null,
-  fallbackMachine?: string | null,
-): MachineMember | null => {
+  fallbackEnvironmentId?: string | null,
+): ProjectMember | null => {
   if (!group || group.members.length === 0) return null
 
   if (selectedSession) {
-    const matched = group.members.find((m) => m.machine === selectedSession.machine)
+    const matched = group.members.find(
+      (m) =>
+        m.environmentId === selectedSession.session.environmentId &&
+        m.project.project.projectId === selectedSession.session.projectId,
+    )
 
     if (matched) return matched
   }
 
-  if (fallbackMachine) {
-    const matched = group.members.find((m) => m.machine === fallbackMachine)
+  if (fallbackEnvironmentId) {
+    const matched = group.members.find((m) => m.environmentId === fallbackEnvironmentId)
 
     if (matched) return matched
   }
@@ -204,12 +212,12 @@ export interface SessionChipInfo {
   readonly label: string
 }
 
-export const sessionChipInfo = (sessionId: string, sessions: readonly VibestSession[]): SessionChipInfo => {
-  const match = sessions.find((s) => s.session.sessionId === sessionId) ?? null
+export const sessionChipInfo = (ref: SessionRef, sessions: readonly VibestSession[]): SessionChipInfo => {
+  const match = sessions.find((s) => sameSession(s.session, ref)) ?? null
 
   return {
     session: match,
-    label: match?.session.title || local(sessionId).slice(0, 10),
+    label: match?.session.title || ref.sessionId.slice(0, 10),
   }
 }
 
@@ -244,17 +252,22 @@ export const agentCards = (
   issues: readonly VibestIssue[],
   attention: readonly VibestAttention[],
 ): AgentCards => {
-  const names = new Map(rows.map((row) => [row.session.session.sessionId, row.session.session.title]))
+  const names = new Map(rows.map((row) => [sessionKey(row.session.session), row.session.session.title]))
 
   const cards = rows.map(({ session }): AgentCard => ({
     session,
-    startedBy: session.parent === null ? null : (names.get(session.parent) ?? null),
+    startedBy:
+      session.parent === null
+        ? null
+        : (names.get(sessionKey({ environmentId: session.session.environmentId, sessionId: session.parent })) ?? null),
     role:
       session.session.agent === "" || session.session.agent.toLowerCase() === session.session.title.toLowerCase()
         ? null
         : session.session.agent,
-    issues: issues.filter((issue) => issue.sessions.includes(session.session.sessionId)),
-    asks: attention.filter((item) => item.sessionId === session.session.sessionId && item.resolvedAt === null),
+    issues: issues.filter((issue) => issue.sessions.some((ref) => sameSession(ref, session.session))),
+    asks: attention.filter(
+      (item) => item.resolvedAt === null && item.sessionId !== null && sameSession(item, session.session),
+    ),
   }))
 
   const active = cards.filter((card) => card.asks.length > 0 || isBusy(card.session.status))
@@ -288,7 +301,7 @@ const headlineOf = (needsYou: number, toReview: number, working: number): string
 }
 
 const agentItem = (card: AgentCard, title: string): FocusItem => ({
-  id: card.session.session.sessionId,
+  id: sessionKey(card.session.session),
   title,
   detail: issueRef(card),
   session: card.session,
@@ -313,7 +326,7 @@ export const focusOf = (
     focusOfStatus[card.session.status] === kind && card.asks.length === 0
 
   const asked = attention.flatMap((ask): FocusItem[] => {
-    const session = all.find((card) => card.session.session.sessionId === ask.sessionId)?.session ?? null
+    const session = all.find((card) => card.asks.includes(ask))?.session ?? null
 
     return ask.resolvedAt === null
       ? [{ id: ask.attentionId, title: ask.summary, detail: session?.session.title ?? "", session }]
@@ -331,7 +344,7 @@ export const focusOf = (
             id: issue.issueId,
             title: `I-${issue.number} ${issue.title}`,
             detail: "In review",
-            session: all.find((card) => issue.sessions.includes(card.session.session.sessionId))?.session ?? null,
+            session: all.find((card) => card.issues.includes(issue))?.session ?? null,
           },
         ]
       : [],
@@ -348,16 +361,18 @@ export const focusOf = (
   return { needsYou, toReview, working, headline: headlineOf(needsYou.length, toReview.length, working.length) }
 }
 
-export const machineNote = (m: VibestMachine): string =>
+export const environmentNote = (m: VibestEnvironment): string =>
   m.status === "needs_login"
-    ? `${m.name} needs a login: run ${loginCommand(m.name)}`
+    ? `${m.name} needs a login: run ${loginCommand(m.environmentId)}`
     : [m.name, m.status.replaceAll("_", " "), m.why ?? ""].filter((part) => part !== "").join(" · ")
 
-export const projectOfflineMachines = (
+export const projectOfflineEnvironments = (
   group: ProjectGroup | null | undefined,
-  machines: readonly VibestMachine[],
-): VibestMachine[] => {
+  environments: readonly VibestEnvironment[],
+): VibestEnvironment[] => {
   if (!group) return []
 
-  return machines.filter((m) => m.status !== "connected" && group.members.some((member) => member.machine === m.name))
+  return environments.filter(
+    (m) => m.status !== "connected" && group.members.some((member) => member.environmentId === m.environmentId),
+  )
 }

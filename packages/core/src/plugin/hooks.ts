@@ -11,24 +11,24 @@ export interface Events {
   readonly "agent.experimental.choose.before": VibestPlugin.AgentChooseBefore
   readonly "session.start.before": VibestPlugin.SessionStartBefore
   readonly "tool.experimental.execute.before": VibestPlugin.ToolExecuteBefore
-  readonly "machine.connect.after": VibestPlugin.Machine.Info
-  readonly "machine.remove.after": VibestPlugin.Machine.Info
+  readonly "environment.connect.after": VibestPlugin.Environment.Info
+  readonly "environment.remove.after": VibestPlugin.Environment.Info
 }
 
 export interface Results extends Record<keyof Events, unknown> {
   readonly "agent.experimental.choose.before": void
   readonly "session.start.before": void
   readonly "tool.experimental.execute.before": void
-  readonly "machine.connect.after": ReadonlyArray<VibestPlugin.MachineNote>
-  readonly "machine.remove.after": ReadonlyArray<VibestPlugin.MachineNote>
+  readonly "environment.connect.after": ReadonlyArray<VibestPlugin.EnvironmentNote>
+  readonly "environment.remove.after": ReadonlyArray<VibestPlugin.EnvironmentNote>
 }
 
 interface Failures extends Record<keyof Events, unknown> {
   readonly "agent.experimental.choose.before": VibestPlugin.SessionRefused
   readonly "session.start.before": VibestPlugin.SessionRefused
   readonly "tool.experimental.execute.before": VibestPlugin.ToolRefused
-  readonly "machine.connect.after": never
-  readonly "machine.remove.after": never
+  readonly "environment.connect.after": never
+  readonly "environment.remove.after": never
 }
 
 export type Name = keyof Events
@@ -97,8 +97,8 @@ export const layer = Layer.sync(Service, () => {
     "agent.experimental.choose.before": [],
     "session.start.before": [],
     "tool.experimental.execute.before": [],
-    "machine.connect.after": [],
-    "machine.remove.after": [],
+    "environment.connect.after": [],
+    "environment.remove.after": [],
   }
 
   const register: Interface["register"] = (name, entry) =>

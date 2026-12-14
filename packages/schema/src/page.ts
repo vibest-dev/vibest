@@ -1,7 +1,9 @@
 import { Effect, Option, Result, Schema } from "effect"
 import { Base64Url } from "effect/encoding"
 
+import { Id as EnvironmentId } from "./environment-id.ts"
 import { GuidedError } from "./error.ts"
+import { Id as SessionId } from "./session-id.ts"
 
 export class InvalidCursor extends GuidedError<InvalidCursor>()(
   "InvalidCursor",
@@ -38,6 +40,22 @@ const encodeAnchor = Schema.encodeSync(AnchorJson)
 const decodeAnchor = Schema.decodeUnknownOption(AnchorJson)
 
 export const encodeCursor = (anchor: Anchor) => Base64Url.encode(encodeAnchor(anchor))
+
+const SessionTie = Schema.Tuple([Schema.Number, SessionId, EnvironmentId])
+
+const decodeSessionTie = Schema.decodeUnknownOption(SessionTie)
+
+export const sessionTie = (anchor: Anchor | undefined) =>
+  anchor === undefined ? undefined : Option.getOrUndefined(decodeSessionTie(anchor))
+
+export const decodeCursor = (cursor: string) => {
+  const text = Base64Url.decodeString(cursor)
+
+  if (Result.isFailure(text)) return undefined
+  const after = decodeAnchor(text.success)
+
+  return Option.isNone(after) ? undefined : after.value
+}
 
 export const pageRequest = (query: { readonly limit?: number | undefined; readonly cursor?: string | undefined }) =>
   Effect.gen(function* () {

@@ -117,7 +117,7 @@ func TestDoctorQueriesServerFormatsAllSectionsAndEmitsUpdateNotice(t *testing.T)
 		"  ✗ pi      pi 0.1.0 is too old (requires >= 0.2.0). Run pi update",
 		"      fix: pi update",
 		"Runtime: herdr-core 0.1.22 (where agents run)\n  ✓ online",
-		"Concurrency (vibest.json)\n  ✓ at most 3 live harness processes on this machine\n  ✗ rules with harness or agent are not supported yet; it is not applied\n      fix: fix the rule in " + h.home + "/vibest.json",
+		"Concurrency (vibest.json)\n  ✓ at most 3 live harness processes in this environment\n  ✗ rules with harness or agent are not supported yet; it is not applied\n      fix: fix the rule in " + h.home + "/vibest.json",
 		"Agent definitions\n  ✓ general\n  ✗ broken: unknown key color\n      fix: fix or remove /tmp/broken.md",
 		"Plugins\n  ✓ active: vibest.claude\n  ✗ vibest.json key \"logLevel\" is unknown and ignored",
 		"MCP servers (mcp.json)\n  ✗ mcp.json mcpServers.docs is written for another tool; it is not loaded\n      fix: edit " + h.home + "/mcp.json",
@@ -133,6 +133,38 @@ func TestDoctorQueriesServerFormatsAllSectionsAndEmitsUpdateNotice(t *testing.T)
 	}
 	if out.Stderr != "vibest 99.0.0 is available (current: "+version+"); upgrade with: vibest upgrade\n" {
 		t.Fatalf("%q", out.Stderr)
+	}
+}
+
+func TestDoctorDoesNotSayReadyWhenACheckDidNotAnswer(t *testing.T) {
+	version, err := packageVersion()
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := harnessWithHomeAndWorkdir(t)
+	routes := map[string]string{
+		"GET /api/server/ping":                                      `{"protocol":` + sock.Protocol + `,"version":"` + version + `","pid":1,"instance":"inst","capabilities":{"agents":true}}`,
+		"GET /api/harness":                                          `{"data":[{"harnessId":"pi","binary":"pi","status":{"type":"available"},"listing":{"type":"listed","listedAt":1}}],"cursor":{}}`,
+		"GET /api/harness/pi/model":                                 `{"data":[{"modelId":"m","name":"M","default":true}],"cursor":{}}`,
+		"POST /api/experimental/runtime/doctor":                     `{"data":[{"runtime":"hc","status":"online","name":"herdr-core 0.1.22","checks":[]}],"cursor":{}}`,
+		"GET /api/agent":                                            `{"data":[{"agentId":"general","description":"work","plugin":"builtin","system":""}],"cursor":{},"invalid":[]}`,
+		"GET /api/experimental/codemode/declarations?server=vibest": `{"declarations":"","servers":[],"toolCount":0,"problems":[]}`,
+		"GET /api/plugin":                                           `{"data":[],"cursor":{},"problems":[]}`,
+		"GET /api/mcp":                                              `{"data":[],"cursor":{},"problems":[]}`,
+		"GET /api/experimental/server/requests":                     `{"data":[],"cursor":{}}`,
+	}
+	startOnboardServer(t, h.home, func(method, path, _ string) (int, string) {
+		if body, ok := routes[method+" "+path]; ok {
+			return 200, body
+		}
+		return 404, "{}"
+	})
+	out := h.run(t, []string{"doctor"}, "PATH=/usr/bin:/bin")
+	if out.Code != 0 || h.sentinelRan() {
+		t.Fatalf("%+v", out)
+	}
+	if strings.Contains(out.Stdout, "Ready.") || !strings.Contains(out.Stdout, "not checked: vibestd did not answer the concurrency check") {
+		t.Fatal(out.Stdout)
 	}
 }
 

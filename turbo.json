@@ -7,19 +7,8 @@
     "experimentalGoWorkspaces": true
   },
   "globalEnv": ["RUNNER_OS", "RUNNER_ARCH"],
-  "globalDependencies": [
-    "mise.toml",
-    "tools/tsconfig/base.json",
-    "tools/tsconfig/neutral.json",
-    "tools/tsconfig/web-globals.d.ts",
-    "packages/testkit/src/**",
-    "vitest.config.ts",
-    "vitest.globalSetup.ts",
-    "vitest.setup.ts",
-    "tools/reap.ts",
-    "tools/reap-preload.ts",
-    "tools/failed-tests.ts"
-  ],
+  "globalPassThroughEnv": ["VITEST_MAX_WORKERS"],
+  "globalDependencies": ["mise.toml"],
   "tasks": {
     "build": {
       "dependsOn": ["^build"],
@@ -29,12 +18,9 @@
       "dependsOn": ["^build", "go#build"],
       "inputs": [
         "$TURBO_DEFAULT$",
-        "$TURBO_ROOT$/packages/harness-*/src/**",
-        "$TURBO_ROOT$/packages/harness-*/{script,hooks}/**",
-        "$TURBO_ROOT$/packages/harness-*/{package.json,README.md,LICENSE}",
         "$TURBO_ROOT$/NOTICE",
-        "$TURBO_ROOT$/tools/harness-files.ts",
-        "$TURBO_ROOT$/skills/**"
+        "$TURBO_ROOT$/skills/**",
+        "!$TURBO_ROOT$/skills/.turbo/*.log"
       ],
       "outputs": ["dist/**", "!dist/npm/**", "!dist/github/**"]
     },
@@ -42,29 +28,25 @@
       "dependsOn": ["^build", "go#build"],
       "inputs": [
         "$TURBO_DEFAULT$",
-        "$TURBO_ROOT$/packages/harness-*/src/**",
-        "$TURBO_ROOT$/packages/harness-*/{script,hooks}/**",
-        "$TURBO_ROOT$/packages/harness-*/{package.json,README.md,LICENSE}",
         "$TURBO_ROOT$/NOTICE",
-        "$TURBO_ROOT$/tools/harness-files.ts",
-        "$TURBO_ROOT$/skills/**"
+        "$TURBO_ROOT$/skills/**",
+        "!$TURBO_ROOT$/skills/.turbo/*.log"
       ],
       "outputs": ["dist/npm/**", "dist/github/**"]
     },
-    "@vibest/plugin#pack:npm": {
+    "@vibest/schema#build": {
       "dependsOn": ["^build"],
-      "inputs": [
-        "src/**",
-        "script/pack.ts",
-        "package.json",
-        "README.md",
-        "LICENSE",
-        "$TURBO_ROOT$/NOTICE",
-        "$TURBO_ROOT$/packages/schema/src/**",
-        "$TURBO_ROOT$/packages/schema/tsconfig.json",
-        "$TURBO_ROOT$/packages/schema/package.json"
-      ],
-      "outputs": ["dist/**"]
+      "outputs": ["dist/library/**"]
+    },
+    "@vibest/plugin#build": {
+      "dependsOn": ["^build"],
+      "outputs": ["dist/library/**"]
+    },
+    "pack:npm": {
+      "dependsOn": ["build"],
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/NOTICE", "$TURBO_ROOT$/pnpm-workspace.yaml"],
+      "cache": false,
+      "outputs": ["dist/npm/**"]
     },
     "@vibest/a2ui#codegen": {
       "inputs": ["src/**", "cards/**", "script/**", "package.json"],
@@ -74,43 +56,42 @@
       "outputs": ["dist/**"]
     },
     "@vibest/website#build": {
-      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/docs/**", "!$TURBO_ROOT$/docs/testing/**"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/docs/**",
+        "!$TURBO_ROOT$/docs/testing/**",
+        "!$TURBO_ROOT$/docs/.turbo/*.log"
+      ],
       "outputs": ["dist/**"]
     },
     "dev": {
       "persistent": true,
       "cache": false
     },
-    "@vibest/harness-agy#build": {
-      "dependsOn": ["^build"],
-      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/tools/harness-files.ts"],
-      "outputs": ["dist/**"]
-    },
-    "@vibest/harness-grok#build": {
-      "dependsOn": ["^build"],
-      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/tools/harness-files.ts"],
-      "outputs": ["dist/**"]
-    },
-    "@vibest/harness-pi#build": {
-      "dependsOn": ["^build"],
-      "outputs": ["dist/**"]
-    },
-    "@vibest/harness-opencode#build": {
-      "dependsOn": ["^build"],
-      "outputs": ["dist/**"]
-    },
-    "lint": {
-      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/.oxlintrc.json", "$TURBO_ROOT$/tools/oxlint/**"],
+    "//#format:check": {
       "outputs": []
     },
-    "//#lint:root": {
-      "inputs": ["$TURBO_DEFAULT$", "!docs/**", "!**/*.md"],
+    "lint": {
+      "dependsOn": ["//#format:check"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/.oxlintrc.json",
+        "$TURBO_ROOT$/tools/oxlint/**",
+        "!$TURBO_ROOT$/tools/oxlint/{.turbo,node_modules}/**",
+        "!{skills,src/skills}/.turbo/*.log"
+      ],
       "outputs": []
     },
     "typecheck": {
-      "dependsOn": ["^typecheck"]
+      "dependsOn": ["^typecheck"],
+      "inputs": ["$TURBO_DEFAULT$", "!{skills,src/skills}/.turbo/*.log"]
     },
     "test": {
+      "dependsOn": ["^typecheck"],
+      "inputs": ["$TURBO_DEFAULT$", "!{skills,src/skills}/.turbo/*.log"],
+      "outputs": []
+    },
+    "@vibest/runtime-rex#test:unit": {
       "dependsOn": ["^typecheck"],
       "outputs": []
     },
@@ -120,7 +101,7 @@
       "outputs": []
     },
     "@vibest/cli#test": {
-      "dependsOn": ["build"],
+      "dependsOn": ["build", "@vibest/vitest#typecheck"],
       "outputs": []
     },
     "@vibest/platform-bun#test": {
@@ -137,36 +118,39 @@
     },
     "@vibest/server-test#test": {
       "dependsOn": ["^typecheck", "@vibest/cli#build"],
-      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/skills/**/*.md", "$TURBO_ROOT$/docs/features/**/*.md"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/skills/**/*.md",
+        "$TURBO_ROOT$/docs/features/**/*.md",
+        "$TURBO_ROOT$/go/cli/endpoints.gen.go"
+      ],
       "outputs": []
     },
     "@vibest/harness-agy#test": {
       "dependsOn": ["^typecheck", "@vibest/cli#build"],
+      "inputs": ["$TURBO_DEFAULT$", "!skills/.turbo/*.log"],
       "outputs": []
     },
     "@vibest/harness-grok#test": {
       "dependsOn": ["^typecheck", "@vibest/cli#build"],
+      "inputs": ["$TURBO_DEFAULT$"],
       "outputs": []
     },
-    "//#test:oxlint": {
-      "inputs": ["tools/oxlint/**", ".oxlintrc.json"],
+    "@vibest/oxlint#test": {
+      "dependsOn": ["^typecheck"],
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/.oxlintrc.json"],
       "outputs": []
     },
     "@vibest/e2e#test": {
       "cache": false
     },
-    "//#e2e": {
-      "dependsOn": ["@vibest/cli#build"],
-      "inputs": ["e2e/src/**"],
-      "outputs": [],
-      "cache": true
-    },
     "@vibest/replay#replay": {
       "dependsOn": ["@vibest/cli#build"],
       "inputs": [
         "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/e2e/package.json",
         "$TURBO_ROOT$/e2e/src/**",
-        "$TURBO_ROOT$/tools/reap.ts",
+        "$TURBO_ROOT$/tools/vitest/src/reap.ts",
         "$TURBO_ROOT$/.github/actions/e2e-tools/action.yml"
       ],
       "outputs": [],
@@ -207,6 +191,7 @@
         "$TURBO_ROOT$/docs/**/*.md",
         "$TURBO_ROOT$/README.md",
         "$TURBO_ROOT$/packages/**/*.md",
+        "!$TURBO_ROOT$/packages/*/dist/**/*.md",
         "$TURBO_ROOT$/packages/*/src/**/*.ts",
         "$TURBO_ROOT$/e2e/src/**/*.ts",
         "$TURBO_ROOT$/apps/**/*.md",

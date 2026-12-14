@@ -7,17 +7,17 @@ import { harnessProblem, harnessView } from "../../shared/harness-list.ts"
 import { harnessVisual } from "../../shared/harness-visual.ts"
 import { ICON } from "../../shared/icon-button.ts"
 import { machineIcon } from "../../shared/machine-icons.ts"
-import { chooseMachine, startPlace, startRequest, startTop } from "../../shared/session-ui.ts"
+import { chooseEnvironment, startPlace, startRequest, startTop } from "../../shared/session-ui.ts"
 import { SMALL, TEXT } from "../../shared/text-size.ts"
 import { type Theme, themeColors } from "../../shared/theme-colors.ts"
 import { RADIUS } from "../../shared/tokens.ts"
-import { LOCAL, type VibestHarness } from "../../shared/vibest-model.ts"
+import { type EnvironmentPlace, type VibestHarness } from "../../shared/vibest-model.ts"
 import { SharedVibestState } from "../../shared/vibest-source.ts"
 
 const WIDTH = 320
 const ROW = 32
 
-const machineName = (machine: string): string => (machine === LOCAL ? "This machine" : machine)
+const placeName = (place: EnvironmentPlace): string => place.label ?? "This machine"
 
 export default class Start extends View {
   feed: SharedVibestState
@@ -32,10 +32,10 @@ export default class Start extends View {
     this.note = ""
   }
 
-  pick(machine: string, cx: Context): void {
+  pick(environmentId: string, cx: Context): void {
     this.picking = false
     this.note = ""
-    chooseMachine(machine)
+    chooseEnvironment(environmentId)
     cx.notify()
   }
 
@@ -46,8 +46,10 @@ export default class Start extends View {
 
     this.starting = harness
     this.note = ""
+    const launching = startTop(request, harness)
+
     cx.spawn(async (task) => {
-      await startTop(request, harness).catch(() => {
+      await launching.catch(() => {
         this.note = `Couldn't start ${harness}`
       })
       this.starting = null
@@ -56,9 +58,9 @@ export default class Start extends View {
     cx.notify()
   }
 
-  machineRow(t: Theme, machine: string, open: boolean | null): Element {
+  placeRow(t: Theme, place: EnvironmentPlace, open: boolean | null): Element {
     return h_flex()
-      .id(`machine-${machine}-${open === null ? "option" : "current"}`)
+      .id(`environment-${place.environmentId}-${open === null ? "option" : "current"}`)
       .h(ROW)
       .px(16)
       .gap(8)
@@ -69,13 +71,17 @@ export default class Start extends View {
       .cursor_pointer()
       .hover((s) => s.bg(t.hover))
       .on_click((_, cx) => {
-        if (open === null) return this.pick(machine, cx)
+        if (open === null) return this.pick(place.environmentId, cx)
 
         this.picking = !open
         cx.notify()
       })
-      .child(svg(machineIcon(machine)).size(16).flex_none())
-      .child(div().flex_1().min_w(0).truncate().child(machineName(machine)))
+      .child(
+        svg(machineIcon(place.machine === undefined ? place.environmentId : place.machine))
+          .size(16)
+          .flex_none(),
+      )
+      .child(div().flex_1().min_w(0).truncate().child(placeName(place)))
       .when(open !== null, (el) => el.child(chevron(open).size(ICON)))
   }
 
@@ -121,12 +127,13 @@ export default class Start extends View {
   render(): Element {
     const t = themeColors()
     const request = startRequest()
-    const machine = request ? (startPlace(request)?.machine ?? null) : null
+    const place = request ? (startPlace(request) ?? null) : null
 
-    const others =
-      request && this.picking ? request.places.flatMap((p) => (p.machine === machine ? [] : [p.machine])) : []
+    const others = request && this.picking ? request.places.filter((p) => p.environmentId !== place?.environmentId) : []
 
-    const listed = machine === null || checking() ? null : harnessView(this.feed.state, this.feed.harnesses, machine)
+    const listed =
+      place === null || checking() ? null : harnessView(this.feed.state, this.feed.harnesses, place.environmentId)
+
     const note = this.note || (listed?.failed ? "Couldn't load harnesses" : "")
 
     return v_flex()
@@ -156,14 +163,14 @@ export default class Start extends View {
                   : "No conversation is running. Pick a harness to start one.",
               ),
           )
-          .when(machine !== null && (request?.places.length ?? 0) > 1, (el) =>
+          .when(place !== null && (request?.places.length ?? 0) > 1, (el) =>
             el.child(
               v_flex()
                 .rounded(RADIUS)
                 .border(1)
                 .border_color(t.border)
-                .child(this.machineRow(t, machine ?? "", this.picking))
-                .children(others.map((m) => this.machineRow(t, m, null))),
+                .child(this.placeRow(t, place, this.picking))
+                .children(others.map((m) => this.placeRow(t, m, null))),
             ),
           )
           .children((listed?.harnesses ?? []).map((harness) => this.row(t, harness)))
@@ -172,7 +179,7 @@ export default class Start extends View {
               div()
                 .text_size(SMALL())
                 .text_color(t.dim)
-                .child(`Loading harnesses on ${machineName(machine ?? "").toLowerCase()}…`),
+                .child(`Loading harnesses on ${placeName(place).toLowerCase()}…`),
             ),
           )
           .when(note !== "", (el) => el.child(div().text_size(SMALL()).text_color(t.blocked).child(note))),

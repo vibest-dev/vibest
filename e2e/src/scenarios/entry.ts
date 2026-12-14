@@ -333,7 +333,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "S69",
     title:
-      "plain terminal: bare vibest --detach outside any runtime terminal starts the root session on herdr-core from defaultRuntime in a commented vibest.json, on defaultHarness Pi chosen by vibest.harness-default",
+      "plain terminal: bare vibest --detach outside any runtime terminal starts the root session on herdr-core from defaultRuntime in a commented vibest.json, on defaultHarness Pi chosen as the default",
     run: async (w) => {
       needs("pi", "hc", "git")
       const model = heldModel()
@@ -363,10 +363,7 @@ const checks: ReadonlyArray<Check> = [
 
         const entry = await entryInLs<Listed>(w, repo, 60_000)
         expect(entry.harness === "pi", `root session harness ${entry.harness}`)
-        expect(
-          entry.routing?.decisions["harness"] === "vibest.harness-default",
-          `harness decided by ${JSON.stringify(entry.routing)}`,
-        )
+        expect(entry.routing?.decisions["harness"] === "default", `harness decided by ${JSON.stringify(entry.routing)}`)
         expect((await core.terminals()).length > 0, "no terminal in the isolated herdr-core")
       } finally {
         model.stop()
@@ -407,4 +404,4 @@ const checks: ReadonlyArray<Check> = [
   },
 ]
 
-export default checks
+export default { source: import.meta.filename, checks }

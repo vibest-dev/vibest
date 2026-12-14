@@ -1,6 +1,5 @@
 {
   "name": "@vibest/harness-claude",
-  "version": "0.0.2-dev",
   "private": true,
   "description": "VIBEST for Claude Code: native execution-end reports, the tool guard, and the root session inbox.",
   "license": "Apache-2.0",
@@ -17,15 +16,19 @@
   ],
   "type": "module",
   "scripts": {
-    "build": "bun script/build.ts",
-    "prepack": "bun run build",
-    "typecheck": "bun script/prepare-claude-types.ts && tsrs --noEmit --fast && tsrs --noEmit --fast -p tsconfig.plugin.json",
-    "test": "cd ../.. && bun ./node_modules/vitest/vitest.mjs run packages/harness-claude",
+    "typecheck": "bun script/prepare-claude-types.ts && tsrs --noEmit --fast && tsrs --noEmit --fast -p tsconfig.check.json",
+    "test": "bun ./node_modules/vitest/vitest.mjs run --config @vibest/vitest/config packages/harness-claude",
     "lint": "cd ../.. && oxlint packages/harness-claude"
   },
   "devDependencies": {
+    "@effect/vitest": "catalog:",
+    "@types/bun": "catalog:",
+    "@vibest/harness-build": "workspace:*",
     "@vibest/protocol": "workspace:*",
     "@vibest/schema": "workspace:*",
-    "effect": "catalog:"
+    "@vibest/typescript": "workspace:*",
+    "@vibest/vitest": "workspace:*",
+    "effect": "catalog:",
+    "vitest": "catalog:"
   }
 }

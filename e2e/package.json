@@ -1,17 +1,34 @@
 {
   "name": "@vibest/e2e",
-  "version": "0.0.2-dev",
   "private": true,
   "description": "End-to-end checks: the built binary, real herdr and harnesses, only the model mocked. Not published.",
   "type": "module",
+  "exports": {
+    "./check": "./src/check.ts",
+    "./main": "./src/main.ts",
+    "./runner/run": "./src/runner/run.ts",
+    "./scenarios/hc": "./src/scenarios/hc.ts",
+    "./scenarios/inbox": "./src/scenarios/inbox.ts",
+    "./world": "./src/world.ts",
+    "./world/shadow": "./src/world/shadow.ts"
+  },
   "scripts": {
-    "typecheck": "tsrs --noEmit --fast -p tsconfig.json",
+    "typecheck": "tsrs --noEmit --fast",
     "test": "bun test test",
     "lint": "cd .. && oxlint e2e"
   },
   "dependencies": {
     "@vibest/cli": "workspace:*",
+    "@vibest/plugin": "workspace:*",
     "@vibest/schema": "workspace:*",
+    "@vibest/vitest": "workspace:*",
     "effect": "catalog:"
+  },
+  "devDependencies": {
+    "@types/bun": "catalog:",
+    "@vibest/client": "workspace:*",
+    "@vibest/docs": "workspace:*",
+    "@vibest/protocol": "workspace:*",
+    "@vibest/typescript": "workspace:*"
   }
 }

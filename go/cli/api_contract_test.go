@@ -19,6 +19,9 @@ type contractSchema struct {
 type contractOperation struct {
 	ID         string `json:"operationId"`
 	Access     any    `json:"x-vibest-access"`
+	Raw        *bool  `json:"x-vibest-raw"`
+	Here       string `json:"x-vibest-here"`
+	Project    string `json:"x-vibest-project"`
 	Parameters []struct {
 		Name string `json:"name"`
 		In   string `json:"in"`
@@ -92,6 +95,12 @@ func TestEveryOperationInTheContractIsReachableThroughVibestApiWithEachField(t *
 			if remoteOnly(contractOp.Access) {
 				if op != nil || cmd != nil {
 					t.Errorf("%s: only another vibestd may call it, yet vibest api offers it", id)
+				}
+				continue
+			}
+			if contractOp.Raw != nil && !*contractOp.Raw {
+				if cmd != nil || op == nil || op.Raw {
+					t.Errorf("%s: internal operation must stay in output metadata and out of vibest api", id)
 				}
 				continue
 			}
@@ -171,8 +180,8 @@ func TestLsAndApiSessionListSendTheSameCallerHeaders(t *testing.T) {
 		args  []string
 		steps []*mockStep
 	}{
-		{[]string{"ls"}, []*mockStep{ok200(`{"data":[],"cursor":{},"machines":[]}`)}},
-		{[]string{"api", "session.list"}, []*mockStep{ok200(pingReply(true)), ok200(`{"data":[],"cursor":{},"machines":[]}`)}},
+		{[]string{"ls"}, []*mockStep{ok200(`{"data":[],"cursor":{},"environments":[]}`)}},
+		{[]string{"api", "session.list"}, []*mockStep{ok200(pingReply(true)), ok200(`{"data":[],"cursor":{},"environments":[]}`)}},
 	} {
 		_ = os.Remove(h.sock)
 		server := spawnScriptedServer(t, h.sock, c.steps...)

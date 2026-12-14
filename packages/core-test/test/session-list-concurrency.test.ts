@@ -1,12 +1,11 @@
 import { assert, describe, it } from "@effect/vitest"
+import { tempDirectory } from "@vibest/core/fakes/directory"
+import { FakeGit } from "@vibest/core/fakes/fake-git"
 import { listProjectRepositories, projectRepositories, workspaceGit } from "@vibest/core/project/create"
 import { Git } from "@vibest/core/worktree/git"
 import * as Platform from "@vibest/testkit/platform"
 import { Deferred, Effect, Fiber, FileSystem, Layer, Path } from "effect"
 import { TestClock } from "effect/testing"
-
-import { tempDirectory } from "../../core/fakes/directory.ts"
-import { FakeGit } from "../../core/fakes/fake-git.ts"
 
 const makeMultiRepoWorkspace = (names: ReadonlyArray<string>) =>
   Effect.gen(function* () {

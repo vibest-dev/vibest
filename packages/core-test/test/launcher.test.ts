@@ -1,16 +1,17 @@
 import path from "node:path"
 
 import { assert, describe, it } from "@effect/vitest"
+import { projectOf } from "@vibest/core/fakes/directory"
 import { SessionLaunch } from "@vibest/core/session/entry"
 import { Launcher } from "@vibest/core/session/launcher"
 import { SessionStore } from "@vibest/core/session/store"
 import { FakeRuntime } from "@vibest/plugin/fakes/fake-runtime"
+import { Environment } from "@vibest/schema/environment"
+import { Project } from "@vibest/schema/project"
 import { makeRepository } from "@vibest/testkit/session"
 import { test } from "@vibest/testkit/sessions-helpers"
 import { database, session } from "@vibest/testkit/unit-helpers"
 import { Effect } from "effect"
-
-import { projectOf } from "../../core/fakes/directory.ts"
 
 const insertTopLevel = (projectId: string, name: string, cwd: string) =>
   Effect.gen(function* () {
@@ -19,7 +20,7 @@ const insertTopLevel = (projectId: string, name: string, cwd: string) =>
 
     yield* sessionStore.insertSession(
       session(id, { name, terminal: null, createdAt: Date.now(), lastActiveAt: Date.now() }),
-      projectId,
+      Project.Id.make(projectId),
       { cwd },
     )
 
@@ -84,7 +85,13 @@ describe.concurrent("Launcher project near-terminal", () => {
             lastActiveAt: 300,
           }),
           projectId,
-          { cwd: repo, origin: { machineId: "remote-1", projectId: "remote-proj" } },
+          {
+            cwd: repo,
+            origin: {
+              environmentId: Environment.Id.make("bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"),
+              projectId: "remote-proj",
+            },
+          },
         )
 
         const elsewhereId = yield* sessionStore.newSessionId
@@ -215,7 +222,6 @@ describe.concurrent("Launcher project near-terminal", () => {
       const launchInput: Parameters<SessionLaunch.Interface["launch"]>[0] = {
         projectId,
         root: repo,
-        at: { id: "local" },
         sessionId: undefined,
         harnessSession: "continue",
         harness: "pi",
@@ -242,12 +248,55 @@ describe.concurrent("Launcher project near-terminal", () => {
       const secondEntryRow = (yield* sessionStore.lastOpenedRoot(projectId))!
       yield* sessionStore.endProcess(secondEntryRow.id, "exited")
 
-      yield* entry.launch({ ...launchInput, at: { id: "local", target: "explicit-session" } })
+      yield* entry.launch({ ...launchInput, runtimeTarget: "explicit-session" })
 
       const thirdOpen = (yield* fake.callsTo("open")).at(-1)
       assert.isUndefined(thirdOpen?.near)
       assert.isUndefined(thirdOpen?.parent)
       assert.strictEqual(thirdOpen?.target, "explicit-session")
+    }),
+  )
+
+  test(
+    "SessionLaunch.launch on resume keeps the stored harness, provider and model unless the group is overridden",
+    Effect.gen(function* () {
+      const sessionStore = yield* SessionStore.Service
+      const entry = yield* SessionLaunch.Service
+      const repo = yield* makeRepository
+      const projectId = yield* projectOf(repo)
+
+      const launchInput: Parameters<SessionLaunch.Interface["launch"]>[0] = {
+        projectId,
+        root: repo,
+        sessionId: undefined,
+        harnessSession: "continue",
+        harness: undefined,
+        provider: undefined,
+        model: undefined,
+        focus: false,
+        runtime: "herdr",
+        agent: "coordinator",
+      }
+
+      const relaunch = (choice: Partial<typeof launchInput>) =>
+        Effect.gen(function* () {
+          yield* entry.launch({ ...launchInput, ...choice })
+          const row = (yield* sessionStore.lastOpenedRoot(projectId))!
+          yield* sessionStore.endProcess(row.id, "exited")
+
+          return { harness: row.process?.harness, provider: row.process?.provider, model: row.process?.model }
+        })
+
+      assert.deepStrictEqual(yield* relaunch({ harnessSession: "new", harness: "pi", provider: "p1", model: "m1" }), {
+        harness: "pi",
+        provider: "p1",
+        model: "m1",
+      })
+      assert.deepStrictEqual(yield* relaunch({}), { harness: "pi", provider: "p1", model: "m1" })
+      assert.deepStrictEqual(yield* relaunch({ harness: "pi" }), { harness: "pi", provider: "p1", model: "m1" })
+      assert.deepStrictEqual(yield* relaunch({ model: "m2" }), { harness: "pi", provider: "p1", model: "m2" })
+      assert.deepStrictEqual(yield* relaunch({ provider: "p2" }), { harness: "pi", provider: "p2", model: null })
+      assert.deepStrictEqual(yield* relaunch({ harness: "claude" }), { harness: "claude", provider: null, model: null })
     }),
   )
 

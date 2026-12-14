@@ -1,13 +1,6 @@
+import { EnvironmentIncompatible, EnvironmentUnavailable, EnvironmentNotFound } from "@vibest/schema/environment"
 import { LocalPath } from "@vibest/schema/local-path"
-import { MachineIncompatible, MachineUnavailable, MachineNotFound } from "@vibest/schema/machine"
-import {
-  CloneFailed,
-  CloneStep,
-  ProjectArchiveRefused,
-  ProjectCreateFailed,
-  ProjectKind,
-  Project,
-} from "@vibest/schema/project"
+import { CloneFailed, CloneStep, ProjectArchiveRefused, ProjectCreateFailed, Project } from "@vibest/schema/project"
 import { ProjectNotFound } from "@vibest/schema/project"
 import { ProjectMoveRefused, NotInRepository } from "@vibest/schema/session"
 import { Schema } from "effect"
@@ -20,11 +13,15 @@ import { InvalidCursor, Page, PageQuery } from "../page.ts"
 import { ProjectHeaders } from "../protocol.ts"
 import { BooleanFromQuery } from "../schemas.ts"
 
+const ProjectPage = Page("ProjectPage", Project.Info)
+
+export { ProjectPage }
+
 const endpoints = HttpApiGroup.make("server.project").add(
   HttpApiEndpoint.post("project.add", "/api/project/location", {
     payload: Project.AddInput,
     success: Project.Info,
-    error: [Forbidden, NotInRepository, MachineNotFound, MachineUnavailable, MachineIncompatible],
+    error: [Forbidden, NotInRepository, EnvironmentNotFound, EnvironmentUnavailable, EnvironmentIncompatible],
   }).pipe(described("Open project", "agent")),
   HttpApiEndpoint.get("project.locate", "/api/project/location", {
     query: { directory: LocalPath },
@@ -51,7 +48,7 @@ const endpoints = HttpApiGroup.make("server.project").add(
   }).pipe(described("Archive project", "agent")),
   HttpApiEndpoint.get("project.list", "/api/project", {
     query: Schema.Struct({ archived: Schema.optional(BooleanFromQuery), ...PageQuery }),
-    success: Page("ProjectPage", Project.Info),
+    success: ProjectPage,
     error: [Forbidden, InvalidCursor],
   }).pipe(described("List projects", "agent")),
   HttpApiEndpoint.get("project.current", "/api/project/current", {
@@ -65,10 +62,7 @@ const endpoints = HttpApiGroup.make("server.project").add(
   ),
   HttpApiEndpoint.get("project.search", "/api/project/current/search", {
     headers: ProjectHeaders,
-    query: Schema.Struct({
-      query: Schema.String,
-      kind: Schema.optional(ProjectKind),
-    }),
+    query: Project.ProjectSearchInput,
     success: Page("ProjectSearchPage", Project.SearchHit),
     error: [Forbidden, ProjectNotFound],
   }).pipe(described("Search the project folder's memory and artifacts for text", "agent", { codemode: "default" })),

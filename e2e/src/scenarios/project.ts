@@ -322,6 +322,10 @@ const checks: ReadonlyArray<Check> = [
       const projects = () => row<{ n: number }>(w, "SELECT COUNT(*) AS n FROM project")?.n ?? 0
       const before = projects()
 
+      const ref = (sessionId: string) => JSON.stringify({ environmentId: w.environmentId, sessionId })
+      const a = ref("ses_0123456789abABCDEFGHIJKLMN")
+      const b = ref("ses_0123456789abABCDEFGHIJKLMO")
+
       const calls: ReadonlyArray<ReadonlyArray<string>> = [
         ["issue", "create", "x"],
         ["issue", "update", "1", "--status", "done"],
@@ -332,8 +336,8 @@ const checks: ReadonlyArray<Check> = [
         ["attention", "resolve", "att_x"],
         ["attention", "ls"],
         ["ls", "--issue", "1"],
-        ["session", "link", "ses_a", "ses_b"],
-        ["session", "unlink", "ses_a", "ses_b"],
+        ["session", "link", a, b],
+        ["session", "unlink", a, b],
         ["automation", "create", "p14", "--every", "1 hour", "--code-file", "p14.js"],
       ]
 
@@ -564,4 +568,4 @@ const checks: ReadonlyArray<Check> = [
   },
 ]
 
-export default checks
+export default { source: import.meta.filename, checks }

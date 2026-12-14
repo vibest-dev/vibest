@@ -19,7 +19,7 @@ import {
   Stream,
 } from "effect"
 
-import { definitionLaunch, type LaunchChoice } from "./agent/launch.ts"
+import { defaultHarness, LAUNCH_FIELDS, launchGroup } from "./agent/launch.ts"
 import { Agents, agentNotFound } from "./agent/registry.ts"
 import { Subscriptions } from "./harness/subscriptions.ts"
 import { errorMessage, Hooks } from "./plugin/hooks.ts"
@@ -28,7 +28,8 @@ import {
   type ContextFor,
   Service,
   type StartInput,
-  type MachineHook,
+  type StartKind,
+  type EnvironmentHook,
   type PluginNote,
   type RunDecision,
 } from "./plugin/service.ts"
@@ -49,16 +50,17 @@ export type {
   ContextFor,
   Input,
   Interface,
-  MachineHook,
+  EnvironmentHook,
   PluginNote,
   RunDecision,
   StartInput,
+  StartKind,
 } from "./plugin/service.ts"
 
 export { Service } from "./plugin/service.ts"
 
 export const DEFAULT_TIMEOUT = Duration.seconds(5)
-export const MACHINE_TIMEOUT = Duration.seconds(30)
+export const ENVIRONMENT_TIMEOUT = Duration.seconds(30)
 const ACTIVATION_WAIT = Duration.seconds(10)
 
 type Stats = Hooks.Stats
@@ -75,7 +77,17 @@ export const builtinsNode = LayerNode.make({
   deps: [],
 })
 
-type Running = {
+export const DefaultHarness = Context.Reference<Effect.Effect<string | undefined>>("vibest/Plugins/DefaultHarness", {
+  defaultValue: () => Effect.undefined,
+})
+
+export const defaultHarnessNode = LayerNode.make({
+  service: DefaultHarness,
+  layer: Layer.succeed(DefaultHarness, Effect.undefined),
+  deps: [],
+})
+
+type Running = Hooks.Activation & {
   readonly candidate: Loaded
   readonly scope: Scope.Closeable
   broken: string | undefined
@@ -117,8 +129,8 @@ const info = (slot: Slot): PluginInfo => {
   }
 }
 
-const ROUTE = ["prompt", "harness", "provider", "model", "machine", "runtime"] as const
-const REQUIRED: ReadonlyArray<(typeof ROUTE)[number]> = ["prompt", "machine"]
+const ROUTE = ["prompt", "harness", "provider", "model", "environmentId", "runtime"] as const
+const REQUIRED: ReadonlyArray<(typeof ROUTE)[number]> = ["prompt", "environmentId"]
 
 const routed = (before: VibestPlugin.SessionStartBefore, after: VibestPlugin.SessionStartBefore) =>
   ROUTE.filter(
@@ -213,6 +225,7 @@ export const makeHost = (options: { readonly timeout?: Duration.Input } = {}) =>
     const subscriptions = yield* Subscriptions.Service
     const hooks = yield* Hooks.Service
     const agents = yield* Agents.Service
+    const configuredHarness = yield* DefaultHarness
 
     const setUp = Effect.fnUntraced(function* (candidate: Loaded, stats: Stats, contextFor: ContextFor) {
       const plugin = candidate.plugin
@@ -468,7 +481,22 @@ export const makeHost = (options: { readonly timeout?: Duration.Input } = {}) =>
       return event.agent
     })
 
-    const start = Effect.fn("Plugins.start")(function* (input: StartInput, inherit?: LaunchChoice) {
+    const start = Effect.fn("Plugins.start")(function* (input: StartInput, kind: StartKind = { type: "new" }) {
+      const flags = { harness: input.harness, provider: input.provider, model: input.model }
+
+      if (kind.type === "stored") {
+        const { group, decisions } = launchGroup(flags, { group: kind.stored, by: "stored" })
+
+        return {
+          prompt: input.prompt,
+          ...group,
+          environmentId: input.environmentId,
+          runtime: input.runtime ?? input.parentRuntime,
+          decisions,
+          trace: [],
+        } satisfies RunDecision
+      }
+
       const definition = agents.find(input.agent)
 
       if (definition === undefined) return yield* agentNotFound(input.agent, agents)
@@ -476,24 +504,48 @@ export const makeHost = (options: { readonly timeout?: Duration.Input } = {}) =>
       const entries = yield* admit("session.start.before")
 
       return yield* Effect.gen(function* () {
-        const current = yield* subscriptions.list
+        const base =
+          flags.harness !== undefined
+            ? undefined
+            : definition.harness !== undefined
+              ? { group: definition, by: `agent:${definition.id}` }
+              : kind.parent?.harness !== undefined
+                ? { group: kind.parent, by: "parent" }
+                : undefined
+
+        const { group, decisions } = launchGroup(flags, base)
+        const fixed: ReadonlyArray<string> = LAUNCH_FIELDS.filter((field) => flags[field] !== undefined)
 
         const event: VibestPlugin.SessionStartBefore = {
           ...input,
+          ...group,
           files: input.files ?? [],
-          subscriptions: current,
+          subscriptions: yield* subscriptions.list,
         }
 
-        const launch = definitionLaunch(definition, input)
-        const decisions: Record<string, string> = {}
-        Object.assign(decisions, launch?.decisions)
-
-        Object.assign(event, launch?.choice ?? inherit)
-
         const route = (draft: VibestPlugin.SessionStartBefore, plugin: string) => {
-          const fields = routed(event, draft)
-          const values = Object.fromEntries(fields.map((field) => [field, structuredClone(draft[field])]))
-          const changes = fields.map((field) => decide(field, event[field], values[field], plugin, decisions))
+          const fields: Array<(typeof ROUTE)[number]> = routed(event, draft).filter((field) => !fixed.includes(field))
+
+          const values: Partial<VibestPlugin.SessionStartBefore> = Object.fromEntries(
+            fields.map((field) => [field, structuredClone(draft[field])]),
+          )
+
+          const cleared = fields.includes("harness")
+            ? (["provider", "model"] as const)
+            : fields.includes("provider")
+              ? (["model"] as const)
+              : []
+
+          for (const field of cleared)
+            if (!fixed.includes(field) && !fields.includes(field) && event[field] !== undefined) {
+              fields.push(field)
+              values[field] = undefined
+            }
+
+          const changes = fields.map((field) =>
+            decide(field, event[field], values[field], `plugin:${plugin}`, decisions),
+          )
+
           Object.assign(event, values)
 
           return changes
@@ -503,12 +555,18 @@ export const makeHost = (options: { readonly timeout?: Duration.Input } = {}) =>
 
         if (stopped !== undefined) return yield* refusal(stopped)
 
+        if (event.harness === undefined) {
+          event.harness = defaultHarness(yield* configuredHarness, event.harnesses)
+
+          if (event.harness !== undefined) decisions.harness = "default"
+        }
+
         return {
           prompt: event.prompt,
           harness: event.harness,
           provider: event.provider,
           model: event.model,
-          machine: event.machine,
+          environmentId: event.environmentId,
           runtime: event.runtime,
           decisions,
           trace,
@@ -516,12 +574,12 @@ export const makeHost = (options: { readonly timeout?: Duration.Input } = {}) =>
       })
     })
 
-    const machine = Effect.fn("Plugins.machine")(function* (
-      short: MachineHook,
-      input: VibestPlugin.Machine.Info,
+    const environment = Effect.fn("Plugins.environment")(function* (
+      short: EnvironmentHook,
+      input: VibestPlugin.Environment.Info,
       runtime?: string,
     ) {
-      const name = `machine.${short}` as const
+      const name = `environment.${short}` as const
 
       return yield* withHooks(name, () =>
         Effect.gen(function* () {
@@ -529,7 +587,7 @@ export const makeHost = (options: { readonly timeout?: Duration.Input } = {}) =>
           const ran: Array<string> = []
 
           for (const hook of hooksOf(name, runtime)) {
-            const result = yield* Hooks.run(name, hook, readOnly(input), root, MACHINE_TIMEOUT)
+            const result = yield* Hooks.run(name, hook, readOnly(input), root, ENVIRONMENT_TIMEOUT)
 
             if (!ran.includes(hook.plugin)) ran.push(hook.plugin)
 
@@ -608,7 +666,7 @@ export const makeHost = (options: { readonly timeout?: Duration.Input } = {}) =>
         list,
         configProblems: Effect.sync(() => configProblems),
         settled,
-        machine,
+        environment,
       }),
       activate,
       holdNow,
@@ -631,7 +689,7 @@ export const activationNode = LayerNode.make({
     Activation,
     Effect.map(makeHost(), (host) => ({ host, opened: host.holdNow() })),
   ),
-  deps: [Agents.node, Hooks.node, Subscriptions.node],
+  deps: [Agents.node, Hooks.node, Subscriptions.node, defaultHarnessNode],
 })
 
 export const layer = Layer.effect(

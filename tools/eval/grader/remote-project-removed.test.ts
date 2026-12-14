@@ -8,7 +8,6 @@ import { ServerGroup } from "@vibest/protocol/groups/server"
 import { WatchGroup } from "@vibest/protocol/groups/watch"
 import { AdmissionMiddleware, Caller, CallerMiddleware, ProtocolMiddleware } from "@vibest/protocol/middleware"
 import type { WatchEvent } from "@vibest/protocol/schemas"
-import { randomId } from "@vibest/schema/id"
 import { Layout } from "@vibest/schema/layout"
 import { PROTOCOL } from "@vibest/schema/version"
 import { CallerGuardsLive } from "@vibest/server/gates"
@@ -70,11 +69,10 @@ const remoteProject = (id: string) => ({
 
 const FakeRemoteApi = HttpApi.make("fake-remote").add(ServerGroup).add(RemoteGroup).add(WatchGroup)
 
-const fakeRemoteSocket = (watch: () => Stream.Stream<WatchEvent, WatchLagged>) =>
+const fakeRemoteSocket = (remoteId: string, watch: () => Stream.Stream<WatchEvent, WatchLagged>) =>
   Effect.gen(function* () {
     const dir = yield* tempDirectory("vibest-fake-remote-")
     const socket = `${dir}/remote.sock`
-    const remoteId = randomId()
 
     const serverHandlers = HttpApiBuilder.group(FakeRemoteApi, "server.server", (handlers) =>
       handlers
@@ -155,7 +153,7 @@ describe("remote projects leave the client when the machine is gone", () => {
         const s3 = newSessionId()
         let watchAttempts = 0
 
-        const flaky = yield* fakeRemoteSocket(() => {
+        const flaky = yield* fakeRemoteSocket("11111111-1111-4111-8111-111111111111", () => {
           watchAttempts++
 
           return watchAttempts === 1
@@ -181,7 +179,7 @@ describe("remote projects leave the client when the machine is gone", () => {
               )
         })
 
-        const gone = yield* fakeRemoteSocket(() =>
+        const gone = yield* fakeRemoteSocket("22222222-2222-4222-8222-222222222222", () =>
           Stream.concat(
             Stream.make(
               Listing.WatchEvents.Snapshot({

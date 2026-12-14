@@ -123,8 +123,11 @@ func TestProjectCreateAddMoveAndArchiveMatchContract(t *testing.T) {
 
 func TestProjectCloneStreamsSSEProgressAndHandlesFailures(t *testing.T) {
 	h := newHarness(t, false)
-	cloneServer := func(sse string) chan []testkit.Request {
-		return configServe(t, h.sock, 2, func(request testkit.Request) (string, string, string) {
+	cloneServer := func(connections int, sse string) chan []testkit.Request {
+		return configServe(t, h.sock, connections, func(request testkit.Request) (string, string, string) {
+			if request.Route == "/api/environment" {
+				return "200 OK", "application/json", localEnvironments
+			}
 			if request.Route == "/api/server/ping" {
 				return "200 OK", "application/json", pingWith("0.0.1", `"projectClone":true`)
 			}
@@ -132,18 +135,25 @@ func TestProjectCloneStreamsSSEProgressAndHandlesFailures(t *testing.T) {
 		})
 	}
 
-	done := cloneServer("data: {\"progress\":\"Cloning into 'repo'...\"}\n\n" +
-		"data: {\"progress\":\"Receiving objects: 100%\"}\n\n" +
-		"data: {\"projectId\":\"prj_clone1234\",\"directory\":\"/code/repo\"}\n\n")
-	out := h.run(t, []string{"project", "clone", "https://example.com/repo.git", "--machine", "mini", "--directory", "custom"})
-	seen := <-done
-	configWant(t, out, 0, "{\"projectId\":\"prj_clone1234\",\"directory\":\"/code/repo\"}\n", "Cloning into 'repo'...\nReceiving objects: 100%\n")
-	if len(seen) != 2 || seen[1].Method != "POST" || seen[1].Route != "/api/project/clone" || seen[1].Body != `{"url":"https://example.com/repo.git","directory":"custom"}` || seen[1].Headers["vibest-machine"] != "mini" {
-		t.Fatalf("clone requests %+v", seen)
+	here, err := filepath.EvalSymlinks(h.dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for id, directory := range map[string]string{localEnvironmentID: filepath.Join(here, "custom"), peerEnvironmentID: "custom"} {
+		done := cloneServer(3, "data: {\"progress\":\"Cloning into 'repo'...\"}\n\n"+
+			"data: {\"progress\":\"Receiving objects: 100%\"}\n\n"+
+			"data: {\"projectId\":\"prj_clone1234\",\"directory\":\"/code/repo\"}\n\n")
+		out := h.run(t, []string{"project", "clone", "https://example.com/repo.git", "--environment-id", id, "--directory", "custom"})
+		seen := <-done
+		configWant(t, out, 0, "{\"projectId\":\"prj_clone1234\",\"directory\":\"/code/repo\"}\n", "Cloning into 'repo'...\nReceiving objects: 100%\n")
+		want := `{"url":"https://example.com/repo.git","directory":"` + directory + `"}`
+		if len(seen) != 3 || seen[2].Method != "POST" || seen[2].Route != "/api/project/clone" || seen[2].Body != want || seen[2].Headers[sock.HeaderEnvironmentID] != id {
+			t.Fatalf("clone requests %+v", seen)
+		}
 	}
 
-	done = cloneServer("data: {\"progress\":\"Cloning...\"}\n\n" +
-		"event: effect/http-api/stream/failure\n" +
+	done := cloneServer(2, "data: {\"progress\":\"Cloning...\"}\n\n"+
+		"event: effect/http-api/stream/failure\n"+
 		"data: {\"_tag\":\"ProjectCloneFailed\",\"message\":\"target not empty\"}\n\n")
 	failed := h.run(t, []string{"project", "clone", "https://example.com/repo.git"})
 	<-done

@@ -4,6 +4,7 @@ import { Credential, ServiceUnavailable } from "@vibest/schema/provider"
 import { Entry as SecretEntry } from "@vibest/schema/secret"
 import { LayerNode } from "@vibest/util/layer-node"
 import { Context, Effect, FileSystem, Layer, Option, Path, Ref, Schema, Semaphore } from "effect"
+import { Aead } from "effect/crypto"
 
 import { PlatformNode } from "../effect/platform.ts"
 import { PrivateFile } from "../effect/private-file.ts"
@@ -107,10 +108,10 @@ export const make = Effect.gen(function* () {
   return Service.of({ read, snapshot: () => Ref.getUnsafe(loaded) ?? EMPTY, update })
 })
 
-export const layer = Layer.effect(Service, make)
+export const layer = Layer.effect(Service, make).pipe(Layer.provide(Aead.layerWebCrypto))
 
 export const node = LayerNode.make({
   service: Service,
   layer,
-  deps: [PlatformNode.layout, PlatformNode.fileSystem, PlatformNode.path, hostEnvNode],
+  deps: [PlatformNode.layout, PlatformNode.fileSystem, PlatformNode.path, PlatformNode.secureRandom, hostEnvNode],
 })

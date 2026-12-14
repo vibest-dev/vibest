@@ -33,7 +33,8 @@ export {
 } from "@vibest/schema/error"
 
 export class Unauthorized extends GuidedError<Unauthorized>()("Unauthorized", { message: Schema.String }, 401, () => ({
-  action: "Send the vibest-token vibestd wrote at its last start; read it again after vibestd restarts.",
+  action:
+    "On the TCP listener, send authorization Bearer with the http.token from vibestd.json; the Unix socket takes no authorization. Read vibestd.json again after vibestd restarts.",
 })) {}
 
 export class InvalidCaller extends GuidedError<InvalidCaller>()(

@@ -2,12 +2,21 @@ import { assert, describe, it } from "@effect/vitest"
 
 import { ACCESS, forwarded, HERE, REMOTE_CALLS } from "../src/access.ts"
 
-describe("forwarding to another machine", () => {
-  it("every endpoint is forwarded and admits a remote vibestd, except the vibestd process's own and the machine link's", () => {
+describe("forwarding to another environment", () => {
+  it("every endpoint is forwarded and admits a remote vibestd, except the vibestd process's own and the environment link's", () => {
     assert.deepStrictEqual(Object.fromEntries([...HERE].toSorted(([a], [b]) => a.localeCompare(b))), {
-      "machine.add": "link",
-      "machine.connect": "link",
-      "machine.remove": "link",
+      "debug.heapDump": "process",
+      "environment.add": "link",
+      "environment.connect": "link",
+      "environment.remove": "link",
+      "experimental.agent.restart": "process",
+      "hook.executionEnd": "process",
+      "hook.guard": "process",
+      "hook.prompt": "process",
+      "hook.ready": "process",
+      "inbox.subscribe": "process",
+      "inbox.take": "process",
+      "inbox.wait": "process",
       "remote.ack": "link",
       "remote.hello": "link",
       "remote.link": "link",
@@ -16,6 +25,9 @@ describe("forwarding to another machine", () => {
       "remote.unlink": "link",
       "server.ping": "process",
       "server.stop": "process",
+      "session.attach": "process",
+      "session.claim": "process",
+      "session.run": "process",
     })
 
     for (const method of Object.keys(ACCESS).filter((method) => !HERE.has(method))) {

@@ -1,11 +1,7 @@
 import type { Event } from "@vibest/schema/event"
 import type { SessionEvent } from "@vibest/schema/session-event"
 
-export interface TurnReply {
-  readonly id: string
-  readonly created: number
-  readonly reply: string
-}
+import { sameSession, type SessionRef, type TurnReply } from "./vibest-model.ts"
 
 type TurnEndedEvent =
   | SessionEvent.ExecutionSucceeded
@@ -33,31 +29,27 @@ export const turnReplyOf = (event: Event.Stored): TurnReply | null => {
 export const addTurnReply = (replies: readonly TurnReply[], next: TurnReply): TurnReply[] =>
   replies.some((r) => r.id === next.id) ? [...replies] : [...replies, next].sort((a, b) => a.created - b.created)
 
-export interface ReplyRun {
-  readonly sessionId: string
-  readonly machine: string
+export interface ReplyRun extends SessionRef {
   readonly run: number
 }
 
 export class FollowedReplies {
   replies: readonly TurnReply[] = []
-  following: string | null = null
-  machine = "local"
+  following: SessionRef | null = null
   failed = false
   seq = 0
   run = 0
 
-  follow(sessionId: string | null, machine = "local"): ReplyRun | null {
-    if (sessionId === this.following && machine === this.machine) return null
+  follow(ref: SessionRef | null): ReplyRun | null {
+    if (ref === this.following || (ref && this.following && sameSession(ref, this.following))) return null
 
     this.run += 1
-    this.following = sessionId
-    this.machine = machine
+    this.following = ref
     this.replies = []
     this.failed = false
     this.seq = 0
 
-    return sessionId === null ? null : { sessionId, machine, run: this.run }
+    return ref === null ? null : { sessionId: ref.sessionId, environmentId: ref.environmentId, run: this.run }
   }
 
   isLive(run: ReplyRun): boolean {
@@ -100,8 +92,12 @@ export const markRead = (read: readonly string[], ids: readonly string[], loaded
 export const liveSessionKeys = (
   keys: readonly string[],
   live: ReadonlySet<string>,
-  loadedMachines: ReadonlySet<string>,
-): string[] => keys.filter((key) => live.has(key) || !loadedMachines.has(key.slice(0, key.lastIndexOf(":"))))
+  pendingEnvironments: ReadonlySet<string> | null,
+): string[] =>
+  keys.filter(
+    (key) =>
+      live.has(key) || pendingEnvironments === null || pendingEnvironments.has(key.slice(0, key.lastIndexOf(":"))),
+  )
 
 export type FeedRow =
   | { readonly kind: "reply"; readonly reply: TurnReply; readonly read: boolean }

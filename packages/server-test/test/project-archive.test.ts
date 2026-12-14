@@ -4,6 +4,7 @@ import { archived } from "@vibest/core/database/rows"
 import { ProjectArchive } from "@vibest/core/project/archive"
 import { SessionLive } from "@vibest/core/session/live"
 import { SessionStore } from "@vibest/core/session/store"
+import { SessionId } from "@vibest/schema/id"
 import { Layout } from "@vibest/schema/layout"
 import { FakeGit, makeRepository, until } from "@vibest/testkit/fakes"
 import { asCli, asEntry, client, failureTag, test } from "@vibest/testkit/rpc-helpers"
@@ -81,9 +82,11 @@ describe("project archive", () => {
         },
       })
 
-      const { sessionId: childId } = yield* entry["server.session"]["session.run"]({
+      const ran = yield* entry["server.session"]["session.run"]({
         payload: { agent: "general", callerEnv: {}, harness: "pi", prompt: "work" },
       })
+
+      const childId = SessionId.make(ran.sessionId)
 
       yield* until(sessionStore.getSession(childId), (row) => (row?.process?.placedAt ?? null) !== null)
       const childWorktree = (yield* sessionStore.sessionDirectory(childId))!
@@ -127,9 +130,11 @@ describe("project archive", () => {
         },
       })
 
-      const { sessionId: exitedChildId } = yield* entry["server.session"]["session.run"]({
+      const ran = yield* entry["server.session"]["session.run"]({
         payload: { agent: "general", callerEnv: {}, harness: "pi", prompt: "done" },
       })
+
+      const exitedChildId = SessionId.make(ran.sessionId)
 
       yield* until(sessionStore.getSession(exitedChildId), (row) => (row?.process?.placedAt ?? null) !== null)
       yield* sessionStore.endProcess(exitedChildId, "exited")

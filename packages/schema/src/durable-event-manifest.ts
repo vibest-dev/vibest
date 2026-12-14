@@ -1,33 +1,57 @@
 import { Effect, Schema } from "effect"
 
+import { EnvironmentEvent } from "./environment-event.ts"
 import { Event, InvalidDurableEvent } from "./event.ts"
-import { MachineEvent } from "./machine-event.ts"
 import { ProcessEvent } from "./process-event.ts"
 import { ProjectEvent } from "./project-event.ts"
 import { SessionEvent } from "./session-event.ts"
 
 export * as DurableEventManifest from "./durable-event-manifest.ts"
 
-export const PublicEvents = Event.inventory(...ProjectEvent.Public, ...SessionEvent.Public, ...MachineEvent.Public)
+export const PublicEvents = Event.inventory(...ProjectEvent.Public, ...SessionEvent.Public, ...EnvironmentEvent.Public)
 
 export const AllDurableDefinitions = Event.inventory(
   ...ProjectEvent.Public,
   ...ProjectEvent.Internal,
   ...SessionEvent.Durable,
   ...ProcessEvent.Internal,
-  ...MachineEvent.Public,
-  ...MachineEvent.Internal,
+  ...EnvironmentEvent.Durable,
+  ...EnvironmentEvent.Internal,
 )
 
-export const DurableEvents = Event.durableMap(AllDurableDefinitions)
+const Historical = Event.inventory(
+  ...SessionEvent.Historical,
+  ...ProjectEvent.Historical,
+  ProcessEvent.HistoricalEnded,
+  ...EnvironmentEvent.Historical,
+)
+
+export const DurableEvents = Event.durableMap([...AllDurableDefinitions, ...Historical])
+const historical = Event.durableMap(Historical)
+
+export type ReadDefinition = AnyDurableDefinition | (typeof Historical)[number]
+
+export type ReadEvent = Event.Payload<ReadDefinition>
+
+export const isCurrent = (event: ReadEvent): event is DurableEvent =>
+  !historical.has(Event.versionedType(event.type, event.durable.version))
 
 export type PublicDurableDefinition = (typeof PublicEvents)[number]
 
 export type PublicEventType = PublicDurableDefinition["type"]
 
-export type PublicDurableEvent = {
-  readonly [D in PublicDurableDefinition as D["type"]]: Event.Payload<D>
-}[PublicEventType]
+type PublicFact<D extends Event.DurableDefinition> = ReturnType<typeof Event.expose<D["type"], D["data"], {}>>
+
+function facts<const Ds extends ReadonlyArray<Event.DurableDefinition>>(
+  definitions: Ds,
+): Schema.Union<{ readonly [K in keyof Ds]: PublicFact<Ds[K] & Event.DurableDefinition> }>
+function facts(definitions: ReadonlyArray<Event.DurableDefinition>): Schema.Top {
+  return Schema.Union(definitions.map((definition) => Event.expose(definition, {})))
+}
+
+const PublicFacts = facts(PublicEvents)
+
+export type PublicDurableEvent = typeof PublicFacts.Type
 
 export type PublicEventOf<T extends PublicEventType> = Extract<PublicDurableEvent, { readonly type: T }>
 
@@ -45,11 +69,18 @@ export const PublicEventTypes: ReadonlySet<string> = new Set(PublicEvents.map((d
 
 export const isPublicEventType = (type: string): type is PublicEventType => PublicEventTypes.has(type)
 
-const views: ReadonlyMap<string, (event: DurableEvent) => PublicDurableEvent> = new Map(
-  PublicEvents.map((view) => [view.type, Schema.decodeUnknownSync(Schema.toType(view))]),
-)
+const decodePublic = Schema.decodeUnknownSync(Schema.toType(PublicFacts))
 
-export const toPublic = (event: DurableEvent): PublicDurableEvent | undefined => views.get(event.type)?.(event)
+export const toPublic = (event: ReadEvent): PublicDurableEvent | undefined =>
+  isCurrent(event) && isPublicEventType(event.type)
+    ? decodePublic({
+        eventId: event.id,
+        createdAt: event.created,
+        type: event.type,
+        durable: event.durable,
+        data: event.data,
+      })
+    : undefined
 
 export const isDurableEventOf = <T extends DurableEventType>(
   type: T,
@@ -75,7 +106,7 @@ export const encodeData = <T>(definition: AnyDurableDefinition, data: T): Effect
     Effect.tap((json) => Schema.decodeUnknownEffect(definition.data)(JSON.parse(json), strict)),
   )
 
-export const decodeRow = (row: StoredRow): Effect.Effect<DurableEvent, InvalidDurableEvent> => {
+export const decodeRow = (row: StoredRow): Effect.Effect<ReadEvent, InvalidDurableEvent> => {
   const where = `event ${row.aggregateId} ${row.seq}`
 
   const refuse = (message: string) =>

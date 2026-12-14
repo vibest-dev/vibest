@@ -3,16 +3,18 @@ import fs from "node:fs"
 import os from "node:os"
 import path from "node:path"
 
+import { workspaceCli } from "@vibest/harness-build/cli"
 import { PROTOCOL } from "@vibest/schema/version"
 import { hookServer } from "@vibest/util/fakes/hook-server"
 import { assert, describe, it } from "vitest"
 
-import pkg from "../package.json" with { type: "json" }
-import { files, PLUGIN } from "../src/plugin.ts"
+import { PLUGIN, files as writeFiles } from "../src/plugin.ts"
+
+const { version, binary } = workspaceCli()
+const files = writeFiles(version)
 
 describe("@vibest/harness-agy", () => {
   const { dir, recorded, respond } = hookServer(files, "vibest-agy-")
-  const cli = path.join(import.meta.dirname, "../../cli/dist/vibest")
   const root = path.join(dir, PLUGIN)
 
   const agent = {
@@ -31,7 +33,13 @@ describe("@vibest/harness-agy", () => {
 
       const child = childProcess.spawn("sh", ["-c", entry.command ?? entry.hooks![0]!.command], {
         cwd: root,
-        env: { PATH: process.env.PATH ?? "/usr/bin:/bin", TMPDIR: dir, VIBEST_HOME: dir, VIBEST_CLI_PATH: cli, ...env },
+        env: {
+          PATH: process.env.PATH ?? "/usr/bin:/bin",
+          TMPDIR: dir,
+          VIBEST_HOME: dir,
+          VIBEST_CLI_PATH: binary,
+          ...env,
+        },
         stdio: ["pipe", "pipe", "pipe"],
       })
 
@@ -56,7 +64,7 @@ describe("@vibest/harness-agy", () => {
     assert.strictEqual(recorded[0]!.method, "POST")
     assert.strictEqual(recorded[0]!.path, "/api/hook/agy/prompt")
     assert.strictEqual(recorded[0]!.headers["vibest-protocol"], String(PROTOCOL))
-    assert.strictEqual(recorded[0]!.headers["user-agent"], `vibest-agy/${pkg.version}`)
+    assert.strictEqual(recorded[0]!.headers["user-agent"], `vibest-agy/${version}`)
     assert.strictEqual(recorded[0]!.headers["vibest-session-id"], `${agent.VIBEST_SESSION_ID};process=3`)
     assert.isUndefined(recorded[0]!.headers["vibest-project-id"])
     assert.strictEqual(recorded[0]!.headers["vibest-harness"], "agy")

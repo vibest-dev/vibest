@@ -37,6 +37,8 @@ func TestParseCallTargetHandlesDottedAndPositionalForms(t *testing.T) {
 	}{
 		{"github.create_issue", new(`{"a":1}`), nil, [3]string{"github", "create_issue", `{"a":1}`}, ""},
 		{"github.create_issue", nil, nil, [3]string{"github", "create_issue", "<none>"}, ""},
+		{"my.server", new("tool"), nil, [3]string{"my.server", "tool", "<none>"}, ""},
+		{"my.server", new("tool"), new(`{"a":1}`), [3]string{"my.server", "tool", `{"a":1}`}, ""},
 		{"a.b", new("tool"), new("{}"), [3]string{"a.b", "tool", "{}"}, ""},
 		{"github", new("list"), new("{}"), [3]string{"github", "list", "{}"}, ""},
 		{"github", nil, nil, [3]string{}, "Specify <server> <tool> [json] or <server.tool> [json]"},

@@ -2,10 +2,10 @@ import { HARNESS_HEADER, USER_AGENT_HEADER } from "@vibest/schema/headers"
 
 import pkg from "../package.json" with { type: "json" }
 
-export const HOOK = `#!/bin/sh
-# @vibest/harness-grok ${pkg.version}: posts hooks to vibest.sock through "$VIBEST_CLI_PATH" harness hook.
+const hookScript = (version: string) => `#!/bin/sh
+# @vibest/harness-grok ${version}: posts hooks to vibest.sock through "$VIBEST_CLI_PATH" harness hook.
 post() {
-  printf '%s' "$2" | "\${VIBEST_CLI_PATH:-vibest}" harness hook "$1" "${HARNESS_HEADER}: grok" "${USER_AGENT_HEADER}: vibest-grok/${pkg.version}" "content-type: \${3:-text/plain}" 2>&1
+  printf '%s' "$2" | "\${VIBEST_CLI_PATH:-vibest}" harness hook "$1" "${HARNESS_HEADER}: grok" "${USER_AGENT_HEADER}: vibest-grok/${version}" "content-type: \${3:-text/plain}" 2>&1
 }
 in_vibest() {
   [ -n "\${VIBEST_SESSION_ID:-}" ]
@@ -63,8 +63,8 @@ const hook = (action: string) => ({
 
 const on = (action: string) => [{ hooks: [hook(action)] }]
 
-export const files = {
-  "plugin.json": `${JSON.stringify({ name: "vibest", version: pkg.version, description: pkg.description }, null, 2)}\n`,
+export const files = (version: string) => ({
+  "plugin.json": `${JSON.stringify({ name: "vibest", version: version, description: pkg.description }, null, 2)}\n`,
   "hooks/hooks.json": `${JSON.stringify(
     {
       hooks: {
@@ -79,5 +79,5 @@ export const files = {
     null,
     2,
   )}\n`,
-  "hooks/vibest.sh": HOOK,
-} satisfies Readonly<Record<string, string>>
+  "hooks/vibest.sh": hookScript(version),
+})

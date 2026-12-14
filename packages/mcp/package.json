@@ -1,6 +1,5 @@
 {
   "name": "@vibest/mcp",
-  "version": "0.0.2-dev",
   "private": true,
   "license": "Apache-2.0",
   "type": "module",
@@ -8,8 +7,8 @@
     "./*": "./src/*.ts"
   },
   "scripts": {
-    "typecheck": "tsrs --noEmit --fast && tsrs --noEmit --fast -p test/tsconfig.json",
-    "test": "cd ../.. && bun ./node_modules/vitest/vitest.mjs run packages/mcp",
+    "typecheck": "tsrs --noEmit --fast",
+    "test": "bun ./node_modules/vitest/vitest.mjs run --config @vibest/vitest/config packages/mcp",
     "lint": "cd ../.. && oxlint packages/mcp"
   },
   "dependencies": {
@@ -22,6 +21,10 @@
   },
   "devDependencies": {
     "@effect/platform-bun": "catalog:",
-    "@effect/platform-node-shared": "catalog:"
+    "@effect/platform-node-shared": "catalog:",
+    "@types/bun": "catalog:",
+    "@vibest/typescript": "workspace:*",
+    "@vibest/vitest": "workspace:*",
+    "vitest": "catalog:"
   }
 }

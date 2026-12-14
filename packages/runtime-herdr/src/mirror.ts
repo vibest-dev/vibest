@@ -4,7 +4,7 @@ import { Duration, Effect, Option, type Scope } from "effect"
 import { type Cli, mirrorOf, profiles, said, sameTarget } from "./machines.ts"
 import { KIND, REMOTE_SESSION } from "./terminal-runtime.ts"
 
-type Event = VibestPlugin.Machine.Info
+type Event = VibestPlugin.Environment.Info
 
 const labelFor = (name: string, session: string) => `${name}/${session}`
 
@@ -34,7 +34,7 @@ const addArgs = (event: Event, session: string) => [
 const CONNECT_BUDGET = Duration.seconds(25)
 
 export const connect = (cli: Cli, event: Event) => {
-  const notes: Array<VibestPlugin.MachineNote> = []
+  const notes: Array<VibestPlugin.EnvironmentNote> = []
 
   return Effect.gen(function* () {
     const there = herdrThere(event)
@@ -83,7 +83,7 @@ export const connect = (cli: Cli, event: Event) => {
     if (holder !== undefined) {
       notes.push({
         message: `herdr here has a machine ${label} that is another one`,
-        fix: `herdr machine rename ${holder.id} --label <another label>, then vibest machine ls`,
+        fix: `herdr machine rename ${holder.id} --label <another label>, then vibest environment ls`,
       })
 
       return
@@ -117,7 +117,7 @@ export const connect = (cli: Cli, event: Event) => {
 }
 
 export const remove = (cli: Cli, event: Event) => {
-  const notes: Array<VibestPlugin.MachineNote> = []
+  const notes: Array<VibestPlugin.EnvironmentNote> = []
 
   return Effect.gen(function* () {
     const there = herdrThere(event)
@@ -155,8 +155,11 @@ export const remove = (cli: Cli, event: Event) => {
   )
 }
 
-export const mirror = (machine: VibestPlugin.MachineDomain, cli: Cli): Effect.Effect<void, never, Scope.Scope> =>
+export const mirror = (
+  environment: VibestPlugin.EnvironmentDomain,
+  cli: Cli,
+): Effect.Effect<void, never, Scope.Scope> =>
   Effect.gen(function* () {
-    yield* machine.hook("connect.after", (event) => connect(cli, event), { runtime: KIND })
-    yield* machine.hook("remove.after", (event) => remove(cli, event), { runtime: KIND })
+    yield* environment.hook("connect.after", (event) => connect(cli, event), { runtime: KIND })
+    yield* environment.hook("remove.after", (event) => remove(cli, event), { runtime: KIND })
   })

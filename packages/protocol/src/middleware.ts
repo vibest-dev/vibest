@@ -1,5 +1,6 @@
 import { GuidedError } from "@vibest/schema/error"
 import type { Declared } from "@vibest/schema/event"
+import type { ProjectId, SessionId } from "@vibest/schema/id"
 import { SessionNotFound } from "@vibest/schema/session"
 import { Context, Schema } from "effect"
 import { HttpApiMiddleware } from "effect/http-api"
@@ -20,8 +21,8 @@ export type CallerIdentity =
   | { readonly _tag: "Tcp"; readonly projectId?: string }
   | {
       readonly _tag: "Session"
-      readonly sessionId: string
-      readonly projectId: string
+      readonly sessionId: SessionId
+      readonly projectId: ProjectId
     }
   | {
       readonly _tag: "Remote"

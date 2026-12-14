@@ -267,7 +267,7 @@ func withRequestedOnClient[T any](client *api.Client, ping api.PingResult, f fun
 	value, err := f(client, ping, requestID)
 	var validation validationError
 	if err != nil && !errors.As(err, &validation) && retriable(err) {
-		retryPing, ok := awaitServerPing(client)
+		retryPing, ok := awaitServerPing(client.WithHeaders(api.ProtocolOnly()))
 		if !ok {
 			dispatchAPIError(err)
 			return zero, false
@@ -453,19 +453,16 @@ func callIgnoringAnswer(caller CallerContext, method, route string, body any) er
 	return err
 }
 
-func answerOn(m *Matches, machine *string, method, route string, body any) ([]byte, error) {
+func answerOn(m *Matches, method, route string, body any) ([]byte, error) {
 	caller, ok := callerOf(m)
 	if !ok {
 		return nil, errors.New(noCurrentDir)
-	}
-	if machine != nil {
-		caller.Machine = *machine
 	}
 	return answerAutostart(caller, method, route, body)
 }
 
 func requestJSON(m *Matches, method, route string, body any) (any, error) {
-	data, err := answerOn(m, nil, method, route, body)
+	data, err := answerOn(m, method, route, body)
 	if err != nil {
 		return nil, err
 	}
@@ -473,11 +470,7 @@ func requestJSON(m *Matches, method, route string, body any) (any, error) {
 }
 
 func executeAnswer(m *Matches, method, route string, body any) int {
-	return executeAnswerOn(m, nil, method, route, body)
-}
-
-func executeAnswerOn(m *Matches, machine *string, method, route string, body any) int {
-	data, err := answerOn(m, machine, method, route, body)
+	data, err := answerOn(m, method, route, body)
 	if err == nil {
 		_, err = printAnswer(data)
 	}

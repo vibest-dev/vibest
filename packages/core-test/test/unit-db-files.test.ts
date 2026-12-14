@@ -1,33 +1,27 @@
 import { Database as SqliteDatabase } from "bun:sqlite"
-import url from "node:url"
 
 import { assert, describe, it } from "@effect/vitest"
 import { Bus } from "@vibest/core/bus"
 import { Database } from "@vibest/core/database/database"
-import { type Migration, open } from "@vibest/core/database/migration"
-import {
-  APPLICATION_ID,
-  AUTOMATION_SCHEMA,
-  BASELINE_MIGRATIONS,
-  LOG_SCHEMA,
-  PROJECTION_SCHEMA,
-} from "@vibest/core/database/schema.sql"
+import { knownMigrations, type Migration, migrations, open } from "@vibest/core/database/migration"
+import { APPLICATION_ID, AUTOMATION_SCHEMA, LOG_SCHEMA, PROJECTION_SCHEMA } from "@vibest/core/database/schema.sql"
 import { InboxStore } from "@vibest/core/inbox/store"
 import { ProjectStore } from "@vibest/core/project/store"
 import { Projectors } from "@vibest/core/reactor"
 import { RemoteStore } from "@vibest/core/remote/store"
 import { SessionLive } from "@vibest/core/session/live"
 import { SessionStore } from "@vibest/core/session/store"
-import { ID } from "@vibest/schema/id"
 import { Identifier } from "@vibest/schema/identifier"
+import { Session } from "@vibest/schema/session"
 import { tempDirectory, projectOf } from "@vibest/testkit/fakes"
 import * as Platform from "@vibest/testkit/platform"
-import { database, session, place } from "@vibest/testkit/unit-helpers"
-import { Cause, Effect, Exit, FileSystem, Layer, Path } from "effect"
+import { database, session, place, testIdentity, testIdentityLayer } from "@vibest/testkit/unit-helpers"
+import { Cause, Effect, Exit, FileSystem, Layer, Path, Schema } from "effect"
 import { SqlClient } from "effect/sql"
 
 const ENTRY = { agent: "coordinator" } as const
-const builtIn = [...BASELINE_MIGRATIONS]
+const builtIn = [...knownMigrations()]
+const owner = testIdentity.id
 
 describe("Db", () => {
   const fileAt = (dir: string, name: string) => Path.Path.pipe(Effect.map((path) => path.join(dir, name)))
@@ -61,6 +55,7 @@ describe("Db", () => {
   const brokenInstall = (file: string, how: "fail" | "interrupt") =>
     Layer.mergeAll(ProjectStore.layer, SessionStore.layer, InboxStore.layer, RemoteStore.layer).pipe(
       Layer.provideMerge(Database.layer),
+      Layer.provide(testIdentityLayer),
       Layer.provide(Projectors.layer),
       Layer.provide(Bus.layer),
       Layer.provide(SessionLive.layer),
@@ -96,15 +91,15 @@ describe("Db", () => {
         assert.deepStrictEqual(yield* header(file), { applicationId: 0, userVersion: 0, objects: 0 })
         yield* Effect.gen(function* () {
           const db = { session: yield* SessionStore.Service }
+          const known = Session.Id.make("ses_aaaaaaaaaaaa0000000000000A")
+          assert.isTrue(yield* db.session.insertSession(session(known), yield* projectOf("r")))
           assert.isTrue(
-            yield* db.session.insertSession(session("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"), yield* projectOf("r")),
-          )
-          assert.match(
-            (yield* db.session.startRoot(yield* projectOf("r"), "pi", place, {
-              ...ENTRY,
-              targetSessionId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
-            })).sessionId,
-            ID,
+            Schema.is(Session.Id)(
+              (yield* db.session.startRoot(yield* projectOf("r"), "pi", place, {
+                ...ENTRY,
+                targetSessionId: known,
+              })).sessionId,
+            ),
           )
         }).pipe(Effect.provide(database(file)))
         assert.strictEqual((yield* header(file)).applicationId, APPLICATION_ID)
@@ -170,7 +165,7 @@ describe("Db", () => {
   it.effect("pending migrations run in order at open, each once and recorded; a failing one changes nothing", () =>
     Effect.gen(function* () {
       const file = yield* fileAt(yield* tempDirectory("vibest-migrations-"), "vibest.db")
-      yield* Effect.void.pipe(Effect.provide(database(file)))
+      yield* open(owner).pipe(Effect.provide(Platform.sqlite(file)))
       const ran: Array<string> = []
 
       const marking = (id: string, key: string, fails = false): Migration => ({
@@ -194,12 +189,12 @@ describe("Db", () => {
       })
 
       const steps = [marking("20270101000000_a", "later_a"), marking("20270102000000_b", "later_b")]
-      yield* open(steps).pipe(Effect.provide(runner(file, steps)))
-      yield* open(steps).pipe(Effect.provide(runner(file, steps)))
+      yield* open(owner, [...migrations, ...steps]).pipe(Effect.provide(runner(file, steps)))
+      yield* open(owner, [...migrations, ...steps]).pipe(Effect.provide(runner(file, steps)))
       assert.deepStrictEqual(ran, ["20270101000000_a", "20270102000000_b"])
       const before = yield* snapshotOf(file, steps)
       const failingSteps = [...steps, marking("20270103000000_c", "later_c", true)]
-      const failing = open(failingSteps)
+      const failing = open(owner, [...migrations, ...failingSteps])
       assert.isTrue(Exit.isFailure(yield* Effect.exit(failing.pipe(Effect.provide(runner(file, failingSteps))))))
       assert.deepStrictEqual(yield* snapshotOf(file, steps), before, "the failed open rolled everything back")
       assert.deepStrictEqual(yield* state.pipe(Effect.provide(Platform.sqlite(file, knownOf(steps)))), {
@@ -212,7 +207,7 @@ describe("Db", () => {
   it.effect("a migration that adds an index to the schema runs on a baseline database", () =>
     Effect.gen(function* () {
       const file = yield* fileAt(yield* tempDirectory("vibest-migrate-index-"), "vibest.db")
-      yield* Effect.void.pipe(Effect.provide(database(file)))
+      yield* open(owner).pipe(Effect.provide(Platform.sqlite(file)))
       const index = "CREATE INDEX project_archive_lookup ON project (archived_at)"
       const schema = [...LOG_SCHEMA, ...PROJECTION_SCHEMA, ...AUTOMATION_SCHEMA, index]
       const id = "20270101000000_project_archive_lookup"
@@ -223,8 +218,8 @@ describe("Db", () => {
         up: (tx) => tx.unsafe(index).pipe(Effect.tap(() => Effect.sync(() => ran.push(id)))),
       }
 
-      yield* open([step], schema).pipe(Effect.provide(runner(file, [step])))
-      yield* open([step], schema).pipe(Effect.provide(runner(file, [step])))
+      yield* open(owner, [...migrations, step], schema).pipe(Effect.provide(runner(file, [step])))
+      yield* open(owner, [...migrations, step], schema).pipe(Effect.provide(runner(file, [step])))
       assert.deepStrictEqual(ran, [step.id])
       assert.deepStrictEqual(
         yield* Effect.flatMap(
@@ -239,12 +234,12 @@ describe("Db", () => {
   it.effect("an event whose projector fails during replay is named by its aggregate and seq", () =>
     Effect.gen(function* () {
       const file = yield* fileAt(yield* tempDirectory("vibest-replay-projector-"), "vibest.db")
-      const twice = "dddddddd-dddd-4ddd-8ddd-dddddddddddd"
+      const twice = "prj_dddddddddddd0000000000000D"
       yield* Effect.void.pipe(Effect.provide(database(file)))
       yield* writeSql(file, [
         `INSERT INTO event_sequence (aggregate_id, seq) VALUES ('${twice}', 2)`,
-        `INSERT INTO event (id, aggregate_id, seq, created, type, data) VALUES ('evt_${Identifier.make().ascending()}', '${twice}', 1, 5, 'project.created.1', '{"projectId":"${twice}","directory":"/twice-1","repositories":[]}')`,
-        `INSERT INTO event (id, aggregate_id, seq, created, type, data) VALUES ('evt_${Identifier.make().ascending()}', '${twice}', 2, 5, 'project.created.1', '{"projectId":"${twice}","directory":"/twice-2","repositories":[]}')`,
+        `INSERT INTO event (id, aggregate_id, seq, created, type, data) VALUES ('evt_${Identifier.encode(false, 5, 1, "00000000000000")}', '${twice}', 1, 5, 'project.created.1', '{"projectId":"${twice}","directory":"/twice-1","repositories":[]}')`,
+        `INSERT INTO event (id, aggregate_id, seq, created, type, data) VALUES ('evt_${Identifier.encode(false, 5, 2, "00000000000000")}', '${twice}', 2, 5, 'project.created.1', '{"projectId":"${twice}","directory":"/twice-2","repositories":[]}')`,
       ])
 
       const exit = yield* Effect.exit(
@@ -255,41 +250,22 @@ describe("Db", () => {
     }).pipe(Effect.provide(Platform.services)),
   )
 
-  it.effect("a migration rewrites an old-shape event in place at open", () =>
+  it.effect("a migration cannot update or delete the immutable event log", () =>
     Effect.gen(function* () {
       const file = yield* fileAt(yield* tempDirectory("vibest-migrate-event-"), "vibest.db")
-      const old = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee"
-      yield* Effect.void.pipe(Effect.provide(database(file)))
+      yield* open(owner).pipe(Effect.provide(Platform.sqlite(file)))
       yield* writeSql(file, [
-        `INSERT INTO event_sequence (aggregate_id, seq) VALUES ('${old}', 1)`,
-        `INSERT INTO event (id, aggregate_id, seq, created, type, data) VALUES ('evt_${Identifier.make().ascending()}', '${old}', 1, 5, 'project.created.1', '{"projectId":"${old}","directory":"/old"}')`,
+        `INSERT INTO event_sequence (aggregate_id, seq) VALUES ('old', 1)`,
+        `INSERT INTO event (id, aggregate_id, seq, created, type, data) VALUES ('evt_${Identifier.encode(false, 5, 3, "00000000000000")}', 'old', 1, 5, 'project.created.1', '{"projectId":"old","directory":"/old"}')`,
       ])
+      const before = yield* snapshotOf(file)
 
-      const fill: Migration = {
-        id: "20270101000000_repositories",
-        up: (tx) =>
-          tx`UPDATE event SET data = json_set(data, '$.repositories', json('[]'))
-            WHERE type = 'project.created.1' AND json_extract(data, '$.repositories') IS NULL`,
+      for (const statement of ["UPDATE event SET data = '{}'", "DELETE FROM event"]) {
+        const step: Migration = { id: "20270101000000_rewrite", up: (tx) => tx.unsafe(statement) }
+        const exit = yield* Effect.exit(open(owner, [...migrations, step]).pipe(Effect.provide(runner(file, [step]))))
+        assert.include(failureOf(exit), "event is append-only")
+        assert.deepStrictEqual(yield* snapshotOf(file), before)
       }
-
-      const unmigrated = yield* Effect.exit(
-        Effect.flatMap(Bus.Service, (bus) => bus.rebuild).pipe(Effect.provide(runner(file))),
-      )
-
-      assert.include(failureOf(unmigrated), `event ${old} 1`)
-
-      yield* open([fill]).pipe(Effect.provide(runner(file, [fill])))
-      yield* open([fill]).pipe(Effect.provide(runner(file, [fill])))
-      assert.deepStrictEqual(
-        yield* Effect.flatMap(
-          SqlClient.SqlClient,
-          (sql) =>
-            sql<{ data: string; applied: number }>`SELECT data,
-            (SELECT count(*) FROM migration WHERE id = ${fill.id}) AS applied
-            FROM event WHERE aggregate_id = ${old}`,
-        ).pipe(Effect.provide(Platform.sqlite(file, knownOf([fill])))),
-        [{ data: `{"projectId":"${old}","directory":"/old","repositories":[]}`, applied: 1 }],
-      )
     }).pipe(Effect.provide(Platform.services)),
   )
 
@@ -473,15 +449,19 @@ describe("Db", () => {
       const dir = yield* tempDirectory("vibest-schema-race-")
       const file = yield* fileAt(dir, "vibest.db")
       const script = yield* fileAt(dir, "open.ts")
-      const dbModule = url.fileURLToPath(new URL("../../../packages/core/src/database/database.ts", import.meta.url))
-      const platformModule = url.fileURLToPath(new URL("../../platform-bun/src/bun.ts", import.meta.url))
+      const dbModule = import.meta.resolve("@vibest/core/database/database")
+      const identityModule = import.meta.resolve("@vibest/core/identity")
+      const platformModule = import.meta.resolve("@vibest/platform-bun/bun")
       yield* fs.writeFileString(
         script,
         [
-          'import { Effect, Layer } from "effect"',
+          `import { Effect, Layer } from ${JSON.stringify(import.meta.resolve("effect"))}`,
+          `import { fakeRandom } from ${JSON.stringify(import.meta.resolve("@vibest/core/fakes/secure-random"))}`,
+          `import { Identity } from ${JSON.stringify(identityModule)}`,
           `import { Database } from ${JSON.stringify(dbModule)}`,
           `import * as Platform from ${JSON.stringify(platformModule)}`,
-          "await Effect.runPromise(Effect.void.pipe(Effect.provide(Database.layer.pipe(Layer.provide(Platform.sqlite(process.argv[2]!))))))",
+          `const identity = Layer.succeed(Identity.Service, { id: "${owner}", name: "test" })`,
+          "await Effect.runPromise(Effect.void.pipe(Effect.provide(Database.layer.pipe(Layer.provide(identity), Layer.provide(Platform.sqlite(process.argv[2]!)), Layer.provide(fakeRandom)))))",
           "",
         ].join("\n"),
       )
@@ -510,7 +490,9 @@ describe("Db", () => {
       yield* fs.chmod(`${file}-wal`, 0o644)
       yield* fs.chmod(`${file}-shm`, 0o644)
 
-      yield* Effect.void.pipe(Effect.provide(Database.layer.pipe(Layer.provide(Platform.sqlite(file)))))
+      yield* Effect.void.pipe(
+        Effect.provide(Database.layer.pipe(Layer.provide(testIdentityLayer), Layer.provide(Platform.sqlite(file)))),
+      )
 
       for (const suffix of ["", "-wal", "-shm"]) {
         const candidate = `${file}${suffix}`

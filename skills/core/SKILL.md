@@ -5,18 +5,20 @@ description: How vibest works and which vibest command or skill to use. Read it 
 
 # vibest core
 
-vibest runs coding agents (sessions) in terminal panes, one worktree each, and carries messages between them. This is the map; the specialised skills hold the procedures.
+vibest runs coding agents (sessions) in terminal panes and carries messages between them. Session facts say which directory this one is in. A bare root may be the user's own checkout. A session started with `vibest run` gets its own worktree unless `--worktree` shares another session's directory. This is the map; the specialised skills hold the procedures.
 
 ## Mental model
 
-- **Session**: one instance of an agent, with one long-lived conversation, on a harness (claude, pi, agy, grok). Its id is `ses_…`; a unique prefix that starts with `ses_` works too. The id stays when `vibest handoff` moves the session to another harness, provider or model, and only `vibest archive` ends it.
+- **Session**: one instance of an agent, with one long-lived conversation, on a harness (claude, pi, agy, grok, opencode). Keep its `environmentId` (UUID) and full `sessionId` (`ses_…`) together. A command taking a session ID accepts a unique `ses_` prefix; a JSON session reference requires both full IDs. The id stays when `vibest handoff` moves the session to another harness, provider or model, and only `vibest archive` ends it.
 - **Root session**: one the user opened with bare `vibest` in a project; each bare `vibest` starts a new one, and `vibest --continue` or `vibest --resume <id>` reopens one. The user talks to it.
-- **Subagent**: a session started with `vibest run`. Any session can run `vibest run`, a root session or a subagent; the new session's creator is its parent, and what it sends with `vibest send` and its notices go to that creator. It has its own worktree (detached, on no branch) and cannot see its creator's conversation: the task must be self-contained.
-- **Messages are pushed**: a message from another session arrives as `<vibest-agent-message>`; a vibest notice as `<vibest-message>`. Never poll, sleep or loop on `vibest result` waiting for one: end your execution and the message wakes you. An execution end sends nothing by itself; a session reports with `vibest send`.
-- **Issues and attention**: your session facts list your own issue (`Issue: I-<n>`), the project's active issues and how many attention items wait on the user, as of when your process started; `vibest issue ls` and `vibest attention ls` are current.
+- **Subagent**: a session started with `vibest run`. Any session can run `vibest run`, a root session or a subagent; its session facts say how to report to the session that started it. By default it has its own worktree (detached, on no branch). `vibest run --worktree <id>` uses that session's directory instead. It cannot see its creator's conversation: the task must be self-contained. Session facts say whether this directory is that new worktree, the user's checkout, or one another session started.
+- **Messages are pushed**: a message from another session arrives as `<vibest-agent-message>`; a vibest notice as `<vibest-message>`. Never poll, sleep or loop on `vibest result` waiting for one: end your execution and the message wakes you. An execution end sends nothing by itself; a session reports with `vibest send`. Three or more queued messages, or two whose text is over 16 KiB, arrive as a notice naming a file; read that file for the original text before you act on one.
+- **Issues and attention**: session facts list your own issue (`Issue: I-<n>`), the project's active issues and how many attention items wait on the user, as of when your process started, only when that launch included the board. A fresh root omits the board. `vibest issue ls` and `vibest attention ls` are current.
 - **Project folder** (its absolute path is in your session facts; shared by every agent of the project): `preferences.md` (how the user likes work done), `notes.md` (where the project stands), `memory/` (`MEMORY.md` index plus one topic file per lesson), `artifacts/` (human-facing deliverables only). Scratch files and handoffs go in the project scratchpad (its path is in your session facts too).
 
 ## Commands
+
+These examples use local sessions. `vibest environment ls` shows this environment's UUID and its peers. To start or address a session elsewhere, pass `--environment-id <uuid>`, for example `vibest send --environment-id <uuid> <id> -- '<text>'`. Use the sender's `<environment-id>` and `<session-id>` from the message envelope, not a display name.
 
 | Need                     | Command                                                                                        |
 | ------------------------ | ---------------------------------------------------------------------------------------------- |
@@ -37,7 +39,7 @@ vibest runs coding agents (sessions) in terminal panes, one worktree each, and c
 
 Every command has `--help` with its full flags. Anything the commands above do not cover goes through `vibest api`, which reaches every vibestd operation: start with `vibest api` (its groups), `vibest api <group>` or `vibest api --search '<words>'`, then `vibest api <operation> --help` for its fields and an example. It takes each field as a flag in kebab case (`--session-id`), a repeated flag for a list and `--data '<json>'` for nested values, and prints vibestd's answer as JSON.
 
-Read a command's `--help` for the shape of what it prints: the TypeScript type of its JSON and the errors it can fail with. In an agent session an answer over 20 KiB comes back as `{ truncated: true, outputFile, byteCount, outputType, itemCount? }`: the whole answer is JSON in `outputFile` (in your session's scratchpad folder), of type `outputType`; read the part you need with `jq` instead of the whole file, or pass `--full` when you need it on stdout. A person running a command always gets the whole answer.
+Read a command's `--help` for the shape of what it prints: the TypeScript type of its JSON and the errors it can fail with. In an agent session an answer over 20 KiB comes back as `{ truncated: true, outputFile, byteCount, outputType, itemCount? }`: the whole answer is JSON in `outputFile` (in your session's scratchpad folder), of type `outputType`; read the part you need with `jq` instead of the whole file. `--full` bypasses only this outer 20 KiB spill and prints that JSON on stdout. It does not undo an inner tool result already capped at 2,000 lines or 50 KiB; the `mcp` skill describes that cap and the further spill file it names. A person running a command always gets the whole answer.
 
 ## Secrets and sign-in
 

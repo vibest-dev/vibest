@@ -6,7 +6,7 @@ Implementation notes for the [plugin architecture](architecture.md#7-plugin-arch
 
 Builtin plugins load first, in the order of `pre` in `packages/plugin-builtins/src/index.ts` (`vibest.agent`, `vibest.guard`, `vibest.harness-pi`, `vibest.harness-claude`,
 `vibest.harness-agy`, `vibest.harness-grok`, `vibest.harness-opencode`, `vibest.runtime-herdr-core`, `vibest.runtime-herdr`,
-`vibest.runtime-rex`, `vibest.runtime-choice`, `vibest.harness-default`, `vibest.agent-files`, then the optional `vibest.report-reminder` and `vibest.idle-stop` when `vibest.json` names their ids), then the plugins
+`vibest.runtime-rex`, `vibest.runtime-choice`, `vibest.agent-files`, then the optional `vibest.report-reminder` and `vibest.idle-stop` when `vibest.json` names their ids), then the plugins
 directory, then
 `vibest.json` in the order written. Registration order is detection order for runtime callers (herdr-core before
 herdr) and the order of `transform`s on a registry, so a user plugin sees and may change the builtin definitions.
@@ -57,24 +57,24 @@ under load FSEvents drops events outright (Bun does not pass on its "dropped, re
 for good, while the next unrelated write is reported. The periodic read bounds that loss to about a second. A teardown that times out is left
 running, so an old revision's finalizers can overlap the new setup.
 
-## Machine hooks
+## Environment hooks
 
-`ctx.machine.hook("connect.after" | "remove.after", callback, { runtime? })` subscribes to `machine.connect.after` and `machine.remove.after`
-and returns a `Registration`; `{ runtime: id }` scopes the hook to one runtime (`Plugins.machine(hook, event,
+Built-in `ctx.environment.hook("connect.after" | "remove.after", callback, { runtime? })` subscribes to `environment.connect.after` and `environment.remove.after`
+and returns a `Registration`; `{ runtime: id }` scopes the hook to one runtime (`Plugins.environment(hook, event,
 runtime?)`: with a runtime, the hooks scoped to it plus the unscoped ones run; without one, all of them). Unlike
 `agent.*`, every subscriber runs, one after another, even after one crashed or timed out; each is bounded by 30 s (hc's
 own dial goes over ssh), not the 5 s host default. Each callback gets a frozen event and returns its notes (an array of
 `{ message, fix? }`, or void); the notes come back tagged with the plugin, and a crash or a timeout becomes a note of
 its own (`plugin <id> crashed: …`, `plugin <id> timed out after 30s`). Each commit of the
 runtime registry publishes the ids of the runtime definitions it added or replaced (`Runtimes.added`), and `connect`
-fires for each of them on every connected machine, so a runtime plugin loaded later catches up. When they fire:
-[multi-machine.md](multi-machine.md#terminals-on-other-machines). `@vibest/plugin/testing` `machineHooks(plugin)`
-fires a plugin's machine hooks in its own tests.
+fires for each of them on every connected environment, so a runtime plugin loaded later catches up. When they fire:
+[multi-environment.md](multi-environment.md#terminals-in-other-environments). `@vibest/plugin/testing` `environmentHooks(plugin)`
+fires a plugin's environment hooks in its own tests.
 
 ## Running hooks
 
 `plugin/hooks.ts` is the host's one hook registry (the `Hooks.node` service): it registers and runs both `agent.*` and
-`machine.*` hooks. Every registration is keyed by the activation that made it and removed with that activation's scope;
+`environment.*` hooks. Every registration is keyed by the activation that made it and removed with that activation's scope;
 dispatch takes the registrations of the active activations in plugin load order, and in registration order within one
 activation, so a late registration or a retired revision whose teardown overran its deadline never changes the order
 or runs beside its replacement. `Hooks.run` bounds one call and counts it in the

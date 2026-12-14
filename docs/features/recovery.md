@@ -28,8 +28,9 @@ the execution's reply, and it sends nothing.
 
 ## S24. vibestd killed mid-delivery
 
-When vibestd is killed while it delivers a message, that message fails once with a notice that it may or may not have
-arrived, is not delivered again, and a later send is delivered.
+When vibestd is killed while it delivers a message, the next vibestd tells the creator once that the session did not
+start the execution it was sent. A message the harness never accepted waits, once, for the session's next take; one the
+harness may have received is not delivered again. A later send is delivered.
 
 ## S25. herdr hands over to a new server
 

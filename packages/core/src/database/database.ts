@@ -3,6 +3,7 @@ import { Context, Effect, Layer, Predicate, Schedule, String as Str } from "effe
 import { SqlClient, SqlError } from "effect/sql"
 
 import { PlatformNode } from "../effect/platform.ts"
+import { Identity } from "../identity.ts"
 import { open } from "./migration.ts"
 
 export * as Database from "./database.ts"
@@ -28,12 +29,15 @@ export class Service extends Context.Service<Service, Interface>()("vibest/Datab
 export const layer = Layer.effect(
   Service,
   Effect.gen(function* () {
+    const identity = yield* Identity.Service
     const sql = yield* SqlClient.SqlClient
-    yield* open()
+    yield* open(identity.id)
     yield* sql.unsafe("PRAGMA foreign_keys = ON")
     yield* retryLockTimeout(sql.unsafe("PRAGMA journal_mode = WAL"))
     yield* sql.unsafe("PRAGMA synchronous = NORMAL")
     yield* sql`UPDATE kv SET value = value WHERE key = ''`
+
+    if (identity.saveFingerprint) yield* identity.saveFingerprint
 
     return Service.of({ sql })
   }),
@@ -42,5 +46,5 @@ export const layer = Layer.effect(
 export const node = LayerNode.make({
   service: Service,
   layer,
-  deps: [PlatformNode.sqlClient],
+  deps: [Identity.node, PlatformNode.sqlClient, PlatformNode.secureRandom],
 })

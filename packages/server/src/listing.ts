@@ -1,26 +1,46 @@
 import { type BusEvent } from "@vibest/core/bus"
 import { archived, terminalOf } from "@vibest/core/database/rows"
+import { ListScope } from "@vibest/core/environment/remote"
 import { Harness, harnessGet } from "@vibest/core/harness"
 import { Harnesses } from "@vibest/core/harness/registry"
 import { IssueStore } from "@vibest/core/issue/store"
-import { ListScope } from "@vibest/core/machine/remote"
 import { Project } from "@vibest/core/project"
 import { projectInfos } from "@vibest/core/project/info"
 import { ProjectStore } from "@vibest/core/project/store"
 import { Session } from "@vibest/core/session"
 import { SessionStore } from "@vibest/core/session/store"
 import type { EventStream } from "@vibest/schema/event-stream"
-import { type Paged, type PageRequest, pageOf } from "@vibest/schema/page"
+import { ProjectId } from "@vibest/schema/id"
+import { pageOf, sessionTie, type PageRequest, type Paged } from "@vibest/schema/page"
+import type { Session as SessionSchema } from "@vibest/schema/session"
 import { canonicalTarget, type TerminalTarget } from "@vibest/schema/terminal"
 import { LayerNode } from "@vibest/util/layer-node"
 import { Context, Effect, Layer, Predicate } from "effect"
 
 export const change = (event: EventStream.Change): EventStream.Change => event
 
-type Created = { readonly createdAt: number; readonly sessionId: string }
+type Created = { readonly createdAt: number; readonly sessionId: string; readonly environmentId: string }
 
 const byCreation = (a: Created, b: Created) =>
-  a.createdAt - b.createdAt || (a.sessionId < b.sessionId ? -1 : a.sessionId > b.sessionId ? 1 : 0)
+  a.createdAt - b.createdAt ||
+  (a.sessionId < b.sessionId
+    ? -1
+    : a.sessionId > b.sessionId
+      ? 1
+      : a.environmentId < b.environmentId
+        ? -1
+        : a.environmentId > b.environmentId
+          ? 1
+          : 0)
+
+export const afterAnchor = <A extends Created>(rows: ReadonlyArray<A>, after: PageRequest["after"]) => {
+  const tie = sessionTie(after)
+
+  if (tie === undefined) return rows
+  const bound = { createdAt: tie[0], sessionId: tie[1], environmentId: tie[2] }
+
+  return rows.filter((row) => byCreation(row, bound) > 0)
+}
 
 export const mergedPage = <A extends Created>(
   rows: ReadonlyArray<A>,
@@ -30,12 +50,12 @@ export const mergedPage = <A extends Created>(
   const sorted = [...rows].sort(byCreation)
   const bound = [...ends].sort(byCreation)[0]
   const kept = bound === undefined ? sorted : sorted.filter((row) => byCreation(row, bound) <= 0)
-  const page = pageOf(kept, limit, (row) => [row.createdAt, row.sessionId])
+  const page = pageOf(kept, limit, (row) => [row.createdAt, row.sessionId, row.environmentId])
   const last = page.data.at(-1)
 
   return page.next !== undefined || bound === undefined || last === undefined
     ? page
-    : { data: page.data, next: [last.createdAt, last.sessionId] }
+    : { data: page.data, next: [last.createdAt, last.sessionId, last.environmentId] }
 }
 
 export const sessionListing = (deps: {
@@ -50,12 +70,19 @@ export const sessionListing = (deps: {
   const { projectStore, sessionStore, projects, sessions, harness, harnesses, issueStore } = deps
   const infos = projectInfos(projects, projectStore)
 
-  const onIssue = (projectId: string, ids: ReadonlyArray<string>, page?: PageRequest) =>
-    sessions.list({ projectId, stopped: true, ids, ...(page !== undefined && { page }) })
+  const onIssue = (projectId: string, refs: readonly SessionSchema.Ref[], page?: PageRequest) =>
+    sessions.list({
+      projectId,
+      stopped: true,
+      ids: refs.flatMap((ref) => (ref.environmentId === sessionStore.environmentId ? [ref.sessionId] : [])),
+      ...(page !== undefined && { page }),
+    })
 
   const filterOf = (scope: ListScope) =>
     Predicate.isTagged(scope, "Remote")
-      ? { remote: scope }
+      ? scope.project === "" && scope.session === undefined
+        ? {}
+        : { remote: scope }
       : Predicate.isTagged(scope, "Project")
         ? { projectId: scope.id }
         : {}
@@ -68,20 +95,25 @@ export const sessionListing = (deps: {
       const identity = yield* sessionStore.sessionIdentity(id)
 
       if (identity === undefined) return []
-      const removed = change({ type: "session.removed", data: { sessionId: id, projectId: identity.projectId } })
-      const row = yield* sessionStore.getSession(id)
+
+      const removed = change({
+        type: "session.removed",
+        data: { sessionId: identity.id, projectId: identity.projectId },
+      })
+
+      const row = yield* sessionStore.getSession(identity.id)
 
       if (row === undefined || archived(row)) return [removed]
 
-      const status = change({ type: "session.status", data: { status: yield* sessions.status(id) } })
+      const status = change({ type: "session.status", data: { status: yield* sessions.status(identity.id) } })
 
       if (!info) return [status]
-      const [session] = yield* sessions.list({ ids: [id], stopped: true })
+      const [session] = yield* sessions.list({ ids: [identity.id], stopped: true })
 
       return session === undefined ? [status] : [change({ type: "session.updated", data: { session } }), status]
     }).pipe(Effect.catchTag("SessionNotFound", () => Effect.succeed([])))
 
-  const watchProject = (id: string) =>
+  const watchProject = (id: ProjectId) =>
     Effect.gen(function* () {
       const [project] = yield* Effect.flatMap(projectStore.activeProjects(id), infos)
 
@@ -121,7 +153,7 @@ export const sessionListing = (deps: {
 
   const watchDeltas = (events: ReadonlyArray<BusEvent>) =>
     Effect.gen(function* () {
-      const projectIds = new Set<string>()
+      const projectIds = new Set<ProjectId>()
       const sessionIds = new Set<string>()
       const statusIds = new Set<string>()
       const harnessIds = new Set<string>()
@@ -132,7 +164,7 @@ export const sessionListing = (deps: {
           issues.set(event.data.issueId, event.data)
         else if (event.type === "session.changed") sessionIds.add(event.data.sessionId)
         else if (event.type === "harness.changed") harnessIds.add(event.data.harness)
-        else if (event.type === "project.changed") projectIds.add(event.data.projectId)
+        else if (event.type === "project.changed") projectIds.add(ProjectId.make(event.data.projectId))
         else if (event.type === "terminal.exited")
           for (const id of yield* sessionsAt(event.data.runtime, event.data.terminal)) sessionIds.add(id)
         else if (event.type === "terminal.state" || event.type === "terminal.seen")

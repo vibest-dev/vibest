@@ -1,0 +1,16 @@
+{
+  "name": "@vibest/oxlint",
+  "private": true,
+  "description": "Custom oxlint rules and their Vitest coverage. Not published.",
+  "type": "module",
+  "scripts": {
+    "test": "bun ./node_modules/vitest/vitest.mjs run --config @vibest/vitest/config tools/oxlint",
+    "lint": "cd ../.. && oxlint tools/oxlint"
+  },
+  "devDependencies": {
+    "@effect/vitest": "catalog:",
+    "@vibest/vitest": "workspace:*",
+    "effect": "catalog:",
+    "vitest": "catalog:"
+  }
+}

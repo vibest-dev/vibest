@@ -1,10 +1,8 @@
-import crypto from "node:crypto"
-
 import { assert, describe, it } from "@effect/vitest"
 import { SealedFile } from "@vibest/core/effect/sealed-file"
 import { Effect } from "effect"
 
-const key = crypto.randomBytes(32)
+const key = Buffer.alloc(32, 0xfb)
 const standard = key.toString("base64")
 const url = key.toString("base64url")
 

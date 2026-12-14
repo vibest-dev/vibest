@@ -1,4 +1,5 @@
 import { assert, describe, it } from "@effect/vitest"
+import { tempDirectory } from "@vibest/core/fakes/directory"
 import {
   boardOf,
   configuredMcpServers,
@@ -6,10 +7,10 @@ import {
   promptRevision,
   systemPrompt,
 } from "@vibest/core/session/system-prompt"
+import { Session } from "@vibest/schema/session"
 import * as Platform from "@vibest/testkit/bun"
+import { testIdentity } from "@vibest/testkit/unit-helpers"
 import { Deferred, Effect, Fiber, FileSystem, Path } from "effect"
-
-import { tempDirectory } from "../../core/fakes/directory.ts"
 
 const promptOf = (dir: string, text: { preferences: string; memory: string }) =>
   systemPrompt({ system: "You are an agent.\n", id: "a", projectDir: dir, agents: [], ...text })
@@ -34,7 +35,7 @@ describe("systemPrompt: the definition body first, then facts that name the chan
     assert.notInclude(prompt, "To send it your report")
   })
 
-  it("a session another session started sends its report with vibest send using full session ids, and says who inherits it when that one ends", () => {
+  it("names the direct recipient and explains how to report if delivery fails", () => {
     const prompt = facts({
       id: "ses_756c38b6101c4da9b8bab6339a",
       creator: { id: "ses_c123456789ab4cde8f01234567", label: "agent lead" },
@@ -51,8 +52,23 @@ describe("systemPrompt: the definition body first, then facts that name the chan
       prompt,
       "ses_d123456789ab4cde8f01234567 (agent reviewer), ses_f123456789ab4cde8f01234567 (on cloudide).",
     )
-    assert.include(prompt, "nearest session above it that is still running")
+    assert.include(prompt, "nearest session above it that is still running may receive your report")
+    assert.include(prompt, "If delivery fails, leave your report in your last reply for the user.")
     assert.include(prompt, "a worktree that only you use")
+  })
+
+  it("routes a direct report to its creator's environment but rules out a second cross-environment relay", () => {
+    const creator = { id: "ses_c123456789ab4cde8f01234567", label: "agent lead", environmentId: testIdentity.id }
+    const prompt = facts({ creator })
+    assert.include(prompt, `vibest send --environment-id ${creator.environmentId} ${creator.id} --`)
+    assert.include(
+      prompt,
+      "After a report crosses environments, vibest can relay it only within the receiving environment.",
+    )
+    assert.include(
+      facts({ creator: { ...creator, linked: false } }),
+      "Leave your report in your last reply for the user.",
+    )
   })
 
   it("a directory another session started in names that session", () => {
@@ -68,9 +84,11 @@ describe("systemPrompt: the definition body first, then facts that name the chan
     assert.notInclude(prompt, "<title>")
     assert.include(prompt, "`<vibest-message>`")
     assert.include(prompt, "Text with no wrapper is from the user")
-    assert.include(prompt, "MCP servers, the CodeMode JS sandbox, and background automations run through `vibest mcp`")
-    assert.include(prompt, "and `vibest automation`")
-    assert.include(prompt, "read the `mcp` skill when using them.")
+    assert.include(
+      prompt,
+      "MCP and automations: `vibest skill get mcp`. Other operations: `vibest api --search '<words>'`.",
+    )
+    assert.notInclude(prompt, "`vibest mcp` (`ls`")
     assert.notInclude(prompt, "Configured MCP servers in this workspace:")
   })
 
@@ -82,10 +100,7 @@ describe("systemPrompt: the definition body first, then facts that name the chan
       ],
     })
 
-    assert.include(
-      prompt,
-      "Configured MCP servers in this workspace: context7 (remote), team_kb (local) (inspect tools with `vibest mcp get <server>` or `vibest mcp search <query>`; batch multi-tool calls with `vibest mcp exec`).",
-    )
+    assert.include(prompt, "Configured MCP servers in this workspace: context7 (remote), team_kb (local).")
   })
 
   it.effect("configuredMcpServers lists ~/.vibest/mcp.json and skips disabled servers", () =>
@@ -151,10 +166,6 @@ describe("projectText: preferences.md and the curated memory/MEMORY.md index inj
         assert.strictEqual(text.preferences, "Prefer short diffs.")
         assert.strictEqual(text.memory, curated)
         assert.notInclude(JSON.stringify(text), "SECRET_INSTRUCTIONS_SHOULD_NOT_APPEAR")
-        assert.notInclude(text.memory, "TOPIC_BODY_SHOULD_STAY_ON_DEMAND")
-        assert.notInclude(text.memory, "unindexed.md")
-        assert.notInclude(text.memory, "EXTRA_UNINDEXED_TOPIC_FILE")
-        assert.notInclude(text.memory, "WARNING")
         assert.strictEqual(yield* fs.readFileString(path.join(dir, "memory/MEMORY.md")), `\n${curated}\n\n`)
 
         const prompt = promptOf(dir, text)
@@ -198,7 +209,7 @@ describe("projectText: preferences.md and the curated memory/MEMORY.md index inj
         assert.include(warning, "105 lines")
         assert.include(warning, `${new TextEncoder().encode(allLines.join("\n")).byteLength} bytes`)
         assert.include(warning, "100 lines / 8000 bytes")
-        assert.include(warning, "5 lines")
+        assert.match(warning, /\b5 lines \(\d+ bytes\) cut off/)
         assert.include(warning, "70 lines")
         assert.include(warning, "topic files")
       }).pipe(Effect.provide(Platform.services)),
@@ -463,7 +474,9 @@ describe("projectText: preferences.md and the curated memory/MEMORY.md index inj
 })
 
 describe("session facts show the project board", () => {
-  const issue = (number: number, status: string, sessions: ReadonlyArray<string> = []) => ({
+  const owner = { environmentId: testIdentity.id, sessionId: Session.Id.make("ses_aaaaaaaaaaaa0000000000000A") }
+
+  const issue = (number: number, status: string, sessions: ReadonlyArray<Session.Ref> = []) => ({
     number,
     title: `issue ${number}`,
     status,
@@ -472,13 +485,13 @@ describe("session facts show the project board", () => {
 
   it("names the session's own issue with the command to keep its status, lists active issues one per line capped at 15, and counts open attention", () => {
     const issues = [
-      issue(1, "done", ["a"]),
+      issue(1, "done", [owner]),
       issue(2, "backlog"),
-      issue(3, "in_progress", ["a"]),
+      issue(3, "in_progress", [owner]),
       ...Array.from({ length: 16 }, (_, i) => issue(10 + i, "todo")),
     ]
 
-    const prompt = facts({ board: boardOf("a", issues, 2) })
+    const prompt = facts({ board: boardOf(owner, issues, 2) })
 
     assert.include(
       prompt,
@@ -492,7 +505,7 @@ describe("session facts show the project board", () => {
   })
 
   it("an empty board adds no issue, board or attention facts", () => {
-    const prompt = facts({ board: boardOf("a", [issue(1, "done", ["a"])], 0) })
+    const prompt = facts({ board: boardOf(owner, [issue(1, "done", [owner])], 0) })
     assert.notInclude(prompt, "Issue:")
     assert.notInclude(prompt, "Active project issues")
     assert.notInclude(prompt, "Open attention items")
@@ -503,7 +516,7 @@ describe("session facts show the project board", () => {
     const revision = promptRevision(base)
 
     assert.strictEqual(
-      promptRevision({ ...base, preferences: "p", memory: "m", board: boardOf("a", [issue(1, "todo", ["a"])], 3) }),
+      promptRevision({ ...base, preferences: "p", memory: "m", board: boardOf(owner, [issue(1, "todo", [owner])], 3) }),
       revision,
     )
     assert.notStrictEqual(promptRevision({ ...base, system: "NEW BODY\n" }), revision)

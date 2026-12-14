@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest"
 
+import { projectGroups } from "./project-groups.ts"
 import {
   isProjectSpace,
   isProjectTab,
@@ -9,9 +10,9 @@ import {
   sessionTab,
   sidebarMode,
   spaceUpkeep,
-  tabSessionKey,
   tabSessionRef,
 } from "./project-space.ts"
+import { mockState, LOCAL, MINI } from "./vibest-mock.ts"
 
 describe("project space", () => {
   it("knows a project's space, the old shared space and the session tabs on any machine", () => {
@@ -101,11 +102,10 @@ describe("project space", () => {
 
   it("reads the session of a tab, whose remote id carries its machine", () => {
     expect(sessionTab("ses_1")).toBe("vibest-ses_1")
-    expect(sessionTab("mac-mini/ses_1")).toBe("vibest-ses_1")
-    expect(tabSessionKey("vibest-ses_1")).toBe("local:ses_1")
-    expect(tabSessionKey("mac-mini/vibest-ses_1")).toBe("mac-mini:ses_1")
-    expect(tabSessionKey("mac-mini/vibest-mac-mini/ses_1")).toBe("mac-mini:ses_1")
-    expect(tabSessionRef("mac-mini/vibest-ses_1")).toEqual({ machine: "mac-mini", sessionId: "ses_1" })
-    expect(tabSessionKey("mac-mini/tb1")).toBeNull()
+    const groups = projectGroups(mockState(0))
+    expect(tabSessionRef("vibest-ses_1", groups)).toEqual({ environmentId: LOCAL, sessionId: "ses_1" })
+    expect(tabSessionRef("mini-hc/vibest-ses_1", groups)).toEqual({ environmentId: MINI, sessionId: "ses_1" })
+    expect(tabSessionRef("mac-mini/vibest-ses_1", groups)).toBeNull()
+    expect(tabSessionRef("mac-mini/tb1", groups)).toBeNull()
   })
 })

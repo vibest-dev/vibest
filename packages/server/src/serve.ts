@@ -6,10 +6,10 @@ import { PlatformNode } from "@vibest/core/effect/platform"
 import { Identity } from "@vibest/core/identity"
 import { Secret } from "@vibest/core/secret/secret"
 import { SecretStore } from "@vibest/core/secret/store"
-import { randomId } from "@vibest/schema/id"
 import { Layout, VibestCommand } from "@vibest/schema/layout"
 import { LayerNode } from "@vibest/util/layer-node"
 import { Clock, Deferred, Duration, Effect, FileSystem, Layer, Schedule, type Scope, Schema } from "effect"
+import { SecureRandom } from "effect/crypto"
 
 import { server } from "./app.ts"
 import { ServerHandlers } from "./handlers/server.ts"
@@ -126,10 +126,11 @@ export const run = (host: Host, replacements: Replacements) =>
     )
 
     const app = yield* App.Service.pipe(Effect.provide(LayerNode.compile(App.node, { replacements })))
+    const random = yield* SecureRandom.SecureRandom
 
     const identity = {
       pid: facts.pid,
-      instance: randomId(),
+      instance: yield* random.uuidV4(),
       command: yield* VibestCommand,
       startedAt: yield* Clock.currentTimeMillis,
     }

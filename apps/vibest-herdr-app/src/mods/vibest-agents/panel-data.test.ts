@@ -3,9 +3,10 @@ import { Issue } from "@vibest/schema/issue"
 import { ProjectFolder, projectNotesPath } from "@vibest/schema/project-folder"
 import { describe, expect, it } from "vitest"
 
+import { resolveSelection } from "../../shared/focus-target.ts"
 import type { ProjectGroup } from "../../shared/project-groups.ts"
-import { machineOf, projectOf, type SessionFields, sessionOf } from "../../shared/vibest-mock.ts"
-import { MODS_OUTDATED, REFUSED, type VibestMachine, type VibestSession } from "../../shared/vibest-model.ts"
+import { LOCAL, MINI, environmentOf, projectOf, type SessionFields, sessionOf } from "../../shared/vibest-mock.ts"
+import { MODS_OUTDATED, REFUSED, type VibestEnvironment, type VibestSession } from "../../shared/vibest-model.ts"
 import type { VibestAttention, VibestIssue, VibestIssueStatus } from "../../shared/vibest-source.ts"
 import { emptyState } from "../../shared/watch-state.ts"
 import {
@@ -15,9 +16,9 @@ import {
   focusOf,
   groupIssues,
   issueBoard,
-  machineNote,
+  environmentNote,
   openIssueCount,
-  projectOfflineMachines,
+  projectOfflineEnvironments,
   sessionChipInfo,
   artifactFile,
   failedBundle,
@@ -32,7 +33,7 @@ const makeSession = (overrides: SessionFields = {}): VibestSession =>
   sessionOf({
     sessionId: "ses_1",
     projectId: "prj_1",
-    machine: "local",
+    environmentId: LOCAL,
     parentSessionId: null,
     title: "Coordinator",
     agent: "coordinator",
@@ -64,10 +65,12 @@ const group: ProjectGroup = {
   label: "vibest",
   members: [
     {
-      machine: "local",
+      environmentId: LOCAL,
+      label: null,
+      machine: null,
       project: projectOf({
         projectId: "prj_local",
-        machine: "local",
+        environmentId: LOCAL,
         directory: "/local/vibest",
         repositories: [],
         archivedAt: null,
@@ -75,10 +78,12 @@ const group: ProjectGroup = {
       }),
     },
     {
-      machine: "mac-mini",
+      environmentId: MINI,
+      label: "mac-mini",
+      machine: "hc-mini",
       project: projectOf({
         projectId: "prj_remote",
-        machine: "mac-mini",
+        environmentId: MINI,
         directory: "/remote/vibest",
         repositories: [],
         archivedAt: null,
@@ -92,10 +97,23 @@ const group: ProjectGroup = {
 }
 
 describe("panel-data", () => {
+  it("keeps the inspector on the selected stopped owner over another owner's focused terminal", () => {
+    const local = makeSession({ projectId: "prj_local" })
+    const remote = makeSession({ projectId: "prj_remote", environmentId: MINI, address: null })
+    const merged = { ...group, sessions: [local, remote], tops: [local] }
+    const stopped = { projectKey: group.key, environmentId: MINI, sessionId: remote.session.sessionId }
+    const selected = resolveSelection([merged], stopped, new Set(["t1"]))
+
+    expect(activeProjectMember(selected?.group, selected?.top ?? null, LOCAL)?.environmentId).toBe(MINI)
+    expect(resolveSelection([merged], stopped, new Set())?.top).toBe(remote)
+  })
+
   it("picks the active project member by selected session, fallback machine, then first member", () => {
-    expect(activeProjectMember(group, makeSession({ machine: "mac-mini" }))?.machine).toBe("mac-mini")
-    expect(activeProjectMember(group, null, "mac-mini")?.machine).toBe("mac-mini")
-    expect(activeProjectMember(group, null, "unknown")?.machine).toBe("local")
+    expect(
+      activeProjectMember(group, makeSession({ environmentId: MINI, projectId: "prj_remote" }))?.environmentId,
+    ).toBe(MINI)
+    expect(activeProjectMember(group, null, MINI)?.environmentId).toBe(MINI)
+    expect(activeProjectMember(group, null, "unknown")?.environmentId).toBe(LOCAL)
     expect(activeProjectMember(null, null)).toBeNull()
   })
 
@@ -141,9 +159,11 @@ describe("panel-data", () => {
   it("resolves session chips from group sessions with short id fallback", () => {
     const s = makeSession({ sessionId: "ses_abc123456789", title: "Builder" })
 
-    expect(sessionChipInfo("ses_abc123456789", [s])).toEqual({ session: s, label: "Builder" })
-    expect(sessionChipInfo("ses_missing99999", [s])).toEqual({ session: null, label: "ses_missin" })
-    expect(sessionChipInfo("mac-mini/ses_da4204794ffe", [s])).toEqual({ session: null, label: "ses_da4204" })
+    expect(sessionChipInfo(s.session, [s])).toEqual({ session: s, label: "Builder" })
+    expect(sessionChipInfo({ environmentId: LOCAL, sessionId: "ses_missing99999" }, [s])).toEqual({
+      session: null,
+      label: "ses_missin",
+    })
   })
 
   it("reads a project, on this machine or another, only from a live watch that lists it there", () => {
@@ -174,23 +194,25 @@ describe("panel-data", () => {
   })
 
   it("returns only disconnected machines that belong to the selected project group", () => {
-    const machines: VibestMachine[] = [
-      machineOf("local", "connected"),
-      machineOf("mac-mini", "unreachable", "ssh timed out"),
-      machineOf("work.home", "unreachable", "cannot reach 192.168.1.8"),
+    const machines: VibestEnvironment[] = [
+      environmentOf(LOCAL, "local", "connected"),
+      environmentOf(MINI, "mac-mini", "unreachable", "ssh timed out"),
+      environmentOf("work-id", "work.home", "unreachable", "cannot reach 192.168.1.8"),
     ]
 
-    expect(projectOfflineMachines(group, machines)).toEqual([machineOf("mac-mini", "unreachable", "ssh timed out")])
-    expect(projectOfflineMachines(null, machines)).toEqual([])
+    expect(projectOfflineEnvironments(group, machines)).toEqual([
+      environmentOf(MINI, "mac-mini", "unreachable", "ssh timed out"),
+    ])
+    expect(projectOfflineEnvironments(null, machines)).toEqual([])
   })
 
   it("words a machine that is not connected by its state and why, and gives the login command when it needs one", () => {
-    expect(machineNote(machineOf("mac-mini", "unreachable", "ssh timed out"))).toBe(
+    expect(environmentNote(environmentOf(MINI, "mac-mini", "unreachable", "ssh timed out"))).toBe(
       "mac-mini · unreachable · ssh timed out",
     )
-    expect(machineNote(machineOf("vps", "connecting"))).toBe("vps · connecting")
-    expect(machineNote(machineOf("vps", "needs_login", "ssh refused the key"))).toBe(
-      "vps needs a login: run vibest machine login vps",
+    expect(environmentNote(environmentOf("vps-id", "vps", "connecting"))).toBe("vps · connecting")
+    expect(environmentNote(environmentOf("vps-id", "vps", "needs_login", "ssh refused the key"))).toBe(
+      "vps needs a login: run vibest environment login vps-id",
     )
   })
 })
@@ -209,6 +231,7 @@ describe("reloading a project's issues", () => {
   }
 
   const item: VibestAttention = {
+    environmentId: LOCAL,
     attentionId: Attention.ID.make("att_000000000001AttentionAtten"),
     projectId: "p",
     sessionId: null,
@@ -223,7 +246,7 @@ describe("reloading a project's issues", () => {
   const empty: ProjectBundle = {
     memberKey: "local:p",
     directory: "/d",
-    machine: "local",
+    environmentId: LOCAL,
     loading: true,
     issues: [],
     failure: null,
@@ -300,7 +323,7 @@ describe("agentCards", () => {
     number,
     title: `Issue ${number}`,
     status: "in_progress",
-    sessions,
+    sessions: sessions.map((sessionId) => ({ sessionId, environmentId: LOCAL })),
     artifacts: [],
     createdAt: 1,
     updatedAt: 1,
@@ -347,6 +370,7 @@ describe("agentCards", () => {
 
     const attention: VibestAttention[] = [
       {
+        environmentId: LOCAL,
         attentionId: Attention.ID.make("att_000000000001AttentionAtten"),
         projectId: "prj_1",
         sessionId: "c",
@@ -358,6 +382,7 @@ describe("agentCards", () => {
         resolvedAt: null,
       },
       {
+        environmentId: LOCAL,
         attentionId: Attention.ID.make("att_000000000002AttentionAtten"),
         projectId: "prj_1",
         sessionId: "a",
@@ -413,7 +438,7 @@ describe("focusOf", () => {
     number,
     title: `Issue ${number}`,
     status,
-    sessions,
+    sessions: sessions.map((sessionId) => ({ sessionId, environmentId: LOCAL })),
     artifacts: [],
     createdAt: 1,
     updatedAt: 1,
@@ -429,6 +454,7 @@ describe("focusOf", () => {
 
     const attention: VibestAttention[] = [
       {
+        environmentId: LOCAL,
         attentionId: Attention.ID.make("att_000000000001AttentionAtten"),
         projectId: "prj_1",
         sessionId: "w",
@@ -474,9 +500,9 @@ describe("a remote project's open panel", () => {
   const issue = makeIssue(4, "todo", { projectId: remote.project.project.projectId, title: "Old" })
 
   const bundle: ProjectBundle = {
-    memberKey: `${remote.machine}:${remote.project.project.projectId}`,
+    memberKey: `${remote.environmentId}:${remote.project.project.projectId}`,
     directory: remote.project.project.directory,
-    machine: remote.machine,
+    environmentId: remote.environmentId,
     loading: false,
     issues: [issue],
     failure: null,
@@ -494,20 +520,27 @@ describe("a remote project's open panel", () => {
 
   it("takes an issue update for a project on another machine", () => {
     const next = withFeedIssues(bundle, remote.project.project.projectId, [
-      { ...issue, title: "New", updatedAt: issue.updatedAt + 1 },
+      { ...issue, environmentId: remote.environmentId, title: "New", updatedAt: issue.updatedAt + 1 },
     ])
 
     expect(next?.issues.map((item) => item.title)).toEqual(["New"])
     expect(
-      withFeedIssues(bundle, "other", [{ ...issue, title: "New", updatedAt: issue.updatedAt + 1 }])?.issues,
+      withFeedIssues(bundle, issue.projectId, [
+        { ...issue, environmentId: LOCAL, title: "Not this owner", updatedAt: 2_000 },
+      ])?.issues,
+    ).toEqual([issue])
+    expect(
+      withFeedIssues(bundle, "other", [
+        { ...issue, environmentId: remote.environmentId, title: "New", updatedAt: issue.updatedAt + 1 },
+      ])?.issues,
     ).toEqual([issue])
   })
 
   it("opens an artifact on the machine the project is on", () => {
     expect(artifactFile(bundle.info!.artifacts, "note.md", remote.machine)).toEqual({
       path: "/remote/vibest/.vibest/artifacts/note.md",
-      on: "mac-mini",
+      on: "hc-mini",
     })
-    expect(artifactFile("/local/artifacts", "note.md", "local").on).toBeNull()
+    expect(artifactFile("/local/artifacts", "note.md", null).on).toBeNull()
   })
 })

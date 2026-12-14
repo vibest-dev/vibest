@@ -1,19 +1,18 @@
-import { loginCommand, type VibestMachine } from "../../shared/vibest-model.ts"
+import { hcMachine, loginCommand, type VibestEnvironment } from "../../shared/vibest-model.ts"
 
-export type MachineLinkStatus = "not-added" | VibestMachine["status"]
+export type MachineLinkStatus = "not-added" | VibestEnvironment["status"]
 
-export interface MachineLink {
-  readonly name: string
-  readonly status: MachineLinkStatus
-  readonly why: string
-}
+export type MachineLink = { readonly name: string; readonly why: string } & (
+  | { readonly status: "not-added"; readonly environmentId?: never }
+  | { readonly status: VibestEnvironment["status"]; readonly environmentId: string }
+)
 
 export type ConnectAttempt = "connecting" | "failed" | "incompatible" | "taken"
 
 export const refusedAttempt = (tag: string): ConnectAttempt => {
-  if (tag === "MachineIncompatible") return "incompatible"
+  if (tag === "EnvironmentIncompatible") return "incompatible"
 
-  return tag === "MachineAlreadyAdded" ? "taken" : "failed"
+  return tag === "EnvironmentAlreadyAdded" ? "taken" : "failed"
 }
 
 const failureNote = (name: string, attempt: ConnectAttempt): string => {
@@ -27,6 +26,7 @@ const failureNote = (name: string, attempt: ConnectAttempt): string => {
 export type ConnectAttempts = ReadonlyMap<string, ConnectAttempt>
 
 export interface MachineLinkRow {
+  readonly environmentId?: string
   readonly name: string
   readonly badge: string
   readonly note: string
@@ -62,16 +62,16 @@ const BADGES = {
 
 export const machineLinks = (
   herdrMachines: readonly (string | null)[],
-  vibestMachines: readonly VibestMachine[],
+  environments: readonly VibestEnvironment[],
 ): MachineLink[] => {
-  const known = new Map(vibestMachines.map((m) => [m.name, m]))
-  const remote = herdrMachines.flatMap((name) => (name === null ? [] : [name]))
+  const known = new Set(environments.map(hcMachine))
 
-  return [...new Set([...remote, ...known.keys()])].map((name) => ({
-    name,
-    status: known.get(name)?.status ?? "not-added",
-    why: known.get(name)?.why ?? "",
-  }))
+  return [
+    ...herdrMachines.flatMap((name): MachineLink[] =>
+      name === null || known.has(name) ? [] : [{ name, status: "not-added", why: "" }],
+    ),
+    ...environments.map(({ environmentId, name, status, why }) => ({ environmentId, name, status, why: why ?? "" })),
+  ]
 }
 
 export const openAttempts = (attempts: ConnectAttempts, links: readonly MachineLink[]): ConnectAttempts => {
@@ -100,11 +100,12 @@ export const machineLinkRows = (links: readonly MachineLink[], attempts: Connect
     return [
       {
         ...row,
+        ...(link.environmentId && { environmentId: link.environmentId }),
         badge: BADGES[link.status],
         note: NOTES[link.status],
         detail: null,
         canConnect: link.status === "not-added",
-        login: link.status === "needs_login" ? loginCommand(link.name) : null,
+        login: link.status === "needs_login" ? loginCommand(link.environmentId) : null,
       },
     ]
   })

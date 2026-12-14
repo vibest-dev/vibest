@@ -1,0 +1,15 @@
+{
+  "name": "@vibest/typescript",
+  "private": true,
+  "license": "Apache-2.0",
+  "exports": {
+    "./base.json": "./base.json",
+    "./bun.json": "./bun.json",
+    "./library.json": "./library.json",
+    "./neutral.json": "./neutral.json",
+    "./web.json": "./web.json"
+  },
+  "scripts": {
+    "lint": "cd ../.. && oxlint tools/typescript"
+  }
+}

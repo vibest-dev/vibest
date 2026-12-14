@@ -1,10 +1,11 @@
 import { assert, describe, it } from "@effect/vitest"
 import { cliHeaders } from "@vibest/client/client"
-import { runVibest } from "@vibest/testkit/fakes"
-import { entryOn, repoStack } from "@vibest/testkit/machines-fakes"
+import { twoMachines } from "@vibest/testkit/machines-fakes"
 import { Effect, type Schema } from "effect"
 
 import * as Platform from "#platform"
+
+import { runVibest } from "./run.ts"
 
 type Ran = { readonly code: number; readonly stdout: string; readonly stderr: string }
 
@@ -18,7 +19,11 @@ type Case = {
   readonly check: (ran: Ran, out: Json, ids: Ids) => void | Promise<void>
 }
 
-type Ids = Record<string, string> & { readonly entry: string; readonly project: string }
+type Ids = Record<string, string> & { readonly entry: string; readonly local: string; readonly peer: string }
+
+const ref = (environmentId: string, sessionId: string) => ({ environmentId, sessionId })
+
+const refJson = (environmentId: string, sessionId: string) => JSON.stringify(ref(environmentId, sessionId))
 
 const json = (text: string): Json => (text.trim() === "" ? {} : (JSON.parse(text) as Json))
 
@@ -39,7 +44,9 @@ const cases: ReadonlyArray<Case> = [
     argv: () => ["ls", "--stopped"],
     check: (ran, out, ids) => {
       ok(ran)
-      assert.isTrue(listed(out, "sessionId", ids.entry))
+      assert.include((out.data as Json[])[0], ref(ids.local, ids.entry))
+      assert.isObject(out.cursor)
+      assert.include((out.environments as Json[])[0], { environmentId: ids.peer })
     },
   },
   {
@@ -49,11 +56,11 @@ const cases: ReadonlyArray<Case> = [
       "--agent",
       "general",
       "--from",
-      ids.entry,
+      refJson(ids.local, ids.entry),
       "--to",
-      ids.entry,
+      refJson(ids.local, ids.entry),
       "--with",
-      ids.entry,
+      refJson(ids.local, ids.entry),
       "--",
       "build the thing",
     ],
@@ -61,6 +68,7 @@ const cases: ReadonlyArray<Case> = [
     check: (ran, out, ids) => {
       ok(ran)
       assert.match(String(out.sessionId), /^ses_/)
+      assert.strictEqual(out.environmentId, ids.local)
       ids.child = String(out.sessionId)
     },
   },
@@ -70,7 +78,7 @@ const cases: ReadonlyArray<Case> = [
     as: "entry",
     check: (ran, out, ids) => {
       ok(ran)
-      assert.strictEqual(out.sessionId, ids.child)
+      assert.include(out, ref(ids.local, ids.child!))
     },
   },
   {
@@ -79,8 +87,8 @@ const cases: ReadonlyArray<Case> = [
     check: (ran, out, ids) => {
       ok(ran)
       const session = out.session as Json
-      assert.strictEqual(session.sessionId, ids.child)
-      assert.deepInclude(session.to as Schema.JsonArray, { sessionId: ids.entry })
+      assert.include(session, ref(ids.local, ids.child!))
+      assert.deepInclude(session.to as Schema.JsonArray, ref(ids.local, ids.entry))
     },
   },
   {
@@ -92,26 +100,38 @@ const cases: ReadonlyArray<Case> = [
     },
   },
   {
-    name: "session link of two ids links them both ways",
-    argv: (ids) => ["session", "link", ids.entry, ids.child!],
-    check: (ran, out) => {
+    name: "session link of two references links them both ways",
+    argv: (ids) => ["session", "link", refJson(ids.local, ids.entry), refJson(ids.local, ids.child!)],
+    check: (ran, out, ids) => {
       ok(ran)
-      assert.lengthOf(out.edges as Schema.JsonArray, 2)
+      const entry = ref(ids.local, ids.entry)
+      const child = ref(ids.local, ids.child!)
+      assert.sameDeepMembers(out.edges as Json[], [
+        { from: entry, to: child },
+        { from: child, to: entry },
+      ])
     },
   },
   {
     name: "session unlink --to removes one direction",
-    argv: (ids) => ["session", "unlink", "--to", ids.child!, ids.entry],
+    argv: (ids) => ["session", "unlink", "--to", refJson(ids.local, ids.child!), refJson(ids.local, ids.entry)],
     check: ok,
   },
   {
     name: "session link --chain links in order",
-    argv: (ids) => ["session", "link", "--chain", ids.entry, ids.child!],
+    argv: (ids) => ["session", "link", "--chain", refJson(ids.local, ids.entry), refJson(ids.local, ids.child!)],
     check: ok,
   },
   {
     name: "session link with --chain and --to is refused before any request",
-    argv: (ids) => ["session", "link", "--chain", "--to", ids.child!, ids.entry],
+    argv: (ids) => [
+      "session",
+      "link",
+      "--chain",
+      "--to",
+      refJson(ids.local, ids.child!),
+      refJson(ids.local, ids.entry),
+    ],
     check: refused(2, "Error: --chain cannot be used with --to"),
   },
   {
@@ -120,12 +140,50 @@ const cases: ReadonlyArray<Case> = [
     check: refused(1, "NoRuntime: "),
   },
   {
-    name: "archive --keep-worktree reaches the handler, which needs the session's runtime",
-    argv: (ids) => ["archive", "--keep-worktree", ids.child!],
+    name: "archive --keep-worktree --yes reaches the handler, which needs the session's runtime",
+    argv: (ids) => ["archive", "--keep-worktree", "--yes", ids.child!],
     check: refused(1, "NoRuntime: "),
   },
   {
-    name: "issue create with every flag",
+    name: "environment ls identifies this environment and lists its peers",
+    argv: () => ["environment", "ls"],
+    check: (ran, out, ids) => {
+      ok(ran)
+      assert.strictEqual(out.environmentId, ids.local)
+      assert.isTrue(listed(out, "environmentId", ids.peer))
+    },
+  },
+  {
+    name: "run --environment-id places the session on the peer via the session.run body",
+    argv: (ids) => ["run", "--environment-id", ids.peer, "--agent", "general", "--", "check the build"],
+    as: "entry",
+    check: (ran, out, ids) => {
+      ok(ran)
+      assert.strictEqual(out.environmentId, ids.peer)
+      assert.match(String(out.sessionId), /^ses_/)
+      ids.away = String(out.sessionId)
+    },
+  },
+  {
+    name: "result --environment-id reads the session in that environment",
+    argv: (ids) => ["result", "--environment-id", ids.peer, ids.away!],
+    as: "entry",
+    check: (ran, out, ids) => {
+      ok(ran)
+      assert.include(out.session as Json, ref(ids.peer, ids.away!))
+    },
+  },
+  {
+    name: "send --environment-id addresses the peer's session",
+    argv: (ids) => ["send", "--environment-id", ids.peer, ids.away!, "--", "please report"],
+    as: "entry",
+    check: (ran, out, ids) => {
+      ok(ran)
+      assert.include(out, ref(ids.peer, ids.away!))
+    },
+  },
+  {
+    name: "issue create takes one reference per --session across environments",
     argv: (ids) => [
       "issue",
       "create",
@@ -133,7 +191,9 @@ const cases: ReadonlyArray<Case> = [
       "--status",
       "in_progress",
       "--session",
-      ids.entry,
+      refJson(ids.local, ids.entry),
+      "--session",
+      refJson(ids.peer, ids.away!),
       "--artifact",
       "https://example.com/plan",
     ],
@@ -141,7 +201,13 @@ const cases: ReadonlyArray<Case> = [
       ok(ran)
       assert.deepStrictEqual(
         [out.title, out.number, out.status, out.sessions, out.artifacts],
-        ["Ship it", 1, "in_progress", [ids.entry], ["https://example.com/plan"]],
+        [
+          "Ship it",
+          1,
+          "in_progress",
+          [ref(ids.local, ids.entry), ref(ids.peer, ids.away!)],
+          ["https://example.com/plan"],
+        ],
       )
       ids.issue = String(out.issueId)
     },
@@ -164,9 +230,11 @@ const cases: ReadonlyArray<Case> = [
       "Shipped",
       "--status=done",
       "--add-session",
-      ids.child!,
+      refJson(ids.local, ids.child!),
       "--remove-session",
-      ids.entry,
+      refJson(ids.local, ids.entry),
+      "--remove-session",
+      refJson(ids.peer, ids.away!),
       "--add-artifact",
       "https://example.com/notes",
       "--remove-artifact",
@@ -176,7 +244,7 @@ const cases: ReadonlyArray<Case> = [
       ok(ran)
       assert.deepStrictEqual(
         [out.title, out.status, out.sessions, out.artifacts],
-        ["Shipped", "done", [ids.child], ["https://example.com/notes"]],
+        ["Shipped", "done", [ref(ids.local, ids.child!)], ["https://example.com/notes"]],
       )
     },
   },
@@ -187,6 +255,7 @@ const cases: ReadonlyArray<Case> = [
       ok(ran)
       assert.isTrue(listed(out, "sessionId", ids.child))
       assert.isFalse(listed(out, "sessionId", ids.entry))
+      assert.isFalse(listed(out, "sessionId", ids.away))
     },
   },
   {
@@ -324,9 +393,9 @@ const cases: ReadonlyArray<Case> = [
     check: refused(1, "InvalidCursor: "),
   },
   {
-    name: "harness ls --machine carries the machine, which vibestd looks up",
-    argv: () => ["harness", "ls", "--machine", "nowhere"],
-    check: refused(1, "MachineNotFound: "),
+    name: "harness ls --environment-id carries the UUID, which vibestd looks up",
+    argv: () => ["harness", "ls", "--environment-id", "00000000-0000-4000-8000-000000000001"],
+    check: refused(1, "EnvironmentNotFound: "),
   },
   {
     name: "agent ls lists the built-in agents without their system prompt",
@@ -344,9 +413,8 @@ describe("the wire: the built vibest against vibestd's own handlers", () => {
     "every command family sends what vibestd decodes and prints what it answers",
     () =>
       Effect.gen(function* () {
-        const stack = yield* repoStack()
-        const { entryId } = yield* entryOn(stack)
-        const ids: Ids = { entry: entryId, project: stack.project }
+        const { a: stack, b, entryId } = yield* twoMachines()
+        const ids: Ids = { entry: entryId, local: stack.id, peer: b.id }
         const user = { HOME: stack.layout.home, VIBEST_HOME: stack.layout.home }
         const agent = { ...user, VIBEST_SESSION_ID: entryId }
 

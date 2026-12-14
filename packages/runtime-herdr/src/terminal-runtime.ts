@@ -1,4 +1,3 @@
-import { NodeFileSystem, NodePath } from "@effect/platform-node-shared"
 import type { Frame, HerdrFailure, HerdrClient, results } from "@vibest/herdr-sdk"
 import type * as VibestPlugin from "@vibest/plugin/builtin"
 import { Runtime as RuntimeApi } from "@vibest/plugin/builtin"
@@ -6,6 +5,7 @@ import { typedLine } from "@vibest/plugin/builtin/launch"
 import type { RuntimeLocation, RuntimeUnreachable } from "@vibest/schema/session"
 import {
   Cause,
+  Clock,
   Config,
   Duration,
   Effect,
@@ -164,21 +164,26 @@ const onPath = (name: string) =>
     }
 
     return false
-  }).pipe(Effect.orDie, Effect.provide(NodeFileSystem.layer), Effect.provide(NodePath.layer))
+  }).pipe(Effect.orDie)
 
 export interface PoolDeps {
   readonly pool: HerdrPool["Service"]
   readonly spawner: ChildProcessSpawner.ChildProcessSpawner["Service"]
-  readonly fs: FileSystem.FileSystem | undefined
   readonly scope: Scope.Scope
   readonly caller?: VibestPlugin.Runtime.RuntimeCaller<HerdrTerminal>
   readonly link?: VibestPlugin.Runtime.RuntimeDefinition<HerdrTerminal>["link"]
   readonly locate?: VibestPlugin.Runtime.RuntimeDefinition<HerdrTerminal>["locate"]
 }
 
-export const fromPool = (deps: PoolDeps): Effect.Effect<Runtime> =>
+export const fromPool = (deps: PoolDeps): Effect.Effect<Runtime, never, FileSystem.FileSystem | Path.Path> =>
   Effect.gen(function* () {
-    const { pool, spawner, fs, scope } = deps
+    const { pool, spawner, scope } = deps
+    const fs = yield* FileSystem.FileSystem
+    const path = yield* Path.Path
+
+    const withPlatform = <A, E>(effect: Effect.Effect<A, E, FileSystem.FileSystem | Path.Path>) =>
+      effect.pipe(Effect.provideService(FileSystem.FileSystem, fs), Effect.provideService(Path.Path, path))
+
     const events = yield* PubSub.unbounded<RuntimeEvent>()
 
     const logStreamEnd = (what: string) =>
@@ -191,7 +196,7 @@ export const fromPool = (deps: PoolDeps): Effect.Effect<Runtime> =>
     const subscribedPanes = new Set<string>()
     const agentNameByPane = new Map<string, string>()
     let lastSeq = 0
-    const nextSeq = () => Math.max(Date.now(), ++lastSeq)
+    const nextSeq = Effect.map(Clock.currentTimeMillis, (now) => Math.max(now, ++lastSeq))
 
     const client = (session: string) => pool.client(session).pipe(Effect.mapError(failure))
 
@@ -205,14 +210,14 @@ export const fromPool = (deps: PoolDeps): Effect.Effect<Runtime> =>
 
         if (grouped !== undefined) return grouped
         const panes = yield* failWith(h.call("pane.list", {}))
-        const real = fs === undefined ? undefined : Option.getOrUndefined(yield* Effect.option(fs.realPath(root)))
+        const real = Option.getOrUndefined(yield* Effect.option(fs.realPath(root)))
 
         const found = yield* Effect.findFirst(panes.panes, (p) =>
           p.cwd === root
             ? Effect.succeed(true)
             : !p.cwd || real === undefined
               ? Effect.succeed(false)
-              : Effect.map(Effect.option(fs!.realPath(p.cwd)), (path) => Option.getOrUndefined(path) === real),
+              : Effect.map(Effect.option(fs.realPath(p.cwd)), (found) => Option.getOrUndefined(found) === real),
         )
 
         return Option.getOrUndefined(found)?.workspace_id
@@ -281,7 +286,7 @@ export const fromPool = (deps: PoolDeps): Effect.Effect<Runtime> =>
     )
 
     const status: Runtime["status"] = () =>
-      onPath("herdr").pipe(
+      withPlatform(onPath("herdr")).pipe(
         Effect.map((found) =>
           found ? { status: "online" as const } : { status: "blocked" as const, reason: "herdr is not on PATH" },
         ),
@@ -365,8 +370,7 @@ export const fromPool = (deps: PoolDeps): Effect.Effect<Runtime> =>
     const typed = (launch: VibestPlugin.Launch) =>
       typedLine(launch).pipe(
         Effect.mapError((e) => new RuntimeApi.RuntimeError({ code: "failed", message: e.message })),
-        Effect.provide(NodeFileSystem.layer),
-        Effect.provide(NodePath.layer),
+        withPlatform,
       )
 
     const open: VibestPlugin.Runtime.RuntimeDefinition<HerdrTerminal>["open"] = (input) =>
@@ -549,8 +553,14 @@ export const fromPool = (deps: PoolDeps): Effect.Effect<Runtime> =>
         const place = yield* at(terminal, "read")
         const h = yield* client(place.session)
 
-        return (yield* failWith(h.call("pane.read", { pane_id: place.paneId, source: "recent_unwrapped", lines }))).read
-          .text
+        return (yield* failWith(
+          h.call(
+            "pane.read",
+            lines === 0
+              ? { pane_id: place.paneId, source: "visible" }
+              : { pane_id: place.paneId, source: "recent_unwrapped", lines },
+          ),
+        )).read.text
       })
 
     const process: VibestPlugin.Runtime.RuntimeDefinition<HerdrTerminal>["process"] = (terminal) =>
@@ -688,7 +698,7 @@ export const fromPool = (deps: PoolDeps): Effect.Effect<Runtime> =>
         if (["agent", "harness", "project", "live"].every((key) => cut(info[key]) === undefined)) return
         const h = yield* client(place.session)
         const pane = yield* failWith(h.call("pane.get", { pane_id: place.paneId }))
-        const seq = nextSeq()
+        const seq = yield* nextSeq
         const value = (key: string) => cut(info[key])
         const agent = value("agent")
         const harness = value("harness")

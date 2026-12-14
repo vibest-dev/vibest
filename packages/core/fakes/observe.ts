@@ -1,4 +1,5 @@
 import { DurableEvents } from "@vibest/schema/durable-event-manifest"
+import type { SessionId } from "@vibest/schema/id"
 import { Clock, Duration, Effect, Path, Predicate, Schema } from "effect"
 import { SqlClient } from "effect/sql"
 import { TestClock } from "effect/testing"
@@ -54,12 +55,12 @@ export const untilVirtual = <A, E, R>(
   step: Duration.Input = "100 millis",
 ) => poll(f, done, yieldToIo.pipe(Effect.andThen(TestClock.adjust(step))), 1000, "untilVirtual")
 
-export const settleEntry = (sessions: Session.Interface, entryId: string) => sessions.check(entryId)
+export const settleEntry = (sessions: Session.Interface, entryId: SessionId) => sessions.check(entryId)
 
 export const atMostEntryTracked = (m: { readonly tracked: number; readonly locks: number }) =>
   m.tracked <= 1 && m.locks === 0
 
-export const writeEnd = (id: string, harness: string, payload: Schema.JsonObject, offsetMs = 1000) =>
+export const writeEnd = (id: SessionId, harness: string, payload: Schema.JsonObject, offsetMs = 1000) =>
   Effect.gen(function* () {
     const sessionStore = yield* SessionStore.Service
     const adapter = yield* (yield* Harnesses.Service).get(harness)
@@ -86,7 +87,7 @@ export const writeEnd = (id: string, harness: string, payload: Schema.JsonObject
             : payload
 
     const body = Predicate.isNumber(bound) ? { ...withHook, executionId: bound } : withHook
-    const observed = adapter.executionEnd?.(body)
+    const observed = adapter.executionEnd === undefined ? undefined : yield* adapter.executionEnd(body)
 
     if (observed === undefined) return
     yield* (yield* Integration.Service).observedEnd({ id, harness }, executionEndFrom(adapter, observed, at))

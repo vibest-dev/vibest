@@ -92,6 +92,48 @@ describe("attention ui", () => {
     expect(go(answered)).toMatchObject({ blocked: null, reply: "Plan a, keep false: after the release" })
   })
 
+  it("shows a compiled field check on that field, then clears it, without blocking another reply", () => {
+    const source = `$/note = ""
+$/plan = []
+root = Column([
+  TextField("Note", $/note, checks=[?required($/note, "Write what to do first")]),
+  CheckBox("Keep it", $/keep, checks=[?required($/keep, "Say whether to keep it")]),
+  ChoicePicker(label="Plan", options=[{label: "A", value: "a"}, {label: "B", value: "b"}], value=$/plan, checks=[?required($/plan, "Pick one")]),
+  Button(Text("Go"), action=Event("reply", userMessage=formatString("Do \${/note}")), checks=[?required($/note, "Need a note")]),
+  Button(Text("Hold off"), action=Event("reply", userMessage="Do not change it."))
+])`
+
+    const visit = (node: Drawn, all: Drawn[] = []): Drawn[] => {
+      all.push(node)
+
+      if ("children" in node) node.children.forEach((child) => visit(child, all))
+      else if ("child" in node) visit(node.child, all)
+
+      return all
+    }
+
+    const of = (tree: Drawn, kind: Drawn["kind"]) => visit(tree).filter((node) => node.kind === kind)
+    const failed = drawn(source)
+
+    expect(of(failed, "field")[0]).toMatchObject({ error: "Write what to do first" })
+    expect(of(failed, "check")[0]).toMatchObject({ error: "Say whether to keep it", on: false })
+    expect(of(failed, "choice")[0]).toMatchObject({ error: "Pick one" })
+    expect(of(failed, "button")[0]).toMatchObject({ blocked: "Need a note", reply: "Do " })
+    expect(of(failed, "button")[1]).toMatchObject({ blocked: null, reply: "Do not change it." })
+
+    const fixed = drawn(source, (data) => {
+      setAt(data, "/note", "after the release")
+      setAt(data, "/keep", true)
+      setAt(data, "/plan", ["a"])
+    })
+
+    expect(of(fixed, "field")[0]).toMatchObject({ error: null, value: "after the release" })
+    expect(of(fixed, "check")[0]).toMatchObject({ error: null, on: true })
+    expect(of(fixed, "choice")[0]).toMatchObject({ error: null })
+    expect(of(fixed, "button")[0]).toMatchObject({ blocked: null, reply: "Do after the release" })
+    expect(of(fixed, "button")[1]).toMatchObject({ blocked: null, reply: "Do not change it." })
+  })
+
   it("picks one choice in a single picker and toggles choices in a multiple one", () => {
     const single = drawn(
       '$/p = ["a"]\nroot = ChoicePicker(options=[{label: "A", value: "a"}, {label: "B", value: "b"}], value=$/p)',

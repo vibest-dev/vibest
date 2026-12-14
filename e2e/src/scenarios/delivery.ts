@@ -183,7 +183,7 @@ const sendChecks: ReadonlyArray<Check> = [
         expect(
           countFacts(
             w,
-            "aggregate_id = ? AND type = 'session.inbox.enqueued.3' AND json_extract(data, '$.messageId') = ?",
+            "aggregate_id = ? AND type = 'session.inbox.enqueued.4' AND json_extract(data, '$.messageId') = ?",
             entryId,
             sent[0]!.id,
           ) === 1 &&
@@ -253,7 +253,7 @@ const sendChecks: ReadonlyArray<Check> = [
         expect(
           countFacts(
             w,
-            "aggregate_id = ? AND type = 'session.inbox.enqueued.3' AND json_extract(data, '$.sender.sessionId') = ?",
+            "aggregate_id = ? AND type = 'session.inbox.enqueued.4' AND json_extract(data, '$.sender.sessionId') = ?",
             siblingId,
             id,
           ) === 0,
@@ -316,7 +316,7 @@ const sendChecks: ReadonlyArray<Check> = [
           `missing a Forbidden refusal: ${written}`,
         )
         expect(
-          countFacts(w, "type = 'session.inbox.enqueued.3' AND json_extract(data, '$.sender.sessionId') = ?", id) === 0,
+          countFacts(w, "type = 'session.inbox.enqueued.4' AND json_extract(data, '$.sender.sessionId') = ?", id) === 0,
           `a session.inbox.enqueued names ${id} as sender`,
         )
       } finally {
@@ -413,13 +413,17 @@ const checks: ReadonlyArray<Check> = [
         )
 
         const seqOf = (type: string) =>
-          row<{ seq: number }>(w, "SELECT min(seq) AS seq FROM event WHERE aggregate_id = ? AND type = ?", sub, type)
-            ?.seq
+          row<{ seq: number | null }>(
+            w,
+            "SELECT min(seq) AS seq FROM event WHERE aggregate_id = ? AND type = ?",
+            sub,
+            type,
+          )?.seq
 
         const started = seqOf("session.execution.allocated.1")
         const placed = seqOf("process.updated.2")
         expect(
-          started !== undefined && placed !== undefined && started < placed,
+          started != null && placed != null && started < placed,
           `session.execution.allocated at ${started}, process.updated at ${placed}`,
         )
         expect(executionStarts(w, sub) === 1, `${executionStarts(w, sub)} executions, not one`)
@@ -555,23 +559,35 @@ const checks: ReadonlyArray<Check> = [
           `the six sends are not all pending while the subagent is busy: ${JSON.stringify(allSends(sub))}`,
         )
         model.release()
-        await until("all six sends delivered", () => allSends(sub).every((s) => s.status === "delivered"), 60_000)
+        await until(
+          "all six sends delivered",
+          () => {
+            const sends = allSends(sub)
+
+            return sends.length === 6 && sends.every((s) => s.status === "delivered")
+          },
+          60_000,
+        )
         await until(
           "both merged executions' replies",
           () => model.asked("first") === 1 && model.asked("ufirst") === 1 && executionStarts(w, sub) === 3,
           60_000,
         )
 
-        for (const sender of ["session", "user"] as const) {
-          const batch = sendsFrom(sub, sender)
+        const batches = { session: sendsFrom(sub, "session"), user: sendsFrom(sub, "user") }
+
+        for (const [sender, batch] of Object.entries(batches)) {
           expect(
-            batch.every((s) => s.execution !== null && s.execution === batch[0]?.execution),
-            `the ${sender} sends ${JSON.stringify(batch)} are not all on one execution`,
+            batch.length === 3 &&
+              batch.every(
+                (s) => s.status === "delivered" && s.execution !== null && s.execution === batch[0]?.execution,
+              ),
+            `expected three ${sender} sends delivered in one execution: ${JSON.stringify(batch)}`,
           )
         }
 
         expect(
-          sendsFrom(sub, "session")[0]?.execution !== sendsFrom(sub, "user")[0]?.execution,
+          batches.session[0]?.execution !== batches.user[0]?.execution,
           "the user's sends share an execution with the root session's",
         )
 
@@ -617,7 +633,7 @@ const checks: ReadonlyArray<Check> = [
         )
         expect(inboxRows(w, "? IN (sender_session_id, about_session_id)", id) === 0, `rows sent by ${id}`)
         expect(
-          countFacts(w, "type = 'session.inbox.enqueued.3' AND json_extract(data, '$.sender.sessionId') = ?", id) === 0,
+          countFacts(w, "type = 'session.inbox.enqueued.4' AND json_extract(data, '$.sender.sessionId') = ?", id) === 0,
           `a session.inbox.enqueued names ${id} as sender`,
         )
       } finally {
@@ -769,7 +785,8 @@ const envelopeChecks: ReadonlyArray<Check> = [
         const creatorMessage = text(creatorRequest.at(-1))
         expect(
           creatorMessage.includes("<vibest-agent-message>") &&
-            creatorMessage.includes(`<session-id>${creatorShort}</session-id>`),
+            creatorMessage.includes(`<session-id>${creatorShort}</session-id>`) &&
+            creatorMessage.includes(`<environment-id>${w.environmentId}</environment-id>`),
           `the creator's message: ${creatorMessage}`,
         )
         const system = text(userRequest.find((x) => x.role === "system" || x.role === "developer"))
@@ -787,4 +804,7 @@ const envelopeChecks: ReadonlyArray<Check> = [
   },
 ]
 
-export default [...checks, ...sendChecks, ...executionErrorChecks, ...envelopeChecks]
+export default {
+  source: import.meta.filename,
+  checks: [...checks, ...sendChecks, ...executionErrorChecks, ...envelopeChecks],
+}

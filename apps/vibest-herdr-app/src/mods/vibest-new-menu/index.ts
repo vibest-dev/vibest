@@ -9,7 +9,6 @@ import { requestNewAgent, type StartPlace } from "../../shared/session-ui.ts"
 import { SMALL, TEXT } from "../../shared/text-size.ts"
 import { type Theme, themeColors } from "../../shared/theme-colors.ts"
 import { CLEAR, RADIUS } from "../../shared/tokens.ts"
-import { LOCAL } from "../../shared/vibest-model.ts"
 import { SharedVibestState } from "../../shared/vibest-source.ts"
 import { CACHE } from "../../shared/view-state-slots.ts"
 import {
@@ -30,15 +29,13 @@ interface NewMenuProps {
   readonly projectKey?: string
   readonly label?: string
   readonly places?: readonly StartPlace[]
-  readonly machine?: string
+  readonly environmentId?: string
 }
 
 interface MenuAction {
   readonly id: string
   readonly trigger: () => void
 }
-
-const shortMachineLabel = (machine: string): string => (machine === LOCAL ? "Local" : machine)
 
 const readAgentCache = (): Record<string, readonly KnownAgent[]> => {
   const raw = shared(AGENT_CACHE)
@@ -54,21 +51,21 @@ const readAgentCache = (): Record<string, readonly KnownAgent[]> => {
   }
 }
 
-const writeAgentCache = (machine: string, list: readonly KnownAgent[]): void => {
-  const next = { ...readAgentCache(), [machine]: list }
+const writeAgentCache = (key: string, list: readonly KnownAgent[]): void => {
+  const next = { ...readAgentCache(), [key]: list }
 
   setShared(AGENT_CACHE, JSON.stringify(next))
 }
 
 export default class VibestNewMenu extends View {
   handle: FocusHandle
-  machine: string
+  environmentId: string | null
   hovered: string | null
   feed: SharedVibestState
   known: readonly KnownAgent[]
   loading: boolean
   error: string
-  loadedMachine: string | null
+  loadedKey: string | null
   cx: AsyncContext
 
   init(_props: Record<string, never>, cx: AsyncContext): void {
@@ -76,25 +73,21 @@ export default class VibestNewMenu extends View {
     const spaceMode = this.isSpaceMode()
     const activeSpace = spaceMode ? spaces().find((s) => s.active) : undefined
 
-    const initial = spaceMode
-      ? (activeSpace?.machine ?? LOCAL)
-      : (menuProps.machine ?? menuProps.places?.[0]?.machine ?? LOCAL)
-
     this.handle = cx.focus_handle()
-    this.machine = initial
+    this.environmentId = menuProps.environmentId ?? menuProps.places?.[0]?.environmentId ?? null
     this.hovered = null
     this.feed = new SharedVibestState()
     this.known = []
     this.loading = false
     this.error = ""
-    this.loadedMachine = null
+    this.loadedKey = null
     this.cx = cx
 
     if (checking()) return
 
     this.handle.focus()
 
-    this.load(initial)
+    this.load(spaceMode ? (activeSpace?.machine ?? null) : this.activePlace()?.machine)
   }
 
   menuProps(): NewMenuProps {
@@ -112,27 +105,30 @@ export default class VibestNewMenu extends View {
   activePlace(): StartPlace | null {
     const places = this.menuProps().places ?? []
 
-    return places.find((p) => p.machine === this.machine) ?? places[0] ?? null
+    return places.find((p) => p.environmentId === this.environmentId) ?? null
   }
 
-  load(machine: string): void {
-    this.loadedMachine = machine
-    this.known = readAgentCache()[machine] ?? []
+  load(machine: string | null | undefined): void {
+    const key = this.environmentId ?? `space:${machine ?? ""}`
+    this.loadedKey = key
+    this.known = readAgentCache()[key] ?? []
+
+    if (machine === undefined) return
     this.loading = this.known.length === 0
     this.error = ""
 
     this.cx.spawn(async (task) => {
       try {
-        const agents = await knownAgents({ on: machine === LOCAL ? null : machine })
+        const agents = await knownAgents({ on: machine })
 
-        if (this.loadedMachine !== machine) return
+        if (this.loadedKey !== key) return
 
         this.known = agents
         this.loading = false
         this.error = ""
-        writeAgentCache(machine, agents)
+        writeAgentCache(key, agents)
       } catch {
-        if (this.loadedMachine !== machine) return
+        if (this.loadedKey !== key) return
 
         this.loading = false
         this.error = "Could not check installed agents"
@@ -152,9 +148,9 @@ export default class VibestNewMenu extends View {
     const menuProps = this.menuProps()
     const place = this.activePlace()
 
-    this.close()
+    if (menuProps.projectKey && place) requestNewAgent(this.cx, menuProps.projectKey, place, harness)
 
-    if (menuProps.projectKey && place) requestNewAgent(menuProps.projectKey, place, harness)
+    this.close()
   }
 
   startSpaceTerminal(spaceId: string | undefined): void {
@@ -185,12 +181,12 @@ export default class VibestNewMenu extends View {
     })
   }
 
-  pickMachine(machine: string, cx: Context): void {
-    if (this.machine === machine) return
+  pickPlace(place: StartPlace, cx: Context): void {
+    if (this.environmentId === place.environmentId) return
 
-    this.machine = machine
+    this.environmentId = place.environmentId
     this.hovered = null
-    this.load(machine)
+    this.load(place.machine)
     cx.notify()
   }
 
@@ -317,8 +313,8 @@ export default class VibestNewMenu extends View {
       .items_center()
       .children(
         places.map((place) => {
-          const id = `new-menu-machine-${place.machine}`
-          const active = place.machine === this.machine
+          const id = `new-menu-environment-${place.environmentId}`
+          const active = place.environmentId === this.environmentId
           const hovered = !active && this.hovered === id
 
           return h_flex()
@@ -338,14 +334,20 @@ export default class VibestNewMenu extends View {
             .when(!active && !hovered, (el) => el.text_color(t.muted))
             .when(!active, (el) => el.hover((s) => s.bg(hoverBg).text_color(t.foreground)).on_hover(this.hover(id)))
             .cursor_pointer()
-            .on_click((_e, cx) => this.pickMachine(place.machine, cx))
+            .on_click((_e, cx) => this.pickPlace(place, cx))
             .child(
-              svg(machineIcon(place.machine))
+              svg(machineIcon(place.machine === undefined ? place.environmentId : place.machine))
                 .size(SMALL_ICON)
                 .flex_none()
                 .text_color(active || hovered ? t.foreground : t.dim),
             )
-            .child(div().min_w(0).truncate().text_size(SMALL()).child(shortMachineLabel(place.machine)))
+            .child(
+              div()
+                .min_w(0)
+                .truncate()
+                .text_size(SMALL())
+                .child(place.label ?? "Local"),
+            )
         }),
       )
   }
@@ -480,7 +482,7 @@ export default class VibestNewMenu extends View {
 
     const places = this.menuProps().places ?? []
     const hasMachinePicker = places.length > 1
-    const listed = harnessView(this.feed.state, this.feed.harnesses, this.machine)
+    const listed = harnessView(this.feed.state, this.feed.harnesses, this.environmentId)
     const rows = menuHarnessRows(listed.harnesses, this.known)
     const usable = rows.filter((r) => r.enabled)
 

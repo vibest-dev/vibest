@@ -77,7 +77,7 @@ Projects list also takes the queued project actions.
 A project tab lasts as long as its session, not its terminal (`project-tabs.ts`): vibest closes a session's terminal
 when its harness exits and keeps the session, so a stopped root conversation keeps its tab, which can be closed.
 Selecting a stopped tab shows `feed` with a note that the agent stopped; the shown stopped session is the herdr shared
-value `vibest.stopped-shown` (`stoppedRef` in `session-ui.ts`). When the conversation being watched stops, the top bar
+value `vibest.environment.stopped-shown` (`stoppedRef` in `session-ui.ts`). When the conversation being watched stops, the top bar
 follows it into its feed (`focus-target.ts`); once the session reports a new terminal, the tab moves into it. Closing
 the last tab opens `start`.
 
@@ -112,14 +112,30 @@ external, and copies `layouts/`, `themes/` and each `mod.json` beside them.
 
 All live state comes from one connection to vibestd's event stream (`GET /api/event`), owned through a lease by whichever
 top bar holds it (`WatchOwner` in `src/shared/vibest-source.ts`), which publishes it as the herdr shared values
-`vibest.state` (projects, sessions, machines), `vibest.harnesses` (each machine's harnesses), `vibest.issues` (the latest
-issue rows) and `vibest.replies` (the recent turn-end replies); the other mods read those values. Other machines' events
-come on the same stream, relayed by vibestd with `machine` set. On each `server.connected` (the stream's own, or another
-machine's relayed one, each time it connects) the owner reads that machine's lists through vibestd (`project.list`,
-`session.list`, `session.status` (every session's status in one map), `harness.list`, and for this machine `machine.list` and
-`server.ping`); the events that arrive meanwhile for that machine are kept and applied after the lists, in order
-(`ListOrder` in `watch-state.ts`). Nothing polls. The vibestd home is `home` in `vibest.json` in the herdr-app home, or
-`~/.vibest`.
+`vibest.environment.state` (projects, sessions, environments), `vibest.environment.harnesses` (each environment's harnesses), `vibest.environment.issues`
+(the latest issue rows) and `vibest.environment.replies` (recent turn-end replies). The other mods read those values.
+Before applying events, the owner reads `environment.list`: the top-level `environmentId` identifies the local daemon,
+even with no projects, and `data` lists only peers. Each event carries its source `environmentId`. Sessions are keyed by
+`(environmentId, sessionId)`; environment names are display labels and need not be unique.
+On each `server.connected`, the owner reads that source's lists through vibestd (`project.list`, `session.list`,
+`session.status`, `harness.list` and, locally, `server.ping`). While a read is in flight, the owner buffers the source's
+updates and replays them in order after the lists (`ListOrder` in `watch-state.ts`). Nothing polls.
+The vibestd home is `home` in `vibest.json` in the herdr-app home, or `~/.vibest`.
+
+Before reloading the mods together for protocol 63, save any unsent text: the composer lives in the running view.
+On reload the app rebuilds its view from vibestd. An empty daemon shows no projects or tabs. The app neither
+replays old launch requests nor sends messages from the old cache. Tab selections and local reply read marks
+used machine names, which cannot identify an environment unambiguously. The app leaves those values untouched
+and starts new caches under `vibest.environment.*`. This does not mark turns seen in vibestd or change stored sessions
+or replies. A stopped root conversation that had an open tab may no longer appear on the project page. To reopen
+an unarchived local root, use an ordinary local hc terminal in the project directory. Run `vibest ls --stopped` to find
+the full session ID, then `vibest --resume <id>`. To read the latest reply, if any, without restarting the session,
+use `vibest result <id>`.
+
+Projects with an identity for every repository keep their marks and recent order. For a directory with no repository,
+or with any repository missing an identity, the key changes from a machine name and directory to an environment ID
+and directory. Old marks and recent entries for these projects stay stored but no longer match. Opening a directory
+again records its new key in the recent list; it does not restore the old mark.
 
 The owner renews the lease every 5 seconds (`LEASE_MS`) and at once when a connection's first lists are applied, so a
 view that started just before it may read without waiting for the next renewal; an owner that went quiet is replaced
@@ -130,13 +146,13 @@ running or not reachable, it refused the mods' protocol, or it refused for anoth
 answer is never shown. A machine's harness changes come as `harness.updated`.
 
 The reply feed reads the followed session's history once with `experimental.session.log` and adds the turn-end replies
-the stream brings after it (`vibest.replies`), deduplicated by event id.
+the stream brings after it (`vibest.environment.replies`), deduplicated by event id.
 
 Every call to vibestd goes through `src/shared/vibest-api.ts`: it names each call by its operation id, and a route
 table gives the method and path, which typecheck holds equal to that endpoint in `@vibest/protocol` (`DefinedEndpoint`).
 A call's params, query, payload and answer take the endpoint's wire (encoded) types, and a call that leaves out the
-params or payload its endpoint needs does not typecheck. A call for a session or project on another machine names that
-machine. The mods cannot run the protocol's Effect
+params or payload its endpoint needs does not typecheck. Requests for a project or session, including
+`session.launch`, carry the owner's UUID in `vibest-environment-id`. The mods cannot run the protocol's Effect
 client, so the types are type-only and the request is a plain `fetch` (`vibest-source.ts`); the event stream builds
 its path from the same table. The vibestd address and token come from `vibestd.json` in the vibestd
 home.
@@ -163,25 +179,22 @@ The mods cannot load Effect (herdr-app's JavaScript freezes the built-ins Effect
 by type guards, the one place in the mods where `typeof` is allowed (`.oxlintrc.json`).
 
 Notes asks `project.current` for the project folder and
-reads `<folder>/notes.md` with herdr, on this machine or on the machine the project is on. A project on another
-machine reads its issues, attention and folder the same way, through this vibestd, which forwards a call naming the
-machine. The panel reads a project only while the live stream lists it on its machine (`mayRead` in
+reads `<folder>/notes.md` through herdr, locally or using the hc machine alias for the project's environment.
+The local vibestd forwards requests for issues, attention and the project folder to the selected environment.
+The panel reads a project only while the live stream lists it there (`mayRead` in
 `panel-data.ts`): not while the shared state is one kept from before the stream delivered (connecting, disconnected,
 or no top bar holding the watch lease). vibestd answers `ProjectNotFound` for a directory it has no project for and
 records nothing.
 
 Projects merge across machines as a view only (`project-groups.ts`): the key is each repository's identity, so a fork
 stays apart from its upstream; a project with several repositories uses all of them; one without a remote stays on its
-own (`machine:directory`). This machine comes first and is where a click on the project goes.
+own (`environment:environmentId:directory`). This computer comes first and is where a click on the project goes.
 
-Another machine's projects arrive only when vibest is connected to it (`vibest machine add`); the mods never read a
-machine's vibest themselves. Under the project list, the Projects sidebar shows one row for each machine that is not
-connected (`machine-links.ts`): a machine herdr knows (`machines()`) and vibest does not, with a Connect action, and
-a machine vibest reports as connecting, unreachable, on another version, or answering as a different vibest. herdr's
-machine and vibest's machine are the same one when their names are equal: vibest's herdr-core plugin adds a vibest
-machine to herdr under vibest's name, and Connect adds a herdr machine to vibest (`machine.add`) under herdr's name,
-with the ssh target `hc machine ls` gives for it. A machine herdr reaches with its own command (`--via`) has no ssh
-target, so it cannot be connected from here. The rows show only while the event stream is live.
+Other environments' projects arrive through the local vibestd (`vibest environment add`). The Projects sidebar
+shows disconnected environments and offers Connect for herdr machines it cannot match (`machine-links.ts`).
+The match uses the hc runtime's `here[].as` alias from `environment.list`, not an environment name. Connect uses
+`environment.add` with herdr's machine name as the display label and the ssh target `hc machine ls` gives for it.
+A machine herdr reaches with its own command (`--via`) has no ssh target, so it cannot be connected from here. The rows show only while the event stream is live.
 
 ## Build, test, install
 

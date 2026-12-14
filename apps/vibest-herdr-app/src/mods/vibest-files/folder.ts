@@ -3,7 +3,7 @@ import { focused, panes, spaces, watchFolder } from "herdr"
 
 import { FILE_CHILD, panelShows } from "../../shared/panel-tabs.ts"
 import { startPlace, startRequest, stoppedSession } from "../../shared/session-ui.ts"
-import { LOCAL } from "../../shared/vibest-model.ts"
+import { environmentPlace } from "../../shared/vibest-model.ts"
 import { SharedVibestState } from "../../shared/vibest-source.ts"
 import { directory, type Entry, gitMarks, PER_FOLDER, repoFiles, TOTAL } from "./tree.ts"
 
@@ -48,18 +48,26 @@ export class Folder {
     const place = start ? startPlace(start) : undefined
 
     if (place) {
-      const on = place.machine === LOCAL ? null : place.machine
+      const on = place.machine
 
-      return { key: JSON.stringify([place.directory, on, place.projectId]), cwd: place.directory || null, on }
+      return {
+        key: JSON.stringify([place.environmentId, place.directory, on, place.projectId]),
+        cwd: on === undefined ? null : place.directory || null,
+        on: on ?? null,
+      }
     }
 
     const stopped = stoppedSession(this.feed.state.sessions)
 
     if (stopped) {
-      const on = stopped.machine === LOCAL ? null : stopped.machine
-      const cwd = stopped.session.directory || null
+      const on = environmentPlace(this.feed.state, stopped.session.environmentId).machine
+      const cwd = on === undefined ? null : stopped.session.directory || null
 
-      return { key: JSON.stringify([cwd, on, stopped.session.projectId]), cwd, on }
+      return {
+        key: JSON.stringify([stopped.session.environmentId, cwd, on, stopped.session.projectId]),
+        cwd,
+        on: on ?? null,
+      }
     }
 
     const f = focused()

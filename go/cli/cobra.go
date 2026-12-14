@@ -27,6 +27,40 @@ func Run(args []string) int {
 	return code
 }
 
+func commandOf(m *Matches) *cobra.Command {
+	if m == nil || m.root == nil {
+		return nil
+	}
+	cmd := m.root
+	for _, name := range m.Path {
+		found := false
+		for _, child := range cmd.Commands() {
+			if child.Name() == name || slices.Contains(child.Aliases, name) {
+				cmd = child
+				found = true
+				break
+			}
+		}
+		if !found {
+			return nil
+		}
+	}
+	return cmd
+}
+
+func invalidInput(m *Matches, message string) int {
+	return localUsage(m, "InvalidInput: "+message)
+}
+
+func localUsage(m *Matches, line string) int {
+	if cmd := commandOf(m); cmd != nil {
+		if text := strings.TrimRight(cmd.UsageString(), "\n"); text != "" {
+			line += "\n" + text
+		}
+	}
+	return usageFailure(line)
+}
+
 type plainWriter struct{ out io.Writer }
 
 func (w plainWriter) Write(p []byte) (int, error) {

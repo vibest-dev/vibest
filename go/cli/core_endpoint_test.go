@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/vibest-dev/vibest/go/internal/testkit"
+	"github.com/vibest-dev/vibest/go/sock"
 )
 
 func decoded(t *testing.T, text string) any {
@@ -48,6 +49,74 @@ func callEndpoint(t *testing.T, args []string, stdin []byte, steps ...*mockStep)
 		t.Errorf("%q started a server", args)
 	}
 	return endpointCalled{out, requests}
+}
+
+func TestSendRoutesTheBareSelectorAndKeepsTheCallingSession(t *testing.T) {
+	h := newHarness(t, false)
+	server := spawnScriptedServer(t, h.sock, ok200(fullPing()), ok200(sessionAckBody))
+	out := h.run(t, []string{"send", "--environment-id", peerEnvironmentID, "ses_0123", "hi"}, "VIBEST_SESSION_ID="+firstSessionID)
+	requests := server.wait(t)
+	if out.Code != 0 || len(requests) != 2 || requests[0].Route != "/api/server/ping" || requests[0].Headers[sock.HeaderEnvironmentID] != "" {
+		t.Fatalf("%+v %+v", out, requests)
+	}
+	req := requests[1]
+	if req.Route != "/api/session/ses_0123/send" || req.Headers[sock.HeaderEnvironmentID] != peerEnvironmentID || req.Headers[sock.HeaderSessionId] != firstSessionID || strings.Contains(req.Body, "environmentId") {
+		t.Errorf("%+v", req)
+	}
+}
+
+const localEnvironments = `{"environmentId":"` + localEnvironmentID + `","data":[],"cursor":{}}`
+
+func TestIssueGetInThisEnvironmentKeepsTheCallerProject(t *testing.T) {
+	got := callEndpoint(t, []string{"issue", "get", "1", "--environment-id", localEnvironmentID}, nil,
+		ok200(localEnvironments), ok200(`{"issue":`+contractJSON(issue())+`,"sessions":[]}`))
+	if got.out.Code != 0 || len(got.requests) != 2 {
+		t.Fatalf("%+v", got)
+	}
+	lookup, get := got.requests[0], got.requests[1]
+	if lookup.Route != "/api/environment" || lookup.Headers[sock.HeaderEnvironmentID] != "" ||
+		get.Route != "/api/issue/1" || get.Headers[sock.HeaderEnvironmentID] != localEnvironmentID || get.Headers[sock.HeaderProjectId] != mockProject {
+		t.Errorf("%+v", got.requests)
+	}
+}
+
+func TestIssueListDoesNotWidenScopeWhenLocalIdentityIsInvalid(t *testing.T) {
+	got := callEndpoint(t, []string{"issue", "ls", "--environment-id", localEnvironmentID}, nil,
+		malformed("200 OK", `{"environmentId":"invalid","data":[],"cursor":{}}`))
+	if got.out.Code != 1 || !strings.HasPrefix(got.out.Stderr, "InvalidResponse:") || len(got.requests) != 1 || got.requests[0].Route != "/api/environment" {
+		t.Errorf("%+v", got)
+	}
+}
+
+func TestIssueUpdateSendsEachReferenceAsAnObjectInFlagOrder(t *testing.T) {
+	h := newHarness(t, false)
+	server := spawnOneShotServer(t, h.sock, "200 OK", contractJSON(issue()))
+	args := []string{"issue", "update", "1", "--add-session", firstRef, "--remove-session", secondRef, "--add-session=" + secondRef, "--remove-session=" + firstRef}
+	out := h.run(t, args, "VIBEST_SESSION_ID="+firstSessionID)
+	req := server.one(t)
+	want := `{"addSessions":[` + firstRef + `,` + secondRef + `],"removeSessions":[` + secondRef + `,` + firstRef + `],"addArtifacts":[],"removeArtifacts":[]}`
+	if out.Code != 0 || req.Route != "/api/issue/1" || req.Method != "PATCH" || req.Headers[sock.HeaderEnvironmentID] != "" || !sameJSON(t, req.Body, want) {
+		t.Errorf("%+v %+v", out, req)
+	}
+}
+
+func TestInvalidSessionReferencesFailBeforeConnecting(t *testing.T) {
+	h := newHarness(t, false)
+	for _, args := range [][]string{
+		{"issue", "create", "task", "--session", firstRef, "--session", "{"},
+		{"issue", "create", "task", "--session", "[" + firstRef + "]"},
+		{"issue", "update", "1", "--add-session", "null"},
+		{"issue", "update", "1", "--remove-session", firstRef + " true"},
+		{"session", "link", firstRef, strings.Replace(secondRef, peerEnvironmentID, "mini", 1)},
+		{"session", "unlink", firstRef, "--to", strings.Replace(secondRef, secondSessionID, "ses_0123", 1)},
+		{"run", "--from", peerEnvironmentID + "/" + secondSessionID, "task"},
+		{"run", "--with", `{"sessionId":"` + firstSessionID + `"}`, "task"},
+	} {
+		out := h.run(t, args, "VIBEST_SESSION_ID="+firstSessionID)
+		if out.Code != 2 || out.Stdout != "" || !strings.Contains(out.Stderr, "expected") || h.sentinelRan() {
+			t.Errorf("%q: %+v", args, out)
+		}
+	}
 }
 
 func TestReadPrintsTheTerminalTextAndNotesWhereItIs(t *testing.T) {
@@ -95,10 +164,10 @@ func canonical(t *testing.T, path string) string {
 
 func TestLsFromAgentSessionSendsFullSessionHeaders(t *testing.T) {
 	h := newHarness(t, false)
-	server := spawnOneShotServer(t, h.sock, "200 OK", `{"data":[],"cursor":{},"machines":[]}`)
+	server := spawnOneShotServer(t, h.sock, "200 OK", `{"data":[],"cursor":{},"environments":[]}`)
 	out := h.run(t, []string{"ls"}, "VIBEST_SESSION_ID=ses_caller", "VIBEST_PROCESS_ID=7")
 	req := server.one(t)
-	if out.Code != 0 || h.sentinelRan() || out.Stdout != "{\"data\":[],\"cursor\":{},\"machines\":[]}\n" {
+	if out.Code != 0 || h.sentinelRan() || out.Stdout != "{\"data\":[],\"cursor\":{},\"environments\":[]}\n" {
 		t.Errorf("%+v", out)
 	}
 	for name, want := range map[string]string{"vibest-session-id": "ses_caller;process=7", "vibest-project-id": "", "vibest-harness": ""} {
@@ -117,8 +186,8 @@ func TestReadHandlesQueryParamsAndStderrTerminalAndViewNotices(t *testing.T) {
 	if out.Code != 0 || req.Route != "/api/session/ses_9/read?lines=40" || out.Stdout != "line 1\nline 2\n" || out.Stderr != "terminal here: pane=%9 workspace=ws1\nnot shown here: open herdr\n" {
 		t.Errorf("%+v %s", out, req.Route)
 	}
-	out, req = h.mockOne(t, []string{"read", "ses_9"}, "200 OK", `{"text":"remote ok","terminal":{"runtime":"hc","machine":"box","target":{"pane":"p1"}}}`)
-	if out.Code != 0 || h.sentinelRan() || req.Route != "/api/session/ses_9/read" || out.Stdout != "remote ok\n" || out.Stderr != "" {
+	out, req = h.mockOne(t, []string{"read", "ses_9", "--environment-id", peerEnvironmentID}, "200 OK", `{"text":"remote ok","terminal":{"runtime":"hc","environmentId":"`+peerEnvironmentID+`","target":{"pane":"p1"}}}`)
+	if out.Code != 0 || h.sentinelRan() || req.Route != "/api/session/ses_9/read" || req.Headers[sock.HeaderEnvironmentID] != peerEnvironmentID || out.Stdout != "remote ok\n" || out.Stderr != "" {
 		t.Errorf("%+v %s", out, req.Route)
 	}
 }
@@ -189,12 +258,12 @@ func checkErr(t *testing.T, h *harness, args []string, status, body, want string
 func TestResourceListsHarnessAndAgentMatchQueriesAndTransforms(t *testing.T) {
 	h := newHarness(t, false)
 	data := `[{"harnessId":"claude","binary":"claude","version":"2.0.1","minVersion":"2.0.0","status":{"type":"available"},"listing":{"type":"listed","listedAt":1}},{"harnessId":"pi","binary":"pi","status":{"type":"missing","message":"pi is not on PATH"},"listing":{"type":"pending"}}]`
-	out, req := h.mockOne(t, []string{"harness", "ls", "--machine", "mini"}, "200 OK", `{"data":`+data+`,"cursor":{}}`)
-	if out.Code != 0 || req.Route != "/api/harness" || req.Headers["vibest-machine"] != "mini" || out.Stdout != `{"data":`+data+`,"cursor":{}}`+"\n" {
+	out, req := h.mockOne(t, []string{"harness", "ls", "--environment-id", peerEnvironmentID}, "200 OK", `{"data":`+data+`,"cursor":{}}`)
+	if out.Code != 0 || req.Route != "/api/harness" || req.Headers[sock.HeaderEnvironmentID] != peerEnvironmentID || out.Stdout != `{"data":`+data+`,"cursor":{}}`+"\n" {
 		t.Errorf("%+v %+v", out, req)
 	}
 	agents := `{"data":[{"agentId":"general","description":"Worker","plugin":"builtin"}],"invalid":[{"source":"/bad.md","error":"invalid frontmatter","plugin":"vibest.agent-files"}],"cursor":{}}`
-	if got := checkOK(t, h, "agent ls --machine=studio", "GET", "/api/agent", "", agents); got != agents+"\n" {
+	if got := checkOK(t, h, "agent ls --environment-id="+peerEnvironmentID, "GET", "/api/agent", "", agents); got != agents+"\n" {
 		t.Error(got)
 	}
 }
@@ -258,13 +327,13 @@ func TestResourceUsageErrorsAreHandledNatively(t *testing.T) {
 
 func TestSendRecoversOnDropWithSameUUID(t *testing.T) {
 	h := newHarness(t, false)
-	out, reqs := h.mockScript(t, []string{"send", "ses_1", "hi"}, ok200(pingReply(true)), nil, ok200(pingReply(true)), ok200(`{"sessionId":"ses_1"}`))
+	out, reqs := h.mockScript(t, []string{"send", "ses_1", "hi", "--environment-id", peerEnvironmentID}, ok200(pingReply(true)), nil, ok200(pingReply(true)), ok200(`{"sessionId":"ses_1"}`))
 	if out.Code != 0 || h.sentinelRan() || len(reqs) != 4 {
 		t.Fatalf("%+v %d", out, len(reqs))
 	}
 	for i, route := range []string{"/api/server/ping", "/api/session/ses_1/send", "/api/server/ping", "/api/session/ses_1/send"} {
-		if reqs[i].Route != route {
-			t.Errorf("%d: %s", i, reqs[i].Route)
+		if reqs[i].Route != route || reqs[i].Headers[sock.HeaderEnvironmentID] != []string{"", peerEnvironmentID, "", peerEnvironmentID}[i] {
+			t.Errorf("%d: %+v", i, reqs[i])
 		}
 	}
 	first := decoded(t, reqs[1].Body).(map[string]any)["requestId"].(string)

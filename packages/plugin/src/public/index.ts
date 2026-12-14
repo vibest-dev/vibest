@@ -1,15 +1,6 @@
-export { PluginContext } from "@vibest/schema/plugin-context"
+export { PluginContext, Session } from "@vibest/schema"
 
-export { Session } from "@vibest/schema/session"
-
-export {
-  SessionRefused,
-  SessionSendFailed,
-  SessionStopFailed,
-  ToolRefused,
-  type PluginOptions,
-  type SessionSend,
-} from "../domain.ts"
+export { SessionRefused, SessionSendFailed, SessionStopFailed, ToolRefused, type PluginOptions } from "./failures.ts"
 
 export * as Plugin from "./plugin.ts"
 
@@ -26,7 +17,6 @@ export type {
   PromiseRegistration,
   Registration,
   SessionHooks,
-  SessionInfo,
   StartBefore,
   ToolHooks,
 } from "./plugin.ts"

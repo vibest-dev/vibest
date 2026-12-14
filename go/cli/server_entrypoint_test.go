@@ -11,20 +11,9 @@ import (
 	"github.com/vibest-dev/vibest/go/internal/testkit"
 )
 
-func envWithout(names ...string) []string {
-	var env []string
-	for _, entry := range hostEnv() {
-		name, _, _ := strings.Cut(entry, "=")
-		if !strings.Contains(" "+strings.Join(names, " ")+" ", " "+name+" ") {
-			env = append(env, entry)
-		}
-	}
-	return env
-}
-
 func TestVersionFlagsPrintExactVersionWithoutExecingCLI(t *testing.T) {
 	want := "vibest v" + testVersion(t) + "\n"
-	env := hostEnv()
+	env := isolatedEnv(t)
 	for _, flag := range []string{"--version", "-v"} {
 		got := invocation{bin: vibestBin, args: []string{flag}, env: env}.run(t)
 		if got != (outcome{Stdout: want}) {
@@ -34,7 +23,7 @@ func TestVersionFlagsPrintExactVersionWithoutExecingCLI(t *testing.T) {
 }
 
 func TestHelpFlagsRenderNativelyWithoutExecingCLI(t *testing.T) {
-	env := hostEnv()
+	env := isolatedEnv(t)
 	for _, argv := range [][]string{{"--help"}, {"-h"}, {"ls", "--help"}, {"issue", "update", "-h"}, {"mcp", "rm", "--help"}, {"connect", "--help"}} {
 		got := invocation{bin: vibestBin, args: argv, env: env}.run(t)
 		if got.Code != 0 || !strings.Contains(got.Stdout, "Usage:\n  vibest") || got.Stderr != "" {
@@ -44,7 +33,7 @@ func TestHelpFlagsRenderNativelyWithoutExecingCLI(t *testing.T) {
 }
 
 func TestUsageErrorsRenderNativelyWithExit2WithoutExecingCLI(t *testing.T) {
-	env := envWithout("NO_COLOR", "FORCE_COLOR")
+	env := isolatedEnv(t)
 	cases := []struct {
 		argv       []string
 		problem    string
@@ -66,7 +55,7 @@ func TestUsageErrorsRenderNativelyWithExit2WithoutExecingCLI(t *testing.T) {
 }
 
 func TestClosedStdoutPipeExitsCleanlyWithoutPanic(t *testing.T) {
-	env := hostEnv()
+	env := isolatedEnv(t)
 	for _, argv := range [][]string{{"--help"}, {"completion", "fish"}} {
 		cmd := exec.Command(vibestBin, argv...)
 		cmd.Env = env
@@ -134,11 +123,11 @@ func TestLocalChecksFailNativelyWithoutExecingCLI(t *testing.T) {
 		{[]string{"mcp", "exec"}, "InvalidInput: Provide JavaScript code or --code-file <file name>"},
 		{[]string{"automation", "create", "job"}, "InvalidAutomation: Specify exactly one trigger:"},
 	}
-	env := hostEnv()
+	env := isolatedEnv(t)
 	for _, c := range cases {
 		t.Run(strings.Join(c.argv, " "), func(t *testing.T) {
 			got := invocation{bin: vibestBin, args: c.argv, env: env}.run(t)
-			if got.Code != 1 || !strings.HasPrefix(got.Stderr, c.prefix) {
+			if got.Code != 2 || !strings.HasPrefix(got.Stderr, c.prefix) {
 				t.Fatalf("%+v", got)
 			}
 		})
@@ -147,7 +136,7 @@ func TestLocalChecksFailNativelyWithoutExecingCLI(t *testing.T) {
 
 func TestAnArgumentThatIsNotUTF8Exits2BeforeAnyFastPath(t *testing.T) {
 	bad := "\xff"
-	env := append(hostEnv(), "VIBEST_HOME="+testkit.TempDir(t))
+	env := isolatedEnv(t)
 	for _, argv := range [][]string{
 		{"server", "--foreground", bad},
 		{"connect", bad},

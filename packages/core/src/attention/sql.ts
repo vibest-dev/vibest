@@ -4,7 +4,9 @@ import { Identifier } from "@vibest/schema/identifier"
 import { type Issue } from "@vibest/schema/issue"
 import type { PageRequest } from "@vibest/schema/page"
 import { ProjectEvent } from "@vibest/schema/project-event"
+import { Session } from "@vibest/schema/session"
 import { Clock, Effect, Schema } from "effect"
+import type { SecureRandom } from "effect/crypto"
 import type { SqlClient, Statement } from "effect/sql"
 
 import type { Bus } from "../bus.ts"
@@ -69,17 +71,14 @@ export const attentionSql = (sql: SqlClient.SqlClient) => ({
     ),
 })
 
-const nextId = (sql: SqlClient.SqlClient, at: number) =>
+const countAt = (sql: SqlClient.SqlClient, at: number) =>
   sql<{ minted: number }>`SELECT count(*) AS minted FROM attention
-    WHERE id >= ${`att_${Identifier.encode(false, at, 0, "")}`} AND id < ${`att_${Identifier.encode(false, at + 1, 0, "")}`}`.pipe(
-    Effect.map(([row]) =>
-      Attention.ID.make(`att_${Identifier.encode(false, at, row!.minted + 1, Identifier.randomSuffix())}`),
-    ),
-  )
+    WHERE id >= ${`att_${Identifier.encode(false, at, 0, "")}`} AND id < ${`att_${Identifier.encode(false, at + 1, 0, "")}`}`
 
 export const openAttention = (
   sql: SqlClient.SqlClient,
   publish: Bus.Interface["publish"],
+  random: SecureRandom.SecureRandom["Service"],
   input: {
     readonly projectId: string
     readonly sessionId?: string | undefined
@@ -93,14 +92,15 @@ export const openAttention = (
     const at = yield* Clock.currentTimeMillis
     const issue = input.issueId === undefined ? {} : { issueId: input.issueId }
     const ui = input.ui === undefined ? {} : { ui: input.ui }
-
-    const attentionId = yield* nextId(sql, at)
+    const [row] = yield* countAt(sql, at)
+    const suffix = Identifier.suffixOf(yield* random.randomBytes(Identifier.SUFFIX_LENGTH))
+    const attentionId = Attention.ID.make(`att_${Identifier.encode(false, at, row!.minted + 1, suffix)}`)
     yield* publish(
       ProjectEvent.AttentionOpened,
       {
         projectId: input.projectId,
         attentionId,
-        ...(input.sessionId !== undefined && { sessionId: input.sessionId }),
+        ...(input.sessionId !== undefined && { sessionId: Session.Id.make(input.sessionId) }),
         ...issue,
         summary: input.summary,
         ...ui,
@@ -144,6 +144,7 @@ export type Ended = {
 export const openOrphanAttention = (
   sql: SqlClient.SqlClient,
   publish: Bus.Interface["publish"],
+  random: SecureRandom.SecureRandom["Service"],
   sessionId: string,
   summary: string,
 ) =>
@@ -157,7 +158,7 @@ export const openOrphanAttention = (
       WHERE session_id = ${sessionId} AND resolved_at IS NULL ORDER BY created_at DESC, id DESC LIMIT 1`
 
     if (open === undefined) {
-      yield* openAttention(sql, publish, {
+      yield* openAttention(sql, publish, random, {
         projectId: session.projectId,
         sessionId,
         summary,

@@ -22,8 +22,8 @@ var stderrWriters = map[string]string{
 	"runShown":               "a child process the person watches",
 	"runInstallerScript":     "a child process the person watches",
 	"runInherit":             "a child process the person watches",
-	"runThere":               "ssh to another machine, which the person watches",
-	"machineLogin":           "ssh to another machine, which the person watches",
+	"runThere":               "ssh to another environment, which the person watches",
+	"environmentLogin":       "ssh to another environment, which the person watches",
 }
 
 func TestANoticeComesOnlyWhereNothingCanFailAfterIt(t *testing.T) {

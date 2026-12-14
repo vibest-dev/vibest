@@ -1,4 +1,5 @@
 import type { DefinedEndpoint } from "@vibest/protocol/api"
+import { ENVIRONMENT_ID_HEADER, PROJECT_HEADER } from "@vibest/schema/headers"
 import type { Schema } from "effect"
 
 type Operation<Id> = Extract<DefinedEndpoint, { readonly identifier: Id }>
@@ -14,7 +15,7 @@ type Route<Id> = readonly [Operation<Id>["method"], Operation<Id>["path"]]
 
 const routes = <const R extends { readonly [Id in keyof R]: Route<Id> }>(table: R): R => table
 
-export const ROUTES = routes({
+const ROUTES = routes({
   "attention.list": ["GET", "/api/attention"],
   "attention.resolve": ["POST", "/api/attention/resolve"],
   "experimental.attention.ui": ["GET", "/api/experimental/attention/:attentionId/ui"],
@@ -22,8 +23,8 @@ export const ROUTES = routes({
   "experimental.session.log": ["GET", "/api/experimental/session/:sessionId/log"],
   "harness.list": ["GET", "/api/harness"],
   "issue.list": ["GET", "/api/issue"],
-  "machine.add": ["POST", "/api/machine"],
-  "machine.list": ["GET", "/api/machine"],
+  "environment.add": ["POST", "/api/environment"],
+  "environment.list": ["GET", "/api/environment"],
   "project.add": ["POST", "/api/project/location"],
   "project.archive": ["POST", "/api/project/:projectId/archive"],
   "project.current": ["GET", "/api/project/current"],
@@ -60,7 +61,12 @@ type Request<Id extends OperationId> = Address<Id> & Part<"payload", Payload<Id>
 
 type Args<R, Extra> = {} extends R ? [request?: R & Extra] : [request: R & Extra]
 
-export type RequestArgs<Id extends OperationId, Extra> = Args<Request<Id>, Extra>
+interface Target {
+  readonly environmentId?: string
+  readonly projectId?: string
+}
+
+export type RequestArgs<Id extends OperationId> = Args<Request<Id>, Target>
 
 type QueryValues = Readonly<Record<string, string | number | boolean | undefined>>
 
@@ -77,4 +83,27 @@ export const target = <Id extends OperationId>(id: Id, ...[request]: Args<Addres
   const path = ROUTES[id][1].replace(/:(\w+)/g, (_, name: string) => encodeURIComponent(params[name]))
 
   return `${path}${queryText(request?.query ?? {})}`
+}
+
+export const requestFor = <Id extends OperationId>(
+  auth: Record<string, string>,
+  id: Id,
+  ...[request]: RequestArgs<Id>
+) => {
+  const { environmentId, projectId } = request ?? {}
+
+  const headers = {
+    ...auth,
+    ...(projectId !== undefined && { [PROJECT_HEADER]: projectId }),
+    ...(environmentId !== undefined && { [ENVIRONMENT_ID_HEADER]: environmentId }),
+  }
+
+  const method = ROUTES[id][0]
+
+  const init: ShellFetchOptions =
+    request?.payload === undefined
+      ? { method, headers }
+      : { method, headers: { ...headers, "content-type": "application/json" }, body: JSON.stringify(request.payload) }
+
+  return { path: target(id, request), init }
 }

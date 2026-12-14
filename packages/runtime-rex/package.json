@@ -1,6 +1,5 @@
 {
   "name": "@vibest/runtime-rex",
-  "version": "0.0.2-dev",
   "private": true,
   "license": "Apache-2.0",
   "type": "module",
@@ -9,7 +8,7 @@
   },
   "scripts": {
     "typecheck": "tsrs --noEmit --fast",
-    "test": "cd ../.. && bun ./node_modules/vitest/vitest.mjs run packages/runtime-rex",
+    "test:unit": "bun ./node_modules/vitest/vitest.mjs run --config @vibest/vitest/config packages/runtime-rex/test/unit",
     "lint": "cd ../.. && oxlint packages/runtime-rex"
   },
   "dependencies": {
@@ -20,6 +19,11 @@
   },
   "devDependencies": {
     "@effect/platform-bun": "catalog:",
-    "@types/ws": "^8.18.2"
+    "@effect/vitest": "catalog:",
+    "@types/bun": "catalog:",
+    "@types/ws": "^8.18.2",
+    "@vibest/typescript": "workspace:*",
+    "@vibest/vitest": "workspace:*",
+    "vitest": "catalog:"
   }
 }

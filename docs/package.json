@@ -1,8 +1,10 @@
 {
   "name": "@vibest/docs",
-  "version": "0.0.2-dev",
   "private": true,
   "type": "module",
+  "scripts": {
+    "lint": "oxlint --no-error-on-unmatched-pattern ."
+  },
   "devDependencies": {
     "vue": "3.5.47"
   }

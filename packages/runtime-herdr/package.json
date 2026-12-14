@@ -1,6 +1,5 @@
 {
   "name": "@vibest/runtime-herdr",
-  "version": "0.0.2-dev",
   "private": true,
   "license": "Apache-2.0",
   "type": "module",
@@ -12,10 +11,12 @@
     "lint": "cd ../.. && oxlint packages/runtime-herdr"
   },
   "dependencies": {
-    "@effect/platform-node-shared": "catalog:",
     "@vibest/herdr-sdk": "workspace:*",
     "@vibest/plugin": "workspace:*",
     "@vibest/schema": "workspace:*",
     "effect": "catalog:"
+  },
+  "devDependencies": {
+    "@vibest/typescript": "workspace:*"
   }
 }

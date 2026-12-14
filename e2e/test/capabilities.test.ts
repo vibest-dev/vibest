@@ -2,7 +2,7 @@ import { expect, test } from "bun:test"
 import fs from "node:fs/promises"
 import path from "node:path"
 
-const features = path.join(import.meta.dirname, "../../docs/features")
+const features = path.join(path.dirname(require.resolve("@vibest/docs/package.json")), "features")
 const main = path.join(import.meta.dirname, "../src/main.ts")
 
 const definitions = async () =>

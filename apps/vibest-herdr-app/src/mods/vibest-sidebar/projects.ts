@@ -1,7 +1,7 @@
 import { type AsyncContext, type Context } from "gpui-kit"
 import { appHome, checking, exec, focused, hc, machines, notify, openOverlay, pickFolder, run } from "herdr"
 
-import { consumeProjectArchiveAction, processContextAction } from "../../shared/context-menu.ts"
+import { processContextAction } from "../../shared/context-menu.ts"
 import { type ProjectGroup, projectGroups } from "../../shared/project-groups.ts"
 import { FAVICONS, type MarkChoice } from "../../shared/project-mark.ts"
 import {
@@ -11,7 +11,6 @@ import {
   newTop,
   openNewMenu,
   openProject,
-  processNewAction,
   seeFinished,
   type Selected,
   selected,
@@ -21,8 +20,13 @@ import {
   switchRecentTab,
   viewMode,
 } from "../../shared/session-ui.ts"
-import { LOCAL } from "../../shared/vibest-model.ts"
-import { addMachine, addProject, archiveProject, SharedVibestState, VibestdError } from "../../shared/vibest-source.ts"
+import {
+  addEnvironment,
+  addProject,
+  archiveProject,
+  SharedVibestState,
+  VibestdError,
+} from "../../shared/vibest-source.ts"
 import { viewState } from "../../shared/view-state.ts"
 import { archiveFailure, archiveOffer } from "./archive-failure.ts"
 import {
@@ -61,13 +65,13 @@ const connectToVibest = async (name: string): Promise<void> => {
 
   if (target === null) throw new Error(`herdr has no ssh target for ${name}`)
 
-  await addMachine(name, target)
+  await addEnvironment(name, target)
 }
 
 const herdrMachineNames = (): (string | null)[] => machines().map((m) => m.name)
 
 const localDirectory = (g: ProjectGroup): string | null =>
-  g.members.find((m) => m.machine === LOCAL)?.project.project.directory ?? null
+  g.members.find((m) => m.machine === null)?.project.project.directory ?? null
 
 export class Projects implements ProjectsUi {
   hovered: string | null
@@ -142,7 +146,12 @@ export class Projects implements ProjectsUi {
   }
 
   startAdded(groups: readonly ProjectGroup[]): void {
-    const group = groups.find((g) => g.members.some((m) => m.project.project.projectId === this.addedProjectId))
+    const group = groups.find((g) =>
+      g.members.some(
+        (m) =>
+          m.environmentId === this.feed.state.localEnvironmentId && m.project.project.projectId === this.addedProjectId,
+      ),
+    )
 
     if (!group) return
 
@@ -155,7 +164,7 @@ export class Projects implements ProjectsUi {
   archiveGroup(group: ProjectGroup, force = false): void {
     this.cx.spawn(async (task) => {
       for (const member of group.members) {
-        const refused = await archiveProject(member.project.project.projectId, member.machine, force).then(
+        const refused = await archiveProject(member.project.project.projectId, member.environmentId, force).then(
           (): null => null,
           (err: Error) => err,
         )
@@ -176,7 +185,7 @@ export class Projects implements ProjectsUi {
             },
           })
         } else {
-          notify({ title: archiveFailure(member.machine), level: "error" })
+          notify({ title: archiveFailure(member.label), level: "error" })
         }
 
         break
@@ -191,6 +200,15 @@ export class Projects implements ProjectsUi {
   command(name: string, cx: Context): void {
     const state = this.feed.state
     const groups = projectGroups(state)
+
+    if (name.startsWith("archive:")) {
+      const key = name.slice("archive:".length)
+      const target = groups.find((g) => g.key === key)
+
+      if (target) this.archiveGroup(target)
+
+      return
+    }
 
     if (name === "confirm-archive") {
       const key = this.pendingArchiveKey
@@ -295,7 +313,7 @@ export class Projects implements ProjectsUi {
     const groups = projectGroups(state)
 
     const watching = state.note === "" && !checking()
-    const links = watching ? machineLinks(herdrMachineNames(), state.machines) : []
+    const links = watching ? machineLinks(herdrMachineNames(), state.environments) : []
 
     this.connectAttempts = openAttempts(this.connectAttempts, links)
     this.selected = viewMode() === "project" ? selected(groups) : null
@@ -312,16 +330,7 @@ export class Projects implements ProjectsUi {
       const starting = startRequest()
 
       if (starting !== null && state.note === "" && !groups.some((g) => g.key === starting.key)) showTabs()
-      processNewAction(this.cx)
       processContextAction(groups, state.sessions, this.cx)
-
-      const action = consumeProjectArchiveAction()
-
-      if (action?.kind === "archive-project") {
-        const target = groups.find((g) => g.key === action.projectKey)
-
-        if (target) this.archiveGroup(target)
-      }
     }
 
     const linkRows = machineLinkRows(links, this.connectAttempts)

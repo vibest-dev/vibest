@@ -2,8 +2,8 @@ import type { HarnessInfo } from "@vibest/schema/session"
 import { describe, expect, it } from "vitest"
 
 import { harnessChanged, harnessesConnected, harnessProblem, harnessView } from "./harness-list.ts"
-import { machineOf } from "./vibest-mock.ts"
-import { LOCAL, MODS_OUTDATED, NOT_CONNECTED, REFUSED, type WatchedState } from "./vibest-model.ts"
+import { environmentOf, LOCAL, MINI, DEVBOX } from "./vibest-mock.ts"
+import { MODS_OUTDATED, NOT_CONNECTED, REFUSED, type WatchedState } from "./vibest-model.ts"
 import { emptyState } from "./watch-state.ts"
 
 const info = (id: string, status: HarnessInfo["status"]): HarnessInfo => ({
@@ -18,7 +18,8 @@ const MISSING: HarnessInfo["status"] = { type: "missing", message: "pi is not on
 
 const connected: WatchedState = {
   ...emptyState(""),
-  machines: [machineOf("mini", "connected"), machineOf("devbox", "unreachable")],
+  localEnvironmentId: LOCAL,
+  environments: [environmentOf(MINI, "mini", "connected"), environmentOf(DEVBOX, "devbox", "unreachable")],
 }
 
 const view = (state: WatchedState, machine: string) => harnessView(state, state.harnesses, machine)
@@ -50,24 +51,24 @@ describe("harness lists", () => {
   })
 
   it("changes only the list of the machine the event names, and none before its server.connected", () => {
-    const both = harnessesConnected(harnessesConnected(connected, LOCAL, [info("pi", MISSING)]), "mini", [
+    const both = harnessesConnected(harnessesConnected(connected, LOCAL, [info("pi", MISSING)]), MINI, [
       info("pi", MISSING),
     ])
 
-    const changed = harnessChanged(both, "mini", info("pi", AVAILABLE))
+    const changed = harnessChanged(both, MINI, info("pi", AVAILABLE))
 
     expect(view(changed, LOCAL).harnesses).toEqual([{ id: "pi", availability: "missing" }])
-    expect(view(changed, "mini").harnesses).toEqual([{ id: "pi", availability: "available" }])
+    expect(view(changed, MINI).harnesses).toEqual([{ id: "pi", availability: "available" }])
     expect(harnessChanged(connected, LOCAL, info("pi", AVAILABLE)).harnesses).toEqual([])
   })
 
   it("shows loading until a machine's list arrives, and a failure when vibest or the machine cannot be reached", () => {
     expect(view(connected, LOCAL)).toEqual({ harnesses: [], loading: true, failed: false })
-    expect(view(connected, "mini").loading).toBe(true)
+    expect(view(connected, MINI).loading).toBe(true)
     expect(view({ ...connected, note: NOT_CONNECTED }, LOCAL).failed).toBe(true)
     expect(view({ ...connected, note: MODS_OUTDATED }, LOCAL).failed).toBe(true)
     expect(view({ ...connected, note: REFUSED }, LOCAL).failed).toBe(true)
-    expect(view(connected, "devbox").failed).toBe(true)
+    expect(view(connected, DEVBOX).failed).toBe(true)
     expect(view(connected, "unknown").failed).toBe(true)
   })
 

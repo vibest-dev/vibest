@@ -1,6 +1,5 @@
 {
   "name": "@vibest/plugin-report-reminder",
-  "version": "0.0.2-dev",
   "private": true,
   "license": "Apache-2.0",
   "type": "module",
@@ -9,11 +8,18 @@
   },
   "scripts": {
     "typecheck": "tsrs --noEmit --fast",
-    "test": "cd ../.. && bun ./node_modules/vitest/vitest.mjs run packages/plugin-report-reminder",
+    "test": "bun ./node_modules/vitest/vitest.mjs run --config @vibest/vitest/config packages/plugin-report-reminder",
     "lint": "cd ../.. && oxlint packages/plugin-report-reminder"
   },
   "dependencies": {
     "@vibest/plugin": "workspace:*",
+    "@vibest/schema": "workspace:*",
     "effect": "catalog:"
+  },
+  "devDependencies": {
+    "@effect/vitest": "catalog:",
+    "@vibest/typescript": "workspace:*",
+    "@vibest/vitest": "workspace:*",
+    "vitest": "catalog:"
   }
 }

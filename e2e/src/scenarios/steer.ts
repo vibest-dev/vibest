@@ -77,7 +77,7 @@ const checks: ReadonlyArray<Check> = [
         expect(
           countFacts(
             w,
-            "type = 'session.inbox.enqueued.3' AND json_extract(data, '$.sessionId') = ? AND json_extract(data, '$.delivery') = 'steer'",
+            "type = 'session.inbox.enqueued.4' AND json_extract(data, '$.sessionId') = ? AND json_extract(data, '$.delivery') = 'steer'",
             sub,
           ) === 1,
           "the steer on the idle session was not a plain send",
@@ -271,4 +271,4 @@ const checks: ReadonlyArray<Check> = [
   },
 ]
 
-export default checks
+export default { source: import.meta.filename, checks }

@@ -1,9 +1,8 @@
 import { assert, describe, it } from "@effect/vitest"
+import { tempDirectory } from "@vibest/core/fakes/directory"
 import { privateTmp, UserPlatform } from "@vibest/core/session/system-prompt"
 import * as Platform from "@vibest/testkit/bun"
 import { Cause, Effect, Exit, FileSystem } from "effect"
-
-import { tempDirectory } from "../../core/fakes/directory.ts"
 
 describe("System prompt directory", () => {
   const refused = <A, E, R>(e: Effect.Effect<A, E, R>) =>

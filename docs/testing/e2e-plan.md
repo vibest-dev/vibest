@@ -30,9 +30,9 @@ copy of the user's settings; only the model is fake.
 | Secrets       | values of secret-looking login variables and `VIBEST_E2E_ENV` values, and the user's model, provider and account values (Claude `model`, Pi `defaultProvider`/`defaultModel`), are shown as `<redacted>` in output and evidence; the run fails if evidence still holds one                                                                                                                                                                                                                                                                                                                                                                                                                           |
 
 Every process a test or a check starts that could outlive it is recorded in the run's reap file
-(`<tmpdir>/vibest-reap-<run pid>` or `vibest-reap-e2e-<run pid>`, `tools/reap.ts`) with its command and start time:
+(`<tmpdir>/vibest-reap-<run pid>` or `vibest-reap-e2e-<run pid>`, `tools/vitest/src/reap.ts`) with its command and start time:
 herdr servers, vibestd servers, herdr-core cores and, under `pnpm test`, every Bun process a test starts (vitest's setup
-puts `--preload=tools/reap-preload.ts` into `BUN_OPTIONS`; `bun run` refuses `--preload <path>` with a space, so a
+puts `--preload=tools/vitest/src/reap-preload.ts` into `BUN_OPTIONS`; `bun run` refuses `--preload <path>` with a space, so a
 vibestd started from source records itself before it runs). A core's row names its `hc hold` children, which keep its
 terminals and outlive a core ended by a signal: the run's detached watcher records each of them as a row of its own
 every half second while the core is still the recorded one. The watcher stops everything recorded when the run exits;
@@ -44,8 +44,8 @@ vibestd, herdr and herdr-core are never touched.
 ## 2. Layers
 
 **L0, already automated, no keys.** `pnpm test`;
-`pnpm verify` runs build, typecheck and test, installs vibest as a user does (install.sh from a release archive, and npm
-from the packed `@vibest/cli`, both while the unit tests run), then runs the gate on the curl install and, at the same
+`pnpm verify` runs build, typecheck and test in order, then installs vibest both ways in parallel (install.sh from a
+release archive and npm from the packed `@vibest/cli`). It runs the gate on the curl install and, at the same
 time, the install and launch checks on the npm install (`NPM_CHECKS` in tools/verify/src/verify.ts). A skip fails the
 run (tools/verify/README.md).
 
@@ -105,12 +105,11 @@ and `integration stop` ends cleanly.
 - **Result cache.** A check that passed is not run again while its key is unchanged; it prints `CACHED`. The key hashes
   the vibest binary that runs (for npm and curl the installed launcher and the compiled binary it starts), the harness
   plugins tree but for the files Claude writes into it when it loads the plugin (`claude/tsconfig.json`,
-  `claude/.claude-plugin/types/`), the runner's own source (all of `e2e/src` but the checks), the check's area file
-  and every file it imports by a relative path, recursively, the herdr, hc, claude, pi, bun and node version numbers, the
-  install method, the hashes of the user settings the shadows read, and the login `PATH`. Passes are kept under
+  `claude/.claude-plugin/types/`), the runner's own source (all of `e2e/src` but the checks), all scenario files in the check's area
+  and their relative and workspace imports recursively (including type-only imports), the versions of herdr, hc, claude, pi,
+  opencode, bun and node, the install method, the hashes of user settings the shadows read, and the login `PATH`. Passes are kept under
   `<git-common-dir>/vibest-e2e/cache`, shared by every worktree. Agent-tier checks are never cached; `--no-cache` runs
-  everything; `pnpm verify --no-cache` passes it to both legs, the run before a release. Turborepo's `e2e` task (`turbo run e2e`) skips the whole suite when neither the build nor `e2e`
-  changed, but it cannot see tool versions or the user's settings, so `pnpm verify` runs the runner and its cache.
+  everything; `pnpm verify --no-cache` passes it to both legs, the run before a release.
 - **Invariants.** After each check: no terminal outside its herdr sessions, no herdr session left. After the run: the
   user files the shadows read are unchanged, no line of the user's shell history files (`~/.zsh_history`, `~/.bash_history`,
   fish's) names one of this run's worlds (the user's own terminals and other runs keep writing there, so the file
@@ -217,11 +216,9 @@ every test its own `TMPDIR`. Plugin-loading tests make their `VIBEST_HOME` under
 the package, so plugin files resolve `@vibest/plugin` and `effect`; the reload tests load plugins with Node's `require`
 after evicting its cache, bypassing Vitest's module cache.
 
-`pnpm test` runs Vitest under Bun, so `#platform` resolves through the `bun` condition (`vitest.config.ts`) to the Bun
-layers. Concurrent tests of one file share a worker, and Vitest's 5 s default is too tight once several git or Bun tests
-overlap, so the timeout is 30 s. `vitest.setup.ts` drops `PI_PACKAGE_DIR`: a Pi install directory the parent exported
-may be gone when a child starts, and a test that starts `pi` would then read version 0.0.0 and exit before herdr sees
-it; the install beside `pi` is the one to use.
+`pnpm test` runs Vitest under Bun, so `#platform` resolves through the `bun` condition (`@vibest/vitest/config`) to the Bun
+layers. Concurrent tests of one file share a worker, and the timeout is 30 s. Unit tests use `FakeGit` for repository
+facts and fake runtimes instead of starting installed terminal servers or coding agents.
 
 ## 5. Capabilities and their proof
 

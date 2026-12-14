@@ -700,10 +700,10 @@ const machines: ReadonlyArray<Check> = [
       "vibest status and server.ping report the machine kind vibestd detected, the same after a restart, and it is not stored",
     run: async (w) => {
       const kindOf = async () => {
-        const status = await w.json<{ server: { machineKind?: string } | null }>(["status"])
-        const ping = await w.api<{ machineKind?: string }>("/api/server/ping")
+        const status = await w.json<{ server: { kind?: string } | null }>(["status"])
+        const ping = await w.api<{ kind?: string }>("/api/server/ping")
 
-        return { status: status.server?.machineKind, ping: ping.machineKind }
+        return { status: status.server?.kind, ping: ping.kind }
       }
 
       await w.ok(["server", "start"])
@@ -991,4 +991,6 @@ const mcp: ReadonlyArray<Check> = [
   },
 ]
 
-export default { automation, codemode: [...codemode, ...mcp], harness, machines, update, delivery, exits }
+const groups = { automation, codemode: [...codemode, ...mcp], harness, machines, update, delivery, exits }
+
+export default (area: keyof typeof groups) => ({ source: import.meta.filename, checks: groups[area] })

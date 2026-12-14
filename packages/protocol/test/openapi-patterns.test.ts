@@ -74,8 +74,8 @@ describe("openapi patterns", () => {
   })
 
   it("every operation in OpenApi has explicit numeric HTTP status codes and matches openapi.json deterministically", () => {
-    const generated = OpenApi.fromApi(VibestApi)
-    const regenerated = OpenApi.fromApi(VibestApi)
+    const generated = OpenApi.fromApi(VibestApi, {})
+    const regenerated = OpenApi.fromApi(VibestApi, {})
     assert.deepStrictEqual(generated, regenerated)
 
     const committed = JSON.parse(fs.readFileSync(OPENAPI_JSON, "utf8")) as OpenApi.OpenAPISpec
@@ -115,7 +115,7 @@ const PATH_PARAMETERS = new Set([
   "issueId",
   "attentionId",
   "harness",
-  "machine",
+  "environmentId",
   "secret",
   "server",
   "tool",
@@ -130,6 +130,7 @@ const ENTITIES = new Set([
   "session",
   "project",
   "remote",
+  "environment",
   "issue",
   "attention",
   "execution",
@@ -152,6 +153,7 @@ type JsonSchema = {
   readonly $ref?: string
   readonly type?: string
   readonly properties?: Record<string, JsonSchema>
+  readonly required?: ReadonlyArray<string>
   readonly anyOf?: ReadonlyArray<JsonSchema>
   readonly enum?: ReadonlyArray<string>
   readonly items?: JsonSchema
@@ -364,7 +366,7 @@ const INSTANTS = new Set(["created", "updated", "started", "ended", "checked", "
 const SNAKE = /^[a-z][a-z0-9]*(_[a-z0-9]+)*$/
 const DATE = /^\d{4}-\d{2}-\d{2}$/
 const NUMBER_WORDS = new Set(["Infinity", "-Infinity", "NaN"])
-const ADD_GROUPS = new Set(["machine", "mcp", "project"])
+const ADD_GROUPS = new Set(["environment", "mcp", "project"])
 
 const NOT_FOUND_FIELDS = new Set([
   "codeFile",
@@ -512,7 +514,19 @@ describe("naming rules R1 to R12", () => {
       `${rule} (${RULES} section 4)`,
     )
 
-  it("R1: a machine is machine (its name) and machineId (its id); remote is never a field", () => {
+  it("the peer list and every event envelope require the source environment UUID", () => {
+    const stream = operations.find(({ id }) => id === "event.subscribe")?.operation.responses?.[200]
+    const events = stream?.content?.["text/event-stream"]?.schema?.properties?.data?.contentSchema?.anyOf ?? []
+
+    assert.isNotEmpty(events)
+
+    for (const envelope of [schemas.EnvironmentPage, ...events]) {
+      assert.include(envelope?.required ?? [], "environmentId")
+      assert.deepStrictEqual(envelope?.properties?.environmentId, { $ref: "#/components/schemas/EnvironmentId" })
+    }
+  })
+
+  it("R1: environmentId identifies an environment; remote is never a field", () => {
     const remote = ({ field = "", name = field }: { readonly field?: string; readonly name?: string }) =>
       name === "remote" || name === "remoteId"
 

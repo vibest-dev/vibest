@@ -1,5 +1,7 @@
 import { assert, describe } from "@effect/vitest"
 import { terminalOf, exitedAt } from "@vibest/core/database/rows"
+import { FakeProcesses } from "@vibest/core/fakes/fake-processes"
+import { until } from "@vibest/core/fakes/observe"
 import { Integration } from "@vibest/core/harness/integration"
 import { directoryLock } from "@vibest/core/session/locks"
 import { SessionStore } from "@vibest/core/session/store"
@@ -8,9 +10,6 @@ import { makeRepository, type TestOptions } from "@vibest/testkit/session"
 import { runInput, idleSession, sessionWorktree, test } from "@vibest/testkit/sessions-helpers"
 import { Deferred, Effect, Exit, Fiber, FileSystem, HashMap } from "effect"
 import { TestClock } from "effect/testing"
-
-import { FakeProcesses } from "../../core/fakes/fake-processes.ts"
-import { until } from "../../core/fakes/observe.ts"
 
 describe.concurrent("Session", () => {
   const sessionsInDirectory = (ownerId: string) =>

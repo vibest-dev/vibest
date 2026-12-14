@@ -1,6 +1,5 @@
 {
   "name": "@vibest/protocol",
-  "version": "0.0.2-dev",
   "private": true,
   "license": "Apache-2.0",
   "type": "module",
@@ -9,14 +8,21 @@
     "./*": "./src/*.ts"
   },
   "scripts": {
-    "typecheck": "tsrs --noEmit --fast && tsrs --noEmit --fast -p tsconfig.script.json && tsrs --noEmit --fast -p test/tsconfig.json",
-    "test": "cd ../.. && bun ./node_modules/vitest/vitest.mjs run packages/protocol",
+    "typecheck": "tsrs --noEmit --fast && tsrs --noEmit --fast -p tsconfig.check.json",
+    "test": "bun ./node_modules/vitest/vitest.mjs run --config @vibest/vitest/config packages/protocol",
     "contract": "bun script/contract.ts",
     "lint": "cd ../.. && oxlint packages/protocol"
   },
   "dependencies": {
     "@vibest/schema": "workspace:*",
-    "@vibest/util": "workspace:*",
     "effect": "catalog:"
+  },
+  "devDependencies": {
+    "@effect/vitest": "catalog:",
+    "@types/bun": "catalog:",
+    "@vibest/typescript": "workspace:*",
+    "@vibest/util": "workspace:*",
+    "@vibest/vitest": "workspace:*",
+    "vitest": "catalog:"
   }
 }

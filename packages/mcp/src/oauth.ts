@@ -1,5 +1,3 @@
-import crypto from "node:crypto"
-
 import {
   auth,
   checkResourceAllowed,
@@ -27,6 +25,8 @@ import { messageOf } from "@vibest/schema/error"
 import { Mcp } from "@vibest/schema/mcp"
 import type { Credential as Schemas } from "@vibest/schema/provider"
 import { Clock, Deferred, Duration, Effect, Schema, Scope } from "effect"
+import { SecureRandom } from "effect/crypto"
+import { Base64Url } from "effect/encoding"
 import { FetchHttpClient } from "effect/http"
 import { ChildProcessSpawner } from "effect/process"
 
@@ -281,7 +281,7 @@ export const connectProvider = Effect.fn("McpOAuth.connectProvider")(function* (
 }): Effect.fn.Return<
   AuthProvider,
   never,
-  Credential.Service | ChildProcessSpawner.ChildProcessSpawner | Secret.Service
+  Credential.Service | ChildProcessSpawner.ChildProcessSpawner | Secret.Service | SecureRandom.SecureRandom
 > {
   const credentials = yield* Credential.Service
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
@@ -451,6 +451,7 @@ export const makeAuthorizer = Effect.fn("McpOAuth.makeAuthorizer")(function* (op
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
   const secrets = yield* Secret.Service
   const contextFetch = yield* FetchHttpClient.Fetch
+  const random = yield* SecureRandom.SecureRandom
 
   return Effect.fn("McpOAuth.authorize")(function* (
     server: string,
@@ -477,9 +478,12 @@ export const makeAuthorizer = Effect.fn("McpOAuth.makeAuthorizer")(function* (op
       serverUrl: config.url,
       customHeaders: config.headers,
       baseFetch: options?.baseFetch,
-    }).pipe(Effect.provideService(FetchHttpClient.Fetch, contextFetch))
+    }).pipe(
+      Effect.provideService(FetchHttpClient.Fetch, contextFetch),
+      Effect.provideService(SecureRandom.SecureRandom, random),
+    )
 
-    const state = crypto.randomBytes(32).toString("base64url")
+    const state = Base64Url.encode(yield* random.randomBytes(32))
     const signedIn = yield* Deferred.make<Schemas.OAuth>()
 
     const storeState: FlowStoreState = {

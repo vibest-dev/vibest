@@ -1,8 +1,7 @@
 import http from "node:http"
 
-import { BunHttpServer } from "@effect/platform-bun"
 import { assert, describe, it } from "@effect/vitest"
-import { PluginLoader } from "@vibest/core/plugin"
+import { Identity } from "@vibest/core/identity"
 import { SessionStore } from "@vibest/core/session/store"
 import {
   AUTHORIZATION_HEADER,
@@ -10,7 +9,7 @@ import {
   DIRECTORY_HEADER,
   HARNESS_HEADER,
   harnessHeaderValue,
-  MACHINE_HEADER,
+  ENVIRONMENT_ID_HEADER,
   PROJECT_HEADER,
   PROTOCOL_HEADER,
   SESSION_HEADER,
@@ -18,67 +17,21 @@ import {
   MINIMAL_ANSWER,
   PREFER_HEADER,
 } from "@vibest/schema/headers"
+import { SessionId } from "@vibest/schema/id"
 import { EdgeMutual } from "@vibest/schema/session"
 import { PROTOCOL } from "@vibest/schema/version"
 import * as TcpListener from "@vibest/server/tcp-listener"
-import { makeRepository, until } from "@vibest/testkit/fakes"
-import * as Platform from "@vibest/testkit/platform"
-import { asEntry, client, served } from "@vibest/testkit/rpc-helpers"
-import { Duration, Effect, Layer, Predicate, Schema } from "effect"
+import { makeRepository, until, newUuid } from "@vibest/testkit/fakes"
+import { asEntry, client } from "@vibest/testkit/rpc-helpers"
+import { Effect, Predicate, Schema } from "effect"
+import { SecureRandom } from "effect/crypto"
 
-const listenerDeps = Layer.merge(
-  Layer.succeed(
-    TcpListener.ListenerLayer,
-    BunHttpServer.layerServer({
-      hostname: "127.0.0.1",
-      port: 0,
-      gracefulShutdownTimeout: Duration.millis(100),
-    }),
-  ),
-  Layer.succeed(PluginLoader, Platform.makePluginLoader()),
-)
+import { httpRequest, servedWithTcp } from "./http-fixture.ts"
 
-const servedWithListener = () => {
-  const base = served()
-
-  return Layer.merge(TcpListener.layer.pipe(Layer.provide(listenerDeps), Layer.provide(base)), base)
-}
-
-type RequestBody = Schema.JsonObject | { readonly spec: typeof EdgeMutual.Type }
+type RequestBody = Schema.JsonObject | { readonly spec: typeof EdgeMutual.Encoded }
 
 const httpReq = (port: number, method: string, path: string, headers: Record<string, string>, body?: RequestBody) =>
-  Effect.promise(
-    () =>
-      new Promise<{ readonly status: number; readonly body: string }>((resolve, reject) => {
-        const text = body === undefined ? undefined : JSON.stringify(body)
-
-        const req = http.request(
-          {
-            hostname: "127.0.0.1",
-            port,
-            path,
-            method,
-            headers: {
-              ...(text !== undefined && { "content-type": "application/json" }),
-              ...headers,
-            },
-          },
-          (res) => {
-            let out = ""
-            res.setEncoding("utf8")
-            res.on("data", (chunk: string) => {
-              out += chunk
-            })
-            res.on("end", () => resolve({ status: res.statusCode ?? 0, body: out }))
-          },
-        )
-
-        req.on("error", reject)
-
-        if (text !== undefined) req.write(text)
-        req.end()
-      }),
-  )
+  httpRequest(port, method, path, headers, JSON.stringify(body))
 
 const openSse = (port: number, path: string, headers: Record<string, string>) =>
   Effect.acquireRelease(
@@ -163,25 +116,30 @@ describe("the TCP listener", () => {
       assert.strictEqual(info.url, `http://127.0.0.1:${info.port}`)
       assert.isAbove(info.port, 0)
       assert.match(info.token, /^[a-f0-9]{64}$/)
+      assert.strictEqual(info.token, "ab".repeat(32))
       assert.strictEqual(info.protocol, PROTOCOL)
-    }).pipe(Effect.provide(servedWithListener())),
+    }).pipe(
+      Effect.provide(servedWithTcp({ crypto: () => SecureRandom.make((size) => new Uint8Array(size).fill(171)) })),
+    ),
   )
 
   it.live("rejects a missing or wrong bearer token with 401 and any Origin header with 403", () =>
     Effect.gen(function* () {
       const info = yield* TcpListener.Service
 
-      const missingToken = yield* httpReq(info.port, "GET", "/api/machine", { [PROTOCOL_HEADER]: String(PROTOCOL) })
+      const missingToken = yield* httpReq(info.port, "GET", "/api/environment", { [PROTOCOL_HEADER]: String(PROTOCOL) })
       assert.strictEqual(missingToken.status, 401)
+      assert.strictEqual(missingToken.headers["www-authenticate"], "Bearer")
+      assert.strictEqual(JSON.parse(missingToken.body)._tag, "Unauthorized")
 
-      const wrongToken = yield* httpReq(info.port, "GET", "/api/machine", {
+      const wrongToken = yield* httpReq(info.port, "GET", "/api/environment", {
         [AUTHORIZATION_HEADER]: bearer("0".repeat(64)),
         [PROTOCOL_HEADER]: String(PROTOCOL),
       })
 
       assert.strictEqual(wrongToken.status, 401)
 
-      const localhostOrigin = yield* httpReq(info.port, "GET", "/api/machine", {
+      const localhostOrigin = yield* httpReq(info.port, "GET", "/api/environment", {
         [AUTHORIZATION_HEADER]: bearer(info.token),
         [PROTOCOL_HEADER]: String(PROTOCOL),
         Origin: "http://localhost:3000",
@@ -190,51 +148,53 @@ describe("the TCP listener", () => {
       assert.strictEqual(localhostOrigin.status, 403)
       assert.strictEqual(JSON.parse(localhostOrigin.body)._tag, "Forbidden")
 
-      const nullOrigin = yield* httpReq(info.port, "GET", "/api/machine", {
+      const nullOrigin = yield* httpReq(info.port, "GET", "/api/environment", {
         [AUTHORIZATION_HEADER]: bearer(info.token),
         [PROTOCOL_HEADER]: String(PROTOCOL),
         Origin: "null",
       })
 
       assert.strictEqual(nullOrigin.status, 403)
-    }).pipe(Effect.provide(servedWithListener())),
+    }).pipe(Effect.provide(servedWithTcp())),
   )
 
-  it.live(
-    "forwards a call that names a machine by vibest-machine, after the token check, as the unix socket does",
-    () =>
-      Effect.gen(function* () {
-        const info = yield* TcpListener.Service
+  it.live("authenticates before routing and rejects a label or an unknown environment UUID", () =>
+    Effect.gen(function* () {
+      const info = yield* TcpListener.Service
 
-        const unsigned = yield* httpReq(info.port, "GET", "/api/harness", {
-          [PROTOCOL_HEADER]: String(PROTOCOL),
-          [MACHINE_HEADER]: "nowhere",
-        })
+      const unsigned = yield* httpReq(info.port, "GET", "/api/harness", {
+        [PROTOCOL_HEADER]: String(PROTOCOL),
+        [ENVIRONMENT_ID_HEADER]: "nowhere",
+      })
 
-        assert.strictEqual(unsigned.status, 401)
+      assert.strictEqual(unsigned.status, 401)
 
-        const named = yield* httpReq(info.port, "GET", "/api/harness", {
+      const named = yield* httpReq(info.port, "GET", "/api/harness", {
+        [AUTHORIZATION_HEADER]: bearer(info.token),
+        [PROTOCOL_HEADER]: String(PROTOCOL),
+        [ENVIRONMENT_ID_HEADER]: "nowhere",
+      })
+
+      assert.strictEqual(named.status, 403)
+      assert.strictEqual(JSON.parse(named.body)._tag, "InvalidCaller")
+      const environmentId = newUuid()
+
+      const addressed = yield* httpReq(
+        info.port,
+        "POST",
+        "/api/session/ses_aaaaaaaaaaaaaaaaaaaaaaaaaa/send",
+        {
+          [ENVIRONMENT_ID_HEADER]: environmentId,
           [AUTHORIZATION_HEADER]: bearer(info.token),
           [PROTOCOL_HEADER]: String(PROTOCOL),
-          [MACHINE_HEADER]: "nowhere",
-        })
+        },
+        { text: "hi" },
+      )
 
-        assert.strictEqual(named.status, 404)
-        assert.strictEqual(JSON.parse(named.body)._tag, "MachineNotFound")
-
-        const addressed = yield* httpReq(
-          info.port,
-          "POST",
-          `/api/session/${encodeURIComponent("nowhere/ses_x")}/send`,
-          {
-            [AUTHORIZATION_HEADER]: bearer(info.token),
-            [PROTOCOL_HEADER]: String(PROTOCOL),
-          },
-          { text: "hi" },
-        )
-
-        assert.strictEqual(JSON.parse(addressed.body)._tag, "MachineNotFound")
-      }).pipe(Effect.provide(servedWithListener())),
+      assert.strictEqual(addressed.status, 404)
+      assert.strictEqual(JSON.parse(addressed.body)._tag, "EnvironmentNotFound")
+      assert.strictEqual(JSON.parse(addressed.body).environmentId, environmentId)
+    }).pipe(Effect.provide(servedWithTcp())),
   )
 
   it.live("streams server.connected and live rows over SSE", () =>
@@ -246,6 +206,7 @@ describe("the TCP listener", () => {
         const sse = yield* openSse(info.port, "/api/event", {
           [AUTHORIZATION_HEADER]: bearer(info.token),
           [PROTOCOL_HEADER]: String(PROTOCOL),
+          [PREFER_HEADER]: MINIMAL_ANSWER,
         })
 
         const first = yield* sse.nextEvent("server.connected")
@@ -254,9 +215,11 @@ describe("the TCP listener", () => {
         const repo = yield* makeRepository
         const spawner = yield* asEntry(yield* client, repo)
 
-        const { sessionId: id } = yield* spawner["server.session"]["session.run"]({
+        const ran = yield* spawner["server.session"]["session.run"]({
           payload: { agent: "general", callerEnv: {}, harness: "pi", prompt: "watch live" },
         })
+
+        const id = SessionId.make(ran.sessionId)
 
         yield* until(
           sessionStore.getSession(id),
@@ -274,7 +237,7 @@ describe("the TCP listener", () => {
 
         assert.isTrue(sawDelta, "expected live Project or Session delta over SSE")
       }),
-    ).pipe(Effect.provide(servedWithListener())),
+    ).pipe(Effect.provide(servedWithTcp())),
   )
 
   it.live(
@@ -311,7 +274,7 @@ describe("the TCP listener", () => {
         const stop = yield* ask("POST", "/api/server/stop", { instance: "x" })
         assert.strictEqual(stop.status, 403)
         assert.match(stop.body, /server\.stop is called by this machine's vibest CLI/)
-      }).pipe(Effect.provide(servedWithListener())),
+      }).pipe(Effect.provide(servedWithTcp())),
   )
 
   it.live("a user caller names the project by its id for issues, attention and project info", () =>
@@ -380,7 +343,7 @@ describe("the TCP listener", () => {
 
         assert.strictEqual(JSON.parse(spilled.body).itemCount, 13, spilled.body.slice(0, 200))
       }),
-    ).pipe(Effect.provide(servedWithListener())),
+    ).pipe(Effect.provide(servedWithTcp())),
   )
 
   it.live("strips non-protocol headers and never mutates session integration state", () =>
@@ -392,9 +355,11 @@ describe("the TCP listener", () => {
         const repo = yield* makeRepository
         const spawner = yield* asEntry(yield* client, repo)
 
-        const { sessionId: id } = yield* spawner["server.session"]["session.run"]({
+        const ran = yield* spawner["server.session"]["session.run"]({
           payload: { agent: "general", callerEnv: {}, harness: "pi", prompt: "spoof check" },
         })
+
+        const id = SessionId.make(ran.sessionId)
 
         yield* until(
           sessionStore.getSession(id),
@@ -437,7 +402,7 @@ describe("the TCP listener", () => {
         const after = (yield* sessionStore.getSession(id))!
         assert.strictEqual(after.process?.harnessSessionId, before.process?.harnessSessionId)
       }),
-    ).pipe(Effect.provide(servedWithListener())),
+    ).pipe(Effect.provide(servedWithTcp())),
   )
 
   it.live("serves user control endpoints over the TCP listener", () =>
@@ -466,7 +431,7 @@ describe("the TCP listener", () => {
             }),
           )
 
-        assert.isArray(((yield* call("GET", "/api/machine")) as { readonly data: unknown }).data)
+        assert.isArray(((yield* call("GET", "/api/environment")) as { readonly data: unknown }).data)
 
         const harnesses = (yield* call("GET", "/api/harness")) as {
           readonly data: ReadonlyArray<{ readonly harnessId: string }>
@@ -518,21 +483,25 @@ describe("the TCP listener", () => {
 
         assert.notStrictEqual(second.sessionId, launched.sessionId)
 
-        const linked = (yield* call("POST", "/api/session/link", {
-          spec: Schema.encodeSync(EdgeMutual)(
-            EdgeMutual.make({ sessions: [{ sessionId: launched.sessionId }, { sessionId: second.sessionId }] }),
-          ),
-        })) as { readonly edges: ReadonlyArray<unknown> }
+        const environmentId = (yield* Identity.Service).id
 
-        assert.strictEqual(linked.edges.length, 2)
+        const sessions = [launched, second].map(({ sessionId }) => ({
+          environmentId,
+          sessionId: SessionId.make(sessionId),
+        }))
 
-        const unlinked = (yield* call("POST", "/api/session/unlink", {
-          spec: Schema.encodeSync(EdgeMutual)(
-            EdgeMutual.make({ sessions: [{ sessionId: launched.sessionId }, { sessionId: second.sessionId }] }),
-          ),
-        })) as { readonly edges: ReadonlyArray<unknown> }
+        const spec = Schema.encodeSync(EdgeMutual)(EdgeMutual.make({ sessions }))
 
-        assert.strictEqual(unlinked.edges.length, 2)
+        for (const path of ["/api/session/link", "/api/session/unlink"]) {
+          const result = (yield* call("POST", path, { spec })) as { readonly edges: ReadonlyArray<unknown> }
+          assert.sameDeepMembers(
+            [...result.edges],
+            [
+              { from: sessions[0], to: sessions[1] },
+              { from: sessions[1], to: sessions[0] },
+            ],
+          )
+        }
 
         yield* call("POST", `/api/session/${launched.sessionId}/seen`, { finishedTurns: 1 })
         yield* call("POST", `/api/session/${second.sessionId}/stop`)
@@ -560,7 +529,7 @@ describe("the TCP listener", () => {
         assert.notInclude(yield* listed(""), other.projectId)
         assert.include(yield* listed("?archived=true"), other.projectId)
       }),
-    ).pipe(Effect.provide(servedWithListener())),
+    ).pipe(Effect.provide(servedWithTcp())),
   )
 
   it.live("serves user control endpoints that once needed the CLI", () =>
@@ -610,6 +579,6 @@ describe("the TCP listener", () => {
         assert.strictEqual(noProject.status, 403)
         assert.match(noProject.body, /attention\.resolve acts on a project/)
       }),
-    ).pipe(Effect.provide(servedWithListener())),
+    ).pipe(Effect.provide(servedWithTcp())),
   )
 })

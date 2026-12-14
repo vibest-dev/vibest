@@ -2,16 +2,16 @@ import fs from "node:fs/promises"
 import path from "node:path"
 
 import { detectPlatformTarget } from "@vibest/cli/platform-target"
+import { installSh } from "@vibest/cli/workspace"
+import { PROTOCOL_HEADER } from "@vibest/schema/headers"
+import { PROTOCOL } from "@vibest/schema/version"
 
-import { PROTOCOL_HEADER } from "../../../packages/schema/src/headers.ts"
-import { PROTOCOL } from "../../../packages/schema/src/version.ts"
 import type { Check } from "../check.ts"
 import { ask, heldModel, holdsSlowMessageModel, piDir } from "../fake-model.ts"
 import {
   alive,
   binary,
   buildVersion,
-  checkout,
   copyCompiled,
   expect,
   method,
@@ -100,7 +100,7 @@ export const releaseRoutes = (version: string, file: string, sum: string) =>
     [downloadPath(version, "SHA256SUMS"), () => new Response(`${sum}  ${archive}\n`)],
   ])
 
-export const installSh = path.join(checkout, "packages", "cli", "install.sh")
+export { installSh }
 
 export const thisInstall = async (w: World, root: string, releases?: string) => {
   const tarball = await packThis(w, root)
@@ -978,4 +978,4 @@ const checks: ReadonlyArray<Check> = [
   },
 ]
 
-export default checks
+export default { source: import.meta.filename, checks }

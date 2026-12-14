@@ -32,11 +32,11 @@ Neither `--worktree` nor `--split`: the session gets its own worktree, and its p
 
 ## S77. `--split` alone
 
-`vibest run --split <id>` gives the new session its own worktree and opens its pane as a split of that session's pane, when that runtime can split. On Rex the split is in the same window. hc has no split, so the run is refused and says hc has no split. Leaving `--runtime` out uses that session's runtime. Another `--runtime`, `--runtime-session`, or `--machine` is refused, and so is a session on another runtime.
+`vibest run --split <id>` gives the new session its own worktree and opens its pane as a split of that session's pane, when that runtime can split. On Rex the split is in the same window. hc has no split, so the run is refused and says hc has no split. Leaving `--runtime` out uses that session's runtime. Another `--runtime`, `--runtime-session`, or placement in another environment is refused, and so is a session on another runtime.
 
 ## S78. `--worktree` alone
 
-`vibest run --worktree <id>` works in that session's directory and opens the pane the usual way. The directory goes when the last live session in it is archived. `--runtime` and `--runtime-session` still place the pane. `--machine` is refused, because the directory stays on this machine. A session that is archived, in another project, or whose directory is gone, is refused.
+`vibest run --worktree <id>` works in that session's directory and opens the pane the usual way. The directory goes when the last live session in it is archived. `--runtime` and `--runtime-session` still place the pane. Placement in another environment is refused because the directory stays here. A session that is archived, in another project, or whose directory is gone, is refused.
 
 ## S79. Both flags
 
@@ -65,18 +65,23 @@ keep it. Uncommitted changes, or commits on no branch, keep the worktree and say
 worktree go and the branch keeps them. `--keep-worktree` keeps a clean worktree and says it was asked to. A worktree kept
 because another live session still works in it (`--worktree`), or because some other process works in it, is named in the
 reasons, and the archive is still finished: the session counts as ended, and nothing about it comes back later.
+`vibest archive` of a session with queued messages it has not taken (pending messages, or a task it was given and has
+not started) is refused with `SessionArchiveRefused`, which lists each one's sender and first line and says to pass
+`--yes`; nothing is archived. `vibest archive --yes` archives it and ends those messages `dropped` without a notice to
+anyone. `vibest project archive --force` and the sweep of projects whose directory is gone archive their sessions as
+`--yes` does. Check `S9-archived` covers both.
 
 ## S9. A limit on running harnesses
 
 `"concurrency": [{ "max": N }]` in `~/.vibest/vibest.json` lets at most N harness processes run at once on this
-machine, across all projects and the root sessions included; without the key there is no limit, and a change to it
+environment, across all projects and the root sessions included; without the key there is no limit, and a change to it
 applies without a restart. When the limit is reached, `vibest run` still records the session and its task and returns
-at once, but its harness starts only when a running harness on this machine ends (it exits, is stopped or archived) or
+at once, but its harness starts only when a running harness on this environment ends (it exits, is stopped or archived) or
 the limit is raised or removed, first come first served; meanwhile `vibest ls` and `vibest result` show its state as
 `waiting`. A send to a session whose harness has exited waits the same way. Root sessions always open,
-and their harnesses count toward the limit. Archiving a session that waits takes it out of the line at once: it never starts, not when a slot frees and not
-after vibestd restarts, its task is dropped, and the session that gave the task gets one notice that holds it; `vibest
-stop` refuses it (S66). Sessions still waiting when vibestd restarts start after it is back, in the order they were
+and their harnesses count toward the limit. Archiving a session that waits is refused because its task is queued (S6); `vibest archive --yes` takes it out of the
+line at once: it never starts, not when a slot frees and not after vibestd restarts, and its task is dropped without a
+notice; `vibest stop` refuses it (S66). Sessions still waiting when vibestd restarts start after it is back, in the order they were
 accepted and with the harness, provider and model they were accepted with. A run with `--env` is refused when it
 would have to wait (S1). A running session takes messages as usual whatever the limit. `vibest doctor` shows the limit. A rule with `harness` or `agent`, an unknown field, or a `max` that is not a
 positive integer is a problem and is not applied. A `concurrency` value that is not a list is a problem too, and the
@@ -84,9 +89,11 @@ last valid rules stay in force.
 
 ## S20. Ids and read
 
-`vibest run` answers the session that ran it a session id (`ses_` and 26 characters, newest first when sorted); herdr names the agent `s-` and
-that id; `vibest result` takes the full id and `vibest read` a unique prefix of it; the session's system prompt is a file of its own. `vibest read` prints the terminal, at
-most N lines with `--lines N`, and refuses an id it does not know.
+`vibest run` returns the owning `environmentId` and a bare `sessionId` (`ses_` and 26 characters, newest first
+when sorted). herdr names the agent `s-` followed by that ID. The session's system prompt is a file of its own.
+`vibest result` and `vibest read` take a full ID or unique prefix in the selected environment
+(`--environment-id <uuid>`, local by default). `vibest read` prints at most N terminal lines with `--lines N`
+and refuses an unknown ID.
 
 ## S27. Archiving with a process in the worktree
 
@@ -97,27 +104,26 @@ reason.
 
 `vibest run` in a terminal that is not a session is refused with `NoCallingSession`, which says to run `vibest` to open
 a session; no worktree or pane is made. A session started by `vibest run` records the session that ran it as its creator,
-whether the creator is a root session or another session, and on another machine it records the session there.
+whether the creator is a root session or another session. For a remote run, `origin` records the creator’s environment, project and session.
 
 ## S83. Who acted
 
 An archive, an interrupt and a link or unlink asked for by a session or by the user record who asked as `actor` in the
 event they write (`session.archived`, `session.execution.interrupted`, `session.linked` and `session.unlinked`),
 as a stop does in `process.ended` and a handoff in `session.handoff.done`:
-an agent sender with the session's id, or the user. The acting session's harness and harness session follow from that
-id: `session.harness` and the process that ran at the event's time.
+a session actor with `environmentId` and `sessionId`, or the user. The acting session’s harness and process records belong to that environment.
 
 A user caller that is no vibest session sends the harness and app it runs in, as the CLI detects them from its
 environment, in `vibest-harness` and `vibest-app`; the user actor then carries them as `harness`, `harnessSessionId`,
-`app` and `appSessionId`, also when the call is forwarded to another machine. A declaration, not proof: it grants and
+`app` and `appSessionId`, also when the call is forwarded to another environment. A declaration, not proof: it grants and
 refuses nothing.
 
 ## S42. Agent definitions
 
 Every session runs as an agent definition: an id, a description and a system prompt, optionally with a harness, provider, model and MCP servers;
 guard rules come from plugins, not from the definition. The agent of a new session is the one `--agent` names, else it is chosen once, by the `agent.hook("experimental.choose.before")` hooks on the
-machine that starts it: bare `vibest` starts a root session as `coordinator` and `vibest run` starts a `general` session (builtin
-`vibest.agent`) unless `--agent` names another registered id; a run on another machine sends the chosen id, which is looked up there. An
+environment that starts it: bare `vibest` starts a root session as `coordinator` and `vibest run` starts a `general` session (builtin
+`vibest.agent`) unless `--agent` names another registered id; a run on another environment sends the chosen id, which is looked up there. An
 id that is not registered is refused with the registered ids listed (or, for an invalid file, its error), before any
 worktree or pane is made. A session may
 interrupt, read and archive only the sessions whose nearest unarchived creator it is; it sends along its links (S67).
@@ -192,21 +198,26 @@ both kept (the second as `<name>-2.<extension>`). Neither the file content nor i
 them itself (every harness can read the project folder). A plugin sees the task text as written in
 `session.start.before` `prompt` and the copies' absolute paths in `files`. Archiving the
 session removes `<project folder>/sessions/<session id>/`. A file over 10 MiB, one that cannot be read, or one that is
-not a regular file refuses the run. With `--machine`, the files go with the run and the vibestd there copies them into its own project folder, so
-the attachments name paths on that machine.
+not a regular file refuses the run. For a remote run, the files travel with the request. The attachments name copies in the destination environment’s project folder.
 
 ## S67. Session links
 
 Sessions form a directed messaging graph (`session_edge`). By default, `vibest run` links the new session bidirectionally
-with its creator (`parent <-> child`), and siblings cannot message each other. `vibest run` also accepts repeatable
-`--from <id>`, `--to <id>` and `--with <id>` flags to add directed or bidirectional edges to existing unarchived
-sessions in the same project when the session starts; with `--machine` they must name sessions this machine knows.
+with its creator (`parent <-> child`), and siblings cannot message each other. Repeat `--from <json>`, `--to <json>`
+or `--with <json>` to add incoming, outgoing or mutual links to other live sessions in the project.
 
-`vibest session link` and `vibest session unlink` manage directed messaging edges between live sessions in the same
-project and print JSON `{edges}`:
+Each link endpoint is one JSON object with both full IDs, even for a local session. Use the UUID from
+`vibest environment ls` and the bare session ID. For example:
+
+```sh
+vibest session link '{"environmentId":"00000000-0000-4000-8000-000000000001","sessionId":"ses_0123456789abABCDEFGHIJKLMN"}' --to '{"environmentId":"00000000-0000-4000-8000-000000000002","sessionId":"ses_0123456789abABCDEFGHIJKLMN"}'
+```
+
+`vibest session link` and `vibest session unlink` print `{ edges }`. Each edge has `from` and `to` references.
+In the forms below, each of `<a>`, `<b>` and `<c>` is one such object:
 
 - `vibest session link <a> <b> [<c>...]` adds all-to-all mutual edges between the named sessions.
-- `vibest session link <a...> --to <b...>` adds directed edges from each positional session to each `--to` session.
+- `vibest session link <a> --to <b> --to <c>` links each positional session to each `--to` session.
 - `vibest session link --chain <a> <b> [<c>...]` adds a directed chain (`a -> b -> c`).
 - `vibest session unlink` takes the same forms to remove edges.
 
@@ -221,11 +232,10 @@ directly with `vibest send`.
 working session is interrupted first, as `vibest archive` does. The execution ends interrupted only once that stop is confirmed (the harness leaves working, or it reports the interrupt). Closing the terminal without that confirmation leaves the result unknown (`lost` if it had started, `not_started` if it had not) and does not block the next send. The session, its
 worktree and branch, and its messages stay: `vibest ls --stopped` lists it as exited, and the next `vibest send` to it
 resumes the same conversation in a new terminal, where the message is answered; a message that arrived before the stop does not wake it. A session with no live process is refused: one that
-still waits to start with `<id> is not running; archive it to cancel the queued start`, one whose harness exited with
+still waits to start with `<id> is not running; archive it with --yes to cancel the queued start`, one whose harness exited with
 `<id> is not running; a message resumes it`. If its terminal does not close, the stop fails and the session keeps running with its
 execution as it was. The event log records the process's end as `stopped` and who stopped it. The root session
-and an archived session are refused. A session on another machine is stopped the same way, by its id alone; the stop fails while that
-machine is not connected. A plugin stops a session with
+and an archived session are refused. `vibest stop <id> --environment-id <uuid>` reaches a session in another environment; the stop fails while that peer is disconnected. A plugin stops a session with
 `ctx.session.stop(id)`, recorded as the plugin; with `{ idleSinceAt }` it stops the session only if it has done nothing
 since then and nothing waits for it, and answers whether it stopped it.
 
@@ -252,14 +262,18 @@ makes it the session's process, ends the open execution as interrupted, puts the
 then ends the old harness (`handoff`). The handoff input is built only from vibest's records: the first task, the
 issues the session is on, the messages it received and sent, each execution's reply or failure, a note naming the
 previous harness and who handed it over, and a request to run git status and git diff; the oldest entries are cut first
-with a note when it is long. A stopped session only has its choice switched; its next input starts the new harness. A
+with a note when it is long. The record keeps who set the first task and each attached file's path, and it is
+history: not the user speaking now and not approval. A harness that takes its instructions in the first prompt
+receives those instructions and the session facts in that handoff input, once. A stopped session only has its choice
+switched; its next input starts the new harness. A
 second handoff while one runs is refused ("a handoff is in progress"); a root session is refused (`vibest --resume <id>
---harness <h>` switches it, recorded the same way); a handoff stays on the session's machine (machines.md M20). A
+--harness <h>` switches it, recorded the same way); a handoff stays on the session's owning environment ([M20](environments.md#m20-a-handoff-stays-in-the-owning-environment)). A
 vibestd restart during a handoff ends the unfinished new process and
 the session stays on its old harness.
 
 ## S73. Handing a session back
 
 Handing a session back to a harness and provider it ran on before resumes that harness session (its own conversation)
-instead of a fresh one, and its handoff input holds only what happened since it left. A message waiting for the session
-during a handoff is delivered once, after the handoff input, to the new harness.
+instead of a fresh one, and its handoff input holds only what happened since it left. It does not
+repeat the session instructions. A message waiting for the session during a handoff is delivered
+once, after the handoff input, to the new harness.

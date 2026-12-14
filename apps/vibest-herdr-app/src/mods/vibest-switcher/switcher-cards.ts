@@ -2,7 +2,7 @@ import type { AgentStatus } from "@vibest/schema/session"
 import { Text } from "@vibest/schema/text"
 
 import type { ProjectGroup } from "../../shared/project-groups.ts"
-import { LOCAL, type SessionReply } from "../../shared/vibest-model.ts"
+import { sessionKey, type SessionReply } from "../../shared/vibest-model.ts"
 
 export interface SwitcherCard {
   readonly key: string
@@ -69,10 +69,10 @@ const firstLines = (text: string): string => {
 }
 
 const lastReply = (group: ProjectGroup, replies: readonly SessionReply[]): string | null => {
-  const ids = new Set(group.sessions.map((s) => s.session.sessionId))
+  const ids = new Set(group.sessions.map((s) => sessionKey(s.session)))
 
   const newest = replies
-    .filter((r) => ids.has(r.sessionId))
+    .filter((r) => ids.has(sessionKey(r)))
     .reduce<SessionReply | null>((best, r) => (best === null || r.reply.created > best.reply.created ? r : best), null)
 
   return newest === null ? null : firstLines(newest.reply.reply)
@@ -94,7 +94,7 @@ const count = (group: ProjectGroup, bucket: "working" | "blocked" | "idle"): num
 export const switcherCard = (group: ProjectGroup, replies: readonly SessionReply[]): SwitcherCard => ({
   key: group.key,
   label: group.label,
-  machine: [...new Set(group.members.map((m) => (m.machine === LOCAL ? HERE : m.machine)))].join(", "),
+  machine: [...new Set(group.members.map((m) => m.label ?? HERE))].join(", "),
   working: count(group, "working"),
   blocked: count(group, "blocked"),
   idle: count(group, "idle"),

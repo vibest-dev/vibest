@@ -1,10 +1,9 @@
 import { Schema } from "effect"
 
-import { PublicEvents } from "./durable-event-manifest.ts"
+import { type PublicDurableEvent, PublicEvents } from "./durable-event-manifest.ts"
+import { Environment } from "./environment.ts"
 import { Event } from "./event.ts"
-import { MachineName } from "./id.ts"
 import { Issue } from "./issue.ts"
-import { Machine } from "./machine.ts"
 import { Project } from "./project.ts"
 import { Server } from "./server.ts"
 import { HarnessEvent, Session } from "./session.ts"
@@ -18,42 +17,49 @@ export const ViewEvents = Event.inventory(
   Session.Event.Updated,
   Session.Event.Removed,
   Session.Event.Status,
-  Machine.Event.Updated,
+  Environment.Event.Updated,
   HarnessEvent.Updated,
   Issue.Event.Updated,
 )
 
 export const Definitions = Event.inventory(...ViewEvents, ...PublicEvents)
 
-type Envelope = {
+const source = { environmentId: Environment.Id }
+
+type Exposed<D extends Event.DurableDefinition> = ReturnType<typeof Event.expose<D["type"], D["data"], typeof source>>
+
+type EphemeralWire<D extends Event.EphemeralDefinition> = Schema.Struct<{
   readonly eventId: typeof Event.ID
   readonly createdAt: typeof Schema.Int
-  readonly machine: Schema.optional<typeof MachineName>
-}
+  readonly environmentId: typeof Environment.Id
+  readonly type: Schema.Literal<D["type"]>
+  readonly data: D["data"]
+}>
 
 type Wire<D extends Event.Definition> = D extends Event.DurableDefinition
-  ? Schema.Struct<
-      Envelope & {
-        readonly type: Schema.Literal<D["type"]>
-        readonly durable: typeof Event.DurableEnvelope
-        readonly data: D["data"]
-      }
-    >
-  : Schema.Struct<Envelope & { readonly type: Schema.Literal<D["type"]>; readonly data: D["data"] }>
+  ? Exposed<D>
+  : D extends Event.EphemeralDefinition
+    ? EphemeralWire<D>
+    : never
 
-const envelope = { eventId: Event.ID, createdAt: Schema.Int, machine: Schema.optional(MachineName) }
+function wire<const D extends Event.DurableDefinition>(definition: D): Exposed<D>
+function wire<const D extends Event.EphemeralDefinition>(definition: D): EphemeralWire<D>
+function wire(definition: Event.Definition): Schema.Top {
+  if (definition.durability !== "durable")
+    return Schema.Struct({
+      eventId: Event.ID,
+      createdAt: Schema.Int,
+      ...source,
+      type: Schema.Literal(definition.type),
+      data: definition.data,
+    })
 
-const wire = (definition: Event.Definition) =>
-  Schema.Struct({
-    ...envelope,
-    type: Schema.Literal(definition.type),
-    ...(definition.durable !== undefined && { durable: Event.DurableEnvelope }),
-    data: definition.data,
-  })
+  return Event.expose(definition, source)
+}
 
 function union<const Ds extends ReadonlyArray<Event.Definition>>(
   definitions: Ds,
-): Schema.Union<{ readonly [K in keyof Ds]: Wire<Ds[K]> }>
+): Schema.Union<{ readonly [K in keyof Ds]: Wire<Ds[K] & Event.Definition> }>
 function union(definitions: ReadonlyArray<Event.Definition>): Schema.Top {
   return Schema.Union(definitions.map(wire))
 }
@@ -70,17 +76,24 @@ export const Types = Schema.Literals(Definitions.map((definition) => definition.
 
 export type Change = { readonly [T in ViewType]: { readonly type: T; readonly data: ItemOf<T>["data"] } }[ViewType]
 
-export const stamped = (change: Change, eventId: string, createdAt: number): Item => ({ ...change, eventId, createdAt })
+export const stamped = (change: Change, eventId: string, createdAt: number, environmentId: Environment.Id): Item => ({
+  ...change,
+  eventId,
+  createdAt,
+  environmentId,
+})
 
-export const onMachine = (item: Item, machine: MachineName, session?: Session.Info): Item => {
+export const fact = (event: PublicDurableEvent, environmentId: Environment.Id): Item => ({ ...event, environmentId })
+
+export const onEnvironment = (item: Item, environmentId: Environment.Id, session?: Session.Info): Item => {
   switch (item.type) {
     case "project.updated":
-      return { ...item, machine, data: { project: { ...item.data.project, machine } } }
+      return { ...item, environmentId, data: { project: { ...item.data.project, environmentId } } }
     case "session.updated":
-      return { ...item, machine, data: { session: session ?? { ...item.data.session, machine } } }
+      return { ...item, environmentId, data: { session: session ?? { ...item.data.session, environmentId } } }
     case "session.status":
-      return { ...item, machine, data: { status: { ...item.data.status, machine } } }
+      return { ...item, environmentId, data: { status: { ...item.data.status, environmentId } } }
     default:
-      return { ...item, machine }
+      return { ...item, environmentId }
   }
 }

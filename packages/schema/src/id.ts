@@ -1,47 +1,27 @@
 import { Schema } from "effect"
 
-export const ID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/
+import { UUID_V4 } from "./id-form.ts"
+import { Id as ProjectIdSchema } from "./project-id.ts"
+import { Id as SessionIdSchema, Prefix } from "./session-id.ts"
+
+export const ID = UUID_V4
 
 export const RequestId = Schema.NonEmptyString.check(Schema.isMaxLength(256)).annotate({
   identifier: "RequestId",
   description: "An idempotency key chosen by the caller: a second request with the same key is not queued again.",
 })
 
-const GENERATED = "_[0-9a-f]{12}[0-9A-Za-z]{14}"
+export { generatedId } from "./id-form.ts"
 
-export const generatedId = (prefix: string) => new RegExp(`^${prefix}${GENERATED}$`, "u")
-
-const MACHINE_NAME = "(?!\\.\\.?(?:/|$))[A-Za-z0-9._-]+"
-
-export const MachineNamePattern = new RegExp(`^${MACHINE_NAME}$`, "u")
-
-export const ProjectId = Schema.String.check(Schema.isPattern(generatedId("prj")))
+export const ProjectId = ProjectIdSchema
 
 export type ProjectId = typeof ProjectId.Type
 
-export const SessionId = Schema.String.check(
-  Schema.isPattern(new RegExp(`^(?:${MACHINE_NAME}/)?ses${GENERATED}$`, "u")),
-)
+export const SessionId = SessionIdSchema
 
 export type SessionId = typeof SessionId.Type
 
-export const SessionReference = Schema.String.check(
-  Schema.isPattern(new RegExp(`^(?:${MACHINE_NAME}/)?ses_[0-9A-Za-z]{1,26}$`, "u")),
-)
-
-export const MachineName = Schema.String.check(Schema.isPattern(MachineNamePattern))
-
-export type MachineName = typeof MachineName.Type
-
-export const SessionPrefix = /^ses_[0-9A-Za-z]{1,26}$/
-
-export const address = (machine: string, id: string) => `${machine}/${id}`
-
-export const parseAddress = (ref: string): { readonly machine?: string; readonly id: string } => {
-  const at = ref.indexOf("/")
-
-  return at <= 0 ? { id: ref } : { machine: ref.slice(0, at), id: ref.slice(at + 1) }
-}
+export const SessionPrefix = Prefix
 
 export const ProjectPrefix = /^prj_[0-9A-Za-z]{8,26}$/
 
@@ -56,7 +36,3 @@ export const entryLabel = (directory: string) => {
 
   return name ? `Vibest/${name}` : "Vibest"
 }
-
-declare const crypto: { readonly randomUUID: () => string }
-
-export const randomId = (): string => crypto.randomUUID()

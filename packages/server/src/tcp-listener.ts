@@ -1,4 +1,5 @@
 import { App } from "@vibest/core/app"
+import { PlatformNode } from "@vibest/core/effect/platform"
 import { VibestApi } from "@vibest/protocol/api"
 import { Forbidden, ProtocolRejected, ServerStopping, Unauthorized } from "@vibest/protocol/errors"
 import {
@@ -13,17 +14,18 @@ import { AUTHORIZATION_HEADER, bearerToken, HEADERS, PROTOCOL_HEADER } from "@vi
 import { PROTOCOL } from "@vibest/schema/version"
 import { LayerNode } from "@vibest/util/layer-node"
 import { Context, Data, Effect, Layer, Option, Schema } from "effect"
+import { SecureRandom } from "effect/crypto"
 import { Hex } from "effect/encoding"
 import { Etag, Headers, HttpPlatform, HttpRouter, HttpServer, HttpServerRequest, HttpServerResponse } from "effect/http"
 import { HttpApiBuilder } from "effect/http-api"
 import type { ServeError } from "effect/http/HttpServerError"
 import * as NetAddress from "effect/net/NetAddress"
 
+import { Forward } from "./environment/forward.ts"
+import { Relay } from "./environment/relay.ts"
 import { EventFeed } from "./event-feed.ts"
 import { AdmissionLive, DefectLive, CallerGuardsLive, reader, RemoteCallsLive, userProject } from "./gates.ts"
 import * as Listing from "./listing.ts"
-import { Forward } from "./machine/forward.ts"
-import { Relay } from "./machine/relay.ts"
 import { frameworkResponseLayer } from "./middleware/framework-response.ts"
 import { schemaErrorLayer } from "./middleware/schema-error.ts"
 import * as AnswerSpill from "./middleware/spill.ts"
@@ -47,11 +49,7 @@ export class Service extends Context.Service<Service, Endpoint>()("vibest/TcpLis
 
 const Callers = Data.taggedEnum<CallerIdentity>()
 
-declare const crypto: { readonly getRandomValues: (bytes: Uint8Array) => Uint8Array }
-
 const textEncoder = new TextEncoder()
-
-const randomHex = (byteLength: number): string => Hex.encode(crypto.getRandomValues(new Uint8Array(byteLength)))
 
 const tokenMatches = (expected: Uint8Array, candidate: string | undefined): boolean => {
   if (candidate === undefined) return false
@@ -108,7 +106,8 @@ export const listenerLayer = LayerNode.unbound(ListenerLayer)
 const listener = Layer.unwrap(
   Effect.gen(function* () {
     const listen = yield* ListenerLayer
-    const token = randomHex(32)
+    const random = yield* SecureRandom.SecureRandom
+    const token = Hex.encode(yield* random.randomBytes(32))
     const expectedToken = textEncoder.encode(token)
     let closing = false
 
@@ -168,8 +167,7 @@ const listener = Layer.unwrap(
       Layer.provide(schemaErrorLayer),
       Layer.merge(authLayer),
       Layer.merge(frameworkResponseLayer),
-      Layer.merge(Forward.tcpLayer),
-      Layer.merge(AnswerSpill.tcpLayer),
+      Layer.provide(Forward.tcpMiddleware.combine(AnswerSpill.tcpMiddleware).combine(Requests.matched).layer),
     )
 
     const endpoint = Layer.effect(
@@ -221,5 +219,5 @@ export const layer = listener.pipe(
 export const node = LayerNode.make({
   service: Service,
   layer: listener,
-  deps: [...handlerDeps, listenerLayer],
+  deps: [...handlerDeps, listenerLayer, PlatformNode.secureRandom],
 })

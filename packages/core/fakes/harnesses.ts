@@ -78,17 +78,18 @@ export const AGY: HarnessDefinition = {
   guardAnswer: (reason) => (reason ? { decision: "deny", reason } : { decision: "allow" }),
   harnessSessionIdOf: (event) =>
     Predicate.isString(event.conversationId) && event.conversationId !== "" ? event.conversationId : undefined,
-  executionEnd: (event) => {
-    if (event.hookEventName !== "Stop" || event.continuationActive === true) return undefined
-    const error = Predicate.isString(event.error) ? event.error : ""
-    const conversation = Predicate.isString(event.conversationId) ? event.conversationId : undefined
+  executionEnd: (event) =>
+    Effect.sync(() => {
+      if (event.hookEventName !== "Stop" || event.continuationActive === true) return undefined
+      const error = Predicate.isString(event.error) ? event.error : ""
+      const conversation = Predicate.isString(event.conversationId) ? event.conversationId : undefined
 
-    return {
-      reply: "",
-      ...(conversation !== undefined && conversation !== "" && { harnessSessionId: conversation }),
-      ...(error !== "" && { failure: error }),
-    }
-  },
+      return {
+        reply: "",
+        ...(conversation !== undefined && conversation !== "" && { harnessSessionId: conversation }),
+        ...(error !== "" && { failure: error }),
+      }
+    }),
   prompt: (event) => (event.hookEventName === "PreInvocation" ? {} : undefined),
 }
 
@@ -110,17 +111,18 @@ export const GROK: HarnessDefinition = {
   guardAnswer: (reason) => (reason ? { decision: "deny", reason } : { decision: "allow" }),
   harnessSessionIdOf: (event) =>
     Predicate.isString(event.sessionId) && event.sessionId !== "" ? event.sessionId : undefined,
-  executionEnd: (event) => {
-    if (event.hook_event_name !== "Stop" || event.reason !== "end_turn") return undefined
-    const conversation = Predicate.isString(event.sessionId) ? event.sessionId : undefined
-    const error = Predicate.isString(event.error) ? event.error : ""
+  executionEnd: (event) =>
+    Effect.sync(() => {
+      if (event.hook_event_name !== "Stop" || event.reason !== "end_turn") return undefined
+      const conversation = Predicate.isString(event.sessionId) ? event.sessionId : undefined
+      const error = Predicate.isString(event.error) ? event.error : ""
 
-    return {
-      reply: Predicate.isString(event.lastAssistantMessage) ? event.lastAssistantMessage : "",
-      ...(error !== "" && { failure: error }),
-      ...(conversation !== undefined && conversation !== "" && { harnessSessionId: conversation }),
-    }
-  },
+      return {
+        reply: Predicate.isString(event.lastAssistantMessage) ? event.lastAssistantMessage : "",
+        ...(error !== "" && { failure: error }),
+        ...(conversation !== undefined && conversation !== "" && { harnessSessionId: conversation }),
+      }
+    }),
   prompt: (event) =>
     event.hook_event_name === "UserPromptSubmit" && Predicate.isString(event.prompt) && event.prompt.trim()
       ? { text: event.prompt }

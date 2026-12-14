@@ -192,12 +192,18 @@ const drawnUi = (
               ? frame.py(INLINE_GAP).h(LONG_FIELD_HEIGHT).child(Textarea.new(field.area).size_full())
               : frame.h(FIELD_HEIGHT).flex().items_center().child(Input.new(field.input).flex_1().min_w(0).h_full()),
           )
+          .when(d.error !== null && d.error !== "", (it) => it.child(small(d.error)))
       }
 
       case "check":
-        return pressable(h_flex().id(at(d.id)).gap(UI_GAP).items_center(), (cx) => put(d.path, !d.on, cx))
-          .child(mark(t, false, d.on))
-          .child(div().text_size(TEXT()).child(d.label))
+        return v_flex()
+          .gap(INLINE_GAP_TIGHT)
+          .child(
+            pressable(h_flex().id(at(d.id)).gap(UI_GAP).items_center(), (cx) => put(d.path, !d.on, cx))
+              .child(mark(t, false, d.on))
+              .child(div().text_size(TEXT()).child(d.label)),
+          )
+          .when(d.error !== null && d.error !== "", (it) => it.child(small(d.error)))
 
       case "choice": {
         const option = (each: Choice, i: number): Element =>
@@ -219,6 +225,7 @@ const drawnUi = (
           .gap(UI_GAP)
           .when(d.label !== "", (it) => it.child(small(d.label)))
           .child((d.chips ? h_flex().flex_wrap() : v_flex()).gap(UI_GAP).children(d.options.map(option)))
+          .when(d.error !== null && d.error !== "", (it) => it.child(small(d.error)))
       }
     }
   }
@@ -234,7 +241,11 @@ const attentionCard = (
   ui: InspectorUi,
 ): Element => {
   const linkedIssue = item.issueId ? (issuesById.get(item.issueId) ?? null) : null
-  const linkedSession = item.sessionId ? sessionChipInfo(item.sessionId, group?.sessions ?? []) : null
+
+  const linkedSession = item.sessionId
+    ? sessionChipInfo({ environmentId: item.environmentId, sessionId: item.sessionId }, group?.sessions ?? [])
+    : null
+
   const replying = ui.replyingId === item.attentionId
   const shown = ui.uiOf(item)
   const drawn = shown?.state === "drawn" ? shown : null

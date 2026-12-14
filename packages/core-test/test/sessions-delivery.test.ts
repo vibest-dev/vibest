@@ -1,6 +1,9 @@
 import { assert, describe } from "@effect/vitest"
 import { AttentionStore } from "@vibest/core/attention/store"
 import { executionStateOf, exitedAt, terminalOf } from "@vibest/core/database/rows"
+import { rootPending, projectOf } from "@vibest/core/fakes/directory"
+import { AGY, FIRST_IN_ARGV, PI } from "@vibest/core/fakes/harnesses"
+import { replyOf, settled, EXECUTIONS, until, untilVirtual, writeEnd, yieldToIo } from "@vibest/core/fakes/observe"
 import { Integration } from "@vibest/core/harness/integration"
 import { Harnesses } from "@vibest/core/harness/registry"
 import type { HarnessDefinition } from "@vibest/core/plugin/domains"
@@ -9,6 +12,8 @@ import { unwrapped } from "@vibest/core/session/replies"
 import { shownTail } from "@vibest/core/session/screen"
 import { SessionStore } from "@vibest/core/session/store"
 import { FakeRuntime } from "@vibest/plugin/fakes/fake-runtime"
+import { KIND as RUNTIME } from "@vibest/runtime-herdr/terminal-runtime"
+import { SessionId } from "@vibest/schema/id"
 import { makeRepository } from "@vibest/testkit/session"
 import {
   harnessArgv,
@@ -23,22 +28,17 @@ import { Clock, Deferred, Effect, Exit, Fiber, PubSub, Ref, Scope } from "effect
 import { SqlClient } from "effect/sql"
 import { TestClock } from "effect/testing"
 
-import { rootPending, projectOf } from "../../core/fakes/directory.ts"
-import { AGY, FIRST_IN_ARGV, PI } from "../../core/fakes/harnesses.ts"
-import { replyOf, settled, EXECUTIONS, until, untilVirtual, writeEnd, yieldToIo } from "../../core/fakes/observe.ts"
-import { KIND as RUNTIME } from "../../runtime-herdr/src/terminal-runtime.ts"
-
 const TRUST_DIALOG_IN_ARGV: HarnessDefinition = {
   ...FIRST_IN_ARGV,
   id: "trust-dialog",
-  startup: Effect.succeed((pane) => pane.sendKeys(["enter"])),
+  startup: Effect.succeed((pane) => Effect.andThen(pane.screen, pane.sendKeys(["enter"]))),
 }
 
 const longScreen = Array.from({ length: 40 }, (_, i) => `line${i}`.padEnd(65_536, "x")).join("\n")
 
 describe.concurrent("Session", () => {
   test(
-    "a harness that reports blocked on its startup dialog right after launch gets the dialog answered, and its execution waits for working",
+    "a harness that reports blocked on its startup dialog right after launch gets the dialog answered from the visible screen only, and its execution waits for working",
     Effect.gen(function* () {
       const herdr = yield* FakeRuntime
       const sessions = yield* Session.Service
@@ -50,8 +50,10 @@ describe.concurrent("Session", () => {
           .pipe(Effect.andThen(Deferred.succeed(started, session))),
       )
       yield* Effect.forkChild(sessions.run(yield* runInput(yield* makeRepository, TRUST_DIALOG_IN_ARGV.id)))
-      const id = yield* Deferred.await(started)
+      const id = SessionId.make(yield* Deferred.await(started))
       yield* untilVirtual(herdr.callsTo("send"), (calls) => calls.some((c) => c.keys?.includes("enter") === true))
+      const reads = yield* herdr.callsTo("read")
+      assert.deepStrictEqual([...new Set(reads.map((r) => r.lines))], [0])
       assert.isDefined(yield* sessionStore.openExecution(id))
       yield* herdr.updateAgent(id, (a) => ({ ...a, status: "working", seq: a.seq + 1 }))
       yield* untilVirtual(sessionStore.getSession(id), (row) => row?.status === "working")
@@ -258,6 +260,9 @@ describe.concurrent("Session", () => {
       assert.include(reply.failure, `):\n\n${shownTail(longScreen)}`)
       const notice = (yield* sqlNotices(id)).find((message) => message.includes("did not start working"))
       assert.include(notice, `):\n\n${shownTail(longScreen)}`)
+      const own = terminalOf((yield* sessionStore.getSession(id))!)?.target.id
+      const reads = (yield* (yield* FakeRuntime).callsTo("read")).filter((r) => r.terminal === own)
+      assert.deepStrictEqual([...new Set(reads.map((r) => r.lines))], [0])
     }),
     { promptsIgnored: true, hooked: ["pi"], screen: longScreen },
   )
@@ -319,12 +324,11 @@ describe.concurrent("Session", () => {
       yield* writeEnd(id, "pi", { reply: "status: completed\nsummary: landed" }, 5_000)
       yield* held.release("busy")
 
-      const done = yield* until(
+      yield* until(
         sessionStore.getSession(id),
         (w): w is NonNullable<typeof w> => (w ? executionStateOf(w) : undefined) === "succeeded",
       )
 
-      assert.strictEqual(executionStateOf(done), "succeeded")
       yield* settled
       assert.deepStrictEqual(
         yield* sql<{
@@ -350,8 +354,7 @@ describe.concurrent("Session", () => {
       yield* sessions.send(id, "next")
       yield* held.reached
       yield* held.release("busy")
-      const notices = yield* until(sqlNotices(id), (all) => all.at(-1)?.includes("send: busy") === true)
-      assert.include(notices.at(-1)!, "send: busy")
+      yield* until(sqlNotices(id), (all) => all.at(-1)?.includes("send: busy") === true)
       assert.strictEqual(executionStateOf((yield* sessionStore.getSession(id))!), "not_started")
       assert.deepStrictEqual(
         yield* sql<{
@@ -598,7 +601,13 @@ describe.concurrent("Session", () => {
     Effect.gen(function* () {
       const attention = yield* AttentionStore.Service
       const { id, row, sessions } = yield* idleSession(yield* makeRepository)
-      const asker = { type: "session", sessionId: id } as const
+
+      const asker = {
+        type: "session",
+        environmentId: (yield* SessionStore.Service).environmentId,
+        sessionId: id,
+      } as const
+
       const asked = yield* attention.open(row.projectId, id, { summary: "approve the plan?" }, asker)
       yield* sessions.userPrompt(id, "yes, approved")
       assert.isNotNull((yield* attention.get(row.projectId, asked.attentionId)).resolvedAt)
@@ -617,7 +626,7 @@ describe.concurrent("Session", () => {
       const integration = yield* Integration.Service
       yield* Ref.set(herdr.onStarted, (session) =>
         Effect.gen(function* () {
-          const who = { id: session, harness: FIRST_IN_ARGV.id }
+          const who = { id: SessionId.make(session), harness: FIRST_IN_ARGV.id }
           yield* herdr.updateAgent(session, (a) => ({ ...a, status: "unknown", registerPrompt: false }))
           yield* integration.prompt(who, JSON.stringify({ hookEventName: "PreInvocation" }))
           yield* integration.executionEnd(who, JSON.stringify({ hookEventName: "Stop" }))
@@ -654,7 +663,7 @@ describe.concurrent("Session", () => {
       const integration = yield* Integration.Service
       yield* Ref.set(herdr.onStarted, (session) =>
         Effect.gen(function* () {
-          const who = { id: session, harness: FIRST_IN_ARGV.id }
+          const who = { id: SessionId.make(session), harness: FIRST_IN_ARGV.id }
           yield* integration.prompt(who, JSON.stringify({ hookEventName: "PreInvocation" }))
           yield* integration.executionEnd(who, JSON.stringify({ hookEventName: "Stop" }))
         }),
@@ -935,7 +944,12 @@ describe.concurrent("Session", () => {
       yield* settled
       const text = "PREHANDOFF-REFUSED"
       const held = yield* rt.hold("send", id)
-      yield* sessions.send(id, text, { type: "session", sessionId: entryId }, "refusal")
+      yield* sessions.send(
+        id,
+        text,
+        { type: "session", environmentId: sessionStore.environmentId, sessionId: entryId },
+        "refusal",
+      )
       yield* held.reached
       const terminal = (yield* rt.terminalOf(id))!
       const direct = "DIRECT unrelated concurrent input"

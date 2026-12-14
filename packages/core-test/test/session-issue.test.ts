@@ -2,17 +2,17 @@ import path from "node:path"
 
 import { assert, describe } from "@effect/vitest"
 import { exitedAt } from "@vibest/core/database/rows"
+import { projectOf } from "@vibest/core/fakes/directory"
+import { systemPromptFile, until, writeEnd } from "@vibest/core/fakes/observe"
 import { IssueStore } from "@vibest/core/issue/store"
 import { Session } from "@vibest/core/session"
 import { SessionStore } from "@vibest/core/session/store"
 import { FakeRuntime } from "@vibest/plugin/fakes/fake-runtime"
+import type { SessionId } from "@vibest/schema/id"
 import { makeRepository } from "@vibest/testkit/session"
 import { runInput, runWorking, test } from "@vibest/testkit/sessions-helpers"
 import { Effect, FileSystem } from "effect"
 import { SqlClient } from "effect/sql"
-
-import { projectOf } from "../../core/fakes/directory.ts"
-import { systemPromptFile, until, writeEnd } from "../../core/fakes/observe.ts"
 
 const USER = { type: "user" } as const
 
@@ -34,6 +34,7 @@ describe.concurrent("vibest run --issue", () => {
       const herdr = yield* FakeRuntime
       const sessions = yield* Session.Service
       const issues = yield* IssueStore.Service
+      const { environmentId } = yield* SessionStore.Service
       const repo = yield* makeRepository
       const projectId = yield* projectOf(repo)
       yield* herdr.seedAgent("test/coord")
@@ -42,7 +43,7 @@ describe.concurrent("vibest run --issue", () => {
 
       const { sessionId: id } = yield* sessions.run({ ...(yield* runInput(repo)), issue: "I-1" })
 
-      assert.deepStrictEqual((yield* issues.get(projectId, "1")).sessions, [id])
+      assert.deepStrictEqual((yield* issues.get(projectId, "1")).sessions, [{ sessionId: id, environmentId }])
       yield* until(herdr.callsTo("open"), (calls) => calls.some((c) => c.env?.VIBEST_SESSION_ID === id))
       const prompt = yield* fs.readFileString(yield* systemPromptFile(id))
       assert.include(prompt, "- Issue: I-1 (Ship the board). Keep its status current with `vibest issue update 1")
@@ -50,7 +51,7 @@ describe.concurrent("vibest run --issue", () => {
 
       const refused = yield* Effect.flip(sessions.run({ ...(yield* runInput(repo)), issue: "I-9" }))
       assert.strictEqual(refused._tag, "IssueNotFound")
-      assert.deepStrictEqual((yield* issues.get(projectId, "1")).sessions, [id])
+      assert.deepStrictEqual((yield* issues.get(projectId, "1")).sessions, [{ sessionId: id, environmentId }])
     }),
   )
 })
@@ -58,7 +59,7 @@ describe.concurrent("vibest run --issue", () => {
 const changedNotices = (id: string) =>
   Effect.map(noticesTo(id), (texts) => texts.filter((text) => text.includes("Your system prompt changed")))
 
-const exitAfterReply = (id: string) =>
+const exitAfterReply = (id: SessionId) =>
   Effect.gen(function* () {
     const herdr = yield* FakeRuntime
     const sessions = yield* Session.Service
@@ -71,7 +72,7 @@ const exitAfterReply = (id: string) =>
     yield* until(sessionStore.getSession(id), (row) => (row ? exitedAt(row) : undefined) != null)
   })
 
-const resumeWith = (id: string, text: string) =>
+const resumeWith = (id: SessionId, text: string) =>
   Effect.gen(function* () {
     const herdr = yield* FakeRuntime
     const starts = (yield* herdr.callsTo("open")).length

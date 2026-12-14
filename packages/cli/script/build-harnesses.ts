@@ -1,11 +1,11 @@
 import fs from "node:fs"
 import path from "node:path"
 
+import pkg from "../package.json" with { type: "json" }
 import { skillFiles } from "./skill-files.ts"
 
 const app = path.dirname(import.meta.dir)
 const outdir = path.resolve(process.argv[2] ?? path.join(app, "dist", "harnesses"))
-const packagesDir = path.join(app, "..")
 const skills = skillFiles()
 const names = new Set(skills.flatMap(({ rel }) => /^([^/]+)\/SKILL\.md$/.exec(rel)?.[1] ?? []))
 
@@ -14,12 +14,12 @@ if (names.size === 0) throw new Error("no skills in skills/")
 fs.rmSync(outdir, { recursive: true, force: true })
 
 for (const harness of ["pi", "claude", "agy", "grok", "opencode"]) {
-  const harnessDir = path.join(packagesDir, `harness-${harness}`)
+  const dir = path.join(app, "node_modules/@vibest", `harness-${harness}`)
 
-  const { exitCode } = Bun.spawnSync([process.execPath, "run", "build", path.join(outdir, harness)], {
-    cwd: harnessDir,
-    stdio: ["inherit", "inherit", "inherit"],
-  })
+  const { exitCode } = Bun.spawnSync(
+    [process.execPath, path.join(dir, "script/build.ts"), path.join(outdir, harness), pkg.version],
+    { cwd: dir, stdio: ["inherit", "inherit", "inherit"] },
+  )
 
   if (exitCode !== 0) process.exit(exitCode)
 

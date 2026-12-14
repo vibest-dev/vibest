@@ -446,7 +446,7 @@ const checks: ReadonlyArray<Check> = [
           "vibest doctor to report the limit",
           async () =>
             (doctor = (await w.vibest(["doctor"], { cwd: p.repo, env: p.env })).stdout).includes(
-              "at most 2 live harness processes on this machine",
+              "at most 2 live harness processes in this environment",
             ),
           30_000,
         )
@@ -499,7 +499,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "S9-archived",
     title:
-      "a subagent waiting for a slot under concurrency [{ max: 2 }] and archived before it ever started: its task ends dropped, its sender gets one notice that holds the task, and it never launches, not when the slot frees and not after vibestd restarts",
+      "a subagent waiting for a slot under concurrency [{ max: 2 }]: vibest archive refuses it with SessionArchiveRefused because its task is queued and leaves it waiting; vibest archive --yes before it ever started ends its task dropped with no notice to anyone, and it never launches, not when the slot frees and not after vibestd restarts",
     run: async (w) => {
       const p = await piProject(w, "s9a")
 
@@ -509,7 +509,7 @@ const checks: ReadonlyArray<Check> = [
           "vibest doctor to report the limit",
           async () =>
             (await w.vibest(["doctor"], { cwd: p.repo, env: p.env })).stdout.includes(
-              "at most 2 live harness processes on this machine",
+              "at most 2 live harness processes in this environment",
             ),
           30_000,
         )
@@ -533,7 +533,17 @@ const checks: ReadonlyArray<Check> = [
           async () => ((await ls(w, p)) as Array<Listed>).find((r) => r.sessionId === two)?.state === "waiting",
           30_000,
         )
-        await w.ok(["archive", two], { cwd: p.repo, env: p.env, timeoutMs: 60_000 })
+        const refused = await w.vibest(["archive", two], { cwd: p.repo, env: p.env, timeoutMs: 60_000 })
+        const said = `${refused.stdout}${refused.stderr}`
+        expect(
+          refused.code !== 0 && said.includes("SessionArchiveRefused") && said.includes("--yes"),
+          `archive of a session with a queued task exited ${refused.code}: ${said}`,
+        )
+        expect(
+          ((await ls(w, p)) as Array<Listed>).find((r) => r.sessionId === two)?.state === "waiting",
+          "the refused archive did not leave the subagent waiting",
+        )
+        await w.ok(["archive", two, "--yes"], { cwd: p.repo, env: p.env, timeoutMs: 60_000 })
 
         const task = () =>
           row<{ status: string; sender: string | null }>(
@@ -557,11 +567,10 @@ const checks: ReadonlyArray<Check> = [
         const sender = task()?.sender ?? ""
         expect(sender !== "", `the task of ${two} has no sending session: ${JSON.stringify(task())}`)
         await until("the task to end dropped", () => task()?.status === "dropped", 30_000)
-        await until("one notice to the sender", () => notices(sender) > 0, 30_000)
 
         const settled = (when: string) => {
           expect(task()?.status === "dropped", `${when}: the task is ${JSON.stringify(task())}`)
-          expect(notices(sender) === 1, `${when}: ${notices(sender)} notices to the sender`)
+          expect(notices(sender) === 0, `${when}: ${notices(sender)} notices to the sender`)
           expect(launches() === 0, `${when}: ${two} has ${launches()} processes`)
           expect(p.model.asked("two") === 0, `${when}: the archived task reached the model`)
         }
@@ -713,4 +722,4 @@ const checks: ReadonlyArray<Check> = [
   },
 ]
 
-export default [...checks, ...sessionStop, ...handoff, ...actors]
+export default { source: import.meta.filename, checks: [...checks, ...sessionStop, ...handoff, ...actors] }

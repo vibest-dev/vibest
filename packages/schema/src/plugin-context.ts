@@ -1,6 +1,6 @@
-import { Schema, Struct } from "effect"
+import { Schema } from "effect"
 
-import { SessionEvent } from "./session-event.ts"
+import { Id as EnvironmentId } from "./environment-id.ts"
 import { Session } from "./session.ts"
 import { Subscription } from "./subscription.ts"
 
@@ -38,11 +38,10 @@ export const SessionStart = Schema.Struct({
   harness: Schema.UndefinedOr(Schema.String),
   provider: Schema.UndefinedOr(Schema.String),
   model: Schema.UndefinedOr(Schema.String),
-  machine: Schema.String,
+  environmentId: EnvironmentId,
   runtime: Schema.UndefinedOr(Schema.String),
   parentRuntime: Schema.UndefinedOr(Schema.String),
   issues: Schema.optional(Schema.Array(IssueRef)),
-  handoff: Schema.optional(Schema.Struct({ from: SessionCarrier })),
 })
 
 export const ToolExecution = Schema.Struct({
@@ -57,13 +56,6 @@ export const ToolExecution = Schema.Struct({
   input: Schema.JsonObject,
   cwd: Schema.String,
 })
-
-export const SendInput = Session.SendInput.mapFields((fields) => ({
-  ...Struct.pick(fields, ["text"]),
-  ...Struct.pick(SessionEvent.InboxEnqueued.data.fields, ["requestId"]),
-}))
-
-export type SendInput = typeof SendInput.Type
 
 export const StopInput = Schema.Struct({ idleSinceAt: Schema.optional(Schema.Number) })
 

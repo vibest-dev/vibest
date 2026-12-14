@@ -10,6 +10,7 @@ export * as Screen from "./screen.ts"
 export const SHOWN_LINES = 10
 const LINE_CHARS = 200
 const READ_LINES = 500
+const VISIBLE_SCREEN = 0
 
 export const shownTail = (text: string, lines = SHOWN_LINES) => {
   const all = text.split("\n")
@@ -28,8 +29,13 @@ export interface Owner {
 export const make = Effect.gen(function* () {
   const spill = yield* Spill.Service
 
-  const lastLines = Effect.fn("Screen.lastLines")(function* (h: Runtime, terminal: Terminal | undefined, owner: Owner) {
-    const screen = yield* paneTail(h, terminal, READ_LINES)
+  const shows = Effect.fn("Screen.shows")(function* (
+    h: Runtime,
+    terminal: Terminal | undefined,
+    owner: Owner,
+    lines: number,
+  ) {
+    const screen = yield* paneTail(h, terminal, lines)
 
     if (screen === "") return ""
     const shown = shownTail(screen)
@@ -48,8 +54,10 @@ export const make = Effect.gen(function* () {
     return `\n\nIts terminal shows (its last lines, each cut to ${LINE_CHARS} characters${kept}):\n\n${shown}`
   })
 
+  const lastLines = (h: Runtime, terminal: Terminal | undefined, owner: Owner) => shows(h, terminal, owner, READ_LINES)
+
   const lastLinesOrHint = (h: Runtime, terminal: Terminal | undefined, owner: Owner) =>
-    Effect.map(lastLines(h, terminal, owner), (shows) => (shows === "" ? `; ${readHint(owner.id)}` : shows))
+    Effect.map(shows(h, terminal, owner, VISIBLE_SCREEN), (text) => (text === "" ? `; ${readHint(owner.id)}` : text))
 
   return { lastLines, lastLinesOrHint }
 })

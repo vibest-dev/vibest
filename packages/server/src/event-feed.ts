@@ -9,11 +9,13 @@ import {
   TerminalSeen,
   TerminalState,
 } from "@vibest/core/bus"
+import { PlatformNode } from "@vibest/core/effect/platform"
+import { identifierSequence } from "@vibest/core/identifier"
+import { Identity } from "@vibest/core/identity"
 import { SessionStore } from "@vibest/core/session/store"
 import { EventDeliveryFailed } from "@vibest/protocol/errors"
 import { type PublicDurableEvent, PublicEvents, toPublic } from "@vibest/schema/durable-event-manifest"
 import { EventStream } from "@vibest/schema/event-stream"
-import { Identifier } from "@vibest/schema/identifier"
 import { ProjectEvent } from "@vibest/schema/project-event"
 import { LayerNode } from "@vibest/util/layer-node"
 import { Cause, Clock, Context, Effect, Layer, PubSub, Queue, Schema, type Scope, Stream } from "effect"
@@ -41,19 +43,6 @@ const followed = [
 const encodeItem = Schema.encodeUnknownSync(Schema.toCodecJson(EventStream.Item))
 
 export const frame = (item: EventStream.Item) => sseFrame(JSON.stringify(encodeItem(item)))
-
-const factFrame = (event: PublicDurableEvent) =>
-  sseFrame(
-    JSON.stringify(
-      encodeItem({
-        eventId: event.id,
-        type: event.type,
-        createdAt: event.created,
-        durable: event.durable,
-        data: event.data,
-      }),
-    ),
-  )
 
 const factOf = (event: BusEvent) => ("durable" in event ? toPublic(event) : undefined)
 
@@ -88,15 +77,17 @@ export const layer = Layer.effect(
   Service,
   Effect.gen(function* () {
     const bus = yield* Bus.Service
+    const self = yield* Identity.Service
     const listing = yield* Listing.Service
     const sessionStore = yield* SessionStore.Service
     const subscribers = new Set<Subscriber>()
-    const ids = Identifier.make()
+    const nextId = yield* identifierSequence("ascending")
 
-    const item = (change: EventStream.Change) =>
-      Effect.map(Clock.currentTimeMillis, (createdAt) =>
-        EventStream.stamped(change, `evt_${ids.ascending(createdAt)}`, createdAt),
-      )
+    const item = Effect.fn("EventFeed.item")(function* (change: EventStream.Change) {
+      const createdAt = yield* Clock.currentTimeMillis
+
+      return EventStream.stamped(change, `evt_${yield* nextId(createdAt)}`, createdAt, self.id)
+    })
 
     const fail = (subscriber: Subscriber, reason: EventDeliveryFailed["reason"], message: string) => {
       subscribers.delete(subscriber)
@@ -112,19 +103,19 @@ export const layer = Layer.effect(
 
     const ofSession = (sessionId: string) => Effect.map(sessionStore.projectOfSession(sessionId), (p) => p ?? "")
 
-    const projectOfItem = (item: EventStream.Item): Effect.Effect<string | null> => {
-      switch (item.type) {
+    const projectOfItem = (row: EventStream.Item): Effect.Effect<string | null> => {
+      switch (row.type) {
         case "project.updated":
-          return Effect.succeed(item.data.project.projectId)
+          return Effect.succeed(row.data.project.projectId)
         case "project.removed":
         case "session.removed":
-          return Effect.succeed(item.data.projectId)
+          return Effect.succeed(row.data.projectId)
         case "session.updated":
-          return Effect.succeed(item.data.session.projectId)
+          return Effect.succeed(row.data.session.projectId)
         case "session.status":
-          return ofSession(item.data.status.sessionId)
+          return ofSession(row.data.status.sessionId)
         case "issue.updated":
-          return Effect.succeed(item.data.issue.projectId)
+          return Effect.succeed(row.data.issue.projectId)
         default:
           return Effect.succeed(null)
       }
@@ -141,19 +132,32 @@ export const layer = Layer.effect(
       }
     }
 
-    const deliver = (type: string, text: string, project: Effect.Effect<string | null>) =>
+    const deliver = (type: string, row: EventStream.Item, project: Effect.Effect<string | null>) =>
       Effect.gen(function* () {
         const receivers = Array.from(subscribers).filter((subscriber) => selected(subscriber, type))
         const owner = receivers.some((subscriber) => subscriber.project !== undefined) ? yield* project : null
 
         for (const subscriber of receivers)
           if (subscriber.project === undefined || owner === null || owner === subscriber.project)
-            offer(subscriber, text)
+            offer(subscriber, frame(row))
       })
 
-    const publish = (event: EventStream.Item) => deliver(event.type, frame(event), projectOfItem(event))
+    const publish = (row: EventStream.Item) => deliver(row.type, row, projectOfItem(row))
 
-    const publishFact = (event: PublicDurableEvent) => deliver(event.type, factFrame(event), projectOfFact(event))
+    const publishFact = (event: PublicDurableEvent) =>
+      Effect.gen(function* () {
+        const receivers = Array.from(subscribers).filter((subscriber) => selected(subscriber, event.type))
+
+        const owner = receivers.some((subscriber) => subscriber.project !== undefined)
+          ? yield* projectOfFact(event)
+          : null
+
+        const text = frame(EventStream.fact(event, self.id))
+
+        for (const subscriber of receivers)
+          if (subscriber.project === undefined || owner === null || owner === subscriber.project)
+            offer(subscriber, text)
+      })
 
     const failAll = (message: string) =>
       Effect.sync(() => {
@@ -205,7 +209,7 @@ export const layer = Layer.effect(
         )
 
         const now = yield* Clock.currentTimeMillis
-        const connected = yield* item({ type: "server.connected", data: { stream: ids.ascending(now) } })
+        const connected = yield* item({ type: "server.connected", data: { stream: yield* nextId(now) } })
 
         yield* Effect.sync(() => {
           offer(subscriber, frame(connected))
@@ -224,5 +228,5 @@ export const layer = Layer.effect(
 export const node = LayerNode.make({
   service: Service,
   layer,
-  deps: [Bus.node, Listing.node, SessionStore.node],
+  deps: [Bus.node, Identity.node, Listing.node, SessionStore.node, PlatformNode.secureRandom],
 })

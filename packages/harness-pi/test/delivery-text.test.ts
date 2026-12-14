@@ -1,13 +1,20 @@
 import { assert, describe, it } from "@effect/vitest"
+import { Environment } from "@vibest/schema/environment"
+import { Session } from "@vibest/schema/session"
 
 import { deliveryText } from "../src/delivery-text.ts"
+
+const sessionId = Session.Id.make("ses_6b8b00e4111141118111111111")
+const local = Environment.Id.make("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa")
+const remote = Environment.Id.make("bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb")
 
 const agent = (text: string) => ({
   sender: {
     type: "session" as const,
     agent: "general",
     title: "Upgrade without stopping agents",
-    sessionId: "ses_6b8b00e4111141118111111111",
+    sessionId,
+    environmentId: local,
   },
   text,
 })
@@ -21,7 +28,7 @@ describe("Pi delivery text", () => {
         { sender: { type: "user" }, text: "hello" },
       ]),
       [
-        "Message from @General · Upgrade without stopping agents (ses_6b8b00e4111141118111111111)",
+        `Message from @General · Upgrade without stopping agents (${sessionId} on ${local})`,
         "Progress: done…",
         "",
         "Message from Vibest",
@@ -42,25 +49,32 @@ describe("Pi delivery text", () => {
     )
   })
 
-  it("a remote send shows the agent, the title and the machine", () => {
+  it("a remote message shows the agent, title, session ID, source environment and first line", () => {
     assert.strictEqual(
       deliveryText([
         {
-          sender: { type: "session", agent: "general", title: "Ask me", sessionId: "aaaaaaaa", machine: "mb" },
+          sender: { type: "session", agent: "general", title: "Ask me", sessionId, environmentId: remote },
           text: "report",
         },
-      ]).split("\n")[0],
-      "Message from @General · Ask me (mb/aaaaaaaa)",
+      ]),
+      `Message from @General · Ask me (${sessionId} on ${remote})\nreport`,
     )
   })
 
-  it("a remote sender without an agent shows the machine only", () => {
-    const lines = deliveryText([
-      { sender: { type: "session", sessionId: "aaaaaaaa", machine: "mb" }, text: "report" },
-    ]).split("\n")
-
-    assert.strictEqual(lines[0], "Message from @Mb · (mb/aaaaaaaa)")
-    assert.strictEqual(lines[1], "report")
+  it("shows only the available labels and never repeats an unlabeled sender's identity", () => {
+    const sender = { type: "session" as const, sessionId, environmentId: remote }
+    assert.strictEqual(
+      deliveryText([
+        { sender, text: "report" },
+        { sender: { ...sender, agent: "general", title: "" }, text: "progress" },
+        { sender: { ...sender, agent: "", title: "Ask me" }, text: "question" },
+      ]),
+      [
+        `Message from ${sessionId} on ${remote}\nreport`,
+        `Message from @General (${sessionId} on ${remote})\nprogress`,
+        `Message from Ask me (${sessionId} on ${remote})\nquestion`,
+      ].join("\n\n"),
+    )
   })
 
   it("trims the first line to about 120 characters", () => {

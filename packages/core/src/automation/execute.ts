@@ -1,5 +1,6 @@
 import { Automation } from "@vibest/schema/automation"
 import { messageOf } from "@vibest/schema/error"
+import { Session as SessionSchema } from "@vibest/schema/session"
 import { Clock, Effect, Option, Result } from "effect"
 
 import type { AgentMcpScope } from "../agent/mcp-scope.ts"
@@ -19,6 +20,13 @@ export const FAILED_RETRY = 5 * MINUTE
 const CODE_FAILED_RETRY = MINUTE
 export const MAX_CODE_FAILURES = 3
 const MAX_EVENT_PROMPT_BYTES = 32_768
+
+export type CheckedTarget =
+  | {
+      readonly type: "send"
+      readonly sessionId: SessionSchema.Id
+    }
+  | Automation.RunTarget
 
 const deliverySummary = (sessionId: string, created: boolean): string =>
   `${created ? "Ran agent session" : "Sent prompt to"} ${sessionId}`
@@ -40,7 +48,7 @@ export interface ExecuteDeps {
     creator: string | undefined,
     projectId: string,
     target: Automation.Target,
-  ) => Effect.Effect<void, Automation.InvalidError>
+  ) => Effect.Effect<CheckedTarget, Automation.InvalidError>
 }
 
 export interface ExecuteOptions {
@@ -98,47 +106,52 @@ export const createExecutor = ({
   const resolveTarget = (info: Automation.Info, target: Automation.Target | undefined): Automation.Target | undefined =>
     target ??
     info.target ??
-    (info.actor.type === "session" ? { type: "send", sessionId: info.actor.sessionId } : undefined)
+    (info.actor.type === "session"
+      ? { type: "send", sessionId: SessionSchema.Selector.make(info.actor.sessionId) }
+      : undefined)
 
-  const deliverPrompt = Effect.fn("Automation.deliverPrompt")(function* (
+  const requireChecked = Effect.fn("Automation.requireChecked")(function* (
     info: Automation.Info,
-    promptText: string,
     target: Automation.Target | undefined,
-    run: number,
-    isCodeAction: boolean,
-  ): Effect.fn.Return<DeliveryOutcome, Automation.InvalidError> {
-    const resolved = resolveTarget(info, target)
+  ) {
+    const raw = resolveTarget(info, target)
 
-    if (resolved === undefined) {
+    if (raw === undefined) {
       return yield* new Automation.InvalidError({
         message: "An automation created by the user needs a target: { type: send, sessionId } or { type: run, agent }",
       })
     }
 
+    return yield* checkTarget(Automation.actorSessionId(info.actor), info.projectId, raw)
+  })
+
+  const deliverChecked = Effect.fn("Automation.deliverChecked")(function* (
+    info: Automation.Info,
+    promptText: string,
+    checked: CheckedTarget,
+    run: number,
+    isCodeAction: boolean,
+  ): Effect.fn.Return<DeliveryOutcome, Automation.InvalidError> {
     const messageId = isCodeAction ? `aut:${info.automationId}:${run}:send` : `aut:${info.automationId}:${run}`
 
-    const creator = Automation.actorSessionId(info.actor)
-
-    yield* checkTarget(creator, info.projectId, resolved)
-
-    if (resolved.type === "send") {
+    if (checked.type === "send") {
       yield* sessions
-        .send(resolved.sessionId, promptText, info.actor, messageId)
+        .send(checked.sessionId, promptText, info.actor, messageId)
         .pipe(Effect.mapError((error) => new Automation.InvalidError({ message: messageOf(error) })))
 
-      return { summary: deliverySummary(resolved.sessionId, false), messageId }
+      return { summary: deliverySummary(checked.sessionId, false), messageId }
     }
 
     const root = yield* folderOf(info)
+    const creator = Automation.actorSessionId(info.actor)
 
     const ran = yield* sessions
       .run({
-        machine: { id: "local" },
         root,
         projectId: info.projectId,
         name: info.name,
         prompt: promptText,
-        agent: resolved.agent,
+        agent: checked.agent,
         ...(creator !== undefined && { parentSessionId: creator }),
         request: messageId,
       })
@@ -220,12 +233,26 @@ export const createExecutor = ({
     )
   })
 
+  const checkSavedTarget = (info: Automation.Info) =>
+    Effect.gen(function* () {
+      if (info.invalidTarget !== undefined)
+        return yield* new Automation.InvalidError({
+          message: "Saved target is invalid; select a local session or agent",
+        })
+
+      if (info.target !== undefined)
+        yield* checkTarget(Automation.actorSessionId(info.actor), info.projectId, info.target)
+    })
+
   const executeRow = Effect.fn("Automation.executeRow")(function* (
     row: AutomationRow,
     now: number,
     options?: ExecuteOptions,
   ) {
     const info = toInfo(row)
+    const saved = yield* Effect.result(checkSavedTarget(info))
+
+    if (Result.isFailure(saved)) return yield* pauseWith(row, now, saved.failure.message, { lastRunAt: now }, "target")
     const run = row.runCount + 1
     const dueAt = row.nextDueAt ?? now
     const late = !options?.manual && options?.event === undefined && now - dueAt >= LATE_AFTER
@@ -242,15 +269,22 @@ export const createExecutor = ({
         return
       }
 
-      const resolved = resolveTarget(info, undefined)
+      const checked = yield* Effect.result(requireChecked(info, undefined))
+
+      if (Result.isFailure(checked)) {
+        yield* pauseWith(row, now, checked.failure.message, { lastRunAt: now }, "target")
+
+        return
+      }
+
+      const target = checked.success
 
       if (
         !options?.event &&
         !options?.manual &&
-        resolved !== undefined &&
-        resolved.type === "send" &&
+        target.type === "send" &&
         row.lastMessageId !== null &&
-        (yield* store.hasPendingInboxMessage(resolved.sessionId, row.lastMessageId))
+        (yield* store.hasPendingInboxMessage(target.sessionId, row.lastMessageId, info.actor))
       ) {
         const ended = yield* Clock.currentTimeMillis
 
@@ -264,7 +298,7 @@ export const createExecutor = ({
         return
       }
 
-      const delivered = yield* Effect.result(deliverPrompt(info, promptText, undefined, run, false))
+      const delivered = yield* Effect.result(deliverChecked(info, promptText, target, run, false))
 
       if (Result.isFailure(delivered)) {
         yield* pauseWith(row, now, delivered.failure.message, { lastRunAt: now }, "target")
@@ -319,7 +353,27 @@ export const createExecutor = ({
     let lastMessageId: string | undefined
 
     if (send !== undefined) {
-      const delivered = yield* Effect.result(deliverPrompt(info, send.prompt, send.target, run, true))
+      const checked = yield* Effect.result(requireChecked(info, send.target))
+
+      if (Result.isFailure(checked)) {
+        yield* recordCodeFailure(
+          row,
+          info,
+          now,
+          {
+            ok: false,
+            error: checked.failure.message,
+            output: codeOutcome.output,
+            invalid: true,
+          },
+          options?.manual === true,
+          "target",
+        )
+
+        return
+      }
+
+      const delivered = yield* Effect.result(deliverChecked(info, send.prompt, checked.success, run, true))
 
       if (Result.isFailure(delivered)) {
         yield* recordCodeFailure(
@@ -370,5 +424,5 @@ export const createExecutor = ({
     )
   })
 
-  return { pauseWith, executeRow, kept }
+  return { pauseWith, executeRow, kept, checkSavedTarget }
 }

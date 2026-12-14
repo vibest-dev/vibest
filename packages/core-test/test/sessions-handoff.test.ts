@@ -1,5 +1,8 @@
 import { assert } from "@effect/vitest"
+import { archived } from "@vibest/core/database/rows"
 import { Admission } from "@vibest/core/dispatch/admission"
+import { projectOf } from "@vibest/core/fakes/directory"
+import { until } from "@vibest/core/fakes/observe"
 import { Integration } from "@vibest/core/harness/integration"
 import { Inbox } from "@vibest/core/inbox"
 import { InboxStore } from "@vibest/core/inbox/store"
@@ -7,15 +10,13 @@ import { Drain } from "@vibest/core/runtime/drain"
 import { Session } from "@vibest/core/session"
 import { SessionStore } from "@vibest/core/session/store"
 import { FakeRuntime } from "@vibest/plugin/fakes/fake-runtime"
+import { KIND as RUNTIME } from "@vibest/runtime-herdr/terminal-runtime"
+import { SessionArchiveRefused } from "@vibest/schema/session"
 import { makeRepository } from "@vibest/testkit/session"
 import { idleSession, runInput, test } from "@vibest/testkit/sessions-helpers"
-import { Effect } from "effect"
+import { Effect, Fiber } from "effect"
 import { SqlClient } from "effect/sql"
 import { TestClock } from "effect/testing"
-
-import { projectOf } from "../../core/fakes/directory.ts"
-import { until } from "../../core/fakes/observe.ts"
-import { KIND as RUNTIME } from "../../runtime-herdr/src/terminal-runtime.ts"
 
 const here = { runtime: RUNTIME, target: { id: "test/coord" } }
 
@@ -102,7 +103,13 @@ test(
     const inboxStore = yield* InboxStore.Service
     const inbox = yield* Inbox.Service
     const { id, entryId } = yield* idleSession(yield* makeRepository)
-    const item = yield* inboxStore.insertSend(entryId, "from child", { type: "session", sessionId: id })
+
+    const item = yield* inboxStore.insertSend(entryId, "from child", {
+      type: "session",
+      environmentId: sessionStore.environmentId,
+      sessionId: id,
+    })
+
     yield* inbox.undelivered((yield* sessionStore.getSession(entryId))!, [item!], "definite refusal")
     assert.deepStrictEqual(
       yield* sql<{ sessionId: string }>`SELECT recipient_session_id AS sessionId FROM inbox
@@ -114,7 +121,7 @@ test(
 )
 
 test(
-  "archiving a session that has not launched ends its unsent message",
+  "archive refuses a session that has not launched and lists its task; --yes ends the task dropped without a notice",
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient
     const sessions = yield* Session.Service
@@ -124,7 +131,10 @@ test(
     yield* (yield* Admission.Service).configure([{ max: 1 }])
     const second = yield* sessions.run(input)
     yield* until((yield* SessionStore.Service).waitQueue(second.sessionId), (ids) => ids.length === 1)
-    yield* sessions.archive(second.sessionId)
+    const refused = yield* Effect.flip(sessions.archive(second.sessionId))
+    assert.instanceOf(refused, SessionArchiveRefused)
+    assert.lengthOf(refused.queued, 1)
+    yield* sessions.archive(second.sessionId, { yes: true })
 
     const task = yield* sql<{ status: string }>`SELECT i.status AS status FROM inbox i
       JOIN session s ON s.id = i.recipient_session_id AND s.message_id = i.id WHERE s.id = ${second.sessionId}`
@@ -133,6 +143,10 @@ test(
     assert.isFalse(
       (yield* sql<{ id: number }>`SELECT id FROM inbox
           WHERE recipient_session_id = ${second.sessionId} AND status IN ('pending', 'delivering')`).length > 0,
+    )
+    assert.deepStrictEqual(
+      yield* sql`SELECT id FROM inbox WHERE sender_type = 'vibest' AND instr(text, 'was not delivered') > 0`,
+      [],
     )
   }),
   { hooked: ["pi"] },
@@ -260,6 +274,29 @@ test(
 )
 
 test(
+  "archive of a subagent still working on its first task needs no --yes and tells its creator nothing was undelivered",
+  Effect.gen(function* () {
+    const sessions = yield* Session.Service
+    const sessionStore = yield* SessionStore.Service
+    yield* (yield* FakeRuntime).seedAgent("test/coord")
+    const { sessionId: id } = yield* sessions.run(yield* runInput(yield* makeRepository))
+    yield* until(sessionStore.getSession(id), (row) => (row?.process?.placedAt ?? null) !== null)
+    assert.deepStrictEqual(yield* inboxStatus(id), [{ status: "delivering" }])
+    const archiving = yield* Effect.forkChild(sessions.archive(id))
+
+    for (let i = 0; i < 12; i++) yield* TestClock.adjust("5 seconds")
+    yield* Fiber.join(archiving)
+    assert.isTrue(archived((yield* sessionStore.getSession(id))!))
+    assert.deepStrictEqual(
+      yield* (yield* SqlClient.SqlClient)`SELECT id FROM inbox WHERE sender_type = 'vibest'
+        AND instr(text, 'was not delivered') > 0`,
+      [],
+    )
+  }),
+  { promptsIgnored: true },
+)
+
+test(
   "archiving a completed subagent does not drop its initial delegation or notify its creator",
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient
@@ -291,8 +328,8 @@ test(
     const [stopped] = yield* sql<{ at: number }>`SELECT ended_at AS at FROM process WHERE session_id = ${id}
       AND end_reason = 'stopped'`
 
-    yield* sql`INSERT INTO inbox (recipient_session_id, id, sender_type, sender_key, text, status, enqueued_at)
-      VALUES (${id}, 99, 'user', 'user', 'before the stop', 'pending', ${stopped!.at - 1})`
+    yield* sql`INSERT INTO inbox (recipient_session_id, id, sender_type, source_environment_id, text, status, enqueued_at)
+      VALUES (${id}, 99, 'user', ${sessionStore.environmentId}, 'before the stop', 'pending', ${stopped!.at - 1})`
     assert.deepStrictEqual(yield* sessionStore.waitQueue(id), [])
     yield* sql`DELETE FROM inbox WHERE recipient_session_id = ${id} AND id = 99`
     yield* TestClock.adjust("1 millis")

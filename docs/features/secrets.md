@@ -14,7 +14,7 @@ Working means the file is `0600`, holds no value in plain text, and is the only 
 ## SEC2. A value goes in and never comes back out
 
 `vibest secret set <name> [--description <text>]` reads the value with echo off in a terminal, or from stdin
-(`pbpaste | vibest secret set <name>`); `auth/<integration>` names an integration's active key. No command or
+(`pbpaste | vibest secret set <name>`) and prints nothing; exit status 0 means it was stored. A stored name is lowercase letters, digits and hyphens. `auth/<integration>` names an integration's active key in listings, `secret get` and placeholders; `secret set` and `secret remove` do not store or delete it (`vibest auth login` and `vibest auth remove` do). No command or
 endpoint returns a stored value: `vibest secret write` puts it into a file through a placeholder (SEC3). `vibest secret ls`
 and `vibest secret get <name>` show names and descriptions only; `vibest secret has <name>…` prints nothing and exits 0
 only when all exist. `vibest secret remove` and `vibest secret import <.env>` (values under 8 characters skipped) confirm
@@ -47,7 +47,7 @@ is a placeholder receives the stored value, and vibestd's listing shows only the
 
 ## SEC6. Values never reach an agent
 
-Everything vibestd returns to an agent session or to another machine (command output, MCP and CodeMode results,
+Everything vibestd returns to an agent session or to another environment (command output, MCP and CodeMode results,
 streamed events) has each stored value (user secrets, keys, OAuth tokens; 8 characters or longer) replaced by its
 placeholder; so do `vibestd.log` and the text of messages, run prompts, automation prompts and plugin sends before they
 are recorded. The user's own commands in a terminal see what they asked for. Working means an MCP server that echoes its

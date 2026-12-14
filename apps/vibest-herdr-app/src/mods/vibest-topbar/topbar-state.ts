@@ -1,13 +1,18 @@
 import { findNode, type LayoutNode, RIGHT_PANEL, RIGHT_STACK } from "../../shared/layout-tree.ts"
-import { entryTabKey, projectTabList, type ProjectTabsState, type SessionTabEntry } from "../../shared/project-tabs.ts"
-import type { VibestSession } from "../../shared/vibest-model.ts"
+import {
+  entryTabKey,
+  sessionTabKey,
+  projectTabList,
+  type ProjectTabsState,
+  type SessionTabEntry,
+} from "../../shared/project-tabs.ts"
+import { environmentPlace, type SessionRef, type VibestSession, type VibestState } from "../../shared/vibest-model.ts"
 
-export interface TopbarSessionTab {
+export interface TopbarSessionTab extends SessionRef {
   readonly kind: "session"
   readonly key: string
   readonly projectKey: string
-  readonly machine: string
-  readonly sessionId: string
+  readonly label: string | null
   readonly title: string
   readonly status: string
   readonly running: boolean
@@ -54,6 +59,7 @@ export interface TopbarStateInput {
   readonly activeProjectKey: string | null
   readonly hasActiveGroup: boolean
   readonly sessions: readonly VibestSession[]
+  readonly state: VibestState
   readonly start: StartTabTarget | null
 }
 
@@ -66,7 +72,7 @@ export const topbarState = (input: TopbarStateInput): TopbarState => {
   if (input.activeProjectKey !== null) {
     const projectKey = input.activeProjectKey
     const list = projectTabList(input.projectTabs, projectKey)
-    const liveByKey = new Map(input.sessions.map((s) => [`session:${s.machine}:${s.session.sessionId}`, s]))
+    const liveByKey = new Map(input.sessions.map((s) => [sessionTabKey(s.session), s]))
     const tabs: TopbarTab[] = []
 
     for (const entry of list.entries) {
@@ -81,7 +87,8 @@ export const topbarState = (input: TopbarStateInput): TopbarState => {
         kind: "session",
         key,
         projectKey,
-        machine: entry.machine,
+        environmentId: entry.environmentId,
+        label: environmentPlace(input.state, entry.environmentId).label,
         sessionId: entry.sessionId,
         title: live?.session.title || entry.title || entry.sessionId,
         status: live?.status ?? "idle",

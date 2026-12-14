@@ -1,20 +1,35 @@
-import type { Project } from "@vibest/schema/project"
-import type { Session } from "@vibest/schema/session"
+import { type VibestEnvironment, type VibestProject, type VibestSession, type VibestState } from "./vibest-model.ts"
 
-import { LOCAL, type VibestMachine, type VibestProject, type VibestSession, type VibestState } from "./vibest-model.ts"
+export const LOCAL = "00000000-0000-4000-8000-000000000001"
+export const MINI = "00000000-0000-4000-8000-000000000002"
+export const DEVBOX = "00000000-0000-4000-8000-000000000003"
 
 const MIN = 60_000
 
-const SESSION_INFO: Session.Info = JSON.parse(
-  '{"sessionId":"ses_1","projectId":"prj_1","parentSessionId":null,"title":"","agent":"general","harness":"claude",' +
-    '"provider":null,"model":null,"runtime":"herdr","directory":"","terminal":null,"to":[],"task":null,"execution":null,' +
-    '"state":"idle","createdAt":0,"activeAt":0}',
-)
+const SESSION_INFO: VibestSession["session"] = {
+  environmentId: LOCAL,
+  sessionId: "ses_1",
+  projectId: "prj_1",
+  parentSessionId: null,
+  title: "",
+  agent: "general",
+  harness: "claude",
+  provider: null,
+  model: null,
+  runtime: "herdr",
+  directory: "",
+  terminal: null,
+  to: [],
+  task: null,
+  execution: null,
+  state: "idle",
+  createdAt: 0,
+  activeAt: 0,
+}
 
-export type SessionFields = Partial<Session.Info & Omit<VibestSession, "session">>
+export type SessionFields = Partial<VibestSession["session"] & Omit<VibestSession, "session" | "local">>
 
 export const sessionOf = ({
-  machine = LOCAL,
   parent,
   address = null,
   status = "idle",
@@ -22,8 +37,12 @@ export const sessionOf = ({
   branch = "",
   ...info
 }: SessionFields = {}): VibestSession => ({
-  session: { ...SESSION_INFO, ...info },
-  machine,
+  session: {
+    ...SESSION_INFO,
+    ...(address !== null && { runtime: "hc", terminal: { runtime: "hc", target: { address } } }),
+    ...info,
+  },
+  local: (info.environmentId ?? LOCAL) === LOCAL,
   parent: parent === undefined ? (info.parentSessionId ?? null) : parent,
   address,
   status,
@@ -31,21 +50,29 @@ export const sessionOf = ({
   branch,
 })
 
-const PROJECT_INFO: Project.Info = JSON.parse(
-  '{"projectId":"prj_1","directory":"/","archivedAt":null,"repositories":[]}',
-)
+const PROJECT_INFO: VibestProject["project"] = {
+  projectId: "prj_1",
+  directory: "/",
+  archivedAt: null,
+  repositories: [],
+}
 
-export type ProjectFields = Partial<Project.Info & Omit<VibestProject, "project">>
+export type ProjectFields = Partial<VibestProject["project"] & Omit<VibestProject, "project">>
 
-export const projectOf = ({ machine = LOCAL, changedAt = 0, ...info }: ProjectFields = {}): VibestProject => ({
+export const projectOf = ({ environmentId = LOCAL, changedAt = 0, ...info }: ProjectFields = {}): VibestProject => ({
   project: { ...PROJECT_INFO, ...info },
-  machine,
+  environmentId,
   changedAt,
 })
 
-export const machineOf = (name: string, status: VibestMachine["status"], why?: string): VibestMachine => ({
+export const environmentOf = (
+  environmentId: string,
+  name: string,
+  status: VibestEnvironment["status"],
+  why?: string,
+): VibestEnvironment => ({
   name,
-  machineId: name,
+  environmentId,
   target: { type: "ssh", destination: name },
   status,
   ...(why !== undefined && { why }),
@@ -53,13 +80,13 @@ export const machineOf = (name: string, status: VibestMachine["status"], why?: s
 
 const project = (
   projectId: string,
-  machine: string,
+  environmentId: string,
   directory: string,
   identities: readonly (string | null)[],
 ): VibestProject =>
   projectOf({
     projectId,
-    machine,
+    environmentId,
     directory,
     repositories: identities.map((identity, i) => ({
       path: identities.length > 1 ? `${directory}/r${i}` : directory,
@@ -69,7 +96,7 @@ const project = (
 
 const session = (
   projectId: string,
-  machine: string,
+  environmentId: string,
   name: string,
   status: VibestSession["status"],
   ago: number,
@@ -79,7 +106,7 @@ const session = (
   sessionOf({
     sessionId,
     projectId,
-    machine,
+    environmentId,
     parentSessionId: name === "entry" ? null : `${projectId}-entry`,
     title: name,
     agent: name === "entry" ? "coordinator" : "general",
@@ -91,14 +118,15 @@ const session = (
 
 export const mockState = (now: number): VibestState => ({
   note: "Mock data",
-  machineKind: null,
-  machines: [
-    machineOf("mac-mini", "connected"),
-    machineOf("devbox", "unreachable", "devbox runs an older vibest; run vibest upgrade there"),
+  localEnvironmentId: LOCAL,
+  localKind: null,
+  environments: [
+    { ...environmentOf(MINI, "mac-mini", "connected"), here: [{ runtime: "hc", visible: true, as: "mini-hc" }] },
+    environmentOf(DEVBOX, "devbox", "unreachable", "devbox runs an older vibest; run vibest upgrade there"),
   ],
   projects: [
     project("p-vibest", LOCAL, "/Users/me/code/vibest", ["github.com/acme/vibest"]),
-    project("m-vibest", "mac-mini", "/Volumes/SSD/vibest", ["github.com/acme/vibest"]),
+    project("m-vibest", MINI, "/Volumes/SSD/vibest", ["github.com/acme/vibest"]),
     project("p-fork", LOCAL, "/Users/me/forks/vibest", ["github.com/me/vibest"]),
     project("p-shop", LOCAL, "/Users/me/work/shop", ["git.example.com/shop/web", "git.example.com/shop/api"]),
     project("p-notes", LOCAL, "/Users/me/notes", [null]),
@@ -107,8 +135,8 @@ export const mockState = (now: number): VibestState => ({
     session("p-vibest", LOCAL, "entry", "working", 1, now, "p-vibest-entry"),
     session("p-vibest", LOCAL, "Fix slow session list", "working", 3, now),
     session("p-vibest", LOCAL, "Review web hub PR", "unseen_turn", 12, now),
-    session("m-vibest", "mac-mini", "entry", "idle", 40, now, "m-vibest-entry"),
-    session("m-vibest", "mac-mini", "Loopback WebSocket for Watch", "working", 2, now),
+    session("m-vibest", MINI, "entry", "idle", 40, now, "m-vibest-entry"),
+    session("m-vibest", MINI, "Loopback WebSocket for Watch", "working", 2, now),
     session("p-fork", LOCAL, "entry", "idle", 300, now, "p-fork-entry"),
     session("p-shop", LOCAL, "entry", "idle", 30, now, "p-shop-entry"),
     session("p-shop", LOCAL, "Checkout page copy", "blocked", 5, now),

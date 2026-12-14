@@ -1,6 +1,6 @@
 import os from "node:os"
 
-import { Load } from "@vibest/server/machine/load"
+import { Load } from "@vibest/server/environment/load"
 import { Clock, Effect, FileSystem, Layer } from "effect"
 import { ChildProcess, ChildProcessSpawner } from "effect/process"
 

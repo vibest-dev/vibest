@@ -30,7 +30,7 @@
     "vibest/package-imports": "error",
     "vibest/plugin-builtin": "error",
     "vibest/core-no-node": "error",
-    "vibest/machine-transport": "error",
+    "vibest/environment-transport": "error",
     "vibest/id-suffix": "error",
     "vibest/not-found-tag": "error",
     "vibest/error-tag": "error",

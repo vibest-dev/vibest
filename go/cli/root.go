@@ -13,7 +13,7 @@ func visibleCommand() *Command {
 		agentCommand(),
 		mcpCommand(),
 		automationCommand(),
-		machineCommand(),
+		environmentCommand(),
 		skillCommand(),
 		statusCommand(),
 		onboardCommand(),

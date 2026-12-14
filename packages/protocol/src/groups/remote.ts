@@ -1,7 +1,8 @@
-import { Machine, NoCommit, NoProject, OutboxAck, OutboxItem, PromptTooLarge } from "@vibest/schema/machine"
+import { Environment, NoCommit, NoProject, OutboxAck, OutboxItem, PromptTooLarge } from "@vibest/schema/environment"
 import { PluginsNotActive, SessionRefused } from "@vibest/schema/plugin"
 import {
   ExecutionAllocationFailed,
+  RequestConflict,
   AmbiguousSession,
   HarnessUnavailable,
   NoCallingSession,
@@ -14,7 +15,7 @@ import {
   Session,
 } from "@vibest/schema/session"
 import { RemoteRunInput } from "@vibest/schema/session-event"
-import { HttpApiEndpoint, HttpApiGroup, HttpApiSchema, OpenApi } from "effect/http-api"
+import { HttpApi, HttpApiEndpoint, HttpApiGroup, HttpApiSchema, OpenApi } from "effect/http-api"
 
 import { described } from "../endpoint.ts"
 import { Forbidden } from "../errors.ts"
@@ -22,8 +23,8 @@ import { AdmissionMiddleware, CallerMiddleware, ProtocolMiddleware } from "../mi
 
 const endpoints = HttpApiGroup.make("server.remote").add(
   HttpApiEndpoint.post("remote.hello", "/api/remote/hello", {
-    payload: Machine.HelloInput,
-    success: Machine.Report,
+    payload: Environment.HelloInput,
+    success: Environment.Report,
     error: [Forbidden],
   }).pipe(described("Handshake remote vibestd", "remote", { here: "link" })),
   HttpApiEndpoint.post("remote.run", "/api/remote/run", {
@@ -36,6 +37,7 @@ const endpoints = HttpApiGroup.make("server.remote").add(
       PromptTooLarge,
       NoRuntime,
       ExecutionAllocationFailed,
+      RequestConflict,
       HarnessUnavailable,
       NoHarnessChosen,
       NoCallingSession,
@@ -48,7 +50,9 @@ const endpoints = HttpApiGroup.make("server.remote").add(
   })
     .middleware(AdmissionMiddleware)
     .pipe(
-      described("Start a session here for the calling machine; answers with its id here", "remote", { here: "link" }),
+      described("Start a session here for the calling environment; answers with its id here", "remote", {
+        here: "link",
+      }),
     ),
   HttpApiEndpoint.get("remote.outbox", "/api/remote/outbox", {
     success: HttpApiSchema.StreamSse({ data: OutboxItem, keepAlive: "15 seconds" }),
@@ -78,11 +82,12 @@ const endpoints = HttpApiGroup.make("server.remote").add(
 export type RemoteEndpoint = HttpApiGroup.Endpoints<typeof endpoints>
 
 export const RemoteGroup = endpoints
+  .annotate(HttpApi.PayloadParseOptions, { onExcessProperty: "error" })
   .middleware(CallerMiddleware)
   .middleware(ProtocolMiddleware)
   .annotateMerge(
     OpenApi.annotations({
       title: "remote",
-      description: "Calls between vibestd instances on different machines; not for agents or the CLI",
+      description: "Calls between vibestd instances on different environments; not for agents or the CLI",
     }),
   )

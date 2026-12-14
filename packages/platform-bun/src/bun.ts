@@ -18,13 +18,21 @@ import { PRIVATE_FILE, SQL_NAMES } from "@vibest/core/database/database"
 import { knownMigrations } from "@vibest/core/database/migration"
 import { DatabaseOpenFailed, inspectSchema, SchemaMismatch } from "@vibest/core/database/schema.sql"
 import { PlatformNode } from "@vibest/core/effect/platform"
+import { Link } from "@vibest/core/environment/link"
 import { Identity, MACHINE_ID_FILES, readHostId } from "@vibest/core/identity"
-import { Link } from "@vibest/core/machine/link"
 import { Mcp as CoreMcp } from "@vibest/core/mcp"
-import { Builtins, builtinsNode, PluginLoader, pluginLoaderNode } from "@vibest/core/plugin"
+import {
+  Builtins,
+  builtinsNode,
+  DefaultHarness,
+  defaultHarnessNode,
+  PluginLoader,
+  pluginLoaderNode,
+} from "@vibest/core/plugin"
 import { type Liveness, livenessOf, Processes, validPid } from "@vibest/core/runtime/processes"
 import { Runtimes } from "@vibest/core/runtime/registry"
 import { UserPlatform } from "@vibest/core/session/system-prompt"
+import * as HcBun from "@vibest/herdr-core-sdk/bun"
 import * as HerdrBun from "@vibest/herdr-sdk/bun"
 import { Mcp } from "@vibest/mcp/index"
 import * as VibestPlugin from "@vibest/plugin"
@@ -35,10 +43,10 @@ import { diagnose, parseConfigText } from "@vibest/schema/config-file"
 import { messageOf } from "@vibest/schema/error"
 import { Layout, UserUid } from "@vibest/schema/layout"
 import { VibestApiTools } from "@vibest/server/codemode/vibest-api-tools"
+import { Kind } from "@vibest/server/environment/kind"
+import { Line } from "@vibest/server/environment/line"
+import { Load } from "@vibest/server/environment/load"
 import { HeapDump } from "@vibest/server/heap-dump"
-import { Kind } from "@vibest/server/machine/kind"
-import { Line } from "@vibest/server/machine/line"
-import { Load } from "@vibest/server/machine/load"
 import { type Host, LockFailed } from "@vibest/server/serve"
 import * as Server from "@vibest/server/server"
 import * as TcpListener from "@vibest/server/tcp-listener"
@@ -128,6 +136,7 @@ const platform = Layer.mergeAll(
   Layer.succeed(FetchHttpClient.Fetch, globalThis.fetch),
   unrefStdio,
   HerdrBun.layerSocketConnector,
+  HcBun.layerSocketConnector,
   Layer.succeed(SocketConnector.Service, (endpoint) => BunSocket.makeNet({ path: endpoint })),
   Layer.succeed(UserUid, process.getuid?.()),
   Layer.succeed(HttpConnector.Service, nodeUnixHttpClient),
@@ -421,7 +430,7 @@ const hostId = readHostId(
 
 const theExitSaysWhyTheLineEnded = () => undefined
 
-const transport: Line.MachineTransport["Service"] = (argv) =>
+const transport: Line.EnvironmentTransport["Service"] = (argv) =>
   Effect.acquireRelease(
     Effect.try({
       try: () => Bun.spawn([...argv], { stdin: "pipe", stdout: "pipe", stderr: "pipe", env: { ...process.env } }),
@@ -477,7 +486,7 @@ export const replacements: LayerNode.Replacements = [
       deps: [PlatformNode.layout],
     }),
   ),
-  Line.machineTransportNode.replace(Layer.succeed(Line.MachineTransport, transport)),
+  Line.environmentTransportNode.replace(Layer.succeed(Line.EnvironmentTransport, transport)),
   Link.node.replace(Line.node),
   pluginLoaderNode.replace(Layer.sync(PluginLoader, makePluginLoader)),
   builtinsNode.replace(
@@ -485,21 +494,27 @@ export const replacements: LayerNode.Replacements = [
       name: "vibest/Builtins",
       layer: Layer.effect(
         Builtins,
-        Effect.flatMap(Layout, (layout) =>
-          pre(
-            layout.home,
-            (text) => diagnose(parseConfigText(text)).defaultHarness,
-            (file) => fs.readFileSync(file, "utf8"),
-          ),
-        ),
+        Effect.flatMap(Layout, (layout) => pre(layout.home)),
       ),
-      deps: [
-        PlatformNode.fileSystem,
-        PlatformNode.path,
-        PlatformNode.digest,
-        PlatformNode.layout,
-        PlatformNode.childProcessSpawner,
-      ],
+      deps: [platformNode, PlatformNode.layout],
+    }),
+  ),
+  defaultHarnessNode.replace(
+    LayerNode.make({
+      name: "vibest/DefaultHarness",
+      layer: Layer.effect(
+        DefaultHarness,
+        Effect.gen(function* () {
+          const files = yield* FileSystem.FileSystem
+          const layout = yield* Layout
+
+          return files.readFileString(layout.config).pipe(
+            Effect.flatMap((text) => Effect.try(() => diagnose(parseConfigText(text)).defaultHarness)),
+            Effect.orElseSucceed(() => undefined),
+          )
+        }),
+      ),
+      deps: [PlatformNode.fileSystem, PlatformNode.layout],
     }),
   ),
   Runtimes.hostEnvNode.replace(Layer.succeed(Runtimes.HostEnv, { drop: dropEnv })),

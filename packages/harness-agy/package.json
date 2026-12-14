@@ -1,6 +1,5 @@
 {
   "name": "@vibest/harness-agy",
-  "version": "0.0.2-dev",
   "private": true,
   "description": "vibest's Antigravity CLI plugin: a plugin registered in agy's plugins.json by `vibest harness setup agy` whose hooks report a vibest session's conversation, work and execution end, and do nothing outside vibest.",
   "license": "Apache-2.0",
@@ -21,15 +20,18 @@
     "./plugin": "./src/plugin.ts"
   },
   "scripts": {
-    "build": "bun ../../tools/harness-files.ts .",
-    "prepack": "bun run build",
     "typecheck": "tsrs --noEmit --fast",
-    "test": "cd ../.. && bun ./node_modules/vitest/vitest.mjs run packages/harness-agy",
+    "test": "bun ./node_modules/vitest/vitest.mjs run --config @vibest/vitest/config packages/harness-agy",
     "lint": "cd ../.. && oxlint packages/harness-agy"
   },
   "devDependencies": {
+    "@types/bun": "catalog:",
+    "@vibest/harness-build": "workspace:*",
     "@vibest/schema": "workspace:*",
     "@vibest/testkit": "workspace:*",
-    "@vibest/util": "workspace:*"
+    "@vibest/typescript": "workspace:*",
+    "@vibest/util": "workspace:*",
+    "@vibest/vitest": "workspace:*",
+    "vitest": "catalog:"
   }
 }

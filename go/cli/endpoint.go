@@ -122,6 +122,12 @@ func endpointArg(param Param) *Arg {
 		arg.Action = Append
 	}
 	switch {
+	case param.Kind == KindJSON:
+		arg.ValueName = "json"
+		arg.Validate = func(raw string) error {
+			_, err := parseSessionRef(raw)
+			return err
+		}
 	case param.Kind == KindInt:
 		arg.Validate, arg.ValueName = integerValue, "integer"
 	case len(param.Choices) > 0:
@@ -149,6 +155,9 @@ func endpointCommand(endpoint *Endpoint) *Command {
 	}
 	for _, param := range endpoint.Params {
 		cmd.Args = append(cmd.Args, endpointArg(param))
+	}
+	if operationNamed(endpoint.Operation).Environment {
+		cmd.Args = append(cmd.Args, environmentFlag())
 	}
 	return cmd
 }
@@ -212,11 +221,19 @@ func paramValue(param Param, m *Matches) (any, bool, bool) {
 }
 
 func textValue(param Param, raw string) (any, bool) {
+	if param.Kind == KindJSON {
+		return json.RawMessage(raw), true
+	}
 	if param.File {
 		return fileValue(param, raw)
 	}
 	if param.Stdin {
-		return readTextInput(raw, param.Name)
+		text, err := readTextInput(raw, param.Name)
+		if err != nil {
+			exitWith(err)
+			return nil, false
+		}
+		return text, true
 	}
 	return raw, true
 }
@@ -231,9 +248,13 @@ func fileValue(param Param, raw string) (any, bool) {
 		}
 		text = lossyString(data)
 	}
-	content, ok := readTextInput(text, param.Name)
-	if !ok || param.Into == "" {
-		return content, ok
+	content, err := readTextInput(text, param.Name)
+	if err != nil {
+		exitWith(err)
+		return nil, false
+	}
+	if param.Into == "" {
+		return content, true
 	}
 	fixed, _ := sock.ParseJSON([]byte(param.Fixed))
 	object, _ := fixed.(*sock.Object)
@@ -386,7 +407,7 @@ func terminalLines(value any) ([]string, string, bool) {
 		if _, ok := terminal.(*sock.Object); !ok {
 			return nil, "", false
 		}
-		if member(terminal, "machine") == nil {
+		if member(terminal, "environmentId") == nil {
 			target, ok := member(terminal, "target").(*sock.Object)
 			if !ok {
 				return nil, "", false

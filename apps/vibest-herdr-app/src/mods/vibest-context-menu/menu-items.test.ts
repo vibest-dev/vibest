@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest"
 
 import type { ProjectGroup } from "../../shared/project-groups.ts"
-import { projectOf } from "../../shared/vibest-mock.ts"
+import { LOCAL, MINI, projectOf } from "../../shared/vibest-mock.ts"
 import {
   type ContextMenuItem,
   contextMenuHeight,
@@ -20,10 +20,12 @@ const group: ProjectGroup = {
   label: "vibest",
   members: [
     {
-      machine: "local",
+      environmentId: LOCAL,
+      label: null,
+      machine: null,
       project: projectOf({
         projectId: "prj_local",
-        machine: "local",
+        environmentId: LOCAL,
         directory: "/Users/me/vibest",
         repositories: [],
         archivedAt: null,
@@ -31,10 +33,12 @@ const group: ProjectGroup = {
       }),
     },
     {
-      machine: "mac-mini",
+      environmentId: MINI,
+      label: "mac-mini",
+      machine: "hc-mini",
       project: projectOf({
         projectId: "prj_remote",
-        machine: "mac-mini",
+        environmentId: MINI,
         directory: "/remote/vibest",
         repositories: [],
         archivedAt: null,
@@ -77,9 +81,9 @@ describe("vibest-context-menu items", () => {
     const running = topbarTabContextItems({
       tab: {
         kind: "session",
-        key: "session:mac-mini:ses_1",
+        key: `session:${MINI}:ses_1`,
         projectKey: group.key,
-        machine: "mac-mini",
+        environmentId: MINI,
         sessionId: "ses_1",
         running: true,
         closable: true,
@@ -92,9 +96,9 @@ describe("vibest-context-menu items", () => {
     const stopped = topbarTabContextItems({
       tab: {
         kind: "session",
-        key: "session:local:ses_2",
+        key: `session:${LOCAL}:ses_2`,
         projectKey: group.key,
-        machine: "local",
+        environmentId: LOCAL,
         sessionId: "ses_2",
         running: false,
         closable: true,

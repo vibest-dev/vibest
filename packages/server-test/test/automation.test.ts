@@ -5,8 +5,10 @@ import { assert, describe, it } from "@effect/vitest"
 import { connect } from "@vibest/client/client"
 import { Bus } from "@vibest/core/bus"
 import { Database } from "@vibest/core/database/database"
+import { Identity } from "@vibest/core/identity"
 import { sessionHeaders } from "@vibest/protocol/protocol"
 import { Layout } from "@vibest/schema/layout"
+import { Session } from "@vibest/schema/session"
 import { SessionEvent } from "@vibest/schema/session-event"
 import { authed, makeRepository, writeCodeFile } from "@vibest/testkit/fakes"
 import { asCli, servedOnTestLayer } from "@vibest/testkit/rpc-helpers"
@@ -233,7 +235,11 @@ describe("vibestd /api/automation endpoints", () => {
           },
         })
 
-        assert.deepStrictEqual(codeAuto.actor, { type: "session", sessionId: claimed.sessionId })
+        assert.deepStrictEqual(codeAuto.actor, {
+          type: "session",
+          environmentId: (yield* Identity.Service).id,
+          sessionId: claimed.sessionId,
+        })
         assert.strictEqual(codeAuto.projectId, claimed.projectId)
 
         const afterCode = yield* sessionClient["server.automation"]["automation.runNow"]({
@@ -264,7 +270,11 @@ describe("vibestd /api/automation endpoints", () => {
           },
         })
 
-        assert.deepStrictEqual(promptAuto.actor, { type: "session", sessionId: claimed.sessionId })
+        assert.deepStrictEqual(promptAuto.actor, {
+          type: "session",
+          environmentId: (yield* Identity.Service).id,
+          sessionId: claimed.sessionId,
+        })
 
         yield* sessionClient["server.automation"]["automation.runNow"]({
           params: { automationId: promptAuto.automationId },
@@ -368,7 +378,7 @@ describe("vibestd /api/automation endpoints", () => {
             name: "by-user",
             trigger,
             action: { type: "prompt", prompt: "tock" },
-            target: { type: "send", sessionId: creator.sessionId },
+            target: { type: "send", sessionId: Session.Selector.make(creator.sessionId) },
           },
         })
 
@@ -446,7 +456,7 @@ describe("vibestd /api/automation endpoints", () => {
               name: "cross",
               trigger: { type: "every", every: "5 minutes" },
               action: { type: "prompt", prompt: "from the creator" },
-              target: { type: "send", sessionId: foreign.sessionId },
+              target: { type: "send", sessionId: Session.Selector.make(foreign.sessionId) },
             },
           }),
         )
@@ -460,7 +470,7 @@ describe("vibestd /api/automation endpoints", () => {
             name: "same",
             trigger: { type: "every", every: "5 minutes" },
             action: { type: "prompt", prompt: "from the creator" },
-            target: { type: "send", sessionId: target.sessionId },
+            target: { type: "send", sessionId: Session.Selector.make(target.sessionId) },
           },
         })
 
@@ -469,7 +479,7 @@ describe("vibestd /api/automation endpoints", () => {
         const retargeted = yield* Effect.flip(
           automation["automation.update"]({
             ...params,
-            payload: { target: { type: "send", sessionId: foreign.sessionId } },
+            payload: { target: { type: "send", sessionId: Session.Selector.make(foreign.sessionId) } },
           }),
         )
 
@@ -506,7 +516,7 @@ describe("vibestd /api/automation endpoints", () => {
 
         yield* automation["automation.update"]({
           ...params,
-          payload: { target: { type: "send", sessionId: target.sessionId } },
+          payload: { target: { type: "send", sessionId: Session.Selector.make(target.sessionId) } },
         })
         yield* automation["automation.resume"](params)
         yield* bus.transaction(bus.publish(SessionEvent.Archived, { sessionId: creator.sessionId }))

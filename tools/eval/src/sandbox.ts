@@ -5,11 +5,12 @@ import fsPromises from "node:fs/promises"
 import os from "node:os"
 import path from "node:path"
 
+import { binary as VIBEST_BIN } from "@vibest/cli/workspace"
+import { PROTOCOL_HEADER } from "@vibest/schema/headers"
 import { AgentStatus } from "@vibest/schema/session"
+import { PROTOCOL } from "@vibest/schema/version"
 import { Option, Predicate, Schema } from "effect"
 
-import { PROTOCOL_HEADER } from "../../../packages/schema/src/headers.ts"
-import { PROTOCOL } from "../../../packages/schema/src/version.ts"
 import { GITHUB_GIT_CONFIG, isolationProfile, seatbeltCommand } from "./isolate.ts"
 import { parsePiTranscript, parseRequestCounts, redactSecrets } from "./metrics.ts"
 import {
@@ -23,8 +24,6 @@ import {
 import type { CommandResult, EvalCliOptions, StoryRunReport, StorySpec } from "./types.ts"
 
 const isJsonObject = Schema.is(Schema.JsonObject)
-const REPO_ROOT = path.resolve(import.meta.dirname, "../../..")
-const VIBEST_BIN = path.join(REPO_ROOT, "packages/cli/dist/vibest")
 
 const shSingle = (s: string): string => `'${s.replaceAll("'", `'\\''`)}'`
 

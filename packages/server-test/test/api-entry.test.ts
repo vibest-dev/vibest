@@ -2,6 +2,7 @@ import { assert, describe } from "@effect/vitest"
 import { projectRoot } from "@vibest/core/project/create"
 import { SessionStore } from "@vibest/core/session/store"
 import { Plugin } from "@vibest/plugin/builtin"
+import { SessionId } from "@vibest/schema/id"
 import { FakeRuntime, makeRepository, until, projectOf } from "@vibest/testkit/fakes"
 import { test, client, asCli, asEntry } from "@vibest/testkit/rpc-helpers"
 import { Effect, Fiber, FileSystem, Predicate, Ref } from "effect"
@@ -10,20 +11,10 @@ import { SqlClient } from "effect/sql"
 describe("vibest.sock", () => {
   const seenDirectory = { directory: "" }
   test(
-    "Session.Claim schedules with the project directory, not its key; a new root session with no harness fails, a reopened one keeps its harness",
+    "Session.Claim schedules with the project directory, not its key; a reopened one keeps its harness",
     Effect.gen(function* () {
       const repo = yield* makeRepository
       const c = yield* asCli(yield* client, repo)
-
-      const first = yield* Effect.flip(
-        c["server.session"]["session.claim"]({
-          headers: {},
-          payload: { agent: "general", runtime: "herdr", terminal: { id: "test/p1" } },
-        }),
-      )
-
-      assert.strictEqual(first._tag, "SessionLaunchFailed")
-      assert.match(first.message, /no harness was chosen/)
 
       const claimed = yield* c["server.session"]["session.claim"]({
         headers: {},
@@ -101,9 +92,11 @@ describe("vibest.sock", () => {
       const c = yield* asCli(yield* client, repo)
       const spawner = yield* asEntry(yield* client, repo)
 
-      const { sessionId: id } = yield* spawner["server.session"]["session.run"]({
+      const ran = yield* spawner["server.session"]["session.run"]({
         payload: { agent: "general", callerEnv: {}, harness: "pi", prompt: "do it" },
       })
+
+      const id = SessionId.make(ran.sessionId)
 
       yield* until(
         sessionStore.getSession(id),
@@ -276,9 +269,11 @@ describe("vibest.sock", () => {
       const raw = yield* client
       const spawner = yield* asEntry(raw, repo)
 
-      const { sessionId: childId } = yield* spawner["server.session"]["session.run"]({
+      const ran = yield* spawner["server.session"]["session.run"]({
         payload: { agent: "general", callerEnv: {}, harness: "pi", prompt: "do it" },
       })
+
+      const childId = SessionId.make(ran.sessionId)
 
       yield* until(
         sessionStore.getSession(childId),
@@ -326,9 +321,11 @@ describe("vibest.sock", () => {
       const spawner = yield* asEntry(raw, repo)
       yield* asEntry(raw, other)
 
-      const { sessionId: childId } = yield* spawner["server.session"]["session.run"]({
+      const ran = yield* spawner["server.session"]["session.run"]({
         payload: { agent: "general", callerEnv: {}, harness: "pi", prompt: "do it" },
       })
+
+      const childId = SessionId.make(ran.sessionId)
 
       yield* until(sessionStore.getSession(childId), (row) => (row?.process?.placedAt ?? null) !== null)
       const childWorktree = (yield* sessionStore.sessionDirectory(childId))!
@@ -411,7 +408,7 @@ describe("vibest.sock", () => {
       })
 
       assert.strictEqual(moved.sessionId, first.sessionId)
-      assert.notStrictEqual(moved.terminal, first.terminal)
+      assert.notStrictEqual(moved.terminal.id, first.terminal.id)
 
       const herdr = yield* FakeRuntime
       yield* herdr.seedAgent(moved.terminal["id"]!)
@@ -455,6 +452,25 @@ describe("vibest.sock", () => {
       })
 
       assert.deepStrictEqual(detached.place, { type: "launch", runtime: "herdr" })
+    }),
+  )
+
+  test(
+    "session.attach with no detected runtime is NoRuntime",
+    Effect.gen(function* () {
+      const repo = yield* makeRepository
+      const c = yield* asCli(yield* client, repo)
+
+      const failed = yield* Effect.flip(
+        c["server.session"]["session.attach"]({
+          headers: {},
+          payload: { callerEnv: {} },
+        }),
+      )
+
+      assert.strictEqual(failed._tag, "NoRuntime")
+
+      if (Predicate.isTagged(failed, "NoRuntime")) assert.match(failed.message, /no runtime was detected/)
     }),
   )
 })

@@ -70,7 +70,7 @@ func TestBuildStatusValuePrintsThePingAndLoadAsTheServerAnswered(t *testing.T) {
 	if got := sock.JSON(stopped); got != `{"client":{"version":"0.1.0","command":["/usr/local/bin/vibest"]},"server":null,"load":null}` {
 		t.Error(got)
 	}
-	ping := `{"protocol":20,"version":"0.1.0","machineKind":"mac-mini","runtimes":[{"kind":"hc","status":"online"}],"update":{"checked":null,"latest":null,"checking":false},"pid":123,"instance":"ins_1","command":["/usr/local/bin/vibest"],"startedAt":1000}`
+	ping := `{"protocol":20,"version":"0.1.0","kind":"mac-mini","runtimes":[{"kind":"hc","status":"online"}],"update":{"checked":null,"latest":null,"checking":false},"pid":123,"instance":"ins_1","command":["/usr/local/bin/vibest"],"startedAt":1000}`
 	load := `{"sampledAt":2000,"cpu":{"count":8,"utilization":0.25},"memory":{"total":1000,"available":500},"executions":{"working":1}}`
 	running := buildStatusValue("0.1.0", []any{"/usr/local/bin/vibest"}, parsed(t, ping).(*sock.Object), parsed(t, load))
 	want := `{"client":{"version":"0.1.0","command":["/usr/local/bin/vibest"]},"server":` + ping + `,"load":` + load + `}`

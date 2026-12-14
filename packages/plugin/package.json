@@ -1,6 +1,6 @@
 {
   "name": "@vibest/plugin",
-  "version": "0.0.2-dev",
+  "version": "0.0.4-beta.1",
   "description": "Authoring API for vibest plugins (experimental). vibestd provides this module to plugins at runtime.",
   "license": "Apache-2.0",
   "repository": {
@@ -9,12 +9,14 @@
     "directory": "packages/plugin"
   },
   "files": [
-    "src",
+    "dist",
     "LICENSE",
-    "NOTICE"
+    "NOTICE",
+    "README.md"
   ],
   "type": "module",
   "exports": {
+    "./package.json": "./package.json",
     ".": "./src/public/index.ts",
     "./builtin": "./src/builtin/index.ts",
     "./builtin/launch": "./src/builtin/launch.ts",
@@ -24,19 +26,37 @@
     "./fakes/*": "./fakes/*.ts"
   },
   "publishConfig": {
+    "exports": {
+      ".": {
+        "types": "./dist/public/index.d.ts",
+        "import": "./dist/public/index.js"
+      },
+      "./builtin": null,
+      "./builtin/launch": null,
+      "./host": null,
+      "./public/adapter": null,
+      "./testing": null,
+      "./fakes/*": null
+    },
     "access": "public"
   },
   "scripts": {
-    "pack:npm": "bun script/pack.ts",
-    "typecheck": "tsrs --noEmit --fast && tsrs --noEmit --fast -p fakes/tsconfig.json",
-    "test": "cd ../.. && bun ./node_modules/vitest/vitest.mjs run packages/plugin/",
+    "build": "vibest-library-build",
+    "pack:npm": "vibest-library-pack",
+    "typecheck": "tsrs --noEmit --fast && tsrs --noEmit --fast -p tsconfig.check.json",
+    "test": "bun ./node_modules/vitest/vitest.mjs run --config @vibest/vitest/config packages/plugin/",
     "lint": "cd ../.. && oxlint packages/plugin"
   },
   "dependencies": {
     "@vibest/schema": "workspace:*"
   },
   "devDependencies": {
-    "effect": "catalog:"
+    "@types/bun": "catalog:",
+    "@vibest/library": "workspace:*",
+    "@vibest/typescript": "workspace:*",
+    "@vibest/vitest": "workspace:*",
+    "effect": "catalog:",
+    "vitest": "catalog:"
   },
   "peerDependencies": {
     "effect": "catalog:"

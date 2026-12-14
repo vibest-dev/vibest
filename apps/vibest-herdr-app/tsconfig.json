@@ -1,4 +1,5 @@
 {
+  "extends": "@vibest/typescript/web.json",
   "compilerOptions": {
     "target": "ES2022",
     "module": "ESNext",
@@ -10,12 +11,7 @@
     "noEmit": true,
     "allowImportingTsExtensions": true,
     "skipLibCheck": true,
-    "paths": { "herdr": ["./types/herdr-app-0.1.21/herdr.d.ts"] }
+    "typeRoots": ["./types/herdr-app-0.1.21"]
   },
-  "include": [
-    "src",
-    "mod-folders.test.ts",
-    "types/herdr-app-0.1.21/gpui-kit.d.ts",
-    "../../tools/tsconfig/web-globals.d.ts"
-  ]
+  "include": ["src", "mod-folders.test.ts", "types/herdr-app-0.1.21/*.d.ts"]
 }

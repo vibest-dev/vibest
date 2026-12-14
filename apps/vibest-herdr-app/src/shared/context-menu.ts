@@ -39,13 +39,12 @@ import {
   showTabs,
   stopProjectSession,
 } from "./session-ui.ts"
-import { LOCAL, type VibestSession } from "./vibest-model.ts"
+import { type VibestSession } from "./vibest-model.ts"
 import { SIGNAL } from "./view-state-slots.ts"
 
 const CONTEXT_ACTION_KEY = SIGNAL.contextAction
 const FILES_ACTION_KEY = SIGNAL.filesAction
 const QUOTE_ACTION_KEY = SIGNAL.quoteAction
-const ARCHIVE_ACTION_KEY = SIGNAL.projectArchiveAction
 const MENU_WIDTH = 210
 
 export interface MenuPlace {
@@ -72,29 +71,6 @@ export const openProjectContextMenu = (group: ProjectGroup): void => {
   const isMac = window()?.platform === "macos"
 
   openContextMenu(projectContextItems({ group, closableCount, isMac }))
-}
-
-export interface ProjectArchiveAction {
-  readonly kind: "archive-project"
-  readonly projectKey: string
-}
-
-export const consumeProjectArchiveAction = (): ProjectArchiveAction | null => {
-  const raw = shared(ARCHIVE_ACTION_KEY)
-
-  if (!raw) return null
-
-  setShared(ARCHIVE_ACTION_KEY, null)
-
-  try {
-    const parsed: ProjectArchiveAction | null = JSON.parse(String(raw))
-
-    if (parsed && parsed.kind === "archive-project") return parsed
-
-    return null
-  } catch {
-    return null
-  }
 }
 
 export const openTopbarTabContextMenu = (tab: TopbarContextTab, spaceTabCount = 0): void => {
@@ -154,7 +130,7 @@ export const executeContextAction = (action: ContextMenuAction): void => {
   switch (action.kind) {
     case "open-space":
       showTabs()
-      run("space.new", { folder: action.directory, machine: action.machine === LOCAL ? "" : action.machine })
+      run("space.new", { folder: action.directory, machine: action.machine })
 
       return
 
@@ -267,7 +243,7 @@ export const executeContextAction = (action: ContextMenuAction): void => {
       return
 
     case "archive-project":
-      setShared(ARCHIVE_ACTION_KEY, JSON.stringify(action))
+      run(`vibest-sidebar.archive:${action.projectKey}`)
 
       return
 
@@ -316,7 +292,7 @@ export const processContextAction = (
     case "open-new-menu": {
       const group = groups.find((g) => g.key === action.projectKey)
 
-      if (group) openProjectNewMenu(group, action.defaultMachine, "pointer")
+      if (group) openProjectNewMenu(group, action.defaultEnvironmentId, "pointer")
 
       return
     }
@@ -348,12 +324,12 @@ export const processContextAction = (
       return
 
     case "stop-project-session":
-      stopProjectSession(action.projectKey, action.machine, action.sessionId, groups, sessions, cx)
+      stopProjectSession(action.projectKey, action.session, groups, sessions, cx)
 
       return
 
     case "archive-project-session":
-      archiveProjectSession(action.projectKey, action.machine, action.sessionId, groups, sessions, cx)
+      archiveProjectSession(action.projectKey, action.session, groups, sessions, cx)
 
       return
 

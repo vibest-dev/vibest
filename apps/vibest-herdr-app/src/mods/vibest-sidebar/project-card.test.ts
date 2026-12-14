@@ -1,14 +1,14 @@
 import { describe, expect, it } from "vitest"
 
 import type { ProjectGroup } from "../../shared/project-groups.ts"
-import { projectOf, type SessionFields, sessionOf } from "../../shared/vibest-mock.ts"
+import { LOCAL, MINI, projectOf, type SessionFields, sessionOf } from "../../shared/vibest-mock.ts"
 import type { VibestProject, VibestSession } from "../../shared/vibest-model.ts"
 import { projectCard } from "./project-card.ts"
 
-const project = (machine: string, directory: string): VibestProject =>
+const project = (environmentId: string, directory: string): VibestProject =>
   projectOf({
-    projectId: `prj_${machine}`,
-    machine,
+    projectId: `prj_${environmentId}`,
+    environmentId,
     directory,
     repositories: [],
     archivedAt: null,
@@ -19,7 +19,7 @@ const session = (overrides: SessionFields): VibestSession =>
   sessionOf({
     sessionId: "ses_1",
     projectId: "prj_local",
-    machine: "local",
+    environmentId: LOCAL,
     parentSessionId: null,
     title: "a",
     agent: "coordinator",
@@ -37,8 +37,8 @@ const group = (sessions: VibestSession[]): ProjectGroup => ({
   key: "k",
   label: "shop",
   members: [
-    { machine: "local", project: project("local", "/Users/me/code/shop") },
-    { machine: "mac-mini", project: project("mac-mini", "/Volumes/SSD/shop") },
+    { environmentId: LOCAL, machine: null, label: null, project: project(LOCAL, "/Users/me/code/shop") },
+    { environmentId: MINI, machine: "hc-mini", label: "mac-mini", project: project(MINI, "/Volumes/SSD/shop") },
   ],
   sessions,
   tops: sessions,

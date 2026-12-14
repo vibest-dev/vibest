@@ -1,4 +1,4 @@
-import type { MachineKind } from "@vibest/schema/machine"
+import type { EnvironmentKind } from "@vibest/schema/environment"
 
 import type { PanelFile } from "./panel-file.ts"
 import { type InspectorTab, type PanelTab, parseOpenTabs } from "./panel-tab-list.ts"
@@ -15,7 +15,7 @@ export interface Slot<T> {
 
 export type IssuesView = "board" | "list"
 
-export type MachineKinds = Readonly<Record<string, MachineKind>>
+export type MachineKinds = Readonly<Record<string, EnvironmentKind>>
 
 export type ProjectMarks = Readonly<Record<string, MarkChoice>>
 
@@ -68,7 +68,7 @@ const inspectorTabOf = (stored: Stored): InspectorTab => {
 
 export const VIEW = {
   projectTabs: {
-    key: "vibest.project-tabs",
+    key: "vibest.environment.project-tabs",
     parse: (stored) => parseProjectTabs(text(stored)),
     serialize: serializeProjectTabs,
   } satisfies Slot<ProjectTabsState>,
@@ -99,7 +99,7 @@ export const VIEW = {
     serialize: (value) => (value ? "1" : "0"),
   } satisfies Slot<boolean>,
   projectMarks: jsonSlot("vibest.project-marks", noMarks),
-  machineKinds: jsonSlot("vibest.machine-kinds", noKinds),
+  machineKinds: jsonSlot("vibest.environment.machine-kinds", noKinds),
   machineIcons: jsonSlot("vibest.machine-icons", noKinds),
   foldedMachines: {
     key: "machines.folded",
@@ -117,24 +117,22 @@ export const VIEW = {
 } as const
 
 export const CACHE = {
-  newMenuAgents: "vibest.new-menu.agents",
+  newMenuAgents: "vibest.environment.new-menu.agents",
 } as const
 
 export const SIGNAL = {
-  projectTabsSync: "vibest.project-tabs-sync",
-  closingSessions: "vibest.closing-sessions",
-  pendingLaunch: "vibest.pending-launch",
-  newAction: "vibest.new-action",
-  starting: "vibest.starting",
-  stoppedShown: "vibest.stopped-shown",
+  projectTabsSync: "vibest.environment.project-tabs-sync",
+  closingSessions: "vibest.environment.closing-sessions",
+  pendingLaunch: "vibest.environment.pending-launch",
+  starting: "vibest.environment.starting",
+  stoppedShown: "vibest.environment.stopped-shown",
   panelFocus: "vibest.panel-focus",
   panelClosedAt: "vibest.panel-close-at",
   inspectorBadges: "vibest.inspector-badges",
-  contextAction: "vibest.context-action",
+  contextAction: "vibest.environment.context-action",
   filesAction: "vibest.files-action",
   quoteAction: "vibest.quote-action",
   watchLease: "vibest.watch-lease",
-  projectArchiveAction: "vibest.project-archive-action",
   projectSwitch: "vibest.project-switch",
   switcherOpen: "vibest.switcher-open",
   switcherSteps: "vibest.switcher-steps",

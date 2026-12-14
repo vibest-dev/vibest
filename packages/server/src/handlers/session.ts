@@ -1,10 +1,12 @@
 import { Bus } from "@vibest/core/bus"
 import { attachPlace, filterCallerEnv, specHits } from "@vibest/core/caller"
 import { Route } from "@vibest/core/dispatch/route"
+import { Edges } from "@vibest/core/environment/edges"
+import { Environments } from "@vibest/core/environment/environments"
+import { Remote } from "@vibest/core/environment/remote"
+import { Identity } from "@vibest/core/identity"
 import { IssueStore } from "@vibest/core/issue/store"
-import { Edges } from "@vibest/core/machine/edges"
-import { Remote } from "@vibest/core/machine/remote"
-import type { RemoteScope } from "@vibest/core/remote/sql"
+import { RemoteStore, type RemoteScope } from "@vibest/core/remote/store"
 import { Runtimes } from "@vibest/core/runtime/registry"
 import { Secret } from "@vibest/core/secret/secret"
 import { SessionNotFound, Session } from "@vibest/core/session"
@@ -13,13 +15,16 @@ import { SessionStore } from "@vibest/core/session/store"
 import { VibestApi } from "@vibest/protocol/api"
 import { Forbidden } from "@vibest/protocol/errors"
 import { Caller } from "@vibest/protocol/middleware"
-import { DEFAULT_LIMIT, pageReply, pageRequest } from "@vibest/schema/page"
+import { ENVIRONMENT_ID_HEADER } from "@vibest/schema/headers"
+import { SessionId } from "@vibest/schema/id"
+import { DEFAULT_LIMIT, pageReply, pageRequest, InvalidCursor, sessionTie } from "@vibest/schema/page"
 import {
   AmbiguousSession,
   type Delivery,
   type EdgeSpec,
   SessionLaunchFailed,
   NoCallingSession,
+  NoRuntime,
   RuntimeUnreachable,
 } from "@vibest/schema/session"
 import { Effect, Predicate } from "effect"
@@ -28,14 +33,14 @@ import { HttpApiBuilder } from "effect/http-api"
 import * as Listing from "../listing.ts"
 import * as CallerChecks from "./caller.ts"
 import type { MethodOf } from "./caller.ts"
-import { Routing } from "./remote.ts"
+import { issueScope, Routing } from "./remote.ts"
 
 export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", (handlers) =>
   Effect.gen(function* () {
     const {
       project: scope,
       readProject,
-      machineFromCaller,
+      runtimeFromCaller,
       actor,
       actorOf,
       sessionInOwnProject,
@@ -49,10 +54,13 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
     const sessionStore = yield* SessionStore.Service
     const issueStore = yield* IssueStore.Service
     const runtimes = yield* Runtimes.Service
+    const environments = yield* Environments.Service
     const remoteService = yield* Remote.Service
     const bus = yield* Bus.Service
     const route = yield* Route.Service
     const edges = yield* Edges.Service
+    const self = yield* Identity.Service
+    const remoteStore = yield* RemoteStore.Service
 
     const startedByRemote = (
       scope: NonNullable<Parameters<typeof sessionStore.resolveSession>[1]>,
@@ -68,23 +76,19 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
         )
       })
 
-    const linkedTargets = (scope: { readonly session?: string | undefined }) =>
-      scope.session === undefined
-        ? Effect.succeed([])
-        : Effect.map(sessionStore.linksFrom(scope.session), (links) =>
-            links.flatMap((link) => (link.remote === "" ? [link.session] : [])),
-          )
+    const linkedTargets = (scope: RemoteScope) =>
+      scope.session === undefined ? Effect.succeed([]) : sessionStore.linkedFromPeer(scope.remote, scope.session)
 
-    const linkedFrom = (scope: { readonly session?: string | undefined }, target: string) =>
+    const linkedFrom = (scope: RemoteScope, target: string) =>
       Effect.map(linkedTargets(scope), (targets) => targets.includes(target))
 
-    const linkedMatch = (scope: { readonly session?: string | undefined }, input: string, missing: SessionNotFound) =>
+    const linkedMatch = (scope: RemoteScope, input: string, missing: SessionNotFound) =>
       Effect.gen(function* () {
         const matches = (yield* linkedTargets(scope)).filter((id) => id.startsWith(input))
 
         if (matches.length > 1) return yield* new AmbiguousSession({ prefix: input, matches })
 
-        return matches.length === 1 ? matches[0]! : yield* missing
+        return matches.length === 1 ? SessionId.make(matches[0]!) : yield* missing
       })
 
     const sessionScope = (scope: RemoteScope | undefined) => (scope?.session === undefined ? undefined : scope)
@@ -131,7 +135,7 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
 
           if (refs.length === 0)
             return yield* new Forbidden({ method, message: `${method} needs at least one session` })
-          const candidates = refs.filter((r) => r.machine === undefined)
+          const candidates = refs.filter((r) => r.environmentId === self.id)
 
           for (const candidate of candidates) {
             const resolved = yield* sessionStore
@@ -157,29 +161,32 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
       .handle("session.list", ({ query: { stopped, unarchived, allProjects, issueId: issue, limit, cursor } }) =>
         Effect.gen(function* () {
           const page = yield* pageRequest({ limit, cursor })
+
+          if (cursor !== undefined && sessionTie(page.after) === undefined) return yield* new InvalidCursor({ cursor })
           const reached = yield* listScope(allProjects)
 
           if (issue !== undefined) {
-            const away = yield* remoteService.list(reached, { stopped: true })
             const project = yield* readProject("session.list")
 
             const { projectId, sessions } =
               project === undefined ? yield* issueStore.anywhere(issue) : yield* issueStore.get(project.id, issue)
 
-            const named = new Set(sessions)
+            const away = yield* remoteService.list(
+              issueScope(reached, projectId),
+              { stopped: true },
+              { limit: page.limit, cursor },
+              sessions,
+            )
 
             return {
               ...pageReply(
                 Listing.mergedPage(
-                  [
-                    ...(yield* listing.onIssue(projectId, sessions, page)),
-                    ...away.sessions.filter((session) => named.has(session.sessionId)),
-                  ],
+                  [...(yield* listing.onIssue(projectId, sessions, page)), ...away.sessions],
                   [],
                   page.limit,
                 ),
               ),
-              machines: [],
+              environments: [],
             }
           }
 
@@ -188,7 +195,7 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
 
           return {
             ...pageReply(Listing.mergedPage([...local, ...away.sessions], away.ends, page.limit)),
-            machines: away.machines,
+            environments: away.environments,
           }
         }),
       )
@@ -199,7 +206,7 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
           return yield* sessions.result(resolved)
         }),
       )
-      .handle("session.status", () => Effect.flatMap(listScope(true), listing.statuses))
+      .handle("session.status", () => Effect.flatMap(listScope(undefined), listing.statuses))
       .handle("session.read", ({ params: { sessionId: id }, query: { lines } }) =>
         managed("session.read", id).pipe(
           Effect.flatMap((resolved) => sessions.read(resolved, lines ?? 30)),
@@ -234,17 +241,17 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
 
           const at =
             input.callerEnv !== undefined || input.runtimeSessionId !== undefined
-              ? yield* machineFromCaller("session.launch", {
+              ? yield* runtimeFromCaller("session.launch", {
                   callerEnv: input.callerEnv ?? {},
                   runtime: input.runtime,
                   runtimeSessionId: input.runtimeSessionId,
                 })
-              : { id: "local" }
+              : {}
 
           return yield* sessionLaunch.launch({
             projectId: project.id,
             root: project.directory,
-            at,
+            runtimeTarget: at.target,
             sessionId: input.sessionId,
             harnessSession: input.harnessSession ?? "new",
             harness: input.harness,
@@ -274,6 +281,8 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
             const env = filterCallerEnv(specs, callerEnv)
             const hits = yield* specHits(specs, env, runtime, detach).pipe(Effect.orDie)
             const place = attachPlace({ runtime, hits, loaded: specs.map((spec) => spec.id), detach })
+
+            if (place.type === "undetected") return yield* new NoRuntime({ message: place.message })
 
             if (place.type === "refused") return yield* new SessionLaunchFailed({ message: place.message })
 
@@ -328,8 +337,38 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
             ),
           ),
       )
-      .handle("session.send", ({ params: { sessionId: id }, payload }) => {
+      .handle("session.send", ({ params: { sessionId: id }, payload, headers }) => {
         const p = { ...payload, text: secrets.redact(payload.text) }
+
+        const remoteId = headers[ENVIRONMENT_ID_HEADER]
+
+        if (remoteId !== undefined)
+          return Effect.gen(function* () {
+            const caller = yield* Caller
+
+            if (!Predicate.isTagged(caller, "Session"))
+              return yield* new Forbidden({
+                method: "session.send",
+                message: "Only a local session can send on its own behalf",
+              })
+
+            if (p.delivery === "steer" || (yield* sessionStore.originRemote(caller.sessionId)) !== remoteId) {
+              const sender = yield* remoteStore.sessionActorOf(caller.sessionId)
+
+              return yield* environments.ask(remoteId, "session.send", (link) =>
+                link.send(id, { ...p, actor: sender }, caller),
+              )
+            }
+
+            const sent = yield* remoteStore.sendToLinkedRemote(caller.sessionId, remoteId, id, p.text, p.requestId)
+
+            if (sent === undefined || sent === "unknown")
+              return yield* new SessionNotFound({ sessionId: id, message: `No linked session ${id} on ${remoteId}` })
+
+            if ("ambiguous" in sent) return yield* new AmbiguousSession({ prefix: id, matches: sent.ambiguous })
+
+            return { environmentId: remoteId, sessionId: sent.sent }
+          })
 
         const deliver = (input: string, delivery: Delivery) =>
           Effect.gen(function* () {
@@ -345,6 +384,17 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
                 )
             const { c, scope } = yield* reach("session.send")
             const remote = sessionScope(scope)
+
+            if (
+              scope !== undefined &&
+              scope.session === undefined &&
+              p.actor !== undefined &&
+              !(yield* remoteStore.sentToPeer(input, scope.remote, p.actor.sessionId))
+            )
+              return yield* new Forbidden({
+                method: "session.send",
+                message: "No pending message matches the peer's delivery failure",
+              })
 
             const target = yield* sessionStore
               .resolveSession(input, remote)
@@ -378,9 +428,14 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
               if (sent.queued === true && sent.sessionId === steered && running !== undefined)
                 yield* sessions.interrupt(steered, running, yield* actor)
 
-              return { sessionId: sent.sessionId }
+              return { environmentId: self.id, sessionId: sent.sessionId }
             })
-          : deliver(id, "queue").pipe(Effect.map((sent) => ({ sessionId: sent.sessionId })))
+          : deliver(id, "queue").pipe(
+              Effect.map((sent) => ({
+                environmentId: "environmentId" in sent ? sent.environmentId : self.id,
+                sessionId: sent.sessionId,
+              })),
+            )
       })
       .handle("session.interrupt", ({ params: { sessionId: id } }) =>
         managed("session.interrupt", id).pipe(
@@ -408,10 +463,10 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
           Effect.map(({ sessionId, message }) => ({ sessionId, message })),
         ),
       )
-      .handle("session.archive", ({ params: { sessionId: id }, payload: { keepWorktree } }) =>
+      .handle("session.archive", ({ params: { sessionId: id }, payload: { keepWorktree, yes } }) =>
         managed("session.archive", id).pipe(
           Effect.flatMap((resolved) =>
-            Effect.flatMap(actor, (acting) => sessions.archive(resolved, { keepWorktree, actor: acting })).pipe(
+            Effect.flatMap(actor, (acting) => sessions.archive(resolved, { keepWorktree, yes, actor: acting })).pipe(
               Effect.catchTag("RuntimeError", (e) =>
                 e.code === "unreachable"
                   ? Effect.fail(new RuntimeUnreachable({ sessionId: resolved, message: e.message }))

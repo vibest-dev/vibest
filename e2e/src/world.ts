@@ -4,14 +4,15 @@ import os from "node:os"
 import path from "node:path"
 
 import { detectPlatformTarget } from "@vibest/cli/platform-target"
+import * as cli from "@vibest/cli/workspace"
+import { alive, commandOf, note, startedAt, startedMs } from "@vibest/vitest/reap"
 import { Predicate, type Schema } from "effect"
 
-import { alive, commandOf, note, startedAt, startedMs } from "../../tools/reap.ts"
 import { entryModel, entryRunMessage, nextEntryRun } from "./fake-model.ts"
 import { removeStoppedSession, userConfigHome, sessionNamesForWorld, worldTmpBase } from "./runner/cleanup.ts"
 import { vibestd } from "./world-http.ts"
 import { entrySessionId, foreignTerminalsIn, herdrPane, readDb, SESSIONS } from "./world/db.ts"
-import { copyEvidence, privateValues, redactor } from "./world/redact.ts"
+import { copyEvidence, redactor } from "./world/redact.ts"
 import { claudeShadow, piShadow, type Profile } from "./world/shadow.ts"
 import {
   endHerdrSocket,
@@ -23,7 +24,7 @@ import {
   stopRecordedServer,
   stopSocketsUnder,
 } from "./world/teardown.ts"
-import { configWithoutHc, keptForAModel } from "./world/user-env.ts"
+import { configWithoutHc, worldEnv } from "./world/user-env.ts"
 
 export const checkout = path.resolve(import.meta.dirname, "../..")
 
@@ -59,14 +60,7 @@ const target = () => {
     }
   }
 
-  const compiled = path.join(checkout, "packages/cli/dist/vibest")
-
-  return {
-    binary: compiled,
-    compiled,
-    compiledCli: path.join(checkout, "packages/cli/dist/vibestd"),
-    harnesses: path.join(checkout, "packages/cli/dist/harnesses"),
-  }
+  return { binary: cli.binary, compiled: cli.binary, compiledCli: cli.daemon, harnesses: cli.harnesses }
 }
 
 export const { binary, compiled, compiledCli, harnesses } = target()
@@ -84,14 +78,12 @@ export const copyCompiled = async (root: string) => {
   return bin
 }
 
-export const buildVersion = (
-  JSON.parse(fs.readFileSync(path.join(checkout, "packages/cli/package.json"), "utf8")) as { version: string }
-).version
+export const buildVersion = cli.version
 
 const shSingle = (s: string) => `'${s.replaceAll("'", `'\\''`)}'`
 const shWord = (s: string) => (/^[\w@%+=:,./-]+$/.test(s) ? s : shSingle(s))
 
-const shellsKeepingTheWorld = async (dir: string, configHome: string, userBashEnv: string | undefined) => {
+export const shellsKeepingTheWorld = async (dir: string, configHome: string, userBashEnv: string | undefined) => {
   await fsPromises.mkdir(dir, { mode: 0o700 })
   const bashEnv = path.join(dir, ".bash_env")
   const first = `PATH=${shSingle(path.dirname(binary))}:$PATH\nexport PATH\nBASH_ENV=${shSingle(bashEnv)}\nexport BASH_ENV\nXDG_CONFIG_HOME=${shSingle(configHome)}\nexport XDG_CONFIG_HOME\n`
@@ -145,7 +137,7 @@ export interface Ran {
   readonly stderr: string
 }
 
-export { alive } from "../../tools/reap.ts"
+export { alive }
 
 export { removeExpiredWorlds, removeWorldDir } from "./world/teardown.ts"
 
@@ -186,8 +178,9 @@ export class World {
     readonly root: string,
     readonly profile: Profile,
     readonly login: Readonly<Record<string, string>>,
+    private readonly words: ReadonlyArray<string>,
   ) {
-    this.redact = redactor(login)
+    this.redact = redactor(login, words)
     this.vibestHome = path.join(root, "vibest")
     this.herdrSession = path.basename(root)
     this.hcSocket = path.join(root, "hc.sock")
@@ -212,14 +205,14 @@ export class World {
     return fsPromises.writeFile(file, this.redact(text))
   }
 
-  copyEvidence(from: string, to: string, words: ReadonlyArray<string> = privateValues) {
-    return copyEvidence(this.login, from, to, words)
+  copyEvidence(from: string, to: string) {
+    return copyEvidence(this.login, from, to, this.words)
   }
 
-  static async create(login: Readonly<Record<string, string>>, profile: Profile = "user"): Promise<World> {
+  static async create(login: World["login"], words: ReadonlyArray<string>, profile: Profile = "user"): Promise<World> {
     const root = await fsPromises.mkdtemp(path.join(worldTmpBase(), "vbe-"))
     await fsPromises.chmod(root, 0o700)
-    const w = new World(root, profile, login)
+    const w = new World(root, profile, login, words)
 
     for (const dir of [w.vibestHome, path.join(root, "tmp")]) await fsPromises.mkdir(dir, { mode: 0o700 })
     await claudeShadow(w.config.claude, profile)
@@ -238,36 +231,7 @@ export class World {
   }
 
   env(extra: Record<string, string | undefined> = {}): Record<string, string> {
-    const env: NodeJS.ProcessEnv = Object.fromEntries(
-      Object.entries(this.login).filter(([name]) => keptForAModel(name)),
-    )
-
-    Object.assign(
-      env,
-      {
-        VIBEST_HOME: this.vibestHome,
-        VIBEST_TEST_BUILTINS: this.root,
-        PI_CODING_AGENT_DIR: this.config.pi,
-        CLAUDE_CONFIG_DIR: this.config.claude,
-        AGYX_PROFILE: process.env.AGYX_PROFILE,
-        GROK_DISABLE_AUTOUPDATER: "1",
-        PATH: [path.dirname(binary), this.login.PATH].join(":"),
-        TMPDIR: path.join(this.root, "tmp"),
-        HISTFILE: path.join(this.shellDir, ".bash_history"),
-        ZDOTDIR: this.shellDir,
-        BASH_ENV: path.join(this.shellDir, ".bash_env"),
-        XDG_CONFIG_HOME: this.configHome,
-        HC_SOCKET: this.hcSocket,
-        GIT_AUTHOR_NAME: "vibest e2e",
-        GIT_AUTHOR_EMAIL: "e2e@vibest.invalid",
-        GIT_COMMITTER_NAME: "vibest e2e",
-        GIT_COMMITTER_EMAIL: "e2e@vibest.invalid",
-        npm_config_registry: `http://127.0.0.1:${this.releases.port}`,
-      },
-      extra,
-    )
-
-    return Object.fromEntries(Object.entries(env).filter((e): e is [string, string] => e[1] !== undefined))
+    return worldEnv(this, binary, this.releases.port, process.env.AGYX_PROFILE, extra)
   }
 
   async run(
@@ -343,6 +307,10 @@ export class World {
     } = {},
   ) {
     return this.run(options.cwd ?? this.repository, [binary, ...this.withSession(args)], options)
+  }
+
+  get environmentId() {
+    return row<{ value: string }>(this, "SELECT value FROM kv WHERE key = 'environment_id'")!.value
   }
 
   entryOf(cwd: string, home = this.vibestHome) {
@@ -797,15 +765,8 @@ export class World {
 
 export { EXECUTIONS, herdrPane, eventSnapshot, parseTerminalJson, readDb, SESSIONS } from "./world/db.ts"
 
-export const row = <A>(w: World, sql: string, ...args: Array<string | number>) => {
-  const db = readDb(path.join(w.vibestHome, "vibest.db"))
-
-  try {
-    return (db.query(sql).get(...args) ?? undefined) as A | undefined
-  } finally {
-    db.close()
-  }
-}
+export const row = <A>(w: World, sql: string, ...args: Array<string | number>) =>
+  dbAt(w.vibestHome)<A>(sql, ...args) ?? undefined
 
 export const rows = <A>(w: World, sql: string, ...args: Array<string | number>) => {
   const db = readDb(path.join(w.vibestHome, "vibest.db"))
@@ -819,7 +780,7 @@ export const rows = <A>(w: World, sql: string, ...args: Array<string | number>) 
 
 export const dbAt =
   (home: string) =>
-  <A>(sql: string, ...args: Array<string>) => {
+  <A>(sql: string, ...args: Array<string | number>) => {
     const db = readDb(path.join(home, "vibest.db"))
 
     try {

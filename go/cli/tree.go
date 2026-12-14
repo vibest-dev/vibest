@@ -8,9 +8,9 @@ func harnessCommand() *Command {
 		Subcommands: []*Command{
 			{
 				Name:  "ls",
-				About: "Each harness with whether it can start (and why not) and how its model listing stands. Answers at once and never waits on model listing; vibest harness models <harness> lists the models. --machine lists another machine's. This is the whole machine",
+				About: "Each harness with whether it can start (and why not) and how its model listing stands. Answers at once and never waits on model listing; vibest harness models <harness> lists the models. --environment-id lists the harnesses in another environment",
 				Args: []*Arg{
-					{ID: "machine", Long: "machine", Help: "List another machine's harnesses. Asked each time", ValueName: "machine", Validate: nonEmpty},
+					environmentFlag(),
 				},
 				Run:     harnessLs,
 				Returns: []string{"harness.list"},
@@ -48,7 +48,7 @@ func agentCommand() *Command {
 				Name:  "ls",
 				About: "Each agent definition with its description, the plugin that added it and the harness, provider and model it starts on when a run names none; invalid lists each definition file that failed to load and why",
 				Args: []*Arg{
-					{ID: "machine", Long: "machine", Help: "Ask another machine, whose own definitions its sessions run as", ValueName: "machine", Validate: nonEmpty},
+					environmentFlag(),
 				},
 				Run:     agentLs,
 				Returns: []string{"agent.list"},

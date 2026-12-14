@@ -2,9 +2,9 @@ import fs from "node:fs"
 import fsPromises from "node:fs/promises"
 import path from "node:path"
 
+import { commandOf, note } from "@vibest/vitest/reap"
 import { Predicate, type Schema } from "effect"
 
-import { commandOf, note } from "../../../tools/reap.ts"
 import type { Check } from "../check.ts"
 import { ask, creatorIn, type Message, piDir, reply, sendOrReply, text } from "../fake-model.ts"
 import { alive, expect, row, rows, runtimeOf, SESSIONS, Skip, until, type World } from "../world.ts"
@@ -775,4 +775,4 @@ const checks: ReadonlyArray<Check> = [
   },
 ]
 
-export default checks
+export default { source: import.meta.filename, checks }

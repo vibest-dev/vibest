@@ -15,9 +15,11 @@ import { Git } from "@vibest/core/worktree/git"
 import type { ACCESS } from "@vibest/protocol/access"
 import { Forbidden } from "@vibest/protocol/errors"
 import { Caller, type CallerIdentity } from "@vibest/protocol/middleware"
+import { Environment } from "@vibest/schema/environment"
 import type { SessionActor, UserActor } from "@vibest/schema/event"
 import { PROJECT_HEADER } from "@vibest/schema/headers"
-import { ProjectNotFound } from "@vibest/schema/project"
+import { SessionId } from "@vibest/schema/id"
+import { Project, ProjectNotFound } from "@vibest/schema/project"
 import { AmbiguousSession } from "@vibest/schema/session"
 import { Context, Effect, FileSystem, Layer, Option, Path, Predicate, type Result } from "effect"
 
@@ -77,16 +79,14 @@ export const make = Effect.gen(function* () {
       if (!Predicate.isTagged(c, "Remote") || (c.sessionId === undefined && forwarded === undefined))
         return userActor(c)
 
-      const record =
-        c.sessionId === undefined
-          ? forwarded!
-          : forwarded?.sessionId === c.sessionId
-            ? forwarded
-            : { type: "session" as const, sessionId: c.sessionId }
+      const sessionId = c.sessionId === undefined ? forwarded!.sessionId : SessionId.make(c.sessionId)
 
-      const machine = record.machine ?? (yield* remoteStore.nameForRemote(c.remoteId))
-
-      return { ...(machine !== undefined && { machine }), ...record } satisfies SessionActor
+      return {
+        ...(forwarded?.sessionId === sessionId && forwarded),
+        type: "session",
+        sessionId,
+        environmentId: Environment.Id.make(c.remoteId),
+      } satisfies SessionActor
     })
 
   const actor = Effect.flatMap(Caller, (c) => actorOf(c))
@@ -110,7 +110,8 @@ export const make = Effect.gen(function* () {
 
   const project = (method: MethodOf<"agent" | "owner" | "cli">) =>
     Effect.gen(function* () {
-      const id = projectOf(yield* Caller)
+      const caller = yield* Caller
+      const id = projectOf(caller)
 
       if (id === undefined)
         return yield* new Forbidden({
@@ -121,13 +122,13 @@ export const make = Effect.gen(function* () {
 
       if (directory === undefined) return yield* new ProjectNotFound({ projectId: id })
 
-      return { id, directory }
+      return { id: Predicate.isTagged(caller, "Session") ? caller.projectId : Project.Id.make(id), directory }
     })
 
   const readProject = (method: MethodOf<"agent" | "owner">) =>
     Effect.flatMap(Caller, (c) => (projectOf(c) === undefined ? Effect.succeed(undefined) : project(method)))
 
-  const machineFromCaller = (
+  const runtimeFromCaller = (
     method: "session.launch" | "session.run",
     input: {
       readonly callerEnv: Readonly<Record<string, string>>
@@ -141,7 +142,7 @@ export const make = Effect.gen(function* () {
 
       if ("refused" in at) return yield* new Forbidden({ method, message: at.refused })
 
-      return { id: "local", ...at }
+      return at
     })
 
   const ownProject = Effect.map(Caller, (c) =>
@@ -157,7 +158,7 @@ export const make = Effect.gen(function* () {
               method,
               message:
                 own === null
-                  ? `${method} acts on this machine's projects, and a session of another machine has none here`
+                  ? `${method} acts on this environment's projects, and a session of another environment has none here`
                   : `${method} reaches beyond project ${own}; a session acts only on its own project`,
             }),
           ),
@@ -209,7 +210,7 @@ export const make = Effect.gen(function* () {
     knownAt,
     project,
     readProject,
-    machineFromCaller,
+    runtimeFromCaller,
     ownProject,
     inOwnProject,
     sessionInOwnProject,

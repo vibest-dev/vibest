@@ -117,12 +117,8 @@ func mcpCommand() *Command {
 
 const maxCodeModeTimeoutMs = 300_000
 
-func invalidInput(message string) int {
-	return exitText("InvalidInput: " + message)
-}
-
 func mcpLs(m *Matches) int {
-	return executeAnswerOn(m, nil, "GET", "/api/mcp", nil)
+	return executeAnswer(m, "GET", "/api/mcp", nil)
 }
 
 func mcpTypes(m *Matches) int {
@@ -146,11 +142,11 @@ func mcpGet(m *Matches) int {
 	encoded := sock.EncodeURIComponent(server)
 	switch {
 	case tool != nil:
-		return executeAnswerOn(m, nil, "GET", "/api/mcp/server/"+encoded+"/tool/"+sock.EncodeURIComponent(*tool), nil)
+		return executeAnswer(m, "GET", "/api/mcp/server/"+encoded+"/tool/"+sock.EncodeURIComponent(*tool), nil)
 	case events:
-		return executeAnswerOn(m, nil, "GET", "/api/experimental/mcp/server/"+encoded+"/event", nil)
+		return executeAnswer(m, "GET", "/api/experimental/mcp/server/"+encoded+"/event", nil)
 	case skills:
-		return executeAnswerOn(m, nil, "GET", "/api/experimental/mcp/server/"+encoded+"/skill", nil)
+		return executeAnswer(m, "GET", "/api/experimental/mcp/server/"+encoded+"/skill", nil)
 	}
 	return executeAnswer(m, "GET", buildQuery("/api/mcp/tool", queryParam{"server", &server}), nil)
 }
@@ -189,10 +185,10 @@ func mcpAdd(m *Matches) int {
 	}
 	payload, problem := mcpAddPayload(options)
 	if problem != "" {
-		return invalidInput(problem)
+		return invalidInput(m, problem)
 	}
 	if server == "" || options.url != nil && *options.url == "" {
-		return invalidInput("Server name and URL must not be empty")
+		return invalidInput(m, "Server name and URL must not be empty")
 	}
 	route := "/api/mcp/server/" + sock.EncodeURIComponent(server)
 	return runVibest(m, func(client *api.Client, _ api.PingResult) (int, error) {
@@ -217,7 +213,7 @@ func mcpRead(m *Matches) int {
 	server, _ := m.Value("server")
 	uri, _ := m.Value("uri")
 	if server == "" {
-		return invalidInput("Server name must not be empty")
+		return invalidInput(m, "Server name must not be empty")
 	}
 	route := "/api/experimental/mcp/server/" + sock.EncodeURIComponent(server) + "/resource/read"
 	payload := api.ExperimentalMcpReadRequest{Uri: uri}
@@ -226,14 +222,33 @@ func mcpRead(m *Matches) int {
 	})
 }
 
+func dottedShorthand(server string) (string, string, bool) {
+	dot := strings.IndexByte(server, '.')
+	if dot <= 0 || dot >= len(server)-1 {
+		return "", "", false
+	}
+	return server[:dot], server[dot+1:], true
+}
+
 func parseCallTarget(server string, tool, arguments *string) (string, string, *string, string) {
-	if dot := strings.IndexByte(server, '.'); dot > 0 && dot < len(server)-1 && arguments == nil {
-		return server[:dot], server[dot+1:], tool, ""
+	if arguments != nil {
+		if tool == nil || strings.TrimSpace(*tool) == "" {
+			return "", "", nil, "Specify <server> <tool> [json] or <server.tool> [json]"
+		}
+		return server, *tool, arguments, ""
 	}
-	if tool == nil || strings.TrimSpace(*tool) == "" {
-		return "", "", nil, "Specify <server> <tool> [json] or <server.tool> [json]"
+	if tool != nil && strings.TrimSpace(*tool) != "" {
+		if name, called, ok := dottedShorthand(server); ok {
+			if _, isJSON := parseJSONObject(strings.TrimSpace(*tool)); isJSON {
+				return name, called, tool, ""
+			}
+		}
+		return server, *tool, nil, ""
 	}
-	return server, *tool, arguments, ""
+	if name, called, ok := dottedShorthand(server); ok {
+		return name, called, nil, ""
+	}
+	return "", "", nil, "Specify <server> <tool> [json] or <server.tool> [json]"
 }
 
 func parseJSONValue(text string) (json.RawMessage, bool) {
@@ -262,18 +277,18 @@ func mcpCall(m *Matches) int {
 	rawServer, _ := m.Value("server")
 	server, tool, text, problem := parseCallTarget(rawServer, m.Optional("tool"), m.Optional("json"))
 	if problem != "" {
-		return invalidInput(problem)
+		return invalidInput(m, problem)
 	}
 	var arguments map[string]json.RawMessage
 	if text != nil && strings.TrimSpace(*text) != "" {
 		parsed, ok := parseJSONObject(*text)
 		if !ok {
-			return usageFailure("Error: tool arguments must be a JSON object")
+			return localUsage(m, "Error: tool arguments must be a JSON object")
 		}
 		arguments = parsed
 	}
 	if server == "" {
-		return invalidInput("Server name must not be empty")
+		return invalidInput(m, "Server name must not be empty")
 	}
 	route := "/api/mcp/server/" + sock.EncodeURIComponent(server) + "/tool/" + sock.EncodeURIComponent(tool) + "/call"
 	payload := api.McpCallRequest{Arguments: arguments}
@@ -289,19 +304,19 @@ func mcpExec(m *Matches) int {
 	}
 	codeFile := m.Optional("code_file")
 	if code == nil && codeFile == nil {
-		return invalidInput("Provide JavaScript code or --code-file <file name>")
+		return invalidInput(m, "Provide JavaScript code or --code-file <file name>")
 	}
 	var bindings map[string]json.RawMessage
 	if input, ok := m.Value("input"); ok && strings.TrimSpace(input) != "" {
 		decoded, ok := parseJSONValue(input)
 		if !ok {
-			return invalidInput("Invalid --input JSON value")
+			return invalidInput(m, "Invalid --input JSON value")
 		}
 		bindings = map[string]json.RawMessage{"input": decoded}
 	}
 	timeout, hasTimeout := m.Int("timeout_ms")
 	if hasTimeout && (timeout < 1 || timeout > maxCodeModeTimeoutMs) {
-		return invalidInput(fmt.Sprintf("--timeout-ms must be between 1 and %d", maxCodeModeTimeoutMs))
+		return invalidInput(m, fmt.Sprintf("--timeout-ms must be between 1 and %d", maxCodeModeTimeoutMs))
 	}
 	payload := api.CodeModeExecuteBody{Code: code, CodeFile: codeFile, Bindings: bindings}
 	if servers := m.Values("servers"); len(servers) > 0 {

@@ -1,4 +1,4 @@
-import { sessionLabel } from "@vibest/schema/id"
+import { sessionLabel, SessionId } from "@vibest/schema/id"
 import { ProcessEvent } from "@vibest/schema/process-event"
 import { SessionEvent } from "@vibest/schema/session-event"
 import { LayerNode } from "@vibest/util/layer-node"
@@ -64,7 +64,7 @@ export const make = Effect.gen(function* () {
 
   const live = (session: SessionRow) => runtimes.route(runtimeOf(session))
 
-  const forgetIfDone = (id: string) =>
+  const forgetIfDone = (id: SessionId) =>
     locks.withLock(id)(
       Effect.gen(function* () {
         if (!sessionEnded(yield* sessionStore.getSession(id))) return
@@ -75,7 +75,7 @@ export const make = Effect.gen(function* () {
       }),
     )
 
-  const check = Effect.fn("Reconcile.check")(function* (id: string, bound?: number) {
+  const check = Effect.fn("Reconcile.check")(function* (id: SessionId, bound?: number) {
     const session = yield* sessionStore.getSession(id)
 
     if (
@@ -158,7 +158,7 @@ export const make = Effect.gen(function* () {
 
     if (verdict.kind === "expired") {
       if (verdict.outcome === "not_started") {
-        const message = yield* notStarted(session)
+        const message = yield* notStarted(session, "if it starts late, that reply is not collected")
 
         if (yield* closeWithNotice(session, verdict.execution, "not_started", { message }, message))
           yield* deliverQueued(h, { ...session, openExecution: null }, terminal)
@@ -195,19 +195,21 @@ export const make = Effect.gen(function* () {
     }
   })
 
-  const checkSession = (id: string, bound?: number): Effect.Effect<unknown, unknown> => locked(id)(check(id, bound))
+  const checkSession = (id: SessionId, bound?: number): Effect.Effect<unknown, unknown> => locked(id)(check(id, bound))
 
-  const checkLocked = Effect.fn("Reconcile.check")((id: string, bound?: number): Effect.Effect<void> =>
+  const checkLocked = Effect.fn("Reconcile.check")((id: SessionId, bound?: number): Effect.Effect<void> =>
     logged(`check ${id}`)(checkSession(id, bound)),
   )
 
-  const wakes = yield* RunCoordinator.make<string, number | undefined>({
+  const wakes = yield* RunCoordinator.make<SessionId, number | undefined>({
     drain: checkLocked,
     merge: (pending, next) => (pending === undefined || next === undefined ? undefined : Math.max(pending, next)),
   })
 
   const onTerminal = (processes: ReadonlyArray<BoundProcess>) =>
-    Effect.forEach(processes, ({ sessionId, process }) => wakes.wake(sessionId, process), { discard: true })
+    Effect.forEach(processes, ({ sessionId, process }) => wakes.wake(sessionId, process), {
+      discard: true,
+    })
 
   let reconciles = 0
 
@@ -256,10 +258,10 @@ export const make = Effect.gen(function* () {
     }
   })
 
-  const checkFailed = (id: string) =>
+  const checkFailed = (id: SessionId) =>
     Effect.forkIn(locked(id, true)(check(id)).pipe(logged(`check ${id}`)), scope).pipe(Effect.asVoid)
 
-  const notStarted = (session: SessionRow) =>
+  const notStarted = (session: SessionRow, late: string) =>
     Effect.gen(function* () {
       const terminal = terminalOf(session)?.target
       const routed = yield* live(session).pipe(Effect.option)
@@ -269,26 +271,30 @@ export const make = Effect.gen(function* () {
           ? ""
           : yield* screen.lastLinesOrHint(routed.value, terminal, session)
 
-      return `${sessionLabel(session)} did not start the execution it was sent; it is idle and takes queued messages again (if it starts late, that reply is not collected)${shows}`
+      return `${sessionLabel(session)} did not start the execution it was sent; it is idle and takes queued messages again (${late})${shows}`
     })
 
-  const claimExpiry = (id: string): Effect.Effect<unknown, unknown> =>
+  const claimExpiry = (id: SessionId): Effect.Effect<unknown, unknown> =>
     Effect.gen(function* () {
       const session = yield* sessionStore.getSession(id)
 
       if (session === undefined || !inbox.pulls(harnessIdOf(session)) || executionStateOf(session) === "open") return
 
-      if ((yield* inboxStore.claimed(id)).length > 0) yield* sessionStore.expireClaim(id, yield* notStarted(session))
+      if ((yield* inboxStore.claimed(id)).length > 0)
+        yield* sessionStore.expireClaim(
+          id,
+          yield* notStarted(session, "the batch it was sent waits for its next take, or for its late start"),
+        )
     })
 
-  const armClaim = (id: string) => reactor.arm(`claim:${id}`, CONFIRM_TIMEOUT, claimExpiry(id))
+  const armClaim = (id: SessionId) => reactor.arm(`claim:${id}`, CONFIRM_TIMEOUT, claimExpiry(id))
 
   const armClaims = Effect.gen(function* () {
     for (const id of yield* inboxStore.claimants) yield* armClaim(id)
   })
 
   yield* reactor.on([SessionEvent.InboxDeliveryStarted], (event) =>
-    event.data.executionId === undefined ? armClaim(event.data.sessionId) : Effect.void,
+    event.data.executionId === undefined ? armClaim(SessionId.make(event.data.sessionId)) : Effect.void,
   )
   yield* reactor.on(
     [
@@ -299,16 +305,17 @@ export const make = Effect.gen(function* () {
     ],
     (event) =>
       Effect.gen(function* () {
-        if ((yield* inboxStore.claimed(event.data.sessionId)).length > 0) yield* armClaim(event.data.sessionId)
+        if ((yield* inboxStore.claimed(event.data.sessionId)).length > 0)
+          yield* armClaim(SessionId.make(event.data.sessionId))
       }),
   )
-  yield* reactor.on([SessionEvent.ExecutionFailed], (event) => checkFailed(event.data.sessionId))
+  yield* reactor.on([SessionEvent.ExecutionFailed], (event) => checkFailed(SessionId.make(event.data.sessionId)))
   yield* reactor.on([SessionEvent.InboxDelivered], (event) =>
-    reactor.arm(`miss:${event.data.sessionId}`, CONFIRM_TIMEOUT, checkSession(event.data.sessionId)),
+    reactor.arm(`miss:${event.data.sessionId}`, CONFIRM_TIMEOUT, checkSession(SessionId.make(event.data.sessionId))),
   )
   yield* reactor.on([SessionEvent.InboxEnqueued], (event) =>
     Effect.gen(function* () {
-      const id = event.data.sessionId
+      const id = SessionId.make(event.data.sessionId)
       const session = yield* sessionStore.getSession(id)
 
       if (session === undefined || executionStateOf(session) !== "open" || (yield* sessionStore.executionTaken(id)))
@@ -322,7 +329,7 @@ export const make = Effect.gen(function* () {
   )
   yield* reactor.on([TerminalState], (event) => onTerminal(event.data.processes))
   yield* reactor.on([TerminalExited], (event) => onTerminal(event.data.processes))
-  yield* reactor.on([ProcessEvent.Ended], (event) => forgetIfDone(event.data.sessionId))
+  yield* reactor.on([ProcessEvent.Ended], (event) => forgetIfDone(SessionId.make(event.data.sessionId)))
   yield* reactor.on([ProcessEvent.Ended], (event) =>
     Effect.gen(function* () {
       const left = yield* sessionStore.leftTerminal(event.data.sessionId, event.data.processId)

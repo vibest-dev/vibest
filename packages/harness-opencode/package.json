@@ -1,6 +1,5 @@
 {
   "name": "@vibest/harness-opencode",
-  "version": "0.0.2-dev",
   "private": true,
   "description": "vibest's OpenCode plugin, loaded per launch through OPENCODE_CONFIG_CONTENT: server.mjs reports prompts and execution ends, pulls inbox delivery and guards tool calls; tui.mjs submits the launch prompt from OpenCode's input box.",
   "license": "Apache-2.0",
@@ -16,7 +15,6 @@
   ],
   "type": "module",
   "scripts": {
-    "build": "bun script/build.ts",
     "typecheck": "tsrs --noEmit --fast",
     "lint": "cd ../.. && oxlint packages/harness-opencode"
   },
@@ -25,5 +23,10 @@
     "@vibest/client": "workspace:*",
     "@vibest/schema": "workspace:*",
     "effect": "catalog:"
+  },
+  "devDependencies": {
+    "@types/bun": "catalog:",
+    "@vibest/harness-build": "workspace:*",
+    "@vibest/typescript": "workspace:*"
   }
 }

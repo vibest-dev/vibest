@@ -1,4 +1,5 @@
 import { Automation } from "@vibest/schema/automation"
+import type { Environment } from "@vibest/schema/environment"
 import { SessionId } from "@vibest/schema/id"
 import { Json } from "@vibest/schema/json"
 import type { PageRequest } from "@vibest/schema/page"
@@ -10,6 +11,7 @@ import { pageAfter, pageLimit } from "../database/page.ts"
 export interface AutomationRow {
   readonly id: string
   readonly projectId: string
+  readonly environmentId: Environment.Id
   readonly actorType: Automation.Actor["type"]
   readonly actorSessionId: string | null
   readonly name: string
@@ -86,7 +88,7 @@ export interface ResumePatch {
 
 const decodeTrigger = Schema.decodeUnknownSync(Automation.Trigger)
 const decodeAction = Schema.decodeUnknownSync(Automation.StoredAction)
-const decodeTarget = Schema.decodeUnknownSync(Automation.Target)
+const decodeTarget = Schema.decodeUnknownOption(Schema.fromJsonString(Automation.Target), { onExcessProperty: "error" })
 const decodeEventPosition = Schema.decodeUnknownOption(Automation.EventPosition)
 
 const parseOptionalJson = (raw: string | null): Schema.Json | undefined =>
@@ -100,6 +102,7 @@ export const parseEventPosition = (raw: string | null): Automation.EventPosition
 
 export const toInfo = (row: AutomationRow): Automation.Info => {
   const state = parseOptionalJson(row.state)
+  const target = row.target === null ? undefined : Option.getOrUndefined(decodeTarget(row.target))
   const eventPosition = parseEventPosition(row.eventPosition)
 
   return {
@@ -108,12 +111,12 @@ export const toInfo = (row: AutomationRow): Automation.Info => {
     projectId: row.projectId,
     actor:
       row.actorType === "session" && row.actorSessionId !== null
-        ? { type: "session", sessionId: SessionId.make(row.actorSessionId) }
+        ? { type: "session", environmentId: row.environmentId, sessionId: SessionId.make(row.actorSessionId) }
         : { type: "user" },
     trigger: decodeTrigger(JSON.parse(row.trigger)),
     timeZone: row.timeZone,
     action: decodeAction(JSON.parse(row.action)),
-    ...(row.target !== null && { target: decodeTarget(JSON.parse(row.target)) }),
+    ...(target !== undefined ? { target } : row.target !== null && { invalidTarget: row.target }),
     ...(row.expiresAt !== null && { expiresAt: row.expiresAt }),
     status: row.status,
     ...(row.nextDueAt !== null && { nextDueAt: row.nextDueAt }),
@@ -150,15 +153,20 @@ export interface ListFilter {
 }
 
 export const automationSql = (sql: SqlClient.SqlClient) => ({
-  get: (id: string) => sql<AutomationRow>`SELECT * FROM automation WHERE id = ${id}`.pipe(Effect.map((r) => r[0])),
+  get: (id: string) =>
+    sql<AutomationRow>`SELECT *, (SELECT value FROM kv WHERE key='environment_id') AS environment_id FROM automation WHERE id = ${id}`.pipe(
+      Effect.map((r) => r[0]),
+    ),
 
   list: (filter: ListFilter = {}) =>
-    sql<AutomationRow>`SELECT * FROM automation WHERE ${sql.and([
-      ...(filter.projectId === undefined ? [] : [sql`project_id = ${filter.projectId}`]),
-      ...(filter.actorSessionId === undefined ? [] : [sql`actor_session_id = ${filter.actorSessionId}`]),
-      ...(filter.status === undefined ? [] : [sql`status = ${filter.status}`]),
-      ...pageAfter(sql, filter.page, "time_created", "id"),
-    ])} ORDER BY time_created ASC, id ASC ${pageLimit(sql, filter.page)}`,
+    sql<AutomationRow>`SELECT *, (SELECT value FROM kv WHERE key='environment_id') AS environment_id FROM automation WHERE ${sql.and(
+      [
+        ...(filter.projectId === undefined ? [] : [sql`project_id = ${filter.projectId}`]),
+        ...(filter.actorSessionId === undefined ? [] : [sql`actor_session_id = ${filter.actorSessionId}`]),
+        ...(filter.status === undefined ? [] : [sql`status = ${filter.status}`]),
+        ...pageAfter(sql, filter.page, "time_created", "id"),
+      ],
+    )} ORDER BY time_created ASC, id ASC ${pageLimit(sql, filter.page)}`,
 
   insert: ({ actor, ...row }: InsertAutomationRow) =>
     sql`INSERT INTO automation ${sql.insert({
@@ -218,16 +226,17 @@ export const automationSql = (sql: SqlClient.SqlClient) => ({
     ),
 
   dueAt: (now: number) =>
-    sql<AutomationRow>`SELECT * FROM automation
+    sql<AutomationRow>`SELECT *, (SELECT value FROM kv WHERE key='environment_id') AS environment_id FROM automation
       WHERE status = 'active' AND next_due_at IS NOT NULL AND next_due_at <= ${now}
         AND (retry_at IS NULL OR retry_at <= ${now})
       ORDER BY next_due_at ASC, id ASC`,
 
   activeEvents: () =>
-    sql<AutomationRow>`SELECT * FROM automation WHERE status = 'active' AND next_due_at IS NULL ORDER BY time_created ASC, id ASC`,
+    sql<AutomationRow>`SELECT *, (SELECT value FROM kv WHERE key='environment_id') AS environment_id FROM automation WHERE status = 'active' AND next_due_at IS NULL ORDER BY time_created ASC, id ASC`,
 
-  hasPendingInboxMessage: (sessionId: string, requestId: string) =>
+  hasPendingInboxMessage: (sessionId: string, requestId: string, actor: Automation.Actor) =>
     sql<{ found: number }>`SELECT 1 AS found FROM inbox
-      WHERE recipient_session_id = ${sessionId} AND request_id = ${requestId} AND status = 'pending'
+      WHERE recipient_session_id = ${sessionId} AND request_id = ${requestId} AND run_project_id IS NULL AND status = 'pending'
+        AND sender_type=${actor.type} ${actor.type === "session" ? sql`AND source_environment_id=${actor.environmentId} AND sender_session_id=${actor.sessionId}` : sql``}
       LIMIT 1`.pipe(Effect.map((rows) => rows.length > 0)),
 })

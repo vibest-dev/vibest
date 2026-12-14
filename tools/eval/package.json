@@ -1,20 +1,24 @@
 {
   "name": "@vibest/eval",
-  "version": "0.0.0",
   "private": true,
   "description": "Zero-hint real user-story evaluation suite for Vibest MCP, CodeMode, and Automations.",
   "type": "module",
   "scripts": {
     "eval": "bun src/main.ts",
-    "typecheck": "tsrs --noEmit --fast -p tsconfig.json",
-    "test": "cd ../.. && bun ./node_modules/vitest/vitest.mjs run tools/eval",
+    "typecheck": "tsrs --noEmit --fast",
+    "test": "bun ./node_modules/vitest/vitest.mjs run --config @vibest/vitest/config tools/eval",
     "lint": "cd ../.. && oxlint tools/eval"
   },
   "devDependencies": {
     "@effect/vitest": "catalog:",
     "@types/node": "26.6.11",
+    "@vibest/cli": "workspace:*",
     "@vibest/protocol": "workspace:*",
     "@vibest/schema": "workspace:*",
-    "effect": "catalog:"
+    "@vibest/testkit": "workspace:*",
+    "@vibest/typescript": "workspace:*",
+    "@vibest/vitest": "workspace:*",
+    "effect": "catalog:",
+    "vitest": "catalog:"
   }
 }

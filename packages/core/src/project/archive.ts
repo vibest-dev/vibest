@@ -1,4 +1,4 @@
-import { ProjectArchiveRefused } from "@vibest/schema/project"
+import { type Project, ProjectArchiveRefused } from "@vibest/schema/project"
 import { LayerNode } from "@vibest/util/layer-node"
 import { Context, Effect, FileSystem, Layer, Path } from "effect"
 
@@ -20,7 +20,7 @@ export const make = Effect.gen(function* () {
   const fs = yield* FileSystem.FileSystem
   const path = yield* Path.Path
 
-  const pauseAutomations = (projectId: string) =>
+  const pauseAutomations = (projectId: Project.Id) =>
     Effect.gen(function* () {
       const active = yield* automations.list({ projectId, status: "active" })
 
@@ -35,8 +35,8 @@ export const make = Effect.gen(function* () {
     })
 
   const archive = Effect.fn("ProjectArchive.archive")(function* (
-    projectId: string,
-    options: { readonly force?: boolean | undefined } = {},
+    projectId: Project.Id,
+    options: { readonly force?: boolean | undefined; readonly sweep?: boolean | undefined } = {},
   ) {
     const unarchived = yield* sessionStore.listSessions({ projectId, unarchived: true })
     const live = unarchived.filter((row) => !sessionEnded(row)).map((row) => row.id)
@@ -51,7 +51,7 @@ export const make = Effect.gen(function* () {
     const keptWorktrees: Array<string> = []
 
     for (const id of archivedSessions) {
-      const outcome = yield* sessions.archive(id).pipe(
+      const outcome = yield* sessions.archive(id, { yes: options.force === true || options.sweep === true }).pipe(
         Effect.mapError(
           (e) =>
             new ProjectArchiveRefused({
@@ -67,7 +67,12 @@ export const make = Effect.gen(function* () {
     const pausedAutomations = yield* pauseAutomations(projectId)
     yield* projectStore.setArchived(projectId, true)
 
-    return { projectId, archivedSessionIds: archivedSessions, keptWorktrees, pausedAutomationIds: pausedAutomations }
+    return {
+      projectId,
+      archivedSessionIds: archivedSessions,
+      keptWorktrees,
+      pausedAutomationIds: pausedAutomations,
+    }
   })
 
   const gone = (directory: string) =>
@@ -79,13 +84,13 @@ export const make = Effect.gen(function* () {
     })
 
   const sweep = Effect.fn("ProjectArchive.sweep")(function* () {
-    const swept: Array<string> = []
+    const swept: Array<Project.Id> = []
 
     for (const project of yield* projectStore.listProjects()) {
       if (!(yield* gone(project.directory))) continue
 
       if (
-        yield* archive(project.id).pipe(
+        yield* archive(project.id, { sweep: true }).pipe(
           Effect.as(true),
           Effect.catchTag("ProjectArchiveRefused", () => Effect.succeed(false)),
         )

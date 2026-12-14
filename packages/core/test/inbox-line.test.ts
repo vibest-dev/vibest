@@ -1,9 +1,18 @@
 import { assert, describe, it } from "@effect/vitest"
 import { detailOf, noticeEnvelope, sessionEnvelope } from "@vibest/core/session/replies"
+import { Environment } from "@vibest/schema/environment"
 import type { Actor } from "@vibest/schema/event"
+import { SessionId } from "@vibest/schema/id"
 
-const A = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
-const alpha: Actor = { type: "session", sessionId: A, agent: "general", title: "Alpha" }
+const A = SessionId.make("ses_aaaaaaaaaaaa0000000000000A")
+
+const alpha: Actor = {
+  type: "session",
+  environmentId: Environment.Id.make("11111111-1111-4111-8111-111111111111"),
+  sessionId: A,
+  agent: "general",
+  title: "Alpha",
+}
 
 const row = (text: string, sender: Actor) => ({ sender, text })
 
@@ -16,7 +25,12 @@ describe("delivery detail", () => {
 
   it("attachments stay outside the message text", () => {
     assert.deepStrictEqual(
-      detailOf([row(sessionEnvelope(A, "read it", { machine: "b", attachments: ["/p/a.md", "/p/x&y.md"] }), alpha)]),
+      detailOf([
+        row(
+          sessionEnvelope(A, "read it", { environmentId: alpha.environmentId, attachments: ["/p/a.md", "/p/x&y.md"] }),
+          alpha,
+        ),
+      ]),
       [{ sender: alpha, text: "read it" }],
     )
   })

@@ -5,12 +5,11 @@ import type { Plugin } from "@vibest/plugin/builtin"
 import { plugin as runtimeHerdrCore } from "@vibest/runtime-herdr-core/plugin"
 import { plugin as runtimeHerdr } from "@vibest/runtime-herdr/plugin"
 import { plugin as runtimeRex } from "@vibest/runtime-rex/plugin"
-import { Effect, FileSystem, Path, type Schema } from "effect"
+import { Effect, type Schema } from "effect"
 
 import { agentFilesPlugin } from "./agent-files.ts"
 import { agentPlugin } from "./agent.ts"
 import { guardPlugin } from "./guard.ts"
-import { harnessDefaultPlugin } from "./harness-default.ts"
 import { runtimeChoicePlugin } from "./runtime-choice.ts"
 
 export interface Builtin {
@@ -29,31 +28,16 @@ const builtin = (plugin: Plugin.Plugin): Builtin => ({
   plugin,
 })
 
-const savedHarness = (home: string, defaultHarnessOf: (text: string) => string | undefined) =>
-  Effect.gen(function* () {
-    const fs = yield* FileSystem.FileSystem
-    const path = yield* Path.Path
-    const config = path.join(home, "vibest.json")
-
-    return fs.readFileString(config).pipe(
-      Effect.flatMap((text) => Effect.try(() => defaultHarnessOf(text))),
-      Effect.orElseSucceed(() => undefined),
-    )
-  })
-
-export const pre = (
-  home: string,
-  defaultHarnessOf: (text: string) => string | undefined,
-  readTranscript: (file: string) => string,
-) =>
+export const pre = (home: string) =>
   Effect.gen(function* () {
     const pi = yield* piPlugin
     const claude = yield* claudePlugin
-    const agy = yield* agyPlugin(readTranscript)
+    const agy = yield* agyPlugin
     const grok = yield* grokPlugin
     const opencode = yield* opencodePlugin
+    const herdrCore = yield* runtimeHerdrCore
+    const herdr = yield* runtimeHerdr
     const agentFiles = yield* agentFilesPlugin(home)
-    const defaultHarness = yield* savedHarness(home, defaultHarnessOf)
 
     return [
       builtin(agentPlugin),
@@ -63,11 +47,10 @@ export const pre = (
       builtin(agy),
       builtin(grok),
       builtin(opencode),
-      builtin(runtimeHerdrCore),
-      builtin(runtimeHerdr),
+      builtin(herdrCore),
+      builtin(herdr),
       builtin(runtimeRex),
       builtin(runtimeChoicePlugin()),
-      builtin(harnessDefaultPlugin(defaultHarness)),
       { ...builtin(agentFiles.plugin), revise: agentFiles.revise },
       { ...builtin(reportReminder), optional: true },
       { ...builtin(idleStop), optional: true },

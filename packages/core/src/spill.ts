@@ -1,6 +1,6 @@
 import { Layout } from "@vibest/schema/layout"
 import { LayerNode } from "@vibest/util/layer-node"
-import { Clock, Context, Duration, Effect, FiberSet, FileSystem, Layer, Option, Path, Predicate } from "effect"
+import { Clock, Context, Duration, Effect, FiberSet, FileSystem, Layer, Option, Path, Predicate, Random } from "effect"
 
 import { PlatformNode } from "./effect/platform.ts"
 import { PrivateFile } from "./effect/private-file.ts"
@@ -71,9 +71,6 @@ const sanitize = (value: string): string =>
     .slice(0, LABEL_LIMIT)
     .replace(/^-+|-+$/g, "") || "output"
 
-const fileName = (now: number, input: Input) =>
-  `spill_${input.name ?? `${now.toString(16)}_${Math.random().toString(36).slice(2, 10).padEnd(8, "0")}`}_${sanitize(input.label)}${input.extension}`
-
 export const layer = Layer.effect(
   Service,
   Effect.gen(function* () {
@@ -142,7 +139,9 @@ export const layer = Layer.effect(
           ? layout.toolOutput
           : path.join(layout.scratchpadDir(input.projectId), input.sessionId ?? "")
 
-      const file = path.join(directory, fileName(yield* Clock.currentTimeMillis, input))
+      const now = yield* Clock.currentTimeMillis
+      const name = input.name ?? `${now.toString(16)}_${(yield* Random.next).toString(36).slice(2, 10).padEnd(8, "0")}`
+      const file = path.join(directory, `spill_${name}_${sanitize(input.label)}${input.extension}`)
       const content = redacted(input.content)
 
       if (content === undefined) return { file, failure: NOT_CHECKABLE }

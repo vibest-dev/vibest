@@ -1,4 +1,4 @@
-import { Remote } from "@vibest/core/machine/remote"
+import { Remote } from "@vibest/core/environment/remote"
 import { Project } from "@vibest/core/project"
 import { ProjectArchive } from "@vibest/core/project/archive"
 import { createProject } from "@vibest/core/project/create"
@@ -10,7 +10,7 @@ import { VibestApi } from "@vibest/protocol/api"
 import { Forbidden } from "@vibest/protocol/errors"
 import { Caller } from "@vibest/protocol/middleware"
 import { PROJECT_HEADER } from "@vibest/schema/headers"
-import { ProjectPrefix } from "@vibest/schema/id"
+import { type ProjectId, ProjectPrefix } from "@vibest/schema/id"
 import { Layout } from "@vibest/schema/layout"
 import { pageReply, pageRequest } from "@vibest/schema/page"
 import { ProjectNotFound } from "@vibest/schema/project"
@@ -32,7 +32,7 @@ export const ProjectHandler = HttpApiBuilder.group(VibestApi, "server.project", 
     const archives = yield* ProjectArchive.Service
     const infos = projectInfos(project, projectStore)
 
-    const infoOf = (id: string) =>
+    const infoOf = (id: ProjectId) =>
       Effect.flatMap(projectStore.projectRow(id), (row) =>
         Effect.map(infos(row === undefined ? [] : [row]), ([info]) => info!),
       )

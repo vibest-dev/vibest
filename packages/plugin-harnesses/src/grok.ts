@@ -1,5 +1,5 @@
 import type { Harness } from "@vibest/plugin/builtin"
-import { Predicate, type Schema } from "effect"
+import { Effect, Predicate, type Schema } from "effect"
 
 import { noProvider, opt } from "./models.ts"
 import { text } from "./subscriptions/index.ts"
@@ -86,7 +86,7 @@ export const grok: Harness.HarnessDefinition = {
     event.hook_event_name === "UserPromptSubmit" && Predicate.isString(event.prompt) && event.prompt.trim()
       ? { text: event.prompt }
       : undefined,
-  executionEnd: grokExecutionEnd,
+  executionEnd: (event) => Effect.succeed(grokExecutionEnd(event)),
   guardCall: grokGuardCall,
   guardAnswer: (reason) => (reason ? { decision: "deny", reason } : { decision: "allow" }),
 }

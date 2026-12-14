@@ -1,6 +1,5 @@
 {
   "name": "@vibest/runtime-herdr-core",
-  "version": "0.0.2-dev",
   "private": true,
   "license": "Apache-2.0",
   "type": "module",
@@ -8,18 +7,22 @@
     "./*": "./src/*.ts"
   },
   "scripts": {
-    "typecheck": "tsrs --noEmit --fast && tsrs --noEmit --fast -p tsconfig.core.json",
-    "test": "cd ../.. && bun ./node_modules/vitest/vitest.mjs run packages/runtime-herdr-core",
+    "typecheck": "tsrs --noEmit --fast && tsrs --noEmit --fast -p tsconfig.check.json",
+    "test": "bun ./node_modules/vitest/vitest.mjs run --config @vibest/vitest/config packages/runtime-herdr-core",
     "lint": "cd ../.. && oxlint packages/runtime-herdr-core"
   },
   "dependencies": {
-    "@effect/platform-node-shared": "catalog:",
     "@vibest/herdr-core-sdk": "workspace:*",
     "@vibest/plugin": "workspace:*",
     "@vibest/schema": "workspace:*",
     "effect": "catalog:"
   },
   "devDependencies": {
-    "@effect/platform-bun": "catalog:"
+    "@effect/platform-bun": "catalog:",
+    "@effect/vitest": "catalog:",
+    "@types/bun": "catalog:",
+    "@vibest/typescript": "workspace:*",
+    "@vibest/vitest": "workspace:*",
+    "vitest": "catalog:"
   }
 }

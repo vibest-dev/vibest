@@ -2,6 +2,10 @@ import { shellQuote } from "@vibest/schema/layout"
 import { Effect, Schema } from "effect"
 import { SqlClient } from "effect/sql"
 
+import { BASELINE_ENVIRONMENT_SCHEMA } from "./migration/baseline.ts"
+
+export const ENVIRONMENT_MIGRATION_ID = "20261213000000_environment"
+
 export const APPLICATION_ID = 0x76696265
 
 export const MIGRATION_TABLE = "migration"
@@ -55,7 +59,7 @@ const objectsOf = (schema: ReadonlyArray<string>) =>
   schema.flatMap((statement) => {
     const found = /^CREATE (?:UNIQUE )?(TABLE|INDEX|TRIGGER) (\w+)/.exec(statement)
 
-    return found ? [{ type: found[1]!.toLowerCase(), name: found[2]! }] : []
+    return found ? [{ type: found[1]!.toLowerCase(), name: found[2]!, statement }] : []
   })
 
 export class DatabaseOpenFailed extends Schema.TaggedError<DatabaseOpenFailed>()("DatabaseOpenFailed", {
@@ -94,18 +98,29 @@ export class SchemaMismatch extends Schema.TaggedError<SchemaMismatch>()("Schema
 export const mismatch = (version: number, applicationId: number, detail?: string) =>
   new SchemaMismatch({ version, applicationId, ...(detail !== undefined && { detail }) })
 
+const canonical = (statement: string) =>
+  statement.replace(/'[^']*'|[\s"]/gu, (part) => (part.startsWith("'") ? part : ""))
+
 export const inspectSchema = (
-  knownMigrations: ReadonlySet<string> = new Set(BASELINE_MIGRATIONS),
+  knownMigrations: ReadonlySet<string> = new Set([...BASELINE_MIGRATIONS, ENVIRONMENT_MIGRATION_ID]),
   schema?: ReadonlyArray<string>,
 ) =>
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient
-    const rows = yield* sql.unsafe<{ type: string; name: string }>("SELECT type, name FROM sqlite_master")
 
-    if (rows.length === 0) return "empty" as const
-    const applicationId = (yield* sql<{ applicationId: number }>`PRAGMA application_id`)[0]?.applicationId ?? 0
-    const userVersion = (yield* sql<{ userVersion: number }>`PRAGMA user_version`)[0]?.userVersion ?? 0
+    const rows = yield* sql<{
+      type: string | null
+      name: string | null
+      sql: string | null
+      applicationId: number
+      userVersion: number
+    }>`SELECT type, name, sql, application_id, user_version FROM pragma_application_id
+      CROSS JOIN pragma_user_version LEFT JOIN sqlite_master ON sql IS NOT NULL`
+
+    const { applicationId, userVersion } = rows[0]!
     const has = (type: string, name: string) => rows.some((row) => row.type === type && row.name === name)
+
+    if (rows[0]!.name === null && applicationId === 0 && userVersion === 0) return "empty" as const
 
     if (applicationId !== APPLICATION_ID) return yield* mismatch(userVersion, applicationId)
 
@@ -126,34 +141,47 @@ export const inspectSchema = (
     if (missing !== undefined)
       return yield* new SchemaMismatch({ version: userVersion, applicationId, missingMigration: missing })
 
-    if ([...knownMigrations].some((id) => !applied.has(id))) return "ready" as const
+    if (userVersion !== 0) return yield* mismatch(userVersion, applicationId)
 
-    const absent = objectsOf(schema ?? [...LOG_SCHEMA, ...PROJECTION_SCHEMA, ...AUTOMATION_SCHEMA]).find(
-      (object) => !has(object.type, object.name),
-    )
+    const baseline = !applied.has(ENVIRONMENT_MIGRATION_ID)
+    const pending = [...knownMigrations].some((id) => !applied.has(id))
+    const projections = baseline ? BASELINE_PROJECTION_SCHEMA : PROJECTION_SCHEMA
+    const expected = objectsOf(schema && !pending ? schema : [...LOG_SCHEMA, ...projections, ...AUTOMATION_SCHEMA])
 
-    if (absent !== undefined) return yield* mismatch(userVersion, applicationId, `missing ${absent.name}`)
+    for (const { type, name, statement } of expected) {
+      const found = rows.find((row) => row.type === type && row.name === name)
+
+      if (!found?.sql) return yield* mismatch(userVersion, applicationId, `missing ${name}`)
+
+      const stored =
+        baseline && name === "session"
+          ? found.sql.replace(/(harness|runtime)\s+TEXT NOT NULL DEFAULT ''/gu, "$1 TEXT NOT NULL")
+          : found.sql
+
+      if (canonical(stored) !== canonical(statement))
+        return yield* mismatch(userVersion, applicationId, `unexpected definition of ${name}`)
+    }
+
+    if (baseline) {
+      const extra = rows.find(
+        (row) => !row.name?.startsWith("sqlite_") && !expected.some((object) => object.name === row.name),
+      )
+
+      if (extra) return yield* mismatch(userVersion, applicationId, `unexpected ${extra.name}`)
+    }
+
+    if (!(yield* sql`SELECT 1 FROM kv WHERE key = 'event_log' AND value <> ''`).length)
+      return yield* mismatch(userVersion, applicationId, "missing event_log")
 
     return "ready" as const
   })
 
-export const objectCount = SqlClient.SqlClient.pipe(
-  Effect.flatMap((sql) => sql<{ n: number }>`SELECT count(*) AS n FROM sqlite_master`),
-  Effect.map((rows) => rows[0]?.n ?? 0),
-)
+const hex = (length: number) => "[0-9a-f]".repeat(length)
 
-export const PROJECTION_SCHEMA = [
-  `CREATE TABLE project (
-    id          TEXT PRIMARY KEY,
-    directory   TEXT UNIQUE,
-    archived_at INTEGER
-  ) STRICT`,
-  `CREATE TABLE project_repository (
-    project_id TEXT NOT NULL,
-    path       TEXT NOT NULL UNIQUE,
-    url        TEXT
-  ) STRICT`,
-  `CREATE INDEX project_repository_project ON project_repository (project_id)`,
+const uuid = (column: string) =>
+  `instr(${column}, char(0)) = 0 AND ${column} GLOB '${hex(8)}-${hex(4)}-4${hex(3)}-[89ab]${hex(3)}-${hex(12)}'`
+
+export const ENVIRONMENT_SCHEMA = [
   `CREATE TABLE session (
     id                    TEXT PRIMARY KEY,
     project_id            TEXT NOT NULL,
@@ -161,7 +189,7 @@ export const PROJECTION_SCHEMA = [
     agent                 TEXT NOT NULL,
     title                 TEXT NOT NULL,
     directory             TEXT NOT NULL,
-    origin_machine_id     TEXT,
+    origin_environment_id TEXT CHECK (${uuid("origin_environment_id")}),
     origin_project_id     TEXT,
     origin_session_id     TEXT,
     created_at            INTEGER NOT NULL,
@@ -177,15 +205,104 @@ export const PROJECTION_SCHEMA = [
   `CREATE INDEX session_project ON session (project_id)`,
   `CREATE INDEX session_parent ON session (parent_session_id)`,
   `CREATE INDEX session_live ON session (directory) WHERE ended_at IS NULL`,
-  `CREATE INDEX session_origin ON session (origin_machine_id, origin_project_id) WHERE origin_machine_id IS NOT NULL`,
+  `CREATE INDEX session_origin ON session (origin_environment_id, origin_project_id) WHERE origin_environment_id IS NOT NULL`,
   `CREATE INDEX session_waiting ON session (created_at) WHERE ended_at IS NULL`,
   `CREATE TABLE session_edge (
+    from_environment_id TEXT NOT NULL CHECK (${uuid("from_environment_id")}),
+    from_session_id     TEXT NOT NULL,
+    to_environment_id   TEXT NOT NULL CHECK (${uuid("to_environment_id")}),
+    to_session_id       TEXT NOT NULL,
+    PRIMARY KEY (from_environment_id, from_session_id, to_environment_id, to_session_id)
+  ) STRICT`,
+  `CREATE INDEX session_edge_to ON session_edge (to_environment_id, to_session_id)`,
+  `CREATE TABLE unresolved_edge (
     from_session_id TEXT NOT NULL,
     to_machine_id   TEXT NOT NULL DEFAULT '',
     to_session_id   TEXT NOT NULL,
     PRIMARY KEY (from_session_id, to_machine_id, to_session_id)
   ) STRICT`,
-  `CREATE INDEX session_edge_to ON session_edge (to_machine_id, to_session_id)`,
+  `CREATE TABLE inbox (
+    recipient_session_id   TEXT    NOT NULL,
+    id                     INTEGER NOT NULL,
+    sender_type            TEXT    NOT NULL CHECK (sender_type IN ('session', 'plugin', 'vibest', 'user')),
+    sender_session_id      TEXT,
+    sender_agent           TEXT,
+    sender_title           TEXT,
+    sender_environment_name TEXT,
+    sender_plugin          TEXT,
+    source_environment_id  TEXT CHECK (${uuid("source_environment_id")}),
+    run_project_id         TEXT,
+    about_session_id       TEXT,
+    text                   TEXT    NOT NULL,
+    request_id             TEXT,
+    transfer_id            TEXT,
+    status                 TEXT    NOT NULL CHECK (status IN ('pending', 'delivering', 'delivered', 'failed', 'dropped')),
+    sender_execution_id    INTEGER,
+    recipient_execution_id INTEGER,
+    enqueued_at            INTEGER NOT NULL DEFAULT 0,
+    delivery               TEXT    NOT NULL DEFAULT 'queue' CHECK (delivery IN ('steer', 'queue')),
+    PRIMARY KEY (recipient_session_id, id)
+  ) STRICT`,
+  `CREATE INDEX inbox_status ON inbox (status, recipient_session_id)`,
+  `CREATE INDEX inbox_sender ON inbox (sender_session_id) WHERE sender_session_id IS NOT NULL`,
+  `CREATE INDEX inbox_about ON inbox (about_session_id) WHERE about_session_id IS NOT NULL`,
+  `CREATE INDEX inbox_recipient_execution ON inbox (recipient_session_id, recipient_execution_id) WHERE recipient_execution_id IS NOT NULL`,
+  `CREATE UNIQUE INDEX inbox_session_request ON inbox (source_environment_id, sender_session_id, request_id)
+    WHERE sender_type = 'session' AND request_id IS NOT NULL AND run_project_id IS NULL`,
+  `CREATE UNIQUE INDEX inbox_plugin_request ON inbox (sender_plugin, request_id)
+    WHERE sender_type = 'plugin' AND request_id IS NOT NULL AND run_project_id IS NULL`,
+  `CREATE UNIQUE INDEX inbox_actor_request ON inbox (sender_type, request_id)
+    WHERE sender_type IN ('user', 'vibest') AND request_id IS NOT NULL AND run_project_id IS NULL`,
+  `CREATE UNIQUE INDEX inbox_run_request ON inbox (run_project_id, source_environment_id, request_id)
+    WHERE run_project_id IS NOT NULL AND request_id IS NOT NULL`,
+  `CREATE UNIQUE INDEX inbox_transfer ON inbox (source_environment_id, transfer_id) WHERE transfer_id IS NOT NULL`,
+  `CREATE TABLE environment (
+    environment_id TEXT PRIMARY KEY CHECK (${uuid("environment_id")}),
+    name         TEXT NOT NULL,
+    target       TEXT NOT NULL,
+    connected_at INTEGER NOT NULL,
+    created_at   INTEGER NOT NULL
+  ) STRICT`,
+  `CREATE TABLE remote (
+    id           TEXT PRIMARY KEY CHECK (${uuid("id")}),
+    name         TEXT NOT NULL,
+    connected_at INTEGER NOT NULL,
+    calls_me     TEXT NOT NULL DEFAULT ''
+  ) STRICT`,
+  `CREATE TABLE outbox (
+    id           TEXT PRIMARY KEY CHECK (length(id) = 36),
+    seq          INTEGER NOT NULL,
+    environment_id TEXT NOT NULL CHECK (environment_id = '' OR (${uuid("environment_id")})),
+    request_id   TEXT,
+    session_id   TEXT NOT NULL,
+    recipient_session_id TEXT,
+    type         TEXT NOT NULL CHECK (type IN ('send', 'notice')),
+    text         TEXT NOT NULL,
+    actor_session_id TEXT,
+    actor_agent      TEXT,
+    actor_title      TEXT,
+    actor_environment_name TEXT,
+    execution_id INTEGER,
+    created_at   INTEGER NOT NULL,
+    acked_at     INTEGER
+  ) STRICT`,
+  `CREATE INDEX outbox_environment ON outbox (environment_id, seq) WHERE acked_at IS NULL`,
+  `CREATE INDEX outbox_session ON outbox (session_id)`,
+  `CREATE UNIQUE INDEX outbox_request ON outbox (session_id, request_id) WHERE request_id IS NOT NULL AND type = 'send'`,
+]
+
+const sharedProjections = [
+  `CREATE TABLE project (
+    id          TEXT PRIMARY KEY,
+    directory   TEXT UNIQUE,
+    archived_at INTEGER
+  ) STRICT`,
+  `CREATE TABLE project_repository (
+    project_id TEXT NOT NULL,
+    path       TEXT NOT NULL UNIQUE,
+    url        TEXT
+  ) STRICT`,
+  `CREATE INDEX project_repository_project ON project_repository (project_id)`,
   `CREATE TABLE process (
     session_id           TEXT NOT NULL,
     id                   INTEGER NOT NULL,
@@ -224,64 +341,6 @@ export const PROJECTION_SCHEMA = [
     PRIMARY KEY (session_id, id)
   ) STRICT`,
   `CREATE UNIQUE INDEX execution_open ON execution (session_id) WHERE owner = 1`,
-  `CREATE TABLE inbox (
-    recipient_session_id   TEXT    NOT NULL,
-    id                     INTEGER NOT NULL,
-    sender_type            TEXT    NOT NULL CHECK (sender_type IN ('session', 'plugin', 'vibest', 'user')),
-    sender_session_id      TEXT,
-    sender_agent           TEXT,
-    sender_title           TEXT,
-    sender_machine         TEXT,
-    sender_plugin          TEXT,
-    sender_key             TEXT    NOT NULL,
-    about_session_id       TEXT,
-    text                   TEXT    NOT NULL,
-    request_id             TEXT,
-    transfer_id            TEXT,
-    status                 TEXT    NOT NULL CHECK (status IN ('pending', 'delivering', 'delivered', 'failed', 'dropped')),
-    sender_execution_id    INTEGER,
-    recipient_execution_id INTEGER,
-    enqueued_at            INTEGER NOT NULL DEFAULT 0,
-    delivery               TEXT    NOT NULL DEFAULT 'queue' CHECK (delivery IN ('steer', 'queue')),
-    PRIMARY KEY (recipient_session_id, id)
-  ) STRICT`,
-  `CREATE INDEX inbox_status ON inbox (status, recipient_session_id)`,
-  `CREATE INDEX inbox_sender ON inbox (sender_session_id) WHERE sender_session_id IS NOT NULL`,
-  `CREATE INDEX inbox_about ON inbox (about_session_id) WHERE about_session_id IS NOT NULL`,
-  `CREATE INDEX inbox_recipient_execution ON inbox (recipient_session_id, recipient_execution_id) WHERE recipient_execution_id IS NOT NULL`,
-  `CREATE UNIQUE INDEX inbox_request ON inbox (sender_key, request_id) WHERE request_id IS NOT NULL`,
-  `CREATE UNIQUE INDEX inbox_transfer ON inbox (transfer_id) WHERE transfer_id IS NOT NULL`,
-  `CREATE TABLE machine (
-    name         TEXT PRIMARY KEY,
-    target       TEXT NOT NULL,
-    machine_id   TEXT NOT NULL UNIQUE CHECK (length(machine_id) = 36),
-    connected_at INTEGER NOT NULL,
-    created_at   INTEGER NOT NULL
-  ) STRICT`,
-  `CREATE TABLE remote (
-    id           TEXT PRIMARY KEY CHECK (length(id) = 36),
-    name         TEXT NOT NULL,
-    connected_at INTEGER NOT NULL,
-    calls_me     TEXT NOT NULL DEFAULT ''
-  ) STRICT`,
-  `CREATE TABLE outbox (
-    id           TEXT PRIMARY KEY CHECK (length(id) = 36),
-    seq          INTEGER NOT NULL,
-    machine_id   TEXT NOT NULL,
-    session_id   TEXT NOT NULL,
-    recipient_session_id TEXT,
-    type         TEXT NOT NULL CHECK (type IN ('send', 'notice')),
-    text         TEXT NOT NULL,
-    actor_session_id TEXT,
-    actor_agent      TEXT,
-    actor_title      TEXT,
-    actor_machine    TEXT,
-    execution_id INTEGER,
-    created_at   INTEGER NOT NULL,
-    acked_at     INTEGER
-  ) STRICT`,
-  `CREATE INDEX outbox_machine ON outbox (machine_id, seq) WHERE acked_at IS NULL`,
-  `CREATE INDEX outbox_session ON outbox (session_id)`,
   `CREATE TABLE issue (
     id         TEXT    PRIMARY KEY,
     project_id TEXT    NOT NULL,
@@ -313,6 +372,10 @@ export const PROJECTION_SCHEMA = [
   `CREATE INDEX attention_session_open ON attention (session_id) WHERE resolved_at IS NULL AND session_id IS NOT NULL`,
   `CREATE INDEX attention_issue_open ON attention (issue_id) WHERE resolved_at IS NULL AND issue_id IS NOT NULL`,
 ]
+
+export const PROJECTION_SCHEMA = [...sharedProjections, ...ENVIRONMENT_SCHEMA]
+
+export const BASELINE_PROJECTION_SCHEMA = [...sharedProjections, ...BASELINE_ENVIRONMENT_SCHEMA]
 
 export const AUTOMATION_SCHEMA = [
   `CREATE TABLE automation (
@@ -349,11 +412,12 @@ export const PROJECTION_TABLES = {
   project: "id",
   project_repository: "path",
   session: "id",
-  session_edge: "from_session_id, to_machine_id, to_session_id",
+  session_edge: "from_environment_id, from_session_id, to_environment_id, to_session_id",
+  unresolved_edge: "from_session_id, to_machine_id, to_session_id",
   process: "session_id, id",
   execution: "session_id, id",
   inbox: "recipient_session_id, id",
-  machine: "name",
+  environment: "environment_id",
   remote: "id",
   outbox: "id",
   issue: "id",

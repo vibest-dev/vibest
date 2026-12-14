@@ -1,8 +1,7 @@
 {
-  "extends": "@vibest/tsconfig/base.json",
+  "extends": "@vibest/typescript/base.json",
   "compilerOptions": {
-    "types": ["node"],
-    "customConditions": []
+    "types": ["node"]
   },
   "include": ["src", "test"]
 }

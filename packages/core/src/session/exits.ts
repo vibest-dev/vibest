@@ -1,4 +1,4 @@
-import { sessionLabel } from "@vibest/schema/id"
+import { sessionLabel, type SessionId } from "@vibest/schema/id"
 import { LayerNode } from "@vibest/util/layer-node"
 import { Context, Effect, Layer } from "effect"
 
@@ -39,7 +39,7 @@ export const make = Effect.gen(function* () {
     Effect.gen(function* () {
       const failed = yield* lastScreen(h, session, execution)
       const queued = yield* inboxStore.pendingInbox(session.id)
-      const signed = queued.filter((r) => localSessionOf(r.sender) !== undefined)
+      const signed = queued.filter((r) => localSessionOf(r.sender, sessionStore.environmentId) !== undefined)
       const unsigned = queued.filter((r) => !signed.includes(r))
 
       if (signed.length > 0) yield* inbox.undelivered(session, signed, "it exited")
@@ -102,7 +102,7 @@ export const make = Effect.gen(function* () {
     if (!announce) yield* inbox.dropQueue(session, "it exited; send it again to resume it")
   })
 
-  const settle = Effect.fn("Exits.settle")(function* (h: Runtime, id: string, process: number | undefined) {
+  const settle = Effect.fn("Exits.settle")(function* (h: Runtime, id: SessionId, process: number | undefined) {
     const session = yield* sessionStore.getSession(id)
 
     if (session === undefined || session.process?.id !== process) return

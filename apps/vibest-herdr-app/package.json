@@ -1,6 +1,5 @@
 {
   "name": "vibest-herdr-app",
-  "version": "0.0.1-beta.17",
   "private": true,
   "description": "Vibest's herdr-app interface: a layout, light and dark themes, and one mod per layout block that herdr-app's shipped mods do not cover: a T3 Code style sidebar and top bar, and a panel of vibest sessions.",
   "license": "Apache-2.0",
@@ -14,7 +13,7 @@
     "build": "bun build.ts",
     "check": "for mod in dist/mods/*/; do herdr-app check \"$mod\" || exit 1; rm -f \"$mod\"gpui-kit.d.ts \"$mod\"herdr.d.ts \"$mod\"jsconfig.json; done",
     "typecheck": "tsrs --noEmit --fast && tsrs --noEmit --fast -p tsconfig.build.json",
-    "test": "cd ../.. && bun ./node_modules/vitest/vitest.mjs run apps/vibest-herdr-app",
+    "test": "bun ./node_modules/vitest/vitest.mjs run --config @vibest/vitest/config apps/vibest-herdr-app",
     "setup": "bun build.ts && bun install.ts",
     "lint": "cd ../.. && oxlint apps/vibest-herdr-app"
   },
@@ -22,5 +21,11 @@
     "@vibest/a2ui": "workspace:*",
     "@vibest/protocol": "workspace:*",
     "@vibest/schema": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/bun": "catalog:",
+    "@vibest/typescript": "workspace:*",
+    "@vibest/vitest": "workspace:*",
+    "vitest": "catalog:"
   }
 }

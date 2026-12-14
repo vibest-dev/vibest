@@ -7,6 +7,10 @@ import { Database } from "@vibest/core/database/database"
 import { Admission } from "@vibest/core/dispatch/admission"
 import { Dispatch } from "@vibest/core/dispatch/dispatch"
 import { Route } from "@vibest/core/dispatch/route"
+import { Edges } from "@vibest/core/environment/edges"
+import { Environments } from "@vibest/core/environment/environments"
+import { Inbound } from "@vibest/core/environment/inbound"
+import { Remote } from "@vibest/core/environment/remote"
 import { Harness } from "@vibest/core/harness"
 import { Integration } from "@vibest/core/harness/integration"
 import { Harnesses } from "@vibest/core/harness/registry"
@@ -16,10 +20,6 @@ import { Inbox } from "@vibest/core/inbox"
 import { InboxStore } from "@vibest/core/inbox/store"
 import { Integrations } from "@vibest/core/integration/integration"
 import { IssueStore } from "@vibest/core/issue/store"
-import { Edges } from "@vibest/core/machine/edges"
-import { Inbound } from "@vibest/core/machine/inbound"
-import { Machines } from "@vibest/core/machine/machines"
-import { Remote } from "@vibest/core/machine/remote"
 import { Mcp } from "@vibest/core/mcp"
 import { Plugins } from "@vibest/core/plugin"
 import * as PluginHost from "@vibest/core/plugin/host"
@@ -51,10 +51,10 @@ import { ToolOutput } from "@vibest/core/tool-output"
 import { Git } from "@vibest/core/worktree/git"
 import { LayerNode } from "@vibest/util/layer-node"
 
+import { Load } from "./environment/load.ts"
+import { Relay } from "./environment/relay.ts"
 import { EventFeed } from "./event-feed.ts"
 import * as Listing from "./listing.ts"
-import { Load } from "./machine/load.ts"
-import { Relay } from "./machine/relay.ts"
 
 export const services = LayerNode.group([
   Bus.node,
@@ -105,7 +105,7 @@ export const services = LayerNode.group([
   Inbound.node,
   SessionLaunch.node,
   Load.node,
-  Machines.node,
+  Environments.node,
   Relay.node,
   Remote.node,
   Edges.node,

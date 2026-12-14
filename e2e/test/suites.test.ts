@@ -2,14 +2,14 @@ import { expect, test } from "bun:test"
 import path from "node:path"
 
 const main = path.join(import.meta.dirname, "../src/main.ts")
-const workflow = path.join(import.meta.dirname, "../../.github/workflows/release.yml")
+const workflow = path.join(import.meta.dirname, "../../.github/workflows/e2e.yml")
+const release = path.join(import.meta.dirname, "../../.github/workflows/release.yml")
 const ci = path.join(import.meta.dirname, "../../.github/workflows/ci.yml")
 
-type Suite = { name: string; areas: string; shard?: string }
+type Part = { name: string; leg: string; areas?: string; shard?: string }
 
 type Job = {
-  steps: ReadonlyArray<{ run?: string }>
-  strategy?: { matrix: { suite?: ReadonlyArray<Suite>; part?: ReadonlyArray<{ shard: string }> } }
+  strategy?: { matrix: { include?: ReadonlyArray<Part> } }
 }
 
 const complete = (shards: ReadonlyArray<string | undefined>) => {
@@ -18,37 +18,43 @@ const complete = (shards: ReadonlyArray<string | undefined>) => {
   expect(shards.map((s) => s ?? "1/1").sort()).toEqual(Array.from({ length: n }, (_, i) => `${i + 1}/${n}`).sort())
 }
 
-type Workflow = { jobs: { e2e: Job; "e2e-npm": Job } }
+type Workflow = { jobs: { e2e: Job } }
 
 const parse = async (file: string) => Bun.YAML.parse(await Bun.file(file).text()) as Workflow
 
-test("the release workflow's e2e suites name every area exactly once, a sharded one in every part", async () => {
+test("the e2e workflow's suites name every area exactly once, a sharded one in every part", async () => {
   const listed = JSON.parse(Bun.spawnSync(["bun", main, "--list"]).stdout.toString()) as Array<{ area?: string }>
   const areas = [...new Set(listed.flatMap((c) => (c.area ? [c.area] : [])))].sort()
-  const r = await parse(workflow)
-  const suites = Map.groupBy(r.jobs.e2e.strategy!.matrix.suite!, (s) => s.areas)
+  const include = (await parse(workflow)).jobs.e2e.strategy!.matrix.include!
+  const curl = include.filter((part) => part.leg === "curl")
+  const npm = include.filter((part) => part.leg === "npm")
+  const suites = Map.groupBy(curl, (part) => part.areas ?? "")
 
-  for (const parts of suites.values()) complete(parts.map((s) => s.shard))
-  complete(r.jobs["e2e-npm"].strategy!.matrix.part!.map((p) => p.shard))
-  expect([...suites.keys()].flatMap((a) => a.split(" ")).sort()).toEqual(areas)
+  for (const parts of suites.values()) complete(parts.map((part) => part.shard))
+  complete(npm.map((part) => part.shard))
+  expect(include.flatMap((part) => (part.leg === "curl" || part.leg === "npm" ? [] : [part.leg]))).toEqual([])
+  expect(npm.every((part) => part.areas === undefined)).toBe(true)
+  expect(
+    [...suites.keys()]
+      .flatMap((areas) => areas.split(" "))
+      .filter(Boolean)
+      .sort(),
+  ).toEqual(areas)
 })
 
-test("CI's e2e jobs run the release workflow's suites and npm parts", async () => {
-  const [c, r] = [await parse(ci), await parse(workflow)]
+test("Release and CI, started by hand, run that workflow", async () => {
+  const gate = async (file: string) => {
+    const parsed = (await Bun.YAML.parse(await Bun.file(file).text())) as {
+      jobs: Record<string, { uses?: string; with?: { "release-gate"?: boolean; artifact?: string } }>
+    }
 
-  for (const job of ["e2e", "e2e-npm"] as const) expect(c.jobs[job].strategy).toEqual(r.jobs[job].strategy)
-})
-
-test("CI's e2e and e2e-npm jobs run the release workflow's verify commands, but for --no-cache", async () => {
-  const verify = (job: Job) =>
-    job.steps.flatMap((s) => (s.run?.includes("pnpm run verify") ? [s.run.replace(" --no-cache", "").trim()] : []))
-
-  const [c, r] = [await parse(ci), await parse(workflow)]
-
-  for (const job of ["e2e", "e2e-npm"] as const) {
-    expect(verify(c.jobs[job])).toHaveLength(1)
-    expect(verify(c.jobs[job])).toEqual(verify(r.jobs[job]))
+    return Object.values(parsed.jobs).flatMap((job) =>
+      job.uses === "./.github/workflows/e2e.yml" ? [[job.with?.["release-gate"], job.with?.artifact]] : [],
+    )
   }
+
+  expect(await gate(release)).toEqual([[true, "e2e-linux"]])
+  expect(await gate(ci)).toEqual([[false, "cli-build"]])
 })
 
 test("--shard refuses a value that is not exactly i/n with 1 <= i <= n", () => {

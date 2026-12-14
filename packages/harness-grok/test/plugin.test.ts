@@ -3,12 +3,16 @@ import fs from "node:fs"
 import os from "node:os"
 import path from "node:path"
 
+import { workspaceCli } from "@vibest/harness-build/cli"
 import { PROTOCOL } from "@vibest/schema/version"
 import { hookServer } from "@vibest/util/fakes/hook-server"
 import { assert, describe, it } from "vitest"
 
 import pkg from "../package.json" with { type: "json" }
-import { files } from "../src/plugin.ts"
+import { files as writeFiles } from "../src/plugin.ts"
+
+const { version, binary } = workspaceCli()
+const files = writeFiles(version)
 
 interface Command {
   readonly command: string
@@ -26,7 +30,6 @@ describe("@vibest/harness-grok", () => {
   const { dir, recorded, respond } = hookServer(files, "vibest-grok-")
   const tmp = path.join(dir, "tmp")
   fs.mkdirSync(tmp)
-  const cli = path.join(import.meta.dirname, "../../cli/dist/vibest")
 
   const run = (event: string, env: Record<string, string>, stdin = "{}") =>
     new Promise<{ readonly code: number; readonly stdout: string }>((resolve, reject) => {
@@ -34,7 +37,13 @@ describe("@vibest/harness-grok", () => {
       const args = hook.args.map((arg) => arg.replace("$" + "{GROK_PLUGIN_ROOT}", dir))
 
       const child = childProcess.spawn(hook.command, args, {
-        env: { PATH: process.env.PATH ?? "/usr/bin:/bin", VIBEST_HOME: dir, VIBEST_CLI_PATH: cli, TMPDIR: tmp, ...env },
+        env: {
+          PATH: process.env.PATH ?? "/usr/bin:/bin",
+          VIBEST_HOME: dir,
+          VIBEST_CLI_PATH: binary,
+          TMPDIR: tmp,
+          ...env,
+        },
         stdio: ["pipe", "pipe", "inherit"],
       })
 
@@ -74,7 +83,7 @@ describe("@vibest/harness-grok", () => {
     assert.isTrue(hooks.PreToolUse![0]!.hooks[0]!.failClosed)
     assert.deepStrictEqual(JSON.parse(files["plugin.json"]), {
       name: "vibest",
-      version: pkg.version,
+      version,
       description: pkg.description,
     })
   })
@@ -91,7 +100,7 @@ describe("@vibest/harness-grok", () => {
     assert.strictEqual(recorded[0]!.path, "/api/hook/grok/guard")
     assert.strictEqual(recorded[0]!.body, body)
     assert.strictEqual(recorded[0]!.headers["vibest-protocol"], String(PROTOCOL))
-    assert.strictEqual(recorded[0]!.headers["user-agent"], `vibest-grok/${pkg.version}`)
+    assert.strictEqual(recorded[0]!.headers["user-agent"], `vibest-grok/${version}`)
     assert.strictEqual(recorded[0]!.headers["vibest-session-id"], `${agent.VIBEST_SESSION_ID};process=7`)
     assert.isUndefined(recorded[0]!.headers["vibest-project-id"])
     assert.strictEqual(recorded[0]!.headers["vibest-harness"], "grok")

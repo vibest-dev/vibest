@@ -2,7 +2,8 @@ import fs from "node:fs/promises"
 import os from "node:os"
 import path from "node:path"
 
-import { endNoted, reapEndedRuns, startWatch, survivors } from "../../../tools/reap.ts"
+import { endNoted, reapEndedRuns, startWatch, survivors } from "@vibest/vitest/reap"
+
 import type { Check } from "../check.ts"
 import {
   binary,
@@ -19,11 +20,12 @@ import {
   World,
 } from "../world.ts"
 import { privateIn, redactor } from "../world/redact.ts"
+import { userPrivateValues } from "../world/shadow.ts"
 import { capture } from "../world/user-env.ts"
-import { cached, cacheKeys, rememberPasses } from "./cache.ts"
+import { cached, cacheKeys, rememberPasses, type Sources } from "./cache.ts"
 import { herdrSessionsIn, userConfigHome } from "./cleanup.ts"
 import { changedUserFiles, herdrSessionsLeft, historyNaming, userFileHashes } from "./invariants.ts"
-import { lastMs, pool, saveMs } from "./pool.ts"
+import { lastMs, pool, saveMs, shared } from "./pool.ts"
 
 export type Outcome = "pass" | "cached" | "fail" | "skip" | "flaky-under-load"
 
@@ -41,14 +43,19 @@ type Result = {
 
 export type Selected = { readonly area: string; readonly check: Check; readonly id: string }
 
-export const runChecks = async (o: {
-  readonly selected: ReadonlyArray<Selected>
-  readonly jobs: number | undefined
-  readonly strict: boolean
-  readonly noCache: boolean
-  readonly evidenceRoot: string
-}) => {
-  const { selected, jobs, strict, noCache } = o
+type Selection =
+  | { readonly noCache: true; readonly selected: ReadonlyArray<Selected> }
+  | { readonly noCache: boolean; readonly selected: ReadonlyArray<Selected & { readonly sources: Sources }> }
+
+export const runChecks = async (
+  o: Selection & {
+    readonly jobs: number | undefined
+    readonly strict: boolean
+    readonly evidenceRoot: string
+  },
+) => {
+  const { selected, jobs, strict } = o
+  const words = await userPrivateValues()
 
   if (!(await Bun.file(binary).exists())) {
     console.error(`no ${binary}; run pnpm run build first`)
@@ -133,11 +140,11 @@ export const runChecks = async (o: {
 
   const worlds: Array<string> = []
   const userFilesBefore = await userFileHashes()
-  const redact = redactor(login)
+  const redact = redactor(login, words)
 
   const once = async ({ area, check }: Selected, evidenceName: string): Promise<Result> => {
     const startedAt = new Date()
-    const world = await World.create(login)
+    const world = await World.create(login, words)
     worlds.push(world.root)
     let outcome: Outcome = "pass"
     let detail: string | undefined
@@ -209,6 +216,8 @@ export const runChecks = async (o: {
   const t0 = Date.now()
   const results = new Map<string, Result>()
 
+  const cacheDir = path.join(shared, "cache")
+
   const keyOf = await cacheKeys({
     login,
     binaries: [binary, compiled, compiledCli],
@@ -217,11 +226,11 @@ export const runChecks = async (o: {
     userFiles: userFilesBefore,
   })
 
-  const keys = new Map(await Promise.all(selected.map(async (c) => [c.id, await keyOf(c.area, c.id)] as const)))
-  const cacheable = (c: Selected) => !noCache && (c.check.tier ?? "gate") === "gate"
+  const cacheable = o.noCache ? [] : o.selected.filter((c) => (c.check.tier ?? "gate") === "gate")
+  const keys = new Map(await Promise.all(cacheable.map(async (c) => [c.id, await keyOf(c.sources, c.id)] as const)))
 
-  for (const c of selected)
-    if (cacheable(c) && (await cached(keys.get(c.id)!))) {
+  for (const c of cacheable)
+    if (await cached(keys.get(c.id)!, cacheDir)) {
       const r: Result = {
         id: c.id,
         area: c.area,
@@ -279,7 +288,7 @@ export const runChecks = async (o: {
         .map(async (e) => {
           const file = path.join(e.parentPath, e.name)
 
-          return privateIn(await fs.readFile(file, "utf8")).length > 0 ? [path.relative(evidence, file)] : []
+          return privateIn(await fs.readFile(file, "utf8"), words).length > 0 ? [path.relative(evidence, file)] : []
         }),
     )
   ).flat()
@@ -296,10 +305,9 @@ export const runChecks = async (o: {
   for (const line of invariants) console.log(`FAIL ${line}`)
 
   await rememberPasses(
-    selected
-      .filter((c) => cacheable(c) && results.get(c.id)?.outcome === "pass")
-      .map((c) => ({ key: keys.get(c.id)!, id: c.id })),
+    cacheable.filter((c) => results.get(c.id)?.outcome === "pass").map((c) => ({ key: keys.get(c.id)!, id: c.id })),
     invariants,
+    cacheDir,
   )
 
   await fs.writeFile(

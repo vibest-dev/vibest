@@ -11,6 +11,7 @@ import {
   searchReplies,
   turnReplyOf,
 } from "./turn-replies.ts"
+import { LOCAL, MINI } from "./vibest-mock.ts"
 
 const durable = { aggregateId: "ses_1", seq: 1, version: 1 }
 
@@ -93,19 +94,27 @@ describe("turn replies", () => {
 
   it("leaves only the latest reader live when a session is followed again after another", () => {
     const followed = new FollowedReplies()
-    const first = followed.follow("a")!
-    const other = followed.follow("b")!
-    const again = followed.follow("a")!
+    const first = followed.follow({ environmentId: LOCAL, sessionId: "a" })!
+    const other = followed.follow({ environmentId: LOCAL, sessionId: "b" })!
+    const again = followed.follow({ environmentId: LOCAL, sessionId: "a" })!
 
     expect([first, other, again].map((run) => followed.isLive(run))).toEqual([false, false, true])
     expect(again.sessionId).toBe("a")
   })
 
+  it("changes readers when another owner has the same session id", () => {
+    const followed = new FollowedReplies()
+    const old = followed.follow({ environmentId: LOCAL, sessionId: "s" })!
+    const next = followed.follow({ environmentId: MINI, sessionId: "s" })!
+    expect(followed.isLive(old)).toBe(false)
+    expect(next.environmentId).toBe(MINI)
+  })
+
   it("starts no second reader for the session it already follows, and none for no session", () => {
     const followed = new FollowedReplies()
-    const first = followed.follow("a")!
+    const first = followed.follow({ environmentId: LOCAL, sessionId: "a" })!
 
-    expect(followed.follow("a")).toBeNull()
+    expect(followed.follow({ environmentId: LOCAL, sessionId: "a" })).toBeNull()
     expect(followed.isLive(first)).toBe(true)
     expect(followed.follow(null)).toBeNull()
     expect(followed.isLive(first)).toBe(false)
@@ -113,11 +122,11 @@ describe("turn replies", () => {
 
   it("takes replies only from the live reader, and remembers the last event it has seen", () => {
     const followed = new FollowedReplies()
-    const stale = followed.follow("a")!
+    const stale = followed.follow({ environmentId: LOCAL, sessionId: "a" })!
 
-    followed.follow("b")
+    followed.follow({ environmentId: LOCAL, sessionId: "b" })
 
-    const live = followed.follow("a")!
+    const live = followed.follow({ environmentId: LOCAL, sessionId: "a" })!
 
     expect(followed.take(stale, [ended("e1", 10, "old")])).toBe(false)
     expect(followed.replies).toEqual([])
@@ -128,8 +137,8 @@ describe("turn replies", () => {
 
   it("says the replies could not be read until the stream answers, and only for the live reader", () => {
     const followed = new FollowedReplies()
-    const stale = followed.follow("a")!
-    const live = followed.follow("b")!
+    const stale = followed.follow({ environmentId: LOCAL, sessionId: "a" })!
+    const live = followed.follow({ environmentId: LOCAL, sessionId: "b" })!
 
     expect(followed.fail(stale)).toBe(false)
     expect(followed.failed).toBe(false)
@@ -142,24 +151,25 @@ describe("turn replies", () => {
   it("forgets a failure when another session is followed", () => {
     const followed = new FollowedReplies()
 
-    followed.fail(followed.follow("a")!)
-    followed.follow("b")
+    followed.fail(followed.follow({ environmentId: LOCAL, sessionId: "a" })!)
+    followed.follow({ environmentId: LOCAL, sessionId: "b" })
 
     expect(followed.failed).toBe(false)
   })
 
   it("drops what is kept for a session that no longer exists on a machine whose sessions are known", () => {
-    const live = new Set(["local:ses_1", "mini:ses_2"])
-    const loaded = new Set(["local", "mini"])
+    const live = new Set([`${LOCAL}:ses_1`, `${MINI}:ses_2`])
 
-    expect(liveSessionKeys(["local:ses_1", "local:ses_gone", "mini:ses_2", "mini:ses_gone"], live, loaded)).toEqual([
-      "local:ses_1",
-      "mini:ses_2",
-    ])
+    expect(
+      liveSessionKeys([`${LOCAL}:ses_1`, `${LOCAL}:ses_gone`, `${MINI}:ses_2`, `${MINI}:ses_gone`], live, new Set()),
+    ).toEqual([`${LOCAL}:ses_1`, `${MINI}:ses_2`])
   })
 
   it("keeps everything for a machine whose sessions are not known right now", () => {
-    expect(liveSessionKeys(["local:ses_1", "mini:ses_2"], new Set(), new Set())).toEqual(["local:ses_1", "mini:ses_2"])
-    expect(liveSessionKeys(["local:ses_1", "mini:ses_2"], new Set(), new Set(["local"]))).toEqual(["mini:ses_2"])
+    expect(liveSessionKeys([`${LOCAL}:ses_1`, `${MINI}:ses_2`], new Set(), null)).toEqual([
+      `${LOCAL}:ses_1`,
+      `${MINI}:ses_2`,
+    ])
+    expect(liveSessionKeys([`${LOCAL}:ses_1`, `${MINI}:ses_2`], new Set(), new Set([MINI]))).toEqual([`${MINI}:ses_2`])
   })
 })

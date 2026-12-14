@@ -1,6 +1,5 @@
 {
   "name": "@vibest/plugin-harnesses",
-  "version": "0.0.2-dev",
   "private": true,
   "license": "Apache-2.0",
   "type": "module",
@@ -9,8 +8,8 @@
     "./*": "./src/*.ts"
   },
   "scripts": {
-    "typecheck": "tsrs --noEmit --fast && tsrs --noEmit --fast -p tsconfig.core.json",
-    "test": "cd ../.. && bun ./node_modules/vitest/vitest.mjs run packages/plugin-harnesses/",
+    "typecheck": "tsrs --noEmit --fast && tsrs --noEmit --fast -p tsconfig.check.json",
+    "test": "bun ./node_modules/vitest/vitest.mjs run --config @vibest/vitest/config packages/plugin-harnesses/",
     "lint": "cd ../.. && oxlint packages/plugin-harnesses"
   },
   "dependencies": {
@@ -19,7 +18,12 @@
     "effect": "catalog:"
   },
   "devDependencies": {
+    "@effect/vitest": "catalog:",
+    "@types/bun": "catalog:",
     "@vibest/core": "workspace:*",
-    "@vibest/util": "workspace:*"
+    "@vibest/typescript": "workspace:*",
+    "@vibest/util": "workspace:*",
+    "@vibest/vitest": "workspace:*",
+    "vitest": "catalog:"
   }
 }

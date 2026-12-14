@@ -18,37 +18,42 @@ const tempWorld = async () => {
 }
 
 describe("world db helpers", () => {
-  test("entrySessionId resolves the latest live local root session", async () => {
-    const current = await tempWorld()
+  test.each(["origin_environment_id", "origin_machine_id"])(
+    "entrySessionId resolves the latest live local root session with %s",
+    async (origin) => {
+      const current = await tempWorld()
 
-    try {
-      const db = new Database(current.file)
-      db.run("CREATE TABLE project (id TEXT PRIMARY KEY, directory TEXT NOT NULL)")
-      db.run(
-        `CREATE TABLE session (
+      try {
+        const db = new Database(current.file)
+        db.run("CREATE TABLE project (id TEXT PRIMARY KEY, directory TEXT NOT NULL)")
+        db.run(
+          `CREATE TABLE session (
           id TEXT PRIMARY KEY,
           project_id TEXT NOT NULL,
           parent_session_id TEXT,
-          origin_machine_id TEXT,
+          ${origin} TEXT,
           created_at INTEGER NOT NULL,
           active_at INTEGER,
           ended_at INTEGER
         )`,
-      )
-      const directory = await fs.realpath(current.repo)
-      db.run("INSERT INTO project VALUES ('p1', ?)", [directory])
-      db.run("INSERT INTO session VALUES ('s-old', 'p1', NULL, NULL, 100, 100, NULL)")
-      db.run("INSERT INTO session VALUES ('s-child', 'p1', 's-old', NULL, 300, 300, NULL)")
-      db.run("INSERT INTO session VALUES ('s-remote', 'p1', NULL, 'm-remote', 400, 400, NULL)")
-      db.run("INSERT INTO session VALUES ('s-ended', 'p1', NULL, NULL, 500, 500, 501)")
-      db.run("INSERT INTO session VALUES ('s-active', 'p1', NULL, NULL, 200, 250, NULL)")
-      db.close()
+        )
+        const directory = await fs.realpath(current.repo)
+        db.run("INSERT INTO project VALUES ('p1', ?)", [directory])
+        db.run("INSERT INTO session VALUES ('s-old', 'p1', NULL, NULL, 100, 100, NULL)")
+        db.run("INSERT INTO session VALUES ('s-child', 'p1', 's-old', NULL, 300, 300, NULL)")
+        db.run(
+          "INSERT INTO session VALUES ('s-remote', 'p1', NULL, '00000000-0000-4000-8000-000000000002', 400, 400, NULL)",
+        )
+        db.run("INSERT INTO session VALUES ('s-ended', 'p1', NULL, NULL, 500, 500, 501)")
+        db.run("INSERT INTO session VALUES ('s-active', 'p1', NULL, NULL, 200, 250, NULL)")
+        db.close()
 
-      expect(await entrySessionId(current.repo, current.home)).toBe("s-active")
-    } finally {
-      await fs.rm(current.root, { recursive: true, force: true })
-    }
-  })
+        expect(await entrySessionId(current.repo, current.home)).toBe("s-active")
+      } finally {
+        await fs.rm(current.root, { recursive: true, force: true })
+      }
+    },
+  )
 
   test("SESSIONS formats structured process.terminal values", async () => {
     const db = new Database(":memory:")

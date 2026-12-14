@@ -2,16 +2,13 @@ import fs from "node:fs"
 import path from "node:path"
 import url from "node:url"
 
-import pkg from "../package.json" with { type: "json" }
+import { buildArgs } from "@vibest/harness-build/write"
+
 import manifest from "../src/manifest.json" with { type: "json" }
 
 const root = path.dirname(path.dirname(url.fileURLToPath(import.meta.url)))
 
-const { version } = pkg
-
-if (version === "") throw new Error("package.json has no version")
-
-const outdir = path.resolve(process.argv[2] ?? path.join(root, "dist"))
+const { outdir, version } = buildArgs()
 
 const write = (name: string, text: string | Buffer) => {
   fs.mkdirSync(path.dirname(path.join(outdir, name)), { recursive: true })

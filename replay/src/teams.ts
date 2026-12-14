@@ -1,23 +1,14 @@
 import fs from "node:fs"
 import path from "node:path"
 
-import type { Check } from "../../e2e/src/check.ts"
-import { isolatedCore } from "../../e2e/src/scenarios/hc.ts"
-import { project } from "../../e2e/src/scenarios/inbox.ts"
-import {
-  binary,
-  checkout,
-  entryIdInLs,
-  expect,
-  needs,
-  row,
-  rows,
-  SESSIONS,
-  until,
-  type World,
-} from "../../e2e/src/world.ts"
-import { claudeShadow, FAKE_ANTHROPIC_KEY } from "../../e2e/src/world/shadow.ts"
+import type { Check } from "@vibest/e2e/check"
+import { isolatedCore } from "@vibest/e2e/scenarios/hc"
+import { project } from "@vibest/e2e/scenarios/inbox"
+import { binary, checkout, entryIdInLs, expect, needs, row, rows, SESSIONS, until, type World } from "@vibest/e2e/world"
+import { claudeShadow, FAKE_ANTHROPIC_KEY } from "@vibest/e2e/world/shadow"
+
 import { recordedModel, recordedPi } from "./recorded-model.ts"
+import type { ExpectedExit } from "./terminal-notice.ts"
 
 const completed = (w: World, id: string) =>
   row<{ n: number }>(w, "SELECT count(*) AS n FROM execution WHERE session_id = ? AND outcome = 'succeeded'", id)?.n ??
@@ -121,7 +112,7 @@ const team = async (
   w: World,
   name: string,
   task: string,
-  body: (entry: string) => Promise<void>,
+  body: (entry: string, expectExit: (expected: ExpectedExit) => void) => Promise<void>,
   prepare: (repo: string) => Promise<void> = async () => undefined,
 ) => {
   needs("pi", "hc")
@@ -150,7 +141,8 @@ const team = async (
 
   const model = await recordedModel(
     name,
-    {
+    () => ({
+      environment: [w.environmentId],
       home: [path.join(w.root, "home"), path.join(fs.realpathSync(w.root), "home")],
       root: [w.root, fs.realpathSync(w.root)],
       dashed: [w.root, fs.realpathSync(w.root)].map((p) => p.replace(/[/.]/g, "-")),
@@ -158,7 +150,7 @@ const team = async (
       vibest: [binary],
       pi: [pi],
       scratch: [`vibest-${process.getuid!()}`],
-    },
+    }),
     (held) => teamState(w, held),
   )
 
@@ -225,7 +217,7 @@ const team = async (
     })
     const entry = await entryIdInLs(w, repo, 90_000)
     await w.ok(["send", entry, "--", task], { cwd: repo })
-    await Promise.race([body(entry), model.missed])
+    await Promise.race([body(entry, model.expectExit), model.missed])
     await Promise.race([until("every execution of the team ended", () => working(w) === 0, MODEL_WAIT), model.missed])
     await model.finish()
   } catch (e) {
@@ -359,7 +351,7 @@ const checks: ReadonlyArray<Check> = [
         w,
         "S22-team",
         "Start one Pi agent with vibest run to run exactly this shell command and report its output: touch started && sleep 600. If you are told it stopped or failed, look at it with vibest read and tell me in one line what you saw.",
-        async (entry) => {
+        async (entry, expectExit) => {
           const child = await childOf(w, entry)
           await until(
             "the child ran its command",
@@ -380,19 +372,24 @@ const checks: ReadonlyArray<Check> = [
             .trim()
 
           expect(ps === String(pid), `the child's harness ${pid} is running`)
+          const local = w.environmentId
+
+          const notice = () =>
+            row<{ execution: string | null; text: string; projectId: string; title: string }>(
+              w,
+              `SELECT CASE WHEN i.status = 'delivered' THEN i.recipient_execution_id END AS execution,
+                      i.text, s.project_id AS projectId, s.title
+               FROM inbox i JOIN session s ON s.id = i.about_session_id
+               WHERE i.about_session_id = ? AND i.recipient_session_id = ? AND i.sender_type = 'vibest'
+                 AND i.source_environment_id = ? AND i.status IN ('delivering', 'delivered')`,
+              child.id,
+              entry,
+              local,
+            )
+
+          expectExit({ root: w.root, owner: child.id, recipient: entry, notice })
           process.kill(pid!, "SIGTERM")
-          await takenAndCompleted(
-            w,
-            entry,
-            "the notice about the child",
-            () =>
-              row<{ execution: string | null }>(
-                w,
-                "SELECT recipient_execution_id AS execution FROM inbox WHERE about_session_id = ? AND recipient_session_id = ? AND sender_type = 'vibest' AND recipient_execution_id IS NOT NULL",
-                child.id,
-                entry,
-              )?.execution ?? undefined,
-          )
+          await takenAndCompleted(w, entry, "the notice about the child", () => notice()?.execution ?? undefined)
         },
       ),
   },

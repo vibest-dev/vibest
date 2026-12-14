@@ -4,23 +4,31 @@ import util from "node:util"
 import { assert, describe, it } from "@effect/vitest"
 import { probe } from "@vibest/client/client"
 import { LOG_MAX_BYTES } from "@vibest/client/logging"
+import { tempDaemonLayout } from "@vibest/core/fakes/directory"
 import * as Platform from "@vibest/platform-bun/bun"
 import { ID } from "@vibest/schema/id"
 import { Layout } from "@vibest/schema/layout"
 import { PROTOCOL } from "@vibest/schema/version"
-import { PATH_WITHOUT_HARNESS_CLIS, pingOf, recordedInfo, runVibestd, tempDirectory } from "@vibest/testkit/fakes"
+import {
+  PATH_WITHOUT_HARNESS_CLIS,
+  pingOf,
+  recordedInfo,
+  runVibestd as startVibestd,
+  tempDirectory,
+} from "@vibest/testkit/fakes"
 import { Effect, Fiber, FileSystem } from "effect"
 
+const runVibestd = startVibestd(require.resolve("@vibest/cli/main"))
 const execFile = util.promisify(childProcess.execFile)
 
-const server = (home: string, extraEnv: Record<string, string> = {}) =>
-  runVibestd(home, { HOME: home, VIBEST_HOME: home, PATH: PATH_WITHOUT_HARNESS_CLIS, ...extraEnv })
+const server = (home: string) =>
+  runVibestd(home, { HOME: home, VIBEST_HOME: home, TMPDIR: home, PATH: PATH_WITHOUT_HARNESS_CLIS })
 
 describe.concurrent("vibestd.json lock", () => {
   it.live("a lock file this user may only read: vibestd fails as unavailable, never as a second holder", () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem
-      const layout = yield* Layout.make(yield* tempDirectory("vibest-home-"))
+      const layout = yield* tempDaemonLayout()
       yield* fs.writeFileString(layout.serverInfo, "")
       yield* fs.chmod(layout.serverInfo, 0o400)
       const run = yield* server(layout.home)
@@ -37,7 +45,7 @@ describe.concurrent("vibestd.json lock", () => {
     () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem
-        const layout = yield* Layout.make(yield* tempDirectory("vibest-home-"))
+        const layout = yield* tempDaemonLayout()
         assert.isDefined(yield* Platform.server.lock(layout.serverInfo))
         yield* fs.writeFileString(layout.socket, "")
         const run = yield* server(layout.home)
@@ -54,12 +62,13 @@ describe.concurrent("vibestd.json lock", () => {
     () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem
-        const layout = yield* Layout.make(yield* tempDirectory("vibest-home-"))
+        const layout = yield* tempDaemonLayout()
         const line = `${"x".repeat(127)}\n`
         const count = Math.ceil((LOG_MAX_BYTES + 1) / line.length)
         yield* fs.writeFileString(layout.log, `HEAD-CONCURRENT-TRIM\n${line.repeat(count)}TAIL-CONCURRENT-TRIM\n`)
         const starts = yield* Effect.forEach([1, 2, 3, 4], () => Effect.forkScoped(server(layout.home)))
         const ping = yield* pingOf(layout.socket)
+        assert.deepStrictEqual(ping.runtimes, [])
         const running = [...starts]
         const exited: Array<{ readonly code: number; readonly stdout: string; readonly stderr: string }> = []
 
@@ -99,7 +108,7 @@ describe.concurrent("vibestd.json lock", () => {
     () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem
-        const layout = yield* Layout.make(yield* tempDirectory("vibest-home-"))
+        const layout = yield* tempDaemonLayout()
         const first = yield* Effect.forkScoped(server(layout.home))
         const old = yield* pingOf(layout.socket)
         const info = yield* recordedInfo(layout.serverInfo, old.instance)
@@ -153,7 +162,7 @@ describe.concurrent("vibestd.json lock", () => {
     () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem
-        const layout = yield* Layout.make(yield* tempDirectory("vibest-ws-pid-"))
+        const layout = yield* tempDaemonLayout()
         yield* fs.writeFileString(layout.serverInfo, "")
         yield* fs.chmod(layout.serverInfo, 0o644)
 
@@ -179,9 +188,7 @@ describe.concurrent("vibestd.json lock", () => {
     "records http in ServerInfo even when vibest.json still has the removed tcpListener key",
     () =>
       Effect.gen(function* () {
-        const fs = yield* FileSystem.FileSystem
-        const layout = yield* Layout.make(yield* tempDirectory("vibest-ws-env-"))
-        yield* fs.writeFileString(layout.config, JSON.stringify({ tcpListener: false }))
+        const layout = yield* tempDaemonLayout({ tcpListener: false })
         const proc = yield* Effect.forkScoped(server(layout.home))
         const ping = yield* pingOf(layout.socket)
         const info = yield* recordedInfo(layout.serverInfo, ping.instance)

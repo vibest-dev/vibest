@@ -19,7 +19,6 @@ import {
   VIA_HEADER,
   viaOf,
 } from "@vibest/schema/headers"
-import { randomId } from "@vibest/schema/id"
 import { Layout } from "@vibest/schema/layout"
 import { PROTOCOL } from "@vibest/schema/version"
 import * as Server from "@vibest/server/server"
@@ -34,12 +33,13 @@ import {
   type TestServices,
   until,
   projectOf,
+  newUuid,
 } from "@vibest/testkit/fakes"
 import * as Platform from "@vibest/testkit/platform"
 import { nextProcess } from "@vibest/testkit/sessions-helpers"
-import { Effect, Layer, type Scope } from "effect"
+import { Effect, FileSystem, Layer, type Scope } from "effect"
 
-const shipped = agyHarness(() => "")
+const shipped = agyHarness(FileSystem.makeNoop({}))
 
 const agy = { ...AGY, guardCall: shipped.guardCall!, guardAnswer: shipped.guardAnswer! }
 
@@ -173,7 +173,6 @@ const project = Effect.gen(function* () {
 
   const { sessionId: worker } = yield* sessions.run({
     agent: "general",
-    machine: { id: "local" },
     root: repo,
     parentSessionId: "creator",
     projectId: key,
@@ -316,7 +315,6 @@ describe("vibestd's unified HTTP API", () => {
 
       const { sessionId: agyId } = yield* sessions.run({
         agent: "general",
-        machine: { id: "local" },
         root: repo,
         parentSessionId: "creator",
         projectId: key,
@@ -409,12 +407,12 @@ describe("vibestd's unified HTTP API", () => {
       const { worker, projectId, sessionStore } = yield* project
       const layout = yield* Layout
       yield* until(sessionStore.getSession(worker), (s) => (s?.process?.placedAt ?? null) !== null)
-      const machineId = randomId()
+      const environmentId = newUuid()
 
       const values = new Map([
         [PROTOCOL_HEADER, String(PROTOCOL)],
         [GENERATION_HEADER, String(GENERATION)],
-        [VIA_HEADER, viaOf(machineId)],
+        [VIA_HEADER, viaOf(environmentId)],
         [SESSION_HEADER, worker],
         [PROJECT_HEADER, String(projectId)],
       ])
@@ -423,8 +421,8 @@ describe("vibestd's unified HTTP API", () => {
         layout.socket,
         "POST",
         "/api/remote/hello",
-        peerHeaders(machineId),
-        JSON.stringify({ machineId, name: "peer", callsMe: "local" }),
+        peerHeaders(environmentId),
+        JSON.stringify({ environmentId, name: "peer", callsMe: "local" }),
       )
 
       assert.strictEqual(hello.status, 200)

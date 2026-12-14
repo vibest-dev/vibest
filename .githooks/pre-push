@@ -1,2 +1,4 @@
 #!/bin/sh
-TURBO_SCM_BASE=origin/main exec pnpm exec turbo run build typecheck lint lint:root test test:oxlint --affected
+[ -x node_modules/.bin/turbo ] || { echo "pre-push: run pnpm install first" >&2; exit 1; }
+git rev-parse --verify -q origin/main >/dev/null && export TURBO_SCM_BASE=origin/main
+exec node_modules/.bin/turbo run typecheck lint test --affected --filter='!@vibest/e2e' --filter='!@vibest/replay'

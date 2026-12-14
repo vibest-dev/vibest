@@ -46,7 +46,7 @@ export const AutomationHandler = HttpApiBuilder.group(VibestApi, "server.automat
           if (caller !== undefined && !caller.here)
             return yield* new Forbidden({
               method: "automation.create",
-              message: `session ${caller.sessionId} runs on another machine; it creates its automations there`,
+              message: `session ${caller.sessionId} runs in another environment; it creates its automations there`,
             })
           const project = yield* checks.project("automation.create")
           const actor = yield* checks.actor

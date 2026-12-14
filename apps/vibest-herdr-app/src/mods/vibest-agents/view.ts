@@ -2,7 +2,7 @@ import { v_flex } from "gpui-base"
 import { div, type Element } from "gpui-kit"
 
 import type { PanelBadges } from "../../shared/panel-tabs.ts"
-import { groupAgents, type MachineMember, mainSession, type ProjectGroup } from "../../shared/project-groups.ts"
+import { groupAgents, type ProjectMember, mainSession, type ProjectGroup } from "../../shared/project-groups.ts"
 import type { Selected } from "../../shared/session-ui.ts"
 import { SMALL } from "../../shared/text-size.ts"
 import type { Theme } from "../../shared/theme-colors.ts"
@@ -24,7 +24,7 @@ export const shownGroup = (groups: readonly ProjectGroup[], chosen: Selected | n
 const inspectorBody = (
   t: Theme,
   shown: Selected | null,
-  member: MachineMember | null,
+  member: ProjectMember | null,
   bundle: ProjectBundle | null,
   state: VibestState,
   now: number,
@@ -48,7 +48,7 @@ const panelNote = (t: Theme, note: string): Element =>
 export const inspectorView = (
   t: Theme,
   shown: Selected | null,
-  member: MachineMember | null,
+  member: ProjectMember | null,
   bundle: ProjectBundle | null,
   state: VibestState,
   now: number,

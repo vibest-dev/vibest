@@ -15,7 +15,7 @@ import { LayerNode } from "@vibest/util/layer-node"
 import { Context, Deferred, Effect, Predicate } from "effect"
 import { HttpApiBuilder } from "effect/http-api"
 
-import { Kind } from "../machine/kind.ts"
+import { Kind } from "../environment/kind.ts"
 import { Requests } from "../requests.ts"
 import { stopOnce as stopServer } from "../stop.ts"
 import { UpdateCheck } from "../update-check.ts"
@@ -37,7 +37,7 @@ export const ServerHandler = HttpApiBuilder.group(VibestApi, "server.server", (h
     const identity = yield* Identity
     const updateStatus = yield* UpdateCheck.Service
     const { version } = yield* App.Service
-    const { kind: machineKind } = yield* Kind.HostKind
+    const { kind } = yield* Kind.HostKind
     const shutdown = yield* Shutdown
     const drain = yield* Drain.Service
     const bus = yield* Bus.Service
@@ -57,7 +57,7 @@ export const ServerHandler = HttpApiBuilder.group(VibestApi, "server.server", (h
           Effect.map(([rows, update]) => ({
             protocol: PROTOCOL,
             version,
-            machineKind,
+            kind,
             runtimes: rows,
             update,
             ...identity,

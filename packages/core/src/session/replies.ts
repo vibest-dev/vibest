@@ -1,6 +1,6 @@
 import type { Actor } from "@vibest/schema/event"
 import type { Detail, HarnessId } from "@vibest/schema/session"
-import { Option, Schema } from "effect"
+import { Effect, Option, Schema } from "effect"
 
 import { pulls } from "../harness/registry.ts"
 import type { HarnessDefinition } from "../plugin/domains.ts"
@@ -51,15 +51,15 @@ export const sessionEnvelope = (
   id: string,
   message: string,
   {
-    machine,
+    environmentId,
     attachments = [],
-  }: { readonly machine?: string | undefined; readonly attachments?: ReadonlyArray<string> } = {},
+  }: { readonly environmentId?: string | undefined; readonly attachments?: ReadonlyArray<string> } = {},
 ) =>
   envelope(
     "vibest-agent-message",
     [
       ["session-id", id],
-      ...(machine === undefined ? [] : ([["machine", machine]] as const)),
+      ...(environmentId === undefined ? [] : ([["environment-id", environmentId]] as const)),
       ...attachments.map((file) => ["attachment", file] as const),
     ],
     ["message", message],
@@ -76,7 +76,7 @@ export const envelopeOf = (sender: Actor, message: string) => {
     case "plugin":
       return envelope("vibest-message", [["plugin", sender.plugin]], ["message", message])
     case "session":
-      return sessionEnvelope(sender.sessionId, message, { machine: sender.machine })
+      return sessionEnvelope(sender.sessionId, message, { environmentId: sender.environmentId })
   }
 }
 
@@ -86,7 +86,7 @@ const ENVELOPED =
 export const unwrapped = (rendered: string) => ENVELOPED.exec(rendered)?.[2] ?? rendered
 
 type Delivered = {
-  readonly sender: Actor
+  readonly sender: Detail["sender"]
   readonly text: string
 }
 
@@ -111,11 +111,18 @@ export type ObservedEnd = {
   readonly execution?: number | undefined
 }
 
-export const executionEndOf = (adapter: HarnessDefinition, raw: string, at: number): ObservedEnd | undefined => {
+export const executionEndOf = (
+  adapter: HarnessDefinition,
+  raw: string,
+  at: number,
+): Effect.Effect<ObservedEnd | undefined> => {
   const event = jsonObject(raw)
-  const observed = event && adapter.executionEnd?.(event)
 
-  return observed ? executionEndFrom(adapter, observed, at) : undefined
+  if (event === undefined || adapter.executionEnd === undefined) return Effect.succeed(undefined)
+
+  return Effect.map(adapter.executionEnd(event), (observed) =>
+    observed ? executionEndFrom(adapter, observed, at) : undefined,
+  )
 }
 
 const PLAIN_ID_NOT_A_FLAG = /^\w[\w.:-]{0,127}$/

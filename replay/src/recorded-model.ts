@@ -2,10 +2,11 @@ import fs from "node:fs/promises"
 import os from "node:os"
 import path from "node:path"
 
+import { checkout } from "@vibest/e2e/world"
+import { piShadow } from "@vibest/e2e/world/shadow"
 import { Predicate, type Schema } from "effect"
 
-import { checkout } from "../../e2e/src/world.ts"
-import { piShadow } from "../../e2e/src/world/shadow.ts"
+import { type ExpectedExit, terminalNotice } from "./terminal-notice.ts"
 
 type Recorded = {
   readonly request: { readonly path: string; readonly body: Schema.Json }
@@ -21,7 +22,6 @@ const PLACEHOLDERS: ReadonlyArray<readonly [string, RegExp]> = [
   ["billing", /(?<=x-anthropic-billing-header: )[^\n]*/g],
   ["platform", /(?<=Platform: )\S+|(?<=Shell: )\S+|(?<=OS Version: )[^\n]+|(?<=Commands run on )\S+ using \S+/g],
   ["day", /\b(Mon|Tue|Wed|Thu|Fri|Sat|Sun) (Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) \d{2} \d{4}\b/g],
-  ["terminal", /(?<=Its terminal shows[^\n]*:\n)[\s\S]*?(?=\n<\/message>|$)/g],
   ["assets", /(?<=\/cache\/assets\/)[^/"\s\\]+/g],
   ["worktree", /(?<=worktrees\/[^/\s"]+\/)[0-9a-f]{4}\b/g],
   ["uuid", /\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/gi],
@@ -41,7 +41,7 @@ const literalsOf = (literals: Record<string, ReadonlyArray<string>>) =>
 const normalizer = (literals: Record<string, ReadonlyArray<string>>) => {
   const known = literalsOf(literals)
 
-  return (body: Schema.Json) => {
+  return (body: Schema.Json, session: string | undefined, exit: ExpectedExit | undefined) => {
     const mapping = new Map<string, string>()
     const counts = new Map<string, number>()
     const seen = new Map<string, string>()
@@ -59,7 +59,10 @@ const normalizer = (literals: Record<string, ReadonlyArray<string>>) => {
     }
 
     const inString = (text: string) => {
-      let out = text
+      let out =
+        exit && text.startsWith("<vibest-message>") && text.includes("Its terminal shows")
+          ? terminalNotice(text, session, exit, (screen) => placeholderOf("terminal", screen))
+          : text
 
       for (const [name, value] of known) out = out.replaceAll(value, `<${name}>`)
 
@@ -196,7 +199,7 @@ type Held = {
 
 export const recordedModel = async (
   name: string,
-  literals: Record<string, ReadonlyArray<string>>,
+  worldLiterals: () => Record<string, ReadonlyArray<string>>,
   team: (held: ReadonlySet<string>) => {
     readonly atRest: boolean
     readonly busy: ReadonlyArray<string>
@@ -218,12 +221,23 @@ export const recordedModel = async (
 
   const stored = recording ? undefined : ((await Bun.file(file).json()) as Cassette)
 
-  const scrubbed =
-    stored === undefined
-      ? { ...literals, user: [os.userInfo().username], host: [os.hostname(), os.hostname().split(".")[0]!] }
-      : literals
+  const prepare = () => {
+    const literals = worldLiterals()
 
-  const normalize = normalizer(scrubbed)
+    const scrubbed =
+      stored === undefined
+        ? { ...literals, user: [os.userInfo().username], host: [os.hostname(), os.hostname().split(".")[0]!] }
+        : literals
+
+    const unknown = Object.fromEntries(Object.entries(literals).map(([n, v]) => [`<${n}>`, v[0] ?? ""]))
+
+    return { normalize: normalizer(scrubbed), scrubbed, unknown }
+  }
+
+  let exit: ExpectedExit | undefined
+  let prepared: ReturnType<typeof prepare> | undefined
+  const substitutions = () => (prepared ??= prepare())
+
   const interactions: Array<Recorded> = stored?.interactions ?? []
   const used = new Set<number>()
   const held: Array<Held> = []
@@ -233,13 +247,11 @@ export const recordedModel = async (
   missed.promise.catch(() => undefined)
   const keyOf = (request: Recorded["request"]) => JSON.stringify(request)
 
-  const unknown = Object.fromEntries(Object.entries(literals).map(([n, v]) => [`<${n}>`, v[0] ?? ""]))
-
   const respond = ({ status, contentType, body }: Recorded["response"], mapping: Map<string, string>) =>
     new Response(
       body
         .replace(/<[a-z]+:\d+>/g, (placeholder) => mapping.get(placeholder) ?? placeholder)
-        .replace(/<[a-z]+>/g, (p) => unknown[p] ?? p),
+        .replace(/<[a-z]+>/g, (p) => substitutions().unknown[p] ?? p),
       { status, headers: { "content-type": contentType } },
     )
 
@@ -285,7 +297,7 @@ export const recordedModel = async (
     for (const [placeholder, value] of [...mapping].toSorted(([, a], [, b]) => b.length - a.length))
       body = body.replace(new RegExp(`(?<![0-9A-Za-z_])${RegExp.escape(value)}(?![0-9A-Za-z_])`, "g"), placeholder)
 
-    for (const [n, value] of literalsOf(scrubbed)) body = body.replaceAll(value, `<${n}>`)
+    for (const [n, value] of literalsOf(substitutions().scrubbed)) body = body.replaceAll(value, `<${n}>`)
 
     return { status: answer.status, contentType: answer.headers.get("content-type") ?? "application/json", body }
   }
@@ -392,13 +404,24 @@ export const recordedModel = async (
     idleTimeout: 0,
     fetch: async (req) => {
       const raw = await req.text()
-      const { body, mapping } = normalize(JSON.parse(raw) as Schema.Json)
       const url = new URL(req.url)
-      const request = { path: `${url.pathname}${url.search}`, body: conversationOf(body) }
 
       const session = url.pathname.endsWith("/messages")
         ? /You are session (ses_[0-9A-Za-z]{26})\./.exec(raw)?.[1]
         : undefined
+
+      let normalized
+
+      try {
+        normalized = substitutions().normalize(JSON.parse(raw) as Schema.Json, session, exit)
+      } catch (error) {
+        miss(String(error))
+
+        return new Response("invalid replay request", { status: 500 })
+      }
+
+      const { body, mapping } = normalized
+      const request = { path: `${url.pathname}${url.search}`, body: conversationOf(body) }
 
       if (session === undefined) {
         if (stored !== undefined) return side(request, mapping)
@@ -425,6 +448,9 @@ export const recordedModel = async (
     url: `http://127.0.0.1:${server.port}`,
     mode: stored === undefined ? ("record" as const) : ("replay" as const),
     missed: missed.promise,
+    expectExit: (expected: ExpectedExit) => {
+      exit = expected
+    },
     stop: () => {
       clearInterval(stepper)
       server.stop(true)

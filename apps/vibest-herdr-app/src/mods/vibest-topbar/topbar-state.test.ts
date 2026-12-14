@@ -7,7 +7,7 @@ import {
   pruneProjectTabs,
   sessionTabKey,
 } from "../../shared/project-tabs.ts"
-import { type SessionFields, sessionOf } from "../../shared/vibest-mock.ts"
+import { LOCAL, mockState, type SessionFields, sessionOf } from "../../shared/vibest-mock.ts"
 import type { VibestSession } from "../../shared/vibest-model.ts"
 import { activeTopbarTab, topbarState } from "./topbar-state.ts"
 
@@ -15,7 +15,7 @@ const makeSession = (overrides: SessionFields = {}): VibestSession =>
   sessionOf({
     sessionId: "ses_1",
     projectId: "prj_1",
-    machine: "local",
+    environmentId: LOCAL,
     parentSessionId: null,
     title: "Main thread",
     agent: "coordinator",
@@ -56,7 +56,7 @@ describe("topbarState", () => {
 
     tabs = activateProjectTab(tabs, "proj-vibest", {
       kind: "session",
-      machine: "local",
+      environmentId: LOCAL,
       sessionId: "ses_1",
       title: "Fallback",
       topLevel: true,
@@ -64,7 +64,7 @@ describe("topbarState", () => {
     })
     tabs = activateProjectTab(tabs, "proj-vibest", {
       kind: "session",
-      machine: "local",
+      environmentId: LOCAL,
       sessionId: "ses_sub",
       title: "Worker",
       topLevel: false,
@@ -72,6 +72,7 @@ describe("topbarState", () => {
     })
 
     const state = topbarState({
+      state: mockState(1),
       layout: layout({ hidden: false, active: "agents" }),
       projectTabs: tabs,
       activeProjectKey: "proj-vibest",
@@ -83,9 +84,10 @@ describe("topbarState", () => {
     expect(state.tabs).toEqual([
       {
         kind: "session",
-        key: sessionTabKey("local", "ses_1"),
+        key: sessionTabKey({ environmentId: LOCAL, sessionId: "ses_1" }),
         projectKey: "proj-vibest",
-        machine: "local",
+        environmentId: LOCAL,
+        label: null,
         sessionId: "ses_1",
         title: "Main thread",
         status: "working",
@@ -94,7 +96,7 @@ describe("topbarState", () => {
         closable: true,
         entry: {
           kind: "session",
-          machine: "local",
+          environmentId: LOCAL,
           sessionId: "ses_1",
           title: "Fallback",
           topLevel: true,
@@ -107,7 +109,7 @@ describe("topbarState", () => {
   it("shows a temporary active New session tab when startRequest is active", () => {
     const tabs = activateProjectTab(EMPTY_PROJECT_TABS, "proj-vibest", {
       kind: "session",
-      machine: "local",
+      environmentId: LOCAL,
       sessionId: "ses_1",
       title: "Main thread",
       topLevel: true,
@@ -115,6 +117,7 @@ describe("topbarState", () => {
     })
 
     const state = topbarState({
+      state: mockState(1),
       layout: layout({ hidden: true, active: "files" }, true),
       projectTabs: tabs,
       activeProjectKey: "proj-vibest",
@@ -137,6 +140,7 @@ describe("topbarState", () => {
 
   it("has no tabs and no add button when no project is active", () => {
     const state = topbarState({
+      state: mockState(1),
       layout: layout({ hidden: true, active: "agents" }),
       projectTabs: EMPTY_PROJECT_TABS,
       activeProjectKey: null,
@@ -152,10 +156,11 @@ describe("topbarState", () => {
 
   it("finds the active tab index for the start tab and the empty state", () => {
     const startState = topbarState({
+      state: mockState(1),
       layout: layout({ hidden: true, active: "files" }, true),
       projectTabs: activateProjectTab(EMPTY_PROJECT_TABS, "proj-vibest", {
         kind: "session",
-        machine: "local",
+        environmentId: LOCAL,
         sessionId: "ses_1",
         title: "Main thread",
         topLevel: true,
@@ -175,7 +180,7 @@ describe("topbarState", () => {
   it("selects the parent tab when a promoted child is back under that parent", () => {
     let tabs = activateProjectTab(EMPTY_PROJECT_TABS, "proj-a", {
       kind: "session",
-      machine: "local",
+      environmentId: LOCAL,
       sessionId: "parent",
       title: "Parent",
       topLevel: true,
@@ -184,7 +189,7 @@ describe("topbarState", () => {
 
     tabs = activateProjectTab(tabs, "proj-a", {
       kind: "session",
-      machine: "local",
+      environmentId: LOCAL,
       sessionId: "child",
       title: "Child",
       topLevel: true,
@@ -195,7 +200,7 @@ describe("topbarState", () => {
       sessions: [
         {
           projectKey: "proj-a",
-          machine: "local",
+          environmentId: LOCAL,
           sessionId: "parent",
           title: "Parent",
           isTop: true,
@@ -204,7 +209,7 @@ describe("topbarState", () => {
         },
         {
           projectKey: "proj-a",
-          machine: "local",
+          environmentId: LOCAL,
           sessionId: "child",
           title: "Child",
           isTop: false,
@@ -212,10 +217,11 @@ describe("topbarState", () => {
           parentId: "parent",
         },
       ],
-      loadedSessionMachines: new Set(["local"]),
+      pendingEnvironments: new Set(),
     })
 
     const drawn = topbarState({
+      state: mockState(1),
       layout: layout({ hidden: true, active: "agents" }),
       projectTabs: pruned,
       activeProjectKey: "proj-a",

@@ -1,8 +1,10 @@
-import { Effect, type FileSystem, type Path, Predicate } from "effect"
+import { Clock, Effect, type FileSystem, type Path, Predicate, Random } from "effect"
 
 export * as PrivateFile from "./private-file.ts"
 
-const randomSuffix = (): string => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`
+const randomSuffix = Effect.gen(function* () {
+  return `${(yield* Clock.currentTimeMillis).toString(36)}-${(yield* Random.next).toString(36).slice(2, 10)}`
+})
 
 export const writeAtomic = (
   fs: FileSystem.FileSystem,
@@ -14,7 +16,7 @@ export const writeAtomic = (
   Effect.gen(function* () {
     const dir = path.dirname(filePath)
     yield* fs.makeDirectory(dir, { recursive: true })
-    const tmpPath = path.join(dir, `.${path.basename(filePath)}.${randomSuffix()}.tmp`)
+    const tmpPath = path.join(dir, `.${path.basename(filePath)}.${yield* randomSuffix}.tmp`)
 
     yield* fs.writeFileString(tmpPath, content).pipe(
       Effect.andThen(mode === undefined ? Effect.void : fs.chmod(tmpPath, mode)),
@@ -33,7 +35,7 @@ export const writePrivateAtomic = (
     const dir = path.dirname(filePath)
     yield* fs.makeDirectory(dir, { recursive: true, mode: 0o700 })
     yield* fs.chmod(dir, 0o700).pipe(Effect.ignore)
-    const tmpPath = path.join(dir, `.${path.basename(filePath)}.${randomSuffix()}.tmp`)
+    const tmpPath = path.join(dir, `.${path.basename(filePath)}.${yield* randomSuffix}.tmp`)
 
     const written = Predicate.isString(content)
       ? fs.writeFileString(tmpPath, content, { mode: 0o600 })

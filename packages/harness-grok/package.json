@@ -1,6 +1,5 @@
 {
   "name": "@vibest/harness-grok",
-  "version": "0.0.2-dev",
   "private": true,
   "description": "vibest's Grok Build plugin: a session's execution-end result and the tool guard, loaded with `grok --plugin-dir`.",
   "license": "Apache-2.0",
@@ -21,15 +20,18 @@
     "./plugin": "./src/plugin.ts"
   },
   "scripts": {
-    "build": "bun ../../tools/harness-files.ts .",
-    "prepack": "bun run build",
     "typecheck": "tsrs --noEmit --fast",
-    "test": "cd ../.. && bun ./node_modules/vitest/vitest.mjs run packages/harness-grok",
+    "test": "bun ./node_modules/vitest/vitest.mjs run --config @vibest/vitest/config packages/harness-grok",
     "lint": "cd ../.. && oxlint packages/harness-grok"
   },
   "devDependencies": {
+    "@types/bun": "catalog:",
+    "@vibest/harness-build": "workspace:*",
     "@vibest/schema": "workspace:*",
     "@vibest/testkit": "workspace:*",
-    "@vibest/util": "workspace:*"
+    "@vibest/typescript": "workspace:*",
+    "@vibest/util": "workspace:*",
+    "@vibest/vitest": "workspace:*",
+    "vitest": "catalog:"
   }
 }

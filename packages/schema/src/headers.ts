@@ -5,14 +5,14 @@ export const PROJECT_HEADER = "vibest-project-id"
 export const HARNESS_HEADER = "vibest-harness"
 export const APP_HEADER = "vibest-app"
 export const DIRECTORY_HEADER = "vibest-directory"
-export const MACHINE_HEADER = "vibest-machine"
+export const ENVIRONMENT_ID_HEADER = "vibest-environment-id"
 export const AUTHORIZATION_HEADER = "authorization"
 export const USER_AGENT_HEADER = "user-agent"
 export const VIA_HEADER = "via"
 export const PREFER_HEADER = "prefer"
 export const MINIMAL_ANSWER = "return=minimal"
 
-export type Grammar = "integer" | "token" | "item" | "path" | "machine" | "bearer" | "products" | "via" | "preference"
+export type Grammar = "integer" | "token" | "item" | "path" | "uuid" | "bearer" | "products" | "via" | "preference"
 
 export type Header = {
   readonly name: string
@@ -29,7 +29,7 @@ export const HEADERS: ReadonlyArray<Header> = [
     forwarded: false,
     tcp: true,
     description:
-      "The PROTOCOL of the caller's vibest install; another is refused with ProtocolRejected. A machine sends vibest-generation and via instead",
+      "The PROTOCOL of the caller's vibest install; another is refused with ProtocolRejected. An environment sends vibest-generation and via instead",
   },
   {
     name: GENERATION_HEADER,
@@ -37,7 +37,7 @@ export const HEADERS: ReadonlyArray<Header> = [
     forwarded: false,
     tcp: false,
     description:
-      "The GENERATION of the calling machine's vibestd, sent with via; another is refused with ProtocolRejected",
+      "The GENERATION of the calling environment's vibestd, sent with via; another is refused with ProtocolRejected",
   },
   {
     name: SESSION_HEADER,
@@ -72,21 +72,21 @@ export const HEADERS: ReadonlyArray<Header> = [
     grammar: "path",
     forwarded: true,
     tcp: false,
-    description: "The caller's folder, percent-encoded UTF-8",
+    description: "The caller's folder as raw UTF-8 bytes, not percent-encoded",
   },
   {
-    name: MACHINE_HEADER,
-    grammar: "machine",
+    name: ENVIRONMENT_ID_HEADER,
+    grammar: "uuid",
     forwarded: false,
     tcp: true,
-    description: "Send the call on to this machine (a name from machine.list); that machine's vibestd answers it",
+    description: "The UUID of the destination environment; omit for a local call",
   },
   {
     name: AUTHORIZATION_HEADER,
     grammar: "bearer",
     forwarded: false,
     tcp: true,
-    description: "Bearer token vibestd wrote at its start; on the TCP listener only",
+    description: "Bearer token vibestd wrote at its start; required on the TCP listener, not used on the Unix socket",
   },
   {
     name: USER_AGENT_HEADER,
@@ -100,15 +100,14 @@ export const HEADERS: ReadonlyArray<Header> = [
     grammar: "via",
     forwarded: false,
     tcp: false,
-    description: "1.1 <machineId>: the machine a call between machines comes from",
+    description: "1.1 <environmentId>: the environment a call between environments comes from",
   },
   {
     name: PREFER_HEADER,
     grammar: "preference",
     forwarded: false,
     tcp: true,
-    description:
-      "return=minimal (RFC 7240): a JSON answer over SPILL_BYTES is written to a file and answered with Spilled in its place; without it the whole answer comes back",
+    description: `${MINIMAL_ANSWER} (RFC 7240), optional: a buffered JSON 200 over 20 KiB may be the Spilled schema instead of the success schema; otherwise the success schema comes back whole. Event streams and errors are unchanged`,
   },
 ]
 
@@ -219,7 +218,7 @@ export const integrationVersion = (userAgent: string | undefined) => {
   return undefined
 }
 
-export const viaOf = (machineId: string) => `1.1 ${machineId}`
+export const viaOf = (environmentId: string) => `1.1 ${environmentId}`
 
 export const viaOrigin = (via: string | undefined) => {
   const first = via?.split(",")[0]?.trim().split(/\s+/)

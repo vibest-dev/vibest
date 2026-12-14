@@ -2,20 +2,27 @@ packages:
   - apps/*
   - docs
   - packages/*
-  - tools/tsconfig
+  - tools/typescript
+  - tools/library
   - tools/verify
   - tools/bench
   - tools/eval
+  - tools/oxlint
+  - tools/vitest
+  - tools/harness-build
+  - .agents/skills
   - e2e
   - replay
   - skills
 catalog:
+  "@types/bun": 1.4.5
   # Effect v4 moves in lockstep: every `effect` / `@effect/*` package on one version, or two runtimes meet. Exact pins.
   effect: 4.1.7
   "@effect/platform-bun": 4.1.7
   "@effect/platform-node-shared": 4.1.7
   "@effect/sql-sqlite-bun": 4.1.7
   "@effect/vitest": 4.1.7
+  vitest: 5.1.2
   "@earendil-works/pi-coding-agent": 1.7.0
   "@opencode/ai": 2.4.4
   "@opencode/schema": 2.4.4

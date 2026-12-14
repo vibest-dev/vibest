@@ -1,17 +1,20 @@
 {
   "name": "@vibest/verify",
-  "version": "0.0.2-dev",
   "private": true,
   "description": "Proves vibest works as a user gets it: gates, an npm install of the packed CLI, and every E2E check on it. Not published.",
   "type": "module",
   "scripts": {
     "verify": "bun src/verify.ts",
-    "typecheck": "tsrs --noEmit --fast -p tsconfig.json",
+    "typecheck": "tsrs --noEmit --fast",
     "lint": "cd ../.. && oxlint tools/verify"
   },
   "devDependencies": {
     "@types/node": "26.6.11",
     "@vibest/cli": "workspace:*",
+    "@vibest/e2e": "workspace:*",
+    "@vibest/plugin": "workspace:*",
+    "@vibest/schema": "workspace:*",
+    "@vibest/typescript": "workspace:*",
     "effect": "catalog:"
   }
 }

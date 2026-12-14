@@ -4,11 +4,13 @@ import http from "node:http"
 import { assert, describe } from "@effect/vitest"
 import { cliHeaders } from "@vibest/client/client"
 import { Bus, ProjectChanged, SessionChanged } from "@vibest/core/bus"
+import { Identity } from "@vibest/core/identity"
 import { Project } from "@vibest/core/project"
 import { ProjectStore } from "@vibest/core/project/store"
 import { SessionStore } from "@vibest/core/session/store"
 import { sessionHeaders } from "@vibest/protocol/protocol"
 import type { EventStream } from "@vibest/schema/event-stream"
+import { SessionId } from "@vibest/schema/id"
 import { Layout } from "@vibest/schema/layout"
 import { EdgeDirected } from "@vibest/schema/session"
 import { EventFeed, SUBSCRIBER_BUDGET } from "@vibest/server/event-feed"
@@ -83,6 +85,8 @@ describe("the event stream", () => {
       const { repo, project, entryId, entryClient } = yield* withEntry
       const { next, c } = yield* watching(repo)
       const connected = yield* next(isSnapshot)
+      const owner = (yield* Identity.Service).id
+      assert.strictEqual(connected.environmentId, owner)
       assert.deepStrictEqual(Object.keys(connected.data), ["stream"])
 
       const { sessionId: id } = yield* entryClient["server.session"]["session.run"]({
@@ -94,6 +98,8 @@ describe("the event stream", () => {
           e.type === "session.updated" && e.data.session.sessionId === id && e.data.session.execution?.outcome === null,
       )
 
+      assert.strictEqual(ran.environmentId, owner)
+      assert.strictEqual(ran.data.session.environmentId, owner)
       assert.strictEqual(ran.data.session.parentSessionId, entryId)
       assert.strictEqual(ran.data.session.projectId, project)
       assert.strictEqual(ran.data.session.task, "do it")
@@ -108,6 +114,7 @@ describe("the event stream", () => {
         (e): e is Of<"project.updated"> => e.type === "project.updated" && e.data.project.directory === other,
       )
 
+      assert.strictEqual(seen.environmentId, owner)
       assert.deepStrictEqual(seen.data.project, {
         projectId: opened.projectId,
         directory: other,
@@ -121,11 +128,18 @@ describe("the event stream", () => {
         (e): e is Of<"session.archived"> => e.type === "session.archived" && e.data.sessionId === id,
       )
 
+      assert.strictEqual(archived.environmentId, owner)
       assert.strictEqual(archived.durable.aggregateId, id)
-      yield* next(
+      assert.match(archived.eventId, /^evt_/)
+      assert.ok(archived.createdAt > 0)
+      assert.isFalse("id" in archived || "created" in archived)
+
+      const removed = yield* next(
         (e): e is Of<"session.removed"> =>
           e.type === "session.removed" && e.data.sessionId === id && e.data.projectId === project,
       )
+
+      assert.strictEqual(removed.environmentId, owner)
     }),
   )
 
@@ -133,6 +147,7 @@ describe("the event stream", () => {
     "an exited-but-unarchived session stays on the stream without a terminal until it is archived",
     Effect.gen(function* () {
       const sessionStore = yield* SessionStore.Service
+      const owner = (yield* Identity.Service).id
       const { repo, project, entryClient } = yield* withEntry
       const { next, c } = yield* watching(repo)
       yield* next(isSnapshot)
@@ -153,13 +168,17 @@ describe("the event stream", () => {
           e.type === "session.updated" && e.data.session.sessionId === id && e.data.session.terminal === null,
       )
 
+      assert.strictEqual(exited.environmentId, owner)
       assert.notStrictEqual(exited.data.session.state, "running")
 
       yield* c["server.session"]["session.archive"]({ params: { sessionId: id }, payload: {} })
-      yield* next(
+
+      const removed = yield* next(
         (e): e is Of<"session.removed"> =>
           e.type === "session.removed" && e.data.sessionId === id && e.data.projectId === project,
       )
+
+      assert.strictEqual(removed.environmentId, owner)
     }),
   )
 
@@ -318,7 +337,7 @@ describe("the event stream", () => {
       const read = projectStore.activeProjects
       let failing = true
       Object.assign(projectStore, {
-        activeProjects: (id?: string) => (failing ? Effect.die("unreadable") : read(id)),
+        activeProjects: (id?: Parameters<typeof read>[0]) => (failing ? Effect.die("unreadable") : read(id)),
       })
       yield* bus.publish(ProjectChanged, { projectId: project })
       const ended = yield* Effect.flip(Stream.runDrain(before))
@@ -419,7 +438,8 @@ describe("the event stream", () => {
       const idSet = new Set(ids)
 
       Object.assign(sessionStore, {
-        sessionIdentity: (id: string) => (idSet.has(id) ? Effect.succeed({ projectId: project }) : read(id)),
+        sessionIdentity: (id: string) =>
+          idSet.has(id) ? Effect.succeed({ id: SessionId.make(id), projectId: project }) : read(id),
       })
 
       for (const id of ids) yield* bus.publish(SessionChanged, { sessionId: id })
@@ -580,9 +600,16 @@ describe("the event stream", () => {
       const { next } = yield* watching(repo)
       yield* next(isSnapshot)
 
+      const environmentId = (yield* Identity.Service).id
+
+      const spec = EdgeDirected.make({
+        from: [{ environmentId, sessionId: a.sessionId }],
+        to: [{ environmentId, sessionId: b.sessionId }],
+      })
+
       yield* cli["server.session"]["session.link"]({
         headers: {},
-        payload: { spec: EdgeDirected.make({ from: [{ sessionId: a.sessionId }], to: [{ sessionId: b.sessionId }] }) },
+        payload: { spec },
       })
 
       const linked = yield* next(
@@ -592,11 +619,17 @@ describe("the event stream", () => {
           e.data.session.to.some((t) => t.sessionId === b.sessionId),
       )
 
-      assert.deepStrictEqual(linked.data.session.to.map((t) => t.sessionId).sort(), [b.sessionId, entryId].sort())
+      assert.sameDeepMembers(
+        [...linked.data.session.to],
+        [
+          { environmentId, sessionId: b.sessionId },
+          { environmentId, sessionId: entryId },
+        ],
+      )
 
       yield* cli["server.session"]["session.unlink"]({
         headers: {},
-        payload: { spec: EdgeDirected.make({ from: [{ sessionId: a.sessionId }], to: [{ sessionId: b.sessionId }] }) },
+        payload: { spec },
       })
 
       const unlinked = yield* next(
@@ -606,7 +639,7 @@ describe("the event stream", () => {
           !e.data.session.to.some((t) => t.sessionId === b.sessionId),
       )
 
-      assert.deepStrictEqual(unlinked.data.session.to, [{ sessionId: entryId }])
+      assert.deepStrictEqual(unlinked.data.session.to, [{ environmentId, sessionId: entryId }])
     }),
   )
 
@@ -616,9 +649,11 @@ describe("the event stream", () => {
       const sessionStore = yield* SessionStore.Service
       const { repo, entryId, entryClient } = yield* withEntry
 
-      const { sessionId: childId } = yield* entryClient["server.session"]["session.run"]({
+      const ran = yield* entryClient["server.session"]["session.run"]({
         payload: { agent: "general", callerEnv: {}, harness: "pi", prompt: "work" },
       })
+
+      const childId = SessionId.make(ran.sessionId)
 
       yield* until(
         sessionStore.getSession(childId),
@@ -635,6 +670,7 @@ describe("the event stream", () => {
           e.type === "session.updated" && e.data.session.sessionId === childId && e.data.session.terminal === null,
       )
 
+      assert.strictEqual(exited.environmentId, (yield* Identity.Service).id)
       assert.notStrictEqual(exited.data.session.state, "running")
     }),
   )

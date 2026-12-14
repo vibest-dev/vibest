@@ -21,7 +21,7 @@ export const THIS_COMMIT = Bun.spawnSync(["git", "rev-parse", "HEAD"], { cwd: ch
   .stdout.toString()
   .trim()
 
-const VERSIONED = ["packages", "skills", "tools/tsconfig", "tools/verify"]
+const PUBLISHED = ["packages/cli/package.json", "packages/plugin/package.json", "packages/schema/package.json"]
 
 const run = async (cwd: string, argv: ReadonlyArray<string>, env: Record<string, string>) => {
   const child = Bun.spawn([...argv], { cwd, env, stdin: "ignore", stdout: "pipe", stderr: "pipe" })
@@ -42,24 +42,10 @@ const exists = (file: string) =>
   )
 
 const setVersion = async (source: string, version: string) => {
-  const manifests = (
-    await Promise.all(
-      VERSIONED.map(async (top) => {
-        const dir = path.join(source, top)
+  for (const rel of PUBLISHED) {
+    const manifest = path.join(source, rel)
+    const pkg = JSON.parse(await fs.readFile(manifest, "utf8")) as { version: string }
 
-        if (await exists(path.join(dir, "package.json"))) return [path.join(dir, "package.json")]
-        const children = await fs.readdir(dir, { withFileTypes: true })
-
-        return children.filter((c) => c.isDirectory()).map((c) => path.join(dir, c.name, "package.json"))
-      }),
-    )
-  ).flat()
-
-  for (const manifest of manifests) {
-    if (!(await exists(manifest))) continue
-    const pkg = JSON.parse(await fs.readFile(manifest, "utf8")) as { version?: string }
-
-    if (pkg.version === undefined) continue
     await fs.writeFile(manifest, `${JSON.stringify({ ...pkg, version }, null, 2)}\n`)
   }
 }

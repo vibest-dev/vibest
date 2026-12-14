@@ -1,6 +1,8 @@
 package api
 
 import (
+	"encoding/json"
+	"strings"
 	"testing"
 
 	"github.com/vibest-dev/vibest/go/sock"
@@ -26,7 +28,7 @@ func TestTypesRoundTripLikeSerde(t *testing.T) {
 		{"AutomationAction", func() any { return new(AutomationAction) }, `{"code":"x"}`, ""},
 		{"McpStatus", func() any { return new(McpStatus) }, `{"type":"connected","extra":1}`, `{"type":"connected"}`},
 		{"McpStatus", func() any { return new(McpStatus) }, `{"error":"boom","type":"failed"}`, `{"type":"failed","error":"boom"}`},
-		{"EventSubscribeEvent", func() any { return new(EventSubscribeEvent) }, `{"type":"project.removed","eventId":"evt_1","createdAt":1,"machine":"mini","data":{"projectId":"prj_1"}}`, `{"type":"project.removed","eventId":"evt_1","createdAt":1,"machine":"mini","data":{"projectId":"prj_1"}}`},
+		{"EventSubscribeEvent", func() any { return new(EventSubscribeEvent) }, `{"type":"project.removed","eventId":"evt_1","createdAt":1,"environmentId":"00000000-0000-4000-8000-000000000001","data":{"projectId":"prj_1"}}`, `{"type":"project.removed","eventId":"evt_1","createdAt":1,"environmentId":"00000000-0000-4000-8000-000000000001","data":{"projectId":"prj_1"}}`},
 		{"FormWhen", func() any { return new(FormWhen) }, `{"key":"k","op":"eq","value":3}`, `{"key":"k","op":"eq","value":3}`},
 		{"FormWhen", func() any { return new(FormWhen) }, `{"key":"k","op":"eq","value":"s"}`, `{"key":"k","op":"eq","value":"s"}`},
 		{"FormWhen", func() any { return new(FormWhen) }, `{"key":"k","op":"eq","value":true}`, `{"key":"k","op":"eq","value":true}`},
@@ -90,14 +92,19 @@ func TestDiscriminatedUnionsBuildFromGo(t *testing.T) {
 		t.Fatalf("got %s", got)
 	}
 	var event EventSubscribeEvent
-	if err := decodeInto([]byte(`{"type":"project.removed","eventId":"evt_1","createdAt":1,"machine":"mini","data":{"projectId":"prj_1"}}`), &event); err != nil || event.ProjectRemoved == nil || *event.ProjectRemoved.Machine != "mini" || event.ProjectRemoved.Data.ProjectId != "prj_1" {
+	if err := decodeInto([]byte(`{"type":"project.removed","eventId":"evt_1","createdAt":1,"environmentId":"00000000-0000-4000-8000-000000000001","data":{"projectId":"prj_1"}}`), &event); err != nil || event.ProjectRemoved == nil || event.ProjectRemoved.EnvironmentID != "00000000-0000-4000-8000-000000000001" || event.ProjectRemoved.Data.ProjectId != "prj_1" {
 		t.Fatalf("decoded %+v, %v", event, err)
 	}
 }
 
 func TestRequiredListsEncodeEmptyNotNull(t *testing.T) {
-	if got := sock.JSON(AttentionResolveRequest{}); got == "" {
-		t.Fatal("empty")
+	got := sock.JSON(AttentionResolveResponse{})
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal([]byte(got), &fields); err != nil {
+		t.Fatal(err)
+	}
+	if string(fields["data"]) != "[]" {
+		t.Fatalf("got %s, want data to be []", got)
 	}
 }
 
@@ -125,5 +132,28 @@ func TestEndpointsMetadata(t *testing.T) {
 	}
 	if EndpointServerPing != byID["server.ping"] || EndpointEventSubscribe != byID["event.subscribe"] {
 		t.Fatal("named endpoints differ from AllEndpoints")
+	}
+}
+
+func TestPublicDurableFactsLeaveOutRoutingAndTarget(t *testing.T) {
+	decode := func(raw string) EventSubscribeEvent {
+		t.Helper()
+		var event EventSubscribeEvent
+		if err := decodeInto([]byte(raw), &event); err != nil {
+			t.Fatal(err)
+		}
+		return event
+	}
+	created := decode(`{"type":"session.created","eventId":"evt_1","createdAt":1,"environmentId":"00000000-0000-4000-8000-000000000001","durable":{"aggregateId":"ses_1","seq":1,"version":3},"data":{"sessionId":"ses_1","projectId":"prj_1","agent":"general","title":"t","directory":"/w","harness":"pi","routing":{"decisions":{"harness":"p"},"trace":[]}}}`)
+	if created.SessionCreated == nil || created.SessionCreated.Data.SessionId != "ses_1" || strings.Contains(sock.JSON(created), "routing") {
+		t.Fatalf("created %s", sock.JSON(created))
+	}
+	handoff := decode(`{"type":"session.handoff.done","eventId":"evt_2","createdAt":1,"environmentId":"00000000-0000-4000-8000-000000000001","durable":{"aggregateId":"ses_1","seq":2,"version":3},"data":{"sessionId":"ses_1","harness":"pi","actor":{"type":"user"},"routing":{"decisions":{},"trace":[]}}}`)
+	if handoff.SessionHandoffDone == nil || handoff.SessionHandoffDone.Data.Harness != "pi" || strings.Contains(sock.JSON(handoff), "routing") {
+		t.Fatalf("handoff %s", sock.JSON(handoff))
+	}
+	added := decode(`{"type":"environment.added","eventId":"evt_3","createdAt":1,"environmentId":"00000000-0000-4000-8000-000000000001","durable":{"aggregateId":"00000000-0000-4000-8000-000000000002","seq":1,"version":3},"data":{"name":"mc","environmentId":"00000000-0000-4000-8000-000000000002","target":{"type":"ssh","destination":"mc"}}}`)
+	if added.EnvironmentAdded == nil || added.EnvironmentAdded.Data.Name != "mc" || added.EnvironmentAdded.Data.EnvironmentID != "00000000-0000-4000-8000-000000000002" || strings.Contains(sock.JSON(added), "target") {
+		t.Fatalf("added %s", sock.JSON(added))
 	}
 }

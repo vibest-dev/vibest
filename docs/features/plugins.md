@@ -5,7 +5,7 @@ vibestd loads plugins from the vibest home's plugins folder and from `vibest.jso
 entry is `{ "plugin", "options" }`. `vibest doctor` names an unknown key, a bad section and an entry it did not load;
 one bad section does not drop the others. The file is JSON with comments and trailing commas, and an edit is read
 without a restart. When a section does not decode: `plugins` and `concurrency` keep the last value that did; `codemode`
-keeps the last allowlist that did; `providers` fails that call and does not apply it; `defaultHarness` is unset, so the
+keeps the last allowlist that did; `providers` fails that call and does not apply it when a field vibest reads is invalid; a field it does not read is named and ignored; `defaultHarness` is unset, so the
 builtin default is used. A missing file is an empty config (`codemode` then uses its default allowlist). Any other read
 error keeps what was in force for `plugins`, `concurrency` and `codemode`, and fails the `providers` call. Each
 capability below says what it is and when it counts as working.
@@ -34,10 +34,10 @@ fails and prints the reason. A hook that throws instead of returning an Effect b
 
 ## G5. A routing plugin picks the harness
 
-A plugin can pick the harness for `vibest run`. The builtin plugin `vibest.harness-default` picks Claude when nothing else has
-chosen (no `--harness`, nothing to inherit) and Claude is available; with `"-vibest.harness-default"` in `plugins` and no
-plugin of one's own, such a run fails saying there is no harness to inherit. With a plugin that picks Pi, the same run starts a Pi session, `vibest ls`
-names the plugin as the one that decided the harness (the `routing` field of `vibest ls` and `vibest result`; `vibest
+A plugin can pick the harness for a new `vibest run` that names none; it cannot change `--harness`, `--provider` or `--model`,
+nor the harness of a resumed or handed-off session. With nothing chosen, vibest uses the default harness ([H7](harnesses.md#h7-the-default-harness-is-claude)). With a
+plugin that picks Pi, the run starts a Pi session, `vibest ls` names the plugin (`plugin:<id>`) as the one that decided
+the harness (the `routing` field of `vibest ls` and `vibest result`; `vibest
 run` itself prints only `{"sessionId":"<session id>",…}`), and the result arrives.
 
 ## G6. A built-in plugin changes a harness
@@ -78,7 +78,7 @@ does not set it up again; editing the plugin itself does.
 
 A plugin (the public API's `event.subscribe`) that subscribes to `session.inbox.enqueued`, `session.created`, `session.execution.started` and
 `session.execution.succeeded` gets those facts of a real Pi subagent, in that order, and none it did not ask for. A plugin that
-subscribes to every fact gets only public facts (`PublicEvents`: `project.*`, public `session.*`, `session.execution.*` and `session.inbox.*` facts, and `machine.added` / `machine.removed` — excluding `process.*`, `session.execution.allocated`, `session.execution.input.typed`, internal bookkeeping/transport facts, fields such as `processId` and `transferId`, and ephemeral events). After the plugin is edited, the new revision gets the next agent's
+subscribes to every fact gets only public facts (`PublicEvents`: `project.*`, public `session.*`, `session.execution.*` and `session.inbox.*` facts, and `environment.added` / `environment.removed` — excluding `process.*`, `session.execution.allocated`, `session.execution.input.typed`, internal bookkeeping/transport facts, fields such as `processId`, `transferId`, `routing` on `session.created` and `session.handoff.done`, and `target` on `environment.added`, and ephemeral events). After the plugin is edited, the new revision gets the next agent's
 facts and the old one gets nothing more.
 
 ## G13. A plugin written with Promises
@@ -88,12 +88,13 @@ with Promises, an adapter over the Effect form. A Promise plugin's `session.hook
 `vibest run -- <task>` to a real Pi and `vibest ls` names it as the decider, its `event.subscribe` iterator gets the
 agent's `session.execution.succeeded`, and deleting its file unloads it and runs the cleanup its `setup` returned. A
 user plugin in the Effect form runs with only its `Scope` (and vibestd's logger and tracer) in its context: a built-in
-service is not reachable from it. A file whose default export is neither form is listed as failed with
+service is not reachable from it. A file whose default export is neither form, or that names both `effect` and `setup`,
+is listed as failed with
 `must export default Plugin.define({ id, effect }) or Plugin.define({ id, setup }) from @vibest/plugin`.
 
 ## G14. A builtin plugin can be removed
 
-`"-<id>"` in `vibest.json` removes the builtin plugin with that exact id (for example `"-vibest.harness-default"`); `"-*"` and
+`"-<id>"` in `vibest.json` removes the builtin plugin with that exact id (for example `"-vibest.runtime-choice"`); `"-*"` and
 `"-prefix.*"` never match builtins. The removal counts from the config text as soon as vibestd starts. While user plugins
 are still importing, a start is refused with `PluginsNotActive`, naming the plugins still loading, and does not run on
 a partial set. Once they are active, `vibest doctor` no longer lists the builtin active, and deleting the line brings it back
@@ -123,7 +124,7 @@ vibest.report-reminder") naming the subagent and the execution. A subagent that 
 message during the execution, a root session, and a failed or interrupted execution get nothing. An execution that
 ended while the plugin was not loaded, or while vibestd was restarting, is reported once when it loads: the plugin
 checks each session's latest execution then. Without the plugin, nothing is sent. A message the subagent sends to a
-session it started on another machine does not count as sending: it is not a report to the session that started it.
+session it started in another environment does not count as sending: it is not a report to the session that started it.
 
 ## G19. A config file created after vibestd started
 
@@ -142,7 +143,7 @@ the session that started it receives one message from the plugin: "<title> (<id>
 stopped. Send it a message with vibest send to resume it; archive it with vibest archive when you no longer need it."
 The plugin checks again at the moment it stops a session, and a session that did anything in between, or now has an
 execution open or a message waiting, keeps running and its creator hears nothing. A root session, a session with an
-open execution, and a session started from another machine (its creator is not on this machine) keep running. The
+open execution, and a session started from another environment (its creator is not here) keep running. The
 plugin keeps no state of its own: it reads each session's last activity, so a vibestd restart changes nothing.
 
 ## G21. Tool calls are guarded with `tool.hook("experimental.execute.before")`

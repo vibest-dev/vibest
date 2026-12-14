@@ -1,10 +1,10 @@
 name: Tree unchanged
-description: Fails when the gates changed a tracked file of the versioned checkout
+description: Fails when a gate changed a tracked file
 runs:
   using: composite
   steps:
     - shell: bash
       run: |
-        if [ "$(git diff HEAD | shasum -a 256)" != "$(cat "$RUNNER_TEMP/versioned-tree")" ]; then
+        if ! git diff --quiet HEAD; then
           echo "::error::the gates changed tracked files"; git diff --stat HEAD; exit 1
         fi

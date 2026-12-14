@@ -6,9 +6,9 @@ import { Context, type Effect } from "effect"
 import type { LaunchChoice } from "../agent/launch.ts"
 import type { Hooks } from "./hooks.ts"
 
-export type MachineHook = keyof VibestPlugin.MachineHooks
+export type EnvironmentHook = keyof VibestPlugin.EnvironmentHooks
 
-export interface PluginNote extends VibestPlugin.MachineNote {
+export interface PluginNote extends VibestPlugin.EnvironmentNote {
   readonly plugin?: string
 }
 
@@ -16,12 +16,16 @@ export type StartInput = Omit<VibestPlugin.SessionStartBefore, "subscriptions" |
   readonly files?: ReadonlyArray<string>
 }
 
+export type StartKind =
+  | { readonly type: "new"; readonly parent?: LaunchChoice | undefined }
+  | { readonly type: "stored"; readonly stored: LaunchChoice }
+
 export interface RunDecision extends Routing {
   readonly prompt: string
   readonly harness: string | undefined
   readonly provider: string | undefined
   readonly model: string | undefined
-  readonly machine: string
+  readonly environmentId: VibestPlugin.Environment.Id
   readonly runtime: string | undefined
 }
 
@@ -31,15 +35,15 @@ export interface Interface {
   ) => Effect.Effect<string, SessionRefused | PluginsNotActive>
   readonly start: (
     input: StartInput,
-    inherit?: LaunchChoice,
+    kind?: StartKind,
   ) => Effect.Effect<RunDecision, SessionRefused | PluginsNotActive | AgentNotFound>
   readonly guard: (event: VibestPlugin.ToolExecuteBefore) => Effect.Effect<string | undefined>
   readonly list: Effect.Effect<ReadonlyArray<PluginInfo>>
   readonly configProblems: Effect.Effect<ReadonlyArray<string>>
   readonly settled: Effect.Effect<boolean>
-  readonly machine: (
-    hook: MachineHook,
-    event: VibestPlugin.Machine.Info,
+  readonly environment: (
+    hook: EnvironmentHook,
+    event: VibestPlugin.Environment.Info,
     runtime?: string,
   ) => Effect.Effect<{ readonly plugins: ReadonlyArray<string>; readonly notes: ReadonlyArray<PluginNote> }>
 }

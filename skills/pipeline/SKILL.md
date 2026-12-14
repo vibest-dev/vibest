@@ -13,7 +13,7 @@ Plan → the user agrees → implement → review until the reviewer approves �
 vibest run [--harness <harness>] --issue <n> --title 'Plan <topic>' -- 'Write an implementation plan for: <goal, paths, constraints>. Read the code. Send me the approach, the files to change, the steps, how to verify, and open questions. Do not modify files.'
 ```
 
-Create the issue first: `vibest issue create 'Pipeline: <topic>' --status in_progress` prints its number `<n>`; `--issue <n>` puts each session of the pipeline on it. Its session id (`sessionId`, e.g. `ses_dd76e9ebaffeNVCBHFjryFYsB0`) is `<planner id>`. Tell the user the plan is being written and end your execution.
+Create the issue first: `vibest issue create 'Pipeline: <topic>' --status in_progress` prints JSON; `<n>` is `.number`. `--issue <n>` puts each session of the pipeline on it. Keep both `environmentId` and `sessionId` from each `vibest run` result. The commands below use local session IDs (e.g. `ses_dd76e9ebaffeNVCBHFjryFYsB0` for `<planner id>`) because the reviewer shares the implementer's worktree. Tell the user the plan is being written and end your execution.
 
 ## 2. Agree
 
@@ -31,11 +31,11 @@ Its session id is `<implementer id>`. The absolute plan path is the project fold
 
 ## 4. Review
 
-`--worktree` uses the implementer's directory and `--split` opens a pane beside the implementer's. Archiving the reviewer never removes that directory.
+`--worktree <implementer id>` is the review start on every runtime, including hc: the reviewer uses that directory. Archiving the reviewer never removes it. `--split <implementer id>` is optional, and only where that runtime can split: it opens a pane beside the implementer's. hc has no split, so a run that passes `--split` is refused there. Leave it out of the default recipe.
 Read-only here is the prompt you pass, plus the shared-worktree git rule the session already has: no commit, and nothing that moves HEAD, a branch, or the index.
 
 ```
-vibest run [--harness <harness>] --issue <n> --title 'Review <topic>' --worktree <implementer id> --split <implementer id> -- 'Review the change on this branch against the plan at <absolute plan path>. Run git diff main...HEAD. Do not modify files, commit, or move HEAD. Look for bugs, missing tests, and departures from the plan; run the tests. Send me a message that starts with "verdict: approve" or "verdict: changes requested", then each comment with file and line.'
+vibest run [--harness <harness>] --issue <n> --title 'Review <topic>' --worktree <implementer id> -- 'Review the change on this branch against the plan at <absolute plan path>. Run git diff main...HEAD. Do not modify files, commit, or move HEAD. Look for bugs, missing tests, and departures from the plan; run the tests. Send me a message that starts with "verdict: approve" or "verdict: changes requested", then each comment with file and line.'
 ```
 
 Its session id is `<reviewer id>`. Set `vibest issue update <n> --status in_review`.

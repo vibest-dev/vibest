@@ -1,6 +1,5 @@
 {
   "name": "@vibest/testkit",
-  "version": "0.0.2-dev",
   "private": true,
   "license": "Apache-2.0",
   "type": "module",
@@ -28,6 +27,11 @@
     "@vibest/schema": "workspace:*",
     "@vibest/server": "workspace:*",
     "@vibest/util": "workspace:*",
+    "@vibest/vitest": "workspace:*",
     "effect": "catalog:"
+  },
+  "devDependencies": {
+    "@types/bun": "catalog:",
+    "@vibest/typescript": "workspace:*"
   }
 }

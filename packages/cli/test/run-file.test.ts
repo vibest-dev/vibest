@@ -3,11 +3,13 @@ import { SessionStore } from "@vibest/core/session/store"
 import { Plugin } from "@vibest/plugin/builtin"
 import { KIND as RUNTIME } from "@vibest/runtime-herdr/terminal-runtime"
 import { Layout } from "@vibest/schema/layout"
-import { makeRepository, projectOf, runVibest } from "@vibest/testkit/fakes"
+import { makeRepository, projectOf } from "@vibest/testkit/fakes"
 import { servedOnTestLayer } from "@vibest/testkit/rpc-helpers"
 import { Effect, FileSystem, Path } from "effect"
 
 import * as Platform from "#platform"
+
+import { runVibest } from "./run.ts"
 
 const FILE_CAP = 10 * 1024 * 1024
 

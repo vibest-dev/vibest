@@ -1,5 +1,5 @@
 import type { Actor } from "@vibest/schema/event"
-import { sessionLabel } from "@vibest/schema/id"
+import { sessionLabel, type SessionId } from "@vibest/schema/id"
 import { SessionLaunchFailed, NotReady } from "@vibest/schema/session"
 import { canonicalTarget } from "@vibest/schema/terminal"
 import { LayerNode } from "@vibest/util/layer-node"
@@ -61,7 +61,7 @@ export const make = Effect.gen(function* () {
   const { awaitReady } = typed
   const screen = yield* Screen.Service
 
-  const reportedStatus = (id: string) =>
+  const reportedStatus = (id: SessionId) =>
     Effect.map(sessionStore.getSession(id), (session) => session?.status ?? "unknown")
 
   const interruptAgent = Effect.fn("Executions.interruptAgent")(function* (
@@ -135,7 +135,7 @@ export const make = Effect.gen(function* () {
       step === undefined
         ? Effect.void
         : step({
-            screen: h.read(terminal, 40).pipe(Effect.orElseSucceed(() => "")),
+            screen: h.read(terminal, 0).pipe(Effect.orElseSucceed(() => "")),
             sendKeys: (keys) => h.send(terminal, { keys: [...keys] }).pipe(Effect.ignore),
           })
 
@@ -209,7 +209,7 @@ export const make = Effect.gen(function* () {
     h: Runtime,
     terminal: Terminal,
     adapter: HarnessDefinition,
-    session: Screen.Owner,
+    session: SessionRow,
     process: number,
   ) {
     const subscription = yield* bus.subscribe()

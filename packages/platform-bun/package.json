@@ -1,6 +1,5 @@
 {
   "name": "@vibest/platform-bun",
-  "version": "0.0.2-dev",
   "private": true,
   "license": "Apache-2.0",
   "type": "module",
@@ -13,8 +12,8 @@
     "./*": "./src/*.ts"
   },
   "scripts": {
-    "typecheck": "tsrs --noEmit --fast && tsrs --noEmit --fast -p test/tsconfig.json",
-    "test": "cd ../.. && bun ./node_modules/vitest/vitest.mjs run packages/platform-bun/",
+    "typecheck": "tsrs --noEmit --fast",
+    "test": "bun ./node_modules/vitest/vitest.mjs run --config @vibest/vitest/config packages/platform-bun/",
     "lint": "cd ../.. && oxlint packages/platform-bun"
   },
   "dependencies": {
@@ -24,6 +23,7 @@
     "@vibest/client": "workspace:*",
     "@vibest/codemode": "workspace:*",
     "@vibest/core": "workspace:*",
+    "@vibest/herdr-core-sdk": "workspace:*",
     "@vibest/herdr-sdk": "workspace:*",
     "@vibest/mcp": "workspace:*",
     "@vibest/plugin": "workspace:*",
@@ -34,8 +34,14 @@
     "effect": "catalog:"
   },
   "devDependencies": {
+    "@effect/vitest": "catalog:",
+    "@types/bun": "catalog:",
+    "@vibest/harness-build": "workspace:*",
     "@vibest/protocol": "workspace:*",
     "@vibest/runtime-herdr": "workspace:*",
-    "@vibest/runtime-herdr-core": "workspace:*"
+    "@vibest/runtime-herdr-core": "workspace:*",
+    "@vibest/typescript": "workspace:*",
+    "@vibest/vitest": "workspace:*",
+    "vitest": "catalog:"
   }
 }

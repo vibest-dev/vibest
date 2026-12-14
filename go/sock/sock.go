@@ -106,7 +106,7 @@ type VibestHeaders struct {
 	App            string
 	AppSession     string
 	Directory      string
-	Machine        string
+	EnvironmentID  string
 	UserAgent      string
 	Prefer         string
 }
@@ -119,7 +119,7 @@ func (v VibestHeaders) ToHeaders() Headers {
 		{HeaderHarness, ItemValue(v.Harness, v.HarnessSession)},
 		{HeaderApp, ItemValue(v.App, v.AppSession)},
 		{HeaderDirectory, v.Directory},
-		{HeaderMachine, v.Machine},
+		{HeaderEnvironmentID, v.EnvironmentID},
 		{HeaderUserAgent, v.UserAgent},
 		{HeaderPrefer, v.Prefer},
 	} {

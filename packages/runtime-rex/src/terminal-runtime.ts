@@ -99,10 +99,9 @@ export const withEnv = (env: Readonly<Record<string, string>>, argv: ReadonlyArr
 }
 
 export const lastLines = (text: string, lines: number) => {
-  if (lines <= 0) return ""
   const all = text.replace(/\n+$/, "").split("\n")
 
-  return all.slice(-lines).join("\n")
+  return lines > 0 ? all.slice(-lines).join("\n") : all.join("\n")
 }
 
 const NOT_FOUND_CODES = new Set(["not_found", "session_not_found", "window_not_found", "block_not_found"])
@@ -787,19 +786,19 @@ export const make = (deps: {
             ? {
                 missing: false,
                 terminals: NONE,
-                note: `no Rex host here is ${remote.machine}; add it with rex hosts to open its terminals`,
+                note: `no Rex host here is ${remote.environmentName}; add it with rex hosts to open its terminals`,
               }
             : {
                 missing: false,
                 terminals: NONE,
                 as: host.label,
-                note: `${remote.machine}'s terminals are on Rex host ${host.label}: rex -S ${host.label}`,
+                note: `${remote.environmentName}'s terminals are on Rex host ${host.label}: rex -S ${host.label}`,
               }
         }),
         Effect.orElseSucceed(() => ({
           missing: false,
           terminals: NONE,
-          note: `Rex here cannot look for ${remote.machine}`,
+          note: `Rex here cannot look for ${remote.environmentName}`,
         })),
       )
 

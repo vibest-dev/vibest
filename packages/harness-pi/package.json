@@ -1,6 +1,5 @@
 {
   "name": "@vibest/harness-pi",
-  "version": "0.0.2-dev",
   "private": true,
   "description": "vibest's Pi integration: a session's execution-end report, a root session's inbox delivery, and both agents' guard.",
   "keywords": [
@@ -19,9 +18,8 @@
   ],
   "type": "module",
   "scripts": {
-    "build": "bun script/build.ts",
     "typecheck": "tsrs --noEmit --fast",
-    "test": "cd ../.. && bun ./node_modules/vitest/vitest.mjs run packages/harness-pi",
+    "test": "bun ./node_modules/vitest/vitest.mjs run --config @vibest/vitest/config packages/harness-pi",
     "lint": "cd ../.. && oxlint packages/harness-pi"
   },
   "dependencies": {
@@ -34,10 +32,16 @@
   "devDependencies": {
     "@earendil-works/pi-coding-agent": "catalog:",
     "@earendil-works/pi-tui": "1.7.0",
-    "@vibest/cli": "workspace:*",
+    "@effect/vitest": "catalog:",
+    "@types/bun": "catalog:",
     "@vibest/core": "workspace:*",
+    "@vibest/harness-build": "workspace:*",
     "@vibest/platform-bun": "workspace:*",
-    "@vibest/server": "workspace:*"
+    "@vibest/server": "workspace:*",
+    "@vibest/testkit": "workspace:*",
+    "@vibest/typescript": "workspace:*",
+    "@vibest/vitest": "workspace:*",
+    "vitest": "catalog:"
   },
   "peerDependencies": {
     "@earendil-works/pi-coding-agent": "*",

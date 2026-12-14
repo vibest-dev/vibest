@@ -8,6 +8,7 @@ import { Bus } from "@vibest/core/bus"
 import { CodeMode } from "@vibest/core/codemode"
 import { Database } from "@vibest/core/database/database"
 import { PlatformNode } from "@vibest/core/effect/platform"
+import { Link } from "@vibest/core/environment/link"
 import { tempDirectory } from "@vibest/core/fakes/directory"
 import { FakeGit } from "@vibest/core/fakes/fake-git"
 import { FakeProcesses } from "@vibest/core/fakes/fake-processes"
@@ -20,7 +21,6 @@ import { Identity } from "@vibest/core/identity"
 import { Inbox } from "@vibest/core/inbox"
 import { InboxStore } from "@vibest/core/inbox/store"
 import { IssueStore } from "@vibest/core/issue/store"
-import { Link } from "@vibest/core/machine/link"
 import { Mcp as CoreMcp } from "@vibest/core/mcp"
 import { type Candidate, makeHost, Plugins } from "@vibest/core/plugin"
 import type { HarnessDefinition, RuntimeDefinition } from "@vibest/core/plugin/domains"
@@ -48,16 +48,15 @@ import { guardPlugin } from "@vibest/plugin-builtins/guard"
 import { runtimeChoicePlugin } from "@vibest/plugin-builtins/runtime-choice"
 import * as VibestPlugin from "@vibest/plugin/builtin"
 import { FakeRuntime, type FakeRuntimeOptions } from "@vibest/plugin/fakes/fake-runtime"
-import { randomId } from "@vibest/schema/id"
+import { Environment, type EnvironmentKind } from "@vibest/schema/environment"
 import { Layout } from "@vibest/schema/layout"
-import type { MachineKind } from "@vibest/schema/machine"
 import { Server } from "@vibest/schema/server"
 import { VibestApiTools } from "@vibest/server/codemode/vibest-api-tools"
+import { Kind } from "@vibest/server/environment/kind"
+import { Line } from "@vibest/server/environment/line"
+import { Load } from "@vibest/server/environment/load"
 import { ServerHandlers } from "@vibest/server/handlers/server"
 import { HeapDump } from "@vibest/server/heap-dump"
-import { Kind } from "@vibest/server/machine/kind"
-import { Line } from "@vibest/server/machine/line"
-import { Load } from "@vibest/server/machine/load"
 import { services } from "@vibest/server/services"
 import { UpdateCheck } from "@vibest/server/update-check"
 import { LayerNode } from "@vibest/util/layer-node"
@@ -79,6 +78,7 @@ import { SecureRandom } from "effect/crypto"
 import { ChildProcessSpawner } from "effect/process"
 
 import { services as platformServices } from "./bun.ts"
+import { newUuid } from "./ids.ts"
 import { compile, fakeGit, fakeProcesses, fakeRuntime, platform } from "./layers.ts"
 
 export const runtimeNode = fakeRuntime()
@@ -263,11 +263,12 @@ const startupReconciled = LayerNode.make({
   deps: [Reconcile.node],
 })
 
-const noTransport: Line.MachineTransport["Service"] = () => Effect.fail(new Error("no machine transport in this test"))
+const noTransport: Line.EnvironmentTransport["Service"] = () =>
+  Effect.fail(new Error("no machine transport in this test"))
 
 const defaultSsh = Layer.succeed(RepositoryUrl.Service, { hostName: (alias) => Effect.succeed(alias) })
 
-const defaultTransport = Layer.succeed(Line.MachineTransport, noTransport)
+const defaultTransport = Layer.succeed(Line.EnvironmentTransport, noTransport)
 
 const sessionsDecorated = (
   decorate: (
@@ -408,7 +409,7 @@ export const sessionLayer = (replacements: LayerNode.Replacements = [], plugins 
       Plugins.activationNode.replace(plugins.activation),
       PluginContexts.node.replace(plugins.host),
       RepositoryUrl.node.replace(defaultSsh),
-      Line.machineTransportNode.replace(defaultTransport),
+      Line.environmentTransportNode.replace(defaultTransport),
       Link.node.replace(Line.node),
       Kind.hostKindNode.replace(Layer.succeed(Kind.HostKind, { kind: "server" })),
       Load.hostSampleNode.replace(
@@ -420,7 +421,9 @@ export const sessionLayer = (replacements: LayerNode.Replacements = [], plugins 
         }),
       ),
       Runtimes.hostEnvNode.replace(noHostEnv),
-      Identity.node.replace(Layer.sync(Identity.Service, () => ({ id: randomId(), name: "test-host" }))),
+      Identity.node.replace(
+        Layer.sync(Identity.Service, () => ({ id: Environment.Id.make(newUuid()), name: "test-host" })),
+      ),
       ServerHandlers.identityNode.replace(Layer.succeed(ServerHandlers.Identity, {})),
       ServerHandlers.shutdownNode.replace(Layer.effect(ServerHandlers.Shutdown, Deferred.make<void>())),
       ...replacements,
@@ -430,8 +433,8 @@ export const sessionLayer = (replacements: LayerNode.Replacements = [], plugins 
 export const sshHosts = (hosts: Readonly<Record<string, string>> | undefined) =>
   Layer.succeed(RepositoryUrl.Service, { hostName: (alias: string) => Effect.succeed(hosts?.[alias] ?? alias) })
 
-export const transportLayer = (transport: Line.MachineTransport["Service"] | undefined) =>
-  Layer.succeed(Line.MachineTransport, transport ?? noTransport)
+export const transportLayer = (transport: Line.EnvironmentTransport["Service"] | undefined) =>
+  Layer.succeed(Line.EnvironmentTransport, transport ?? noTransport)
 
 export interface TestOptions extends FakeRuntimeOptions {
   readonly hooked?: ReadonlyArray<string>
@@ -451,7 +454,7 @@ export interface TestOptions extends FakeRuntimeOptions {
   readonly missingBinary?: ReadonlyArray<string>
   readonly harnesses?: ReadonlyArray<HarnessDefinition>
   readonly sshHosts?: Readonly<Record<string, string>>
-  readonly transport?: Line.MachineTransport["Service"]
+  readonly transport?: Line.EnvironmentTransport["Service"]
   readonly sessions?: (
     sessions: Session.Interface,
     sessionStore: SessionStore.Interface,
@@ -459,7 +462,7 @@ export interface TestOptions extends FakeRuntimeOptions {
   ) => Session.Interface
   readonly identity?: Server.Identity
   readonly version?: string
-  readonly machineKind?: MachineKind
+  readonly kind?: EnvironmentKind
 }
 
 export const unusedRuntime = (
@@ -515,13 +518,13 @@ export const sessionFrom = (options: TestOptions = {}) =>
       ...(options.projectStore === undefined ? [] : [projectStoreReplacement(options.projectStore)]),
       ...(options.crypto === undefined ? [] : [cryptoReplacement(options.crypto)]),
       RepositoryUrl.node.replace(sshHosts(options.sshHosts)),
-      Line.machineTransportNode.replace(transportLayer(options.transport)),
+      Line.environmentTransportNode.replace(transportLayer(options.transport)),
       ...(options.identity === undefined
         ? []
         : [ServerHandlers.identityNode.replace(Layer.succeed(ServerHandlers.Identity, options.identity))]),
-      ...(options.machineKind === undefined
+      ...(options.kind === undefined
         ? []
-        : [Kind.hostKindNode.replace(Layer.succeed(Kind.HostKind, { kind: options.machineKind }))]),
+        : [Kind.hostKindNode.replace(Layer.succeed(Kind.HostKind, { kind: options.kind }))]),
     ],
     pluginsHost(options.plugins ?? [], {
       ...(options.pluginTimeout !== undefined && { timeout: options.pluginTimeout }),

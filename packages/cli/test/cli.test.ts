@@ -1,12 +1,16 @@
 import { assert, describe, it } from "@effect/vitest"
-import { runVibest as vibest, tempDirectory } from "@vibest/testkit/fakes"
+import { ENVIRONMENT_ID_HEADER } from "@vibest/schema/headers"
+import { tempDirectory } from "@vibest/testkit/fakes"
 import { Effect, Schema } from "effect"
 
 import * as Platform from "#platform"
 
 import { fakeVibestd, readBody, replyJson } from "./fake-vibestd.ts"
+import { runVibest as vibest } from "./run.ts"
 
 const TIMEOUT = 30_000
+const environmentId = "abcd1234-abcd-4abc-8abc-abcd1234abcd"
+const sessionId = "ses_11111111111111111111111111"
 
 const decodeJson = Schema.decodeUnknownSync(Schema.fromJsonString(Schema.Unknown))
 
@@ -18,7 +22,7 @@ describe("vibest CLI without vibestd", () => {
   ) =>
     Effect.gen(function* () {
       const home = yield* tempDirectory("vibest-requests-")
-      const sends: Array<{ id: string; request?: string }> = []
+      const sends: Array<{ sessionId: string; environmentId: string | string[] | undefined; request?: string }> = []
 
       yield* fakeVibestd(home, capabilities, async (req, res, url) => {
         const sendMatch = /^\/api\/session\/([^/]+)\/send$/.exec(url.pathname)
@@ -26,7 +30,8 @@ describe("vibest CLI without vibestd", () => {
         if (req.method === "POST" && sendMatch !== null) {
           const body = JSON.parse((await readBody(req)) || "{}") as { requestId?: string }
           sends.push({
-            id: decodeURIComponent(sendMatch[1]!),
+            sessionId: decodeURIComponent(sendMatch[1]!),
+            environmentId: req.headers[ENVIRONMENT_ID_HEADER],
             ...(body.requestId !== undefined && { request: body.requestId }),
           })
           const out = answer(sends.length)
@@ -36,13 +41,15 @@ describe("vibest CLI without vibestd", () => {
           return replyJson(res, out)
         }
 
-        if (req.method === "GET" && url.pathname === "/api/experimental/machine/load" && load === "unknown")
+        if (req.method === "GET" && url.pathname === "/api/experimental/environment/load" && load === "unknown")
           return replyJson(res, { error: "NotFound" }, 404)
       })
 
       const send = vibest(home, { HOME: home, VIBEST_HOME: home }, [
         "send",
-        "abcd1234-abcd-4abc-8abc-abcd1234abcd",
+        "--environment-id",
+        environmentId,
+        sessionId,
         "--",
         "hi",
       ])
@@ -51,8 +58,6 @@ describe("vibest CLI without vibestd", () => {
 
       return { sends, send, status }
     })
-
-  const id = "abcd1234-abcd-4abc-8abc-abcd1234abcd"
 
   it.effect(
     "status prints what a running vibestd answers, with no load when the load does not come in time or that vibestd cannot read it",
@@ -76,11 +81,14 @@ describe("vibest CLI without vibestd", () => {
     "send whose connection drops after the request: sent once more with the same request id, the output unchanged",
     () =>
       Effect.gen(function* () {
-        const d = yield* fakeServer({ requests: true }, (n) => (n === 1 ? undefined : { sessionId: id }))
+        const d = yield* fakeServer({ requests: true }, (n) => (n === 1 ? undefined : { environmentId, sessionId }))
         const r = yield* d.send
         assert.strictEqual(r.code, 0, r.stderr)
-        assert.deepStrictEqual(decodeJson(r.stdout), { sessionId: id })
+        assert.deepStrictEqual(decodeJson(r.stdout), { environmentId, sessionId })
         assert.lengthOf(d.sends, 2)
+
+        for (const sent of d.sends) assert.include(sent, { environmentId, sessionId })
+
         assert.match(d.sends[0]!.request!, /^[0-9a-f-]{36}$/)
         assert.strictEqual(d.sends[1]!.request, d.sends[0]!.request)
       }).pipe(Effect.scoped, Effect.provide(Platform.services)),

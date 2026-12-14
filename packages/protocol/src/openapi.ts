@@ -5,12 +5,15 @@ import {
   GENERATION_HEADER,
   HARNESS_HEADER,
   HEADERS,
-  MACHINE_HEADER,
+  ENVIRONMENT_ID_HEADER,
+  PREFER_HEADER,
   PROTOCOL_HEADER,
   SESSION_HEADER,
   VIA_HEADER,
 } from "@vibest/schema/headers"
-import { Context, Option } from "effect"
+import { ID } from "@vibest/schema/id"
+import { Spilled } from "@vibest/schema/spill"
+import { Context, Option, Schema } from "effect"
 import { HttpApi, type HttpApiGroup, type HttpApiMiddleware, OpenApi } from "effect/http-api"
 
 import { AccessAnnotation, type AccessLevel, type Here, HereAnnotation } from "./endpoint.ts"
@@ -28,7 +31,7 @@ const parameter = (name: string, required: boolean): OpenApi.OpenAPISpecParamete
   in: "header",
   required,
   description: described(name),
-  schema: { type: "string" },
+  schema: { type: "string", ...(name === ENVIRONMENT_ID_HEADER && { pattern: ID.source }) },
 })
 
 interface Declared {
@@ -62,7 +65,7 @@ const declared = <Id extends string, Groups extends HttpApiGroup.Constraint>(api
         headers: [
           ...(protocol ? [parameter(PROTOCOL_HEADER, !either)] : []),
           ...(ping ? [] : CALLER_HEADERS.map((name) => parameter(name, agent && name === SESSION_HEADER))),
-          ...(here === undefined ? [parameter(MACHINE_HEADER, false)] : []),
+          ...(here === undefined ? [parameter(ENVIRONMENT_ID_HEADER, false)] : []),
           ...(remote && !ping ? PEER_HEADERS.map((name) => parameter(name, peer)) : []),
         ],
         extensions: {
@@ -75,6 +78,24 @@ const declared = <Id extends string, Groups extends HttpApiGroup.Constraint>(api
   })
 
   return operations
+}
+
+const STABLE = new Set(["server.ping", "server.stop"])
+
+const spilled = JSON.parse(JSON.stringify(Schema.toJsonSchemaDocument(Spilled, { onExcessProperty: "error" }).schema))
+
+const withPrefer = (operation: OpenApi.OpenAPISpecOperation) => {
+  const content = operation.responses[200]?.content
+
+  if (
+    STABLE.has(operation.operationId) ||
+    content?.["application/json"] === undefined ||
+    content?.["text/event-stream"] !== undefined ||
+    operation.parameters.some((header) => header.name === PREFER_HEADER)
+  )
+    return operation
+
+  return { ...operation, parameters: [...operation.parameters, parameter(PREFER_HEADER, false)] }
 }
 
 const withHeaders = (operation: OpenApi.OpenAPISpecOperation, own: Declared | undefined) => {
@@ -104,25 +125,36 @@ export const withContract =
 
             return [
               key,
-              operation === undefined ? value : withHeaders(operation, operations.get(operation.operationId)),
+              operation === undefined
+                ? value
+                : withPrefer(withHeaders(operation, operations.get(operation.operationId))),
             ]
           }),
         ),
       ]),
     )
 
-    const info = { ...spec.info, "x-vibest-generation": GENERATION }
+    const info = {
+      ...spec.info,
+      description:
+        "On TCP, an Origin header is refused with 403 Forbidden, and a closing listener answers 503 ServerStopping. An unknown environment is 404 EnvironmentNotFound. A local generation preflight that refuses the peer is EnvironmentIncompatible; a peer that refuses the protocol answers 409 ProtocolRejected. A forwarded call returns the peer's status and body without rewriting session IDs; prefer is not forwarded, and a Prefer: return=minimal spill is written on the caller. No HTTP answer is EnvironmentUnavailable.",
+      "x-vibest-generation": GENERATION,
+    }
 
     const bearer = {
       type: "http",
       scheme: "bearer",
-      description: `${described(AUTHORIZATION_HEADER)}; vibest.sock takes no authorization`,
+      description: `${described(AUTHORIZATION_HEADER)} (401 Unauthorized, WWW-Authenticate: Bearer)`,
     }
 
     return {
       ...spec,
       info,
       paths,
-      components: { ...spec.components, securitySchemes: { ...spec.components?.securitySchemes, bearer } },
+      components: {
+        ...spec.components,
+        schemas: { ...spec.components?.schemas, Spilled: spilled },
+        securitySchemes: { ...spec.components?.securitySchemes, bearer },
+      },
     }
   }

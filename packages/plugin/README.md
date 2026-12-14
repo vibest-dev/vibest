@@ -1,7 +1,7 @@
 # vibest plugin API
 
 This is the reference for `@vibest/plugin`, the API a plugin you write uses. Every field a plugin can see is on this
-page. vibest's own integrations (harnesses, runtimes, machine links) use a separate built-in context that is not
+page. vibest's own integrations (harnesses, runtimes, environment links) use a separate built-in context that is not
 published and not described here.
 
 **Status.** No vibest API is declared stable yet (see "What is promised" below). Members marked _stable_ are the ones
@@ -10,7 +10,8 @@ vibest means to keep; members under `experimental` may change or go in any relea
 ## A plugin
 
 A plugin is a module whose default export is `Plugin.define(...)` in one of two forms with the same capabilities:
-the Effect form `{ id, effect }`, which vibest prefers, or the Promise form `{ id, setup }`. The Promise form is
+the Effect form `{ id, effect }`, which vibest prefers, or the Promise form `{ id, setup }`. Exactly one of `effect`
+or `setup` is required: both together, or neither, is refused by `Plugin.define` and by the loader. The Promise form is
 built on the Effect form: every member, type, hook name and check on this page is the same in both, only the way a
 result comes back differs.
 
@@ -26,6 +27,7 @@ export default Plugin.define({
     Effect.gen(function* () {
       yield* context.session.hook("start.before", (event) =>
         Effect.sync(() => {
+          if (event.harness !== undefined || event.provider !== undefined || event.model !== undefined) return
           if (event.prompt.startsWith("ask:")) event.harness = "pi"
         }),
       )
@@ -61,6 +63,7 @@ export default Plugin.define({
   id: "my-plugin",
   setup: async (context) => {
     await context.session.hook("start.before", (event) => {
+      if (event.harness !== undefined || event.provider !== undefined || event.model !== undefined) return
       if (event.prompt.startsWith("ask:")) event.harness = "pi"
     })
 
@@ -107,7 +110,7 @@ type Cleanup = () => Promise<void> | void
   `effect` (`effect` and `effect/<Module>` for each top-level module) and `@vibest/plugin`; do not bundle them. Any
   other dependency the plugin bundles or installs itself (a folder plugin may have its own `node_modules`). vibest's
   internal modules are not provided and fail to import.
-- A module whose default export is anything else is listed as failed with
+- A module whose default export is anything else, or that names both `effect` and `setup`, is listed as failed with
   `must export default Plugin.define({ id, effect }) or Plugin.define({ id, setup }) from @vibest/plugin`.
 
 ### Where the file goes and how it is enabled
@@ -144,15 +147,19 @@ interface Context {
       name: Name,
       callback: (event: SessionHooks[Name]) => Effect.Effect<void, SessionRefused>,
     ) => Effect.Effect<Registration, never, Scope.Scope>
-    readonly list: () => Effect.Effect<ReadonlyArray<SessionInfo>>
-    readonly get: (sessionId: string) => Effect.Effect<SessionInfo | undefined>
-    readonly send: (sessionId: string, input: SendInput) => Effect.Effect<void, SessionSendFailed>
+    readonly list: () => Effect.Effect<ReadonlyArray<Session.Info>>
+    readonly get: (sessionId: string) => Effect.Effect<Session.Info | undefined>
+    readonly send: (sessionId: string, input: Session.SendInput) => Effect.Effect<void, SessionSendFailed>
     readonly stop: (sessionId: string) => Effect.Effect<boolean, SessionStopFailed>
   }
   readonly event: {
-    readonly subscribe: <T extends EventType = EventType>(input?: {
-      readonly types?: ReadonlyArray<T>
-    }) => Stream.Stream<EventOf<T>>
+    readonly subscribe: {
+      (): Stream.Stream<EventOf<EventType>>
+      <const T extends readonly [EventType, ...ReadonlyArray<EventType>]>(input: {
+        readonly types: T
+      }): Stream.Stream<EventOf<T[number] & EventType>>
+      (input?: { readonly types?: ReadonlyArray<EventType> }): Stream.Stream<EventOf<EventType>>
+    }
   }
   readonly agent: {
     readonly hook: <Name extends keyof AgentHooks>(
@@ -221,7 +228,7 @@ the supported ones, so a plugin that registers it at load fails to load and `vib
   _write_ below; vibest copies those fields back only when the callback returns in time.
 - The event is sealed. Assigning to a field that is not writable, adding a field, or deleting one throws at once
   (a defect in the Effect form):
-  `start.before may not write machine; it may write prompt, harness, provider, model`. Values under a read-only field
+  `start.before may not write environmentId; it may write prompt, harness, provider, model`. Values under a read-only field
   (arrays, objects) are frozen.
 - When the callback returns, every writable field is decoded against its type. A value of the wrong type fails the
   callback with the field named: `start.before wrote a value it may not: Expected string | undefined at ["harness"]`,
@@ -240,12 +247,15 @@ with the new options. vibest does not validate it.
 
 ### `session.hook("start.before")`
 
-Fires before every agent session starts on this machine, the entry session included, and again when `vibest handoff`
-moves a session to another harness. It decides the harness, provider and model, and may change the prompt.
+Fires before every new agent session starts in this environment (`vibest run`, or the entry session's first start),
+and decides the harness, provider and model. It does not fire on a resume (`vibest --continue`, `--resume`, the
+restart of an existing session) or on `vibest handoff`: those keep the session's stored harness, provider and model,
+changed only by the request's own flags. A rewrite of `prompt` becomes the task only for a session dispatched with a
+new task. The entry session does not submit this prompt.
 
 | Field             | Type                          | Read/write | Meaning                                                                      | Picked from                                      |
 | ----------------- | ----------------------------- | ---------- | ---------------------------------------------------------------------------- | ------------------------------------------------ |
-| `prompt`          | `string`                      | write      | the task the agent receives                                                  | `SessionStart.prompt`                            |
+| `prompt`          | `string`                      | write      | the task a newly dispatched session receives; ignored for the entry session  | `SessionStart.prompt`                            |
 | `agent`           | `string`                      | read       | the agent id of the session (`--agent` or the one chosen for it)             | `SessionStart.agent`                             |
 | `directory`       | `string`                      | read       | the directory the session will run in                                        | `SessionStart.directory`                         |
 | `parentSessionId` | `string \| undefined`         | read       | the session that started this one; `undefined` for a root session            | `SessionStart.parentSessionId`                   |
@@ -254,9 +264,18 @@ moves a session to another harness. It decides the harness, provider and model, 
 | `provider`        | `string \| undefined`         | write      | the provider, for a harness that has several                                 | `SessionStart.provider`                          |
 | `model`           | `string \| undefined`         | write      | the model id                                                                 | `SessionStart.model`                             |
 
-The values start as the caller and the agent definition set them (`--harness`, `--provider`, `--model`, the agent's
-own choice, or what a handoff inherits). A later plugin sees and may overwrite an earlier one's choice; the session's
-routing record names which plugin decided each field.
+Harness, provider and model are one group, decided in this order on a new start:
+
+1. `--harness`, `--provider` and `--model` are fixed: a hook's write to them is ignored.
+2. Without `--harness`, the other fields start from a candidate: the agent definition's group when it names a harness,
+   else the parent session's group (children only). Hooks see this candidate. `--harness` takes no candidate.
+3. Hooks run in plugin order; a later hook sees earlier edits. A hook may change any field that is not fixed. A hook
+   that changes the harness clears provider and model, and one that changes the provider clears the model, unless it
+   sets them itself in the same callback (or they are fixed).
+4. With no harness after the hooks, core picks `defaultHarness` from `vibest.json` when it is available, else Claude
+   when it is available.
+
+The routing record names who set each field: `flag`, `agent:<id>`, `parent`, `plugin:<id>`, `default` or `stored`.
 
 **Refuse**: fail with `new SessionRefused({ reason })` (the Promise form throws it). The start fails before any terminal or worktree exists, and the
 caller (for example `vibest run`) prints the reason. **Crash or timeout**: the start fails the same way with
@@ -274,16 +293,18 @@ type HarnessEntry = {
 }
 ```
 
-Picked from `Session.HarnessInfo` (`harnessId`, `status`; `binary`, `version`, `minVersion` and `listing` are left
-out). A harness can start only when its `status.type` is `"available"`.
+`Session.HarnessInfo` is `harnessId` and `status`. A harness can start only when its `status.type` is `"available"`.
 
 ### `session.list` and `session.get`
 
-`list()` answers the sessions `vibest ls` lists on this machine (every one not archived); `get(sessionId)` one session,
-or `undefined` when there is none.
+`list()` answers the live and waiting sessions in this environment: one whose process has not ended, one that has not
+started and is not archived, and one waiting to start. A stopped session is omitted unless it is waiting to start, and
+an archived session is omitted. `get(sessionId)` answers one session, stopped or archived included, or `undefined`
+when the id is unknown.
 
 ```ts
-type SessionInfo = {
+// Session.Info
+{
   readonly sessionId: string
   readonly projectId: string
   readonly parentSessionId: string | null
@@ -316,13 +337,13 @@ type SessionInfo = {
 | `execution`                             | its open or latest execution: `outcome` is `null` while it runs; `summary` is the start of its reply; `endedAt` in ms                            |
 | `createdAt`, `activeAt`                 | when it was created and when it last did anything, in ms since the epoch                                                                         |
 
-Picked from `Session.Info` (the shape `vibest ls` prints). Left out: `runtime`, `terminal`, `machine`, `routing`,
-`to`, `task`.
+`Session.Info` is this list and get shape, not the full `vibest ls` row.
 
 ### `session.send`
 
 ```ts
-type SendInput = {
+// Session.SendInput
+{
   readonly text: string
   readonly requestId?: string
 }
@@ -331,15 +352,14 @@ type SendInput = {
 `send(sessionId, { text, requestId? })` queues a message from the plugin to a session, as `vibest send` does. The
 recipient's model sees it as a message from vibest naming the plugin (`Message from Vibest · <plugin id>`), and the
 inbox row's sender is `{ type: "plugin", plugin: <id> }`. A message to a session that has ended goes to the nearest
-running session above it on this machine. `requestId` is an idempotency key the plugin chooses: any non-empty text of
+running session above it in this environment. `requestId` is an idempotency key the plugin chooses: any non-empty text of
 at most 256 characters, the same type as `requestId` of the HTTP `session.send` and of `session.inbox.enqueued`. A
 second send with the same `requestId` queues nothing, so a plugin that replays its work after a reload does not send
 twice. An input that does not decode is a defect naming the field (a rejection in the Promise form). It fails with
 `SessionSendFailed` when the
 session does not exist.
 
-Picked from `Session.SendInput` (`text`, `requestId`; the HTTP API's `actor` and `delivery` are left out: the
-plugin is always the sender, and a plugin's message is always queued).
+`Session.SendInput` is `text` and `requestId`. The plugin is always the sender, and a plugin's message is always queued.
 
 ### `session.stop`
 
@@ -348,17 +368,24 @@ stop(sessionId: string): Effect.Effect<boolean, SessionStopFailed>
 ```
 
 Stops a running session as `vibest stop` does, recorded as stopped by the plugin: its harness ends and its terminal
-closes; its worktree and messages stay, and the next message resumes it. It answers whether this call stopped it. A
-root or archived session fails with `SessionStopFailed`.
+closes; its worktree and messages stay, and the next message resumes it. It answers whether this call stopped it.
+It can stop a root session. A session that is not running answers `false`. An archived session fails with
+`SessionStopFailed`.
 
 ### `event.subscribe`
 
 ```ts
-subscribe<T extends EventType = EventType>(input?: { readonly types?: ReadonlyArray<T> }): Stream.Stream<EventOf<T>>
+subscribe(): Stream.Stream<EventOf<EventType>>
+subscribe<const T extends readonly [EventType, ...ReadonlyArray<EventType>]>(input: {
+  readonly types: T
+}): Stream.Stream<EventOf<T[number] & EventType>>
+subscribe(input?: { readonly types?: ReadonlyArray<EventType> }): Stream.Stream<EventOf<EventType>>
 ```
 
-A `Stream` (an `AsyncIterable` in the Promise form) of the facts vibest records on this machine, each after it is committed, in commit order: all of
-them, or only the `types` asked for. It is live: no replay of earlier facts, no cursor. An unknown type is logged and
+A `Stream` (an `AsyncIterable` in the Promise form) of the facts vibest records in this environment, each after it is committed, in commit order. A
+nonempty tuple of `types` narrows the events. An omitted filter, an empty list, or any array that is not a nonempty tuple does not: the type is
+every public event, and that is also what the host emits for an omitted or empty filter. A dynamic list still filters at runtime when it is not
+empty, so the consumer checks `event.type`. It is live: no replay of earlier facts, no cursor. An unknown type is logged and
 ignored. It ends when the plugin unloads; ending the stream (or leaving the `for await` loop) ends it early. These are the same
 facts and the same payloads as the HTTP event stream.
 
@@ -366,9 +393,9 @@ Every fact has this envelope:
 
 ```ts
 type Event<T extends EventType> = {
-  readonly id: string
+  readonly eventId: string
   readonly type: T
-  readonly created: number
+  readonly createdAt: number
   readonly durable: { readonly aggregateId: string; readonly seq: number; readonly version: number }
   readonly data: /* the payload below */
 }
@@ -380,10 +407,10 @@ Shared payload parts:
 type Actor =
   | {
       readonly type: "session"
+      readonly environmentId: string
       readonly sessionId: string
       readonly agent?: string
       readonly title?: string
-      readonly machine?: string
     }
   | { readonly type: "plugin"; readonly plugin: string }
   | { readonly type: "vibest" }
@@ -398,53 +425,39 @@ type Actor =
 type Repository = { readonly path: string; readonly url?: string }
 
 type Failure = { readonly message: string; readonly kind?: "limit"; readonly resetAt?: number }
-
-type Routing = {
-  readonly decisions: JsonObject
-  readonly trace: ReadonlyArray<{
-    readonly plugin: string
-    readonly hook: string
-    readonly outcome: "ok" | "refused" | "crashed" | "timeout"
-    readonly durationMs: number
-    readonly changes: ReadonlyArray<{
-      readonly field: string
-      readonly from?: Json
-      readonly to?: Json
-      readonly overwrote?: string
-    }>
-    readonly reason?: string
-    readonly error?: string
-  }>
-}
+type SessionRef = { readonly environmentId: string; readonly sessionId: string }
 ```
 
-| Type                                             | Payload (`data`)                                                                                                                   | When                                          |
-| ------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------- |
-| `project.created`                                | `projectId`, `directory?`, `repositories: Repository[]`                                                                            | a project is registered                       |
-| `project.moved`                                  | `projectId`, `from`, `to`, `repositories`                                                                                          | its folder moved                              |
-| `project.repositories.changed`                   | `projectId`, `repositories`                                                                                                        | its repositories changed                      |
-| `project.archived` / `project.unarchived`        | `projectId`                                                                                                                        |                                               |
-| `session.created`                                | `sessionId`, `projectId`, `agent`, `title`, `directory`, `parentSessionId?`, `harness`, `provider?`, `model?`, `routing?: Routing` | a session is created                          |
-| `session.handoff.done`                           | `sessionId`, `harness`, `provider?`, `model?`, `routing?`, `actor: Actor`                                                          | a session moved to another harness            |
-| `session.renamed`                                | `sessionId`, `title`                                                                                                               |                                               |
-| `session.directory.changed`                      | `sessionId`, `directory`                                                                                                           |                                               |
-| `session.archived`                               | `sessionId`, `actor?`                                                                                                              |                                               |
-| `session.linked` / `session.unlinked`            | `sessionId`, `toSessionId`, `toMachineId?`, `actor?`                                                                               | a link between sessions is added or removed   |
-| `session.execution.started`                      | `sessionId`, `executionId`                                                                                                         | the agent began working                       |
-| `session.execution.succeeded`                    | `sessionId`, `executionId`, `reply?`                                                                                               | it finished with a reply                      |
-| `session.execution.failed`                       | `sessionId`, `executionId`, `failure: Failure`, `reply?`                                                                           | it failed (`kind: "limit"` for a usage limit) |
-| `session.execution.interrupted`                  | `sessionId`, `executionId`, `reason?`, `reply?`, `actor?`                                                                          | it was interrupted                            |
-| `session.execution.unresolved`                   | `sessionId`, `executionId`, `observation: "lost" \| "not_started"`, `failure?`, `reply?`                                           | vibest could not tell how it ended            |
-| `session.inbox.enqueued`                         | `sessionId`, `messageId`, `sender: Actor`, `requestId?`, `aboutSessionId?`, `text`, `delivery: "steer" \| "queue"`                 | a message was queued for the session          |
-| `session.inbox.delivered`                        | `sessionId`, `messageId`, `recipientExecutionId`                                                                                   | it reached the agent                          |
-| `session.inbox.failed` / `session.inbox.dropped` | `sessionId`, `messageId`, `reason`                                                                                                 | it could not be delivered / was dropped       |
-| `machine.added`                                  | `name`, `machineId`, `target: { type: "ssh"; destination: string }`                                                                | another machine was added                     |
-| `machine.removed`                                | `name`                                                                                                                             | it was removed                                |
+| Type                                             | Payload (`data`)                                                                                                   | When                                          |
+| ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------ | --------------------------------------------- |
+| `project.created`                                | `projectId`, `directory?`, `repositories: Repository[]`                                                            | a project is registered                       |
+| `project.moved`                                  | `projectId`, `from`, `to`, `repositories`                                                                          | its folder moved                              |
+| `project.repositories.changed`                   | `projectId`, `repositories`                                                                                        | its repositories changed                      |
+| `project.archived` / `project.unarchived`        | `projectId`                                                                                                        |                                               |
+| `session.created`                                | `sessionId`, `projectId`, `agent`, `title`, `directory`, `parentSessionId?`, `harness`, `provider?`, `model?`      | a session is created                          |
+| `session.handoff.done`                           | `sessionId`, `harness`, `provider?`, `model?`, `actor: Actor`                                                      | a session moved to another harness            |
+| `session.renamed`                                | `sessionId`, `title`                                                                                               |                                               |
+| `session.directory.changed`                      | `sessionId`, `directory`                                                                                           |                                               |
+| `session.archived`                               | `sessionId`, `actor?`                                                                                              |                                               |
+| `session.linked` / `session.unlinked`            | `sessionId`, `from: SessionRef`, `to: SessionRef`, `actor?`                                                        | a link between sessions is added or removed   |
+| `session.execution.started`                      | `sessionId`, `executionId`                                                                                         | the agent began working                       |
+| `session.execution.succeeded`                    | `sessionId`, `executionId`, `reply?`                                                                               | it finished with a reply                      |
+| `session.execution.failed`                       | `sessionId`, `executionId`, `failure: Failure`, `reply?`                                                           | it failed (`kind: "limit"` for a usage limit) |
+| `session.execution.interrupted`                  | `sessionId`, `executionId`, `reason?`, `reply?`, `actor?`                                                          | it was interrupted                            |
+| `session.execution.unresolved`                   | `sessionId`, `executionId`, `observation: "lost" \| "not_started"`, `failure?`, `reply?`                           | vibest could not tell how it ended            |
+| `session.inbox.enqueued`                         | `sessionId`, `messageId`, `sender: Actor`, `requestId?`, `aboutSessionId?`, `text`, `delivery: "steer" \| "queue"` | a message was queued for the session          |
+| `session.inbox.delivered`                        | `sessionId`, `messageId`, `recipientExecutionId`                                                                   | it reached the agent                          |
+| `session.inbox.failed` / `session.inbox.dropped` | `sessionId`, `messageId`, `reason`                                                                                 | it could not be delivered / was dropped       |
+| `environment.added`                              | `environmentId`, `name`                                                                                            | another environment was added                 |
+| `environment.removed`                            | `environmentId`                                                                                                    | it was removed                                |
 
 Optional fields (`?`) are left out when not set. Times are ms since the epoch; ids of executions and messages are
-integers.
+integers. A fact's own id is `eventId` and its time is `createdAt`, the same fields as `GET /api/event`. `id` and
+`created` are not on the fact; the stored event still uses them.
 
 The HTTP event stream (`GET /api/event`) carries the same events with the same payloads.
+
+`routing` is not on `session.created` or `session.handoff.done`, and `target` is not on `environment.added`. A plugin-only caller has no replacement: `event.subscribe` is not sent `session.updated` or `environment.updated`, the plugin API has no `environment.list`, and `session.list` / `session.get` omit `routing`. An HTTP client can read the current row where the field is still present (`routing` on `session.updated`, `target` on `environment.updated` or `environment.list`). That row is not the historical fact. The stored events are unchanged. Another environment has to run this generation too: `event.subscribe` is forwarded, and a different generation does not connect.
 
 ## Experimental
 
@@ -453,8 +466,9 @@ live under `context.experimental`.
 
 ### `agent.hook("experimental.choose.before")`
 
-Fires once for a new session whose caller named no agent, on the machine that starts it, before `start.before`. The
-agent a caller names is final and this hook is not asked.
+Fires in this environment, before `start.before`, when a start here names no agent. That includes a session this environment
+forwards to another environment: the agent is chosen here and sent with the call, and the other environment does not ask again.
+A caller that names an agent is final and this hook is not asked.
 
 | Field             | Type                  | Read/write | Meaning                               | Picked from                   |
 | ----------------- | --------------------- | ---------- | ------------------------------------- | ----------------------------- |
@@ -463,8 +477,10 @@ agent a caller names is final and this hook is not asked.
 | `prompt`          | `string`              | read       | its task                              | `AgentChoice.prompt`          |
 | `agent`           | `string \| undefined` | write      | the agent id to use                   | `AgentChoice.agent`           |
 
-When no callback leaves an `agent`, vibest's built-in choice applies (the coordinator for a root session, `general`
-for a subagent). **Refuse** with `SessionRefused`; a crash or timeout fails the start like `start.before`.
+The built-in `vibest.agent` hook runs before a user hook and sets `coordinator` when there is no parent session,
+otherwise `general`. A user hook sees that choice. Leave `agent` unchanged to keep it, or set it to replace it. Clear
+it and the start is refused (`no plugin chose an agent; name one with --agent`). The choice is not listed in the
+session's routing changes. **Refuse** with `SessionRefused`; a crash or timeout fails the start like `start.before`.
 
 Experimental because one decider per session and its place before `start.before` may change.
 
@@ -495,8 +511,8 @@ Experimental because tool names and inputs differ per harness and are passed thr
 
 ```ts
 type SessionStatus = {
+  readonly environmentId: string
   readonly sessionId: string
-  readonly machine?: string | null
   readonly status: "idle" | "working" | "blocked" | "unseen_turn" | "unknown"
   readonly finishedTurns: number | null
   readonly git:
@@ -512,7 +528,8 @@ type SessionStatus = {
 }
 ```
 
-`Session.Status` as `vibest read` prints it. Experimental because it is an observation of the terminal, which may move.
+`environmentId` is this environment's id. `Session.Status` as `vibest read` prints
+it. Experimental because it is an observation of the terminal, which may move.
 
 ## Errors
 
@@ -535,9 +552,8 @@ throw new ToolRefused({ reason: "writes outside the project are not allowed" })
 - There is no plugin API version number. `@vibest/plugin` is released with vibest, at the same version. A plugin that
   writes a field that no longer exists, or a value of the wrong type, fails loudly as described above; a read of a field
   that no longer exists is not caught.
-- The fields on this page are picked from vibest's schema package (`Session.Info`, `Session.HarnessInfo`,
-  `Session.SendInput`, `Session.Status`, the start, agent and tool hook events, and the public event set). The HTTP API,
-  the CLI output and the plugin API take each shape from that one definition.
+- The fields on this page are `@vibest/schema`'s `Session` and `PluginContext` (`Session.Info`, `Session.HarnessInfo`,
+  `Session.SendInput`, `Session.Status`, and `PluginContext.SessionStart`, `AgentChoice` and `ToolExecution`) plus the public event types. Each is a projection of the canonical schema, and the plugin API uses that same value.
 
 ## Examples
 
@@ -557,7 +573,7 @@ export default Plugin.define({
         Effect.sync(() => {
           const ready = (id: string) => event.harnesses.some((h) => h.harnessId === id && h.status.type === "available")
 
-          if (event.harness !== undefined) return
+          if (event.harness !== undefined || event.provider !== undefined || event.model !== undefined) return
           event.harness = event.prompt.startsWith("ask:") && ready("pi") ? "pi" : "claude"
         }),
       )
@@ -608,10 +624,12 @@ export default Plugin.define({
           const failed = yield* session.get(fact.data.sessionId)
 
           if (failed?.parentSessionId == null) return
-          yield* session.send(failed.parentSessionId, {
-            text: `${failed.title} (${failed.sessionId}) failed: ${fact.data.failure.message}`,
-            requestId: `failed:${failed.sessionId}:${fact.data.executionId}`,
-          })
+          yield* session
+            .send(failed.parentSessionId, {
+              text: `${failed.title} (${failed.sessionId}) failed: ${fact.data.failure.message}`,
+              requestId: `failed:${failed.sessionId}:${fact.data.executionId}`,
+            })
+            .pipe(Effect.catch((error) => Effect.logWarning(error.message)))
         }),
       ),
       Effect.forkScoped,
@@ -627,16 +645,20 @@ import { Plugin } from "@vibest/plugin"
 
 export default Plugin.define({
   id: "failure-notifier",
-  setup: ({ session, event }) => {
+  setup: ({ log, session, event }) => {
     void (async () => {
       for await (const fact of event.subscribe({ types: ["session.execution.failed"] })) {
         const failed = await session.get(fact.data.sessionId)
 
         if (failed?.parentSessionId == null) continue
-        await session.send(failed.parentSessionId, {
-          text: `${failed.title} (${failed.sessionId}) failed: ${fact.data.failure.message}`,
-          requestId: `failed:${failed.sessionId}:${fact.data.executionId}`,
-        })
+        try {
+          await session.send(failed.parentSessionId, {
+            text: `${failed.title} (${failed.sessionId}) failed: ${fact.data.failure.message}`,
+            requestId: `failed:${failed.sessionId}:${fact.data.executionId}`,
+          })
+        } catch (error) {
+          log.error(error instanceof Error ? error.message : String(error))
+        }
       }
     })()
   },

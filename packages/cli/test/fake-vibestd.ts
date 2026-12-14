@@ -1,10 +1,11 @@
 import http from "node:http"
 
 import { PROTOCOL } from "@vibest/schema/version"
-import { runVibest, tempDirectory } from "@vibest/testkit/fakes"
+import { tempDirectory } from "@vibest/testkit/fakes"
 import { Effect, Path, Schema } from "effect"
 
 import { VERSION } from "../src/version.ts"
+import { runVibest } from "./run.ts"
 
 export const readBody = (req: http.IncomingMessage) =>
   new Promise<string>((resolve) => {

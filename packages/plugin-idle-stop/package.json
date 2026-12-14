@@ -1,6 +1,5 @@
 {
   "name": "@vibest/plugin-idle-stop",
-  "version": "0.0.2-dev",
   "private": true,
   "license": "Apache-2.0",
   "type": "module",
@@ -14,5 +13,8 @@
   "dependencies": {
     "@vibest/plugin": "workspace:*",
     "effect": "catalog:"
+  },
+  "devDependencies": {
+    "@vibest/typescript": "workspace:*"
   }
 }

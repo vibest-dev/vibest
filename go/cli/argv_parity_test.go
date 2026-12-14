@@ -56,12 +56,21 @@ func answersAt[T any](r api.Route[T], path string, body T) route {
 	return route{endpoint: r.Endpoint, path: path, body: string(data)}
 }
 
+const (
+	localEnvironmentID = "00000000-0000-4000-8000-000000000001"
+	peerEnvironmentID  = "00000000-0000-4000-8000-000000000002"
+	firstSessionID     = "ses_0123456789abABCDEFGHIJKLMN"
+	secondSessionID    = "ses_0123456789abABCDEFGHIJKLMO"
+	firstRef           = `{"environmentId":"` + localEnvironmentID + `","sessionId":"` + firstSessionID + `"}`
+	secondRef          = `{"environmentId":"` + peerEnvironmentID + `","sessionId":"` + secondSessionID + `"}`
+)
+
 func session(id string) api.SessionInfo {
-	return api.SessionInfo{SessionId: id, ProjectId: "prj_1", Title: "Build", Agent: "general", Harness: "pi", Runtime: "herdr", Directory: "/repo", Task: new("do it"), State: api.SessionStateIdle, To: []api.SessionInfoToItem{}}
+	return api.SessionInfo{EnvironmentID: localEnvironmentID, SessionId: id, ProjectId: "prj_1", Title: "Build", Agent: "general", Harness: "pi", Runtime: "herdr", Directory: "/repo", Task: new("do it"), State: api.SessionStateIdle, To: []api.SessionRef{}}
 }
 
 func issue() api.IssueInfo {
-	return api.IssueInfo{IssueId: "iss_1", ProjectId: "prj_1", Number: 1, Title: "Ship", Status: api.IssueStatusTodo, Sessions: []string{}, Artifacts: []string{}, CreatedAt: 1, UpdatedAt: 2}
+	return api.IssueInfo{IssueId: "iss_1", ProjectId: "prj_1", Number: 1, Title: "Ship", Status: api.IssueStatusTodo, Sessions: []api.SessionRef{}, Artifacts: []string{}, CreatedAt: 1, UpdatedAt: 2}
 }
 
 func attention() api.AttentionInfo {
@@ -71,25 +80,25 @@ func attention() api.AttentionInfo {
 func automation() api.AutomationInfo {
 	return api.AutomationInfo{
 		AutomationId: "aut_1", Name: "nightly", ProjectId: "prj_1", TimeZone: "UTC", Status: api.AutomationStatusActive, CreatedAt: 1, UpdatedAt: 2,
-		Actor:   api.AutomationActor{Session: &api.AutomationActorSession{SessionId: "ses_1"}},
+		Actor:   api.AutomationActor{Session: &api.AutomationActorSession{EnvironmentID: localEnvironmentID, SessionId: "ses_1"}},
 		Trigger: api.AutomationTrigger{Every: &api.AutomationTriggerEveryVariant{Every: "1h"}},
 		Action:  api.AutomationStoredAction{Prompt: &api.AutomationStoredActionPrompt{Prompt: "p"}},
 	}
 }
 
 func edges() api.SessionEdges {
-	return api.SessionEdges{Edges: []api.SessionEdge{{From: api.SessionEdgeEnd{SessionId: "ses_1"}, To: api.SessionEdgeEnd{SessionId: "ses_2", Machine: new("mini")}}}}
+	return api.SessionEdges{Edges: []api.SessionEdge{{From: api.SessionRef{EnvironmentID: localEnvironmentID, SessionId: firstSessionID}, To: api.SessionRef{EnvironmentID: peerEnvironmentID, SessionId: secondSessionID}}}}
 }
 
 var parityRoutes = []route{
 	answers(api.RouteServerStop, api.ServerStopped{Instance: "inst"}),
 	answers(api.RouteProjectLocate, api.ProjectInfo{ProjectId: "prj_1", Directory: "/repo", Repositories: []api.ProjectRepository{}}),
-	answers(api.RouteSessionList, api.SessionPage{Data: []api.SessionInfo{session("ses_1")}, Machines: []api.MachineInfo{{Name: "mini", MachineId: "m1", Status: api.MachineInfoStatusConnected, Target: api.MachineTarget{Type: "ssh", Destination: "mini.local"}}}}),
+	answers(api.RouteSessionList, api.SessionPage{Data: []api.SessionInfo{session("ses_1")}, Environments: []api.EnvironmentInfo{{Name: "mini", EnvironmentID: peerEnvironmentID, Status: api.EnvironmentInfoStatusConnected, Target: api.EnvironmentTarget{Type: "ssh", Destination: "mini.local"}}}}),
 	answersAt(api.RouteSessionRead, "/api/session/ses_pane/read", api.SessionScreen{Text: "one", Terminal: &api.SessionScreenTerminal{Runtime: "herdr", Target: map[string]string{"pane": "%42"}}}),
 	answers(api.RouteSessionRead, api.SessionScreen{Text: "line one\nline two", Terminal: &api.SessionScreenTerminal{Runtime: "herdr", Target: map[string]string{"pane": "p1"}}, View: new("tab 2")}),
 	answers(api.RouteSessionGet, api.SessionResult{Session: session("ses_1"), Reply: &api.SessionReply{ExecutionId: 1, Outcome: api.SessionReplyOutcomeSucceeded, Text: new("done"), EndedAt: new(api.Float(2))}}),
 	answers(api.RouteSessionRun, api.SessionAck{SessionId: "ses_2", Notes: []api.SessionAckNotesItem{{Message: "note"}}}),
-	answersAt(api.RouteSessionSend, "/api/session/ses_m/send", api.SessionAck{SessionId: "ses_1", Machine: new("mini")}),
+	answersAt(api.RouteSessionSend, "/api/session/ses_m/send", api.SessionAck{SessionId: "ses_1", EnvironmentID: new(peerEnvironmentID)}),
 	answers(api.RouteSessionSend, api.SessionAck{SessionId: "ses_1"}),
 	answers(api.RouteSessionInterrupt, api.SessionAck{SessionId: "ses_1", Message: new("done")}),
 	answers(api.RouteSessionStop, api.SessionAck{SessionId: "ses_1", Message: new("done")}),
@@ -115,7 +124,7 @@ var parityRoutes = []route{
 	answers(api.RouteHarnessList, api.HarnessPage{Data: []api.HarnessInfo{{HarnessId: "pi", Binary: "/bin/pi", Status: api.HarnessStatus{Available: &api.HarnessStatusAvailable{}}, Listing: api.HarnessListing{Listed: &api.HarnessListingListed{ListedAt: 1}}}}}),
 	answers(api.RouteHarnessModels, api.HarnessModelPage{Data: []api.HarnessModel{{ModelId: "m", Name: "M", Default: true, Provider: new("p")}}}),
 	answers(api.RouteAgentList, api.AgentPage{Data: []api.AgentPageDataItem{{AgentId: "general", Description: "d", Plugin: "vibest"}}, Invalid: []api.AgentPageInvalidItem{}}),
-	answers(api.RouteMachineList, api.MachinePage{Data: []api.MachineInfo{{Name: "mini", MachineId: "m1", Status: api.MachineInfoStatusConnected, Target: api.MachineTarget{Type: "ssh", Destination: "mini.local"}}}}),
+	answers(api.RouteEnvironmentList, api.EnvironmentPage{EnvironmentID: localEnvironmentID, Data: []api.EnvironmentInfo{{Name: "mini", EnvironmentID: peerEnvironmentID, Status: api.EnvironmentInfoStatusConnected, Target: api.EnvironmentTarget{Type: "ssh", Destination: "mini.local"}}}}),
 	answers(api.RouteMcpList, api.McpServerPage{Data: []api.McpServerInfo{{Name: "fs", Type: api.McpServerInfoTypeLocal, Exposure: api.McpExposureModeSkill, Status: api.McpStatus{Connected: &api.McpStatusConnectedVariant{}}, ToolCount: 1}}, Problems: []string{}}),
 	answers(api.RouteMcpTools, api.McpToolPage{Data: []api.McpToolInfo{{Server: "fs", Name: "read", Description: new("r"), Signature: "read(): unknown", InputSchema: map[string]json.RawMessage{}}}}),
 	answersAt(api.RouteExperimentalMcpSkills, "/api/experimental/mcp/server/fs/skill", api.McpSkillPage{Data: []api.McpSkillEntry{{Uri: "skill://s", Frontmatter: api.McpSkillFrontmatter{Name: "s"}, Resources: []api.McpSkillResource{{Uri: "u"}}}}}),
@@ -142,8 +151,8 @@ var parityRoutes = []route{
 	answers(api.RouteProjectAdd, api.ProjectInfo{ProjectId: "prj_1", Directory: "/repo", Repositories: []api.ProjectRepository{}}),
 	answers(api.RouteProjectMove, api.ProjectMoved{ProjectId: "prj_1", From: "/old", To: "/repo", Repaired: []string{}, Manual: []string{}}),
 	answers(api.RouteProjectArchive, api.ProjectArchived{ProjectId: "prj_1", ArchivedSessionIds: []string{}, KeptWorktrees: []string{}, PausedAutomationIds: []string{}}),
-	answers(api.RouteMachineAdd, api.MachineAdded{Machine: api.MachineInfo{Name: "mini", MachineId: "m1", Status: api.MachineInfoStatusConnected, Target: api.MachineTarget{Type: "ssh", Destination: "mini.local"}}, Notes: []api.MachineAddedNotesItem{}}),
-	answers(api.RouteMachineRemove, api.MachineRemoved{Machine: "mini", Notes: []api.MachineRemovedNotesItem{}}),
+	answers(api.RouteEnvironmentAdd, api.EnvironmentAdded{Environment: api.EnvironmentInfo{Name: "mini", EnvironmentID: peerEnvironmentID, Status: api.EnvironmentInfoStatusConnected, Target: api.EnvironmentTarget{Type: "ssh", Destination: "mini.local"}}, Notes: []api.EnvironmentAddedNotesItem{}}),
+	answers(api.RouteEnvironmentRemove, api.EnvironmentRemoved{EnvironmentID: peerEnvironmentID, Name: "mini", Notes: []api.EnvironmentRemovedNotesItem{}}),
 	answers(api.RouteHookReady, api.HookReady{}),
 	answers(api.RouteSessionLaunch, api.EntryLaunched{SessionId: "ses_new", ProjectId: "prj_1", Runtime: "hc", Terminal: map[string]string{"address": "t1"}, Location: "hc t1"}),
 	{endpoint: api.EndpointProjectClone, path: api.EndpointProjectClone.Path, body: `{"projectId":"prj_1","directory":"/repo"}`},

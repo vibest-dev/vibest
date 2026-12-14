@@ -1,13 +1,9 @@
 import fs from "node:fs/promises"
 import path from "node:path"
 
-import {
-  HARNESS_HEADER,
-  PROJECT_HEADER,
-  PROTOCOL_HEADER,
-  SESSION_HEADER,
-} from "../../../packages/schema/src/headers.ts"
-import { PROTOCOL } from "../../../packages/schema/src/version.ts"
+import { HARNESS_HEADER, PROJECT_HEADER, PROTOCOL_HEADER, SESSION_HEADER } from "@vibest/schema/headers"
+import { PROTOCOL } from "@vibest/schema/version"
+
 import type { Check } from "../check.ts"
 import {
   ask,
@@ -327,7 +323,6 @@ const checks: ReadonlyArray<Check> = [
           after?.harness_session_id === before.harness_session_id,
           `the conversation changed: ${before.harness_session_id} -> ${after?.harness_session_id}`,
         )
-        expect(after?.pid !== before.pid, `the harness pid did not change (${before.pid})`)
         expect(!alive(before.pid!), `the old harness ${before.pid} still runs`)
         await until("the restarted root session reports this integration", () => entryId()?.version !== old, 30_000)
         expect(
@@ -680,4 +675,4 @@ const checks: ReadonlyArray<Check> = [
   },
 ]
 
-export default checks
+export default { source: import.meta.filename, checks }

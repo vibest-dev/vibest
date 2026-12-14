@@ -4,8 +4,8 @@ import { Caller } from "@vibest/protocol/middleware"
 import { Deferred, Effect, Predicate, Stream } from "effect"
 import { HttpApiBuilder } from "effect/http-api"
 
+import { Relay } from "../environment/relay.ts"
 import { EventFeed } from "../event-feed.ts"
-import { Relay } from "../machine/relay.ts"
 import { sseResponse } from "../sse.ts"
 
 const eventResponse = sseResponse(EventDeliveryFailed)
@@ -23,7 +23,7 @@ export const EventHandler = HttpApiBuilder.group(VibestApi, "server.event", (han
         if (Predicate.isTagged(caller, "Remote") && caller.sessionId !== undefined)
           return yield* new Forbidden({
             method: "event.subscribe",
-            message: "event.subscribe from a session reads its own project's stream on the machine that runs it",
+            message: "event.subscribe from a session reads its own project's stream on the environment that runs it",
           })
 
         const frames = Stream.unwrap(

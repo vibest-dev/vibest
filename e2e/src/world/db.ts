@@ -44,10 +44,13 @@ export const entrySessionId = async (cwd: string, home: string): Promise<string 
   const db = readDb(file)
 
   try {
+    const legacy = db.query("SELECT 1 FROM pragma_table_info('session') WHERE name = 'origin_machine_id'").get()
+    const origin = legacy ? "origin_machine_id" : "origin_environment_id"
+
     const found = db
       .query(
         `SELECT s.id FROM project p JOIN session s ON s.project_id = p.id
-          WHERE p.directory = ? AND s.parent_session_id IS NULL AND s.origin_machine_id IS NULL AND s.ended_at IS NULL
+          WHERE p.directory = ? AND s.parent_session_id IS NULL AND s.${origin} IS NULL AND s.ended_at IS NULL
           ORDER BY coalesce(s.active_at, s.created_at) DESC, s.rowid DESC LIMIT 1`,
       )
       .get(directory) as { id: string } | null

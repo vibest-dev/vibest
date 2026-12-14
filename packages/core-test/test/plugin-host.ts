@@ -1,13 +1,13 @@
 import { Admission } from "@vibest/core/dispatch/admission"
+import { harnessesLayer, runtimesLayer, subscriptionsLayer } from "@vibest/core/fakes/harnesses"
 import { Builtins, type Candidate, makeHost, type PluginLoader, Plugins } from "@vibest/core/plugin"
 import { Hooks } from "@vibest/core/plugin/hooks"
 import * as PluginHost from "@vibest/core/plugin/host"
 import { Layout } from "@vibest/schema/layout"
 import { agentsLayer } from "@vibest/testkit/agents"
 import { memoryPluginHost } from "@vibest/testkit/bun"
+import { testIdentity } from "@vibest/testkit/unit-helpers"
 import { Context, type Duration, Effect, Layer, type Schema } from "effect"
-
-import { harnessesLayer, runtimesLayer, subscriptionsLayer } from "../../core/fakes/harnesses.ts"
 
 export const candidate = (
   source: string,
@@ -24,7 +24,7 @@ export const event = {
   harness: undefined,
   provider: undefined,
   model: undefined,
-  machine: "local",
+  environmentId: testIdentity.id,
   runtime: undefined,
   parentRuntime: undefined,
   harnesses: [

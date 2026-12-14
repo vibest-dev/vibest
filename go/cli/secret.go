@@ -46,18 +46,18 @@ func secretCommand() *Command {
 				Name:  "set",
 				About: "Store a secret, read with echo off or from stdin",
 				Args: []*Arg{
-					{ID: "name", Help: "Secret name (lowercase letters, digits and -; auth/<integration> for an integration key)", ValueName: "name", Required: true},
+					{ID: "name", Help: "Stored secret name (lowercase letters, digits and -). Not auth/<integration>", ValueName: "name", Required: true},
 					{ID: "description", Long: "description", Help: "What the secret is for", ValueName: "description"},
 				},
 				Run:    secretSet,
-				Prints: "plain text: a confirmation; the value is read from the terminal or stdin and never printed",
+				Prints: "nothing; the value is read from the terminal or stdin and never printed; exit status 0 means it was stored",
 			},
 			{
 				Name:    "remove",
 				About:   "Remove a secret",
 				Aliases: []string{"rm"},
 				Args: []*Arg{
-					{ID: "name", Help: "Secret name (lowercase letters, digits and -; auth/<integration> for an integration key)", ValueName: "name", Required: true},
+					{ID: "name", Help: "Stored secret name (lowercase letters, digits and -). Not auth/<integration>", ValueName: "name", Required: true},
 				},
 				Run:    secretRemoveRun,
 				Prints: "nothing; exit status 0 means it was removed",
@@ -173,7 +173,7 @@ func secretHasRun(m *Matches, names []string) int {
 }
 
 func secretGetRun(m *Matches, name string) error {
-	_, err := printAnswered(answerOn(m, nil, "GET", secretRoute(name), nil))
+	_, err := printAnswered(answerOn(m, "GET", secretRoute(name), nil))
 	return err
 }
 
@@ -398,6 +398,6 @@ func secretWriteRun(m *Matches, path string, given *string) error {
 	if err != nil {
 		return err
 	}
-	_, err = printAnswered(answerOn(m, nil, "POST", "/api/secret/file/write", sock.NewObject().Set("path", resolved).Set("content", content)))
+	_, err = printAnswered(answerOn(m, "POST", "/api/secret/file/write", sock.NewObject().Set("path", resolved).Set("content", content)))
 	return err
 }

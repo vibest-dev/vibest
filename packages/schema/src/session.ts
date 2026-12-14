@@ -1,14 +1,17 @@
 import { Schema } from "effect"
 
+import { Environment, EnvironmentNote } from "./environment.ts"
 import { GuidedError } from "./error.ts"
 import { Actor, ephemeral, ExecutionOutcome, SessionActor } from "./event.ts"
-import { address, MachineName, ProjectId, RequestId, SessionId } from "./id.ts"
-import { MachineNote } from "./machine.ts"
+import { ProjectId, RequestId } from "./id.ts"
 import { Routing } from "./plugin.ts"
-import { SessionRef, Terminal } from "./terminal.ts"
+import { Id, Ref, Selector } from "./session-id.ts"
+import { Terminal } from "./terminal.ts"
 import { Text } from "./text.ts"
 
 export * as Session from "./session.ts"
+
+export { Id, Ref, Selector }
 
 export const AgentStatus = Schema.Literals(["idle", "working", "blocked", "unseen_turn", "unknown"])
 
@@ -30,9 +33,9 @@ export const Execution = Schema.Struct({
 export type Execution = typeof Execution.Type
 
 export const Info = Schema.Struct({
-  sessionId: SessionId,
+  ...Ref.fields,
   projectId: ProjectId,
-  parentSessionId: Schema.NullOr(SessionId),
+  parentSessionId: Schema.NullOr(Id),
   title: Schema.String,
   agent: Schema.String,
   harness: Schema.String,
@@ -42,8 +45,7 @@ export const Info = Schema.Struct({
   routing: Schema.optional(Routing),
   directory: Schema.String,
   terminal: Schema.NullOr(Terminal),
-  machine: Schema.optional(MachineName),
-  to: Schema.Array(SessionRef),
+  to: Schema.Array(Ref),
   task: Schema.NullOr(Schema.String),
   execution: Schema.NullOr(Execution),
   state: State,
@@ -67,8 +69,7 @@ export const Git = Schema.Union([
 export type Git = typeof Git.Type
 
 export const Status = Schema.Struct({
-  sessionId: SessionId,
-  machine: Schema.optional(MachineName),
+  ...Ref.fields,
   status: AgentStatus,
   finishedTurns: Schema.NullOr(Schema.Number),
   git: Schema.NullOr(Git),
@@ -76,7 +77,7 @@ export const Status = Schema.Struct({
 
 export type Status = typeof Status.Type
 
-export const Statuses = Schema.Record(SessionId, Status).annotate({ identifier: "SessionStatuses" })
+export const Statuses = Schema.Record(Id, Status).annotate({ identifier: "SessionStatuses" })
 
 export type Statuses = typeof Statuses.Type
 
@@ -99,7 +100,7 @@ export type Result = typeof Result.Type
 
 export const Event = {
   Updated: ephemeral({ type: "session.updated", schema: { session: Info } }),
-  Removed: ephemeral({ type: "session.removed", schema: { sessionId: SessionId, projectId: ProjectId } }),
+  Removed: ephemeral({ type: "session.removed", schema: { sessionId: Id, projectId: ProjectId } }),
   Status: ephemeral({ type: "session.status", schema: { status: Status } }),
 }
 
@@ -119,7 +120,7 @@ export const InboxStatus = Schema.Literals(["pending", "delivering", "delivered"
 
 export type InboxStatus = typeof InboxStatus.Type
 
-export { canonicalTarget, formatTerminalTarget, SessionRef, Terminal, TerminalTarget } from "./terminal.ts"
+export { canonicalTarget, formatTerminalTarget, Terminal, TerminalTarget } from "./terminal.ts"
 
 export const RuntimeLocation = Schema.Union([
   Schema.Struct({ socketPath: Schema.String }),
@@ -128,20 +129,24 @@ export const RuntimeLocation = Schema.Union([
 
 export type RuntimeLocation = typeof RuntimeLocation.Type
 
-export const RuntimeMachine = Schema.Struct({
-  id: Schema.String,
-  target: Schema.optional(Schema.String),
-})
-
-export type RuntimeMachine = typeof RuntimeMachine.Type
-
 export const Delivery = Schema.Literals(["steer", "queue"])
 
 export type Delivery = typeof Delivery.Type
 
+const InboxActor = Schema.Union([
+  Actor,
+  Schema.Struct({
+    type: Schema.Literal("unresolved"),
+    sessionId: Schema.String,
+    environmentName: Schema.optionalKey(Schema.String),
+    agent: Schema.optionalKey(Schema.String),
+    title: Schema.optionalKey(Schema.String),
+  }),
+])
+
 export const InboxRow = Schema.Struct({
   id: Schema.Number,
-  sender: Actor,
+  sender: InboxActor,
   recipient: Schema.NullOr(Schema.String),
   text: Schema.String,
   status: InboxStatus,
@@ -151,7 +156,7 @@ export const InboxRow = Schema.Struct({
 export type InboxRow = typeof InboxRow.Type
 
 export const Detail = Schema.Struct({
-  sender: Actor,
+  sender: InboxActor,
   text: Schema.String,
 })
 
@@ -161,15 +166,11 @@ const PREVIEW = 120
 
 const titledSender = (agent: string) => (agent === "" ? "" : `${agent.charAt(0).toUpperCase()}${agent.slice(1)}`)
 
-const sessionHead = (sender: Extract<Detail["sender"], { readonly type: "session" }>) => {
-  const id = sender.sessionId
+const sessionHead = (sender: SessionActor) => {
+  const identity = `${sender.sessionId} on ${sender.environmentId}`
+  const label = [sender.agent ? `@${titledSender(sender.agent)}` : "", sender.title].filter(Boolean).join(" · ")
 
-  if (sender.agent !== undefined)
-    return `Message from @${titledSender(sender.agent)} · ${sender.title ?? ""} (${sender.machine === undefined ? id : address(sender.machine, id)})`
-
-  return sender.machine === undefined
-    ? `Message from @${titledSender(id)}`
-    : `Message from @${titledSender(sender.machine)} · (${address(sender.machine, id)})`
+  return label ? `Message from ${label} (${identity})` : `Message from ${identity}`
 }
 
 export const senderHead = (sender: Detail["sender"]) => {
@@ -180,15 +181,26 @@ export const senderHead = (sender: Detail["sender"]) => {
       return "Message from You"
     case "plugin":
       return `Message from Vibest · ${sender.plugin}`
+    case "unresolved":
+      return `Message from ${sender.sessionId} on ${sender.environmentName ?? "an unknown environment"} (unresolved)`
     case "session":
       return sessionHead(sender)
   }
 }
 
-export const formatDelivery = (detail: ReadonlyArray<Detail>) =>
-  detail
-    .map((entry) => `${senderHead(entry.sender)}\n${Text.cut(Text.firstLine(entry.text.trim()), PREVIEW)}`)
-    .join("\n\n")
+export const QueuedEntry = Schema.Struct({ sender: Schema.String, excerpt: Schema.String })
+
+export type QueuedEntry = typeof QueuedEntry.Type
+
+export const queuedEntry = (entry: Detail): QueuedEntry => ({
+  sender: senderHead(entry.sender),
+  excerpt: Text.cut(Text.firstLine(entry.text.trim()), PREVIEW),
+})
+
+const formatQueued = (entries: ReadonlyArray<QueuedEntry>) =>
+  entries.map((entry) => `${entry.sender}\n${entry.excerpt}`).join("\n\n")
+
+export const formatDelivery = (detail: ReadonlyArray<Detail>) => formatQueued(detail.map(queuedEntry))
 
 export const Taken = Schema.Struct({
   messageIds: Schema.Array(Schema.Number),
@@ -278,6 +290,13 @@ export class ProjectMoveRefused extends GuidedError<ProjectMoveRefused>()(
   () => ({ action: "Do what the message names, then move again; nothing was moved." }),
 ) {}
 
+export class RequestConflict extends GuidedError<RequestConflict>()(
+  "RequestConflict",
+  { message: Schema.String },
+  409,
+  () => ({ action: "Check the original request and its sender before submitting another request." }),
+) {}
+
 export class ExecutionAllocationFailed extends GuidedError<ExecutionAllocationFailed>()(
   "ExecutionAllocationFailed",
   {
@@ -287,6 +306,19 @@ export class ExecutionAllocationFailed extends GuidedError<ExecutionAllocationFa
   () => ({
     action:
       "Check `vibest ls` before retrying: the session may exist without a running execution; `vibest doctor` shows the runtime.",
+  }),
+) {}
+
+export class SessionArchiveRefused extends GuidedError<SessionArchiveRefused>()(
+  "SessionArchiveRefused",
+  {
+    sessionId: Schema.String,
+    queued: Schema.Array(QueuedEntry),
+  },
+  409,
+  (e) => ({
+    message: `${e.sessionId} has ${e.queued.length} queued message${e.queued.length === 1 ? "" : "s"} it has not taken; archiving drops them:\n\n${formatQueued(e.queued)}`,
+    action: `Pass --yes (\`vibest archive --yes ${e.sessionId}\`) to archive it and drop them without telling their senders, or let ${e.sessionId} take them first.`,
   }),
 ) {}
 
@@ -349,7 +381,7 @@ export class AgentNotFound extends GuidedError<AgentNotFound>()(
 ) {}
 
 export const runnableNote = (runnable: ReadonlyArray<string>) =>
-  runnable.length === 0 ? "" : `; this machine can run: ${runnable.join(", ")}`
+  runnable.length === 0 ? "" : `; this environment can run: ${runnable.join(", ")}`
 
 export class NoHarnessChosen extends GuidedError<NoHarnessChosen>()(
   "NoHarnessChosen",
@@ -387,14 +419,17 @@ export class NotInRepository extends GuidedError<NotInRepository>()(
   }),
 ) {}
 
+export const routedBy = (decisions: Readonly<Record<string, string>>) =>
+  [...new Set(Object.values(decisions))].filter((by) => by !== "flag" && by !== "stored")
+
 export const describeRun = (s: {
   harness: string
   provider?: string | undefined
   model?: string | undefined
   decisions: Readonly<Record<string, string>>
 }) => {
-  const plugins = [...new Set(Object.values(s.decisions))]
-  const by = plugins.length === 0 ? "" : ` (chosen by plugin ${plugins.join(", ")})`
+  const deciders = routedBy(s.decisions)
+  const by = deciders.length === 0 ? "" : ` (chosen by ${deciders.join(", ")})`
 
   return [s.harness, s.provider, s.model].filter(Boolean).join(" / ") + by
 }
@@ -549,6 +584,7 @@ export const Attachments = Schema.optional(
 )
 
 export const RunInput = Schema.Struct({
+  environmentId: Schema.optional(Environment.Id),
   title: Schema.optional(Schema.String),
   prompt: Schema.String,
   harness: Schema.optional(Schema.String),
@@ -561,20 +597,19 @@ export const RunInput = Schema.Struct({
   worktreeSessionId: Schema.optional(Schema.String),
   splitSessionId: Schema.optional(Schema.String),
   runtime: Schema.optional(Schema.String),
-  requestId: Schema.optional(Schema.String),
-  machine: Schema.optional(MachineName),
+  requestId: Schema.optional(RequestId),
   projectId: Schema.optional(Schema.String),
   files: Attachments,
-  from: Schema.optional(Schema.Array(SessionRef)),
-  to: Schema.optional(Schema.Array(SessionRef)),
-  with: Schema.optional(Schema.Array(SessionRef)),
+  from: Schema.optional(Schema.Array(Ref)),
+  to: Schema.optional(Schema.Array(Ref)),
+  with: Schema.optional(Schema.Array(Ref)),
   issueId: Schema.optional(Schema.String),
 }).annotate({ identifier: "SessionRunInput" })
 
 export type RunInput = typeof RunInput.Type
 
 export const SendInput = Schema.Struct({
-  text: Schema.String,
+  text: Schema.String.annotate({ description: "The message text, taken literally" }),
   requestId: Schema.optional(RequestId),
   actor: Schema.optional(SessionActor),
   delivery: Schema.optional(Delivery),
@@ -602,21 +637,24 @@ export const HandoffInput = Schema.Struct({
   ),
 }).annotate({ identifier: "SessionHandoffInput" })
 
-export const ArchiveInput = Schema.Struct({ keepWorktree: Schema.optional(Schema.Boolean) }).annotate({
+export const ArchiveInput = Schema.Struct({
+  keepWorktree: Schema.optional(Schema.Boolean),
+  yes: Schema.optional(Schema.Boolean),
+}).annotate({
   identifier: "SessionArchiveInput",
 })
 
 export const SeenInput = Schema.Struct({ finishedTurns: Schema.Number }).annotate({ identifier: "SessionSeenInput" })
 
-export const EdgeMutual = Schema.Struct({ type: Schema.tag("mutual"), sessions: Schema.Array(SessionRef) })
+export const EdgeMutual = Schema.Struct({ type: Schema.tag("mutual"), sessions: Schema.Array(Ref) })
 
 export const EdgeDirected = Schema.Struct({
   type: Schema.tag("directed"),
-  from: Schema.Array(SessionRef),
-  to: Schema.Array(SessionRef),
+  from: Schema.Array(Ref),
+  to: Schema.Array(Ref),
 })
 
-export const EdgeChain = Schema.Struct({ type: Schema.tag("chain"), sessions: Schema.Array(SessionRef) })
+export const EdgeChain = Schema.Struct({ type: Schema.tag("chain"), sessions: Schema.Array(Ref) })
 
 export const EdgeSpec = Schema.Union([EdgeMutual, EdgeDirected, EdgeChain]).pipe(Schema.toTaggedUnion("type"))
 
@@ -625,26 +663,15 @@ export type EdgeSpec = typeof EdgeSpec.Type
 export const LinkInput = Schema.Struct({ spec: EdgeSpec }).annotate({ identifier: "SessionLinkInput" })
 
 export const Ack = Schema.Struct({
-  sessionId: SessionId,
-  machine: Schema.optional(MachineName),
+  sessionId: Id,
+  environmentId: Schema.optional(Environment.Id),
   message: Schema.optional(Schema.String),
-  notes: Schema.optional(Schema.Array(MachineNote)),
+  notes: Schema.optional(Schema.Array(EnvironmentNote)),
 }).annotate({ identifier: "SessionAck" })
 
 export type Ack = typeof Ack.Type
 
-export const EdgeEnd = Schema.Struct({
-  ...SessionRef.fields,
-  machineId: Schema.optional(
-    Schema.String.annotate({
-      description: "Between machines: the id of the machine the session runs on, when it is not the machine called",
-    }),
-  ),
-}).annotate({ identifier: "SessionEdgeEnd" })
-
-export type EdgeEnd = typeof EdgeEnd.Type
-
-export const Edge = Schema.Struct({ from: EdgeEnd, to: EdgeEnd }).annotate({ identifier: "SessionEdge" })
+export const Edge = Schema.Struct({ from: Ref, to: Ref }).annotate({ identifier: "SessionEdge" })
 
 export type Edge = typeof Edge.Type
 

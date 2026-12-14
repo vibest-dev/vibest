@@ -7,7 +7,7 @@ import { Effect, FileSystem } from "effect"
 
 import { cliEnv, Harness } from "../harness.ts"
 import { Harnesses } from "../harness/registry.ts"
-import type { AgentDefinition, AgentsDomain } from "../plugin/domains.ts"
+import type { AgentsDomain } from "../plugin/domains.ts"
 import { type Runtime, type Terminal } from "../runtime/registry.ts"
 import { Secret } from "../secret/secret.ts"
 import {
@@ -29,27 +29,40 @@ export interface LaunchChoice {
   readonly model?: string | undefined
 }
 
-const LAUNCH_FIELDS = ["harness", "provider", "model"] as const
+export const LAUNCH_FIELDS = ["harness", "provider", "model"] as const
 
-export const definitionLaunch = (definition: AgentDefinition, named: LaunchChoice) => {
-  if (named.harness !== undefined || definition.harness === undefined) return undefined
+export interface LaunchGroup {
+  readonly harness: string | undefined
+  readonly provider: string | undefined
+  readonly model: string | undefined
+}
 
-  const choice: LaunchChoice = {
-    harness: definition.harness,
-    provider: named.provider ?? definition.provider,
-    model: named.model ?? definition.model,
-  }
+export const DEFAULT_HARNESS = "claude"
 
-  const decider = `agent:${definition.id}`
+export const launchGroup = (
+  flags: LaunchChoice,
+  base: { readonly group: LaunchChoice; readonly by: string } | undefined,
+) => {
+  const from: LaunchChoice = base?.group ?? {}
+  const harness = flags.harness ?? from.harness
+  const provider = flags.provider ?? (harness === from.harness ? from.provider : undefined)
+  const model = flags.model ?? (harness === from.harness && provider === from.provider ? from.model : undefined)
+  const group: LaunchGroup = { harness, provider, model }
 
-  const decisions = Object.fromEntries(
+  const decisions: Record<string, string> = Object.fromEntries(
     LAUNCH_FIELDS.flatMap((field) =>
-      named[field] === undefined && definition[field] !== undefined ? [[field, decider]] : [],
+      flags[field] !== undefined ? [[field, "flag"]] : group[field] !== undefined && base ? [[field, base.by]] : [],
     ),
   )
 
-  return { choice, decisions }
+  return { group, decisions }
 }
+
+export const defaultHarness = (
+  configured: string | undefined,
+  harnesses: ReadonlyArray<{ readonly harnessId: string; readonly status: { readonly type: string } }>,
+) =>
+  [configured, DEFAULT_HARNESS].find((id) => harnesses.some((h) => h.harnessId === id && h.status.type === "available"))
 
 export const definitionIn = (agents: AgentsDomain, id: string) => {
   const found = agents.find(id)

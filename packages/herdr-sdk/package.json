@@ -1,6 +1,5 @@
 {
   "name": "@vibest/herdr-sdk",
-  "version": "0.0.2-dev",
   "private": true,
   "description": "Effect-native client for the herdr socket API. Types generated from herdr's published JSON Schema; forked from @brooswit/herdr-sdk (MIT).",
   "license": "Apache-2.0",
@@ -21,15 +20,20 @@
   },
   "scripts": {
     "generate": "bun script/gen/index.ts",
-    "typecheck": "tsrs --noEmit --fast && tsrs --noEmit --fast -p tsconfig.core.json && bun script/gen/index.ts --check",
-    "test": "cd ../.. && bun ./node_modules/vitest/vitest.mjs run packages/herdr-sdk",
+    "typecheck": "tsrs --noEmit --fast && tsrs --noEmit --fast -p tsconfig.check.json && bun script/gen/index.ts --check",
+    "test": "bun ./node_modules/vitest/vitest.mjs run --config @vibest/vitest/config packages/herdr-sdk",
     "lint": "cd ../.. && oxlint packages/herdr-sdk"
   },
   "dependencies": {
     "effect": "catalog:"
   },
   "devDependencies": {
-    "@effect/platform-bun": "catalog:"
+    "@effect/platform-bun": "catalog:",
+    "@effect/vitest": "catalog:",
+    "@types/bun": "catalog:",
+    "@vibest/typescript": "workspace:*",
+    "@vibest/vitest": "workspace:*",
+    "vitest": "catalog:"
   },
   "peerDependencies": {
     "@effect/platform-bun": "4.1.7"

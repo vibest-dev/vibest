@@ -1,11 +1,25 @@
 import { assert, describe } from "@effect/vitest"
 import { executionStateOf, exitedAt } from "@vibest/core/database/rows"
+import { FakeGit } from "@vibest/core/fakes/fake-git"
+import { FakeProcesses } from "@vibest/core/fakes/fake-processes"
+import {
+  atMostEntryTracked,
+  replyOf,
+  settleEntry,
+  settled,
+  until,
+  untilVirtual,
+  writeEnd,
+} from "@vibest/core/fakes/observe"
 import { Integration } from "@vibest/core/harness/integration"
 import { InboxStore } from "@vibest/core/inbox/store"
 import { Session } from "@vibest/core/session"
 import { SessionLive } from "@vibest/core/session/live"
 import { SessionStore } from "@vibest/core/session/store"
 import { FakeRuntime } from "@vibest/plugin/fakes/fake-runtime"
+import { KIND as RUNTIME } from "@vibest/runtime-herdr/terminal-runtime"
+import { Environment } from "@vibest/schema/environment"
+import { SessionId } from "@vibest/schema/id"
 import { makeRepository } from "@vibest/testkit/session"
 import {
   rootOfProject,
@@ -20,20 +34,7 @@ import {
 import { Effect, Fiber, Ref } from "effect"
 import { TestClock } from "effect/testing"
 
-import { FakeGit } from "../../core/fakes/fake-git.ts"
-import { FakeProcesses } from "../../core/fakes/fake-processes.ts"
-import {
-  atMostEntryTracked,
-  replyOf,
-  settleEntry,
-  settled,
-  until,
-  untilVirtual,
-  writeEnd,
-} from "../../core/fakes/observe.ts"
-import { KIND as RUNTIME } from "../../runtime-herdr/src/terminal-runtime.ts"
-
-const harnessExited = (id: string) =>
+const harnessExited = (id: SessionId) =>
   Effect.gen(function* () {
     yield* (yield* FakeRuntime).updateAgent(id, (a) => ({ ...a, alive: false }))
     const pid = (yield* (yield* SessionStore.Service).getSession(id))?.process?.pid
@@ -297,14 +298,19 @@ describe.concurrent("Session", () => {
         (yield* Session.Service).run({
           ...input,
           harness: undefined,
-          origin: { machineId: "a".repeat(32), projectId: "p", sessionId: "origin-session" },
+          origin: {
+            environmentId: Environment.Id.make("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"),
+            projectId: "p",
+            sessionId: SessionId.make("ses_aaaaaaaaaaaa0000000000000A"),
+          },
         }),
       )
 
       assert.strictEqual(error._tag, "NoHarnessChosen")
       assert.include(error.message, "no harness to inherit")
-      assert.include(error.message, "this machine can run: ")
+      assert.include(error.message, "this environment can run: ")
     }),
+    { missingBinary: ["claude"] },
   )
 
   test(
@@ -317,7 +323,7 @@ describe.concurrent("Session", () => {
 
       assert.strictEqual(error._tag, "HarnessUnavailable")
       assert.include(error.message, `(inherited from ${parent})`)
-      assert.match(error.message, /this machine can run: .*claude/)
+      assert.match(error.message, /this environment can run: .*claude/)
       assert.notMatch(error.message, /can run: .*\bpi\b/)
     }),
     { missingBinary: ["pi"] },

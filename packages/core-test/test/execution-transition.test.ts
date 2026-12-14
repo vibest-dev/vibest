@@ -9,7 +9,7 @@ import {
   transition,
 } from "@vibest/core/session/transition"
 
-const S = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
+const S = "ses_aaaaaaaaaaaa0000000000000A"
 const PROCESS: ProcessRow = { id: 2, harness: "pi", readyAt: 5 }
 const USER = { type: "user" } as const
 

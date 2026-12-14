@@ -75,13 +75,20 @@ const checks: ReadonlyArray<Check> = [
 
         const ended = rows<{ data: string }>(
           w,
-          "SELECT data FROM event WHERE aggregate_id = ? AND type = 'process.ended.2' ORDER BY seq",
+          "SELECT data FROM event WHERE aggregate_id = ? AND type = 'process.ended.3' ORDER BY seq",
           id,
-        ).map((r) => JSON.parse(r.data) as { reason: string; actor?: { type?: string; sessionId?: string } })
+        ).map(
+          (r) =>
+            JSON.parse(r.data) as {
+              reason: string
+              actor?: { type?: string; environmentId?: string; sessionId?: string }
+            },
+        )
 
         expect(
           ended.at(-1)?.reason === "stopped" &&
             ended.at(-1)?.actor?.type === "session" &&
+            ended.at(-1)?.actor?.environmentId === w.environmentId &&
             ended.at(-1)?.actor?.sessionId === entryId,
           `process.ended recorded ${JSON.stringify(ended.at(-1))}, not stopped by ${entryId}`,
         )

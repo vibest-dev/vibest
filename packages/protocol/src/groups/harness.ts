@@ -1,5 +1,5 @@
+import { EnvironmentIncompatible, EnvironmentUnavailable, EnvironmentNotFound } from "@vibest/schema/environment"
 import { Harness } from "@vibest/schema/harness"
-import { MachineIncompatible, MachineUnavailable, MachineNotFound } from "@vibest/schema/machine"
 import {
   HarnessInfo,
   HarnessListingFailed,
@@ -19,7 +19,7 @@ import { Page } from "../page.ts"
 const endpoints = HttpApiGroup.make("server.harness").add(
   HttpApiEndpoint.get("harness.list", "/api/harness", {
     success: Page("HarnessPage", HarnessInfo),
-    error: [Forbidden, MachineNotFound, MachineUnavailable, MachineIncompatible],
+    error: [Forbidden, EnvironmentNotFound, EnvironmentUnavailable, EnvironmentIncompatible],
   }).pipe(
     described("List harnesses: whether each can start and the state of its model list", "open", {
       codemode: "default",
@@ -28,7 +28,7 @@ const endpoints = HttpApiGroup.make("server.harness").add(
   HttpApiEndpoint.get("harness.get", "/api/harness/:harness", {
     params: Schema.Struct({ harness: Schema.String }),
     success: HarnessInfo,
-    error: [Forbidden, HarnessNotFound, MachineNotFound, MachineUnavailable, MachineIncompatible],
+    error: [Forbidden, HarnessNotFound, EnvironmentNotFound, EnvironmentUnavailable, EnvironmentIncompatible],
   }).pipe(described("Get one harness", "open", { codemode: "default" })),
   HttpApiEndpoint.get("harness.models", "/api/harness/:harness/model", {
     params: Schema.Struct({ harness: Schema.String }),
@@ -42,9 +42,9 @@ const endpoints = HttpApiGroup.make("server.harness").add(
       HarnessNotFound,
       HarnessUnavailable,
       HarnessListingFailed,
-      MachineNotFound,
-      MachineUnavailable,
-      MachineIncompatible,
+      EnvironmentNotFound,
+      EnvironmentUnavailable,
+      EnvironmentIncompatible,
     ],
   }).pipe(
     described(

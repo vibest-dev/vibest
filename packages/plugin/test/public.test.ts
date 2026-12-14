@@ -1,10 +1,11 @@
+import { Environment } from "@vibest/schema/environment"
 import { Cause, Context as Services, Effect, Exit, Fiber, Logger, Option, References, Scope, Stream } from "effect"
 import { expect, test } from "vitest"
 
 import type { Context } from "../src/builtin/index.ts"
-import { SessionRefused, SessionSendFailed, type SessionStartBefore } from "../src/domain.ts"
+import { SessionRefused, SessionSendFailed, SessionStopFailed, type SessionStartBefore } from "../src/domain.ts"
 import { fromPublic } from "../src/public/adapter.ts"
-import type { Plugin, StartBefore } from "../src/public/plugin.ts"
+import { define, type Plugin, type StartBefore } from "../src/public/plugin.ts"
 
 const registration = { dispose: Effect.void }
 
@@ -16,7 +17,7 @@ const hostWith = (
   failed,
   agent: { hook: () => Effect.succeed(registration), transform: () => Effect.succeed(registration) },
   tool: { hook: () => Effect.succeed(registration) },
-  machine: { hook: () => Effect.succeed(registration) },
+  environment: { hook: () => Effect.succeed(registration) },
   runtime: { transform: () => Effect.succeed(registration) },
   harness: { transform: () => Effect.succeed(registration) },
   subscription: { report: () => Effect.void },
@@ -32,10 +33,12 @@ const hostWith = (
   },
 })
 
+const environmentId = Environment.Id.make("00000000-0000-4000-8000-000000000001")
+
 const startEvent = (): SessionStartBefore => ({
   directory: "/repo",
   parentSessionId: undefined,
-  harnesses: [{ harnessId: "pi", binary: "/bin/pi", status: { type: "available" }, listing: { type: "none" } }],
+  harnesses: [{ harnessId: "pi", binary: "/bin/pi", status: { type: "available" }, listing: { type: "pending" } }],
   subscriptions: [],
   agent: "general",
   prompt: "hello",
@@ -43,7 +46,7 @@ const startEvent = (): SessionStartBefore => ({
   harness: undefined,
   provider: undefined,
   model: undefined,
-  machine: "local",
+  environmentId,
   runtime: undefined,
   parentRuntime: undefined,
 })
@@ -92,12 +95,12 @@ test("start.before sees only the picked fields and its routing writes reach the 
       "status",
     ].toSorted(),
   )
-  expect([event.harness, event.model, event.machine]).toEqual(["pi", "m", "local"])
+  expect([event.harness, event.model, event.environmentId]).toEqual(["pi", "m", environmentId])
 })
 
 test("start.before fails loudly on a field it may not write, naming the field", async () => {
   const unknown = await runStart((e) => {
-    Object.assign(e, { machine: "m2" })
+    Object.assign(e, { extra: "value" })
   })
 
   const readOnly = await runStart((e) => {
@@ -108,7 +111,7 @@ test("start.before fails loudly on a field it may not write, naming the field", 
     Object.assign(e, { harness: 5 })
   })
 
-  expect(failure(unknown.exit)).toContain("machine")
+  expect(failure(unknown.exit)).toContain("extra")
   expect(failure(readOnly.exit)).toContain("agent")
   expect(failure(wrongType.exit)).toContain('["harness"]')
   expect(wrongType.event.harness).toBeUndefined()
@@ -156,6 +159,8 @@ test("session.send and session.stop decode their input and name the wrong field;
         await ctx.session.send(id, { text: "hi" })
         await ctx.session.send(id, JSON.parse('{ "text": 42 }')).catch((e: Error) => outcomes.push(e.message))
         await ctx.session.stop("not-a-session").catch((e: Error) => outcomes.push(e.message))
+        await ctx.session.send("mb/ses_0123", { text: "hi" }).catch((e: Error) => outcomes.push(e.message))
+        await ctx.session.stop("mb/ses_0123").catch((e: Error) => outcomes.push(e.message))
         await Promise.resolve()
           .then(() => ctx.session.hook(JSON.parse('"end.after"'), () => {}))
           .catch((e: Error) => outcomes.push(e.message))
@@ -171,7 +176,9 @@ test("session.send and session.stop decode their input and name the wrong field;
   expect(outcomes[0]).toContain("session.send")
   expect(outcomes[0]).toContain('["input"]["text"]')
   expect(outcomes[1]).toContain('["sessionId"]')
-  expect(outcomes[2]).toContain('supported: session.hook("start.before")')
+  expect(outcomes[2]).toContain('["sessionId"]')
+  expect(outcomes[3]).toContain('["sessionId"]')
+  expect(outcomes[4]).toContain('supported: session.hook("start.before")')
 })
 
 class Internal extends Services.Service<Internal, { readonly secret: string }>()("vibest/Test/Internal") {}
@@ -249,7 +256,12 @@ test("a failure somebody observes is not reported: caught after a timeout, joine
     id: "t",
     effect: ({ session }) =>
       session
-        .hook("start.before", () => Effect.fail(new SessionRefused({ reason: "no" })).pipe(Effect.timeout("1 second")))
+        .hook("start.before", () =>
+          Effect.fail(new SessionRefused({ reason: "no" })).pipe(
+            Effect.timeout("1 second"),
+            Effect.catchTag("TimeoutError", Effect.die),
+          ),
+        )
         .pipe(Effect.asVoid),
   })
 
@@ -290,4 +302,134 @@ test("the Promise form logs through the same loggers as the Effect form", async 
   )
 
   expect(logged).toEqual(["Info ready", "Warn slow"])
+})
+
+test("a promise plugin closes event iterators before it awaits the author's cleanup", async () => {
+  const order: Array<string> = []
+  const scope = Scope.makeUnsafe()
+
+  await Effect.runPromise(
+    fromPublic({
+      id: "t",
+      setup: (ctx) => {
+        const consumed = (async () => {
+          try {
+            for await (const _event of ctx.event.subscribe()) order.push("event")
+          } finally {
+            order.push("drained")
+          }
+        })()
+
+        return async () => {
+          order.push("cleanup")
+          await consumed
+          order.push("cleanup-done")
+        }
+      },
+    })(hostWith(() => {})).pipe(Scope.provide(scope)),
+  )
+  await Effect.runPromise(Scope.close(scope, Exit.void))
+
+  expect(order).toEqual(["cleanup", "drained", "cleanup-done"])
+}, 5_000)
+
+test("a promise plugin that fails during setup still closes its event iterators", async () => {
+  let returned = 0
+  const scope = Scope.makeUnsafe()
+
+  const exit = await Effect.runPromiseExit(
+    fromPublic({
+      id: "t",
+      setup: async (ctx) => {
+        const iterator = ctx.event.subscribe()[Symbol.asyncIterator]()
+        const close = iterator.return!
+
+        iterator.return = () => {
+          returned++
+
+          return close()
+        }
+
+        throw new Error("setup broke")
+      },
+    })(hostWith(() => {})).pipe(Scope.provide(scope)),
+  )
+
+  await Effect.runPromise(Scope.close(scope, Exit.void))
+
+  expect(Exit.isFailure(exit)).toBe(true)
+  expect(returned).toBe(1)
+})
+
+const failingHost = () => {
+  const host = hostWith(() => {})
+
+  return {
+    ...host,
+    session: {
+      ...host.session,
+      send: () => Effect.fail(new SessionSendFailed({ message: "no such session" })),
+      stop: () => Effect.fail(new SessionStopFailed({ message: "was archived" })),
+    },
+  }
+}
+
+test("the Effect form yields SessionSendFailed and the Promise form keeps that tag, naming the plugin", async () => {
+  const effectSeen: Array<unknown> = []
+  await Effect.runPromise(
+    fromPublic({
+      id: "effect-plugin",
+      effect: ({ session }) =>
+        session
+          .send("ses_0123456789abABCDEFGHIJKLMN", { text: "hi" })
+          .pipe(Effect.catch((error) => Effect.sync(() => void effectSeen.push(error)))),
+    })(failingHost()).pipe(Effect.scoped),
+  )
+
+  const promiseSeen: Array<unknown> = []
+  const scope = Scope.makeUnsafe()
+  await Effect.runPromise(
+    fromPublic({
+      id: "promise-plugin",
+      setup: async (ctx) => {
+        await ctx.session.send("ses_0123456789abABCDEFGHIJKLMN", { text: "hi" }).then(
+          () => promiseSeen.push("ok"),
+          (cause: unknown) => promiseSeen.push(cause),
+        )
+        await ctx.session.stop("ses_0123456789abABCDEFGHIJKLMN").then(
+          () => promiseSeen.push("ok"),
+          (cause: unknown) => promiseSeen.push(cause),
+        )
+      },
+    })(failingHost()).pipe(Scope.provide(scope)),
+  )
+  await Effect.runPromise(Scope.close(scope, Exit.void))
+
+  expect(effectSeen[0]).toBeInstanceOf(SessionSendFailed)
+  expect(effectSeen[0]).toMatchObject({ message: "no such session" })
+  expect(promiseSeen[0]).toBeInstanceOf(SessionSendFailed)
+  expect(promiseSeen[0]).toMatchObject({
+    message: "no such session",
+    operation: "session.send",
+    pluginId: "promise-plugin",
+  })
+  expect(promiseSeen[1]).toBeInstanceOf(SessionStopFailed)
+  expect(promiseSeen[1]).toMatchObject({
+    message: "was archived",
+    operation: "session.stop",
+    pluginId: "promise-plugin",
+  })
+})
+
+test("Plugin.define accepts exactly one of effect or setup", () => {
+  expect(() => define({ id: "effect-only", effect: () => Effect.void })).not.toThrow()
+  expect(() => define({ id: "setup-only", setup: () => undefined })).not.toThrow()
+  expect(() =>
+    define({
+      id: "both",
+      effect: () => Effect.void,
+      setup: () => undefined,
+    } as never),
+  ).toThrow(/exactly one of effect or setup/)
+  expect(() => define({ id: "neither" } as never)).toThrow(/exactly one of effect or setup/)
 })

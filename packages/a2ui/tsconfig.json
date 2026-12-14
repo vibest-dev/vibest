@@ -1,4 +1,4 @@
 {
-  "extends": "@vibest/tsconfig/neutral.json",
+  "extends": "@vibest/typescript/neutral.json",
   "include": ["src"]
 }

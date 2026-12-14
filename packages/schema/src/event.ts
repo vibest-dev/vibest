@@ -1,6 +1,7 @@
 import { Schema, SchemaTransformation, Struct } from "effect"
 
 import { generatedId } from "./id.ts"
+import { Ref } from "./session-id.ts"
 
 export * as Event from "./event.ts"
 
@@ -49,7 +50,7 @@ export interface Previous<T = unknown> {
 
 export type DurableDefinition<
   Type extends string = string,
-  DataSchema extends Schema.Codec<unknown, unknown> = Schema.Codec<unknown, unknown>,
+  DataSchema extends Schema.Top = Schema.Top,
   Aggregate extends string = string,
   V extends number = number,
 > = Schema.Top & {
@@ -62,7 +63,7 @@ export type DurableDefinition<
 
 export type EphemeralDefinition<
   Type extends string = string,
-  DataSchema extends Schema.Codec<unknown, unknown> = Schema.Codec<unknown, unknown>,
+  DataSchema extends Schema.Top = Schema.Top,
 > = Schema.Top & {
   readonly type: Type
   readonly durability: "ephemeral"
@@ -70,10 +71,9 @@ export type EphemeralDefinition<
   readonly data: DataSchema
 }
 
-export type Definition<
-  Type extends string = string,
-  DataSchema extends Schema.Codec<unknown, unknown> = Schema.Codec<unknown, unknown>,
-> = DurableDefinition<Type, DataSchema> | EphemeralDefinition<Type, DataSchema>
+export type Definition<Type extends string = string, DataSchema extends Schema.Top = Schema.Top> =
+  | DurableDefinition<Type, DataSchema>
+  | EphemeralDefinition<Type, DataSchema>
 
 export type Data<D extends Definition> = D["data"]["Type"]
 
@@ -101,14 +101,14 @@ export class InvalidDurableEvent extends Schema.TaggedError<InvalidDurableEvent>
 
 const definition = <
   const Type extends string,
-  const Fields extends Schema.Struct.Fields,
   const Aggregate extends string,
   const V extends number,
+  Data extends Schema.Top,
 >(
   type: Type,
   meta: DurableMeta<Aggregate, V>,
-  data: Schema.Struct<Fields>,
-  previous: ReadonlyArray<Previous<Schema.Struct<Fields>["Type"]>>,
+  data: Data,
+  previous: ReadonlyArray<Previous<Data["Type"]>>,
 ) => {
   const envelope = Schema.Struct({
     aggregateId: Schema.NonEmptyString,
@@ -132,12 +132,14 @@ export const durable = <
   const Fields extends Schema.Struct.Fields,
   const Aggregate extends keyof Fields & string,
   const V extends number,
+  Data extends Schema.Top = Schema.Struct<Fields>,
 >(input: {
   readonly type: Type
   readonly durable: DurableMeta<Aggregate, V>
   readonly schema: Fields
+  readonly data?: Data
   readonly previous?: ReadonlyArray<Previous<Schema.Struct<Fields>["Type"]>>
-}) => definition(input.type, input.durable, Schema.Struct(input.schema), input.previous ?? [])
+}) => definition(input.type, input.durable, input.data ?? Schema.Struct(input.schema), input.previous ?? [])
 
 export const omit = <
   const Type extends string,
@@ -149,6 +151,22 @@ export const omit = <
   stored: { readonly type: Type; readonly durable: DurableMeta<Aggregate, V>; readonly data: Schema.Struct<Fields> },
   keys: Keys,
 ) => definition(stored.type, stored.durable, stored.data.mapFields(Struct.omit(keys)), [])
+
+export const expose = <const Type extends string, Data extends Schema.Top, const Extra extends Schema.Struct.Fields>(
+  definition: {
+    readonly type: Type
+    readonly data: Data
+  },
+  extra: Extra,
+) =>
+  Schema.Struct({
+    eventId: ID,
+    createdAt: Schema.Int,
+    ...extra,
+    type: Schema.Literal(definition.type),
+    durable: DurableEnvelope,
+    data: definition.data,
+  })
 
 export const ephemeral = <const Type extends string, const Fields extends Schema.Struct.Fields>(input: {
   readonly type: Type
@@ -251,10 +269,19 @@ const SessionFields = {
   machine: optional(Schema.String),
 }
 
-export const SessionActor = Schema.Struct({
+const sessionActorFields = {
   type: Schema.Literal("session"),
   sessionId: Schema.String,
   ...SessionFields,
+}
+
+export const HistoricalSessionActor = Schema.Struct(sessionActorFields)
+
+export const SessionActor = Schema.Struct({
+  type: Schema.Literal("session"),
+  ...Ref.fields,
+  agent: optional(Schema.String),
+  title: optional(Schema.String),
 })
 
 export type SessionActor = typeof SessionActor.Type
@@ -279,6 +306,8 @@ export const Actor = Schema.Union([SessionActor, PluginActor, VibestActor, UserA
 
 export type Actor = typeof Actor.Type
 
+export const HistoricalActor = Schema.Union([HistoricalSessionActor, PluginActor, VibestActor, UserActor])
+
 const AgentType = Schema.Literal("agent").pipe(
   Schema.decodeTo(
     Schema.Literal("session"),
@@ -286,7 +315,7 @@ const AgentType = Schema.Literal("agent").pipe(
   ),
 )
 
-export const StoredSessionActor = Schema.Struct({ ...SessionActor.fields, type: AgentType }).pipe(
+export const StoredSessionActor = Schema.Struct({ ...sessionActorFields, type: AgentType }).pipe(
   Schema.encodeKeys({ sessionId: "session" }),
 )
 
@@ -295,7 +324,7 @@ export const StoredActor = Schema.Union([StoredSessionActor, PluginActor, Vibest
 export const StoredUntaggedSessionActor = Schema.Struct({ sessionId: Schema.String, ...SessionFields }).pipe(
   Schema.encodeKeys({ sessionId: "session" }),
   Schema.decodeTo(
-    SessionActor,
+    HistoricalSessionActor,
     SchemaTransformation.transform({
       decode: (actor) => ({ type: "session" as const, ...actor }),
       encode: Struct.omit(["type"]),

@@ -1,11 +1,13 @@
 import { assert, describe, it } from "@effect/vitest"
 import { type HcClient, HcCoreTooOld, HcError, HcTransportError, type api } from "@vibest/herdr-core-sdk"
-import { Effect, Ref, Stream } from "effect"
+import { Effect, FileSystem, Layer, Path, Ref, Stream } from "effect"
 import { TestClock } from "effect/testing"
 
 import { FOLLOW_ATTEMPTS, failure, hcTerminal, make } from "../src/terminal-runtime.ts"
 
 const HOME = "/run/home.sock"
+
+const platform = Layer.mergeAll(FileSystem.layerNoop({}), Path.layer)
 
 const hello: api.HelloResult = {
   core: { id: "core-1", name: "home" },
@@ -44,7 +46,7 @@ const runtimeWith = (greeting: HcClient["hello"]) =>
       connect: (socket) => Effect.succeed(fakeClient(socket, greeting, counts)),
       socket: HOME,
       scope: yield* Effect.scope,
-    })
+    }).pipe(Effect.provide(platform))
 
     return { runtime, counts }
   })
@@ -114,7 +116,7 @@ describe("runtime-herdr-core errors, reconnects and doctor", () => {
         connect: (socket) => Effect.succeed(clientFor(socket)),
         socket: HOME,
         scope: yield* Effect.scope,
-      })
+      }).pipe(Effect.provide(platform))
 
       const opened = yield* runtime.open({
         directory: "/work/demo",
@@ -183,7 +185,7 @@ describe("runtime-herdr-core errors, reconnects and doctor", () => {
           connect: (socket) => Effect.succeed(clientFor(socket)),
           socket: HOME,
           scope: yield* Effect.scope,
-        })
+        }).pipe(Effect.provide(platform))
 
         yield* runtime.open({
           directory: "/work/demo",

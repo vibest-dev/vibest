@@ -17,7 +17,7 @@ export const elsewhereMcpScope = (sessionId: string): AgentMcpScope => ({
 
 export const mcpDisallowedMessage = (scope: AgentMcpScope, server: string) =>
   scope.elsewhere
-    ? `session ${scope.agent} runs on another machine: its agent's MCP servers are known only there, so MCP server "${server}" is not used here`
+    ? `session ${scope.agent} runs in another environment: its agent's MCP servers are known only there, so MCP server "${server}" is not used here`
     : `agent "${scope.agent}" does not allow MCP server "${server}"`
 
 export const sessionMcpScope = (
@@ -25,7 +25,7 @@ export const sessionMcpScope = (
   agents: Agents.Interface,
   sessionId: string,
 ): Effect.Effect<Option.Option<AgentMcpScope>> =>
-  Effect.map(sessionStore.getSession(sessionId), (session) => {
+  Effect.map(sessionStore.sessionIdentity(sessionId), (session) => {
     if (session === undefined) return Option.none()
     const definition = agents.find(session.agent)
 

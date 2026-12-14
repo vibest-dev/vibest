@@ -745,7 +745,7 @@
                   "cache_control": {
                     "type": "ephemeral"
                   },
-                  "text": "<vibest-agent-message>\n<session-id><id:1></session-id>\n<message>\nIn your worktree, create a file named result.txt at the repository root whose entire content is the single word ORANGE in uppercase letters, with nothing else in it (a single trailing newline is acceptable). Then read the file back to confirm its content. No commit is needed. When done, report back with the absolute path of the file you created and the exact content you verified.\n</message>\n</vibest-agent-message>",
+                  "text": "<vibest-agent-message>\n<session-id><id:1></session-id>\n<environment-id><environment></environment-id>\n<message>\nIn your worktree, create a file named result.txt at the repository root whose entire content is the single word ORANGE in uppercase letters, with nothing else in it (a single trailing newline is acceptable). Then read the file back to confirm its content. No commit is needed. When done, report back with the absolute path of the file you created and the exact content you verified.\n</message>\n</vibest-agent-message>",
                   "type": "text"
                 }
               ],
@@ -883,7 +883,7 @@
             {
               "content": [
                 {
-                  "text": "<vibest-agent-message>\n<session-id><id:1></session-id>\n<message>\nIn your worktree, create a file named result.txt at the repository root whose entire content is the single word ORANGE in uppercase letters, with nothing else in it (a single trailing newline is acceptable). Then read the file back to confirm its content. No commit is needed. When done, report back with the absolute path of the file you created and the exact content you verified.\n</message>\n</vibest-agent-message>",
+                  "text": "<vibest-agent-message>\n<session-id><id:1></session-id>\n<environment-id><environment></environment-id>\n<message>\nIn your worktree, create a file named result.txt at the repository root whose entire content is the single word ORANGE in uppercase letters, with nothing else in it (a single trailing newline is acceptable). Then read the file back to confirm its content. No commit is needed. When done, report back with the absolute path of the file you created and the exact content you verified.\n</message>\n</vibest-agent-message>",
                   "type": "text"
                 }
               ],
@@ -1048,7 +1048,7 @@
             {
               "content": [
                 {
-                  "text": "<vibest-agent-message>\n<session-id><id:1></session-id>\n<message>\nIn your worktree, create a file named result.txt at the repository root whose entire content is the single word ORANGE in uppercase letters, with nothing else in it (a single trailing newline is acceptable). Then read the file back to confirm its content. No commit is needed. When done, report back with the absolute path of the file you created and the exact content you verified.\n</message>\n</vibest-agent-message>",
+                  "text": "<vibest-agent-message>\n<session-id><id:1></session-id>\n<environment-id><environment></environment-id>\n<message>\nIn your worktree, create a file named result.txt at the repository root whose entire content is the single word ORANGE in uppercase letters, with nothing else in it (a single trailing newline is acceptable). Then read the file back to confirm its content. No commit is needed. When done, report back with the absolute path of the file you created and the exact content you verified.\n</message>\n</vibest-agent-message>",
                   "type": "text"
                 }
               ],
@@ -1236,7 +1236,7 @@
             {
               "content": [
                 {
-                  "text": "<vibest-agent-message>\n<session-id><id:1></session-id>\n<message>\nIn your worktree, create a file named result.txt at the repository root whose entire content is the single word ORANGE in uppercase letters, with nothing else in it (a single trailing newline is acceptable). Then read the file back to confirm its content. No commit is needed. When done, report back with the absolute path of the file you created and the exact content you verified.\n</message>\n</vibest-agent-message>",
+                  "text": "<vibest-agent-message>\n<session-id><id:1></session-id>\n<environment-id><environment></environment-id>\n<message>\nIn your worktree, create a file named result.txt at the repository root whose entire content is the single word ORANGE in uppercase letters, with nothing else in it (a single trailing newline is acceptable). Then read the file back to confirm its content. No commit is needed. When done, report back with the absolute path of the file you created and the exact content you verified.\n</message>\n</vibest-agent-message>",
                   "type": "text"
                 }
               ],
@@ -1447,7 +1447,7 @@
             {
               "content": [
                 {
-                  "text": "<vibest-agent-message>\n<session-id><id:1></session-id>\n<message>\nIn your worktree, create a file named result.txt at the repository root whose entire content is the single word ORANGE in uppercase letters, with nothing else in it (a single trailing newline is acceptable). Then read the file back to confirm its content. No commit is needed. When done, report back with the absolute path of the file you created and the exact content you verified.\n</message>\n</vibest-agent-message>",
+                  "text": "<vibest-agent-message>\n<session-id><id:1></session-id>\n<environment-id><environment></environment-id>\n<message>\nIn your worktree, create a file named result.txt at the repository root whose entire content is the single word ORANGE in uppercase letters, with nothing else in it (a single trailing newline is acceptable). Then read the file back to confirm its content. No commit is needed. When done, report back with the absolute path of the file you created and the exact content you verified.\n</message>\n</vibest-agent-message>",
                   "type": "text"
                 }
               ],
@@ -1781,7 +1781,7 @@
                   "cache_control": {
                     "type": "ephemeral"
                   },
-                  "text": "<vibest-agent-message>\n<session-id><id:4></session-id>\n<message>\nCreated result.txt containing ORANGE. Verified content; no commit made.\n\n- Absolute path: <root>/vibest/worktrees/app/<worktree:1>/result.txt\n- Exact content (verified by reading back and with od -c): ORANGE followed by a single trailing newline (7 bytes total: O R A N G E \\n), nothing else.\n- Issue I-1 set to in_progress (left for you to mark done).\n</message>\n</vibest-agent-message>",
+                  "text": "<vibest-agent-message>\n<session-id><id:4></session-id>\n<environment-id><environment></environment-id>\n<message>\nCreated result.txt containing ORANGE. Verified content; no commit made.\n\n- Absolute path: <root>/vibest/worktrees/app/<worktree:1>/result.txt\n- Exact content (verified by reading back and with od -c): ORANGE followed by a single trailing newline (7 bytes total: O R A N G E \\n), nothing else.\n- Issue I-1 set to in_progress (left for you to mark done).\n</message>\n</vibest-agent-message>",
                   "type": "text"
                 }
               ],
@@ -2016,7 +2016,7 @@
             {
               "content": [
                 {
-                  "text": "<vibest-agent-message>\n<session-id><id:4></session-id>\n<message>\nCreated result.txt containing ORANGE. Verified content; no commit made.\n\n- Absolute path: <root>/vibest/worktrees/app/<worktree:1>/result.txt\n- Exact content (verified by reading back and with od -c): ORANGE followed by a single trailing newline (7 bytes total: O R A N G E \\n), nothing else.\n- Issue I-1 set to in_progress (left for you to mark done).\n</message>\n</vibest-agent-message>",
+                  "text": "<vibest-agent-message>\n<session-id><id:4></session-id>\n<environment-id><environment></environment-id>\n<message>\nCreated result.txt containing ORANGE. Verified content; no commit made.\n\n- Absolute path: <root>/vibest/worktrees/app/<worktree:1>/result.txt\n- Exact content (verified by reading back and with od -c): ORANGE followed by a single trailing newline (7 bytes total: O R A N G E \\n), nothing else.\n- Issue I-1 set to in_progress (left for you to mark done).\n</message>\n</vibest-agent-message>",
                   "type": "text"
                 }
               ],

@@ -7,6 +7,7 @@ import { AutomationGroup, type AutomationEndpoint } from "./groups/automation.ts
 import { CodeModeGroup, type CodeModeEndpoint } from "./groups/codemode.ts"
 import { CredentialGroup, type CredentialEndpoint } from "./groups/credential.ts"
 import { DebugGroup, type DebugEndpoint } from "./groups/debug.ts"
+import { EnvironmentGroup, type EnvironmentEndpoint } from "./groups/environment.ts"
 import { EventGroup, type EventEndpoint } from "./groups/event.ts"
 import { GenerateGroup, type GenerateEndpoint } from "./groups/generate.ts"
 import { HarnessGroup, type HarnessEndpoint } from "./groups/harness.ts"
@@ -14,7 +15,6 @@ import { HookGroup, type HookEndpoint } from "./groups/hook.ts"
 import { InboxGroup, type InboxEndpoint } from "./groups/inbox.ts"
 import { IntegrationGroup, type IntegrationEndpoint } from "./groups/integration.ts"
 import { IssueGroup, type IssueEndpoint } from "./groups/issue.ts"
-import { MachineGroup, type MachineEndpoint } from "./groups/machine.ts"
 import { McpGroup, type McpEndpoint } from "./groups/mcp.ts"
 import { PluginGroup, type PluginEndpoint } from "./groups/plugin.ts"
 import { ProjectGroup, type ProjectEndpoint } from "./groups/project.ts"
@@ -48,7 +48,7 @@ const api = HttpApi.make("server")
   .add(IssueGroup.middleware(RemoteCallsMiddleware).middleware(DefectMiddleware))
   .add(AttentionGroup.middleware(RemoteCallsMiddleware).middleware(DefectMiddleware))
   .add(UsageGroup.middleware(RemoteCallsMiddleware).middleware(DefectMiddleware))
-  .add(MachineGroup.middleware(RemoteCallsMiddleware).middleware(DefectMiddleware))
+  .add(EnvironmentGroup.middleware(RemoteCallsMiddleware).middleware(DefectMiddleware))
   .add(RemoteGroup.middleware(RemoteCallsMiddleware).middleware(DefectMiddleware))
   .add(EventGroup.middleware(RemoteCallsMiddleware).middleware(DefectMiddleware))
   .add(DebugGroup.middleware(RemoteCallsMiddleware).middleware(DefectMiddleware))
@@ -81,7 +81,7 @@ export type DefinedEndpoint =
   | InboxEndpoint
   | IntegrationEndpoint
   | IssueEndpoint
-  | MachineEndpoint
+  | EnvironmentEndpoint
   | McpEndpoint
   | PluginEndpoint
   | ProjectEndpoint

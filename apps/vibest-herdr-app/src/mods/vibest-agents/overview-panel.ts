@@ -3,7 +3,7 @@ import { type Color, div, type Element } from "gpui-kit"
 
 import { card, sectionLabel } from "../../shared/card.ts"
 import { showPanelTab } from "../../shared/panel-tabs.ts"
-import { groupAgents, type MachineMember } from "../../shared/project-groups.ts"
+import { groupAgents, type ProjectMember } from "../../shared/project-groups.ts"
 import { peekSession, type Selected } from "../../shared/session-ui.ts"
 import { SMALL, TEXT } from "../../shared/text-size.ts"
 import type { Theme } from "../../shared/theme-colors.ts"
@@ -86,7 +86,7 @@ const workingRow = (t: Theme, item: FocusItem): Element =>
 export const overviewBody = (
   t: Theme,
   shown: Selected | null,
-  member: MachineMember | null,
+  member: ProjectMember | null,
   bundle: ProjectBundle | null,
   ui: InspectorUi,
 ): Element => {

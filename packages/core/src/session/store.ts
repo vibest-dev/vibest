@@ -1,19 +1,22 @@
+import type { Environment } from "@vibest/schema/environment"
 import { type ProcessEndReason, type Actor } from "@vibest/schema/event"
 import { entryLabel } from "@vibest/schema/id"
 import type { PageRequest } from "@vibest/schema/page"
 import type { Routing } from "@vibest/schema/plugin"
 import { ProcessEvent } from "@vibest/schema/process-event"
-import { type ExecutionState, type HarnessId } from "@vibest/schema/session"
+import { Project } from "@vibest/schema/project"
+import { Session, type RequestConflict, type ExecutionState, type HarnessId } from "@vibest/schema/session"
 import { SessionEvent } from "@vibest/schema/session-event"
 import type { TerminalTarget } from "@vibest/schema/terminal"
 import { LayerNode } from "@vibest/util/layer-node"
 import { Clock, Context, Effect, Layer, Predicate } from "effect"
+import { SecureRandom } from "effect/crypto"
 
 import { Bus } from "../bus.ts"
 import { Database } from "../database/database.ts"
-import { pageAfter } from "../database/page.ts"
 import {
   failureOf,
+  pinnedOwner,
   limitFailure,
   type ExecutionEnd,
   type ExecutionFailure,
@@ -22,13 +25,16 @@ import {
   type ProcessStart,
   type RunBefore,
 } from "../database/rows.ts"
+import { PlatformNode } from "../effect/platform.ts"
+import { identifierSequence } from "../identifier.ts"
 import {
+  acceptableIds,
   claimedIds,
   confirm,
   confirmBatch,
   confirmTask,
   dropUnsent,
-  HANDOFF_REQUEST,
+  handoffNotice,
   insertInboxRow,
   linkTask,
   moveInbox,
@@ -36,7 +42,7 @@ import {
 } from "../inbox/sql.ts"
 import { unarchive } from "../project/sql.ts"
 import { Projectors } from "../reactor.ts"
-import { ofRemote, remoteName, sessionActorOf, type RemoteScope, type RemoteStart } from "../remote/sql.ts"
+import { ofRemote, sessionActorOf, type RemoteScope, type RemoteStart } from "../remote/sql.ts"
 import { SessionLive } from "./live.ts"
 import { type ObservedEnd } from "./replies.ts"
 import { carrierSql } from "./sql-carrier.ts"
@@ -49,7 +55,7 @@ export * as SessionStore from "./store.ts"
 
 export { requireSession } from "./sql.ts"
 
-export type { SessionEdge, RunLinks } from "./sql-edges.ts"
+export type { RunLinks } from "./sql-edges.ts"
 
 export const LIVE_PROCESS_COUNT =
   "SELECT count(*) AS n FROM process p JOIN session s ON s.id = p.session_id AND s.process_id = p.id WHERE p.ended_at IS NULL"
@@ -68,12 +74,19 @@ export type SessionFilter = {
 
 export const make = Effect.gen(function* () {
   const { sql } = yield* Database.Service
+  const random = yield* SecureRandom.SecureRandom
   const bus = yield* Bus.Service
   const { publish, afterCommit, transaction: tx } = bus
   const sessionLive = yield* SessionLive.Service
   const now = Clock.currentTimeMillis
+  const nextId = yield* identifierSequence("descending")
+
+  const unusedId = Effect.gen(function* () {
+    return Session.Id.make(`ses_${yield* nextId(yield* now)}`)
+  })
+
   const moving = new Set<string>()
-  const session = sessionSql(sql, bus, sessionLive, moving)
+  const session = sessionSql(sql, bus, sessionLive, moving, random)
 
   const {
     briefs,
@@ -98,7 +111,6 @@ export const make = Effect.gen(function* () {
     applyTransition,
     setStatus,
     liveSessionsAt,
-    unusedId,
     fromCurrentHarness,
     canResumeConversation,
   } = session
@@ -119,22 +131,24 @@ export const make = Effect.gen(function* () {
     AND NOT EXISTS (SELECT 1 FROM process p WHERE p.session_id = s.id AND p.ended_at IS NULL)`
 
   const pendingInput = sql`EXISTS (SELECT 1 FROM inbox m WHERE m.recipient_session_id = s.id AND m.status = 'pending'
-    AND coalesce(m.request_id, '') NOT LIKE ${`${HANDOFF_REQUEST}%`}
+    AND NOT ${handoffNotice(sql)}
     AND m.enqueued_at > coalesce((SELECT max(p.ended_at) FROM process p
       WHERE p.session_id = s.id AND p.end_reason = 'stopped'), -1))`
 
-  const edges = sessionEdges(sql, bus)
+  const environmentId = yield* pinnedOwner(sql)
+  const edges = sessionEdges(sql, bus, environmentId)
   const carrier = carrierSql(sql, bus, sessionLive, session)
-  const queries = sessionReads(sql)
+  const queries = sessionReads(sql, environmentId)
 
   return {
+    environmentId,
     ...edges,
     ...queries,
 
     insertSession: Effect.fn("SessionStore.insertSession")(
       (
         row: Omit<NewSession, "projectId">,
-        project: string,
+        project: Project.Id,
         {
           cwd = "",
           task,
@@ -145,16 +159,16 @@ export const make = Effect.gen(function* () {
         }: {
           readonly cwd?: string
           readonly task?: string
-          readonly parentSessionId?: string | undefined
+          readonly parentSessionId?: Session.Id | undefined
           readonly request?: string | undefined
           readonly origin?: RemoteStart | undefined
           readonly links?: RunLinks | undefined
         } = {},
-      ): Effect.Effect<true | RunBefore | "parent-ended"> =>
+      ): Effect.Effect<true | RunBefore | "parent-ended", RequestConflict> =>
         tx(
           Effect.gen(function* () {
             if (request !== undefined) {
-              const before = yield* queries.runByRequest(project, request)
+              const before = yield* queries.runByRequest(project, request, parentSessionId, origin)
 
               if (before !== undefined) return before
             }
@@ -172,14 +186,16 @@ export const make = Effect.gen(function* () {
                     recipient: row.id,
                     sender:
                       parentSessionId !== undefined
-                        ? yield* sessionActorOf(sql, parentSessionId)
+                        ? yield* sessionActorOf(sql, parentSessionId, environmentId)
                         : origin?.sessionId !== undefined
                           ? {
                               type: "session",
                               sessionId: origin.sessionId,
-                              machine: (yield* remoteName(sql, origin.machineId)) ?? origin.machineId,
+                              environmentId: origin.environmentId,
                             }
                           : { type: "user" },
+                    sourceEnvironmentId: origin?.environmentId ?? environmentId,
+                    runProjectId: request === undefined ? undefined : project,
                     text: task,
                     request,
                     at: row.createdAt,
@@ -197,7 +213,7 @@ export const make = Effect.gen(function* () {
                 ...(parentSessionId !== undefined && { parentSessionId }),
                 ...(origin !== undefined && {
                   origin: {
-                    machineId: origin.machineId,
+                    environmentId: origin.environmentId,
                     projectId: origin.projectId,
                     ...(origin.sessionId !== undefined && { sessionId: origin.sessionId }),
                   },
@@ -214,8 +230,8 @@ export const make = Effect.gen(function* () {
 
             const seen = new Set<string>()
 
-            const link = (from: string, to: string, remoteId?: string) => {
-              if (remoteId === undefined && from === to) return Effect.void
+            const link = (from: string, to: string, remoteId?: Environment.Id) => {
+              if ((remoteId ?? environmentId) === environmentId && from === to) return Effect.void
               const key = `${from}\0${remoteId ?? ""}\0${to}`
 
               if (seen.has(key)) return Effect.void
@@ -223,7 +239,11 @@ export const make = Effect.gen(function* () {
 
               return publish(
                 SessionEvent.Linked,
-                { sessionId: from, toSessionId: to, ...(remoteId !== undefined && { toMachineId: remoteId }) },
+                {
+                  sessionId: Session.Id.make(from),
+                  from: { environmentId, sessionId: Session.Id.make(from) },
+                  to: { environmentId: remoteId ?? environmentId, sessionId: Session.Id.make(to) },
+                },
                 { at: row.createdAt },
               ).pipe(Effect.asVoid)
             }
@@ -233,7 +253,7 @@ export const make = Effect.gen(function* () {
               yield* link(row.id, parentSessionId)
             }
 
-            if (origin?.sessionId !== undefined) yield* link(row.id, origin.sessionId, origin.machineId)
+            if (origin?.sessionId !== undefined) yield* link(row.id, origin.sessionId, origin.environmentId)
 
             for (const fromId of links?.from ?? []) yield* link(fromId, row.id)
 
@@ -280,7 +300,7 @@ export const make = Effect.gen(function* () {
 
             return true as const
           }),
-        ).pipe(Effect.orDie),
+        ).pipe(Effect.catchTag("SqlError", Effect.die)),
     ),
 
     newSessionId: unusedId.pipe(Effect.orDie),
@@ -294,7 +314,11 @@ export const make = Effect.gen(function* () {
           ...(filter.unarchived === true ? [sql`s.ended_at IS NULL`] : []),
           ...(filter.remote === undefined ? [] : [ofRemote(sql, sql`s.id`, filter.remote)]),
           ...(filter.ids === undefined ? [] : [filter.ids.length === 0 ? sql`0` : sql.in("s.id", filter.ids)]),
-          ...pageAfter(sql, filter.page, "s.created_at", "s.id"),
+          ...(filter.page?.after === undefined
+            ? []
+            : [
+                sql`(s.created_at, s.id, ${environmentId}) > (${filter.page.after[0]!}, ${filter.page.after[1]!}, ${filter.page.after[2]!})`,
+              ]),
         ],
         filter.stopped || filter.unarchived
           ? undefined
@@ -310,7 +334,7 @@ export const make = Effect.gen(function* () {
 
     isRoot: Effect.fn("SessionStore.isRoot")(isRoot, Effect.orDie),
 
-    lastOpenedRoot: Effect.fn("SessionStore.lastOpenedRoot")((projectIdValue: string) =>
+    lastOpenedRoot: Effect.fn("SessionStore.lastOpenedRoot")((projectIdValue: Project.Id) =>
       lastOpenedRoot(projectIdValue).pipe(
         Effect.map((row) =>
           row !== undefined && moving.has(row.id) && row.process !== null
@@ -323,7 +347,7 @@ export const make = Effect.gen(function* () {
 
     startRoot: Effect.fn("SessionStore.startRoot")(
       (
-        project: string,
+        project: Project.Id,
         harness: HarnessId,
         location: { readonly runtime: string; readonly target: TerminalTarget },
         start: {
@@ -332,14 +356,14 @@ export const make = Effect.gen(function* () {
           readonly routing?: Routing | undefined
           readonly projectDirectory?: string | undefined
           readonly pid?: number | undefined
-          readonly sessionId?: string | undefined
-          readonly targetSessionId?: string | undefined
+          readonly sessionId?: Session.Id | undefined
+          readonly targetSessionId?: Session.Id | undefined
           readonly agent: string
           readonly firstInput?: string | undefined
         },
       ) =>
         Effect.gen(function* () {
-          const allocated = start.sessionId ?? (yield* unusedId)
+          const allocated = start.sessionId === undefined ? yield* unusedId : start.sessionId
 
           return yield* tx(
             Effect.gen(function* () {
@@ -456,7 +480,7 @@ export const make = Effect.gen(function* () {
                 process,
                 ...(execution !== undefined && { execution }),
                 firstInput: resume === undefined ? start.firstInput : undefined,
-              }
+              } as const
             }),
           )
         }).pipe(Effect.orDie),
@@ -665,7 +689,7 @@ export const make = Effect.gen(function* () {
     acceptClaim: Effect.fn("SessionStore.acceptClaim")((id: string, ids: ReadonlyArray<number>) =>
       tx(
         Effect.gen(function* () {
-          const claimed = yield* claimedIds(sql, id, ids)
+          const claimed = yield* acceptableIds(sql, id, ids)
 
           if (claimed.length === 0) return undefined
           const execution = (yield* openExecution(sql, id)) ?? (yield* allocateExecution(sql, publish, id, yield* now))
@@ -723,7 +747,7 @@ export const make = Effect.gen(function* () {
       sql<{ id: string }>`SELECT s.id FROM session s
         WHERE ${id === undefined ? sql`1` : sql`s.id = ${id}`} AND ${startable} AND ${pendingInput}
         ORDER BY s.created_at, s.id`.pipe(
-        Effect.map((rows) => rows.map((row) => row.id)),
+        Effect.map((rows) => rows.map((row) => Session.Id.make(row.id))),
         Effect.orDie,
       ),
     ),
@@ -751,7 +775,7 @@ export const make = Effect.gen(function* () {
           yield* finishExecution(id, execution, { outcome: "not_started" })
           yield* dropUnsent(sql, bus, id, "the session did not start")
 
-          if (notice !== undefined) yield* insertInboxRow(sql, publish, { sessionId: id, text: notice })
+          if (notice !== undefined) yield* insertInboxRow(sql, publish, random, { sessionId: id, text: notice })
 
           return process === undefined || (yield* endProcess(id, "launch_failed", at, process))
         }),
@@ -793,15 +817,11 @@ export const make = Effect.gen(function* () {
           const execution = yield* allocateExecution(sql, publish, id, at)
 
           for (const messageId of claimed)
-            yield* publish(
-              SessionEvent.InboxDeliveryStarted,
-              { sessionId: id, messageId, executionId: execution },
-              { at },
-            )
+            yield* publish(SessionEvent.InboxDeliveryReturned, { sessionId: id, messageId }, { at })
 
           yield* finishExecution(id, execution, { outcome: "not_started", failure: { message } })
 
-          if (!(yield* isRoot(id))) yield* insertInboxRow(sql, publish, { sessionId: id, text: message })
+          if (!(yield* isRoot(id))) yield* insertInboxRow(sql, publish, random, { sessionId: id, text: message })
 
           return true
         }),
@@ -910,7 +930,8 @@ export const make = Effect.gen(function* () {
 
             if (wrote && end.outcome === "succeeded") yield* confirm(sql, bus, id, execution)
 
-            if (notice !== undefined) yield* insertInboxRow(sql, publish, { sessionId: id, text: notice }, stamp)
+            if (notice !== undefined)
+              yield* insertInboxRow(sql, publish, random, { sessionId: id, text: notice }, stamp)
           }),
         ).pipe(Effect.orDie),
     ),
@@ -919,7 +940,7 @@ export const make = Effect.gen(function* () {
 
     projectOfSession: Effect.fn("SessionStore.projectOfSession")((sessionId: string) =>
       sql<{ project: string }>`SELECT project_id AS project FROM session WHERE id = ${sessionId}`.pipe(
-        Effect.map((rows) => rows[0]?.project),
+        Effect.map(([row]) => (row === undefined ? undefined : Project.Id.make(row.project))),
         Effect.orDie,
       ),
     ),
@@ -935,5 +956,5 @@ export const layer = Layer.effect(Service, make)
 export const node = LayerNode.make({
   service: Service,
   layer,
-  deps: [Database.node, Bus.node, Projectors.node, SessionLive.node],
+  deps: [Database.node, Bus.node, Projectors.node, PlatformNode.secureRandom, SessionLive.node],
 })

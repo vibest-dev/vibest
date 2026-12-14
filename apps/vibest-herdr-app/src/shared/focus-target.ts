@@ -1,7 +1,7 @@
 import type { focused, PaneInfo, SpaceInfo } from "herdr"
 
 import type { ProjectGroup } from "./project-groups.ts"
-import type { VibestSession } from "./vibest-model.ts"
+import { sessionKey, sameSession, type SessionRef, type VibestSession } from "./vibest-model.ts"
 
 export type FocusInfo = NonNullable<ReturnType<typeof focused>>
 
@@ -28,7 +28,7 @@ const groupLookup = (groups: readonly ProjectGroup[]): Map<string, ProjectGroup>
   const map = new Map<string, ProjectGroup>()
 
   for (const group of groups) {
-    for (const session of group.sessions) map.set(`${session.machine}:${session.session.sessionId}`, group)
+    for (const session of group.sessions) map.set(sessionKey(session.session), group)
   }
 
   return map
@@ -56,7 +56,7 @@ export const resolveFocusedVibestSession = (
 
     if (!match) continue
 
-    const group = bySession.get(`${match.machine}:${match.session.sessionId}`)
+    const group = bySession.get(sessionKey(match.session))
 
     if (group) return { kind: "session", group, session: match }
   }
@@ -68,7 +68,7 @@ export const resolveFocusedVibestSession = (
 
     if (!match) continue
 
-    const group = bySession.get(`${match.machine}:${match.session.sessionId}`)
+    const group = bySession.get(sessionKey(match.session))
 
     if (group) return { kind: "session", group, session: match }
   }
@@ -76,10 +76,57 @@ export const resolveFocusedVibestSession = (
   return null
 }
 
-export interface WatchedRoot {
+export interface Selected {
+  readonly group: ProjectGroup
+  readonly top: VibestSession | null
+}
+
+const rootTop = (group: ProjectGroup, session: VibestSession): VibestSession | null => {
+  const byId = new Map(group.sessions.map((s) => [sessionKey(s.session), s]))
+  let current: VibestSession | undefined = session
+  const seen = new Set<string>()
+
+  while (current && current.parent !== null) {
+    const key = sessionKey(current.session)
+
+    if (seen.has(key)) break
+
+    seen.add(key)
+    current = byId.get(sessionKey({ environmentId: current.session.environmentId, sessionId: current.parent }))
+  }
+
+  return current && group.tops.includes(current) ? current : null
+}
+
+export const resolveSelection = (
+  groups: readonly ProjectGroup[],
+  stopped: WatchedRoot | null,
+  drawn: ReadonlySet<string>,
+): Selected | null => {
+  if (stopped) {
+    const group = groups.find((g) => g.key === stopped.projectKey)
+    const top = group?.sessions.find((s) => sameSession(s.session, stopped))
+
+    if (group && top) return { group, top }
+  }
+
+  for (const group of groups) {
+    const top = group.tops.find((s) => s.address !== null && drawn.has(s.address))
+
+    if (top) return { group, top }
+  }
+
+  for (const group of groups) {
+    const child = group.sessions.find((s) => s.address !== null && drawn.has(s.address))
+
+    if (child) return { group, top: rootTop(group, child) }
+  }
+
+  return null
+}
+
+export interface WatchedRoot extends SessionRef {
   readonly projectKey: string
-  readonly machine: string
-  readonly sessionId: string
 }
 
 interface WatchStep {
@@ -94,16 +141,21 @@ export const watchRoot = (
   focus: FocusedVibestSession | null,
 ): WatchStep => {
   if (watched !== null) {
-    const now = sessions.find((s) => s.machine === watched.machine && s.session.sessionId === watched.sessionId)
+    const now = sessions.find((s) => sameSession(s.session, watched))
 
-    if (now?.address === null) return { watched: null, exited: { projectKey: watched.projectKey, session: now } }
+    if (now?.session.terminal === null)
+      return { watched: null, exited: { projectKey: watched.projectKey, session: now } }
 
-    if (now?.address && !paneTerminals.has(now.address)) return { watched, exited: null }
+    if (now && (now.address === null || !paneTerminals.has(now.address))) return { watched, exited: null }
   }
 
   const next =
     focus !== null && focus.session.parent === null
-      ? { projectKey: focus.group.key, machine: focus.session.machine, sessionId: focus.session.session.sessionId }
+      ? {
+          projectKey: focus.group.key,
+          environmentId: focus.session.session.environmentId,
+          sessionId: focus.session.session.sessionId,
+        }
       : null
 
   return { watched: next, exited: null }

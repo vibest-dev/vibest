@@ -1,14 +1,27 @@
+import { Environment } from "@vibest/schema/environment"
 import { Project } from "@vibest/schema/project"
-import { Effect } from "effect"
+import { Effect, Schema } from "effect"
 
 import type { Interface as Projects } from "../project.ts"
 import type { ProjectStore } from "./store.ts"
 
-export interface ProjectRow {
+export type StoredProjectRow = {
   readonly projectId: string
   readonly directory: string
   readonly archivedAt: number | null
 }
+
+export const ProjectRow = Schema.Struct({
+  projectId: Project.Info.fields.projectId,
+  directory: Project.Info.fields.directory,
+  archivedAt: Project.Info.fields.archivedAt,
+})
+
+export type ProjectRow = typeof ProjectRow.Type
+
+const decodeProjectRows = Schema.decodeUnknownSync(Schema.Array(ProjectRow))
+
+export const projectsFrom = (rows: ReadonlyArray<StoredProjectRow>) => decodeProjectRows(rows)
 
 export const projectInfos =
   (projects: Projects, projectStore: ProjectStore.Interface) => (rows: ReadonlyArray<ProjectRow>) =>
@@ -31,4 +44,7 @@ export const projectInfos =
       { concurrency: 8 },
     )
 
-export const onMachine = (info: Project.Info, machine: string): Project.Info => ({ ...info, machine })
+export const onEnvironment = (info: Project.Info, environmentId: Environment.Id): Project.Info => ({
+  ...info,
+  environmentId,
+})

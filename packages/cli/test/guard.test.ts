@@ -2,12 +2,11 @@ import { assert, describe, it } from "@effect/vitest"
 import { check } from "@vibest/core/agent/guard"
 import { Plugins } from "@vibest/core/plugin"
 import { Plugin as PromisePlugin, ToolRefused as PromiseToolRefused } from "@vibest/plugin"
+import { shellRefusal, splitCommand } from "@vibest/plugin-builtins/guard"
 import { Plugin, ToolRefused } from "@vibest/plugin/builtin"
 import { toBuiltin } from "@vibest/plugin/public/adapter"
 import { testLayer } from "@vibest/testkit/fakes"
 import { ConfigProvider, Effect, Exit } from "effect"
-
-import { shellRefusal, splitCommand } from "../../plugin-builtins/src/guard.ts"
 
 describe("vibest.guard shell rules", () => {
   it("allows normal commands and previously restricted commands by default", () => {
@@ -31,7 +30,7 @@ describe("vibest.guard shell rules", () => {
       "gh auth token",
       "claude -p x",
       "vibest connect",
-      "vibest machine ls",
+      "vibest environment ls",
       "rg vibest.sock src",
       "grep vibest.sock src/server.ts",
       'git commit -m "vibest.sock"',
@@ -42,8 +41,8 @@ describe("vibest.guard shell rules", () => {
       "vibest run --harness pi 'curl --unix-socket ~/.vibest/vibest.sock http://vibest/api/hook/pi/ready'",
       "vibest run --harness pi - <<'EOF'\ncurl --unix-socket ~/.vibest/vibest.sock http://vibest/api/hook/pi/ready\nEOF",
       "ls # curl --unix-socket ~/.vibest/vibest.sock",
-      "vibest archive abcd1234-abcd-4abc-8abc-abcd1234abcd",
-      "vibest send abcd1234-abcd-4abc-8abc-abcd1234abcd x",
+      "vibest archive ses_11111111111111111111111111",
+      "vibest send --environment-id abcd1234-abcd-4abc-8abc-abcd1234abcd ses_11111111111111111111111111 -- x",
       "vibest ls",
       "echo $VIBEST_SESSION_ID",
       "env -u VIBEST_HARNESS vibest ls",
@@ -54,26 +53,26 @@ describe("vibest.guard shell rules", () => {
 
   it("refuses vibest with VIBEST_SESSION_ID changed or cleared, however it is wrapped or spelled", () => {
     for (const command of [
-      "env -u VIBEST_SESSION_ID vibest archive abcd1234-abcd-4abc-8abc-abcd1234abcd",
+      "env -u VIBEST_SESSION_ID vibest archive ses_11111111111111111111111111",
       "env -u VIBEST_SESSION_ID vibest ls",
       "env -uVIBEST_SESSION_ID vibest ls",
       "env --unset=VIBEST_SESSION_ID vibest ls",
-      "env -i PATH=/bin vibest interrupt abcd1234-abcd-4abc-8abc-abcd1234abcd",
+      "env -i PATH=/bin vibest interrupt ses_11111111111111111111111111",
       "env - vibest ls",
-      "VIBEST_SESSION_ID= vibest archive abcd1234-abcd-4abc-8abc-abcd1234abcd",
+      "VIBEST_SESSION_ID= vibest archive ses_11111111111111111111111111",
       "VIBEST_SESSION_ID=other vibest ls",
       'VIBEST_SESSION_ID=other "$VIBEST_CLI_PATH" ls',
       "VIBEST_SESSION_ID=other $VIBEST_CLI_PATH ls",
       'VIBEST_SESSION_ID=other "${VIBEST_CLI_PATH}" ls',
       'VIBEST_SESSION_ID=other "${VIBEST_CLI_PATH:-vibest}" ls',
-      'env -u VIBEST_SESSION_ID "$VIBEST_CLI_PATH" archive abcd',
+      'env -u VIBEST_SESSION_ID "$VIBEST_CLI_PATH" archive ses_1111',
       'env -S "VIBEST_SESSION_ID=other vibest ls"',
       "env VIBEST_SESSION_ID= /usr/local/bin/vibest ls",
-      "unset VIBEST_SESSION_ID; vibest archive abcd1234-abcd-4abc-8abc-abcd1234abcd",
+      "unset VIBEST_SESSION_ID; vibest archive ses_11111111111111111111111111",
       "export VIBEST_SESSION_ID=other && vibest ls",
       "VIBEST_SESSION_ID=; vibest ls",
-      "sh -c 'env -u VIBEST_SESSION_ID vibest archive abcd1234-abcd-4abc-8abc-abcd1234abcd'",
-      "echo $(VIBEST_SESSION_ID= vibest archive abcd1234-abcd-4abc-8abc-abcd1234abcd)",
+      "sh -c 'env -u VIBEST_SESSION_ID vibest archive ses_11111111111111111111111111'",
+      "echo $(VIBEST_SESSION_ID= vibest archive ses_11111111111111111111111111)",
       "nohup env -i vibest server restart",
       "echo a | VIBEST_SESSION_ID= xargs vibest archive",
     ])
@@ -144,7 +143,7 @@ describe("vibest.guard shell rules", () => {
 
 describe("Guard.check and tool.execute.before hooks", () => {
   const session = {
-    sessionId: "abcd1234-abcd-4abc-8abc-abcd1234abcd",
+    sessionId: "ses_11111111111111111111111111",
     agent: "general",
     projectId: "proj-1",
     projectDir: "/tmp/projects/proj-1",

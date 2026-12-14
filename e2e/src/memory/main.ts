@@ -5,6 +5,7 @@ import util from "node:util"
 import { stdioMcpSource } from "../fixtures/stdio-mcp.ts"
 import { type HarnessInfo, usable } from "../harness-info.ts"
 import { World } from "../world.ts"
+import { userPrivateValues } from "../world/shadow.ts"
 import { capture } from "../world/user-env.ts"
 import { buildProbed, growth, mb, Meter, settle, treePeak, watcher, workload } from "./measure.ts"
 
@@ -27,7 +28,7 @@ const n = Number(values.sessions)
 const rounds = Number(values.rounds)
 const cycles = Number(values.cycles)
 const calls = Number(values.calls)
-const w = await World.create(capture())
+const w = await World.create(capture(), await userPrivateValues())
 
 console.log(`world ${w.root}`)
 

@@ -86,6 +86,7 @@ const fakeCore = Effect.gen(function* () {
   const foreground = yield* Ref.make<Foreground>(shell)
   const labels = yield* Ref.make<Record<string, string>>({ "vibest.runtime": "hc" })
   const calls = yield* Ref.make<ReadonlyArray<string>>([])
+  const reads = yield* Ref.make<ReadonlyArray<number>>([])
   const subscribers = yield* Queue.unbounded<Subscriber>()
 
   const serve = (socket: Socket.Socket) =>
@@ -116,7 +117,12 @@ const fakeCore = Effect.gen(function* () {
         yield* Deferred.await(closed)
       } else if (request.method === "terminal.get") yield* reply(yield* terminalJson)
       else if (request.method === "terminal.send") yield* reply('{"started":null,"status":null,"turn":0}')
-      else if (request.method === "terminal.label") {
+      else if (request.method === "terminal.read") {
+        const lines = (JSON.parse(text) as { params: { lines: number } }).params.lines
+        yield* Ref.update(reads, (all) => [...all, lines])
+        const rows = Array.from({ length: 120 + lines }, (_, i) => `row ${i + 1}`).join("\n")
+        yield* reply(JSON.stringify({ complete: true, how: "screen", text: rows }))
+      } else if (request.method === "terminal.label") {
         const params = (JSON.parse(text) as { params?: { labels?: Record<string, string> } }).params
 
         if (params?.labels !== undefined) yield* Ref.update(labels, (cur) => ({ ...cur, ...params.labels }))
@@ -153,6 +159,7 @@ const fakeCore = Effect.gen(function* () {
     foreground,
     labels,
     calls,
+    reads,
     connect,
     socketPath,
     subscriber: Queue.take(subscribers),
@@ -230,6 +237,19 @@ describe("runtime-herdr-core against a fake core", () => {
       yield* sub.push(turnEvent(2))
       assert.deepStrictEqual(yield* core.next, { type: "seen", terminal: core.terminal })
       assert.isTrue((yield* core.runtime.process(core.terminal)).running)
+    }),
+  )
+
+  live(
+    "read asks hc for history only beyond its screen and answers the last lines",
+    Effect.gen(function* () {
+      const core = yield* fakeCore
+      const onScreen = yield* core.runtime.read(core.terminal, 40)
+      assert.strictEqual(onScreen.split("\n").length, 40)
+      assert.strictEqual(onScreen.split("\n").at(-1), "row 120")
+      const beyond = yield* core.runtime.read(core.terminal, 200)
+      assert.strictEqual(beyond.split("\n")[0], "row 1")
+      assert.deepStrictEqual(yield* Ref.get(core.reads), [0, 80])
     }),
   )
 

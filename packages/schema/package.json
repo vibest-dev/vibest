@@ -1,7 +1,6 @@
 {
   "name": "@vibest/schema",
-  "version": "0.0.2-dev",
-  "private": true,
+  "version": "0.0.4-beta.1",
   "description": "The schemas of vibest's facts and wire types, shared by vibestd and the plugin API.",
   "license": "Apache-2.0",
   "repository": {
@@ -10,21 +9,41 @@
     "directory": "packages/schema"
   },
   "files": [
-    "src",
+    "dist",
     "LICENSE",
     "NOTICE"
   ],
   "type": "module",
   "exports": {
+    "./package.json": "./package.json",
+    ".": "./src/index.ts",
     "./*": "./src/*.ts"
   },
+  "publishConfig": {
+    "exports": {
+      ".": {
+        "types": "./dist/index.d.ts",
+        "import": "./dist/index.js"
+      }
+    },
+    "access": "public"
+  },
   "scripts": {
+    "build": "vibest-library-build",
+    "pack:npm": "vibest-library-pack",
     "typecheck": "tsrs --noEmit --fast",
-    "test": "cd ../.. && bun ./node_modules/vitest/vitest.mjs run packages/schema",
+    "test": "bun ./node_modules/vitest/vitest.mjs run --config @vibest/vitest/config packages/schema",
     "lint": "cd ../.. && oxlint packages/schema"
   },
   "dependencies": {
-    "@opencode/schema": "catalog:",
     "effect": "catalog:"
+  },
+  "devDependencies": {
+    "@effect/vitest": "catalog:",
+    "@opencode/schema": "catalog:",
+    "@vibest/library": "workspace:*",
+    "@vibest/typescript": "workspace:*",
+    "@vibest/vitest": "workspace:*",
+    "vitest": "catalog:"
   }
 }

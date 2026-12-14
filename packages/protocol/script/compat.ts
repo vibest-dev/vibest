@@ -412,18 +412,29 @@ const compareOutputs = (walk: Walk, old: Content | undefined, next: Content | un
 
 const success = (code: string) => code.startsWith("2")
 
-const errors = (operation: Operation, doc: Contract) =>
-  new Map(
-    Object.entries(operation.responses)
-      .filter(([code]) => !success(code))
-      .flatMap(([code, part]) =>
-        [...bodies(part).values()].flatMap((schema) =>
-          members(schema, doc).map(
-            (member) => [String(member.properties?._tag?.enum?.[0] ?? `status ${code}`), member] as const,
-          ),
-        ),
-      ),
-  )
+const errorKey = (code: string, member: Schema) => {
+  const tag = member.properties?._tag?.enum?.[0]
+
+  return tag === undefined ? `status ${code}` : `${code} ${String(tag)}`
+}
+
+const errors = (operation: Operation, doc: Contract) => {
+  const found = new Map<string, Schema>()
+
+  for (const [code, part] of Object.entries(operation.responses)) {
+    if (success(code)) continue
+
+    for (const schema of bodies(part).values())
+      for (const member of members(schema, doc)) {
+        const base = errorKey(code, member)
+        const key = found.has(base) ? `${base} #${found.size}` : base
+
+        found.set(key, member)
+      }
+  }
+
+  return found
+}
 
 const compareResponses = (walk: Walk, old: Operation, next: Operation) => {
   for (const [code, part] of Object.entries(old.responses).filter(([code]) => success(code))) {
@@ -571,15 +582,29 @@ export interface Verdict {
   readonly fails: boolean
 }
 
+const FROZEN: ReadonlyMap<string, ReadonlyArray<string>> = new Map([
+  ["server.ping", ["version", "protocol", "pid", "instance", "command", "capabilities", "update.latest", "generation"]],
+  ["server.stop", []],
+])
+
+const frozen = ({ endpoint, where }: Finding) => {
+  if (!where.startsWith("output.")) return true
+  const field = where.slice("output.".length).replaceAll(/\[[^\]]*\]| \([^()]*\)/gu, "")
+
+  return (FROZEN.get(endpoint) ?? []).some(
+    (kept) => field === kept || field.startsWith(`${kept}.`) || kept.startsWith(`${field}.`),
+  )
+}
+
 const forbidden = (finding: Finding) =>
-  STABLE_CALLS.has(finding.endpoint) && finding.change !== ADDED && !finding.newOptionalField
+  STABLE_CALLS.has(finding.endpoint) && finding.change !== ADDED && !finding.newOptionalField && frozen(finding)
 
 const remote = (contract: Contract, endpoint: string) => accessOf(contract, endpoint).includes("remote")
 
-const betweenMachines = (old: Contract, next: Contract) => (finding: Finding) =>
+const betweenEnvironments = (old: Contract, next: Contract) => (finding: Finding) =>
   finding.breaking &&
   finding.change !== REMOVED &&
-  !STABLE_CALLS.has(finding.endpoint) &&
+  !forbidden(finding) &&
   (remote(old, finding.endpoint) || remote(next, finding.endpoint))
 
 const raised = (old: Contract, next: Contract) => (next.generation ?? 0) > (old.generation ?? 0)
@@ -592,7 +617,7 @@ export const check = (old: Contract, next: Contract): Verdict => {
     fails:
       findings.some(forbidden) ||
       (findings.some((finding) => finding.breaking) && next.protocol <= old.protocol) ||
-      (findings.some(betweenMachines(old, next)) && !raised(old, next)),
+      (findings.some(betweenEnvironments(old, next)) && !raised(old, next)),
   }
 }
 
@@ -611,11 +636,11 @@ export const report = (old: Contract, next: Contract, { findings, fails }: Verdi
     )
 
   const verdict = findings.some(forbidden)
-    ? "FAIL: server.ping and server.stop are stable; only a new optional field may be added to them, even with a PROTOCOL bump."
+    ? "FAIL: a part of server.ping or server.stop that an older release decides on changed (FROZEN; .agents/rules/protocol-versioning.md rule 4); only a new optional field may be added there, even with a PROTOCOL bump."
     : breaking.length > 0 && !bumped
       ? "FAIL: breaking differences without a PROTOCOL bump. Make the change additive, or bump PROTOCOL in packages/schema/src/version.ts, run pnpm --filter @vibest/protocol contract and list these differences in the pull request."
       : fails
-        ? "FAIL: a breaking difference on a remote-callable endpoint that both releases offer, without a GENERATION raise. Make it additive, rename the endpoint (another machine sees it absent), or raise GENERATION in packages/protocol/src/protocol.ts: machines on the two releases then refuse to connect."
+        ? "FAIL: a breaking difference on a remote-callable endpoint that both releases offer, without a GENERATION raise. Make it additive, rename the endpoint (another environment sees it absent), or raise GENERATION in packages/protocol/src/protocol.ts: environments on the two releases then refuse to connect."
         : bumped && breaking.length === 0
           ? "PASS. PROTOCOL was bumped with no breaking difference in openapi.json: the pull request must name the change of meaning that needs the bump."
           : bumped

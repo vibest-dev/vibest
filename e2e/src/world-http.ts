@@ -1,9 +1,9 @@
 import http from "node:http"
 import path from "node:path"
 
+import { PROJECT_HEADER, PROTOCOL_HEADER } from "@vibest/schema/headers"
 import type { Schema } from "effect"
 
-import { PROJECT_HEADER, PROTOCOL_HEADER } from "../../packages/schema/src/headers.ts"
 import { EventView, type ViewEvent, type ViewLists, type ViewSession, type ViewStatus } from "./world/event-view.ts"
 
 const unixHttp = (
@@ -118,11 +118,14 @@ const listed = async (socketPath: string, headers: Readonly<Record<string, strin
   return { sessions, statuses }
 }
 
-export const vibestdEvents = async (w: { readonly vibestHome: string }, repo: string) => {
+export const vibestdEvents = async (
+  w: { readonly vibestHome: string; readonly environmentId: string },
+  repo: string,
+) => {
   const socketPath = path.join(w.vibestHome, "vibest.sock")
   const headers = await cliHeadersAt(socketPath, repo)
   const events: Array<ViewEvent> = []
-  const view = new EventView()
+  const view = new EventView(w.environmentId)
 
   const req = http.request(
     {

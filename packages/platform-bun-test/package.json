@@ -1,17 +1,19 @@
 {
   "name": "@vibest/platform-bun-test",
-  "version": "0.0.2-dev",
   "private": true,
   "license": "Apache-2.0",
   "type": "module",
   "scripts": {
-    "typecheck": "tsrs --noEmit --fast -p test/tsconfig.json",
-    "test": "cd ../.. && bun ./node_modules/vitest/vitest.mjs run packages/platform-bun-test/",
+    "typecheck": "tsrs --noEmit --fast",
+    "test": "bun ./node_modules/vitest/vitest.mjs run --config @vibest/vitest/config packages/platform-bun-test/",
     "lint": "cd ../.. && oxlint packages/platform-bun-test"
   },
   "devDependencies": {
     "@effect/platform-bun": "catalog:",
     "@effect/sql-sqlite-bun": "catalog:",
+    "@effect/vitest": "catalog:",
+    "@types/bun": "catalog:",
+    "@vibest/cli": "workspace:*",
     "@vibest/client": "workspace:*",
     "@vibest/codemode": "workspace:*",
     "@vibest/core": "workspace:*",
@@ -26,7 +28,10 @@
     "@vibest/schema": "workspace:*",
     "@vibest/server": "workspace:*",
     "@vibest/testkit": "workspace:*",
+    "@vibest/typescript": "workspace:*",
     "@vibest/util": "workspace:*",
-    "effect": "catalog:"
+    "@vibest/vitest": "workspace:*",
+    "effect": "catalog:",
+    "vitest": "catalog:"
   }
 }

@@ -13,15 +13,17 @@ import type { RunInput, Session } from "@vibest/core/session"
 import { SessionStore } from "@vibest/core/session/store"
 import { servePipe } from "@vibest/platform-bun/pipe-server"
 import { peerHeaders, sessionHeaders } from "@vibest/protocol/protocol"
+import { Environment } from "@vibest/schema/environment"
 import { Actor } from "@vibest/schema/event"
-import { randomId } from "@vibest/schema/id"
 import { Layout } from "@vibest/schema/layout"
-import type { Line } from "@vibest/server/machine/line"
+import { Project } from "@vibest/schema/project"
+import { Session as DomainSession } from "@vibest/schema/session"
+import type { Line } from "@vibest/server/environment/line"
 import { Array as Arr, Cause, Clock, Deferred, Effect, Exit, Layer, Option, Predicate, Schema, Stream } from "effect"
 import * as Socket from "effect/socket/Socket"
 import { SqlClient } from "effect/sql"
 
-import { FakeGit, newSessionId, tempDirectory, type TestOptions, until } from "./fakes.ts"
+import { FakeGit, newSessionId, newUuid, tempDirectory, type TestOptions, until } from "./fakes.ts"
 import { served } from "./rpc-helpers.ts"
 
 export { served }
@@ -115,7 +117,7 @@ export class Net {
     return Effect.forEach(this.routes.get(host)?.pipes ?? [], (p) => p.cut, { discard: true })
   }
 
-  transport(_dial?: SocketConnector.Interface): Line.MachineTransport["Service"] {
+  transport(_dial?: SocketConnector.Interface): Line.EnvironmentTransport["Service"] {
     const { argv: seen, routes } = this
 
     return (argv) =>
@@ -225,6 +227,21 @@ export const peerSession = {
   executionPromptedAt: 0,
 }
 
+export const machineName = Environment.Name.make
+export const MB = machineName("mb")
+export const MC = machineName("mc")
+
+export const peerRow = (
+  id: string,
+  patch: { readonly name?: string; readonly createdAt?: number; readonly lastActiveAt?: number } = {},
+) => ({
+  ...peerSession,
+  id: DomainSession.Id.make(id),
+  name: patch.name ?? id,
+  createdAt: patch.createdAt ?? 1,
+  lastActiveAt: patch.lastActiveAt ?? patch.createdAt ?? 1,
+})
+
 export const fakeRuns =
   (runs: Array<RunInput>, terminal: (input: RunInput, id: string) => string = () => "") =>
   (sessions: Session.Interface, sessionStore: SessionStore.Interface, bus: Bus.Interface) => ({
@@ -242,18 +259,19 @@ export const fakeRuns =
               const written = yield* sessionStore.insertSession(
                 {
                   ...peerSession,
-                  id,
+                  id: DomainSession.Id.make(id),
                   name: input.name,
                   createdAt: at,
                   lastActiveAt: at,
                   runtime: input.runtime ?? peerSession.runtime,
                   terminal: t === "" ? null : { id: t },
                 },
-                input.projectId,
+                Project.Id.make(input.projectId),
                 {
                   cwd: input.root,
                   task: input.prompt,
-                  parentSessionId: input.parentSessionId,
+                  parentSessionId:
+                    input.parentSessionId === undefined ? undefined : DomainSession.Id.make(input.parentSessionId),
                   request: input.request,
                   origin: input.origin,
                 },
@@ -270,7 +288,7 @@ export const fakeRuns =
         const before = Predicate.isObject(inserted) && "id" in inserted ? inserted : undefined
 
         return {
-          sessionId: before?.id ?? id,
+          sessionId: before?.id ?? DomainSession.Id.make(id),
           harness: "pi" as const,
           provider: undefined,
           model: undefined,
@@ -286,13 +304,15 @@ export const REMOTE = "git@example.com:o/r.git"
 export const COMMIT = "0123456789abcdef0123456789abcdef01234567"
 export const REPOSITORY = { origin: REMOTE, head: COMMIT, commits: [COMMIT] }
 
-export const repoStack = (net?: Net, options: TestOptions = {}, remote = REMOTE) =>
+export type Served = typeof served
+
+export const repoStack = (net?: Net, options: TestOptions = {}, remote = REMOTE, makeServed: Served = served) =>
   Effect.gen(function* () {
     const runs: Array<RunInput> = []
     const transport = net === undefined ? {} : { transport: net.transport() }
 
     const context = yield* Layer.build(
-      served({ ...transport, ...options, sessions: options.sessions ?? fakeRuns(runs) }),
+      makeServed({ ...transport, ...options, sessions: options.sessions ?? fakeRuns(runs) }),
     )
 
     const run = <A, E, R>(effect: Effect.Effect<A, E, R>) => Effect.provideContext(effect, context)
@@ -307,7 +327,9 @@ export const repoStack = (net?: Net, options: TestOptions = {}, remote = REMOTE)
 
     const directory = yield* tempDirectory("vibest-b-checkout-")
     yield* (yield* run(FakeGit)).repository(directory, { ...REPOSITORY, origin: remote })
+
     const project = yield* db.project.createProject(directory, [{ path: directory, url: remote }])
+
     const raw = yield* connect(layout.socket)
     const cli = <A, E>(effect: Effect.Effect<A, E>) => withHeaders(effect, cliHeaders())
 
@@ -315,7 +337,11 @@ export const repoStack = (net?: Net, options: TestOptions = {}, remote = REMOTE)
       Effect.gen(function* () {
         yield* withHeaders(
           raw["server.remote"]["remote.hello"]({
-            payload: { machineId: remote, name: `a-${remote.slice(0, 4)}`, callsMe: "mb" },
+            payload: {
+              environmentId: Environment.Id.make(remote),
+              name: `a-${remote.slice(0, 4)}`,
+              callsMe: Environment.Name.make("mb"),
+            },
           }),
           peerHeaders(remote),
         )
@@ -333,7 +359,7 @@ export const repoStack = (net?: Net, options: TestOptions = {}, remote = REMOTE)
         })
       })
 
-    const start = (call: <A, E>(effect: Effect.Effect<A, E>) => Effect.Effect<A, E>, request = randomId()) =>
+    const start = (call: <A, E>(effect: Effect.Effect<A, E>) => Effect.Effect<A, E>, request = newUuid()) =>
       call(
         raw["server.remote"]["remote.run"]({
           payload: {
@@ -369,22 +395,24 @@ export const entryOn = (stack: Effect.Success<ReturnType<typeof repoStack>>) =>
 
 export const ssh = (destination: string) => ({ type: "ssh", destination }) as const
 
-export const onB = (address: string) => address.slice(address.indexOf("/") + 1)
+export const onB = (address: string) => DomainSession.Id.make(address.slice(address.indexOf("/") + 1))
 
-export const twoMachines = (options: { readonly a?: TestOptions; readonly b?: TestOptions } = {}) =>
+export const twoMachines = (
+  options: { readonly a?: TestOptions; readonly b?: TestOptions; readonly servedA?: Served } = {},
+) =>
   Effect.gen(function* () {
     const net = new Net()
-    const a = yield* repoStack(net, options.a)
+    const a = yield* repoStack(net, options.a, REMOTE, options.servedA)
     const b = yield* repoStack(net, options.b)
     net.route("b-host", b.layout.socket)
     const { entryId, asEntry } = yield* entryOn(a)
     yield* a.cli(
-      a.raw["server.machine"]["machine.add"]({
-        payload: { name: "mb", target: ssh("b-host") },
+      a.raw["server.environment"]["environment.add"]({
+        payload: { name: Environment.Name.make("mb"), target: ssh("b-host") },
       }),
     )
     yield* until(
-      a.cli(a.raw["server.machine"]["machine.list"]({}).pipe(Effect.map((page) => page.data))),
+      a.cli(a.raw["server.environment"]["environment.list"]({}).pipe(Effect.map((page) => page.data))),
       (rows) => rows[0]?.status === "connected",
     )
 
@@ -404,7 +432,7 @@ export const sendersTo = (recipient: string, which: "task" | "send" | "notice" =
 
     if (which === "notice") where = notice
 
-    return sql<ActorSql>`SELECT sender_type, sender_session_id, sender_agent, sender_title, sender_machine,
+    return sql<ActorSql>`SELECT sender_type, sender_session_id, sender_agent, sender_title, source_environment_id,sender_environment_name,
         sender_plugin FROM inbox WHERE recipient_session_id = ${recipient} AND ${where} ORDER BY id`
   }).pipe(Effect.map((rows) => rows.map((row) => decodeActor(actorOfRow(row)))))
 
@@ -422,9 +450,9 @@ export const outboxRows = Effect.flatMap(
   SqlClient.SqlClient,
   (sql) =>
     sql<{
-      machineId: string
+      environmentId: string
       sessionId: string
-    }>`SELECT o.machine_id, o.session_id FROM outbox o LEFT JOIN session s ON s.id = o.session_id
+    }>`SELECT o.environment_id, o.session_id FROM outbox o LEFT JOIN session s ON s.id = o.session_id
         WHERE o.acked_at IS NULL AND s.ended_at IS NULL ORDER BY o.created_at`,
 )
 
