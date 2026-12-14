@@ -8,7 +8,7 @@
   },
   "globalEnv": ["RUNNER_OS", "RUNNER_ARCH"],
   "globalPassThroughEnv": ["VITEST_MAX_WORKERS"],
-  "globalDependencies": ["mise.toml", "packages/testkit/src/**"],
+  "globalDependencies": ["mise.toml"],
   "tasks": {
     "build": {
       "dependsOn": ["^build"],
@@ -18,11 +18,7 @@
       "dependsOn": ["^build", "go#build"],
       "inputs": [
         "$TURBO_DEFAULT$",
-        "$TURBO_ROOT$/packages/harness-*/src/**",
-        "$TURBO_ROOT$/packages/harness-*/{script,hooks}/**",
-        "$TURBO_ROOT$/packages/harness-*/{package.json,README.md,LICENSE}",
         "$TURBO_ROOT$/NOTICE",
-        "$TURBO_ROOT$/tools/harness-build/{package.json,src/**}",
         "$TURBO_ROOT$/skills/**",
         "!$TURBO_ROOT$/skills/.turbo/*.log"
       ],
@@ -32,11 +28,7 @@
       "dependsOn": ["^build", "go#build"],
       "inputs": [
         "$TURBO_DEFAULT$",
-        "$TURBO_ROOT$/packages/harness-*/src/**",
-        "$TURBO_ROOT$/packages/harness-*/{script,hooks}/**",
-        "$TURBO_ROOT$/packages/harness-*/{package.json,README.md,LICENSE}",
         "$TURBO_ROOT$/NOTICE",
-        "$TURBO_ROOT$/tools/harness-build/{package.json,src/**}",
         "$TURBO_ROOT$/skills/**",
         "!$TURBO_ROOT$/skills/.turbo/*.log"
       ],
@@ -76,36 +68,6 @@
       "persistent": true,
       "cache": false
     },
-    "@vibest/harness-agy#build": {
-      "dependsOn": ["^build"],
-      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/packages/cli/package.json", "!skills/.turbo/*.log"],
-      "outputs": ["dist/**"]
-    },
-    "@vibest/harness-grok#build": {
-      "dependsOn": ["^build"],
-      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/packages/cli/package.json"],
-      "outputs": ["dist/**"]
-    },
-    "@vibest/harness-claude#build": {
-      "dependsOn": ["^build"],
-      "inputs": [
-        "$TURBO_DEFAULT$",
-        "$TURBO_ROOT$/packages/cli/package.json",
-        "$TURBO_ROOT$/NOTICE",
-        "!skills/.turbo/*.log"
-      ],
-      "outputs": ["dist/**"]
-    },
-    "@vibest/harness-pi#build": {
-      "dependsOn": ["^build"],
-      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/packages/cli/package.json", "!src/skills/.turbo/*.log"],
-      "outputs": ["dist/**"]
-    },
-    "@vibest/harness-opencode#build": {
-      "dependsOn": ["^build"],
-      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/packages/cli/package.json", "!skills/.turbo/*.log"],
-      "outputs": ["dist/**"]
-    },
     "//#format:check": {
       "outputs": []
     },
@@ -123,18 +85,6 @@
     "typecheck": {
       "dependsOn": ["^typecheck"],
       "inputs": ["$TURBO_DEFAULT$", "!{skills,src/skills}/.turbo/*.log"]
-    },
-    "@vibest/harness-agy#typecheck": {
-      "dependsOn": ["^typecheck"],
-      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/packages/cli/package.json", "!skills/.turbo/*.log"]
-    },
-    "@vibest/harness-grok#typecheck": {
-      "dependsOn": ["^typecheck"],
-      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/packages/cli/package.json"]
-    },
-    "@vibest/harness-claude#typecheck": {
-      "dependsOn": ["^typecheck"],
-      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/packages/cli/package.json", "!skills/.turbo/*.log"]
     },
     "test": {
       "dependsOn": ["^typecheck"],
@@ -178,12 +128,12 @@
     },
     "@vibest/harness-agy#test": {
       "dependsOn": ["^typecheck", "@vibest/cli#build"],
-      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/packages/cli/package.json", "!skills/.turbo/*.log"],
+      "inputs": ["$TURBO_DEFAULT$", "!skills/.turbo/*.log"],
       "outputs": []
     },
     "@vibest/harness-grok#test": {
       "dependsOn": ["^typecheck", "@vibest/cli#build"],
-      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/packages/cli/package.json"],
+      "inputs": ["$TURBO_DEFAULT$"],
       "outputs": []
     },
     "@vibest/oxlint#test": {
@@ -193,12 +143,6 @@
     },
     "@vibest/e2e#test": {
       "cache": false
-    },
-    "//#e2e": {
-      "dependsOn": ["@vibest/cli#build"],
-      "inputs": ["e2e/src/**"],
-      "outputs": [],
-      "cache": true
     },
     "@vibest/replay#replay": {
       "dependsOn": ["@vibest/cli#build"],

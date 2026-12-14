@@ -1,14 +1,12 @@
 import path from "node:path"
 import url from "node:url"
 
-import { workspaceCli } from "@vibest/harness-build/cli"
+import { buildArgs } from "@vibest/harness-build/write"
 
 const root = path.dirname(path.dirname(url.fileURLToPath(import.meta.url)))
-const outdir = path.resolve(process.argv[2] ?? path.join(root, "dist"))
+const { outdir, version } = buildArgs()
 
 process.chdir(root)
-
-const { version } = workspaceCli()
 
 const result = await Bun.build({
   entrypoints: [path.join(root, "src/extension.ts")],

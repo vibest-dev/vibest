@@ -25,7 +25,7 @@ type Plugin = {
 
 const built = fs.mkdtempSync(path.join(os.tmpdir(), "vibest-claude-plugin-"))
 const pkg = path.join(import.meta.dirname, "..")
-const r = childProcess.spawnSync("bun", ["script/build.ts", built], { cwd: pkg, encoding: "utf8" })
+const r = childProcess.spawnSync("bun", ["script/build.ts", built, "0.0.0-test"], { cwd: pkg, encoding: "utf8" })
 
 if (r.status !== 0) throw new Error(`build failed: ${r.stderr}`)
 

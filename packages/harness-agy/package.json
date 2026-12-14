@@ -20,8 +20,6 @@
     "./plugin": "./src/plugin.ts"
   },
   "scripts": {
-    "build": "bun script/build.ts",
-    "prepack": "bun run build",
     "typecheck": "tsrs --noEmit --fast",
     "test": "bun ./node_modules/vitest/vitest.mjs run --config @vibest/vitest/config packages/harness-agy",
     "lint": "cd ../.. && oxlint packages/harness-agy"
