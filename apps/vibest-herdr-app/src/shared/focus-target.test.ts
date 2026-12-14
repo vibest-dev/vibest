@@ -19,7 +19,6 @@ const makeSession = (overrides: SessionFields = {}): VibestSession =>
     branch: "main",
     address: "t18p",
     activeAt: 1000,
-    finishedTurns: null,
     to: [],
     ...overrides,
   })

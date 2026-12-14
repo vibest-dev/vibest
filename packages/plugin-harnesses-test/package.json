@@ -11,6 +11,7 @@
   "devDependencies": {
     "@effect/vitest": "catalog:",
     "@types/bun": "catalog:",
+    "@vibest/cli": "workspace:*",
     "@vibest/core": "workspace:*",
     "@vibest/plugin": "workspace:*",
     "@vibest/plugin-harnesses": "workspace:*",

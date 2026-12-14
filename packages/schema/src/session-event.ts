@@ -241,8 +241,8 @@ export const ExecutionStarted = Event.durable({
 
 export type ExecutionStarted = Event.Payload<typeof ExecutionStarted>
 
-export const ExecutionSucceeded = Event.durable({
-  type: "session.execution.succeeded",
+export const ExecutionCompleted = Event.durable({
+  type: "session.execution.completed",
   ...options,
   schema: {
     ...Base,
@@ -251,7 +251,7 @@ export const ExecutionSucceeded = Event.durable({
   },
 })
 
-export type ExecutionSucceeded = Event.Payload<typeof ExecutionSucceeded>
+export type ExecutionCompleted = Event.Payload<typeof ExecutionCompleted>
 
 export const ExecutionFailed = Event.durable({
   type: "session.execution.failed",
@@ -490,7 +490,7 @@ export const Public = Event.inventory(
   Linked,
   Unlinked,
   Event.omit(ExecutionStarted, ["processId"]),
-  ExecutionSucceeded,
+  ExecutionCompleted,
   ExecutionFailed,
   ExecutionInterrupted,
   ExecutionUnresolved,
@@ -510,7 +510,7 @@ export const Durable = Event.inventory(
   Unlinked,
   ExecutionAllocated,
   ExecutionStarted,
-  ExecutionSucceeded,
+  ExecutionCompleted,
   ExecutionFailed,
   ExecutionInterrupted,
   ExecutionUnresolved,

@@ -41,16 +41,14 @@ import {
 import { SMALL } from "./text-size.ts"
 import type { Theme } from "./theme-colors.ts"
 import {
-  AWAITS_SEEN,
   sameSession,
-  sessionKey,
   type SessionRef,
   type EnvironmentPlace,
   STATUS_TONE,
   type VibestSession,
   type VibestState,
 } from "./vibest-model.ts"
-import { archiveSession, launch, markSeen, stopSession } from "./vibest-source.ts"
+import { archiveSession, launch, stopSession } from "./vibest-source.ts"
 import { SIGNAL } from "./view-state-slots.ts"
 import { viewState } from "./view-state.ts"
 
@@ -72,7 +70,8 @@ const LABEL: Record<AgentStatus, string | null> = {
   idle: null,
   working: "Working",
   blocked: "Needs you",
-  unseen_turn: "Unseen",
+  done: "Done",
+  error: "Error",
   unknown: null,
 }
 
@@ -783,30 +782,5 @@ export const followProjects = (groups: readonly ProjectGroup[], moving: Set<stri
     const wanted = awaited(group, start)
 
     if (wanted?.address) showMain(wanted.address, group, wanted, cx)
-  }
-}
-
-const drawnTerminals = (): Set<string> => {
-  const f = activeFocus()
-
-  if (!f || !window.is_window_active()) return new Set()
-
-  const inTab = panes().flatMap((p) => (p.tab === f.tab && p.terminal ? [p.terminal] : []))
-
-  return new Set([...inTab, ...[f.shown].filter((t): t is string => t !== null)])
-}
-
-export const seeFinished = (sessions: readonly VibestSession[], seenSent: Set<string>): void => {
-  const drawn = drawnTerminals()
-
-  for (const s of sessions) {
-    if (!AWAITS_SEEN[s.status] || s.finishedTurns === null) continue
-
-    const key = `${sessionKey(s.session)}:${s.finishedTurns}`
-
-    if (s.address === null || !drawn.has(s.address) || seenSent.has(key)) continue
-
-    seenSent.add(key)
-    markSeen(s.session, s.finishedTurns).catch(() => seenSent.delete(key))
   }
 }

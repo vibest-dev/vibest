@@ -78,7 +78,7 @@ export default Plugin.define({
 
       const definition = Runtime.define({
         ...runtime,
-        agentStatus: (terminal) => Effect.sync(() => (idle.has(id(terminal)) ? "idle" : "unknown")),
+        agentStatus: (terminal) => Effect.sync(() => (idle.has(id(terminal)) ? "idle" : "working")),
         events: Stream.tick(100).pipe(
           Stream.mapEffect(() => Effect.promise(() => fs.readdir(directory))),
           Stream.flatMap((names) => {

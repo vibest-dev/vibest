@@ -2,12 +2,13 @@ import fs from "node:fs/promises"
 
 import { SqliteClient } from "@effect/sql-sqlite-bun"
 import { assert, describe, it } from "@effect/vitest"
+import { services } from "@vibest/cli/vibestd/platform.bun"
+import { sqlite } from "@vibest/cli/vibestd/sqlite.bun"
 import { SQL_NAMES } from "@vibest/core/database/database"
 import { InboxStore } from "@vibest/core/inbox/store"
 import { ProjectStore } from "@vibest/core/project/store"
 import { SessionStore } from "@vibest/core/session/store"
 import { projectOf, tempDirectory } from "@vibest/testkit/fakes"
-import * as Platform from "@vibest/testkit/platform"
 import { databaseWithSql } from "@vibest/testkit/unit-helpers"
 import { Cause, Context, Deferred, Effect, Exit, Fiber, Layer, Option } from "effect"
 import { SqlClient } from "effect/sql"
@@ -33,10 +34,10 @@ describe("SQLite", () => {
             sql`INSERT INTO event (id, aggregate_id, seq, created, type, data)
             VALUES ('evt_orphan', 'no-such-aggregate', 1, 0, 'test', '{}')`,
           )
-        }).pipe(Effect.provide(databaseWithSql(file)))
+        }).pipe(Effect.provide(databaseWithSql(sqlite(file))))
 
         assert.include(String((refused.reason as { readonly cause?: unknown }).cause), "FOREIGN KEY constraint failed")
-      }).pipe(Effect.provide(Platform.services)),
+      }).pipe(Effect.provide(services)),
   )
 
   it.effect(
@@ -44,7 +45,7 @@ describe("SQLite", () => {
     () =>
       Effect.gen(function* () {
         const file = `${yield* tempDirectory("vibest-sqlite-mode-")}/vibest.db`
-        const modesWhileOpen = modes(file).pipe(Effect.provide(databaseWithSql(file)))
+        const modesWhileOpen = modes(file).pipe(Effect.provide(databaseWithSql(sqlite(file))))
         assert.deepStrictEqual(yield* modesWhileOpen, { db: 0o600, wal: 0o600, shm: 0o600 })
         yield* Effect.gen(function* () {
           const walHolder = Context.get(
@@ -58,14 +59,14 @@ describe("SQLite", () => {
           )
           assert.deepStrictEqual(yield* modesWhileOpen, { db: 0o600, wal: 0o600, shm: 0o600 })
         }).pipe(Effect.scoped)
-      }).pipe(Effect.provide(Platform.services)),
+      }).pipe(Effect.provide(services)),
   )
 
   it.effect("a writable transaction is BEGIN IMMEDIATE", () =>
     Effect.gen(function* () {
       const dir = yield* tempDirectory("vibest-sqlite-lock-")
       const file = `${dir}/lock.db`
-      const vibestsOwnConnection = Context.get(yield* Layer.build(Platform.sqlite(file)), SqlClient.SqlClient)
+      const vibestsOwnConnection = Context.get(yield* Layer.build(sqlite(file)), SqlClient.SqlClient)
 
       const writerThatTimesOutFast = Context.get(
         yield* Layer.build(SqliteClient.layer({ filename: file, busyTimeout: "50 millis", ...SQL_NAMES })),
@@ -97,7 +98,7 @@ describe("SQLite", () => {
 
       if (Exit.isFailure(exit))
         assert.strictEqual(Option.getOrUndefined(Cause.findErrorOption(exit.cause))?.reason._tag, "LockTimeoutError")
-    }).pipe(Effect.provide(Platform.services)),
+    }).pipe(Effect.provide(services)),
   )
 
   it.live("interrupting a fiber queued for a transaction does not leak the write permit", () =>
@@ -137,14 +138,14 @@ describe("SQLite", () => {
             )
           }
         }
-      }).pipe(Effect.provide(databaseWithSql(file)))
-    }).pipe(Effect.provide(Platform.services)),
+      }).pipe(Effect.provide(databaseWithSql(sqlite(file))))
+    }).pipe(Effect.provide(services)),
   )
 
   it.effect("two creates of one never-seen directory are the same project", () =>
     Effect.gen(function* () {
       const file = `${yield* tempDirectory("vibest-sqlite-project-")}/vibest.db`
-      const open = databaseWithSql(file)
+      const open = databaseWithSql(sqlite(file))
       const createFileFirst = Effect.void.pipe(Effect.provide(open))
       yield* createFileFirst
       const dir = `${file}-repo`
@@ -167,7 +168,7 @@ describe("SQLite", () => {
       }).pipe(Effect.provide(open))
 
       assert.deepStrictEqual(rows, [{ id: a, path: `${dir}/app` }])
-    }).pipe(Effect.provide(Platform.services)),
+    }).pipe(Effect.provide(services)),
   )
 })
 
@@ -193,18 +194,18 @@ describe("a vibestd restart", () => {
         assert.deepStrictEqual(yield* db.inbox.claim(sessionId, [row!.id]), [row!.id])
 
         return row!.id
-      }).pipe(Effect.provide(databaseWithSql(file)))
+      }).pipe(Effect.provide(databaseWithSql(sqlite(file))))
 
       const statuses = yield* Effect.gen(function* () {
         const sql = yield* SqlClient.SqlClient
 
         return yield* sql<{ id: number; status: string }>`SELECT id, status FROM inbox WHERE id = ${id}`
-      }).pipe(Effect.provide(databaseWithSql(file)))
+      }).pipe(Effect.provide(databaseWithSql(sqlite(file))))
 
       assert.deepStrictEqual(
         statuses.map((r) => r.status),
         ["delivering"],
       )
-    }).pipe(Effect.provide(Platform.services)),
+    }).pipe(Effect.provide(services)),
   )
 })

@@ -559,8 +559,6 @@ export const make = Effect.gen(function* () {
             if (!(yield* fromCurrentHarness(id, current.id, patch.reporter, pid ?? undefined))) return undefined
             const integration = patch.integration ?? current.integration
 
-            if ((yield* openExecution(sql, id)) === undefined && (yield* sessionLive.status(id)) === "unknown")
-              yield* setStatus(id, "idle")
             yield* publish(
               ProcessEvent.Ready,
               {
@@ -722,7 +720,7 @@ export const make = Effect.gen(function* () {
 
     executionWasAccepted: Effect.fn("SessionStore.executionWasAccepted")((id: string, execution: number) =>
       sql<{ ok: number }>`SELECT 1 AS ok FROM execution
-        WHERE session_id = ${id} AND id = ${execution} AND (started_at IS NOT NULL OR outcome = 'succeeded')`.pipe(
+        WHERE session_id = ${id} AND id = ${execution} AND (started_at IS NOT NULL OR outcome = 'completed')`.pipe(
         Effect.map((rows) => rows.length > 0),
         Effect.orDie,
       ),
@@ -800,7 +798,7 @@ export const make = Effect.gen(function* () {
               ...(options.failure !== undefined && { failure: options.failure }),
             })
 
-            if (closed && status === "succeeded") yield* confirm(sql, bus, id, execution)
+            if (closed && status === "completed") yield* confirm(sql, bus, id, execution)
 
             return closed
           }),
@@ -857,7 +855,6 @@ export const make = Effect.gen(function* () {
             const { verdict } = yield* applyTransition(id, { type: "typed", text: typed, at, reporter: process })
 
             if (verdict.kind !== "typed") return undefined
-            yield* setStatus(id, "working")
 
             return { execution: verdict.execution, allocated: verdict.allocated }
           }),
@@ -897,23 +894,17 @@ export const make = Effect.gen(function* () {
 
           yield* updateConversation
 
-          if (verdict.kind === "unmatched") {
-            yield* setStatus(id, "idle")
-
-            return undefined
-          }
+          if (verdict.kind === "unmatched") return undefined
 
           if (verdict.kind !== "ended") return undefined
           const wrote = facts.length > 0
 
           if (wrote)
-            yield* end.status === "succeeded" && !(yield* sessionLive.isPrompting(id))
+            yield* end.status === "completed" && !(yield* sessionLive.isPrompting(id))
               ? confirm(sql, bus, id, verdict.execution)
               : confirmTask(sql, bus, id, verdict.execution)
 
           if (!wrote || !verdict.current) return { status: end.status, closed: false }
-
-          yield* setStatus(id, "idle")
 
           return { status: end.status, closed: true }
         }),
@@ -928,7 +919,7 @@ export const make = Effect.gen(function* () {
             const execution = (yield* openExecution(sql, id)) ?? (yield* allocateExecution(sql, publish, id, stamp))
             const wrote = yield* finishExecution(id, execution, end, stamp)
 
-            if (wrote && end.outcome === "succeeded") yield* confirm(sql, bus, id, execution)
+            if (wrote && end.outcome === "completed") yield* confirm(sql, bus, id, execution)
 
             if (notice !== undefined)
               yield* insertInboxRow(sql, publish, random, { sessionId: id, text: notice }, stamp)

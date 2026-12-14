@@ -314,10 +314,10 @@ when the id is unknown.
   readonly provider: string | null
   readonly model: string | null
   readonly directory: string
-  readonly state: "waiting" | "running" | "idle" | "stopped" | "archived"
+  readonly state: "queued" | "running" | "open" | "stopped" | "archived"
   readonly execution: {
     readonly executionId: number
-    readonly outcome: "succeeded" | "failed" | "interrupted" | "lost" | "not_started" | null
+    readonly outcome: "completed" | "failed" | "interrupted" | "lost" | "not_started" | null
     readonly summary: string
     readonly endedAt: number | null
   } | null
@@ -441,7 +441,7 @@ type SessionRef = { readonly environmentId: string; readonly sessionId: string }
 | `session.archived`                               | `sessionId`, `actor?`                                                                                              |                                               |
 | `session.linked` / `session.unlinked`            | `sessionId`, `from: SessionRef`, `to: SessionRef`, `actor?`                                                        | a link between sessions is added or removed   |
 | `session.execution.started`                      | `sessionId`, `executionId`                                                                                         | the agent began working                       |
-| `session.execution.succeeded`                    | `sessionId`, `executionId`, `reply?`                                                                               | it finished with a reply                      |
+| `session.execution.completed`                    | `sessionId`, `executionId`, `reply?`                                                                               | it finished with a reply                      |
 | `session.execution.failed`                       | `sessionId`, `executionId`, `failure: Failure`, `reply?`                                                           | it failed (`kind: "limit"` for a usage limit) |
 | `session.execution.interrupted`                  | `sessionId`, `executionId`, `reason?`, `reply?`, `actor?`                                                          | it was interrupted                            |
 | `session.execution.unresolved`                   | `sessionId`, `executionId`, `observation: "lost" \| "not_started"`, `failure?`, `reply?`                           | vibest could not tell how it ended            |
@@ -513,8 +513,7 @@ Experimental because tool names and inputs differ per harness and are passed thr
 type SessionStatus = {
   readonly environmentId: string
   readonly sessionId: string
-  readonly status: "idle" | "working" | "blocked" | "unseen_turn" | "unknown"
-  readonly finishedTurns: number | null
+  readonly status: "idle" | "working" | "blocked" | "done" | "error" | "unknown"
   readonly git:
     | {
         readonly type: "known"

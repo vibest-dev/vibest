@@ -37,8 +37,6 @@ export const SendInput = Session.SendInput.mapFields((fields) => ({
 
 export type SendInput = typeof SendInput.Type
 
-export const Status = Session.Status.mapFields(
-  Struct.pick(["sessionId", "environmentId", "status", "finishedTurns", "git"]),
-)
+export const Status = Session.Status.mapFields(Struct.pick(["sessionId", "environmentId", "status", "git"]))
 
 export type Status = typeof Status.Type

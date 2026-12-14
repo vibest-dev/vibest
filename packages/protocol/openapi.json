@@ -2,9 +2,9 @@
   "openapi": "3.1.0",
   "info": {
     "title": "vibest HttpApi",
-    "version": "63",
+    "version": "64",
     "description": "On TCP, an Origin header is refused with 403 Forbidden, and a closing listener answers 503 ServerStopping. An unknown environment is 404 EnvironmentNotFound. A local generation preflight that refuses the peer is EnvironmentIncompatible; a peer that refuses the protocol answers 409 ProtocolRejected. A forwarded call returns the peer's status and body without rewriting session IDs; prefer is not forwarded, and a Prefer: return=minimal spill is written on the caller. No HTTP answer is EnvironmentUnavailable.",
-    "x-vibest-generation": 33
+    "x-vibest-generation": 34
   },
   "paths": {
     "/api/project/location": {
@@ -6356,221 +6356,6 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/SessionLinkInput"
-              }
-            }
-          },
-          "required": true
-        },
-        "x-vibest-access": "agent",
-        "x-vibest-header-sets": [
-          [
-            "vibest-protocol"
-          ],
-          [
-            "vibest-generation",
-            "via"
-          ]
-        ]
-      }
-    },
-    "/api/session/{sessionId}/seen": {
-      "post": {
-        "tags": [
-          "session"
-        ],
-        "operationId": "session.seen",
-        "parameters": [
-          {
-            "name": "sessionId",
-            "in": "path",
-            "schema": {
-              "type": "string",
-              "pattern": "^ses_[0-9A-Za-z]{1,26}$"
-            },
-            "required": true
-          },
-          {
-            "name": "vibest-protocol",
-            "in": "header",
-            "required": false,
-            "description": "The PROTOCOL of the caller's vibest install; another is refused with ProtocolRejected. An environment sends vibest-generation and via instead",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "vibest-session-id",
-            "in": "header",
-            "required": false,
-            "description": "The calling session's id (optional parameter process); without it the caller is the user",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "vibest-harness",
-            "in": "header",
-            "required": false,
-            "description": "The calling harness (optional parameter session: its harness session)",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "vibest-app",
-            "in": "header",
-            "required": false,
-            "description": "The app the user acts through (optional parameter session)",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "vibest-directory",
-            "in": "header",
-            "required": false,
-            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "vibest-environment-id",
-            "in": "header",
-            "required": false,
-            "description": "The UUID of the destination environment; omit for a local call",
-            "schema": {
-              "type": "string",
-              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
-            }
-          },
-          {
-            "name": "vibest-generation",
-            "in": "header",
-            "required": false,
-            "description": "The GENERATION of the calling environment's vibestd, sent with via; another is refused with ProtocolRejected",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "via",
-            "in": "header",
-            "required": false,
-            "description": "1.1 <environmentId>: the environment a call between environments comes from",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "security": [
-          {},
-          {
-            "bearer": []
-          }
-        ],
-        "responses": {
-          "204": {
-            "description": "<No Content>"
-          },
-          "400": {
-            "description": "InvalidRequest",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/InvalidRequestEncoded"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Forbidden | InvalidCaller",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "anyOf": [
-                    {
-                      "$ref": "#/components/schemas/ForbiddenEncoded"
-                    },
-                    {
-                      "$ref": "#/components/schemas/InvalidCallerEncoded"
-                    }
-                  ]
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "SessionNotFound | EndpointNotFound",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "anyOf": [
-                    {
-                      "$ref": "#/components/schemas/SessionNotFoundEncoded"
-                    },
-                    {
-                      "$ref": "#/components/schemas/EndpointNotFoundEncoded"
-                    }
-                  ]
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "ProtocolRejected",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProtocolRejectedEncoded"
-                }
-              }
-            }
-          },
-          "415": {
-            "description": "UnsupportedMediaType",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/UnsupportedMediaTypeEncoded"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Unknown",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/UnknownEncoded"
-                }
-              }
-            }
-          },
-          "503": {
-            "description": "RuntimeUnreachable | ServerStopping",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "anyOf": [
-                    {
-                      "$ref": "#/components/schemas/RuntimeUnreachableEncoded"
-                    },
-                    {
-                      "$ref": "#/components/schemas/ServerStoppingEncoded"
-                    }
-                  ]
-                }
-              }
-            }
-          }
-        },
-        "summary": "Mark session seen",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/SessionSeenInput"
               }
             }
           },
@@ -23442,7 +23227,7 @@
                     "session.linked",
                     "session.unlinked",
                     "session.execution.started",
-                    "session.execution.succeeded",
+                    "session.execution.completed",
                     "session.execution.failed",
                     "session.execution.interrupted",
                     "session.execution.unresolved",
@@ -23481,7 +23266,7 @@
                       "session.linked",
                       "session.unlinked",
                       "session.execution.started",
-                      "session.execution.succeeded",
+                      "session.execution.completed",
                       "session.execution.failed",
                       "session.execution.interrupted",
                       "session.execution.unresolved",
@@ -25486,7 +25271,7 @@
                               "type": {
                                 "type": "string",
                                 "enum": [
-                                  "session.execution.succeeded"
+                                  "session.execution.completed"
                                 ]
                               },
                               "durable": {
@@ -29142,26 +28927,9 @@
               "idle",
               "working",
               "blocked",
-              "unseen_turn",
+              "done",
+              "error",
               "unknown"
-            ]
-          },
-          "finishedTurns": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "string",
-                "enum": [
-                  "Infinity",
-                  "-Infinity",
-                  "NaN"
-                ]
-              },
-              {
-                "type": "null"
-              }
             ]
           },
           "git": {
@@ -29179,7 +28947,6 @@
           "environmentId",
           "sessionId",
           "status",
-          "finishedTurns",
           "git"
         ],
         "additionalProperties": false
@@ -29555,9 +29322,9 @@
       "SessionState": {
         "type": "string",
         "enum": [
-          "waiting",
+          "queued",
           "running",
-          "idle",
+          "open",
           "stopped",
           "archived"
         ]
@@ -29585,7 +29352,7 @@
               {
                 "type": "string",
                 "enum": [
-                  "succeeded",
+                  "completed",
                   "failed",
                   "interrupted",
                   "lost",
@@ -37274,30 +37041,6 @@
         ],
         "additionalProperties": false
       },
-      "SessionSeenInput": {
-        "type": "object",
-        "properties": {
-          "finishedTurns": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "string",
-                "enum": [
-                  "Infinity",
-                  "-Infinity",
-                  "NaN"
-                ]
-              }
-            ]
-          }
-        },
-        "required": [
-          "finishedTurns"
-        ],
-        "additionalProperties": false
-      },
       "SessionLinkInput": {
         "type": "object",
         "properties": {
@@ -38578,7 +38321,7 @@
           "outcome": {
             "type": "string",
             "enum": [
-              "succeeded",
+              "completed",
               "failed",
               "interrupted",
               "lost",

@@ -33,7 +33,7 @@ const checks: ReadonlyArray<Check> = [
         )
 
       const completedCount = (id: string) =>
-        row<{ n: number }>(w, "SELECT count(*) AS n FROM execution WHERE session_id = ? AND outcome = 'succeeded'", id)
+        row<{ n: number }>(w, "SELECT count(*) AS n FROM execution WHERE session_id = ? AND outcome = 'completed'", id)
           ?.n ?? 0
 
       try {
@@ -52,7 +52,7 @@ const checks: ReadonlyArray<Check> = [
           },
         )
 
-        await until("the first execution completed", () => lastExecution(w, id)?.status === "succeeded", 90_000)
+        await until("the first execution completed", () => lastExecution(w, id)?.status === "completed", 90_000)
         await until("Pi reported its conversation", () => processes(id).at(-1)?.conversation != null, 30_000)
         await until(
           "Pi saved the conversation",

@@ -6,7 +6,7 @@ import { Clock, Effect, Fiber, FileSystem, Layer } from "effect"
 import { ChildProcessSpawner } from "effect/process"
 import { TestClock } from "effect/testing"
 
-import { darwinAvailableBytes, layer } from "../src/host-sample.ts"
+import { darwinAvailableBytes, layer } from "../src/vibestd/host-sample.ts"
 
 const MIB = 1024 ** 2
 

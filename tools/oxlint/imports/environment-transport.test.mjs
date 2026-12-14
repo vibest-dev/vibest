@@ -32,6 +32,6 @@ describe("environment-transport", () => {
   })
 
   it("other packages are not this rule's concern", () => {
-    expect(scopedFindings(link, "packages/platform-bun/src/bun.ts")).toEqual([])
+    expect(scopedFindings(link, "packages/cli/src/vibestd/bun.ts")).toEqual([])
   })
 })

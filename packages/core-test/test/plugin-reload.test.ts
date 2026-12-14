@@ -1,4 +1,6 @@
 import { assert, describe, it } from "@effect/vitest"
+import { services } from "@vibest/cli/vibestd/platform.bun"
+import { makePluginLoader } from "@vibest/cli/vibestd/plugin-loader.bun"
 import { runtimesLayer, harnessesLayer } from "@vibest/core/fakes/harnesses"
 import { Subscriptions } from "@vibest/core/harness/subscriptions"
 import {
@@ -16,7 +18,6 @@ import { Plugin } from "@vibest/plugin/builtin"
 import { Environment } from "@vibest/schema/environment"
 import { agentsLayer } from "@vibest/testkit/agents"
 import { memoryPluginHost } from "@vibest/testkit/bun"
-import * as Platform from "@vibest/testkit/platform"
 import { Clock, Duration, Deferred, Effect, Fiber, FileSystem, Layer, Logger, Path, References, Schedule } from "effect"
 import { TestClock } from "effect/testing"
 
@@ -277,7 +278,7 @@ const pausingConfigReads = (fs: FileSystem.FileSystem, config: string, pause: Co
 }
 
 const makeLoader = (): PluginLoader["Service"] => {
-  const platform = Platform.makePluginLoader()
+  const platform = makePluginLoader()
 
   return {
     ...platform,
@@ -427,7 +428,7 @@ describe("plugins: supervisor", () => {
         yield* fs.writeFileString(config, `{ "plugins": [] }`)
         yield* untilActive("harness-x,runtime-y,runtime-z", "the builtins back")
         assert.deepStrictEqual(yield* TestClock.withLive(startedWith(plugins)), ["harness-x", "runtime-y", "runtime-z"])
-      }).pipe(Effect.scoped, Effect.provide(Platform.services)),
+      }).pipe(Effect.scoped, Effect.provide(services)),
     TEST_TIMEOUT,
   )
 
@@ -485,7 +486,7 @@ describe("plugins: supervisor", () => {
       }).pipe(
         Effect.ensuring(Effect.sync(() => void (watchGate.hold = false))),
         Effect.scoped,
-        Effect.provide(Platform.services),
+        Effect.provide(services),
       ),
     TEST_TIMEOUT,
   )
@@ -513,7 +514,7 @@ describe("plugins: supervisor", () => {
       }).pipe(
         Effect.ensuring(Effect.sync(() => void (watchGate.hold = false))),
         Effect.scoped,
-        Effect.provide(Platform.services),
+        Effect.provide(services),
       ),
     TEST_TIMEOUT,
   )
@@ -552,7 +553,7 @@ describe("plugins: supervisor", () => {
       }).pipe(
         Effect.ensuring(Effect.sync(() => void (watchGate.hold = false))),
         Effect.scoped,
-        Effect.provide(Platform.services),
+        Effect.provide(services),
       ),
     TEST_TIMEOUT,
   )
@@ -598,7 +599,7 @@ describe("plugins: supervisor", () => {
       }).pipe(
         Effect.ensuring(Effect.sync(() => void (watchGate.hold = false))),
         Effect.scoped,
-        Effect.provide(Platform.services),
+        Effect.provide(services),
       ),
     TEST_TIMEOUT,
   )
@@ -725,7 +726,7 @@ describe("plugins: supervisor", () => {
           }),
         ),
         Effect.scoped,
-        Effect.provide(Platform.services),
+        Effect.provide(services),
       ),
     TEST_TIMEOUT,
   )

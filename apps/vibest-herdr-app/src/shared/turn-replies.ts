@@ -4,7 +4,7 @@ import type { SessionEvent } from "@vibest/schema/session-event"
 import type { TurnReply } from "./vibest-model.ts"
 
 type TurnEndedEvent =
-  | SessionEvent.ExecutionSucceeded
+  | SessionEvent.ExecutionCompleted
   | SessionEvent.ExecutionFailed
   | SessionEvent.ExecutionInterrupted
   | SessionEvent.ExecutionUnresolved
@@ -12,7 +12,7 @@ type TurnEndedEvent =
 type TurnEnded = Event.Stored & { readonly data: TurnEndedEvent["data"] }
 
 const TURN_ENDED: ReadonlySet<string> = new Set<TurnEndedEvent["type"]>([
-  "session.execution.succeeded",
+  "session.execution.completed",
   "session.execution.failed",
   "session.execution.interrupted",
   "session.execution.unresolved",

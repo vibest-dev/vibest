@@ -18,7 +18,6 @@
     "@vibest/cli": "workspace:*",
     "@vibest/client": "workspace:*",
     "@vibest/core": "workspace:*",
-    "@vibest/platform-bun": "workspace:*",
     "@vibest/plugin": "workspace:*",
     "@vibest/plugin-builtins": "workspace:*",
     "@vibest/protocol": "workspace:*",

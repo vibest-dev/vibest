@@ -18,9 +18,9 @@ import { Inbox } from "../inbox.ts"
 import { InboxStore } from "../inbox/store.ts"
 import * as Reactor from "../reactor.ts"
 import { Processes } from "../runtime/processes.ts"
-import { agentState, Runtimes, sessionState, stateOf } from "../runtime/registry.ts"
+import { agentState, busy, Runtimes, stateOf } from "../runtime/registry.ts"
 import { Git } from "../worktree/git.ts"
-import { busy, busyOf, Executions, STOP_WAIT } from "./executions.ts"
+import { Executions, STOP_WAIT } from "./executions.ts"
 import { Launcher } from "./launcher.ts"
 import { SessionLive } from "./live.ts"
 import { directoryLock, SessionLocks } from "./locks.ts"
@@ -79,7 +79,7 @@ export const make = Effect.gen(function* () {
       const owned = terminalOf(session)?.target
       const reasons: Array<string> = []
       const seen = owned === undefined || h === undefined ? ("absent" as const) : yield* agentState(h, owned)
-      const working = busyOf(seen)
+      const working = busy(seen)
       const execution = yield* sessionStore.openExecution(id)
 
       if (working || execution !== undefined) {
@@ -171,7 +171,7 @@ export const make = Effect.gen(function* () {
 
         if (terminal === undefined) return { stopped: false, message: `${id} is not running; a message resumes it` }
         const execution = yield* sessionStore.openExecution(id)
-        const state = stateOf(yield* sessionState(h, terminal, Effect.succeed(session.status))) ?? "unknown"
+        const state = stateOf(yield* agentState(h, terminal)) ?? "unknown"
 
         if (
           idleSince !== undefined &&

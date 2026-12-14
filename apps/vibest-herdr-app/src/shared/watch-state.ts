@@ -95,10 +95,9 @@ const branchOf = (git: WireStatus["git"]): string =>
     .filter((branch) => branch !== "")
     .join(", ")
 
-const UNOBSERVED: Pick<VibestSession, "status" | "branch" | "finishedTurns"> = {
+const UNOBSERVED: Pick<VibestSession, "status" | "branch"> = {
   status: "unknown",
   branch: "",
-  finishedTurns: null,
 }
 
 const session = (
@@ -112,14 +111,12 @@ const session = (
   address: herdrAddress(s.terminal),
   status: before?.status ?? UNOBSERVED.status,
   branch: before?.branch ?? UNOBSERVED.branch,
-  finishedTurns: before?.finishedTurns ?? UNOBSERVED.finishedTurns,
 })
 
 const observed = (s: VibestSession, status: WireStatus): VibestSession => ({
   ...s,
   status: status.status,
   branch: branchOf(status.git),
-  finishedTurns: status.finishedTurns,
 })
 
 const matching =
@@ -289,7 +286,7 @@ const apply: Handlers = {
     ...state,
     issues: upsertIssue(state.issues, { ...event.data.issue, environmentId: event.environmentId }),
   }),
-  "session.execution.succeeded": turnEnded,
+  "session.execution.completed": turnEnded,
   "session.execution.failed": turnEnded,
   "session.execution.interrupted": turnEnded,
   "session.execution.unresolved": turnEnded,

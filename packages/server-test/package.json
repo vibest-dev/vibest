@@ -12,6 +12,7 @@
     "@effect/platform-bun": "catalog:",
     "@effect/vitest": "catalog:",
     "@types/bun": "catalog:",
+    "@vibest/cli": "workspace:*",
     "@vibest/client": "workspace:*",
     "@vibest/codemode": "workspace:*",
     "@vibest/core": "workspace:*",

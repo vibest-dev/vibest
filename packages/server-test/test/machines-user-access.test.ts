@@ -1,4 +1,5 @@
 import { assert, describe, it } from "@effect/vitest"
+import { services } from "@vibest/cli/vibestd/platform.bun"
 import { cliHeaders } from "@vibest/client/client"
 import { withHeaders } from "@vibest/client/unix-http"
 import { sessionHeaders } from "@vibest/protocol/protocol"
@@ -6,7 +7,6 @@ import { ENVIRONMENT_ID_HEADER } from "@vibest/schema/headers"
 import { SessionId } from "@vibest/schema/id"
 import { FakeRuntime, newSessionId } from "@vibest/testkit/fakes"
 import { inboxOf, peerRow, twoMachines } from "@vibest/testkit/machines-fakes"
-import * as Platform from "@vibest/testkit/platform"
 import { Clock, Effect } from "effect"
 
 describe("the user on A and sessions created on B", () => {
@@ -66,7 +66,7 @@ describe("the user on A and sessions created on B", () => {
 
         assert.strictEqual(archived.sessionId, localOnB)
         assert.isNotNull((yield* b.db.session.getSession(localOnB))?.endedAt)
-      }).pipe(Effect.scoped, Effect.provide(Platform.services)),
+      }).pipe(Effect.scoped, Effect.provide(services)),
   )
 
   it.effect(
@@ -119,6 +119,6 @@ describe("the user on A and sessions created on B", () => {
         assert.sameMembers(yield* listOnB({}), [liveId])
         assert.sameMembers(yield* listOnB({ unarchived: true }), [liveId, stoppedId])
         assert.sameMembers(yield* listOnB({ stopped: true }), [liveId, stoppedId, archivedId])
-      }).pipe(Effect.scoped, Effect.provide(Platform.services)),
+      }).pipe(Effect.scoped, Effect.provide(services)),
   )
 })

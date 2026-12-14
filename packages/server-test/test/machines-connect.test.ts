@@ -1,8 +1,8 @@
 import { assert, describe, it } from "@effect/vitest"
+import { services } from "@vibest/cli/vibestd/platform.bun"
 import { Environments } from "@vibest/core/environment/environments"
 import { until } from "@vibest/testkit/fakes"
 import { twoMachines } from "@vibest/testkit/machines-fakes"
-import * as Platform from "@vibest/testkit/platform"
 import { Effect } from "effect"
 
 describe("environment.connect", () => {
@@ -33,6 +33,6 @@ describe("environment.connect", () => {
       yield* Effect.sleep("300 millis")
       assert.strictEqual(net.open("b-host"), 0)
       assert.strictEqual(net.argv.length, dialed)
-    }).pipe(Effect.scoped, Effect.provide(Platform.services)),
+    }).pipe(Effect.scoped, Effect.provide(services)),
   )
 })

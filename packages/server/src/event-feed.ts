@@ -6,7 +6,6 @@ import {
   RuntimeReset,
   SessionChanged,
   TerminalExited,
-  TerminalSeen,
   TerminalState,
 } from "@vibest/core/bus"
 import { PlatformNode } from "@vibest/core/effect/platform"
@@ -33,7 +32,6 @@ const followed = [
   HarnessChanged,
   TerminalState,
   TerminalExited,
-  TerminalSeen,
   RuntimeReset,
   ProjectEvent.IssueCreated,
   ProjectEvent.IssueUpdated,

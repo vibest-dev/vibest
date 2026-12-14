@@ -1,0 +1,75 @@
+import { assert, describe, it } from "@effect/vitest"
+import { services } from "@vibest/cli/vibestd/platform.bun"
+import { cliHeaders } from "@vibest/client/client"
+import { withHeaders } from "@vibest/client/unix-http"
+import { GENERATION } from "@vibest/protocol/protocol"
+import { ENVIRONMENT_ID_HEADER } from "@vibest/schema/headers"
+import { newUuid, untilVirtual } from "@vibest/testkit/fakes"
+import { MB, Net, ssh } from "@vibest/testkit/machines-fakes"
+import { Effect } from "effect"
+import { HttpServerResponse } from "effect/http"
+
+import { fakeRemoteSocket, makeStack } from "./remote-fixture.ts"
+
+describe("M12 different releases", () => {
+  it.effect(
+    "a B on another generation is needs_upgrade naming the side to update, a call to it fails with that note and reaches nothing there, and A reconnects by itself once B matches",
+    () =>
+      Effect.gen(function* () {
+        const net = new Net()
+        const a = yield* makeStack(net)
+        const id = newUuid()
+        let reached = 0
+
+        const b = (generation: number, version: string) =>
+          fakeRemoteSocket({
+            id,
+            generation,
+            version,
+            events: true,
+            harness: () => {
+              reached++
+
+              return HttpServerResponse.empty()
+            },
+          })
+
+        const [same, newer, older] = yield* Effect.all([
+          b(GENERATION, "0.0.2-dev"),
+          b(GENERATION + 1, "99.0.0"),
+          b(GENERATION - 1, "0.0.0-alpha"),
+        ])
+
+        const mb = a.cli(a.raw["server.environment"]["environment.list"]({})).pipe(Effect.map((page) => page.data[0]))
+
+        const runsOn = (socket: string) =>
+          Effect.sync(() => net.route("b-host", socket)).pipe(Effect.andThen(net.cutAll("b-host")))
+
+        const listedAs = (status: string, why = "") =>
+          untilVirtual(mb, (row) => row?.status === status && (row.why ?? "").includes(why))
+
+        net.route("b-host", same.socket)
+        yield* a.cli(a.raw["server.environment"]["environment.add"]({ payload: { name: MB, target: ssh("b-host") } }))
+        yield* listedAs("connected")
+
+        yield* runsOn(newer.socket)
+        yield* listedAs("needs_upgrade", "update this environment (vibest upgrade)")
+
+        yield* runsOn(older.socket)
+        const advice = `run vibest environment upgrade ${id}`
+        yield* listedAs("needs_upgrade", advice)
+
+        const refused = yield* withHeaders(
+          a.raw["server.harness"]["harness.get"]({ params: { harness: "pi" }, responseMode: "response-only" }),
+          { ...cliHeaders(), [ENVIRONMENT_ID_HEADER]: id },
+        )
+
+        assert.strictEqual(refused.status, 409)
+        assert.include(yield* refused.text, advice)
+        assert.strictEqual(reached, 0, "the refused call reached B")
+
+        yield* runsOn(same.socket)
+        yield* listedAs("connected")
+      }).pipe(Effect.scoped, Effect.provide(services)),
+  )
+})

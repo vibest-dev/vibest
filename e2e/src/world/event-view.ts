@@ -9,7 +9,6 @@ export type ViewStatus = {
   readonly environmentId: string
   readonly sessionId: string
   readonly status: string
-  readonly finishedTurns: number | null
 }
 
 export type ViewEvent = {

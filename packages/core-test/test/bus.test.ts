@@ -173,7 +173,7 @@ const story = Effect.gen(function* () {
         { at: 311 },
       )
       yield* emit(
-        SessionEvent.ExecutionSucceeded,
+        SessionEvent.ExecutionCompleted,
         { sessionId: SUB, executionId: execution, reply: "All tests pass." },
         { at: 321 },
       )
@@ -587,7 +587,7 @@ describe("projectors", () => {
             processId: subProcess,
             typed: null,
             startedAt: 310,
-            outcome: "succeeded",
+            outcome: "completed",
             failure: null,
             reply: "All tests pass.",
             endedAt: 321,

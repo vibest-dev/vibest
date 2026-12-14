@@ -27,7 +27,7 @@ describe("core-no-node", () => {
     for (const [source, file, expected] of cases) expect(scopedFindings(source, file)).toEqual(expected)
 
     expect(
-      scopedFindings(`import fs from "node:fs"\nexport const v = fs\n`, "packages/platform-bun/src/helper.ts"),
+      scopedFindings(`import fs from "node:fs"\nexport const v = fs\n`, "packages/cli/src/vibestd/helper.ts"),
     ).toEqual([])
     expect(scopedFindings(`import fs from "node:fs"\nexport const v = fs\n`, "packages/server/src/a.ts")).toEqual([])
   })

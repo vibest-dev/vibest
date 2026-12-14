@@ -1,7 +1,8 @@
 import { assert, describe, it } from "@effect/vitest"
+import { services } from "@vibest/cli/vibestd/platform.bun"
+import { makePluginLoader } from "@vibest/cli/vibestd/plugin-loader.bun"
 import { type Candidate, PluginLoader } from "@vibest/core/plugin"
 import { Plugin } from "@vibest/plugin/builtin"
-import * as Platform from "@vibest/testkit/platform"
 import { Effect, Fiber, FileSystem, Layer, Path } from "effect"
 import { TestClock } from "effect/testing"
 
@@ -56,7 +57,7 @@ describe("plugins: builtins follow the latest config", () => {
         let release!: () => void
         const gate = new Promise<void>((resolve) => (release = resolve))
         const entered = new Set<string>()
-        const platform = Platform.makePluginLoader()
+        const platform = makePluginLoader()
 
         const loader: PluginLoader["Service"] = {
           ...platform,
@@ -95,7 +96,7 @@ describe("plugins: builtins follow the latest config", () => {
           decision.trace.some((t) => t.plugin === "harness-x"),
           "the removed builtin ran",
         )
-      }).pipe(Effect.scoped, Effect.provide(Platform.services)),
+      }).pipe(Effect.scoped, Effect.provide(services)),
     { timeout: 120_000 },
   )
 })

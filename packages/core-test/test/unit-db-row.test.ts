@@ -2,6 +2,7 @@ import { assert, it } from "@effect/vitest"
 import { SessionStore } from "@vibest/core/session/store"
 import { KIND as RUNTIME } from "@vibest/runtime-herdr/terminal-runtime"
 import { SessionId } from "@vibest/schema/id"
+import { memorySqlOnly } from "@vibest/testkit/bun"
 import { projectOf } from "@vibest/testkit/fakes"
 import { database, place, session } from "@vibest/testkit/unit-helpers"
 import { Effect } from "effect"
@@ -27,7 +28,7 @@ it.effect("a session row's open execution is the newest one and its last executi
     const row = (yield* sessionStore.getSession(child))!
     assert.strictEqual(row.openExecution!.id, second)
     assert.deepInclude(row.lastExecution!, { id: first, outcome: "failed" })
-  }).pipe(Effect.provide(database(":memory:"))),
+  }).pipe(Effect.provide(database(memorySqlOnly))),
 )
 
 it.effect("processesAt binds the live processes at that runtime and terminal", () =>
@@ -59,7 +60,7 @@ it.effect("processesAt binds the live processes at that runtime and terminal", (
     )
     assert.strictEqual(bound[0]!.process, (yield* sessionStore.getSession(here))!.process!.id)
     assert.deepStrictEqual(yield* sessionStore.processesAt(RUNTIME, { id: "missing" }), [])
-  }).pipe(Effect.provide(database(":memory:"))),
+  }).pipe(Effect.provide(database(memorySqlOnly))),
 )
 
 it.effect("reopening a Claude root session with Pi stores Pi as its choice", () =>
@@ -70,5 +71,5 @@ it.effect("reopening a Claude root session with Pi stores Pi as its choice", () 
     yield* sessionStore.startRoot(project, "pi", place, { agent: "coordinator", targetSessionId: sessionId })
     const row = (yield* sessionStore.getSession(sessionId))!
     assert.deepStrictEqual([row.choice.harness, row.process?.harness], ["pi", "pi"])
-  }).pipe(Effect.provide(database(":memory:"))),
+  }).pipe(Effect.provide(database(memorySqlOnly))),
 )

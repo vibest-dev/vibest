@@ -103,10 +103,6 @@ export const archiveSession = async ({ sessionId, environmentId }: SessionRef): 
   await call("session.archive", { params: { sessionId }, payload: {}, environmentId })
 }
 
-export const markSeen = async ({ sessionId, environmentId }: SessionRef, finishedTurns: number): Promise<void> => {
-  await call("session.seen", { params: { sessionId }, payload: { finishedTurns }, environmentId })
-}
-
 export const archiveProject = async (projectId: string, environmentId: string, force = false): Promise<void> => {
   await call("project.archive", { params: { projectId }, payload: force ? { force: true } : {}, environmentId })
 }

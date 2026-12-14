@@ -1,7 +1,8 @@
 import { assert, describe, it } from "@effect/vitest"
-import { services } from "@vibest/platform-bun/bun"
 import { tempDirectory } from "@vibest/testkit/fakes"
 import { Effect, FileSystem, Path } from "effect"
+
+import { services } from "../src/vibestd/platform.bun.ts"
 
 describe("platform filesystem", () => {
   it.effect("removes an empty directory and leaves a directory that has a file", () =>

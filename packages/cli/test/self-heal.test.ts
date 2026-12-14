@@ -17,13 +17,13 @@ import { database, testIdentity } from "@vibest/testkit/unit-helpers"
 import { Effect, Exit, Fiber, FileSystem, Option, Schedule } from "effect"
 import { TestClock } from "effect/testing"
 
-import * as Platform from "#platform"
-
 import { VERSION } from "../src/version.ts"
+import { services } from "../src/vibestd/platform.bun.ts"
+import { sqlite } from "../src/vibestd/sqlite.bun.ts"
 import { replyJson } from "./fake-vibestd.ts"
 import { runVibest, runVibestd, stopRecorded } from "./run.ts"
 
-layer(Platform.services)("server stop and ping socket handling", (it) => {
+layer(services)("server stop and ping socket handling", (it) => {
   it.effect(
     "a planned Stop is accepted with a stopped session and a message queued for it before the stop: the CLI with no terminal is refused, every Stop is checked, then vibestd exits and the message stays on disk for the next one",
     () =>
@@ -51,7 +51,7 @@ layer(Platform.services)("server stop and ping socket handling", (it) => {
               status: "unknown",
               startedAt: 1,
               exitedAt: null,
-              executionState: "succeeded",
+              executionState: "completed",
               executionPromptedAt: 0,
               createdAt: 1,
               lastActiveAt: 1,
@@ -63,7 +63,7 @@ layer(Platform.services)("server stop and ping socket handling", (it) => {
           yield* db.session.stopProcess(seeded, { type: "user" })
 
           return queued
-        }).pipe(Effect.provide(database(layout.database)))
+        }).pipe(Effect.provide(database(sqlite(layout.database))))
 
         const env = { HOME: layout.home, VIBEST_HOME: layout.home, TMPDIR: layout.home }
         const server = yield* Effect.forkScoped(runVibestd(layout.home, env))
@@ -101,7 +101,7 @@ layer(Platform.services)("server stop and ping socket handling", (it) => {
           assert.isFalse(yield* probe(layout.socket))
 
           const rows = yield* Effect.flatMap(InboxStore.Service, (inboxStore) => inboxStore.pendingInbox(seeded)).pipe(
-            Effect.provide(database(layout.database)),
+            Effect.provide(database(sqlite(layout.database))),
           )
 
           assert.deepStrictEqual(rows, [pending])

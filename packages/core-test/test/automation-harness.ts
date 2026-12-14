@@ -1,3 +1,4 @@
+import { services as bunServices } from "@vibest/cli/vibestd/platform.bun"
 import { Automation, AutomationStore } from "@vibest/core/automation"
 import { Bus } from "@vibest/core/bus"
 import { CodeMode } from "@vibest/core/codemode"
@@ -16,7 +17,7 @@ import type { Actor } from "@vibest/schema/event"
 import { Layout } from "@vibest/schema/layout"
 import { Mcp as McpSchema } from "@vibest/schema/mcp"
 import { Session, SessionNotFound } from "@vibest/schema/session"
-import { memorySqlOnly, services as bunServices } from "@vibest/testkit/bun"
+import { memorySqlOnly } from "@vibest/testkit/bun"
 import { inertSecret, tempDirectory } from "@vibest/testkit/fakes"
 import { testIdentity, testIdentityLayer } from "@vibest/testkit/unit-helpers"
 import { LayerNode } from "@vibest/util/layer-node"
@@ -148,7 +149,6 @@ export const makeHarness = (options: HarnessOptions = {}) => {
     status: (id) => Effect.fail(new SessionNotFound({ sessionId: id, message: "not implemented" })),
     statuses: () => Effect.succeed({}),
     read: (id) => Effect.fail(new SessionNotFound({ sessionId: id, message: "not implemented" })),
-    seen: (id) => Effect.fail(new SessionNotFound({ sessionId: id, message: "not implemented" })),
     list: () => Effect.succeed([]),
     check: () => Effect.void,
     userPrompt: () => Effect.succeed(undefined),

@@ -262,8 +262,8 @@ const checks: ReadonlyArray<Check> = [
         const projected = row<{ reply: string | null; reported: string | null }>(
           w,
           `SELECT t.reply, e.data ->> '$.reply' AS reported FROM execution t
-            JOIN event e ON e.aggregate_id = t.session_id AND e.type = 'session.execution.succeeded.1' AND e.data ->> '$.executionId' = t.id
-            WHERE t.session_id = ? AND t.outcome = 'succeeded'`,
+            JOIN event e ON e.aggregate_id = t.session_id AND e.type = 'session.execution.completed.1' AND e.data ->> '$.executionId' = t.id
+            WHERE t.session_id = ? AND t.outcome = 'completed'`,
           a,
         )
 
@@ -271,7 +271,7 @@ const checks: ReadonlyArray<Check> = [
           projected?.reply?.includes("done-s5") === true &&
             projected.reply === projected.reported &&
             after.reply?.text === projected.reply &&
-            after.reply.outcome === "succeeded",
+            after.reply.outcome === "completed",
           `execution.reply: ${JSON.stringify(projected)}, vibest result: ${JSON.stringify(after.reply)}`,
         )
 
@@ -467,11 +467,7 @@ const checks: ReadonlyArray<Check> = [
         const listed = async () => (await ls(w, p)) as Array<Listed & { runtime: string }>
         const rowOf = async (id: string) => (await listed()).find((r) => r.sessionId === id)
         await until("the first subagent to work", () => p.model.asked("one") === 1, 90_000)
-        await until(
-          "the second subagent to wait to start",
-          async () => (await rowOf(two!))?.state === "waiting",
-          30_000,
-        )
+        await until("the second subagent to wait to start", async () => (await rowOf(two!))?.state === "queued", 30_000)
         const waiting = (await rowOf(two!))!
         expect(waiting.terminal === null, `the waiting subagent already has a terminal: ${JSON.stringify(waiting)}`)
         expect(
@@ -483,7 +479,7 @@ const checks: ReadonlyArray<Check> = [
         p.model.releaseOne()
         await answered(w, p, one!, "one")
         await Bun.sleep(3_000)
-        expect((await rowOf(two!))?.state === "waiting", "the second subagent started while the first still ran")
+        expect((await rowOf(two!))?.state === "queued", "the second subagent started while the first still ran")
         expect(p.model.asked("two") === 0, "the second subagent's task reached the model while the first still ran")
 
         await w.ok(["archive", one!], { cwd: p.repo, env: p.env, timeoutMs: 60_000 })
@@ -530,7 +526,7 @@ const checks: ReadonlyArray<Check> = [
         const two = await sub("two")
         await until(
           "the second subagent to wait to start",
-          async () => ((await ls(w, p)) as Array<Listed>).find((r) => r.sessionId === two)?.state === "waiting",
+          async () => ((await ls(w, p)) as Array<Listed>).find((r) => r.sessionId === two)?.state === "queued",
           30_000,
         )
         const refused = await w.vibest(["archive", two], { cwd: p.repo, env: p.env, timeoutMs: 60_000 })
@@ -540,7 +536,7 @@ const checks: ReadonlyArray<Check> = [
           `archive of a session with a queued task exited ${refused.code}: ${said}`,
         )
         expect(
-          ((await ls(w, p)) as Array<Listed>).find((r) => r.sessionId === two)?.state === "waiting",
+          ((await ls(w, p)) as Array<Listed>).find((r) => r.sessionId === two)?.state === "queued",
           "the refused archive did not leave the subagent waiting",
         )
         await w.ok(["archive", two, "--yes"], { cwd: p.repo, env: p.env, timeoutMs: 60_000 })

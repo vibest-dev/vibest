@@ -74,6 +74,8 @@ Otherwise a saved B is `needs_upgrade` in `vibest environment ls`. For a generat
 release and the next step: `vibest environment upgrade <uuid>` when B is older, `vibest upgrade` here when B is
 newer, or install one release on both environments when the versions match. A missing optional operation fails
 only that call. An incompatible run starts nothing. A keeps trying and reconnects when B becomes compatible.
+Checked by `packages/server-test/test/environment-releases.test.ts` against a fake B that answers `server.ping` with
+another generation and version; no E2E check builds a second release for it.
 
 ## M21. Updating B from A
 
@@ -98,6 +100,9 @@ way and adds B, connected, also when B already speaks this generation and a plai
 release. Without `--install`, an add that cannot connect because B has no vibest or an older one fails without a
 terminal naming `--install` and records nothing; in a terminal it asks first. A B with a newer incompatible vibest
 gets the message to update this environment, with no install offer.
+The E2E check M21 starts B on the previous published release (`OLDER_VERSION` in
+`e2e/src/world/release-build.ts`, downloaded from GitHub Releases) and runs in the E2E jobs of a release and of ci.yml
+started by hand, not on a pull request.
 
 ## M13. Choosing B's project
 
@@ -184,8 +189,8 @@ archive a project outside its own environment.
 
 On Unix and authenticated TCP, `vibest-environment-id` selects the destination by UUID. Omission or self means
 local; unknown, malformed or conflicting targets never fall back to local execution. A peer applies its own access
-checks to the forwarded caller. The header selects B for operations such as `issue.list`, `attention.resolve`,
-`session.seen` and `experimental.environment.load`. HTTP event envelopes identify their source with `environmentId`,
+checks to the forwarded caller. The header selects B for operations such as `issue.list`, `attention.resolve`
+and `experimental.environment.load`. HTTP event envelopes identify their source with `environmentId`,
 including each `server.connected`. Read that source's lists again on reconnect.
 
 `session.run` rejects the routing header, even for self. It runs on A and takes placement from `environmentId` in

@@ -85,7 +85,7 @@ export const AGY: HarnessDefinition = {
       const conversation = Predicate.isString(event.conversationId) ? event.conversationId : undefined
 
       return {
-        reply: "",
+        reply: Predicate.isString(event.text) ? event.text : "",
         ...(conversation !== undefined && conversation !== "" && { harnessSessionId: conversation }),
         ...(error !== "" && { failure: error }),
       }

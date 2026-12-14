@@ -38,7 +38,7 @@ const longScreen = Array.from({ length: 40 }, (_, i) => `line${i}`.padEnd(65_536
 
 describe.concurrent("Session", () => {
   test(
-    "a harness that reports blocked on its startup dialog right after launch gets the dialog answered from the visible screen only, and its execution waits for working",
+    "a harness that reports blocked on its startup dialog right after launch gets the dialog answered from the visible screen only, and its execution waits for its prompt hook",
     Effect.gen(function* () {
       const herdr = yield* FakeRuntime
       const sessions = yield* Session.Service
@@ -55,8 +55,9 @@ describe.concurrent("Session", () => {
       const reads = yield* herdr.callsTo("read")
       assert.deepStrictEqual([...new Set(reads.map((r) => r.lines))], [0])
       assert.isDefined(yield* sessionStore.openExecution(id))
-      yield* herdr.updateAgent(id, (a) => ({ ...a, status: "working", seq: a.seq + 1 }))
-      yield* untilVirtual(sessionStore.getSession(id), (row) => row?.status === "working")
+      assert.isFalse(yield* sessionStore.executionAccepted(id))
+      yield* sessionStore.acceptExecution(id, (yield* sessionStore.openExecution(id))!)
+      yield* untilVirtual(sessionStore.executionAccepted(id), (accepted) => accepted)
     }),
     { harnesses: [PI, TRUST_DIALOG_IN_ARGV] },
   )
@@ -210,14 +211,14 @@ describe.concurrent("Session", () => {
       yield* until(sessionStore.getSession(id), (w) => (w ? executionStateOf(w) : undefined) === "open")
       yield* sessions.userPrompt(id, "next")
       yield* writeEnd(id, "pi", { reply: "status: completed\nsummary: landed" }, 120_000)
-      yield* untilVirtual(sessionStore.getSession(id), (w) => (w ? executionStateOf(w) : undefined) === "succeeded")
+      yield* untilVirtual(sessionStore.getSession(id), (w) => (w ? executionStateOf(w) : undefined) === "completed")
       yield* untilVirtual(
         sql<{
           status: string
         }>`SELECT status AS status FROM inbox WHERE recipient_session_id = ${id} AND text = 'next'`.pipe(Effect.orDie),
         (rows) => rows[0]?.status === "delivering",
       )
-      assert.strictEqual(executionStateOf((yield* sessionStore.getSession(id))!), "succeeded")
+      assert.strictEqual(executionStateOf((yield* sessionStore.getSession(id))!), "completed")
       assert.include(yield* replyOf(id), "landed")
       const notStarted = (yield* sqlNotices(id)).filter((message) => message.includes("did not start"))
       assert.strictEqual(notStarted.length, 1)
@@ -302,6 +303,7 @@ describe.concurrent("Session", () => {
       yield* until(runtime.callsTo("process"), (calls) => calls.length > 0)
       yield* yieldToIo
       yield* runtime.updateAgent(id, (agent) => ({ ...agent, alive: true, status: "working" }))
+      yield* sessionStore.acceptExecution(id, (yield* sessionStore.openExecution(id))!)
       yield* TestClock.adjust("1 second")
       yield* settled
       const row = (yield* sessionStore.getSession(id))!
@@ -326,7 +328,7 @@ describe.concurrent("Session", () => {
 
       yield* until(
         sessionStore.getSession(id),
-        (w): w is NonNullable<typeof w> => (w ? executionStateOf(w) : undefined) === "succeeded",
+        (w): w is NonNullable<typeof w> => (w ? executionStateOf(w) : undefined) === "completed",
       )
 
       yield* settled
@@ -410,7 +412,7 @@ describe.concurrent("Session", () => {
         (yield* herdr.callsTo("send")).map((call) => unwrapped(call.text!)),
         ["first", "second"],
       )
-      assert.deepStrictEqual(pick(yield* sessionStore.getSession(id)), { status: "working", executionState: "open" })
+      assert.strictEqual(executionStateOf((yield* sessionStore.getSession(id))!), "open")
     }),
     { hooked: ["pi"] },
   )
@@ -454,7 +456,7 @@ describe.concurrent("Session", () => {
       )
       const later = yield* notices
       assert.strictEqual(later.length, 1)
-      assert.include(later[0], "did not start the execution it was sent; it is idle and takes queued messages again")
+      assert.include(later[0], "did not start the execution it was sent; it takes queued messages again")
     }),
     { hooked: ["pi"] },
   )
@@ -471,18 +473,15 @@ describe.concurrent("Session", () => {
       assert.strictEqual((yield* sessionStore.getSession(id))!.process?.harnessSessionId ?? null, "c-123")
       const integration = yield* Integration.Service
       const current = (yield* sessionStore.currentProcessId(id))!
-      yield* sessionStore.setStatus(id, "idle")
       yield* integration.prompt(
         { id, harness: "agy", process: current - 1 },
         JSON.stringify({ hookEventName: "PreInvocation", conversationId: "c-stale" }),
       )
-      assert.strictEqual((yield* sessionStore.getSession(id))!.status, "idle")
       assert.strictEqual((yield* sessionStore.getSession(id))!.process?.harnessSessionId ?? null, "c-123")
       yield* integration.prompt(
         { id, harness: "agy", process: current },
         JSON.stringify({ hookEventName: "PreInvocation" }),
       )
-      assert.strictEqual((yield* sessionStore.getSession(id))!.status, "working")
       assert.strictEqual((yield* sessionStore.getSession(id))!.process?.harnessSessionId ?? null, "c-123")
       yield* herdr.updateAgent(id, (a) => ({ ...a, alive: false }))
       yield* sessions.check(id)
@@ -633,7 +632,7 @@ describe.concurrent("Session", () => {
         }),
       )
       const { sessionId: id } = yield* sessions.run(yield* runInput(yield* makeRepository, "first"))
-      yield* until(sessionStore.getSession(id), (row) => row !== undefined && executionStateOf(row) === "succeeded")
+      yield* until(sessionStore.getSession(id), (row) => row !== undefined && executionStateOf(row) === "completed")
       yield* settled
       const sql = yield* SqlClient.SqlClient
 
@@ -644,7 +643,7 @@ describe.concurrent("Session", () => {
 
       assert.deepStrictEqual(
         executions.map((e) => [e.status, e.input.includes("do it")]),
-        [["succeeded", true]],
+        [["completed", true]],
       )
       const [open] = yield* herdr.callsTo("open")
       assert.include(open!.argv.slice(-2).join(" "), "--first")
@@ -669,7 +668,7 @@ describe.concurrent("Session", () => {
         }),
       )
       const { sessionId: id } = yield* sessions.run(yield* runInput(yield* makeRepository, "first"))
-      yield* until(sessionStore.getSession(id), (row) => row !== undefined && executionStateOf(row) === "succeeded")
+      yield* until(sessionStore.getSession(id), (row) => row !== undefined && executionStateOf(row) === "completed")
       yield* sessionStore.noteConversation(id, "conversation-1")
       yield* herdr.updateAgent(id, (a) => ({ ...a, alive: false }))
       yield* sessions.check(id)
@@ -688,7 +687,7 @@ describe.concurrent("Session", () => {
   )
 
   test(
-    "agy on a runtime with no status for it: the task is in its launch argv; activity marks the session working without starting or delivering an execution, and an unkeyed end finishes the sole owned execution without faking started_at",
+    "agy on a runtime with no status for it: the task is in its launch argv; a prompt hook without text starts that execution without setting a status or delivering anything else, and an unkeyed end finishes it",
     Effect.gen(function* () {
       const herdr = yield* FakeRuntime
       const sessions = yield* Session.Service
@@ -716,8 +715,8 @@ describe.concurrent("Session", () => {
           (SELECT count(*) FROM inbox WHERE recipient_session_id = ${id} AND status = 'delivered') AS delivered`
 
       yield* integration.prompt(who, thought)
-      assert.strictEqual((yield* sessionStore.getSession(id))!.status, "working")
-      assert.isFalse(yield* sessionStore.executionAccepted(id))
+      assert.strictEqual((yield* sessionStore.getSession(id))!.status, "unknown")
+      assert.isTrue(yield* sessionStore.executionAccepted(id))
 
       const after = yield* sql<{
         started: number | null
@@ -726,18 +725,11 @@ describe.concurrent("Session", () => {
           (SELECT count(*) FROM execution WHERE session_id = ${id} AND started_at IS NOT NULL) AS started,
           (SELECT count(*) FROM inbox WHERE recipient_session_id = ${id} AND status = 'delivered') AS delivered`
 
-      assert.deepStrictEqual(after, before)
+      assert.deepStrictEqual(after, [{ ...before[0]!, started: 1 }])
       yield* integration.executionEnd(who, JSON.stringify({ hookEventName: "Stop" }))
       const finished = (yield* sessionStore.getSession(id))!
-      assert.strictEqual(executionStateOf(finished), "succeeded")
-      assert.strictEqual(finished.status, "idle")
-      assert.isFalse(yield* sessionStore.executionAccepted(id))
-
-      const afterEnd = yield* sql<{
-        started: number | null
-      }>`SELECT count(*) AS started FROM execution WHERE session_id = ${id} AND started_at IS NOT NULL`
-
-      assert.deepStrictEqual(afterEnd, [{ started: 0 }])
+      assert.strictEqual(executionStateOf(finished), "completed")
+      assert.strictEqual(finished.status, "unknown")
       assert.isFalse((yield* herdr.callsTo("send")).some((c) => c.keys?.includes("enter")))
     }),
   )

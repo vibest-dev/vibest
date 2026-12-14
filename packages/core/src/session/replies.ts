@@ -99,7 +99,7 @@ export const detailOf = (batch: ReadonlyArray<Delivered>): ReadonlyArray<Detail>
 export type ObservedEnd = {
   readonly harness: HarnessId
   readonly at: number
-  readonly status: "succeeded" | "failed" | "interrupted"
+  readonly status: "completed" | "failed" | "interrupted"
   readonly reply: string
   readonly failure: string | undefined
   readonly limited: boolean
@@ -144,7 +144,7 @@ export const executionEndFrom = (
   return {
     harness: adapter.id,
     at,
-    status: observed.interrupted ? "interrupted" : failure ? "failed" : "succeeded",
+    status: observed.interrupted ? "interrupted" : failure ? "failed" : "completed",
     reply: observed.reply,
     failure,
     limited: isUsageLimitError(failure),

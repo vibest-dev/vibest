@@ -496,23 +496,6 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
           ),
         ),
       )
-      .handle("session.seen", ({ params: { sessionId: id }, payload: { finishedTurns } }) =>
-        Effect.gen(function* () {
-          const remote = sessionScope((yield* reach("session.seen")).scope)
-
-          if (remote !== undefined)
-            yield* sessionStore
-              .resolveSession(id, remote)
-              .pipe(
-                Effect.catchTag("AmbiguousSession", (e) =>
-                  Effect.fail(new SessionNotFound({ sessionId: id, message: e.message })),
-                ),
-              )
-          else yield* sessionInOwnProject("session.seen", id)
-
-          return yield* sessions.seen(id, finishedTurns)
-        }),
-      )
       .handle("experimental.session.log", ({ params: { sessionId: id }, query: { after, limit } }) =>
         Effect.gen(function* () {
           const remote = sessionScope((yield* reach("experimental.session.log")).scope)

@@ -1,4 +1,5 @@
 import { assert, describe, it } from "@effect/vitest"
+import { services } from "@vibest/cli/vibestd/platform.bun"
 import { Harness } from "@vibest/core/harness"
 import { Harnesses } from "@vibest/core/harness/registry"
 import { Subscriptions } from "@vibest/core/harness/subscriptions"
@@ -7,7 +8,6 @@ import { type Harness as HarnessTypes, Plugin } from "@vibest/plugin/builtin"
 import { HarnessUnavailable } from "@vibest/schema/session"
 import { memoryPluginHost } from "@vibest/testkit/bun"
 import { agentsLayer, runtimesLayer, subscriptionsLayer, harnessesLayer } from "@vibest/testkit/fakes"
-import * as Platform from "@vibest/testkit/platform"
 import { makePlugins } from "@vibest/testkit/session"
 import { testIdentity } from "@vibest/testkit/unit-helpers"
 import { fakeHandle } from "@vibest/util/fakes/fake-handle"
@@ -116,7 +116,7 @@ const fakeEnvironment = (options: {
   const provide = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
     effect.pipe(
       Effect.provide(fakes),
-      Effect.provide(Platform.services),
+      Effect.provide(services),
       Effect.provide(Logger.layer([Logger.make((entry) => void logs.push(entry.message))])),
       Effect.provide(
         ConfigProvider.layer(
@@ -132,7 +132,7 @@ const home = Effect.gen(function* () {
   const fs = yield* FileSystem.FileSystem
 
   return yield* fs.makeTempDirectoryScoped({ prefix: "vibest-subs-" })
-}).pipe(Effect.provide(Platform.services), Effect.orDie)
+}).pipe(Effect.provide(services), Effect.orDie)
 
 describe("subscription polls and the usage list over fake CLIs", () => {
   it.effect("Claude reports its login with no usage limits", () =>
@@ -209,7 +209,7 @@ describe("subscription polls and the usage list over fake CLIs", () => {
       assert.notInclude(leaked, CLAUDE_SECRET)
       assert.notInclude(leaked, PI_SECRET)
       assert.notInclude(leaked, "a@b.c")
-    }).pipe(Effect.provide(Platform.services)),
+    }).pipe(Effect.provide(services)),
   )
 
   it.effect("a poll reports no usage limits and replaces a plugin's limits; a hung CLI keeps the last limits", () =>
@@ -287,7 +287,7 @@ describe("subscription polls and the usage list over fake CLIs", () => {
 
       assert.strictEqual(row.error, "claude auth status failed")
       assert.strictEqual(row.limits[0]?.percent, 8)
-    }).pipe(Effect.provide(Platform.services)),
+    }).pipe(Effect.provide(services)),
   )
 
   const loggedOut = (dir: string) =>

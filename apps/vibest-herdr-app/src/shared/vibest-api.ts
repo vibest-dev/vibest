@@ -33,7 +33,6 @@ const ROUTES = routes({
   "session.archive": ["POST", "/api/session/:sessionId/archive"],
   "session.launch": ["POST", "/api/session/launch"],
   "session.list": ["GET", "/api/session"],
-  "session.seen": ["POST", "/api/session/:sessionId/seen"],
   "session.send": ["POST", "/api/session/:sessionId/send"],
   "session.status": ["GET", "/api/session/status"],
   "session.stop": ["POST", "/api/session/:sessionId/stop"],

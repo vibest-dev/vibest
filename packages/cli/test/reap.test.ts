@@ -8,8 +8,7 @@ import { withoutRuntimePlugins } from "@vibest/core/fakes/directory"
 import { alive, endNoted, note, noteChildren, parentPid, reapEndedRuns } from "@vibest/vitest/reap"
 import { Effect } from "effect"
 
-import * as Platform from "#platform"
-
+import { services } from "../src/vibestd/platform.bun.ts"
 import { runVibest, stopRecorded } from "./run.ts"
 
 const noteIn = (file: string, pid: number | undefined, marker: string) => {
@@ -134,7 +133,7 @@ it("runVibest forwards VIBEST_REAP_FILE and BUN_OPTIONS so spawned children and 
     if (savedReap === undefined) delete process.env.VIBEST_REAP_FILE
     else process.env.VIBEST_REAP_FILE = savedReap
 
-    await Effect.runPromise(stopRecorded(path.join(vibestHome, "vibestd.json")).pipe(Effect.provide(Platform.services)))
+    await Effect.runPromise(stopRecorded(path.join(vibestHome, "vibestd.json")).pipe(Effect.provide(services)))
     await endNoted(reapPath)
     fs.rmSync(dir, { recursive: true, force: true })
   })
@@ -146,9 +145,7 @@ it("runVibest forwards VIBEST_REAP_FILE and BUN_OPTIONS so spawned children and 
   fs.writeFileSync(path.join(vibestHome, "vibest.json"), JSON.stringify(withoutRuntimePlugins), { flag: "wx" })
   const env = { HOME: home, VIBEST_HOME: vibestHome, TMPDIR: dir }
 
-  const serverResult = await Effect.runPromise(
-    runVibest(home, env, ["server", "start"]).pipe(Effect.provide(Platform.services)),
-  )
+  const serverResult = await Effect.runPromise(runVibest(home, env, ["server", "start"]).pipe(Effect.provide(services)))
 
   assert.strictEqual(serverResult.code, 0)
   const info = JSON.parse(fs.readFileSync(path.join(vibestHome, "vibestd.json"), "utf8")) as { pid?: number }

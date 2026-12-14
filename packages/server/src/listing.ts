@@ -167,7 +167,7 @@ export const sessionListing = (deps: {
         else if (event.type === "project.changed") projectIds.add(ProjectId.make(event.data.projectId))
         else if (event.type === "terminal.exited")
           for (const id of yield* sessionsAt(event.data.runtime, event.data.terminal)) sessionIds.add(id)
-        else if (event.type === "terminal.state" || event.type === "terminal.seen")
+        else if (event.type === "terminal.state")
           for (const id of yield* sessionsAt(event.data.runtime, event.data.terminal)) statusIds.add(id)
         else if (event.type === "runtime.reset")
           for (const info of yield* listed(ListScope.All(), false))

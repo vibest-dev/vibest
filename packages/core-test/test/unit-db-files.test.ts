@@ -1,6 +1,8 @@
 import { Database as SqliteDatabase } from "bun:sqlite"
 
 import { assert, describe, it } from "@effect/vitest"
+import { services } from "@vibest/cli/vibestd/platform.bun"
+import { sqlite } from "@vibest/cli/vibestd/sqlite.bun"
 import { Bus } from "@vibest/core/bus"
 import { Database } from "@vibest/core/database/database"
 import { knownMigrations, type Migration, migrations, open } from "@vibest/core/database/migration"
@@ -14,7 +16,6 @@ import { SessionStore } from "@vibest/core/session/store"
 import { Identifier } from "@vibest/schema/identifier"
 import { Session } from "@vibest/schema/session"
 import { tempDirectory, projectOf } from "@vibest/testkit/fakes"
-import * as Platform from "@vibest/testkit/platform"
 import { database, session, place, testIdentity, testIdentityLayer } from "@vibest/testkit/unit-helpers"
 import { Cause, Effect, Exit, FileSystem, Layer, Path, Schema } from "effect"
 import { SqlClient } from "effect/sql"
@@ -35,18 +36,18 @@ describe("Db", () => {
         userVersion: (yield* sql<{ userVersion: number }>`PRAGMA user_version`)[0]?.userVersion ?? 0,
         objects: (yield* sql<{ n: number }>`SELECT count(*) AS n FROM sqlite_master`)[0]?.n ?? 0,
       }
-    }).pipe(Effect.provide(Platform.sqlite(file)))
+    }).pipe(Effect.provide(sqlite(file)))
 
   const writeSql = (file: string, statements: ReadonlyArray<string>) =>
     Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient
 
       for (const statement of statements) yield* sql.unsafe(statement)
-    }).pipe(Effect.provide(Platform.sqlite(file)))
+    }).pipe(Effect.provide(sqlite(file)))
 
   const refusal = (file: string) =>
     Effect.gen(function* () {
-      const exit = yield* Effect.exit(Effect.void.pipe(Effect.provide(database(file))))
+      const exit = yield* Effect.exit(Effect.void.pipe(Effect.provide(database(sqlite(file)))))
       assert.isTrue(Exit.isFailure(exit))
 
       return Exit.isFailure(exit) ? Cause.pretty(exit.cause) : ""
@@ -74,7 +75,7 @@ describe("Db", () => {
 
             return Object.assign(sql.bind(undefined), sql, { unsafe }) satisfies SqlClient.SqlClient
           }),
-        ).pipe(Layer.provide(Platform.sqlite(file))),
+        ).pipe(Layer.provide(sqlite(file))),
       ),
     )
 
@@ -101,18 +102,18 @@ describe("Db", () => {
               })).sessionId,
             ),
           )
-        }).pipe(Effect.provide(database(file)))
+        }).pipe(Effect.provide(database(sqlite(file))))
         assert.strictEqual((yield* header(file)).applicationId, APPLICATION_ID)
         assert.deepStrictEqual(
           yield* Effect.gen(function* () {
             const sql = yield* SqlClient.SqlClient
 
             return (yield* sql<{ id: string }>`SELECT id FROM migration ORDER BY id`).map((row) => row.id)
-          }).pipe(Effect.provide(Platform.sqlite(file))),
+          }).pipe(Effect.provide(sqlite(file))),
           builtIn,
         )
       }
-    }).pipe(Effect.provide(Platform.services)),
+    }).pipe(Effect.provide(services)),
   )
 
   it.effect("reopening an existing database does not drop operational tables and preserves its data", () =>
@@ -127,9 +128,9 @@ describe("Db", () => {
         const quiet = yield* db.session.startRoot(yield* projectOf("unknown"), "pi", quietPlace, ENTRY)
 
         return { reported: reported.sessionId, quiet: quiet.sessionId }
-      }).pipe(Effect.provide(database(file)))
+      }).pipe(Effect.provide(database(sqlite(file))))
 
-      yield* Effect.void.pipe(Effect.provide(database(file)))
+      yield* Effect.void.pipe(Effect.provide(database(sqlite(file))))
 
       const rows = yield* Effect.gen(function* () {
         const sql = yield* SqlClient.SqlClient
@@ -138,17 +139,17 @@ describe("Db", () => {
           sessionId: string
           harnessSessionId: string | null
         }>`SELECT session_id, harness_session_id FROM process`
-      }).pipe(Effect.provide(Platform.sqlite(file)))
+      }).pipe(Effect.provide(sqlite(file)))
 
       assert.strictEqual(rows.find((row) => row.sessionId === ids.reported)?.harnessSessionId, "conv-known")
       assert.strictEqual(rows.find((row) => row.sessionId === ids.quiet)?.harnessSessionId, null)
-    }).pipe(Effect.provide(Platform.services)),
+    }).pipe(Effect.provide(services)),
   )
 
   const knownOf = (steps: ReadonlyArray<Migration>) => new Set([...builtIn, ...steps.map((m) => m.id)])
 
   const runner = (file: string, steps: ReadonlyArray<Migration> = []) =>
-    Projectors.replay.pipe(Layer.provideMerge(Platform.sqlite(file, knownOf(steps))))
+    Projectors.replay.pipe(Layer.provideMerge(sqlite(file, knownOf(steps))))
 
   const snapshotOf = (file: string, steps: ReadonlyArray<Migration> = []) =>
     Effect.flatMap(SqlClient.SqlClient, (sql) =>
@@ -158,14 +159,14 @@ describe("Db", () => {
         sql`SELECT id FROM migration ORDER BY id`,
         sql`SELECT * FROM project ORDER BY id`,
       ]),
-    ).pipe(Effect.provide(Platform.sqlite(file, knownOf(steps))))
+    ).pipe(Effect.provide(sqlite(file, knownOf(steps))))
 
   const failureOf = (exit: Exit.Exit<unknown, unknown>) => (Exit.isFailure(exit) ? Cause.pretty(exit.cause) : "")
 
   it.effect("pending migrations run in order at open, each once and recorded; a failing one changes nothing", () =>
     Effect.gen(function* () {
       const file = yield* fileAt(yield* tempDirectory("vibest-migrations-"), "vibest.db")
-      yield* open(owner).pipe(Effect.provide(Platform.sqlite(file)))
+      yield* open(owner).pipe(Effect.provide(sqlite(file)))
       const ran: Array<string> = []
 
       const marking = (id: string, key: string, fails = false): Migration => ({
@@ -197,17 +198,17 @@ describe("Db", () => {
       const failing = open(owner, [...migrations, ...failingSteps])
       assert.isTrue(Exit.isFailure(yield* Effect.exit(failing.pipe(Effect.provide(runner(file, failingSteps))))))
       assert.deepStrictEqual(yield* snapshotOf(file, steps), before, "the failed open rolled everything back")
-      assert.deepStrictEqual(yield* state.pipe(Effect.provide(Platform.sqlite(file, knownOf(steps)))), {
+      assert.deepStrictEqual(yield* state.pipe(Effect.provide(sqlite(file, knownOf(steps)))), {
         ids: [...builtIn, "20270101000000_a", "20270102000000_b"],
         marks: ["later_a", "later_b"],
       })
-    }).pipe(Effect.provide(Platform.services)),
+    }).pipe(Effect.provide(services)),
   )
 
   it.effect("a migration that adds an index to the schema runs on a baseline database", () =>
     Effect.gen(function* () {
       const file = yield* fileAt(yield* tempDirectory("vibest-migrate-index-"), "vibest.db")
-      yield* open(owner).pipe(Effect.provide(Platform.sqlite(file)))
+      yield* open(owner).pipe(Effect.provide(sqlite(file)))
       const index = "CREATE INDEX project_archive_lookup ON project (archived_at)"
       const schema = [...LOG_SCHEMA, ...PROJECTION_SCHEMA, ...AUTOMATION_SCHEMA, index]
       const id = "20270101000000_project_archive_lookup"
@@ -225,17 +226,17 @@ describe("Db", () => {
         yield* Effect.flatMap(
           SqlClient.SqlClient,
           (sql) => sql<{ name: string }>`SELECT name FROM sqlite_master WHERE name = 'project_archive_lookup'`,
-        ).pipe(Effect.provide(Platform.sqlite(file, knownOf([step])))),
+        ).pipe(Effect.provide(sqlite(file, knownOf([step])))),
         [{ name: "project_archive_lookup" }],
       )
-    }).pipe(Effect.provide(Platform.services)),
+    }).pipe(Effect.provide(services)),
   )
 
   it.effect("an event whose projector fails during replay is named by its aggregate and seq", () =>
     Effect.gen(function* () {
       const file = yield* fileAt(yield* tempDirectory("vibest-replay-projector-"), "vibest.db")
       const twice = "prj_dddddddddddd0000000000000D"
-      yield* Effect.void.pipe(Effect.provide(database(file)))
+      yield* Effect.void.pipe(Effect.provide(database(sqlite(file))))
       yield* writeSql(file, [
         `INSERT INTO event_sequence (aggregate_id, seq) VALUES ('${twice}', 2)`,
         `INSERT INTO event (id, aggregate_id, seq, created, type, data) VALUES ('evt_${Identifier.encode(false, 5, 1, "00000000000000")}', '${twice}', 1, 5, 'project.created.1', '{"projectId":"${twice}","directory":"/twice-1","repositories":[]}')`,
@@ -247,13 +248,13 @@ describe("Db", () => {
       )
 
       assert.include(failureOf(exit), `event ${twice} 2: project.created cannot be projected`)
-    }).pipe(Effect.provide(Platform.services)),
+    }).pipe(Effect.provide(services)),
   )
 
   it.effect("a migration cannot update or delete the immutable event log", () =>
     Effect.gen(function* () {
       const file = yield* fileAt(yield* tempDirectory("vibest-migrate-event-"), "vibest.db")
-      yield* open(owner).pipe(Effect.provide(Platform.sqlite(file)))
+      yield* open(owner).pipe(Effect.provide(sqlite(file)))
       yield* writeSql(file, [
         `INSERT INTO event_sequence (aggregate_id, seq) VALUES ('old', 1)`,
         `INSERT INTO event (id, aggregate_id, seq, created, type, data) VALUES ('evt_${Identifier.encode(false, 5, 3, "00000000000000")}', 'old', 1, 5, 'project.created.1', '{"projectId":"old","directory":"/old"}')`,
@@ -266,7 +267,7 @@ describe("Db", () => {
         assert.include(failureOf(exit), "event is append-only")
         assert.deepStrictEqual(yield* snapshotOf(file), before)
       }
-    }).pipe(Effect.provide(Platform.services)),
+    }).pipe(Effect.provide(services)),
   )
 
   it.effect("an incomplete file is rejected and left byte-identical", () =>
@@ -274,12 +275,12 @@ describe("Db", () => {
       const fs = yield* FileSystem.FileSystem
       const dir = yield* tempDirectory("vibest-schema-partial-")
       const dropped = yield* fileAt(dir, "missing-table.db")
-      yield* Effect.void.pipe(Effect.provide(database(dropped)))
+      yield* Effect.void.pipe(Effect.provide(database(sqlite(dropped))))
       yield* writeSql(dropped, ["DROP INDEX project_repository_project", "DROP TABLE project_repository"])
       const droppedBytes = yield* fs.readFile(dropped)
       assert.include(yield* refusal(dropped), "missing project_repository")
       assert.deepStrictEqual(yield* fs.readFile(dropped), droppedBytes)
-    }).pipe(Effect.provide(Platform.services)),
+    }).pipe(Effect.provide(services)),
   )
 
   it.effect(
@@ -301,7 +302,7 @@ describe("Db", () => {
         assert.include(pretty, "the sessions, results and queued messages it holds are lost")
         assert.notInclude(pretty, "migration script")
         assert.deepStrictEqual(yield* fs.readFile(file), before)
-      }).pipe(Effect.provide(Platform.services)),
+      }).pipe(Effect.provide(services)),
   )
 
   it.effect(
@@ -331,7 +332,7 @@ describe("Db", () => {
         reader.close()
 
         const newer = yield* fileAt(yield* tempDirectory("vibest-schema-newer-"), "vibest.db")
-        yield* Effect.void.pipe(Effect.provide(database(newer)))
+        yield* Effect.void.pipe(Effect.provide(database(sqlite(newer))))
         yield* writeSql(newer, [
           "INSERT INTO migration (id, time_completed) VALUES ('20990101000000_future_feature', 1)",
         ])
@@ -343,7 +344,7 @@ describe("Db", () => {
           `${newer} was migrated by a newer vibest (migration 20990101000000_future_feature): run vibest upgrade`,
         )
         assert.deepStrictEqual(yield* fs.readFile(newer), newerBytes)
-      }).pipe(Effect.provide(Platform.services)),
+      }).pipe(Effect.provide(services)),
   )
 
   it.effect(
@@ -352,7 +353,7 @@ describe("Db", () => {
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem
         const file = yield* fileAt(yield* tempDirectory("vibest-schema-before-baseline-"), "vibest.db")
-        yield* Effect.void.pipe(Effect.provide(database(file)))
+        yield* Effect.void.pipe(Effect.provide(database(sqlite(file))))
         yield* writeSql(file, ["DELETE FROM migration WHERE id >= '20261209000000_automation_folder'"])
         const before = yield* fs.readFile(file)
         const said = yield* refusal(file)
@@ -366,7 +367,7 @@ describe("Db", () => {
         )
         assert.notInclude(said, "move it aside")
         assert.deepStrictEqual(yield* fs.readFile(file), before)
-      }).pipe(Effect.provide(Platform.services)),
+      }).pipe(Effect.provide(services)),
   )
 
   it.effect("vibestd refuses a pre-v2 database without modifying it or naming any migration script", () =>
@@ -386,7 +387,7 @@ describe("Db", () => {
       assert.notInclude(refused, "migration script")
       assert.notInclude(refused, "tools/")
       assert.deepStrictEqual(yield* fs.readFile(file), before)
-    }).pipe(Effect.provide(Platform.services)),
+    }).pipe(Effect.provide(services)),
   )
 
   it.effect(
@@ -440,7 +441,7 @@ describe("Db", () => {
           "keep-me",
         )
         reader.close()
-      }).pipe(Effect.provide(Platform.services)),
+      }).pipe(Effect.provide(services)),
   )
 
   it.effect("two empty opens both initialize", () =>
@@ -451,7 +452,7 @@ describe("Db", () => {
       const script = yield* fileAt(dir, "open.ts")
       const dbModule = import.meta.resolve("@vibest/core/database/database")
       const identityModule = import.meta.resolve("@vibest/core/identity")
-      const platformModule = import.meta.resolve("@vibest/platform-bun/bun")
+      const sqliteModule = import.meta.resolve("@vibest/cli/vibestd/sqlite.bun")
       yield* fs.writeFileString(
         script,
         [
@@ -459,9 +460,9 @@ describe("Db", () => {
           `import { fakeRandom } from ${JSON.stringify(import.meta.resolve("@vibest/core/fakes/secure-random"))}`,
           `import { Identity } from ${JSON.stringify(identityModule)}`,
           `import { Database } from ${JSON.stringify(dbModule)}`,
-          `import * as Platform from ${JSON.stringify(platformModule)}`,
+          `import { sqlite } from ${JSON.stringify(sqliteModule)}`,
           `const identity = Layer.succeed(Identity.Service, { id: "${owner}", name: "test" })`,
-          "await Effect.runPromise(Effect.void.pipe(Effect.provide(Database.layer.pipe(Layer.provide(identity), Layer.provide(Platform.sqlite(process.argv[2]!)), Layer.provide(fakeRandom)))))",
+          "await Effect.runPromise(Effect.void.pipe(Effect.provide(Database.layer.pipe(Layer.provide(identity), Layer.provide(sqlite(process.argv[2]!)), Layer.provide(fakeRandom)))))",
           "",
         ].join("\n"),
       )
@@ -474,7 +475,7 @@ describe("Db", () => {
 
       assert.deepStrictEqual([codeA, errA, codeB, errB], [0, "", 0, ""])
       assert.strictEqual((yield* header(file)).applicationId, APPLICATION_ID)
-    }).pipe(Effect.provide(Platform.services)),
+    }).pipe(Effect.provide(services)),
   )
 
   it.effect("restricts vibest.db and its WAL/SHM sidecars to owner-only 0o600 permissions on POSIX", () =>
@@ -491,7 +492,7 @@ describe("Db", () => {
       yield* fs.chmod(`${file}-shm`, 0o644)
 
       yield* Effect.void.pipe(
-        Effect.provide(Database.layer.pipe(Layer.provide(testIdentityLayer), Layer.provide(Platform.sqlite(file)))),
+        Effect.provide(Database.layer.pipe(Layer.provide(testIdentityLayer), Layer.provide(sqlite(file)))),
       )
 
       for (const suffix of ["", "-wal", "-shm"]) {
@@ -508,6 +509,6 @@ describe("Db", () => {
       yield* fs.chmod(foreign, 0o644)
       assert.include(yield* refusal(foreign), "not this vibest's schema")
       assert.strictEqual((yield* fs.stat(foreign)).mode & 0o777, 0o644)
-    }).pipe(Effect.provide(Platform.services)),
+    }).pipe(Effect.provide(services)),
   )
 })

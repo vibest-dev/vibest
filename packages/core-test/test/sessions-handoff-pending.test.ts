@@ -43,10 +43,10 @@ for (const request of ["handoff:next", "HaNdOfF:next", "handoff:0"]) {
       const input = { ...base, origin, request }
       yield* admission.configure([{ max: 1 }])
       const { sessionId: id } = yield* sessions.run(input)
-      assert.strictEqual((yield* sessions.get(id)).state, "waiting")
+      assert.strictEqual((yield* sessions.get(id)).state, "queued")
       assert.deepStrictEqual(
         (yield* sessions.list({ ids: [id] })).map((row) => row.state),
-        ["waiting"],
+        ["queued"],
       )
       assert.strictEqual((yield* sessions.run(input)).sessionId, id)
       yield* admission.configure(undefined)
@@ -153,7 +153,7 @@ test(
     assert.deepStrictEqual(handoffs, [])
     assert.deepStrictEqual(
       executions.map((row) => row.outcome),
-      ["succeeded"],
+      ["completed"],
     )
     assert.strictEqual(times(joined, "waiting-task-marker"), 1)
     assert.strictEqual(times(joined, "files/plan.md"), 1)

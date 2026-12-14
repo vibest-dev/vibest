@@ -22,7 +22,7 @@ import {
   TAG_HEIGHT,
   TAG_INSET_X,
 } from "../../shared/tokens.ts"
-import { STATUS_TONE, type VibestState } from "../../shared/vibest-model.ts"
+import { shownStatus, STATUS_TONE, type VibestState } from "../../shared/vibest-model.ts"
 import type { VibestIssue } from "../../shared/vibest-source.ts"
 import type { InspectorUi } from "./inspector-types.ts"
 import {
@@ -111,7 +111,7 @@ const agentCard = (
         )
         .when(item.role !== null, (el) => el.child(cardAttribute(t, item.role ?? "")))
         .child(div().flex_1())
-        .child(statusText(t, item.asks.length > 0 ? "blocked" : s.status))
+        .child(statusText(t, item.asks.length > 0 ? "blocked" : shownStatus(s)))
         .child(div().flex_none().text_size(SMALL()).text_color(t.dim).child(relativeTime(s.session.activeAt, now))),
     )
     .children(item.asks.map((ask) => div().text_size(TEXT()).text_color(t.foreground).child(ask.summary)))

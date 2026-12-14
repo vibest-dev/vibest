@@ -3,8 +3,7 @@ import { cliHeaders } from "@vibest/client/client"
 import { twoMachines } from "@vibest/testkit/machines-fakes"
 import { Effect, type Schema } from "effect"
 
-import * as Platform from "#platform"
-
+import { services } from "../src/vibestd/platform.bun.ts"
 import { runVibest } from "./run.ts"
 
 type Ran = { readonly code: number; readonly stdout: string; readonly stderr: string }
@@ -442,7 +441,7 @@ describe("the wire: the built vibest against vibestd's own handlers", () => {
 
           assert.strictEqual(printed.stdout, `${sent}\n`, argv.join(" "))
         }
-      }).pipe(Effect.scoped, Effect.provide(Platform.services)),
+      }).pipe(Effect.scoped, Effect.provide(services)),
     60_000,
   )
 })

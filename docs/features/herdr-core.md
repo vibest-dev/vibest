@@ -33,11 +33,6 @@ and exec) is not an exit: the harness starts, runs and finishes a shell command,
 process, with no exit recorded, no restart and no notice to its creator. When the harness really exits back to the root
 shell, the exit is recorded and its creator told.
 
-## S36. Unwatched execution ends
-
-A session execution that ended while nobody watched shows as unseen_turn; once it is seen, it is idle. The desktop shows a
-project as the loudest of its sessions, so the project shows as unseen_turn too.
-
 ## S68. A terminal belongs to its harness run
 
 A session has at most one terminal, and it lasts as long as the harness run in it. Every terminal a session runs in is

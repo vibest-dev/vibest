@@ -42,7 +42,7 @@ export const memberSettled = (member: Pick<TeamMember, "state" | "execution">): 
   member.execution !== null &&
   member.execution.outcome !== null &&
   member.state !== "running" &&
-  member.state !== "waiting"
+  member.state !== "queued"
 
 export const parseReviewCounts = (text: string): ReadonlyArray<{ id: string; messages: number }> => {
   const rows: Array<{ id: string; messages: number }> = []

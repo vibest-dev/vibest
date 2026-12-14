@@ -1,8 +1,7 @@
 import fs from "node:fs/promises"
 import path from "node:path"
 
-import type { Schema } from "effect"
-
+import { turnSettled } from "../agent-status.ts"
 import type { Check } from "../check.ts"
 import {
   ask,
@@ -29,7 +28,6 @@ import {
   runtimeOf,
   SESSIONS,
   until,
-  vibestd,
   vibestdEvents,
   type World,
 } from "../world.ts"
@@ -111,15 +109,6 @@ export const addressOf = (id: string) => {
 const onHcSocket = (id: string | undefined, address: string, socket: string) =>
   id === address || id === `${address}@${socket}`
 
-const configureRuntime = async (w: World, runtime: string | undefined) => {
-  const file = path.join(w.vibestHome, "vibest.json")
-  const before = await fs.readFile(file, "utf8").catch(() => undefined)
-  const config = before === undefined ? {} : (JSON.parse(before) as Schema.JsonObject)
-  await fs.writeFile(file, JSON.stringify({ ...config, runtime }))
-
-  return () => (before === undefined ? fs.rm(file, { force: true }) : fs.writeFile(file, before))
-}
-
 const checks: ReadonlyArray<Check> = [
   {
     id: "S33",
@@ -195,8 +184,8 @@ const checks: ReadonlyArray<Check> = [
         await reached("the root session's execution on the result of the subagent it started", "done-one")
         await reached("the root session's execution on the result after its vibest send", "done-two")
         await until(
-          "the root session idle after its last execution",
-          () => samples.get(entryId)?.at(-1)?.status === "idle",
+          "the root session at rest after its last execution",
+          () => turnSettled(samples.get(entryId)?.at(-1)?.status),
           60_000,
         )
         sampling = false
@@ -252,8 +241,8 @@ const checks: ReadonlyArray<Check> = [
         const entrySeen = samples.get(entryId) ?? []
         const entryWorking = entrySeen.findIndex((x) => x.status === "working")
         expect(
-          entryWorking >= 0 && entrySeen.slice(entryWorking).some((x) => x.status === "idle"),
-          `the root session was not seen working, then idle: ${shown(entryId)}`,
+          entryWorking >= 0 && entrySeen.slice(entryWorking).some((x) => turnSettled(x.status)),
+          `the root session was not seen working, then at rest: ${shown(entryId)}`,
         )
         const subSeen = samples.get(sub) ?? []
 
@@ -474,81 +463,6 @@ const checks: ReadonlyArray<Check> = [
       } finally {
         model.stop()
         await w.stopServer()
-        await core.stop()
-      }
-    },
-  },
-  {
-    id: "S36",
-    title:
-      "herdr-core runtime: a subagent execution that ended unwatched is unseen_turn on the event stream; Session.Seen raises herdr.seen to that execution and it is idle",
-    run: async (w) => {
-      needs("pi", "hc")
-      const model = delegatingModel("pi")
-      w.ownRuntimes.add("hc")
-      await w.stopServer()
-      const piAgentDir = await piDir(w, "pi-hc-seen", model.url)
-      const env = `PI_CODING_AGENT_DIR=${piAgentDir}`
-      const core = await isolatedCore(w, piAgentDir, "hc-seen")
-      const restore = await configureRuntime(w, "hc")
-
-      try {
-        const repo = await project(w, "hc-seen")
-        await w.startEntry({
-          harness: "pi",
-          runtime: "hc",
-          cwd: repo,
-          env: { PI_CODING_AGENT_DIR: piAgentDir },
-          processEnv: { CLAUDE_CONFIG_DIR: undefined },
-          extra: ["--runtime", "hc"],
-          hc: { run: core.hc },
-          timeoutMs: 60_000,
-        })
-        await entryInLs<Entry>(w, repo, 60_000)
-
-        const events = await vibestdEvents(w, repo)
-
-        const sub = await runId(
-          w,
-          {
-            harness: "pi",
-            flags: ["--runtime", "hc", "--env", env, "--title", "Check seen state"],
-            prompt: ask("seen"),
-          },
-          {
-            cwd: repo,
-            timeoutMs: 60_000,
-          },
-        )
-
-        const status = () => events.view.statuses.get(sub)
-
-        await until(
-          "the subagent unseen_turn on the event stream after its execution",
-          async () => status()?.status === "unseen_turn" && (status()?.finishedTurns ?? 0) >= 1,
-          180_000,
-        ).catch(async (e: Error) => {
-          throw new Error(`${e.message}; status: ${JSON.stringify(status())}\nterminals:\n${await core.screens()}`)
-        })
-
-        const finished = status()!.finishedTurns
-        const marked = await vibestd(w, repo, "POST", `/api/session/${sub}/seen`, { finishedTurns: finished })
-        expect(marked.error === undefined, `Session.Seen: ${JSON.stringify(marked)}`)
-        await until("the subagent idle after Session.Seen", async () => status()?.status === "idle", 30_000).catch(
-          (e: Error) => {
-            throw new Error(`${e.message}; status: ${JSON.stringify(status())}`)
-          },
-        )
-        events.close()
-
-        const at = runtimeOf(w, sub)
-
-        const labels = (await core.get(addressOf(at.id!))).labels
-        expect(labels["herdr.seen"] === String(finished), `herdr.seen ${labels["herdr.seen"]}, finished ${finished}`)
-      } finally {
-        model.stop()
-        await w.stopServer()
-        await restore()
         await core.stop()
       }
     },

@@ -6,6 +6,7 @@ import { SessionStore } from "@vibest/core/session/store"
 import { systemPrompt } from "@vibest/core/session/system-prompt"
 import { Environment } from "@vibest/schema/environment"
 import { Session } from "@vibest/schema/session"
+import { memorySqlOnly } from "@vibest/testkit/bun"
 import { rootPending, projectOf } from "@vibest/testkit/fakes"
 import { databaseWithSql, place, session, testIdentity } from "@vibest/testkit/unit-helpers"
 import { Effect } from "effect"
@@ -17,7 +18,7 @@ const memory = <A, E>(
     E,
     ProjectStore.Service | SessionStore.Service | InboxStore.Service | RemoteStore.Service | SqlClient.SqlClient
   >,
-) => program.pipe(Effect.provide(databaseWithSql(":memory:")))
+) => program.pipe(Effect.provide(databaseWithSql(memorySqlOnly)))
 
 const local = (sessionId: Session.Id) => ({ sessionId, environmentId: testIdentity.id })
 const A = Session.Id.make("ses_aaaaaaaaaaaa0000000000000A")

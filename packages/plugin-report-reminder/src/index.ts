@@ -22,9 +22,9 @@ export default Plugin.define({
       })
 
     return Effect.gen(function* () {
-      yield* ctx.event.subscribe({ types: ["session.execution.succeeded"] }).pipe(
+      yield* ctx.event.subscribe({ types: ["session.execution.completed"] }).pipe(
         Stream.runForEach((event) =>
-          event.type !== "session.execution.succeeded"
+          event.type !== "session.execution.completed"
             ? Effect.void
             : ctx.session
                 .get(event.data.sessionId)
@@ -37,7 +37,7 @@ export default Plugin.define({
           Effect.forEach(
             sessions,
             (session) =>
-              session.execution?.outcome === "succeeded" ? ended(session, session.execution.executionId) : Effect.void,
+              session.execution?.outcome === "completed" ? ended(session, session.execution.executionId) : Effect.void,
             { discard: true },
           ),
         ),

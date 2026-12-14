@@ -183,7 +183,7 @@ describe("@vibest/eval zero-hint real user stories", () => {
           prompt: "Prompt",
           groundTruthSummary: "GT",
           sessionId: "12345678-0000-0000-0000-000000000000",
-          finalState: "succeeded",
+          finalState: "completed",
           durationMs: 60_000,
           passed: true,
           requiredPassed: 1,
@@ -208,23 +208,23 @@ describe("@vibest/eval zero-hint real user stories", () => {
   })
 
   it("waits for every session in the world, not the entry agent going idle", () => {
-    const entry = { sessionId: "entry", state: "idle", execution: null }
+    const entry = { sessionId: "entry", state: "open", execution: null }
 
     assert.strictEqual(worldSettled([entry], "entry"), false)
 
-    const idleDone = { sessionId: "entry", state: "idle", execution: { outcome: "succeeded" } }
-    const openChild = { sessionId: "child", state: "idle", execution: { outcome: null } }
+    const idleDone = { sessionId: "entry", state: "open", execution: { outcome: "completed" } }
+    const openChild = { sessionId: "child", state: "open", execution: { outcome: null } }
 
     assert.strictEqual(worldSettled([idleDone, openChild], "entry"), false)
 
-    const finished = [idleDone, { sessionId: "child", state: "idle", execution: { outcome: "succeeded" } }]
+    const finished = [idleDone, { sessionId: "child", state: "open", execution: { outcome: "completed" } }]
 
     assert.strictEqual(worldSettled(finished, "entry"), true)
     assert.strictEqual(reReviewAttempts([{ id: "rev", messages: 3 }], new Set(["rev", "entry"])), 2)
 
-    const refused = { sessionId: "child", state: "idle", execution: { outcome: "not_started" } }
+    const refused = { sessionId: "child", state: "open", execution: { outcome: "not_started" } }
 
-    assert.strictEqual(worldSettled([{ ...entry, execution: { outcome: "succeeded" } }, refused], "entry"), true)
+    assert.strictEqual(worldSettled([{ ...entry, execution: { outcome: "completed" } }, refused], "entry"), true)
   })
 
   it("tells a missing ProjectRemoved from a grader that did not run", () => {
@@ -293,7 +293,7 @@ describe("@vibest/eval zero-hint real user stories", () => {
 
   it("a timeout is not a pass, and any passing tree is", () => {
     assert.strictEqual(storyPassed("timeout", 2, 2), false)
-    assert.strictEqual(storyPassed("succeeded", 2, 2), true)
+    assert.strictEqual(storyPassed("completed", 2, 2), true)
     const timedOut = checksForRun("timeout", { kind: "pass", evidence: "grader passed" })
     assert.strictEqual(
       timedOut.every((check) => check.passed),

@@ -4,7 +4,6 @@ import path from "node:path"
 
 import { detectPlatformTarget } from "@vibest/cli/platform-target"
 
-import { turnSettled } from "../agent-status.ts"
 import type { Check } from "../check.ts"
 import { ask, entryRun, reply, sseHeaders, text, type Message } from "../fake-model.ts"
 import { stdioMcpSource } from "../fixtures/stdio-mcp.ts"
@@ -25,7 +24,6 @@ import {
 } from "../world.ts"
 import { NEWER_VERSION, releaseBuild, THIS_COMMIT } from "../world/release-build.ts"
 import { piEntry, recordingModel, runSub } from "./delivery.ts"
-import { piProject } from "./exits.ts"
 import { dropHerdrSession } from "./inbox.ts"
 import { out, releaseRoutes, serve, sha256, thisInstall, workDir } from "./update.ts"
 
@@ -894,31 +892,6 @@ const delivery: ReadonlyArray<Check> = [
   },
 ]
 
-const exits: ReadonlyArray<Check> = [
-  {
-    id: "S13",
-    title: "a subagent's status change reaches session.status without a multi-second wait",
-    run: async (w) => {
-      const p = await piProject(w, "s13")
-
-      try {
-        const sub = await p.runSub("status")
-        await until("the subagent is held", () => p.model.held() > 0, 60_000)
-
-        const statusOf = async () =>
-          (await w.json<Record<string, { status: string }>>(["api", "session.status"], { cwd: p.repo }))[sub]?.status
-
-        const before = await statusOf()
-        expect(before === "working" || before === "blocked", `status while the model is held: ${before}`)
-        p.model.release()
-        await until("the session is idle", async () => turnSettled(await statusOf()), 3_000)
-      } finally {
-        await p.close()
-      }
-    },
-  },
-]
-
 const mcp: ReadonlyArray<Check> = [
   {
     id: "MCP1",
@@ -991,6 +964,6 @@ const mcp: ReadonlyArray<Check> = [
   },
 ]
 
-const groups = { automation, codemode: [...codemode, ...mcp], harness, machines, update, delivery, exits }
+const groups = { automation, codemode: [...codemode, ...mcp], harness, machines, update, delivery }
 
 export default (area: keyof typeof groups) => ({ source: import.meta.filename, checks: groups[area] })

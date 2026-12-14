@@ -8,10 +8,10 @@ import { InboxStore } from "@vibest/core/inbox/store"
 import { Project } from "@vibest/core/project"
 import { noticeEnvelope } from "@vibest/core/session/replies"
 import { SessionStore } from "@vibest/core/session/store"
-import * as Platform from "@vibest/platform-bun/bun"
 import { Layout } from "@vibest/schema/layout"
 import { Session } from "@vibest/schema/session"
 import * as Server from "@vibest/server/server"
+import { httpServer } from "@vibest/testkit/bun"
 import {
   FakeRuntime,
   makeRepository,
@@ -253,9 +253,7 @@ describe("pi-vibest", () => {
         yield* TestClock.withLive(Effect.sleep("200 millis"))
         assert.isFalse(yield* fs.exists((yield* Path.Path).join(layout.home, "vibestd.log")))
         assert.deepStrictEqual(notes, [])
-        yield* Layer.build(
-          Server.layer.pipe(Layer.provide(Platform.httpServer(layout.socket)), Layer.provide(Project.layer)),
-        )
+        yield* Layer.build(Server.layer.pipe(Layer.provide(httpServer(layout.socket)), Layer.provide(Project.layer)))
         yield* TestClock.adjust("2 seconds")
         yield* until(
           Effect.sync(() => s.messages.length),
@@ -286,9 +284,7 @@ describe("pi-vibest", () => {
         const project = yield* projectOf("r")
         yield* sessionStore.insertSession({ id, ...idleRow("pi") }, project)
         const launch = (yield* sessionStore.startExecution(id, 1)).execution
-        yield* Layer.build(
-          Server.layer.pipe(Layer.provide(Platform.httpServer(layout.socket)), Layer.provide(Project.layer)),
-        )
+        yield* Layer.build(Server.layer.pipe(Layer.provide(httpServer(layout.socket)), Layer.provide(Project.layer)))
         let idle = true
         let aborts = 0
         const ctx = { ...tuiStart, isIdle: () => idle, abort: () => void aborts++ }
@@ -336,9 +332,7 @@ describe("pi-vibest", () => {
         yield* s.emit("session_start", { reason: "startup" }, tuiStart)
         yield* TestClock.withLive(Effect.sleep("200 millis"))
         assert.isUndefined(yield* sessionStore.readyAt(id))
-        yield* Layer.build(
-          Server.layer.pipe(Layer.provide(Platform.httpServer(layout.socket)), Layer.provide(Project.layer)),
-        )
+        yield* Layer.build(Server.layer.pipe(Layer.provide(httpServer(layout.socket)), Layer.provide(Project.layer)))
         yield* untilVirtual(sessionStore.readyAt(id), (at) => at !== undefined)
       }).pipe(Effect.scoped, Effect.provide(pulling())),
     15_000,
@@ -364,9 +358,7 @@ describe("pi-vibest", () => {
 
         yield* s.emit("session_start", { reason: "startup" }, tuiStart)
         yield* s.emit("input", { type: "input", text: "the launch task", source: "interactive" }, tuiStart)
-        yield* Layer.build(
-          Server.layer.pipe(Layer.provide(Platform.httpServer(layout.socket)), Layer.provide(Project.layer)),
-        )
+        yield* Layer.build(Server.layer.pipe(Layer.provide(httpServer(layout.socket)), Layer.provide(Project.layer)))
         yield* untilVirtual(sessionStore.readyAt(id), (at) => at !== undefined)
         yield* TestClock.withLive(Effect.sleep("300 millis"))
         yield* s.emit(
@@ -378,7 +370,7 @@ describe("pi-vibest", () => {
         yield* until(
           sql<{ id: number; outcome: string | null; reply: string | null }>`SELECT id, outcome, reply FROM execution
             WHERE session_id = ${id}`.pipe(Effect.orDie),
-          (rows) => rows.length === 1 && rows[0]?.id === launch && rows[0]?.outcome === "succeeded",
+          (rows) => rows.length === 1 && rows[0]?.id === launch && rows[0]?.outcome === "completed",
         )
         assert.strictEqual(
           (yield* sql<{ reply: string | null }>`SELECT reply FROM execution WHERE session_id = ${id}`)[0]?.reply,
@@ -413,10 +405,7 @@ describe("pi-vibest", () => {
           { agent: "coordinator" },
         )
 
-        const vibestd = Server.layer.pipe(
-          Layer.provide(Platform.httpServer(layout.socket)),
-          Layer.provide(Project.layer),
-        )
+        const vibestd = Server.layer.pipe(Layer.provide(httpServer(layout.socket)), Layer.provide(Project.layer))
 
         const first = yield* Scope.make()
         yield* Layer.buildWithScope(vibestd, first)
@@ -671,7 +660,7 @@ describe("pi-vibest", () => {
       yield* until(
         sql<{ outcome: string | null; reply: string | null }>`SELECT outcome, reply FROM execution
           WHERE session_id = ${id} AND id = ${first}`.pipe(Effect.orDie),
-        (rows) => rows[0]?.outcome === "succeeded",
+        (rows) => rows[0]?.outcome === "completed",
       )
 
       yield* s.emit("input", { type: "input", text: "human follow-up", source: "interactive" }, tuiStart)
@@ -690,7 +679,7 @@ describe("pi-vibest", () => {
       yield* until(
         sql<{ outcome: string | null; reply: string | null }>`SELECT outcome, reply FROM execution
           WHERE session_id = ${id} AND id > ${first}`.pipe(Effect.orDie),
-        (rows) => rows[0]?.outcome === "succeeded" && rows[0]?.reply === "follow-up reply",
+        (rows) => rows[0]?.outcome === "completed" && rows[0]?.reply === "follow-up reply",
       )
 
       const lost = (yield* sessionStore.startExecution(id, 2)).execution
@@ -741,7 +730,7 @@ describe("pi-vibest", () => {
       yield* until(
         sql<{ outcome: string | null; reply: string | null }>`SELECT outcome, reply FROM execution
           WHERE session_id = ${id2} AND id > ${initial}`.pipe(Effect.orDie),
-        (rows) => rows[0]?.outcome === "succeeded" && rows[0]?.reply === "pulled reply",
+        (rows) => rows[0]?.outcome === "completed" && rows[0]?.reply === "pulled reply",
       )
       assert.strictEqual(
         (yield* sql<{

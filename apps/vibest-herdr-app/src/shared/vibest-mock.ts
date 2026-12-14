@@ -22,7 +22,7 @@ const SESSION_INFO: VibestSession["session"] = {
   to: [],
   task: null,
   execution: null,
-  state: "idle",
+  state: "open",
   createdAt: 0,
   activeAt: 0,
 }
@@ -33,7 +33,6 @@ export const sessionOf = ({
   parent,
   address = null,
   status = "idle",
-  finishedTurns = null,
   branch = "",
   ...info
 }: SessionFields = {}): VibestSession => ({
@@ -46,7 +45,6 @@ export const sessionOf = ({
   parent: parent === undefined ? (info.parentSessionId ?? null) : parent,
   address,
   status,
-  finishedTurns,
   branch,
 })
 
@@ -134,7 +132,7 @@ export const mockState = (now: number): VibestState => ({
   sessions: [
     session("p-vibest", LOCAL, "entry", "working", 1, now, "p-vibest-entry"),
     session("p-vibest", LOCAL, "Fix slow session list", "working", 3, now),
-    session("p-vibest", LOCAL, "Review web hub PR", "unseen_turn", 12, now),
+    session("p-vibest", LOCAL, "Review web hub PR", "idle", 12, now),
     session("m-vibest", MINI, "entry", "idle", 40, now, "m-vibest-entry"),
     session("m-vibest", MINI, "Loopback WebSocket for Watch", "working", 2, now),
     session("p-fork", LOCAL, "entry", "idle", 300, now, "p-fork-entry"),

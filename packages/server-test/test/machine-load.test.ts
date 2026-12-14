@@ -1,6 +1,7 @@
 import { assert, describe, it } from "@effect/vitest"
 import { SessionStore } from "@vibest/core/session/store"
 import { HostSample, Load } from "@vibest/server/environment/load"
+import { memorySqlOnly } from "@vibest/testkit/bun"
 import { projectOf } from "@vibest/testkit/fakes"
 import { database, session } from "@vibest/testkit/unit-helpers"
 import { Effect, Layer } from "effect"
@@ -24,7 +25,7 @@ describe("Environment.Load", () => {
         const project = yield* projectOf("load")
 
         for (const id of [live, archived, idle, second]) yield* sessionStore.insertSession(session(id), project)
-        yield* sessionStore.closeExecution(live, (yield* sessionStore.startExecution(live, 5)).execution, "succeeded")
+        yield* sessionStore.closeExecution(live, (yield* sessionStore.startExecution(live, 5)).execution, "completed")
         yield* sessionStore.startExecution(live, 10)
         yield* sessionStore.startExecution(second, 10)
         yield* sessionStore.startExecution(archived, 10)
@@ -35,6 +36,6 @@ describe("Environment.Load", () => {
         yield* sessionStore.archive(second)
         yield* TestClock.adjust("5 seconds")
         assert.strictEqual((yield* load.read()).executions.working, 1)
-      }).pipe(Effect.provide(Load.layer.pipe(Layer.provideMerge(database(":memory:")), Layer.provide(host)))),
+      }).pipe(Effect.provide(Load.layer.pipe(Layer.provideMerge(database(memorySqlOnly)), Layer.provide(host)))),
   )
 })

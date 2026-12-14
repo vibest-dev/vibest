@@ -24,14 +24,14 @@ import * as Reactor from "../reactor.ts"
 import {
   alive,
   agentState,
+  busy,
   type Runtime,
   Runtimes,
   RuntimeError,
-  sessionState,
   stateOf,
   type Terminal,
 } from "../runtime/registry.ts"
-import { busy, Executions, HOOK_GRACE, STOP_WAIT } from "./executions.ts"
+import { Executions, HOOK_GRACE, STOP_WAIT } from "./executions.ts"
 import { Exits } from "./exits.ts"
 import { Launcher } from "./launcher.ts"
 import { SessionLive } from "./live.ts"
@@ -185,7 +185,7 @@ export const make = Effect.gen(function* () {
           }
 
         if (terminal === undefined) return { message: `${id} is not working; nothing to interrupt` }
-        const state = stateOf(yield* sessionState(h, terminal, Effect.succeed(session.status))) ?? "unknown"
+        const state = stateOf(yield* agentState(h, terminal)) ?? "unknown"
 
         if (!(yield* sessionStore.executionAccepted(id)) && !busy(state))
           return { message: `${id} is not working; nothing to interrupt` }
@@ -205,7 +205,7 @@ export const make = Effect.gen(function* () {
                 Effect.map(settled, (done) => (done ? Option.some(true) : Option.none())),
                 (event) =>
                   (event.type === "session.execution.interrupted" ||
-                    event.type === "session.execution.succeeded" ||
+                    event.type === "session.execution.completed" ||
                     event.type === "session.execution.failed" ||
                     event.type === "session.execution.unresolved") &&
                   event.data.sessionId === id
@@ -233,22 +233,19 @@ export const make = Effect.gen(function* () {
 
   const userPrompt = Effect.fn("Delivery.userPrompt")(function* (
     id: string,
-    text: string,
+    text: string | undefined,
     at?: number,
     process?: number,
   ) {
     const now = at ?? (yield* Clock.currentTimeMillis)
     const prompting = yield* Ref.get((yield* sessionLive.track(id)).prompting)
 
+    if (prompting || text?.trim() === "") return undefined
+
     return yield* bus
       .transaction(
         Effect.gen(function* () {
-          const started = yield* sessionStore.startObserved(
-            id,
-            prompting || text.trim() === "" ? undefined : text,
-            now,
-            process,
-          )
+          const started = yield* sessionStore.startObserved(id, text, now, process)
 
           if (started?.allocated) yield* attentionStore.replied(id)
 
@@ -276,7 +273,7 @@ export const make = Effect.gen(function* () {
   })
 
   yield* reactor.on(
-    [SessionEvent.ExecutionSucceeded, SessionEvent.ExecutionInterrupted, SessionEvent.ExecutionUnresolved],
+    [SessionEvent.ExecutionCompleted, SessionEvent.ExecutionInterrupted, SessionEvent.ExecutionUnresolved],
     (event) => wakes.wake(event.data.sessionId, { rows: new Set(), ended: true }),
   )
   yield* reactor.on([SessionEvent.InboxEnqueued], (event) =>

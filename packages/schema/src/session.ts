@@ -13,11 +13,11 @@ export * as Session from "./session.ts"
 
 export { Id, Ref, Selector }
 
-export const AgentStatus = Schema.Literals(["idle", "working", "blocked", "unseen_turn", "unknown"])
+export const AgentStatus = Schema.Literals(["idle", "working", "blocked", "done", "error", "unknown"])
 
 export type AgentStatus = typeof AgentStatus.Type
 
-export const State = Schema.Literals(["waiting", "running", "idle", "stopped", "archived"]).annotate({
+export const State = Schema.Literals(["queued", "running", "open", "stopped", "archived"]).annotate({
   identifier: "SessionState",
 })
 
@@ -71,7 +71,6 @@ export type Git = typeof Git.Type
 export const Status = Schema.Struct({
   ...Ref.fields,
   status: AgentStatus,
-  finishedTurns: Schema.NullOr(Schema.Number),
   git: Schema.NullOr(Git),
 }).annotate({ identifier: "SessionStatus" })
 
@@ -107,7 +106,7 @@ export const Event = {
 export const ExecutionState = Schema.Literals([
   "none",
   "open",
-  "succeeded",
+  "completed",
   "failed",
   "interrupted",
   "lost",
@@ -643,8 +642,6 @@ export const ArchiveInput = Schema.Struct({
 }).annotate({
   identifier: "SessionArchiveInput",
 })
-
-export const SeenInput = Schema.Struct({ finishedTurns: Schema.Number }).annotate({ identifier: "SessionSeenInput" })
 
 export const EdgeMutual = Schema.Struct({ type: Schema.tag("mutual"), sessions: Schema.Array(Ref) })
 

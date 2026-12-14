@@ -1,0 +1,90 @@
+import { assert, describe } from "@effect/vitest"
+import { executionStateOf } from "@vibest/core/database/rows"
+import { projectOf } from "@vibest/core/fakes/directory"
+import { AGY } from "@vibest/core/fakes/harnesses"
+import { replyOf, until, untilVirtual } from "@vibest/core/fakes/observe"
+import { Integration } from "@vibest/core/harness/integration"
+import { Session } from "@vibest/core/session"
+import { SessionStore } from "@vibest/core/session/store"
+import { CONFIRM_TIMEOUT } from "@vibest/core/session/typed"
+import { FakeRuntime } from "@vibest/plugin/fakes/fake-runtime"
+import { KIND as RUNTIME } from "@vibest/runtime-herdr/terminal-runtime"
+import { makeRepository } from "@vibest/testkit/session"
+import { test } from "@vibest/testkit/sessions-helpers"
+import { Clock, Duration, Effect } from "effect"
+import { TestClock } from "effect/testing"
+
+describe.concurrent("agy person turn", () => {
+  test(
+    "agy with no status: a person turn's prompt hook without text opens an execution, a queued message waits for its end hook and is then typed",
+    Effect.gen(function* () {
+      const herdr = yield* FakeRuntime
+      const sessions = yield* Session.Service
+      const sessionStore = yield* SessionStore.Service
+      const integration = yield* Integration.Service
+      const terminal = "test/agy-person"
+      yield* herdr.seedAgent(terminal)
+      yield* herdr.updateAgent(terminal, (a) => ({ ...a, status: "unknown", registerPrompt: false }))
+
+      const { sessionId: id } = yield* sessionStore.startRoot(
+        yield* projectOf(yield* makeRepository),
+        "agy",
+        { runtime: RUNTIME, target: { id: terminal } },
+        { agent: "coordinator" },
+      )
+
+      const who = { id, harness: AGY.id }
+      yield* integration.prompt(who, JSON.stringify({ hookEventName: "PreInvocation" }))
+      yield* integration.prompt(who, JSON.stringify({ hookEventName: "PreInvocation" }))
+      const opened = yield* sessionStore.openExecution(id)
+      assert.strictEqual(opened, 1)
+
+      const typed = Effect.map(herdr.callsTo("send"), (calls) =>
+        calls.some((c) => c.terminal === terminal && c.text?.includes("queued for agy") === true),
+      )
+
+      yield* sessions.send(id, "queued for agy")
+
+      for (let i = 0; i < 20; i++) yield* untilVirtual(Effect.succeed(0), () => true)
+      assert.isFalse(yield* typed)
+      yield* integration.executionEnd(who, JSON.stringify({ hookEventName: "Stop" }))
+      assert.strictEqual(executionStateOf((yield* sessionStore.getSession(id))!), "completed")
+      yield* untilVirtual(typed, (sent) => sent)
+    }),
+  )
+
+  test(
+    "agy with no status: a message vibest typed is started by the textless prompt hook, stays open past the confirm timeout and is completed by Stop with its reply",
+    Effect.gen(function* () {
+      const herdr = yield* FakeRuntime
+      const sessions = yield* Session.Service
+      const sessionStore = yield* SessionStore.Service
+      const integration = yield* Integration.Service
+      const terminal = "test/agy-typed"
+      yield* herdr.seedAgent(terminal)
+      yield* herdr.updateAgent(terminal, (a) => ({ ...a, status: "unknown", registerPrompt: false }))
+
+      const { sessionId: id } = yield* sessionStore.startRoot(
+        yield* projectOf(yield* makeRepository),
+        "agy",
+        { runtime: RUNTIME, target: { id: terminal } },
+        { agent: "coordinator" },
+      )
+
+      yield* sessionStore.patchLive(id, { ready: yield* Clock.currentTimeMillis })
+      yield* sessions.send(id, "typed by vibest")
+      yield* untilVirtual(herdr.callsTo("send"), (calls) =>
+        calls.some((c) => c.terminal === terminal && c.text?.includes("typed by vibest") === true),
+      )
+      const typed = (yield* until(sessionStore.openExecution(id), (open) => open !== undefined))!
+      const who = { id, harness: AGY.id }
+      yield* integration.prompt(who, JSON.stringify({ hookEventName: "PreInvocation" }))
+      yield* TestClock.adjust(Duration.millis(Duration.toMillis(CONFIRM_TIMEOUT) + 5_000))
+      yield* sessions.check(id)
+      assert.strictEqual(yield* sessionStore.openExecution(id), typed)
+      yield* integration.executionEnd(who, JSON.stringify({ hookEventName: "Stop", text: "agy's reply" }))
+      assert.strictEqual(executionStateOf((yield* sessionStore.getSession(id))!), "completed")
+      assert.strictEqual(yield* replyOf(id), "agy's reply")
+    }),
+  )
+})

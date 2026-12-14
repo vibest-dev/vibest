@@ -36,7 +36,7 @@ import {
   Session,
 } from "@vibest/schema/session"
 import { Schema } from "effect"
-import { HttpApi, HttpApiEndpoint, HttpApiGroup, HttpApiSchema, OpenApi } from "effect/http-api"
+import { HttpApi, HttpApiEndpoint, HttpApiGroup, OpenApi } from "effect/http-api"
 
 import { SESSION_ID_HELP, TEXT_HELP } from "../cli.ts"
 import { described } from "../endpoint.ts"
@@ -414,14 +414,6 @@ const endpoints = HttpApiGroup.make("server.session").add(
   })
     .middleware(AdmissionMiddleware)
     .pipe(described("Unlink sessions", "agent")),
-  HttpApiEndpoint.post("session.seen", "/api/session/:sessionId/seen", {
-    params: Schema.Struct({ sessionId: sessionParam }),
-    payload: Session.SeenInput,
-    success: HttpApiSchema.NoContent,
-    error: [Forbidden, SessionNotFound, RuntimeUnreachable],
-  })
-    .middleware(AdmissionMiddleware)
-    .pipe(described("Mark session seen", "agent")),
   HttpApiEndpoint.get("experimental.session.log", "/api/experimental/session/:sessionId/log", {
     params: Schema.Struct({ sessionId: sessionParam }),
     query: Schema.Struct({

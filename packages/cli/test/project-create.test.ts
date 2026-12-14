@@ -21,8 +21,7 @@ import { asCli, test as rpcTest } from "@vibest/testkit/rpc-helpers"
 import { Cause, Effect, Exit, FileSystem, Layer, Option, Path, type Scope } from "effect"
 import { TestClock } from "effect/testing"
 
-import * as Platform from "#platform"
-
+import { services } from "../src/vibestd/platform.bun.ts"
 import { runVibest, stopRecorded } from "./run.ts"
 
 const scopedRealPathTempDirectory = (prefix: string) =>
@@ -34,14 +33,10 @@ const scopedRealPathTempDirectory = (prefix: string) =>
 
 const test = <E>(
   name: string,
-  program: Effect.Effect<
-    void,
-    E,
-    Layer.Success<typeof Platform.services> | Layer.Success<typeof FakeGit.layers> | Scope.Scope
-  >,
+  program: Effect.Effect<void, E, Layer.Success<typeof services> | Layer.Success<typeof FakeGit.layers> | Scope.Scope>,
   timeout?: number,
 ) => {
-  const run = () => program.pipe(Effect.provide(FakeGit.layers.pipe(Layer.provideMerge(Platform.services))))
+  const run = () => program.pipe(Effect.provide(FakeGit.layers.pipe(Layer.provideMerge(services))))
 
   return timeout === undefined ? it.effect(name, run) : it.effect(name, run, timeout)
 }
@@ -303,7 +298,7 @@ describe("multi-repository isolated workspace", () => {
       yield* writeEnd(id, "pi", { reply: "status: completed" })
       yield* herdr.endExecution(id)
       yield* sessions.check(id)
-      assert.strictEqual(executionStateOf((yield* sessionStore.getSession(id))!), "succeeded")
+      assert.strictEqual(executionStateOf((yield* sessionStore.getSession(id))!), "completed")
 
       yield* fakeGit.checkout(sdkWt, { state: { branch: "feat/sdk", pushed: false, saved: true, why: "" } })
       yield* fakeGit.checkout(appWt, { state: { branch: "", pushed: false, saved: false, why: "uncommitted changes" } })

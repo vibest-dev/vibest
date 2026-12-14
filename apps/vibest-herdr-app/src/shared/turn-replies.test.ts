@@ -4,7 +4,7 @@ import { turnReplyOf } from "./turn-replies.ts"
 
 const durable = { aggregateId: "ses_1", seq: 1, version: 1 }
 
-const ended = (id: string, created: number, reply: string | undefined, type = "session.execution.succeeded") => ({
+const ended = (id: string, created: number, reply: string | undefined, type = "session.execution.completed") => ({
   eventId: id,
   type,
   createdAt: created,

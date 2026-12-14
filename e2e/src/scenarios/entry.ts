@@ -61,7 +61,7 @@ const piReady = async (w: World, what: string) => {
 }
 
 const completed = (w: World, id: string) =>
-  row<{ n: number }>(w, "SELECT count(*) AS n FROM execution WHERE session_id = ? AND outcome = 'succeeded'", id)?.n ??
+  row<{ n: number }>(w, "SELECT count(*) AS n FROM execution WHERE session_id = ? AND outcome = 'completed'", id)?.n ??
   0
 
 const typePrompt = async (socket: string, pane: string, text: string) => {
@@ -190,7 +190,7 @@ const checks: ReadonlyArray<Check> = [
         })
 
         expect(
-          listing.data.find((e) => e.sessionId === one.id)?.execution?.outcome === "succeeded",
+          listing.data.find((e) => e.sessionId === one.id)?.execution?.outcome === "completed",
           `vibest ls: ${JSON.stringify(listing.data.map((e) => [e.sessionId, e.execution]))}`,
         )
         await exitEntry(w, socket, first.pane, one.id)
