@@ -6,6 +6,7 @@ import { typedLine } from "@vibest/plugin/builtin/launch"
 import type { RuntimeLocation, RuntimeUnreachable } from "@vibest/schema/session"
 import {
   Cause,
+  Clock,
   Config,
   Duration,
   Effect,
@@ -191,7 +192,7 @@ export const fromPool = (deps: PoolDeps): Effect.Effect<Runtime> =>
     const subscribedPanes = new Set<string>()
     const agentNameByPane = new Map<string, string>()
     let lastSeq = 0
-    const nextSeq = () => Math.max(Date.now(), ++lastSeq)
+    const nextSeq = Effect.map(Clock.currentTimeMillis, (now) => Math.max(now, ++lastSeq))
 
     const client = (session: string) => pool.client(session).pipe(Effect.mapError(failure))
 
@@ -688,7 +689,7 @@ export const fromPool = (deps: PoolDeps): Effect.Effect<Runtime> =>
         if (["agent", "harness", "project", "live"].every((key) => cut(info[key]) === undefined)) return
         const h = yield* client(place.session)
         const pane = yield* failWith(h.call("pane.get", { pane_id: place.paneId }))
-        const seq = nextSeq()
+        const seq = yield* nextSeq
         const value = (key: string) => cut(info[key])
         const agent = value("agent")
         const harness = value("harness")

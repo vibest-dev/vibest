@@ -526,18 +526,18 @@ export const make = (deps: {
       )
 
     const process: VibestPlugin.Runtime.RuntimeDefinition<HcTerminal>["process"] = (terminal) =>
-      get(terminal).pipe(
-        Effect.map((t) => {
-          if (t.state !== "live")
-            return t.exit_code === null || t.exit_code === undefined
-              ? { running: false }
-              : { running: false, exitCode: t.exit_code }
+      Effect.gen(function* () {
+        const t = yield* get(terminal)
 
-          if (!atShell(t.pid, t.foreground)) return { running: true }
+        if (t.state !== "live")
+          return t.exit_code === null || t.exit_code === undefined
+            ? { running: false }
+            : { running: false, exitCode: t.exit_code }
 
-          return { running: shellTypedRecently(t.labels, true, Date.now(), typedLaunchMs) }
-        }),
-      )
+        if (!atShell(t.pid, t.foreground)) return { running: true }
+
+        return { running: shellTypedRecently(t.labels, true, yield* Clock.currentTimeMillis, typedLaunchMs) }
+      })
 
     const close: VibestPlugin.Runtime.RuntimeDefinition<HcTerminal>["close"] = (terminal) =>
       Effect.gen(function* () {
@@ -598,9 +598,10 @@ export const make = (deps: {
         const { hc, core, address } = yield* reach(terminal)
         yield* backToShell(core, address, terminal)
         yield* typeLine(hc, address, yield* typed(launch))
-        yield* failWith(
-          hc.call("terminal.label", { terminal: address, labels: { [LABEL.typed]: String(Date.now()) } }),
-        ).pipe(Effect.asVoid)
+        const now = yield* Clock.currentTimeMillis
+        yield* failWith(hc.call("terminal.label", { terminal: address, labels: { [LABEL.typed]: String(now) } })).pipe(
+          Effect.asVoid,
+        )
       })
 
     const seen: NonNullable<VibestPlugin.Runtime.RuntimeDefinition<HcTerminal>["seen"]> = (terminal) =>
@@ -620,8 +621,8 @@ export const make = (deps: {
 
       if (session === undefined || session === "" || project === undefined || project === "") return Effect.void
 
-      return reach(terminal).pipe(
-        Effect.flatMap(({ hc, address }) =>
+      return Effect.all([reach(terminal), Clock.currentTimeMillis]).pipe(
+        Effect.flatMap(([{ hc, address }, now]) =>
           failWith(
             hc.call("terminal.label", {
               terminal: address,
@@ -629,7 +630,7 @@ export const make = (deps: {
                 [LABEL.runtime]: KIND,
                 [LABEL.project]: project,
                 [LABEL.session]: session,
-                [LABEL.typed]: String(Date.now()),
+                [LABEL.typed]: String(now),
               },
             }),
           ),
