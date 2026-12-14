@@ -1,10 +1,14 @@
-import type { AgentStatus } from "@vibest/schema/session"
+import { AgentStatus } from "@vibest/schema/session"
 import { formatTerminalTarget } from "@vibest/schema/terminal"
 import { Effect, Option, PubSub, Schema, Stream } from "effect"
 
 import type { Transform } from "./registration.ts"
 
 export type { AgentStatus }
+
+const isReported = Schema.is(AgentStatus)
+
+export const reportedStatus = (state: string): AgentStatus => (isReported(state) ? state : "unknown")
 
 export interface Launch {
   readonly harness?: string

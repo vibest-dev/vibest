@@ -559,8 +559,6 @@ export const make = Effect.gen(function* () {
             if (!(yield* fromCurrentHarness(id, current.id, patch.reporter, pid ?? undefined))) return undefined
             const integration = patch.integration ?? current.integration
 
-            if ((yield* openExecution(sql, id)) === undefined && (yield* sessionLive.status(id)) === "unknown")
-              yield* setStatus(id, "idle")
             yield* publish(
               ProcessEvent.Ready,
               {
@@ -857,7 +855,6 @@ export const make = Effect.gen(function* () {
             const { verdict } = yield* applyTransition(id, { type: "typed", text: typed, at, reporter: process })
 
             if (verdict.kind !== "typed") return undefined
-            yield* setStatus(id, "working")
 
             return { execution: verdict.execution, allocated: verdict.allocated }
           }),
@@ -897,11 +894,7 @@ export const make = Effect.gen(function* () {
 
           yield* updateConversation
 
-          if (verdict.kind === "unmatched") {
-            yield* setStatus(id, "idle")
-
-            return undefined
-          }
+          if (verdict.kind === "unmatched") return undefined
 
           if (verdict.kind !== "ended") return undefined
           const wrote = facts.length > 0
@@ -912,8 +905,6 @@ export const make = Effect.gen(function* () {
               : confirmTask(sql, bus, id, verdict.execution)
 
           if (!wrote || !verdict.current) return { status: end.status, closed: false }
-
-          yield* setStatus(id, "idle")
 
           return { status: end.status, closed: true }
         }),

@@ -314,7 +314,7 @@ when the id is unknown.
   readonly provider: string | null
   readonly model: string | null
   readonly directory: string
-  readonly state: "waiting" | "running" | "idle" | "stopped" | "archived"
+  readonly state: "queued" | "running" | "open" | "stopped" | "archived"
   readonly execution: {
     readonly executionId: number
     readonly outcome: "succeeded" | "failed" | "interrupted" | "lost" | "not_started" | null
@@ -513,7 +513,7 @@ Experimental because tool names and inputs differ per harness and are passed thr
 type SessionStatus = {
   readonly environmentId: string
   readonly sessionId: string
-  readonly status: "idle" | "working" | "blocked" | "unknown"
+  readonly status: "idle" | "working" | "blocked" | "done" | "error" | "unknown"
   readonly git:
     | {
         readonly type: "known"

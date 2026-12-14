@@ -274,9 +274,11 @@ AgentDefinition    Harness    Subscription    Environment
 the Run's result so far goes to the entry session as one Message (the way a V2 subagent result wakes its parent).
 The Run ends when all its Agents have ended.
 
-**Agent status is `AgentStatus`.** A runtime reports `idle | working | blocked | unknown` (herdr's `done` is `idle`).
-What herdr cannot
-know is told by other fields, not by extra statuses:
+**Agent status is `AgentStatus`.** It is what the harness last reported through OSC 7501, passed through by the runtime:
+`idle | working | blocked | done | error`, and `unknown` when nothing was ever reported. It is one of two independent
+fields with one writer each: `status` (OSC 7501) and the execution (the prompt hook opens it, the execution-end hook
+closes it as `completed`, `interrupted` or `failed`). Neither writes or reads the other's field, and vibest does not
+combine them; UI clients do. What herdr cannot know is told by other fields, not by extra statuses:
 
 | Question                                | Field                                                                        |
 | --------------------------------------- | ---------------------------------------------------------------------------- |
@@ -297,16 +299,15 @@ is `kept`). An Agent is reused by its id; one that may be needed again should be
   and every new reply is readable with `vibest result`. `vibest stop <agent>` ends it, closes the pane, and releases
   its Workspace.
 
-**Idle:** vibest does not model the CLI agent's internal loop. herdr's `idle` is the status. A piece of work ends
+**Idle:** vibest does not model the CLI agent's internal loop. A piece of work ends
 when its integration reports the end of its work (Claude `Stop`, Pi `agent_settled`, …) and its inbox is empty;
-that is when the execution ends and the next Message is delivered. For a harness with an integration, herdr reporting idle with no hook result for
-10 s makes the Message `lost` (a reason and the `vibest read <id>` command, never screen text). Every harness
-reports its execution end; none is ended by the runtime's idle alone. A harness whose readiness is the runtime's is ready for a message once the
-runtime shows its terminal idle (not blocked on a login or a dialog); until then its definition's startup step answers the dialogs it knows. An entry session whose harness does not pull its own inbox (agy, grok) takes
+that is when the execution ends and the next Message is delivered. Every harness
+reports its execution end; none is ended by the runtime's status. A harness whose readiness is the runtime's is ready for a message once the
+runtime shows its terminal at rest (`idle`, `done` or `error`; not blocked on a login or a dialog); until then its definition's startup step answers the dialogs it knows. An entry session whose harness does not pull its own inbox (agy, grok) takes
 queued messages by typing, like any other session of that harness.
 
 **Outcome of a task or message** (omac's execution states, copied): a Message vibest delivered is `completed` or
-`failed` by its execution, `lost` as above, `not_started` when delivery could not be confirmed (§3.2), `interrupted`
+`failed` by its execution, `lost` when its process exited with it open, `not_started` when delivery could not be confirmed (§3.2), `interrupted`
 by `vibest interrupt`. Text the user types into a subagent's pane is recorded as its own execution and
 opens no such Message; when that execution ends, the user's text and the subagent's reply go to the entry session as one
 `notice` (information, delivered with its next input, never a task it must act on).
@@ -472,8 +473,7 @@ How these modules keep the rules:
   check leaves an entry session alone while it moves. The event or the check is handled later, and by then `vibest`
   typed in the same pane may have started the entry session again, whose new process must keep running. A late exit bound to a
   process an in-place restart or move just started there only wakes that check, which finds the new harness running. An execution counts
-  as worked when it was accepted (seen working, or a start of it was reported) or typed. Idle and never seen working: look again after the confirm timeout. Idle after working with no report: lost
-  after the hook grace. A prompt that failed part way closes the execution so the queue moves again.
+  as worked when its prompt hook accepted it or it was typed. One the prompt hook never accepted ends `not_started` after the confirm timeout; a status report never closes one. A prompt that failed part way closes the execution so the queue moves again.
 - A Message stays queued only for what a retry can fix (the runtime unreachable, vibestd stopping); a refused start
   is final. A message to a session whose process is recorded as ended is pending input that Dispatch resumes it with; no runtime state is read to decide that, because a terminal left at
   its shell can still look busy.

@@ -290,39 +290,6 @@ describe("Db", () => {
       ),
   )
 
-  it.effect("a rolled back endObserved leaves the live status working", () =>
-    memory(
-      Effect.gen(function* () {
-        const db = yield* stores
-        const id = Session.Id.make("ses_aaaaaaaaaaaa0000000000000A")
-        const parent = yield* db.session.startRoot(yield* projectOf("r"), "pi", place, ENTRY)
-        yield* db.session.insertSession(session(id), yield* projectOf("r"), {
-          cwd: "/w",
-          parentSessionId: parent.sessionId,
-        })
-        yield* db.session.startObserved(id, "typed", 1)
-        const execution = yield* db.session.openExecution(id)
-        assert.strictEqual((yield* db.session.getSession(id))?.status, "working")
-
-        const end = {
-          harness: "pi",
-          at: 2,
-          execution,
-          status: "failed" as const,
-          reply: "",
-          failure: "boom",
-          limited: false,
-          conversation: undefined,
-          needsReady: false,
-        }
-
-        const rolledBack = Effect.andThen(db.session.endObserved(id, end), Effect.fail("rolled back"))
-        assert.isTrue(Exit.isFailure(yield* Effect.exit((yield* Bus.Service).transaction(rolledBack))))
-        assert.strictEqual((yield* db.session.getSession(id))?.status, "working")
-      }),
-    ),
-  )
-
   it.effect("a rolled back patchLive ready leaves the integration unchanged", () =>
     memory(
       Effect.gen(function* () {

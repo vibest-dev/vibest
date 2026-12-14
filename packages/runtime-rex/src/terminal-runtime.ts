@@ -58,7 +58,7 @@ const FOLLOW_BACKOFF = Host.reconnectSchedule({ first: Duration.millis(500), max
 const keyOf = (terminal: RexTerminal) => `${terminal.session}\0${terminal.block}`
 
 export const agentStateOf = (state: string | undefined): AgentStatus =>
-  state === undefined ? "unknown" : state === "working" || state === "blocked" ? state : "idle"
+  state === undefined ? "unknown" : RuntimeApi.reportedStatus(state)
 
 const INTERACTIVE_SHELLS = new Set(["sh", "bash", "zsh", "fish", "dash", "ksh", "tcsh", "nu"])
 

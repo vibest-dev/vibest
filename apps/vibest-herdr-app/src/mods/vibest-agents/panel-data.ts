@@ -14,6 +14,7 @@ import {
   type VibestEnvironment,
   type VibestSession,
   type VibestState,
+  shownStatus,
 } from "../../shared/vibest-model.ts"
 import type { ProjectSnapshot, VibestAttention, VibestIssue, VibestIssueStatus } from "../../shared/vibest-source.ts"
 import { leaseRenewedSince, type WatchLease } from "../../shared/watch-lease.ts"
@@ -238,10 +239,12 @@ const URGENCY = {
   idle: 0,
   working: 1,
   blocked: 2,
+  done: 0,
+  error: 2,
   unknown: 0,
 } as const satisfies Record<AgentStatus, number>
 
-const urgency = (card: AgentCard): number => (card.asks.length > 0 ? 2 : URGENCY[card.session.status])
+const urgency = (card: AgentCard): number => (card.asks.length > 0 ? 2 : URGENCY[shownStatus(card.session)])
 
 const byUrgencyThenRecent = (a: AgentCard, b: AgentCard): number =>
   urgency(b) - urgency(a) || (b.session.session.activeAt ?? 0) - (a.session.session.activeAt ?? 0)
@@ -269,7 +272,7 @@ export const agentCards = (
     ),
   }))
 
-  const active = cards.filter((card) => card.asks.length > 0 || isBusy(card.session.status))
+  const active = cards.filter((card) => card.asks.length > 0 || isBusy(shownStatus(card.session)))
   const finished = cards.filter((card) => !active.includes(card))
 
   return { active: active.sort(byUrgencyThenRecent), finished: finished.sort(byUrgencyThenRecent) }
@@ -310,6 +313,8 @@ const focusOfStatus: Record<AgentStatus, "working" | "stuck" | null> = {
   idle: null,
   working: "working",
   blocked: "stuck",
+  done: null,
+  error: "stuck",
   unknown: null,
 }
 
@@ -321,7 +326,7 @@ export const focusOf = (
   const all = [...cards.active, ...cards.finished]
 
   const quiet = (card: AgentCard, kind: "working" | "stuck"): boolean =>
-    focusOfStatus[card.session.status] === kind && card.asks.length === 0
+    focusOfStatus[shownStatus(card.session)] === kind && card.asks.length === 0
 
   const asked = attention.flatMap((ask): FocusItem[] => {
     const session = all.find((card) => card.asks.includes(ask))?.session ?? null

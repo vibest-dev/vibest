@@ -210,8 +210,9 @@ export type AgentSeen = AgentStatus | "absent"
 
 export const stateOf = (seen: AgentSeen): AgentStatus | undefined => (seen === "absent" ? undefined : seen)
 
-export const reportedWhenUnknown = (seen: AgentSeen, reported: AgentStatus): AgentSeen =>
-  seen !== "unknown" ? seen : reported
+export const busy = (state: AgentSeen) => state === "working" || state === "blocked"
+
+export const atRest = (state: AgentSeen) => state === "idle" || state === "done" || state === "error"
 
 export const agentState = Effect.fn("Runtimes.agentState")(
   (h: Runtime, terminal: Terminal): Effect.Effect<AgentSeen, RuntimeError> =>
@@ -227,11 +228,6 @@ export const agentState = Effect.fn("Runtimes.agentState")(
           ),
         ),
 )
-
-export const sessionState = (h: Runtime, terminal: Terminal, reported: Effect.Effect<AgentStatus>) =>
-  agentState(h, terminal).pipe(
-    Effect.flatMap((seen) => Effect.map(reported, (status) => reportedWhenUnknown(seen, status))),
-  )
 
 export const alive = Effect.fn("Runtimes.alive")((h: Runtime, terminal: Terminal): Effect.Effect<boolean> =>
   h.process(terminal).pipe(

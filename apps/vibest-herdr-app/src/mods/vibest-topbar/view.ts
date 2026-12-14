@@ -44,12 +44,7 @@ const panelButton = (t: Theme, on: boolean): Element =>
   })
 
 const statusDot = (t: Theme, status: string | null): Element | null => {
-  const tone =
-    status === "done"
-      ? "done"
-      : status !== null && isAgentStatus(status) && SHOWS_MARK[status]
-        ? STATUS_TONE[status]
-        : null
+  const tone = status !== null && isAgentStatus(status) && SHOWS_MARK[status] ? STATUS_TONE[status] : null
 
   if (tone === null) return null
 

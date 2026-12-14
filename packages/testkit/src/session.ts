@@ -236,6 +236,9 @@ const readyOnStart = LayerNode.make({
               yield* sessionStore.setStatus(session, "working")
         }),
       )
+      yield* Ref.set(fake.onPrompted, (session, text) =>
+        Effect.flatMap(Clock.currentTimeMillis, (at) => Effect.asVoid(sessionStore.startObserved(session, text, at))),
+      )
       yield* Ref.set(fake.onKilled, (sessions) =>
         Effect.forEach(
           sessions,

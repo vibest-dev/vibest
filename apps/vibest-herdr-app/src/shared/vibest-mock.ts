@@ -22,7 +22,7 @@ const SESSION_INFO: VibestSession["session"] = {
   to: [],
   task: null,
   execution: null,
-  state: "idle",
+  state: "open",
   createdAt: 0,
   activeAt: 0,
 }

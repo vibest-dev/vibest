@@ -149,14 +149,14 @@ describe.concurrent("Session", () => {
   )
 
   test(
-    "a restarted session whose terminal reports no state shows idle once its harness reports ready; a state the runtime already reported stays",
+    "a ready report never sets the status: a restarted session whose terminal reports none stays unknown, and a state the runtime reported stays",
     Effect.gen(function* () {
       const { id, sessionStore } = yield* idleSession(yield* makeRepository)
       const integration = yield* Integration.Service
       yield* nextProcess(id)
       assert.strictEqual((yield* sessionStore.getSession(id))!.status, "unknown")
       yield* integration.ready(id, 4343)
-      assert.strictEqual((yield* sessionStore.getSession(id))!.status, "idle")
+      assert.strictEqual((yield* sessionStore.getSession(id))!.status, "unknown")
 
       yield* nextProcess(id)
       yield* sessionStore.setStatus(id, "blocked")

@@ -101,7 +101,7 @@ describe.concurrent("Session", () => {
   )
 
   test(
-    "abort and model_not_found stay failures, also when the text after the code names a usage limit, and a missing hook stays lost while the subscription is limited",
+    "abort and model_not_found stay failures, also when the text after the code names a usage limit, and a missing end hook leaves the execution open while the subscription is limited",
     Effect.gen(function* () {
       const herdr = yield* FakeRuntime
       const repo = yield* makeRepository
@@ -144,7 +144,7 @@ describe.concurrent("Session", () => {
       yield* lost.sessions.check(lost.id)
       const row = (yield* lost.sessionStore.getSession(lost.id))!
       assert.strictEqual(harnessIdOf(row), "pi")
-      assert.strictEqual(executionStateOf(row), "lost")
+      assert.strictEqual(executionStateOf(row), "open")
       assert.deepStrictEqual(
         (yield* herdr.callsTo("open")).map((call) => harnessOf(call.argv)),
         ["pi", "pi", "pi"],

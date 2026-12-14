@@ -1637,6 +1637,8 @@
               "idle",
               "working",
               "blocked",
+              "done",
+              "error",
               "unknown"
             ]
           },
@@ -2030,9 +2032,9 @@
       "SessionState": {
         "type": "string",
         "enum": [
-          "waiting",
+          "queued",
           "running",
-          "idle",
+          "open",
           "stopped",
           "archived"
         ]

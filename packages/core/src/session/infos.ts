@@ -49,12 +49,12 @@ export const stateOf = (row: SessionRow, waiting: boolean): SessionSchema.State 
   archived(row)
     ? "archived"
     : waiting
-      ? "waiting"
+      ? "queued"
       : (row.process?.placedAt ?? null) !== null && exitedAt(row) === null && row.openExecution !== null
         ? "running"
         : row.process?.endReason === "stopped"
           ? "stopped"
-          : "idle"
+          : "open"
 
 export const make = Effect.gen(function* () {
   const sessionStore = yield* SessionStore.Service

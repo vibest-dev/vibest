@@ -81,7 +81,7 @@ describe("vibest.report-reminder", () => {
                     to: [{ environmentId, sessionId: E }],
                     task: null,
                     execution: { executionId: 8, outcome: "failed", summary: "", endedAt: 0 },
-                    state: "idle",
+                    state: "open",
                     createdAt: 0,
                     activeAt: 0,
                   } satisfies Session.Info),

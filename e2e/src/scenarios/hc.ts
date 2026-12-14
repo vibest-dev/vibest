@@ -1,6 +1,7 @@
 import fs from "node:fs/promises"
 import path from "node:path"
 
+import { turnSettled } from "../agent-status.ts"
 import type { Check } from "../check.ts"
 import {
   ask,
@@ -183,8 +184,8 @@ const checks: ReadonlyArray<Check> = [
         await reached("the root session's execution on the result of the subagent it started", "done-one")
         await reached("the root session's execution on the result after its vibest send", "done-two")
         await until(
-          "the root session idle after its last execution",
-          () => samples.get(entryId)?.at(-1)?.status === "idle",
+          "the root session at rest after its last execution",
+          () => turnSettled(samples.get(entryId)?.at(-1)?.status),
           60_000,
         )
         sampling = false
@@ -240,8 +241,8 @@ const checks: ReadonlyArray<Check> = [
         const entrySeen = samples.get(entryId) ?? []
         const entryWorking = entrySeen.findIndex((x) => x.status === "working")
         expect(
-          entryWorking >= 0 && entrySeen.slice(entryWorking).some((x) => x.status === "idle"),
-          `the root session was not seen working, then idle: ${shown(entryId)}`,
+          entryWorking >= 0 && entrySeen.slice(entryWorking).some((x) => turnSettled(x.status)),
+          `the root session was not seen working, then at rest: ${shown(entryId)}`,
         )
         const subSeen = samples.get(sub) ?? []
 

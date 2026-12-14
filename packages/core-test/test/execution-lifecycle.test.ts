@@ -249,13 +249,11 @@ describe("execution lifecycle", () => {
       yield* db.session.closeExecution(S, first, "lost", { failure: { message: "no end hook" } })
       const second = (yield* db.session.startExecution(S, 2)).execution
       yield* db.session.acceptExecution(S, second)
-      yield* db.session.setStatus(S, "working")
       assert.isUndefined(
         yield* db.session.endObserved(S, { ...harnessEnd("succeeded", 3, "reply A"), conversation: "conv-ambig" }),
       )
       assert.isUndefined(yield* db.session.endObserved(S, harnessEnd("succeeded", 4, "reply A")))
       const afterAmbiguous = (yield* db.session.getSession(S))!
-      assert.strictEqual(afterAmbiguous.status, "idle")
       assert.strictEqual(afterAmbiguous.process?.harnessSessionId, "conv-ambig")
       assert.strictEqual(
         (yield* sql<{
@@ -288,17 +286,15 @@ describe("execution lifecycle", () => {
   )
 
   it.effect(
-    "unkeyed end settles sole active owned execution without faking started_at, and unowned unkeyed end only updates conversation and idle status",
+    "unkeyed end settles sole active owned execution without faking started_at, and unowned unkeyed end only updates the conversation",
     () =>
       Effect.gen(function* () {
         const db = yield* withSession
         const sql = yield* SqlClient.SqlClient
-        yield* db.session.setStatus(S, "working")
         assert.isUndefined(
           yield* db.session.endObserved(S, { ...harnessEnd("succeeded", 5, "unowned"), conversation: "conv-unowned" }),
         )
         const unowned = (yield* db.session.getSession(S))!
-        assert.strictEqual(unowned.status, "idle")
         assert.strictEqual(unowned.process?.harnessSessionId, "conv-unowned")
         assert.strictEqual(
           (yield* sql<{
@@ -309,7 +305,6 @@ describe("execution lifecycle", () => {
         )
 
         const sole = (yield* db.session.startExecution(S, 10)).execution
-        yield* db.session.setStatus(S, "working")
         assert.strictEqual(
           (yield* db.session.endObserved(S, {
             ...harnessEnd("succeeded", 11, "sole reply"),
@@ -318,7 +313,6 @@ describe("execution lifecycle", () => {
           "succeeded",
         )
         const settled = (yield* db.session.getSession(S))!
-        assert.strictEqual(settled.status, "idle")
         assert.strictEqual(settled.process?.harnessSessionId, "conv-sole")
 
         const [row] = yield* sql<{
@@ -338,14 +332,12 @@ describe("execution lifecycle", () => {
         })
 
         const second = (yield* db.session.startExecution(S, 12)).execution
-        yield* db.session.setStatus(S, "working")
         assert.strictEqual(
           (yield* db.session.endObserved(S, { ...harnessEnd("succeeded", 13, "sole reply"), conversation: "conv-2" }))
             ?.status,
           "succeeded",
         )
         const settledSecond = (yield* db.session.getSession(S))!
-        assert.strictEqual(settledSecond.status, "idle")
         assert.strictEqual(settledSecond.process?.harnessSessionId, "conv-2")
 
         const [secondRow] = yield* sql<{

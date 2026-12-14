@@ -60,6 +60,8 @@ const LABEL: Record<AgentStatus, string | null> = {
   idle: null,
   working: "Working",
   blocked: "Needs you",
+  done: "Done",
+  error: "Error",
   unknown: null,
 }
 

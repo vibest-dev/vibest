@@ -24,14 +24,14 @@ import * as Reactor from "../reactor.ts"
 import {
   alive,
   agentState,
+  busy,
   type Runtime,
   Runtimes,
   RuntimeError,
-  sessionState,
   stateOf,
   type Terminal,
 } from "../runtime/registry.ts"
-import { busy, Executions, HOOK_GRACE, STOP_WAIT } from "./executions.ts"
+import { Executions, HOOK_GRACE, STOP_WAIT } from "./executions.ts"
 import { Exits } from "./exits.ts"
 import { Launcher } from "./launcher.ts"
 import { SessionLive } from "./live.ts"
@@ -185,7 +185,7 @@ export const make = Effect.gen(function* () {
           }
 
         if (terminal === undefined) return { message: `${id} is not working; nothing to interrupt` }
-        const state = stateOf(yield* sessionState(h, terminal, Effect.succeed(session.status))) ?? "unknown"
+        const state = stateOf(yield* agentState(h, terminal)) ?? "unknown"
 
         if (!(yield* sessionStore.executionAccepted(id)) && !busy(state))
           return { message: `${id} is not working; nothing to interrupt` }

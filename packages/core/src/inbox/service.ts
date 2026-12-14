@@ -10,7 +10,7 @@ import { type NewInboxRow, type SessionRow, harnessIdOf, localSessionOf } from "
 import { Harnesses, pulls } from "../harness/registry.ts"
 import * as Reactor from "../reactor.ts"
 import { Drain } from "../runtime/drain.ts"
-import { agentState, alive, RuntimeError, type Runtime } from "../runtime/registry.ts"
+import { agentState, alive, busy, RuntimeError, type Runtime } from "../runtime/registry.ts"
 import { detailOf } from "../session/replies.ts"
 import { SessionStore } from "../session/store.ts"
 import { Spill } from "../spill.ts"
@@ -44,7 +44,7 @@ export const terminalPresence = Effect.fn("Inbox.terminalPresence")(function* (
 
   if (seen === "unknown" || seen === "absent") return (yield* alive(h, terminal)) ? "busy" : "gone"
 
-  return seen === "idle" ? "idle" : "busy"
+  return busy(seen) ? "busy" : "idle"
 })
 
 export type Undelivered = ReadonlyArray<{

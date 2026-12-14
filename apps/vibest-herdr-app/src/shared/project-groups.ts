@@ -7,6 +7,7 @@ import {
   sessionKey,
   type SessionRef,
   loudest,
+  shownStatus,
   type VibestProject,
   type VibestSession,
   type VibestState,
@@ -129,7 +130,7 @@ export const projectGroups = (state: VibestState): ProjectGroup[] => {
         members: sorted,
         tops: sessions.filter((s) => s.parent === null && runningInHc(s)).sort(steady),
         sessions: sessions.sort(recent),
-        activity: loudest(sessions.map((s) => s.status)),
+        activity: loudest(sessions.map(shownStatus)),
       }
     }),
   )

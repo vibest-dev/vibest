@@ -117,8 +117,6 @@ export const processStillRunning = (
   launchPending: boolean,
 ): boolean => launchPending || (info.foreground_processes ?? []).some((process) => process.pid !== info.shell_pid)
 
-const stateOf = (status: results.AgentStatus): AgentStatus => (status === "done" ? "idle" : status)
-
 const AgentStatus: Schema.Codec<results.AgentStatus> = Schema.Literals([
   "idle",
   "working",
@@ -242,7 +240,7 @@ export const fromPool = (deps: PoolDeps): Effect.Effect<Runtime, never, FileSyst
                   return PubSub.publish(events, {
                     type: "status",
                     terminal: terminalOf(session, paneId, agentNameByPane.get(key)),
-                    status: stateOf(data.agent_status),
+                    status: data.agent_status,
                   })
 
                 if (data.type === "pane_agent_detected" && data.pane_id === paneId && data.agent === null)
@@ -675,7 +673,7 @@ export const fromPool = (deps: PoolDeps): Effect.Effect<Runtime, never, FileSyst
 
         if (!found.agent.agent) return "unknown"
 
-        return found.detected || found.agent.interactive_ready ? stateOf(found.agent.agent_status) : "unknown"
+        return found.detected || found.agent.interactive_ready ? found.agent.agent_status : "unknown"
       })
 
     const harnessSessionId: NonNullable<VibestPlugin.Runtime.RuntimeDefinition<HerdrTerminal>["harnessSessionId"]> = (

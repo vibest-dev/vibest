@@ -66,7 +66,7 @@ const (
 )
 
 func session(id string) api.SessionInfo {
-	return api.SessionInfo{EnvironmentID: localEnvironmentID, SessionId: id, ProjectId: "prj_1", Title: "Build", Agent: "general", Harness: "pi", Runtime: "herdr", Directory: "/repo", Task: new("do it"), State: api.SessionStateIdle, To: []api.SessionRef{}}
+	return api.SessionInfo{EnvironmentID: localEnvironmentID, SessionId: id, ProjectId: "prj_1", Title: "Build", Agent: "general", Harness: "pi", Runtime: "herdr", Directory: "/repo", Task: new("do it"), State: api.SessionStateOpen, To: []api.SessionRef{}}
 }
 
 func issue() api.IssueInfo {

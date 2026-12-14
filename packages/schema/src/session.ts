@@ -13,11 +13,11 @@ export * as Session from "./session.ts"
 
 export { Id, Ref, Selector }
 
-export const AgentStatus = Schema.Literals(["idle", "working", "blocked", "unknown"])
+export const AgentStatus = Schema.Literals(["idle", "working", "blocked", "done", "error", "unknown"])
 
 export type AgentStatus = typeof AgentStatus.Type
 
-export const State = Schema.Literals(["waiting", "running", "idle", "stopped", "archived"]).annotate({
+export const State = Schema.Literals(["queued", "running", "open", "stopped", "archived"]).annotate({
   identifier: "SessionState",
 })
 

@@ -6,7 +6,6 @@ import { Context, Effect, HashMap, Layer, Option, Ref, SynchronizedRef } from "e
 export * as SessionLive from "./live.ts"
 
 export interface Tracked {
-  readonly idleSeen: Ref.Ref<{ readonly execution: number; readonly at: number } | undefined>
   readonly blockedNotified: Ref.Ref<number | undefined>
   readonly prompting: Ref.Ref<boolean>
   readonly stopping: Ref.Ref<boolean>
@@ -16,7 +15,6 @@ export interface Tracked {
 }
 
 const newTracked: Effect.Effect<Tracked> = Effect.all({
-  idleSeen: Ref.make<{ readonly execution: number; readonly at: number } | undefined>(undefined),
   blockedNotified: Ref.make<number | undefined>(undefined),
   prompting: Ref.make(false),
   stopping: Ref.make(false),

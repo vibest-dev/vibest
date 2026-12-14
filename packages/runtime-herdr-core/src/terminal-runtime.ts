@@ -43,11 +43,7 @@ export const formatHcTerminal = (terminal: HcTerminal): string =>
   terminal.socket === undefined ? terminal.address : `${terminal.address}@${terminal.socket}`
 
 export const agentStateOf = (status: api.Status | null | undefined): AgentStatus =>
-  status === null || status === undefined
-    ? "unknown"
-    : status.state === "working" || status.state === "blocked"
-      ? status.state
-      : "idle"
+  status === null || status === undefined ? "unknown" : RuntimeApi.reportedStatus(status.state)
 
 export const KIND = "hc"
 

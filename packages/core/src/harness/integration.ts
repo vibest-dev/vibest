@@ -125,25 +125,16 @@ const make = Effect.gen(function* () {
       if (prompt.refused) return yield* sessions.typeTaken(who.id, prompt.messageIds)
       const execution = yield* sessionStore.acceptClaim(who.id, prompt.messageIds)
 
-      if (execution === undefined) return
-      yield* sessionStore.setStatus(who.id, "working")
-
-      return { executionId: execution }
+      return execution === undefined ? undefined : { executionId: execution }
     }
 
     if ("executionId" in prompt) {
-      if (yield* sessionStore.acceptExecution(who.id, prompt.executionId))
-        yield* sessionStore.setStatus(who.id, "working")
+      yield* sessionStore.acceptExecution(who.id, prompt.executionId)
 
       return
     }
 
-    if (prompt.text === undefined) {
-      if (who.process !== undefined && (yield* sessionStore.currentProcessId(who.id)) !== who.process) return
-      yield* sessionStore.setStatus(who.id, "working")
-
-      return
-    }
+    if (prompt.text === undefined) return
 
     const execution = yield* sessions.userPrompt(who.id, prompt.text, yield* Clock.currentTimeMillis, who.process)
 

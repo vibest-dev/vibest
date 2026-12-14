@@ -43,7 +43,7 @@ A caller claiming an agent or a session that vibestd does not know is refused (a
 
 `vibest server restart` while agents work replaces vibestd. The agents keep running, queued messages are kept, and
 results and sends still arrive after the restart; agents on an old integration can be restarted, each in a new terminal on the same conversation, and each
-shows idle once its harness reports ready again, whether or not its terminal reports a status. A vibestd
+takes messages again once its harness reports ready, whether or not its terminal reports a status. A vibestd
 operation that has not finished refuses the restart and names itself.
 
 ## D8. Update with work in flight

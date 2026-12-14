@@ -335,9 +335,8 @@ manifest round-trips.
   running; `process.ended` and the `CONTINUE` row are written in one transaction, so a crash never leaves the
   session stopped without the input that resumes it.
 - Skipped options within one harness change, per-session locks, paste and ack waits: lost with the process; an
-  open execution stays open, and the harness's execution end or reconciliation (idle, no result: lost) ends it.
-- An execution start an integration reports, or the runtime showing the session working while an execution is open,
-  is that execution's `session.execution.started`, written once. An execution end is `session.execution.succeeded`, `session.execution.failed`
+  open execution stays open until the harness's execution end, an interrupt, or the process exit (lost) ends it.
+- An execution start an integration reports is that execution's `session.execution.started`, written once. An execution end is `session.execution.succeeded`, `session.execution.failed`
   or `session.execution.interrupted`, written as the hook is admitted (a settlement, so it still lands while vibestd drains).
   The proof that an execution was taken up is that start or its typed text; an inbox row linked into it is not, since a
   task is linked before the runtime gets it.

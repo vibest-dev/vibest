@@ -202,7 +202,7 @@ environment UUID; a saved herdr machine is not a route for hooks or worktree ope
   which core reads as absent. The runtime’s `open` target is the caller's herdr location as JSON, read only by runtime-herdr.
 - **Agent names.** A vibest session's agent is `s-` and the first 30 hex digits of its id (herdr allows
   `[a-z][a-z0-9_-]{0,31}`), so `herdr agent list` shows which session runs where; any other agent `open` starts is
-  `vbt-` and random hex. Never the pane id: it is reused and carries uppercase (`w1:pC`). herdr's `done` is `idle`.
+  `vbt-` and random hex. Never the pane id: it is reused and carries uppercase (`w1:pC`). herdr's `agent_status` is passed through as it is.
 - **open.** An agent another environment started (`remote`, from `remote.run`) opens in herdr's default session `default`
   (`DEFAULT_SESSION_NAME`, also what `herdr machine add` uses without `--remote-session`), never beside a pane, so the
   environment that started it can save that session as a herdr machine. Otherwise the session is `near`'s, else the

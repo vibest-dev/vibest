@@ -126,6 +126,7 @@ export class FakeRuntime extends Context.Service<
       ) => Effect.Effect<void>
     >
     readonly onKilled: Ref.Ref<(sessions: ReadonlyArray<string>) => Effect.Effect<void>>
+    readonly onPrompted: Ref.Ref<(session: string, text: string) => Effect.Effect<void>>
     readonly skipPromptUpdates: Ref.Ref<number>
     readonly events: PubSub.PubSub<RuntimeEvent>
   }
@@ -164,6 +165,7 @@ export class FakeRuntime extends Context.Service<
       >(() => Effect.void)
 
       const onKilled = yield* Ref.make<(sessions: ReadonlyArray<string>) => Effect.Effect<void>>(() => Effect.void)
+      const onPrompted = yield* Ref.make<(session: string, text: string) => Effect.Effect<void>>(() => Effect.void)
 
       let counter = 0
       const next = () => Effect.sync(() => ++counter)
@@ -487,8 +489,13 @@ export class FakeRuntime extends Context.Service<
                 !options.promptsIgnored &&
                 agent.registerPrompt !== false &&
                 !(yield* Ref.modify(skipPromptUpdates, (n) => [n > 0, n > 0 ? n - 1 : 0] as const))
-              )
+              ) {
                 yield* updateAgent(terminal.id, (current) => ({ ...current, status: "working", seq: current.seq + 1 }))
+
+                if (agent.vibestSession !== undefined)
+                  yield* (yield* Ref.get(onPrompted))(agent.vibestSession, input.text)
+              }
+
               const interrupts = (input.keys ?? []).some((key) => key === "esc" || key === "ctrl+c")
 
               if (interrupts && !options.interruptIgnored && (agent.status === "working" || agent.status === "blocked"))
@@ -655,6 +662,7 @@ export class FakeRuntime extends Context.Service<
         events,
         onStarted,
         onKilled,
+        onPrompted,
       })
     })
 

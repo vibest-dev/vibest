@@ -33,6 +33,8 @@ const readyForPrompt = {
   idle: true,
   working: false,
   blocked: false,
+  done: true,
+  error: true,
   unknown: false,
 } as const satisfies Record<typeof AgentStatus.Type, boolean>
 

@@ -104,7 +104,7 @@ describe("session references across environments", () => {
             ],
           },
           execution: null,
-          state: "idle",
+          state: "open",
           createdAt: 1,
           activeAt: 1,
         }

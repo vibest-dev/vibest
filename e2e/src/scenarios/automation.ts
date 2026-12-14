@@ -281,7 +281,7 @@ const checks: ReadonlyArray<Check> = [
 
         const waiting = await others(entry)
         expect(
-          waiting.length === 1 && waiting[0]!.state === "waiting",
+          waiting.length === 1 && waiting[0]!.state === "queued",
           `sessions after the run: ${JSON.stringify(waiting)}`,
         )
         const got = await w.json<Got>(["automation", "get", queued], opts)
@@ -296,7 +296,7 @@ const checks: ReadonlyArray<Check> = [
         await Bun.sleep(3_000)
         const after = await others(entry)
         expect(
-          after.length === 1 && after[0]!.sessionId === waiting[0]!.sessionId && after[0]!.state === "waiting",
+          after.length === 1 && after[0]!.sessionId === waiting[0]!.sessionId && after[0]!.state === "queued",
           `sessions after the restart: ${JSON.stringify(after)}`,
         )
         expect(

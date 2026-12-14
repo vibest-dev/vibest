@@ -227,7 +227,7 @@ const checks: ReadonlyArray<Check> = [
         const stateOnB = async () =>
           (JSON.parse(await s!.okB(["ls"])) as { data: Array<Listed> }).data.find((r) => r.sessionId === second)?.state
 
-        await until("the second waits for a slot on B", async () => (await stateOnB()) === "waiting", 30_000)
+        await until("the second waits for a slot on B", async () => (await stateOnB()) === "queued", 30_000)
 
         const pidOfB = async () =>
           (
@@ -249,7 +249,7 @@ const checks: ReadonlyArray<Check> = [
           },
           60_000,
         )
-        expect((await stateOnB()) === "waiting", `the second after B's restart: ${await stateOnB()}`)
+        expect((await stateOnB()) === "queued", `the second after B's restart: ${await stateOnB()}`)
         expect(!s.subs.asked("mqueued"), "the second started before a slot was free")
         await s.okA(["archive", first, "--environment-id", s.bId])
         await until("the second's notice", () => s!.notices(second, "mqueued") === 1, 120_000)

@@ -1,5 +1,4 @@
 import type { Actor, Event } from "@vibest/schema/event"
-import type { AgentStatus } from "@vibest/schema/session"
 import { SessionEvent } from "@vibest/schema/session-event"
 
 import type { ExecutionEnd } from "../database/rows.ts"
@@ -20,8 +19,6 @@ export type ProcessRow = {
   readonly harness: string
   readonly readyAt: number | null
 }
-
-export type IdleSeen = { readonly execution: number; readonly at: number } | undefined
 
 export type Interruption = { readonly execution: number; readonly actor: Actor } | undefined
 
@@ -51,12 +48,9 @@ export type Input =
     }
   | {
       readonly type: "observed"
-      readonly state: AgentStatus
       readonly needsReady: boolean
       readonly at: number
       readonly confirmWithin: number
-      readonly hookGrace: number
-      readonly idleSeen: IdleSeen
     }
 
 type FactOf<D extends Event.Definition> = {
@@ -80,17 +74,8 @@ export type Verdict =
   | { readonly kind: "duplicate"; readonly active: boolean }
   | { readonly kind: "typed"; readonly execution: number; readonly allocated: boolean }
   | { readonly kind: "ended"; readonly execution: number; readonly current: boolean }
-  | {
-      readonly kind: "watching"
-      readonly idleSeen: IdleSeen
-      readonly due?: { readonly timer: "miss" | "grace"; readonly after: number }
-    }
-  | {
-      readonly kind: "expired"
-      readonly execution: number
-      readonly outcome: "not_started" | "lost"
-      readonly idleSeen: IdleSeen
-    }
+  | { readonly kind: "watching"; readonly due?: { readonly after: number } }
+  | { readonly kind: "expired"; readonly execution: number }
 
 export type Transition = { readonly facts: ReadonlyArray<Fact>; readonly verdict: Verdict }
 
@@ -270,34 +255,13 @@ const observed = (
   input: Extract<Input, { type: "observed" }>,
 ): Transition => {
   const open = rows.find((row) => row.open)
-
-  if (open === undefined) return nothing({ kind: "watching", idleSeen: input.idleSeen })
-  const idle = input.state === "idle"
-  const worked = open.started || open.typed !== null
   const readyAt = process?.readyAt ?? null
 
-  if (idle && !worked && !(input.needsReady && readyAt === null)) {
-    const left = input.confirmWithin - (input.at - Math.max(open.allocatedAt, readyAt ?? 0))
+  if (open === undefined || open.started || open.typed !== null || (input.needsReady && readyAt === null))
+    return nothing({ kind: "watching" })
+  const left = input.confirmWithin - (input.at - Math.max(open.allocatedAt, readyAt ?? 0))
 
-    return nothing(
-      left <= 0
-        ? { kind: "expired", execution: open.id, outcome: "not_started", idleSeen: input.idleSeen }
-        : { kind: "watching", idleSeen: undefined, due: { timer: "miss", after: left } },
-    )
-  }
-
-  if (input.state === "blocked") return nothing({ kind: "watching", idleSeen: input.idleSeen })
-
-  if (!idle || !worked) return nothing({ kind: "watching", idleSeen: undefined })
-  const since = input.idleSeen?.execution === open.id ? input.idleSeen.at : input.at
-  const idleSeen = { execution: open.id, at: since }
-  const left = input.hookGrace - (input.at - since)
-
-  return nothing(
-    left > 0
-      ? { kind: "watching", idleSeen, due: { timer: "grace", after: left } }
-      : { kind: "expired", execution: open.id, outcome: "lost", idleSeen },
-  )
+  return nothing(left <= 0 ? { kind: "expired", execution: open.id } : { kind: "watching", due: { after: left } })
 }
 
 export const transition = (

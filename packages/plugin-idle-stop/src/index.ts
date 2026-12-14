@@ -9,7 +9,7 @@ const idleMinutesOf = (options: PluginOptions) =>
   Predicate.isNumber(options.idleMinutes) && options.idleMinutes > 0 ? options.idleMinutes : DEFAULT_IDLE_MINUTES
 
 const idleFor = (session: Session.Info, now: number, idle: Duration.Duration) =>
-  session.parentSessionId !== null && session.state === "idle" && now - session.activeAt >= Duration.toMillis(idle)
+  session.parentSessionId !== null && session.state === "open" && now - session.activeAt >= Duration.toMillis(idle)
 
 export default Plugin.define({
   id: ID,

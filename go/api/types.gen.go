@@ -7124,14 +7124,14 @@ func (v *SessionSendInput) UnmarshalJSON(data []byte) error {
 
 type SessionState string
 
-const SessionStateWaiting SessionState = "waiting"
+const SessionStateQueued SessionState = "queued"
 const SessionStateRunning SessionState = "running"
-const SessionStateIdle SessionState = "idle"
+const SessionStateOpen SessionState = "open"
 const SessionStateStopped SessionState = "stopped"
 const SessionStateArchived SessionState = "archived"
 
 func (v SessionState) serdeEnum() serdeEnum {
-	return serdeEnum{name: "SessionState", variants: []string{"waiting", "running", "idle", "stopped", "archived"}}
+	return serdeEnum{name: "SessionState", variants: []string{"queued", "running", "open", "stopped", "archived"}}
 }
 
 func (v *SessionState) UnmarshalJSON(data []byte) error {
@@ -7143,10 +7143,12 @@ type SessionStatusStatus string
 const SessionStatusStatusIdle SessionStatusStatus = "idle"
 const SessionStatusStatusWorking SessionStatusStatus = "working"
 const SessionStatusStatusBlocked SessionStatusStatus = "blocked"
+const SessionStatusStatusDone SessionStatusStatus = "done"
+const SessionStatusStatusError SessionStatusStatus = "error"
 const SessionStatusStatusUnknown SessionStatusStatus = "unknown"
 
 func (v SessionStatusStatus) serdeEnum() serdeEnum {
-	return serdeEnum{name: "SessionStatusStatus", variants: []string{"idle", "working", "blocked", "unknown"}}
+	return serdeEnum{name: "SessionStatusStatus", variants: []string{"idle", "working", "blocked", "done", "error", "unknown"}}
 }
 
 func (v *SessionStatusStatus) UnmarshalJSON(data []byte) error {

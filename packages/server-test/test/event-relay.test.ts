@@ -111,7 +111,7 @@ const remoteSession = (environmentId: Environment.Id, sessionId: string, project
   to: [],
   task: null,
   execution: null,
-  state: "idle" as const,
+  state: "open" as const,
   createdAt: 1000,
   activeAt: 1000,
 })
