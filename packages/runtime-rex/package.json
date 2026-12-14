@@ -12,7 +12,6 @@
     "lint": "cd ../.. && oxlint packages/runtime-rex"
   },
   "dependencies": {
-    "@effect/platform-node-shared": "catalog:",
     "@vibest/plugin": "workspace:*",
     "@vibest/schema": "workspace:*",
     "effect": "catalog:"

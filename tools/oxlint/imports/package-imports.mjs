@@ -38,6 +38,7 @@ const allowed = {
     "@vibest/plugin-builtins",
     "@vibest/herdr-sdk",
     "@vibest/herdr-core-sdk",
+    "=@vibest/runtime-rex/node",
     "@vibest/a2ui",
   ],
   "plugin-harnesses": ["@vibest/plugin", "@vibest/schema"],

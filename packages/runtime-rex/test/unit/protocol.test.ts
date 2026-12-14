@@ -5,10 +5,17 @@ import os from "node:os"
 import path from "node:path"
 
 import { assert, describe, it } from "@effect/vitest"
-import { Effect, Option, Stream } from "effect"
+import { Effect, FileSystem, Option, Path, Stream } from "effect"
 
-import { connect } from "../../src/client.ts"
+import { RexConnector } from "../../src/client.ts"
+import * as RexNode from "../../src/node.ts"
 import { make } from "../../src/terminal-runtime.ts"
+
+const connect = (socket: string) =>
+  RexConnector.pipe(
+    Effect.flatMap((connector) => connector.connect(socket)),
+    Effect.provide(RexNode.layer),
+  )
 
 const OPCODE = { continuation: 0, text: 1, close: 8, ping: 9, pong: 10 } as const
 
@@ -359,12 +366,11 @@ describe("runtime-rex against a Rex server older than API revision 31", () => {
     Effect.gen(function* () {
       const { socket } = yield* fakeServer(11)
 
-      const runtime = yield* make({
-        connect: connect(socket),
-        socket,
-        scope: yield* Effect.scope,
-        shell: "/bin/sh",
-      })
+      const runtime = yield* make({ socket, shell: "/bin/sh" }).pipe(
+        Effect.provide(RexNode.layer),
+        Effect.provideService(FileSystem.FileSystem, FileSystem.makeNoop({})),
+        Effect.provide(Path.layer),
+      )
 
       const first = yield* runtime.events.pipe(
         Stream.filter((event) => event.type === "runtime" && event.status.status !== "offline"),

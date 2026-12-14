@@ -7,6 +7,7 @@ import { nodeUnixHttpClient } from "@vibest/client/unix-http.node"
 import { UserPlatform } from "@vibest/core/session/system-prompt"
 import * as HcBun from "@vibest/herdr-core-sdk/bun"
 import * as HerdrBun from "@vibest/herdr-sdk/bun"
+import * as RexNode from "@vibest/runtime-rex/node"
 import { UserUid } from "@vibest/schema/layout"
 import { Cause, Duration, Effect, FileSystem, Layer, Stdio, Stream } from "effect"
 import { Digest, SecureRandom } from "effect/crypto"
@@ -73,6 +74,7 @@ export const services = Layer.mergeAll(
   unrefStdio,
   HerdrBun.layerSocketConnector,
   HcBun.layerSocketConnector,
+  RexNode.layer,
   Layer.succeed(SocketConnector.Service, (endpoint) => BunSocket.makeNet({ path: endpoint })),
   Layer.succeed(UserUid, process.getuid?.()),
   Layer.succeed(HttpConnector.Service, nodeUnixHttpClient),
