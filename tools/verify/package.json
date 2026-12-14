@@ -11,6 +11,9 @@
   "devDependencies": {
     "@types/node": "26.6.11",
     "@vibest/cli": "workspace:*",
+    "@vibest/e2e": "workspace:*",
+    "@vibest/plugin": "workspace:*",
+    "@vibest/schema": "workspace:*",
     "@vibest/typescript": "workspace:*",
     "effect": "catalog:"
   }

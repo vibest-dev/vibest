@@ -5,6 +5,7 @@ import fsPromises from "node:fs/promises"
 import os from "node:os"
 import path from "node:path"
 
+import { binary as VIBEST_BIN } from "@vibest/cli/workspace"
 import { PROTOCOL_HEADER } from "@vibest/schema/headers"
 import { AgentStatus } from "@vibest/schema/session"
 import { PROTOCOL } from "@vibest/schema/version"
@@ -23,8 +24,6 @@ import {
 import type { CommandResult, EvalCliOptions, StoryRunReport, StorySpec } from "./types.ts"
 
 const isJsonObject = Schema.is(Schema.JsonObject)
-const REPO_ROOT = path.resolve(import.meta.dirname, "../../..")
-const VIBEST_BIN = path.join(REPO_ROOT, "packages/cli/dist/vibest")
 
 const shSingle = (s: string): string => `'${s.replaceAll("'", `'\\''`)}'`
 

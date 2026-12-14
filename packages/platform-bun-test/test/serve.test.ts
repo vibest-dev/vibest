@@ -9,9 +9,16 @@ import * as Platform from "@vibest/platform-bun/bun"
 import { ID } from "@vibest/schema/id"
 import { Layout } from "@vibest/schema/layout"
 import { PROTOCOL } from "@vibest/schema/version"
-import { PATH_WITHOUT_HARNESS_CLIS, pingOf, recordedInfo, runVibestd, tempDirectory } from "@vibest/testkit/fakes"
+import {
+  PATH_WITHOUT_HARNESS_CLIS,
+  pingOf,
+  recordedInfo,
+  runVibestd as startVibestd,
+  tempDirectory,
+} from "@vibest/testkit/fakes"
 import { Effect, Fiber, FileSystem } from "effect"
 
+const runVibestd = startVibestd(require.resolve("@vibest/cli/main"))
 const execFile = util.promisify(childProcess.execFile)
 
 const server = (home: string) =>

@@ -1,6 +1,7 @@
 import path from "node:path"
 
-import { runChecks } from "../../e2e/src/runner/run.ts"
+import { runChecks } from "@vibest/e2e/runner/run"
+
 import teams from "./teams.ts"
 
 const args = process.argv.slice(2)

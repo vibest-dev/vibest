@@ -16,22 +16,14 @@ import { sessionHeaders } from "@vibest/protocol/protocol"
 import { KIND as RUNTIME } from "@vibest/runtime-herdr/terminal-runtime"
 import { Layout } from "@vibest/schema/layout"
 import { Session as SessionSchema } from "@vibest/schema/session"
-import {
-  authed,
-  FakeGit,
-  FakeRuntime,
-  runVibest,
-  stopRecorded,
-  type TestServices,
-  until,
-  writeEnd,
-  projectOf,
-} from "@vibest/testkit/fakes"
+import { authed, FakeGit, FakeRuntime, type TestServices, until, writeEnd, projectOf } from "@vibest/testkit/fakes"
 import { asCli, test as rpcTest } from "@vibest/testkit/rpc-helpers"
 import { Cause, Effect, Exit, FileSystem, Layer, Option, Path, type Scope } from "effect"
 import { TestClock } from "effect/testing"
 
 import * as Platform from "#platform"
+
+import { runVibest, stopRecorded } from "./run.ts"
 
 const scopedRealPathTempDirectory = (prefix: string) =>
   Effect.gen(function* () {

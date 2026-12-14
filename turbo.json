@@ -164,7 +164,12 @@
     },
     "@vibest/server-test#test": {
       "dependsOn": ["^typecheck", "@vibest/cli#build"],
-      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/skills/**/*.md", "$TURBO_ROOT$/docs/features/**/*.md"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/skills/**/*.md",
+        "$TURBO_ROOT$/docs/features/**/*.md",
+        "$TURBO_ROOT$/go/cli/endpoints.gen.go"
+      ],
       "outputs": []
     },
     "@vibest/harness-agy#test": {
@@ -195,6 +200,7 @@
       "dependsOn": ["@vibest/cli#build"],
       "inputs": [
         "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/e2e/package.json",
         "$TURBO_ROOT$/e2e/src/**",
         "$TURBO_ROOT$/tools/vitest/src/reap.ts",
         "$TURBO_ROOT$/.github/actions/e2e-tools/action.yml"

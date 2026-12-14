@@ -2,6 +2,7 @@ import fs from "node:fs/promises"
 import path from "node:path"
 
 import { SqliteClient } from "@effect/sql-sqlite-bun"
+import { binary } from "@vibest/cli/workspace"
 import { Bus } from "@vibest/core/bus"
 import { Database, SQL_NAMES } from "@vibest/core/database/database"
 import { Identity } from "@vibest/core/identity"
@@ -12,8 +13,6 @@ import { SessionStore } from "@vibest/core/session/store"
 import { Effect, Layer, Predicate, Schema } from "effect"
 import { SecureRandom } from "effect/crypto"
 
-const checkout = path.resolve(import.meta.dirname, "../../..")
-const binary = path.join(checkout, "packages/cli/dist/vibest")
 const sizes = [200, 1000]
 const runs = 20
 const defaultPageSize = 50

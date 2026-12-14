@@ -12,7 +12,7 @@ import { sessionHeaders } from "@vibest/protocol/protocol"
 import { KIND as RUNTIME } from "@vibest/runtime-herdr/terminal-runtime"
 import { Session } from "@vibest/schema/session"
 import { PROTOCOL } from "@vibest/schema/version"
-import { pingOf, projectOf, runVibest, runVibestd, stopRecorded, tempDirectory } from "@vibest/testkit/fakes"
+import { pingOf, projectOf, tempDirectory } from "@vibest/testkit/fakes"
 import { database, testIdentity } from "@vibest/testkit/unit-helpers"
 import { Effect, Exit, Fiber, FileSystem, Option, Schedule } from "effect"
 import { TestClock } from "effect/testing"
@@ -21,6 +21,7 @@ import * as Platform from "#platform"
 
 import { VERSION } from "../src/version.ts"
 import { replyJson } from "./fake-vibestd.ts"
+import { runVibest, runVibestd, stopRecorded } from "./run.ts"
 
 layer(Platform.services)("server stop and ping socket handling", (it) => {
   it.effect(

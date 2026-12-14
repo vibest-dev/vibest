@@ -6,7 +6,11 @@ import { checkToolCalls } from "@vibest/codemode/check"
 import { VibestApiTools } from "@vibest/server/codemode/vibest-api-tools"
 
 const ROOT = path.resolve(import.meta.dirname, "../../..")
-const SOURCES = ["skills", "docs/features"]
+
+const SOURCES = [
+  path.dirname(require.resolve("@vibest/skills/package.json")),
+  path.join(path.dirname(require.resolve("@vibest/docs/package.json")), "features"),
+]
 
 const markdownFiles = (dir: string): ReadonlyArray<string> =>
   fs
@@ -25,7 +29,7 @@ describe("CodeMode examples", () => {
   it("every tools.vibest call written in skills and docs names a tool CodeMode declares, with its arguments", () => {
     const tools = VibestApiTools.declaredTools(VibestApiTools.ALLOWED_VIBEST_OPERATIONS)
 
-    const found = SOURCES.flatMap((source) => markdownFiles(path.join(ROOT, source))).flatMap((file) =>
+    const found = SOURCES.flatMap(markdownFiles).flatMap((file) =>
       examples(fs.readFileSync(file, "utf8")).map((code) => ({ file: path.relative(ROOT, file), code })),
     )
 

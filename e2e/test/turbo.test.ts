@@ -91,8 +91,9 @@ test("standalone harness builds use the writer and CLI version, not the built CL
       expect(Object.keys(task(`@vibest/cli#${target}`).inputs)).toContain(`../../tools/harness-build/${file}`)
   }
 
-  for (const harness of ["agy", "grok"]) {
+  for (const harness of ["agy", "claude", "grok", "opencode", "pi"]) {
     const build = task(`@vibest/harness-${harness}#build`)
+    expect(task("@vibest/cli#build").dependencies).toContain(build.taskId)
     const dependencies = new Set(build.dependencies)
 
     for (const id of dependencies) for (const dependency of task(id).dependencies) dependencies.add(dependency)
@@ -100,8 +101,10 @@ test("standalone harness builds use the writer and CLI version, not the built CL
     expect(Object.keys(build.inputs)).toContain("../cli/package.json")
     expect(dependencies.has(writer.taskId)).toBe(true)
     expect(dependencies.has("@vibest/cli#build")).toBe(false)
-    expect(task(`@vibest/harness-${harness}#test`).dependencies).toContain("@vibest/cli#build")
   }
+
+  for (const harness of ["agy", "grok"])
+    expect(task(`@vibest/harness-${harness}#test`).dependencies).toContain("@vibest/cli#build")
 })
 
 test("Vitest runs hash their shared config, setup, reporter and process cleanup", () => {
@@ -126,7 +129,7 @@ test("Vitest runs hash their shared config, setup, reporter and process cleanup"
     expect(Object.keys(owner.inputs)).toContain(`src/${file}`)
 })
 
-test("harness keys include the CLI manifest imported by TypeScript and the notice copied by Claude", () => {
+test("harness keys include the CLI manifest and the notice copied by Claude", () => {
   for (const harness of ["agy", "grok", "claude"])
     expect(Object.keys(task(`@vibest/harness-${harness}#typecheck`).inputs)).toContain("../cli/package.json")
 

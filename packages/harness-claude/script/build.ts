@@ -2,14 +2,13 @@ import fs from "node:fs"
 import path from "node:path"
 import url from "node:url"
 
-import release from "../../cli/package.json" with { type: "json" }
+import { workspaceCli } from "@vibest/harness-build/cli"
+
 import manifest from "../src/manifest.json" with { type: "json" }
 
 const root = path.dirname(path.dirname(url.fileURLToPath(import.meta.url)))
 
-const { version } = release
-
-if (version === "") throw new Error("packages/cli/package.json has no version")
+const { version } = workspaceCli()
 
 const outdir = path.resolve(process.argv[2] ?? path.join(root, "dist"))
 

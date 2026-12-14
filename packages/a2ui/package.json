@@ -20,6 +20,7 @@
   "devDependencies": {
     "@effect/vitest": "catalog:",
     "@types/bun": "catalog:",
+    "@vibest/skills": "workspace:*",
     "@vibest/typescript": "workspace:*",
     "@vibest/vitest": "workspace:*",
     "vitest": "catalog:"
