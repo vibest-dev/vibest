@@ -183,6 +183,21 @@ const make = Effect.gen(function* () {
       : Effect.fail(agentNotFound(id, agents))
   }
 
+  const storedChoice = (current: SessionRow | undefined, named: Required<Launch.LaunchChoice>) => {
+    const stored = current?.process
+
+    if (!stored || (named.harness !== undefined && named.harness !== stored.harness))
+      return { harness: named.harness, provider: named.provider, model: named.model }
+
+    const provider = named.provider ?? stored.provider ?? undefined
+
+    return {
+      harness: stored.harness,
+      provider,
+      model: named.model ?? (provider === (stored.provider ?? undefined) ? (stored.model ?? undefined) : undefined),
+    }
+  }
+
   const decide = (input: {
     readonly root: string
     readonly agent: string | undefined
@@ -199,9 +214,7 @@ const make = Effect.gen(function* () {
       const decision = yield* plugins.start({
         ...facts,
         agent,
-        harness: input.harness ?? (input.current === undefined ? undefined : harnessIdOf(input.current)),
-        provider: input.provider,
-        model: input.model,
+        ...storedChoice(input.current, input),
         harnesses: yield* withHarness(harnessList),
         environmentId: self.id,
         runtime: input.runtime,

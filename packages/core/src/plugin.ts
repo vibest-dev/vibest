@@ -511,9 +511,11 @@ export const makeHost = (options: { readonly timeout?: Duration.Input } = {}) =>
         if (event.harness === undefined && decisions.harness === undefined) {
           event.harness = inherit?.harness
 
-          if (decisions.provider === undefined) event.provider ??= inherit?.provider
+          if (event.provider === undefined && decisions.provider === undefined) {
+            event.provider = inherit?.provider
 
-          if (decisions.model === undefined) event.model ??= inherit?.model
+            if (decisions.model === undefined) event.model ??= inherit?.model
+          }
 
           if (event.harness === undefined && phases.fallback !== undefined) yield* dispatch(phases.fallback)
         }

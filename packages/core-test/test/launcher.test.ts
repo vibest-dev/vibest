@@ -258,6 +258,49 @@ describe.concurrent("Launcher project near-terminal", () => {
   )
 
   test(
+    "SessionLaunch.launch on resume keeps the stored harness, provider and model unless the group is overridden",
+    Effect.gen(function* () {
+      const sessionStore = yield* SessionStore.Service
+      const entry = yield* SessionLaunch.Service
+      const repo = yield* makeRepository
+      const projectId = yield* projectOf(repo)
+
+      const launchInput: Parameters<SessionLaunch.Interface["launch"]>[0] = {
+        projectId,
+        root: repo,
+        sessionId: undefined,
+        harnessSession: "continue",
+        harness: undefined,
+        provider: undefined,
+        model: undefined,
+        focus: false,
+        runtime: "herdr",
+        agent: "coordinator",
+      }
+
+      const relaunch = (choice: Partial<typeof launchInput>) =>
+        Effect.gen(function* () {
+          yield* entry.launch({ ...launchInput, ...choice })
+          const row = (yield* sessionStore.lastOpenedRoot(projectId))!
+          yield* sessionStore.endProcess(row.id, "exited")
+
+          return { harness: row.process?.harness, provider: row.process?.provider, model: row.process?.model }
+        })
+
+      assert.deepStrictEqual(yield* relaunch({ harnessSession: "new", harness: "pi", provider: "p1", model: "m1" }), {
+        harness: "pi",
+        provider: "p1",
+        model: "m1",
+      })
+      assert.deepStrictEqual(yield* relaunch({}), { harness: "pi", provider: "p1", model: "m1" })
+      assert.deepStrictEqual(yield* relaunch({ harness: "pi" }), { harness: "pi", provider: "p1", model: "m1" })
+      assert.deepStrictEqual(yield* relaunch({ model: "m2" }), { harness: "pi", provider: "p1", model: "m2" })
+      assert.deepStrictEqual(yield* relaunch({ provider: "p2" }), { harness: "pi", provider: "p2", model: null })
+      assert.deepStrictEqual(yield* relaunch({ harness: "claude" }), { harness: "claude", provider: null, model: null })
+    }),
+  )
+
+  test(
     "child session passes creator terminal as parent and near, while top-level sessions pass no parent",
     Effect.gen(function* () {
       const sessionStore = yield* SessionStore.Service

@@ -267,9 +267,12 @@ Hooks see caller and agent selections before parent or global defaults. On a new
 start as `undefined`, even when the parent has a model.
 A later hook sees earlier edits. To respect an existing choice, leave the launch alone when any of `harness`,
 `provider` or `model` is set. If no one selects a harness, missing fields come from the parent after routing.
-Selecting a harness, even the parent's, takes none of the parent's defaults. A hook that needs to clear a parent's
-defaults must now select a harness, not assign `undefined` to an already absent field. Handoffs still start with
-the requested switch applied to the current launch. If no harness was selected or inherited, the enabled
+Selecting a harness, even the parent's, takes none of the parent's defaults, and selecting a provider takes no model
+from the parent. A hook that needs to clear a parent's
+defaults must select a harness (or, for the parent's model only, a provider), not assign `undefined` to an already
+absent field. Handoffs still start with the requested switch applied to the current launch. On a resume of a root
+session, hooks see the session's stored harness, provider and model as already set, minus what the request's own
+`--harness` or `--provider` replaced. If no harness was selected or inherited, the enabled
 global default runs last. The routing record names which plugin changed each field.
 
 **Refuse**: fail with `new SessionRefused({ reason })` (the Promise form throws it). The start fails before any terminal or worktree exists, and the
