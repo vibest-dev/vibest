@@ -52,6 +52,8 @@ export const pre = (
     const agy = yield* agyPlugin(readTranscript)
     const grok = yield* grokPlugin
     const opencode = yield* opencodePlugin
+    const herdrCore = yield* runtimeHerdrCore
+    const herdr = yield* runtimeHerdr
     const agentFiles = yield* agentFilesPlugin(home)
     const defaultHarness = yield* savedHarness(home, defaultHarnessOf)
 
@@ -63,8 +65,8 @@ export const pre = (
       builtin(agy),
       builtin(grok),
       builtin(opencode),
-      builtin(runtimeHerdrCore),
-      builtin(runtimeHerdr),
+      builtin(herdrCore),
+      builtin(herdr),
       builtin(runtimeRex),
       builtin(runtimeChoicePlugin()),
       builtin(harnessDefaultPlugin(defaultHarness)),

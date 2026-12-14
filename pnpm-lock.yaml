@@ -884,6 +884,9 @@ importers:
       '@vibest/core':
         specifier: workspace:*
         version: link:../core
+      '@vibest/herdr-core-sdk':
+        specifier: workspace:*
+        version: link:../herdr-core-sdk
       '@vibest/herdr-sdk':
         specifier: workspace:*
         version: link:../herdr-sdk
@@ -1218,9 +1221,6 @@ importers:
 
   packages/runtime-herdr:
     dependencies:
-      '@effect/platform-node-shared':
-        specifier: 4.1.7
-        version: 4.1.7(effect@4.1.7)
       '@vibest/herdr-sdk':
         specifier: workspace:*
         version: link:../herdr-sdk
@@ -1240,9 +1240,6 @@ importers:
 
   packages/runtime-herdr-core:
     dependencies:
-      '@effect/platform-node-shared':
-        specifier: 4.1.7
-        version: 4.1.7(effect@4.1.7)
       '@vibest/herdr-core-sdk':
         specifier: workspace:*
         version: link:../herdr-core-sdk

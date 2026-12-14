@@ -1,4 +1,3 @@
-import { NodeFileSystem, NodePath } from "@effect/platform-node-shared"
 import { api, type HcFailure, type HcClient, HcTransportError, type Notice } from "@vibest/herdr-core-sdk"
 import type * as VibestPlugin from "@vibest/plugin/builtin"
 import { Runtime as RuntimeApi } from "@vibest/plugin/builtin"
@@ -11,9 +10,9 @@ import {
   Deferred,
   Duration,
   Effect,
-  type FileSystem,
+  FileSystem,
   Option,
-  type Path,
+  Path,
   Predicate,
   PubSub,
   type Scope,
@@ -211,9 +210,11 @@ export const make = (deps: {
   readonly caller?: VibestPlugin.Runtime.RuntimeCaller<HcTerminal>
   readonly link?: VibestPlugin.Runtime.RuntimeDefinition<HcTerminal>["link"]
   readonly locate?: VibestPlugin.Runtime.RuntimeDefinition<HcTerminal>["locate"]
-}): Effect.Effect<Runtime> =>
+}): Effect.Effect<Runtime, never, FileSystem.FileSystem | Path.Path> =>
   Effect.gen(function* () {
     const { connect, scope } = deps
+    const fs = yield* FileSystem.FileSystem
+    const path = yield* Path.Path
     const typedLaunchMs = Duration.toMillis(deps.typedLaunch ?? Duration.millis(TYPED_LAUNCH_MS))
     const events = yield* PubSub.unbounded<RuntimeEvent>()
     const cores = new Map<string, Core>()
@@ -424,8 +425,8 @@ export const make = (deps: {
     const written = <A>(line: Effect.Effect<A, { readonly message: string }, FileSystem.FileSystem | Path.Path>) =>
       line.pipe(
         Effect.mapError((e) => new RuntimeApi.RuntimeError({ code: "failed", message: e.message })),
-        Effect.provide(NodeFileSystem.layer),
-        Effect.provide(NodePath.layer),
+        Effect.provideService(FileSystem.FileSystem, fs),
+        Effect.provideService(Path.Path, path),
       )
 
     const typed = (launch: VibestPlugin.Launch) => written(typedLine(launch))

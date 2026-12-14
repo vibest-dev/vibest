@@ -42,7 +42,6 @@ const scriptedRuntime = (answer: Scripted, pushed: Stream.Stream<PushFrame> = St
     const runtime = yield* fromPool({
       pool,
       spawner: yield* ChildProcessSpawner.ChildProcessSpawner,
-      fs: undefined,
       scope: yield* Effect.scope,
     })
 
@@ -195,7 +194,6 @@ describe("herdr event stream", () => {
       const runtime = yield* fromPool({
         pool,
         spawner: yield* ChildProcessSpawner.ChildProcessSpawner,
-        fs: undefined,
         scope: yield* Effect.scope,
       })
 
@@ -298,7 +296,6 @@ describe("open with stale near", () => {
       const runtime = yield* fromPool({
         pool,
         spawner: yield* ChildProcessSpawner.ChildProcessSpawner,
-        fs: undefined,
         scope: yield* Effect.scope,
       })
 

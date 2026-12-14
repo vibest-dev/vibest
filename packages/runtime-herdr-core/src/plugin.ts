@@ -1,17 +1,10 @@
-import * as NodePath from "@effect/platform-node-shared/NodePath"
-import * as NodeSocket from "@effect/platform-node-shared/NodeSocket"
 import { DEFAULT_SESSION, defaultSocketPath, Hc, SocketConnector } from "@vibest/herdr-core-sdk"
 import * as VibestPlugin from "@vibest/plugin/builtin"
-import { Config, Effect, Layer, Option, Stream } from "effect"
+import { Config, Effect, FileSystem, Option, Path, Stream } from "effect"
 
 import { CALLER_ENV, terminalFrom } from "./caller.ts"
 import * as Machines from "./machines.ts"
 import { type HcTerminal, make } from "./terminal-runtime.ts"
-
-const platform = Layer.mergeAll(
-  Layer.succeed(SocketConnector, (endpoint: string) => NodeSocket.makeNet({ path: endpoint })),
-  NodePath.layer,
-)
 
 const callerFor = (defaultSocket: string): VibestPlugin.Runtime.RuntimeCaller<HcTerminal> => ({
   env: CALLER_ENV,
@@ -26,34 +19,43 @@ const hcSession = Effect.gen(function* () {
   return Option.getOrElse(yield* set("HC_SESSION"), () => DEFAULT_SESSION)
 })
 
-export const plugin: VibestPlugin.Plugin.Plugin = VibestPlugin.Plugin.define({
-  id: "vibest.runtime-herdr-core",
-  effect: (context) =>
-    Effect.gen(function* () {
-      const socket = yield* defaultSocketPath().pipe(Effect.provide(platform), Effect.orDie)
-      const session = yield* hcSession.pipe(Effect.orDie)
-      const connect = (socketPath: string) => Hc.make(socketPath).pipe(Effect.provide(platform))
-      const home = yield* connect(socket)
+export const plugin = Effect.gen(function* () {
+  const connector = yield* SocketConnector
+  const fs = yield* FileSystem.FileSystem
+  const path = yield* Path.Path
 
-      const definition = yield* make({
-        connect,
-        socket,
-        scope: yield* Effect.scope,
-        name: "herdr-core",
-        caller: callerFor(socket),
-        link: () =>
-          home.hello.pipe(
-            Effect.map((hello) => ({ core: hello.core.id, session })),
-            Effect.orElseSucceed(() => undefined),
-          ),
-        locate: (remote, sessions) => Machines.locate(home, remote, sessions),
-      })
+  return VibestPlugin.Plugin.define({
+    id: "vibest.runtime-herdr-core",
+    effect: (context) =>
+      Effect.gen(function* () {
+        const socket = yield* defaultSocketPath().pipe(Effect.provideService(Path.Path, path), Effect.orDie)
+        const session = yield* hcSession.pipe(Effect.orDie)
 
-      yield* context.runtime.transform((editor) => editor.add(definition))
-      yield* Machines.mirror(
-        context.environment,
-        home,
-        definition.events.pipe(Stream.filter((event) => event.type === "reset")),
-      )
-    }),
+        const connect = (socketPath: string) =>
+          Hc.make(socketPath).pipe(Effect.provideService(SocketConnector, connector))
+
+        const home = yield* connect(socket)
+
+        const definition = yield* make({
+          connect,
+          socket,
+          scope: yield* Effect.scope,
+          name: "herdr-core",
+          caller: callerFor(socket),
+          link: () =>
+            home.hello.pipe(
+              Effect.map((hello) => ({ core: hello.core.id, session })),
+              Effect.orElseSucceed(() => undefined),
+            ),
+          locate: (remote, sessions) => Machines.locate(home, remote, sessions),
+        }).pipe(Effect.provideService(FileSystem.FileSystem, fs), Effect.provideService(Path.Path, path))
+
+        yield* context.runtime.transform((editor) => editor.add(definition))
+        yield* Machines.mirror(
+          context.environment,
+          home,
+          definition.events.pipe(Stream.filter((event) => event.type === "reset")),
+        )
+      }),
+  })
 })
