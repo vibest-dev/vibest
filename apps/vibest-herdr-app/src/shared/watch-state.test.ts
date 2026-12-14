@@ -46,9 +46,9 @@ const SESSION = (title = "entry", environmentId = LOCAL) =>
     terminal: { runtime: "hc", target: { address: environmentId === LOCAL ? "t1r" : "hc-mini/t1r", socket: "/s" } },
   }).session
 
-const STATUS = (status: string, branch = "main", finished = 0) =>
+const STATUS = (status: string, branch = "main") =>
   JSON.parse(
-    `{"environmentId":"${LOCAL}","sessionId":"s1","status":"${status}","finishedTurns":${finished},"git":{"type":"known","branch":"${branch}","pushed":true,"saved":true,"why":""}}`,
+    `{"environmentId":"${LOCAL}","sessionId":"s1","status":"${status}","git":{"type":"known","branch":"${branch}","pushed":true,"saved":true,"why":""}}`,
   )
 
 const HARNESS = (type: string) =>
@@ -141,7 +141,7 @@ describe("the lists read after server.connected", () => {
   })
 
   it("ignores the answer of a read that a newer server.connected replaced, and applies the events held for the newer one", () => {
-    const client = new Client().deliver(connected(), status("blocked"), connected(), status("unseen_turn"))
+    const client = new Client().deliver(connected(), status("blocked"), connected(), status("working"))
     const [stale, fresh] = client.reads
 
     client.answer(stale!, { ...LISTS, sessions: [SESSION("stale")] })
@@ -150,7 +150,7 @@ describe("the lists read after server.connected", () => {
 
     client.answer(fresh!, LISTS)
 
-    expect(client.state.sessions[0]).toMatchObject({ session: { title: "entry" }, status: "unseen_turn" })
+    expect(client.state.sessions[0]).toMatchObject({ session: { title: "entry" }, status: "working" })
   })
 
   it("reads and replays only the connecting peer’s rows when session ids overlap", () => {

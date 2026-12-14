@@ -1637,26 +1637,7 @@
               "idle",
               "working",
               "blocked",
-              "unseen_turn",
               "unknown"
-            ]
-          },
-          "finishedTurns": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "string",
-                "enum": [
-                  "Infinity",
-                  "-Infinity",
-                  "NaN"
-                ]
-              },
-              {
-                "type": "null"
-              }
             ]
           },
           "git": {
@@ -1674,7 +1655,6 @@
           "environmentId",
           "sessionId",
           "status",
-          "finishedTurns",
           "git"
         ],
         "additionalProperties": false
@@ -9766,30 +9746,6 @@
           "createdAt",
           "durable",
           "data"
-        ],
-        "additionalProperties": false
-      },
-      "SessionSeenInput": {
-        "type": "object",
-        "properties": {
-          "finishedTurns": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "string",
-                "enum": [
-                  "Infinity",
-                  "-Infinity",
-                  "NaN"
-                ]
-              }
-            ]
-          }
-        },
-        "required": [
-          "finishedTurns"
         ],
         "additionalProperties": false
       },

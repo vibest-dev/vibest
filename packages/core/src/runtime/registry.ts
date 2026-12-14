@@ -6,7 +6,7 @@ import { formatTerminalTarget, type TerminalTarget } from "@vibest/schema/termin
 import { LayerNode } from "@vibest/util/layer-node"
 import { Cause, Context, Duration, Effect, FiberMap, Layer, Match, PubSub, type Scope, Stream } from "effect"
 
-import { type BoundProcess, Bus, RuntimeReset, TerminalExited, TerminalSeen, TerminalState } from "../bus.ts"
+import { type BoundProcess, Bus, RuntimeReset, TerminalExited, TerminalState } from "../bus.ts"
 import type { HostEnv as PluginHostEnv, RuntimesDomain } from "../plugin/domains.ts"
 import * as Registry from "../plugin/registry.ts"
 import { SessionStore } from "../session/store.ts"
@@ -47,8 +47,6 @@ const publishRuntimeEvent = (
       return Effect.flatMap(processesAt(runtime, event.terminal), (processes) =>
         Effect.asVoid(bus.publish(TerminalExited, { runtime, terminal: event.terminal, processes })),
       )
-    case "seen":
-      return Effect.asVoid(bus.publish(TerminalSeen, { runtime, terminal: event.terminal }))
     case "reset":
       return Effect.asVoid(bus.publish(RuntimeReset, { runtime }))
   }

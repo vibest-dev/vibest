@@ -54,14 +54,8 @@ export interface RuntimeReport {
   readonly checks: ReadonlyArray<RuntimeCheck>
 }
 
-export interface Seen {
-  readonly finishedTurns: number
-  readonly seenTurn: number | null
-}
-
 export type RuntimeEvent<T = TerminalTarget> =
   | { readonly type: "exited"; readonly terminal: T }
-  | { readonly type: "seen"; readonly terminal: T }
   | { readonly type: "status"; readonly terminal: T; readonly status: AgentStatus }
   | { readonly type: "reset" }
 
@@ -121,8 +115,6 @@ export interface RuntimeDefinition<T = TerminalTarget> {
 
   readonly agentStatus?: (terminal: T) => Effect.Effect<AgentStatus, RuntimeError>
   readonly harnessSessionId?: (terminal: T) => Effect.Effect<string | null, RuntimeError>
-  readonly seen?: (terminal: T) => Effect.Effect<Seen, RuntimeError>
-  readonly see?: (terminal: T, finishedTurns: number) => Effect.Effect<void, RuntimeError>
   readonly run?: (terminal: T, launch: Launch) => Effect.Effect<void, RuntimeError>
   readonly focus?: (terminal: T) => Effect.Effect<void, RuntimeError>
   readonly present?: (terminal: T, info: Readonly<Record<string, string>>) => Effect.Effect<void, RuntimeError>
@@ -212,10 +204,6 @@ export const define = <T>(spec: TypedRuntimeDefinition<T>): RuntimeDefinition =>
     ),
     ...(spec.agentStatus !== undefined && { agentStatus: wrap(spec.agentStatus) }),
     ...(spec.harnessSessionId !== undefined && { harnessSessionId: wrap(spec.harnessSessionId) }),
-    ...(spec.seen !== undefined && { seen: wrap(spec.seen) }),
-    ...(spec.see !== undefined && {
-      see: (raw, finishedTurns) => Effect.flatMap(decode(raw), (t) => spec.see!(t, finishedTurns)),
-    }),
     ...(spec.run !== undefined && { run: (raw, launch) => Effect.flatMap(decode(raw), (t) => spec.run!(t, launch)) }),
     ...(spec.focus !== undefined && { focus: wrap(spec.focus) }),
     ...(spec.present !== undefined && {

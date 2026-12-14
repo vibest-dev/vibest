@@ -42,7 +42,6 @@ export interface VibestSession {
   readonly parent: string | null
   readonly address: string | null
   readonly status: AgentStatus
-  readonly finishedTurns: number | null
   readonly branch: string
 }
 
@@ -111,10 +110,7 @@ export interface WatchedState extends VibestState {
   readonly replies: readonly SessionReply[]
 }
 
-const RANK = { blocked: 4, working: 3, unseen_turn: 2, idle: 1, unknown: 0 } as const satisfies Record<
-  AgentStatus,
-  number
->
+const RANK = { blocked: 3, working: 2, idle: 1, unknown: 0 } as const satisfies Record<AgentStatus, number>
 
 export const loudest = (statuses: readonly AgentStatus[]): Activity =>
   statuses.reduce<Activity>(
@@ -126,7 +122,6 @@ export const STATUS_TONE = {
   idle: "idle",
   working: "working",
   blocked: "blocked",
-  unseen_turn: "done",
   unknown: "unknown",
 } as const satisfies Record<AgentStatus, "idle" | "working" | "blocked" | "done" | "unknown">
 
@@ -134,7 +129,6 @@ export const BUSY = {
   idle: false,
   working: true,
   blocked: true,
-  unseen_turn: false,
   unknown: false,
 } as const satisfies Record<AgentStatus, boolean>
 
@@ -142,15 +136,6 @@ export const SHOWS_MARK = {
   idle: false,
   working: true,
   blocked: true,
-  unseen_turn: true,
-  unknown: false,
-} as const satisfies Record<AgentStatus, boolean>
-
-export const AWAITS_SEEN = {
-  idle: false,
-  working: false,
-  blocked: false,
-  unseen_turn: true,
   unknown: false,
 } as const satisfies Record<AgentStatus, boolean>
 

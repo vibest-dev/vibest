@@ -238,7 +238,6 @@ const URGENCY = {
   idle: 0,
   working: 1,
   blocked: 2,
-  unseen_turn: 0,
   unknown: 0,
 } as const satisfies Record<AgentStatus, number>
 
@@ -307,11 +306,10 @@ const agentItem = (card: AgentCard, title: string): FocusItem => ({
   session: card.session,
 })
 
-const focusOfStatus: Record<AgentStatus, "working" | "stuck" | "unseen" | null> = {
+const focusOfStatus: Record<AgentStatus, "working" | "stuck" | null> = {
   idle: null,
   working: "working",
   blocked: "stuck",
-  unseen_turn: "unseen",
   unknown: null,
 }
 
@@ -322,7 +320,7 @@ export const focusOf = (
 ): Focus => {
   const all = [...cards.active, ...cards.finished]
 
-  const quiet = (card: AgentCard, kind: "working" | "stuck" | "unseen"): boolean =>
+  const quiet = (card: AgentCard, kind: "working" | "stuck"): boolean =>
     focusOfStatus[card.session.status] === kind && card.asks.length === 0
 
   const asked = attention.flatMap((ask): FocusItem[] => {
@@ -350,13 +348,9 @@ export const focusOf = (
       : [],
   )
 
-  const finished = all.flatMap((card) =>
-    quiet(card, "unseen") ? [agentItem(card, `${card.session.session.title} has an unseen turn`)] : [],
-  )
-
   const working = all.flatMap((card) => (quiet(card, "working") ? [agentItem(card, card.session.session.title)] : []))
   const needsYou = [...asked, ...stuck]
-  const toReview = [...inReview, ...finished]
+  const toReview = inReview
 
   return { needsYou, toReview, working, headline: headlineOf(needsYou.length, toReview.length, working.length) }
 }

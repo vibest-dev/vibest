@@ -4,7 +4,6 @@ const settled = {
   idle: true,
   working: false,
   blocked: false,
-  unseen_turn: true,
   unknown: false,
 } as const satisfies Record<AgentStatus, boolean>
 

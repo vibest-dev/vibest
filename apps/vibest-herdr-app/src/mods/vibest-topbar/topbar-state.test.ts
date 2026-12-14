@@ -24,7 +24,6 @@ const makeSession = (overrides: SessionFields = {}): VibestSession =>
     branch: "main",
     address: "t1",
     activeAt: 1000,
-    finishedTurns: null,
     to: [],
     ...overrides,
   })
@@ -48,7 +47,7 @@ describe("topbarState", () => {
       sessionId: "ses_sub",
       parentSessionId: "ses_1",
       title: "Worker",
-      status: "unseen_turn",
+      status: "idle",
       address: "t2",
     })
 

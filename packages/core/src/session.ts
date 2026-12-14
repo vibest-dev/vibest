@@ -17,15 +17,12 @@ import {
   type AgentNotFound,
   HarnessUnavailable,
 } from "@vibest/schema/session"
-import { canonicalTarget } from "@vibest/schema/terminal"
-import { KeyedMutex } from "@vibest/util/keyed-mutex"
 import { LayerNode } from "@vibest/util/layer-node"
 import { Context, Effect, Layer } from "effect"
 
 import { exitedAt, terminalOf } from "./database/rows.ts"
 import { type Accepted, Dispatch, type LinkRefused, type RunInput } from "./dispatch/dispatch.ts"
 import type { Handoff } from "./dispatch/handoff.ts"
-import { raisesSeen } from "./project/activity.ts"
 import { Runtimes, RuntimeError } from "./runtime/registry.ts"
 import { Archive } from "./session/archive.ts"
 import { Delivery, unreachable } from "./session/delivery.ts"
@@ -127,7 +124,6 @@ export interface Interface {
     id: SessionSchema.Id,
     lines: number,
   ) => Effect.Effect<string, SessionNotFound | NoRuntime | RuntimeUnreachable>
-  readonly seen: (id: string, finished: number) => Effect.Effect<void, SessionNotFound | RuntimeUnreachable>
   readonly list: (filter?: SessionFilter) => Effect.Effect<ReadonlyArray<SessionSchema.Info>>
   readonly check: (id: SessionSchema.Id, bound?: number) => Effect.Effect<void>
   readonly userPrompt: (id: string, text: string, at?: number, process?: number) => Effect.Effect<number | undefined>
@@ -154,31 +150,6 @@ export const make = Effect.gen(function* () {
   const { run, handoff } = yield* Dispatch.Service
   const { archive, stop } = yield* Archive.Service
   const { outdated, restart } = yield* Update.Service
-  const seenLocked = yield* KeyedMutex.make<string>()
-
-  const seen = Effect.fn("Session.seen")(function* (id: string, finished: number) {
-    const identity = yield* sessionStore.sessionIdentity(id)
-
-    if (identity === undefined) return yield* new SessionNotFound({ sessionId: id, message: `no session ${id}` })
-    const at = yield* sessionStore.getSession(identity.id)
-    const terminal = at === undefined ? null : terminalOf(at)
-
-    if (terminal === null) return
-    const rt = runtimes.find(terminal.runtime)
-
-    if (rt === undefined || rt.seen === undefined || rt.see === undefined) return
-    const see = rt.see
-    const readSeen = rt.seen
-
-    const unreachableSeen = (e: { readonly message: string }) =>
-      new RuntimeUnreachable({ sessionId: id, message: e.message })
-
-    yield* Effect.gen(function* () {
-      const now = yield* readSeen(terminal.target).pipe(Effect.mapError(unreachableSeen))
-
-      if (raisesSeen(now, finished)) yield* see(terminal.target, finished).pipe(Effect.mapError(unreachableSeen))
-    }).pipe(seenLocked.withLock(`${terminal.runtime}\n${canonicalTarget(terminal.target)}`))
-  })
 
   const read = Effect.fn("Session.read")(function* (id: SessionSchema.Id, lines: number) {
     const session = yield* requireSession(sessionStore, id)
@@ -209,7 +180,6 @@ export const make = Effect.gen(function* () {
     admit,
     interrupt,
     read,
-    seen,
     archive,
     stop,
     get,

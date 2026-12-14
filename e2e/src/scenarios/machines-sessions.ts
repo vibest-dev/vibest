@@ -330,7 +330,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "M22",
     title:
-      "every call goes to mb with the vibest-environment-id header and B answers it under its own rules: the user on A reads B's issues, attention queue and project, answers the item a session on mb opened, marks that session seen and reads its events",
+      "every call goes to mb with the vibest-environment-id header and B answers it under its own rules: the user on A reads B's issues, attention queue and project, answers the item a session on mb opened and reads its events",
     run: async (w) => {
       let s: Setup | undefined
 
@@ -380,12 +380,6 @@ const checks: ReadonlyArray<Check> = [
           )?.n ?? 0
 
         await until("the reply reaches the session on mb", () => delivered() === 1, 60_000)
-
-        const seen = await vibestdAs(w, user, "POST", `/api/session/${encodeURIComponent(id)}/seen`, {
-          finishedTurns: Date.now(),
-        })
-
-        expect(seen.status === 204, `session.seen: ${shown(seen)}`)
 
         const log = await vibestdAs(w, user, "GET", `/api/experimental/session/${encodeURIComponent(id)}/log`)
         const first = (log.body as { data?: Array<{ type?: string }> } | undefined)?.data?.[0]

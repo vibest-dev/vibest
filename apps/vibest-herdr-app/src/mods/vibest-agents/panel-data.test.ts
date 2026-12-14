@@ -42,7 +42,6 @@ const makeSession = (overrides: SessionFields = {}): VibestSession =>
     branch: "main",
     address: "t1",
     activeAt: 1000,
-    finishedTurns: null,
     to: [],
     ...overrides,
   })
@@ -337,7 +336,7 @@ describe("agentCards", () => {
           title: "Helper A",
           agent: "helper",
           parentSessionId: "top",
-          status: "unseen_turn",
+          status: "idle",
           activeAt: 5,
         }),
         depth: 0,
@@ -467,7 +466,7 @@ describe("focusOf", () => {
       },
     ]
 
-    const rows = [row("w", "Asker", "working"), row("b", "Stuck", "blocked"), row("d", "Finisher", "unseen_turn")]
+    const rows = [row("w", "Asker", "working"), row("b", "Stuck", "blocked"), row("d", "Finisher", "idle")]
 
     const focus = focusOf(
       agentCards([...rows, row("i", "Old", "idle"), row("r", "Runner", "working")], issues, attention),
@@ -481,7 +480,6 @@ describe("focusOf", () => {
     ])
     expect(focus.toReview.map((item) => [item.title, item.detail, item.session?.session.sessionId])).toEqual([
       ["I-2 Issue 2", "In review", "d"],
-      ["Finisher has an unseen turn", "I-2", "d"],
     ])
     expect(focus.working.map((item) => item.title)).toEqual(["Runner"])
     expect(focus.headline).toBe("2 waiting for you")

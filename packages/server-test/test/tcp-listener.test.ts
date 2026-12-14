@@ -503,7 +503,6 @@ describe("the TCP listener", () => {
           )
         }
 
-        yield* call("POST", `/api/session/${launched.sessionId}/seen`, { finishedTurns: 1 })
         yield* call("POST", `/api/session/${second.sessionId}/stop`)
         yield* call("POST", `/api/session/${second.sessionId}/archive`, {})
 

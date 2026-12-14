@@ -57,7 +57,6 @@ describe("session references across environments", () => {
         environmentId: LOCAL,
         sessionId: ID,
         status: "idle",
-        finishedTurns: null,
         git: null,
       } satisfies Session.Status
 

@@ -21,7 +21,6 @@ const note: Record<AgentStatus, "working" | "needs you" | null> = {
   idle: null,
   working: "working",
   blocked: "needs you",
-  unseen_turn: null,
   unknown: null,
 }
 

@@ -9,7 +9,6 @@ import { archived, exitedAt, type SessionRow, terminalOf } from "../database/row
 import { PlatformNode } from "../effect/platform.ts"
 import { Identity } from "../identity.ts"
 import { InboxStore } from "../inbox/store.ts"
-import { unseenTurn } from "../project/activity.ts"
 import { workspaceGit } from "../project/create.ts"
 import { ProjectStore } from "../project/store.ts"
 import { Runtimes } from "../runtime/registry.ts"
@@ -60,7 +59,6 @@ export const stateOf = (row: SessionRow, waiting: boolean): SessionSchema.State 
 export const make = Effect.gen(function* () {
   const sessionStore = yield* SessionStore.Service
   const inboxStore = yield* InboxStore.Service
-  const runtimes = yield* Runtimes.Service
   const projectStore = yield* ProjectStore.Service
   const self = yield* Identity.Service
   const fs = yield* FileSystem.FileSystem
@@ -110,24 +108,12 @@ export const make = Effect.gen(function* () {
     Effect.provideService(Git.Service, git),
   )
 
-  const seenOf = (row: SessionRow) => {
-    const terminal = terminalOf(row)
-
-    return terminal === null
-      ? Effect.succeed(undefined)
-      : runtimes.route(terminal.runtime).pipe(
-          Effect.flatMap((rt) => (rt.seen === undefined ? Effect.succeed(undefined) : rt.seen(terminal.target))),
-          Effect.orElseSucceed(() => undefined),
-        )
-  }
-
   const statusOf = (row: SessionRow) =>
-    Effect.all([seenOf(row), gitOf(row)], { concurrency: 2 }).pipe(
-      Effect.map(([seen, sessionGit]): SessionSchema.Status => ({
+    gitOf(row).pipe(
+      Effect.map((sessionGit): SessionSchema.Status => ({
         sessionId: row.id,
         environmentId: self.id,
-        status: unseenTurn(row.status, seen),
-        finishedTurns: seen?.finishedTurns ?? null,
+        status: row.status,
         git: sessionGit,
       })),
     )

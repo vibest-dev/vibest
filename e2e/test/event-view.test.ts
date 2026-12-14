@@ -7,10 +7,10 @@ const peer = "00000000-0000-4000-8000-000000000002"
 const session = { environmentId, sessionId: "s1", projectId: "p1" }
 const connected = { type: "server.connected", environmentId }
 
-const status = (value: string, finishedTurns = 0, source = environmentId) => ({
+const status = (value: string, source = environmentId) => ({
   type: "session.status",
   environmentId: source,
-  data: { status: { environmentId: source, sessionId: "s1", status: value, finishedTurns } },
+  data: { status: { environmentId: source, sessionId: "s1", status: value } },
 })
 
 test("an event that arrives while the list read is in flight is applied after the list's answer", () => {
@@ -18,12 +18,12 @@ test("an event that arrives while the list read is in flight is applied after th
   const read = view.arrive(connected)
 
   expect(read).toBe(1)
-  expect(view.arrive(status("unseen_turn", 1))).toBeNull()
+  expect(view.arrive(status("idle"))).toBeNull()
   expect(view.statuses.size).toBe(0)
 
   view.answer(read!, { sessions: [session], statuses: [status("working").data.status] })
 
-  expect(view.statuses.get("s1")).toEqual({ environmentId, sessionId: "s1", status: "unseen_turn", finishedTurns: 1 })
+  expect(view.statuses.get("s1")).toEqual({ environmentId, sessionId: "s1", status: "idle" })
   expect(view.sessions.get("s1")).toEqual(session)
 })
 
@@ -33,7 +33,7 @@ test("a replaced read and another environment's rows and events cannot overwrite
   const fresh = view.arrive(connected)!
 
   expect(view.arrive({ ...connected, environmentId: peer })).toBeNull()
-  view.arrive(status("idle", 0, peer))
+  view.arrive(status("idle", peer))
   view.answer(stale, { sessions: [session], statuses: [] })
 
   expect(view.sessions.size).toBe(0)
@@ -45,7 +45,7 @@ test("a replaced read and another environment's rows and events cannot overwrite
   const removed = { type: "session.removed", environmentId, data: { sessionId: "s1" } }
   view.arrive({ ...removed, environmentId: peer })
   expect(view.sessions.size).toBe(1)
-  expect(view.statuses.get("s1")).toEqual({ environmentId, sessionId: "s1", status: "working", finishedTurns: 0 })
+  expect(view.statuses.get("s1")).toEqual({ environmentId, sessionId: "s1", status: "working" })
   view.arrive(removed)
 
   expect(view.sessions.size).toBe(0)

@@ -82,7 +82,6 @@ const BUCKET = {
   idle: "idle",
   working: "working",
   blocked: "blocked",
-  unseen_turn: "idle",
   unknown: "none",
 } as const satisfies Record<AgentStatus, "working" | "blocked" | "idle" | "none">
 

@@ -84,8 +84,7 @@ describe("conditional HTTP transport", () => {
     assert.include(listed?.description ?? "", "20 KiB")
     assert.include(listed?.description ?? "", "Spilled")
 
-    for (const id of ["server.ping", "server.stop", "event.subscribe", "session.seen", "mcp.remove"])
-      assert.isUndefined(prefer(id), id)
+    for (const id of ["server.ping", "server.stop", "event.subscribe", "mcp.remove"]) assert.isUndefined(prefer(id), id)
 
     for (const item of operations()) {
       const json = item.responses[200]?.content?.["application/json"]

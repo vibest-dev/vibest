@@ -114,7 +114,6 @@ var EndpointSessionArchive = Endpoint{ID: "session.archive", Method: "POST", Pat
 var EndpointSessionHandoff = Endpoint{ID: "session.handoff", Method: "POST", Path: "/api/session/{sessionId}/handoff", SSE: false, JSON: true}
 var EndpointSessionInterrupt = Endpoint{ID: "session.interrupt", Method: "POST", Path: "/api/session/{sessionId}/interrupt", SSE: false, JSON: true}
 var EndpointSessionRead = Endpoint{ID: "session.read", Method: "GET", Path: "/api/session/{sessionId}/read", SSE: false, JSON: true}
-var EndpointSessionSeen = Endpoint{ID: "session.seen", Method: "POST", Path: "/api/session/{sessionId}/seen", SSE: false, JSON: false}
 var EndpointSessionSend = Endpoint{ID: "session.send", Method: "POST", Path: "/api/session/{sessionId}/send", SSE: false, JSON: true}
 var EndpointSessionStop = Endpoint{ID: "session.stop", Method: "POST", Path: "/api/session/{sessionId}/stop", SSE: false, JSON: true}
 var EndpointWorktreeList = Endpoint{ID: "worktree.list", Method: "GET", Path: "/api/worktree", SSE: false, JSON: true}
@@ -224,7 +223,6 @@ var AllEndpoints = []Endpoint{
 	EndpointSessionHandoff,
 	EndpointSessionInterrupt,
 	EndpointSessionRead,
-	EndpointSessionSeen,
 	EndpointSessionSend,
 	EndpointSessionStop,
 	EndpointWorktreeList,
@@ -7080,18 +7078,6 @@ func (v *SessionScreen) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
-type SessionSeenInput struct {
-	FinishedTurns Float `json:"finishedTurns"`
-}
-
-func (v SessionSeenInput) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-func (v *SessionSeenInput) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type SessionSendInputActor struct {
 	Type          string        `json:"type"`
 	EnvironmentID EnvironmentID `json:"environmentId"`
@@ -7157,11 +7143,10 @@ type SessionStatusStatus string
 const SessionStatusStatusIdle SessionStatusStatus = "idle"
 const SessionStatusStatusWorking SessionStatusStatus = "working"
 const SessionStatusStatusBlocked SessionStatusStatus = "blocked"
-const SessionStatusStatusUnseenTurn SessionStatusStatus = "unseen_turn"
 const SessionStatusStatusUnknown SessionStatusStatus = "unknown"
 
 func (v SessionStatusStatus) serdeEnum() serdeEnum {
-	return serdeEnum{name: "SessionStatusStatus", variants: []string{"idle", "working", "blocked", "unseen_turn", "unknown"}}
+	return serdeEnum{name: "SessionStatusStatus", variants: []string{"idle", "working", "blocked", "unknown"}}
 }
 
 func (v *SessionStatusStatus) UnmarshalJSON(data []byte) error {
@@ -7172,7 +7157,6 @@ type SessionStatus struct {
 	EnvironmentID EnvironmentID       `json:"environmentId"`
 	SessionId     string              `json:"sessionId"`
 	Status        SessionStatusStatus `json:"status"`
-	FinishedTurns *Float              `json:"finishedTurns" vibest:"nullable"`
 	Git           *SessionGit         `json:"git" vibest:"nullable"`
 }
 
@@ -10424,8 +10408,6 @@ func (v *SessionReadQuery) UnmarshalJSON(data []byte) error {
 }
 
 type SessionReadResponse = SessionScreen
-
-type SessionSeenRequest = SessionSeenInput
 
 type SessionSendRequest = SessionSendInput
 

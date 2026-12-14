@@ -28,7 +28,7 @@ const decisionRequest = Schema.decodeUnknownSync(Generate.DecisionRequest)({
 
 describe("vibest.sock access and endpoint coverage", () => {
   test(
-    "a session acts only on its own project: project.list shows it alone; another project's archive, and seen, log and restart of a session there, are refused",
+    "a session acts only on its own project: project.list shows it alone; another project's archive, and log and restart of a session there, are refused",
     Effect.gen(function* () {
       const sessionStore = yield* SessionStore.Service
       const raw = yield* client
@@ -50,9 +50,6 @@ describe("vibest.sock access and endpoint coverage", () => {
         Effect.exit(a["server.project"]["project.archive"]({ params: { projectId: projectB }, payload: {} })).pipe(
           Effect.map(failureTag),
         ),
-        Effect.exit(
-          a["server.session"]["session.seen"]({ params: { sessionId: inB }, payload: { finishedTurns: 0 } }),
-        ).pipe(Effect.map(failureTag)),
         Effect.exit(a["server.session"]["experimental.session.log"]({ params: { sessionId: inB }, query: {} })).pipe(
           Effect.map(failureTag),
         ),
@@ -61,7 +58,7 @@ describe("vibest.sock access and endpoint coverage", () => {
         ),
       ])
 
-      assert.deepStrictEqual(tags, ["Forbidden", "Forbidden", "Forbidden", "Forbidden"])
+      assert.deepStrictEqual(tags, ["Forbidden", "Forbidden", "Forbidden"])
     }),
   )
 
@@ -135,10 +132,6 @@ describe("vibest.sock access and endpoint coverage", () => {
         [
           "experimental.session.log",
           c["server.session"]["experimental.session.log"]({ params: { sessionId: id }, query: {} }),
-        ],
-        [
-          "session.seen",
-          c["server.session"]["session.seen"]({ params: { sessionId: id }, payload: { finishedTurns: 0 } }),
         ],
         [
           "session.claim",

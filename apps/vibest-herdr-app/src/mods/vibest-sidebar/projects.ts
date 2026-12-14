@@ -10,7 +10,6 @@ import {
   followSpace,
   newTop,
   openProject,
-  seeFinished,
   type Selected,
   selected,
   selectTabIndex,
@@ -81,7 +80,6 @@ export class Projects implements ProjectsUi {
   cx: AsyncContext
   marks: Record<string, MarkChoice>
   favicons: Map<string, string | null>
-  seenSent: Set<string>
   moving: Set<string>
   pendingArchiveKey: string | null = null
   addedProjectId: string | null = null
@@ -94,7 +92,6 @@ export class Projects implements ProjectsUi {
     this.ctrlAt = null
     this.marks = { ...viewState.projectMarks.get() }
     this.favicons = new Map()
-    this.seenSent = new Set()
     this.moving = new Set()
     this.pendingArchiveKey = null
     this.addedProjectId = null
@@ -320,7 +317,6 @@ export class Projects implements ProjectsUi {
       onSwitch(groups)
       followSpace()
       this.findFavicons(groups)
-      seeFinished(state.sessions, this.seenSent)
 
       if (this.addedProjectId !== null) this.startAdded(groups)
 

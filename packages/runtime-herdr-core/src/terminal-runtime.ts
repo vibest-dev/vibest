@@ -55,7 +55,6 @@ export const LABEL = {
   runtime: "vibest.runtime",
   project: "vibest.project",
   session: "vibest.session",
-  seen: "herdr.seen",
   typed: "vibest.typed",
   space: "herdr.space",
   tab: "herdr.tab",
@@ -80,15 +79,6 @@ export const shellTypedRecently = (
   if (typed === undefined || !/^\d+$/.test(typed)) return false
 
   return now - Number(typed) < windowMs
-}
-
-const SEEN_EVENTS = new Set(["turn", "labels"])
-
-export const seenOf = (t: api.Terminal): VibestPlugin.Runtime.Seen => {
-  const label = t.labels[LABEL.seen]
-  const seen = label === undefined || !/^\d+$/.test(label) ? null : Number(label)
-
-  return { finishedTurns: t.turn ?? 0, seenTurn: seen }
 }
 
 export const PRESENT_SESSION = "session"
@@ -284,12 +274,6 @@ export const make = (deps: {
             })
       }
 
-      if (SEEN_EVENTS.has(type))
-        return PubSub.publish(events, {
-          type: "seen",
-          terminal: hcTerminal(socket, terminal, deps.socket),
-        })
-
       if (type === "foreground") {
         const foreground = decodeForeground(data)
 
@@ -458,7 +442,6 @@ export const make = (deps: {
                   env: input.launch.env,
                   labels: {
                     [LABEL.runtime]: KIND,
-                    [LABEL.seen]: "0",
                     ...(project !== undefined && { [LABEL.project]: project }),
                     ...(session !== undefined && { [LABEL.session]: session }),
                     ...(project !== undefined && session !== undefined && sessionPlace(project, session)),
@@ -605,17 +588,6 @@ export const make = (deps: {
         )
       })
 
-    const seen: NonNullable<VibestPlugin.Runtime.RuntimeDefinition<HcTerminal>["seen"]> = (terminal) =>
-      get(terminal).pipe(Effect.map(seenOf))
-
-    const see: NonNullable<VibestPlugin.Runtime.RuntimeDefinition<HcTerminal>["see"]> = (terminal, finished) =>
-      reach(terminal).pipe(
-        Effect.flatMap(({ hc, address }) =>
-          failWith(hc.call("terminal.label", { terminal: address, labels: { [LABEL.seen]: String(finished) } })),
-        ),
-        Effect.asVoid,
-      )
-
     const present: VibestPlugin.Runtime.RuntimeDefinition<HcTerminal>["present"] = (terminal, info) => {
       const session = info[PRESENT_SESSION]
       const project = info[PRESENT_PROJECT_ID]
@@ -666,8 +638,6 @@ export const make = (deps: {
       present,
       doctor,
       attach,
-      seen,
-      see,
       events: RuntimeApi.eventsFrom(events),
     })
   })

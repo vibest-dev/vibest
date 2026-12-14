@@ -275,7 +275,6 @@ the Run's result so far goes to the entry session as one Message (the way a V2 s
 The Run ends when all its Agents have ended.
 
 **Agent status is `AgentStatus`.** A runtime reports `idle | working | blocked | unknown` (herdr's `done` is `idle`).
-`unseen_turn` is an idle session whose finished turn is newer than the turn last seen; it is not task completion.
 What herdr cannot
 know is told by other fields, not by extra statuses:
 
@@ -1282,12 +1281,10 @@ prompt from the entry session or from vibest's own delivery is ignored). Of the 
   notice): `Project.Open` with `Project.EntryPlace`, then `Project.StartEntry` with `Project.RunningEntry`, then
   `Project.EntrySession`. Every call locates the project afresh, so a call made after a wait for the user sees a
   project moved meanwhile.
-- `event.subscribe` and `Session.Seen` (`projects` capability) serve the desktop, and any caller may call them; a seen
-  mark records no event and nothing of who raised it. A session row carries `finished` (the
-  runtime's count of finished executions, null without `seen`) and `status` `unseen_turn` when it is idle and its finished count is past
-  the runtime's seen mark. A project row is the stored `Project.Info` and carries no activity: the desktop shows the
-  first of blocked, working, unseen_turn its sessions show, else idle. `Session.Seen({id, finished})`
-  raises that mark to `finished` only when it rises and no further than the runtime's count; anything else writes nothing.
+- `event.subscribe` (`projects` capability) serves the desktop, and any caller may call it. A project row is the stored
+  `Project.Info` and carries no activity: the desktop shows the first of blocked, working its sessions show, else idle.
+  Whether a person has looked at a finished turn is UI state: a client keeps it (herdr-app does, from herdr-core's turn
+  counter and the `herdr.seen` label); vibest neither computes, stores nor reports it.
 - `event.subscribe` (optional `types`) is a live stream. Every HTTP envelope names its source `environmentId`.
   `server.connected` carries the stream ID in its data. Read that owner's lists, buffering events until the
   lists arrive. A user stream can relay peers' events; a relayed `server.connected` means refresh that peer.

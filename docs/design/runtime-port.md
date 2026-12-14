@@ -57,7 +57,6 @@ is the shape; each `packages/runtime-*` shows how it implements one):
 - `harnessSessionId(terminal)`: [reconciliation](../../packages/core/src/session/reconcile.ts) skips the conversation id
   lookup. It also skips it when the harness owns the id.
 - `present(terminal, info)`: the `label` given to `open`.
-- `seen`, `see`: never `unseen_turn` in Watch.
 - `attach(target, terminal?)`: none.
 - `link()`: other environments cannot show its terminals.
 - `locate(remote, sessions)`: remote rows say "cannot be shown here".
