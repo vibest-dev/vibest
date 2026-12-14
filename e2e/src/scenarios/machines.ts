@@ -916,12 +916,13 @@ const checks: ReadonlyArray<Check> = [
         expect((await s.hcA("machine", "rm", "mbx")).code === 0, "hc machine rm mbx")
         const unrepaired = await shown()
         expect(
-          unrepaired?.terminal?.target.address?.startsWith("mb") !== true,
+          unrepaired?.terminal?.environmentId === s.bId &&
+            unrepaired.terminal.target.address?.startsWith("mb") !== true,
           `ls after hc machine rm: ${JSON.stringify(unrepaired)}`,
         )
         const got = (JSON.parse(await s.okA(["result", id8, "--environment-id", s.bId])) as { session: Listed }).session
         expect(
-          got.terminal?.target.address?.startsWith("mb") !== true,
+          got.terminal?.environmentId === s.bId && got.terminal.target.address?.startsWith("mb") !== true,
           `result after hc machine rm: ${JSON.stringify(got)}`,
         )
         expect(!(await hcRows()).some((m) => m.id === core), `ls or result repaired: ${JSON.stringify(await hcRows())}`)

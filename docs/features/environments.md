@@ -135,7 +135,7 @@ limits up to the root, counting reclaimable page cache as available.
 
 ## M7. B's herdr sessions on A
 
-For herdr, a remote run opens in B's `default` session. A's plugin saves a herdr machine for it. The profile
+For herdr, a remote run opens in B's `default` session. A's plugin saves a herdr machine for it on the first `vibest run --environment-id` (or a connect), not on a listing. The profile
 survives B's detached server restarting; a server that is not its own session leader gets a restart note instead.
 Typing there runs the agent on B. `vibest run --environment-id` repairs a missing profile, `vibest ls` only notes it; removing B removes the matching profile.
 
