@@ -71,6 +71,7 @@ const provenElsewhere: ReadonlyArray<readonly [string, string]> = [
   ["H22", "needs opencode installed"],
   ["H21", "agent tier"],
   ["I16", "agent tier (H17)"],
+  ["M12", "packages/server-test/test/environment-releases.test.ts"],
   ["PRV1", "packages/server-test/test/providers.test.ts"],
   ["PRV3", "packages/server-test/test/providers.test.ts"],
   ["PRV4", "packages/server-test/test/providers.test.ts"],

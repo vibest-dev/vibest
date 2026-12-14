@@ -1,63 +1,25 @@
 import { assert, describe, it } from "@effect/vitest"
 import { cliHeaders, connect } from "@vibest/client/client"
-import { SocketConnector } from "@vibest/client/socket-connector"
 import { withHeaders } from "@vibest/client/unix-http"
 import { Bus, SessionChanged } from "@vibest/core/bus"
-import { Identity } from "@vibest/core/identity"
 import { SessionStore } from "@vibest/core/session/store"
 import { Plugin } from "@vibest/plugin/builtin"
-import { REMOTE_CALLS } from "@vibest/protocol/access"
 import { EventDeliveryFailed } from "@vibest/protocol/errors"
-import { EventGroup } from "@vibest/protocol/groups/event"
-import { HarnessGroup } from "@vibest/protocol/groups/harness"
-import { RemoteGroup } from "@vibest/protocol/groups/remote"
-import { ServerGroup } from "@vibest/protocol/groups/server"
-import {
-  AdmissionMiddleware,
-  DefectMiddleware,
-  Caller,
-  CallerMiddleware,
-  ProtocolMiddleware,
-  RemoteCallsMiddleware,
-  SchemaErrorMiddleware,
-  StableCallerMiddleware,
-  StableSchemaErrorMiddleware,
-} from "@vibest/protocol/middleware"
 import { GENERATION, peerHeaders } from "@vibest/protocol/protocol"
 import { Environment } from "@vibest/schema/environment"
 import { EventStream } from "@vibest/schema/event-stream"
 import { ENVIRONMENT_ID_HEADER, PROTOCOL_HEADER } from "@vibest/schema/headers"
-import { Layout } from "@vibest/schema/layout"
 import { Project } from "@vibest/schema/project"
 import type { HarnessInfo } from "@vibest/schema/session"
 import { Session } from "@vibest/schema/session"
 import { PROTOCOL } from "@vibest/schema/version"
-import { CallerGuardsLive } from "@vibest/server/gates"
-import {
-  makeRepository,
-  newSessionId,
-  newUuid,
-  projectOf,
-  tempDirectory,
-  until,
-  untilVirtual,
-} from "@vibest/testkit/fakes"
-import { machineName, Net, served, ssh } from "@vibest/testkit/machines-fakes"
+import { makeRepository, newSessionId, projectOf, until, untilVirtual } from "@vibest/testkit/fakes"
+import { machineName, Net, ssh } from "@vibest/testkit/machines-fakes"
 import * as Platform from "@vibest/testkit/platform"
-import { Deferred, Effect, FileSystem, Layer, Queue, Schema, Stream } from "effect"
-import { Etag, HttpPlatform, HttpRouter, HttpServerResponse } from "effect/http"
-import { HttpApi, HttpApiBuilder } from "effect/http-api"
+import { Deferred, Effect, FileSystem, Queue, Schema, Stream } from "effect"
+import { HttpServerResponse } from "effect/http"
 
-const makeStack = (net: Net, plugins: ReadonlyArray<Plugin.Plugin> = []) =>
-  Effect.gen(function* () {
-    const context = yield* Layer.build(served({ transport: net.transport(), plugins }))
-    const run = <A, E, R>(effect: Effect.Effect<A, E, R>) => Effect.provideContext(effect, context)
-    const layout = yield* run(Layout)
-    const raw = yield* connect(layout.socket)
-    const cli = <A, E>(effect: Effect.Effect<A, E>) => withHeaders(effect, cliHeaders())
-
-    return { context, run, layout, raw, cli, id: (yield* run(Identity.Service)).id }
-  })
+import { fakeRemoteSocket, makeStack } from "./remote-fixture.ts"
 
 type Item = EventStream.Item
 
@@ -116,8 +78,6 @@ const remoteSession = (environmentId: Environment.Id, sessionId: string, project
   activeAt: 1000,
 })
 
-const FakeRemoteApi = HttpApi.make("fake-remote").add(ServerGroup).add(RemoteGroup).add(EventGroup).add(HarnessGroup)
-
 const remoteConnected = (id: Environment.Id) => item(id, "server.connected", { stream: "remote" })
 
 const remoteHarness = (listedAt: number): HarnessInfo => ({
@@ -126,103 +86,6 @@ const remoteHarness = (listedAt: number): HarnessInfo => ({
   status: { type: "available" },
   listing: { type: "listed", listedAt },
 })
-
-const fakeRemoteSocket = (options: {
-  readonly generation?: number | undefined
-  readonly version: string
-  readonly events?: boolean
-  readonly id?: string
-  readonly subscribe?: (id: Environment.Id) => Stream.Stream<Item, EventDeliveryFailed>
-  readonly harness?: (name: string) => HttpServerResponse.HttpServerResponse
-}) =>
-  Effect.gen(function* () {
-    const dir = yield* tempDirectory("vibest-fake-remote-")
-    const socket = `${dir}/remote.sock`
-    const remoteId = Environment.Id.make(options.id ?? newUuid())
-
-    const serverHandlers = HttpApiBuilder.group(FakeRemoteApi, "server.server", (handlers) =>
-      handlers
-        .handle("server.ping", () =>
-          Effect.succeed({
-            version: options.version,
-            ...(options.generation !== undefined && { generation: options.generation }),
-            remote: [...REMOTE_CALLS].filter((op) => options.events === true || op !== "event.subscribe"),
-          }),
-        )
-        .handle("server.stop", () => Effect.die("unused"))
-        .handle("experimental.server.concurrency", () => Effect.die("unused"))
-        .handle("experimental.server.requests", () => Effect.die("unused")),
-    )
-
-    const remoteHandlers = HttpApiBuilder.group(FakeRemoteApi, "server.remote", (handlers) =>
-      handlers
-        .handle("remote.hello", () =>
-          Effect.succeed({ environmentId: remoteId, name: "legacy-box", version: options.version, runtimes: [] }),
-        )
-        .handle("remote.outbox", () => Effect.succeed(Stream.never))
-        .handle("remote.ack", () => Effect.void)
-        .handle("remote.run", () => Effect.die("unused"))
-        .handle("remote.link", () => Effect.die("unused"))
-        .handle("remote.unlink", () => Effect.die("unused")),
-    )
-
-    const eventHandlers = HttpApiBuilder.group(FakeRemoteApi, "server.event", (handlers) =>
-      handlers.handle("event.subscribe", () =>
-        Effect.succeed(options.subscribe ? options.subscribe(remoteId) : Stream.never),
-      ),
-    )
-
-    const harnessHandlers = HttpApiBuilder.group(FakeRemoteApi, "server.harness", (handlers) =>
-      handlers
-        .handle("harness.list", () => Effect.die("unused"))
-        .handle("harness.get", ({ params }) =>
-          options.harness === undefined ? Effect.die("unused") : Effect.succeed(options.harness(params.harness)),
-        )
-        .handle("harness.models", () => Effect.die("unused"))
-        .handle("experimental.harness.setup", () => Effect.die("unused"))
-        .handle("experimental.harness.install", () => Effect.die("unused")),
-    )
-
-    const noopMiddleware = Layer.mergeAll(
-      Layer.succeed(AdmissionMiddleware, (httpEffect) => httpEffect),
-      Layer.succeed(ProtocolMiddleware, (httpEffect) => httpEffect),
-      Layer.succeed(RemoteCallsMiddleware, (httpEffect) => httpEffect),
-      Layer.succeed(DefectMiddleware, (httpEffect) => httpEffect),
-      Layer.succeed(SchemaErrorMiddleware, (httpEffect) => httpEffect),
-      Layer.succeed(StableSchemaErrorMiddleware, (httpEffect) => httpEffect),
-      Layer.succeed(CallerMiddleware, (httpEffect) =>
-        Effect.provideService(httpEffect, Caller, { _tag: "Cli" as const }),
-      ),
-      Layer.succeed(StableCallerMiddleware, (httpEffect) =>
-        Effect.provideService(httpEffect, Caller, { _tag: "Cli" as const }),
-      ),
-    )
-
-    const apiLayer = HttpApiBuilder.layer(FakeRemoteApi).pipe(
-      Layer.provide(Layer.mergeAll(serverHandlers, remoteHandlers, eventHandlers, harnessHandlers)),
-      Layer.provide(CallerGuardsLive),
-      Layer.provide(noopMiddleware),
-    )
-
-    const server = HttpRouter.serve(apiLayer).pipe(
-      Layer.provide(Platform.httpServer(socket)),
-      Layer.provide(Layer.merge(HttpPlatform.layer, Etag.layerWeak)),
-    )
-
-    yield* Effect.forkScoped(Layer.launch(server))
-    yield* until(
-      Effect.flatMap(SocketConnector.Service, (dial) =>
-        dial(socket).pipe(
-          Effect.scoped,
-          Effect.as(true),
-          Effect.orElseSucceed(() => false),
-        ),
-      ),
-      (ready) => ready,
-    )
-
-    return { socket, remoteId }
-  })
 
 describe("the event stream with remote environments", () => {
   it.effect(

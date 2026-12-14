@@ -1,0 +1,142 @@
+import { cliHeaders, connect } from "@vibest/client/client"
+import { SocketConnector } from "@vibest/client/socket-connector"
+import { withHeaders } from "@vibest/client/unix-http"
+import { Identity } from "@vibest/core/identity"
+import type { Plugin } from "@vibest/plugin/builtin"
+import { REMOTE_CALLS } from "@vibest/protocol/access"
+import type { EventDeliveryFailed } from "@vibest/protocol/errors"
+import { EventGroup } from "@vibest/protocol/groups/event"
+import { HarnessGroup } from "@vibest/protocol/groups/harness"
+import { RemoteGroup } from "@vibest/protocol/groups/remote"
+import { ServerGroup } from "@vibest/protocol/groups/server"
+import {
+  AdmissionMiddleware,
+  DefectMiddleware,
+  Caller,
+  CallerMiddleware,
+  ProtocolMiddleware,
+  RemoteCallsMiddleware,
+  SchemaErrorMiddleware,
+  StableCallerMiddleware,
+  StableSchemaErrorMiddleware,
+} from "@vibest/protocol/middleware"
+import { Environment } from "@vibest/schema/environment"
+import type { EventStream } from "@vibest/schema/event-stream"
+import { Layout } from "@vibest/schema/layout"
+import { CallerGuardsLive } from "@vibest/server/gates"
+import { newUuid, tempDirectory, until } from "@vibest/testkit/fakes"
+import { type Net, served } from "@vibest/testkit/machines-fakes"
+import * as Platform from "@vibest/testkit/platform"
+import { Effect, Layer, Stream } from "effect"
+import { Etag, HttpPlatform, HttpRouter, type HttpServerResponse } from "effect/http"
+import { HttpApi, HttpApiBuilder } from "effect/http-api"
+
+export const makeStack = (net: Net, plugins: ReadonlyArray<Plugin.Plugin> = []) =>
+  Effect.gen(function* () {
+    const context = yield* Layer.build(served({ transport: net.transport(), plugins }))
+    const run = <A, E, R>(effect: Effect.Effect<A, E, R>) => Effect.provideContext(effect, context)
+    const layout = yield* run(Layout)
+    const raw = yield* connect(layout.socket)
+    const cli = <A, E>(effect: Effect.Effect<A, E>) => withHeaders(effect, cliHeaders())
+
+    return { context, run, layout, raw, cli, id: (yield* run(Identity.Service)).id }
+  })
+
+const FakeRemoteApi = HttpApi.make("fake-remote").add(ServerGroup).add(RemoteGroup).add(EventGroup).add(HarnessGroup)
+
+export const fakeRemoteSocket = (options: {
+  readonly generation?: number | undefined
+  readonly version: string
+  readonly events?: boolean
+  readonly id?: string
+  readonly subscribe?: (id: Environment.Id) => Stream.Stream<EventStream.Item, EventDeliveryFailed>
+  readonly harness?: (name: string) => HttpServerResponse.HttpServerResponse
+}) =>
+  Effect.gen(function* () {
+    const dir = yield* tempDirectory("vibest-fake-remote-")
+    const socket = `${dir}/remote.sock`
+    const remoteId = Environment.Id.make(options.id ?? newUuid())
+
+    const serverHandlers = HttpApiBuilder.group(FakeRemoteApi, "server.server", (handlers) =>
+      handlers
+        .handle("server.ping", () =>
+          Effect.succeed({
+            version: options.version,
+            ...(options.generation !== undefined && { generation: options.generation }),
+            remote: [...REMOTE_CALLS].filter((op) => options.events === true || op !== "event.subscribe"),
+          }),
+        )
+        .handle("server.stop", () => Effect.die("unused"))
+        .handle("experimental.server.concurrency", () => Effect.die("unused"))
+        .handle("experimental.server.requests", () => Effect.die("unused")),
+    )
+
+    const remoteHandlers = HttpApiBuilder.group(FakeRemoteApi, "server.remote", (handlers) =>
+      handlers
+        .handle("remote.hello", () =>
+          Effect.succeed({ environmentId: remoteId, name: "legacy-box", version: options.version, runtimes: [] }),
+        )
+        .handle("remote.outbox", () => Effect.succeed(Stream.never))
+        .handle("remote.ack", () => Effect.void)
+        .handle("remote.run", () => Effect.die("unused"))
+        .handle("remote.link", () => Effect.die("unused"))
+        .handle("remote.unlink", () => Effect.die("unused")),
+    )
+
+    const eventHandlers = HttpApiBuilder.group(FakeRemoteApi, "server.event", (handlers) =>
+      handlers.handle("event.subscribe", () =>
+        Effect.succeed(options.subscribe ? options.subscribe(remoteId) : Stream.never),
+      ),
+    )
+
+    const harnessHandlers = HttpApiBuilder.group(FakeRemoteApi, "server.harness", (handlers) =>
+      handlers
+        .handle("harness.list", () => Effect.die("unused"))
+        .handle("harness.get", ({ params }) =>
+          options.harness === undefined ? Effect.die("unused") : Effect.succeed(options.harness(params.harness)),
+        )
+        .handle("harness.models", () => Effect.die("unused"))
+        .handle("experimental.harness.setup", () => Effect.die("unused"))
+        .handle("experimental.harness.install", () => Effect.die("unused")),
+    )
+
+    const noopMiddleware = Layer.mergeAll(
+      Layer.succeed(AdmissionMiddleware, (httpEffect) => httpEffect),
+      Layer.succeed(ProtocolMiddleware, (httpEffect) => httpEffect),
+      Layer.succeed(RemoteCallsMiddleware, (httpEffect) => httpEffect),
+      Layer.succeed(DefectMiddleware, (httpEffect) => httpEffect),
+      Layer.succeed(SchemaErrorMiddleware, (httpEffect) => httpEffect),
+      Layer.succeed(StableSchemaErrorMiddleware, (httpEffect) => httpEffect),
+      Layer.succeed(CallerMiddleware, (httpEffect) =>
+        Effect.provideService(httpEffect, Caller, { _tag: "Cli" as const }),
+      ),
+      Layer.succeed(StableCallerMiddleware, (httpEffect) =>
+        Effect.provideService(httpEffect, Caller, { _tag: "Cli" as const }),
+      ),
+    )
+
+    const apiLayer = HttpApiBuilder.layer(FakeRemoteApi).pipe(
+      Layer.provide(Layer.mergeAll(serverHandlers, remoteHandlers, eventHandlers, harnessHandlers)),
+      Layer.provide(CallerGuardsLive),
+      Layer.provide(noopMiddleware),
+    )
+
+    const server = HttpRouter.serve(apiLayer).pipe(
+      Layer.provide(Platform.httpServer(socket)),
+      Layer.provide(Layer.merge(HttpPlatform.layer, Etag.layerWeak)),
+    )
+
+    yield* Effect.forkScoped(Layer.launch(server))
+    yield* until(
+      Effect.flatMap(SocketConnector.Service, (dial) =>
+        dial(socket).pipe(
+          Effect.scoped,
+          Effect.as(true),
+          Effect.orElseSucceed(() => false),
+        ),
+      ),
+      (ready) => ready,
+    )
+
+    return { socket, remoteId }
+  })
