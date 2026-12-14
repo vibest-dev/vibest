@@ -3,7 +3,6 @@ import path from "node:path"
 
 import { GENERATION } from "@vibest/protocol/protocol"
 
-import pkg from "../../../packages/cli/package.json" with { type: "json" }
 import type { Check } from "../check.ts"
 import { ask } from "../fake-model.ts"
 import { alive, binary, buildVersion, expect, packs, Skip, until, type World } from "../world.ts"
@@ -56,11 +55,11 @@ const withoutVibests = async (pathEnv: string) =>
     .flat()
     .join(":")
 
-const VERSION_LITERAL = `"${pkg.version}"`
+const VERSION_LITERAL = `"${buildVersion}"`
 
 const sameLength = (core: string, fill: string) => {
-  const room = pkg.version.length - core.length - 1
-  expect(room !== 0, `no version of ${pkg.version}'s length starts with ${core}`)
+  const room = buildVersion.length - core.length - 1
+  expect(room !== 0, `no version of ${buildVersion}'s length starts with ${core}`)
 
   return room < 0 ? core : `${core}-${fill.repeat(room)}`
 }
@@ -80,10 +79,10 @@ const otherRelease = async (w: World, version: string) =>
         bytes.write(`"${version}"`, i)
     },
     patchCli: (bytes) => {
-      const at = bytes.indexOf(pkg.version)
-      expect(at >= 0, `cannot find ${pkg.version} in vibest`)
+      const at = bytes.indexOf(buildVersion)
+      expect(at >= 0, `cannot find ${buildVersion} in vibest`)
 
-      for (let i = at; i >= 0; i = bytes.indexOf(pkg.version, i + 1)) bytes.write(version, i)
+      for (let i = at; i >= 0; i = bytes.indexOf(buildVersion, i + 1)) bytes.write(version, i)
     },
   })
 

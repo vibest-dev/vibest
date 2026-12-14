@@ -4,6 +4,7 @@ import os from "node:os"
 import path from "node:path"
 
 import { detectPlatformTarget } from "@vibest/cli/platform-target"
+import * as cli from "@vibest/cli/workspace"
 import { alive, commandOf, note, startedAt, startedMs } from "@vibest/vitest/reap"
 import { Predicate, type Schema } from "effect"
 
@@ -59,14 +60,7 @@ const target = () => {
     }
   }
 
-  const compiled = path.join(checkout, "packages/cli/dist/vibest")
-
-  return {
-    binary: compiled,
-    compiled,
-    compiledCli: path.join(checkout, "packages/cli/dist/vibestd"),
-    harnesses: path.join(checkout, "packages/cli/dist/harnesses"),
-  }
+  return { binary: cli.binary, compiled: cli.binary, compiledCli: cli.daemon, harnesses: cli.harnesses }
 }
 
 export const { binary, compiled, compiledCli, harnesses } = target()
@@ -84,9 +78,7 @@ export const copyCompiled = async (root: string) => {
   return bin
 }
 
-export const buildVersion = (
-  JSON.parse(fs.readFileSync(path.join(checkout, "packages/cli/package.json"), "utf8")) as { version: string }
-).version
+export const buildVersion = cli.version
 
 const shSingle = (s: string) => `'${s.replaceAll("'", `'\\''`)}'`
 const shWord = (s: string) => (/^[\w@%+=:,./-]+$/.test(s) ? s : shSingle(s))

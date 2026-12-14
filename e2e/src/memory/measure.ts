@@ -2,9 +2,9 @@ import fs from "node:fs/promises"
 import http from "node:http"
 import path from "node:path"
 
+import { buildBinaries } from "@vibest/cli/build"
 import { PROJECT_HEADER, PROTOCOL_HEADER } from "@vibest/schema/headers"
 
-import { buildBinaries } from "../../../packages/cli/script/build.ts"
 import { entryModel, piDir } from "../fake-model.ts"
 import { isolatedCore } from "../scenarios/hc.ts"
 import { project } from "../scenarios/inbox.ts"

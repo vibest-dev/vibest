@@ -2,10 +2,10 @@ import fs from "node:fs/promises"
 import os from "node:os"
 import path from "node:path"
 
+import { checkout } from "@vibest/e2e/world"
+import { piShadow } from "@vibest/e2e/world/shadow"
 import { Predicate, type Schema } from "effect"
 
-import { checkout } from "../../e2e/src/world.ts"
-import { piShadow } from "../../e2e/src/world/shadow.ts"
 import { type ExpectedExit, terminalNotice } from "./terminal-notice.ts"
 
 type Recorded = {

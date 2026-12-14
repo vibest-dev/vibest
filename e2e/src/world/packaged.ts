@@ -1,7 +1,9 @@
 import fs from "node:fs/promises"
 import path from "node:path"
 
-import { checkout, compiled, expect, harnesses, type World } from "../world.ts"
+import { directory } from "@vibest/cli/workspace"
+
+import { compiled, expect, harnesses, type World } from "../world.ts"
 
 const outputOf = (r: { stdout: string; stderr: string }) => `${r.stdout}${r.stderr}`.replace(/\r/g, "")
 
@@ -12,9 +14,10 @@ const buildServer = async (
   harnessesDir: string,
   patchServer?: (bytes: Buffer) => void,
 ) => {
-  const built = await w.run(path.join(checkout, "packages", "cli"), [
+  const built = await w.run(directory, [
     process.execPath,
-    "script/build.ts",
+    "run",
+    "build",
     vibestd,
     `bun-${process.platform}-${process.arch}`,
     "--no-bytecode",

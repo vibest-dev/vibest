@@ -4,13 +4,14 @@ import { PlatformNode } from "@vibest/core/effect/platform"
 import { tempDaemonLayout } from "@vibest/core/fakes/directory"
 import { HOST_ID_TIMEOUT, Identity, ioregUuid, loadIdentity, readHostId, shortHostName } from "@vibest/core/identity"
 import { Layout } from "@vibest/schema/layout"
-import { runVibestd, tempDirectory } from "@vibest/testkit/fakes"
+import { runVibestd as startVibestd, tempDirectory } from "@vibest/testkit/fakes"
 import * as Platform from "@vibest/testkit/platform"
 import { LayerNode } from "@vibest/util/layer-node"
 import { Duration, Effect, Fiber, FileSystem, Layer, Path, Schema } from "effect"
 import { SecureRandom } from "effect/crypto"
 import { TestClock } from "effect/testing"
 
+const runVibestd = startVibestd(require.resolve("@vibest/cli/main"))
 const host = (id: string | undefined, name = "mac-mini.local") => ({ name, id: Effect.succeed(id), pid: 4242 })
 
 const IOREG = `+-o J316sAP  <class IOPlatformExpertDevice, id 0x100000213, registered, matched, active, busy 0 (0 ms), retain 39>

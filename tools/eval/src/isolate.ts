@@ -3,6 +3,7 @@ import fs from "node:fs/promises"
 import os from "node:os"
 import path from "node:path"
 
+import { dist } from "@vibest/cli/workspace"
 import { Predicate } from "effect"
 
 const REPO_ROOT = path.resolve(import.meta.dirname, "../../..")
@@ -140,7 +141,7 @@ export const isolationProfile = async (
 
   for (const dir of deny) denied.push(await canonical(dir))
 
-  return seatbeltProfile(denied, [await canonical(path.join(REPO_ROOT, "packages/cli/dist"))])
+  return seatbeltProfile(denied, [await canonical(dist)])
 }
 
 const GRADER_ENV_KEYS = ["PATH", "HOME", "TMPDIR", "LANG", "LC_ALL", "USER", "LOGNAME", "SHELL", "PNPM_HOME"] as const

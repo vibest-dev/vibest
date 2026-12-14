@@ -1,5 +1,4 @@
 import { Database as SqliteDatabase } from "bun:sqlite"
-import url from "node:url"
 
 import { assert, describe, it } from "@effect/vitest"
 import { Bus } from "@vibest/core/bus"
@@ -450,9 +449,9 @@ describe("Db", () => {
       const dir = yield* tempDirectory("vibest-schema-race-")
       const file = yield* fileAt(dir, "vibest.db")
       const script = yield* fileAt(dir, "open.ts")
-      const dbModule = url.fileURLToPath(new URL("../../../packages/core/src/database/database.ts", import.meta.url))
-      const identityModule = url.fileURLToPath(new URL("../../core/src/identity.ts", import.meta.url))
-      const platformModule = url.fileURLToPath(new URL("../../platform-bun/src/bun.ts", import.meta.url))
+      const dbModule = import.meta.resolve("@vibest/core/database/database")
+      const identityModule = import.meta.resolve("@vibest/core/identity")
+      const platformModule = import.meta.resolve("@vibest/platform-bun/bun")
       yield* fs.writeFileString(
         script,
         [

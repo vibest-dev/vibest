@@ -1,22 +1,12 @@
 import fs from "node:fs"
 import path from "node:path"
 
-import type { Check } from "../../e2e/src/check.ts"
-import { isolatedCore } from "../../e2e/src/scenarios/hc.ts"
-import { project } from "../../e2e/src/scenarios/inbox.ts"
-import {
-  binary,
-  checkout,
-  entryIdInLs,
-  expect,
-  needs,
-  row,
-  rows,
-  SESSIONS,
-  until,
-  type World,
-} from "../../e2e/src/world.ts"
-import { claudeShadow, FAKE_ANTHROPIC_KEY } from "../../e2e/src/world/shadow.ts"
+import type { Check } from "@vibest/e2e/check"
+import { isolatedCore } from "@vibest/e2e/scenarios/hc"
+import { project } from "@vibest/e2e/scenarios/inbox"
+import { binary, checkout, entryIdInLs, expect, needs, row, rows, SESSIONS, until, type World } from "@vibest/e2e/world"
+import { claudeShadow, FAKE_ANTHROPIC_KEY } from "@vibest/e2e/world/shadow"
+
 import { recordedModel, recordedPi } from "./recorded-model.ts"
 import type { ExpectedExit } from "./terminal-notice.ts"
 
