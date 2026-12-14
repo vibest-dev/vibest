@@ -7,7 +7,7 @@ import { DefaultHarness, type StartInput } from "@vibest/core/plugin"
 import { Plugin } from "@vibest/plugin/builtin"
 import { Effect } from "effect"
 
-import { candidate, event, host } from "./plugin-host.ts"
+import { candidate, event, host } from "../plugins/plugin-host.ts"
 
 const stored = { harness: "claude", provider: "P", model: "M" }
 const child = { ...event, parentSessionId: "ses_parent" }

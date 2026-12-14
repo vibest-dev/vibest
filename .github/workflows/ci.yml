@@ -49,14 +49,10 @@ jobs:
       fail-fast: false
       matrix:
         part:
-          - name: workspace
-            filter: >-
-              --filter=!@vibest/core-test --filter=!@vibest/server-test
-              --filter=!@vibest/cli --filter=!@vibest/harness-pi
-          - { name: core-test, filter: --filter=@vibest/core-test }
-          - name: server
-            filter: >-
-              --filter=@vibest/server-test --filter=@vibest/cli --filter=@vibest/harness-pi
+          - { name: workspace, filter: --filter=!@vibest/cli }
+          # cli's tests include every integration test (packages/cli/test/integration), split by vitest --shard.
+          - { name: cli 1/2, filter: --filter=@vibest/cli, shard: 1/2 }
+          - { name: cli 2/2, filter: --filter=@vibest/cli, shard: 2/2 }
     # Turborepo's Remote Cache (Vercel), shared across runs, branches and pull requests. Only the jobs and steps that run
     # turbo get the token: the check parts, e2e-build and e2e · rex's build step, never a step that runs harness binaries. RUNNER_OS
     # and RUNNER_ARCH are in every hash (turbo.json globalEnv), so Linux and macOS never replay each other's results.
@@ -76,6 +72,8 @@ jobs:
       - if: matrix.part.name == 'workspace' && github.ref != 'refs/heads/main'
         run: bun packages/protocol/script/compat.ts
       - run: pnpm run check test:unit ${{ matrix.part.filter }}
+        env:
+          VITEST_SHARD: ${{ matrix.part.shard }}
       - if: matrix.part.name == 'workspace'
         run: pnpm exec turbo run pack:npm --filter=@vibest/schema --filter=@vibest/plugin --filter=@vibest/cli
       # The library half of release.yml's tarball check, on the tarballs just packed: no release, publish or install.

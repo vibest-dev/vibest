@@ -74,7 +74,7 @@ Otherwise a saved B is `needs_upgrade` in `vibest environment ls`. For a generat
 release and the next step: `vibest environment upgrade <uuid>` when B is older, `vibest upgrade` here when B is
 newer, or install one release on both environments when the versions match. A missing optional operation fails
 only that call. An incompatible run starts nothing. A keeps trying and reconnects when B becomes compatible.
-Checked by `packages/server-test/test/environment-releases.test.ts` against a fake B that answers `server.ping` with
+Checked by `packages/cli/test/integration/server/environment-releases.test.ts` against a fake B that answers `server.ping` with
 another generation and version; no E2E check builds a second release for it.
 
 ## M21. Updating B from A
