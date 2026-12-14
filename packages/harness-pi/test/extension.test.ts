@@ -29,6 +29,7 @@ import {
 } from "@vibest/testkit/fakes"
 import { asCli, test as rpcTest } from "@vibest/testkit/rpc-helpers"
 import { ConfigProvider, Effect, Exit, FileSystem, Layer, Path, type Schema, Scope } from "effect"
+import { ChildProcessSpawner } from "effect/process"
 import { SqlClient } from "effect/sql"
 import { TestClock } from "effect/testing"
 
@@ -62,6 +63,11 @@ const test = <E>(
   program: Effect.Effect<void, E, TestServices | Project.Service | Scope.Scope>,
   timeout?: number,
 ) => rpcTest(name, Effect.scoped(program), pulled, timeout)
+
+const noProcess = Layer.succeed(
+  ChildProcessSpawner.ChildProcessSpawner,
+  ChildProcessSpawner.make(() => Effect.die("unit tests start no process")),
+)
 
 const session = (env: Record<string, string>) =>
   Effect.gen(function* () {
@@ -132,7 +138,7 @@ const session = (env: Record<string, string>) =>
     )
 
     yield* Effect.promise(() =>
-      Pi.runMain(api, extension.pipe(Layer.provide(Layer.merge(services, noTty)), Layer.provide(config))),
+      Pi.runMain(api, extension.pipe(Layer.provide(Layer.mergeAll(services, noTty, noProcess)), Layer.provide(config))),
     )
 
     yield* Effect.addFinalizer(() => emit("session_shutdown"))
