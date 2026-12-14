@@ -1,18 +1,25 @@
 import { Automation } from "@vibest/schema/automation"
 import { messageOf } from "@vibest/schema/error"
 import { Session as SessionSchema } from "@vibest/schema/session"
-import { Clock, Effect, Option, Result } from "effect"
+import { KeyedMutex } from "@vibest/util/keyed-mutex"
+import { LayerNode } from "@vibest/util/layer-node"
+import { Clock, Context, Effect, Layer, Option, Result, Schema } from "effect"
 
-import type { AgentMcpScope } from "../agent/mcp-scope.ts"
-import type { CodeMode } from "../codemode.ts"
-import type { Session } from "../session.ts"
+import { type AgentMcpScope, sessionMcpScope } from "../agent/mcp-scope.ts"
+import { Agents } from "../agent/registry.ts"
+import { CodeMode } from "../codemode.ts"
+import { archived } from "../database/rows.ts"
+import { Session } from "../session.ts"
+import { SessionStore } from "../session/store.ts"
 import { ToolOutput } from "../tool-output.ts"
 import { AutomationCode } from "./code.ts"
 import { AutomationEventStream } from "./event.ts"
-import type { AutomationNotice } from "./notice.ts"
+import { AutomationNotice } from "./notice.ts"
 import { followingSlot, isFinished } from "./schedule.ts"
 import { type AutomationRow, parseEventPosition, type SettlePatch, toInfo } from "./sql.ts"
-import type { AutomationStore } from "./store.ts"
+import { AutomationStore } from "./store.ts"
+
+export * as AutomationExecutor from "./execute.ts"
 
 const MINUTE = 60_000
 export const LATE_AFTER = MINUTE
@@ -31,26 +38,6 @@ export type CheckedTarget =
 const deliverySummary = (sessionId: string, created: boolean): string =>
   `${created ? "Ran agent session" : "Sent prompt to"} ${sessionId}`
 
-export interface ExecuteDeps {
-  readonly store: AutomationStore.Interface
-  readonly notifyPaused: (
-    info: Automation.Info,
-    reason: string,
-    at: number,
-    cause: AutomationNotice.Cause,
-  ) => Effect.Effect<void>
-  readonly codemode: CodeMode.Interface
-  readonly toolOutput: ToolOutput.Interface
-  readonly sessions: Session.Interface
-  readonly resolveMcpScope: (sessionId: string) => Effect.Effect<Option.Option<AgentMcpScope>>
-  readonly folderOf: (info: Automation.Info) => Effect.Effect<string, Automation.InvalidError>
-  readonly checkTarget: (
-    creator: string | undefined,
-    projectId: string,
-    target: Automation.Target,
-  ) => Effect.Effect<CheckedTarget, Automation.InvalidError>
-}
-
 export interface ExecuteOptions {
   readonly event?: AutomationEventStream.Message | undefined
   readonly manual?: boolean | undefined
@@ -61,16 +48,76 @@ interface DeliveryOutcome {
   readonly messageId: string
 }
 
-export const createExecutor = ({
-  store,
-  notifyPaused,
-  codemode,
-  toolOutput,
-  sessions,
-  resolveMcpScope,
-  folderOf,
-  checkTarget,
-}: ExecuteDeps) => {
+const checkedSend = (sessionId: SessionSchema.Id): CheckedTarget => ({ type: "send", sessionId })
+
+const acceptSession = (id: string) => Schema.decodeUnknownEffect(SessionSchema.Id)(id).pipe(Effect.orDie)
+
+export const make = Effect.gen(function* () {
+  const store = yield* AutomationStore.Service
+  const notice = yield* AutomationNotice.Service
+  const codemode = yield* CodeMode.Service
+  const toolOutput = yield* ToolOutput.Service
+  const sessions = yield* Session.Service
+  const sessionStore = yield* SessionStore.Service
+  const agents = yield* Agents.Service
+  const runLocks = yield* KeyedMutex.make<Automation.ID>()
+  const notifyPaused = notice.paused
+
+  const resolveMcpScope = (sessionId: string) => sessionMcpScope(sessionStore, agents, sessionId)
+
+  const checkTarget = Effect.fn("Automation.checkTarget")(function* (
+    creator: string | undefined,
+    projectId: string,
+    target: Automation.Target,
+  ): Effect.fn.Return<CheckedTarget, Automation.InvalidError> {
+    if (target.type === "run") {
+      if (creator === undefined)
+        return yield* new Automation.InvalidError({
+          message:
+            "An agent target starts each run as a child of the session that created the automation, and a user-created automation has none; create it from a session, or give a session target",
+        })
+
+      const owner = Schema.is(SessionSchema.Id)(creator) ? yield* sessionStore.getSession(creator) : undefined
+
+      if (owner === undefined || archived(owner))
+        return yield* new Automation.InvalidError({
+          message: `The session that created this automation (${creator}) no longer exists; an agent target starts each run as its child`,
+        })
+
+      if (owner.projectId !== projectId)
+        return yield* new Automation.InvalidError({
+          message: `The session that created this automation (${creator}) moved to another project`,
+        })
+
+      return target
+    }
+
+    if (target.sessionId === creator) return checkedSend(yield* acceptSession(target.sessionId))
+
+    const id = yield* sessionStore
+      .resolveSession(target.sessionId)
+      .pipe(Effect.mapError((error) => new Automation.InvalidError({ message: messageOf(error) })))
+
+    if ((yield* sessionStore.sessionIdentity(id))?.projectId !== projectId)
+      return yield* new Automation.InvalidError({
+        message: `${id} belongs to another project; an automation sends only to a session of its own project (${projectId})`,
+      })
+
+    return checkedSend(id)
+  })
+
+  const folderOf = Effect.fn("Automation.folderOf")(function* (info: Automation.Info) {
+    const creator = Automation.actorSessionId(info.actor)
+    const directory = creator === undefined ? undefined : yield* sessionStore.sessionDirectory(creator)
+
+    if (directory === undefined)
+      return yield* new Automation.InvalidError({
+        message: `The session that created this automation (${creator}) records no folder to start a run in`,
+      })
+
+    return directory
+  })
+
   const kept = (row: AutomationRow, text: string) =>
     toolOutput.boundText({ text, label: `automation_${row.id}`, projectId: row.projectId })
 
@@ -424,5 +471,25 @@ export const createExecutor = ({
     )
   })
 
-  return { pauseWith, executeRow, kept, checkSavedTarget }
-}
+  return { pauseWith, executeRow, kept, checkSavedTarget, checkTarget, withRunLock: runLocks.withLock }
+})
+
+export type Interface = Effect.Success<typeof make>
+
+export class Service extends Context.Service<Service, Interface>()("vibest/AutomationExecutor") {}
+
+export const layer = Layer.effect(Service, make)
+
+export const node = LayerNode.make({
+  service: Service,
+  layer,
+  deps: [
+    AutomationStore.node,
+    AutomationNotice.node,
+    CodeMode.node,
+    ToolOutput.node,
+    Session.node,
+    SessionStore.node,
+    Agents.node,
+  ],
+})
