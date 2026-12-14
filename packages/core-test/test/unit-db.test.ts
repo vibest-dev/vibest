@@ -9,6 +9,7 @@ import { SessionStore } from "@vibest/core/session/store"
 import { Environment } from "@vibest/schema/environment"
 import { Session } from "@vibest/schema/session"
 import { SessionEvent } from "@vibest/schema/session-event"
+import { memorySqlOnly } from "@vibest/testkit/bun"
 import { EXECUTIONS, projectOf } from "@vibest/testkit/fakes"
 import { databaseWithBusAndSql, session, place } from "@vibest/testkit/unit-helpers"
 import { Effect, Exit } from "effect"
@@ -94,7 +95,7 @@ describe("Db", () => {
 
         assert.strictEqual(ends.at(-1)?.reason, "exited")
         assert.strictEqual((yield* db.session.lastOpenedRoot(yield* projectOf("r")))?.id, renewed.sessionId)
-      }).pipe(Effect.provide(databaseWithBusAndSql(":memory:"))),
+      }).pipe(Effect.provide(databaseWithBusAndSql(memorySqlOnly))),
   )
 
   const memory = <A, E>(
@@ -108,7 +109,7 @@ describe("Db", () => {
       | RemoteStore.Service
       | SqlClient.SqlClient
     >,
-  ) => program.pipe(Effect.provide(databaseWithBusAndSql(":memory:")))
+  ) => program.pipe(Effect.provide(databaseWithBusAndSql(memorySqlOnly)))
 
   it.effect(
     "an execution's input is the rows delivered while it is open, or its task; the next execution with none is empty",
@@ -395,7 +396,7 @@ describe("Db", () => {
         assert.isFalse(yield* db.session.closeExecution(id, ended, "interrupted"))
         assert.strictEqual(executionStateOf((yield* db.session.getSession(id))!), "succeeded")
         assert.notProperty((yield* sql`SELECT * FROM session WHERE id = ${id}`)[0], "status")
-      }).pipe(Effect.provide(databaseWithBusAndSql(":memory:"))),
+      }).pipe(Effect.provide(databaseWithBusAndSql(memorySqlOnly))),
   )
 
   it.effect(
@@ -441,7 +442,7 @@ describe("Db", () => {
           yield* sql`SELECT session_id AS session FROM attention WHERE resolved_at IS NULL AND instr(summary, 'three') > 0`,
           [{ session: child }],
         )
-      }).pipe(Effect.provide(databaseWithBusAndSql(":memory:"))),
+      }).pipe(Effect.provide(databaseWithBusAndSql(memorySqlOnly))),
   )
 
   it.effect(
@@ -503,7 +504,7 @@ describe("Db", () => {
           yield* sql<{ status: string }>`SELECT status FROM inbox WHERE transfer_id = ${disposed}`,
           [{ status: "dropped" }],
         )
-      }).pipe(Effect.provide(databaseWithBusAndSql(":memory:"))),
+      }).pipe(Effect.provide(databaseWithBusAndSql(memorySqlOnly))),
   )
 
   it.effect("sessionBriefs: the task is the session's task row; latest is its newest execution", () =>
@@ -609,7 +610,7 @@ describe("Db", () => {
       assert.deepStrictEqual(briefs.get("ses_1111111111110000000000001A"), { task: null })
       assert.isUndefined(briefs.get("ses_00000000000000000000000000"))
       assert.strictEqual((yield* db.session.sessionBriefs([])).size, 0)
-    }).pipe(Effect.provide(databaseWithBusAndSql(":memory:"))),
+    }).pipe(Effect.provide(databaseWithBusAndSql(memorySqlOnly))),
   )
   it.effect(
     "a notice for a session nobody started writes no row; one for a session its entry started is pending, claimed once, and dropped once the entry has no process",
@@ -760,6 +761,6 @@ describe("Db", () => {
       yield* db.session.insertSession(session("ses_aaaaaaaaaaaa0000000000000A"), project, { cwd: `${from}/sub` })
       yield* db.project.moveProject(project, "/tmp/moved", [])
       assert.strictEqual(yield* db.session.sessionDirectory("ses_aaaaaaaaaaaa0000000000000A"), "/tmp/moved/sub")
-    }).pipe(Effect.provide(databaseWithBusAndSql(":memory:"))),
+    }).pipe(Effect.provide(databaseWithBusAndSql(memorySqlOnly))),
   )
 })

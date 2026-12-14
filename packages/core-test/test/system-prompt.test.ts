@@ -1,4 +1,5 @@
 import { assert, describe, it } from "@effect/vitest"
+import { services } from "@vibest/cli/vibestd/platform.bun"
 import { tempDirectory } from "@vibest/core/fakes/directory"
 import {
   boardOf,
@@ -8,7 +9,6 @@ import {
   systemPrompt,
 } from "@vibest/core/session/system-prompt"
 import { Session } from "@vibest/schema/session"
-import * as Platform from "@vibest/testkit/bun"
 import { testIdentity } from "@vibest/testkit/unit-helpers"
 import { Deferred, Effect, Fiber, FileSystem, Path } from "effect"
 
@@ -133,7 +133,7 @@ describe("systemPrompt: the definition body first, then facts that name the chan
 
       const none = yield* configuredMcpServers(path.join(home, "mcp.json"), [])
       assert.deepStrictEqual(none, [])
-    }).pipe(Effect.provide(Platform.services)),
+    }).pipe(Effect.provide(services)),
   )
 })
 
@@ -176,7 +176,7 @@ describe("projectText: preferences.md and the curated memory/MEMORY.md index inj
         assert.include(prompt, curated)
         assert.notInclude(prompt, "# Project instructions")
         assert.notInclude(prompt, "instructions.md")
-      }).pipe(Effect.provide(Platform.services)),
+      }).pipe(Effect.provide(services)),
   )
 
   it.effect(
@@ -212,7 +212,7 @@ describe("projectText: preferences.md and the curated memory/MEMORY.md index inj
         assert.match(warning, /\b5 lines \(\d+ bytes\) cut off/)
         assert.include(warning, "70 lines")
         assert.include(warning, "topic files")
-      }).pipe(Effect.provide(Platform.services)),
+      }).pipe(Effect.provide(services)),
   )
 
   it.effect(
@@ -252,7 +252,7 @@ describe("projectText: preferences.md and the curated memory/MEMORY.md index inj
         assert.include(warning, `${60 - keptLines.length} lines (${totalBytes - keptBytes} bytes) cut off`)
         assert.include(warning, "70 lines")
         assert.include(warning, "topic files")
-      }).pipe(Effect.provide(Platform.services)),
+      }).pipe(Effect.provide(services)),
   )
 
   it.effect(
@@ -340,7 +340,7 @@ describe("projectText: preferences.md and the curated memory/MEMORY.md index inj
         assert.isBelow(byteCapped.memory.split("\n").length, 50)
         assert.isAtMost(new TextEncoder().encode(byteCapped.memory).byteLength, 5600)
         assert.notInclude(byteCapped.memory, "WARNING")
-      }).pipe(Effect.provide(Platform.services)),
+      }).pipe(Effect.provide(services)),
   )
 
   it.effect("omits # Project memory when memory/ has no .md files and no MEMORY.md, or when MEMORY.md is blank", () =>
@@ -366,7 +366,7 @@ describe("projectText: preferences.md and the curated memory/MEMORY.md index inj
 
       const missing = yield* projectText(path.join(dir, "no-such-project"))
       assert.deepStrictEqual(missing, { preferences: "", memory: "" })
-    }).pipe(Effect.provide(Platform.services)),
+    }).pipe(Effect.provide(services)),
   )
 
   it.effect("cuts cleanly before line 1 with 0 lines loaded when a single line exceeds 8000 bytes", () =>
@@ -386,7 +386,7 @@ describe("projectText: preferences.md and the curated memory/MEMORY.md index inj
       )
       assert.notInclude(text.memory, "xxxx")
       assert.include(text.memory, "70 lines")
-    }).pipe(Effect.provide(Platform.services)),
+    }).pipe(Effect.provide(services)),
   )
 
   it.effect(
@@ -433,7 +433,7 @@ describe("projectText: preferences.md and the curated memory/MEMORY.md index inj
           remaining.filter((name) => name.endsWith(".tmp")),
           [],
         )
-      }).pipe(Effect.provide(Platform.services)),
+      }).pipe(Effect.provide(services)),
   )
 
   it.effect("interrupted bootstrap cleans up temporary files and leaves zero .tmp files in memory/", () =>
@@ -469,7 +469,7 @@ describe("projectText: preferences.md and the curated memory/MEMORY.md index inj
         remaining.filter((name) => name.endsWith(".tmp")),
         [],
       )
-    }).pipe(Effect.provide(Platform.services)),
+    }).pipe(Effect.provide(services)),
   )
 })
 

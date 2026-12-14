@@ -1,8 +1,8 @@
 import { assert, describe, it } from "@effect/vitest"
+import { services } from "@vibest/cli/vibestd/platform.bun"
 import { spawnServer } from "@vibest/client/client"
 import { Layout } from "@vibest/schema/layout"
 import { tempDirectory } from "@vibest/testkit/fakes"
-import * as Platform from "@vibest/testkit/platform"
 import { Effect, FileSystem, Schedule } from "effect"
 
 describe("server children run from /, not the caller's directory", () => {
@@ -20,6 +20,6 @@ describe("server children run from /, not the caller's directory", () => {
         .pipe(Effect.retry({ schedule: Schedule.spaced("50 millis"), times: 100 }))
 
       assert.strictEqual(cwd.trim(), "/")
-    }).pipe(Effect.scoped, Effect.provide(Platform.services)),
+    }).pipe(Effect.scoped, Effect.provide(services)),
   )
 })

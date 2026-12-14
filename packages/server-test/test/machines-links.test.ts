@@ -1,4 +1,5 @@
 import { assert, describe, it } from "@effect/vitest"
+import { services } from "@vibest/cli/vibestd/platform.bun"
 import { cliHeaders } from "@vibest/client/client"
 import { withHeaders } from "@vibest/client/unix-http"
 import { Bus, SessionChanged } from "@vibest/core/bus"
@@ -18,7 +19,6 @@ import {
   twoMachines,
   ssh,
 } from "@vibest/testkit/machines-fakes"
-import * as Platform from "@vibest/testkit/platform"
 import type { TestOptions } from "@vibest/testkit/session"
 import { Effect, Predicate, Stream } from "effect"
 
@@ -212,7 +212,7 @@ describe("cross-environment directed session graph", () => {
         )
 
         assert.strictEqual(afterUnlink._tag, "SessionNotFound")
-      }).pipe(Effect.scoped, Effect.provide(Platform.services)),
+      }).pipe(Effect.scoped, Effect.provide(services)),
   )
 
   it.effect("vibest run --environment-id with --with links the remote session with local siblings immediately", () =>
@@ -258,7 +258,7 @@ describe("cross-environment directed session graph", () => {
         }),
       )
       yield* until(a.run(inboxOf(local.sessionId)), (rows) => rows.some((r) => r.content.includes("pong via --with")))
-    }).pipe(Effect.scoped, Effect.provide(Platform.services)),
+    }).pipe(Effect.scoped, Effect.provide(services)),
   )
 
   it.effect(
@@ -357,7 +357,7 @@ describe("cross-environment directed session graph", () => {
         )
 
         assert.strictEqual(archivedLink._tag, "SessionNotFound")
-      }).pipe(Effect.scoped, Effect.provide(Platform.services)),
+      }).pipe(Effect.scoped, Effect.provide(services)),
   )
 
   it.effect("a B-local child cannot relay through the initiator: nothing is queued for it on B", () =>
@@ -393,7 +393,7 @@ describe("cross-environment directed session graph", () => {
         (yield* b.run(outboxRows)).filter((row) => row.sessionId === child),
         0,
       )
-    }).pipe(Effect.scoped, Effect.provide(Platform.services)),
+    }).pipe(Effect.scoped, Effect.provide(services)),
   )
 
   it.effect(
@@ -522,7 +522,7 @@ describe("cross-environment directed session graph", () => {
           }),
         )
         yield* until(b.run(inboxOf(r2Id)), (rows) => rows.some((r) => r.content.includes("from ran --with")))
-      }).pipe(Effect.scoped, Effect.provide(Platform.services)),
+      }).pipe(Effect.scoped, Effect.provide(services)),
   )
 
   it.effect("equal bare IDs link and send independently; an archived local twin never masks a remote one", () =>
@@ -599,7 +599,7 @@ describe("cross-environment directed session graph", () => {
       assert.deepStrictEqual((yield* link(remote)).edges, [
         { from: { environmentId: a.id, sessionId: entryId }, to: remote },
       ])
-    }).pipe(Effect.scoped, Effect.provide(Platform.services)),
+    }).pipe(Effect.scoped, Effect.provide(services)),
   )
 
   it.effect("A reads B's link to C as its owner UUID and the bare session id", () =>
@@ -643,7 +643,7 @@ describe("cross-environment directed session graph", () => {
       assert.deepStrictEqual(round.edges, [
         { from: { sessionId: rbId, environmentId: b.id }, to: { sessionId: rcId, environmentId: c.id } },
       ])
-    }).pipe(Effect.scoped, Effect.provide(Platform.services)),
+    }).pipe(Effect.scoped, Effect.provide(services)),
   )
 
   it.effect("a remote child keeps its origin link to A and its link to C", () =>
@@ -695,7 +695,7 @@ describe("cross-environment directed session graph", () => {
       assert.deepStrictEqual(round.edges, [
         { from: { sessionId: child, environmentId: b.id }, to: { sessionId: rcId, environmentId: c.id } },
       ])
-    }).pipe(Effect.scoped, Effect.provide(Platform.services)),
+    }).pipe(Effect.scoped, Effect.provide(services)),
   )
 
   it.effect(
@@ -836,7 +836,7 @@ describe("cross-environment directed session graph", () => {
         if (updated.type === "session.updated") assertMapped(updated.data.session)
 
         if (forwarded.type === "session.updated") assertMapped(forwarded.data.session)
-      }).pipe(Effect.scoped, Effect.provide(Platform.services)),
+      }).pipe(Effect.scoped, Effect.provide(services)),
   )
 
   it.effect("a session on mb sending to a session on mc is refused on mb: nothing goes through A to mc", () =>
@@ -860,7 +860,7 @@ describe("cross-environment directed session graph", () => {
       assert.lengthOf(yield* b.run(outboxRows), 0)
       assert.isFalse((yield* a.run(inboxOf(rcId))).some((r) => r.content.includes("through A")))
       assert.isFalse((yield* c.run(inboxOf(rcId))).some((r) => r.content.includes("through A")))
-    }).pipe(Effect.scoped, Effect.provide(Platform.services)),
+    }).pipe(Effect.scoped, Effect.provide(services)),
   )
 
   it.effect("a link drawn on A from a session on mb to a session on A lets that session send; it arrives on A", () =>
@@ -903,7 +903,7 @@ describe("cross-environment directed session graph", () => {
       )
 
       yield* until(a.run(inboxOf(local.sessionId)), (rows) => rows.some((r) => r.content.includes("linked on A")))
-    }).pipe(Effect.scoped, Effect.provide(Platform.services)),
+    }).pipe(Effect.scoped, Effect.provide(services)),
   )
 
   it.effect(
@@ -939,6 +939,6 @@ describe("cross-environment directed session graph", () => {
         yield* until(b.run(inboxOf(remote.sessionId)), (rows) =>
           rows.some((r) => r.content.includes(local.sessionId) && r.content.includes("was not delivered")),
         )
-      }).pipe(Effect.scoped, Effect.provide(Platform.services)),
+      }).pipe(Effect.scoped, Effect.provide(services)),
   )
 })

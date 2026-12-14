@@ -7,7 +7,6 @@ import { withHeaders } from "@vibest/client/unix-http"
 import { nameProblem, RETRY_FIRST, targetProblem } from "@vibest/core/environment/environments"
 import { Identity } from "@vibest/core/identity"
 import { InboxStore } from "@vibest/core/inbox/store"
-import { servePipe } from "@vibest/platform-bun/pipe-server"
 import { peerHeaders } from "@vibest/protocol/protocol"
 import { Environment, type OutboxItem, PROMPT_MAX } from "@vibest/schema/environment"
 import { ENVIRONMENT_ID_HEADER, SESSION_HEADER } from "@vibest/schema/headers"
@@ -31,6 +30,7 @@ import {
   served,
   ssh,
 } from "@vibest/testkit/machines-fakes"
+import { servePipe } from "@vibest/testkit/pipe-server"
 import { Cause, Clock, type Context, Duration, Effect, Exit, Fiber, Latch, Layer, Queue, Stream } from "effect"
 import { SqlClient } from "effect/sql"
 import { TestClock } from "effect/testing"

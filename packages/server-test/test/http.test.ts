@@ -2,6 +2,7 @@ import fs from "node:fs"
 import http from "node:http"
 
 import { assert, describe, it } from "@effect/vitest"
+import { httpServer } from "@vibest/cli/vibestd/platform.bun"
 import { pidOf } from "@vibest/core/database/rows"
 import { Inbox } from "@vibest/core/inbox"
 import { Project } from "@vibest/core/project"
@@ -35,7 +36,6 @@ import {
   projectOf,
   newUuid,
 } from "@vibest/testkit/fakes"
-import * as Platform from "@vibest/testkit/platform"
 import { nextProcess } from "@vibest/testkit/sessions-helpers"
 import { Effect, FileSystem, Layer, type Scope } from "effect"
 
@@ -45,7 +45,7 @@ const agy = { ...AGY, guardCall: shipped.guardCall!, guardAnswer: shipped.guardA
 
 const servedHttp = () =>
   Server.layer.pipe(
-    Layer.provide(Layer.unwrap(Effect.map(Layout, (layout) => Platform.httpServer(layout.socket)))),
+    Layer.provide(Layer.unwrap(Effect.map(Layout, (layout) => httpServer(layout.socket)))),
     Layer.provideMerge(Project.layer),
     Layer.provideMerge(testLayer({ harnesses: [{ ...CLAUDE, delivery: "pull" }, PI, agy] })),
   )

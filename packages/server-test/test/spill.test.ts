@@ -3,6 +3,7 @@ import http from "node:http"
 import path from "node:path"
 
 import { assert, describe, it } from "@effect/vitest"
+import { httpServer, services } from "@vibest/cli/vibestd/platform.bun"
 import { Project } from "@vibest/core/project"
 import { SessionStore } from "@vibest/core/session/store"
 import { Output } from "@vibest/protocol/output"
@@ -25,7 +26,6 @@ import * as Server from "@vibest/server/server"
 import * as TcpListener from "@vibest/server/tcp-listener"
 import { CLAUDE, makeRepository, newSessionId, projectOf, testLayer } from "@vibest/testkit/fakes"
 import { peerRow, twoMachines } from "@vibest/testkit/machines-fakes"
-import * as Platform from "@vibest/testkit/platform"
 import { SchemaType } from "@vibest/util/schema-type"
 import { Deferred, Effect, Layer } from "effect"
 
@@ -33,7 +33,7 @@ import { httpRequest as call, servedWithTcp } from "./http-fixture.ts"
 
 const served = () =>
   Server.layer.pipe(
-    Layer.provide(Layer.unwrap(Effect.map(Layout, (layout) => Platform.httpServer(layout.socket)))),
+    Layer.provide(Layer.unwrap(Effect.map(Layout, (layout) => httpServer(layout.socket)))),
     Layer.provideMerge(Project.layer),
     Layer.provideMerge(testLayer({ harnesses: [CLAUDE] })),
   )
@@ -235,7 +235,7 @@ describe("an answer over SPILL_BYTES", () => {
         assert.deepStrictEqual(fs.readFileSync(spilled.outputFile), Buffer.from(whole.body))
         assert.strictEqual(JSON.parse(whole.body).data.length, 15)
         assert.isFalse(fs.existsSync(b.layout.toolOutput))
-      }).pipe(Effect.scoped, Effect.provide(Platform.services)),
+      }).pipe(Effect.scoped, Effect.provide(services)),
     )
 })
 

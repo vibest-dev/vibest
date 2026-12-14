@@ -1,11 +1,12 @@
 import { assert, describe, it } from "@effect/vitest"
+import { replacements } from "@vibest/cli/vibestd/bun"
+import { services } from "@vibest/cli/vibestd/platform.bun"
 import { Database } from "@vibest/core/database/database"
 import { PlatformNode } from "@vibest/core/effect/platform"
 import { tempDaemonLayout } from "@vibest/core/fakes/directory"
 import { HOST_ID_TIMEOUT, Identity, ioregUuid, loadIdentity, readHostId, shortHostName } from "@vibest/core/identity"
 import { Layout } from "@vibest/schema/layout"
 import { runVibestd as startVibestd, tempDirectory } from "@vibest/testkit/fakes"
-import * as Platform from "@vibest/testkit/platform"
 import { LayerNode } from "@vibest/util/layer-node"
 import { Duration, Effect, Fiber, FileSystem, Layer, Path, Schema } from "effect"
 import { SecureRandom } from "effect/crypto"
@@ -33,7 +34,7 @@ const openOwner = (layout: Layout["Service"], facts: Identity.HostFacts["Service
     Effect.provide(
       LayerNode.compile(Database.node, {
         replacements: [
-          ...Platform.replacements,
+          ...replacements,
           PlatformNode.layout.replace(Layer.succeed(Layout, layout)),
           Identity.hostFactsNode.replace(Layer.succeed(Identity.HostFacts, facts)),
         ],
@@ -65,7 +66,7 @@ describe("identity.json", () => {
       const again = yield* loadIdentity(layout, host("HOST-A", "renamed"))
       assert.deepStrictEqual(again.identity, first.identity)
       assert.isUndefined(again.warning)
-    }).pipe(Effect.provide(Platform.services)),
+    }).pipe(Effect.provide(services)),
   )
 
   it.effect("a different host is refused without rotating the identity or creating a database", () =>
@@ -79,7 +80,7 @@ describe("identity.json", () => {
       assert.include(refused.message, "another host")
       assert.strictEqual(yield* fs.readFileString(layout.identity), before)
       assert.isFalse(yield* fs.exists(layout.database))
-    }).pipe(Effect.provide(Platform.services)),
+    }).pipe(Effect.provide(services)),
   )
 
   it.effect(
@@ -101,7 +102,7 @@ describe("identity.json", () => {
         assert.deepStrictEqual(yield* fs.readFile(layout.database), before)
         yield* fs.writeFileString(layout.identity, original)
         assert.strictEqual(yield* openOwner(layout, host("HOST-A")), owner)
-      }).pipe(Effect.provide(Platform.services)),
+      }).pipe(Effect.provide(services)),
   )
 
   it.effect("a database sidecar without the main file is not a fresh home", () =>
@@ -112,7 +113,7 @@ describe("identity.json", () => {
       const refused = yield* Effect.flip(loadIdentity(layout, host("HOST-A")))
       assert.strictEqual(refused._tag, "IdentityUnreadable")
       assert.isFalse(yield* fs.exists(layout.identity))
-    }).pipe(Effect.provide(Platform.services)),
+    }).pipe(Effect.provide(services)),
   )
 
   it.effect("a missing fingerprint is filled only after the database accepts the same owner", () =>
@@ -137,7 +138,7 @@ describe("identity.json", () => {
         yield* fs.readFileString(layout.identity),
         `${JSON.stringify({ ...first.identity, machine_id: "HOST-A" })}\n`,
       )
-    }).pipe(Effect.provide(Platform.services)),
+    }).pipe(Effect.provide(services)),
   )
 
   it.effect("an unreadable host id warns and keeps a stored fingerprint", () =>
@@ -150,7 +151,7 @@ describe("identity.json", () => {
       assert.deepStrictEqual(kept.identity, first.identity)
       assert.strictEqual(kept.warning, "host id unreadable: identity kept")
       assert.strictEqual(yield* fs.readFileString(layout.identity), original)
-    }).pipe(Effect.provide(Platform.services)),
+    }).pipe(Effect.provide(services)),
   )
 
   it.effect("malformed JSON and ids other than lowercase UUIDv4 are refused and left untouched", () =>
@@ -166,7 +167,7 @@ describe("identity.json", () => {
         assert.include(refused.message, "restore the matching identity")
         assert.strictEqual(yield* fs.readFileString(layout.identity), text)
       }
-    }).pipe(Effect.provide(Platform.services)),
+    }).pipe(Effect.provide(services)),
   )
 
   it.live("vibestd refuses to start on a malformed identity file and opens no database", () =>
@@ -182,7 +183,7 @@ describe("identity.json", () => {
       assert.include(run.stderr, "is not a vibest identity file")
       assert.isFalse(yield* fs.exists(layout.database))
       assert.strictEqual(yield* fs.readFileString(layout.identity), "garbage")
-    }).pipe(Effect.scoped, Effect.provide(Platform.services)),
+    }).pipe(Effect.scoped, Effect.provide(services)),
   )
 })
 
@@ -194,7 +195,7 @@ describe("host id readers", () => {
       assert.isUndefined(yield* readHostId({ ioreg: Effect.succeed("nothing"), files: [] }))
       assert.isUndefined(yield* readHostId({ ioreg: Effect.fail(new Error("no ioreg")), files: [] }))
       assert.strictEqual(shortHostName("box.example.com"), "box")
-    }).pipe(Effect.provide(Platform.services)),
+    }).pipe(Effect.provide(services)),
   )
 
   it.effect("machine-id files: the first line, the dbus fallback, and missing or empty files", () =>
@@ -214,7 +215,7 @@ describe("host id readers", () => {
       yield* fs.writeFileString(etc, "")
       yield* fs.writeFileString(dbus, "")
       assert.isUndefined(yield* readHostId({ files: [etc, dbus] }))
-    }).pipe(Effect.provide(Platform.services)),
+    }).pipe(Effect.provide(services)),
   )
 
   it.effect("a reader slower than 2 s is unreadable", () =>
@@ -222,6 +223,6 @@ describe("host id readers", () => {
       const slow = yield* Effect.forkChild(readHostId({ ioreg: Effect.never, files: [] }))
       yield* TestClock.adjust(Duration.sum(HOST_ID_TIMEOUT, Duration.millis(1)))
       assert.isUndefined(yield* Fiber.join(slow))
-    }).pipe(Effect.provide(Platform.services)),
+    }).pipe(Effect.provide(services)),
   )
 })

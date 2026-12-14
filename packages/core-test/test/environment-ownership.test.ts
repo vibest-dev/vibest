@@ -1,4 +1,6 @@
 import { assert, describe, it } from "@effect/vitest"
+import { services as platformServices } from "@vibest/cli/vibestd/platform.bun"
+import { sqlite } from "@vibest/cli/vibestd/sqlite.bun"
 import { Bus, equalToReplay } from "@vibest/core/bus"
 import { open } from "@vibest/core/database/migration"
 import {
@@ -17,9 +19,8 @@ import { Identifier } from "@vibest/schema/identifier"
 import { Project } from "@vibest/schema/project"
 import { Session } from "@vibest/schema/session"
 import { SessionEvent } from "@vibest/schema/session-event"
-import { memorySqlite } from "@vibest/testkit/bun"
+import { memorySqlite, memorySqlOnly } from "@vibest/testkit/bun"
 import { tempDirectory } from "@vibest/testkit/fakes"
-import * as Platform from "@vibest/testkit/platform"
 import { databaseWithBusAndSql, session, testIdentity } from "@vibest/testkit/unit-helpers"
 import { Effect, Layer, Path, type Schema } from "effect"
 import { SqlClient } from "effect/sql"
@@ -37,7 +38,7 @@ const actor = (environmentId: Environment.Id) => ({ type: "session" as const, ..
 const replay = (sql: SqlClient.SqlClient) =>
   equalToReplay(sql).pipe(Effect.provide(Layer.fresh(Projectors.replay.pipe(Layer.provideMerge(memorySqlite)))))
 
-const memory = () => IssueStore.layer.pipe(Layer.provideMerge(databaseWithBusAndSql(":memory:")))
+const memory = () => IssueStore.layer.pipe(Layer.provideMerge(databaseWithBusAndSql(memorySqlOnly)))
 
 const services = Effect.all({
   sql: SqlClient.SqlClient,
@@ -156,7 +157,7 @@ describe("Environment ownership", () => {
         yield* sql`INSERT INTO outbox (id,seq,machine_id,session_id,recipient_session_id,type,text,created_at) VALUES (${historicalId},2,${P},${A},${A},'send','held',1)`
 
         return yield* sql`SELECT * FROM event ORDER BY position`
-      }).pipe(Effect.provide(Platform.sqlite(file)))
+      }).pipe(Effect.provide(sqlite(file)))
 
       const sent = yield* Effect.gen(function* () {
         const { sql, remote } = yield* services
@@ -168,7 +169,7 @@ describe("Environment ownership", () => {
         assert.strictEqual(yield* remote.receiveRemoteItem(item(P, "received")), "queued")
 
         return (yield* remote.outboxOf(P))[0]!.id
-      }).pipe(Effect.provide(databaseWithBusAndSql(file)))
+      }).pipe(Effect.provide(databaseWithBusAndSql(sqlite(file))))
 
       yield* Effect.gen(function* () {
         const { remote, sql, sessions } = yield* services
@@ -190,8 +191,8 @@ describe("Environment ownership", () => {
         yield* remote.ackOutbox(P, [sent])
         assert.deepStrictEqual(yield* sql`SELECT * FROM event ORDER BY position LIMIT ${legacy.length}`, legacy)
         assert.isUndefined(yield* replay(sql))
-      }).pipe(Effect.provide(databaseWithBusAndSql(file)))
-    }).pipe(Effect.provide(Platform.services)),
+      }).pipe(Effect.provide(databaseWithBusAndSql(sqlite(file))))
+    }).pipe(Effect.provide(platformServices)),
   )
 
   it.effect("only the local handoff notice stays out of admission and history and takes priority alone", () =>

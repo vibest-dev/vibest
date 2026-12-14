@@ -8,6 +8,7 @@ import { SessionStore } from "@vibest/core/session/store"
 import { FakeRuntime } from "@vibest/plugin/fakes/fake-runtime"
 import { Environment } from "@vibest/schema/environment"
 import { Project } from "@vibest/schema/project"
+import { memorySqlOnly } from "@vibest/testkit/bun"
 import { makeRepository } from "@vibest/testkit/session"
 import { test } from "@vibest/testkit/sessions-helpers"
 import { database, session } from "@vibest/testkit/unit-helpers"
@@ -120,7 +121,7 @@ describe.concurrent("Launcher project near-terminal", () => {
           session: "session:ended",
           block: "block:2",
         })
-      }).pipe(Effect.provide(database(":memory:"))),
+      }).pipe(Effect.provide(database(memorySqlOnly))),
   )
 
   test(
