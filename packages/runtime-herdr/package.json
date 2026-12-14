@@ -11,7 +11,6 @@
     "lint": "cd ../.. && oxlint packages/runtime-herdr"
   },
   "dependencies": {
-    "@effect/platform-node-shared": "catalog:",
     "@vibest/herdr-sdk": "workspace:*",
     "@vibest/plugin": "workspace:*",
     "@vibest/schema": "workspace:*",

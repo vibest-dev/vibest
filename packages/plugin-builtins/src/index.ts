@@ -28,13 +28,15 @@ const builtin = (plugin: Plugin.Plugin): Builtin => ({
   plugin,
 })
 
-export const pre = (home: string, readTranscript: (file: string) => string) =>
+export const pre = (home: string) =>
   Effect.gen(function* () {
     const pi = yield* piPlugin
     const claude = yield* claudePlugin
-    const agy = yield* agyPlugin(readTranscript)
+    const agy = yield* agyPlugin
     const grok = yield* grokPlugin
     const opencode = yield* opencodePlugin
+    const herdrCore = yield* runtimeHerdrCore
+    const herdr = yield* runtimeHerdr
     const agentFiles = yield* agentFilesPlugin(home)
 
     return [
@@ -45,8 +47,8 @@ export const pre = (home: string, readTranscript: (file: string) => string) =>
       builtin(agy),
       builtin(grok),
       builtin(opencode),
-      builtin(runtimeHerdrCore),
-      builtin(runtimeHerdr),
+      builtin(herdrCore),
+      builtin(herdr),
       builtin(runtimeRex),
       builtin(runtimeChoicePlugin()),
       { ...builtin(agentFiles.plugin), revise: agentFiles.revise },

@@ -1,5 +1,5 @@
 import type { Harness } from "@vibest/plugin/builtin"
-import { Effect, Predicate, type Schema } from "effect"
+import { Effect, type FileSystem, Predicate, type Schema } from "effect"
 
 import { noProvider, opt } from "./models.ts"
 import { parseJson, record } from "./subscriptions/index.ts"
@@ -62,16 +62,12 @@ export const replyAfterLastUserInput = (transcript: string): string => {
   return seenUser ? reply : ""
 }
 
-const transcriptOf = (event: Schema.JsonObject, readTranscript: (file: string) => string) => {
+const transcriptOf = (event: Schema.JsonObject, fs: FileSystem.FileSystem) => {
   const named = event.transcriptPath
 
-  if (!Predicate.isString(named) || !named.startsWith("/")) return ""
+  if (!Predicate.isString(named) || !named.startsWith("/")) return Effect.succeed("")
 
-  try {
-    return readTranscript(named)
-  } catch {
-    return ""
-  }
+  return fs.readFileString(named).pipe(Effect.orElseSucceed(() => ""))
 }
 
 const agyExecutionEnd = (event: Schema.JsonObject) => {
@@ -166,18 +162,17 @@ const agyDefinition: Harness.HarnessDefinition = {
   models: { args: () => ["--output-format", "json", "models"], answer: agyModels },
   harnessSessionIdOf: agyConversation,
   prompt: (event) => (event.hookEventName === "PreInvocation" ? {} : undefined),
-  executionEnd: agyExecutionEnd,
   guardCall: agyGuardCall,
   guardAnswer: (reason) => (reason ? { decision: "deny", reason } : { decision: "allow" }),
 }
 
-export const agy = (readTranscript: (file: string) => string): Harness.HarnessDefinition => ({
+export const agy = (fs: FileSystem.FileSystem): Harness.HarnessDefinition => ({
   ...agyDefinition,
   executionEnd: (event) => {
     const end = agyExecutionEnd(event)
 
     return end === undefined
-      ? undefined
-      : { ...end, reply: replyAfterLastUserInput(transcriptOf(event, readTranscript)) }
+      ? Effect.succeed(undefined)
+      : Effect.map(transcriptOf(event, fs), (transcript) => ({ ...end, reply: replyAfterLastUserInput(transcript) }))
   },
 })

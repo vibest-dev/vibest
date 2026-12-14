@@ -1,11 +1,8 @@
 import childProcess from "node:child_process"
-import fs from "node:fs"
-import os from "node:os"
-import path from "node:path"
 
 import { assert, describe, it } from "@effect/vitest"
 import { Harness } from "@vibest/plugin/builtin"
-import type { Schema } from "effect"
+import { Effect, FileSystem, type Schema } from "effect"
 
 import { agy as agyWith, agyModels } from "../src/agy.ts"
 import { claude, claudeMenuKey, claudeModels } from "../src/claude.ts"
@@ -13,7 +10,21 @@ import { grok, grokModels } from "../src/grok.ts"
 import { opencode } from "../src/opencode.ts"
 import { pi, piModels } from "../src/pi.ts"
 
-const agy = agyWith((file) => fs.readFileSync(file, "utf8"))
+const transcripts = new Map<string, string>()
+const noFiles = FileSystem.makeNoop({})
+
+const agy = agyWith(
+  FileSystem.makeNoop({
+    readFileString: (file) => {
+      const text = transcripts.get(file)
+
+      return text === undefined ? noFiles.readFileString(file) : Effect.succeed(text)
+    },
+  }),
+)
+
+const run = (end: NonNullable<Harness.HarnessDefinition["executionEnd"]>) => (event: Schema.JsonObject) =>
+  Effect.runSync(end(event))
 
 const ADAPTERS = { pi, claude }
 
@@ -135,10 +146,9 @@ describe("HarnessAdapter", () => {
   })
 
   it("agy's execution ends at the Stop of a turn that does not continue, failed when agy names an error, with the reply from the transcript that Stop names", () => {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "vibest-agy-stop-"))
-    const transcript = path.join(dir, "transcript.jsonl")
+    const transcript = "/agy/stop/transcript.jsonl"
 
-    fs.writeFileSync(
+    transcripts.set(
       transcript,
       [
         JSON.stringify({ source: "USER_EXPLICIT", type: "USER_INPUT", status: "DONE", content: "ask" }),
@@ -157,24 +167,24 @@ describe("HarnessAdapter", () => {
     }
 
     try {
-      assert.deepStrictEqual(agy.executionEnd!(stop), { reply: "stop-marker", harnessSessionId: "c1" })
-      assert.deepStrictEqual(agy.executionEnd!({ ...stop, transcriptPath: "transcript.jsonl" }), {
+      assert.deepStrictEqual(run(agy.executionEnd!)(stop), { reply: "stop-marker", harnessSessionId: "c1" })
+      assert.deepStrictEqual(run(agy.executionEnd!)({ ...stop, transcriptPath: "transcript.jsonl" }), {
         reply: "",
         harnessSessionId: "c1",
       })
-      assert.deepStrictEqual(agy.executionEnd!({ ...stop, transcriptPath: path.join(dir, "missing.jsonl") }), {
+      assert.deepStrictEqual(run(agy.executionEnd!)({ ...stop, transcriptPath: "/agy/stop/missing.jsonl" }), {
         reply: "",
         harnessSessionId: "c1",
       })
-      assert.deepStrictEqual(agy.executionEnd!({ ...stop, error: "quota" }), {
+      assert.deepStrictEqual(run(agy.executionEnd!)({ ...stop, error: "quota" }), {
         reply: "stop-marker",
         harnessSessionId: "c1",
         failure: "quota",
       })
-      assert.isUndefined(agy.executionEnd!({ ...stop, continuationActive: true }))
-      assert.isUndefined(agy.executionEnd!({ hookEventName: "PreInvocation", conversationId: "c1" }))
+      assert.isUndefined(run(agy.executionEnd!)({ ...stop, continuationActive: true }))
+      assert.isUndefined(run(agy.executionEnd!)({ hookEventName: "PreInvocation", conversationId: "c1" }))
     } finally {
-      fs.rmSync(dir, { recursive: true, force: true })
+      transcripts.delete(transcript)
     }
   })
 
@@ -238,7 +248,7 @@ describe("HarnessAdapter", () => {
   })
 
   it("grok's execution ends at its own Stop, StopFailure or StopCancelled; a subagent's or a session-end Stop is none", () => {
-    const end = grok.executionEnd!
+    const end = run(grok.executionEnd!)
     const stop = { hook_event_name: "Stop", sessionId: "s1", reason: "end_turn", lastAssistantMessage: "done" }
     assert.deepStrictEqual(end(stop), { reply: "done", harnessSessionId: "s1" })
     assert.deepStrictEqual(end({ hook_event_name: "Stop", reason: "end_turn" }), { reply: "" })
@@ -309,7 +319,7 @@ describe("HarnessAdapter", () => {
   })
 
   it("claude and pi read the execution end vibest's integrations write: reply, interrupted over a failure, the execution", () => {
-    for (const end of [ADAPTERS.claude.executionEnd!, ADAPTERS.pi.executionEnd!]) {
+    for (const end of [ADAPTERS.claude.executionEnd!, ADAPTERS.pi.executionEnd!].map(run)) {
       assert.deepStrictEqual(end({ type: "execution.end", reply: "done", executionId: 7 }), {
         reply: "done",
         executionId: 7,
@@ -458,7 +468,7 @@ describe("a 0.0.2-beta.17 execution end", () => {
   it("keeps the reply from the body that release posted", () => {
     const kept = { reply: "kept" }
 
-    for (const end of [ADAPTERS.claude.executionEnd!, ADAPTERS.pi.executionEnd!, opencode.executionEnd!]) {
+    for (const end of [ADAPTERS.claude.executionEnd!, ADAPTERS.pi.executionEnd!, opencode.executionEnd!].map(run)) {
       assert.deepStrictEqual(end(posted('{"type":"execution.end","reply":"kept"}')), kept)
       assert.deepStrictEqual(end(posted('{"type":"execution.end","reply":"kept","interrupted":true}')), {
         reply: "kept",
@@ -475,15 +485,14 @@ describe("a 0.0.2-beta.17 execution end", () => {
     }
 
     assert.deepStrictEqual(
-      grok.executionEnd!(
+      run(grok.executionEnd!)(
         posted('{"hook_event_name":"Stop","reason":"end_turn","sessionId":"s1","lastAssistantMessage":"kept"}'),
       ),
       { reply: "kept", harnessSessionId: "s1" },
     )
 
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "beta17-agy-"))
-    const transcript = path.join(dir, "t.jsonl")
-    fs.writeFileSync(
+    const transcript = "/agy/beta17/t.jsonl"
+    transcripts.set(
       transcript,
       [
         JSON.stringify({ source: "USER_EXPLICIT", type: "USER_INPUT", status: "DONE", content: "ask" }),
@@ -494,7 +503,7 @@ describe("a 0.0.2-beta.17 execution end", () => {
 
     try {
       assert.deepStrictEqual(
-        agy.executionEnd!(
+        run(agy.executionEnd!)(
           posted(
             JSON.stringify({
               hookEventName: "Stop",
@@ -509,7 +518,7 @@ describe("a 0.0.2-beta.17 execution end", () => {
         { reply: "kept", harnessSessionId: "c1" },
       )
     } finally {
-      fs.rmSync(dir, { recursive: true, force: true })
+      transcripts.delete(transcript)
     }
   })
 })

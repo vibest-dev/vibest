@@ -1,6 +1,6 @@
 import type { Actor } from "@vibest/schema/event"
 import type { Detail, HarnessId } from "@vibest/schema/session"
-import { Option, Schema } from "effect"
+import { Effect, Option, Schema } from "effect"
 
 import { pulls } from "../harness/registry.ts"
 import type { HarnessDefinition } from "../plugin/domains.ts"
@@ -111,11 +111,18 @@ export type ObservedEnd = {
   readonly execution?: number | undefined
 }
 
-export const executionEndOf = (adapter: HarnessDefinition, raw: string, at: number): ObservedEnd | undefined => {
+export const executionEndOf = (
+  adapter: HarnessDefinition,
+  raw: string,
+  at: number,
+): Effect.Effect<ObservedEnd | undefined> => {
   const event = jsonObject(raw)
-  const observed = event && adapter.executionEnd?.(event)
 
-  return observed ? executionEndFrom(adapter, observed, at) : undefined
+  if (event === undefined || adapter.executionEnd === undefined) return Effect.succeed(undefined)
+
+  return Effect.map(adapter.executionEnd(event), (observed) =>
+    observed ? executionEndFrom(adapter, observed, at) : undefined,
+  )
 }
 
 const PLAIN_ID_NOT_A_FLAG = /^\w[\w.:-]{0,127}$/

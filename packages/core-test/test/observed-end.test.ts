@@ -45,7 +45,7 @@ describe("observed execution end", () => {
     Effect.gen(function* () {
       const harnesses = yield* Harnesses.Service
       const pi = yield* harnesses.get("pulling-pi")
-      const observed = pi.executionEnd?.({ type: "execution.end", reply: "done" })
+      const observed = yield* pi.executionEnd!({ type: "execution.end", reply: "done" })
       assert.isTrue(executionEndFrom(pi, observed!, 1).needsReady)
     }),
     { hooked: ["pi"] },

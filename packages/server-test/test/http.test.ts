@@ -37,9 +37,9 @@ import {
 } from "@vibest/testkit/fakes"
 import * as Platform from "@vibest/testkit/platform"
 import { nextProcess } from "@vibest/testkit/sessions-helpers"
-import { Effect, Layer, type Scope } from "effect"
+import { Effect, FileSystem, Layer, type Scope } from "effect"
 
-const shipped = agyHarness(() => "")
+const shipped = agyHarness(FileSystem.makeNoop({}))
 
 const agy = { ...AGY, guardCall: shipped.guardCall!, guardAnswer: shipped.guardAnswer! }
 

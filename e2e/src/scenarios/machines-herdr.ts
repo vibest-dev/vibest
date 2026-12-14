@@ -218,7 +218,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "M7",
     title:
-      "herdr terminals in another environment: an agent started by run --environment-id opens in herdr's default session on B; a run with no --agent runs as general, chosen on A, in B's row and in A's; a run with an agent B does not know fails with B's reason and starts nothing there; environment add saves that session as a herdr machine on A (isolated XDG state, through herdr's own command); a plain herdr server on B is refused with a restart note and nothing saved; a run --environment-id row's address names B's pane under that machine; a prompt typed into that pane through herdr --machine starts a typed execution on B whose result arrives once; a profile removed in herdr is added back by the next ls; after B's session stops, B's vibestd starts it again for the next run --environment-id, whose notice arrives through the same saved machine; environment rm removes it",
+      "herdr terminals in another environment: an agent started by run --environment-id opens in herdr's default session on B; a run with no --agent runs as general, chosen on A, in B's row and in A's; a run with an agent B does not know fails with B's reason and starts nothing there; a plain herdr server on B is refused at environment add with a restart note and nothing saved; environment ls saves nothing; the first run --environment-id saves B's default session as a herdr machine on A (isolated XDG state, through herdr's own command); a run --environment-id row's address names B's pane under that machine; a prompt typed into that pane through herdr --machine starts a typed execution on B whose result arrives once; a profile removed in herdr is not added back by ls but by the next run --environment-id; after B's session stops, B's vibestd starts it again for the next run --environment-id, whose notice arrives through the same saved machine; environment rm removes it",
     run: async (w, evidence) => {
       let s: Setup | undefined
 
@@ -238,21 +238,26 @@ const checks: ReadonlyArray<Check> = [
         await s.stopB()
 
         const listed = (JSON.parse(await s.okA(["environment", "ls"])) as { data: Array<EnvironmentView> }).data
-        await w.writeEvidence(path.join(evidence, "M7-environment-ls-added.json"), JSON.stringify(listed, null, 2))
-        const saved = await s.profiles()
+        await w.writeEvidence(path.join(evidence, "M7-environment-ls.json"), JSON.stringify(listed, null, 2))
         expect(
-          saved.length === 1 && saved[0]!.label === label && saved[0]!.session === s.sessions.b,
-          `A's herdr machines: ${JSON.stringify(saved)}`,
+          (await s.profiles()).length === 0,
+          `environment ls saved a profile: ${JSON.stringify(await s.profiles())}`,
         )
-        const environments = (JSON.parse(await s.okA(["environment", "ls"])) as { data: Array<EnvironmentView> }).data
-        const herdr = environments[0]?.here?.find((r) => r.runtime === "herdr")
-        expect(herdr?.visible === true && herdr.as === label, `environment ls: ${JSON.stringify(environments)}`)
 
         const printed = await runId(
           w,
           { harness: "pi", flags: ["--environment-id", bId], prompt: ask("hseven") },
           { env: s.aEnv, asIs: true },
         )
+
+        const saved = await s.profiles()
+        expect(
+          saved.length === 1 && saved[0]!.label === label && saved[0]!.session === s.sessions.b,
+          `A's herdr machines after the run: ${JSON.stringify(saved)}`,
+        )
+        const environments = (JSON.parse(await s.okA(["environment", "ls"])) as { data: Array<EnvironmentView> }).data
+        const herdr = environments[0]?.here?.find((r) => r.runtime === "herdr")
+        expect(herdr?.visible === true && herdr.as === label, `environment ls: ${JSON.stringify(environments)}`)
 
         const id8 = printed
 
@@ -349,12 +354,25 @@ const checks: ReadonlyArray<Check> = [
 
         const removedInHerdr = await s.herdrA("machine", "remove", saved[0]!.id)
         expect(removedInHerdr.code === 0, `herdr machine remove: ${removedInHerdr.stderr}`)
-        const repaired = await shown()
-        expect(matches(repaired), `ls after herdr machine remove: ${JSON.stringify(repaired)}`)
+        const unrepaired = await shown()
+        expect(
+          unrepaired?.terminal?.environmentId === bId && !matches(unrepaired),
+          `ls after herdr machine remove: ${JSON.stringify(unrepaired)}`,
+        )
+        expect(
+          !(await s.profiles()).some((p) => p.label === label && p.session === s!.sessions.b),
+          "ls added the profile back",
+        )
+        await runId(
+          w,
+          { harness: "pi", flags: ["--environment-id", bId], prompt: ask("hrepair") },
+          { env: s.aEnv, asIs: true },
+        )
         expect(
           (await s.profiles()).some((p) => p.label === label && p.session === s!.sessions.b),
-          "the profile was not added back",
+          "the run did not add the profile back",
         )
+        expect(matches(await shown()), "ls after the run added the profile back")
 
         const kept = (await s.profiles()).map((p) => p.id)
         await s.stopB()
