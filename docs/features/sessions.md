@@ -48,7 +48,7 @@ Neither `--worktree` nor `--split`: the session gets its own worktree, and its p
 execution's status and reply text, kept in the execution row; an execution vibestd ended itself, lost or by an exit, has no text; a
 reply that arrives after vibestd gave up its execution as lost is recorded on that same execution, not on a later one); `vibest status` says vibestd is
 running and which process it is; `vibest ls` lists each session with its latest reply, its agent,
-its `state`: `waiting` (for a slot), `running` (an execution is open), `idle`, `stopped` (by
+its `state`: `queued` (for a slot), `running` (an execution is open), `open`, `stopped` (by
 `vibest stop`, until the next message) or `archived`, and `vibest ls --issue <n>` lists the sessions on one issue.
 `vibest result` prints `{ session, reply }`, the session as `vibest ls` lists it with its task uncut. The agent's observed
 status and the worktree's git state are read apart, with `session.status` (`vibest api session.status`, a map from session id to status,
@@ -78,7 +78,7 @@ environment, across all projects and the root sessions included; without the key
 applies without a restart. When the limit is reached, `vibest run` still records the session and its task and returns
 at once, but its harness starts only when a running harness on this environment ends (it exits, is stopped or archived) or
 the limit is raised or removed, first come first served; meanwhile `vibest ls` and `vibest result` show its state as
-`waiting`. A send to a session whose harness has exited waits the same way. Root sessions always open,
+`queued`. A send to a session whose harness has exited waits the same way. Root sessions always open,
 and their harnesses count toward the limit. Archiving a session that waits is refused because its task is queued (S6); `vibest archive --yes` takes it out of the
 line at once: it never starts, not when a slot frees and not after vibestd restarts, and its task is dropped without a
 notice; `vibest stop` refuses it (S66). Sessions still waiting when vibestd restarts start after it is back, in the order they were

@@ -47,7 +47,6 @@ describe("M10 a session reads the environments", () => {
       const onPeer = <A, E>(call: Effect.Effect<A, E>) =>
         withHeaders(call, { ...cliHeaders(), [ENVIRONMENT_ID_HEADER]: b.id })
 
-      assert.isUndefined(yield* onPeer(api["session.seen"]({ params, payload: { finishedTurns: 0 } })))
       yield* onPeer(api["session.send"]({ headers: {}, params, payload: { text } }))
       const page = yield* onPeer(api["experimental.session.log"]({ params, query: {} }))
 

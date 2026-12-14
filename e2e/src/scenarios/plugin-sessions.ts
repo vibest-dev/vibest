@@ -15,7 +15,7 @@ const log = (line) => fs.appendFileSync(${JSON.stringify(log)}, JSON.stringify(l
 export default Plugin.define({
   id: "session-probe",
   effect: (ctx) =>
-    ctx.event.subscribe({ types: ["session.execution.succeeded", "session.archived"] }).pipe(
+    ctx.event.subscribe({ types: ["session.execution.completed", "session.archived"] }).pipe(
       Stream.runForEach((fact) =>
         Effect.gen(function* () {
           const id = fact.data.sessionId
@@ -116,7 +116,7 @@ const pluginSessionChecks: ReadonlyArray<Check> = [
             line.listed &&
               line.got?.parentSessionId === entryId &&
               line.got.title !== "" &&
-              line.got.execution?.outcome === "succeeded" &&
+              line.got.execution?.outcome === "completed" &&
               line.sent === sent,
             `${id} probed as ${JSON.stringify(line)}; expected parent ${entryId} and ${sent} sent`,
           )
@@ -176,7 +176,7 @@ const reminders = (w: World, recipient: string, about: string) =>
   )
 
 const completed = (w: World, id: string) =>
-  until(`${id} completed`, () => lastExecution(w, id)?.status === "succeeded", 90_000)
+  until(`${id} completed`, () => lastExecution(w, id)?.status === "completed", 90_000)
 
 const reminderChecks: ReadonlyArray<Check> = [
   {

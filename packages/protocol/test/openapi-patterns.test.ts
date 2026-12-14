@@ -504,7 +504,7 @@ describe("naming rules R1 to R12", () => {
 
   const isNumber = (schema: JsonSchema) => types(schema).some((type) => type === "number" || type === "integer")
   const enumOf = (schema: JsonSchema | undefined): ReadonlyArray<unknown> => resolve(schema)?.enum ?? []
-  const OUTCOMES = new Set<unknown>(["succeeded", "failed", "interrupted", "lost", "not_started"])
+  const OUTCOMES = new Set<unknown>(["completed", "succeeded", "failed", "interrupted", "lost", "not_started"])
   const where = ({ where }: { readonly where: string }) => where
 
   const refuse = (found: ReadonlyArray<string>, rule: string) =>

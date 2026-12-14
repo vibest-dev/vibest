@@ -2,7 +2,7 @@ import { assert } from "@effect/vitest"
 import { archived } from "@vibest/core/database/rows"
 import { Admission } from "@vibest/core/dispatch/admission"
 import { projectOf } from "@vibest/core/fakes/directory"
-import { until } from "@vibest/core/fakes/observe"
+import { until, untilVirtual } from "@vibest/core/fakes/observe"
 import { Integration } from "@vibest/core/harness/integration"
 import { Inbox } from "@vibest/core/inbox"
 import { InboxStore } from "@vibest/core/inbox/store"
@@ -284,7 +284,11 @@ test(
     assert.deepStrictEqual(yield* inboxStatus(id), [{ status: "delivering" }])
     const archiving = yield* Effect.forkChild(sessions.archive(id))
 
-    for (let i = 0; i < 12; i++) yield* TestClock.adjust("5 seconds")
+    yield* untilVirtual(
+      Effect.sync(() => archiving.pollUnsafe()),
+      (exit) => exit !== undefined,
+      "5 seconds",
+    )
     yield* Fiber.join(archiving)
     assert.isTrue(archived((yield* sessionStore.getSession(id))!))
     assert.deepStrictEqual(

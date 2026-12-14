@@ -67,7 +67,7 @@ run (tools/verify/README.md).
 | #   | Scenario                                                                                       | Pass when                                                                                             |
 | --- | ---------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
 | 1   | `run` in a new worktree                                                                        | pane exists, row `working` → `idle`, file in the worktree, `result` holds `DONE-<nonce>` as its reply |
-| 2   | `send` a follow-up                                                                             | delivered once (confirm-after-send), execution `succeeded`                                            |
+| 2   | `send` a follow-up                                                                             | delivered once (confirm-after-send), execution `completed`                                            |
 | 3   | `report` from the worker                                                                       | the root session inbox gets it; same-sender messages merge                                            |
 | 4   | `interrupt` mid-execution                                                                      | execution `interrupted`, pane alive, next `send` works                                                |
 | 5   | `--worktree`, `--split`, `--in-parent`, `--name`, `--model`, `--provider`, `--detach`, `--env` | each flag visible in the row and the pane                                                             |
@@ -235,8 +235,6 @@ a real model. No script can prove these, so the verifying agent does them by han
 - D9 needs a newer release published to npm.
 - S39 depends on timing: the Claude plugin takes a batch as soon as vibestd answers its held wait and the Pi stream claims each message as it is queued, so
   whether two reports share one delivery depends on when they are queued.
-- S13 has no assertion: S25 only records how long a status change takes to reach vibestd, so the verifying
-  agent checks by hand that the change arrives without waiting for the next poll.
 
 Notes on particular checks:
 

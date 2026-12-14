@@ -159,8 +159,8 @@ describe("otherEnvironments", () => {
 })
 
 describe("loudest", () => {
-  it("ranks blocked, working, unseen_turn, idle", () => {
-    expect(loudest(["idle", "unseen_turn"])).toBe("unseen_turn")
+  it("ranks blocked, working, idle", () => {
+    expect(loudest(["idle", "working"])).toBe("working")
     expect(loudest(["working", "blocked"])).toBe("blocked")
     expect(loudest([])).toBe("idle")
   })

@@ -298,7 +298,7 @@ describe("multi-repository isolated workspace", () => {
       yield* writeEnd(id, "pi", { reply: "status: completed" })
       yield* herdr.endExecution(id)
       yield* sessions.check(id)
-      assert.strictEqual(executionStateOf((yield* sessionStore.getSession(id))!), "succeeded")
+      assert.strictEqual(executionStateOf((yield* sessionStore.getSession(id))!), "completed")
 
       yield* fakeGit.checkout(sdkWt, { state: { branch: "feat/sdk", pushed: false, saved: true, why: "" } })
       yield* fakeGit.checkout(appWt, { state: { branch: "", pushed: false, saved: false, why: "uncommitted changes" } })

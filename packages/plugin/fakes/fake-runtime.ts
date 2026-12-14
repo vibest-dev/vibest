@@ -64,7 +64,6 @@ export interface RuntimeCalls {
   readonly close: { readonly terminal: string }
   readonly run: { readonly terminal: string; readonly argv: ReadonlyArray<string>; readonly env: ReadonlyArray<string> }
   readonly present: { readonly terminal: string; readonly info: Readonly<Record<string, string>> }
-  readonly see: { readonly terminal: string; readonly finished: number }
   readonly focus: { readonly terminal: string }
 }
 
@@ -80,7 +79,7 @@ export interface WorkspaceState {
   readonly standalone: boolean
 }
 
-export type HoldMethod = keyof RuntimeCalls | "seen"
+export type HoldMethod = keyof RuntimeCalls
 
 type Hold = {
   readonly target: string | undefined
@@ -102,7 +101,6 @@ export class FakeRuntime extends Context.Service<
     ) => Effect.Effect<{ readonly terminal: string; readonly agent: FakeAgent } | undefined>
     readonly updateAgent: (target: string, f: (agent: FakeAgent) => FakeAgent) => Effect.Effect<void>
     readonly endExecution: (target: string) => Effect.Effect<void>
-    readonly countFinished: (terminal: string) => Effect.Effect<void>
     readonly addWorkspace: (id: string, root: string, path?: string) => Effect.Effect<void>
     readonly addPane: (paneId: string, workspaceId: string, cwd: string) => Effect.Effect<void>
     readonly seedAgent: (terminal: string) => Effect.Effect<void>
@@ -128,6 +126,7 @@ export class FakeRuntime extends Context.Service<
       ) => Effect.Effect<void>
     >
     readonly onKilled: Ref.Ref<(sessions: ReadonlyArray<string>) => Effect.Effect<void>>
+    readonly onPrompted: Ref.Ref<(session: string, text: string) => Effect.Effect<void>>
     readonly skipPromptUpdates: Ref.Ref<number>
     readonly events: PubSub.PubSub<RuntimeEvent>
   }
@@ -144,7 +143,6 @@ export class FakeRuntime extends Context.Service<
         close: [],
         run: [],
         present: [],
-        see: [],
         focus: [],
       }
 
@@ -167,20 +165,7 @@ export class FakeRuntime extends Context.Service<
       >(() => Effect.void)
 
       const onKilled = yield* Ref.make<(sessions: ReadonlyArray<string>) => Effect.Effect<void>>(() => Effect.void)
-
-      const marks = yield* Ref.make(HashMap.empty<string, R.Seen>())
-
-      const markOf = (terminal: string) =>
-        Effect.map(Ref.get(marks), (map) =>
-          Option.getOrElse(HashMap.get(map, terminal), (): R.Seen => ({ finishedTurns: 0, seenTurn: 0 })),
-        )
-
-      const mark = (terminal: string, f: (now: R.Seen) => R.Seen) =>
-        markOf(terminal).pipe(
-          Effect.flatMap((now) => Ref.update(marks, (map) => HashMap.set(map, terminal, f(now)))),
-          Effect.andThen(PubSub.publish(events, { type: "seen", terminal: { id: terminal } })),
-          Effect.asVoid,
-        )
+      const onPrompted = yield* Ref.make<(session: string, text: string) => Effect.Effect<void>>(() => Effect.void)
 
       let counter = 0
       const next = () => Effect.sync(() => ++counter)
@@ -504,8 +489,13 @@ export class FakeRuntime extends Context.Service<
                 !options.promptsIgnored &&
                 agent.registerPrompt !== false &&
                 !(yield* Ref.modify(skipPromptUpdates, (n) => [n > 0, n > 0 ? n - 1 : 0] as const))
-              )
+              ) {
                 yield* updateAgent(terminal.id, (current) => ({ ...current, status: "working", seq: current.seq + 1 }))
+
+                if (agent.vibestSession !== undefined)
+                  yield* (yield* Ref.get(onPrompted))(agent.vibestSession, input.text)
+              }
+
               const interrupts = (input.keys ?? []).some((key) => key === "esc" || key === "ctrl+c")
 
               if (interrupts && !options.interruptIgnored && (agent.status === "working" || agent.status === "blocked"))
@@ -601,14 +591,6 @@ export class FakeRuntime extends Context.Service<
           ),
         present: (terminal, info) =>
           call("present", { terminal: terminal.id, info: { ...info } }, terminal.id, Effect.void),
-        seen: (terminal) => awaitHold("seen", terminal.id).pipe(Effect.andThen(markOf(terminal.id))),
-        see: (terminal, finished) =>
-          call(
-            "see",
-            { terminal: terminal.id, finished },
-            terminal.id,
-            mark(terminal.id, (now) => ({ ...now, seenTurn: finished })),
-          ),
         attach: () => ["fake", "attach"],
         ...(!options.noFocus && {
           focus: (terminal: FakeTerminal) => call("focus", { terminal: terminal.id }, terminal.id, Effect.void),
@@ -641,7 +623,6 @@ export class FakeRuntime extends Context.Service<
           ),
         updateAgent,
         endExecution,
-        countFinished: (terminal) => mark(terminal, (now) => ({ ...now, finishedTurns: now.finishedTurns + 1 })),
         addWorkspace: (id, root, path = root) =>
           Ref.update(workspaces, (map) => HashMap.set(map, id, { path, root, open: true })),
         addPane,
@@ -681,6 +662,7 @@ export class FakeRuntime extends Context.Service<
         events,
         onStarted,
         onKilled,
+        onPrompted,
       })
     })
 

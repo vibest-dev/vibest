@@ -1637,26 +1637,9 @@
               "idle",
               "working",
               "blocked",
-              "unseen_turn",
+              "done",
+              "error",
               "unknown"
-            ]
-          },
-          "finishedTurns": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "string",
-                "enum": [
-                  "Infinity",
-                  "-Infinity",
-                  "NaN"
-                ]
-              },
-              {
-                "type": "null"
-              }
             ]
           },
           "git": {
@@ -1674,7 +1657,6 @@
           "environmentId",
           "sessionId",
           "status",
-          "finishedTurns",
           "git"
         ],
         "additionalProperties": false
@@ -2050,9 +2032,9 @@
       "SessionState": {
         "type": "string",
         "enum": [
-          "waiting",
+          "queued",
           "running",
-          "idle",
+          "open",
           "stopped",
           "archived"
         ]
@@ -2080,7 +2062,7 @@
               {
                 "type": "string",
                 "enum": [
-                  "succeeded",
+                  "completed",
                   "failed",
                   "interrupted",
                   "lost",
@@ -9769,30 +9751,6 @@
         ],
         "additionalProperties": false
       },
-      "SessionSeenInput": {
-        "type": "object",
-        "properties": {
-          "finishedTurns": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "string",
-                "enum": [
-                  "Infinity",
-                  "-Infinity",
-                  "NaN"
-                ]
-              }
-            ]
-          }
-        },
-        "required": [
-          "finishedTurns"
-        ],
-        "additionalProperties": false
-      },
       "SessionLinkInput": {
         "type": "object",
         "properties": {
@@ -11073,7 +11031,7 @@
           "outcome": {
             "type": "string",
             "enum": [
-              "succeeded",
+              "completed",
               "failed",
               "interrupted",
               "lost",
@@ -14583,7 +14541,7 @@
             "type": {
               "type": "string",
               "enum": [
-                "session.execution.succeeded"
+                "session.execution.completed"
               ]
             },
             "durable": {

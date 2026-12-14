@@ -2,7 +2,7 @@ import type { AgentStatus } from "@vibest/schema/session"
 import { Text } from "@vibest/schema/text"
 
 import type { ProjectGroup } from "../../shared/project-groups.ts"
-import { sessionKey, type SessionReply } from "../../shared/vibest-model.ts"
+import { sessionKey, type SessionReply, shownStatus } from "../../shared/vibest-model.ts"
 
 export interface SwitcherCard {
   readonly key: string
@@ -82,12 +82,13 @@ const BUCKET = {
   idle: "idle",
   working: "working",
   blocked: "blocked",
-  unseen_turn: "idle",
+  done: "idle",
+  error: "blocked",
   unknown: "none",
 } as const satisfies Record<AgentStatus, "working" | "blocked" | "idle" | "none">
 
 const count = (group: ProjectGroup, bucket: "working" | "blocked" | "idle"): number =>
-  group.sessions.filter((s) => BUCKET[s.status] === bucket).length
+  group.sessions.filter((s) => BUCKET[shownStatus(s)] === bucket).length
 
 export const switcherCard = (group: ProjectGroup, replies: readonly SessionReply[]): SwitcherCard => ({
   key: group.key,

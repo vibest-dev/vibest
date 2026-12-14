@@ -66,7 +66,7 @@ const (
 )
 
 func session(id string) api.SessionInfo {
-	return api.SessionInfo{EnvironmentID: localEnvironmentID, SessionId: id, ProjectId: "prj_1", Title: "Build", Agent: "general", Harness: "pi", Runtime: "herdr", Directory: "/repo", Task: new("do it"), State: api.SessionStateIdle, To: []api.SessionRef{}}
+	return api.SessionInfo{EnvironmentID: localEnvironmentID, SessionId: id, ProjectId: "prj_1", Title: "Build", Agent: "general", Harness: "pi", Runtime: "herdr", Directory: "/repo", Task: new("do it"), State: api.SessionStateOpen, To: []api.SessionRef{}}
 }
 
 func issue() api.IssueInfo {
@@ -96,7 +96,7 @@ var parityRoutes = []route{
 	answers(api.RouteSessionList, api.SessionPage{Data: []api.SessionInfo{session("ses_1")}, Environments: []api.EnvironmentInfo{{Name: "mini", EnvironmentID: peerEnvironmentID, Status: api.EnvironmentInfoStatusConnected, Target: api.EnvironmentTarget{Type: "ssh", Destination: "mini.local"}}}}),
 	answersAt(api.RouteSessionRead, "/api/session/ses_pane/read", api.SessionScreen{Text: "one", Terminal: &api.SessionScreenTerminal{Runtime: "herdr", Target: map[string]string{"pane": "%42"}}}),
 	answers(api.RouteSessionRead, api.SessionScreen{Text: "line one\nline two", Terminal: &api.SessionScreenTerminal{Runtime: "herdr", Target: map[string]string{"pane": "p1"}}, View: new("tab 2")}),
-	answers(api.RouteSessionGet, api.SessionResult{Session: session("ses_1"), Reply: &api.SessionReply{ExecutionId: 1, Outcome: api.SessionReplyOutcomeSucceeded, Text: new("done"), EndedAt: new(api.Float(2))}}),
+	answers(api.RouteSessionGet, api.SessionResult{Session: session("ses_1"), Reply: &api.SessionReply{ExecutionId: 1, Outcome: api.SessionReplyOutcomeCompleted, Text: new("done"), EndedAt: new(api.Float(2))}}),
 	answers(api.RouteSessionRun, api.SessionAck{SessionId: "ses_2", Notes: []api.SessionAckNotesItem{{Message: "note"}}}),
 	answersAt(api.RouteSessionSend, "/api/session/ses_m/send", api.SessionAck{SessionId: "ses_1", EnvironmentID: new(peerEnvironmentID)}),
 	answers(api.RouteSessionSend, api.SessionAck{SessionId: "ses_1"}),

@@ -98,11 +98,11 @@ manages it. Items marked planned are not built.
   message. That does not keep a person's draft unsent: on herdr-core it is submitted with the message once the core's
   hold after the last key ends, and on herdr and Rex at once. The harness definition's `clearKeys` (agy and grok name their own) follow the tracked open execution after an observed stop.
   Tracking is `Typed.prompt` for a typed handoff, or `openFirst` for the launch's first message in argv (agy's `--prompt-interactive` included).
-  The stop is observed when the terminal has left working and blocked, or that execution succeeded, failed, or was interrupted, within the stop wait.
+  The stop is observed when the terminal has left working and blocked, or that execution completed, failed, or was interrupted, within the stop wait.
   `session.interrupt`, a steered `session.send`, `session.stop`, and `session.archive` call that interrupt.
   The keys remove the cancelled prompt the harness drew back, and can erase a draft the person typed during that execution.
   An unobserved stop sends no keys. A row with no session to go to is dropped.
-- **Delivery is by recipient.** `vibest send <id>` from the user reaches any unfinished session of the same project, the entry session included. A session reaches only sessions it has a directed `session_edge` link to; when its creator has ended, a message goes to the nearest session above it that is still running, locally or back to the origin. An execution end writes `session.execution.succeeded` (or `session.execution.failed` / `session.execution.interrupted`), and the succeeded event carries the reply
+- **Delivery is by recipient.** `vibest send <id>` from the user reaches any unfinished session of the same project, the entry session included. A session reaches only sessions it has a directed `session_edge` link to; when its creator has ended, a message goes to the nearest session above it that is still running, locally or back to the origin. An execution end writes `session.execution.completed` (or `session.execution.failed` / `session.execution.interrupted`), and the completed event carries the reply
   text, read as `execution.reply` with `vibest result`. vibest's own notices say only what an agent could
   not say itself, and go to its nearest living creator (its parent, else the parent's parent and so on; a creator in another environment through the
   outbox; none left, only the user reads it): its harness exited, its execution ended in an error, it never started, it waits on a permission. An
@@ -273,10 +273,11 @@ AgentDefinition    Harness    Subscription    Environment
 the Run's result so far goes to the entry session as one Message (the way a V2 subagent result wakes its parent).
 The Run ends when all its Agents have ended.
 
-**Agent status is `AgentStatus`.** A runtime reports `idle | working | blocked | unknown` (herdr's `done` is `idle`).
-`unseen_turn` is an idle session whose finished turn is newer than the turn last seen; it is not task completion.
-What herdr cannot
-know is told by other fields, not by extra statuses:
+**Agent status is `AgentStatus`.** It is what the harness last reported through OSC 7501, passed through by the runtime:
+`idle | working | blocked | done | error`, and `unknown` when nothing was ever reported. It is one of two independent
+fields with one writer each: `status` (OSC 7501) and the execution (the prompt hook opens it, the execution-end hook
+closes it as `completed`, `interrupted` or `failed`). Neither writes or reads the other's field, and vibest does not
+combine them; UI clients do. What herdr cannot know is told by other fields, not by extra statuses:
 
 | Question                                | Field                                                                        |
 | --------------------------------------- | ---------------------------------------------------------------------------- |
@@ -297,21 +298,20 @@ is `kept`). An Agent is reused by its id; one that may be needed again should be
   and every new reply is readable with `vibest result`. `vibest stop <agent>` ends it, closes the pane, and releases
   its Workspace.
 
-**Idle:** vibest does not model the CLI agent's internal loop. herdr's `idle` is the status. A piece of work ends
+**Idle:** vibest does not model the CLI agent's internal loop. A piece of work ends
 when its integration reports the end of its work (Claude `Stop`, Pi `agent_settled`, …) and its inbox is empty;
-that is when the execution ends and the next Message is delivered. For a harness with an integration, herdr reporting idle with no hook result for
-10 s makes the Message `lost` (a reason and the `vibest read <id>` command, never screen text). Every harness
-reports its execution end; none is ended by the runtime's idle alone. A harness whose readiness is the runtime's is ready for a message once the
-runtime shows its terminal idle (not blocked on a login or a dialog); until then its definition's startup step answers the dialogs it knows. An entry session whose harness does not pull its own inbox (agy, grok) takes
+that is when the execution ends and the next Message is delivered. Every harness
+reports its execution end; none is ended by the runtime's status. A harness whose readiness is the runtime's is ready for a message once the
+runtime shows its terminal at rest (`idle`, `done` or `error`; not blocked on a login or a dialog); until then its definition's startup step answers the dialogs it knows. An entry session whose harness does not pull its own inbox (agy, grok) takes
 queued messages by typing, like any other session of that harness.
 
 **Outcome of a task or message** (omac's execution states, copied): a Message vibest delivered is `completed` or
-`failed` by its execution, `lost` as above, `not_started` when delivery could not be confirmed (§3.2), `interrupted`
+`failed` by its execution, `lost` when its process exited with it open, `not_started` when delivery could not be confirmed (§3.2), `interrupted`
 by `vibest interrupt`. Text the user types into a subagent's pane is recorded as its own execution and
 opens no such Message; when that execution ends, the user's text and the subagent's reply go to the entry session as one
 `notice` (information, delivered with its next input, never a task it must act on).
 
-**Answers** come through the best channel (D11): the integration sends its execution-end event to vibestd, which writes the agent's last reply (the `reply` of the `execution.end` body the Claude, Pi and OpenCode integrations write, agy the transcript step its `Stop` names) in `session.execution.succeeded`; the projection keeps it as `execution.reply`, read with `vibest result` and shown as the summary in `vibest ls`. agy's reply is empty when that transcript is missing or not in the shape vibestd knows, and the execution still ends. Nothing is sent to anyone: an agent that has something to say runs `vibest send <id>`; `herdr agent read` is last.
+**Answers** come through the best channel (D11): the integration sends its execution-end event to vibestd, which writes the agent's last reply (the `reply` of the `execution.end` body the Claude, Pi and OpenCode integrations write, agy the transcript step its `Stop` names) in `session.execution.completed`; the projection keeps it as `execution.reply`, read with `vibest result` and shown as the summary in `vibest ls`. agy's reply is empty when that transcript is missing or not in the shape vibestd knows, and the execution still ends. Nothing is sent to anyone: an agent that has something to say runs `vibest send <id>`; `herdr agent read` is last.
 
 The subagent's rules ask for a message whose first line is one sentence the recipient can relay, then the details, and an
 optional `## Remember`. The recipient gets it as:
@@ -472,8 +472,7 @@ How these modules keep the rules:
   check leaves an entry session alone while it moves. The event or the check is handled later, and by then `vibest`
   typed in the same pane may have started the entry session again, whose new process must keep running. A late exit bound to a
   process an in-place restart or move just started there only wakes that check, which finds the new harness running. An execution counts
-  as worked when it was accepted (seen working, or a start of it was reported) or typed. Idle and never seen working: look again after the confirm timeout. Idle after working with no report: lost
-  after the hook grace. A prompt that failed part way closes the execution so the queue moves again.
+  as worked when its prompt hook accepted it or it was typed. One the prompt hook never accepted ends `not_started` after the confirm timeout; a status report never closes one. A prompt that failed part way closes the execution so the queue moves again.
 - A Message stays queued only for what a retry can fix (the runtime unreachable, vibestd stopping); a refused start
   is final. A message to a session whose process is recorded as ended is pending input that Dispatch resumes it with; no runtime state is read to decide that, because a terminal left at
   its shell can still look busy.
@@ -503,7 +502,7 @@ How these modules keep the rules:
 How an execution ends:
 
 - An execution end the harness reports (`db.session.endObserved`) is written as it arrives, without the session lock, in one
-  transaction: the `session.execution.succeeded` with the reply, and a `process.updated` when the conversation changed, the session idle, and the error notice for a
+  transaction: the `session.execution.completed` with the reply, and a `process.updated` when the conversation changed, the session idle, and the error notice for a
   failed end (for a usage limit, the limit and its reset time). It is ignored for the entry session, for a harness the session no longer
   runs, before the current process's ready report when its harness reports ready, and when it is interrupted with no
   execution open. A completed or failed end with no execution open is an execution of its own (an execution typed in the terminal whose
@@ -1071,7 +1070,7 @@ script under `${GROK_PLUGIN_ROOT}`: `SessionStart` records the process's own gro
 (`cancelledBy: user`). Prompts and turn ends of another session id (grok's subagents) are not posted, and a report
 naming `subagentType` is ignored. Every hook but the guard prints nothing and exits 0, because grok reads a printed
 decision or exit 2 as a block. vibest gives the session its id with `-s` and resumes it with `-r`; messages are
-typed without clearing the box first. `Ctrl+A Ctrl+K` follows the tracked open execution (`Typed.prompt` or `openFirst`) after an observed stop (the terminal left working and blocked, or that execution succeeded, failed, or was interrupted, within the stop wait) from interrupt, a steered send, stop, or archive, and can erase a draft typed during that execution; an unobserved stop sends no keys (`Esc Esc` opens grok's rewind picker). Not clearing first does not keep a draft unsent. `Ctrl+C` interrupts.
+typed without clearing the box first. `Ctrl+A Ctrl+K` follows the tracked open execution (`Typed.prompt` or `openFirst`) after an observed stop (the terminal left working and blocked, or that execution completed, failed, or was interrupted, within the stop wait) from interrupt, a steered send, stop, or archive, and can erase a draft typed during that execution; an unobserved stop sends no keys (`Esc Esc` opens grok's rewind picker). Not clearing first does not keep a draft unsent. `Ctrl+C` interrupts.
 
 **OpenCode: a server plugin.** `@vibest/harness-opencode` is an OpenCode 2.4.5 plugin (`server.mjs`, `{ id, setup(ctx) }`)
 that every launch names in `OPENCODE_CONFIG_CONTENT` with the session's OpenCode id, the system prompt file as
@@ -1079,7 +1078,7 @@ that every launch names in `OPENCODE_CONFIG_CONTENT` with the session's OpenCode
 writes nothing under the user's OpenCode folders. vibest gives the session its id (`--session ses_<uuid>`) and resumes it
 with the same flag; `--standalone --auto` keeps the process out of OpenCode's background service and its approval
 prompts. The plugin reports ready and its pid, maps the `prompt` hook to accepted or typed input, reports
-`session.execution.succeeded`, `failed` (naming the error) and `interrupted` with the last reply, judges each tool call
+`session.execution.completed`, `failed` (naming the error) and `interrupted` with the last reply, judges each tool call
 in `execute.before` (fail-closed, a refusal throws so the tool does not run), and takes delivered messages from the
 inbox with `ctx.session.prompt` (pull delivery). Prompts of a child session (OpenCode's subagents) are ignored. Its
 definition interrupts by the integration: on an `interrupt` from its inbox stream for the execution it is running the plugin calls
@@ -1281,12 +1280,10 @@ prompt from the entry session or from vibest's own delivery is ignored). Of the 
   notice): `Project.Open` with `Project.EntryPlace`, then `Project.StartEntry` with `Project.RunningEntry`, then
   `Project.EntrySession`. Every call locates the project afresh, so a call made after a wait for the user sees a
   project moved meanwhile.
-- `event.subscribe` and `Session.Seen` (`projects` capability) serve the desktop, and any caller may call them; a seen
-  mark records no event and nothing of who raised it. A session row carries `finished` (the
-  runtime's count of finished executions, null without `seen`) and `status` `unseen_turn` when it is idle and its finished count is past
-  the runtime's seen mark. A project row is the stored `Project.Info` and carries no activity: the desktop shows the
-  first of blocked, working, unseen_turn its sessions show, else idle. `Session.Seen({id, finished})`
-  raises that mark to `finished` only when it rises and no further than the runtime's count; anything else writes nothing.
+- `event.subscribe` (`projects` capability) serves the desktop, and any caller may call it. A project row is the stored
+  `Project.Info` and carries no activity: the desktop shows the first of blocked, working its sessions show, else idle.
+  Whether a person has looked at a finished turn is UI state: a client keeps it (herdr-app does, from herdr-core's turn
+  counter and the `herdr.seen` label); vibest neither computes, stores nor reports it.
 - `event.subscribe` (optional `types`) is a live stream. Every HTTP envelope names its source `environmentId`.
   `server.connected` carries the stream ID in its data. Read that owner's lists, buffering events until the
   lists arrive. A user stream can relay peers' events; a relayed `server.connected` means refresh that peer.

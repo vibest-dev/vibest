@@ -106,7 +106,7 @@ export const agyWorld = async (w: World, runtime: Runtime, name: string, entry: 
 }
 
 const completed = (w: World, id: string) =>
-  row<{ n: number }>(w, "SELECT count(*) AS n FROM execution WHERE session_id = ? AND outcome = 'succeeded'", id)?.n ??
+  row<{ n: number }>(w, "SELECT count(*) AS n FROM execution WHERE session_id = ? AND outcome = 'completed'", id)?.n ??
   0
 
 const untilShown = async (
@@ -180,15 +180,15 @@ const checks: ReadonlyArray<Check> = [
           id,
           evidence,
           "the first execution completed",
-          async () => (await executionOutcome(w, id)) === "succeeded",
+          async () => (await executionOutcome(w, id)) === "completed",
         )
         const first = await latest(w, id)
         expect(
-          first?.status === "succeeded" && first.message.includes("PONG-AGY-1"),
+          first?.status === "completed" && first.message.includes("PONG-AGY-1"),
           `the first result: ${JSON.stringify(first)}`,
         )
         expect(
-          (await serverLog(w)).includes(`execution end ${id} (agy, succeeded)`),
+          (await serverLog(w)).includes(`execution end ${id} (agy, completed)`),
           "the execution did not end at agy's Stop hook",
         )
         await until(
@@ -346,7 +346,7 @@ const checks: ReadonlyArray<Check> = [
         )
         await until("the typed prompt and the message both completed", () => completed(w, entry) >= done + 2, 300_000)
         const all = a.executions(entry)
-        expect(all[working - 1]?.outcome === "succeeded", `the typed prompt's execution: ${JSON.stringify(all)}`)
+        expect(all[working - 1]?.outcome === "completed", `the typed prompt's execution: ${JSON.stringify(all)}`)
       } finally {
         await a.close()
       }

@@ -150,7 +150,7 @@ describe("pane events", () => {
       yield* Deferred.succeed(go, undefined)
       assert.deepStrictEqual(yield* Fiber.join(first), [
         { type: "reset" },
-        { type: "status", terminal: TerminalRuntime.terminalOf("s", "w1:p2"), status: "idle" },
+        { type: "status", terminal: TerminalRuntime.terminalOf("s", "w1:p2"), status: "done" },
       ])
     }).pipe(Effect.provide(services)),
   )

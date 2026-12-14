@@ -2,7 +2,7 @@ import type { AgentStatus } from "@vibest/schema/session"
 
 import { shortFolder } from "../../shared/pane-name.ts"
 import type { ProjectGroup } from "../../shared/project-groups.ts"
-import { runningInHc } from "../../shared/vibest-model.ts"
+import { runningInHc, shownStatus } from "../../shared/vibest-model.ts"
 
 export interface CardPlace {
   readonly machine: string
@@ -21,14 +21,15 @@ const note: Record<AgentStatus, "working" | "needs you" | null> = {
   idle: null,
   working: "working",
   blocked: "needs you",
-  unseen_turn: null,
+  done: null,
+  error: "needs you",
   unknown: null,
 }
 
 export const projectCard = (g: ProjectGroup, home: string): ProjectCard => {
   const running = g.sessions.filter(runningInHc)
-  const waiting = running.filter((s) => note[s.status] === "needs you").length
-  const working = running.filter((s) => note[s.status] === "working").length
+  const waiting = running.filter((s) => note[shownStatus(s)] === "needs you").length
+  const working = running.filter((s) => note[shownStatus(s)] === "working").length
 
   const agents =
     running.length === 0

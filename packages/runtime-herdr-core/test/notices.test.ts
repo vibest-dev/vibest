@@ -67,8 +67,12 @@ const foregroundEvent = (seq: number, foreground: Foreground) =>
     params: { data: foreground, seq, terminal: "t1", type: "foreground" },
   })
 
-const turnEvent = (seq: number) =>
-  JSON.stringify({ jsonrpc: "2.0", method: "event", params: { data: {}, seq, terminal: "t1", type: "turn" } })
+const workingEvent = (seq: number) =>
+  JSON.stringify({
+    jsonrpc: "2.0",
+    method: "event",
+    params: { data: { status: { state: "working" } }, seq, terminal: "t1", type: "status" },
+  })
 
 const MISSED = JSON.stringify({ jsonrpc: "2.0", method: "missed", params: {} })
 
@@ -234,8 +238,8 @@ describe("runtime-herdr-core against a fake core", () => {
       const sub = yield* core.follow
       yield* Ref.set(core.foreground, execing)
       yield* sub.push(foregroundEvent(1, execing))
-      yield* sub.push(turnEvent(2))
-      assert.deepStrictEqual(yield* core.next, { type: "seen", terminal: core.terminal })
+      yield* sub.push(workingEvent(2))
+      assert.deepStrictEqual(yield* core.next, { type: "status", terminal: core.terminal, status: "working" })
       assert.isTrue((yield* core.runtime.process(core.terminal)).running)
     }),
   )

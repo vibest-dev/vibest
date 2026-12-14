@@ -6,6 +6,7 @@ import {
   BASELINE_MIGRATIONS,
   BASELINE_PROJECTION_SCHEMA,
   ENVIRONMENT_MIGRATION_ID,
+  EXECUTION_COMPLETED_MIGRATION_ID,
   LOG_SCHEMA,
 } from "@vibest/core/database/schema.sql"
 import { Environment } from "@vibest/schema/environment"
@@ -96,7 +97,7 @@ const preserved = (sql: SqlClient.SqlClient) =>
     sql`SELECT * FROM automation`,
     sql`SELECT * FROM remote`,
     sql`SELECT * FROM kv WHERE key <> 'environment_id'`,
-    sql`SELECT * FROM migration WHERE id <> ${ENVIRONMENT_MIGRATION_ID} ORDER BY id`,
+    sql`SELECT * FROM migration WHERE id NOT IN (${ENVIRONMENT_MIGRATION_ID}, ${EXECUTION_COMPLETED_MIGRATION_ID}) ORDER BY id`,
     sql`SELECT name, sql FROM sqlite_schema WHERE type = 'trigger' ORDER BY name`,
   ])
 
@@ -123,7 +124,7 @@ describe("environment migration", () => {
         const db = yield* SqlClient.SqlClient
         yield* open(L)
         assert.deepStrictEqual(yield* db`SELECT value FROM kv WHERE key = 'environment_id'`, [{ value: L }])
-        assert.strictEqual((yield* db`SELECT id FROM migration`).length, 19)
+        assert.strictEqual((yield* db`SELECT id FROM migration`).length, 20)
 
         return yield* schema(db)
       }).pipe(Effect.provide(Layer.fresh(memorySqlite)))

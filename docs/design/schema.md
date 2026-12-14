@@ -196,7 +196,7 @@ What a fact means beyond its fields:
 - `process.updated` patches the terminal placement, pid or harness conversation id; `process.ready` may repeat after a
   plugin reload; `process.ended` `handoff` is the carrier being replaced (or an entry session moving terminal), and `by` says who stopped it.
 - `session.execution.allocated` is not a start, and its `typed` is direct input, not an inbox message;
-  `session.execution.started` needs attributable start evidence; `session.execution.succeeded` is a normal end, not task
+  `session.execution.started` needs attributable start evidence; `session.execution.completed` is a normal end, not task
   acceptance and not a message sent; `session.execution.failed` is only a confirmed error; a stop request is not
   `session.execution.interrupted`; `session.execution.unresolved` (timeout or disconnect) is not a confirmed failure, and a
   later terminal event for that id still applies; `session.execution.input.typed` is more direct input while it is open.
@@ -223,7 +223,7 @@ is there; it stays one process. Any other start while the session still has a li
 `superseded`. One whose terminal never opened ends `launch_failed`, and the session's current process is then the one
 before it, if any. Superseded processes are not exits: no reader counts them as one.
 
-A `session.execution.succeeded` the harness reported carries its reply. A changed harness session id is a `process.updated`,
+A `session.execution.completed` the harness reported carries its reply. A changed harness session id is a `process.updated`,
 not an execution field. An execution vibestd gives up (`session.execution.unresolved`: `lost` or `not_started`) is not a
 confirmed result: it frees the one live slot, and a later report that names that execution still lands on it.
 There is no stored send count. `sentIn` counts the `inbox` and `outbox` send rows for that execution, so ending the
@@ -291,7 +291,7 @@ manifest round-trips.
    then run vibest upgrade) and never the advice to move it aside.
 2. An empty file gets the current schema directly, a fresh `kv.event_log` UUID, the owner UUID and every known
    migration marker. The 18 baseline IDs from 0.0.2-beta.17 (`BASELINE_MIGRATIONS`) are frozen. The first
-   incremental migration is `20261213000000_environment`. Older binaries that do not recognize a migration
+   incremental migration is `20261213000000_environment`; `20261214000000_execution_completed` follows. Older binaries that do not recognize a migration
    cannot open the upgraded file.
 3. Under the write lock, `open` rechecks the schema and owner. A migrated database must have a matching
    `environment_id`; an unmigrated baseline must not already claim one. A normal reopen does not replay the log.
@@ -299,7 +299,9 @@ manifest round-trips.
    Failure rolls back the transaction. The triggers protecting ledger rows stay in place.
 4. A change after the baseline adds `packages/core/src/database/migration/<timestamp>-<name>.ts` with an ID and
    `up(tx, environmentId)`, registered in `migration.ts`. Update `schema.sql.ts` for fresh files too. Change
-   working tables, never old facts. For the owner migration, see [identity and storage](multi-environment.md#identity-and-storage).
+   working tables, never old facts. The one exception is `20261214000000_execution_completed`: it rebuilds `execution`
+   with the `completed` outcome (was `succeeded`) and renames the stored type `session.execution.succeeded` to
+   `session.execution.completed`, lifting `event_no_update` only inside that transaction. For the owner migration, see [identity and storage](multi-environment.md#identity-and-storage).
    There are no down migrations. The migration table, not `user_version`, determines pending migrations.
 5. `journal_mode = WAL` writes the header, so it is set only after the file is accepted: a refused file keeps its
    database and WAL bytes (its `-shm` may change). `synchronous = NORMAL` cannot corrupt a WAL database; a power loss
@@ -321,8 +323,8 @@ manifest round-trips.
 
 ## Memory
 
-- One-shot timers (engine): a session's execution-end grace and missed-execution check. Lost with the process; the
-  start-up reconcile stands in for them.
+- One-shot timer (engine): a session's missed-execution check. Lost with the process; the start-up reconcile stands
+  in for it.
 - Live status: from the integration's events (working between `session.execution.started` and a terminal execution event, plus `blocked`), and
   from the runtime only for a harness with no integration.
 - On start, a `delivering` row (a hand-over that started and was not confirmed) stays `delivering`. It is not
@@ -335,9 +337,8 @@ manifest round-trips.
   running; `process.ended` and the `CONTINUE` row are written in one transaction, so a crash never leaves the
   session stopped without the input that resumes it.
 - Skipped options within one harness change, per-session locks, paste and ack waits: lost with the process; an
-  open execution stays open, and the harness's execution end or reconciliation (idle, no result: lost) ends it.
-- An execution start an integration reports, or the runtime showing the session working while an execution is open,
-  is that execution's `session.execution.started`, written once. An execution end is `session.execution.succeeded`, `session.execution.failed`
+  open execution stays open until the harness's execution end, an interrupt, or the process exit (lost) ends it.
+- An execution start an integration reports is that execution's `session.execution.started`, written once. An execution end is `session.execution.completed`, `session.execution.failed`
   or `session.execution.interrupted`, written as the hook is admitted (a settlement, so it still lands while vibestd drains).
   The proof that an execution was taken up is that start or its typed text; an inbox row linked into it is not, since a
   task is linked before the runtime gets it.

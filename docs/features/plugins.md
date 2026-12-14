@@ -77,7 +77,7 @@ does not set it up again; editing the plugin itself does.
 ## G12. A plugin observes the event log's facts
 
 A plugin (the public API's `event.subscribe`) that subscribes to `session.inbox.enqueued`, `session.created`, `session.execution.started` and
-`session.execution.succeeded` gets those facts of a real Pi subagent, in that order, and none it did not ask for. A plugin that
+`session.execution.completed` gets those facts of a real Pi subagent, in that order, and none it did not ask for. A plugin that
 subscribes to every fact gets only public facts (`PublicEvents`: `project.*`, public `session.*`, `session.execution.*` and `session.inbox.*` facts, and `environment.added` / `environment.removed` — excluding `process.*`, `session.execution.allocated`, `session.execution.input.typed`, internal bookkeeping/transport facts, fields such as `processId`, `transferId`, `routing` on `session.created` and `session.handoff.done`, and `target` on `environment.added`, and ephemeral events). After the plugin is edited, the new revision gets the next agent's
 facts and the old one gets nothing more.
 
@@ -86,7 +86,7 @@ facts and the old one gets nothing more.
 A user plugin takes one of two forms with the same public capabilities: `{ id, effect }` (preferred) or `{ id, setup }`
 with Promises, an adapter over the Effect form. A Promise plugin's `session.hook("start.before")` callback routes
 `vibest run -- <task>` to a real Pi and `vibest ls` names it as the decider, its `event.subscribe` iterator gets the
-agent's `session.execution.succeeded`, and deleting its file unloads it and runs the cleanup its `setup` returned. A
+agent's `session.execution.completed`, and deleting its file unloads it and runs the cleanup its `setup` returned. A
 user plugin in the Effect form runs with only its `Scope` (and vibestd's logger and tracer) in its context: a built-in
 service is not reachable from it. A file whose default export is neither form, or that names both `effect` and `setup`,
 is listed as failed with

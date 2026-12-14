@@ -112,7 +112,7 @@ is not a local session on B, even if their IDs coincide. A user without a projec
 list. A peer request cannot be forwarded again. Process and link operations marked `here` in the protocol stay
 at the receiving vibestd; see [M22](../features/environments.md#m22-routing-a-call-to-another-environment).
 
-The current contract is protocol 63, generation 33. Releases can differ within a generation. A checks B's
+The current contract is protocol 64, generation 34. Releases can differ within a generation. A checks B's
 `remote` list before using an operation; a missing operation does not break other calls. `server.ping` and
 `server.stop` keep the parts an older release decides on.
 The upgrade handover and older harness `hook.executionEnd` bodies keep their separate

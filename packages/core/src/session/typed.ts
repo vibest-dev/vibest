@@ -11,15 +11,7 @@ import { InboxStore } from "../inbox/store.ts"
 import type { HarnessDefinition } from "../plugin/domains.ts"
 import * as Reactor from "../reactor.ts"
 import { nextBatch } from "../runtime/batch.ts"
-import {
-  type AgentSeen,
-  type AgentStatus,
-  type Runtime,
-  RuntimeError,
-  sessionState,
-  stateOf,
-  type Terminal,
-} from "../runtime/registry.ts"
+import { agentState, atRest, type Runtime, RuntimeError, type Terminal } from "../runtime/registry.ts"
 import { SessionLive } from "./live.ts"
 import { SessionStore } from "./store.ts"
 
@@ -36,8 +28,6 @@ export const confirmLeft = (since: number, now: number) => Duration.toMillis(CON
 export const notReadyMessage = (definition: HarnessDefinition) =>
   `did not become ready in ${Duration.format(READY_TIMEOUT)} (${definition.binary} may be signed out: sign in with ${definition.binary}; or a startup dialog vibest could not answer: open ${definition.binary} once in the repository and accept it)`
 
-const settled = (seen: AgentSeen) => seen !== "absent" && seen !== "unknown"
-
 export type Into<E> = (text: string, onHandover: Effect.Effect<void>) => Effect.Effect<string | undefined, E>
 
 export const make = Effect.gen(function* () {
@@ -51,7 +41,7 @@ export const make = Effect.gen(function* () {
 
   yield* reactor.on(
     [
-      SessionEvent.ExecutionSucceeded,
+      SessionEvent.ExecutionCompleted,
       SessionEvent.ExecutionFailed,
       SessionEvent.ExecutionInterrupted,
       SessionEvent.ExecutionUnresolved,
@@ -63,20 +53,22 @@ export const make = Effect.gen(function* () {
       }),
   )
 
-  const reportedStatus = (id: Session.Id) =>
-    Effect.map(sessionStore.getSession(id), (session) => session?.status ?? "unknown")
-
   const awaitReady = Effect.fn("Typed.awaitReady")(
     (h: Runtime, terminal: Terminal, adapter: HarnessDefinition, id: Session.Id, candidate?: number) =>
       Effect.gen(function* () {
         const reports = pulls(adapter)
-        const reported = candidate === undefined ? reportedStatus(id) : Effect.succeed("unknown" as const)
         const step = adapter.startup ? yield* adapter.startup : undefined
         const screen = h.read(terminal, 0).pipe(Effect.orElseSucceed(() => ""))
 
         const look = Effect.gen(function* () {
-          const seen = yield* sessionState(h, terminal, reported)
-          const ready = (yield* sessionStore.readyAt(id, candidate)) !== undefined || (!reports && seen === "idle")
+          const seen = yield* agentState(h, terminal)
+
+          const turned =
+            candidate === undefined && ((yield* sessionStore.getSession(id))?.lastExecution ?? null) !== null
+
+          const ready =
+            (yield* sessionStore.readyAt(id, candidate)) !== undefined ||
+            (!reports && (atRest(seen) || (seen === "unknown" && turned)))
 
           return { seen, ready }
         })
@@ -95,7 +87,7 @@ export const make = Effect.gen(function* () {
             duration: READY_TIMEOUT,
             orElse: () => Effect.fail(new NotReady({ sessionId: id, message: notReadyMessage(adapter) })),
           }),
-          Effect.map((now): AgentStatus => (reports && !settled(now.seen) ? "idle" : (stateOf(now.seen) ?? "unknown"))),
+          Effect.asVoid,
         )
       }),
   )
@@ -109,7 +101,7 @@ export const make = Effect.gen(function* () {
   ) {
     const kept = yield* sessionStore.openExecution(session.id)
     const adapter = yield* harnesses.get(harnessIdOf(session))
-    const state = yield* awaitReady(h, terminal, adapter, session.id)
+    yield* awaitReady(h, terminal, adapter, session.id)
     const open = yield* sessionStore.openExecution(session.id)
 
     if (open !== undefined && open !== kept) return undefined
@@ -129,7 +121,6 @@ export const make = Effect.gen(function* () {
 
     yield* onHandover
     const r = yield* track(session.id)
-    yield* sessionStore.setStatus(session.id, state)
 
     const missed = sessionStore.closeExecution(session.id, execution, "not_started")
 
@@ -154,12 +145,6 @@ export const make = Effect.gen(function* () {
         }),
       ),
     )
-
-    const seen = stateOf(
-      yield* sessionState(h, terminal, Effect.succeed(state)).pipe(Effect.orElseSucceed(() => state)),
-    )
-
-    if (seen === "working" || seen === "blocked") yield* sessionStore.setStatus(session.id, seen)
 
     return HANDOFF_UNPROVED
   }, Effect.scoped)

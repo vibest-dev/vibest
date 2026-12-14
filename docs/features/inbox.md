@@ -35,7 +35,7 @@ input, which starts or resumes the session.
 A harness that takes messages typed into its input box (agy, grok) gets nothing cleared before a message. That is
 not a promise that an unsent draft stays unsent. On herdr-core the message waits behind the draft only for the core's
 own hold after the person's last key; a draft left longer is submitted together with the message. On herdr and Rex,
-which have no hold, the message is typed after the draft and submitted with it at once. The harness's clear keys follow the tracked open execution after an observed stop: `Typed.prompt` for a typed handoff, or `openFirst` for the launch's first message in argv. `session.interrupt`, a steered `session.send`, `session.stop`, and `session.archive` call that interrupt. The stop is observed when the terminal has left working and blocked, or that execution succeeded, failed, or was interrupted, within the stop wait. The keys remove the prompt the harness drew back, and can erase a draft the person typed while that execution was running. An unobserved stop sends no keys. Check `S80` types the draft through an
+which have no hold, the message is typed after the draft and submitted with it at once. The harness's clear keys follow the tracked open execution after an observed stop: `Typed.prompt` for a typed handoff, or `openFirst` for the launch's first message in argv. `session.interrupt`, a steered `session.send`, `session.stop`, and `session.archive` call that interrupt. The stop is observed when the terminal has left working and blocked, or that execution completed, failed, or was interrupted, within the stop wait. The keys remove the prompt the harness drew back, and can erase a draft the person typed while that execution was running. An unobserved stop sends no keys. Check `S80` types the draft through an
 attached herdr-core client into a typed harness definition running a real Pi, and reads the screen and what the model
 received: the draft is still on screen, or it went out with the message.
 
@@ -47,12 +47,11 @@ Taking a send opens no execution; the send opens one when Claude starts it. A pr
 taken and before Claude starts it is an execution of its own, the send opens the next one, and each keeps its own
 reply. A send taken and never started ends in a `not_started` execution and is not delivered again.
 
-## S82. A taken send keeps its own hook grace
+## S82. A runtime's idle report does not end an execution
 
-A runtime can report a session idle before its harness's execution-end hook arrives; the hook grace (10 seconds) for
-that idle belongs to the execution it was seen for. A send a session takes after an earlier execution and a quiet
-period longer than the grace gets a grace of its own: when its end hook comes a few seconds after the runtime reported
-it idle, it completes with its own reply, with no lost execution and no notice to its creator on the way.
+A runtime can report a session idle before its harness's execution-end hook arrives. The report changes only the
+session's status: a send the session takes after an earlier execution and a quiet period completes with its own reply
+when its end hook comes seconds after the idle report, with no lost execution and no notice to its creator on the way.
 
 ## S54. A first task is delivered once
 

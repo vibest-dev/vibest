@@ -64,14 +64,6 @@ export const TerminalExited = Event.ephemeral({
   },
 })
 
-export const TerminalSeen = Event.ephemeral({
-  type: "terminal.seen",
-  schema: {
-    runtime: Schema.String,
-    terminal: TerminalTarget,
-  },
-})
-
 export const RuntimeReset = Event.ephemeral({
   type: "runtime.reset",
   schema: {
@@ -108,7 +100,6 @@ export const HarnessChanged = Event.ephemeral({
 export const EphemeralDefinitions = Event.inventory(
   TerminalState,
   TerminalExited,
-  TerminalSeen,
   RuntimeReset,
   DrainReleased,
   SessionChanged,

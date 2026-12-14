@@ -334,7 +334,7 @@ describe("vibest.sock", () => {
       yield* herdr.endExecution(id)
       yield* until(
         sessions.check(id).pipe(Effect.andThen(sessionStore.getSession(id))),
-        (w) => (w ? executionStateOf(w) : undefined) === "succeeded",
+        (w) => (w ? executionStateOf(w) : undefined) === "completed",
       )
 
       const [execution] = yield* sql<{
@@ -343,7 +343,7 @@ describe("vibest.sock", () => {
 
       assert.strictEqual(execution?.reply, "grok said this")
       const reply = (yield* c["server.session"]["session.get"]({ params: { sessionId: id } })).reply
-      assert.deepInclude(reply, { outcome: "succeeded", text: "grok said this", failure: null })
+      assert.deepInclude(reply, { outcome: "completed", text: "grok said this", failure: null })
     }),
   )
 
@@ -381,12 +381,12 @@ describe("vibest.sock", () => {
         executionId: launch,
       })
       yield* pi("hook.executionEnd", JSON.stringify({ type: "execution.end", reply: "the child's answer" }))
-      yield* until(sessionStore.getSession(id), (row) => (row ? executionStateOf(row) : undefined) === "succeeded")
+      yield* until(sessionStore.getSession(id), (row) => (row ? executionStateOf(row) : undefined) === "completed")
 
       assert.deepStrictEqual(
         yield* sql<{ id: number; outcome: string | null; reply: string | null }>`SELECT id, outcome, reply
           FROM execution WHERE session_id = ${id}`,
-        [{ id: launch, outcome: "succeeded", reply: "the child's answer" }],
+        [{ id: launch, outcome: "completed", reply: "the child's answer" }],
       )
       assert.deepStrictEqual(
         yield* sql<{ status: string; execution: number | null }>`SELECT status, recipient_execution_id AS execution
@@ -400,7 +400,7 @@ describe("vibest.sock", () => {
         "no lost or not-started notice reaches the creator; an execution end sends nothing",
       )
       const read = (yield* spawner["server.session"]["session.get"]({ params: { sessionId: id } })).reply
-      assert.deepInclude(read, { outcome: "succeeded", text: "the child's answer", failure: null })
+      assert.deepInclude(read, { outcome: "completed", text: "the child's answer", failure: null })
     }),
   )
 
@@ -442,7 +442,7 @@ describe("vibest.sock", () => {
         (w) => w.sessionId === id,
       )!.execution
 
-      assert.strictEqual(after?.outcome, "succeeded")
+      assert.strictEqual(after?.outcome, "completed")
       assert.strictEqual(after?.summary, "fixed it…")
       assert.isNumber(after?.endedAt)
       yield* c["server.session"]["session.send"]({

@@ -29,7 +29,7 @@ const ends = (id: string) =>
   eventsOf(id).pipe(
     Effect.map((rows) =>
       rows.flatMap((row) =>
-        row.type === "session.execution.succeeded" ||
+        row.type === "session.execution.completed" ||
         row.type === "session.execution.failed" ||
         row.type === "session.execution.interrupted" ||
         row.type === "session.execution.unresolved"
@@ -119,8 +119,8 @@ describe("observed execution end", () => {
       assert.isAbove(batch, typed)
       yield* integration.executionEnd(who, executionComplete("BATCH-ANSWER", batch))
       assert.deepStrictEqual(yield* repliesSince(id, typed), [
-        { id: typed, outcome: "succeeded", reply: "TYPED-ANSWER" },
-        { id: batch, outcome: "succeeded", reply: "BATCH-ANSWER" },
+        { id: typed, outcome: "completed", reply: "TYPED-ANSWER" },
+        { id: batch, outcome: "completed", reply: "BATCH-ANSWER" },
       ])
       assert.strictEqual((yield* sessionStore.latestReply(id))?.text, "BATCH-ANSWER")
     }),
@@ -144,8 +144,8 @@ describe("observed execution end", () => {
       const batch = (yield* integration.prompt(who, acceptedBody({ messageIds: taken.messageIds })))!.executionId
       yield* integration.executionEnd(who, executionComplete("BATCH-ANSWER", batch))
       assert.deepStrictEqual(yield* repliesSince(id, typed), [
-        { id: typed, outcome: "succeeded", reply: "UNRELATED-ANSWER" },
-        { id: batch, outcome: "succeeded", reply: "BATCH-ANSWER" },
+        { id: typed, outcome: "completed", reply: "UNRELATED-ANSWER" },
+        { id: batch, outcome: "completed", reply: "BATCH-ANSWER" },
       ])
     }),
     { hooked: ["pi", "pulling-claude"], harnesses: [PULLING_CLAUDE] },
@@ -200,7 +200,7 @@ describe("observed execution end", () => {
       )
       assert.deepStrictEqual(yield* sessionStore.openExecution(id), b)
       yield* integration.executionEnd(who, report(b, "reply A"))
-      assert.strictEqual(executionStateOf((yield* sessionStore.getSession(id))!), "succeeded")
+      assert.strictEqual(executionStateOf((yield* sessionStore.getSession(id))!), "completed")
       assert.strictEqual(yield* replyOf(id), "reply A")
     }),
     { hooked: ["claude"] },
@@ -219,7 +219,7 @@ describe("observed execution end", () => {
         { id, harness: "pi" },
         JSON.stringify({ type: "execution.end", reply: "done while locked", executionId: execution }),
       )
-      assert.strictEqual(executionStateOf((yield* sessionStore.getSession(id))!), "succeeded")
+      assert.strictEqual(executionStateOf((yield* sessionStore.getSession(id))!), "completed")
       assert.strictEqual(yield* replyOf(id), "done while locked")
       yield* held.release()
       yield* Fiber.join(checking)
@@ -288,7 +288,7 @@ describe("observed execution end", () => {
       yield* held.release()
       const result = yield* Fiber.join(interrupting)
       assert.include(result.message, "finished its execution before the interrupt took effect")
-      assert.strictEqual(executionStateOf((yield* sessionStore.getSession(id))!), "succeeded")
+      assert.strictEqual(executionStateOf((yield* sessionStore.getSession(id))!), "completed")
       assert.strictEqual(yield* replyOf(id), "finished first")
     }),
     { hooked: ["pi"] },

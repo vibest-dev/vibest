@@ -102,7 +102,7 @@ export default Plugin.define({
       if (e.prompt.includes("done-promised")) e.provider = "second"
     })
     void (async () => {
-      for await (const fact of ctx.event.subscribe({ types: ["session.execution.succeeded"] }))
+      for await (const fact of ctx.event.subscribe({ types: ["session.execution.completed"] }))
         fs.appendFileSync(${JSON.stringify(facts)}, \`\${fact.type} \${fact.data.sessionId}\\n\`)
     })()
     return () => fs.appendFileSync(${JSON.stringify(cleanup)}, "cleanup\\n")
@@ -366,7 +366,7 @@ export default Plugin.define({ id: "user-${n + 1}", effect: () => Effect.void })
     id: "G12",
     covers: ["G2"],
     title:
-      "a plugin's ctx.event.subscribe sees the public facts of a real Pi subagent in order (session.inbox.enqueued, session.created, session.execution.started, session.execution.succeeded) and no process.* or live events; a new revision of the plugin gets the next agent's facts and the old one stops",
+      "a plugin's ctx.event.subscribe sees the public facts of a real Pi subagent in order (session.inbox.enqueued, session.created, session.execution.started, session.execution.completed) and no process.* or live events; a new revision of the plugin gets the next agent's facts and the old one stops",
     run: async (w) => {
       needs("pi", "herdr")
       const { model, dir } = await fakePi(w, "observe")
@@ -384,7 +384,7 @@ export default Plugin.define({ id: "user-${n + 1}", effect: () => Effect.void })
         "session.inbox.enqueued",
         "session.created",
         "session.execution.started",
-        "session.execution.succeeded",
+        "session.execution.completed",
       ]
 
       const of = (lines: ReadonlyArray<string>, id: string) =>
@@ -447,7 +447,7 @@ export default Plugin.define({ id: "user-${n + 1}", effect: () => Effect.void })
   {
     id: "G13",
     title:
-      "a plugin written as { id, setup } with Promises routes `vibest run -- <task>` to a real Pi, ls names it as the decider, its event.subscribe iterator gets the agent's session.execution.succeeded, and deleting the file runs its cleanup",
+      "a plugin written as { id, setup } with Promises routes `vibest run -- <task>` to a real Pi, ls names it as the decider, its event.subscribe iterator gets the agent's session.execution.completed, and deleting the file runs its cleanup",
     run: async (w) => {
       needs("pi", "herdr")
       const { model, dir } = await fakePi(w, "promised")
@@ -470,8 +470,8 @@ export default Plugin.define({ id: "user-${n + 1}", effect: () => Effect.void })
         )
         await resultOf(w, id, "promised")
         await until(
-          "the agent's session.execution.succeeded",
-          async () => (await factLines(facts)).includes(`session.execution.succeeded ${id}`),
+          "the agent's session.execution.completed",
+          async () => (await factLines(facts)).includes(`session.execution.completed ${id}`),
           60_000,
         )
         expect((await factLines(cleanup)).length === 0, "cleanup ran while the plugin was loaded")

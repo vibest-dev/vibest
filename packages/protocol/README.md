@@ -33,11 +33,9 @@ local vibestd with the `vibest-environment-id` header. When the client stops rea
 instead of buffering without bound; on that or any other end, subscribe again and read again. One session's stored facts are read a page at a time with
 `GET /api/experimental/session/{sessionId}/log?after=<seq>`.
 
-`session.status` is `idle`, `working`, `blocked`, `unseen_turn` or `unknown`, with `finishedTurns` (null when the runtime counts nothing). `unseen_turn` is an idle session whose finished turn is newer than the turn last seen; it is not task completion. A project row carries no activity: its sessions rank blocked, then working, then unseen_turn, else idle.
-A `Project` comes again whenever one of its sessions changes. Show these as they are. When a session's terminal is
-drawn in the focused window, send `POST /api/session/{sessionId}/seen` `{finishedTurns}` with the `finishedTurns` the status last gave, once per
-finished turn; vibestd writes only a mark that rises, so a stale or repeated call changes nothing, and the result comes back
-on the stream.
+`session.status` is `idle`, `working`, `blocked` or `unknown`. A project row carries no activity: its sessions rank blocked, then working, else idle.
+A `Project` comes again whenever one of its sessions changes. Show these as they are. Whether a person has looked at a
+finished turn is the client's own state; vibestd does not keep it.
 
 `Harnesses.List` (`open`, payload `{provider?}`): one entry per harness the loaded plugins provide, `{harness, binary, problem, models}`. `problem` is null when vibestd can
 start that harness, else the reason to show; `models` (empty with a problem) are `{provider, model, name, default}`,

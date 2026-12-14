@@ -592,7 +592,7 @@ const checks: ReadonlyArray<Check> = [
 
         await until(
           "the restarted Claude subagent completes its first execution",
-          () => outcomes().some((e) => e.outcome === "succeeded" && (e.reply ?? "").includes(DONE)),
+          () => outcomes().some((e) => e.outcome === "completed" && (e.reply ?? "").includes(DONE)),
           120_000,
         ).catch(async (e: Error) => {
           const log = await fs.readFile(path.join(w.vibestHome, "vibestd.log"), "utf8").catch(() => "")

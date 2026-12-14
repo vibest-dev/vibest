@@ -5,6 +5,7 @@ import { SecureRandom } from "effect/crypto"
 import { SqlClient, type SqlError } from "effect/sql"
 
 import { environmentMigration } from "./migration/20261213000000-environment.ts"
+import { executionCompletedMigration } from "./migration/20261214000000-execution-completed.ts"
 import {
   AUTOMATION_SCHEMA,
   BASELINE_MIGRATIONS,
@@ -23,7 +24,7 @@ export type Migration = {
   ) => Effect.Effect<void, SqlError.SqlError | DatabaseOpenFailed>
 }
 
-export const migrations: ReadonlyArray<Migration> = [environmentMigration]
+export const migrations: ReadonlyArray<Migration> = [environmentMigration, executionCompletedMigration]
 
 export const knownMigrations = (input: ReadonlyArray<Migration> = migrations): ReadonlySet<string> =>
   new Set([...BASELINE_MIGRATIONS, ...input.map((migration) => migration.id)])

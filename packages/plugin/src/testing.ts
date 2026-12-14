@@ -149,8 +149,14 @@ export const runtimeContract = (
 
       yield* that(
         "state",
-        state === "absent" || state === "idle" || state === "working" || state === "blocked" || state === "unknown",
-        `reported a state that is not one of idle, working, blocked, unknown: ${JSON.stringify(state)}`,
+        state === "absent" ||
+          state === "idle" ||
+          state === "working" ||
+          state === "blocked" ||
+          state === "done" ||
+          state === "error" ||
+          state === "unknown",
+        `reported a state that is not one of idle, working, blocked, done, error, unknown: ${JSON.stringify(state)}`,
       )
     }
 

@@ -14,6 +14,7 @@ import {
   type VibestEnvironment,
   type VibestSession,
   type VibestState,
+  shownStatus,
 } from "../../shared/vibest-model.ts"
 import type { ProjectSnapshot, VibestAttention, VibestIssue, VibestIssueStatus } from "../../shared/vibest-source.ts"
 import { leaseRenewedSince, type WatchLease } from "../../shared/watch-lease.ts"
@@ -238,11 +239,12 @@ const URGENCY = {
   idle: 0,
   working: 1,
   blocked: 2,
-  unseen_turn: 0,
+  done: 0,
+  error: 2,
   unknown: 0,
 } as const satisfies Record<AgentStatus, number>
 
-const urgency = (card: AgentCard): number => (card.asks.length > 0 ? 2 : URGENCY[card.session.status])
+const urgency = (card: AgentCard): number => (card.asks.length > 0 ? 2 : URGENCY[shownStatus(card.session)])
 
 const byUrgencyThenRecent = (a: AgentCard, b: AgentCard): number =>
   urgency(b) - urgency(a) || (b.session.session.activeAt ?? 0) - (a.session.session.activeAt ?? 0)
@@ -270,7 +272,7 @@ export const agentCards = (
     ),
   }))
 
-  const active = cards.filter((card) => card.asks.length > 0 || isBusy(card.session.status))
+  const active = cards.filter((card) => card.asks.length > 0 || isBusy(shownStatus(card.session)))
   const finished = cards.filter((card) => !active.includes(card))
 
   return { active: active.sort(byUrgencyThenRecent), finished: finished.sort(byUrgencyThenRecent) }
@@ -307,11 +309,12 @@ const agentItem = (card: AgentCard, title: string): FocusItem => ({
   session: card.session,
 })
 
-const focusOfStatus: Record<AgentStatus, "working" | "stuck" | "unseen" | null> = {
+const focusOfStatus: Record<AgentStatus, "working" | "stuck" | null> = {
   idle: null,
   working: "working",
   blocked: "stuck",
-  unseen_turn: "unseen",
+  done: null,
+  error: "stuck",
   unknown: null,
 }
 
@@ -322,8 +325,8 @@ export const focusOf = (
 ): Focus => {
   const all = [...cards.active, ...cards.finished]
 
-  const quiet = (card: AgentCard, kind: "working" | "stuck" | "unseen"): boolean =>
-    focusOfStatus[card.session.status] === kind && card.asks.length === 0
+  const quiet = (card: AgentCard, kind: "working" | "stuck"): boolean =>
+    focusOfStatus[shownStatus(card.session)] === kind && card.asks.length === 0
 
   const asked = attention.flatMap((ask): FocusItem[] => {
     const session = all.find((card) => card.asks.includes(ask))?.session ?? null
@@ -350,13 +353,9 @@ export const focusOf = (
       : [],
   )
 
-  const finished = all.flatMap((card) =>
-    quiet(card, "unseen") ? [agentItem(card, `${card.session.session.title} has an unseen turn`)] : [],
-  )
-
   const working = all.flatMap((card) => (quiet(card, "working") ? [agentItem(card, card.session.session.title)] : []))
   const needsYou = [...asked, ...stuck]
-  const toReview = [...inReview, ...finished]
+  const toReview = inReview
 
   return { needsYou, toReview, working, headline: headlineOf(needsYou.length, toReview.length, working.length) }
 }

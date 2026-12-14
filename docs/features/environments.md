@@ -189,8 +189,8 @@ archive a project outside its own environment.
 
 On Unix and authenticated TCP, `vibest-environment-id` selects the destination by UUID. Omission or self means
 local; unknown, malformed or conflicting targets never fall back to local execution. A peer applies its own access
-checks to the forwarded caller. The header selects B for operations such as `issue.list`, `attention.resolve`,
-`session.seen` and `experimental.environment.load`. HTTP event envelopes identify their source with `environmentId`,
+checks to the forwarded caller. The header selects B for operations such as `issue.list`, `attention.resolve`
+and `experimental.environment.load`. HTTP event envelopes identify their source with `environmentId`,
 including each `server.connected`. Read that source's lists again on reconnect.
 
 `session.run` rejects the routing header, even for self. It runs on A and takes placement from `environmentId` in

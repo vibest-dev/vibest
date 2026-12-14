@@ -33,7 +33,8 @@ const readyForPrompt = {
   idle: true,
   working: false,
   blocked: false,
-  unseen_turn: true,
+  done: true,
+  error: true,
   unknown: false,
 } as const satisfies Record<typeof AgentStatus.Type, boolean>
 
@@ -445,7 +446,7 @@ export const runStoryEval = async (story: StorySpec, opts: EvalCliOptions): Prom
 
         if (quietStreak >= 2) {
           const entry = team.find((member) => member.sessionId === sessionId)
-          finalState = entry?.execution?.outcome ?? "succeeded"
+          finalState = entry?.execution?.outcome ?? "completed"
           break
         }
       } else {

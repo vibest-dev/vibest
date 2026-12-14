@@ -32,7 +32,6 @@ const ROUTES = routes({
   "server.ping": ["GET", "/api/server/ping"],
   "session.launch": ["POST", "/api/session/launch"],
   "session.list": ["GET", "/api/session"],
-  "session.seen": ["POST", "/api/session/:sessionId/seen"],
   "session.send": ["POST", "/api/session/:sessionId/send"],
   "session.status": ["GET", "/api/session/status"],
 })

@@ -1,5 +1,5 @@
 import type { Actor } from "@vibest/schema/event"
-import { sessionLabel, type SessionId } from "@vibest/schema/id"
+import { sessionLabel } from "@vibest/schema/id"
 import { SessionLaunchFailed, NotReady } from "@vibest/schema/session"
 import { canonicalTarget } from "@vibest/schema/terminal"
 import { LayerNode } from "@vibest/util/layer-node"
@@ -10,16 +10,7 @@ import { type SessionRow, harnessIdOf } from "../database/rows.ts"
 import { Harnesses, pulls } from "../harness/registry.ts"
 import { Inbox } from "../inbox.ts"
 import type { HarnessDefinition } from "../plugin/domains.ts"
-import {
-  agentState,
-  alive,
-  sessionState,
-  type AgentStatus,
-  type Runtime,
-  stateOf,
-  type Terminal,
-  type AgentSeen,
-} from "../runtime/registry.ts"
+import { agentState, alive, type Runtime, stateOf, type Terminal } from "../runtime/registry.ts"
 import { SessionLive } from "./live.ts"
 import { Screen } from "./screen.ts"
 import { SessionStore } from "./store.ts"
@@ -41,14 +32,6 @@ export const Pickup = Data.taggedEnum<Pickup>()
 export const notStartedMessage = (pickup: Pickup) =>
   Predicate.isTagged(pickup, "NotStarted") ? pickup.message : undefined
 
-export const busy = (state: AgentStatus) => state === "working" || state === "blocked"
-
-export const busyOf = (seen: AgentSeen) => {
-  const state = stateOf(seen)
-
-  return state !== undefined && busy(state)
-}
-
 const sameTerminal = (a: Terminal, b: Terminal) => canonicalTarget(a) === canonicalTarget(b)
 
 export const make = Effect.gen(function* () {
@@ -60,9 +43,6 @@ export const make = Effect.gen(function* () {
   const typed = yield* Typed.Service
   const { awaitReady } = typed
   const screen = yield* Screen.Service
-
-  const reportedStatus = (id: SessionId) =>
-    Effect.map(sessionStore.getSession(id), (session) => session?.status ?? "unknown")
 
   const interruptAgent = Effect.fn("Executions.interruptAgent")(function* (
     h: Runtime,
@@ -106,7 +86,7 @@ export const make = Effect.gen(function* () {
             sameTerminal(event.data.terminal, terminal) &&
             event.data.state !== "working" &&
             event.data.state !== "blocked") ||
-            ((event.type === "session.execution.succeeded" ||
+            ((event.type === "session.execution.completed" ||
               event.type === "session.execution.failed" ||
               event.type === "session.execution.interrupted") &&
               event.data.sessionId === session.id)
@@ -142,13 +122,7 @@ export const make = Effect.gen(function* () {
     const taken = Effect.gen(function* () {
       if ((yield* sessionStore.openExecution(session.id)) !== execution) return true
 
-      if (yield* sessionStore.executionAccepted(session.id)) return true
-      const state = stateOf(yield* sessionState(h, terminal, reportedStatus(session.id)))
-
-      if (state !== "working") return false
-      yield* sessionStore.setStatus(session.id, state)
-
-      return true
+      return yield* sessionStore.executionAccepted(session.id)
     })
 
     const process = (yield* sessionStore.getSession(session.id))?.process?.id

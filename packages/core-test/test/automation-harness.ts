@@ -149,7 +149,6 @@ export const makeHarness = (options: HarnessOptions = {}) => {
     status: (id) => Effect.fail(new SessionNotFound({ sessionId: id, message: "not implemented" })),
     statuses: () => Effect.succeed({}),
     read: (id) => Effect.fail(new SessionNotFound({ sessionId: id, message: "not implemented" })),
-    seen: (id) => Effect.fail(new SessionNotFound({ sessionId: id, message: "not implemented" })),
     list: () => Effect.succeed([]),
     check: () => Effect.void,
     userPrompt: () => Effect.succeed(undefined),
