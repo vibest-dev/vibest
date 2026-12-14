@@ -6,7 +6,6 @@ import { Processes } from "@vibest/core/runtime/processes"
 import { HARNESS_EXIT_WAIT } from "@vibest/core/session/release"
 import { unwrapped } from "@vibest/core/session/replies"
 import { SessionStore } from "@vibest/core/session/store"
-import * as Platform from "@vibest/platform-bun/bun"
 import { Session } from "@vibest/schema/session"
 import {
   rootPending,
@@ -22,6 +21,8 @@ import {
 import { asCli, client, test } from "@vibest/testkit/rpc-helpers"
 import { Cause, Effect, Exit, Fiber } from "effect"
 import { TestClock } from "effect/testing"
+
+import { services } from "../src/vibestd/platform.bun.ts"
 
 const refuseRealKills = Effect.gen(function* () {
   const real = process.kill.bind(process)
@@ -157,7 +158,7 @@ describe("Session.Claim move: SIGTERM to the recorded harness PID only, never a 
               uid: undefined,
             }),
           ),
-          Effect.provide(Platform.services),
+          Effect.provide(services),
         )
 
         for (const pid of [0, -1, 1.5, 1]) assert.strictEqual(yield* processes.terminate(pid), "denied", `${pid}`)
@@ -166,7 +167,7 @@ describe("Session.Claim move: SIGTERM to the recorded harness PID only, never a 
         assert.strictEqual(yield* processes.terminate(100), "denied")
         assert.strictEqual(yield* processes.terminate(7), "sent")
         assert.deepStrictEqual(asked, [42, 99, 100, 7])
-      }).pipe(Effect.provide(Platform.services)),
+      }).pipe(Effect.provide(services)),
   )
 
   test(

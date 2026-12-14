@@ -104,14 +104,6 @@
       "dependsOn": ["build", "@vibest/vitest#typecheck"],
       "outputs": []
     },
-    "@vibest/platform-bun#test": {
-      "dependsOn": ["^typecheck", "@vibest/cli#build"],
-      "outputs": []
-    },
-    "@vibest/platform-bun-test#test": {
-      "dependsOn": ["^typecheck", "@vibest/cli#build"],
-      "outputs": []
-    },
     "@vibest/server#test": {
       "dependsOn": ["^typecheck", "@vibest/cli#build"],
       "outputs": []

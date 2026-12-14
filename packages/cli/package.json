@@ -46,6 +46,7 @@
     "@vibest/codemode": "workspace:*",
     "@vibest/core": "workspace:*",
     "@vibest/harness-agy": "workspace:*",
+    "@vibest/harness-build": "workspace:*",
     "@vibest/harness-claude": "workspace:*",
     "@vibest/harness-grok": "workspace:*",
     "@vibest/harness-opencode": "workspace:*",

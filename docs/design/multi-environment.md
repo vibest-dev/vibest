@@ -120,7 +120,7 @@ The upgrade handover and older harness `hook.executionEnd` bodies keep their sep
 
 ## Host kind
 
-Each vibestd detects its own host `kind` once in memory at startup (`packages/server/src/environment/kind.ts`, platform probe in `packages/platform-bun/src/host-kind.ts`) and caches it for the lifetime of vibestd. Nothing is stored in the database or event log.
+Each vibestd detects its own host `kind` once in memory at startup (`packages/server/src/environment/kind.ts`, platform probe in `packages/cli/src/vibestd/host-kind.ts`) and caches it for the lifetime of vibestd. Nothing is stored in the database or event log.
 
 Canonical kinds (`EnvironmentKind` in `packages/schema/src/environment.ts`): `server`, `cloud`, `linux`, `desktop`, `laptop`, `mac-mini`, `mac-studio`.
 
