@@ -127,14 +127,6 @@
                       "content": {
                         "mod": "vibest-start"
                       }
-                    },
-                    {
-                      "id": "feed",
-                      "type": "block",
-                      "background": "background",
-                      "content": {
-                        "mod": "vibest-feed"
-                      }
                     }
                   ],
                   "padding": [6, 6]

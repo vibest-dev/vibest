@@ -3,7 +3,6 @@ import { Issue } from "@vibest/schema/issue"
 import { ProjectFolder, projectNotesPath } from "@vibest/schema/project-folder"
 import { describe, expect, it } from "vitest"
 
-import { resolveSelection } from "../../shared/focus-target.ts"
 import type { ProjectGroup } from "../../shared/project-groups.ts"
 import { LOCAL, MINI, environmentOf, projectOf, type SessionFields, sessionOf } from "../../shared/vibest-mock.ts"
 import { MODS_OUTDATED, REFUSED, type VibestEnvironment, type VibestSession } from "../../shared/vibest-model.ts"
@@ -97,17 +96,6 @@ const group: ProjectGroup = {
 }
 
 describe("panel-data", () => {
-  it("keeps the inspector on the selected stopped owner over another owner's focused terminal", () => {
-    const local = makeSession({ projectId: "prj_local" })
-    const remote = makeSession({ projectId: "prj_remote", environmentId: MINI, address: null })
-    const merged = { ...group, sessions: [local, remote], tops: [local] }
-    const stopped = { projectKey: group.key, environmentId: MINI, sessionId: remote.session.sessionId }
-    const selected = resolveSelection([merged], stopped, new Set(["t1"]))
-
-    expect(activeProjectMember(selected?.group, selected?.top ?? null, LOCAL)?.environmentId).toBe(MINI)
-    expect(resolveSelection([merged], stopped, new Set())?.top).toBe(remote)
-  })
-
   it("picks the active project member by selected session, fallback machine, then first member", () => {
     expect(
       activeProjectMember(group, makeSession({ environmentId: MINI, projectId: "prj_remote" }))?.environmentId,

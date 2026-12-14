@@ -2,8 +2,7 @@ import type { Context } from "gpui-kit"
 import { focused, panes, spaces, watchFolder } from "herdr"
 
 import { FILE_CHILD, panelShows } from "../../shared/panel-tabs.ts"
-import { startPlace, startRequest, stoppedSession } from "../../shared/session-ui.ts"
-import { environmentPlace } from "../../shared/vibest-model.ts"
+import { startPlace, startRequest } from "../../shared/session-ui.ts"
 import { SharedVibestState } from "../../shared/vibest-source.ts"
 import { directory, type Entry, gitMarks, PER_FOLDER, repoFiles, TOTAL } from "./tree.ts"
 
@@ -53,19 +52,6 @@ export class Folder {
       return {
         key: JSON.stringify([place.environmentId, place.directory, on, place.projectId]),
         cwd: on === undefined ? null : place.directory || null,
-        on: on ?? null,
-      }
-    }
-
-    const stopped = stoppedSession(this.feed.state.sessions)
-
-    if (stopped) {
-      const on = environmentPlace(this.feed.state, stopped.session.environmentId).machine
-      const cwd = on === undefined ? null : stopped.session.directory || null
-
-      return {
-        key: JSON.stringify([stopped.session.environmentId, cwd, on, stopped.session.projectId]),
-        cwd,
         on: on ?? null,
       }
     }
