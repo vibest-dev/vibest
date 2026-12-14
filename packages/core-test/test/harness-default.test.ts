@@ -105,8 +105,9 @@ describe("vibest.harness-default", () => {
         })
         assert.deepInclude(yield* h.service.start(child, parent), parent)
         assert.deepInclude(yield* h.service.start({ ...child, provider: "other" }, parent), {
-          ...parent,
+          harness: "pi",
           provider: "other",
+          model: undefined,
         })
         assert.deepInclude(yield* h.service.start({ ...child, model: "m3" }, parent), { ...parent, model: "m3" })
         assert.deepInclude(yield* h.service.start({ ...child, prompt: "clear", model: "m3" }, parent), {

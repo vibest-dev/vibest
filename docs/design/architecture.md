@@ -1122,25 +1122,29 @@ one group. Never fill gaps with another harness's defaults. This order governs a
 a [`session.start.before` hook](#7-plugin-architecture) may still override an explicit choice or refuse the start.
 
 1. **CLI or API request.** Explicit choices win. Naming a harness (`--harness`) resets the group: keep only the
-   provider and model supplied with it. `--provider` or `--model` alone overrides just that field and still
-   prevents automatic routing.
+   provider and model supplied with it. Naming a provider without a harness resets the model the same way: keep only
+   the model supplied with it. `--model` alone overrides just that field. Either still prevents automatic routing.
 2. **Agent definition** ([S62](../features/sessions.md#s62-an-agents-own-harness)). If the request names no harness
    and the definition does, use the definition's group, keeping any explicit overrides.
 3. **Routing plugins.** Each sees the request as filled in by the agent definition and edited by earlier hooks,
    without inherited or global defaults. An automatic router chooses only when all three fields are unset.
-4. **Inheritance.** If no harness was selected, inherit the local parent's group, keeping any provider or model
-   already set. A field cleared by a hook stays cleared. A new root session has no parent to inherit from.
+4. **Inheritance.** If no harness was selected, inherit the local parent's harness; its provider too when no provider
+   was selected; its model too when neither a provider nor a model was selected. A selected provider takes no model
+   from the parent. A field cleared by a hook stays cleared. A new root session has no parent to inherit from.
 5. **Global defaults** ([G5](../features/plugins.md#g5-a-routing-plugin-picks-the-harness)). If no harness was
    selected or inherited, `vibest.harness-default` picks the saved `defaultHarness` if available, otherwise Claude if available.
    `decisions` credits the builtin for its choice. `"-vibest.harness-default"` in `vibest.json` disables both
    global defaults, not inheritance. A run with no harness fails with `NoHarnessChosen`.
 
 For example, a Pi caller starts an agent with no harness. With no flags, a router can pick Claude without inheriting
-Pi's model. With only `--model M`, the router abstains and the run inherits Pi and its provider, using M.
+Pi's model. With only `--model M`, the router abstains and the run inherits Pi and its provider, using M. With only
+`--provider P`, the run inherits Pi and uses P's default model, not the caller's.
 
 Validate the choice rather than silently replacing an invalid one. `vibest run` checks harness availability and the
 offered models ([§8](#8-harness-adapters)); opening a project checks availability only. Reopening a session keeps
-its recorded harness unless explicitly changed ([H6](../features/harnesses.md#h6-which-harness-vibest-starts)).
+its recorded harness, provider and model by the same group rule: `--harness` naming another harness keeps none of
+them, and `--provider` naming another provider keeps no recorded model
+([H6](../features/harnesses.md#h6-which-harness-vibest-starts)).
 
 A usage limit is not a routing decision: vibest never moves the work to another harness or login on its own;
 the creator, the user or a plugin does, with `vibest handoff <session> --harness/--provider/--model` or

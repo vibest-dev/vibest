@@ -30,13 +30,15 @@ a runtime that is not installed or not started is a note, not a problem, so a ma
 
 For a local `vibest run`, hooks see caller and agent selections before inheritance. If no harness is selected, the
 caller supplies the missing harness, provider and model after the hooks. Selecting a harness, even the same one,
-takes no provider or model from the caller. With nothing to inherit and nothing choosing a harness (the builtin default removed
+takes no provider or model from the caller, and selecting a provider takes no model from the caller. With nothing to inherit and nothing choosing a harness (the builtin default removed
 with `"-vibest.harness-default"`, or Claude not available, and no plugin picking one), it fails saying there is no harness to
 inherit; otherwise the default applies (H7).
 
 ## H6. Which harness `vibest` starts
 
-`vibest --continue` or `vibest --resume <id>` without `--harness` reopens the session on the harness it last used. A new
+`vibest --continue` or `vibest --resume <id>` reopens the session on the harness, provider and model it last used, each
+unless named: `--harness` naming another harness keeps neither its provider nor its model, and `--provider` naming
+another provider keeps no model. A new
 root session (bare `vibest`) without `--harness` runs on `defaultHarness` from `vibest.json` when that harness is available, else on Claude when Claude is available, and fails asking for `--harness` when it is not or when
 `"-vibest.harness-default"` is in `vibest.json`'s `plugins`.
 
