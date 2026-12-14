@@ -120,16 +120,7 @@ export class ProjectsView {
     const tooltip = `${g.members.some((m) => m.label === null) ? "Also on" : "On"} ${members.map((m) => m.label).join(", ")}`
     const icon = members.length === 1 && only ? machineIcon(only.machine ?? only.environmentId) : SERVERS
 
-    return h_flex()
-      .id(`on-${g.key}`)
-      .flex_none()
-      .gap(2)
-      .items_center()
-      .text_size(SMALL())
-      .text_color(t.dim)
-      .tooltip(tooltip)
-      .child(svg(icon).size(LINK_ICON).flex_none())
-      .when(members.length > 1, (el) => el.child(String(members.length)))
+    return svg(icon).id(`on-${g.key}`).size(LINK_ICON).flex_none().text_color(t.dim).tooltip(tooltip)
   }
 
   group(g: ProjectGroup, index: number): Element {
