@@ -22,6 +22,7 @@ const child = "ses_bbbbbbbbbbbb0000000000000B"
 const remote = "ses_cccccccccccc0000000000000C"
 const user = "ses_dddddddddddd0000000000000D"
 const missing = "ses_eeeeeeeeeeee0000000000000E"
+const root = "ses_ffffffffffff0000000000000F"
 const token = `${P}:${"long:".repeat(60)}`
 
 const schema = (sql: SqlClient.SqlClient) => sql`SELECT type, name, sql FROM sqlite_schema ORDER BY type, name`
@@ -134,53 +135,60 @@ describe("environment migration", () => {
     }).pipe(Effect.provide(memorySqlite)),
   )
 
-  it.effect(
-    "proves ownership from the original writer, not a reused label, reverse edge, actor or local ID collision",
-    () =>
-      Effect.gen(function* () {
-        const sql = yield* baseline
-        yield* open(L)
-        assert.deepStrictEqual(yield* sql`SELECT * FROM environment`, [
-          { environmentId: P, name: "same", target: "ssh", connectedAt: 7, createdAt: 1 },
-        ])
-        assert.deepStrictEqual(yield* sql`SELECT * FROM session_edge ORDER BY to_environment_id`, [
+  it.effect("keeps every link between two local sessions, refusing a reused label, actor or local ID collision", () =>
+    Effect.gen(function* () {
+      const sql = yield* baseline
+      yield* sql`INSERT INTO session (id, project_id, agent, title, directory, created_at, harness, runtime)
+          VALUES (${root}, ${project}, 'main', 'F', '/', 5, 'pi', 'test')`
+      yield* sql`INSERT INTO session_edge VALUES (${parent}, '', ${root})`
+      yield* open(L)
+      assert.deepStrictEqual(yield* sql`SELECT * FROM environment`, [
+        { environmentId: P, name: "same", target: "ssh", connectedAt: 7, createdAt: 1 },
+      ])
+      assert.deepStrictEqual(
+        yield* sql`SELECT * FROM session_edge ORDER BY from_session_id, to_environment_id, to_session_id`,
+        [
+          { fromEnvironmentId: L, fromSessionId: parent, toEnvironmentId: L, toSessionId: child },
+          { fromEnvironmentId: L, fromSessionId: parent, toEnvironmentId: L, toSessionId: root },
           { fromEnvironmentId: L, fromSessionId: child, toEnvironmentId: L, toSessionId: parent },
           { fromEnvironmentId: L, fromSessionId: child, toEnvironmentId: P, toSessionId: parent },
-        ])
-        assert.deepStrictEqual(yield* sql`SELECT * FROM unresolved_edge ORDER BY from_session_id,to_session_id`, [
-          { fromSessionId: parent, toMachineId: "", toSessionId: child },
-          { fromSessionId: parent, toMachineId: "", toSessionId: remote },
-          { fromSessionId: missing, toMachineId: "", toSessionId: child },
-        ])
-        const edge = { fromSessionId: parent, toMachineId: "", toSessionId: child }
-        assert.isTrue(yield* historicalEdge(sql, L, edge, "forward"))
-        assert.isFalse(yield* historicalEdge(sql, L, edge, "relink"))
-        assert.deepStrictEqual(yield* sql`SELECT sessions FROM issue`, [
+        ],
+      )
+      assert.deepStrictEqual(yield* sql`SELECT * FROM unresolved_edge ORDER BY from_session_id,to_session_id`, [
+        { fromSessionId: parent, toMachineId: "", toSessionId: remote },
+        { fromSessionId: missing, toMachineId: "", toSessionId: child },
+      ])
+      const collision = { fromSessionId: remote, toMachineId: "", toSessionId: parent }
+      assert.isFalse(yield* historicalEdge(sql, L, collision))
+      const edge = { fromSessionId: parent, toMachineId: "", toSessionId: child }
+      assert.isTrue(yield* historicalEdge(sql, L, edge, "forward"))
+      assert.isFalse(yield* historicalEdge(sql, L, edge, "relink"))
+      assert.deepStrictEqual(yield* sql`SELECT sessions FROM issue`, [
+        {
+          sessions: JSON.stringify([
+            { environmentId: L, sessionId: parent },
+            { unresolved: { name: "same", sessionId: parent } },
+            { unresolved: { name: P, sessionId: child } },
+            { unresolved: { sessionId: missing } },
+            { environmentId: L, sessionId: parent },
+          ]),
+        },
+      ])
+      assert.deepStrictEqual(
+        yield* sql`SELECT environment_id, request_id, recipient_session_id, actor_environment_name, acked_at FROM outbox ORDER BY seq`,
+        [
+          { environmentId: P, requestId: P, recipientSessionId: null, actorEnvironmentName: null, ackedAt: 7 },
+          { environmentId: "", requestId: L, recipientSessionId: parent, actorEnvironmentName: null, ackedAt: null },
           {
-            sessions: JSON.stringify([
-              { environmentId: L, sessionId: parent },
-              { unresolved: { name: "same", sessionId: parent } },
-              { unresolved: { name: P, sessionId: child } },
-              { unresolved: { sessionId: missing } },
-              { environmentId: L, sessionId: parent },
-            ]),
+            environmentId: Q,
+            requestId: null,
+            recipientSessionId: child,
+            actorEnvironmentName: "same",
+            ackedAt: null,
           },
-        ])
-        assert.deepStrictEqual(
-          yield* sql`SELECT environment_id, request_id, recipient_session_id, actor_environment_name, acked_at FROM outbox ORDER BY seq`,
-          [
-            { environmentId: P, requestId: P, recipientSessionId: null, actorEnvironmentName: null, ackedAt: 7 },
-            { environmentId: "", requestId: L, recipientSessionId: parent, actorEnvironmentName: null, ackedAt: null },
-            {
-              environmentId: Q,
-              requestId: null,
-              recipientSessionId: child,
-              actorEnvironmentName: "same",
-              ackedAt: null,
-            },
-          ],
-        )
-      }).pipe(Effect.provide(memorySqlite)),
+        ],
+      )
+    }).pipe(Effect.provide(memorySqlite)),
   )
 
   it.effect("reports unresolved links once after commit, never on fresh install, rollback or reopen", () =>
@@ -206,13 +214,13 @@ describe("environment migration", () => {
         [
           "Environment migration preserved links in unresolved_edge without granting access. Verify both owners before re-linking with vibest session link <from> --to <to>.",
           {
-            unresolvedCount: 9,
+            unresolvedCount: 8,
             sample: [
-              { fromSessionId: parent, toMachineId: "", toSessionId: child },
               { fromSessionId: parent, toMachineId: "", toSessionId: remote },
               { fromSessionId: missing, toMachineId: "", toSessionId: child },
               { fromSessionId: missing, toMachineId: P, toSessionId: parent },
               { fromSessionId: missing, toMachineId: Q, toSessionId: parent },
+              { fromSessionId: missing, toMachineId: "", toSessionId: user },
             ],
           },
         ],
