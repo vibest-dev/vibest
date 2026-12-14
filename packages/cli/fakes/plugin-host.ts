@@ -1,41 +1,9 @@
-import fs from "node:fs/promises"
-
-import { BunHttpServer, BunServices } from "@effect/platform-bun"
-import { HttpConnector } from "@vibest/client/client"
-import { nodeUnixHttpClient } from "@vibest/client/unix-http.node"
 import { Dispatch } from "@vibest/core/dispatch/dispatch"
 import { memoryBus } from "@vibest/core/fakes/sqlite"
 import { Archive } from "@vibest/core/session/archive"
 import { Infos } from "@vibest/core/session/infos"
 import { Sends } from "@vibest/core/session/sends"
-import { UserPlatform } from "@vibest/core/session/system-prompt"
-import { UserUid } from "@vibest/schema/layout"
-import { Duration, Effect, Layer } from "effect"
-import { Digest, SecureRandom } from "effect/crypto"
-import { FetchHttpClient } from "effect/http"
-
-export { memoryBus, memorySqlite, memorySqlOnly } from "@vibest/core/fakes/sqlite"
-
-export const services = Layer.mergeAll(
-  BunServices.layer,
-  Digest.layerWebCrypto,
-  SecureRandom.layerWebCrypto,
-  FetchHttpClient.layer,
-  Layer.succeed(FetchHttpClient.Fetch, globalThis.fetch),
-  Layer.succeed(HttpConnector.Service, nodeUnixHttpClient),
-  Layer.succeed(UserUid, process.getuid?.()),
-  Layer.succeed(UserPlatform, {
-    uid: process.getuid?.(),
-    lstat: async (file) => {
-      const st = await fs.lstat(file)
-
-      return { symlink: st.isSymbolicLink(), directory: st.isDirectory(), uid: st.uid, mode: st.mode }
-    },
-  }),
-)
-
-export const httpServer = (path: string) =>
-  BunHttpServer.layerServer({ unix: path, idleTimeout: 0, gracefulShutdownTimeout: Duration.zero })
+import { Effect, Layer } from "effect"
 
 const noSessions = Effect.die(new Error("this test has no sessions"))
 

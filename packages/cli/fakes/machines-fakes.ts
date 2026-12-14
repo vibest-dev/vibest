@@ -5,6 +5,10 @@ import { stdioSocket } from "@vibest/client/pipe"
 import type { SocketConnector } from "@vibest/client/socket-connector"
 import type { Bus } from "@vibest/core/bus"
 import { actorOfRow, type ActorSql } from "@vibest/core/database/rows"
+import { tempDirectory } from "@vibest/core/fakes/directory"
+import { FakeGit } from "@vibest/core/fakes/fake-git"
+import { newSessionId, newUuid } from "@vibest/core/fakes/ids"
+import { until } from "@vibest/core/fakes/observe"
 import { Identity } from "@vibest/core/identity"
 import { InboxStore } from "@vibest/core/inbox/store"
 import { ProjectStore } from "@vibest/core/project/store"
@@ -22,11 +26,9 @@ import { Array as Arr, Cause, Clock, Deferred, Effect, Exit, Layer, Option, Pred
 import * as Socket from "effect/socket/Socket"
 import { SqlClient } from "effect/sql"
 
-import { FakeGit, newSessionId, newUuid, tempDirectory, type TestOptions, until } from "./fakes.ts"
 import { servePipe } from "./pipe-server.ts"
 import { served } from "./rpc-helpers.ts"
-
-export { served }
+import { type TestOptions } from "./session.ts"
 
 type Pipes = {
   readonly cut: Effect.Effect<void>

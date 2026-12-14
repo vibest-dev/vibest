@@ -1,15 +1,4 @@
 import { assert, describe, it } from "@effect/vitest"
-import { services } from "@vibest/cli/vibestd/platform.bun"
-import { cliHeaders, withHeaders } from "@vibest/client/client"
-import { ProjectPage } from "@vibest/protocol/groups/project"
-import { peerHeaders, sessionHeaders } from "@vibest/protocol/protocol"
-import { Entry } from "@vibest/schema/entry"
-import { Environment } from "@vibest/schema/environment"
-import { AUTHORIZATION_HEADER, bearer, ENVIRONMENT_ID_HEADER, PROTOCOL_HEADER } from "@vibest/schema/headers"
-import { Project } from "@vibest/schema/project"
-import { Session } from "@vibest/schema/session"
-import * as TcpListener from "@vibest/server/tcp-listener"
-import { FakeGit, tempDirectory, until, newUuid } from "@vibest/testkit/fakes"
 import {
   COMMIT,
   entryOn,
@@ -20,7 +9,21 @@ import {
   REPOSITORY,
   repoStack,
   ssh,
-} from "@vibest/testkit/machines-fakes"
+} from "@vibest/cli/fakes/machines-fakes"
+import { services } from "@vibest/cli/vibestd/platform.bun"
+import { cliHeaders, withHeaders } from "@vibest/client/client"
+import { tempDirectory } from "@vibest/core/fakes/directory"
+import { FakeGit } from "@vibest/core/fakes/fake-git"
+import { newUuid } from "@vibest/core/fakes/ids"
+import { until } from "@vibest/core/fakes/observe"
+import { ProjectPage } from "@vibest/protocol/groups/project"
+import { peerHeaders, sessionHeaders } from "@vibest/protocol/protocol"
+import { Entry } from "@vibest/schema/entry"
+import { Environment } from "@vibest/schema/environment"
+import { AUTHORIZATION_HEADER, bearer, ENVIRONMENT_ID_HEADER, PROTOCOL_HEADER } from "@vibest/schema/headers"
+import { Project } from "@vibest/schema/project"
+import { Session } from "@vibest/schema/session"
+import * as TcpListener from "@vibest/server/tcp-listener"
 import { Deferred, Effect, type Layer, Schema, type Scope } from "effect"
 import { SqlClient } from "effect/sql"
 

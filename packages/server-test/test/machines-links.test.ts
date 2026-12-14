@@ -1,14 +1,4 @@
 import { assert, describe, it } from "@effect/vitest"
-import { services } from "@vibest/cli/vibestd/platform.bun"
-import { cliHeaders } from "@vibest/client/client"
-import { withHeaders } from "@vibest/client/unix-http"
-import { Bus, SessionChanged } from "@vibest/core/bus"
-import { RemoteStore } from "@vibest/core/remote/store"
-import { sessionHeaders } from "@vibest/protocol/protocol"
-import type { EventStream } from "@vibest/schema/event-stream"
-import { ENVIRONMENT_ID_HEADER } from "@vibest/schema/headers"
-import { EdgeDirected, EdgeMutual, Session } from "@vibest/schema/session"
-import { FakeRuntime, newSessionId, until } from "@vibest/testkit/fakes"
 import {
   inboxOf,
   machineName,
@@ -18,8 +8,20 @@ import {
   repoStack,
   twoMachines,
   ssh,
-} from "@vibest/testkit/machines-fakes"
-import type { TestOptions } from "@vibest/testkit/session"
+} from "@vibest/cli/fakes/machines-fakes"
+import { type TestOptions } from "@vibest/cli/fakes/session"
+import { services } from "@vibest/cli/vibestd/platform.bun"
+import { cliHeaders } from "@vibest/client/client"
+import { withHeaders } from "@vibest/client/unix-http"
+import { Bus, SessionChanged } from "@vibest/core/bus"
+import { newSessionId } from "@vibest/core/fakes/ids"
+import { until } from "@vibest/core/fakes/observe"
+import { RemoteStore } from "@vibest/core/remote/store"
+import { FakeRuntime } from "@vibest/plugin/fakes/fake-runtime"
+import { sessionHeaders } from "@vibest/protocol/protocol"
+import type { EventStream } from "@vibest/schema/event-stream"
+import { ENVIRONMENT_ID_HEADER } from "@vibest/schema/headers"
+import { EdgeDirected, EdgeMutual, Session } from "@vibest/schema/session"
 import { Effect, Predicate, Stream } from "effect"
 
 import { httpRequest } from "./http-fixture.ts"

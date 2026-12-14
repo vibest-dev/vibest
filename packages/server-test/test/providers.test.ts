@@ -3,11 +3,11 @@ import http from "node:http"
 import path from "node:path"
 
 import { assert, describe, it } from "@effect/vitest"
+import { asCli, servedOnTestLayer } from "@vibest/cli/fakes/rpc-helpers"
 import { connect } from "@vibest/client/client"
 import { ModelsDev } from "@vibest/core/provider/models-dev"
 import { Layout } from "@vibest/schema/layout"
 import { Generate, Integration } from "@vibest/schema/provider"
-import { asCli, servedOnTestLayer } from "@vibest/testkit/rpc-helpers"
 import { Effect, Layer, Schema } from "effect"
 
 const KEY = "vbe-fake-decision-key"

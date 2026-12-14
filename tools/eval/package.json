@@ -15,7 +15,6 @@
     "@vibest/cli": "workspace:*",
     "@vibest/protocol": "workspace:*",
     "@vibest/schema": "workspace:*",
-    "@vibest/testkit": "workspace:*",
     "@vibest/typescript": "workspace:*",
     "@vibest/vitest": "workspace:*",
     "effect": "catalog:",

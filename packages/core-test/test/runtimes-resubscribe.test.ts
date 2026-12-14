@@ -1,10 +1,10 @@
 import { assert, describe, it } from "@effect/vitest"
 import { Bus, type BusEvent } from "@vibest/core/bus"
 import { hereIdentity, noHostEnv, noTerminalProcesses } from "@vibest/core/fakes/harnesses"
+import { unusedRuntime } from "@vibest/core/fakes/runtime"
+import { memoryBus } from "@vibest/core/fakes/sqlite"
 import { Runtimes } from "@vibest/core/runtime/registry"
 import { Runtime as RuntimeApi } from "@vibest/plugin/builtin"
-import { memoryBus } from "@vibest/testkit/bun"
-import { unusedRuntime } from "@vibest/testkit/session"
 import { Effect, Fiber, Layer, Queue, Ref, Stream } from "effect"
 import { TestClock } from "effect/testing"
 

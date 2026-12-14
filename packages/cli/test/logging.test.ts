@@ -1,6 +1,6 @@
 import { assert, describe, it } from "@effect/vitest"
 import { Logging } from "@vibest/client/logging"
-import { tempDirectory } from "@vibest/testkit/fakes"
+import { tempDirectory } from "@vibest/core/fakes/directory"
 import { Cause, ConfigProvider, Deferred, Effect, FileSystem, Layer, Schedule } from "effect"
 import { TestConsole } from "effect/testing"
 

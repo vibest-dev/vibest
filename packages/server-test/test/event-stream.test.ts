@@ -2,12 +2,20 @@ import fs from "node:fs/promises"
 import http from "node:http"
 
 import { assert, describe } from "@effect/vitest"
+import { authed } from "@vibest/cli/fakes/fakes"
+import { asCli, client, test as rpcTest } from "@vibest/cli/fakes/rpc-helpers"
+import { type TestServices } from "@vibest/cli/fakes/session"
 import { cliHeaders } from "@vibest/client/client"
 import { Bus, ProjectChanged, SessionChanged } from "@vibest/core/bus"
+import { projectOf, tempDirectory } from "@vibest/core/fakes/directory"
+import { FakeGit } from "@vibest/core/fakes/fake-git"
+import { until, joinVirtual } from "@vibest/core/fakes/observe"
+import { makeRepository } from "@vibest/core/fakes/repository"
 import { Identity } from "@vibest/core/identity"
 import { Project } from "@vibest/core/project"
 import { ProjectStore } from "@vibest/core/project/store"
 import { SessionStore } from "@vibest/core/session/store"
+import { FakeRuntime } from "@vibest/plugin/fakes/fake-runtime"
 import { sessionHeaders } from "@vibest/protocol/protocol"
 import type { EventStream } from "@vibest/schema/event-stream"
 import { SessionId } from "@vibest/schema/id"
@@ -15,18 +23,6 @@ import { Layout } from "@vibest/schema/layout"
 import { EdgeDirected } from "@vibest/schema/session"
 import { EventFeed, SUBSCRIBER_BUDGET } from "@vibest/server/event-feed"
 import * as Listing from "@vibest/server/listing"
-import {
-  authed,
-  FakeGit,
-  FakeRuntime,
-  makeRepository,
-  projectOf,
-  tempDirectory,
-  until,
-  type TestServices,
-  joinVirtual,
-} from "@vibest/testkit/fakes"
-import { asCli, client, test as rpcTest } from "@vibest/testkit/rpc-helpers"
 import { Effect, Fiber, Layer, Queue, type Scope, Stream } from "effect"
 
 const test = <E>(name: string, program: Effect.Effect<void, E, TestServices | Project.Service | Scope.Scope>) =>

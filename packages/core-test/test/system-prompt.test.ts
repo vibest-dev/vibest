@@ -1,5 +1,6 @@
 import { assert, describe, it } from "@effect/vitest"
 import { services } from "@vibest/cli/vibestd/platform.bun"
+import { testIdentity } from "@vibest/core/fakes/db"
 import { tempDirectory } from "@vibest/core/fakes/directory"
 import {
   boardOf,
@@ -9,7 +10,6 @@ import {
   systemPrompt,
 } from "@vibest/core/session/system-prompt"
 import { Session } from "@vibest/schema/session"
-import { testIdentity } from "@vibest/testkit/unit-helpers"
 import { Deferred, Effect, Fiber, FileSystem, Path } from "effect"
 
 const promptOf = (dir: string, text: { preferences: string; memory: string }) =>

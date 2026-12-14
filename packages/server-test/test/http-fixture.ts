@@ -1,10 +1,10 @@
 import http from "node:http"
 
 import { BunHttpServer } from "@effect/platform-bun"
+import { served } from "@vibest/cli/fakes/rpc-helpers"
 import { makePluginLoader } from "@vibest/cli/vibestd/plugin-loader.bun"
 import { PluginLoader } from "@vibest/core/plugin"
 import * as TcpListener from "@vibest/server/tcp-listener"
-import { served } from "@vibest/testkit/rpc-helpers"
 import { Context, Deferred, Duration, Effect, Layer, Predicate } from "effect"
 
 const listenerDeps = Layer.merge(

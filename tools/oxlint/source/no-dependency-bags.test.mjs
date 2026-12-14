@@ -32,6 +32,6 @@ export const g = (bus: Bus.Interface) => bus
       "9 vibest(no-dependency-bags)",
     ])
     expect(oxlintFindings(source, "packages/server/test/a.test.ts")).not.toContain("8 vibest(no-dependency-bags)")
-    expect(oxlintFindings(source, "packages/testkit/src/a.ts")).not.toContain("8 vibest(no-dependency-bags)")
+    expect(oxlintFindings(source, "packages/cli/fakes/a.ts")).not.toContain("8 vibest(no-dependency-bags)")
   })
 })

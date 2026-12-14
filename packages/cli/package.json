@@ -20,7 +20,8 @@
   "exports": {
     "./build": "./script/build.ts",
     "./workspace": "./script/workspace.ts",
-    "./*": "./src/*.ts"
+    "./*": "./src/*.ts",
+    "./fakes/*": "./fakes/*.ts"
   },
   "publishConfig": {
     "exports": {
@@ -37,6 +38,7 @@
     "lint": "cd ../.. && oxlint packages/cli"
   },
   "devDependencies": {
+    "@earendil-works/pi-coding-agent": "catalog:",
     "@effect/platform-bun": "catalog:",
     "@effect/sql-sqlite-bun": "catalog:",
     "@effect/vitest": "catalog:",
@@ -61,7 +63,6 @@
     "@vibest/schema": "workspace:*",
     "@vibest/server": "workspace:*",
     "@vibest/skills": "workspace:*",
-    "@vibest/testkit": "workspace:*",
     "@vibest/typescript": "workspace:*",
     "@vibest/util": "workspace:*",
     "@vibest/vitest": "workspace:*",

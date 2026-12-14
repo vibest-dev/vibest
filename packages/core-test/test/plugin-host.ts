@@ -1,12 +1,12 @@
+import { agentsLayer } from "@vibest/cli/fakes/agents"
+import { memoryPluginHost } from "@vibest/cli/fakes/plugin-host"
 import { Admission } from "@vibest/core/dispatch/admission"
+import { testIdentity } from "@vibest/core/fakes/db"
 import { harnessesLayer, runtimesLayer, subscriptionsLayer } from "@vibest/core/fakes/harnesses"
 import { Builtins, type Candidate, makeHost, type PluginLoader, Plugins } from "@vibest/core/plugin"
 import { Hooks } from "@vibest/core/plugin/hooks"
 import * as PluginHost from "@vibest/core/plugin/host"
 import { Layout } from "@vibest/schema/layout"
-import { agentsLayer } from "@vibest/testkit/agents"
-import { memoryPluginHost } from "@vibest/testkit/bun"
-import { testIdentity } from "@vibest/testkit/unit-helpers"
 import { Context, type Duration, Effect, Layer, type Schema } from "effect"
 
 export const candidate = (

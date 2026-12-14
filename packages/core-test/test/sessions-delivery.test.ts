@@ -1,9 +1,19 @@
 import { assert, describe } from "@effect/vitest"
+import {
+  harnessArgv,
+  runInput,
+  runWorking,
+  idleSession,
+  test,
+  pick,
+  sqlNotices,
+} from "@vibest/cli/fakes/sessions-helpers"
 import { AttentionStore } from "@vibest/core/attention/store"
 import { executionStateOf, exitedAt, terminalOf } from "@vibest/core/database/rows"
 import { rootPending, projectOf } from "@vibest/core/fakes/directory"
 import { AGY, FIRST_IN_ARGV, PI } from "@vibest/core/fakes/harnesses"
 import { replyOf, settled, EXECUTIONS, until, untilVirtual, writeEnd, yieldToIo } from "@vibest/core/fakes/observe"
+import { makeRepository } from "@vibest/core/fakes/repository"
 import { Integration } from "@vibest/core/harness/integration"
 import { Harnesses } from "@vibest/core/harness/registry"
 import type { HarnessDefinition } from "@vibest/core/plugin/domains"
@@ -14,16 +24,6 @@ import { SessionStore } from "@vibest/core/session/store"
 import { FakeRuntime } from "@vibest/plugin/fakes/fake-runtime"
 import { KIND as RUNTIME } from "@vibest/runtime-herdr/terminal-runtime"
 import { SessionId } from "@vibest/schema/id"
-import { makeRepository } from "@vibest/testkit/session"
-import {
-  harnessArgv,
-  runInput,
-  runWorking,
-  idleSession,
-  test,
-  pick,
-  sqlNotices,
-} from "@vibest/testkit/sessions-helpers"
 import { Clock, Deferred, Effect, Exit, Fiber, Ref, Scope } from "effect"
 import { SqlClient } from "effect/sql"
 import { TestClock } from "effect/testing"

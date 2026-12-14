@@ -1,6 +1,6 @@
 import { assert, describe, it } from "@effect/vitest"
+import { tempDirectory } from "@vibest/core/fakes/directory"
 import { ENVIRONMENT_ID_HEADER } from "@vibest/schema/headers"
-import { tempDirectory } from "@vibest/testkit/fakes"
 import { Effect, Schema } from "effect"
 
 import { services } from "../src/vibestd/platform.bun.ts"

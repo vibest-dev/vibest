@@ -14,7 +14,6 @@ const BUILTIN_PACKAGES = new Set([
   "runtime-herdr",
   "runtime-herdr-core",
   "runtime-rex",
-  "testkit",
 ])
 
 const isInternal = (source) => /^@vibest\/plugin\/(?!$)/.test(source)

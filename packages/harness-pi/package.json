@@ -34,10 +34,7 @@
     "@earendil-works/pi-tui": "1.7.0",
     "@effect/vitest": "catalog:",
     "@types/bun": "catalog:",
-    "@vibest/core": "workspace:*",
     "@vibest/harness-build": "workspace:*",
-    "@vibest/server": "workspace:*",
-    "@vibest/testkit": "workspace:*",
     "@vibest/typescript": "workspace:*",
     "@vibest/vitest": "workspace:*",
     "vitest": "catalog:"

@@ -24,7 +24,6 @@
     "@vibest/schema": "workspace:*",
     "@vibest/server": "workspace:*",
     "@vibest/skills": "workspace:*",
-    "@vibest/testkit": "workspace:*",
     "@vibest/typescript": "workspace:*",
     "@vibest/util": "workspace:*",
     "@vibest/vitest": "workspace:*",

@@ -1,5 +1,6 @@
 import { it } from "@effect/vitest"
 import { cliHeaders, connect } from "@vibest/client/client"
+import { projectOf } from "@vibest/core/fakes/directory"
 import { Project } from "@vibest/core/project"
 import { SessionStore } from "@vibest/core/session/store"
 import { sessionHeaders } from "@vibest/protocol/protocol"
@@ -7,8 +8,9 @@ import { Layout } from "@vibest/schema/layout"
 import * as Server from "@vibest/server/server"
 import { Cause, Effect, Exit, Layer, Option, type Scope } from "effect"
 
-import { httpServer } from "./bun.ts"
-import { authed, projectOf, testLayer, type TestOptions, type TestServices } from "./fakes.ts"
+import { httpServer } from "../src/vibestd/platform.bun.ts"
+import { authed, testLayer } from "./fakes.ts"
+import { type TestOptions, type TestServices } from "./session.ts"
 
 const socketServer = Layer.unwrap(Effect.map(Layout, (layout) => httpServer(layout.socket)))
 

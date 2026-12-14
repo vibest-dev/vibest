@@ -1,7 +1,21 @@
 import { assert, describe, it, layer } from "@effect/vitest"
+import { testLayer, processesOn } from "@vibest/cli/fakes/fakes"
+import { restartSessions, type TestOptions, type TestServices } from "@vibest/cli/fakes/session"
 import { services } from "@vibest/cli/vibestd/platform.bun"
 import { liveness } from "@vibest/cli/vibestd/processes.bun"
 import { archived, executionStateOf, exitedAt } from "@vibest/core/database/rows"
+import { tempDirectory, projectOf } from "@vibest/core/fakes/directory"
+import { FakeProcesses } from "@vibest/core/fakes/fake-processes"
+import {
+  eventsOf,
+  processEnds,
+  settled,
+  until,
+  untilVirtual,
+  writeEnd,
+  systemPromptFile,
+} from "@vibest/core/fakes/observe"
+import { makeRepository } from "@vibest/core/fakes/repository"
 import {
   cwdHolders,
   livenessOf,
@@ -12,26 +26,8 @@ import {
 } from "@vibest/core/runtime/processes"
 import { Session } from "@vibest/core/session"
 import { SessionStore } from "@vibest/core/session/store"
+import { FakeRuntime } from "@vibest/plugin/fakes/fake-runtime"
 import { Session as SessionSchema } from "@vibest/schema/session"
-import {
-  eventsOf,
-  FakeRuntime,
-  FakeProcesses,
-  makeRepository,
-  restartSessions,
-  processEnds,
-  settled,
-  tempDirectory,
-  testLayer,
-  type TestOptions,
-  type TestServices,
-  until,
-  untilVirtual,
-  writeEnd,
-  systemPromptFile,
-  projectOf,
-  processesOn,
-} from "@vibest/testkit/fakes"
 import { Clock, Effect, Fiber, FileSystem, HashMap, Option, Stream, type Scope } from "effect"
 import { ChildProcess, ChildProcessSpawner } from "effect/process"
 
