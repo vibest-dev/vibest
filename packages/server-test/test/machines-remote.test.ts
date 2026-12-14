@@ -12,6 +12,7 @@ import { PROMPT_MAX } from "@vibest/schema/machine"
 import {
   callerPlugin,
   FakeGit,
+  FakeRuntime,
   newSessionId,
   tempDirectory,
   until,
@@ -738,6 +739,118 @@ describe("vibest run --machine and remote sessions", () => {
         )
 
         assert.isNotNull(row!.archivedAt)
+      }).pipe(Effect.scoped, Effect.provide(Platform.services)),
+  )
+
+  it.effect(
+    "the user on A can get, send, read, stop and archive a session created locally on B; an A session cannot see or reach it",
+    () =>
+      Effect.gen(function* () {
+        const { a, b, asEntry } = yield* twoMachines()
+        const localOnB = newSessionId()
+        const now = yield* Clock.currentTimeMillis
+        yield* (yield* b.run(FakeRuntime)).seedAgent("b-local-pane")
+        yield* b.db.session.insertSession(
+          { ...peerSession, id: localOnB, name: "local-on-b", createdAt: now, lastActiveAt: now },
+          b.project,
+          { cwd: b.directory },
+        )
+        yield* b.db.session.startProcess(localOnB, {
+          harness: "pi",
+          runtime: "herdr",
+          terminal: { id: "b-local-pane" },
+        })
+        const remoteId = `mb/${localOnB}`
+
+        for (const call of [
+          a.raw["server.session"]["session.get"]({ params: { sessionId: remoteId } }),
+          a.raw["server.session"]["session.send"]({ params: { sessionId: remoteId }, payload: { text: "nope" } }),
+          a.raw["server.session"]["session.read"]({ params: { sessionId: remoteId }, query: {} }),
+          a.raw["server.session"]["session.interrupt"]({ params: { sessionId: remoteId } }),
+          a.raw["server.session"]["session.stop"]({ params: { sessionId: remoteId } }),
+          a.raw["server.session"]["session.archive"]({ params: { sessionId: remoteId }, payload: {} }),
+        ] as ReadonlyArray<Effect.Effect<unknown, { readonly _tag: string }>>)
+          assert.strictEqual((yield* Effect.flip(asEntry(call)))._tag, "SessionNotFound")
+
+        const got = yield* a.cli(a.raw["server.session"]["session.get"]({ params: { sessionId: remoteId } }))
+        assert.strictEqual(got.session.sessionId, remoteId)
+        assert.strictEqual(got.session.machine, "mb")
+
+        const sent = yield* a.cli(
+          a.raw["server.session"]["session.send"]({
+            params: { sessionId: remoteId },
+            payload: { text: "from user on A" },
+          }),
+        )
+
+        assert.strictEqual(sent.sessionId, remoteId)
+        assert.isTrue((yield* b.run(inboxOf(localOnB))).some((row) => row.content.includes("from user on A")))
+
+        const screen = yield* a.cli(
+          a.raw["server.session"]["session.read"]({ params: { sessionId: remoteId }, query: {} }),
+        )
+
+        assert.isString(screen.text)
+
+        const stopped = yield* a.cli(a.raw["server.session"]["session.stop"]({ params: { sessionId: remoteId } }))
+        assert.strictEqual(stopped.sessionId, remoteId)
+
+        const archived = yield* a.cli(
+          a.raw["server.session"]["session.archive"]({ params: { sessionId: remoteId }, payload: {} }),
+        )
+
+        assert.strictEqual(archived.sessionId, remoteId)
+        assert.isNotNull((yield* b.db.session.getSession(localOnB))?.endedAt)
+      }).pipe(Effect.scoped, Effect.provide(Platform.services)),
+  )
+
+  it.effect(
+    "session.list with unarchived=true includes stopped-but-unarchived sessions and excludes archived ones, locally and on a remote machine",
+    () =>
+      Effect.gen(function* () {
+        const { a, b } = yield* twoMachines()
+        const onMb = { [MACHINE_HEADER]: "mb" }
+        const now = yield* Clock.currentTimeMillis
+        const liveId = newSessionId()
+        const stoppedId = newSessionId()
+        const archivedId = newSessionId()
+
+        yield* b.db.session.insertSession(
+          { ...peerSession, id: liveId, name: "live", createdAt: now, lastActiveAt: now },
+          b.project,
+        )
+        yield* b.db.session.startProcess(liveId, {
+          harness: "pi",
+          runtime: "herdr",
+          terminal: { id: "live-pane" },
+        })
+
+        yield* b.db.session.insertSession(
+          { ...peerSession, id: stoppedId, name: "stopped", createdAt: now + 1, lastActiveAt: now + 1 },
+          b.project,
+        )
+        yield* b.db.session.startProcess(stoppedId, {
+          harness: "pi",
+          runtime: "herdr",
+          terminal: { id: "stopped-pane" },
+        })
+        yield* b.db.session.endProcess(stoppedId, "stopped")
+
+        yield* b.db.session.insertSession(
+          { ...peerSession, id: archivedId, name: "archived", createdAt: now + 2, lastActiveAt: now + 2 },
+          b.project,
+        )
+        yield* b.db.session.archive(archivedId)
+
+        const listOnB = (query: { readonly stopped?: boolean; readonly unarchived?: boolean }) =>
+          withHeaders(
+            a.raw["server.session"]["session.list"]({ headers: {}, query: { allProjects: true, ...query } }),
+            { ...cliHeaders(), ...onMb },
+          ).pipe(Effect.map((page) => page.data.map((row) => row.sessionId)))
+
+        assert.sameMembers(yield* listOnB({}), [`mb/${liveId}`])
+        assert.sameMembers(yield* listOnB({ unarchived: true }), [`mb/${liveId}`, `mb/${stoppedId}`])
+        assert.sameMembers(yield* listOnB({ stopped: true }), [`mb/${liveId}`, `mb/${stoppedId}`, `mb/${archivedId}`])
       }).pipe(Effect.scoped, Effect.provide(Platform.services)),
   )
 })

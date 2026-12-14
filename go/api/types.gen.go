@@ -10411,6 +10411,19 @@ func (v *SessionListQueryStopped) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
+type SessionListQueryUnarchived string
+
+const SessionListQueryUnarchivedTrue SessionListQueryUnarchived = "true"
+const SessionListQueryUnarchivedFalse SessionListQueryUnarchived = "false"
+
+func (v SessionListQueryUnarchived) serdeEnum() serdeEnum {
+	return serdeEnum{name: "SessionListQueryUnarchived", variants: []string{"true", "false"}}
+}
+
+func (v *SessionListQueryUnarchived) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
 type SessionListQueryAllProjects string
 
 const SessionListQueryAllProjectsTrue SessionListQueryAllProjects = "true"
@@ -10426,6 +10439,7 @@ func (v *SessionListQueryAllProjects) UnmarshalJSON(data []byte) error {
 
 type SessionListQuery struct {
 	Stopped     *SessionListQueryStopped     `json:"stopped,omitzero"`
+	Unarchived  *SessionListQueryUnarchived  `json:"unarchived,omitzero"`
 	AllProjects *SessionListQueryAllProjects `json:"allProjects,omitzero"`
 	IssueId     *string                      `json:"issueId,omitzero"`
 	Limit       *string                      `json:"limit,omitzero"`

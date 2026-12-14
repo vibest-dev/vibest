@@ -61,6 +61,7 @@ const endpoints = HttpApiGroup.make("server.session").add(
     headers: ProjectHeaders,
     query: Schema.Struct({
       stopped: Schema.optional(BooleanFromQuery),
+      unarchived: Schema.optional(BooleanFromQuery),
       allProjects: Schema.optional(BooleanFromQuery),
       issueId: Schema.optional(Schema.String),
       ...PageQuery,
@@ -79,6 +80,9 @@ const endpoints = HttpApiGroup.make("server.session").add(
           stopped: {
             help: "Include sessions that are not running, archived ones too",
             default: false,
+          },
+          unarchived: {
+            help: "Include stopped sessions that have not been archived",
           },
           allProjects: {
             name: "all",

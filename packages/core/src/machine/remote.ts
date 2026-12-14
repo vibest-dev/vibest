@@ -178,7 +178,7 @@ const make = Effect.gen(function* () {
 
     list: Effect.fn("Remote.list")(function* (
       scope: ListScope,
-      stopped: boolean | undefined,
+      filter: { readonly stopped?: boolean | undefined; readonly unarchived?: boolean | undefined },
       page?: { readonly limit?: number | undefined; readonly cursor?: string | undefined },
     ) {
       if (Predicate.isTagged(scope, "Remote")) return { sessions: [], machines: [], ends: [] }
@@ -196,7 +196,15 @@ const make = Effect.gen(function* () {
                   const asked = cursor
 
                   const got = yield* machines.ask(info.name, "session.list", (link) =>
-                    link.sessions({ stopped, limit: page?.limit ?? MAX_LIMIT, cursor: asked }, { projectId: scope.id }),
+                    link.sessions(
+                      {
+                        stopped: filter.stopped,
+                        unarchived: filter.unarchived,
+                        limit: page?.limit ?? MAX_LIMIT,
+                        cursor: asked,
+                      },
+                      { projectId: scope.id },
+                    ),
                   )
 
                   rows.push(...got.data)
