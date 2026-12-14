@@ -18,6 +18,7 @@ import { pathVerb } from "./naming/path-verb.mjs"
 import { entityInSchema } from "./protocol/entity-in-schema.mjs"
 import { noEntityBuild } from "./protocol/no-entity-build.mjs"
 import { noComments } from "./source/no-comments.mjs"
+import { noEffectRun } from "./source/no-effect-run.mjs"
 import { noModuleLet } from "./source/no-module-let.mjs"
 import { noRestrictedDisable } from "./source/no-restricted-disable.mjs"
 import { noSilentCut } from "./source/no-silent-cut.mjs"
@@ -37,6 +38,7 @@ export default {
     "no-module-let": noModuleLet,
     "no-src-tests": noSrcTests,
     "no-silent-cut": noSilentCut,
+    "no-effect-run": noEffectRun,
     "package-imports": packageImports,
     "plugin-builtin": pluginBuiltin,
     "core-no-node": coreNoNode,
