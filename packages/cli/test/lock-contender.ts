@@ -1,5 +1,6 @@
-import { server } from "@vibest/platform-bun/bun"
 import { Effect } from "effect"
+
+import { server } from "../src/vibestd/host.bun.ts"
 
 const held = await Effect.runPromise(Effect.scoped(server.lock(process.argv[2]!)))
 

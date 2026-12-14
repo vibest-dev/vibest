@@ -6,7 +6,6 @@ import { specifierOf } from "./shared.mjs"
 const BUILTIN_PACKAGES = new Set([
   "core",
   "server",
-  "platform-bun",
   "plugin",
   "plugin-builtins",
   "plugin-harnesses",

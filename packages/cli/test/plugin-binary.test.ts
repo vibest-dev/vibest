@@ -11,7 +11,7 @@ import { workspaceCli } from "@vibest/harness-build/cli"
 import { note } from "@vibest/vitest/reap"
 import { Effect } from "effect"
 
-import * as Platform from "#platform"
+import { services } from "../src/vibestd/platform.bun.ts"
 
 const { daemon: vibestd } = workspaceCli()
 
@@ -39,7 +39,7 @@ const withVibestd = async (home: string, f: (list: () => Promise<ReadonlyArray<P
   const log = path.join(home, "vibestd.log")
 
   const rpc = <A>(effect: Effect.Effect<A, unknown, Effect.Services<ReturnType<typeof probe>>>) =>
-    Effect.runPromise(effect.pipe(Effect.provide(Platform.services)))
+    Effect.runPromise(effect.pipe(Effect.provide(services)))
 
   await fs.writeFile(path.join(home, "vibest.json"), JSON.stringify(withoutRuntimePlugins), { flag: "wx" })
 

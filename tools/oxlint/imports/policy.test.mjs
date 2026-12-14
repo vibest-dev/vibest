@@ -56,10 +56,10 @@ describe("import policy", () => {
     })
   })
 
-  it("platform-bun accepts Bun in any source file", () => {
-    expect(scoped({ "packages/platform-bun/src/helper.ts": bun })).toEqual({
-      "packages/platform-bun/src/helper.ts": [],
-    })
+  it("vibestd accepts Bun in its bun.ts and *.bun.ts files only", () => {
+    expect(
+      scoped({ "packages/cli/src/vibestd/sqlite.bun.ts": bun, "packages/cli/src/vibestd/host-kind.ts": bun }),
+    ).toEqual({ "packages/cli/src/vibestd/sqlite.bun.ts": [], "packages/cli/src/vibestd/host-kind.ts": refused })
   })
 
   it("util refuses every workspace package and Bun", () => {

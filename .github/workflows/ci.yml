@@ -51,12 +51,12 @@ jobs:
         part:
           - name: workspace
             filter: >-
-              --filter=!@vibest/core-test --filter=!@vibest/server-test --filter=!@vibest/platform-bun-test
+              --filter=!@vibest/core-test --filter=!@vibest/server-test
               --filter=!@vibest/cli --filter=!@vibest/harness-pi
           - { name: core-test, filter: --filter=@vibest/core-test }
           - name: server
             filter: >-
-              --filter=@vibest/server-test --filter=@vibest/platform-bun-test --filter=@vibest/cli --filter=@vibest/harness-pi
+              --filter=@vibest/server-test --filter=@vibest/cli --filter=@vibest/harness-pi
     # Turborepo's Remote Cache (Vercel), shared across runs, branches and pull requests. Only the jobs and steps that run
     # turbo get the token: the check parts, e2e-build and e2e · rex's build step, never a step that runs harness binaries. RUNNER_OS
     # and RUNNER_ARCH are in every hash (turbo.json globalEnv), so Linux and macOS never replay each other's results.
