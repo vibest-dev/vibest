@@ -3,7 +3,7 @@
 vibestd knows model providers the way OpenCode does: the models.dev catalog, overlaid by the `providers` block of
 `~/.vibest/vibest.json` (OpenCode's provider config shape). Every provider is an integration that `vibest auth` signs in to
 ([auth.md](auth.md)), and vibestd answers stateless decision questions through `experimental.generate.decisions`. Each capability below says
-what it is and when it counts as working. The integration test `packages/server-test/test/providers.test.ts` proves
+what it is and when it counts as working. The integration test `packages/cli/test/integration/server/providers.test.ts` proves
 them against a stand-in catalog; E2E proves the CLI with providers from `vibest.json` only ([auth.md](auth.md)).
 
 ## PRV1. Integrations from models.dev on demand and from vibest.json

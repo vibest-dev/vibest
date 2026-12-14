@@ -55,7 +55,7 @@ const skippedOnGate = new Set([
 ])
 
 const provenElsewhere: ReadonlyArray<readonly [string, string]> = [
-  ["AUTO12", "packages/server-test/test/automation.test.ts"],
+  ["AUTO12", "packages/cli/test/integration/server/automation.test.ts"],
   ["D9", "the npm leg of pnpm verify (U18-npm)"],
   ["H9", "agent tier"],
   ["H10", "agent tier"],
@@ -71,10 +71,10 @@ const provenElsewhere: ReadonlyArray<readonly [string, string]> = [
   ["H22", "needs opencode installed"],
   ["H21", "agent tier"],
   ["I16", "agent tier (H17)"],
-  ["M12", "packages/server-test/test/environment-releases.test.ts"],
-  ["PRV1", "packages/server-test/test/providers.test.ts"],
-  ["PRV3", "packages/server-test/test/providers.test.ts"],
-  ["PRV4", "packages/server-test/test/providers.test.ts"],
+  ["M12", "packages/cli/test/integration/server/environment-releases.test.ts"],
+  ["PRV1", "packages/cli/test/integration/server/providers.test.ts"],
+  ["PRV3", "packages/cli/test/integration/server/providers.test.ts"],
+  ["PRV4", "packages/cli/test/integration/server/providers.test.ts"],
   ["RX3", "agent tier"],
   ["RX4", "agent tier"],
   ["U13", "packages/cli/test/install-sh.test.ts"],

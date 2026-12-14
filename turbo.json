@@ -102,21 +102,18 @@
     },
     "@vibest/cli#test": {
       "dependsOn": ["build", "@vibest/vitest#typecheck"],
-      "outputs": []
-    },
-    "@vibest/server#test": {
-      "dependsOn": ["^typecheck", "@vibest/cli#build"],
-      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/skills/**/*.md", "$TURBO_ROOT$/docs/features/**/*.md"],
-      "outputs": []
-    },
-    "@vibest/server-test#test": {
-      "dependsOn": ["^typecheck", "@vibest/cli#build"],
       "inputs": [
         "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/skills/**/*.md",
         "$TURBO_ROOT$/docs/features/**/*.md",
         "$TURBO_ROOT$/go/cli/endpoints.gen.go"
       ],
+      "env": ["VITEST_SHARD"],
+      "outputs": []
+    },
+    "@vibest/server#test": {
+      "dependsOn": ["^typecheck", "@vibest/cli#build"],
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/skills/**/*.md", "$TURBO_ROOT$/docs/features/**/*.md"],
       "outputs": []
     },
     "@vibest/harness-agy#test": {
