@@ -1,5 +1,5 @@
+import { BunServices } from "@effect/platform-bun"
 import { assert, describe, it } from "@effect/vitest"
-import { services } from "@vibest/cli/vibestd/platform.bun"
 import type { HerdrClient } from "@vibest/herdr-sdk"
 import type { EnvironmentNote } from "@vibest/plugin/builtin"
 import { type Cli, link, locate, type Profile } from "@vibest/runtime-herdr/machines"
@@ -351,6 +351,6 @@ describe("runtime-herdr machines: remote terminal targets", () => {
         assert.strictEqual(error.code, "not_found")
         assert.include(error.message, "is a pane on racknerd/vibest; vibest read and send reach it through vibest")
       }
-    }).pipe(Effect.scoped, Effect.provide(services)),
+    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   )
 })
