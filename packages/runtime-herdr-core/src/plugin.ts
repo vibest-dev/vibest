@@ -4,7 +4,7 @@ import { Config, Effect, FileSystem, Option, Path, Stream } from "effect"
 
 import { CALLER_ENV, terminalFrom } from "./caller.ts"
 import * as Machines from "./machines.ts"
-import { type HcTerminal, make } from "./terminal-runtime.ts"
+import { HcConnector, type HcTerminal, make } from "./terminal-runtime.ts"
 
 const callerFor = (defaultSocket: string): VibestPlugin.Runtime.RuntimeCaller<HcTerminal> => ({
   env: CALLER_ENV,
@@ -37,9 +37,7 @@ export const plugin = Effect.gen(function* () {
         const home = yield* connect(socket)
 
         const definition = yield* make({
-          connect,
           socket,
-          scope: yield* Effect.scope,
           name: "herdr-core",
           caller: callerFor(socket),
           link: () =>
@@ -48,7 +46,11 @@ export const plugin = Effect.gen(function* () {
               Effect.orElseSucceed(() => undefined),
             ),
           locate: (remote, sessions) => Machines.locate(home, remote, sessions),
-        }).pipe(Effect.provideService(FileSystem.FileSystem, fs), Effect.provideService(Path.Path, path))
+        }).pipe(
+          Effect.provideService(HcConnector, { connect }),
+          Effect.provideService(FileSystem.FileSystem, fs),
+          Effect.provideService(Path.Path, path),
+        )
 
         yield* context.runtime.transform((editor) => editor.add(definition))
         yield* Machines.mirror(

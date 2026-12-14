@@ -3,7 +3,7 @@ import { type HcClient, HcCoreTooOld, HcError, HcTransportError, type api } from
 import { Effect, FileSystem, Layer, Path, Ref, Stream } from "effect"
 import { TestClock } from "effect/testing"
 
-import { FOLLOW_ATTEMPTS, failure, hcTerminal, make } from "../src/terminal-runtime.ts"
+import { FOLLOW_ATTEMPTS, failure, HcConnector, hcTerminal, make } from "../src/terminal-runtime.ts"
 
 const HOME = "/run/home.sock"
 
@@ -42,11 +42,10 @@ const runtimeWith = (greeting: HcClient["hello"]) =>
   Effect.gen(function* () {
     const counts = yield* Ref.make<Record<string, number>>({})
 
-    const runtime = yield* make({
-      connect: (socket) => Effect.succeed(fakeClient(socket, greeting, counts)),
-      socket: HOME,
-      scope: yield* Effect.scope,
-    }).pipe(Effect.provide(platform))
+    const runtime = yield* make({ socket: HOME }).pipe(
+      Effect.provideService(HcConnector, { connect: (socket) => Effect.succeed(fakeClient(socket, greeting, counts)) }),
+      Effect.provide(platform),
+    )
 
     return { runtime, counts }
   })
@@ -112,11 +111,10 @@ describe("runtime-herdr-core errors, reconnects and doctor", () => {
         }) as HcClient["call"],
       })
 
-      const runtime = yield* make({
-        connect: (socket) => Effect.succeed(clientFor(socket)),
-        socket: HOME,
-        scope: yield* Effect.scope,
-      }).pipe(Effect.provide(platform))
+      const runtime = yield* make({ socket: HOME }).pipe(
+        Effect.provideService(HcConnector, { connect: (socket) => Effect.succeed(clientFor(socket)) }),
+        Effect.provide(platform),
+      )
 
       const opened = yield* runtime.open({
         directory: "/work/demo",
@@ -181,11 +179,10 @@ describe("runtime-herdr-core errors, reconnects and doctor", () => {
           }) as HcClient["call"],
         })
 
-        const runtime = yield* make({
-          connect: (socket) => Effect.succeed(clientFor(socket)),
-          socket: HOME,
-          scope: yield* Effect.scope,
-        }).pipe(Effect.provide(platform))
+        const runtime = yield* make({ socket: HOME }).pipe(
+          Effect.provideService(HcConnector, { connect: (socket) => Effect.succeed(clientFor(socket)) }),
+          Effect.provide(platform),
+        )
 
         yield* runtime.open({
           directory: "/work/demo",
