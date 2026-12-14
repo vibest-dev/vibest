@@ -15,7 +15,6 @@ const pending = [
   "/packages/mcp/src/oauth-callback.ts",
   "/packages/mcp/src/oauth-fetch.ts",
   "/packages/mcp/src/stdio.ts",
-  "/packages/server/src/shutdown-deadline.ts",
 ]
 
 const runner = /^run(Sync|Promise|Fork)(Exit)?(With)?$/u
