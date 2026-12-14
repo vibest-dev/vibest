@@ -1,12 +1,4 @@
 import { assert, describe } from "@effect/vitest"
-import { archived, exitedAt, executionStateOf } from "@vibest/core/database/rows"
-import { rootPending } from "@vibest/core/fakes/directory"
-import { FakeGit } from "@vibest/core/fakes/fake-git"
-import { joinVirtual, untilVirtual, writeEnd } from "@vibest/core/fakes/observe"
-import { SessionStore } from "@vibest/core/session/store"
-import { FakeRuntime } from "@vibest/plugin/fakes/fake-runtime"
-import { Layout } from "@vibest/schema/layout"
-import { makeRepository } from "@vibest/testkit/session"
 import {
   runWorking,
   idleSession,
@@ -14,7 +6,15 @@ import {
   test,
   executionAndSentCounts,
   sqlNotices,
-} from "@vibest/testkit/sessions-helpers"
+} from "@vibest/cli/fakes/sessions-helpers"
+import { archived, exitedAt, executionStateOf } from "@vibest/core/database/rows"
+import { rootPending } from "@vibest/core/fakes/directory"
+import { FakeGit } from "@vibest/core/fakes/fake-git"
+import { joinVirtual, untilVirtual, writeEnd } from "@vibest/core/fakes/observe"
+import { makeRepository } from "@vibest/core/fakes/repository"
+import { SessionStore } from "@vibest/core/session/store"
+import { FakeRuntime } from "@vibest/plugin/fakes/fake-runtime"
+import { Layout } from "@vibest/schema/layout"
 import { Effect, Fiber, FileSystem } from "effect"
 import { TestClock } from "effect/testing"
 

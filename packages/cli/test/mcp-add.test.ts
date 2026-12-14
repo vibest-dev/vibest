@@ -1,5 +1,5 @@
 import { assert, describe, it } from "@effect/vitest"
-import { tempDirectory } from "@vibest/testkit/fakes"
+import { tempDirectory } from "@vibest/core/fakes/directory"
 import { Effect } from "effect"
 
 import { services } from "../src/vibestd/platform.bun.ts"

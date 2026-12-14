@@ -1,7 +1,10 @@
 import { assert, describe, it } from "@effect/vitest"
+import { machineName, Net, repoStack, ssh } from "@vibest/cli/fakes/machines-fakes"
 import { services } from "@vibest/cli/vibestd/platform.bun"
 import { cliHeaders } from "@vibest/client/client"
 import { withHeaders } from "@vibest/client/unix-http"
+import { newUuid } from "@vibest/core/fakes/ids"
+import { until, untilVirtual } from "@vibest/core/fakes/observe"
 import { Environment } from "@vibest/schema/environment"
 import type { EventStream } from "@vibest/schema/event-stream"
 import {
@@ -11,8 +14,6 @@ import {
   parseIoregProductName,
   probeEnvironmentKind,
 } from "@vibest/server/environment/kind"
-import { until, untilVirtual, newUuid } from "@vibest/testkit/fakes"
-import { machineName, Net, repoStack, ssh } from "@vibest/testkit/machines-fakes"
 import { fakeHandle } from "@vibest/util/fakes/fake-handle"
 import { Effect, FileSystem, Layer, Queue, Stream } from "effect"
 import { ChildProcess, ChildProcessSpawner } from "effect/process"

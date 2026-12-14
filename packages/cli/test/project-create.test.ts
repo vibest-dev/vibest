@@ -1,6 +1,12 @@
 import { assert, describe, it } from "@effect/vitest"
+import { authed } from "@vibest/cli/fakes/fakes"
+import { asCli, test as rpcTest } from "@vibest/cli/fakes/rpc-helpers"
+import { type TestServices } from "@vibest/cli/fakes/session"
 import { cliHeaders, connect } from "@vibest/client/client"
 import { exitedAt, executionStateOf } from "@vibest/core/database/rows"
+import { projectOf } from "@vibest/core/fakes/directory"
+import { FakeGit } from "@vibest/core/fakes/fake-git"
+import { until, writeEnd } from "@vibest/core/fakes/observe"
 import { Project } from "@vibest/core/project"
 import {
   createIsolatedWorktrees,
@@ -12,12 +18,11 @@ import {
 import { ProjectStore } from "@vibest/core/project/store"
 import { Session } from "@vibest/core/session"
 import { SessionStore } from "@vibest/core/session/store"
+import { FakeRuntime } from "@vibest/plugin/fakes/fake-runtime"
 import { sessionHeaders } from "@vibest/protocol/protocol"
 import { KIND as RUNTIME } from "@vibest/runtime-herdr/terminal-runtime"
 import { Layout } from "@vibest/schema/layout"
 import { Session as SessionSchema } from "@vibest/schema/session"
-import { authed, FakeGit, FakeRuntime, type TestServices, until, writeEnd, projectOf } from "@vibest/testkit/fakes"
-import { asCli, test as rpcTest } from "@vibest/testkit/rpc-helpers"
 import { Cause, Effect, Exit, FileSystem, Layer, Option, Path, type Scope } from "effect"
 import { TestClock } from "effect/testing"
 

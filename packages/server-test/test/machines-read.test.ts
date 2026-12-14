@@ -1,12 +1,13 @@
 import { assert, describe, it } from "@effect/vitest"
+import { MC, peerRow, repoStack, ssh, twoMachines } from "@vibest/cli/fakes/machines-fakes"
 import { services } from "@vibest/cli/vibestd/platform.bun"
 import { withHeaders, cliHeaders } from "@vibest/client/client"
+import { newSessionId } from "@vibest/core/fakes/ids"
+import { until } from "@vibest/core/fakes/observe"
 import { sessionHeaders } from "@vibest/protocol/protocol"
 import { ENVIRONMENT_ID_HEADER } from "@vibest/schema/headers"
 import { SessionId } from "@vibest/schema/id"
 import { SessionNotFound } from "@vibest/schema/session"
-import { until, newSessionId } from "@vibest/testkit/fakes"
-import { MC, peerRow, repoStack, ssh, twoMachines } from "@vibest/testkit/machines-fakes"
 import { Effect } from "effect"
 
 describe("M10 a session reads the environments", () => {

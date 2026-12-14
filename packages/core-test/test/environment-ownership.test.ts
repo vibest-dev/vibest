@@ -9,6 +9,9 @@ import {
   BASELINE_PROJECTION_SCHEMA,
   LOG_SCHEMA,
 } from "@vibest/core/database/schema.sql"
+import { databaseWithBusAndSql, session, testIdentity } from "@vibest/core/fakes/db"
+import { tempDirectory } from "@vibest/core/fakes/directory"
+import { memorySqlite, memorySqlOnly } from "@vibest/core/fakes/sqlite"
 import { InboxStore } from "@vibest/core/inbox/store"
 import { IssueStore } from "@vibest/core/issue/store"
 import { Projectors } from "@vibest/core/reactor"
@@ -19,9 +22,6 @@ import { Identifier } from "@vibest/schema/identifier"
 import { Project } from "@vibest/schema/project"
 import { Session } from "@vibest/schema/session"
 import { SessionEvent } from "@vibest/schema/session-event"
-import { memorySqlite, memorySqlOnly } from "@vibest/testkit/bun"
-import { tempDirectory } from "@vibest/testkit/fakes"
-import { databaseWithBusAndSql, session, testIdentity } from "@vibest/testkit/unit-helpers"
 import { Effect, Layer, Path, type Schema } from "effect"
 import { SqlClient } from "effect/sql"
 

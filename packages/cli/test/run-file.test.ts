@@ -1,10 +1,11 @@
 import { assert, describe, it } from "@effect/vitest"
+import { servedOnTestLayer } from "@vibest/cli/fakes/rpc-helpers"
+import { projectOf } from "@vibest/core/fakes/directory"
+import { makeRepository } from "@vibest/core/fakes/repository"
 import { SessionStore } from "@vibest/core/session/store"
 import { Plugin } from "@vibest/plugin/builtin"
 import { KIND as RUNTIME } from "@vibest/runtime-herdr/terminal-runtime"
 import { Layout } from "@vibest/schema/layout"
-import { makeRepository, projectOf } from "@vibest/testkit/fakes"
-import { servedOnTestLayer } from "@vibest/testkit/rpc-helpers"
 import { Effect, FileSystem, Path } from "effect"
 
 import { services } from "../src/vibestd/platform.bun.ts"

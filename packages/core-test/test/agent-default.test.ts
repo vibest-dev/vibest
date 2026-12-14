@@ -1,10 +1,10 @@
 import { assert, describe, it } from "@effect/vitest"
+import { memoryPluginHost } from "@vibest/cli/fakes/plugin-host"
+import { makePlugins } from "@vibest/cli/fakes/session"
 import { Agents } from "@vibest/core/agent/registry"
+import { testIdentity } from "@vibest/core/fakes/db"
 import { harnessesLayer, runtimesLayer, subscriptionsLayer } from "@vibest/core/fakes/harnesses"
 import { agentPlugin } from "@vibest/plugin-builtins/agent"
-import { memoryPluginHost } from "@vibest/testkit/bun"
-import { makePlugins } from "@vibest/testkit/session"
-import { testIdentity } from "@vibest/testkit/unit-helpers"
 import { Effect } from "effect"
 
 const facts = (parentSessionId?: string) => ({

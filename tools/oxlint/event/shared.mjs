@@ -4,8 +4,7 @@ import { normalized } from "../shared.mjs"
 
 export { normalized }
 
-export const isSource = (file) =>
-  /\/packages\/.+\/src\//.test(file) && !file.includes("/packages/testkit/src/") && !file.endsWith(".test.ts")
+export const isSource = (file) => /\/packages\/.+\/src\//.test(file) && !file.endsWith(".test.ts")
 
 export const textRule = ({ matches, exempt, message }) => ({
   create(context) {

@@ -1,25 +1,4 @@
 import { assert, describe, it } from "@effect/vitest"
-import { services } from "@vibest/cli/vibestd/platform.bun"
-import { cliHeaders } from "@vibest/client/client"
-import { withHeaders } from "@vibest/client/unix-http"
-import { Identity } from "@vibest/core/identity"
-import { type InboxStore } from "@vibest/core/inbox/store"
-import type { Session } from "@vibest/core/session"
-import { unwrapped } from "@vibest/core/session/replies"
-import { GENERATION, sessionHeaders } from "@vibest/protocol/protocol"
-import { Environment, PROMPT_MAX } from "@vibest/schema/environment"
-import { GENERATION_HEADER, ENVIRONMENT_ID_HEADER, VIA_HEADER } from "@vibest/schema/headers"
-import { SessionId } from "@vibest/schema/id"
-import {
-  callerPlugin,
-  FakeGit,
-  newSessionId,
-  tempDirectory,
-  until,
-  untilVirtual,
-  yieldToIo,
-  newUuid,
-} from "@vibest/testkit/fakes"
 import {
   COMMIT,
   entryOn,
@@ -35,7 +14,23 @@ import {
   sendersTo,
   twoMachines,
   ssh,
-} from "@vibest/testkit/machines-fakes"
+} from "@vibest/cli/fakes/machines-fakes"
+import { callerPlugin } from "@vibest/cli/fakes/session"
+import { services } from "@vibest/cli/vibestd/platform.bun"
+import { cliHeaders } from "@vibest/client/client"
+import { withHeaders } from "@vibest/client/unix-http"
+import { tempDirectory } from "@vibest/core/fakes/directory"
+import { FakeGit } from "@vibest/core/fakes/fake-git"
+import { newSessionId, newUuid } from "@vibest/core/fakes/ids"
+import { until, untilVirtual, yieldToIo } from "@vibest/core/fakes/observe"
+import { Identity } from "@vibest/core/identity"
+import { type InboxStore } from "@vibest/core/inbox/store"
+import type { Session } from "@vibest/core/session"
+import { unwrapped } from "@vibest/core/session/replies"
+import { GENERATION, sessionHeaders } from "@vibest/protocol/protocol"
+import { Environment, PROMPT_MAX } from "@vibest/schema/environment"
+import { GENERATION_HEADER, ENVIRONMENT_ID_HEADER, VIA_HEADER } from "@vibest/schema/headers"
+import { SessionId } from "@vibest/schema/id"
 import { Clock, Effect, Fiber, Predicate } from "effect"
 import { SqlClient } from "effect/sql"
 import { TestClock } from "effect/testing"

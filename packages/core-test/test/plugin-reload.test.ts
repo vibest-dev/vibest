@@ -1,4 +1,6 @@
 import { assert, describe, it } from "@effect/vitest"
+import { agentsLayer } from "@vibest/cli/fakes/agents"
+import { memoryPluginHost } from "@vibest/cli/fakes/plugin-host"
 import { services } from "@vibest/cli/vibestd/platform.bun"
 import { makePluginLoader } from "@vibest/cli/vibestd/plugin-loader.bun"
 import { runtimesLayer, harnessesLayer } from "@vibest/core/fakes/harnesses"
@@ -16,8 +18,6 @@ import { Hooks } from "@vibest/core/plugin/hooks"
 import * as PluginHost from "@vibest/core/plugin/host"
 import { Plugin } from "@vibest/plugin/builtin"
 import { Environment } from "@vibest/schema/environment"
-import { agentsLayer } from "@vibest/testkit/agents"
-import { memoryPluginHost } from "@vibest/testkit/bun"
 import {
   Cause,
   Clock,

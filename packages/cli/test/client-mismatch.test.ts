@@ -1,13 +1,15 @@
 import http from "node:http"
 
 import { assert, describe } from "@effect/vitest"
+import { asCli, asEntry, client, failureTag, test } from "@vibest/cli/fakes/rpc-helpers"
 import { Claim, incompatibleServer, makeClient } from "@vibest/client/client"
+import { tempDirectory } from "@vibest/core/fakes/directory"
+import { until } from "@vibest/core/fakes/observe"
+import { makeRepository } from "@vibest/core/fakes/repository"
 import { SessionStore } from "@vibest/core/session/store"
 import { SessionId } from "@vibest/schema/id"
 import { Layout } from "@vibest/schema/layout"
 import { PROTOCOL } from "@vibest/schema/version"
-import { makeRepository, tempDirectory, until } from "@vibest/testkit/fakes"
-import { asCli, asEntry, client, failureTag, test } from "@vibest/testkit/rpc-helpers"
 import { Cause, Effect, Exit, type Schema } from "effect"
 
 import { VERSION } from "../src/version.ts"

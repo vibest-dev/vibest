@@ -1,16 +1,16 @@
 import path from "node:path"
 
 import { assert, describe } from "@effect/vitest"
+import { runInput, runWorking, test } from "@vibest/cli/fakes/sessions-helpers"
 import { exitedAt } from "@vibest/core/database/rows"
 import { projectOf } from "@vibest/core/fakes/directory"
 import { systemPromptFile, until, writeEnd } from "@vibest/core/fakes/observe"
+import { makeRepository } from "@vibest/core/fakes/repository"
 import { IssueStore } from "@vibest/core/issue/store"
 import { Session } from "@vibest/core/session"
 import { SessionStore } from "@vibest/core/session/store"
 import { FakeRuntime } from "@vibest/plugin/fakes/fake-runtime"
 import type { SessionId } from "@vibest/schema/id"
-import { makeRepository } from "@vibest/testkit/session"
-import { runInput, runWorking, test } from "@vibest/testkit/sessions-helpers"
 import { Effect, FileSystem } from "effect"
 import { SqlClient } from "effect/sql"
 

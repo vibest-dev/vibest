@@ -1,7 +1,10 @@
 import { assert, layer } from "@effect/vitest"
 import { services } from "@vibest/cli/vibestd/platform.bun"
+import { tempDirectory } from "@vibest/core/fakes/directory"
+import { FakeGit } from "@vibest/core/fakes/fake-git"
+import { harnessesLayer } from "@vibest/core/fakes/harnesses"
+import { makeRepository } from "@vibest/core/fakes/repository"
 import { copyIncluded } from "@vibest/core/worktree"
-import { FakeGit, harnessesLayer, makeRepository, tempDirectory } from "@vibest/testkit/fakes"
 import { Effect, FileSystem, Layer, Path, PlatformError } from "effect"
 
 layer(Layer.mergeAll(FakeGit.layers.pipe(Layer.provideMerge(services)), harnessesLayer()))("on the platform", (it) => {

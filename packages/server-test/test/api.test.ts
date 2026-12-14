@@ -1,29 +1,24 @@
 import { assert, describe } from "@effect/vitest"
+import { authed, VERSION } from "@vibest/cli/fakes/fakes"
+import { test, client, asCli, asClaimedEntry, asEntry, asSession, failureTag } from "@vibest/cli/fakes/rpc-helpers"
 import { cliHeaders, protocolHeaders } from "@vibest/client/client"
 import { withHeaders } from "@vibest/client/unix-http"
 import { executionStateOf } from "@vibest/core/database/rows"
+import { session as draftSession } from "@vibest/core/fakes/db"
+import { projectOf } from "@vibest/core/fakes/directory"
+import { newSessionId } from "@vibest/core/fakes/ids"
+import { until, writeEnd, joinVirtual } from "@vibest/core/fakes/observe"
+import { makeRepository } from "@vibest/core/fakes/repository"
 import { Identity } from "@vibest/core/identity"
 import { InboxStore } from "@vibest/core/inbox/store"
 import { Session } from "@vibest/core/session"
 import { PRESENT_TIMEOUT } from "@vibest/core/session/entry"
 import { unwrapped } from "@vibest/core/session/replies"
 import { SessionStore } from "@vibest/core/session/store"
+import { FakeRuntime } from "@vibest/plugin/fakes/fake-runtime"
 import { MISMATCH_ACTION, sessionHeaders } from "@vibest/protocol/protocol"
 import { SessionId } from "@vibest/schema/id"
 import { PROTOCOL } from "@vibest/schema/version"
-import {
-  authed,
-  FakeRuntime,
-  makeRepository,
-  newSessionId,
-  projectOf,
-  until,
-  VERSION,
-  writeEnd,
-  joinVirtual,
-} from "@vibest/testkit/fakes"
-import { test, client, asCli, asClaimedEntry, asEntry, asSession, failureTag } from "@vibest/testkit/rpc-helpers"
-import { session as draftSession } from "@vibest/testkit/unit-helpers"
 import { Cause, Effect, Exit, Fiber, FileSystem, Path, Ref } from "effect"
 import { SqlClient } from "effect/sql"
 import { TestClock } from "effect/testing"

@@ -1,6 +1,10 @@
 import http from "node:http"
 
 import { assert, describe, it } from "@effect/vitest"
+import { asEntry, client } from "@vibest/cli/fakes/rpc-helpers"
+import { newUuid } from "@vibest/core/fakes/ids"
+import { until } from "@vibest/core/fakes/observe"
+import { makeRepository } from "@vibest/core/fakes/repository"
 import { Identity } from "@vibest/core/identity"
 import { SessionStore } from "@vibest/core/session/store"
 import {
@@ -21,8 +25,6 @@ import { SessionId } from "@vibest/schema/id"
 import { EdgeMutual } from "@vibest/schema/session"
 import { PROTOCOL } from "@vibest/schema/version"
 import * as TcpListener from "@vibest/server/tcp-listener"
-import { makeRepository, until, newUuid } from "@vibest/testkit/fakes"
-import { asEntry, client } from "@vibest/testkit/rpc-helpers"
 import { Effect, Predicate, Schema } from "effect"
 import { SecureRandom } from "effect/crypto"
 

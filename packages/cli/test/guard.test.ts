@@ -1,11 +1,11 @@
 import { assert, describe, it } from "@effect/vitest"
+import { testLayer } from "@vibest/cli/fakes/fakes"
 import { check } from "@vibest/core/agent/guard"
 import { Plugins } from "@vibest/core/plugin"
 import { Plugin as PromisePlugin, ToolRefused as PromiseToolRefused } from "@vibest/plugin"
 import { shellRefusal, splitCommand } from "@vibest/plugin-builtins/guard"
 import { Plugin, ToolRefused } from "@vibest/plugin/builtin"
 import { toBuiltin } from "@vibest/plugin/public/adapter"
-import { testLayer } from "@vibest/testkit/fakes"
 import { ConfigProvider, Effect, Exit } from "effect"
 
 describe("vibest.guard shell rules", () => {

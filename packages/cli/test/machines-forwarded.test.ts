@@ -1,6 +1,7 @@
 import { assert, describe, it } from "@effect/vitest"
-import { writeCodeFile, newUuid } from "@vibest/testkit/fakes"
-import { A_ENTRY, failureTag, repoStack } from "@vibest/testkit/machines-fakes"
+import { writeCodeFile } from "@vibest/cli/fakes/fakes"
+import { A_ENTRY, failureTag, repoStack } from "@vibest/cli/fakes/machines-fakes"
+import { newUuid } from "@vibest/core/fakes/ids"
 import { Effect } from "effect"
 
 import { services } from "../src/vibestd/platform.bun.ts"

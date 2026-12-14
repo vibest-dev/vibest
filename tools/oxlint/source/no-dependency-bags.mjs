@@ -34,12 +34,7 @@ export const noDependencyBags = {
   create(context) {
     const file = normalized(context)
 
-    if (
-      !/\/packages\/[^/]+\/src\//u.test(file) ||
-      file.includes("/packages/testkit/src/") ||
-      pending.some((part) => file.includes(part))
-    )
-      return {}
+    if (!/\/packages\/[^/]+\/src\//u.test(file) || pending.some((part) => file.includes(part))) return {}
     const local = new Map()
 
     const membersOf = (type) =>

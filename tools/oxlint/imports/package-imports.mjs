@@ -54,13 +54,13 @@ const allowed = {
   "tools/verify": ["@vibest/cli"],
 }
 
+allowed["cli/fakes"] = [...allowed["cli/vibestd"], "@vibest/protocol", "@vibest/runtime-herdr", "@vibest/vitest"]
+
 const isWorkspace = (source) => /^(@vibest\/|#)/.test(source)
 
-const isTestkit = (source) =>
-  source === "@vibest/testkit" || source.startsWith("@vibest/testkit/") || /^@vibest\/[^/]+\/fakes\//.test(source)
+const isFakes = (source) => /^@vibest\/[^/]+\/fakes\//.test(source)
 
 const isTestFile = (file) =>
-  /\/packages\/testkit\/src\//.test(file) ||
   /\/packages\/[^/]+\/fakes\//.test(file) ||
   (!/\/packages\/[^/]+\/src\//.test(file) && (/\/test\//.test(file) || /\.test\.[cm]?[jt]sx?$/.test(file)))
 
@@ -71,11 +71,17 @@ export const packageImports = {
   create(context) {
     const file = normalized(context)
     const match = /^(.*\/(?:packages\/([^/]+)|(tools\/verify)))\/(?:src|fakes)\//.exec(file)
-    const allowTestkit = isTestFile(file)
+    const allowFakes = isTestFile(file)
 
-    if (match === null && allowTestkit) return {}
+    if (match === null && allowFakes) return {}
     const [, root, packageName, tool] = match ?? []
-    const name = file.includes("/packages/cli/src/vibestd/") ? "cli/vibestd" : (packageName ?? tool)
+
+    const name = file.includes("/packages/cli/src/vibestd/")
+      ? "cli/vibestd"
+      : file.includes("/packages/cli/fakes/")
+        ? "cli/fakes"
+        : (packageName ?? tool)
+
     const list = name === undefined ? undefined : allowed[name]
 
     const check = (node) => {
@@ -83,10 +89,10 @@ export const packageImports = {
 
       if (source === undefined) return
 
-      if (!allowTestkit && isTestkit(source)) {
+      if (!allowFakes && isFakes(source)) {
         context.report({
           node,
-          message: `@vibest/testkit and a package's fakes/ are test-only and may only be imported under **/test/** or **/*.test.ts.`,
+          message: `A package's fakes/ are test-only and may only be imported under **/test/** or **/*.test.ts.`,
         })
 
         return
@@ -97,7 +103,7 @@ export const packageImports = {
       if (source.startsWith(".")) {
         const target = path.posix.resolve(path.posix.dirname(file), source)
 
-        if (!allowTestkit && target.startsWith(`${root}/fakes/`)) {
+        if (!allowFakes && target.startsWith(`${root}/fakes/`)) {
           context.report({
             node,
             message: `${name}'s fakes/ are test-only and may only be imported under **/test/** or **/*.test.ts.`,

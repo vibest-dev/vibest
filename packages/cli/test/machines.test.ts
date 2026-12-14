@@ -1,19 +1,6 @@
 import stream from "node:stream"
 
 import { assert, describe, it } from "@effect/vitest"
-import { cliHeaders, connect } from "@vibest/client/client"
-import { connectPipe, stdioSocket } from "@vibest/client/pipe"
-import { withHeaders } from "@vibest/client/unix-http"
-import { nameProblem, RETRY_FIRST, targetProblem } from "@vibest/core/environment/environments"
-import { Identity } from "@vibest/core/identity"
-import { InboxStore } from "@vibest/core/inbox/store"
-import { peerHeaders } from "@vibest/protocol/protocol"
-import { Environment, type OutboxItem, PROMPT_MAX } from "@vibest/schema/environment"
-import { ENVIRONMENT_ID_HEADER, SESSION_HEADER } from "@vibest/schema/headers"
-import { SessionId } from "@vibest/schema/id"
-import { Layout } from "@vibest/schema/layout"
-import { controlPath, REMOTE_LINE, sshArgv, wantsLogin } from "@vibest/server/environment/ssh"
-import { until, untilVirtual, yieldToIo, newUuid } from "@vibest/testkit/fakes"
 import {
   A_ENTRY,
   COMMIT,
@@ -27,10 +14,24 @@ import {
   remotes,
   repoStack,
   sendersTo,
-  served,
   ssh,
-} from "@vibest/testkit/machines-fakes"
-import { servePipe } from "@vibest/testkit/pipe-server"
+} from "@vibest/cli/fakes/machines-fakes"
+import { servePipe } from "@vibest/cli/fakes/pipe-server"
+import { served } from "@vibest/cli/fakes/rpc-helpers"
+import { cliHeaders, connect } from "@vibest/client/client"
+import { connectPipe, stdioSocket } from "@vibest/client/pipe"
+import { withHeaders } from "@vibest/client/unix-http"
+import { nameProblem, RETRY_FIRST, targetProblem } from "@vibest/core/environment/environments"
+import { newUuid } from "@vibest/core/fakes/ids"
+import { until, untilVirtual, yieldToIo } from "@vibest/core/fakes/observe"
+import { Identity } from "@vibest/core/identity"
+import { InboxStore } from "@vibest/core/inbox/store"
+import { peerHeaders } from "@vibest/protocol/protocol"
+import { Environment, type OutboxItem, PROMPT_MAX } from "@vibest/schema/environment"
+import { ENVIRONMENT_ID_HEADER, SESSION_HEADER } from "@vibest/schema/headers"
+import { SessionId } from "@vibest/schema/id"
+import { Layout } from "@vibest/schema/layout"
+import { controlPath, REMOTE_LINE, sshArgv, wantsLogin } from "@vibest/server/environment/ssh"
 import { Cause, Clock, type Context, Duration, Effect, Exit, Fiber, Latch, Layer, Queue, Stream } from "effect"
 import { SqlClient } from "effect/sql"
 import { TestClock } from "effect/testing"

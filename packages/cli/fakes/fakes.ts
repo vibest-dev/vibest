@@ -2,22 +2,9 @@ import net from "node:net"
 
 import { readPing, withHeaders as withRequestHeaders } from "@vibest/client/client"
 import { App } from "@vibest/core/app"
-import { rootPending, projectOf, tempDirectory } from "@vibest/core/fakes/directory"
-import { FakeGit } from "@vibest/core/fakes/fake-git"
-import { FakeProcesses } from "@vibest/core/fakes/fake-processes"
-import {
-  AGY,
-  CLAUDE,
-  GROK,
-  HARNESSES,
-  PI,
-  harnessesLayer,
-  runtimesLayer,
-  subscriptionsLayer,
-} from "@vibest/core/fakes/harnesses"
+import { tempDirectory } from "@vibest/core/fakes/directory"
 import { livenessOf, Processes } from "@vibest/core/runtime/processes"
 import { SessionStore } from "@vibest/core/session/store"
-import { FakeRuntime } from "@vibest/plugin/fakes/fake-runtime"
 import { SessionId } from "@vibest/schema/id"
 import { Layout } from "@vibest/schema/layout"
 import { Server } from "@vibest/schema/server"
@@ -27,31 +14,9 @@ import { commandOf, note } from "@vibest/vitest/reap"
 import { Effect, FileSystem, Layer, Option, Predicate, Schedule, type Schema, Stream } from "effect"
 import { ChildProcess, ChildProcessSpawner } from "effect/process"
 
-import { agentsLayer } from "./agents.ts"
+import { sessionFrom, type TestOptions } from "./session.ts"
 
 export const VERSION = "0.0.0-local"
-
-export { newSessionId, newUuid } from "@vibest/core/fakes/ids"
-
-export { inertSecret } from "@vibest/core/fakes/secret"
-
-export {
-  agentsLayer,
-  AGY,
-  CLAUDE,
-  GROK,
-  FakeGit,
-  FakeProcesses,
-  FakeRuntime,
-  HARNESSES,
-  PI,
-  harnessesLayer,
-  rootPending,
-  projectOf,
-  runtimesLayer,
-  subscriptionsLayer,
-  tempDirectory,
-}
 
 export const TEST_HERDR = "herdr"
 
@@ -183,34 +148,6 @@ export const runVibestd = (mainTs: string) => (cwd: string, env: Record<string, 
 
 export const processesOn = (platform: Processes.ProcessPlatform["Service"]) =>
   Processes.layer.pipe(Layer.provide(Layer.succeed(Processes.ProcessPlatform, platform)))
-
-export {
-  makeRepository,
-  restartSessions,
-  PluginHost,
-  callerPlugin,
-  type PluginEntry,
-  type TestServices,
-} from "./session.ts"
-
-import { sessionFrom, type TestOptions } from "./session.ts"
-
-export type { TestOptions }
-
-export {
-  GaveUp,
-  EXECUTIONS,
-  joinVirtual,
-  eventsOf,
-  processEnds,
-  replyText,
-  settled,
-  systemPromptFile,
-  until,
-  untilVirtual,
-  writeEnd,
-  yieldToIo,
-} from "@vibest/core/fakes/observe"
 
 export const pingOf = (socket: string) =>
   readPing(socket).pipe(

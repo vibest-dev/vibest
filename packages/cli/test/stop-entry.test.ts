@@ -1,24 +1,19 @@
 import { assert, describe, it } from "@effect/vitest"
+import { processesOn, TEST_HERDR } from "@vibest/cli/fakes/fakes"
+import { asCli, client, test } from "@vibest/cli/fakes/rpc-helpers"
 import { Bus, TerminalExited } from "@vibest/core/bus"
 import { harnessIdOf, placedTerminal, runtimeOf, terminalOf } from "@vibest/core/database/rows"
+import { rootPending, projectOf } from "@vibest/core/fakes/directory"
+import { FakeProcesses } from "@vibest/core/fakes/fake-processes"
+import { until, untilVirtual } from "@vibest/core/fakes/observe"
+import { makeRepository } from "@vibest/core/fakes/repository"
 import { InboxStore } from "@vibest/core/inbox/store"
 import { Processes } from "@vibest/core/runtime/processes"
 import { HARNESS_EXIT_WAIT } from "@vibest/core/session/release"
 import { unwrapped } from "@vibest/core/session/replies"
 import { SessionStore } from "@vibest/core/session/store"
+import { FakeRuntime } from "@vibest/plugin/fakes/fake-runtime"
 import { Session } from "@vibest/schema/session"
-import {
-  rootPending,
-  FakeProcesses,
-  FakeRuntime,
-  makeRepository,
-  processesOn,
-  projectOf,
-  TEST_HERDR,
-  until,
-  untilVirtual,
-} from "@vibest/testkit/fakes"
-import { asCli, client, test } from "@vibest/testkit/rpc-helpers"
 import { Cause, Effect, Exit, Fiber } from "effect"
 import { TestClock } from "effect/testing"
 

@@ -1,8 +1,8 @@
 import { assert, describe, it } from "@effect/vitest"
+import { twoMachines } from "@vibest/cli/fakes/machines-fakes"
 import { services } from "@vibest/cli/vibestd/platform.bun"
 import { Environments } from "@vibest/core/environment/environments"
-import { until } from "@vibest/testkit/fakes"
-import { twoMachines } from "@vibest/testkit/machines-fakes"
+import { until } from "@vibest/core/fakes/observe"
 import { Effect } from "effect"
 
 describe("environment.connect", () => {

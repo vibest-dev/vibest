@@ -2,13 +2,22 @@ import fs from "node:fs"
 import http from "node:http"
 
 import { assert, describe, it } from "@effect/vitest"
+import { VERSION, testLayer } from "@vibest/cli/fakes/fakes"
+import { type TestServices } from "@vibest/cli/fakes/session"
+import { nextProcess } from "@vibest/cli/fakes/sessions-helpers"
 import { httpServer } from "@vibest/cli/vibestd/platform.bun"
 import { pidOf } from "@vibest/core/database/rows"
+import { projectOf } from "@vibest/core/fakes/directory"
+import { AGY, CLAUDE, PI } from "@vibest/core/fakes/harnesses"
+import { newUuid } from "@vibest/core/fakes/ids"
+import { until } from "@vibest/core/fakes/observe"
+import { makeRepository } from "@vibest/core/fakes/repository"
 import { Inbox } from "@vibest/core/inbox"
 import { Project } from "@vibest/core/project"
 import { Session } from "@vibest/core/session"
 import { SessionStore } from "@vibest/core/session/store"
 import { agy as agyHarness } from "@vibest/plugin-harnesses"
+import { FakeRuntime } from "@vibest/plugin/fakes/fake-runtime"
 import { GENERATION, peerHeaders, sessionHeaders, type SessionIdentity } from "@vibest/protocol/protocol"
 import { OPENAPI_JSON } from "@vibest/protocol/script/contract"
 import { KIND as RUNTIME } from "@vibest/runtime-herdr/terminal-runtime"
@@ -23,20 +32,6 @@ import {
 import { Layout } from "@vibest/schema/layout"
 import { PROTOCOL } from "@vibest/schema/version"
 import * as Server from "@vibest/server/server"
-import {
-  VERSION,
-  AGY,
-  CLAUDE,
-  FakeRuntime,
-  PI,
-  makeRepository,
-  testLayer,
-  type TestServices,
-  until,
-  projectOf,
-  newUuid,
-} from "@vibest/testkit/fakes"
-import { nextProcess } from "@vibest/testkit/sessions-helpers"
 import { Effect, FileSystem, Layer, type Scope } from "effect"
 
 const shipped = agyHarness(FileSystem.makeNoop({}))
