@@ -33,8 +33,8 @@ const LINK_ROW = 26
 const LINK_ACTION_ROW = 28
 const LINK_ICON = 14
 const HEADER = 32
-const MARK = 20
-const MARK_WIDE = 26
+const MARK = 18
+const MARK_WIDE = 22
 
 export class ProjectsView {
   constructor(
@@ -149,7 +149,7 @@ export class ProjectsView {
           elsewhere.map((member) =>
             svg(machineIcon(member.machine ?? member.environmentId))
               .id(`on-${member.environmentId}-${g.key}`)
-              .size(MARK)
+              .size(LINK_ICON)
               .flex_none()
               .text_color(t.dim)
               .tooltip(g.members.some((m) => m.label === null) ? `Also on ${member.label}` : `On ${member.label}`),

@@ -458,7 +458,7 @@ export default class Spaces {
       const rebuilt = this.rebuilt(machine) || !!repair
       const login = machine?.state === "needs_login" ? `hc machine login ${m}` : null
       const folded = this.folded.has(m)
-      const icon = svg(machineIcon(m)).size(16).flex_none()
+      const icon = svg(machineIcon(m)).size(14).flex_none()
       const badge = div()
         .absolute()
         .right(-3)
@@ -832,7 +832,7 @@ export default class Spaces {
           .when(!tree, (el) =>
             el.child(
               h_flex()
-                .size(20)
+                .size(18)
                 .flex_none()
                 .rounded(RADIUS_SMALL)
                 .bg(fill)
