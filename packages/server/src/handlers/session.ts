@@ -468,10 +468,10 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
           Effect.map(({ sessionId, message }) => ({ sessionId, message })),
         ),
       )
-      .handle("session.archive", ({ params: { sessionId: id }, payload: { keepWorktree } }) =>
+      .handle("session.archive", ({ params: { sessionId: id }, payload: { keepWorktree, yes } }) =>
         managed("session.archive", id).pipe(
           Effect.flatMap((resolved) =>
-            Effect.flatMap(actor, (acting) => sessions.archive(resolved, { keepWorktree, actor: acting })).pipe(
+            Effect.flatMap(actor, (acting) => sessions.archive(resolved, { keepWorktree, yes, actor: acting })).pipe(
               Effect.catchTag("RuntimeError", (e) =>
                 e.code === "unreachable"
                   ? Effect.fail(new RuntimeUnreachable({ sessionId: resolved, message: e.message }))

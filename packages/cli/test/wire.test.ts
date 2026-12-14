@@ -140,8 +140,8 @@ const cases: ReadonlyArray<Case> = [
     check: refused(1, "NoRuntime: "),
   },
   {
-    name: "archive --keep-worktree reaches the handler, which needs the session's runtime",
-    argv: (ids) => ["archive", "--keep-worktree", ids.child!],
+    name: "archive --keep-worktree --yes reaches the handler, which needs the session's runtime",
+    argv: (ids) => ["archive", "--keep-worktree", "--yes", ids.child!],
     check: refused(1, "NoRuntime: "),
   },
   {

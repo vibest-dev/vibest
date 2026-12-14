@@ -250,12 +250,12 @@ export const layer = Layer.effect(
     const dropQueue = Effect.fn("Inbox.dropQueue")((session: SessionRow, reason: string) =>
       Effect.gen(function* () {
         const pending = yield* inboxStore.pendingInbox(session.id)
-        const task = yield* inboxStore.unsentDelegation(session.id)
+        const task = yield* inboxStore.unhandedTask(session.id)
 
         if (pending.length > 0) yield* undelivered(session, pending, reason)
 
         if (task.length === 0) return
-        yield* inboxStore.dropUnsent(session.id, reason)
+        yield* inboxStore.dropUnhandedTask(session.id, reason)
 
         const message = `A message to ${sessionLabel(session)} was not delivered: ${reason}\n\n${task.map((row) => row.text).join("\n\n")}`
         const sender = task[0]?.sender

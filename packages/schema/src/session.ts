@@ -188,10 +188,19 @@ export const senderHead = (sender: Detail["sender"]) => {
   }
 }
 
-export const formatDelivery = (detail: ReadonlyArray<Detail>) =>
-  detail
-    .map((entry) => `${senderHead(entry.sender)}\n${Text.cut(Text.firstLine(entry.text.trim()), PREVIEW)}`)
-    .join("\n\n")
+export const QueuedEntry = Schema.Struct({ sender: Schema.String, excerpt: Schema.String })
+
+export type QueuedEntry = typeof QueuedEntry.Type
+
+export const queuedEntry = (entry: Detail): QueuedEntry => ({
+  sender: senderHead(entry.sender),
+  excerpt: Text.cut(Text.firstLine(entry.text.trim()), PREVIEW),
+})
+
+const formatQueued = (entries: ReadonlyArray<QueuedEntry>) =>
+  entries.map((entry) => `${entry.sender}\n${entry.excerpt}`).join("\n\n")
+
+export const formatDelivery = (detail: ReadonlyArray<Detail>) => formatQueued(detail.map(queuedEntry))
 
 export const Taken = Schema.Struct({
   messageIds: Schema.Array(Schema.Number),
@@ -297,6 +306,19 @@ export class ExecutionAllocationFailed extends GuidedError<ExecutionAllocationFa
   () => ({
     action:
       "Check `vibest ls` before retrying: the session may exist without a running execution; `vibest doctor` shows the runtime.",
+  }),
+) {}
+
+export class SessionArchiveRefused extends GuidedError<SessionArchiveRefused>()(
+  "SessionArchiveRefused",
+  {
+    sessionId: Schema.String,
+    queued: Schema.Array(QueuedEntry),
+  },
+  409,
+  (e) => ({
+    message: `${e.sessionId} has ${e.queued.length} queued message${e.queued.length === 1 ? "" : "s"} it has not taken; archiving drops them:\n\n${formatQueued(e.queued)}`,
+    action: `Pass --yes (\`vibest archive --yes ${e.sessionId}\`) to archive it and drop them without telling their senders, or let ${e.sessionId} take them first.`,
   }),
 ) {}
 
@@ -615,7 +637,10 @@ export const HandoffInput = Schema.Struct({
   ),
 }).annotate({ identifier: "SessionHandoffInput" })
 
-export const ArchiveInput = Schema.Struct({ keepWorktree: Schema.optional(Schema.Boolean) }).annotate({
+export const ArchiveInput = Schema.Struct({
+  keepWorktree: Schema.optional(Schema.Boolean),
+  yes: Schema.optional(Schema.Boolean),
+}).annotate({
   identifier: "SessionArchiveInput",
 })
 

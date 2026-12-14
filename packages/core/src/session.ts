@@ -13,6 +13,7 @@ import {
   SessionNotFound,
   RuntimeUnreachable,
   SessionBusy,
+  type SessionArchiveRefused,
   type AgentNotFound,
   HarnessUnavailable,
 } from "@vibest/schema/session"
@@ -106,7 +107,10 @@ export interface Interface {
   readonly archive: (
     id: SessionSchema.Id,
     options?: Archive.ArchiveOptions,
-  ) => Effect.Effect<ArchiveOutcome, NoRuntime | SessionNotFound | SessionBusy | RuntimeUnreachable | RuntimeError>
+  ) => Effect.Effect<
+    ArchiveOutcome,
+    NoRuntime | SessionNotFound | SessionBusy | SessionArchiveRefused | RuntimeUnreachable | RuntimeError
+  >
   readonly stop: (
     id: SessionSchema.Id,
     actor: Actor,

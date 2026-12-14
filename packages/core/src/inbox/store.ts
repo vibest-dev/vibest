@@ -25,6 +25,7 @@ import {
   queuedFrom,
   queueSend,
   tellSender,
+  unhandedTaskWhere,
   untakenTask,
   waitingOn,
 } from "./sql.ts"
@@ -168,12 +169,23 @@ export const make = Effect.gen(function* () {
       dropUnsent(sql, bus, sessionId, reason).pipe(Effect.asVoid, Effect.orDie),
     ),
 
-    unsentDelegation: Effect.fn("InboxStore.unsentDelegation")((sessionId: string) =>
-      inboxWhere(
+    dropQueued: Effect.fn("InboxStore.dropQueued")((sessionId: string, reason: string) =>
+      moveInbox(
         sql,
-        sql`m.recipient_session_id = ${sessionId} AND m.status IN ('pending', 'delivering')
-          AND m.id = (SELECT message_id FROM session WHERE id = ${sessionId})`,
-      ).pipe(Effect.orDie),
+        bus,
+        sql`recipient_session_id = ${sessionId} AND (status = 'pending'
+          OR (status = 'delivering' AND id = (SELECT message_id FROM session WHERE id = ${sessionId})))`,
+        "dropped",
+        { reason },
+      ).pipe(Effect.asVoid, Effect.orDie),
+    ),
+
+    dropUnhandedTask: Effect.fn("InboxStore.dropUnhandedTask")((sessionId: string, reason: string) =>
+      moveInbox(sql, bus, unhandedTaskWhere(sql, sessionId), "dropped", { reason }).pipe(Effect.asVoid, Effect.orDie),
+    ),
+
+    unhandedTask: Effect.fn("InboxStore.unhandedTask")((sessionId: string) =>
+      inboxWhere(sql, unhandedTaskWhere(sql, sessionId)).pipe(Effect.orDie),
     ),
 
     claimed: Effect.fn("InboxStore.claimed")((sessionId: string, ids?: ReadonlyArray<number>) =>

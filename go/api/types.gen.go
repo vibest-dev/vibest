@@ -6453,6 +6453,7 @@ func (v *SessionAck) UnmarshalJSON(data []byte) error {
 
 type SessionArchiveInput struct {
 	KeepWorktree *bool `json:"keepWorktree,omitzero"`
+	Yes          *bool `json:"yes,omitzero"`
 }
 
 func (v SessionArchiveInput) MarshalJSON() ([]byte, error) {
@@ -6460,6 +6461,36 @@ func (v SessionArchiveInput) MarshalJSON() ([]byte, error) {
 }
 
 func (v *SessionArchiveInput) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type SessionArchiveRefusedEncodedQueuedItem struct {
+	Sender  string `json:"sender"`
+	Excerpt string `json:"excerpt"`
+}
+
+func (v SessionArchiveRefusedEncodedQueuedItem) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *SessionArchiveRefusedEncodedQueuedItem) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type SessionArchiveRefusedEncoded struct {
+	Tag       string                                   `json:"_tag"`
+	Message   *string                                  `json:"message,omitzero"`
+	Action    *string                                  `json:"action,omitzero"`
+	ActionBy  *ErrorActionBy                           `json:"actionBy,omitzero"`
+	SessionId string                                   `json:"sessionId"`
+	Queued    []SessionArchiveRefusedEncodedQueuedItem `json:"queued"`
+}
+
+func (v SessionArchiveRefusedEncoded) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *SessionArchiveRefusedEncoded) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
