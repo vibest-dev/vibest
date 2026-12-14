@@ -1,4 +1,4 @@
-import type { Environment } from "@vibest/schema/environment"
+import { type Environment, EnvironmentIncompatible, EnvironmentUnavailable } from "@vibest/schema/environment"
 import type { Actor } from "@vibest/schema/event"
 import { type EdgeSpec, type Session, SessionNotFound } from "@vibest/schema/session"
 import { LayerNode } from "@vibest/util/layer-node"
@@ -60,13 +60,42 @@ const make = Effect.gen(function* () {
       }
     }
 
-    if (localEdges.length > 0)
+    const applied: Array<string> = []
+
+    if (localEdges.length > 0) {
       yield* mode === "link"
         ? sessionStore.linkSessions(localEdges, actor)
         : sessionStore.unlinkSessions(localEdges, actor)
+      applied.push("here")
+    }
 
-    for (const [environmentId, batch] of remoteEdges)
-      yield* mode === "link" ? remote.link(environmentId, batch) : remote.unlink(environmentId, batch)
+    for (const [environmentId, batch] of remoteEdges) {
+      const partly = (message: string) =>
+        applied.length === 0
+          ? message
+          : `${message}; the ${mode} applied ${applied.join(", ")} but not on ${environmentId}: run it again once ${environmentId} is back, and it completes`
+
+      yield* (mode === "link" ? remote.link(environmentId, batch) : remote.unlink(environmentId, batch)).pipe(
+        Effect.catchTags({
+          EnvironmentUnavailable: (e) =>
+            Effect.fail(
+              new EnvironmentUnavailable({
+                ...(e.environmentId !== undefined && { environmentId: e.environmentId }),
+                status: e.status,
+                message: partly(e.message),
+              }),
+            ),
+          EnvironmentIncompatible: (e) =>
+            Effect.fail(
+              new EnvironmentIncompatible({
+                ...(e.environmentId !== undefined && { environmentId: e.environmentId }),
+                message: partly(e.message),
+              }),
+            ),
+        }),
+      )
+      applied.push(`on ${environmentId}`)
+    }
 
     return { edges }
   })
