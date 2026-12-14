@@ -1,6 +1,7 @@
 # AGENTS.md
 
 Project rules live in [`.agents/rules/`](.agents/rules/). Read them before changing code in this repository.
+Use the [design and review checklist](.agents/rules/way-of-working.md) when planning or reviewing a change.
 
 ## Engineering principles
 

@@ -1,6 +1,6 @@
 # HttpApi, Transport, and Naming
 
-1. **Single Contract and Transport**: one `HttpApi.make("server")` (`effect/http-api`) in `@vibest/protocol` (OpenAPI spec at `packages/protocol/openapi.json`, regenerated via `pnpm --filter @vibest/protocol contract`, which also writes the Go client), served on `~/.vibest/vibest.sock` (`0600`) for all local CLI commands, `@vibest/client`, harness integrations (`claude`, `pi`, `agy`, `grok`), and `vibest connect` SSH tunnels, plus vibestd's TCP listener: the same API on a `127.0.0.1:<port>` authenticated by `authorization: Bearer <token>` for clients that can only speak HTTP over TCP, such as the herdr-app mods (`Origin` rejected with `403`; every endpoint served with the `Tcp` caller, so an endpoint that needs a session, a project or another vibestd refuses it by itself; `issue.list`, `issue.get`, `attention.list`, `attention.resolve`, `project.current`, `experimental.attention.ui` and `project.move` take the project as an optional `directory`, which only a user caller may give). Zero second Unix socket and zero custom JSON-RPC / NDJSON-RPC server. Clients are generated from the contract, never written by hand. Every entity, every answer and every request body is defined once in packages/schema and built in packages/core; HTTP answers, stream events, CLI JSON and the plugin API return that definition unchanged, and packages/protocol holds only endpoints and envelopes.
+1. **One [HttpApi](../../packages/protocol/src/api.ts).** Local clients, harnesses and SSH tunnels share `${VIBEST_HOME}/vibest.sock` (`0600`); no second socket or custom RPC server. The [TCP listener](../../packages/server/src/tcp-listener.ts) serves the same API on `127.0.0.1` only, requires `Authorization: Bearer <token>`, rejects `Origin` with 403 and uses the `Tcp` caller with endpoint access checks. Follow [caller and project identity rules](identity-context.md). Define entities, requests and answers once in `@vibest/schema`; core builds entities. Derive [public projections](../../packages/schema/src/session-public.ts) from domain schemas. Protocol owns endpoints and envelopes. Generate clients from the contract, never by hand: [TypeScript](../../packages/client/src/client.ts) uses `HttpApiClient`; `pnpm --filter @vibest/protocol contract` regenerates [OpenAPI and Go](../../packages/protocol/script/contract.ts).
 2. **One-Domain-One-File Decomposition**: `packages/protocol/src/groups/<domain>.ts` pairs 1:1 with `packages/server/src/handlers/<domain>.ts`. The groups: `server`, `project`, `session`, `inbox`, `hook`, `worktree`, `agent`, `harness`, `runtime`, `plugin`, `mcp`, `codemode`, `automation`, `integration`, `credential`, `secret`, `generate`, `issue`, `attention`, `usage`, `environment`, `remote`, `event`, `debug`.
 3. **Naming Convention**:
    - Group `server.<domain>` (singular lowercase noun), endpoint `<domain>.<action>` (camelCase action, as OpenCode;
@@ -83,9 +83,8 @@
      Nothing is added for an extension nobody has asked for; the shape only must not have to break when one comes.
      No tool can judge a name's plainness or foresee a second kind, so R17 is a review rule.
 
-   Exception for the stable calls: `server.ping` and `server.stop` are frozen ([protocol-versioning.md](protocol-versioning.md)
-   4), so `server.stop` keeps the error list it had at protocol 35, with `NoSuchSession` (`{ id, message }`) under that
-   name, through its own `StableCallerMiddleware`. The naming lint and the protocol test allow `NoSuchSession` there only.
+   Preserve the [frozen contracts](protocol-versioning.md) of `server.ping` and `server.stop`. Only `server.stop`
+   keeps `NoSuchSession` (`{ id, message }`) through `StableCallerMiddleware`.
 
    Exceptions, following OpenCode: the bodies of `@opencode/schema` (`Model`, `Credential`, `Connection`, `Integration`,
    `Form`, `Generate`) are OpenCode's own and keep its names, `id` and `ID` casing included: `Model.Ref` (`providerID`),
@@ -100,8 +99,6 @@
      identity, retrying a write whose outcome is unknown).
    - A definite cause is a typed field the guide branches on, not a sentence written at the failure site.
 6. **CLI Verb and Identifier Convention**:
-   - Top-level `vibest ls` and every resource listing subcommand use `ls` with no `list` alias (`vibest project ls`, `vibest issue ls`, `vibest attention ls`, `vibest harness ls`, `vibest agent ls`, `vibest mcp ls`, `vibest automation ls`, `vibest environment ls`, `vibest skill ls`, `vibest auth ls`, `vibest secret ls`). Deletion subcommands use canonical `remove` with `rm` as convenience alias (`vibest environment remove`, `vibest mcp remove`, `vibest automation remove`, `vibest auth remove`, `vibest secret remove`).
-   - Human, prompt and JSON surfaces show the full, bare session id (`ses_…`, OpenCode's `Identifier`). Use `--environment-id` to select another environment by UUID, never by name. In JSON, a cross-environment session reference is `{ environmentId, sessionId }`.
+   - Use `ls` for top-level and resource listings, never `list` as an alias. Use `remove` for deletion, with `rm` as its alias.
+   - For session ids and addressing, follow [agents-sessions.md §4](agents-sessions.md).
 7. **`vibest api`**: its discovery lines come from the contract, so a group or operation whose one line is not enough to choose from gets a better description or summary in `packages/protocol/src/groups/*.ts`, never wording in the CLI.
-
-Status: in force on `main` (PR #653 CLI short session IDs; PR #658 unified `HttpApi` over single `vibest.sock`; I-162 one vocabulary, protocol 36).
