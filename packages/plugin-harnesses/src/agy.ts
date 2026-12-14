@@ -143,6 +143,7 @@ const agyDefinition: Harness.HarnessDefinition = {
   id: "agy",
   binary: "agy",
   delivery: "typed",
+  promptStartsTurn: true,
   ownHarnessSessionId: false,
   systemPromptInPrompt: true,
   interrupt: { keys: ["esc"] },
@@ -161,7 +162,7 @@ const agyDefinition: Harness.HarnessDefinition = {
   ],
   models: { args: () => ["--output-format", "json", "models"], answer: agyModels },
   harnessSessionIdOf: agyConversation,
-  prompt: (event) => (event.hookEventName === "PreInvocation" ? {} : undefined),
+  prompt: (event) => (event.hookEventName === "PreInvocation" && event.invocationNum === 0 ? {} : undefined),
   guardCall: agyGuardCall,
   guardAnswer: (reason) => (reason ? { decision: "deny", reason } : { decision: "allow" }),
 }

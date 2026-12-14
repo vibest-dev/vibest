@@ -39,7 +39,7 @@ export type ArchiveOptions = {
 const interruptNote = (stopped: boolean) =>
   stopped
     ? "it was working: interrupted, then "
-    : `it did not stop within ${Duration.format(STOP_WAIT)} of the interrupt; `
+    : `it did not confirm the interrupt within ${Duration.format(STOP_WAIT)}; `
 
 export const make = Effect.gen(function* () {
   const sessionStore = yield* SessionStore.Service
@@ -78,25 +78,14 @@ export const make = Effect.gen(function* () {
       const h = session.process === null ? undefined : yield* live(session)
       const owned = terminalOf(session)?.target
       const reasons: Array<string> = []
-      const seen = owned === undefined || h === undefined ? ("absent" as const) : yield* agentState(h, owned)
-      const working = busy(seen)
       const execution = yield* sessionStore.openExecution(id)
 
-      if (working || execution !== undefined) {
-        let stopped = false
-
-        if (working && h !== undefined && owned !== undefined) {
-          stopped = yield* interruptAgent(h, session, owned, options.actor)
-          const still = execution !== undefined && (yield* sessionStore.openExecution(id)) === execution
-          reasons.push(
-            !stopped
-              ? `it did not stop within ${Duration.format(STOP_WAIT)} of the interrupt; its terminal closed anyway`
-              : still
-                ? `it did not confirm the interrupt within ${Duration.format(STOP_WAIT)}; its terminal closed anyway`
-                : "it was working: interrupted, then its terminal closed",
-          )
-        }
-
+      if (execution !== undefined && h !== undefined && owned !== undefined) {
+        reasons.push(
+          (yield* interruptAgent(h, session, owned, options.actor))
+            ? "it was working: interrupted, then its terminal closed"
+            : `it did not confirm the interrupt within ${Duration.format(STOP_WAIT)}; its terminal closed anyway`,
+        )
         session = yield* requireSession(sessionStore, id)
       }
 
@@ -181,10 +170,8 @@ export const make = Effect.gen(function* () {
             (yield* inboxStore.waitingOn(id)))
         )
           return { stopped: false, message: `${id} is not idle; it keeps running` }
-        const working = busy(state) || (yield* sessionStore.executionAccepted(id))
+        const working = yield* sessionStore.executionTaken(id)
         const interrupted = working ? yield* interruptAgent(h, session, terminal, actor) : false
-
-        if (interrupted && execution !== undefined) yield* sessionStore.closeExecution(id, execution, "interrupted")
 
         const failed = yield* h.close(terminal).pipe(
           Effect.as(undefined),

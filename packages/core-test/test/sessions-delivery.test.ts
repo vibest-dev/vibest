@@ -557,7 +557,7 @@ describe.concurrent("Session", () => {
       )
 
       const first = yield* Effect.forkChild(sessions.interrupt(id))
-      yield* untilVirtual(keysTo, (keys) => keys.length === 2)
+      yield* untilVirtual(keysTo, (keys) => keys.length === 1)
       yield* writeEnd(id, "grok", { text: "" })
       yield* TestClock.adjust("20 seconds")
       yield* Fiber.join(first)
@@ -569,7 +569,7 @@ describe.concurrent("Session", () => {
       yield* sessions.userPrompt(id, typed!)
       yield* herdr.updateAgent(id, (agent) => ({ ...agent, status: "working", seq: agent.seq + 1 }))
       const echoed = yield* Effect.forkChild(sessions.interrupt(id))
-      yield* untilVirtual(keysTo, (keys) => keys.length >= 3)
+      yield* untilVirtual(keysTo, (keys) => keys.length === 3)
       yield* writeEnd(id, "grok", { text: "" })
       yield* TestClock.adjust("20 seconds")
       yield* Fiber.join(echoed)
@@ -704,7 +704,7 @@ describe.concurrent("Session", () => {
       assert.include((yield* herdr.callsTo("open"))[0]!.argv.at(-1)!, "do it")
       const integration = yield* Integration.Service
       const who = { id, harness: AGY.id }
-      const thought = JSON.stringify({ hookEventName: "PreInvocation" })
+      const thought = JSON.stringify({ hookEventName: "PreInvocation", invocationNum: 0 })
       const sql = yield* SqlClient.SqlClient
 
       const before = yield* sql<{

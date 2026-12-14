@@ -169,8 +169,9 @@ the runtime owns its connections to its product.
 
 - [Harness integrations](../../.agents/rules/harness-integration.md) send `hook.prompt` and `hook.executionEnd` over HTTP on
   `vibest.sock`. Core records matched outcomes and replies. Neither an idle terminal nor a process exit proves success.
-  [`vibest interrupt`](../../packages/core/src/session/delivery.ts) leaves the execution unchanged if the terminal
-  goes idle but the interrupt is not confirmed.
+  An interrupt ([`vibest interrupt`](../../packages/core/src/session/delivery.ts), a steered send, stop, archive) is
+  confirmed only when the open execution ends through its end hook (completed, failed or interrupted) within the stop
+  wait; the terminal status is not read. Unconfirmed, the command says so and the execution is unchanged.
 - Every runtime supplies `events`. Core [subscribes](../../packages/core/src/runtime/registry.ts) rather than polling in
   the background. It retries a failed stream, not a cancelled subscription. Core [reconciles](../../packages/core/src/session/reconcile.ts)
   at startup and each time the runtime comes online. An unknown [agent status](#3-the-interface) does not confirm message pickup.
@@ -178,8 +179,11 @@ the runtime owns its connections to its product.
   (the runtime's `agentStatus`, passed through), and the execution is opened by the prompt hook and closed by the
   execution-end hook. An execution event never changes the status, and a status report never opens or accepts an
   execution. Executions open and close only through hooks, an interrupt and the process exit: no status report
-  opens, accepts or closes one. A harness that misses its end hook (agy sends no `Stop` after an Esc) leaves the
-  execution open until its next end hook, an interrupt or the process exit, and queued messages wait for it. Reconciliation cannot reconstruct a missing reply. A [late report](../features/sessions.md#s5-reading-sessions) naming that
+  opens, accepts or closes one. A harness that misses its end hook leaves the execution open until its next end hook or the
+  process exit, and queued messages wait for it. A definition whose `promptStartsTurn` is set (agy, which sends no
+  `Stop` after an Esc) reports a prompt only at the start of a turn: a prompt hook that arrives while a started
+  execution is open ends that execution interrupted, with no reply, and opens a new one; an open execution not yet
+  started (a message vibest typed) is started instead. A later end hook without an execution id ends only the newest. Reconciliation cannot reconstruct a missing reply. A [late report](../features/sessions.md#s5-reading-sessions) naming that
   execution can settle it, never a newer one. Core [does not guess](../../packages/core/src/session/transition.ts) when
   a report without an execution id could belong to an earlier unresolved execution of the same process.
 - First input in the launch: a harness definition's `promptArgs` are the arguments after which the first message always comes last. `Harness.harnessArgv` (`@vibest/plugin`) is the only
@@ -210,7 +214,7 @@ the runtime owns its connections to its product.
   once the start releases the session lock instead of after the ready timeout. When a harness exits with an execution it never started working on, the exit notice to
   its creator says so and carries the last 10 lines of its terminal.
 - The input box is the person's: vibestd never clears it before it types a message (a first task, delivered messages,
-  a retype). Not clearing first does not keep an unsent draft unsent. A harness definition's `clearKeys` are sent in one case only. The open execution must be the one tracked in memory: `Typed.prompt` when a message or retype is typed, or `openFirst` when the launch's first message is in the argv (agy's `--prompt-interactive` included). The harness echoing that text as a submitted prompt does not change the tracking. The definition must interrupt by keys, and the stop must be observed: the terminal is no longer working or blocked, or the execution completed, failed, or was interrupted, within the stop wait. `session.interrupt`, a steered `session.send`, `session.stop`, and `session.archive` call that interrupt. The keys remove the prompt the harness may draw back (grok does when the interrupt lands before it starts working). A draft the person typed while that execution ran can be erased with them. An unobserved stop sends no keys. grok's `clearKeys` are `ctrl+a` then `ctrl+k`.
+  a retype). Not clearing first does not keep an unsent draft unsent. A harness definition's `clearKeys` are sent in one case only. The open execution must be the one tracked in memory: `Typed.prompt` when a message or retype is typed, or `openFirst` when the launch's first message is in the argv (agy's `--prompt-interactive` included). The harness echoing that text as a submitted prompt does not change the tracking. The definition must interrupt by keys, and the stop must be observed: the execution completed, failed, or was interrupted through its end hook within the stop wait; the terminal status is not read. `session.interrupt`, a steered `session.send`, `session.stop`, and `session.archive` call that interrupt. The keys remove the prompt the harness may draw back (grok does when the interrupt lands before it starts working). A draft the person typed while that execution ran can be erased with them. An unobserved stop sends no keys. grok's `clearKeys` are `ctrl+a` then `ctrl+k`.
 - Known and accepted, not handled: on herdr-core a typed message waits behind a person's draft only for the core's own
   hold (measured from the person's last key); a draft left unsent past it is submitted together with the delivered
   message. On runtimes without a hold (herdr, Rex) the message is typed after whatever draft is in the box and
@@ -233,8 +237,10 @@ a plugin's hooks, and an `--add-dir` folder reorders agy's workspace); `~/.vibes
 vibestd points at the install's `harnesses`, so an update does not break the entry. The folder's `vibest/` holds `plugin.json`, `hooks.json`, `hook.sh` and the builtin skills. Its hooks run
 `hook.sh` with the plugin root as working directory: `SessionStart` (agy runs it after the first input, with the
 `conversationId`) and `PreInvocation` (before each model call) post to `POST /api/hook/agy/prompt` on `$VIBEST_HOME/vibest.sock`, which records
-the conversation and, when no execution is open, opens and starts one for the person's turn, whose text it does not carry (a
-later `PreInvocation` of the same turn changes nothing). agy on herdr-core writes no OSC 7501 and has no ready hook, so its
+the conversation. Only a `PreInvocation` with `invocationNum` 0 (the first model call of a turn) is a prompt: with no
+execution open it opens and starts one for the person's turn, whose text it does not carry; it starts an open execution
+vibest typed; and, since agy's definition sets `promptStartsTurn`, it ends an open execution that already started
+interrupted (no reply) and opens a new one. agy on herdr-core writes no OSC 7501 and has no ready hook, so its
 readiness and busy state follow from these executions; `Stop` posts to `POST /api/hook/agy/execution-end`, the
 execution end, `failed` when agy names an `error`. The reply is not in the `Stop` payload: vibestd reads the `transcriptPath`
 that this `Stop` names, on the machine that received the hook (a session in another environment keeps its transcript there, and
@@ -244,8 +250,9 @@ when that path is missing, relative, unreadable, or the file is not in that shap
 reply rather than the wrong text. `vibest read` still shows the terminal. Hooks carry no marker for agy's own
 subagents, which run their own conversations in the same process: `hook.sh`
 forwards `prompt` and `stop` only for the first conversation the process reports (kept in
-`$TMPDIR/vibest-<uid>/agy-<session>-<process>`). agy fires no hook when the person presses Esc, and vibest does not work around it: the execution
-stays open until the next `Stop`, `vibest interrupt`, or the process exit. vibest writes
+`$TMPDIR/vibest-<uid>/agy-<session>-<process>`). agy fires no hook when the person presses Esc: the execution
+stays open until the person's next prompt (which ends it interrupted, as above) or the process exit. `vibest interrupt`
+presses Esc as well, so it is not confirmed and the execution stays open. vibest writes
 nothing to the terminal for agy and sets no `--settings`: classic herdr detects agy's state from its screen (it finds agy by
 process name: vibest types every command line), and on herdr-core agy writes no OSC 7501, so its status is `unknown` and its
 `execution` alone says whether it works. The added folder shows in agy's workspace list and the agent can read it, as Claude's `--plugin-dir`
@@ -254,7 +261,7 @@ into the guard's shape (`run_command` as `Bash`, `read_file` as `Read`, `write_f
 and the older names agy documents), and `deny` stops the call (agy shows the reason only in the expanded tool row). A
 failed post answers `deny` from `hook.sh` with the reason `vibest harness hook` gave, but the guard is fail-open where agy is: a hook agy cannot start, or one
 that passes its 30 s timeout, is skipped and the tool runs; and sessions run with `--dangerously-skip-permissions`, so
-nothing else asks first. agy's `clearKeys` (the tracked open execution, including `openFirst` for its argv prompt, after an observed stop: the terminal left working and blocked, or that execution ended, within the stop wait) are `ctrl+e` and then `ctrl+u` 40 times: `ctrl+u` empties the line before the
+nothing else asks first. agy's `clearKeys` (the tracked open execution, including `openFirst` for its argv prompt, after an observed stop: that execution ended through its end hook within the stop wait) are `ctrl+e` and then `ctrl+u` 40 times: `ctrl+u` empties the line before the
 cursor and, at a line's start, joins it to the line above, so this empties a box of up to 20 lines whose cursor is on its
 last line (a long paste is one `[Pasted text]` line); Esc and Ctrl+C leave agy's box as it is.
 

@@ -6,7 +6,7 @@ registered once in `~/.gemini/config/plugins.json` by `vibest harness setup agy`
 `vibest/` holds `plugin.json`, `hooks.json`, `hook.sh` and the builtin skills.
 
 - **the conversation and the execution start**: `SessionStart` (after the first input) and `PreInvocation` (before each
-  model call) post to `POST /api/hook/agy/prompt` on `$VIBEST_HOME/vibest.sock`; vibestd records the conversation id it resumes with
+  model call; vibestd reads only the first of a turn, `invocationNum` 0) post to `POST /api/hook/agy/prompt` on `$VIBEST_HOME/vibest.sock`; vibestd records the conversation id it resumes with
   `agy --conversation` and shows the session working.
 - **the execution end**: `Stop` posts to `POST /api/hook/agy/execution-end`; the execution completes, or fails with
   agy's `error`. The reply is the transcript step that `Stop` names (`transcriptPath`), read by vibestd on the machine
@@ -19,7 +19,7 @@ registered once in `~/.gemini/config/plugins.json` by `vibest harness setup agy`
   agy that could say so. While it waits, vibest's startup step accepts agy's folder trust dialog.
 - **typed messages**: later messages are typed into agy without clearing the input box first. That does not keep a
   draft you left there unsent: the runtime may submit it with the message (herdr-core after its own hold, herdr and
-  Rex at once). The clear keys (`ctrl+e`, then `ctrl+u` 40 times) follow a tracked open execution (`Typed.prompt`, or `openFirst` for this argv prompt) after an observed stop (the terminal left working and blocked, or that execution completed, failed, or was interrupted, within the stop wait). `session.interrupt`, a steered send, stop, and archive call that interrupt, and that can erase a draft typed while that execution ran. An unobserved stop sends no keys.
+  Rex at once). The clear keys (`ctrl+e`, then `ctrl+u` 40 times) follow a tracked open execution (`Typed.prompt`, or `openFirst` for this argv prompt) after an observed stop (that execution completed, failed, or was interrupted through its end hook within the stop wait; the terminal status is not read). `session.interrupt`, a steered send, stop, and archive call that interrupt, and that can erase a draft typed while that execution ran. An unobserved stop sends no keys.
 - **agy's own subagents** run their own conversations in the same process and fire the same hooks; only the first
   conversation the process reports goes to vibestd.
 
@@ -30,8 +30,11 @@ agy's other settings and credentials are not read or changed.
 
 ## Limits (agy 1.5.9)
 
-- Esc fires no hook, and vibest does not work around it: an execution the person stops with Esc stays open until
-  agy's next `Stop`, `vibest interrupt` or the process exit, and queued messages wait for it.
+- Esc fires no hook: an execution the person stops with Esc stays open, and queued messages wait for it, until the
+  person's next prompt or the process exit. agy's definition says every prompt starts a new turn (`promptStartsTurn`), so
+  that next prompt ends the open execution interrupted, with no reply, and opens a new one; a later `Stop` ends only the
+  newest execution. `vibest interrupt` presses Esc too, so it reports the interrupt as not confirmed and leaves the
+  execution open.
 - The guard is fail-open where agy is: a hook agy cannot start, or one past its 30 s timeout, is skipped and the tool
   runs, with nothing else asking first (`--dangerously-skip-permissions`).
 - Each new folder a session runs in (every worktree) is added to the profile's `trustedWorkspaces` by agy itself when

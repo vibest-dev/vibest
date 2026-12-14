@@ -10,7 +10,7 @@ import { type SessionRow, harnessIdOf } from "../database/rows.ts"
 import { Harnesses, pulls } from "../harness/registry.ts"
 import { Inbox } from "../inbox.ts"
 import type { HarnessDefinition } from "../plugin/domains.ts"
-import { agentState, alive, type Runtime, stateOf, type Terminal } from "../runtime/registry.ts"
+import { alive, type Runtime, type Terminal } from "../runtime/registry.ts"
 import { SessionLive } from "./live.ts"
 import { Screen } from "./screen.ts"
 import { SessionStore } from "./store.ts"
@@ -19,7 +19,6 @@ import { notReadyMessage, READY_TIMEOUT, STARTUP_DIALOG_POLL, Typed } from "./ty
 export * as Executions from "./executions.ts"
 
 export const STOP_WAIT = Duration.seconds(10)
-export const HOOK_GRACE = Duration.seconds(10)
 
 export type Pickup = Data.TaggedEnum<{
   Taken: {}
@@ -56,45 +55,52 @@ export const make = Effect.gen(function* () {
     const stop =
       interrupt === undefined || interrupt === "integration"
         ? Effect.void
-        : h.send(terminal, { keys: interrupt.keys }).pipe(Effect.ignore)
+        : h.send(terminal, { keys: interrupt.keys }).pipe(
+            Effect.catchIf(
+              (e) => e.code !== "unreachable",
+              () => Effect.void,
+            ),
+          )
 
     const open = yield* sessionStore.openExecution(session.id)
 
     if (actor !== undefined && open !== undefined)
       yield* Ref.set((yield* track(session.id)).interruptedBy, { execution: open, actor })
 
+    if (open === undefined) {
+      yield* stop
+
+      return false
+    }
+
     const clear = yield* typed.clearAfterInterrupt(h, session, terminal, open)
 
-    const settledNow = agentState(h, terminal).pipe(
-      Effect.map((seen) => {
-        const state = stateOf(seen)
-
-        return state !== undefined && state !== "working" && state !== "blocked"
-      }),
+    const ended = Effect.map(
+      sessionStore.latestReply(session.id),
+      (last) =>
+        last?.executionId === open &&
+        (last.outcome === "completed" || last.outcome === "failed" || last.outcome === "interrupted"),
     )
 
-    if (interrupt === "integration" && open !== undefined) yield* inbox.interrupt(session.id, open)
+    if (interrupt === "integration") yield* inbox.interrupt(session.id, open)
 
     const stopped = yield* awaitEvent(
       stop.pipe(
-        Effect.andThen(settledNow),
-        Effect.map((idle) => (idle ? Option.some(true) : Option.none())),
+        Effect.andThen(ended),
+        Effect.map((done) => (done ? Option.some(true) : Option.none())),
       ),
       (event) =>
         Effect.succeed(
-          (event.type === "terminal.state" &&
-            sameTerminal(event.data.terminal, terminal) &&
-            event.data.state !== "working" &&
-            event.data.state !== "blocked") ||
-            ((event.type === "session.execution.completed" ||
-              event.type === "session.execution.failed" ||
-              event.type === "session.execution.interrupted") &&
-              event.data.sessionId === session.id)
+          (event.type === "session.execution.completed" ||
+            event.type === "session.execution.failed" ||
+            event.type === "session.execution.interrupted") &&
+            event.data.sessionId === session.id &&
+            event.data.executionId === open
             ? Option.some(true)
             : Option.none(),
         ),
       STOP_WAIT,
-      settledNow,
+      ended,
     ).pipe(Effect.provideService(Bus.Service, bus))
 
     if (stopped) yield* clear

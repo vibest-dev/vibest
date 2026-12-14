@@ -28,6 +28,7 @@ export type Input =
       readonly text: string | undefined
       readonly at: number
       readonly reporter?: number | undefined
+      readonly newTurn?: boolean | undefined
     }
   | {
       readonly type: "ended"
@@ -94,6 +95,8 @@ const confirmed = (outcome: string | null) =>
   outcome === "completed" || outcome === "failed" || outcome === "interrupted"
 
 const finishable = (outcome: string | null) => outcome === null || outcome === "lost" || outcome === "not_started"
+
+const NEW_TURN: ExecutionEnd = { outcome: "interrupted", failure: { message: "a new prompt started before it ended" } }
 
 const endFacts = (
   sessionId: string,
@@ -162,6 +165,14 @@ const typed = (
 
   if (input.text === "") return IGNORED
   const open = rows.find((row) => row.open)
+
+  if (input.newTurn === true && open?.started === true) {
+    const ended = endFacts(sessionId, open, NEW_TURN, input.at, undefined)
+    const closed = rows.map((row) => (row.id === open.id ? { ...row, open: false } : row))
+    const next = typed(sessionId, closed, process, { ...input, newTurn: false })
+
+    return { ...next, facts: [...ended, ...next.facts] }
+  }
 
   if (input.text === undefined) return personTurn(sessionId, rows, open, process, input.at)
 

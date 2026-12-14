@@ -131,6 +131,7 @@ export interface Interface {
     text: string | undefined,
     at?: number,
     process?: number,
+    newTurn?: boolean,
   ) => Effect.Effect<number | undefined>
   readonly typeTaken: (id: SessionSchema.Id, ids: ReadonlyArray<number>) => Effect.Effect<void>
   readonly inMemory: Effect.Effect<{
