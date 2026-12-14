@@ -9,7 +9,6 @@ import { agentName, fromPool, type HerdrTerminal } from "@vibest/runtime-herdr/t
 import { Environment } from "@vibest/schema/environment"
 import { RuntimeUnreachable } from "@vibest/schema/session"
 import { Effect, Fiber, Stream } from "effect"
-import { ChildProcessSpawner } from "effect/process"
 import { TestClock } from "effect/testing"
 
 const SESSION = "11111111-2222-4333-8444-555555555555"
@@ -321,11 +320,7 @@ describe("runtime-herdr machines: remote terminal targets", () => {
         sessions: Effect.succeed([]),
       })
 
-      const runtime = yield* fromPool({
-        pool,
-        spawner: yield* ChildProcessSpawner.ChildProcessSpawner,
-        scope: yield* Effect.scope,
-      })
+      const runtime = yield* fromPool().pipe(Effect.provideService(HerdrPool, pool))
 
       const terminal: HerdrTerminal = {
         session: "vibest",
