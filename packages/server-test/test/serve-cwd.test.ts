@@ -1,8 +1,8 @@
 import { assert, describe, it } from "@effect/vitest"
 import { services } from "@vibest/cli/vibestd/platform.bun"
 import { spawnServer } from "@vibest/client/client"
+import { tempDirectory } from "@vibest/core/fakes/directory"
 import { Layout } from "@vibest/schema/layout"
-import { tempDirectory } from "@vibest/testkit/fakes"
 import { Effect, FileSystem, Schedule } from "effect"
 
 describe("server children run from /, not the caller's directory", () => {

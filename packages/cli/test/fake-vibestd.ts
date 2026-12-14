@@ -1,7 +1,7 @@
 import http from "node:http"
 
+import { tempDirectory } from "@vibest/core/fakes/directory"
 import { PROTOCOL } from "@vibest/schema/version"
-import { tempDirectory } from "@vibest/testkit/fakes"
 import { Effect, Path, Schema } from "effect"
 
 import { VERSION } from "../src/version.ts"

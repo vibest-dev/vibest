@@ -22,8 +22,8 @@ export { f } from "@vibest/server/server"
     ])
   })
 
-  it("forbids @vibest/testkit in every packages/*/src/** and allows it in **/test/** and **/*.test.ts", () => {
-    const tk = `import { tempDirectory } from "@vibest/testkit/fakes"\nexport const v = tempDirectory\n`
+  it("forbids cli's fakes in every packages/*/src/** and allows them in **/test/** and **/*.test.ts", () => {
+    const tk = `import { testLayer } from "@vibest/cli/fakes/fakes"\nexport const v = testLayer\n`
 
     const forbidden = [
       "packages/core/src/a.ts",
@@ -35,12 +35,7 @@ export { f } from "@vibest/server/server"
       "tools/verify/src/a.ts",
     ]
 
-    const allowed = [
-      "packages/core/test/a.test.ts",
-      "packages/server/test/a.test.ts",
-      "packages/cli/test/a.test.ts",
-      "packages/testkit/src/a.ts",
-    ]
+    const allowed = ["packages/core/test/a.test.ts", "packages/server/test/a.test.ts", "packages/cli/test/a.test.ts"]
 
     expect(oxlintFindingsOf(Object.fromEntries([...forbidden, ...allowed].map((file) => [file, tk])))).toEqual(
       Object.fromEntries([
@@ -50,7 +45,7 @@ export { f } from "@vibest/server/server"
     )
   })
 
-  it("forbids a package's fakes/ in every packages/*/src/** and allows them in tests, testkit and other fakes", () => {
+  it("forbids a package's fakes/ in every packages/*/src/** and allows them in tests and other fakes", () => {
     const named = `import { fakeGitLayer } from "@vibest/core/fakes/fake-git"\nexport const v = fakeGitLayer\n`
     const relative = `import { fakeGitLayer } from "../fakes/fake-git.ts"\nexport const v = fakeGitLayer\n`
 
@@ -59,7 +54,7 @@ export { f } from "@vibest/server/server"
         "packages/server/src/a.ts": named,
         "packages/core/src/a.ts": relative,
         "packages/server/test/a.test.ts": named,
-        "packages/testkit/src/a.ts": named,
+        "packages/cli/fakes/a.ts": named,
         "packages/server/fakes/a.ts": named,
         "packages/core/test/a.test.ts": relative,
       }),
@@ -67,7 +62,7 @@ export { f } from "@vibest/server/server"
       "packages/server/src/a.ts": ["1 vibest(package-imports)"],
       "packages/core/src/a.ts": ["1 vibest(package-imports)"],
       "packages/server/test/a.test.ts": [],
-      "packages/testkit/src/a.ts": [],
+      "packages/cli/fakes/a.ts": [],
       "packages/server/fakes/a.ts": [],
       "packages/core/test/a.test.ts": [],
     })
@@ -76,17 +71,17 @@ export { f } from "@vibest/server/server"
   it("holds a package's fakes/ to the packages its src may import", () => {
     const server = `import { serve } from "@vibest/server/serve"\nexport const v = serve\n`
     const utilFake = `import { fakeHandle } from "@vibest/util/fakes/fake-handle"\nexport const v = fakeHandle\n`
-    const testkit = `import { memoryBus } from "@vibest/testkit/bun"\nexport const v = memoryBus\n`
+    const cliFake = `import { testLayer } from "@vibest/cli/fakes/fakes"\nexport const v = testLayer\n`
 
     expect(
       oxlintFindingsOf({
         "packages/core/fakes/server.ts": server,
-        "packages/core/fakes/testkit.ts": testkit,
+        "packages/core/fakes/cli.ts": cliFake,
         "packages/core/fakes/util.ts": utilFake,
       }),
     ).toEqual({
       "packages/core/fakes/server.ts": ["1 vibest(package-imports)"],
-      "packages/core/fakes/testkit.ts": ["1 vibest(package-imports)"],
+      "packages/core/fakes/cli.ts": ["1 vibest(package-imports)"],
       "packages/core/fakes/util.ts": [],
     })
   })

@@ -1,13 +1,15 @@
 import { assert, describe } from "@effect/vitest"
+import { asCli, asEntry, client, failureTag, test } from "@vibest/cli/fakes/rpc-helpers"
 import { AutomationService } from "@vibest/core/automation/service"
 import { archived } from "@vibest/core/database/rows"
+import { FakeGit } from "@vibest/core/fakes/fake-git"
+import { until } from "@vibest/core/fakes/observe"
+import { makeRepository } from "@vibest/core/fakes/repository"
 import { ProjectArchive } from "@vibest/core/project/archive"
 import { SessionLive } from "@vibest/core/session/live"
 import { SessionStore } from "@vibest/core/session/store"
 import { SessionId } from "@vibest/schema/id"
 import { Layout } from "@vibest/schema/layout"
-import { FakeGit, makeRepository, until } from "@vibest/testkit/fakes"
-import { asCli, asEntry, client, failureTag, test } from "@vibest/testkit/rpc-helpers"
 import { Cause, Effect, Exit, FileSystem, Option } from "effect"
 
 const openProject = (repo: string) =>

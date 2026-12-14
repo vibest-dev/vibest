@@ -1,7 +1,7 @@
 import { assert, it } from "@effect/vitest"
+import { testLayer } from "@vibest/cli/fakes/session"
 import { Plugin, SessionSendFailed } from "@vibest/plugin/builtin"
 import { Session as PublicSession } from "@vibest/schema"
-import { testLayer } from "@vibest/testkit/session"
 import { Effect } from "effect"
 
 const missingId = PublicSession.Id.make("ses_0123456789abABCDEFGHIJKLMN")

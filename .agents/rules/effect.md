@@ -26,4 +26,4 @@ Status: rules 1, 2, 7 and 8 hold on main: every service module in core, server a
 - Rule 10: `@vibest/util/bounded` detaches the interrupt of a late fiber (`Effect.forkDetach`).
 - Rule 12: mcp's `client.ts`, `oauth.ts`, `oauth-callback.ts`, `oauth-fetch.ts` and `stdio.ts` run effects behind SDK callbacks.
 - Rule 13: `dispatch/handoff.ts` (`Dispatch.handoff`, the candidate's start), `runtime/registry.ts` (`runtimesHere`) and `environment/environments.ts` (`ensure`) catch every cause, pure interrupts included, outside a supervision point; the supervision wrappers `reactor.ts` (`logFailure`) and `plugin/supervisor.ts` (the first activation) end a pure interrupt quietly instead of passing it on, and `session/delivery.ts` (`undeliverable`) returns on one.
-- Rule 14: `packages/testkit/src/session.ts` composes server's `services` root with server's `Identity`, `Shutdown`, `EnvironmentTransport` and `UpdateCheck` for integration tests.
+- Rule 14: `packages/cli/fakes/session.ts` composes server's `services` root with server's `Identity`, `Shutdown`, `EnvironmentTransport` and `UpdateCheck` for integration tests.

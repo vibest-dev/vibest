@@ -14,8 +14,7 @@ import { FakeProcesses } from "@vibest/core/fakes/fake-processes"
 import { harnessLayer, harnessesLayer, noHostEnv } from "@vibest/core/fakes/harnesses"
 import { newUuid } from "@vibest/core/fakes/ids"
 import { until } from "@vibest/core/fakes/observe"
-import { makeRepository } from "@vibest/core/fakes/repository"
-import { onlineEvents, unusedRuntime } from "@vibest/core/fakes/runtime"
+import { unusedRuntime } from "@vibest/core/fakes/runtime"
 import { Harness } from "@vibest/core/harness"
 import { Harnesses } from "@vibest/core/harness/registry"
 import { Subscriptions } from "@vibest/core/harness/subscriptions"
@@ -79,10 +78,8 @@ import {
 import { SecureRandom } from "effect/crypto"
 import { ChildProcessSpawner } from "effect/process"
 
-import { services as platformServices } from "./bun.ts"
+import { services as platformServices } from "../src/vibestd/platform.bun.ts"
 import { compile, fakeGit, fakeProcesses, fakeRuntime, platform } from "./layers.ts"
-
-export { makeRepository, onlineEvents, unusedRuntime }
 
 export const runtimeNode = fakeRuntime()
 

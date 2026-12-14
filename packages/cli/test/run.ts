@@ -1,4 +1,4 @@
-import * as Fakes from "@vibest/testkit/fakes"
+import * as Fakes from "@vibest/cli/fakes/fakes"
 
 import { binary } from "../script/workspace.ts"
 

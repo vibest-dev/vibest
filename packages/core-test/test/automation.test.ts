@@ -10,12 +10,12 @@ import {
 } from "@vibest/core/automation"
 import { Bus, equalToReplay } from "@vibest/core/bus"
 import { Database } from "@vibest/core/database/database"
+import { memorySqlite } from "@vibest/core/fakes/sqlite"
 import { Projectors } from "@vibest/core/reactor"
 import { Automation as AutomationSchema } from "@vibest/schema/automation"
 import { Mcp as McpSchema } from "@vibest/schema/mcp"
 import { ProjectEvent } from "@vibest/schema/project-event"
 import { SessionEvent } from "@vibest/schema/session-event"
-import { memorySqlite } from "@vibest/testkit/bun"
 import {
   Clock,
   Cron,

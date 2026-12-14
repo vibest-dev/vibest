@@ -1,6 +1,6 @@
 import { assert, describe, it } from "@effect/vitest"
+import { twoMachines } from "@vibest/cli/fakes/machines-fakes"
 import { cliHeaders } from "@vibest/client/client"
-import { twoMachines } from "@vibest/testkit/machines-fakes"
 import { Effect, type Schema } from "effect"
 
 import { services } from "../src/vibestd/platform.bun.ts"

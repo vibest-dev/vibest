@@ -1,32 +1,25 @@
 import { assert, describe } from "@effect/vitest"
+import { authed } from "@vibest/cli/fakes/fakes"
+import { asCli, asEntry, client, test as rpcTest } from "@vibest/cli/fakes/rpc-helpers"
+import { type TestOptions, type TestServices } from "@vibest/cli/fakes/session"
 import { protocolHeaders } from "@vibest/client/client"
 import { withHeaders } from "@vibest/client/unix-http"
 import { executionStateOf } from "@vibest/core/database/rows"
+import { FakeProcesses } from "@vibest/core/fakes/fake-processes"
+import { CLAUDE, AGY, PI } from "@vibest/core/fakes/harnesses"
+import { newSessionId } from "@vibest/core/fakes/ids"
+import { until, untilVirtual, writeEnd } from "@vibest/core/fakes/observe"
+import { makeRepository } from "@vibest/core/fakes/repository"
 import { Inbox } from "@vibest/core/inbox"
 import { InboxStore } from "@vibest/core/inbox/store"
 import { Project } from "@vibest/core/project"
 import { Drain } from "@vibest/core/runtime/drain"
 import { Session } from "@vibest/core/session"
 import { SessionStore } from "@vibest/core/session/store"
+import { FakeRuntime } from "@vibest/plugin/fakes/fake-runtime"
 import { sessionHeaders } from "@vibest/protocol/protocol"
 import { SessionId } from "@vibest/schema/id"
 import { Stop } from "@vibest/server/stop"
-import {
-  authed,
-  CLAUDE,
-  AGY,
-  FakeRuntime,
-  PI,
-  FakeProcesses,
-  makeRepository,
-  newSessionId,
-  type TestOptions,
-  type TestServices,
-  until,
-  untilVirtual,
-  writeEnd,
-} from "@vibest/testkit/fakes"
-import { asCli, asEntry, client, test as rpcTest } from "@vibest/testkit/rpc-helpers"
 import { Cause, Deferred, Effect, Exit, Fiber, Option, type Schema, type Scope, Stream } from "effect"
 
 const INSTANCE = "00000000-0000-4000-8000-000000000001"

@@ -2,19 +2,13 @@ import childProcess from "node:child_process"
 import util from "node:util"
 
 import { assert, describe, it } from "@effect/vitest"
+import { PATH_WITHOUT_HARNESS_CLIS, pingOf, recordedInfo, runVibestd as startVibestd } from "@vibest/cli/fakes/fakes"
 import { probe } from "@vibest/client/client"
 import { LOG_MAX_BYTES } from "@vibest/client/logging"
-import { tempDaemonLayout } from "@vibest/core/fakes/directory"
+import { tempDaemonLayout, tempDirectory } from "@vibest/core/fakes/directory"
 import { ID } from "@vibest/schema/id"
 import { Layout } from "@vibest/schema/layout"
 import { PROTOCOL } from "@vibest/schema/version"
-import {
-  PATH_WITHOUT_HARNESS_CLIS,
-  pingOf,
-  recordedInfo,
-  runVibestd as startVibestd,
-  tempDirectory,
-} from "@vibest/testkit/fakes"
 import { Effect, Fiber, FileSystem } from "effect"
 
 import { server as host } from "../src/vibestd/host.bun.ts"

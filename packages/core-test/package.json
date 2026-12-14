@@ -23,7 +23,6 @@
     "@vibest/protocol": "workspace:*",
     "@vibest/runtime-herdr": "workspace:*",
     "@vibest/schema": "workspace:*",
-    "@vibest/testkit": "workspace:*",
     "@vibest/typescript": "workspace:*",
     "@vibest/util": "workspace:*",
     "@vibest/vitest": "workspace:*",

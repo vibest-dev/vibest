@@ -1,8 +1,8 @@
 import { assert, describe, it } from "@effect/vitest"
+import { twoMachines } from "@vibest/cli/fakes/machines-fakes"
 import { services } from "@vibest/cli/vibestd/platform.bun"
 import { cliHeaders, withHeaders } from "@vibest/client/client"
 import { ENVIRONMENT_ID_HEADER } from "@vibest/schema/headers"
-import { twoMachines } from "@vibest/testkit/machines-fakes"
 import { Effect, FileSystem } from "effect"
 
 import { httpRequest } from "./http-fixture.ts"

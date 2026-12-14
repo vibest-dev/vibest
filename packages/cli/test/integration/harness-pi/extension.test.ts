@@ -2,39 +2,30 @@ import net from "node:net"
 
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent"
 import { assert, describe, it } from "@effect/vitest"
+import { savedSession, testLayer } from "@vibest/cli/fakes/fakes"
+import { asCli, test as rpcTest } from "@vibest/cli/fakes/rpc-helpers"
+import { type TestServices } from "@vibest/cli/fakes/session"
+import { httpServer } from "@vibest/cli/vibestd/platform.bun"
 import { connect } from "@vibest/client/client"
+import { tempDirectory, projectOf } from "@vibest/core/fakes/directory"
+import { CLAUDE, AGY, PI } from "@vibest/core/fakes/harnesses"
+import { EXECUTIONS, until, untilVirtual } from "@vibest/core/fakes/observe"
+import { makeRepository } from "@vibest/core/fakes/repository"
 import { Inbox } from "@vibest/core/inbox"
 import { InboxStore } from "@vibest/core/inbox/store"
 import { Project } from "@vibest/core/project"
 import { noticeEnvelope } from "@vibest/core/session/replies"
 import { SessionStore } from "@vibest/core/session/store"
+import { extension, services, skillsDir, vibestMessage } from "@vibest/harness-pi/src/extension.ts"
+import { Pi } from "@vibest/harness-pi/src/pi.ts"
+import { FakeRuntime } from "@vibest/plugin/fakes/fake-runtime"
 import { Layout } from "@vibest/schema/layout"
 import { Session } from "@vibest/schema/session"
 import * as Server from "@vibest/server/server"
-import { httpServer } from "@vibest/testkit/bun"
-import {
-  FakeRuntime,
-  makeRepository,
-  savedSession,
-  tempDirectory,
-  CLAUDE,
-  AGY,
-  PI,
-  testLayer,
-  EXECUTIONS,
-  type TestServices,
-  until,
-  untilVirtual,
-  projectOf,
-} from "@vibest/testkit/fakes"
-import { asCli, test as rpcTest } from "@vibest/testkit/rpc-helpers"
 import { ConfigProvider, Effect, Exit, FileSystem, Layer, Path, type Schema, Scope } from "effect"
 import { ChildProcessSpawner } from "effect/process"
 import { SqlClient } from "effect/sql"
 import { TestClock } from "effect/testing"
-
-import { extension, services, skillsDir, vibestMessage } from "../src/extension.ts"
-import { Pi } from "../src/pi.ts"
 
 type FakeEvent = Schema.JsonObject
 

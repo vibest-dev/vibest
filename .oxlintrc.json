@@ -182,7 +182,7 @@
       }
     },
     {
-      "files": ["**/test/**", "**/*.test.ts", "packages/testkit/src/**", "packages/*/fakes/**", "e2e/**", "replay/**"],
+      "files": ["**/test/**", "**/*.test.ts", "packages/*/fakes/**", "e2e/**", "replay/**"],
       "rules": {
         "typescript/consistent-type-assertions": "off"
       }

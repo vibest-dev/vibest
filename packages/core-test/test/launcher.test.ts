@@ -1,17 +1,17 @@
 import path from "node:path"
 
 import { assert, describe, it } from "@effect/vitest"
+import { test } from "@vibest/cli/fakes/sessions-helpers"
+import { database, session } from "@vibest/core/fakes/db"
 import { projectOf } from "@vibest/core/fakes/directory"
+import { makeRepository } from "@vibest/core/fakes/repository"
+import { memorySqlOnly } from "@vibest/core/fakes/sqlite"
 import { SessionLaunch } from "@vibest/core/session/entry"
 import { Launcher } from "@vibest/core/session/launcher"
 import { SessionStore } from "@vibest/core/session/store"
 import { FakeRuntime } from "@vibest/plugin/fakes/fake-runtime"
 import { Environment } from "@vibest/schema/environment"
 import { Project } from "@vibest/schema/project"
-import { memorySqlOnly } from "@vibest/testkit/bun"
-import { makeRepository } from "@vibest/testkit/session"
-import { test } from "@vibest/testkit/sessions-helpers"
-import { database, session } from "@vibest/testkit/unit-helpers"
 import { Effect } from "effect"
 
 const insertTopLevel = (projectId: string, name: string, cwd: string) =>

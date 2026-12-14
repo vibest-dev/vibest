@@ -1,9 +1,9 @@
 import { assert } from "@effect/vitest"
+import { runInput, test } from "@vibest/cli/fakes/sessions-helpers"
 import { Admission } from "@vibest/core/dispatch/admission"
+import { makeRepository } from "@vibest/core/fakes/repository"
 import { Session } from "@vibest/core/session"
 import { FakeRuntime } from "@vibest/plugin/fakes/fake-runtime"
-import { makeRepository } from "@vibest/testkit/session"
-import { runInput, test } from "@vibest/testkit/sessions-helpers"
 import { Effect } from "effect"
 
 test(

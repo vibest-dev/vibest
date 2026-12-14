@@ -1,6 +1,15 @@
 import { assert, describe } from "@effect/vitest"
+import {
+  idleSession,
+  sessionWorktree,
+  runInput,
+  runWorking,
+  sqlNotices,
+  test,
+} from "@vibest/cli/fakes/sessions-helpers"
 import { exitedAt, terminalOf } from "@vibest/core/database/rows"
 import { joinVirtual, settled, until } from "@vibest/core/fakes/observe"
+import { makeRepository } from "@vibest/core/fakes/repository"
 import { Runtimes } from "@vibest/core/runtime/registry"
 import { Secret } from "@vibest/core/secret/secret"
 import { Exits } from "@vibest/core/session/exits"
@@ -9,8 +18,6 @@ import { Spill } from "@vibest/core/spill"
 import { FakeRuntime } from "@vibest/plugin/fakes/fake-runtime"
 import { KIND as RUNTIME } from "@vibest/runtime-herdr/terminal-runtime"
 import { Layout } from "@vibest/schema/layout"
-import { makeRepository } from "@vibest/testkit/session"
-import { idleSession, sessionWorktree, runInput, runWorking, sqlNotices, test } from "@vibest/testkit/sessions-helpers"
 import { Effect, FileSystem, Layer, Path } from "effect"
 
 describe.concurrent("an exited session", () => {

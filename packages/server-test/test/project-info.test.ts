@@ -1,9 +1,11 @@
 import { assert, describe } from "@effect/vitest"
+import { authed } from "@vibest/cli/fakes/fakes"
+import { asCli, client, failureTag, test } from "@vibest/cli/fakes/rpc-helpers"
+import { newUuid } from "@vibest/core/fakes/ids"
+import { makeRepository } from "@vibest/core/fakes/repository"
 import { peerHeaders } from "@vibest/protocol/protocol"
 import { Environment } from "@vibest/schema/environment"
 import { ProjectFolder } from "@vibest/schema/project-folder"
-import { authed, makeRepository, newUuid } from "@vibest/testkit/fakes"
-import { asCli, client, failureTag, test } from "@vibest/testkit/rpc-helpers"
 import { Effect } from "effect"
 
 describe("project info from the environment that owns the project", () => {
