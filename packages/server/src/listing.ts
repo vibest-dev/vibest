@@ -58,16 +58,14 @@ export const mergedPage = <A extends Created>(
     : { data: page.data, next: [last.createdAt, last.sessionId, last.environmentId] }
 }
 
-export const sessionListing = (deps: {
-  readonly projectStore: ProjectStore.Interface
-  readonly sessionStore: SessionStore.Interface
-  readonly projects: Project.Interface
-  readonly sessions: Session.Interface
-  readonly harness: Harness.Interface
-  readonly harnesses: Harnesses.Interface
-  readonly issueStore: IssueStore.Interface
-}) => {
-  const { projectStore, sessionStore, projects, sessions, harness, harnesses, issueStore } = deps
+const make = Effect.gen(function* () {
+  const projectStore = yield* ProjectStore.Service
+  const sessionStore = yield* SessionStore.Service
+  const projects = yield* Project.Service
+  const sessions = yield* Session.Service
+  const harness = yield* Harness.Service
+  const harnesses = yield* Harnesses.Service
+  const issueStore = yield* IssueStore.Service
   const infos = projectInfos(projects, projectStore)
 
   const onIssue = (projectId: string, refs: readonly SessionSchema.Ref[], page?: PageRequest) =>
@@ -195,26 +193,13 @@ export const sessionListing = (deps: {
   const statuses = (scope: ListScope) => sessions.statuses(filterOf(scope))
 
   return { listed, onIssue, statuses, watchDeltas }
-}
+})
 
-export type Interface = ReturnType<typeof sessionListing>
+export type Interface = Effect.Success<typeof make>
 
 export class Service extends Context.Service<Service, Interface>()("vibest/Listing") {}
 
-export const layer = Layer.effect(
-  Service,
-  Effect.gen(function* () {
-    return sessionListing({
-      projectStore: yield* ProjectStore.Service,
-      sessionStore: yield* SessionStore.Service,
-      projects: yield* Project.Service,
-      sessions: yield* Session.Service,
-      harness: yield* Harness.Service,
-      harnesses: yield* Harnesses.Service,
-      issueStore: yield* IssueStore.Service,
-    })
-  }),
-)
+export const layer = Layer.effect(Service, make)
 
 export const node = LayerNode.make({
   service: Service,

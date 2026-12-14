@@ -16,6 +16,7 @@ import { ServerHandlers } from "./handlers/server.ts"
 import { Observability } from "./observability.ts"
 import * as ShutdownDeadline from "./shutdown-deadline.ts"
 import type { ShutdownHost } from "./shutdown-deadline.ts"
+import { Stop } from "./stop.ts"
 import * as TcpListener from "./tcp-listener.ts"
 
 export * as Serve from "./serve.ts"
@@ -176,7 +177,7 @@ export const run = (host: Host, replacements: Replacements) =>
           SecretStore.node.replace(Layer.succeed(SecretStore.Service, vault.store)),
           Secret.node.replace(Layer.succeed(Secret.Service, vault.secret)),
           ServerHandlers.identityNode.replace(Layer.succeed(ServerHandlers.Identity, identity)),
-          ServerHandlers.shutdownNode.replace(Layer.succeed(ServerHandlers.Shutdown, shutdown)),
+          Stop.shutdownNode.replace(Layer.succeed(Stop.Shutdown, shutdown)),
         ],
       }),
     ).pipe(Effect.provideService(LogRedaction, vault.secret.redact))

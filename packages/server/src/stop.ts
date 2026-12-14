@@ -1,21 +1,25 @@
 import { awaitEvent, Bus } from "@vibest/core/bus"
-import type { Drain } from "@vibest/core/runtime/drain"
+import { Drain } from "@vibest/core/runtime/drain"
 import { ServerBusy, ServerStopping } from "@vibest/protocol/errors"
-import { Deferred, Duration, Effect, Option } from "effect"
+import { LayerNode } from "@vibest/util/layer-node"
+import { Context, Deferred, Duration, Effect, Option } from "effect"
+
+export * as Stop from "./stop.ts"
 
 export const DRAIN_TIMEOUT = Duration.seconds(5)
 
+export class Shutdown extends Context.Service<Shutdown, Deferred.Deferred<void>>()("vibest/ServerShutdown") {}
+
+export const shutdownNode = LayerNode.unbound(Shutdown)
+
 type Blocker = { readonly id: string; readonly reason: string }
 
-export interface StopDeps {
-  readonly drain: Drain.Interface
-  readonly bus: Bus.Interface
-  readonly shutdown: Deferred.Deferred<void>
-}
+export const stopOnce = Effect.gen(function* () {
+  const drain = yield* Drain.Service
+  const bus = yield* Bus.Service
+  const shutdown = yield* Shutdown
 
-export const stopOnce =
-  ({ drain, bus, shutdown }: StopDeps) =>
-  (instance: string, method: string) =>
+  return (instance: string, method: string) =>
     Effect.gen(function* () {
       if (!(yield* drain.begin)) return yield* new ServerStopping({ method })
       let last: Array<Blocker> = []
@@ -54,3 +58,4 @@ export const stopOnce =
         return { instance }
       }).pipe(Effect.onError(() => reopenUnlessShuttingDown))
     })
+})
