@@ -39,6 +39,10 @@ describe("session start: harness, provider and model are one group", () => {
 
         assert.deepStrictEqual(launch(decision), { harness: "claude", provider: "P", model: undefined })
         assert.deepStrictEqual(decision.decisions, { harness: "flag", provider: "flag" })
+
+        const named = yield* h.service.start({ ...child, harness: "claude" }, { type: "new", parent: stored })
+
+        assert.deepStrictEqual(launch(named), { harness: "claude", provider: undefined, model: undefined })
       }),
     ),
   )

@@ -1125,8 +1125,8 @@ A **new session** (`vibest run` or a new entry session, root or child):
 1. **Flags.** `--harness`, `--provider` and `--model` (or the API fields) are fixed; no hook changes them.
 2. **Candidate.** The first source that has a harness fills the fields the flags left: the agent definition
    ([S62](../features/sessions.md#s62-an-agents-own-harness)), then the parent session's group (children only). A
-   flag harness that differs from the candidate's drops its provider and model; a flag provider that differs drops its
-   model.
+   flag harness takes no candidate (its provider and model are only the flags'); a flag provider that differs from the
+   candidate's drops its model.
 3. **`session.start.before` hooks** run in plugin order and see the candidate. They may change any field that is not
    fixed. A hook that changes the harness clears provider and model, and one that changes the provider clears the
    model, unless that same hook sets them (or they were flags).

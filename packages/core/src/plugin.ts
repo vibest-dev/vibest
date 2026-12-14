@@ -505,11 +505,13 @@ export const makeHost = (options: { readonly timeout?: Duration.Input } = {}) =>
 
       return yield* Effect.gen(function* () {
         const base =
-          definition.harness !== undefined
-            ? { group: definition, by: `agent:${definition.id}` }
-            : kind.parent?.harness !== undefined
-              ? { group: kind.parent, by: "parent" }
-              : undefined
+          flags.harness !== undefined
+            ? undefined
+            : definition.harness !== undefined
+              ? { group: definition, by: `agent:${definition.id}` }
+              : kind.parent?.harness !== undefined
+                ? { group: kind.parent, by: "parent" }
+                : undefined
 
         const { group, decisions } = launchGroup(flags, base)
         const fixed: ReadonlyArray<string> = LAUNCH_FIELDS.filter((field) => flags[field] !== undefined)

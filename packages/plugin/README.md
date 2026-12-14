@@ -267,8 +267,8 @@ new task. The entry session does not submit this prompt.
 Harness, provider and model are one group, decided in this order on a new start:
 
 1. `--harness`, `--provider` and `--model` are fixed: a hook's write to them is ignored.
-2. The other fields start from a candidate: the agent definition's group when it names a harness, else the parent
-   session's group (children only). Hooks see this candidate.
+2. Without `--harness`, the other fields start from a candidate: the agent definition's group when it names a harness,
+   else the parent session's group (children only). Hooks see this candidate. `--harness` takes no candidate.
 3. Hooks run in plugin order; a later hook sees earlier edits. A hook may change any field that is not fixed. A hook
    that changes the harness clears provider and model, and one that changes the provider clears the model, unless it
    sets them itself in the same callback (or they are fixed).
