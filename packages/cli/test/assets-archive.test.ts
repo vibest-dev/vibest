@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest"
 
-import { decodeArchive, encodeArchive } from "../src/assets-archive.ts"
+import { encodeArchive } from "../script/assets-archive.ts"
+import { decodeArchive } from "../src/vibestd/assets.ts"
 
 const archive = (exec: number, plain: number) =>
   encodeArchive([

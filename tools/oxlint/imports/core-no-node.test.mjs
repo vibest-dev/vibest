@@ -29,6 +29,8 @@ describe("core-no-node", () => {
     expect(
       scopedFindings(`import fs from "node:fs"\nexport const v = fs\n`, "packages/cli/src/vibestd/helper.ts"),
     ).toEqual([])
-    expect(scopedFindings(`import fs from "node:fs"\nexport const v = fs\n`, "packages/server/src/a.ts")).toEqual([])
+    expect(scopedFindings(`import fs from "node:fs"\nexport const v = fs\n`, "packages/server/src/a.ts")).toEqual([
+      "1 vibest(no-host-builtins)",
+    ])
   })
 })

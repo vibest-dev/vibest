@@ -3,7 +3,7 @@ import fs from "node:fs"
 import path from "node:path"
 import zlib from "node:zlib"
 
-const MAGIC = Buffer.from("VBST")
+export const MAGIC = Buffer.from("VBST")
 const READY_MARKER = ".ready"
 
 export interface ArchiveEntry {
@@ -16,27 +16,6 @@ export interface MaterializedAssets {
   readonly root: string
   readonly harnesses: string
   readonly skills: string
-}
-
-export const encodeArchive = (entries: ReadonlyArray<ArchiveEntry>): Uint8Array => {
-  const sorted = [...entries].sort((a, b) => (a.path < b.path ? -1 : Number(a.path > b.path)))
-  const parts: Array<Buffer> = []
-  const header = Buffer.alloc(8)
-  MAGIC.copy(header, 0)
-  header.writeUInt32BE(sorted.length, 4)
-  parts.push(header)
-
-  for (const entry of sorted) {
-    const name = Buffer.from(entry.path, "utf8")
-    const meta = Buffer.alloc(2 + name.length + 8)
-    meta.writeUInt16BE(name.length, 0)
-    name.copy(meta, 2)
-    meta.writeUInt32BE(entry.mode & 0o111 ? 0o755 : 0o644, 2 + name.length)
-    meta.writeUInt32BE(entry.data.byteLength, 2 + name.length + 4)
-    parts.push(meta, Buffer.from(entry.data))
-  }
-
-  return zlib.gzipSync(Buffer.concat(parts), { level: 9 })
 }
 
 export const decodeArchive = (compressed: Uint8Array): ReadonlyArray<ArchiveEntry> => {
@@ -64,9 +43,6 @@ export const decodeArchive = (compressed: Uint8Array): ReadonlyArray<ArchiveEntr
 
   return entries
 }
-
-export const packFiles = (files: ReadonlyArray<{ readonly path: string; readonly file: string }>): Uint8Array =>
-  encodeArchive(files.map(({ path, file }) => ({ path, mode: fs.statSync(file).mode, data: fs.readFileSync(file) })))
 
 export const materializeAssets = (home: string, version: string, archive: Uint8Array): MaterializedAssets => {
   const hash = crypto.createHash("sha256").update(archive).digest("hex").slice(0, 16)
