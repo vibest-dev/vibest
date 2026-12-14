@@ -1,3 +1,4 @@
+import { local } from "./project-space.ts"
 import {
   type Activity,
   LOCAL,
@@ -155,5 +156,7 @@ export const extraLinks = (session: VibestSession, sessions: readonly VibestSess
 
   const names = new Map(sessions.map((s) => [s.session.sessionId, s.session.title]))
 
-  return session.session.to.flatMap(({ sessionId: id }) => (tree.has(id) ? [] : [names.get(id) ?? id.slice(0, 8)]))
+  return session.session.to.flatMap(({ sessionId: id }) =>
+    tree.has(id) ? [] : [names.get(id) ?? local(id).slice(0, 8)],
+  )
 }

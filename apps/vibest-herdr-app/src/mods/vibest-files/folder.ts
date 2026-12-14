@@ -2,8 +2,9 @@ import type { Context } from "gpui-kit"
 import { focused, panes, spaces, watchFolder } from "herdr"
 
 import { FILE_CHILD, panelShows } from "../../shared/panel-tabs.ts"
-import { startPlace, startRequest } from "../../shared/session-ui.ts"
+import { startPlace, startRequest, stoppedSession } from "../../shared/session-ui.ts"
 import { LOCAL } from "../../shared/vibest-model.ts"
+import { SharedVibestState } from "../../shared/vibest-source.ts"
 import { directory, type Entry, gitMarks, PER_FOLDER, repoFiles, TOTAL } from "./tree.ts"
 
 interface Where {
@@ -14,7 +15,16 @@ interface Where {
 
 const WATCH_MS = 2000
 
+const terminalMachine = (address: string | null | undefined): string | null | undefined => {
+  if (!address) return undefined
+
+  const slash = address.indexOf("/")
+
+  return slash === -1 ? null : address.slice(0, slash)
+}
+
 export class Folder {
+  feed = new SharedVibestState()
   where: Where = { key: "", cwd: null, on: null }
   saved = new Map<string, Set<string>>()
   entries = new Map<string, Entry[]>()
@@ -43,13 +53,23 @@ export class Folder {
       return { key: JSON.stringify([place.directory, on, place.projectId]), cwd: place.directory || null, on }
     }
 
+    const stopped = stoppedSession(this.feed.state.sessions)
+
+    if (stopped) {
+      const on = stopped.machine === LOCAL ? null : stopped.machine
+      const cwd = stopped.session.directory || null
+
+      return { key: JSON.stringify([cwd, on, stopped.session.projectId]), cwd, on }
+    }
+
     const f = focused()
     const pane = f?.pane ? panes().find((p) => p.pane === f.pane) : null
 
     if (pane?.mod) return this.where
     const space = spaces().find((s) => s.active)
-    const on = space?.machine ?? null
-    const cwd = pane?.cwd || f?.cwd || space?.folder || null
+    const fromTerminal = terminalMachine(f?.shown) ?? terminalMachine(f?.terminal) ?? terminalMachine(pane?.terminal)
+    const on = fromTerminal !== undefined ? fromTerminal : (space?.machine ?? null)
+    const cwd = f?.shown ? f.cwd || pane?.cwd || space?.folder || null : pane?.cwd || f?.cwd || space?.folder || null
 
     return { key: JSON.stringify([cwd, on, space?.id]), cwd, on }
   }
@@ -180,7 +200,7 @@ export class Folder {
     })
   }
 
-  revealFolder(relFolder: string, cx: Context): void {
+  revealFolder(relFolder: string, cx: Context, notify = true): void {
     const where = this.where
 
     if (!where.cwd || !relFolder) return
@@ -197,7 +217,7 @@ export class Folder {
     }
 
     if (missing.length === 0) {
-      cx.notify()
+      if (notify) cx.notify()
 
       return
     }
@@ -221,10 +241,10 @@ export class Folder {
       }
     })
 
-    cx.notify()
+    if (notify) cx.notify()
   }
 
-  reveal(filePath: string, cx: Context): void {
+  reveal(filePath: string, cx: Context, notify = true): void {
     const cwd = this.where.cwd
 
     if (!cwd) return
@@ -240,7 +260,7 @@ export class Folder {
 
     if (parts.length < 2) return
 
-    this.revealFolder(parts.slice(0, -1).join("/"), cx)
+    this.revealFolder(parts.slice(0, -1).join("/"), cx, notify)
   }
 
   collapseAll(cx: Context): void {

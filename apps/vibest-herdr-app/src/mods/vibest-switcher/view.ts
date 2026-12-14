@@ -19,9 +19,9 @@ export interface SwitcherUi {
 }
 
 const CARD_W = 200
-const CARD_H = 140
+const CARD_H = 168
 const PICKED_W = 236
-const PICKED_H = 164
+const PICKED_H = 192
 const GAP = 16
 const SLIDE = { duration: 160, easing: "ease-out" } as const
 const GROW = { duration: 120, easing: "ease-out" } as const
@@ -48,7 +48,7 @@ const cardView = (t: Theme, ui: SwitcherUi, card: SwitcherCard, index: number): 
     .transition("width", GROW)
     .transition("height", GROW)
     .p(12)
-    .gap(6)
+    .gap(4)
     .overflow_hidden()
     .rounded(RADIUS)
     .border(picked ? 2 : 1)

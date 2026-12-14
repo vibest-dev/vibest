@@ -1,9 +1,10 @@
 import { h_flex, v_flex } from "gpui-base"
-import { type AsyncContext, type Context, div, type Element, svg, View } from "gpui-kit"
+import { type AsyncContext, type Context, div, type Element, image, svg, View } from "gpui-kit"
 import { checking } from "herdr"
 
 import { chevron } from "../../shared/card.ts"
 import { harnessProblem, harnessView } from "../../shared/harness-list.ts"
+import { harnessVisual } from "../../shared/harness-visual.ts"
 import { ICON } from "../../shared/icon-button.ts"
 import { machineIcon } from "../../shared/machine-icons.ts"
 import { chooseMachine, startPlace, startRequest, startTop } from "../../shared/session-ui.ts"
@@ -81,6 +82,7 @@ export default class Start extends View {
   row(t: Theme, harness: VibestHarness): Element {
     const problem = harnessProblem(harness.availability)
     const usable = problem === "" && this.starting === null
+    const visual = harnessVisual(harness.id, [])
 
     return div()
       .id(`harness-${harness.id}`)
@@ -99,11 +101,19 @@ export default class Start extends View {
         if (usable) this.start(harness.id, cx)
       })
       .child(
+        visual.tint
+          ? svg(visual.icon)
+              .size(16)
+              .flex_none()
+              .text_color(usable ? t.foreground : t.dim)
+          : image(visual.icon).size(16).flex_none(),
+      )
+      .child(
         div()
           .flex_1()
           .min_w(0)
           .truncate()
-          .child(this.starting === harness.id ? `Starting ${harness.id}…` : harness.id),
+          .child(this.starting === harness.id ? `Starting ${visual.label}…` : visual.label),
       )
       .when(problem !== "", (el) => el.child(div().flex_none().text_size(SMALL()).child(problem)))
   }

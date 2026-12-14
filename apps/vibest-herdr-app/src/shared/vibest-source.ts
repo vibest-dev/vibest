@@ -104,6 +104,14 @@ export const sendMessage = async (sessionId: string, machine: string, text: stri
   await call("session.send", { params: { sessionId }, payload: { text }, machine })
 }
 
+export const stopSession = async (sessionId: string, machine: string): Promise<void> => {
+  await call("session.stop", { params: { sessionId }, machine })
+}
+
+export const archiveSession = async (sessionId: string, machine: string): Promise<void> => {
+  await call("session.archive", { params: { sessionId }, payload: {}, machine })
+}
+
 export const markSeen = async (sessionId: string, machine: string, finishedTurns: number): Promise<void> => {
   await call("session.seen", { params: { sessionId }, payload: { finishedTurns }, machine })
 }
@@ -180,7 +188,9 @@ const lists = async (machine: string): Promise<Lists> => {
 
   const [projects, sessions, statuses, harnesses, machines, ping] = await Promise.all([
     everyPage((cursor) => call("project.list", { query: { limit: LIMIT, cursor }, machine })),
-    everyPage((cursor) => call("session.list", { query: { allProjects: "true", limit: LIMIT, cursor }, machine })),
+    everyPage((cursor) =>
+      call("session.list", { query: { allProjects: "true", unarchived: "true", limit: LIMIT, cursor }, machine }),
+    ),
     call("session.status", { machine }),
     call("harness.list", { machine }),
     local ? call("machine.list") : undefined,
@@ -327,8 +337,8 @@ export class TurnReplies {
     return this.followed.failed
   }
 
-  follow(sessionId: string | null, cx: AsyncContext): void {
-    const run = this.followed.follow(sessionId)
+  follow(sessionId: string | null, cx: AsyncContext, machine = LOCAL): void {
+    const run = this.followed.follow(sessionId, machine)
 
     if (run !== null) this.start(run, cx)
   }
@@ -357,6 +367,7 @@ export class TurnReplies {
       const page = await call("experimental.session.log", {
         params: { sessionId: run.sessionId },
         query: { limit: "500", after: after > 0 ? String(after) : undefined },
+        machine: run.machine,
       })
 
       if (page === null || !this.followed.isLive(run)) return

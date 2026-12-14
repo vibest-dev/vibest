@@ -17,7 +17,7 @@ import { markRepliesRead, readReplies, sessionKey } from "../../shared/feed-view
 import { stoppedSession } from "../../shared/session-ui.ts"
 import { themeColors } from "../../shared/theme-colors.ts"
 import type { TurnReply } from "../../shared/turn-replies.ts"
-import { LOCAL, type VibestSession } from "../../shared/vibest-model.ts"
+import { type VibestSession } from "../../shared/vibest-model.ts"
 import { sendMessage, SharedVibestState, TurnReplies } from "../../shared/vibest-source.ts"
 import { type FeedUi, feedView } from "./view.ts"
 
@@ -67,6 +67,11 @@ export default class Feed extends View implements FeedUi {
       this.query = this.search.value()
       changed.notify()
     })
+  }
+
+  close(): void {
+    this.input.release()
+    this.search.release()
   }
 
   session(): VibestSession | null {
@@ -221,10 +226,9 @@ export default class Feed extends View implements FeedUi {
 
   render(): Element {
     const session = this.session()
-    const here = session !== null && session.machine === LOCAL
 
     if (!checking()) {
-      this.replies.follow(here ? session.session.sessionId : null, this.cx)
+      this.replies.follow(session?.session.sessionId ?? null, this.cx, session?.machine)
 
       const quoted = consumeQuoteAction()
 
@@ -240,7 +244,7 @@ export default class Feed extends View implements FeedUi {
         open: this.open,
         openRuns: this.openRuns,
         query: this.query,
-        here,
+        here: session !== null,
         stopped: session !== null && session.address === null,
         now: Date.now(),
       },

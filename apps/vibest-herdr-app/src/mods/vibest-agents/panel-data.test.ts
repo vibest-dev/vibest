@@ -143,6 +143,7 @@ describe("panel-data", () => {
 
     expect(sessionChipInfo("ses_abc123456789", [s])).toEqual({ session: s, label: "Builder" })
     expect(sessionChipInfo("ses_missing99999", [s])).toEqual({ session: null, label: "ses_missin" })
+    expect(sessionChipInfo("mac-mini/ses_da4204794ffe", [s])).toEqual({ session: null, label: "ses_da4204" })
   })
 
   it("reads a project, on this machine or another, only from a live watch that lists it there", () => {

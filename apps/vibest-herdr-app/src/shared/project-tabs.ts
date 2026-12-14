@@ -34,6 +34,7 @@ export interface LiveProjectSession {
 export interface PruneProjectTabsInput {
   readonly sessions: readonly LiveProjectSession[]
   readonly loadedSessionMachines: ReadonlySet<string>
+  readonly closing?: ReadonlySet<string>
 }
 
 export interface CloseProjectTabResult {
@@ -225,12 +226,17 @@ export const activateProjectTab = (
   return withProjectList(state, projectKey, { entries: capped.entries, activeKey: key, mru: capped.mru })
 }
 
-export const closeProjectTab = (state: ProjectTabsState, projectKey: string, key: string): CloseProjectTabResult => {
+export const closeProjectTab = (
+  state: ProjectTabsState,
+  projectKey: string,
+  key: string,
+  force = false,
+): CloseProjectTabResult => {
   const list = projectTabList(state, projectKey)
   const index = list.entries.findIndex((item) => entryTabKey(item) === key)
   const target = index === -1 ? undefined : list.entries[index]
 
-  if (!target || !isClosableEntry(target)) return { next: state, focus: null }
+  if (!target || (!force && !isClosableEntry(target))) return { next: state, focus: null }
 
   const entries = list.entries.filter((_, i) => i !== index)
   const valid = new Set(entries.map(entryTabKey))
@@ -307,20 +313,37 @@ export const projectTabAtIndex = (
   return projectTabList(state, projectKey).entries[oneBasedIndex - 1] ?? null
 }
 
-export const findProjectForSessionId = (state: ProjectTabsState, sessionId: string): string | null => {
+const bareSessionId = (id: string): string => id.slice(id.indexOf("/") + 1)
+
+export const findProjectForSessionId = (
+  state: ProjectTabsState,
+  sessionId: string,
+  machine?: string,
+): string | null => {
+  const wanted = bareSessionId(sessionId)
+
   for (const [projectKey, list] of Object.entries(state.byProject)) {
-    if (list.entries.some((entry) => entry.sessionId === sessionId)) return projectKey
+    if (
+      list.entries.some(
+        (entry) => (machine === undefined || entry.machine === machine) && bareSessionId(entry.sessionId) === wanted,
+      )
+    ) {
+      return projectKey
+    }
   }
 
   return null
 }
 
 export const pruneProjectTabs = (state: ProjectTabsState, live: PruneProjectTabsInput): ProjectTabsState => {
+  const closing = live.closing ?? new Set<string>()
   const liveByKey = new Map(live.sessions.map((s) => [sessionTabKey(s.machine, s.sessionId), s]))
   const topsByProject = new Map<string, LiveProjectSession[]>()
 
   for (const session of live.sessions) {
     if (!session.isTop || !session.running) continue
+
+    if (closing.has(sessionTabKey(session.machine, session.sessionId))) continue
 
     const list = topsByProject.get(session.projectKey) ?? []
 
@@ -341,7 +364,7 @@ export const pruneProjectTabs = (state: ProjectTabsState, live: PruneProjectTabs
     for (const entry of list.entries) {
       const key = entryTabKey(entry)
 
-      if (seen.has(key)) continue
+      if (seen.has(key) || closing.has(key)) continue
 
       const match = liveByKey.get(key)
 

@@ -1,5 +1,5 @@
 import { Text } from "@vibest/schema/text"
-import { EditorState, TextView, v_flex } from "gpui-base"
+import { Editor, EditorState, TextView, v_flex } from "gpui-base"
 import { type Color, type Element } from "gpui-kit"
 import { theme } from "herdr"
 
@@ -54,15 +54,26 @@ const LANG = new Map<string, string>([
 
 const MAX_CHARS = 400000
 
+export const codeView = (state: EditorState): Element => {
+  const fontFamily = terminalFont()
+  const editor = Editor.new(state).text_size(terminalFontSize()).flex_1().min_h(0)
+
+  return v_flex()
+    .size_full()
+    .min_h(0)
+    .on_mouse_down("left", (_e, clicked) => clicked.stop_propagation())
+    .child(fontFamily !== "" ? editor.font_family(fontFamily) : editor)
+}
+
 export const editorState = (path: string, text: string, options?: EditorStateOptions): EditorState => {
   const t = theme()
   const ext = (path.includes(".") ? (path.split(".").pop() ?? "txt") : "txt").toLowerCase()
   const language = options?.languageOverride ?? LANG.get(ext) ?? ext
+  const fontFamily = terminalFont()
 
-  return EditorState.new({
+  const init: Parameters<typeof EditorState.new>[0] = {
     language,
     readonly: true,
-    font_family: terminalFont(),
     font_size: terminalFontSize(),
     value: Text.cut(text, MAX_CHARS, "\n… (file truncated)"),
     soft_wrap: options?.softWrap ?? true,
@@ -87,5 +98,9 @@ export const editorState = (path: string, text: string, options?: EditorStateOpt
       list: t.ansi6,
       link: t.accent ?? t.ansi4,
     },
-  })
+  }
+
+  if (fontFamily !== "") init.font_family = fontFamily
+
+  return EditorState.new(init)
 }

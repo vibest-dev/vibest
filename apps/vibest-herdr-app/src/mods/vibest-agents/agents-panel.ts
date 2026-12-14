@@ -6,8 +6,8 @@ import { card, foldRow } from "../../shared/card.ts"
 import { harnessVisual } from "../../shared/harness-visual.ts"
 import { ICON } from "../../shared/icon-button.ts"
 import { showPanelTab } from "../../shared/panel-tabs.ts"
-import { groupAgents, type ProjectGroup } from "../../shared/project-groups.ts"
-import { relativeTime, type Selected, showSession, statusLabel } from "../../shared/session-ui.ts"
+import { groupAgents } from "../../shared/project-groups.ts"
+import { peekSession, relativeTime, type Selected, statusLabel } from "../../shared/session-ui.ts"
 import { SMALL, TEXT } from "../../shared/text-size.ts"
 import type { Theme } from "../../shared/theme-colors.ts"
 import {
@@ -70,21 +70,18 @@ const issueTag = (t: Theme, issue: VibestIssue): Element =>
     .child(statusIcon(t, issue.status))
     .child(div().text_color(t.muted).child(`I-${issue.number}`))
 
-const agentCard = (
-  t: Theme,
-  item: AgentCard,
-  quiet: boolean,
-  now: number,
-  group: ProjectGroup | undefined,
-): Element => {
+const agentCard = (t: Theme, item: AgentCard, quiet: boolean, now: number): Element => {
   const s = item.session
   const placed = item.issues.length > 0 || s.branch !== "" || item.startedBy !== null || s.machine !== LOCAL
 
   return card(t, v_flex().id(`agent-${s.machine}-${s.session.sessionId}`).flex_none(), "raised")
     .gap(CARD_PART_GAP)
-    .hover((el) => el.bg(t.hover))
-    .cursor_pointer()
-    .on_click(() => showSession(s, group))
+    .when(s.address !== null, (el) =>
+      el
+        .hover((s) => s.bg(t.hover))
+        .cursor_pointer()
+        .on_click(() => peekSession(s)),
+    )
     .child(
       h_flex()
         .gap(INLINE_GAP)
@@ -160,13 +157,13 @@ export const agentsBody = (
           .child(group ? "No agents under this conversation." : "No vibest projects yet."),
       ),
     )
-    .children(cards.active.map((item) => agentCard(t, item, false, now, group)))
+    .children(cards.active.map((item) => agentCard(t, item, false, now)))
     .when(folding, (el) =>
       el.child(
         foldRow(t, FINISHED, `${cards.finished.length} finished`, finishedShown, (cx) => ui.toggleGroup(FINISHED, cx)),
       ),
     )
-    .when(finishedShown, (el) => el.children(cards.finished.map((item) => agentCard(t, item, true, now, group))))
+    .when(finishedShown, (el) => el.children(cards.finished.map((item) => agentCard(t, item, true, now))))
     .children(
       offline.map((m) =>
         div()

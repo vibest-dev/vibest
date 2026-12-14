@@ -3,7 +3,7 @@ import { type Context, div, type Element } from "gpui-kit"
 
 import { actionPill, card, sectionLabel } from "../../shared/card.ts"
 import type { ProjectGroup } from "../../shared/project-groups.ts"
-import { showSession } from "../../shared/session-ui.ts"
+import { peekSession } from "../../shared/session-ui.ts"
 import { SMALL, TEXT } from "../../shared/text-size.ts"
 import type { Theme } from "../../shared/theme-colors.ts"
 import {
@@ -190,7 +190,7 @@ const drawnUi = (
           .child(
             "area" in field
               ? frame.py(INLINE_GAP).h(LONG_FIELD_HEIGHT).child(Textarea.new(field.area).size_full())
-              : frame.h(FIELD_HEIGHT).flex().items_center().child(Input.new(field.input).h_full()),
+              : frame.h(FIELD_HEIGHT).flex().items_center().child(Input.new(field.input).flex_1().min_w(0).h_full()),
           )
       }
 
@@ -272,7 +272,7 @@ const attentionCard = (
                 `att-ses-${item.attentionId}`,
                 linkedSession!.label,
                 "terminal",
-                linkedSession!.session?.address ? () => showSession(linkedSession!.session!, group) : null,
+                linkedSession!.session?.address ? () => peekSession(linkedSession!.session!) : null,
               ),
             ),
           ),
@@ -311,7 +311,7 @@ const attentionCard = (
               .border(1)
               .border_color(t.border)
               .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
-              .child(Input.new(ui.replyInput).h_full().text_size(SMALL()).text_color(t.foreground)),
+              .child(Input.new(ui.replyInput).flex_1().min_w(0).h_full().text_size(SMALL()).text_color(t.foreground)),
           )
           .child(
             actionPill(

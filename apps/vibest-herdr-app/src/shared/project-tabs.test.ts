@@ -296,4 +296,60 @@ describe("project-tabs", () => {
     expect(list.activeKey).toBe(sessionTabKey("local", "parent"))
     expect(projectTabAtIndex(pruned, "proj-a", 3)).toBeNull()
   })
+
+  it("closes a running top-level tab when forced and suppresses re-adding it while closing", () => {
+    let state = EMPTY_PROJECT_TABS
+
+    state = activateProjectTab(state, "proj-a", session("s1", "First"))
+    state = activateProjectTab(state, "proj-a", session("s2", "Second"))
+
+    const closed = closeProjectTab(state, "proj-a", sessionTabKey("local", "s2"), true)
+
+    expect(closed.focus).toEqual(session("s1", "First"))
+    expect(projectTabList(closed.next, "proj-a").entries).toEqual([session("s1", "First")])
+
+    const pruned = pruneProjectTabs(closed.next, {
+      sessions: [
+        {
+          projectKey: "proj-a",
+          machine: "local",
+          sessionId: "s1",
+          title: "First",
+          isTop: true,
+          running: true,
+          parentId: null,
+        },
+        {
+          projectKey: "proj-a",
+          machine: "local",
+          sessionId: "s2",
+          title: "Second",
+          isTop: true,
+          running: true,
+          parentId: null,
+        },
+      ],
+      loadedSessionMachines: new Set(["local"]),
+      closing: new Set([sessionTabKey("local", "s2")]),
+    })
+
+    expect(projectTabList(pruned, "proj-a").entries).toEqual([session("s1", "First")])
+  })
+
+  it("finds a project from either a bare tab session id or a machine-qualified remote session id", () => {
+    let state = EMPTY_PROJECT_TABS
+
+    state = activateProjectTab(state, "proj-remote", {
+      kind: "session",
+      machine: "mac-mini",
+      sessionId: "mac-mini/ses_remote",
+      title: "Remote",
+      topLevel: true,
+      running: true,
+    })
+
+    expect(findProjectForSessionId(state, "ses_remote", "mac-mini")).toBe("proj-remote")
+    expect(findProjectForSessionId(state, "mac-mini/ses_remote", "mac-mini")).toBe("proj-remote")
+    expect(findProjectForSessionId(state, "ses_remote", "local")).toBeNull()
+  })
 })

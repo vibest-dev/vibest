@@ -264,6 +264,19 @@ describe("events after the lists", () => {
     ).toHaveLength(RECENT_REPLIES)
   })
 
+  it("drops archived sessions from initial lists and live updates", () => {
+    const client = ready()
+    const archived = { ...SESSION("old"), sessionId: "s_old", state: "archived" as const }
+
+    client.deliver(event("session.updated", `{"session":${JSON.stringify(archived)}}`))
+    expect(client.state.sessions.map((s) => s.session.sessionId)).toEqual(["s1"])
+
+    const archivedS1 = { ...SESSION("entry"), state: "archived" as const }
+
+    client.deliver(event("session.updated", `{"session":${JSON.stringify(archivedS1)}}`))
+    expect(client.state.sessions).toEqual([])
+  })
+
   it("publishes harness lists, issues and replies apart from the view, and reads back what it published", () => {
     const client = ready()
     const before = published(client.state)
@@ -284,6 +297,17 @@ describe("events after the lists", () => {
       replies: repliesOf(replies),
     }).toEqual(ready().state)
     expect(viewOf("", "Connecting…")).toMatchObject({ projects: [], note: "Connecting…" })
+    expect(
+      viewOf(
+        JSON.stringify({
+          projects: [{ id: "p1", machine: "local", directory: "/r", changedAt: 1 }],
+          sessions: [{ id: "s1", projectId: "p1", machine: "local", parentId: null, status: "idle" }],
+          machines: [],
+          note: "",
+        }),
+        "Connecting…",
+      ),
+    ).toMatchObject({ projects: [], sessions: [], note: "Connecting…" })
     expect(harnessListsOf("")).toEqual([])
   })
 

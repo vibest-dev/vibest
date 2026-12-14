@@ -4,7 +4,7 @@ import { div, type Element } from "gpui-kit"
 import { card, chevron } from "../../shared/card.ts"
 import { ICON, iconButton } from "../../shared/icon-button.ts"
 import type { MachineMember, ProjectGroup } from "../../shared/project-groups.ts"
-import { relativeTime, showSession } from "../../shared/session-ui.ts"
+import { peekSession, relativeTime } from "../../shared/session-ui.ts"
 import { SMALL, TEXT } from "../../shared/text-size.ts"
 import type { Theme } from "../../shared/theme-colors.ts"
 import {
@@ -23,11 +23,9 @@ import {
   SECTION_GAP,
 } from "../../shared/tokens.ts"
 import type { VibestIssue, VibestIssueStatus } from "../../shared/vibest-source.ts"
-import { attentionSection } from "./attention-card.ts"
 import type { InspectorUi } from "./inspector-types.ts"
 import {
   artifactRelPath,
-  type BundleFailure,
   groupIssues,
   isClosedIssue,
   ISSUES_NOT_LOADED,
@@ -42,12 +40,6 @@ import {
 import { chipButton, noProject, statusIcon } from "./panel-parts.ts"
 
 const TEXT_INDENT = ICON + INLINE_GAP
-
-const FAILURES: Readonly<Record<BundleFailure, string>> = {
-  load: ISSUES_NOT_LOADED,
-  reply: "Couldn't send the reply",
-  dismiss: "Couldn't dismiss the item",
-}
 
 const COLUMN_MIN_HEIGHT = 120
 
@@ -89,7 +81,7 @@ const issueCard = (t: Theme, issue: VibestIssue, group: ProjectGroup | undefined
                 `issue-ses-${issue.issueId}-${idx}`,
                 info.label,
                 "terminal",
-                info.session?.address ? () => showSession(info.session!, group) : null,
+                info.session?.address ? () => peekSession(info.session!) : null,
               )
             }),
           )
@@ -232,11 +224,9 @@ export const issuesBody = (
   if (!group || !member) return noProject(t)
 
   const issues = bundle?.issues ?? []
-  const attention = bundle?.attention ?? []
   const groups = groupIssues(issues)
-  const issuesById = new Map(issues.map((issue) => [issue.issueId, issue]))
   const loading = bundle ? bundle.loading && bundle.loadedAt === 0 : true
-  const note = bundle?.failure ? FAILURES[bundle.failure] : ""
+  const note = bundle?.failure === "load" ? ISSUES_NOT_LOADED : ""
 
   return v_flex()
     .id("issues-list")
@@ -245,10 +235,9 @@ export const issuesBody = (
     .p(PANEL_INSET)
     .gap(SECTION_GAP)
     .overflow_y_scrollbar()
-    .when(attention.length > 0, (el) => el.child(attentionSection(t, attention, issuesById, group, ui)))
     .when(note !== "", (el) => el.child(div().text_size(SMALL()).text_color(t.dim).child(note)))
     .when(loading, (el) => el.child(div().text_size(TEXT()).text_color(t.dim).child("Loading issues…")))
-    .when(!loading && note === "" && groups.length === 0 && attention.length === 0, (el) =>
+    .when(!loading && note === "" && groups.length === 0, (el) =>
       el.child(div().text_size(TEXT()).text_color(t.muted).child("No issues in this project yet.")),
     )
     .when(issues.length > 0, (el) => el.child(issuesToolbar(t, openIssueCount(issues), ui)))

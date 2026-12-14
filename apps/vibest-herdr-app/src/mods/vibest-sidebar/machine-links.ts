@@ -28,7 +28,9 @@ export type ConnectAttempts = ReadonlyMap<string, ConnectAttempt>
 
 export interface MachineLinkRow {
   readonly name: string
+  readonly badge: string
   readonly note: string
+  readonly detail: string | null
   readonly why: string
   readonly canConnect: boolean
   readonly login: string | null
@@ -48,6 +50,14 @@ const NOTES = {
   needs_login: "Needs a login",
   needs_upgrade: "Runs another vibest version",
   unreachable: "Can't be reached",
+} as const satisfies Record<Exclude<MachineLinkStatus, "connected">, string>
+
+const BADGES = {
+  "not-added": "",
+  connecting: CONNECTING,
+  needs_login: "",
+  needs_upgrade: "Update vibest",
+  unreachable: "Offline",
 } as const satisfies Record<Exclude<MachineLinkStatus, "connected">, string>
 
 export const machineLinks = (
@@ -78,14 +88,21 @@ export const machineLinkRows = (links: readonly MachineLink[], attempts: Connect
 
     const row: Pick<MachineLinkRow, "name" | "why" | "login"> = { name: link.name, why: link.why, login: null }
 
-    if (attempt === "connecting") return [{ ...row, note: CONNECTING, canConnect: false }]
+    if (attempt === "connecting")
+      return [{ ...row, badge: CONNECTING, note: CONNECTING, detail: null, canConnect: false }]
 
-    if (attempt !== undefined) return [{ ...row, note: failureNote(link.name, attempt), canConnect: true }]
+    if (attempt !== undefined) {
+      const note = failureNote(link.name, attempt)
+
+      return [{ ...row, badge: "", note, detail: note, canConnect: true }]
+    }
 
     return [
       {
         ...row,
+        badge: BADGES[link.status],
         note: NOTES[link.status],
+        detail: null,
         canConnect: link.status === "not-added",
         login: link.status === "needs_login" ? loginCommand(link.name) : null,
       },

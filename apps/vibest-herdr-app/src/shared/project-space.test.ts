@@ -6,8 +6,11 @@ import {
   opensByPeek,
   type PeekedSession,
   projectSpace,
+  sessionTab,
+  sidebarMode,
   spaceUpkeep,
   tabSessionKey,
+  tabSessionRef,
 } from "./project-space.ts"
 
 describe("project space", () => {
@@ -18,6 +21,10 @@ describe("project space", () => {
     expect(isProjectSpace("vibest-projects")).toBe(true)
     expect(isProjectSpace("mac-mini/vibest-projects")).toBe(true)
     expect(isProjectSpace("sp123")).toBe(false)
+    expect(sidebarMode(true, "sp2d")).toBe("project")
+    expect(sidebarMode(false, "sp2d")).toBe("space")
+    expect(sidebarMode(false, "vibest-prj_01af")).toBe("project")
+    expect(sidebarMode(false, null)).toBe("space")
     expect(isProjectTab("mac-mini/vibest-01af")).toBe(true)
     expect(isProjectTab("tb123")).toBe(false)
     expect(isProjectTab(null)).toBe(false)
@@ -79,18 +86,26 @@ describe("project space", () => {
 
   it("peeks a session with no pane or a subagent in its own runtime-placed tab, and focuses any other pane", () => {
     const sub = { sessionId: "ses_2", projectId: "prj_a", parent: "ses_1" }
+    const remoteSub = { sessionId: "mac-mini/ses_2", projectId: "prj_a", parent: "mac-mini/ses_1" }
     const root: PeekedSession = { sessionId: "ses_1", projectId: "prj_a", parent: null }
 
     expect(opensByPeek(undefined, undefined, sub)).toBe(true)
     expect(opensByPeek(undefined, undefined, root)).toBe(true)
     expect(opensByPeek({ tab: "mac-mini/vibest-ses_2", terminal: "t2" }, "mac-mini/vibest-prj_a", sub)).toBe(true)
+    expect(
+      opensByPeek({ tab: "mac-mini/vibest-ses_2", terminal: "mac-mini/t2" }, "mac-mini/vibest-prj_a", remoteSub),
+    ).toBe(true)
     expect(opensByPeek({ tab: "vibest-ses_1", terminal: "t1" }, "vibest-prj_a", root)).toBe(false)
     expect(opensByPeek({ tab: "tb7", terminal: "t2" }, "sp1", sub)).toBe(false)
   })
 
   it("reads the session of a tab, whose remote id carries its machine", () => {
+    expect(sessionTab("ses_1")).toBe("vibest-ses_1")
+    expect(sessionTab("mac-mini/ses_1")).toBe("vibest-ses_1")
     expect(tabSessionKey("vibest-ses_1")).toBe("local:ses_1")
     expect(tabSessionKey("mac-mini/vibest-ses_1")).toBe("mac-mini:ses_1")
+    expect(tabSessionKey("mac-mini/vibest-mac-mini/ses_1")).toBe("mac-mini:ses_1")
+    expect(tabSessionRef("mac-mini/vibest-ses_1")).toEqual({ machine: "mac-mini", sessionId: "ses_1" })
     expect(tabSessionKey("mac-mini/tb1")).toBeNull()
   })
 })

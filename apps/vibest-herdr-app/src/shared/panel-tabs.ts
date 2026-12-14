@@ -112,20 +112,37 @@ export const closeActivePanelTab = (): boolean => {
   return true
 }
 
-const noBadges: PanelBadges = { agents: 0, issues: 0, attention: 0 }
-
-export const panelBadges = (): PanelBadges => {
-  const raw = String(shared(BADGES) ?? "")
-
-  if (raw === "") return noBadges
-
-  const badges: PanelBadges = JSON.parse(raw)
-
-  return badges
+interface BadgeStore {
+  readonly byProject?: Readonly<Record<string, PanelBadges>>
 }
 
-export const publishBadges = (badges: PanelBadges): void => {
-  const raw = JSON.stringify(badges)
+const noBadges: PanelBadges = { agents: 0, issues: 0, attention: 0 }
 
-  if (raw !== String(shared(BADGES) ?? "")) setShared(BADGES, raw)
+const readBadgeMap = (): Readonly<Record<string, PanelBadges>> => {
+  const raw = String(shared(BADGES) ?? "")
+
+  if (raw === "") return {}
+
+  const parsed: BadgeStore = JSON.parse(raw)
+
+  return parsed.byProject ?? {}
+}
+
+export const panelBadges = (projectKey: string | null): PanelBadges => {
+  if (projectKey === null) return noBadges
+
+  return readBadgeMap()[projectKey] ?? noBadges
+}
+
+export const publishBadges = (projectKey: string, badges: PanelBadges): void => {
+  const map = readBadgeMap()
+  const prev = map[projectKey]
+
+  if (prev && prev.agents === badges.agents && prev.issues === badges.issues && prev.attention === badges.attention) {
+    return
+  }
+
+  const next: BadgeStore = { byProject: { ...map, [projectKey]: badges } }
+
+  setShared(BADGES, JSON.stringify(next))
 }

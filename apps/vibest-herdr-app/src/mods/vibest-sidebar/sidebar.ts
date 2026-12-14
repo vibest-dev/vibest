@@ -5,6 +5,7 @@ import { spaces } from "herdr"
 import type { ProjectGroup } from "../../shared/project-groups.ts"
 import { openProject, selectSpace, viewMode } from "../../shared/session-ui.ts"
 import { switchProjects, takeProjectSwitch } from "../../shared/switcher-signal.ts"
+import { TEXT } from "../../shared/text-size.ts"
 import type { Theme } from "../../shared/theme-colors.ts"
 import { switchChoice } from "../../shared/view-state-slots.ts"
 import { sidebarRevealIndex } from "./sidebar-reveal.ts"
@@ -84,6 +85,7 @@ export class SidebarView {
       .size_full()
       .min_h(0)
       .bg(t.chrome)
+      .text_size(TEXT())
       .gap(4)
       .pb(BOTTOM)
       .overflow_y_scrollbar()

@@ -7,7 +7,12 @@ export const local = (id: string): string => id.slice(id.indexOf("/") + 1)
 
 export const projectSpace = (projectId: string): string => `${TAB_PREFIX}${projectId}`
 
+export const sessionTab = (sessionId: string): string => `${TAB_PREFIX}${local(sessionId)}`
+
 export const isProjectSpace = (id: string): boolean => local(id).startsWith(TAB_PREFIX)
+
+export const sidebarMode = (projectShown: boolean, activeSpaceId: string | null): "project" | "space" =>
+  projectShown || (activeSpaceId !== null && isProjectSpace(activeSpaceId)) ? "project" : "space"
 
 export const isProjectTab = (tab: string | null | undefined): boolean => local(tab ?? "").startsWith(TAB_PREFIX)
 
@@ -21,7 +26,7 @@ export const opensByPeek = (pane: UpkeepPane | undefined, spaceId: string | unde
   pane === undefined ||
   (s.parent !== null &&
     local(spaceId ?? "") === projectSpace(s.projectId) &&
-    local(pane.tab) === `${TAB_PREFIX}${s.sessionId}`)
+    local(pane.tab) === sessionTab(s.sessionId))
 
 export interface UpkeepSpace {
   readonly id: string
@@ -89,9 +94,20 @@ export const spaceUpkeep = (
   return steps
 }
 
-export const tabSessionKey = (tab: string): string | null => {
+export interface TabSessionRef {
+  readonly machine: string
+  readonly sessionId: string
+}
+
+export const tabSessionRef = (tab: string): TabSessionRef | null => {
   const name = local(tab)
   const machine = name === tab ? LOCAL : tab.slice(0, tab.length - name.length - 1)
 
-  return name.startsWith(TAB_PREFIX) ? `${machine}:${name.slice(TAB_PREFIX.length)}` : null
+  return name.startsWith(TAB_PREFIX) ? { machine, sessionId: local(name.slice(TAB_PREFIX.length)) } : null
+}
+
+export const tabSessionKey = (tab: string): string | null => {
+  const ref = tabSessionRef(tab)
+
+  return ref === null ? null : `${ref.machine}:${ref.sessionId}`
 }

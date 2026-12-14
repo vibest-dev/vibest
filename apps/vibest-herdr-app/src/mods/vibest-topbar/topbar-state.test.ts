@@ -89,8 +89,9 @@ describe("topbarState", () => {
         sessionId: "ses_1",
         title: "Main thread",
         status: "working",
+        running: true,
         active: false,
-        closable: false,
+        closable: true,
         entry: {
           kind: "session",
           machine: "local",
@@ -125,7 +126,7 @@ describe("topbarState", () => {
     expect(state.shownPanel).toBeNull()
     expect(state.sidebarHidden).toBe(true)
     expect(state.tabs).toHaveLength(2)
-    expect(state.tabs[0]).toMatchObject({ kind: "session", active: false, closable: false })
+    expect(state.tabs[0]).toMatchObject({ kind: "session", running: true, active: false, closable: true })
     expect(state.tabs[1]).toEqual({
       kind: "start",
       key: "start",

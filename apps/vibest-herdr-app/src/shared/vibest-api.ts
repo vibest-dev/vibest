@@ -29,11 +29,13 @@ export const ROUTES = routes({
   "project.current": ["GET", "/api/project/current"],
   "project.list": ["GET", "/api/project"],
   "server.ping": ["GET", "/api/server/ping"],
+  "session.archive": ["POST", "/api/session/:sessionId/archive"],
   "session.launch": ["POST", "/api/session/launch"],
   "session.list": ["GET", "/api/session"],
   "session.seen": ["POST", "/api/session/:sessionId/seen"],
   "session.send": ["POST", "/api/session/:sessionId/send"],
   "session.status": ["GET", "/api/session/status"],
+  "session.stop": ["POST", "/api/session/:sessionId/stop"],
 })
 
 export type OperationId = keyof typeof ROUTES

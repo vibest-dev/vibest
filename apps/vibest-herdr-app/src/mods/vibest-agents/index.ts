@@ -6,7 +6,7 @@ import { markPanelClosedNow, setPanelFocus } from "../../shared/panel-focus.ts"
 import { closeActivePanelTab, inspectorTab, publishBadges, showPanelFile } from "../../shared/panel-tabs.ts"
 import { type MachineMember, projectGroups } from "../../shared/project-groups.ts"
 import { focusedVibestSession } from "../../shared/project-tabs-store.ts"
-import { selected } from "../../shared/session-ui.ts"
+import { selected, startRequest, stoppedRef } from "../../shared/session-ui.ts"
 import { themeColors } from "../../shared/theme-colors.ts"
 import {
   attentionUi,
@@ -294,7 +294,13 @@ export default class Agents extends View {
     const groups = projectGroups(state)
     const chosen = shownGroup(groups, selected(groups))
     const focusedTarget = checking() ? null : focusedVibestSession(groups, state.sessions, panes())
-    const fallbackMachine = focusedTarget ? focusedTarget.session.machine : null
+    const start = checking() ? null : startRequest()
+    const stopped = checking() ? null : stoppedRef()
+
+    const fallbackMachine =
+      (chosen && stopped?.projectKey === chosen.group.key ? stopped.machine : null) ??
+      (chosen && start?.key === chosen.group.key ? start.machine : null) ??
+      (focusedTarget ? focusedTarget.session.machine : null)
 
     const member = activeProjectMember(chosen?.group, chosen?.top ?? null, fallbackMachine)
     const previousKey = this.activeMember ? memberKeyOf(this.activeMember) : null
@@ -324,7 +330,8 @@ export default class Agents extends View {
 
     if (!checking()) {
       setPanelFocus("agents", this.handle.is_focused() || this.inputFocused)
-      publishBadges(inspectorBadges(chosen, bundle))
+
+      if (chosen !== null) publishBadges(chosen.group.key, inspectorBadges(chosen, bundle))
     }
 
     const ui: InspectorUi = {

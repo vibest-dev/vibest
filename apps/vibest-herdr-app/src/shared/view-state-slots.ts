@@ -122,6 +122,7 @@ export const CACHE = {
 
 export const SIGNAL = {
   projectTabsSync: "vibest.project-tabs-sync",
+  closingSessions: "vibest.closing-sessions",
   pendingLaunch: "vibest.pending-launch",
   newAction: "vibest.new-action",
   starting: "vibest.starting",

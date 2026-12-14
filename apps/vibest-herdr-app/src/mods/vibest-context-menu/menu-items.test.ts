@@ -73,34 +73,36 @@ describe("vibest-context-menu items", () => {
     ])
   })
 
-  it("builds session tab menu items for top-level vs closable subagent tabs", () => {
-    const topLevel = topbarTabContextItems({
+  it("builds session tab menu items for running and stopped sessions", () => {
+    const running = topbarTabContextItems({
       tab: {
         kind: "session",
         key: "session:mac-mini:ses_1",
         projectKey: group.key,
         machine: "mac-mini",
         sessionId: "ses_1",
-        closable: false,
+        running: true,
+        closable: true,
       },
       spaceTabCount: 0,
     })
 
-    expect(labels(topLevel)).toEqual(["Copy session ID"])
+    expect(labels(running)).toEqual(["Copy session ID", "---", "Stop session", "Archive session"])
 
-    const subagent = topbarTabContextItems({
+    const stopped = topbarTabContextItems({
       tab: {
         kind: "session",
         key: "session:local:ses_2",
         projectKey: group.key,
         machine: "local",
         sessionId: "ses_2",
+        running: false,
         closable: true,
       },
       spaceTabCount: 0,
     })
 
-    expect(labels(subagent)).toEqual(["Copy session ID", "Close tab"])
+    expect(labels(stopped)).toEqual(["Copy session ID", "---", "Close tab", "Archive session"])
   })
 
   it("builds space tab and start tab menu items", () => {

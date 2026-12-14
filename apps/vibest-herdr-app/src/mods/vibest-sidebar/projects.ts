@@ -9,6 +9,7 @@ import {
   followProjects,
   followSpace,
   newTop,
+  openNewMenu,
   openProject,
   processNewAction,
   seeFinished,
@@ -201,6 +202,8 @@ export class Projects implements ProjectsUi {
 
       return
     }
+
+    if (name === "new" || name === "new-menu") return openNewMenu(state, true)
 
     if (name === "recent") return switchRecentTab(groups, state.sessions, cx)
 

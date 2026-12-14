@@ -32,9 +32,12 @@ import {
   showPanelFile,
   showPanelTab,
 } from "../../shared/panel-tabs.ts"
+import { projectGroups } from "../../shared/project-groups.ts"
+import { activeProjectKey } from "../../shared/session-ui.ts"
 import { SMALL, TEXT } from "../../shared/text-size.ts"
 import { type Theme, themeColors } from "../../shared/theme-colors.ts"
 import { cardTab, RADIUS_SMALL } from "../../shared/tokens.ts"
+import { SharedVibestState } from "../../shared/vibest-source.ts"
 
 const CLOSE = 16
 const TAB_HEIGHT = 28
@@ -42,9 +45,13 @@ const TAB_WIDTH = 128
 const GAP = 4
 
 const count = (tab: PanelTab, badges: PanelBadges): number => {
+  if (tab === "overview") return badges.attention
+
   if (tab === "agents") return badges.agents
 
-  return tab === "issues" ? badges.attention || badges.issues : 0
+  if (tab === "issues") return badges.issues
+
+  return 0
 }
 
 export default class PanelTabs extends View {
@@ -54,12 +61,14 @@ export default class PanelTabs extends View {
   hoveredFile: string | null = null
   handle: FocusHandle
   scroll: ScrollHandle
+  seen: SharedVibestState
   selectedKey: string | null = null
   selectedIndex = -1
 
   init(_props: Record<string, never>, cx: AsyncContext): void {
     this.handle = cx.focus_handle()
     this.scroll = ScrollHandle.new()
+    this.seen = new SharedVibestState()
     this.selectedKey = null
     this.selectedIndex = -1
   }
@@ -186,7 +195,7 @@ export default class PanelTabs extends View {
   tab(t: Theme, tab: PanelTab, shown: PanelTab | null, badges: PanelBadges, closable: boolean): Element {
     const on = tab === shown
     const n = count(tab, badges)
-    const urgent = tab === "issues" && badges.attention > 0
+    const urgent = tab === "overview" && badges.attention > 0
 
     return h_flex()
       .id(`panel-tab-${tab}`)
@@ -245,7 +254,10 @@ export default class PanelTabs extends View {
     const file = child === FILE_CHILD ? shownFile() : null
     const files = openFiles()
     const shown = shownPanelTab(child)
-    const badges = panelBadges()
+    const state = this.seen.state
+    const groups = projectGroups(state)
+    const projectKey = activeProjectKey(groups, state.sessions) ?? groups[0]?.key ?? null
+    const badges = panelBadges(projectKey)
     const saved = openPanelTabs()
     const open = saved.includes(shown) || file !== null ? saved : [...saved, shown]
     const closed = ALL_TABS.filter((tab) => !open.includes(tab))

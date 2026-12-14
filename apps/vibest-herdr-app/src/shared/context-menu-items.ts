@@ -21,6 +21,18 @@ export type ContextMenuAction =
   | { readonly kind: "files-toggle-wrap" }
   | { readonly kind: "archive-project"; readonly projectKey: string }
   | { readonly kind: "close-project-tab"; readonly projectKey: string; readonly tabKey: string }
+  | {
+      readonly kind: "stop-project-session"
+      readonly projectKey: string
+      readonly machine: string
+      readonly sessionId: string
+    }
+  | {
+      readonly kind: "archive-project-session"
+      readonly projectKey: string
+      readonly machine: string
+      readonly sessionId: string
+    }
   | { readonly kind: "close-other-project-tabs"; readonly projectKey: string; readonly keepKey: string | null }
   | { readonly kind: "rename-tab"; readonly tabId: string }
   | { readonly kind: "close-space-tab"; readonly tabId: string }
@@ -174,6 +186,7 @@ export type TopbarContextTab =
       readonly projectKey: string
       readonly machine: string
       readonly sessionId: string
+      readonly running: boolean
       readonly closable: boolean
     }
   | {
@@ -245,9 +258,23 @@ export const topbarTabContextItems = (input: TopbarTabContextInput): ContextMenu
       icon: "files",
       action: { kind: "copy-text", text: tab.sessionId },
     },
+    { kind: "separator" },
   ]
 
-  if (tab.closable) {
+  if (tab.running) {
+    items.push({
+      kind: "action",
+      id: "ses-stop",
+      label: "Stop session",
+      icon: "x",
+      action: {
+        kind: "stop-project-session",
+        projectKey: tab.projectKey,
+        machine: tab.machine,
+        sessionId: tab.sessionId,
+      },
+    })
+  } else if (tab.closable) {
     items.push({
       kind: "action",
       id: "ses-close-tab",
@@ -256,6 +283,19 @@ export const topbarTabContextItems = (input: TopbarTabContextInput): ContextMenu
       action: { kind: "close-project-tab", projectKey: tab.projectKey, tabKey: tab.key },
     })
   }
+
+  items.push({
+    kind: "action",
+    id: "ses-archive",
+    label: "Archive session",
+    icon: "archive",
+    action: {
+      kind: "archive-project-session",
+      projectKey: tab.projectKey,
+      machine: tab.machine,
+      sessionId: tab.sessionId,
+    },
+  })
 
   return items
 }

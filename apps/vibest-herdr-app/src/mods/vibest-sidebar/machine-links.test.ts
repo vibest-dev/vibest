@@ -45,11 +45,19 @@ describe("machineLinkRows", () => {
 
   it("offers Connect for a machine that is not added", () => {
     expect(machineLinkRows([{ name: "mac-mini", status: "not-added", why: "" }], none)).toEqual([
-      { name: "mac-mini", note: "Not connected to vibest", why: "", canConnect: true, login: null },
+      {
+        name: "mac-mini",
+        badge: "",
+        note: "Not connected to vibest",
+        detail: null,
+        why: "",
+        canConnect: true,
+        login: null,
+      },
     ])
   })
 
-  it("words each state vibest reports with a fixed sentence and no action", () => {
+  it("words each state vibest reports with a compact badge, full tooltip note, and no action", () => {
     const rows = machineLinkRows(
       [
         { name: "a", status: "connecting", why: "" },
@@ -59,14 +67,26 @@ describe("machineLinkRows", () => {
       none,
     )
 
+    expect(rows.map((row) => row.badge)).toEqual(["Connecting…", "Offline", "Update vibest"])
     expect(rows.map((row) => row.note)).toEqual(["Connecting…", "Can't be reached", "Runs another vibest version"])
+    expect(rows.every((row) => row.detail === null)).toBe(true)
     expect(rows.some((row) => row.canConnect)).toBe(false)
   })
 
   it("says Connecting and withholds the action while an add is in flight", () => {
     expect(
       machineLinkRows([{ name: "mac-mini", status: "not-added", why: "" }], new Map([["mac-mini", "connecting"]])),
-    ).toEqual([{ name: "mac-mini", note: "Connecting…", why: "", canConnect: false, login: null }])
+    ).toEqual([
+      {
+        name: "mac-mini",
+        badge: "Connecting…",
+        note: "Connecting…",
+        detail: null,
+        why: "",
+        canConnect: false,
+        login: null,
+      },
+    ])
   })
 
   it("names the machine that could not be connected and keeps the action", () => {
@@ -75,7 +95,9 @@ describe("machineLinkRows", () => {
     ).toEqual([
       {
         name: "mac-mini",
+        badge: "",
         note: "Couldn't connect mac-mini. Check that vibest is installed there and ssh needs no password",
+        detail: "Couldn't connect mac-mini. Check that vibest is installed there and ssh needs no password",
         why: "",
         canConnect: true,
         login: null,
@@ -86,14 +108,26 @@ describe("machineLinkRows", () => {
   it("lets the state vibest reports win over an earlier attempt", () => {
     expect(
       machineLinkRows([{ name: "mac-mini", status: "unreachable", why: "" }], new Map([["mac-mini", "failed"]])),
-    ).toEqual([{ name: "mac-mini", note: "Can't be reached", why: "", canConnect: false, login: null }])
+    ).toEqual([
+      {
+        name: "mac-mini",
+        badge: "Offline",
+        note: "Can't be reached",
+        detail: null,
+        why: "",
+        canConnect: false,
+        login: null,
+      },
+    ])
   })
 
   it("offers the login command for a machine that needs a login", () => {
     expect(machineLinkRows([{ name: "mac-mini", status: "needs_login", why: "ssh refused the key" }], none)).toEqual([
       {
         name: "mac-mini",
+        badge: "",
         note: "Needs a login",
+        detail: null,
         why: "ssh refused the key",
         canConnect: false,
         login: "vibest machine login mac-mini",

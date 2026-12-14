@@ -4,6 +4,7 @@ import type { AgentStatus } from "@vibest/schema/session"
 
 import type { PanelFile } from "../../shared/panel-file.ts"
 import type { AgentRow, MachineMember, ProjectGroup } from "../../shared/project-groups.ts"
+import { local } from "../../shared/project-space.ts"
 import {
   isBusy,
   LOCAL,
@@ -208,7 +209,7 @@ export const sessionChipInfo = (sessionId: string, sessions: readonly VibestSess
 
   return {
     session: match,
-    label: match?.session.title || sessionId.slice(0, 10),
+    label: match?.session.title || local(sessionId).slice(0, 10),
   }
 }
 

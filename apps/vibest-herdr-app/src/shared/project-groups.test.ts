@@ -224,5 +224,6 @@ describe("extraLinks", () => {
 
     expect(extraLinks(sessions[1]!, [...sessions, s("b", "main", [])])).toEqual(["B", "gone-ses"])
     expect(extraLinks(sessions[0]!, sessions)).toEqual([])
+    expect(extraLinks(s("mac-mini/ses_1", null, ["mac-mini/ses_99887766"]), [])).toEqual(["ses_9988"])
   })
 })

@@ -8,6 +8,7 @@ import { themeColors } from "../../shared/theme-colors.ts"
 export default class SidebarFooter extends View {
   render(): Element {
     const t = themeColors()
+    const app = updates().app
 
     return h_flex()
       .size_full()
@@ -18,7 +19,7 @@ export default class SidebarFooter extends View {
         div()
           .relative()
           .child(iconButton(t, "settings", "settings", () => run("app.settings")))
-          .when(Boolean(updates().app.ready), (el) =>
+          .when(Boolean(app.ready || app.available), (el) =>
             el.child(div().absolute().top(2).right(2).size(8).rounded_full().bg(t.accent)),
           ),
       )

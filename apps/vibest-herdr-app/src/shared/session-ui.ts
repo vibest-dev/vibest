@@ -7,23 +7,27 @@ import { findNode, WORKSPACE } from "./layout-tree.ts"
 import { liveLayout } from "./live-layout.ts"
 import { clearPanelFocus, isPanelFocused, markPanelClosedNow, recentlyClosedPanel } from "./panel-focus.ts"
 import { closeActivePanelTab } from "./panel-tabs.ts"
-import { mainSession, type ProjectGroup } from "./project-groups.ts"
+import { mainSession, type ProjectGroup, projectGroups } from "./project-groups.ts"
 import {
   isProjectSpace,
-  isProjectTab,
   local,
   opensByPeek,
   projectSpace,
+  sessionTab as projectSessionTab,
+  sidebarMode,
   spaceUpkeep,
-  TAB_PREFIX,
+  tabSessionRef,
 } from "./project-space.ts"
 import {
   activeFocus,
   focusedVibestSession,
+  isClosingSession,
+  markClosingSession,
   readProjectTabs,
   recordActivatedProjectTab,
   removeProjectTab,
   sessionTabEntryFrom,
+  unmarkClosingSession,
 } from "./project-tabs-store.ts"
 import {
   entryTabKey,
@@ -37,8 +41,8 @@ import {
 } from "./project-tabs.ts"
 import { SMALL } from "./text-size.ts"
 import type { Theme } from "./theme-colors.ts"
-import { AWAITS_SEEN, LOCAL, STATUS_TONE, type VibestSession } from "./vibest-model.ts"
-import { launch, markSeen } from "./vibest-source.ts"
+import { AWAITS_SEEN, LOCAL, STATUS_TONE, type VibestSession, type VibestState } from "./vibest-model.ts"
+import { archiveSession, launch, markSeen, stopSession } from "./vibest-source.ts"
 import { SIGNAL } from "./view-state-slots.ts"
 import { viewState } from "./view-state.ts"
 
@@ -79,7 +83,7 @@ const PENDING_LAUNCH_KEY = SIGNAL.pendingLaunch
 const PENDING_LAUNCH_MS = 30_000
 const NEW_ACTION_KEY = SIGNAL.newAction
 
-const sessionTab = (s: VibestSession): string => `${TAB_PREFIX}${s.session.sessionId}`
+const sessionTab = (s: VibestSession): string => projectSessionTab(s.session.sessionId)
 
 export interface Selected {
   readonly group: ProjectGroup
@@ -112,6 +116,14 @@ export const selected = (groups: readonly ProjectGroup[]): Selected | null => {
     return group ? { group, top: null } : null
   }
 
+  const stopped = stoppedRef()
+
+  if (stopped) {
+    const group = groups.find((g) => g.key === stopped.projectKey)
+
+    return group ? { group, top: null } : null
+  }
+
   const f = activeFocus()
   const tab = f?.tab
 
@@ -137,6 +149,15 @@ export const selected = (groups: readonly ProjectGroup[]): Selected | null => {
 
 export interface ProjectRef {
   readonly key: string
+}
+
+export const peekSession = (s: VibestSession): boolean => {
+  if (s.address === null) return false
+
+  clearPanelFocus()
+  run("terminal.peek", { terminal: s.address })
+
+  return true
 }
 
 export const showSession = (s: VibestSession, project?: ProjectRef | null): boolean => {
@@ -218,13 +239,8 @@ export type ViewMode = "project" | "space"
 
 const VIEW_CHILD: Record<ViewMode, string> = { project: "project-view", space: "space-view" }
 
-export const viewMode = (): ViewMode => {
-  if (startRequest() !== null) return "project"
-
-  const active = spaces().find((s) => s.active)
-
-  return active !== undefined && isProjectSpace(active.id) ? "project" : "space"
-}
+export const viewMode = (): ViewMode =>
+  sidebarMode(startRequest() !== null || stoppedRef() !== null, spaces().find((s) => s.active)?.id ?? null)
 
 export const followView = (): boolean => {
   const child = VIEW_CHILD[viewMode()]
@@ -479,6 +495,25 @@ export const openSpaceNewMenu = (at: MenuAnchor = "pointer"): void => {
   })
 }
 
+export const openNewMenu = (live: VibestState, fromKeyboard: boolean): void => {
+  const sidebarHidden = Boolean(findNode(liveLayout(), "sidebar")?.hidden)
+  const at: MenuAnchor = fromKeyboard ? { x: sidebarHidden ? 16 : 264, y: 44 } : "pointer"
+
+  if (viewMode() === "space") return openSpaceNewMenu(at)
+
+  syncStartRequest(spaces())
+
+  const groups = projectGroups(live)
+  const key = activeProjectKey(groups, live.sessions)
+  const activeGroup = key ? (groups.find((g) => g.key === key) ?? null) : null
+
+  if (activeGroup === null) return
+
+  const defaultMachine = focusedVibestSession(groups, live.sessions, panes())?.session.machine ?? null
+
+  openProjectNewMenu(activeGroup, defaultMachine, at)
+}
+
 interface NewAction {
   readonly kind: "agent"
   readonly projectKey: string
@@ -614,11 +649,20 @@ export const openProject = (group: ProjectGroup, cx: Context): void => {
 
   const restored = saved
     ? group.sessions.find(
-        (s) => s.machine === saved.machine && s.session.sessionId === saved.sessionId && s.address !== null,
+        (s) =>
+          s.machine === saved.machine &&
+          s.session.sessionId === saved.sessionId &&
+          (s.address !== null || s.parent === null),
       )
     : undefined
 
   if (restored) {
+    if (restored.address === null) {
+      showStopped(group.key, restored)
+
+      return
+    }
+
     if (restored.parent === null && group.tops.includes(restored)) {
       openTop(group, restored, cx)
 
@@ -642,8 +686,9 @@ export const closeCurrentProjectTab = (
   groups: readonly ProjectGroup[],
   sessions: readonly VibestSession[],
   cx: Context,
+  force = false,
 ): void => {
-  const { next, focus } = removeProjectTab(projectKey, key)
+  const { next, focus } = removeProjectTab(projectKey, key, force)
 
   if (focus !== null) {
     focusProjectTab(projectKey, focus, groups, sessions, cx)
@@ -656,6 +701,42 @@ export const closeCurrentProjectTab = (
   if (group && projectTabList(next, projectKey).entries.length === 0) newTop(group, true)
 }
 
+const endSessionAction =
+  (kind: "stop" | "archive") =>
+  (
+    projectKey: string,
+    machine: string,
+    sessionId: string,
+    groups: readonly ProjectGroup[],
+    sessions: readonly VibestSession[],
+    cx: Context,
+  ): void => {
+    const key = sessionTabKey(machine, sessionId)
+
+    markClosingSession(key)
+
+    const currentStopped = stoppedRef()
+
+    if (currentStopped !== null && currentStopped.machine === machine && currentStopped.sessionId === sessionId) {
+      setStopped(null)
+    }
+
+    closeCurrentProjectTab(projectKey, key, groups, sessions, cx, true)
+
+    cx.spawn(async () => {
+      const task = kind === "stop" ? stopSession(sessionId, machine) : archiveSession(sessionId, machine)
+
+      await task.catch(() => {
+        unmarkClosingSession(key)
+        notify({ title: kind === "stop" ? "Couldn't stop session" : "Couldn't archive session", level: "error" })
+      })
+    })
+  }
+
+export const stopProjectSession = endSessionAction("stop")
+
+export const archiveProjectSession = endSessionAction("archive")
+
 export const followWatched = (
   watched: WatchedRoot | null,
   groups: readonly ProjectGroup[],
@@ -667,12 +748,20 @@ export const followWatched = (
   const terminals = new Set(allPanes.flatMap((p) => (p.terminal ? [p.terminal] : [])))
   const step = watchRoot(watched, sessions, terminals, focusedVibestSession(groups, sessions, allPanes))
 
-  if (step.exited) showStopped(step.exited.projectKey, step.exited.session)
+  if (
+    step.exited &&
+    !isClosingSession(sessionTabKey(step.exited.session.machine, step.exited.session.session.sessionId))
+  ) {
+    showStopped(step.exited.projectKey, step.exited.session)
+  }
 
   return step.watched
 }
 
-const activeProjectKey = (groups: readonly ProjectGroup[], sessions: readonly VibestSession[]): string | null => {
+export const activeProjectKey = (
+  groups: readonly ProjectGroup[],
+  sessions: readonly VibestSession[],
+): string | null => {
   const start = startRequest()
 
   if (start) return start.key
@@ -689,9 +778,10 @@ const activeProjectKey = (groups: readonly ProjectGroup[], sessions: readonly Vi
   if (target !== null) return target.group.key
 
   const tab = activeFocus()?.tab
+  const ref = tab ? tabSessionRef(tab) : null
 
-  if (isProjectTab(tab)) {
-    return findProjectForSessionId(tabs, local(tab ?? "").slice(TAB_PREFIX.length))
+  if (ref !== null) {
+    return findProjectForSessionId(tabs, ref.sessionId, ref.machine)
   }
 
   return null
@@ -784,7 +874,11 @@ export const closeActiveTab = (
   if (target !== null) {
     const entry = sessionTabEntryFrom(target.session)
 
-    if (entry.topLevel) return
+    if (entry.topLevel && entry.running) {
+      stopProjectSession(target.group.key, entry.machine, entry.sessionId, groups, sessions, cx)
+
+      return
+    }
 
     const key = entryTabKey(entry)
     const list = projectTabList(tabs, target.group.key)
@@ -801,7 +895,15 @@ export const closeActiveTab = (
   if (projectKey !== null) {
     const list = projectTabList(tabs, projectKey)
 
-    if (list.activeKey !== null) closeCurrentProjectTab(projectKey, list.activeKey, groups, sessions, cx)
+    if (list.activeKey !== null) {
+      const activeEntry = list.entries.find((item) => entryTabKey(item) === list.activeKey)
+
+      if (activeEntry && activeEntry.topLevel && activeEntry.running) {
+        stopProjectSession(projectKey, activeEntry.machine, activeEntry.sessionId, groups, sessions, cx)
+      } else {
+        closeCurrentProjectTab(projectKey, list.activeKey, groups, sessions, cx)
+      }
+    }
   }
 }
 
@@ -877,9 +979,9 @@ export const seeFinished = (sessions: readonly VibestSession[], seenSent: Set<st
   const drawn = drawnTerminals()
 
   for (const s of sessions) {
-    if (s.machine !== LOCAL || !AWAITS_SEEN[s.status] || s.finishedTurns === null) continue
+    if (!AWAITS_SEEN[s.status] || s.finishedTurns === null) continue
 
-    const key = `${s.session.sessionId}:${s.finishedTurns}`
+    const key = `${s.machine}:${s.session.sessionId}:${s.finishedTurns}`
 
     if (s.address === null || !drawn.has(s.address) || seenSent.has(key)) continue
 

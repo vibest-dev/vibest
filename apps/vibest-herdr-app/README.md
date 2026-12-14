@@ -1,6 +1,6 @@
 # vibest-herdr-app
 
-Vibest's own interface for [herdr-app](https://herdr.dev) 0.1.18. Private: not published, not part of a release.
+Vibest's own interface for [herdr-app](https://herdr.dev) 0.1.21. Private: not published, not part of a release.
 
 ## What it shows
 
@@ -28,7 +28,7 @@ Source lives in `src/`, laid out like the herdr-app home it installs into (`~/.c
 | `src/keys.json`                                               | key bindings merged into the home's `keys.json` on install   |
 | `src/mods/<name>/`                                            | one mod: `mod.json`, `index.ts`, its other sources and tests |
 | `src/shared/`                                                 | code two or more mods use, with its tests                    |
-| `types/herdr-app-0.1.18/`                                     | herdr-app's own `herdr.d.ts` and `gpui-kit.d.ts`, unchanged  |
+| `types/herdr-app-0.1.21/`                                     | herdr-app's own `herdr.d.ts` and `gpui-kit.d.ts`, unchanged  |
 | `build.ts`, `install.ts`                                      | the build (`src/` to `dist/`) and the install                |
 
 ## Look
@@ -68,8 +68,9 @@ Projects and spaces are two views of the workspace, never mixed: `project-view` 
 tabs (vibest sessions only: a plain terminal belongs to a space), the start page, an ended session's replies and the right panel;
 `space-view` has the space's own tabs and its terminals, and nothing of a project. They look the same (the same tab
 pills and cards), and share no top bar code. Which one shows follows
-the space herdr is in (`viewMode` in `src/shared/session-ui.ts`): the space that holds project conversations, or the
-start page, shows `project-view`; any other space shows `space-view`, whatever runs in its terminals. The top bar of
+`viewMode` in `src/shared/session-ui.ts`. A start page or a project tab, including a stopped session, shows
+`project-view` and highlights that project. A plain space shows `space-view` and highlights that space. The two
+highlights do not show together: a project tab leaves the space herdr was in unhighlighted. The top bar of
 the view that shows switches the stack (`followView`); a view that does not show does not render, so the sidebar's
 Projects list also takes the queued project actions.
 
@@ -97,8 +98,8 @@ padding, not dividers. Dragging resizes within each node's `min` and `max`, and 
   linted; porting it to TypeScript is open work. In that mod, projects live in `projects.ts` and `projects-view.ts`,
   spaces in `spaces.js`, and `sidebar.ts` composes the two into the one scrolling list.
 
-Types come from herdr-app 0.1.18's own `herdr.d.ts` and `gpui-kit.d.ts`, vendored unchanged in
-`types/herdr-app-0.1.18/`; `tsconfig.json` maps `herdr` to the first. The types of what vibestd sends and takes
+Types come from herdr-app 0.1.21's own `herdr.d.ts` and `gpui-kit.d.ts`, vendored unchanged in
+`types/herdr-app-0.1.21/`; `tsconfig.json` maps `herdr` to the first. The types of what vibestd sends and takes
 (event stream items, stored session events, issues, attention items, project info, harness choices, launch and send payloads) come from
 `@vibest/protocol` and `@vibest/schema` as type-only imports in `src/shared/`; a mod takes them from there.
 

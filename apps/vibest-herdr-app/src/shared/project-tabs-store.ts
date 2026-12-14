@@ -20,13 +20,57 @@ import {
   projectTabsEqual,
   pruneProjectTabs,
   type SessionTabEntry,
+  sessionTabKey,
 } from "./project-tabs.ts"
 import { LOCAL, type VibestMachine, type VibestSession } from "./vibest-model.ts"
 import { SIGNAL } from "./view-state-slots.ts"
 import { viewState } from "./view-state.ts"
 
 const SYNC_KEY = SIGNAL.projectTabsSync
+const CLOSING_KEY = SIGNAL.closingSessions
 const PENDING_MS = 1000
+const CLOSING_MS = 15_000
+
+const readClosing = (): Record<string, number> => {
+  const raw = String(shared(CLOSING_KEY) ?? "")
+
+  if (raw === "") return {}
+
+  try {
+    const parsed: Record<string, number> | null = JSON.parse(raw)
+
+    return parsed ?? {}
+  } catch {
+    return {}
+  }
+}
+
+const writeClosing = (next: Record<string, number>): void => {
+  const keys = Object.keys(next)
+  const raw = keys.length === 0 ? null : JSON.stringify(next)
+
+  if ((shared(CLOSING_KEY) ?? null) !== raw) setShared(CLOSING_KEY, raw)
+}
+
+export const markClosingSession = (key: string): void => {
+  writeClosing({ ...readClosing(), [key]: Date.now() + CLOSING_MS })
+}
+
+export const unmarkClosingSession = (key: string): void => {
+  const current = readClosing()
+
+  if (!(key in current)) return
+
+  const { [key]: _removed, ...rest } = current
+
+  writeClosing(rest)
+}
+
+export const isClosingSession = (key: string): boolean => {
+  const until = readClosing()[key]
+
+  return until !== undefined && until > Date.now()
+}
 
 interface SyncState {
   readonly pendingFullKey: string | null
@@ -87,10 +131,10 @@ export const recordActivatedProjectTab = (projectKey: string, entry: ProjectTabE
   return next
 }
 
-export const removeProjectTab = (projectKey: string, key: string): CloseProjectTabResult => {
+export const removeProjectTab = (projectKey: string, key: string, force = false): CloseProjectTabResult => {
   const before = readProjectTabs()
   const beforeList = projectTabList(before, projectKey)
-  const result = closeProjectTab(before, projectKey, key)
+  const result = closeProjectTab(before, projectKey, key, force)
 
   if (!projectTabsEqual(before, result.next)) writeProjectTabs(result.next)
 
@@ -162,9 +206,25 @@ export const syncProjectTabs = (input: SyncProjectTabsInput): SyncedProjectTabs 
   }
 
   const now = Date.now()
+  const runningKeys = new Set(liveSessions.flatMap((s) => (s.running ? [sessionTabKey(s.machine, s.sessionId)] : [])))
+  const storedClosing = readClosing()
+  const activeClosing: Record<string, number> = {}
+  let closingChanged = false
+
+  for (const [key, until] of Object.entries(storedClosing)) {
+    const machine = key.split(":")[1] ?? LOCAL
+    const stillPending = until > now && (runningKeys.has(key) || !loadedSessionMachines.has(machine))
+
+    if (stillPending) activeClosing[key] = until
+    else closingChanged = true
+  }
+
+  if (closingChanged) writeClosing(activeClosing)
+
+  const closing = new Set(Object.keys(activeClosing))
   const before = readProjectTabs()
 
-  let next = pruneProjectTabs(before, { sessions: liveSessions, loadedSessionMachines })
+  let next = pruneProjectTabs(before, { sessions: liveSessions, loadedSessionMachines, closing })
 
   pruneFeedSessions(new Set(input.sessions.map(sessionKey)), loadedSessionMachines)
 
@@ -173,8 +233,15 @@ export const syncProjectTabs = (input: SyncProjectTabsInput): SyncedProjectTabs 
   const liveFocus = focusedVibestSession(input.groups, input.sessions, input.panes)
 
   const ownedFocus = liveFocus !== null && liveFocus.session.parent !== null
+  const focusedTabKey = liveFocus === null ? null : entryTabKey(sessionTabEntryFrom(liveFocus.session))
 
-  if (!input.startActive && liveFocus !== null && !ownedFocus) {
+  if (
+    !input.startActive &&
+    liveFocus !== null &&
+    !ownedFocus &&
+    focusedTabKey !== null &&
+    !closing.has(focusedTabKey)
+  ) {
     const projectKey = liveFocus.group.key
     const entry: ProjectTabEntry = sessionTabEntryFrom(liveFocus.session)
 

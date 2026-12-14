@@ -1,21 +1,11 @@
 import { Text } from "@vibest/schema/text"
-import { Editor, type EditorState, h_flex, h_resizable, Input, InputState, resizable_panel, v_flex } from "gpui-base"
-import {
-  type AsyncContext,
-  type Color,
-  type Context,
-  div,
-  type Element,
-  type FocusHandle,
-  image,
-  svg,
-  View,
-} from "gpui-kit"
+import { type EditorState, h_flex, h_resizable, Input, InputState, resizable_panel, v_flex } from "gpui-base"
+import { type AsyncContext, type Context, div, type Element, type FocusHandle, image, svg, View } from "gpui-kit"
 import { appHome, checking, exec, nextCommand, readTextFile } from "herdr"
 
 import { consumeFilesAction, openFileToolbarContextMenu, openFileTreeContextMenu } from "../../shared/context-menu.ts"
 import { fileBadge, tint } from "../../shared/file-badge.ts"
-import { editorState, isMarkdown, type Loaded, markdownView } from "../../shared/file-editor.ts"
+import { codeView, editorState, isMarkdown, type Loaded, markdownView } from "../../shared/file-editor.ts"
 import {
   dirtyFolderMarks,
   fileBreadcrumb,
@@ -24,7 +14,7 @@ import {
   isMutedTreeEntry,
 } from "../../shared/file-meta.ts"
 import { fileName, type PanelFile, shownFile } from "../../shared/file-view.ts"
-import { icon, SMALL_ICON, ICON } from "../../shared/icon-button.ts"
+import { icon, ICON, SMALL_ICON } from "../../shared/icon-button.ts"
 import { PANE_INSET, PANE_TEXT_X, PANE_TEXT_Y, ROW_X, ROW_Y } from "../../shared/metrics.ts"
 import { markPanelClosedNow, setPanelFocus } from "../../shared/panel-focus.ts"
 import {
@@ -40,6 +30,16 @@ import { type Theme, themeColors } from "../../shared/theme-colors.ts"
 import { RADIUS, RADIUS_SMALL } from "../../shared/tokens.ts"
 import { viewState } from "../../shared/view-state.ts"
 import { Folder } from "./folder.ts"
+import {
+  dirOf,
+  markColor,
+  pathColumns,
+  previewCachePath,
+  relativeToRoot,
+  rootLabelOf,
+  toolbarIconButton,
+  treeToolButton,
+} from "./parts.ts"
 import { PER_FOLDER, REPO_FILES_LIMIT, TOTAL } from "./tree.ts"
 
 const REFRESH_MS = 10_000
@@ -48,7 +48,6 @@ const TREE_ROW_H = 26
 const TREE_INDENT = 14
 const FILTER_LIMIT = 80
 const CHANGED_LIMIT = 60
-const PREVIEW_DIR = "cache/vibest-file-preview"
 
 const COPY_PREVIEW =
   'src=$1; dst=$2; [ -f "$src" ] || exit 1; mkdir -p "${dst%/*}"; cmp -s "$src" "$dst" || cp "$src" "$dst"'
@@ -60,89 +59,6 @@ const emptyLoaded = (message = ""): Loaded => ({
   imagePath: null,
   message,
 })
-
-const dirOf = (relPath: string): string => {
-  const slash = relPath.lastIndexOf("/")
-
-  return slash > 0 ? relPath.slice(0, slash) : ""
-}
-
-const relativeToRoot = (filePath: string, cwd: string | null): string | null => {
-  if (!cwd) return null
-
-  const root = cwd.length > 1 ? cwd.replace(/\/+$/, "") : cwd
-
-  return filePath.startsWith(`${root}/`) ? filePath.slice(root.length + 1) : null
-}
-
-const rootLabelOf = (cwd: string | null): string => {
-  if (!cwd) return "Files"
-
-  const clean = cwd.length > 1 ? cwd.replace(/\/+$/, "") : cwd
-
-  return clean.split("/").filter(Boolean).pop() ?? clean
-}
-
-const markColor = (t: Theme, mark: string): Color =>
-  mark === "A" ? t.ansi2 : mark === "D" || mark === "U" ? t.ansi1 : (t.ansi3 ?? t.blocked)
-
-const previewCachePath = (filePath: string): string => {
-  const ext = (filePath.split(".").pop() ?? "img").toLowerCase().replace(/[^a-z0-9]/g, "")
-  const safe = filePath.replaceAll(/[^A-Za-z0-9]+/g, "_").slice(-80)
-
-  return `${PREVIEW_DIR}/${safe}.${ext || "img"}`
-}
-
-const toolbarIconButton = (
-  t: Theme,
-  id: string,
-  iconPath: string,
-  tip: string,
-  options: {
-    readonly accent?: boolean
-    readonly onClick: (cx: Context) => void
-  },
-): Element => {
-  const accent = Boolean(options.accent)
-  const accentColor = t.accent ?? t.ansi4
-
-  return h_flex()
-    .id(id)
-    .size(26)
-    .flex_none()
-    .items_center()
-    .justify_center()
-    .rounded(RADIUS)
-    .cursor_pointer()
-    .tooltip(tip)
-    .when(accent, (el) =>
-      el
-        .bg(tint(accentColor, "1f"))
-        .text_color(accentColor)
-        .hover((s) => s.bg(tint(accentColor, "33"))),
-    )
-    .when(!accent, (el) => el.text_color(t.muted).hover((s) => s.bg(t.hover).text_color(t.foreground)))
-    .on_click((_e, cx) => options.onClick(cx))
-    .child(svg(iconPath).size(ICON).flex_none())
-}
-
-const treeToolButton = (t: Theme, id: string, iconPath: string, tip: string, onClick: (cx: Context) => void): Element =>
-  h_flex()
-    .id(id)
-    .size(26)
-    .flex_none()
-    .items_center()
-    .justify_center()
-    .rounded(RADIUS)
-    .border(1)
-    .border_color(t.border)
-    .bg(t.hover)
-    .text_color(t.muted)
-    .hover((s) => s.bg(t.selected).text_color(t.foreground))
-    .cursor_pointer()
-    .tooltip(tip)
-    .on_click((_e, cx) => onClick(cx))
-    .child(svg(iconPath).size(SMALL_ICON).flex_none())
 
 export default class Files extends View {
   folder: Folder
@@ -257,22 +173,44 @@ export default class Files extends View {
   toggleMarkdownMode(file: PanelFile, cx: Context): void {
     this.mdSource = !this.mdSource
 
-    if (this.mdSource && this.loaded.state === null && this.loaded.rawText !== null) {
-      this.loaded.state = this.attachEditor(
-        editorState(file.path, this.loaded.rawText, {
-          softWrap: this.softWrap,
-          languageOverride: "markdown",
-        }),
-      )
-    }
+    const loaded = this.loaded
 
-    cx.notify()
+    if (this.mdSource && loaded.state === null && loaded.rawText !== null) {
+      const rawText = loaded.rawText
+
+      cx.spawn(async (spawned) => {
+        await spawned.sleep(0)
+
+        if (this.loaded !== loaded || loaded.state !== null) return
+
+        loaded.state = this.attachEditor(
+          editorState(file.path, rawText, {
+            softWrap: this.softWrap,
+            languageOverride: "markdown",
+          }),
+        )
+        spawned.notify()
+      })
+    }
   }
 
   toggleSoftWrap(cx: Context): void {
     this.softWrap = !this.softWrap
-    this.loaded.state?.set_soft_wrap(this.softWrap)
-    cx.notify()
+
+    const state = this.loaded.state
+
+    if (state === null) return
+
+    const wrap = this.softWrap
+
+    cx.spawn(async (spawned) => {
+      await spawned.sleep(0)
+
+      if (this.loaded.state !== state) return
+
+      state.set_soft_wrap(wrap)
+      spawned.notify()
+    })
   }
 
   follow(file: PanelFile | null, cx: Context): void {
@@ -282,7 +220,15 @@ export default class Files extends View {
 
     this.key = key
     this.editorFocused = false
-    this.loaded.state?.release()
+
+    const prevState = this.loaded.state
+
+    if (prevState !== null) {
+      cx.spawn(async (spawned) => {
+        await spawned.sleep(0)
+        prevState.release()
+      })
+    }
 
     if (file === null) {
       this.loaded = emptyLoaded()
@@ -290,7 +236,7 @@ export default class Files extends View {
       return
     }
 
-    this.folder.reveal(file.path, cx)
+    this.folder.reveal(file.path, cx, false)
 
     if (isImageFile(file.path)) {
       if (file.on !== null) {
@@ -662,11 +608,7 @@ export default class Files extends View {
         })
         .on_click((_e, cx) => this.open(full, folder.where.on, cx))
         .child(fileBadge(t, relPath))
-        .child(div().flex_none().child(fileName(relPath)))
-        .when(parent !== "", (el) =>
-          el.child(div().flex_1().min_w(0).truncate().text_size(SMALL()).text_color(t.dim).child(parent)),
-        )
-        .when(parent === "", (el) => el.child(div().flex_1().min_w(0)))
+        .children(pathColumns(t, relPath, parent))
         .when(Boolean(mark), (el) =>
           el.child(
             div()
@@ -847,11 +789,7 @@ export default class Files extends View {
                   .hover((s) => s.bg(t.hover))
                   .on_click((_e, cx) => this.open(item.full, folder.where.on, cx))
                   .child(fileBadge(t, item.rel))
-                  .child(div().flex_none().text_color(t.foreground).child(fileName(item.rel)))
-                  .when(parent !== "", (el) =>
-                    el.child(div().flex_1().min_w(0).truncate().text_size(SMALL()).text_color(t.dim).child(parent)),
-                  )
-                  .when(parent === "", (el) => el.child(div().flex_1().min_w(0)))
+                  .children(pathColumns(t, item.rel, parent))
                   .child(
                     div()
                       .flex_none()
@@ -921,12 +859,7 @@ export default class Files extends View {
       return markdownView(`file-${this.key}`, this.loaded.markdown, t.foreground, terminalFontSize())
     }
 
-    if (this.loaded.state !== null) {
-      return div()
-        .size_full()
-        .on_mouse_down("left", (_e, clicked) => clicked.stop_propagation())
-        .child(Editor.new(this.loaded.state).size_full())
-    }
+    if (this.loaded.state !== null) return codeView(this.loaded.state)
 
     return div().size_full().px(PANE_TEXT_X).py(PANE_TEXT_Y).text_color(t.dim).child(this.loaded.message)
   }
@@ -990,6 +923,6 @@ export default class Files extends View {
             .child(resizable_panel().size(236).size_range(176, 420).child(this.treePanel(t, file))),
         ),
       )
-      .when(!treeVisible, (el) => el.child(div().flex_1().min_h(0).size_full().child(this.viewer(file, t))))
+      .when(!treeVisible, (el) => el.child(v_flex().flex_1().min_h(0).child(this.viewer(file, t))))
   }
 }

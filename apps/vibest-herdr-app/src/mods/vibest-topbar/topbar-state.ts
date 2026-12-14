@@ -1,11 +1,5 @@
 import { findNode, type LayoutNode, RIGHT_PANEL, RIGHT_STACK } from "../../shared/layout-tree.ts"
-import {
-  entryTabKey,
-  isClosableEntry,
-  projectTabList,
-  type ProjectTabsState,
-  type SessionTabEntry,
-} from "../../shared/project-tabs.ts"
+import { entryTabKey, projectTabList, type ProjectTabsState, type SessionTabEntry } from "../../shared/project-tabs.ts"
 import type { VibestSession } from "../../shared/vibest-model.ts"
 
 export interface TopbarSessionTab {
@@ -16,6 +10,7 @@ export interface TopbarSessionTab {
   readonly sessionId: string
   readonly title: string
   readonly status: string
+  readonly running: boolean
   readonly active: boolean
   readonly closable: boolean
   readonly entry: SessionTabEntry
@@ -90,8 +85,9 @@ export const topbarState = (input: TopbarStateInput): TopbarState => {
         sessionId: entry.sessionId,
         title: live?.session.title || entry.title || entry.sessionId,
         status: live?.status ?? "idle",
+        running: live ? live.address !== null : entry.running,
         active,
-        closable: isClosableEntry(entry),
+        closable: true,
         entry,
       })
     }

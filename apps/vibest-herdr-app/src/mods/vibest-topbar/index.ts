@@ -4,11 +4,10 @@ import { checking, nextCommand, panes, spaces, window } from "herdr"
 
 import { openTopbarTabContextMenu, processContextAction } from "../../shared/context-menu.ts"
 import type { WatchedRoot } from "../../shared/focus-target.ts"
-import { findNode } from "../../shared/layout-tree.ts"
 import { lightsShown, liveLayout } from "../../shared/live-layout.ts"
 import { BAR_TOP, CARD_BORDER, EDGE, LIGHTS_INSET } from "../../shared/metrics.ts"
 import { type ProjectGroup, projectGroups } from "../../shared/project-groups.ts"
-import { isProjectTab, local, TAB_PREFIX } from "../../shared/project-space.ts"
+import { tabSessionRef } from "../../shared/project-space.ts"
 import {
   activeFocus,
   readProjectTabs,
@@ -25,16 +24,14 @@ import {
   followStopped,
   followView,
   followWatched,
-  type MenuAnchor,
+  openNewMenu,
   openProjectNewMenu,
-  openSpaceNewMenu,
   processNewAction,
   selectTabIndex,
   showTabs,
-  stoppedRef,
+  stopProjectSession,
   switchRecentTab,
   syncStartRequest,
-  viewMode,
 } from "../../shared/session-ui.ts"
 import { themeColors } from "../../shared/theme-colors.ts"
 import { WatchOwner } from "../../shared/vibest-source.ts"
@@ -52,10 +49,9 @@ const activeProject = (
   groups: readonly ProjectGroup[],
 ): ActiveProject => {
   const focusedTab = activeFocus()?.tab
+  const ref = focusedTab ? tabSessionRef(focusedTab) : null
 
-  const tabFallbackProject = isProjectTab(focusedTab)
-    ? findProjectForSessionId(synced.tabs, local(focusedTab ?? "").slice(TAB_PREFIX.length))
-    : null
+  const tabFallbackProject = ref === null ? null : findProjectForSessionId(synced.tabs, ref.sessionId, ref.machine)
 
   const key = startKey ?? synced.focused?.group.key ?? tabFallbackProject
 
@@ -93,7 +89,7 @@ export default class Topbar extends View {
     const state = this.feed.state
     const groups = projectGroups(state)
 
-    if (name === "new" || name === "new-menu") return this.openNewMenu(true)
+    if (name === "new" || name === "new-menu") return openNewMenu(state, true)
 
     if (name === "recent") return switchRecentTab(groups, state.sessions, cx)
 
@@ -103,39 +99,6 @@ export default class Topbar extends View {
       const index = Number(name.slice("tab:".length))
 
       if (Number.isInteger(index)) selectTabIndex(index, groups, state.sessions, cx)
-    }
-  }
-
-  openNewMenu(fromKeyboard: boolean): void {
-    const tree = liveLayout()
-    const sidebarHidden = Boolean(findNode(tree ?? undefined, "sidebar")?.hidden)
-    const at: MenuAnchor = fromKeyboard ? { x: sidebarHidden ? 16 : 264, y: 44 } : "pointer"
-
-    if (viewMode() === "space") return openSpaceNewMenu(at)
-
-    const allSpaces = spaces()
-    const start = syncStartRequest(allSpaces)
-    const live = this.feed.state
-    const groups = projectGroups(live)
-    const allPanes = panes()
-
-    const stopped = stoppedRef()
-
-    const synced = syncProjectTabs({
-      groups,
-      sessions: live.sessions,
-      vibestMachines: live.machines,
-      panes: allPanes,
-      localLoaded: this.feed.state.note === "",
-      startActive: start !== null || stopped !== null,
-    })
-
-    const activeGroup = activeProject(start?.key ?? stopped?.projectKey ?? null, synced, groups).group
-
-    if (activeGroup !== null) {
-      const defaultMachine = synced.focused ? synced.focused.session.machine : null
-
-      openProjectNewMenu(activeGroup, defaultMachine, at)
     }
   }
 
@@ -226,6 +189,12 @@ export default class Topbar extends View {
       close: (tab: TopbarTab, cx: Context) => {
         if (tab.kind === "start") {
           showTabs()
+
+          return
+        }
+
+        if (tab.running) {
+          stopProjectSession(tab.projectKey, tab.machine, tab.sessionId, groups, live.sessions, cx)
 
           return
         }

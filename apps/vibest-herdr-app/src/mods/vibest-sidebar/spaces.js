@@ -32,7 +32,7 @@ import {
 } from "../../shared/machine-icons.ts"
 import { isProjectSpace } from "../../shared/project-space.ts"
 import { selectSpace, showTabs, viewMode } from "../../shared/session-ui.ts"
-import { SMALL } from "../../shared/text-size.ts"
+import { SMALL, TEXT } from "../../shared/text-size.ts"
 import { CLEAR, RADIUS, RADIUS_SMALL } from "../../shared/tokens.ts"
 import { viewState } from "../../shared/view-state.ts"
 
@@ -844,7 +844,9 @@ export default class Spaces {
                 .child([...w.name][0]?.toUpperCase() ?? "?"),
             ),
           )
-          .child(div().flex_initial().min_w(SIDE_MIN).truncate().font_medium().text_color(t.foreground).child(w.name))
+          .child(
+            div().flex_initial().min_w(SIDE_MIN).truncate().text_size(TEXT()).text_color(t.foreground).child(w.name),
+          )
           .child(g ? this.gitTail(g, tree, w.name, t) : div().flex_1()),
       )
   }

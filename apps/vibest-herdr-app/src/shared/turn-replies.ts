@@ -35,26 +35,29 @@ export const addTurnReply = (replies: readonly TurnReply[], next: TurnReply): Tu
 
 export interface ReplyRun {
   readonly sessionId: string
+  readonly machine: string
   readonly run: number
 }
 
 export class FollowedReplies {
   replies: readonly TurnReply[] = []
   following: string | null = null
+  machine = "local"
   failed = false
   seq = 0
   run = 0
 
-  follow(sessionId: string | null): ReplyRun | null {
-    if (sessionId === this.following) return null
+  follow(sessionId: string | null, machine = "local"): ReplyRun | null {
+    if (sessionId === this.following && machine === this.machine) return null
 
     this.run += 1
     this.following = sessionId
+    this.machine = machine
     this.replies = []
     this.failed = false
     this.seq = 0
 
-    return sessionId === null ? null : { sessionId, run: this.run }
+    return sessionId === null ? null : { sessionId, machine, run: this.run }
   }
 
   isLive(run: ReplyRun): boolean {

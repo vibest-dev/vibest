@@ -159,7 +159,10 @@ const turnEnded = (state: WatchedState, event: Item): WatchedState => {
 export const applyLists = (state: WatchedState, where: string, lists: Lists, now: number): WatchedState => {
   const kept = withoutMachine(state, where)
   const before = (s: Session.Info) => state.sessions.find(sameSession(s.sessionId, s.machine ?? LOCAL))
-  const sessions = lists.sessions.reduce((all, s) => upsertSession(all, session(s, before(s))), kept.sessions)
+
+  const sessions = lists.sessions
+    .filter((s) => s.state !== "archived")
+    .reduce((all, s) => upsertSession(all, session(s, before(s))), kept.sessions)
 
   return {
     ...harnessesConnected(kept, where, lists.harnesses),
@@ -183,7 +186,10 @@ const apply: Handlers = {
     return {
       ...state,
       projects: touched(state.projects, s.projectId, where, now),
-      sessions: upsertSession(state.sessions, session(s, state.sessions.find(sameSession(s.sessionId, where)))),
+      sessions:
+        s.state === "archived"
+          ? state.sessions.filter((each) => !sameSession(s.sessionId, where)(each))
+          : upsertSession(state.sessions, session(s, state.sessions.find(sameSession(s.sessionId, where)))),
     }
   },
   "session.status": (state, event) => ({ ...state, sessions: withStatus(state.sessions, event.data.status) }),
@@ -321,7 +327,19 @@ export const published = (state: WatchedState): Published => {
   }
 }
 
-export const viewOf = (raw: string, note: string): VibestState => (raw === "" ? emptyState(note) : JSON.parse(raw))
+const currentView = (parsed: VibestState): boolean =>
+  Array.isArray(parsed?.sessions) &&
+  Array.isArray(parsed?.projects) &&
+  parsed.sessions.every((s) => s.session?.sessionId !== undefined) &&
+  parsed.projects.every((p) => p.project?.projectId !== undefined)
+
+export const viewOf = (raw: string, note: string): VibestState => {
+  if (raw === "") return emptyState(note)
+
+  const parsed: VibestState = JSON.parse(raw)
+
+  return currentView(parsed) ? parsed : emptyState(note)
+}
 
 export const harnessListsOf = (raw: string): readonly HarnessList[] => (raw === "" ? [] : JSON.parse(raw))
 
