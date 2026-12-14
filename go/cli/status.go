@@ -100,7 +100,7 @@ func vibestdStatus(socket, log, version string, ping *sock.Object, recordedPid a
 		Set("version", pingVersion).
 		Set("sameVersion", pingVersion == version).
 		Set("protocol", member(ping, "protocol")).
-		Set("machineKind", member(ping, "machineKind")).
+		Set("kind", member(ping, "kind")).
 		Set("update", member(ping, "update")).
 		Set("socket", socket).
 		Set("log", log).

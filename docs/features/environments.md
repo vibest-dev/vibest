@@ -142,7 +142,7 @@ Typing there runs the agent on B. `vibest ls` can repair a missing profile; remo
 ## M15. Host kind
 
 Each vibestd detects its host kind once at startup and keeps it in memory: `server`, `cloud`, `linux`, `desktop`,
-`laptop`, `mac-mini` or `mac-studio`. The frozen `server.ping` field remains `machineKind` (`server.machineKind` in `vibest status`).
+`laptop`, `mac-mini` or `mac-studio`. `server.ping` reports it as `kind` (`server.kind` in `vibest status`).
 B reports `kind` in `remote.hello`. A exposes it when known in `environment.updated`, `vibest environment ls` and
 `vibest ls` (`environments`). It identifies neither the environment nor a runtime.
 

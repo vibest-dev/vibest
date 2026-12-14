@@ -35,7 +35,7 @@ export type RuntimeRow = typeof RuntimeRow.Type
 export const Info = Schema.Struct({
   protocol: Schema.optional(Schema.Number),
   version: Schema.String,
-  machineKind: Schema.optional(EnvironmentKind),
+  kind: Schema.optional(EnvironmentKind),
   runtimes: Schema.optional(Schema.Array(RuntimeRow)),
   update: Schema.optional(Update),
   ...Identity.fields,

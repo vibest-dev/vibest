@@ -655,7 +655,7 @@
           "version": {
             "type": "string"
           },
-          "machineKind": {
+          "kind": {
             "anyOf": [
               {
                 "type": "string",
@@ -11688,7 +11688,7 @@
         "version": {
           "type": "string"
         },
-        "machineKind": {
+        "kind": {
           "anyOf": [
             {
               "type": "string",
@@ -15774,7 +15774,7 @@
                 }
               ]
             },
-            "machineKind": {
+            "kind": {
               "anyOf": [
                 {
                   "type": "string",
@@ -15972,7 +15972,7 @@
             "version",
             "sameVersion",
             "protocol",
-            "machineKind",
+            "kind",
             "update",
             "socket",
             "log",

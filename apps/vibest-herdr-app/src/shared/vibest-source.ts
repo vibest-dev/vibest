@@ -194,7 +194,7 @@ const lists = async (environmentId: string, local: boolean): Promise<Lists> => {
     sessions,
     statuses: Object.values(statuses ?? {}),
     harnesses: harnesses?.data ?? [],
-    ...(ping !== undefined && { localKind: ping?.machineKind ?? null }),
+    ...(ping !== undefined && { localKind: ping?.kind ?? null }),
   }
 }
 
