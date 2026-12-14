@@ -11,11 +11,11 @@ const added = (name: string, status: VibestEnvironment["status"], why = ""): Vib
 
 describe("machineLinks", () => {
   it("says a machine herdr knows and vibest does not is not added", () => {
-    expect(machineLinks(["mac-mini"], [])).toEqual([{ name: "mac-mini", status: "not-added", why: "" }])
+    expect(machineLinks(["mac-mini"], [], [])).toEqual([{ name: "mac-mini", status: "not-added", why: "" }])
   })
 
   it("uses the machine reported by hc to match a known environment", () => {
-    expect(machineLinks(["mac-mini"], [added("mac-mini", "unreachable", "ssh timed out")])).toEqual([
+    expect(machineLinks(["mac-mini"], [added("mac-mini", "unreachable", "ssh timed out")], [])).toEqual([
       { environmentId: "id-mac-mini", name: "mac-mini", status: "unreachable", why: "ssh timed out" },
     ])
   })
@@ -28,7 +28,7 @@ describe("machineLinks", () => {
     }
 
     const b: VibestEnvironment = { ...a, environmentId: "b", here: [] }
-    const links = machineLinks(["box", "alpha"], [a, b])
+    const links = machineLinks(["box", "alpha"], [a, b], [])
     expect(machineLinkRows(links, new Map()).map((r) => [r.name, r.canConnect, r.login])).toEqual([
       ["box", true, null],
       ["box", false, "vibest environment login a"],
@@ -36,19 +36,36 @@ describe("machineLinks", () => {
     ])
   })
 
+  it("counts a machine herdr reaches at an environment's ssh target as that environment while hc there is silent", () => {
+    const silent: VibestEnvironment = { ...environmentOf("id-vps", "vps", "unreachable"), here: [] }
+    const rows = [{ name: "vps-box", target: "vps" }]
+
+    expect(machineLinks(["vps-box"], [silent], rows).map((l) => l.status)).toEqual(["unreachable"])
+  })
+
+  it("does not adopt a machine herdr reaches with its own command", () => {
+    const rows = [{ name: "vps-box", target: "vps", via: true }]
+
+    expect(machineLinks(["vps-box"], [environmentOf("id-vps", "vps", "connected")], rows)[0]?.status).toBe("not-added")
+  })
+
+  it("offers nothing to add until herdr has listed its targets", () => {
+    expect(machineLinks(["mac-mini"], [], null)).toEqual([])
+  })
+
   it("leaves this computer out", () => {
-    expect(machineLinks([null], [])).toEqual([])
+    expect(machineLinks([null], [], [])).toEqual([])
   })
 
   it("lists a machine only vibest knows after herdr's machines", () => {
-    expect(machineLinks(["mac-mini"], [added("vps", "connecting")])).toEqual([
+    expect(machineLinks(["mac-mini"], [added("vps", "connecting")], [])).toEqual([
       { name: "mac-mini", status: "not-added", why: "" },
       { environmentId: "id-vps", name: "vps", status: "connecting", why: "" },
     ])
   })
 
   it("treats names that differ in case as two machines", () => {
-    expect(machineLinks(["Mac-Mini"], [added("mac-mini", "connected")])).toEqual([
+    expect(machineLinks(["Mac-Mini"], [added("mac-mini", "connected")], [])).toEqual([
       { name: "Mac-Mini", status: "not-added", why: "" },
       { environmentId: "id-mac-mini", name: "mac-mini", status: "connected", why: "" },
     ])

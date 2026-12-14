@@ -63,12 +63,17 @@ const BADGES = {
 export const machineLinks = (
   herdrMachines: readonly (string | null)[],
   environments: readonly VibestEnvironment[],
+  listedTargets: readonly HerdrMachineRow[] | null,
 ): MachineLink[] => {
   const known = new Set(environments.map(hcMachine))
+  const reached = new Set(environments.map((e) => e.target.destination))
+
+  const adopted = (name: string) =>
+    listedTargets?.some((row) => row.name === name && row.via !== true && reached.has(row.target)) ?? true
 
   return [
     ...herdrMachines.flatMap((name): MachineLink[] =>
-      name === null || known.has(name) ? [] : [{ name, status: "not-added", why: "" }],
+      name === null || known.has(name) || adopted(name) ? [] : [{ name, status: "not-added", why: "" }],
     ),
     ...environments.map(({ environmentId, name, status, why }) => ({ environmentId, name, status, why: why ?? "" })),
   ]

@@ -192,7 +192,10 @@ own (`environment:environmentId:directory`). This computer comes first and is wh
 
 Other environments' projects arrive through the local vibestd (`vibest environment add`). The Projects sidebar
 shows disconnected environments and offers Connect for herdr machines it cannot match (`machine-links.ts`).
-The match uses the hc runtime's `here[].as` alias from `environment.list`, not an environment name. Connect uses
+The match uses the hc runtime's `here[].as` alias from `environment.list`, not an environment name. That alias needs
+hc on the other machine to answer, so a herdr machine whose ssh target (`hc machine ls`) is an environment's target
+also counts as that environment, the same identity vibest's hc mirror falls back to. Connect is offered only once
+herdr has listed its targets. Connect uses
 `environment.add` with herdr's machine name as the display label and the ssh target `hc machine ls` gives for it.
 A machine herdr reaches with its own command (`--via`) has no ssh target, so it cannot be connected from here. The rows show only while the event stream is live.
 

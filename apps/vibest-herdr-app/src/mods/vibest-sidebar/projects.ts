@@ -54,14 +54,24 @@ const favicon = async (directory: string): Promise<string | null> => {
   return copied.stdout ? `${name}.${copied.stdout}` : null
 }
 
+interface HerdrTargets {
+  readonly names: string
+  readonly rows: readonly HerdrMachineRow[] | null
+}
+
 interface HerdrMachineListing {
   readonly machines?: readonly HerdrMachineRow[]
 }
 
-const connectToVibest = async (name: string): Promise<void> => {
+const herdrMachineRows = async (): Promise<readonly HerdrMachineRow[]> => {
   const listed = await hc(["machine", "ls", "--json"])
   const listing: HerdrMachineListing = listed.code === 0 ? JSON.parse(listed.stdout) : {}
-  const target = sshTarget(listing.machines ?? [], name)
+
+  return listing.machines ?? []
+}
+
+const connectToVibest = async (name: string): Promise<void> => {
+  const target = sshTarget(await herdrMachineRows(), name)
 
   if (target === null) throw new Error(`herdr has no ssh target for ${name}`)
 
@@ -88,6 +98,7 @@ export class Projects implements ProjectsUi {
   addedProjectId: string | null = null
   connectAttempts: ConnectAttempts = new Map()
   copiedLogin: string | null = null
+  herdrTargets: HerdrTargets = { names: "", rows: null }
 
   init(cx: AsyncContext): void {
     this.hovered = null
@@ -101,6 +112,7 @@ export class Projects implements ProjectsUi {
     this.addedProjectId = null
     this.connectAttempts = new Map()
     this.copiedLogin = null
+    this.herdrTargets = { names: "", rows: null }
     this.feed = new SharedVibestState()
     this.cx = cx
   }
@@ -308,12 +320,32 @@ export class Projects implements ProjectsUi {
     })
   }
 
+  listTargets(names: readonly (string | null)[]): void {
+    const key = names.join("\n")
+
+    if (this.herdrTargets.names === key) return
+
+    this.herdrTargets = { names: key, rows: null }
+    this.cx.spawn(async (task) => {
+      const rows = await herdrMachineRows().catch((): null => null)
+
+      if (this.herdrTargets.names !== key) return
+
+      this.herdrTargets = { names: key, rows }
+      task.notify()
+    })
+  }
+
   sync(onSwitch: (groups: readonly ProjectGroup[]) => void) {
     const state = this.feed.state
     const groups = projectGroups(state)
 
     const watching = state.note === "" && !checking()
-    const links = watching ? machineLinks(herdrMachineNames(), state.environments) : []
+    const names = herdrMachineNames()
+
+    if (watching) this.listTargets(names)
+
+    const links = watching ? machineLinks(names, state.environments, this.herdrTargets.rows) : []
 
     this.connectAttempts = openAttempts(this.connectAttempts, links)
     this.selected = viewMode() === "project" ? selected(groups) : null
