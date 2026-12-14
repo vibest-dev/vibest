@@ -55,6 +55,7 @@ import { schemaErrorLayer } from "./middleware/schema-error.ts"
 import * as AnswerSpill from "./middleware/spill.ts"
 import { Requests } from "./requests.ts"
 import { services } from "./services.ts"
+import { Stop } from "./stop.ts"
 import { UpdateCheck } from "./update-check.ts"
 
 export * as Server from "./server.ts"
@@ -134,7 +135,7 @@ export const handlerDeps = [
   ServerHandlers.identityNode,
   Kind.hostKindNode,
   Processes.node,
-  ServerHandlers.shutdownNode,
+  Stop.shutdownNode,
   UpdateCheck.node,
   HeapDump.node,
   App.node,

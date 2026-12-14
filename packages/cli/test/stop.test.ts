@@ -10,7 +10,7 @@ import { Session } from "@vibest/core/session"
 import { SessionStore } from "@vibest/core/session/store"
 import { sessionHeaders } from "@vibest/protocol/protocol"
 import { SessionId } from "@vibest/schema/id"
-import { ServerHandlers } from "@vibest/server/handlers/server"
+import { Stop } from "@vibest/server/stop"
 import {
   authed,
   CLAUDE,
@@ -57,7 +57,7 @@ const stopFromCli = (repo: string) =>
     return e?._tag === "ServerBusy" ? e.blockers : (e?._tag ?? "defect")
   })
 
-const shutdownDone = Effect.flatMap(ServerHandlers.Shutdown, Deferred.isDone)
+const shutdownDone = Effect.flatMap(Stop.Shutdown, Deferred.isDone)
 const draining = Effect.flatMap(Drain.Service, (d) => until(d.phase, (p) => p === "draining"))
 
 const stopOnceIdle = (repo: string) =>
