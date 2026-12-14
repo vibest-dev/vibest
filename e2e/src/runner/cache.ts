@@ -9,6 +9,7 @@ const TOOLS = [
   ["hc", "--version"],
   ["claude", "--version"],
   ["pi", "--version"],
+  ["opencode", "--version"],
   ["bun", "--version"],
   ["node", "--version"],
 ]

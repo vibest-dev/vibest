@@ -107,7 +107,7 @@ and `integration stop` ends cleanly.
   plugins tree but for the files Claude writes into it when it loads the plugin (`claude/tsconfig.json`,
   `claude/.claude-plugin/types/`), the runner's own source (all of `e2e/src` but the checks), all scenario files in the check's area
   and their relative and workspace imports recursively (including type-only imports), the versions of herdr, hc, claude, pi,
-  bun and node, the install method, the hashes of user settings the shadows read, and the login `PATH`. Passes are kept under
+  opencode, bun and node, the install method, the hashes of user settings the shadows read, and the login `PATH`. Passes are kept under
   `<git-common-dir>/vibest-e2e/cache`, shared by every worktree. Agent-tier checks are never cached; `--no-cache` runs
   everything; `pnpm verify --no-cache` passes it to both legs, the run before a release.
 - **Invariants.** After each check: no terminal outside its herdr sessions, no herdr session left. After the run: the
