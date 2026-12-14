@@ -17,11 +17,6 @@
     "NOTICE"
   ],
   "type": "module",
-  "imports": {
-    "#platform": {
-      "bun": "@vibest/platform-bun/bun"
-    }
-  },
   "exports": {
     "./build": "./script/build.ts",
     "./workspace": "./script/workspace.ts",
@@ -42,15 +37,22 @@
     "lint": "cd ../.. && oxlint packages/cli"
   },
   "devDependencies": {
+    "@effect/platform-bun": "catalog:",
+    "@effect/sql-sqlite-bun": "catalog:",
     "@effect/vitest": "catalog:",
     "@types/bun": "catalog:",
+    "@vibest/a2ui": "workspace:*",
     "@vibest/client": "workspace:*",
+    "@vibest/codemode": "workspace:*",
     "@vibest/core": "workspace:*",
     "@vibest/harness-agy": "workspace:*",
     "@vibest/harness-claude": "workspace:*",
     "@vibest/harness-grok": "workspace:*",
     "@vibest/harness-opencode": "workspace:*",
     "@vibest/harness-pi": "workspace:*",
+    "@vibest/herdr-core-sdk": "workspace:*",
+    "@vibest/herdr-sdk": "workspace:*",
+    "@vibest/mcp": "workspace:*",
     "@vibest/platform-bun": "workspace:*",
     "@vibest/plugin": "workspace:*",
     "@vibest/plugin-builtins": "workspace:*",
@@ -61,6 +63,7 @@
     "@vibest/skills": "workspace:*",
     "@vibest/testkit": "workspace:*",
     "@vibest/typescript": "workspace:*",
+    "@vibest/util": "workspace:*",
     "@vibest/vitest": "workspace:*",
     "effect": "catalog:",
     "vitest": "catalog:"

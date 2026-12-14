@@ -39,7 +39,21 @@ const allowed = {
   ],
   "plugin-report-reminder": ["@vibest/plugin"],
   "plugin-idle-stop": ["@vibest/plugin"],
-  cli: ["@vibest/schema", "@vibest/protocol", "@vibest/client", "=@vibest/server/serve", "#platform"],
+  cli: ["@vibest/schema", "@vibest/protocol", "@vibest/client", "=@vibest/server/serve"],
+  "cli/vibestd": [
+    "@vibest/util",
+    "@vibest/schema",
+    "@vibest/plugin",
+    "@vibest/mcp",
+    "@vibest/codemode",
+    "@vibest/core",
+    "@vibest/client",
+    "@vibest/server",
+    "@vibest/plugin-builtins",
+    "@vibest/herdr-sdk",
+    "@vibest/herdr-core-sdk",
+    "@vibest/a2ui",
+  ],
   "plugin-harnesses": ["@vibest/plugin", "@vibest/schema"],
   "runtime-herdr-core": ["@vibest/plugin", "@vibest/schema", "@vibest/herdr-core-sdk"],
   "runtime-rex": ["@vibest/plugin", "@vibest/schema"],
@@ -75,7 +89,7 @@ export const packageImports = {
 
     if (match === null && allowTestkit) return {}
     const [, root, packageName, tool] = match ?? []
-    const name = packageName ?? tool
+    const name = file.includes("/packages/cli/src/vibestd/") ? "cli/vibestd" : (packageName ?? tool)
     const list = name === undefined ? undefined : allowed[name]
 
     const check = (node) => {

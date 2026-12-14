@@ -3,7 +3,7 @@ import { writeCodeFile, newUuid } from "@vibest/testkit/fakes"
 import { A_ENTRY, failureTag, repoStack } from "@vibest/testkit/machines-fakes"
 import { Effect } from "effect"
 
-import * as Platform from "#platform"
+import { services } from "../src/vibestd/platform.bun.ts"
 
 const peerB = repoStack()
 
@@ -22,7 +22,7 @@ describe("a session forwarded from another environment gets B's rules for a sess
         assert.include(refused.message, `session ${A_ENTRY} runs in another environment`)
         assert.notStrictEqual(failureTag(yield* Effect.exit(user(connect))), "Forbidden")
         assert.deepStrictEqual((yield* session(b.raw["server.mcp"]["mcp.list"]())).data, [])
-      }).pipe(Effect.scoped, Effect.provide(Platform.services)),
+      }).pipe(Effect.scoped, Effect.provide(services)),
   )
 
   it.effect("a forwarded session creates no automation on B and changes none it did not create; the user does", () =>
@@ -49,7 +49,7 @@ describe("a session forwarded from another environment gets B's rules for a sess
       const pause = b.raw["server.automation"]["automation.pause"]({ params: { automationId: created.automationId } })
       assert.strictEqual(failureTag(yield* Effect.exit(elsewhere(pause))), "Forbidden")
       assert.strictEqual((yield* user(pause)).automationId, created.automationId)
-    }).pipe(Effect.scoped, Effect.provide(Platform.services)),
+    }).pipe(Effect.scoped, Effect.provide(services)),
   )
 
   it.effect("a forwarded session opens no attention item on B, where a reply could not reach it; the user does", () =>
@@ -60,6 +60,6 @@ describe("a session forwarded from another environment gets B's rules for a sess
       const refused = yield* Effect.flip((yield* b.as(a, b.project))(open))
       assert.include(refused.message, `session ${A_ENTRY} runs in another environment`)
       assert.isNull((yield* (yield* b.as(a, b.project, "user"))(open)).sessionId)
-    }).pipe(Effect.scoped, Effect.provide(Platform.services)),
+    }).pipe(Effect.scoped, Effect.provide(services)),
   )
 })

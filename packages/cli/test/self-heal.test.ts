@@ -17,13 +17,12 @@ import { database, testIdentity } from "@vibest/testkit/unit-helpers"
 import { Effect, Exit, Fiber, FileSystem, Option, Schedule } from "effect"
 import { TestClock } from "effect/testing"
 
-import * as Platform from "#platform"
-
 import { VERSION } from "../src/version.ts"
+import { services } from "../src/vibestd/platform.bun.ts"
 import { replyJson } from "./fake-vibestd.ts"
 import { runVibest, runVibestd, stopRecorded } from "./run.ts"
 
-layer(Platform.services)("server stop and ping socket handling", (it) => {
+layer(services)("server stop and ping socket handling", (it) => {
   it.effect(
     "a planned Stop is accepted with a stopped session and a message queued for it before the stop: the CLI with no terminal is refused, every Stop is checked, then vibestd exits and the message stays on disk for the next one",
     () =>

@@ -7,8 +7,7 @@ import { makeRepository, projectOf } from "@vibest/testkit/fakes"
 import { servedOnTestLayer } from "@vibest/testkit/rpc-helpers"
 import { Effect, FileSystem, Path } from "effect"
 
-import * as Platform from "#platform"
-
+import { services } from "../src/vibestd/platform.bun.ts"
 import { runVibest } from "./run.ts"
 
 const FILE_CAP = 10 * 1024 * 1024
@@ -119,7 +118,7 @@ describe("vibest run --file", () => {
         const over = yield* run(["--file", big])
         assert.strictEqual(over.code, 1)
         assert.match(over.stderr, /^InvalidInput: --file .* is larger than 10 MiB/)
-      }).pipe(Effect.provide(Platform.services)),
+      }).pipe(Effect.provide(services)),
     30_000,
   )
 })
