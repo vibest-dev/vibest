@@ -54,7 +54,7 @@ export const areas = {
   update: area(update, gaps("update")),
   start: area(start),
   inbox: area(inbox),
-  exits: area(exits, gaps("exits")),
+  exits: area(exits),
   restart: area(restart, restartEntry, restartHc),
   hc: area(hc, hcTerminals),
   rex: area(rex),

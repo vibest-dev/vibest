@@ -340,6 +340,7 @@ const checks: ReadonlyArray<Check> = [
   },
   {
     id: "S82",
+    covers: ["S13"],
     title:
       "a Claude subagent on a runtime that reports it idle before its execution-end hook: after one execution and a quiet period longer than the hook grace, a short taken send whose end comes seconds after the runtime's idle completes with its own reply, with no lost execution and no notice in between",
     run: (w, evidence) =>
