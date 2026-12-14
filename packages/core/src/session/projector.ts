@@ -326,6 +326,14 @@ export const layer = Layer.effectDiscard(
       ),
     )
     yield* bus.project(
+      SessionEvent.InboxDeliveryReturned,
+      active(
+        (event) =>
+          sql`UPDATE inbox SET status = 'pending', recipient_execution_id = NULL
+            WHERE recipient_session_id = ${event.data.sessionId} AND id = ${event.data.messageId}`,
+      ),
+    )
+    yield* bus.project(
       SessionEvent.InboxDelivered,
       active(
         (event) =>

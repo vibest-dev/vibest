@@ -93,16 +93,23 @@ describe.concurrent("an idle session takes its next batch", () => {
   )
 
   test(
-    "a wait answers ready at once for a takeable batch, holds while a claim is open, and gives up after 25 s",
+    "a wait answers ready at once for a takeable batch, holds while a claim is open, answers ready once it expires, and gives up after 25 s",
     Effect.gen(function* () {
-      const { inbox, entryId } = yield* entryAsked
+      const { sessionStore, inbox, entryId } = yield* entryAsked
       assert.strictEqual(yield* inbox.wait(entryId, undefined), "ready")
       yield* inbox.take(entryId, undefined)
       const held = yield* Effect.forkChild(inbox.wait(entryId, undefined))
-      yield* TestClock.adjust("24 seconds")
+      yield* TestClock.adjust("7 seconds")
       assert.isUndefined(held.pollUnsafe())
       yield* TestClock.adjust("2 seconds")
-      assert.isUndefined(yield* Fiber.join(held))
+      assert.strictEqual(yield* Fiber.join(held), "ready")
+      const { messageIds: ids } = (yield* inbox.take(entryId, undefined))!
+      yield* sessionStore.acceptClaim(entryId, ids)
+      const idle = yield* Effect.forkChild(inbox.wait(entryId, undefined))
+      yield* TestClock.adjust("24 seconds")
+      assert.isUndefined(idle.pollUnsafe())
+      yield* TestClock.adjust("2 seconds")
+      assert.isUndefined(yield* Fiber.join(idle))
     }),
   )
 
@@ -153,18 +160,23 @@ describe.concurrent("an idle session takes its next batch", () => {
   )
 
   test(
-    "a claim the harness never accepts ends in a not_started execution, its rows stay delivering, and a late accept is refused",
+    "a claim the harness never accepts ends in a not_started execution, its rows wait again for the next take, and a late accept is refused",
     Effect.gen(function* () {
       const { sessionStore, inbox, entryId, sender } = yield* entryAsked
       const { messageIds: ids } = (yield* inbox.take(entryId, undefined))!
       assert.deepStrictEqual(yield* inboxStatuses(sender), ["delivering"])
       yield* TestClock.adjust("9 seconds")
       yield* notStarted(sessionStore, entryId)
-      assert.deepStrictEqual(yield* inboxStatuses(sender), ["delivering"])
+      assert.deepStrictEqual(yield* inboxStatuses(sender), ["pending"])
       assert.isUndefined(yield* sessionStore.openExecution(entryId))
       assert.isUndefined(yield* sessionStore.acceptClaim(entryId, ids))
+      const again = (yield* inbox.take(entryId, undefined))!
+      assert.deepStrictEqual(again.messageIds, ids)
+      assert.isDefined(yield* sessionStore.acceptClaim(entryId, again.messageIds))
+      assert.deepStrictEqual(yield* inboxStatuses(sender), ["delivered"])
     }),
   )
+
 
   test(
     "a claim waits through a long typed execution and expires only once the session is idle again",
@@ -226,7 +238,7 @@ describe.concurrent("an idle session takes its next batch", () => {
   )
 
   test(
-    "a batch an earlier vibestd took is never typed by the fallback, and ends not_started without a failure",
+    "a batch an earlier vibestd took is never typed by the fallback, ends not_started without a failure and waits again",
     Effect.gen(function* () {
       const { sessionStore, inboxStore, sessions, entryId, sender } = yield* entryAsked
       const herdr = yield* FakeRuntime
@@ -242,7 +254,7 @@ describe.concurrent("an idle session takes its next batch", () => {
       )
       yield* TestClock.adjust("9 seconds")
       yield* notStarted(sessionStore, entryId)
-      assert.deepStrictEqual(yield* inboxStatuses(sender), ["delivering"])
+      assert.deepStrictEqual(yield* inboxStatuses(sender), ["pending"])
       assert.isUndefined(yield* sessionStore.openExecution(entryId))
     }),
   )
@@ -341,7 +353,7 @@ describe.concurrent("an idle session takes its next batch", () => {
         assert.isUndefined(yield* sessionStore.openExecution(entryId))
         yield* TestClock.adjust("9 seconds")
         yield* notStarted(sessionStore, entryId)
-        assert.deepStrictEqual(yield* inboxStatuses(sender), ["delivering"])
+        assert.deepStrictEqual(yield* inboxStatuses(sender), ["pending"])
         assert.isUndefined(yield* sessionStore.openExecution(entryId))
       }),
     )

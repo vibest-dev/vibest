@@ -816,11 +816,7 @@ export const make = Effect.gen(function* () {
           const execution = yield* allocateExecution(sql, publish, id, at)
 
           for (const messageId of claimed)
-            yield* publish(
-              SessionEvent.InboxDeliveryStarted,
-              { sessionId: id, messageId, executionId: execution },
-              { at },
-            )
+            yield* publish(SessionEvent.InboxDeliveryReturned, { sessionId: id, messageId }, { at })
 
           yield* finishExecution(id, execution, { outcome: "not_started", failure: { message } })
 

@@ -202,7 +202,8 @@ What a fact means beyond its fields:
   later terminal event for that id still applies; `session.execution.input.typed` is more direct input while it is open.
 - `session.inbox.enqueued` starts pending and carries no status; its `delivery` is `steer` when `vibest send --steer`
   queued it while an execution was open and `queue` otherwise; `session.inbox.delivery.started` is a reservation, not
-  delivery, and is not written again for each wait; `session.inbox.delivered` hands the message as that execution's
+  delivery, and is not written again for each wait; `session.inbox.delivery.returned` gives a claim the harness never
+  accepted back to pending; `session.inbox.delivered` hands the message as that execution's
   input; `session.inbox.failed` is a recorded failure, not an unknown result; `session.inbox.dropped` ends local delivery
   responsibility (the entry session left, a waiting message withdrawn).
 - `remote.outbox.queued.recipientSessionId` names the session in the destination environment. For an older row without a recipient the matching origin can supply it.
@@ -210,7 +211,8 @@ What a fact means beyond its fields:
 An execution's input is its typed text, or the inbox rows delivered into that execution. A delivery opens the
 execution and then writes `session.inbox.delivered` with that execution's id, once the text is its input. A pulled
 batch is first a claim: `session.inbox.delivery.started` with no execution. Its accept delivers it into the execution open
-then, or opens one; a claim never accepted ends in a `not_started` execution that the rows are reserved for. Launch arguments are
+then, or opens one; a claim never accepted ends in a `not_started` execution and its rows return to pending for the
+next take. Launch arguments are
 only how the original delegation is carried; it is not delivered until that write. A second message that arrives while
 the delegation is still waiting stays pending and is not part of that execution.
 

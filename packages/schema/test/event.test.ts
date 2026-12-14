@@ -152,15 +152,16 @@ describe("event primitives and manifest", () => {
     assert.strictEqual(SessionEvent.Created.durable.version, 4)
   })
 
-  it("PublicEvents has 23 public events and zero process.*, automation.*, or internal events; DurableEvents has 92 versioned entries", () => {
+  it("PublicEvents has 23 public events and zero process.*, automation.*, or internal events; DurableEvents has 93 versioned entries", () => {
     assert.strictEqual(PublicEvents.length, 23)
-    assert.strictEqual(AllDurableDefinitions.length, 39)
-    assert.strictEqual(DurableEvents.size, 92)
+    assert.strictEqual(AllDurableDefinitions.length, 40)
+    assert.strictEqual(DurableEvents.size, 93)
 
     const publicTypes = PublicEvents.map((definition) => definition.type)
     assert.isFalse(publicTypes.some((type) => type.startsWith("process.")))
     assert.isFalse(publicTypes.some((type) => type.startsWith("automation.")))
     assert.isFalse(publicTypes.includes("session.inbox.delivery.started" as never))
+    assert.isFalse(publicTypes.includes("session.inbox.delivery.returned" as never))
     assert.isFalse(publicTypes.includes("environment.connected" as never))
     assert.isFalse(publicTypes.includes("remote.seen" as never))
     assert.isFalse(publicTypes.includes("remote.outbox.queued" as never))

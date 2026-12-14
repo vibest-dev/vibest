@@ -386,6 +386,14 @@ export const InboxDeliveryStarted = Event.durable({
 
 export type InboxDeliveryStarted = Event.Payload<typeof InboxDeliveryStarted>
 
+export const InboxDeliveryReturned = Event.durable({
+  type: "session.inbox.delivery.returned",
+  ...options,
+  schema: { ...Base, messageId: PositiveInt },
+})
+
+export type InboxDeliveryReturned = Event.Payload<typeof InboxDeliveryReturned>
+
 export const InboxDelivered = Event.durable({
   type: "session.inbox.delivered",
   ...options,
@@ -509,6 +517,7 @@ export const Durable = Event.inventory(
   ExecutionInputTyped,
   InboxEnqueued,
   InboxDeliveryStarted,
+  InboxDeliveryReturned,
   InboxDelivered,
   InboxFailed,
   InboxDropped,
