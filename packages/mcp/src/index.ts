@@ -22,8 +22,6 @@ import {
   Stream,
   type Schema,
 } from "effect"
-import { FetchHttpClient } from "effect/http"
-import { ChildProcessSpawner } from "effect/process"
 
 import { McpCredential } from "./credential.ts"
 import {
@@ -32,6 +30,7 @@ import {
   loadConfiguredServers,
   loadConfigProblems,
   createServerEntry,
+  entryAuthProvider,
   serverTools,
   toServerInfo,
   type EntryContext,
@@ -121,11 +120,8 @@ export const make = Effect.fn("Mcp.make")(function* (options?: Options) {
   const fs = yield* FileSystem.FileSystem
   const path = yield* Path.Path
   const bus = yield* Bus.Service
-  const fetch = yield* FetchHttpClient.Fetch
-  const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
   const pool = yield* McpPool.Service
   const credentials = yield* Credential.Service
-  const secrets = yield* Secret.Service
   const integrations = yield* Integrations.Service
   const metadataCache = yield* McpMetadataCache.Service
   const root = yield* Effect.scope
@@ -145,11 +141,9 @@ export const make = Effect.fn("Mcp.make")(function* (options?: Options) {
     fs,
     path,
     bus,
-    fetch,
-    spawner,
+    authProvider: yield* entryAuthProvider,
     pool,
     credentials,
-    secrets,
     metadataCache,
     servers,
     locks,
@@ -630,6 +624,7 @@ export const node = LayerNode.make({
     PlatformNode.path,
     PlatformNode.childProcessSpawner,
     PlatformNode.fetch,
+    PlatformNode.secureRandom,
     Bus.node,
     McpPool.node,
     Credential.node,

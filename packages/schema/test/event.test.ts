@@ -135,7 +135,7 @@ describe("event primitives and manifest", () => {
     assert.strictEqual(Ping.durability, "ephemeral")
     assert.strictEqual(Ping.durable, undefined)
 
-    const id = `evt_${Identifier.make().ascending(1_700_000_000_000)}`
+    const id = `evt_${Identifier.encode(false, 1_700_000_000_000, 1, "00000000000000")}`
     assert.strictEqual(id.length, 30)
 
     const decoded = Schema.decodeUnknownSync(Ping)({
@@ -194,7 +194,7 @@ describe("event primitives and manifest", () => {
   })
 
   it("toPublic drops the fields the public event set leaves out", () => {
-    const id = `evt_${Identifier.make().ascending(100)}`
+    const id = `evt_${Identifier.encode(false, 100, 1, "00000000000000")}`
 
     assert.deepStrictEqual(
       toPublic({
@@ -235,7 +235,7 @@ describe("event primitives and manifest", () => {
         origin: {
           environmentId,
           projectId: "prj_2",
-          sessionId: SessionId.make(`ses_${Identifier.make().ascending(101)}`),
+          sessionId: SessionId.make(`ses_${Identifier.encode(false, 101, 1, "00000000000000")}`),
         },
         messageId: 4,
         harness: "pi",
@@ -310,7 +310,7 @@ describe("event primitives and manifest", () => {
 
   it.effect("decodeRow decodes versioned types and refuses unknown types", () =>
     Effect.gen(function* () {
-      const id = `evt_${Identifier.make().ascending(100)}`
+      const id = `evt_${Identifier.encode(false, 100, 1, "00000000000000")}`
 
       const decoded = yield* decodeRow({
         id,
@@ -342,7 +342,7 @@ describe("event primitives and manifest", () => {
   it.effect("decodeRow reads earlier versions and earlier type strings in the current shape", () =>
     Effect.gen(function* () {
       const row = (type: string, data: string) => ({
-        id: `evt_${Identifier.make().ascending(100)}`,
+        id: `evt_${Identifier.encode(false, 100, 1, "00000000000000")}`,
         aggregateId: "s1",
         seq: 1,
         created: 100,
@@ -465,7 +465,7 @@ describe("event primitives and manifest", () => {
   it.effect("decodeRow keeps legacy and current machine.added rows, and the public view drops target", () =>
     Effect.gen(function* () {
       const row = (type: string, data: string) => ({
-        id: `evt_${Identifier.make().ascending(100)}`,
+        id: `evt_${Identifier.encode(false, 100, 1, "00000000000000")}`,
         aggregateId: "mc",
         seq: 1,
         created: 100,

@@ -49,7 +49,6 @@ import { runtimeChoicePlugin } from "@vibest/plugin-builtins/runtime-choice"
 import * as VibestPlugin from "@vibest/plugin/builtin"
 import { FakeRuntime, type FakeRuntimeOptions } from "@vibest/plugin/fakes/fake-runtime"
 import { Environment, type EnvironmentKind } from "@vibest/schema/environment"
-import { randomId } from "@vibest/schema/id"
 import { Layout } from "@vibest/schema/layout"
 import { Server } from "@vibest/schema/server"
 import { VibestApiTools } from "@vibest/server/codemode/vibest-api-tools"
@@ -79,6 +78,7 @@ import { SecureRandom } from "effect/crypto"
 import { ChildProcessSpawner } from "effect/process"
 
 import { services as platformServices } from "./bun.ts"
+import { newUuid } from "./ids.ts"
 import { compile, fakeGit, fakeProcesses, fakeRuntime, platform } from "./layers.ts"
 
 export const runtimeNode = fakeRuntime()
@@ -422,7 +422,7 @@ export const sessionLayer = (replacements: LayerNode.Replacements = [], plugins 
       ),
       Runtimes.hostEnvNode.replace(noHostEnv),
       Identity.node.replace(
-        Layer.sync(Identity.Service, () => ({ id: Environment.Id.make(randomId()), name: "test-host" })),
+        Layer.sync(Identity.Service, () => ({ id: Environment.Id.make(newUuid()), name: "test-host" })),
       ),
       ServerHandlers.identityNode.replace(Layer.succeed(ServerHandlers.Identity, {})),
       ServerHandlers.shutdownNode.replace(Layer.effect(ServerHandlers.Shutdown, Deferred.make<void>())),

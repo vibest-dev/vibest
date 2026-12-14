@@ -8,7 +8,7 @@ import { unwrapped } from "@vibest/core/session/replies"
 import { GENERATION, sessionHeaders } from "@vibest/protocol/protocol"
 import { Environment, PROMPT_MAX } from "@vibest/schema/environment"
 import { GENERATION_HEADER, ENVIRONMENT_ID_HEADER, VIA_HEADER } from "@vibest/schema/headers"
-import { randomId, SessionId } from "@vibest/schema/id"
+import { SessionId } from "@vibest/schema/id"
 import {
   callerPlugin,
   FakeGit,
@@ -17,6 +17,7 @@ import {
   until,
   untilVirtual,
   yieldToIo,
+  newUuid,
 } from "@vibest/testkit/fakes"
 import {
   COMMIT,
@@ -231,7 +232,7 @@ describe("vibest run --environment-id and remote sessions", () => {
   it.effect("a session another environment started starts agents like any session and is their creator", () =>
     Effect.gen(function* () {
       const b = yield* peerB
-      const call = yield* b.as(randomId(), "aproj")
+      const call = yield* b.as(newUuid(), "aproj")
       const { sessionId: session } = yield* b.start(call)
       yield* withHeaders(
         b.raw["server.session"]["session.run"]({ payload: { agent: "general", prompt: "more", callerEnv: {} } }),
@@ -438,7 +439,7 @@ describe("vibest run --environment-id and remote sessions", () => {
       const big = yield* run({ prompt: "x".repeat(PROMPT_MAX + 1) })
       assert.strictEqual(big._tag, "PromptTooLarge", "A refuses it before it records anything")
 
-      const unknown = Environment.Id.make(randomId())
+      const unknown = Environment.Id.make(newUuid())
 
       const nosuch = yield* Effect.flip(
         asEntry(
@@ -560,7 +561,7 @@ describe("vibest run --environment-id and remote sessions", () => {
 
         yield* until(b.run(onBoth), (rows) => rows.length === 1)
         cutOnce.net = net
-        const request = randomId()
+        const request = newUuid()
 
         const send = asEntry(
           a.raw["server.session"]["session.send"]({

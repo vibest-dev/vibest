@@ -1,5 +1,4 @@
 import { Environment, EnvironmentFailed, PROMPT_MAX, PromptTooLarge } from "@vibest/schema/environment"
-import { randomId } from "@vibest/schema/id"
 import { Layout } from "@vibest/schema/layout"
 import { MAX_LIMIT } from "@vibest/schema/page"
 import { ProjectCloneFailed } from "@vibest/schema/project"
@@ -7,6 +6,7 @@ import { Session } from "@vibest/schema/session"
 import type { SessionStart } from "@vibest/schema/session-event"
 import { LayerNode } from "@vibest/util/layer-node"
 import { Context, Data, Duration, Effect, FileSystem, Layer, Option, Path, Predicate, Stream } from "effect"
+import { SecureRandom } from "effect/crypto"
 
 import { callerKind } from "../caller.ts"
 import { PlatformNode } from "../effect/platform.ts"
@@ -58,6 +58,7 @@ type Away = {
 }
 
 const make = Effect.gen(function* () {
+  const random = yield* SecureRandom.SecureRandom
   const projectStore = yield* ProjectStore.Service
   const environments = yield* Environments.Service
   const self = yield* Identity.Service
@@ -312,21 +313,23 @@ const make = Effect.gen(function* () {
           : yield* environments.ensure(environmentId, runtime, new Map(), true)
 
       const ran = yield* environments.ask(environmentId, "remote.run", (link) =>
-        link.run(
-          {
-            ...(input.agent !== undefined && { agent: input.agent }),
-            title: input.title ?? defaultSessionName(input.prompt),
-            ...(input.harness !== undefined && { harness: input.harness }),
-            ...(input.provider !== undefined && { provider: input.provider }),
-            ...(input.model !== undefined && { model: input.model }),
-            ...(runtime !== undefined && { runtime }),
-            start,
-            prompt: input.prompt,
-            ...(input.files !== undefined && { files: input.files }),
-            requestId: input.requestId ?? randomId(),
-          },
-          { projectId: from.project, sessionId: from.session },
-        ),
+        Effect.gen(function* () {
+          return yield* link.run(
+            {
+              ...(input.agent !== undefined && { agent: input.agent }),
+              title: input.title ?? defaultSessionName(input.prompt),
+              ...(input.harness !== undefined && { harness: input.harness }),
+              ...(input.provider !== undefined && { provider: input.provider }),
+              ...(input.model !== undefined && { model: input.model }),
+              ...(runtime !== undefined && { runtime }),
+              start,
+              prompt: input.prompt,
+              ...(input.files !== undefined && { files: input.files }),
+              requestId: input.requestId ?? (yield* random.uuidV4()),
+            },
+            { projectId: from.project, sessionId: from.session },
+          )
+        }),
       )
 
       return {
@@ -358,6 +361,7 @@ export const node = LayerNode.make({
     PlatformNode.path,
     PlatformNode.layout,
     PlatformNode.digest,
+    PlatformNode.secureRandom,
     pluginLoaderNode,
   ],
 })

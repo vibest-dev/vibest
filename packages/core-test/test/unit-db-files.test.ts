@@ -239,8 +239,8 @@ describe("Db", () => {
       yield* Effect.void.pipe(Effect.provide(database(file)))
       yield* writeSql(file, [
         `INSERT INTO event_sequence (aggregate_id, seq) VALUES ('${twice}', 2)`,
-        `INSERT INTO event (id, aggregate_id, seq, created, type, data) VALUES ('evt_${Identifier.make().ascending()}', '${twice}', 1, 5, 'project.created.1', '{"projectId":"${twice}","directory":"/twice-1","repositories":[]}')`,
-        `INSERT INTO event (id, aggregate_id, seq, created, type, data) VALUES ('evt_${Identifier.make().ascending()}', '${twice}', 2, 5, 'project.created.1', '{"projectId":"${twice}","directory":"/twice-2","repositories":[]}')`,
+        `INSERT INTO event (id, aggregate_id, seq, created, type, data) VALUES ('evt_${Identifier.encode(false, 5, 1, "00000000000000")}', '${twice}', 1, 5, 'project.created.1', '{"projectId":"${twice}","directory":"/twice-1","repositories":[]}')`,
+        `INSERT INTO event (id, aggregate_id, seq, created, type, data) VALUES ('evt_${Identifier.encode(false, 5, 2, "00000000000000")}', '${twice}', 2, 5, 'project.created.1', '{"projectId":"${twice}","directory":"/twice-2","repositories":[]}')`,
       ])
 
       const exit = yield* Effect.exit(
@@ -257,7 +257,7 @@ describe("Db", () => {
       yield* open(owner).pipe(Effect.provide(Platform.sqlite(file)))
       yield* writeSql(file, [
         `INSERT INTO event_sequence (aggregate_id, seq) VALUES ('old', 1)`,
-        `INSERT INTO event (id, aggregate_id, seq, created, type, data) VALUES ('evt_${Identifier.make().ascending()}', 'old', 1, 5, 'project.created.1', '{"projectId":"old","directory":"/old"}')`,
+        `INSERT INTO event (id, aggregate_id, seq, created, type, data) VALUES ('evt_${Identifier.encode(false, 5, 3, "00000000000000")}', 'old', 1, 5, 'project.created.1', '{"projectId":"old","directory":"/old"}')`,
       ])
       const before = yield* snapshotOf(file)
 
@@ -457,11 +457,12 @@ describe("Db", () => {
         script,
         [
           `import { Effect, Layer } from ${JSON.stringify(import.meta.resolve("effect"))}`,
+          `import { fakeRandom } from ${JSON.stringify(import.meta.resolve("@vibest/core/fakes/secure-random"))}`,
           `import { Identity } from ${JSON.stringify(identityModule)}`,
           `import { Database } from ${JSON.stringify(dbModule)}`,
           `import * as Platform from ${JSON.stringify(platformModule)}`,
           `const identity = Layer.succeed(Identity.Service, { id: "${owner}", name: "test" })`,
-          "await Effect.runPromise(Effect.void.pipe(Effect.provide(Database.layer.pipe(Layer.provide(identity), Layer.provide(Platform.sqlite(process.argv[2]!))))))",
+          "await Effect.runPromise(Effect.void.pipe(Effect.provide(Database.layer.pipe(Layer.provide(identity), Layer.provide(Platform.sqlite(process.argv[2]!)), Layer.provide(fakeRandom)))))",
           "",
         ].join("\n"),
       )

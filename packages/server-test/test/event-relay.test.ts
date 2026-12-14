@@ -27,14 +27,21 @@ import { GENERATION, peerHeaders } from "@vibest/protocol/protocol"
 import { Environment } from "@vibest/schema/environment"
 import { EventStream } from "@vibest/schema/event-stream"
 import { ENVIRONMENT_ID_HEADER, PROTOCOL_HEADER } from "@vibest/schema/headers"
-import { randomId } from "@vibest/schema/id"
 import { Layout } from "@vibest/schema/layout"
 import { Project } from "@vibest/schema/project"
 import type { HarnessInfo } from "@vibest/schema/session"
 import { Session } from "@vibest/schema/session"
 import { PROTOCOL } from "@vibest/schema/version"
 import { CallerGuardsLive } from "@vibest/server/gates"
-import { makeRepository, newSessionId, projectOf, tempDirectory, until, untilVirtual } from "@vibest/testkit/fakes"
+import {
+  makeRepository,
+  newSessionId,
+  newUuid,
+  projectOf,
+  tempDirectory,
+  until,
+  untilVirtual,
+} from "@vibest/testkit/fakes"
 import { machineName, Net, served, ssh } from "@vibest/testkit/machines-fakes"
 import * as Platform from "@vibest/testkit/platform"
 import { Deferred, Effect, FileSystem, Layer, Queue, Schema, Stream } from "effect"
@@ -131,7 +138,7 @@ const fakeRemoteSocket = (options: {
   Effect.gen(function* () {
     const dir = yield* tempDirectory("vibest-fake-remote-")
     const socket = `${dir}/remote.sock`
-    const remoteId = Environment.Id.make(options.id ?? randomId())
+    const remoteId = Environment.Id.make(options.id ?? newUuid())
 
     const serverHandlers = HttpApiBuilder.group(FakeRemoteApi, "server.server", (handlers) =>
       handlers

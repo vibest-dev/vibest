@@ -1,6 +1,5 @@
 import { Automation } from "@vibest/schema/automation"
 import { messageOf } from "@vibest/schema/error"
-import { Identifier } from "@vibest/schema/identifier"
 import { ProjectNotFound } from "@vibest/schema/project"
 import { Session as DomainSession } from "@vibest/schema/session"
 import { KeyedMutex } from "@vibest/util/keyed-mutex"
@@ -27,6 +26,8 @@ import { Agents } from "../agent/registry.ts"
 import { AttentionStore } from "../attention/store.ts"
 import { CodeMode } from "../codemode.ts"
 import { archived } from "../database/rows.ts"
+import { PlatformNode } from "../effect/platform.ts"
+import { identifierSequence } from "../identifier.ts"
 import { Mcp } from "../mcp.ts"
 import { ProjectStore } from "../project/store.ts"
 import { logFailure } from "../reactor.ts"
@@ -108,7 +109,7 @@ export const make = Effect.gen(function* () {
   const sessionStore = yield* SessionStore.Service
   const agents = yield* Agents.Service
   const projectStore = yield* ProjectStore.Service
-  const ids = Identifier.make()
+  const nextId = yield* identifierSequence("ascending")
   const timers = yield* FiberMap.make<string>()
   const handlers = yield* FiberSet.make()
   const armLock = yield* Semaphore.make(1)
@@ -394,7 +395,7 @@ export const make = Effect.gen(function* () {
     }
 
     const normalizedTrigger = freezeAtTrigger(input.trigger, nextDueAt)
-    const automationId = Automation.ID.make(`aut_${ids.ascending(now)}`)
+    const automationId = Automation.ID.make(`aut_${yield* nextId(now)}`)
 
     const created = yield* store.create({
       id: automationId,
@@ -628,6 +629,7 @@ export const node = LayerNode.make({
   service: Service,
   layer,
   deps: [
+    PlatformNode.secureRandom,
     Secret.node,
     AutomationStore.node,
     AttentionStore.node,

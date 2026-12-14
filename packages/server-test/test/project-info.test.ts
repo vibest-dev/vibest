@@ -1,9 +1,8 @@
 import { assert, describe } from "@effect/vitest"
 import { peerHeaders } from "@vibest/protocol/protocol"
 import { Environment } from "@vibest/schema/environment"
-import { randomId } from "@vibest/schema/id"
 import { ProjectFolder } from "@vibest/schema/project-folder"
-import { authed, makeRepository } from "@vibest/testkit/fakes"
+import { authed, makeRepository, newUuid } from "@vibest/testkit/fakes"
 import { asCli, client, failureTag, test } from "@vibest/testkit/rpc-helpers"
 import { Effect } from "effect"
 
@@ -14,7 +13,7 @@ describe("project info from the environment that owns the project", () => {
       const repo = yield* makeRepository
       const cli = yield* asCli(yield* client, repo)
       const { projectId } = yield* cli["server.project"]["project.add"]({ payload: { directory: repo } })
-      const remoteId = Environment.Id.make(randomId())
+      const remoteId = Environment.Id.make(newUuid())
       const named = authed(yield* client, peerHeaders(remoteId, { projectId }))
 
       yield* named["server.remote"]["remote.hello"]({

@@ -1,7 +1,6 @@
-import crypto from "node:crypto"
-
 import { parseErrorResponse, type FetchLike } from "@modelcontextprotocol/client"
-import { Cause, Effect, Match } from "effect"
+import { Cause, Clock, Effect, Match } from "effect"
+import { SecureRandom } from "effect/crypto"
 import { FetchHttpClient } from "effect/http"
 
 export const MAX_HTTP_RESPONSE_BYTES = 16 * 1024 * 1024
@@ -130,6 +129,8 @@ export const loggedFetch = (fields: {
   readonly baseFetch?: FetchLike | undefined
 }) =>
   Effect.gen(function* () {
+    const random = yield* SecureRandom.SecureRandom
+    const clock = yield* Clock.Clock
     const run = Effect.runPromiseWith(yield* Effect.context())
     const contextFetch = yield* FetchHttpClient.Fetch
     const base: FetchLike = fields.baseFetch ?? ((input, init) => contextFetch(input, init))
@@ -149,49 +150,52 @@ export const loggedFetch = (fields: {
         Match.orElse(() => undefined),
       )
 
-      const started = Date.now()
+      const started = clock.currentTimeMillisUnsafe()
       const targetOrigin = url instanceof URL ? url.origin : new URL(url).origin
 
-      return run(
-        Effect.gen(function* () {
-          const response = yield* Effect.tryPromise({
-            try: async () => enforceHttpBodyLimit(await scoped(url, init)),
-            catch: (error) => error,
+      const send = Effect.gen(function* () {
+        const response = yield* Effect.tryPromise({
+          try: async () => enforceHttpBodyLimit(await scoped(url, init)),
+          catch: (error) => error,
+        })
+
+        const result = { status: response.status, durationMs: clock.currentTimeMillisUnsafe() - started }
+
+        if (operation && !response.ok) {
+          const error = yield* Effect.tryPromise(async () => parseErrorResponse(await response.clone().text())).pipe(
+            Effect.orElseSucceed(() => undefined),
+          )
+
+          yield* Effect.logWarning("mcp oauth request rejected", {
+            ...result,
+            error: error?.code,
+            message: error?.message,
           })
+        }
 
-          const result = { status: response.status, durationMs: Date.now() - started }
+        if (!operation && (response.status === 401 || response.status === 403)) {
+          yield* Effect.logWarning("mcp http authentication rejected", result)
+        }
 
-          if (operation && !response.ok) {
-            const error = yield* Effect.tryPromise(async () => parseErrorResponse(await response.clone().text())).pipe(
-              Effect.orElseSucceed(() => undefined),
-            )
+        return response
+      }).pipe(
+        Effect.onError((cause) => {
+          if (init?.signal?.aborted) return Effect.logDebug("mcp http request aborted")
+          const err = Cause.squash(cause)
 
-            yield* Effect.logWarning("mcp oauth request rejected", {
-              ...result,
-              error: error?.code,
-              message: error?.message,
-            })
-          }
+          return Effect.logWarning("mcp http request failed", {
+            error: err instanceof Error ? err.message : String(err),
+            durationMs: clock.currentTimeMillisUnsafe() - started,
+          })
+        }),
+      )
 
-          if (!operation && (response.status === 401 || response.status === 403)) {
-            yield* Effect.logWarning("mcp http authentication rejected", result)
-          }
-
-          return response
-        }).pipe(
-          Effect.onError((cause) => {
-            if (init?.signal?.aborted) return Effect.logDebug("mcp http request aborted")
-            const err = Cause.squash(cause)
-
-            return Effect.logWarning("mcp http request failed", {
-              error: err instanceof Error ? err.message : String(err),
-              durationMs: Date.now() - started,
-            })
-          }),
-          Effect.annotateLogs({
+      return run(
+        Effect.flatMap(random.uuidV4(), (requestID) =>
+          Effect.annotateLogs(send, {
             server: fields.server,
             ...(fields.directory !== undefined && { directory: fields.directory }),
-            requestID: crypto.randomUUID(),
+            requestID,
             origin: targetOrigin,
             method: init?.method ?? "GET",
             ...(operation !== undefined && { operation }),

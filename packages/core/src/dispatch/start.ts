@@ -1,4 +1,3 @@
-import { randomId } from "@vibest/schema/id"
 import { inside, Layout } from "@vibest/schema/layout"
 import { ExecutionAllocationFailed, NoRuntime } from "@vibest/schema/session"
 import { Effect, FileSystem, Path, Predicate, Ref } from "effect"
@@ -64,7 +63,10 @@ export const make = Effect.gen(function* () {
     Effect.gen(function* () {
       const { harness, provider, model, runtime } = session.choice
       const conversation = (yield* sessionStore.conversationOf(session.id, harness, provider))?.conversation
-      const resume = conversation ?? (harnesses.find(harness)?.ownHarnessSessionId === true ? randomId() : undefined)
+
+      const resume =
+        conversation ??
+        (harnesses.find(harness)?.ownHarnessSessionId === true ? yield* secureRandom.uuidV4() : undefined)
 
       return {
         harness,

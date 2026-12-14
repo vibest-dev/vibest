@@ -10,11 +10,11 @@ import { RemoteCallsMiddleware } from "@vibest/protocol/middleware"
 import { GENERATION, peerHeaders, sessionHeaders } from "@vibest/protocol/protocol"
 import { Environment } from "@vibest/schema/environment"
 import { GENERATION_HEADER, PROJECT_HEADER } from "@vibest/schema/headers"
-import { randomId, SessionId } from "@vibest/schema/id"
+import { SessionId } from "@vibest/schema/id"
 import { Credential, Generate, Integration } from "@vibest/schema/provider"
 import { EdgeMutual } from "@vibest/schema/session"
 import { PROTOCOL } from "@vibest/schema/version"
-import { authed, FakeRuntime, makeRepository, projectOf, until } from "@vibest/testkit/fakes"
+import { authed, FakeRuntime, makeRepository, projectOf, until, newUuid } from "@vibest/testkit/fakes"
 import { asClaimedEntry, asCli, asEntry, asSession, client, failureTag, test } from "@vibest/testkit/rpc-helpers"
 import { Cause, Effect, Exit, Option, Schema, Stream } from "effect"
 
@@ -79,7 +79,7 @@ describe("vibest.sock access and endpoint coverage", () => {
 
       const id = SessionId.make(ran.sessionId)
       const environmentId = (yield* Identity.Service).id
-      const remoteId = Environment.Id.make(randomId())
+      const remoteId = Environment.Id.make(newUuid())
       const ref = { environmentId, sessionId: id }
 
       yield* until(

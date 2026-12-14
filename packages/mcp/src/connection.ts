@@ -1,11 +1,10 @@
-import crypto from "node:crypto"
-
 import type { AuthProvider, FetchLike, Implementation } from "@modelcontextprotocol/client"
 import { App } from "@vibest/core/app"
 import { Secret } from "@vibest/core/secret/secret"
 import type { Mcp } from "@vibest/schema/mcp"
 import { KeyedMutex } from "@vibest/util/keyed-mutex"
 import { Cause, Effect, Exit, FileSystem, Path, Scope } from "effect"
+import { SecureRandom } from "effect/crypto"
 import { FetchHttpClient } from "effect/http"
 import { ChildProcessSpawner } from "effect/process"
 
@@ -80,7 +79,7 @@ interface ConnectionState {
   prompts: ReadonlyArray<McpClient.Prompt> | undefined
 }
 
-export const make = (input: Input): Connection => {
+export const make = (random: SecureRandom.SecureRandom["Service"], input: Input): Connection => {
   const state: ConnectionState = {
     scope: undefined,
     client: undefined,
@@ -158,7 +157,7 @@ export const make = (input: Input): Connection => {
     client.onResourcesChanged(() => live(input.events.changed("resources")))
   }
 
-  const start: Effect.Effect<void> = Effect.suspend(() =>
+  const start: Effect.Effect<void> = Effect.flatMap(random.uuidV4(), (connectionID) =>
     Effect.gen(function* () {
       yield* input.events.connecting
 
@@ -201,6 +200,7 @@ export const make = (input: Input): Connection => {
         ),
         Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, input.spawner),
         Effect.provideService(App.Service, input.app),
+        Effect.provideService(SecureRandom.SecureRandom, random),
         Effect.provideService(Secret.Service, input.secrets),
         Effect.provideService(FileSystem.FileSystem, input.fs),
         Effect.provideService(Path.Path, input.path),
@@ -253,7 +253,7 @@ export const make = (input: Input): Connection => {
       )
     }).pipe(
       Effect.ensuring(input.events.settled),
-      Effect.annotateLogs({ server: input.name, directory: input.directory, connectionID: crypto.randomUUID() }),
+      Effect.annotateLogs({ server: input.name, directory: input.directory, connectionID }),
     ),
   )
 

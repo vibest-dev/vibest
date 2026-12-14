@@ -4,10 +4,10 @@ import { Launcher } from "@vibest/core/session/launcher"
 import { SessionStore } from "@vibest/core/session/store"
 import { peerHeaders } from "@vibest/protocol/protocol"
 import { Environment } from "@vibest/schema/environment"
-import { SessionId, randomId } from "@vibest/schema/id"
+import { SessionId } from "@vibest/schema/id"
 import { Project } from "@vibest/schema/project"
 import { EdgeChain, EdgeDirected, EdgeMutual } from "@vibest/schema/session"
-import { authed, makeRepository } from "@vibest/testkit/fakes"
+import { authed, makeRepository, newUuid } from "@vibest/testkit/fakes"
 import { asCli, asEntry, asSession, client, test } from "@vibest/testkit/rpc-helpers"
 import { session as draftSession } from "@vibest/testkit/unit-helpers"
 import { Effect } from "effect"
@@ -18,7 +18,7 @@ describe("Session graph links RPC", () => {
     Effect.gen(function* () {
       const base = yield* client
       const environmentId = (yield* Identity.Service).id
-      const remoteId = Environment.Id.make(randomId())
+      const remoteId = Environment.Id.make(newUuid())
       const repo = yield* makeRepository
       const otherRepo = yield* makeRepository
       const cli = yield* asCli(base, repo)

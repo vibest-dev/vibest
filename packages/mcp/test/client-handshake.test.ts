@@ -1,6 +1,7 @@
 import { BunServices } from "@effect/platform-bun"
 import { InMemoryTransport, isInitializeRequest, isJSONRPCRequest } from "@modelcontextprotocol/client"
 import { App } from "@vibest/core/app"
+import { fakeRandom } from "@vibest/core/fakes/secure-random"
 import { Effect, Layer } from "effect"
 import { describe, expect, it } from "vitest"
 
@@ -39,7 +40,12 @@ describe("MCP initialize handshake", () => {
         }),
       ).pipe(
         Effect.provide(
-          Layer.mergeAll(BunServices.layer, noSecrets, Layer.succeed(App.Service, { version: injectedVersion })),
+          Layer.mergeAll(
+            BunServices.layer,
+            noSecrets,
+            fakeRandom,
+            Layer.succeed(App.Service, { version: injectedVersion }),
+          ),
         ),
       ),
     )

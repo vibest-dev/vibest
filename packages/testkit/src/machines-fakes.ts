@@ -15,7 +15,6 @@ import { servePipe } from "@vibest/platform-bun/pipe-server"
 import { peerHeaders, sessionHeaders } from "@vibest/protocol/protocol"
 import { Environment } from "@vibest/schema/environment"
 import { Actor } from "@vibest/schema/event"
-import { randomId } from "@vibest/schema/id"
 import { Layout } from "@vibest/schema/layout"
 import { Project } from "@vibest/schema/project"
 import { Session as DomainSession } from "@vibest/schema/session"
@@ -24,7 +23,7 @@ import { Array as Arr, Cause, Clock, Deferred, Effect, Exit, Layer, Option, Pred
 import * as Socket from "effect/socket/Socket"
 import { SqlClient } from "effect/sql"
 
-import { FakeGit, newSessionId, tempDirectory, type TestOptions, until } from "./fakes.ts"
+import { FakeGit, newSessionId, newUuid, tempDirectory, type TestOptions, until } from "./fakes.ts"
 import { served } from "./rpc-helpers.ts"
 
 export { served }
@@ -360,7 +359,7 @@ export const repoStack = (net?: Net, options: TestOptions = {}, remote = REMOTE,
         })
       })
 
-    const start = (call: <A, E>(effect: Effect.Effect<A, E>) => Effect.Effect<A, E>, request = randomId()) =>
+    const start = (call: <A, E>(effect: Effect.Effect<A, E>) => Effect.Effect<A, E>, request = newUuid()) =>
       call(
         raw["server.remote"]["remote.run"]({
           payload: {

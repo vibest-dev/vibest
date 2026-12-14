@@ -2,10 +2,12 @@ import { type Actor } from "@vibest/schema/event"
 import { type Delivery, type InboxStatus, Session } from "@vibest/schema/session"
 import { LayerNode } from "@vibest/util/layer-node"
 import { Clock, Context, Effect, Layer } from "effect"
+import { SecureRandom } from "effect/crypto"
 
 import { Bus } from "../bus.ts"
 import { Database } from "../database/database.ts"
 import { type NewInboxRow, pinnedOwner } from "../database/rows.ts"
+import { PlatformNode } from "../effect/platform.ts"
 import { Projectors } from "../reactor.ts"
 import { nextBatch } from "../runtime/batch.ts"
 import { fromOldProcess, isLiveSession, openExecution } from "../session/sql.ts"
@@ -31,6 +33,7 @@ export * as InboxStore from "./store.ts"
 
 export const make = Effect.gen(function* () {
   const { sql } = yield* Database.Service
+  const random = yield* SecureRandom.SecureRandom
   const local = yield* pinnedOwner(sql)
   const bus = yield* Bus.Service
   const { publish, transaction: tx } = bus
@@ -64,7 +67,7 @@ export const make = Effect.gen(function* () {
 
   return {
     insertInbox: Effect.fn("InboxStore.insertInbox")((row: NewInboxRow, at?: number) =>
-      tx(insertInboxRow(sql, publish, row, at)).pipe(Effect.orDie),
+      tx(insertInboxRow(sql, publish, random, row, at)).pipe(Effect.orDie),
     ),
 
     sendOnce,
@@ -75,7 +78,7 @@ export const make = Effect.gen(function* () {
     ),
 
     insertNoticeTo: Effect.fn("InboxStore.insertNoticeTo")((recipient: string, message: string) =>
-      tx(tellSender(sql, publish, recipient, message)).pipe(Effect.orDie),
+      tx(tellSender(sql, publish, random, recipient, message)).pipe(Effect.orDie),
     ),
 
     sentIn: Effect.fn("InboxStore.sentIn")((sessionId: string, execution: number) =>
@@ -266,5 +269,5 @@ export const layer = Layer.effect(Service, make)
 export const node = LayerNode.make({
   service: Service,
   layer,
-  deps: [Database.node, Bus.node, Projectors.node],
+  deps: [Database.node, Bus.node, Projectors.node, PlatformNode.secureRandom],
 })

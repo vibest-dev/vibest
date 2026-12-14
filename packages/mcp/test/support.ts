@@ -5,6 +5,7 @@ import path from "node:path"
 import { BunServices } from "@effect/platform-bun"
 import { App } from "@vibest/core/app"
 import { Bus } from "@vibest/core/bus"
+import { fakeRandom } from "@vibest/core/fakes/secure-random"
 import { Integrations } from "@vibest/core/integration/integration"
 import { Credential } from "@vibest/core/provider/credential"
 import { HostEnv } from "@vibest/core/runtime/registry"
@@ -72,11 +73,11 @@ export const noSecrets = Layer.succeed(
 
 const testApp = Layer.succeed(App.Service, { version: "0.0.0-test" })
 
-export const withoutSecrets = Layer.mergeAll(BunServices.layer, noSecrets, testApp)
+export const withoutSecrets = Layer.mergeAll(BunServices.layer, noSecrets, testApp, fakeRandom)
 
 export const testMcpEnv = (vibestHome: string) => {
   const layoutLayer = Layer.effect(Layout, Layout.make(vibestHome)).pipe(Layer.provide(BunServices.layer))
-  const base = Layer.mergeAll(BunServices.layer, layoutLayer, noopBusLayer)
+  const base = Layer.mergeAll(BunServices.layer, layoutLayer, noopBusLayer, fakeRandom)
 
   const secrets = Secret.layer.pipe(
     Layer.provideMerge(Credential.layer),

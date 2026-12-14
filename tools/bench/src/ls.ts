@@ -10,6 +10,7 @@ import { Projectors } from "@vibest/core/reactor"
 import { SessionLive } from "@vibest/core/session/live"
 import { SessionStore } from "@vibest/core/session/store"
 import { Effect, Layer, Predicate, Schema } from "effect"
+import { SecureRandom } from "effect/crypto"
 
 const checkout = path.resolve(import.meta.dirname, "../../..")
 const binary = path.join(checkout, "packages/cli/dist/vibest")
@@ -163,6 +164,7 @@ const seed = (file: string, directory: string, n: number) =>
         Layer.provide(Projectors.layer),
         Layer.provide(Bus.layer),
         Layer.provide(SessionLive.layer),
+        Layer.provide(SecureRandom.layerWebCrypto),
         Layer.provide(Layer.succeed(Identity.Service, identity)),
         Layer.provide(SqliteClient.layer({ filename: file, disableWAL: true, ...SQL_NAMES })),
       ),

@@ -1,5 +1,4 @@
 import { type Actor } from "@vibest/schema/event"
-import { Identifier } from "@vibest/schema/identifier"
 import { Issue } from "@vibest/schema/issue"
 import type { PageRequest } from "@vibest/schema/page"
 import { ProjectEvent } from "@vibest/schema/project-event"
@@ -9,6 +8,8 @@ import { Clock, Context, Effect, Layer } from "effect"
 
 import { Bus } from "../bus.ts"
 import { Database } from "../database/database.ts"
+import { PlatformNode } from "../effect/platform.ts"
+import { identifierSequence } from "../identifier.ts"
 import { endUnanswered } from "../inbox/sql.ts"
 import { unarchive } from "../project/sql.ts"
 import { Projectors } from "../reactor.ts"
@@ -43,7 +44,7 @@ export const make = Effect.gen(function* () {
   const { publish, transaction: tx } = yield* Bus.Service
   const sessionStore = yield* SessionStore.Service
   const issues = issueSql(sql)
-  const ids = Identifier.make()
+  const nextId = yield* identifierSequence("ascending")
 
   const sessionsOf = (projectId: string, refs: readonly Session.Ref[]) =>
     Effect.gen(function* () {
@@ -80,7 +81,7 @@ export const make = Effect.gen(function* () {
     tx(
       Effect.gen(function* () {
         const at = yield* Clock.currentTimeMillis
-        const issueId = Issue.ID.make(`iss_${ids.ascending(at)}`)
+        const issueId = Issue.ID.make(`iss_${yield* nextId(at)}`)
         yield* unarchive(sql, publish, projectId)
         yield* publish(
           ProjectEvent.IssueCreated,
@@ -175,5 +176,5 @@ export const layer = Layer.effect(Service, make)
 export const node = LayerNode.make({
   service: Service,
   layer,
-  deps: [Database.node, Bus.node, Projectors.node, SessionStore.node],
+  deps: [Database.node, Bus.node, Projectors.node, PlatformNode.secureRandom, SessionStore.node],
 })

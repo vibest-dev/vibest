@@ -6,6 +6,7 @@ import { Mcp as McpSchema } from "@vibest/schema/mcp"
 import { McpEvent } from "@vibest/schema/mcp-event"
 import type { KeyedMutex } from "@vibest/util/keyed-mutex"
 import { Clock, Effect, type FileSystem, Latch, type Path, type Scope } from "effect"
+import { SecureRandom } from "effect/crypto"
 import { FetchHttpClient } from "effect/http"
 import { ChildProcessSpawner } from "effect/process"
 
@@ -38,11 +39,9 @@ export interface EntryContext {
   readonly fs: FileSystem.FileSystem
   readonly path: Path.Path
   readonly bus: Bus.Interface
-  readonly fetch: typeof globalThis.fetch
-  readonly spawner: ChildProcessSpawner.ChildProcessSpawner["Service"]
+  readonly authProvider: Effect.Success<typeof entryAuthProvider>
   readonly pool: McpPool.Interface
   readonly credentials: Credential.Interface
-  readonly secrets: Secret.Interface
   readonly metadataCache: McpMetadataCache.Interface
   readonly servers: Scope.Closeable
   readonly locks: ReturnType<typeof KeyedMutex.makeUnsafe<string>>
@@ -181,33 +180,32 @@ export const toServerInfo = (
     }
   })
 
-const makeAuthProvider = (
-  ctx: Pick<EntryContext, "spawner" | "fetch" | "credentials" | "secrets">,
-  name: McpSchema.ServerName,
-  config: McpSchema.ServerConfig,
-): Effect.Effect<AuthProvider | undefined> =>
-  Effect.gen(function* () {
-    if (config.type !== "remote") return undefined
+export const entryAuthProvider = Effect.gen(function* () {
+  const random = yield* SecureRandom.SecureRandom
+  const fetch = yield* FetchHttpClient.Fetch
+  const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
+  const secrets = yield* Secret.Service
+  const credentials = yield* Credential.Service
 
-    const resolvedHeaders = yield* McpSecrets.resolveRecord(config.headers, `${name}.headers`).pipe(
-      Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, ctx.spawner),
-      Effect.provideService(Secret.Service, ctx.secrets),
-      Effect.orElseSucceed(() => config.headers),
+  return (name: McpSchema.ServerName, config: McpSchema.ServerConfig): Effect.Effect<AuthProvider | undefined> =>
+    Effect.gen(function* () {
+      if (config.type !== "remote") return undefined
+
+      const customHeaders = yield* McpSecrets.resolveRecord(config.headers, `${name}.headers`).pipe(
+        Effect.orElseSucceed(() => config.headers),
+      )
+
+      const fetchFn = yield* McpOAuth.loggedFetch({ server: name, serverUrl: config.url, customHeaders })
+
+      return yield* McpOAuth.connectProvider({ server: name, config, fetchFn })
+    }).pipe(
+      Effect.provideService(Credential.Service, credentials),
+      Effect.provideService(FetchHttpClient.Fetch, fetch),
+      Effect.provideService(SecureRandom.SecureRandom, random),
+      Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
+      Effect.provideService(Secret.Service, secrets),
     )
-
-    const fetchFn = yield* McpOAuth.loggedFetch({
-      server: name,
-      serverUrl: config.url,
-      customHeaders: resolvedHeaders,
-    }).pipe(Effect.provideService(FetchHttpClient.Fetch, ctx.fetch))
-
-    return yield* McpOAuth.connectProvider({ server: name, config, fetchFn }).pipe(
-      Effect.provideService(Credential.Service, ctx.credentials),
-      Effect.provideService(FetchHttpClient.Fetch, ctx.fetch),
-      Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, ctx.spawner),
-      Effect.provideService(Secret.Service, ctx.secrets),
-    )
-  })
+})
 
 export const createServerEntry = (
   ctx: EntryContext,
@@ -233,7 +231,7 @@ export const createServerEntry = (
       vibestHome: ctx.vibestHome,
       clientInfo: ctx.clientInfo,
       mcpEvents: true,
-      authProvider: makeAuthProvider(ctx, name, config),
+      authProvider: ctx.authProvider(name, config),
       select: Effect.gen(function* () {
         if (config.type === "remote") {
           const cred = yield* McpCredential.active(ctx.credentials, name, config.url)
@@ -245,7 +243,7 @@ export const createServerEntry = (
               clientInfo: ctx.clientInfo,
               mcpEvents: true,
             }),
-            authProvider: makeAuthProvider(ctx, name, config),
+            authProvider: ctx.authProvider(name, config),
           }
         }
 

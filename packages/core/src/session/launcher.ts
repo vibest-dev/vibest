@@ -1,12 +1,13 @@
 import { Harness as PluginHarness } from "@vibest/plugin/builtin"
 import { SESSION_ID_ENV, SECRETS_KEY_ENV } from "@vibest/schema/caller-env"
 import { messageOf } from "@vibest/schema/error"
-import { randomId, type SessionId } from "@vibest/schema/id"
+import type { SessionId } from "@vibest/schema/id"
 import { Layout, VibestCommand } from "@vibest/schema/layout"
 import { type ExecutionState, SessionNotFound } from "@vibest/schema/session"
 import { Text } from "@vibest/schema/text"
 import { LayerNode } from "@vibest/util/layer-node"
 import { Cause, Clock, Context, Effect, Exit, FileSystem, Layer, Path, Ref } from "effect"
+import { SecureRandom } from "effect/crypto"
 import { ChildProcessSpawner } from "effect/process"
 
 import { definitionIn, withProcess, type Launch } from "../agent/launch.ts"
@@ -85,6 +86,7 @@ export const make = Effect.gen(function* () {
   const layout = yield* Layout
   const fs = yield* FileSystem.FileSystem
   const path = yield* Path.Path
+  const secureRandom = yield* SecureRandom.SecureRandom
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
   const git = yield* Git.Service
   const vibest = yield* VibestCommand
@@ -227,7 +229,7 @@ export const make = Effect.gen(function* () {
     const known = session.process?.harnessSessionId ?? null
     const resumeThis = known !== null && (yield* sessionStore.canResumeConversation(session.id, known))
     const relaunched = adapter.ownHarnessSessionId && (session.process?.placedAt ?? null) !== null
-    const id = resumeThis || !relaunched ? known : randomId()
+    const id = resumeThis || !relaunched ? known : yield* secureRandom.uuidV4()
     const env = { ...vibestEnv(session), ...(yield* cliEnv(vibest, adapter.id)) }
 
     const worktree = yield* worktreeOf(session).pipe(
@@ -612,5 +614,6 @@ export const node = LayerNode.make({
     PlatformNode.fileSystem,
     PlatformNode.layout,
     PlatformNode.path,
+    PlatformNode.secureRandom,
   ],
 })

@@ -4,10 +4,12 @@ import type { PageRequest } from "@vibest/schema/page"
 import { Session, SessionNotFound } from "@vibest/schema/session"
 import { LayerNode } from "@vibest/util/layer-node"
 import { Context, Effect, Layer, Schema } from "effect"
+import { SecureRandom } from "effect/crypto"
 
 import { Bus } from "../bus.ts"
 import { Database } from "../database/database.ts"
 import { pinnedOwner } from "../database/rows.ts"
+import { PlatformNode } from "../effect/platform.ts"
 import { endUnanswered } from "../inbox/sql.ts"
 import { issueSql } from "../issue/sql.ts"
 import { unarchive } from "../project/sql.ts"
@@ -20,6 +22,7 @@ const invalid = (message: string) => new Attention.InvalidAttention({ message })
 
 export const make = Effect.gen(function* () {
   const { sql } = yield* Database.Service
+  const random = yield* SecureRandom.SecureRandom
   const local = yield* pinnedOwner(sql)
   const { publish, transaction: tx } = yield* Bus.Service
   const issues = issueSql(sql)
@@ -42,7 +45,15 @@ export const make = Effect.gen(function* () {
           if (summary === "") return yield* invalid("an attention item needs a summary")
           const issueId = yield* issueOf(projectId, input.issueId)
           yield* unarchive(sql, publish, projectId)
-          const id = yield* openAttention(sql, publish, { projectId, sessionId, issueId, summary, ui: input.ui, actor })
+
+          const id = yield* openAttention(sql, publish, random, {
+            projectId,
+            sessionId,
+            issueId,
+            summary,
+            ui: input.ui,
+            actor,
+          })
 
           return yield* items.byId(id)
         }),
@@ -125,5 +136,5 @@ export const layer = Layer.effect(Service, make)
 export const node = LayerNode.make({
   service: Service,
   layer,
-  deps: [Database.node, Bus.node, Projectors.node],
+  deps: [Database.node, Bus.node, Projectors.node, PlatformNode.secureRandom],
 })

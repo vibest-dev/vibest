@@ -1,6 +1,5 @@
 import { assert, describe, it } from "@effect/vitest"
-import { randomId } from "@vibest/schema/id"
-import { writeCodeFile } from "@vibest/testkit/fakes"
+import { writeCodeFile, newUuid } from "@vibest/testkit/fakes"
 import { A_ENTRY, failureTag, repoStack } from "@vibest/testkit/machines-fakes"
 import { Effect } from "effect"
 
@@ -14,7 +13,7 @@ describe("a session forwarded from another environment gets B's rules for a sess
     () =>
       Effect.gen(function* () {
         const b = yield* peerB
-        const a = randomId()
+        const a = newUuid()
         const session = yield* b.as(a, b.project)
         const user = yield* b.as(a, b.project, "user")
         const connect = b.raw["server.mcp"]["mcp.connect"]({ params: { server: "notes" } })
@@ -29,7 +28,7 @@ describe("a session forwarded from another environment gets B's rules for a sess
   it.effect("a forwarded session creates no automation on B and changes none it did not create; the user does", () =>
     Effect.gen(function* () {
       const b = yield* peerB
-      const a = randomId()
+      const a = newUuid()
       const user = yield* b.as(a, b.project, "user")
       const session = yield* b.as(a, b.project)
       const elsewhere = yield* b.as(a, "aproj")
@@ -56,7 +55,7 @@ describe("a session forwarded from another environment gets B's rules for a sess
   it.effect("a forwarded session opens no attention item on B, where a reply could not reach it; the user does", () =>
     Effect.gen(function* () {
       const b = yield* peerB
-      const a = randomId()
+      const a = newUuid()
       const open = b.raw["server.attention"]["attention.open"]({ headers: {}, payload: { summary: "pick a or b" } })
       const refused = yield* Effect.flip((yield* b.as(a, b.project))(open))
       assert.include(refused.message, `session ${A_ENTRY} runs in another environment`)

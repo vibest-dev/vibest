@@ -123,6 +123,7 @@ describe("McpOAuth PKCE 2-step headless flow, origin-locked headers, and 403 ins
               const started = yield* authorize("remote-demo", config)
               const authUrl = new URL(started.url)
               const state = authUrl.searchParams.get("state")
+              expect(state).toBe("AQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA")
               expect(authUrl.searchParams.get("code_challenge_method")).toBe("S256")
               expect(authUrl.searchParams.get("client_id")).toBe("dcr-client-1")
 

@@ -9,12 +9,13 @@ import {
   TerminalSeen,
   TerminalState,
 } from "@vibest/core/bus"
+import { PlatformNode } from "@vibest/core/effect/platform"
+import { identifierSequence } from "@vibest/core/identifier"
 import { Identity } from "@vibest/core/identity"
 import { SessionStore } from "@vibest/core/session/store"
 import { EventDeliveryFailed } from "@vibest/protocol/errors"
 import { type PublicDurableEvent, PublicEvents, toPublic } from "@vibest/schema/durable-event-manifest"
 import { EventStream } from "@vibest/schema/event-stream"
-import { Identifier } from "@vibest/schema/identifier"
 import { ProjectEvent } from "@vibest/schema/project-event"
 import { LayerNode } from "@vibest/util/layer-node"
 import { Cause, Clock, Context, Effect, Layer, PubSub, Queue, Schema, type Scope, Stream } from "effect"
@@ -80,12 +81,13 @@ export const layer = Layer.effect(
     const listing = yield* Listing.Service
     const sessionStore = yield* SessionStore.Service
     const subscribers = new Set<Subscriber>()
-    const ids = Identifier.make()
+    const nextId = yield* identifierSequence("ascending")
 
-    const item = (change: EventStream.Change) =>
-      Effect.map(Clock.currentTimeMillis, (createdAt) =>
-        EventStream.stamped(change, `evt_${ids.ascending(createdAt)}`, createdAt, self.id),
-      )
+    const item = Effect.fn("EventFeed.item")(function* (change: EventStream.Change) {
+      const createdAt = yield* Clock.currentTimeMillis
+
+      return EventStream.stamped(change, `evt_${yield* nextId(createdAt)}`, createdAt, self.id)
+    })
 
     const fail = (subscriber: Subscriber, reason: EventDeliveryFailed["reason"], message: string) => {
       subscribers.delete(subscriber)
@@ -207,7 +209,7 @@ export const layer = Layer.effect(
         )
 
         const now = yield* Clock.currentTimeMillis
-        const connected = yield* item({ type: "server.connected", data: { stream: ids.ascending(now) } })
+        const connected = yield* item({ type: "server.connected", data: { stream: yield* nextId(now) } })
 
         yield* Effect.sync(() => {
           offer(subscriber, frame(connected))
@@ -226,5 +228,5 @@ export const layer = Layer.effect(
 export const node = LayerNode.make({
   service: Service,
   layer,
-  deps: [Bus.node, Identity.node, Listing.node, SessionStore.node],
+  deps: [Bus.node, Identity.node, Listing.node, SessionStore.node, PlatformNode.secureRandom],
 })
