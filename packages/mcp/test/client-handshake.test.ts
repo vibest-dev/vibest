@@ -6,7 +6,7 @@ import { Effect, Layer } from "effect"
 import { describe, expect, it } from "vitest"
 
 import { McpClient } from "../src/client.ts"
-import { noSecrets } from "./support.ts"
+import { noSecrets, testProcesses } from "./support.ts"
 
 const injectedVersion = "9.9.9-injected"
 
@@ -44,6 +44,7 @@ describe("MCP initialize handshake", () => {
             BunServices.layer,
             noSecrets,
             fakeRandom,
+            testProcesses,
             Layer.succeed(App.Service, { version: injectedVersion }),
           ),
         ),

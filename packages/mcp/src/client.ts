@@ -511,7 +511,7 @@ export const connect = Effect.fn("McpClient.connect")(function* (options: Connec
         server,
         command,
         args,
-        cwd: McpStdio.resolveCwd(options.directory, resolvedConfig.directory),
+        cwd: McpStdio.resolveCwd(yield* McpStdio.home, options.directory, resolvedConfig.directory),
         environment: resolvedConfig.environment ?? {},
         vibestHome: options.vibestHome,
       })

@@ -25,6 +25,8 @@ export const livenessOf = (probe: () => void): Liveness => {
   }
 }
 
+export type GroupSignal = "SIGTERM" | "SIGKILL"
+
 export const validPid = <A>(pid: A): pid is A & number => Predicate.isNumber(pid) && Number.isInteger(pid) && pid > 0
 
 export class ProcessPlatform extends Context.Service<
@@ -32,6 +34,7 @@ export class ProcessPlatform extends Context.Service<
   {
     readonly liveness: (pid: number) => Liveness
     readonly terminate: (pid: number) => void
+    readonly signalGroup: (pid: number, signal: GroupSignal) => void
     readonly pid: number
     readonly uid: number | undefined
   }
@@ -52,6 +55,7 @@ export type ProcessRun = Host.Captured
 export interface Interface {
   readonly liveness: (pid: number) => Effect.Effect<Liveness>
   readonly terminate: (pid: number) => Effect.Effect<"sent" | "denied">
+  readonly signalGroup: (pid: number, signal: GroupSignal) => Effect.Effect<void>
   readonly cwdUsers: (dirs: ReadonlyArray<string>) => Effect.Effect<ReadonlyArray<number> | undefined>
   readonly tree: (root: number) => Effect.Effect<ReadonlyArray<number> | undefined>
 }
@@ -87,6 +91,17 @@ export const layer = Layer.effect(
             return "sent" as const
           } catch (e) {
             return Predicate.hasProperty(e, "code") && e.code === "ESRCH" ? ("sent" as const) : ("denied" as const)
+          }
+        }),
+      ),
+      signalGroup: Effect.fn("Processes.signalGroup")((pid, signal) =>
+        Effect.sync(() => {
+          if (!validPid(pid) || pid === platform.pid) return
+
+          try {
+            platform.signalGroup(pid, signal)
+          } catch {
+            return
           }
         }),
       ),

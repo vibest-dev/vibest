@@ -83,6 +83,7 @@ export class FakeProcesses extends Context.Service<
                 Option.getOrElse(HashMap.get(m, pid), (): Liveness => (HashMap.has(live, pid) ? "alive" : "exited")),
               ),
             ),
+          signalGroup: () => Effect.void,
           terminate: (pid) =>
             Effect.gen(function* () {
               const gate = yield* Ref.modify(

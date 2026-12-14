@@ -40,6 +40,7 @@ import { decodeServerName, deleteServer, insertServer, parseServerName, verifySk
 import { McpMetadataCache } from "./metadata-cache.ts"
 import { McpOAuth } from "./oauth.ts"
 import { McpPool } from "./pool.ts"
+import { McpStdio } from "./stdio.ts"
 
 export * as Mcp from "./index.ts"
 
@@ -137,6 +138,7 @@ export const make = Effect.fn("Mcp.make")(function* (options?: Options) {
 
   const ctx: EntryContext = {
     vibestHome: layout.home,
+    home: yield* McpStdio.home,
     configPath,
     fs,
     path,

@@ -149,6 +149,7 @@ describe("Session.Claim move: SIGTERM to the recorded harness PID only, never a 
 
                 if (pid === 100) throw new Error("boom")
               },
+              signalGroup: () => {},
               pid: 1,
               uid: undefined,
             }),

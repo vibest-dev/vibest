@@ -1,10 +1,12 @@
 import type { AuthProvider, FetchLike, Implementation } from "@modelcontextprotocol/client"
 import { App } from "@vibest/core/app"
 import { PlatformNode } from "@vibest/core/effect/platform"
+import { Processes } from "@vibest/core/runtime/processes"
 import { Secret } from "@vibest/core/secret/secret"
 import type { Mcp } from "@vibest/schema/mcp"
 import { KeyedMutex } from "@vibest/util/keyed-mutex"
 import { LayerNode } from "@vibest/util/layer-node"
+import { FileSystem, Path } from "effect"
 import {
   Cause,
   Context,
@@ -14,10 +16,8 @@ import {
   Equal,
   Exit,
   FiberSet,
-  FileSystem,
   Hash,
   Layer,
-  Path,
   RcMap,
   Scope,
   Semaphore,
@@ -39,10 +39,7 @@ export interface Selection {
   readonly authProvider: Effect.Effect<AuthProvider | undefined>
 }
 
-export interface Input extends Omit<
-  McpConnection.Input,
-  "app" | "spawner" | "secrets" | "fs" | "path" | "fetch" | "endpointLocks"
-> {
+export interface Input extends Omit<McpConnection.Input, "services" | "endpointLocks"> {
   readonly select: Effect.Effect<Selection>
 }
 
@@ -144,13 +141,18 @@ const idleTimeToLive = (slotKey: SlotKey) => Duration.millis(Math.max(0, default
 
 export const make = Effect.fn("McpPool.make")(function* (options?: { readonly baseFetch?: FetchLike }) {
   const run = yield* FiberSet.makeRuntime<never, void, never>()
-  const random = yield* SecureRandom.SecureRandom
-  const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
-  const secrets = yield* Secret.Service
-  const fs = yield* FileSystem.FileSystem
-  const path = yield* Path.Path
-  const fetch = yield* FetchHttpClient.Fetch
-  const app = yield* App.Service
+
+  const services = Context.pick(
+    App.Service,
+    ChildProcessSpawner.ChildProcessSpawner,
+    FileSystem.FileSystem,
+    Path.Path,
+    FetchHttpClient.Fetch,
+    Processes.Service,
+    Secret.Service,
+    SecureRandom.SecureRandom,
+  )(yield* Effect.context<McpConnection.Services>())
+
   const endpointLocks = KeyedMutex.makeUnsafe<string>()
   const unpoolable = new Set<string>()
   const legacy = new Set<string>()
@@ -194,22 +196,17 @@ export const make = Effect.fn("McpPool.make")(function* (options?: { readonly ba
       lock: Semaphore.makeUnsafe(1),
       outcome: Deferred.makeUnsafe(),
       connected: false,
-      connection: McpConnection.make(random, {
+      connection: McpConnection.make({
         name: input.name,
         config: input.config,
         directory: input.directory,
         vibestHome: input.vibestHome,
         shared: true,
         clientInfo: input.clientInfo,
-        app,
+        services,
         mcpEvents: input.mcpEvents,
         authProvider: Effect.suspend(() => (slot.holders.values().next().value ?? slotKey).authProvider),
         baseFetch: input.baseFetch ?? options?.baseFetch,
-        fetch,
-        fs,
-        path,
-        spawner,
-        secrets,
         scope,
         lock: (effect) => slot.lock.withPermit(effect),
         callbacks: (effect) => {
@@ -298,15 +295,10 @@ export const make = Effect.fn("McpPool.make")(function* (options?: { readonly ba
     }
 
     const privately = (config: Mcp.ServerConfig) =>
-      McpConnection.make(random, {
+      McpConnection.make({
         ...input,
         config,
-        app,
-        spawner,
-        secrets,
-        fs,
-        path,
-        fetch,
+        services,
         endpointLocks,
         baseFetch: input.baseFetch ?? options?.baseFetch,
         authProvider: Effect.suspend(() => state.selected?.authProvider ?? input.authProvider),
@@ -430,5 +422,6 @@ export const node = LayerNode.make({
     PlatformNode.fetch,
     PlatformNode.secureRandom,
     Secret.node,
+    Processes.node,
   ],
 })
