@@ -106,7 +106,11 @@
       "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/packages/cli/package.json", "!skills/.turbo/*.log"],
       "outputs": ["dist/**"]
     },
+    "//#format:check": {
+      "cache": false
+    },
     "lint": {
+      "dependsOn": ["//#format:check"],
       "inputs": [
         "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/.oxlintrc.json",

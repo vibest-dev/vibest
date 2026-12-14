@@ -1,0 +1,2 @@
+#!/bin/sh
+exec node_modules/.bin/turbo run typecheck lint test --affected --filter='!@vibest/e2e' --filter='!@vibest/replay'
