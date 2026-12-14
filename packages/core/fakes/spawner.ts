@@ -9,6 +9,7 @@ export interface Call {
   readonly env: ChildProcess.CommandOptions["env"]
   readonly stdin: ChildProcess.CommandOptions["stdin"]
   readonly stdout: ChildProcess.CommandOptions["stdout"]
+  readonly detached: boolean
 }
 
 export interface Process {
@@ -57,6 +58,7 @@ export const make = (script: (call: Call) => Process | Effect.Effect<Process>): 
         env: command.options.env,
         stdin: command.options.stdin,
         stdout: command.options.stdout,
+        detached: command.options.detached === true,
       }
 
       calls.push(call)

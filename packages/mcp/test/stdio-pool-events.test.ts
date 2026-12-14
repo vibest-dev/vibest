@@ -345,6 +345,7 @@ describe("McpStdio, McpPool scale-to-zero, and SEP-3415 events", () => {
       expect(outcome.aliveWhilePinned).toBe(true)
       expect(outcome.slotsAfterEviction).toBe(0)
       expect(outcome.aliveAfterEviction).toBe(false)
+      expect(fake.calls.map((call) => call.detached)).toEqual([true])
       expect(fake.signalled).toEqual([
         [outcome.pidA, "SIGTERM"],
         [outcome.pidA, "SIGKILL"],
