@@ -583,13 +583,13 @@ export interface Verdict {
 }
 
 const FROZEN: ReadonlyMap<string, ReadonlyArray<string>> = new Map([
-  ["server.ping", ["version", "protocol", "pid", "instance", "command", "capabilities", "update.latest"]],
+  ["server.ping", ["version", "protocol", "pid", "instance", "command", "capabilities", "update.latest", "generation"]],
   ["server.stop", []],
 ])
 
 const frozen = ({ endpoint, where }: Finding) => {
   if (!where.startsWith("output.")) return true
-  const field = where.slice("output.".length).replaceAll(/\[[^\]]*\]/gu, "")
+  const field = where.slice("output.".length).replaceAll(/\[[^\]]*\]| \([^()]*\)/gu, "")
 
   return (FROZEN.get(endpoint) ?? []).some(
     (kept) => field === kept || field.startsWith(`${kept}.`) || kept.startsWith(`${field}.`),
@@ -604,7 +604,7 @@ const remote = (contract: Contract, endpoint: string) => accessOf(contract, endp
 const betweenEnvironments = (old: Contract, next: Contract) => (finding: Finding) =>
   finding.breaking &&
   finding.change !== REMOVED &&
-  !STABLE_CALLS.has(finding.endpoint) &&
+  !forbidden(finding) &&
   (remote(old, finding.endpoint) || remote(next, finding.endpoint))
 
 const raised = (old: Contract, next: Contract) => (next.generation ?? 0) > (old.generation ?? 0)

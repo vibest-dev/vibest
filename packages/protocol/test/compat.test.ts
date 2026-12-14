@@ -298,6 +298,28 @@ describe("contract diff: breaking (Appendix A, breaking 1-5)", () => {
     )
     assert.isFalse(check(contract({ id: "session.run" }), ping(object({ protocol: { type: "number" } }), 2)).fails)
   })
+
+  it("4: a frozen server.ping field with two variants keeps both", () => {
+    const ping = (pid: Schema, protocol = 1) => contract({ id: "server.ping", output: object({ pid }), protocol })
+    const old = ping({ anyOf: [{ type: "number" }, { type: "string" }] })
+
+    assert.isTrue(check(old, ping({ anyOf: [{ type: "number" }, { type: "boolean" }] }, 2)).fails)
+  })
+
+  it("2, 4: a breaking change to a non-frozen field of a remote-callable server.ping needs a GENERATION raise", () => {
+    const ping = (fields: Readonly<Record<string, Schema>>, protocol: number, generation: number) =>
+      contract({ id: "server.ping", output: object(fields), protocol, generation, access: ["open", "remote"] })
+
+    const old = ping({ version: text, kind: text, generation: { type: "number" } }, 1, 1)
+
+    assert.isTrue(
+      check(old, ping({ version: text, kind: { type: "number" }, generation: { type: "number" } }, 2, 1)).fails,
+    )
+    assert.isFalse(
+      check(old, ping({ version: text, kind: { type: "number" }, generation: { type: "number" } }, 2, 2)).fails,
+    )
+    assert.isTrue(check(old, ping({ version: text, kind: text, generation: text }, 2, 2)).fails)
+  })
 })
 
 describe("contract diff: breaking beyond Appendix A's list (as implemented)", () => {
