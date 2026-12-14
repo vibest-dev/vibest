@@ -1,4 +1,6 @@
 import { assert, describe, it, layer } from "@effect/vitest"
+import { services } from "@vibest/cli/vibestd/platform.bun"
+import { liveness } from "@vibest/cli/vibestd/processes.bun"
 import { archived, executionStateOf, exitedAt } from "@vibest/core/database/rows"
 import {
   cwdHolders,
@@ -30,7 +32,6 @@ import {
   projectOf,
   processesOn,
 } from "@vibest/testkit/fakes"
-import * as Platform from "@vibest/testkit/platform"
 import { Clock, Effect, Fiber, FileSystem, HashMap, Option, Stream, type Scope } from "effect"
 import { ChildProcess, ChildProcessSpawner } from "effect/process"
 
@@ -528,13 +529,13 @@ describe.concurrent("Processes", () => {
     assert.deepStrictEqual(parseProcessTable("not a process table\n  1 0\n"), [])
   })
 
-  layer(Platform.services)((it) => {
+  layer(services)((it) => {
     const probingProcesses = Effect.gen(function* () {
       return yield* Processes.Service
     }).pipe(
       Effect.provide(
         processesOn({
-          liveness: Platform.liveness,
+          liveness,
           terminate: () => {
             throw new Error("this test must not signal a process")
           },
@@ -648,8 +649,8 @@ describe.concurrent("Processes", () => {
         assert.isTrue(Option.isNone(run))
         const pid = Number((yield* fs.readFileString(file)).trim())
         assert.isTrue(pid > 0)
-        assert.strictEqual(Platform.liveness(pid), "exited")
-      }).pipe(Effect.scoped, Effect.provide(Platform.services)),
+        assert.strictEqual(liveness(pid), "exited")
+      }).pipe(Effect.scoped, Effect.provide(services)),
   )
 
   it.live(
@@ -662,13 +663,13 @@ describe.concurrent("Processes", () => {
         const zombie = Number((yield* parent.stdout.pipe(Stream.decodeText, Stream.take(1), Stream.mkString)).trim())
         assert.isTrue(zombie > 0)
         yield* until(
-          Effect.sync(() => Platform.liveness(zombie)),
+          Effect.sync(() => liveness(zombie)),
           (seen) => seen === "exited",
         )
         assert.doesNotThrow(() => process.kill(zombie, 0), "kill 0 alone reports the zombie as alive")
-        assert.strictEqual(Platform.liveness(zombie), "exited")
-        assert.strictEqual(Platform.liveness(Number(parent.pid)), "alive")
-      }).pipe(Effect.scoped, Effect.provide(Platform.services)),
+        assert.strictEqual(liveness(zombie), "exited")
+        assert.strictEqual(liveness(Number(parent.pid)), "alive")
+      }).pipe(Effect.scoped, Effect.provide(services)),
   )
 
   it.live.skipIf(process.platform !== "linux")(
@@ -690,8 +691,8 @@ describe.concurrent("Processes", () => {
         yield* until(fs.readFileString(`/proc/${pid}/stat`), (stat) =>
           stat.slice(stat.lastIndexOf(")") + 2).startsWith("Z"),
         )
-        assert.strictEqual(Platform.liveness(pid), "alive")
-      }).pipe(Effect.scoped, Effect.provide(Platform.services)),
+        assert.strictEqual(liveness(pid), "alive")
+      }).pipe(Effect.scoped, Effect.provide(services)),
   )
 
   it.live(
@@ -704,7 +705,7 @@ describe.concurrent("Processes", () => {
         assert.isUndefined(run)
         const pid = Number((yield* fs.readFileString(file)).trim())
         assert.isTrue(pid > 0)
-        assert.strictEqual(Platform.liveness(pid), "exited")
-      }).pipe(Effect.scoped, Effect.provide(Platform.services)),
+        assert.strictEqual(liveness(pid), "exited")
+      }).pipe(Effect.scoped, Effect.provide(services)),
   )
 })

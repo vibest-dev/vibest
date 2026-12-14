@@ -29,7 +29,7 @@ export { f } from "@vibest/server/server"
       "packages/core/src/a.ts",
       "packages/server/src/a.ts",
       "packages/cli/src/a.ts",
-      "packages/platform-bun/src/a.ts",
+      "packages/cli/src/vibestd/a.ts",
       "packages/unknown-pkg/src/a.ts",
       "packages/foo/src/test/helper.ts",
       "tools/verify/src/a.ts",
@@ -39,7 +39,6 @@ export { f } from "@vibest/server/server"
       "packages/core/test/a.test.ts",
       "packages/server/test/a.test.ts",
       "packages/cli/test/a.test.ts",
-      "packages/platform-bun/test/a.test.ts",
       "packages/testkit/src/a.ts",
     ]
 

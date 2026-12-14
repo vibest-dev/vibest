@@ -14,7 +14,19 @@ const allowed = {
   codemode: ["@vibest/util", "@vibest/schema"],
   core: ["@vibest/util", "@vibest/schema", "@vibest/plugin"],
   server: ["@vibest/util", "@vibest/schema", "@vibest/plugin", "@vibest/core", "@vibest/protocol", "@vibest/client"],
-  "platform-bun": [
+  "plugin-builtins": [
+    "@vibest/plugin",
+    "@vibest/plugin-harnesses",
+    "@vibest/plugin-idle-stop",
+    "@vibest/plugin-report-reminder",
+    "@vibest/runtime-herdr",
+    "@vibest/runtime-herdr-core",
+    "@vibest/runtime-rex",
+  ],
+  "plugin-report-reminder": ["@vibest/plugin"],
+  "plugin-idle-stop": ["@vibest/plugin"],
+  cli: ["@vibest/schema", "@vibest/protocol", "@vibest/client", "=@vibest/server/serve"],
+  "cli/vibestd": [
     "@vibest/util",
     "@vibest/schema",
     "@vibest/plugin",
@@ -28,18 +40,6 @@ const allowed = {
     "@vibest/herdr-core-sdk",
     "@vibest/a2ui",
   ],
-  "plugin-builtins": [
-    "@vibest/plugin",
-    "@vibest/plugin-harnesses",
-    "@vibest/plugin-idle-stop",
-    "@vibest/plugin-report-reminder",
-    "@vibest/runtime-herdr",
-    "@vibest/runtime-herdr-core",
-    "@vibest/runtime-rex",
-  ],
-  "plugin-report-reminder": ["@vibest/plugin"],
-  "plugin-idle-stop": ["@vibest/plugin"],
-  cli: ["@vibest/schema", "@vibest/protocol", "@vibest/client", "=@vibest/server/serve", "#platform"],
   "plugin-harnesses": ["@vibest/plugin", "@vibest/schema"],
   "runtime-herdr-core": ["@vibest/plugin", "@vibest/schema", "@vibest/herdr-core-sdk"],
   "runtime-rex": ["@vibest/plugin", "@vibest/schema"],
@@ -75,7 +75,7 @@ export const packageImports = {
 
     if (match === null && allowTestkit) return {}
     const [, root, packageName, tool] = match ?? []
-    const name = packageName ?? tool
+    const name = file.includes("/packages/cli/src/vibestd/") ? "cli/vibestd" : (packageName ?? tool)
     const list = name === undefined ? undefined : allowed[name]
 
     const check = (node) => {

@@ -1,4 +1,7 @@
 import { assert, describe, it } from "@effect/vitest"
+import { replacements as vibestdReplacements } from "@vibest/cli/vibestd/bun"
+import { server } from "@vibest/cli/vibestd/host.bun"
+import { services } from "@vibest/cli/vibestd/platform.bun"
 import { Bus, DrainReleased } from "@vibest/core/bus"
 import { attachPlace, specHits } from "@vibest/core/caller"
 import { Builtins, builtinsNode } from "@vibest/core/plugin"
@@ -8,7 +11,6 @@ import { Plugin } from "@vibest/plugin/builtin"
 import { Layout, VibestCommand } from "@vibest/schema/layout"
 import { run as runServe } from "@vibest/server/serve"
 import { hostReplacements, PATH_WITHOUT_HARNESS_CLIS, tempDirectory } from "@vibest/testkit/fakes"
-import * as Platform from "@vibest/testkit/platform"
 import { unusedRuntime } from "@vibest/testkit/session"
 import { memoryBus } from "@vibest/testkit/unit-helpers"
 import { ConfigProvider, Effect, FileSystem, Layer, Path, PubSub, Queue, Stream } from "effect"
@@ -223,7 +225,7 @@ describe("caller runtimes", () => {
         })
 
         const replacements = [
-          ...Platform.replacements,
+          ...vibestdReplacements,
           ...hostReplacements,
           builtinsNode.replace(
             Layer.succeed(Builtins, [{ source: "builtin:runtime-user", revision: "-", options: {}, plugin: user }]),
@@ -231,7 +233,7 @@ describe("caller runtimes", () => {
         ]
 
         const layout = yield* Layout.make(dir)
-        yield* runServe(Platform.server, replacements).pipe(
+        yield* runServe(server, replacements).pipe(
           Effect.provideService(Layout, layout),
           Effect.provideService(VibestCommand, ["/bin/vibest"]),
           Effect.provide(
@@ -250,7 +252,7 @@ describe("caller runtimes", () => {
         )
 
         assert.strictEqual(out, "")
-      }).pipe(Effect.provide(Platform.services)),
+      }).pipe(Effect.provide(services)),
     60_000,
   )
 })

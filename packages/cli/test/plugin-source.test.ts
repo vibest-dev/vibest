@@ -4,7 +4,7 @@ import path from "node:path"
 
 import { assert, it } from "@effect/vitest"
 
-import * as Platform from "#platform"
+import { makePluginLoader } from "../src/vibestd/plugin-loader.bun.ts"
 
 const write = async (file: string, text: string) => {
   await fs.mkdir(path.dirname(file), { recursive: true })
@@ -23,15 +23,15 @@ it("a dependency is watched in the plugin package until it resolves, even while 
     'import dep from "e2e-dep"\nimport { Plugin } from "@vibest/plugin"\nexport default [dep, Plugin]\n',
   )
   assert.throws(() => Bun.resolveSync("e2e-dep", path.dirname(entry)))
-  assert.deepStrictEqual(Platform.makePluginLoader().graph(entry).unresolved.toSorted(), [
+  assert.deepStrictEqual(makePluginLoader().graph(entry).unresolved.toSorted(), [
     installed,
     path.join(dir, "src", "node_modules", "e2e-dep"),
   ])
 
   await write(path.join(installed, "package.json"), JSON.stringify({ name: "e2e-dep", exports: "./index.js" }))
-  assert.deepStrictEqual(Platform.makePluginLoader().graph(entry).unresolved, [installed])
+  assert.deepStrictEqual(makePluginLoader().graph(entry).unresolved, [installed])
   await write(path.join(installed, "index.js"), "export default 1\n")
-  assert.deepStrictEqual(Platform.makePluginLoader().graph(entry).unresolved, [])
+  assert.deepStrictEqual(makePluginLoader().graph(entry).unresolved, [])
   assert.strictEqual(Bun.resolveSync("e2e-dep", path.dirname(entry)), path.join(installed, "index.js"))
   await fs.rm(dir, { recursive: true })
 })
@@ -47,7 +47,7 @@ const collected = (refs: ReadonlyArray<WeakRef<object>>) =>
 it("a reload frees the previous revision: its exports and the module it imported lazily are collected", async () => {
   const dir = await folder()
   const entry = path.join(dir, "index.ts")
-  const loader = Platform.makePluginLoader()
+  const loader = makePluginLoader()
   const revisions: Array<WeakRef<object>> = []
   const lazies: Array<WeakRef<object>> = []
   const held: Array<object> = []
@@ -77,7 +77,7 @@ it("a plugin with a top-level await fails to load, telling the author where to m
   const entry = path.join(dir, "tla.ts")
   await write(entry, 'const ready = await Promise.resolve(1)\nexport default { id: "tla", effect: () => ready }\n')
 
-  const error = await Platform.makePluginLoader()
+  const error = await makePluginLoader()
     .load(entry, false)
     .then(
       () => "",
@@ -94,7 +94,7 @@ const fixture = async (files: Record<string, string>) => {
 
   for (const [name, text] of Object.entries(files)) await write(path.join(dir, name), text)
 
-  const loaded = await Platform.makePluginLoader().load(path.join(dir, "index.ts"), false)
+  const loaded = await makePluginLoader().load(path.join(dir, "index.ts"), false)
 
   return { dir, loaded: Object.fromEntries(Object.entries(loaded)) }
 }
@@ -160,7 +160,7 @@ it("a plugin's require.resolve finds a builtin and a dependency's asset by packa
 it("a plugin's own JSON file is read again on each load, not kept from the last revision", async () => {
   const dir = await folder()
   const entry = path.join(dir, "index.ts")
-  const loader = Platform.makePluginLoader()
+  const loader = makePluginLoader()
   await write(
     entry,
     'import config from "./config.json"\nconfig.seen = (config.seen ?? 0) + 1\nexport { config }\nexport const imported = async () => (await import("./config.json", { with: { type: "json" } })).default\nexport const meta = () => import("./meta.json", { with: { type: "json" } })\n',

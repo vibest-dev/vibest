@@ -5,7 +5,6 @@ import { assert, describe, it } from "@effect/vitest"
 import { probe } from "@vibest/client/client"
 import { LOG_MAX_BYTES } from "@vibest/client/logging"
 import { tempDaemonLayout } from "@vibest/core/fakes/directory"
-import * as Platform from "@vibest/platform-bun/bun"
 import { ID } from "@vibest/schema/id"
 import { Layout } from "@vibest/schema/layout"
 import { PROTOCOL } from "@vibest/schema/version"
@@ -17,6 +16,10 @@ import {
   tempDirectory,
 } from "@vibest/testkit/fakes"
 import { Effect, Fiber, FileSystem } from "effect"
+
+import { server as host } from "../src/vibestd/host.bun.ts"
+import { services } from "../src/vibestd/platform.bun.ts"
+import { liveness } from "../src/vibestd/processes.bun.ts"
 
 const runVibestd = startVibestd(require.resolve("@vibest/cli/main"))
 const execFile = util.promisify(childProcess.execFile)
@@ -37,7 +40,7 @@ describe.concurrent("vibestd.json lock", () => {
       assert.include(run.stderr, "EACCES")
       assert.isFalse(yield* fs.exists(layout.database))
       assert.isFalse(yield* probe(layout.socket))
-    }).pipe(Effect.scoped, Effect.provide(Platform.services)),
+    }).pipe(Effect.scoped, Effect.provide(services)),
   )
 
   it.live(
@@ -46,14 +49,14 @@ describe.concurrent("vibestd.json lock", () => {
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem
         const layout = yield* tempDaemonLayout()
-        assert.isDefined(yield* Platform.server.lock(layout.serverInfo))
+        assert.isDefined(yield* host.lock(layout.serverInfo))
         yield* fs.writeFileString(layout.socket, "")
         const run = yield* server(layout.home)
         assert.strictEqual(run.code, 1)
         assert.include(run.stderr, "ServerNotAnswering")
         assert.isTrue(yield* fs.exists(layout.socket))
         assert.isFalse(yield* fs.exists(layout.database))
-      }).pipe(Effect.scoped, Effect.provide(Platform.services)),
+      }).pipe(Effect.scoped, Effect.provide(services)),
     60_000,
   )
 
@@ -86,7 +89,7 @@ describe.concurrent("vibestd.json lock", () => {
         assert.isUndefined(running[0]!.pollUnsafe())
 
         for (const run of exited) assert.strictEqual(run.code, 0)
-        assert.strictEqual(Platform.liveness(ping.pid!), "alive")
+        assert.strictEqual(liveness(ping.pid!), "alive")
         yield* recordedInfo(layout.serverInfo, ping.instance)
         const text = yield* fs.readFileString(layout.log)
         assert.include(text, "already running")
@@ -99,7 +102,7 @@ describe.concurrent("vibestd.json lock", () => {
           [],
           "no temp file is left",
         )
-      }).pipe(Effect.scoped, Effect.provide(Platform.services)),
+      }).pipe(Effect.scoped, Effect.provide(services)),
     60_000,
   )
 
@@ -114,14 +117,14 @@ describe.concurrent("vibestd.json lock", () => {
         const info = yield* recordedInfo(layout.serverInfo, old.instance)
         process.kill(old.pid!, "SIGKILL")
         yield* Fiber.await(first)
-        assert.strictEqual(Platform.liveness(old.pid!), "exited")
+        assert.strictEqual(liveness(old.pid!), "exited")
         assert.isTrue(yield* fs.exists(layout.socket))
         yield* fs.writeFileString(layout.serverInfo, JSON.stringify({ ...info, pid: process.pid }))
         yield* Effect.forkScoped(server(layout.home))
         const next = yield* pingOf(layout.socket)
         assert.notStrictEqual(next.instance, old.instance)
         assert.notStrictEqual(next.pid, process.pid)
-      }).pipe(Effect.scoped, Effect.provide(Platform.services)),
+      }).pipe(Effect.scoped, Effect.provide(services)),
     60_000,
   )
 
@@ -141,7 +144,7 @@ describe.concurrent("vibestd.json lock", () => {
           ).pipe(Effect.map(({ stdout }) => stdout.trim()))
 
         yield* Effect.gen(function* () {
-          const write = yield* Platform.server.lock(layout.serverInfo)
+          const write = yield* host.lock(layout.serverInfo)
           yield* write!('{"pid":1}')
           assert.strictEqual(yield* fs.readFileString(layout.serverInfo), '{"pid":1}')
 
@@ -153,7 +156,7 @@ describe.concurrent("vibestd.json lock", () => {
         }).pipe(Effect.scoped)
         assert.strictEqual(yield* fs.readFileString(layout.serverInfo), "")
         assert.strictEqual(yield* contend(layout.serverInfo), "ACQUIRED")
-      }).pipe(Effect.scoped, Effect.provide(Platform.services)),
+      }).pipe(Effect.scoped, Effect.provide(services)),
     60_000,
   )
 
@@ -180,7 +183,7 @@ describe.concurrent("vibestd.json lock", () => {
         process.kill(ping.pid!, "SIGTERM")
         yield* Fiber.await(proc)
         assert.strictEqual(yield* fs.readFileString(layout.serverInfo), "")
-      }).pipe(Effect.scoped, Effect.provide(Platform.services)),
+      }).pipe(Effect.scoped, Effect.provide(services)),
     60_000,
   )
 
@@ -195,7 +198,7 @@ describe.concurrent("vibestd.json lock", () => {
         assert.match(info.http?.url ?? "", /^http:\/\/127\.0\.0\.1:\d+$/)
         process.kill(ping.pid!, "SIGTERM")
         yield* Fiber.await(proc)
-      }).pipe(Effect.scoped, Effect.provide(Platform.services)),
+      }).pipe(Effect.scoped, Effect.provide(services)),
     60_000,
   )
 })

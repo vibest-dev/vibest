@@ -1,4 +1,5 @@
 import { assert, describe, it } from "@effect/vitest"
+import { services } from "@vibest/cli/vibestd/platform.bun"
 import { withHeaders, cliHeaders } from "@vibest/client/client"
 import { sessionHeaders } from "@vibest/protocol/protocol"
 import { ENVIRONMENT_ID_HEADER } from "@vibest/schema/headers"
@@ -6,7 +7,6 @@ import { SessionId } from "@vibest/schema/id"
 import { SessionNotFound } from "@vibest/schema/session"
 import { until, newSessionId } from "@vibest/testkit/fakes"
 import { MC, peerRow, repoStack, ssh, twoMachines } from "@vibest/testkit/machines-fakes"
-import * as Platform from "@vibest/testkit/platform"
 import { Effect } from "effect"
 
 describe("M10 a session reads the environments", () => {
@@ -29,7 +29,7 @@ describe("M10 a session reads the environments", () => {
       assert.strictEqual(error.sessionId, sessionId)
       assert.strictEqual(error.message, original.message)
       assert.strictEqual(error.action, original.action)
-    }).pipe(Effect.scoped, Effect.provide(Platform.services)),
+    }).pipe(Effect.scoped, Effect.provide(services)),
   )
 
   it.effect("forwarding preserves empty acknowledgments and keeps bare log IDs without editing message text", () =>
@@ -58,7 +58,7 @@ describe("M10 a session reads the environments", () => {
       }
 
       assert.include(page.data.findLast((row) => row.type === "session.inbox.enqueued")?.data, { text })
-    }).pipe(Effect.scoped, Effect.provide(Platform.services)),
+    }).pipe(Effect.scoped, Effect.provide(services)),
   )
 
   it.effect("a session on A lists the environments and reads mb's load, with the user's answer", () =>
@@ -86,7 +86,7 @@ describe("M10 a session reads the environments", () => {
       assert.isAbove(load.cpu.count, 0)
       assert.isAbove(load.memory.total, 0)
       assert.isAbove((yield* asEntry(a.raw["server.environment"]["experimental.environment.load"]({}))).memory.total, 0)
-    }).pipe(Effect.scoped, Effect.provide(Platform.services)),
+    }).pipe(Effect.scoped, Effect.provide(services)),
   )
 
   it.effect("a forwarded unscoped issue stays on that environment, and a local user still reaches the next one", () =>
@@ -151,6 +151,6 @@ describe("M10 a session reads the environments", () => {
           rows.map(({ environmentId, sessionId }) => ({ environmentId, sessionId })),
           [{ environmentId: b.id, sessionId: localId }],
         )
-    }).pipe(Effect.scoped, Effect.provide(Platform.services)),
+    }).pipe(Effect.scoped, Effect.provide(services)),
   )
 })

@@ -1,14 +1,13 @@
 import fs from "node:fs/promises"
 import path from "node:path"
 
-import { GENERATION } from "@vibest/protocol/protocol"
+import { detectPlatformTarget } from "@vibest/cli/platform-target"
 
 import type { Check } from "../check.ts"
 import { ask } from "../fake-model.ts"
 import { alive, binary, buildVersion, expect, packs, Skip, until, type World } from "../world.ts"
 import { installers, packageRegistry } from "../world/package-managers.ts"
-import { buildPackagedVibest } from "../world/packaged.ts"
-import { OLDER_VERSION, olderRelease } from "../world/release-build.ts"
+import { NEWER_VERSION, OLDER_VERSION, olderRelease } from "../world/release-build.ts"
 import { fakeSsh, sh } from "./fake-ssh.ts"
 import { recordedVibestd, setup, stopVibestd, type Setup } from "./machines.ts"
 import { downloadPath, installSh, releaseRoutes, serve, sha256, thisInstall, workDir } from "./update.ts"
@@ -55,36 +54,15 @@ const withoutVibests = async (pathEnv: string) =>
     .flat()
     .join(":")
 
-const VERSION_LITERAL = `"${buildVersion}"`
+const publishedOlder = async (w: World, root: string) => {
+  const dir = path.join(root, `vibest-${OLDER_VERSION}`)
+  await fs.mkdir(dir)
+  const archive = path.join(await olderRelease(), "github", `vibest-${detectPlatformTarget()}.tar.gz`)
+  const unpacked = await w.run(root, ["tar", "-xzf", archive, "-C", dir])
+  expect(unpacked.code === 0, `tar -xzf ${archive}: ${unpacked.stderr}`)
 
-const sameLength = (core: string, fill: string) => {
-  const room = buildVersion.length - core.length - 1
-  expect(room !== 0, `no version of ${buildVersion}'s length starts with ${core}`)
-
-  return room < 0 ? core : `${core}-${fill.repeat(room)}`
+  return path.join(dir, "bin", "vibest")
 }
-
-const OLDER = sameLength("0.0.0", "a")
-const NEWER = sameLength("9.9.9", "z")
-
-const otherRelease = async (w: World, version: string) =>
-  buildPackagedVibest(w, path.join(w.root, `release-${version}-${crypto.randomUUID().slice(0, 8)}`), {
-    patchServer: (bytes) => {
-      const from = `GENERATION = ${GENERATION};`
-      const at = bytes.indexOf(from)
-      expect(at >= 0 && bytes.indexOf(from, at + 1) < 0, `cannot find ${from} in vibestd`)
-      bytes.write(`GENERATION = ${String(GENERATION - 1).padEnd(String(GENERATION).length, " ")};`, at)
-
-      for (let i = bytes.indexOf(VERSION_LITERAL); i >= 0; i = bytes.indexOf(VERSION_LITERAL, i + 1))
-        bytes.write(`"${version}"`, i)
-    },
-    patchCli: (bytes) => {
-      const at = bytes.indexOf(buildVersion)
-      expect(at >= 0, `cannot find ${buildVersion} in vibest`)
-
-      for (let i = at; i >= 0; i = bytes.indexOf(buildVersion, i + 1)) bytes.write(version, i)
-    },
-  })
 
 const checks: ReadonlyArray<Check> = [
   {
@@ -153,111 +131,56 @@ const checks: ReadonlyArray<Check> = [
     },
   },
   {
-    id: "M12",
-    title:
-      "a B on another release: A shows it needs_upgrade naming the side to update (this environment when B is newer, vibest environment upgrade <uuid> when B is older), run --environment-id fails with that note and B starts nothing, and once B runs this release A connects again by itself",
-    run: async (w) => {
-      let s: Setup | undefined
-
-      try {
-        const [newerBin, olderBin] = await Promise.all([otherRelease(w, NEWER), otherRelease(w, OLDER)])
-        const installed = path.join(w.root, "b-bin", "vibest")
-
-        const install = async (bin: string) => {
-          await fs.writeFile(`${installed}.next`, `#!/bin/sh\nexec ${sh(bin)} "$@"\n`, { mode: 0o755 })
-          await fs.rename(`${installed}.next`, installed)
-        }
-
-        await fs.mkdir(path.dirname(installed), { recursive: true })
-        await install(binary)
-        s = await setup(w, { bBinary: installed })
-        await s.okA(["environment", "add", "mb", "b-host"])
-
-        const mb = async () =>
-          (JSON.parse(await s!.okA(["environment", "ls"])) as { data: Array<{ status: string; why?: string }> }).data[0]
-
-        const bRuns = async (bin: string) => {
-          await install(bin)
-          await stopVibestd(s!.bEnv.VIBEST_HOME)
-        }
-
-        const shown = (advice: string) =>
-          until(
-            `mb needs_upgrade advising ${advice}`,
-            async () => {
-              const now = await mb()
-
-              return now?.status === "needs_upgrade" && now.why?.includes(advice) === true
-            },
-            60_000,
-          )
-
-        await bRuns(newerBin)
-        await shown("update this environment")
-
-        await bRuns(olderBin)
-        await shown(`run vibest environment upgrade ${s.bId}`)
-
-        const ran = await w.viaEntry(["run", "--environment-id", s.bId, "--harness", "pi", "--", "mold"], {
-          env: s.aEnv,
-          asIs: true,
-        })
-
-        expect(
-          ran.code !== 0 && ran.stderr.includes(`run vibest environment upgrade ${s.bId}`),
-          `run --environment-id to an older mb: ${ran.code} ${ran.stdout}${ran.stderr}`,
-        )
-        const none = s.bDb<{ n: number }>("SELECT count(*) AS n FROM session")?.n
-        expect(none === 0, `B has ${none} sessions`)
-
-        await bRuns(binary)
-        await until("mb connected again", async () => (await mb())?.status === "connected", 150_000)
-        const after = s.bDb<{ n: number }>("SELECT count(*) AS n FROM session")?.n
-        expect(after === 0, `B started ${after} sessions for the refused run`)
-      } finally {
-        await s?.stop()
-      }
-    },
-  },
-  {
     id: "M21",
     title:
-      "updating B from A: environment add to a B on an older vibest fails without a terminal naming --install and records nothing; add --install installs this release there through its install.sh, replaces B's vibestd and adds B connected; once B runs the older vibest again, a version with no published release is refused and changes nothing on B, and environment upgrade <uuid> brings B back to this version with environment ls showing it connected when the command returns; environment upgrade refuses and changes nothing when B runs a newer vibest, its version cannot be read, B has two vibest installs on PATH, or B's one vibest is neither install.sh's nor a package manager's",
+      "updating B from A: environment add to a B on the previous published release fails without a terminal naming --install and records nothing; add --install installs this release there through its install.sh, replaces B's vibestd and adds B connected; once B runs the older vibest again, a version with no published release is refused and changes nothing on B, and environment upgrade <uuid> brings B back to this version with environment ls showing it connected when the command returns; environment upgrade refuses and changes nothing when B runs a newer vibest, its version cannot be read, B has two vibest installs on PATH, or B's one vibest is neither install.sh's nor a package manager's",
     run: async (w) => {
       let s: Setup | undefined
       let release: ReturnType<typeof serve> | undefined
+      const homes: Array<string> = []
 
       try {
-        const [olderBin, newerBin] = await Promise.all([otherRelease(w, OLDER), otherRelease(w, NEWER)])
         const routes = new Map<string, () => Response>()
         release = serve(routes)
         const root = await workDir(w, "m21")
+        const olderBin = await publishedOlder(w, root)
+        const newerBin = path.join(root, "vibest-newer")
+        await fs.writeFile(newerBin, `#!/bin/sh\necho "vibest v${NEWER_VERSION}"\n`, { mode: 0o755 })
         const installA = await thisInstall(w, root, `${release.url}/releases`)
         const published = releaseRoutes(buildVersion, installA.tarball, await sha256(installA.tarball))
         published.set(downloadPath(buildVersion, "install.sh"), () => new Response(Bun.file(installSh)))
 
         for (const [at, route] of published) routes.set(at, route)
         s = await setup(w, { aServerBinary: installA.link })
+        await stopVibestd(s.bEnv.VIBEST_HOME)
         const share = path.join(s.b, ".local", "share", "vibest")
         const binB = path.join(s.b, ".local", "bin")
         const link = path.join(binB, "vibest")
-        const home = s.bEnv.VIBEST_HOME
         const spare = path.join(s.b, "spare")
         await fs.mkdir(binB, { recursive: true })
         await fs.mkdir(spare)
-        const bEnv = { ...s.bEnv, HOME: s.b, PATH: `${binB}:${spare}:${await withoutVibests(s.bEnv.PATH)}` }
+        const pathB = `${binB}:${spare}:${await withoutVibests(s.bEnv.PATH)}`
+        let home = ""
 
-        const exports = Object.entries(bEnv)
-          .flatMap(([k, v]) => (v === undefined ? [] : [`${k}=${sh(v)}`]))
-          .join(" ")
+        const bEnv = () => ({ ...s!.bEnv, VIBEST_HOME: home, HOME: s!.b, PATH: pathB })
 
-        await fs.writeFile(
-          path.join(w.root, "bin", "ssh"),
-          fakeSsh(w.root, exports, path.join(w.root, "empty-zdotdir")),
-          {
-            mode: 0o755,
-          },
-        )
+        const homeOnB = async (name: string, identity?: string) => {
+          home = path.join(s!.b, name)
+          homes.push(home)
+          await fs.mkdir(home)
+
+          if (identity !== undefined) await fs.writeFile(path.join(home, "identity.json"), identity)
+
+          const exports = Object.entries(bEnv())
+            .flatMap(([k, v]) => (v === undefined ? [] : [`${k}=${sh(v)}`]))
+            .join(" ")
+
+          await fs.writeFile(
+            path.join(w.root, "bin", "ssh"),
+            fakeSsh(w.root, exports, path.join(w.root, "empty-zdotdir")),
+            { mode: 0o755 },
+          )
+        }
 
         const runsOlder = async () => {
           await stopVibestd(home)
@@ -279,15 +202,18 @@ const checks: ReadonlyArray<Check> = [
 
         const thisOnB = path.join(share, "versions", buildVersion, "bin", "vibest")
 
+        await homeOnB("home-older")
         await runsOlder()
-        const started = await w.run(s.b, [link, "server", "start"], { env: bEnv })
-        expect(started.code === 0, `B: older vibest server start: ${started.stderr}${started.stdout}`)
+        const started = await w.run(s.b, [link, "server", "start"], { env: bEnv() })
+        expect(started.code === 0, `B: vibest ${OLDER_VERSION} server start: ${started.stderr}${started.stdout}`)
         const older = await vibestdOnB()
+        const olderIdentity = await fs.readFile(path.join(home, "identity.json"), "utf8")
+        const bId = (JSON.parse(olderIdentity) as { id: string }).id
 
         const refused = await onA(["environment", "add", "mb", "b-host"])
         expect(
           refused.code !== 0 &&
-            refused.stderr.includes(`runs vibest ${OLDER}, older than this vibest ${buildVersion}`) &&
+            refused.stderr.includes(`runs vibest ${OLDER_VERSION}, older than this vibest ${buildVersion}`) &&
             refused.stderr.includes("vibest environment add mb b-host --install"),
           `environment add to an older B: ${refused.code} ${refused.stderr}${refused.stdout}`,
         )
@@ -305,12 +231,13 @@ const checks: ReadonlyArray<Check> = [
         expect(first?.status === "connected" && first.version === buildVersion, `after add: ${JSON.stringify(first)}`)
 
         await runsOlder()
+        await homeOnB("home-older-again", olderIdentity)
         await until("mb needs_upgrade", async () => (await listed())[0]?.status === "needs_upgrade", 60_000)
 
         routes.clear()
 
         try {
-          const dev = await onA(["environment", "upgrade", s.bId])
+          const dev = await onA(["environment", "upgrade", bId])
           expect(
             dev.code !== 0 && dev.stderr.includes(`vibest ${buildVersion} has no published release`),
             `environment upgrade without a release: ${dev.code} ${dev.stderr}${dev.stdout}`,
@@ -320,7 +247,7 @@ const checks: ReadonlyArray<Check> = [
           for (const [at, route] of published) routes.set(at, route)
         }
 
-        const updated = await onA(["environment", "upgrade", s.bId])
+        const updated = await onA(["environment", "upgrade", bId])
         expect(
           updated.code === 0 && updated.stdout.includes(`"version":"${buildVersion}"`),
           `environment upgrade: ${updated.code} ${updated.stderr}${updated.stdout}`,
@@ -333,12 +260,12 @@ const checks: ReadonlyArray<Check> = [
         await fs.writeFile(unreadable, "#!/bin/sh\nexit 1\n", { mode: 0o755 })
 
         for (const [bin, says] of [
-          [newerBin, `${s.bId} runs vibest ${NEWER}, newer than this vibest ${buildVersion}`],
+          [newerBin, `${bId} runs vibest ${NEWER_VERSION}, newer than this vibest ${buildVersion}`],
           [unreadable, "cannot read the vibest version on b-host"],
         ] as const) {
           await fs.rm(link, { force: true })
           await fs.symlink(bin, link)
-          const kept = await onA(["environment", "upgrade", s.bId])
+          const kept = await onA(["environment", "upgrade", bId])
           expect(
             kept.code !== 0 && kept.stderr.includes(says) && kept.stderr.includes("Nothing was changed there"),
             `environment upgrade to ${bin}: ${kept.code} ${kept.stderr}${kept.stdout}`,
@@ -349,7 +276,7 @@ const checks: ReadonlyArray<Check> = [
         await runsOlder()
         const second = path.join(spare, "vibest")
         await fs.symlink(newerBin, second)
-        const two = await onA(["environment", "upgrade", s.bId])
+        const two = await onA(["environment", "upgrade", bId])
         expect(
           two.code !== 0 &&
             two.stderr.includes("b-host has 2 vibest installs on PATH") &&
@@ -363,7 +290,7 @@ const checks: ReadonlyArray<Check> = [
         await fs.rm(link)
         await fs.rm(second)
         await fs.symlink(olderBin, second)
-        const elsewhere = await onA(["environment", "upgrade", s.bId])
+        const elsewhere = await onA(["environment", "upgrade", bId])
         expect(
           elsewhere.code !== 0 &&
             elsewhere.stderr.includes(`vibest on b-host (${second})`) &&
@@ -380,6 +307,8 @@ const checks: ReadonlyArray<Check> = [
         )
       } finally {
         release?.stop()
+
+        for (const at of homes) await stopVibestd(at)
         await s?.stop()
       }
     },

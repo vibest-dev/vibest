@@ -1,4 +1,5 @@
 import { assert, describe, it } from "@effect/vitest"
+import { httpServer, services } from "@vibest/cli/vibestd/platform.bun"
 import { cliHeaders, connect } from "@vibest/client/client"
 import { SocketConnector } from "@vibest/client/socket-connector"
 import { withHeaders } from "@vibest/client/unix-http"
@@ -14,7 +15,6 @@ import { CallerGuardsLive } from "@vibest/server/gates"
 import * as Listing from "@vibest/server/listing"
 import { newSessionId, tempDirectory, until, untilVirtual } from "@vibest/testkit/fakes"
 import { Net, served, ssh } from "@vibest/testkit/machines-fakes"
-import * as Platform from "@vibest/testkit/platform"
 import { Effect, Layer, Predicate, Stream } from "effect"
 import { Etag, HttpPlatform, HttpRouter } from "effect/http"
 import { HttpApi, HttpApiBuilder } from "effect/http-api"
@@ -119,7 +119,7 @@ const fakeRemoteSocket = (remoteId: string, watch: () => Stream.Stream<WatchEven
     )
 
     const server = HttpRouter.serve(apiLayer).pipe(
-      Layer.provide(Platform.httpServer(socket)),
+      Layer.provide(httpServer(socket)),
       Layer.provide(Layer.merge(HttpPlatform.layer, Etag.layerWeak)),
     )
 
@@ -243,6 +243,6 @@ describe("remote projects leave the client when the machine is gone", () => {
           `ProjectRemoved ${p3}`,
           "MachineRemoved",
         ])
-      }).pipe(Effect.scoped, Effect.provide(Platform.services)),
+      }).pipe(Effect.scoped, Effect.provide(services)),
   )
 })

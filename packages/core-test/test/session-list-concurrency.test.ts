@@ -1,9 +1,9 @@
 import { assert, describe, it } from "@effect/vitest"
+import { services } from "@vibest/cli/vibestd/platform.bun"
 import { tempDirectory } from "@vibest/core/fakes/directory"
 import { FakeGit } from "@vibest/core/fakes/fake-git"
 import { listProjectRepositories, projectRepositories, workspaceGit } from "@vibest/core/project/create"
 import { Git } from "@vibest/core/worktree/git"
-import * as Platform from "@vibest/testkit/platform"
 import { Deferred, Effect, Fiber, FileSystem, Layer, Path } from "effect"
 import { TestClock } from "effect/testing"
 
@@ -110,6 +110,6 @@ describe("workspaceGit and project repository bounded concurrency", () => {
           names,
         )
         assert.lengthOf(yield* projectRepositories(workspace).pipe(Effect.provideService(Git.Service, gatedGit)), 10)
-      }).pipe(Effect.provide(FakeGit.layers.pipe(Layer.provideMerge(Platform.services)))),
+      }).pipe(Effect.provide(FakeGit.layers.pipe(Layer.provideMerge(services)))),
   )
 })

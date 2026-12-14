@@ -6,6 +6,7 @@ import { Environment } from "@vibest/schema/environment"
 import { EnvironmentEvent } from "@vibest/schema/environment-event"
 import { SessionId } from "@vibest/schema/id"
 import { SessionEvent } from "@vibest/schema/session-event"
+import { memorySqlOnly } from "@vibest/testkit/bun"
 import { projectOf } from "@vibest/testkit/fakes"
 import { databaseWithBusAndSql, session } from "@vibest/testkit/unit-helpers"
 import { Effect } from "effect"
@@ -77,7 +78,7 @@ describe("execution lifecycle", () => {
           ?.outcome,
         "not_started",
       )
-    }).pipe(Effect.provide(databaseWithBusAndSql(":memory:"))),
+    }).pipe(Effect.provide(databaseWithBusAndSql(memorySqlOnly))),
   )
 
   it.effect("a stop that is not confirmed is not an interrupt, and a late report stays on the earlier execution", () =>
@@ -97,7 +98,7 @@ describe("execution lifecycle", () => {
           ?.n,
         0,
       )
-    }).pipe(Effect.provide(databaseWithBusAndSql(":memory:"))),
+    }).pipe(Effect.provide(databaseWithBusAndSql(memorySqlOnly))),
   )
 
   it.effect(
@@ -157,7 +158,7 @@ describe("execution lifecycle", () => {
             ?.n,
           2,
         )
-      }).pipe(Effect.provide(databaseWithBusAndSql(":memory:"))),
+      }).pipe(Effect.provide(databaseWithBusAndSql(memorySqlOnly))),
   )
 
   it.effect(
@@ -237,7 +238,7 @@ describe("execution lifecycle", () => {
           }>`SELECT count(*) AS n FROM outbox WHERE session_id = ${S} AND type = 'send' AND acked_at = 11`)[0]?.n,
           1,
         )
-      }).pipe(Effect.provide(databaseWithBusAndSql(":memory:"))),
+      }).pipe(Effect.provide(databaseWithBusAndSql(memorySqlOnly))),
   )
 
   it.effect("a lost execution's delayed answer does not complete the successor or allocate another", () =>
@@ -282,7 +283,7 @@ describe("execution lifecycle", () => {
         }>`SELECT started_at AS started FROM execution WHERE session_id = ${S} AND id = ${second}`)[0]?.started,
         null,
       )
-    }).pipe(Effect.provide(databaseWithBusAndSql(":memory:"))),
+    }).pipe(Effect.provide(databaseWithBusAndSql(memorySqlOnly))),
   )
 
   it.effect(
@@ -366,7 +367,7 @@ describe("execution lifecycle", () => {
           (yield* sql<{ n: number }>`SELECT count(*) AS n FROM event WHERE aggregate_id = ${S}`)[0]?.n,
           eventsBeforeReplay,
         )
-      }).pipe(Effect.provide(databaseWithBusAndSql(":memory:"))),
+      }).pipe(Effect.provide(databaseWithBusAndSql(memorySqlOnly))),
   )
 
   it.effect(
@@ -386,7 +387,7 @@ describe("execution lifecycle", () => {
           "completed",
         )
         assert.deepStrictEqual(yield* replies, [{ id: execution, reply: "mine" }])
-      }).pipe(Effect.provide(databaseWithBusAndSql(":memory:"))),
+      }).pipe(Effect.provide(databaseWithBusAndSql(memorySqlOnly))),
   )
 
   it.effect("a start or end report from an earlier process of the session is dropped", () =>
@@ -407,6 +408,6 @@ describe("execution lifecycle", () => {
       yield* db.session.startObserved(S, "typed into the old process", 8, earlier)
       assert.isUndefined(yield* db.session.openExecution(S))
       assert.deepStrictEqual(yield* replies, [{ id: execution, reply: "new" }])
-    }).pipe(Effect.provide(databaseWithBusAndSql(":memory:"))),
+    }).pipe(Effect.provide(databaseWithBusAndSql(memorySqlOnly))),
   )
 })

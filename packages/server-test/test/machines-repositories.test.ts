@@ -1,4 +1,5 @@
 import { assert, describe, it } from "@effect/vitest"
+import { services } from "@vibest/cli/vibestd/platform.bun"
 import { Inbound } from "@vibest/core/environment/inbound"
 import { FakeGit } from "@vibest/core/fakes/fake-git"
 import { caseFoldedWorktrees } from "@vibest/core/paths"
@@ -7,9 +8,9 @@ import { ProjectStore } from "@vibest/core/project/store"
 import { type RunInput, Session as CoreSession } from "@vibest/core/session"
 import { Session } from "@vibest/schema/session"
 import type { SessionStart } from "@vibest/schema/session-event"
+import { memorySqlOnly } from "@vibest/testkit/bun"
 import { newSessionId, tempDirectory, newUuid } from "@vibest/testkit/fakes"
 import { COMMIT, entryOn, REMOTE, REPOSITORY, twoMachines } from "@vibest/testkit/machines-fakes"
-import * as Platform from "@vibest/testkit/platform"
 import { databaseWithBusAndSql, testIdentityLayer } from "@vibest/testkit/unit-helpers"
 import { Effect, FileSystem, Layer } from "effect"
 
@@ -38,7 +39,7 @@ const inboundOn = Effect.gen(function* () {
       Layer.provideMerge(sessions),
       Layer.provideMerge(testIdentityLayer),
       Layer.provideMerge(FakeGit.layers),
-      Layer.provideMerge(databaseWithBusAndSql(":memory:")),
+      Layer.provideMerge(databaseWithBusAndSql(memorySqlOnly)),
     ),
   )
 
@@ -136,7 +137,7 @@ describe("Inbound.run for a project of several repositories", () => {
         assert.include(notHolding, `project ${second.id} (${second.dir}) does not hold exactly ${y}`)
         const unknown = (yield* syncWanted(wanted, "nosuch")).refused
         assert.include(unknown, "has no project nosuch; its projects:")
-      }).pipe(Effect.scoped, Effect.provide(Platform.services)),
+      }).pipe(Effect.scoped, Effect.provide(services)),
   )
 
   it.effect(
@@ -196,7 +197,7 @@ describe("Inbound.run for a project of several repositories", () => {
         const folded = yield* attempt("case", [x, y])
         assert.strictEqual(folded.out.refused !== undefined, caseFoldedWorktrees)
         assert.lengthOf(folded.runs, caseFoldedWorktrees ? 0 : 1)
-      }).pipe(Effect.scoped, Effect.provide(Platform.services)),
+      }).pipe(Effect.scoped, Effect.provide(services)),
   )
 
   it.effect(
@@ -230,7 +231,7 @@ describe("Inbound.run for a project of several repositories", () => {
         assert.strictEqual(b.runs.at(-1)!.root, only.parent)
         assert.deepStrictEqual(b.runs.at(-1)!.folders, [{ name: "r", path: only.child, commit: COMMIT }])
         assert.isUndefined(b.runs.at(-1)!.commit)
-      }).pipe(Effect.scoped, Effect.provide(Platform.services)),
+      }).pipe(Effect.scoped, Effect.provide(services)),
   )
 
   it.effect(
@@ -248,7 +249,7 @@ describe("Inbound.run for a project of several repositories", () => {
           (yield* b.sync({ repository: x, identity: "host/o/x", commit: COMMIT, projectId: id })).refused,
         )
         assert.strictEqual(b.runs.at(-1)!.root, root)
-      }).pipe(Effect.scoped, Effect.provide(Platform.services)),
+      }).pipe(Effect.scoped, Effect.provide(services)),
   )
 })
 
@@ -286,7 +287,7 @@ describe("A sends the project's repositories", () => {
         assert.strictEqual(refused._tag, "NoProject")
         assert.include(refused.message, "has no checkout of https://host/o/s")
         assert.lengthOf(b.runs, 0)
-      }).pipe(Effect.scoped, Effect.provide(Platform.services)),
+      }).pipe(Effect.scoped, Effect.provide(services)),
   )
 
   it.effect(
@@ -310,6 +311,6 @@ describe("A sends the project's repositories", () => {
         )
         assert.strictEqual(b.runs.at(-1)!.commit, COMMIT)
         assert.isUndefined(b.runs.at(-1)!.folders)
-      }).pipe(Effect.scoped, Effect.provide(Platform.services)),
+      }).pipe(Effect.scoped, Effect.provide(services)),
   )
 })

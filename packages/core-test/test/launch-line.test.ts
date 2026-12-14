@@ -1,8 +1,8 @@
 import { assert, describe, it } from "@effect/vitest"
+import { services } from "@vibest/cli/vibestd/platform.bun"
 import { launchLine } from "@vibest/core/agent/launch"
 import { tempDirectory } from "@vibest/core/fakes/directory"
 import { typedLine } from "@vibest/plugin/builtin/launch"
-import * as Platform from "@vibest/testkit/bun"
 import { Effect, FileSystem, Path } from "effect"
 
 const argvOf = (command: ReadonlyArray<string>) =>
@@ -56,7 +56,7 @@ describe("launchLine", () => {
       assert.ok(line.includes("VIBEST_PROCESS_ID=4"))
       assert.isFalse("systemPromptFile" in launch)
       assert.deepStrictEqual(yield* argvOf(line), launch.argv)
-    }).pipe(Effect.provide(Platform.services)),
+    }).pipe(Effect.provide(services)),
   )
 
   it.effect(
@@ -76,6 +76,6 @@ describe("launchLine", () => {
         const line = yield* typedLine(launch)
         assert.isBelow(new TextEncoder().encode(line).length, 1024)
         assert.deepStrictEqual(yield* argvOf(["sh", "-c", line]), launch.argv)
-      }).pipe(Effect.provide(Platform.services)),
+      }).pipe(Effect.provide(services)),
   )
 })

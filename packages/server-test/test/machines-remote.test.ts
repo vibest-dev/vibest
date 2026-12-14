@@ -1,4 +1,5 @@
 import { assert, describe, it } from "@effect/vitest"
+import { services } from "@vibest/cli/vibestd/platform.bun"
 import { cliHeaders } from "@vibest/client/client"
 import { withHeaders } from "@vibest/client/unix-http"
 import { Identity } from "@vibest/core/identity"
@@ -35,7 +36,6 @@ import {
   twoMachines,
   ssh,
 } from "@vibest/testkit/machines-fakes"
-import * as Platform from "@vibest/testkit/platform"
 import { Clock, Effect, Fiber, Predicate } from "effect"
 import { SqlClient } from "effect/sql"
 import { TestClock } from "effect/testing"
@@ -95,7 +95,7 @@ describe("vibest run --environment-id and remote sessions", () => {
       assert.deepStrictEqual(listed.environments[1]!.target, ssh("c-host"))
       assert.lengthOf(b.runs, 1)
       assert.lengthOf(c.runs, 1)
-    }).pipe(Effect.scoped, Effect.provide(Platform.services)),
+    }).pipe(Effect.scoped, Effect.provide(services)),
   )
 
   it.effect("List gives each environment 3 s: a silent one holds nothing up and keeps its line state", () =>
@@ -116,7 +116,7 @@ describe("vibest run --environment-id and remote sessions", () => {
         listed.environments.map((m) => [m.name, m.status]),
         [[MB, "connected"]],
       )
-    }).pipe(Effect.scoped, Effect.provide(Platform.services)),
+    }).pipe(Effect.scoped, Effect.provide(services)),
   )
 
   it.effect(
@@ -158,7 +158,7 @@ describe("vibest run --environment-id and remote sessions", () => {
 
         assert.strictEqual(missing._tag, "NoProject")
         assert.include(missing.message, "has no checkout of git@gh-me:o/r.git")
-      }).pipe(Effect.scoped, Effect.provide(Platform.services)),
+      }).pipe(Effect.scoped, Effect.provide(services)),
   )
 
   it.effect("B with two checkouts of one repository takes the exact URL; identity is only the fallback", () =>
@@ -185,7 +185,7 @@ describe("vibest run --environment-id and remote sessions", () => {
         b.runs.map((r) => r.root),
         [b.directory],
       )
-    }).pipe(Effect.scoped, Effect.provide(Platform.services)),
+    }).pipe(Effect.scoped, Effect.provide(services)),
   )
 
   it.effect("run --environment-id with no calling session is refused here without contacting B", () =>
@@ -202,7 +202,7 @@ describe("vibest run --environment-id and remote sessions", () => {
 
       assert.strictEqual(refused._tag, "NoCallingSession")
       assert.lengthOf(b.runs, 0)
-    }).pipe(Effect.scoped, Effect.provide(Platform.services)),
+    }).pipe(Effect.scoped, Effect.provide(services)),
   )
 
   it.effect("run --environment-id by a session that is not the root session reports to that session", () =>
@@ -226,7 +226,7 @@ describe("vibest run --environment-id and remote sessions", () => {
         remote: a.id,
         session: local.sessionId,
       })
-    }).pipe(Effect.scoped, Effect.provide(Platform.services)),
+    }).pipe(Effect.scoped, Effect.provide(services)),
   )
 
   it.effect("a session another environment started starts agents like any session and is their creator", () =>
@@ -240,7 +240,7 @@ describe("vibest run --environment-id and remote sessions", () => {
       )
       assert.lengthOf(b.runs, 2)
       assert.strictEqual(b.runs[1]!.parentSessionId, session)
-    }).pipe(Effect.scoped, Effect.provide(Platform.services)),
+    }).pipe(Effect.scoped, Effect.provide(services)),
   )
 
   it.effect(
@@ -311,7 +311,7 @@ describe("vibest run --environment-id and remote sessions", () => {
           [ran.sessionId, b.id],
         )
         assert.lengthOf(yield* a.run(inboxOf(entryId)), 1, "one notice")
-      }).pipe(Effect.scoped, Effect.provide(Platform.services)),
+      }).pipe(Effect.scoped, Effect.provide(services)),
   )
 
   it.effect("a send from B's session to its creator arrives on A with its <session-id> and <environment-id>", () =>
@@ -341,7 +341,7 @@ describe("vibest run --environment-id and remote sessions", () => {
       yield* b.db.remote.sendToLinkedRemote(ran.sessionId, a.id, entryId, longText)
       const [, long] = yield* until(a.run(inboxOf(entryId)), (rows) => rows.length === 2)
       assert.include(long!.content, longText, "a long item arrives whole")
-    }).pipe(Effect.scoped, Effect.provide(Platform.services)),
+    }).pipe(Effect.scoped, Effect.provide(services)),
   )
 
   it.effect(
@@ -400,7 +400,7 @@ describe("vibest run --environment-id and remote sessions", () => {
         assert.strictEqual(failed._tag, "NoRuntime")
         assert.include(failed.message, 'the runtime "term" is not loaded; loaded: herdr')
         assert.include(failed.message, (yield* c.run(Identity.Service)).name)
-      }).pipe(Effect.scoped, Effect.provide(Platform.services)),
+      }).pipe(Effect.scoped, Effect.provide(services)),
   )
 
   it.effect("the refused flags, an unknown environment and an environment that is not connected fail at once", () =>
@@ -485,7 +485,7 @@ describe("vibest run --environment-id and remote sessions", () => {
 
       assert.strictEqual(forwarded._tag, "EnvironmentUnavailable")
       assert.include(forwarded.message, `${b.id} is unreachable`)
-    }).pipe(Effect.scoped, Effect.provide(Platform.services)),
+    }).pipe(Effect.scoped, Effect.provide(services)),
   )
 
   it.effect("a pipe cut after A's commit and before B got the ack gives one notice after reconnect", () =>
@@ -522,7 +522,7 @@ describe("vibest run --environment-id and remote sessions", () => {
       yield* untilVirtual(b.run(outboxRows), (rows) => rows.length === 0)
       assert.isTrue(cutOnce.done)
       assert.lengthOf(yield* a.run(inboxOf(entryId)), 1)
-    }).pipe(Effect.scoped, Effect.provide(Platform.services)),
+    }).pipe(Effect.scoped, Effect.provide(services)),
   )
 
   it.effect(
@@ -589,7 +589,7 @@ describe("vibest run --environment-id and remote sessions", () => {
         yield* send
         const again = (yield* b.run(inboxOf(bare))).filter((row) => row.content.includes("again"))
         assert.lengthOf(again, 1, "B admitted the resent send once")
-      }).pipe(Effect.scoped, Effect.provide(Platform.services)),
+      }).pipe(Effect.scoped, Effect.provide(services)),
   )
 
   it.effect("a remote run admitted before the line fails is not safe to repeat blindly", () =>
@@ -636,7 +636,7 @@ describe("vibest run --environment-id and remote sessions", () => {
       const admitted = yield* b.run(Effect.flatMap(SqlClient.SqlClient, (sql) => sql`SELECT id FROM session`))
 
       assert.isAtLeast(admitted.length, 1, "B kept the run it had admitted")
-    }).pipe(Effect.scoped, Effect.provide(Platform.services)),
+    }).pipe(Effect.scoped, Effect.provide(services)),
   )
 
   it.effect("results written while A is away, or after environment remove, arrive once when A connects again", () =>
@@ -675,7 +675,7 @@ describe("vibest run --environment-id and remote sessions", () => {
       const rows = yield* until(a.run(inboxOf(entryId)), (r) => r.length === 2)
       assert.strictEqual(unwrapped(rows[1]!.content), `${second.sessionId} on ${b.id} (mb2): after rm`)
       yield* until(b.run(outboxRows), (r) => r.length === 0)
-    }).pipe(Effect.scoped, Effect.provide(Platform.services)),
+    }).pipe(Effect.scoped, Effect.provide(services)),
   )
 
   it.effect(
@@ -706,7 +706,7 @@ describe("vibest run --environment-id and remote sessions", () => {
         const after = (yield* Clock.currentTimeMillis) - held
         assert.isAtLeast(after, 45_000)
         assert.isBelow(after, 60_000)
-      }).pipe(Effect.scoped, Effect.provide(Platform.services)),
+      }).pipe(Effect.scoped, Effect.provide(services)),
   )
 
   it.effect(
@@ -738,7 +738,7 @@ describe("vibest run --environment-id and remote sessions", () => {
           "created, then bound by --environment-id",
         )
         assert.deepStrictEqual(yield* a.run(projectActors("attention")), [here])
-      }).pipe(Effect.scoped, Effect.provide(Platform.services)),
+      }).pipe(Effect.scoped, Effect.provide(services)),
   )
 
   it.effect(
@@ -756,7 +756,7 @@ describe("vibest run --environment-id and remote sessions", () => {
         assert.deepStrictEqual(yield* b.run(projectActors("issue")), [
           { type: "session", environmentId: a.id, sessionId: entryId },
         ])
-      }).pipe(Effect.scoped, Effect.provide(Platform.services)),
+      }).pipe(Effect.scoped, Effect.provide(services)),
   )
 
   it.effect(
@@ -810,7 +810,7 @@ describe("vibest run --environment-id and remote sessions", () => {
           { outcome: onIssue?.execution?.outcome, environmentId: onIssue?.environmentId },
           unfiltered,
         )
-      }).pipe(Effect.scoped, Effect.provide(Platform.services)),
+      }).pipe(Effect.scoped, Effect.provide(services)),
   )
 
   it.effect("equal session IDs and timestamps page once per owner, including issue pages", () =>
@@ -889,7 +889,7 @@ describe("vibest run --environment-id and remote sessions", () => {
       const got = yield* asEntry(a.raw["server.issue"]["issue.get"]({ headers: {}, params: { issueId: "I-1" } }))
 
       assert.deepStrictEqual(got.sessions.map(ref), ordered)
-    }).pipe(Effect.scoped, Effect.provide(Platform.services)),
+    }).pipe(Effect.scoped, Effect.provide(services)),
   )
 
   it.effect("two sessions of one project each see only the remote sessions they started", () =>
@@ -926,7 +926,7 @@ describe("vibest run --environment-id and remote sessions", () => {
 
       assert.include(widened, theirs)
       assert.notInclude(widened, own)
-    }).pipe(Effect.scoped, Effect.provide(Platform.services)),
+    }).pipe(Effect.scoped, Effect.provide(services)),
   )
 
   it.effect(
@@ -960,6 +960,6 @@ describe("vibest run --environment-id and remote sessions", () => {
         )
 
         assert.isNotNull(row!.archivedAt)
-      }).pipe(Effect.scoped, Effect.provide(Platform.services)),
+      }).pipe(Effect.scoped, Effect.provide(services)),
   )
 })

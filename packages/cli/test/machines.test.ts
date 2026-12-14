@@ -7,7 +7,6 @@ import { withHeaders } from "@vibest/client/unix-http"
 import { nameProblem, RETRY_FIRST, targetProblem } from "@vibest/core/environment/environments"
 import { Identity } from "@vibest/core/identity"
 import { InboxStore } from "@vibest/core/inbox/store"
-import { servePipe } from "@vibest/platform-bun/pipe-server"
 import { peerHeaders } from "@vibest/protocol/protocol"
 import { Environment, type OutboxItem, PROMPT_MAX } from "@vibest/schema/environment"
 import { ENVIRONMENT_ID_HEADER, SESSION_HEADER } from "@vibest/schema/headers"
@@ -31,11 +30,12 @@ import {
   served,
   ssh,
 } from "@vibest/testkit/machines-fakes"
+import { servePipe } from "@vibest/testkit/pipe-server"
 import { Cause, Clock, type Context, Duration, Effect, Exit, Fiber, Latch, Layer, Queue, Stream } from "effect"
 import { SqlClient } from "effect/sql"
 import { TestClock } from "effect/testing"
 
-import * as Platform from "#platform"
+import { services } from "../src/vibestd/platform.bun.ts"
 
 type Stack = Context.Context<Layer.Success<ReturnType<typeof served>>>
 
@@ -214,7 +214,7 @@ describe("environment add, ls and rm", () => {
         assert.strictEqual(again._tag, "EnvironmentAlreadyAdded")
         assert.include(again.message, "this is the vibestd already added as mb")
         assert.strictEqual((yield* a.list).length, 1)
-      }).pipe(Effect.scoped, Effect.provide(Platform.services)),
+      }).pipe(Effect.scoped, Effect.provide(services)),
   )
 
   it.effect("harness ls --environment-id asks B; a peer cannot forward again; an unknown UUID is refused", () =>
@@ -238,7 +238,7 @@ describe("environment add, ls and rm", () => {
       )
 
       assert.strictEqual(unknown._tag, "EnvironmentNotFound")
-    }).pipe(Effect.scoped, Effect.provide(Platform.services)),
+    }).pipe(Effect.scoped, Effect.provide(services)),
   )
 
   it.effect("concurrent registrations use the environment ID, even when labels match", () =>
@@ -264,7 +264,7 @@ describe("environment add, ls and rm", () => {
         (yield* a.list).map((row) => row.environmentId),
         [b.id, c.id],
       )
-    }).pipe(Effect.scoped, Effect.provide(Platform.services)),
+    }).pipe(Effect.scoped, Effect.provide(services)),
   )
 
   it.effect(
@@ -293,7 +293,7 @@ describe("environment add, ls and rm", () => {
         const bad = yield* Effect.flip(a.add(Environment.Name.make("m"), "root:pw@h"))
 
         assert.include(bad.message, "password")
-      }).pipe(Effect.scoped, Effect.provide(Platform.services)),
+      }).pipe(Effect.scoped, Effect.provide(services)),
   )
 
   it.effect("a cut pipe goes unreachable with the reason and reconnects; connected_at and the peer row follow", () =>
@@ -314,7 +314,7 @@ describe("environment add, ls and rm", () => {
       yield* untilVirtual(a.list, (r) => r[0]?.status === "connected")
 
       assert.isAtLeast(net.argv.length, 2)
-    }).pipe(Effect.scoped, Effect.provide(Platform.services)),
+    }).pipe(Effect.scoped, Effect.provide(services)),
   )
 
   it.effect("output printed before the handshake is named, leaves the environment unreachable, and is retried", () =>
@@ -342,7 +342,7 @@ describe("environment add, ls and rm", () => {
       net.banner("b-host", undefined)
 
       yield* untilVirtual(a.list, (r) => r[0]?.status === "connected")
-    }).pipe(Effect.scoped, Effect.provide(Platform.services)),
+    }).pipe(Effect.scoped, Effect.provide(services)),
   )
 
   it.effect(
@@ -369,7 +369,7 @@ describe("environment add, ls and rm", () => {
           assert.strictEqual(net.argv.length, dials + 1, `one dial at ${wait} ms`)
           wait = Math.min(wait * 2, 30_000)
         }
-      }).pipe(Effect.scoped, Effect.provide(Platform.services)),
+      }).pipe(Effect.scoped, Effect.provide(services)),
   )
 
   it.effect(
@@ -411,7 +411,7 @@ describe("environment add, ls and rm", () => {
         )
 
         assert.strictEqual(now.status, "connected")
-      }).pipe(Effect.scoped, Effect.provide(Platform.services)),
+      }).pipe(Effect.scoped, Effect.provide(services)),
   )
 
   it.effect(
@@ -451,7 +451,7 @@ describe("environment add, ls and rm", () => {
         const [gone] = yield* until(a.list, (r) => r[0]?.status === "needs_upgrade")
 
         assert.strictEqual(gone!.why, `vibest is not installed on mb; run vibest environment upgrade ${b.id}`)
-      }).pipe(Effect.scoped, Effect.provide(Platform.services)),
+      }).pipe(Effect.scoped, Effect.provide(services)),
   )
 
   it.effect(
@@ -516,7 +516,7 @@ describe("environment add, ls and rm", () => {
         assert.isUndefined(late.pollUnsafe(), "no failure before 30 s")
         yield* TestClock.adjust("1 second")
         assert.include(String(yield* Fiber.join(late)), `still connecting to ${b.id}; try again in a moment`)
-      }).pipe(Effect.scoped, Effect.provide(Platform.services)),
+      }).pipe(Effect.scoped, Effect.provide(services)),
   )
 
   it.effect(
@@ -550,7 +550,7 @@ describe("environment add, ls and rm", () => {
 
         assert.strictEqual(readded.environment.environmentId, c.id)
         yield* until(a.list, (r) => r[0]?.status === "connected" && r[0].environmentId === c.id)
-      }).pipe(Effect.scoped, Effect.provide(Platform.services)),
+      }).pipe(Effect.scoped, Effect.provide(services)),
   )
 })
 
@@ -584,7 +584,7 @@ describe("another environment's vibestd runs agents here", () => {
         (yield* call(b.raw["server.session"]["session.list"]({ headers: {}, query: {} }))).data,
         [],
       )
-    }).pipe(Effect.scoped, Effect.provide(Platform.services)),
+    }).pipe(Effect.scoped, Effect.provide(services)),
   )
 
   it.effect(
@@ -687,7 +687,7 @@ describe("another environment's vibestd runs agents here", () => {
 
         assert.include(big.message, "at most 1048576 bytes (1 MiB)")
         assert.lengthOf(b.runs, runsBefore, "nothing was started for it")
-      }).pipe(Effect.scoped, Effect.provide(Platform.services)),
+      }).pipe(Effect.scoped, Effect.provide(services)),
   )
 
   it.effect("a result goes to the outbox, not to B's inbox delivery; the stream sends it and Ack settles it", () =>
@@ -719,7 +719,7 @@ describe("another environment's vibestd runs agents here", () => {
       const big = `${"é".repeat(1024 * 1024)}end`
       yield* finish(b.db, session, big)
       assert.strictEqual((yield* Queue.take(items)).text, big)
-    }).pipe(Effect.scoped, Effect.provide(Platform.services)),
+    }).pipe(Effect.scoped, Effect.provide(services)),
   )
 
   it.effect("a reconnect sends what was not acknowledged, in order", () =>
@@ -743,7 +743,7 @@ describe("another environment's vibestd runs agents here", () => {
         again.map((i) => i.itemId),
         [first[1]!.itemId],
       )
-    }).pipe(Effect.scoped, Effect.provide(Platform.services)),
+    }).pipe(Effect.scoped, Effect.provide(services)),
   )
 
   it.effect("two peers: each gets only its own rows and cannot see or reach the other's session", () =>
@@ -803,7 +803,7 @@ describe("another environment's vibestd runs agents here", () => {
           payload: { text: "again" },
         }),
       )
-    }).pipe(Effect.scoped, Effect.provide(Platform.services)),
+    }).pipe(Effect.scoped, Effect.provide(services)),
   )
 
   it.effect("a forwarded call with no session id is the user's; a session id that does not parse is refused", () =>
@@ -818,7 +818,7 @@ describe("another environment's vibestd runs agents here", () => {
 
       for (const headers of [peerHeaders(a, { projectId: "aproj" }), peerHeaders(a)])
         assert.strictEqual((yield* withHeaders(get, headers)).session.sessionId, session, "the user may reach it")
-    }).pipe(Effect.scoped, Effect.provide(Platform.services)),
+    }).pipe(Effect.scoped, Effect.provide(services)),
   )
 
   it.effect(
@@ -898,7 +898,7 @@ describe("another environment's vibestd runs agents here", () => {
         assert.include(sent[0]!.content, `<environment-id>${a}</environment-id>`)
         assert.strictEqual(sent[1]!.content, "from the user")
         assert.deepStrictEqual(yield* b.run(sendersTo(session)), [from, { type: "user" }])
-      }).pipe(Effect.scoped, Effect.provide(Platform.services)),
+      }).pipe(Effect.scoped, Effect.provide(services)),
   )
 
   it.effect("a forwarded session sends only to what it started and manages the nearest living ones below it", () =>
@@ -956,7 +956,7 @@ describe("another environment's vibestd runs agents here", () => {
         "Forbidden",
         "the nearest living manager is now the forwarded session",
       )
-    }).pipe(Effect.scoped, Effect.provide(Platform.services)),
+    }).pipe(Effect.scoped, Effect.provide(services)),
   )
 
   it.effect("archive drops the session's rows; a peer cannot remove an environment", () =>
@@ -984,6 +984,6 @@ describe("another environment's vibestd runs agents here", () => {
         ),
         "InvalidCaller",
       )
-    }).pipe(Effect.scoped, Effect.provide(Platform.services)),
+    }).pipe(Effect.scoped, Effect.provide(services)),
   )
 })

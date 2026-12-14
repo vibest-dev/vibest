@@ -2,8 +2,7 @@ import { assert, it } from "@effect/vitest"
 import { tempDaemonLayout } from "@vibest/core/fakes/directory"
 import { Effect } from "effect"
 
-import * as Platform from "#platform"
-
+import { services } from "../src/vibestd/platform.bun.ts"
 import { runVibest, stopRecorded } from "./run.ts"
 
 it.live(
@@ -20,6 +19,6 @@ it.live(
 
       assert.strictEqual(result.code, 0, result.stderr)
       assert.deepInclude(JSON.parse(result.stdout), { outcome: "succeeded", value: 42 })
-    }).pipe(Effect.provide(Platform.services)),
+    }).pipe(Effect.provide(services)),
   45_000,
 )
