@@ -58,12 +58,11 @@ It ships inside `@vibest/cli` and is loaded only into the Claude sessions vibest
 This package is private: the plugin is published as part of `@vibest/cli`, whose build writes it to
 `packages/cli/dist/harnesses/claude` (`script/build-harnesses.ts`).
 
-    bun script/build.ts <outdir>           # the complete plugin directory in <outdir>
-    bun run build                           # the complete plugin directory in dist/
+    bun script/build.ts <outdir> <version>  # the complete plugin directory in <outdir>
 
 The plugin directory holds exactly:
 
-- `.claude-plugin/plugin.json`, generated: `src/manifest.json` with `version` set from this `package.json`.
+- `.claude-plugin/plugin.json`, generated: `src/manifest.json` with `version` set to the version the build is given (`@vibest/cli`'s).
 - `hooks/hooks.json`: `"modules": ["./register.mjs"]` only. No command-hook map and no shell wrapper.
 - `hooks/register.mjs`, generated: a single ES module with no imports. It bundles `src/plugin.ts` with the header
   helper it imports from `@vibest/protocol`; the build inlines the package version as `VIBEST_VERSION`. Prebuilt JS is a delivery choice; Claude Code can also load TypeScript hooks modules.

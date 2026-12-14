@@ -1,6 +1,7 @@
 import fs from "node:fs"
 import path from "node:path"
 
+import pkg from "../package.json" with { type: "json" }
 import { skillFiles } from "./skill-files.ts"
 
 const app = path.dirname(import.meta.dir)
@@ -13,9 +14,11 @@ if (names.size === 0) throw new Error("no skills in skills/")
 fs.rmSync(outdir, { recursive: true, force: true })
 
 for (const harness of ["pi", "claude", "agy", "grok", "opencode"]) {
+  const dir = path.join(app, "node_modules/@vibest", `harness-${harness}`)
+
   const { exitCode } = Bun.spawnSync(
-    ["pnpm", `--filter=@vibest/harness-${harness}`, "--fail-if-no-match", "run", "build", path.join(outdir, harness)],
-    { cwd: app, stdio: ["inherit", "inherit", "inherit"] },
+    [process.execPath, path.join(dir, "script/build.ts"), path.join(outdir, harness), pkg.version],
+    { cwd: dir, stdio: ["inherit", "inherit", "inherit"] },
   )
 
   if (exitCode !== 0) process.exit(exitCode)

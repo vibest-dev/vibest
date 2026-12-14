@@ -15,7 +15,6 @@
   ],
   "type": "module",
   "scripts": {
-    "build": "bun script/build.ts",
     "typecheck": "tsrs --noEmit --fast",
     "lint": "cd ../.. && oxlint packages/harness-opencode"
   },
