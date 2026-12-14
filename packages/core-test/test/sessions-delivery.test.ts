@@ -53,7 +53,6 @@ describe.concurrent("Session", () => {
       const id = SessionId.make(yield* Deferred.await(started))
       yield* untilVirtual(herdr.callsTo("send"), (calls) => calls.some((c) => c.keys?.includes("enter") === true))
       const reads = yield* herdr.callsTo("read")
-      assert.isNotEmpty(reads)
       assert.deepStrictEqual([...new Set(reads.map((r) => r.lines))], [0])
       assert.isDefined(yield* sessionStore.openExecution(id))
       yield* herdr.updateAgent(id, (a) => ({ ...a, status: "working", seq: a.seq + 1 }))
@@ -261,6 +260,9 @@ describe.concurrent("Session", () => {
       assert.include(reply.failure, `):\n\n${shownTail(longScreen)}`)
       const notice = (yield* sqlNotices(id)).find((message) => message.includes("did not start working"))
       assert.include(notice, `):\n\n${shownTail(longScreen)}`)
+      const own = terminalOf((yield* sessionStore.getSession(id))!)?.target.id
+      const reads = (yield* (yield* FakeRuntime).callsTo("read")).filter((r) => r.terminal === own)
+      assert.deepStrictEqual([...new Set(reads.map((r) => r.lines))], [0])
     }),
     { promptsIgnored: true, hooked: ["pi"], screen: longScreen },
   )

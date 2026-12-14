@@ -71,8 +71,8 @@ How the required members map: herdr `tab.create` (env) + `pane.send_text`, `pane
 
 `read(terminal, lines)` with `lines` 0 reads the visible screen only and never asks for scrollback (herdr `pane.read`
 source `visible`; herdr-core `terminal.read` with `lines` 0, because a history read wheel-scrolls a full-screen app); core
-polls a screen that way (the startup step). `lines` N reads the last N lines with scrollback, for `vibest read` and the
-last lines an exit or failure notice quotes.
+reads a live agent's screen that way (the startup step, the not-started notice). `lines` N reads the last N lines with
+scrollback, for `vibest read` and the last lines an exit notice quotes once the harness has exited.
 
 `link()` and `locate(remote, sessions)` let a runtime show another environment's terminals
 ([hc](runtime-herdr-core.md), [terminal views](multi-environment.md#terminals-in-other-environments)).
