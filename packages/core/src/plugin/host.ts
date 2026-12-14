@@ -9,7 +9,7 @@ import {
 } from "@vibest/schema/durable-event-manifest"
 import { SessionId } from "@vibest/schema/id"
 import { LayerNode } from "@vibest/util/layer-node"
-import { Cause, Effect, FileSystem, Layer, Predicate, type PubSub, Schema, type Scope, Stream } from "effect"
+import { Cause, Effect, FiberSet, FileSystem, Layer, Predicate, type PubSub, Schema, type Scope, Stream } from "effect"
 
 import { Agents } from "../agent/registry.ts"
 import { Bus, type BusEvent } from "../bus.ts"
@@ -131,14 +131,14 @@ export const make = Effect.gen(function* () {
   const infos = yield* Infos.Service
   const sends = yield* Sends.Service
   const archive = yield* Archive.Service
-  const services = yield* Effect.context<never>()
+  const run = yield* FiberSet.makeRuntime()
 
   const contextFor: ContextFor = ({ plugin, activation, options, stats }: Input) => {
     const failed = (cause: Cause.Cause<unknown>) => {
       stats.crashed++
       const error = Cause.squash(cause)
       stats.lastError = `fiber failed: ${error instanceof Error ? error.message : Cause.pretty(cause)}`
-      Effect.runForkWith(services)(Effect.logError(`plugin ${plugin}: a fiber failed`, cause))
+      run(Effect.logError(`plugin ${plugin}: a fiber failed`, cause))
     }
 
     const register = <N extends Hooks.Name>(

@@ -5,7 +5,7 @@ import path from "node:path"
 import url from "node:url"
 import vm from "node:vm"
 
-import { Predicate } from "effect"
+import { Cause, Effect, Predicate, Queue, Stream } from "effect"
 
 const SCANNED = /\.[cm]?[jt]sx?$/
 const LOCAL = /^(\.{1,2}\/|\/|file:\/\/)/
@@ -243,12 +243,16 @@ export const evaluate = async (entry: string, provided: ReadonlyMap<string, obje
   return instance(entry)
 }
 
-export const watch = (directory: string, changed: (name: string) => void, failed: (error: Error) => void) => {
-  const watcher = fs.watch(directory, { persistent: false }, (_event, name) => changed(name ?? ""))
-  watcher.on("error", (error) => {
-    watcher.close()
-    failed(error)
-  })
-
-  return () => watcher.close()
-}
+export const watch = (directory: string): Stream.Stream<string, Error> =>
+  Stream.callback<string, Error>((queue) =>
+    Effect.acquireRelease(
+      Effect.try({
+        try: () =>
+          fs
+            .watch(directory, { persistent: false }, (_event, name) => void Queue.offerUnsafe(queue, name ?? ""))
+            .on("error", (error) => void Queue.failCauseUnsafe(queue, Cause.fail(error))),
+        catch: (error) => (error instanceof Error ? error : new Error(String(error))),
+      }),
+      (watcher) => Effect.sync(() => watcher.close()),
+    ),
+  )

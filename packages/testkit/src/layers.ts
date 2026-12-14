@@ -72,7 +72,7 @@ export const base: LayerNode.Replacements = [
       load: () => Promise.reject(new Error("the test plugin loader loads no module")),
       builtin: () => false,
       rejections: Stream.empty,
-      watch: () => () => undefined,
+      watch: () => Stream.never,
     }),
   ),
   Processes.node.replace(processes),

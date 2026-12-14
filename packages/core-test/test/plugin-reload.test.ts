@@ -18,7 +18,22 @@ import { Plugin } from "@vibest/plugin/builtin"
 import { Environment } from "@vibest/schema/environment"
 import { agentsLayer } from "@vibest/testkit/agents"
 import { memoryPluginHost } from "@vibest/testkit/bun"
-import { Clock, Duration, Deferred, Effect, Fiber, FileSystem, Layer, Logger, Path, References, Schedule } from "effect"
+import {
+  Cause,
+  Clock,
+  Duration,
+  Deferred,
+  Effect,
+  Fiber,
+  FileSystem,
+  Layer,
+  Logger,
+  Path,
+  Queue,
+  References,
+  Schedule,
+  Stream,
+} from "effect"
 import { TestClock } from "effect/testing"
 
 import { candidate, event, host, supervise as supervisePlugins } from "./plugin-host.ts"
@@ -306,26 +321,21 @@ const makeLoader = (): PluginLoader["Service"] => {
 
       return platform.load(entry, builtin)
     },
-    watch: (directory, changed, failed) => {
-      watchGate.listeners.set(directory, changed)
-      watchGate.failures.set(directory, failed)
-
-      const stop = platform.watch(
-        directory,
-        (name) => {
-          if (!watchGate.hold) changed(name)
-        },
-        failed,
-      )
-
-      watchers.open++
-      watchers.opened++
-
-      return () => {
-        watchers.open--
-        stop()
-      }
-    },
+    watch: (directory) =>
+      Stream.callback<string, Error>((queue) =>
+        Effect.gen(function* () {
+          watchGate.listeners.set(directory, (name) => void Queue.offerUnsafe(queue, name))
+          watchGate.failures.set(directory, (error) => void Queue.failCauseUnsafe(queue, Cause.fail(error)))
+          yield* platform.watch(directory).pipe(
+            Stream.runForEach((name) => (watchGate.hold ? Effect.void : Queue.offer(queue, name))),
+            Effect.catch((error) => Queue.failCause(queue, Cause.fail(error))),
+            Effect.forkIn(yield* Effect.scope, { startImmediately: true }),
+          )
+          watchers.open++
+          watchers.opened++
+          yield* Effect.addFinalizer(() => Effect.sync(() => void watchers.open--))
+        }),
+      ),
   }
 }
 

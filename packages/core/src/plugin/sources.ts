@@ -5,7 +5,19 @@ import { diagnose, type PluginEntry } from "@vibest/schema/config-file"
 import { messageOf } from "@vibest/schema/error"
 import { Layout } from "@vibest/schema/layout"
 import { LayerNode } from "@vibest/util/layer-node"
-import { Context, Duration, Effect, FileSystem, Option, Path, Predicate, Result, Schema, type Stream } from "effect"
+import {
+  Context,
+  Duration,
+  Effect,
+  FiberMap,
+  FileSystem,
+  Option,
+  Path,
+  Predicate,
+  Result,
+  Schema,
+  Stream,
+} from "effect"
 import { Digest } from "effect/crypto"
 
 export class PluginLoader extends Context.Service<
@@ -20,7 +32,7 @@ export class PluginLoader extends Context.Service<
     readonly load: (entry: string, builtin: boolean) => Promise<object>
     readonly builtin: (file: string) => boolean
     readonly rejections: Stream.Stream<unknown>
-    readonly watch: (directory: string, changed: (name: string) => void, failed: (error: Error) => void) => () => void
+    readonly watch: (directory: string) => Stream.Stream<string, Error>
   }
 >()("vibest/PluginLoader") {}
 
@@ -414,10 +426,8 @@ export const openWatcher = (changed: (path: string) => void) =>
     const fs = yield* FileSystem.FileSystem
     const path = yield* Path.Path
     const loader = yield* PluginLoader
-    const services = yield* Effect.context<never>()
-    const running = new Map<string, () => void>()
+    const running = yield* FiberMap.make<string>()
     let current: Watched = { paths: new Set(), listings: new Set() }
-    yield* Effect.addFinalizer(() => Effect.sync(() => running.forEach((close) => close())))
 
     const isDirectory = (dir: string) =>
       fs.stat(dir).pipe(
@@ -461,31 +471,24 @@ export const openWatcher = (changed: (path: string) => void) =>
       let rewatched = false
 
       for (const dir of wanted) {
-        if (running.has(dir)) continue
+        if (yield* FiberMap.has(running, dir)) continue
 
-        const watching = yield* Effect.try(() =>
-          loader.watch(
-            dir,
-            (name) => {
-              const file = path.join(dir, name)
+        yield* FiberMap.run(
+          running,
+          dir,
+          loader.watch(dir).pipe(
+            Stream.runForEach((name) =>
+              Effect.sync(() => {
+                const file = path.join(dir, name)
 
-              if (name === "" || current.listings.has(dir) || current.paths.has(file)) changed(file)
-            },
-            (e) => {
-              running.delete(dir)
-              Effect.runFork(
-                Effect.logWarning(`plugin watch of ${dir} failed: ${messageOf(e)}`).pipe(Effect.provide(services)),
-              )
-            },
+                if (name === "" || current.listings.has(dir) || current.paths.has(file)) changed(file)
+              }),
+            ),
+            Effect.catch((e) => Effect.logWarning(`plugin watch of ${dir} failed: ${messageOf(e)}`)),
           ),
-        ).pipe(
-          Effect.tapError((e) => Effect.logWarning(`cannot watch ${dir} for plugin changes: ${messageOf(e)}`)),
-          Effect.option,
         )
 
-        if (Option.isNone(watching)) continue
-        running.set(dir, watching.value)
-        rewatched = true
+        if (yield* FiberMap.has(running, dir)) rewatched = true
       }
 
       return rewatched

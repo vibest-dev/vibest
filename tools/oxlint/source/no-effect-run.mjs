@@ -8,8 +8,6 @@ const boundaries = [
 ]
 
 const pending = [
-  "/packages/core/src/plugin/host.ts",
-  "/packages/core/src/plugin/sources.ts",
   "/packages/mcp/src/client.ts",
   "/packages/mcp/src/oauth.ts",
   "/packages/mcp/src/oauth-callback.ts",
