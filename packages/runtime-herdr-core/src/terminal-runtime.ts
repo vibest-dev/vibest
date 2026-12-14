@@ -7,6 +7,7 @@ import { SessionPrefix } from "@vibest/schema/id"
 import {
   Clock,
   Config,
+  Context,
   Deferred,
   Duration,
   Effect,
@@ -186,23 +187,27 @@ type Core = {
   readonly waiting: Map<string, Set<Deferred.Deferred<void>>>
 }
 
-export const make = (deps: {
-  readonly connect: (socketPath: string) => Effect.Effect<HcClient>
+export class HcConnector extends Context.Service<
+  HcConnector,
+  { readonly connect: (socketPath: string) => Effect.Effect<HcClient> }
+>()("vibest/HcConnector") {}
+
+export const make = (options: {
   readonly socket: string
-  readonly scope: Scope.Scope
   readonly typedLaunch?: Duration.Input
   readonly name?: string
   readonly caller?: VibestPlugin.Runtime.RuntimeCaller<HcTerminal>
   readonly link?: VibestPlugin.Runtime.RuntimeDefinition<HcTerminal>["link"]
   readonly locate?: VibestPlugin.Runtime.RuntimeDefinition<HcTerminal>["locate"]
-}): Effect.Effect<Runtime, never, FileSystem.FileSystem | Path.Path> =>
+}): Effect.Effect<Runtime, never, HcConnector | Scope.Scope | FileSystem.FileSystem | Path.Path> =>
   Effect.gen(function* () {
-    const { connect, scope } = deps
+    const { connect } = yield* HcConnector
+    const scope = yield* Effect.scope
     const fs = yield* FileSystem.FileSystem
     const path = yield* Path.Path
-    const typedLaunchMs = Duration.toMillis(deps.typedLaunch ?? Duration.millis(TYPED_LAUNCH_MS))
+    const typedLaunchMs = Duration.toMillis(options.typedLaunch ?? Duration.millis(TYPED_LAUNCH_MS))
     const cores = new Map<string, Core>()
-    const home = yield* connect(deps.socket)
+    const home = yield* connect(options.socket)
 
     const blocked = (e: { readonly message: string }) =>
       Effect.succeed<VibestPlugin.Runtime.RuntimeStatus>({ status: "blocked", reason: e.message })
@@ -239,7 +244,7 @@ export const make = (deps: {
       core.busy.delete(address)
 
       return wake(core, address).pipe(
-        Effect.andThen(events.publish({ type: "exited", terminal: hcTerminal(socket, address, deps.socket) })),
+        Effect.andThen(events.publish({ type: "exited", terminal: hcTerminal(socket, address, options.socket) })),
       )
     }
 
@@ -263,7 +268,7 @@ export const make = (deps: {
 
           for (const t of notice.result.terminals) if (!core.busy.has(t.address)) yield* wake(core, t.address)
 
-          if (socket === deps.socket) yield* events.status({ status: "online" })
+          if (socket === options.socket) yield* events.status({ status: "online" })
         })
 
       if (Predicate.isTagged(notice, "Notification"))
@@ -287,7 +292,7 @@ export const make = (deps: {
           ? Effect.void
           : events.publish({
               type: "status",
-              terminal: hcTerminal(socket, terminal, deps.socket),
+              terminal: hcTerminal(socket, terminal, options.socket),
               status: state,
             })
       }
@@ -323,7 +328,7 @@ export const make = (deps: {
         let failures = 0
         let step = yield* Schedule.toStep(FOLLOW_BACKOFF)
 
-        while (socket === deps.socket || failures < FOLLOW_ATTEMPTS) {
+        while (socket === options.socket || failures < FOLLOW_ATTEMPTS) {
           let subscribed = false
           yield* core.hc.subscribe({ labels: { [LABEL.runtime]: KIND } }).pipe(
             Stream.runForEach((notice) =>
@@ -338,7 +343,7 @@ export const make = (deps: {
             Effect.ignore,
           )
 
-          if (socket === deps.socket)
+          if (socket === options.socket)
             yield* events.status(
               yield* Effect.map(probe, (now) =>
                 now.status === "online"
@@ -351,7 +356,7 @@ export const make = (deps: {
 
           failures = subscribed ? 1 : failures + 1
           const [, delay] = yield* Effect.orDie(step(yield* Clock.currentTimeMillis, undefined))
-          yield* socket === deps.socket ? events.pause(delay) : Effect.sleep(delay)
+          yield* socket === options.socket ? events.pause(delay) : Effect.sleep(delay)
         }
       })
 
@@ -362,7 +367,7 @@ export const make = (deps: {
         if (known !== undefined) return known
 
         const core: Core = {
-          hc: socket === deps.socket ? home : yield* connect(socket),
+          hc: socket === options.socket ? home : yield* connect(socket),
           busy: new Set(),
           waiting: new Map(),
         }
@@ -375,7 +380,7 @@ export const make = (deps: {
 
     const reach = (terminal: HcTerminal) =>
       Effect.gen(function* () {
-        const socket = terminal.socket ?? deps.socket
+        const socket = terminal.socket ?? options.socket
         const core = yield* coreAt(socket)
 
         return { hc: core.hc, core, socket, address: terminal.address }
@@ -427,7 +432,7 @@ export const make = (deps: {
 
     const open: VibestPlugin.Runtime.RuntimeDefinition<HcTerminal>["open"] = (input) =>
       Effect.gen(function* () {
-        const targetSocket = input.parent?.socket ?? input.near?.socket ?? deps.socket
+        const targetSocket = input.parent?.socket ?? input.near?.socket ?? options.socket
         const parentAddress = input.parent?.address
         const project = input.projectId
         const session = input.launch.env["VIBEST_SESSION_ID"]
@@ -463,17 +468,18 @@ export const make = (deps: {
               ),
             )
 
-            return hcTerminal(socket, started.address, deps.socket)
+            return hcTerminal(socket, started.address, options.socket)
           })
 
-        if (parentAddress === undefined && targetSocket === deps.socket) return yield* runOn(deps.socket, undefined)
+        if (parentAddress === undefined && targetSocket === options.socket)
+          return yield* runOn(options.socket, undefined)
 
         return yield* runOn(targetSocket, parentAddress).pipe(
           Effect.catchIf(
             (e) =>
               (parentAddress !== undefined && e.code === "not_found") ||
-              (targetSocket !== deps.socket && e.code === "unreachable"),
-            (e) => runOn(e.code === "unreachable" ? deps.socket : targetSocket, undefined),
+              (targetSocket !== options.socket && e.code === "unreachable"),
+            (e) => runOn(e.code === "unreachable" ? options.socket : targetSocket, undefined),
           ),
         )
       })
@@ -619,19 +625,19 @@ export const make = (deps: {
 
     const attach: NonNullable<VibestPlugin.Runtime.RuntimeDefinition<HcTerminal>["attach"]> = (_target, terminal) => {
       if (terminal === undefined) return []
-      const socket = terminal.socket ?? deps.socket
+      const socket = terminal.socket ?? options.socket
 
       return ["env", `HC_SOCKET=${socket}`, "hc", "attach", terminal.address]
     }
 
-    yield* coreAt(deps.socket)
+    yield* coreAt(options.socket)
 
     return RuntimeApi.define({
       id: KIND,
-      ...(deps.name !== undefined && { name: deps.name }),
-      ...(deps.caller !== undefined && { caller: deps.caller }),
-      ...(deps.link !== undefined && { link: deps.link }),
-      ...(deps.locate !== undefined && { locate: deps.locate }),
+      ...(options.name !== undefined && { name: options.name }),
+      ...(options.caller !== undefined && { caller: options.caller }),
+      ...(options.link !== undefined && { link: options.link }),
+      ...(options.locate !== undefined && { locate: options.locate }),
       terminal: HcTerminal,
       format: formatHcTerminal,
       open,

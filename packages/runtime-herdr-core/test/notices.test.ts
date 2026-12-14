@@ -20,7 +20,7 @@ import {
 } from "effect"
 import * as Socket from "effect/socket/Socket"
 
-import { hcTerminal, LABEL, TYPED_LAUNCH_MS, make } from "../src/terminal-runtime.ts"
+import { HcConnector, hcTerminal, LABEL, TYPED_LAUNCH_MS, make } from "../src/terminal-runtime.ts"
 
 const shell = { argv: ["/bin/zsh"], cwd: "/tmp", name: "zsh", pid: 100 }
 const sleeping = { argv: ["sleep", "5"], cwd: "/tmp", name: "sleep", pid: 101 }
@@ -140,7 +140,7 @@ const fakeCore = Effect.gen(function* () {
   yield* Effect.forkScoped(server.run(serve))
   const connector = yield* SocketConnector
   const connect = (at: string) => Hc.make(at).pipe(Effect.provideService(SocketConnector, connector))
-  const runtime = yield* make({ connect, socket: socketPath, scope: yield* Effect.scope })
+  const runtime = yield* make({ socket: socketPath }).pipe(Effect.provideService(HcConnector, { connect }))
   const terminal = hcTerminal(socketPath, "t1", socketPath)
   const seen = yield* Queue.unbounded<VibestPlugin.Runtime.RuntimeEvent>()
   yield* runtime.events.pipe(
@@ -225,11 +225,9 @@ describe("runtime-herdr-core against a fake core", () => {
       assert.isTrue((yield* core.runtime.process(core.terminal)).running)
       assert.isTrue((yield* core.runtime.process(core.terminal)).running)
 
-      const restarted = yield* make({
-        connect: core.connect,
-        socket: core.socketPath,
-        scope: yield* Effect.scope,
-      })
+      const restarted = yield* make({ socket: core.socketPath }).pipe(
+        Effect.provideService(HcConnector, { connect: core.connect }),
+      )
 
       assert.isTrue((yield* restarted.process(core.terminal)).running)
       yield* Ref.update(core.labels, (cur) => ({ ...cur, [LABEL.typed]: String(Date.now() - TYPED_LAUNCH_MS - 1) }))
