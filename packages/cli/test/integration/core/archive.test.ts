@@ -535,6 +535,7 @@ describe.concurrent("Processes", () => {
           terminate: () => {
             throw new Error("this test must not signal a process")
           },
+          signalGroup: () => {},
           pid: 1,
           uid: undefined,
         }),
@@ -571,6 +572,7 @@ describe.concurrent("Processes", () => {
           terminate: () => {
             throw new Error("this test must not signal a process")
           },
+          signalGroup: () => {},
           pid: self,
           uid: undefined,
         }

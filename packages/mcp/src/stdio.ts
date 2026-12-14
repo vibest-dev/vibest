@@ -1,9 +1,23 @@
-import os from "node:os"
 import path from "node:path"
 
 import { deserializeMessage, serializeMessage, type JSONRPCMessage, type Transport } from "@modelcontextprotocol/client"
+import { Processes } from "@vibest/core/runtime/processes"
 import { Text } from "@vibest/schema/text"
-import { Cause, Duration, Effect, Fiber, FileSystem, Option, Path, Queue, Result, Scope, Stream } from "effect"
+import {
+  Cause,
+  Config,
+  Duration,
+  Effect,
+  Fiber,
+  FiberSet,
+  FileSystem,
+  Option,
+  Path,
+  Queue,
+  Result,
+  Scope,
+  Stream,
+} from "effect"
 import { ChildProcess, ChildProcessSpawner } from "effect/process"
 
 import { NpxResolver } from "./npx-resolver.ts"
@@ -30,19 +44,18 @@ interface StdioState {
   phase: "ready" | "starting" | "open" | "closed"
   handle: ChildProcessSpawner.ChildProcessHandle | undefined
   startup: Promise<void> | undefined
-  closing: Promise<void> | undefined
   pending: Array<Uint8Array>
   pendingBytes: number
   stderr: string
   stderrDropped: number
 }
 
-export const resolveCwd = (directory: string, cwd: string | undefined): string => {
+export const home = Config.String("HOME").pipe(Effect.orDie)
+
+export const resolveCwd = (home: string, directory: string, cwd: string | undefined): string => {
   if (!cwd) return directory
 
-  if (cwd === "~") return os.homedir()
-
-  if (cwd.startsWith("~/")) return path.join(os.homedir(), cwd.slice(2))
+  if (cwd === "~" || cwd.startsWith("~/")) return path.join(home, cwd.slice(2))
 
   return path.resolve(directory, cwd)
 }
@@ -51,14 +64,15 @@ export const make = Effect.fn("McpStdio.make")(function* (options: Options) {
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
   const fs = yield* FileSystem.FileSystem
   const pathSvc = yield* Path.Path
+  const processes = yield* Processes.Service
   const scope = yield* Effect.scope
+  const run = yield* FiberSet.makeRuntimePromise()
   const outgoing = yield* Queue.bounded<string, Cause.Done>(OUTGOING_CAPACITY)
 
   const state: StdioState = {
     phase: "ready",
     handle: undefined,
     startup: undefined,
-    closing: undefined,
     pending: [],
     pendingBytes: 0,
     stderr: "",
@@ -84,46 +98,30 @@ export const make = Effect.fn("McpStdio.make")(function* (options: Options) {
 
   const decoder = new TextDecoder()
 
-  const killGroup = (pid: number, signal: "SIGTERM" | "SIGKILL") =>
-    Effect.sync(() => {
-      if (process.platform === "win32") return
-
-      try {
-        process.kill(-pid, signal)
-      } catch {
-        return
-      }
-    })
-
   const stop = Effect.fn("McpStdio.stop")(function* (handle: ChildProcessSpawner.ChildProcessHandle) {
     yield* Effect.timeoutOption(handle.exitCode, CLOSE_GRACE).pipe(Effect.ignore)
-    yield* killGroup(Number(handle.pid), "SIGTERM")
+    yield* processes.signalGroup(Number(handle.pid), "SIGTERM")
     yield* handle.kill({ killSignal: "SIGTERM", forceKillAfter: FORCE_KILL_AFTER }).pipe(Effect.ignore)
-    yield* killGroup(Number(handle.pid), "SIGKILL")
+    yield* processes.signalGroup(Number(handle.pid), "SIGKILL")
   })
 
-  const close = () => {
-    if (state.closing) return state.closing
-    state.closing = Effect.runPromise(
-      Effect.gen(function* () {
-        state.phase = "closed"
-        state.pending = []
-        state.pendingBytes = 0
-        Queue.endUnsafe(outgoing)
+  const close = yield* Effect.cached(
+    Effect.gen(function* () {
+      state.phase = "closed"
+      state.pending = []
+      state.pendingBytes = 0
+      Queue.endUnsafe(outgoing)
 
-        if (state.startup) yield* Effect.promise(() => state.startup!.catch(() => undefined))
-        const handle = state.handle
+      if (state.startup) yield* Effect.promise(() => state.startup!.catch(() => undefined))
+      const handle = state.handle
 
-        if (!handle) return
-        state.handle = undefined
-        yield* stop(handle)
-      }).pipe(Effect.ensuring(Queue.shutdown(outgoing))),
-    )
+      if (!handle) return
+      state.handle = undefined
+      yield* stop(handle)
+    }).pipe(Effect.ensuring(Queue.shutdown(outgoing)), Effect.uninterruptible),
+  )
 
-    return state.closing
-  }
-
-  yield* Scope.addFinalizer(scope, Effect.promise(() => close()).pipe(Effect.ignore))
+  yield* Scope.addFinalizer(scope, close)
 
   const transport: Transport & { readonly pid: number | null; readonly stderr: null } = {
     get pid() {
@@ -133,7 +131,7 @@ export const make = Effect.fn("McpStdio.make")(function* (options: Options) {
     start: () => {
       if (state.phase !== "ready") return Promise.reject(new Error("Stdio transport already started"))
       state.phase = "starting"
-      state.startup = Effect.runPromise(
+      state.startup = run(
         Effect.gen(function* () {
           const resolved =
             options.vibestHome !== undefined
@@ -150,7 +148,7 @@ export const make = Effect.fn("McpStdio.make")(function* (options: Options) {
               cwd: options.cwd,
               env: { ...options.environment },
               extendEnv: true,
-              detached: process.platform !== "win32",
+              detached: true,
               stdin: { stream: Stream.encodeText(Stream.fromQueue(outgoing)), endOnDone: true },
               stdout: "pipe",
               stderr: "pipe",
@@ -176,19 +174,19 @@ export const make = Effect.fn("McpStdio.make")(function* (options: Options) {
     send: (message: JSONRPCMessage) =>
       state.phase !== "open"
         ? Promise.reject(new Error("Not connected"))
-        : Effect.runPromise(
+        : run(
             Queue.offer(outgoing, serializeMessage(message)).pipe(
               Effect.flatMap((offered) => (offered ? Effect.void : Effect.fail(new Error("Not connected")))),
             ),
           ),
-    close,
+    close: () => run(close),
   }
 
   const oversized = () => {
     transport.onerror?.(
       new Error(`MCP server ${options.server} wrote more than 16 MiB to stdout without a message boundary`),
     )
-    void close()
+    void run(close)
   }
 
   const receive = (line: Uint8Array) => {
@@ -274,7 +272,7 @@ export const make = Effect.fn("McpStdio.make")(function* (options: Options) {
 
                 const output = stderrText().trim()
                 transport.onerror?.(new Error(output ? `${exited}: ${output}` : exited))
-                yield* Effect.promise(close)
+                yield* close
               }
 
               transport.onclose?.()

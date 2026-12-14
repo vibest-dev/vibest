@@ -1,11 +1,11 @@
 import type { AuthProvider, FetchLike, Implementation } from "@modelcontextprotocol/client"
 import { App } from "@vibest/core/app"
+import { Processes } from "@vibest/core/runtime/processes"
 import { Secret } from "@vibest/core/secret/secret"
 import type { Mcp } from "@vibest/schema/mcp"
 import { KeyedMutex } from "@vibest/util/keyed-mutex"
-import { Cause, Effect, Exit, FileSystem, Path, Scope } from "effect"
+import { Cause, Context, Effect, Exit, FileSystem, Path, Scope } from "effect"
 import { SecureRandom } from "effect/crypto"
-import { FetchHttpClient } from "effect/http"
 import { ChildProcessSpawner } from "effect/process"
 
 import { McpClient } from "./client.ts"
@@ -27,6 +27,15 @@ export interface Events {
   readonly legacy?: ((version: string | undefined) => Effect.Effect<void>) | undefined
 }
 
+export type Services =
+  | App.Service
+  | ChildProcessSpawner.ChildProcessSpawner
+  | FileSystem.FileSystem
+  | Path.Path
+  | Processes.Service
+  | Secret.Service
+  | SecureRandom.SecureRandom
+
 export interface Input {
   readonly name: string
   readonly config: Mcp.ServerConfig
@@ -34,15 +43,10 @@ export interface Input {
   readonly vibestHome?: string | undefined
   readonly shared?: boolean | undefined
   readonly clientInfo?: Implementation | undefined
-  readonly app: App.Interface
   readonly mcpEvents?: boolean | undefined
   readonly authProvider: Effect.Effect<AuthProvider | undefined>
   readonly baseFetch?: FetchLike | undefined
-  readonly fetch: typeof globalThis.fetch
-  readonly fs: FileSystem.FileSystem
-  readonly path: Path.Path
-  readonly spawner: ChildProcessSpawner.ChildProcessSpawner["Service"]
-  readonly secrets: Secret.Interface
+  readonly services: Context.Context<Services>
   readonly scope: Scope.Scope
   readonly lock: <A, E>(effect: Effect.Effect<A, E>) => Effect.Effect<A, E>
   readonly callbacks: (effect: Effect.Effect<void>) => void
@@ -79,7 +83,9 @@ interface ConnectionState {
   prompts: ReadonlyArray<McpClient.Prompt> | undefined
 }
 
-export const make = (random: SecureRandom.SecureRandom["Service"], input: Input): Connection => {
+export const make = (input: Input): Connection => {
+  const random = Context.get(input.services, SecureRandom.SecureRandom)
+
   const state: ConnectionState = {
     scope: undefined,
     client: undefined,
@@ -198,13 +204,7 @@ export const make = (random: SecureRandom.SecureRandom["Service"], input: Input)
               ? Effect.succeed({ client })
               : client.tools().pipe(Effect.map((listed) => ({ client, listed }))),
         ),
-        Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, input.spawner),
-        Effect.provideService(App.Service, input.app),
-        Effect.provideService(SecureRandom.SecureRandom, random),
-        Effect.provideService(Secret.Service, input.secrets),
-        Effect.provideService(FileSystem.FileSystem, input.fs),
-        Effect.provideService(Path.Path, input.path),
-        Effect.provideService(FetchHttpClient.Fetch, input.fetch),
+        Effect.provide(input.services),
         Scope.provide(scope),
         (effect) =>
           config.type === "remote" && !input.shared && input.endpointLocks

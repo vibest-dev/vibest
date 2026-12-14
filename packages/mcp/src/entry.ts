@@ -35,6 +35,7 @@ export interface ServerEntry {
 
 export interface EntryContext {
   readonly vibestHome: string
+  readonly home: string
   readonly configPath: string
   readonly fs: FileSystem.FileSystem
   readonly path: Path.Path
@@ -64,10 +65,15 @@ export const loadConfigProblems = (
 ): Effect.Effect<ReadonlyArray<string>> =>
   Effect.map(Helpers.readConfigFile(ctx.fs, ctx.configPath), (read) => read.problems)
 
-export const fingerprintFor = (config: McpSchema.ServerConfig, directory: string, credentialId?: string): string =>
+export const fingerprintFor = (
+  home: string,
+  config: McpSchema.ServerConfig,
+  directory: string,
+  credentialId?: string,
+): string =>
   McpMetadataCache.computeFingerprint({
     config,
-    ...(config.type === "local" && { resolvedCwd: McpStdio.resolveCwd(directory, config.directory) }),
+    ...(config.type === "local" && { resolvedCwd: McpStdio.resolveCwd(home, directory, config.directory) }),
     ...(credentialId !== undefined && { credentialId }),
   })
 
@@ -97,7 +103,7 @@ export const serverTools = (entry: ServerEntry): ReadonlyArray<McpSchema.ToolInf
 }
 
 export const cacheTools = (
-  ctx: Pick<EntryContext, "credentials" | "metadataCache">,
+  ctx: Pick<EntryContext, "home" | "credentials" | "metadataCache">,
   entry: ServerEntry,
 ): Effect.Effect<ReadonlyArray<McpSchema.ToolInfo>> =>
   Effect.gen(function* () {
@@ -110,7 +116,7 @@ export const cacheTools = (
         : undefined
 
     yield* ctx.metadataCache.set(entry.name, entry.config, {
-      fingerprint: fingerprintFor(entry.config, entry.directory, credId),
+      fingerprint: fingerprintFor(ctx.home, entry.config, entry.directory, credId),
       cachedAt: now,
       ...(entry.connection.toolsMeta?.cacheScope !== undefined && {
         cacheScope: entry.connection.toolsMeta.cacheScope,
@@ -127,7 +133,7 @@ export const cacheTools = (
   })
 
 export const cachedToolsFor = (
-  ctx: Pick<EntryContext, "heldEntries" | "credentials" | "metadataCache">,
+  ctx: Pick<EntryContext, "home" | "heldEntries" | "credentials" | "metadataCache">,
   name: McpSchema.ServerName,
   config: McpSchema.ServerConfig,
   directory: string,
@@ -140,13 +146,13 @@ export const cachedToolsFor = (
     const credId =
       config.type === "remote" ? (yield* McpCredential.active(ctx.credentials, name, config.url))?.id : undefined
 
-    const cached = yield* ctx.metadataCache.get(name, fingerprintFor(config, directory, credId))
+    const cached = yield* ctx.metadataCache.get(name, fingerprintFor(ctx.home, config, directory, credId))
 
     return cached ? cached.tools : []
   })
 
 export const toServerInfo = (
-  ctx: Pick<EntryContext, "heldEntries" | "lastStatus" | "credentials" | "metadataCache">,
+  ctx: Pick<EntryContext, "home" | "heldEntries" | "lastStatus" | "credentials" | "metadataCache">,
   name: McpSchema.ServerName,
   config: McpSchema.ServerConfig,
   directory: string,
@@ -247,7 +253,7 @@ export const createServerEntry = (
           }
         }
 
-        const resolvedCwd = McpStdio.resolveCwd(directory, config.directory)
+        const resolvedCwd = McpStdio.resolveCwd(ctx.home, directory, config.directory)
 
         return {
           key: McpPool.key({

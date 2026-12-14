@@ -61,6 +61,7 @@ const terminate = (pid: number) => {
 export const processes: Processes.ProcessPlatform["Service"] = {
   liveness,
   terminate,
+  signalGroup: (pid, signal) => process.kill(-pid, signal),
   pid: process.pid,
   uid: process.getuid?.(),
 }
