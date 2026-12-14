@@ -179,6 +179,14 @@ export const make = Effect.gen(function* () {
       ).pipe(Effect.asVoid, Effect.orDie),
     ),
 
+    unhandedTask: Effect.fn("InboxStore.unhandedTask")((sessionId: string) =>
+      inboxWhere(
+        sql,
+        sql`m.recipient_session_id = ${sessionId} AND m.id = (SELECT message_id FROM session WHERE id = ${sessionId})
+          AND (m.status = 'pending' OR (m.status = 'delivering' AND m.recipient_execution_id IS NULL))`,
+      ).pipe(Effect.orDie),
+    ),
+
     unsentDelegation: Effect.fn("InboxStore.unsentDelegation")((sessionId: string) =>
       inboxWhere(
         sql,

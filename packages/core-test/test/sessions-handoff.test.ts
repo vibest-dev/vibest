@@ -1,4 +1,5 @@
 import { assert } from "@effect/vitest"
+import { archived } from "@vibest/core/database/rows"
 import { Admission } from "@vibest/core/dispatch/admission"
 import { projectOf } from "@vibest/core/fakes/directory"
 import { until } from "@vibest/core/fakes/observe"
@@ -13,7 +14,7 @@ import { KIND as RUNTIME } from "@vibest/runtime-herdr/terminal-runtime"
 import { SessionArchiveRefused } from "@vibest/schema/session"
 import { makeRepository } from "@vibest/testkit/session"
 import { idleSession, runInput, test } from "@vibest/testkit/sessions-helpers"
-import { Effect } from "effect"
+import { Effect, Fiber } from "effect"
 import { SqlClient } from "effect/sql"
 import { TestClock } from "effect/testing"
 
@@ -270,6 +271,24 @@ test(
     assert.deepStrictEqual(yield* inboxStatus(id, "bound batch"), [{ status: "delivering" }])
   }),
   { hooked: ["pi"] },
+)
+
+test(
+  "archive of a subagent still working on its first task needs no --yes",
+  Effect.gen(function* () {
+    const sessions = yield* Session.Service
+    const sessionStore = yield* SessionStore.Service
+    yield* (yield* FakeRuntime).seedAgent("test/coord")
+    const { sessionId: id } = yield* sessions.run(yield* runInput(yield* makeRepository))
+    yield* until(sessionStore.getSession(id), (row) => (row?.process?.placedAt ?? null) !== null)
+    assert.deepStrictEqual(yield* inboxStatus(id), [{ status: "delivering" }])
+    const archiving = yield* Effect.forkChild(sessions.archive(id))
+
+    for (let i = 0; i < 12; i++) yield* TestClock.adjust("5 seconds")
+    yield* Fiber.join(archiving)
+    assert.isTrue(archived((yield* sessionStore.getSession(id))!))
+  }),
+  { promptsIgnored: true },
 )
 
 test(

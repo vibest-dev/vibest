@@ -66,7 +66,7 @@ export const make = Effect.gen(function* () {
       let session = yield* requireSession(sessionStore, id)
 
       if (!archived(session) && options.yes !== true) {
-        const queued = [...(yield* inboxStore.pendingInbox(id)), ...(yield* inboxStore.unsentDelegation(id))]
+        const queued = [...(yield* inboxStore.pendingInbox(id)), ...(yield* inboxStore.unhandedTask(id))]
 
         if (queued.length > 0)
           return yield* new SessionArchiveRefused({
