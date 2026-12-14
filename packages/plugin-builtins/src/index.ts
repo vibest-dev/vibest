@@ -41,17 +41,15 @@ const savedHarness = (home: string, defaultHarnessOf: (text: string) => string |
     )
   })
 
-export const pre = (
-  home: string,
-  defaultHarnessOf: (text: string) => string | undefined,
-  readTranscript: (file: string) => string,
-) =>
+export const pre = (home: string, defaultHarnessOf: (text: string) => string | undefined) =>
   Effect.gen(function* () {
     const pi = yield* piPlugin
     const claude = yield* claudePlugin
-    const agy = yield* agyPlugin(readTranscript)
+    const agy = yield* agyPlugin
     const grok = yield* grokPlugin
     const opencode = yield* opencodePlugin
+    const herdrCore = yield* runtimeHerdrCore
+    const herdr = yield* runtimeHerdr
     const agentFiles = yield* agentFilesPlugin(home)
     const defaultHarness = yield* savedHarness(home, defaultHarnessOf)
 
@@ -63,8 +61,8 @@ export const pre = (
       builtin(agy),
       builtin(grok),
       builtin(opencode),
-      builtin(runtimeHerdrCore),
-      builtin(runtimeHerdr),
+      builtin(herdrCore),
+      builtin(herdr),
       builtin(runtimeRex),
       builtin(runtimeChoicePlugin()),
       builtin(harnessDefaultPlugin(defaultHarness)),

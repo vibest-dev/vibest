@@ -290,9 +290,6 @@ const lifecycle = (hc: Hc) => {
   }
 }
 
-export const connect = (hc: Hc, event: Event) => lifecycle(hc).connect(event)
-export const remove = (hc: Hc, event: Event) => lifecycle(hc).remove(event)
-
 const NONE: ReadonlyMap<string, Terminal> = new Map()
 
 export const locate = (

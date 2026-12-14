@@ -1,10 +1,6 @@
-import * as NodeChildProcessSpawner from "@effect/platform-node-shared/NodeChildProcessSpawner"
-import * as NodeFileSystem from "@effect/platform-node-shared/NodeFileSystem"
-import * as NodePath from "@effect/platform-node-shared/NodePath"
-import * as NodeSocket from "@effect/platform-node-shared/NodeSocket"
 import { SocketConnector } from "@vibest/herdr-sdk"
 import * as VibestPlugin from "@vibest/plugin/builtin"
-import { Context, Effect, FileSystem, Layer } from "effect"
+import { Context, Effect, FileSystem, Layer, Path } from "effect"
 import { ChildProcessSpawner } from "effect/process"
 
 import { CALLER_ENV, readyFrom, targetFrom, terminalFrom } from "./caller.ts"
@@ -13,45 +9,43 @@ import * as Mirror from "./mirror.ts"
 import { HerdrPool } from "./pool.ts"
 import { fromPool, type HerdrTerminal } from "./terminal-runtime.ts"
 
-const platform = Layer.mergeAll(
-  Layer.succeed(SocketConnector, (endpoint: string) => NodeSocket.makeNet({ path: endpoint })),
-  NodeFileSystem.layer,
-  NodePath.layer,
-)
+export const plugin = Effect.gen(function* () {
+  const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
+  const connector = yield* SocketConnector
+  const fs = yield* FileSystem.FileSystem
+  const path = yield* Path.Path
 
-const callerServices = Layer.provideMerge(NodeChildProcessSpawner.layer, platform)
+  const caller: VibestPlugin.Runtime.RuntimeCaller<HerdrTerminal> = {
+    env: CALLER_ENV,
+    terminal: (env) => terminalFrom(env).pipe(Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner)),
+    ready: (env) => readyFrom(env).pipe(Effect.provideService(SocketConnector, connector)),
+    missing: "this pane's herdr session could not be named; run vibest outside herdr",
+    target: targetFrom,
+  }
 
-export const layer = HerdrPool.layer.pipe(Layer.provideMerge(callerServices))
+  return VibestPlugin.Plugin.define({
+    id: "vibest.runtime-herdr",
+    effect: (context) =>
+      Effect.gen(function* () {
+        const pool = Context.get(yield* Layer.build(HerdrPool.layer), HerdrPool)
+        const cli = Machines.cliOf(spawner)
 
-const caller: VibestPlugin.Runtime.RuntimeCaller<HerdrTerminal> = {
-  env: CALLER_ENV,
-  terminal: (env) => terminalFrom(env).pipe(Effect.provide(callerServices)),
-  ready: (env) => readyFrom(env).pipe(Effect.provide(platform)),
-  missing: "this pane's herdr session could not be named; run vibest outside herdr",
-  target: targetFrom,
-}
+        const definition = yield* fromPool({
+          pool,
+          spawner,
+          scope: yield* Effect.scope,
+          caller,
+          link: () => Machines.link(pool),
+          locate: (remote, sessions) => Machines.locate(cli, remote, sessions),
+        })
 
-export const plugin: VibestPlugin.Plugin.Plugin = VibestPlugin.Plugin.define({
-  id: "vibest.runtime-herdr",
-  effect: (context) =>
-    Effect.gen(function* () {
-      const scope = yield* Effect.scope
-      const built = yield* Layer.build(layer)
-      const spawner = Context.get(built, ChildProcessSpawner.ChildProcessSpawner)
-      const cli = Machines.cliOf(spawner)
-      const pool = Context.get(built, HerdrPool)
-
-      const definition = yield* fromPool({
-        pool,
-        spawner,
-        fs: Context.get(built, FileSystem.FileSystem),
-        scope,
-        caller,
-        link: () => Machines.link(pool),
-        locate: (remote, sessions) => Machines.locate(cli, remote, sessions),
-      })
-
-      yield* context.runtime.transform((editor) => editor.add(definition))
-      yield* Mirror.mirror(context.environment, cli)
-    }),
+        yield* context.runtime.transform((editor) => editor.add(definition))
+        yield* Mirror.mirror(context.environment, cli)
+      }).pipe(
+        Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
+        Effect.provideService(SocketConnector, connector),
+        Effect.provideService(FileSystem.FileSystem, fs),
+        Effect.provideService(Path.Path, path),
+      ),
+  })
 })

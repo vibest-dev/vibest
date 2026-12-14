@@ -324,7 +324,6 @@ describe("runtime-herdr machines: remote terminal targets", () => {
       const runtime = yield* fromPool({
         pool,
         spawner: yield* ChildProcessSpawner.ChildProcessSpawner,
-        fs: undefined,
         scope: yield* Effect.scope,
       })
 

@@ -25,6 +25,7 @@ import { Builtins, builtinsNode, PluginLoader, pluginLoaderNode } from "@vibest/
 import { type Liveness, livenessOf, Processes, validPid } from "@vibest/core/runtime/processes"
 import { Runtimes } from "@vibest/core/runtime/registry"
 import { UserPlatform } from "@vibest/core/session/system-prompt"
+import * as HcBun from "@vibest/herdr-core-sdk/bun"
 import * as HerdrBun from "@vibest/herdr-sdk/bun"
 import { Mcp } from "@vibest/mcp/index"
 import * as VibestPlugin from "@vibest/plugin"
@@ -128,6 +129,7 @@ const platform = Layer.mergeAll(
   Layer.succeed(FetchHttpClient.Fetch, globalThis.fetch),
   unrefStdio,
   HerdrBun.layerSocketConnector,
+  HcBun.layerSocketConnector,
   Layer.succeed(SocketConnector.Service, (endpoint) => BunSocket.makeNet({ path: endpoint })),
   Layer.succeed(UserUid, process.getuid?.()),
   Layer.succeed(HttpConnector.Service, nodeUnixHttpClient),
@@ -485,21 +487,9 @@ export const replacements: LayerNode.Replacements = [
       name: "vibest/Builtins",
       layer: Layer.effect(
         Builtins,
-        Effect.flatMap(Layout, (layout) =>
-          pre(
-            layout.home,
-            (text) => diagnose(parseConfigText(text)).defaultHarness,
-            (file) => fs.readFileSync(file, "utf8"),
-          ),
-        ),
+        Effect.flatMap(Layout, (layout) => pre(layout.home, (text) => diagnose(parseConfigText(text)).defaultHarness)),
       ),
-      deps: [
-        PlatformNode.fileSystem,
-        PlatformNode.path,
-        PlatformNode.digest,
-        PlatformNode.layout,
-        PlatformNode.childProcessSpawner,
-      ],
+      deps: [platformNode, PlatformNode.layout],
     }),
   ),
   Runtimes.hostEnvNode.replace(Layer.succeed(Runtimes.HostEnv, { drop: dropEnv })),

@@ -25,6 +25,7 @@ const allowed = {
     "@vibest/server",
     "@vibest/plugin-builtins",
     "@vibest/herdr-sdk",
+    "@vibest/herdr-core-sdk",
     "@vibest/a2ui",
   ],
   "plugin-builtins": [

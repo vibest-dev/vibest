@@ -97,7 +97,7 @@ const make = Effect.gen(function* () {
     const definition = harnesses.find(who.harness)
 
     if (definition === undefined) return
-    const end = executionEndOf(definition, raw, yield* Clock.currentTimeMillis)
+    const end = yield* executionEndOf(definition, raw, yield* Clock.currentTimeMillis)
 
     if (!end) return yield* noteConversation(definition, who, raw)
 

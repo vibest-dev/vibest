@@ -101,12 +101,16 @@ const sessionsFor = (
     isLocalSessionId(id)
       ? infos.status(id).pipe(Effect.catchTag("SessionNotFound", () => Effect.succeed(undefined)))
       : Effect.succeed(undefined),
-  sentIn: infos.sentIn,
-  send: (sessionId, input) =>
-    sends.relay(sessionId, input.text, { type: "plugin", plugin }, input.requestId).pipe(
+  sentIn: (id, execution) => (isLocalSessionId(id) ? infos.sentIn(id, execution) : Effect.succeed(0)),
+  send: (sessionId, input) => {
+    if (!isLocalSessionId(sessionId))
+      return Effect.fail(new VibestPlugin.SessionSendFailed({ message: `no session ${sessionId}` }))
+
+    return sends.relay(sessionId, input.text, { type: "plugin", plugin }, input.requestId).pipe(
       Effect.asVoid,
       Effect.mapError((e) => new VibestPlugin.SessionSendFailed({ message: e.message })),
-    ),
+    )
+  },
   stop: (id, options) => {
     if (!isLocalSessionId(id)) return Effect.fail(new VibestPlugin.SessionStopFailed({ message: `no session ${id}` }))
 

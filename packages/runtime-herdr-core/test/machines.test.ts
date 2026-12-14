@@ -5,7 +5,6 @@ import { environmentHooks } from "@vibest/plugin/testing"
 import { Environment } from "@vibest/schema/environment"
 import { Deferred, Effect, Fiber, Stream } from "effect"
 
-import * as Mirror from "../src/machines.ts"
 import { locate, mirror } from "../src/machines.ts"
 
 type Row = api.MachineView
@@ -82,11 +81,17 @@ const fake = (
 
 type Noted = Environment.Info & { readonly noted: Array<EnvironmentNote> }
 
-const noting = (hook: typeof Mirror.connect) => (hc: Parameters<typeof Mirror.connect>[0], event: Noted) =>
-  hook(hc, event).pipe(Effect.map((notes) => void event.noted.push(...notes)))
+const noting = (hook: "connect.after" | "remove.after") => (hc: Parameters<typeof mirror>[1], event: Noted) =>
+  Effect.gen(function* () {
+    const hooks = yield* environmentHooks(
+      Plugin.define({ id: "hc-test", effect: (ctx) => mirror(ctx.environment, hc, Stream.never) }),
+    )
 
-const connect = noting(Mirror.connect)
-const remove = noting(Mirror.remove)
+    event.noted.push(...(yield* hooks.fire(hook, event)))
+  })
+
+const connect = noting("connect.after")
+const remove = noting("remove.after")
 
 const event = (link?: Record<string, string>, extra: Partial<Noted> = {}): Noted => ({
   name: Environment.Name.make("mb"),
