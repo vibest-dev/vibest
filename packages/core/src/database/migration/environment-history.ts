@@ -92,6 +92,12 @@ export type HistoricalEdge = {
   readonly toSessionId: string
 }
 
+const bothLocalWithoutCollision = (sql: SqlClient.SqlClient, from: string, to: string) =>
+  sql<{ n: number }>`SELECT count(*) AS n FROM session
+  WHERE (id = ${from} AND origin_session_id IS NOT ${to}) OR (id = ${to} AND origin_session_id IS NOT ${from})`.pipe(
+    Effect.map(([row]) => row!.n === 2),
+  )
+
 export const historicalEdge = (
   sql: SqlClient.SqlClient,
   localId: Environment.Id,
@@ -105,6 +111,8 @@ export const historicalEdge = (
       return peer !== localId && ID.test(peer) && (yield* sql`SELECT 1 FROM session WHERE id = ${from}`).length > 0
 
     if (from === to) return false
+
+    if (eventId === undefined) return yield* bothLocalWithoutCollision(sql, from, to)
 
     const links = yield* sql`SELECT 1 FROM session child
     JOIN session parent ON parent.id = child.parent_session_id
@@ -120,14 +128,7 @@ export const historicalEdge = (
       AND link.data ->> 'sessionId' = ${from} AND coalesce(link.data ->> 'toSessionId', link.data ->> 'to') = ${to}
       AND coalesce(a.data ->> 'remote', a.data ->> 'toMachineId', link.data ->> 'remote', link.data ->> 'toMachineId') IS NULL
       AND a.data ->> 'actor' IS NULL AND link.data ->> 'actor' IS NULL
-      AND ${
-        eventId !== undefined
-          ? sql`link.id = ${eventId}`
-          : sql`NOT EXISTS (SELECT 1 FROM event u INDEXED BY event_aggregate_type_seq WHERE u.aggregate_id = ${from}
-            AND u.type IN ('session.unlinked.1','session.unlinked.2','session.unlinked.3') AND u.position > link.position
-            AND coalesce(u.data ->> 'toSessionId', u.data ->> 'to') = ${to}
-            AND coalesce(u.data ->> 'remote', u.data ->> 'toMachineId') IS NULL)`
-      }
+      AND link.id = ${eventId}
     LIMIT 1`
 
     return links.length > 0

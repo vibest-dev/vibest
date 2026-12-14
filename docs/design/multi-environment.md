@@ -34,7 +34,10 @@ sequence numbers and stored JSON remain intact. Historical decoders and projecto
 use the current events. Reopening a migrated database checks the owner without replaying the log.
 
 Never resolve a historical label against today's registrations. The migration keeps provable session edges and
-preserves uncertain ones separately in `unresolved_edge`, without granting access. Issue membership preserves
+preserves uncertain ones separately in `unresolved_edge`, without granting access. A local edge is provable when
+both ends are sessions of this database and neither was created elsewhere from the other's ID, whatever made it:
+creation, `vibest session link`, `run --link`, `--with`, `--from` or a relink. Replaying the log still proves a
+local link only by the creation sequence that made it. Issue membership preserves
 unresolved entries on disk but exposes only proven references. Historical inbox senders may be `unresolved`.
 An ambiguous transfer can remain held without acknowledgement; unsafe old outbox rows are not offered for
 delivery. There is no automatic repair by matching names. See [Schema](schema.md#opening-and-migrations).
