@@ -5,6 +5,7 @@ import { Project } from "@vibest/schema/project"
 import {
   ExecutionAllocationFailed,
   describeRun,
+  routedBy,
   NoCallingSession,
   NoHarnessChosen,
   Session,
@@ -288,14 +289,14 @@ export const make = Effect.gen(function* () {
 
       const parentRuntime = parent === undefined ? undefined : runtimeOf(parent) || undefined
 
-      const inherit =
-        input.harness === undefined && parent !== undefined
-          ? {
+      const parentGroup =
+        parent === undefined
+          ? undefined
+          : {
               harness: harnessIdOf(parent),
               provider: parent.process?.provider ?? undefined,
               model: parent.process?.model ?? undefined,
             }
-          : undefined
 
       const splitId = input.split
 
@@ -344,7 +345,7 @@ export const make = Effect.gen(function* () {
           runtime: input.runtime ?? (splitFrom === undefined ? undefined : runtimeOf(splitFrom)),
           parentRuntime,
         },
-        inherit,
+        { type: "new", parent: parentGroup },
       )
 
       const { provider, model } = decision
@@ -367,16 +368,16 @@ export const make = Effect.gen(function* () {
         if (rt.splits !== true) return yield* refuseSplit(`${rt.id} has no split`)
       }
 
-      const inheritedFrom = inherit === undefined ? undefined : parent?.id
+      const inheritedFrom = decision.decisions.harness === "parent" ? parent?.id : undefined
 
       const routed = (e: HarnessUnavailable) =>
         Effect.gen(function* () {
           const origin =
-            Object.keys(decision.decisions).length > 0
-              ? ` (routed: ${describeRun({ ...decision, harness: e.harness })})`
-              : inheritedFrom === undefined
-                ? ""
-                : ` (inherited from ${inheritedFrom})`
+            inheritedFrom !== undefined
+              ? ` (inherited from ${inheritedFrom})`
+              : routedBy(decision.decisions).length > 0
+                ? ` (routed: ${describeRun({ ...decision, harness: e.harness })})`
+                : ""
 
           return yield* new HarnessUnavailable({
             harness: e.harness,

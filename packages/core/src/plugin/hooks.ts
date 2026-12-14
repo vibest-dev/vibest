@@ -43,7 +43,6 @@ export type Stats = {
 }
 
 export interface Activation {
-  readonly startPhase: NonNullable<VibestPlugin.Plugin.Plugin["startPhase"]>
   readonly scope: Scope.Scope
 }
 

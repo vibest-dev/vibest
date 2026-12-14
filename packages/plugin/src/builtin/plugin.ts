@@ -70,7 +70,6 @@ export interface Context {
 
 export interface Plugin {
   readonly id: string
-  readonly startPhase?: "route" | "fallback"
   readonly effect: (context: Context) => Effect.Effect<void, never, Scope.Scope>
 }
 

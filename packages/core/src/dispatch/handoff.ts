@@ -16,19 +16,18 @@ import {
 import { Cause, Effect, Predicate, Ref } from "effect"
 
 import { archived, exitedAt, terminalOf } from "../database/rows.ts"
-import { Harness, harnessList, preflight } from "../harness.ts"
+import { Harness, preflight } from "../harness.ts"
 import { Harnesses, unprovided } from "../harness/registry.ts"
 import { Identity } from "../identity.ts"
 import { InboxStore } from "../inbox/store.ts"
 import { IssueStore } from "../issue/store.ts"
 import { Plugins, type Routing } from "../plugin.ts"
 import { Runtimes, type Terminal } from "../runtime/registry.ts"
-import { Secret } from "../secret/secret.ts"
 import { Executions } from "../session/executions.ts"
 import { Launcher } from "../session/launcher.ts"
 import { SessionLive } from "../session/live.ts"
 import { SessionLocks } from "../session/locks.ts"
-import { noticeEnvelope, unwrapped } from "../session/replies.ts"
+import { noticeEnvelope } from "../session/replies.ts"
 import { actorLabel } from "../session/sql-reads.ts"
 import { SessionStore } from "../session/store.ts"
 import { withTask } from "../session/system-prompt.ts"
@@ -78,7 +77,6 @@ export const make = (start: Effect.Success<typeof Start.make>) =>
     const self = yield* Identity.Service
     const issueStore = yield* IssueStore.Service
     const inboxStore = yield* InboxStore.Service
-    const secrets = yield* Secret.Service
     const { startOf, provided, chosenRuntime } = start
 
     const closed = (terminal: ReturnType<typeof terminalOf>) =>
@@ -116,47 +114,26 @@ export const make = (start: Effect.Success<typeof Start.make>) =>
 
       return yield* Effect.gen(function* () {
         const from = session.choice
-        const provider = input.provider ?? (input.harness === undefined ? (from.provider ?? undefined) : undefined)
 
-        const model =
-          input.model ??
-          (input.harness === undefined && input.provider === undefined ? (from.model ?? undefined) : undefined)
-
-        const { root } = yield* launcher.locate(session).pipe(Effect.orElseSucceed(() => ({ root: "" })))
-        const task = (yield* sessionStore.sessionRecord(id, Number.MAX_SAFE_INTEGER)).task
-
-        const decision = yield* plugins.start({
-          directory: root,
-          agent: session.agent,
-          parentSessionId: session.parentSessionId ?? undefined,
-          prompt: secrets.redact(task === undefined ? "" : unwrapped(task.text)),
-          harness: input.harness ?? from.harness,
-          provider,
-          model,
-          harnesses: yield* harnessList.pipe(
-            Effect.provideService(Harness.Service, harness),
-            Effect.provideService(Harnesses.Service, harnesses),
-          ),
-          environmentId: self.id,
-          runtime: from.runtime || undefined,
-          parentRuntime: undefined,
-          issues: (yield* issueStore.list(session.projectId))
-            .filter((issue) => issue.sessions.some((ref) => ref.environmentId === self.id && ref.sessionId === id))
-            .map((issue) => ({ ref: `I-${issue.number}`, title: issue.title })),
-          handoff: {
-            from: {
-              harness: from.harness,
-              provider: from.provider ?? undefined,
-              model: from.model ?? undefined,
-            },
+        const decision = yield* plugins.start(
+          {
+            directory: "",
+            agent: session.agent,
+            parentSessionId: session.parentSessionId ?? undefined,
+            prompt: "",
+            harness: input.harness,
+            provider: input.provider,
+            model: input.model,
+            harnesses: [],
+            environmentId: self.id,
+            runtime: from.runtime || undefined,
+            parentRuntime: undefined,
           },
-        })
-
-        if (decision.environmentId !== self.id)
-          return yield* new HandoffRefused({
-            sessionId: id,
-            message: `a placement plugin chose ${decision.environmentId}, and a handoff to another environment is not supported yet`,
-          })
+          {
+            type: "stored",
+            stored: { harness: from.harness, provider: from.provider ?? undefined, model: from.model ?? undefined },
+          },
+        )
 
         if (decision.harness === undefined) return yield* new NoHarnessChosen({ known: [] })
         const harnessId = decision.harness

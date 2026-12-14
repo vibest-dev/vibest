@@ -42,7 +42,6 @@ export const SessionStart = Schema.Struct({
   runtime: Schema.UndefinedOr(Schema.String),
   parentRuntime: Schema.UndefinedOr(Schema.String),
   issues: Schema.optional(Schema.Array(IssueRef)),
-  handoff: Schema.optional(Schema.Struct({ from: SessionCarrier })),
 })
 
 export const ToolExecution = Schema.Struct({

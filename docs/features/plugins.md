@@ -34,10 +34,10 @@ fails and prints the reason. A hook that throws instead of returning an Effect b
 
 ## G5. A routing plugin picks the harness
 
-A plugin can pick the harness for `vibest run`. The builtin plugin `vibest.harness-default` picks Claude when nothing else has
-chosen (no `--harness`, nothing to inherit) and Claude is available; with `"-vibest.harness-default"` in `plugins` and no
-plugin of one's own, such a run fails saying there is no harness to inherit. With a plugin that picks Pi, the same run starts a Pi session, `vibest ls`
-names the plugin as the one that decided the harness (the `routing` field of `vibest ls` and `vibest result`; `vibest
+A plugin can pick the harness for a new `vibest run` that names none; it cannot change `--harness`, `--provider` or `--model`,
+nor the harness of a resumed or handed-off session. With nothing chosen, vibest uses the default harness ([H7](harnesses.md#h7-the-default-harness-is-claude)). With a
+plugin that picks Pi, the run starts a Pi session, `vibest ls` names the plugin (`plugin:<id>`) as the one that decided
+the harness (the `routing` field of `vibest ls` and `vibest result`; `vibest
 run` itself prints only `{"sessionId":"<session id>",…}`), and the result arrives.
 
 ## G6. A built-in plugin changes a harness
@@ -94,7 +94,7 @@ is listed as failed with
 
 ## G14. A builtin plugin can be removed
 
-`"-<id>"` in `vibest.json` removes the builtin plugin with that exact id (for example `"-vibest.harness-default"`); `"-*"` and
+`"-<id>"` in `vibest.json` removes the builtin plugin with that exact id (for example `"-vibest.runtime-choice"`); `"-*"` and
 `"-prefix.*"` never match builtins. The removal counts from the config text as soon as vibestd starts. While user plugins
 are still importing, a start is refused with `PluginsNotActive`, naming the plugins still loading, and does not run on
 a partial set. Once they are active, `vibest doctor` no longer lists the builtin active, and deleting the line brings it back

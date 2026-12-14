@@ -28,19 +28,19 @@ a runtime that is not installed or not started is a note, not a problem, so a ma
 
 ## H5. A run inherits the caller's harness
 
-For a local `vibest run`, hooks see caller and agent selections before inheritance. If no harness is selected, the
-caller supplies the missing harness, provider and model after the hooks. Selecting a harness, even the same one,
-takes no provider or model from the caller, and selecting a provider takes no model from the caller. With nothing to inherit and nothing choosing a harness (the builtin default removed
-with `"-vibest.harness-default"`, or Claude not available, and no plugin picking one), it fails saying there is no harness to
-inherit; otherwise the default applies (H7).
+A local `vibest run` without `--harness` starts with the caller's harness, provider and model as one group, unless the
+agent's definition names a harness. `session.start.before` hooks see that group; a hook that picks another harness
+takes none of the caller's provider or model. A flag provider that differs from the caller's takes no model from it.
+With nothing to inherit and no plugin picking a harness, the default applies (H7); when neither the default nor Claude
+can start, it fails saying there is no harness to inherit.
 
 ## H6. Which harness `vibest` starts
 
-`vibest --continue` or `vibest --resume <id>` reopens the session on the harness, provider and model it last used, each
-unless named: `--harness` naming another harness keeps neither its provider nor its model, and `--provider` naming
-another provider keeps no model. A new
-root session (bare `vibest`) without `--harness` runs on `defaultHarness` from `vibest.json` when that harness is available, else on Claude when Claude is available, and fails asking for `--harness` when it is not or when
-`"-vibest.harness-default"` is in `vibest.json`'s `plugins`.
+`vibest --continue` or `vibest --resume <id>` reopens the session on the harness, provider and model it last used, and
+no plugin changes them. `--harness` naming another harness keeps neither its provider nor its model, and `--provider`
+naming another provider keeps no model. A new root session (bare `vibest`) without `--harness` runs on
+`defaultHarness` from `vibest.json` when that harness is available, else on Claude when Claude is available, and fails
+asking for `--harness` when neither is.
 
 Entering a project checks only that a harness can start there (its binary on `PATH`, vibest's plugin folder for it) and
 lists no models, so it waits on no harness CLI; a harness that is installed but cannot answer (for example signed out)

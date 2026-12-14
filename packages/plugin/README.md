@@ -247,33 +247,35 @@ with the new options. vibest does not validate it.
 
 ### `session.hook("start.before")`
 
-Fires before every agent session starts in this environment, the entry session included, and again when `vibest handoff`
-moves a session to another harness. It decides the harness, provider and model. A rewrite of `prompt` becomes the task
-only for a session dispatched with a new task. A handoff keeps the task already recorded and does not write this prompt
-into the session. The entry session does not submit this prompt.
+Fires before every new agent session starts in this environment (`vibest run`, or the entry session's first start),
+and decides the harness, provider and model. It does not fire on a resume (`vibest --continue`, `--resume`, the
+restart of an existing session) or on `vibest handoff`: those keep the session's stored harness, provider and model,
+changed only by the request's own flags. A rewrite of `prompt` becomes the task only for a session dispatched with a
+new task. The entry session does not submit this prompt.
 
-| Field             | Type                          | Read/write | Meaning                                                                                  | Picked from                                      |
-| ----------------- | ----------------------------- | ---------- | ---------------------------------------------------------------------------------------- | ------------------------------------------------ |
-| `prompt`          | `string`                      | write      | the task a newly dispatched session receives; ignored for a handoff or the entry session | `SessionStart.prompt`                            |
-| `agent`           | `string`                      | read       | the agent id of the session (`--agent` or the one chosen for it)                         | `SessionStart.agent`                             |
-| `directory`       | `string`                      | read       | the directory the session will run in                                                    | `SessionStart.directory`                         |
-| `parentSessionId` | `string \| undefined`         | read       | the session that started this one; `undefined` for a root session                        | `SessionStart.parentSessionId`                   |
-| `harnesses`       | `ReadonlyArray<HarnessEntry>` | read       | every harness vibest knows and whether it can start                                      | `SessionStart.harnesses` (`Session.HarnessInfo`) |
-| `harness`         | `string \| undefined`         | write      | the harness id to run; `undefined` lets a later plugin or the default decide             | `SessionStart.harness`                           |
-| `provider`        | `string \| undefined`         | write      | the provider, for a harness that has several                                             | `SessionStart.provider`                          |
-| `model`           | `string \| undefined`         | write      | the model id                                                                             | `SessionStart.model`                             |
+| Field             | Type                          | Read/write | Meaning                                                                      | Picked from                                      |
+| ----------------- | ----------------------------- | ---------- | ---------------------------------------------------------------------------- | ------------------------------------------------ |
+| `prompt`          | `string`                      | write      | the task a newly dispatched session receives; ignored for the entry session  | `SessionStart.prompt`                            |
+| `agent`           | `string`                      | read       | the agent id of the session (`--agent` or the one chosen for it)             | `SessionStart.agent`                             |
+| `directory`       | `string`                      | read       | the directory the session will run in                                        | `SessionStart.directory`                         |
+| `parentSessionId` | `string \| undefined`         | read       | the session that started this one; `undefined` for a root session            | `SessionStart.parentSessionId`                   |
+| `harnesses`       | `ReadonlyArray<HarnessEntry>` | read       | every harness vibest knows and whether it can start                          | `SessionStart.harnesses` (`Session.HarnessInfo`) |
+| `harness`         | `string \| undefined`         | write      | the harness id to run; `undefined` lets a later plugin or the default decide | `SessionStart.harness`                           |
+| `provider`        | `string \| undefined`         | write      | the provider, for a harness that has several                                 | `SessionStart.provider`                          |
+| `model`           | `string \| undefined`         | write      | the model id                                                                 | `SessionStart.model`                             |
 
-Hooks see caller and agent selections before parent or global defaults. On a new child, missing launch fields
-start as `undefined`, even when the parent has a model.
-A later hook sees earlier edits. To respect an existing choice, leave the launch alone when any of `harness`,
-`provider` or `model` is set. If no one selects a harness, missing fields come from the parent after routing.
-Selecting a harness, even the parent's, takes none of the parent's defaults, and selecting a provider takes no model
-from the parent. A hook that needs to clear a parent's
-defaults must select a harness (or, for the parent's model only, a provider), not assign `undefined` to an already
-absent field. Handoffs still start with the requested switch applied to the current launch. On a resume of a root
-session, hooks see the session's stored harness, provider and model as already set, minus what the request's own
-`--harness` or `--provider` replaced. If no harness was selected or inherited, the enabled
-global default runs last. The routing record names which plugin changed each field.
+Harness, provider and model are one group, decided in this order on a new start:
+
+1. `--harness`, `--provider` and `--model` are fixed: a hook's write to them is ignored.
+2. Without `--harness`, the other fields start from a candidate: the agent definition's group when it names a harness,
+   else the parent session's group (children only). Hooks see this candidate. `--harness` takes no candidate.
+3. Hooks run in plugin order; a later hook sees earlier edits. A hook may change any field that is not fixed. A hook
+   that changes the harness clears provider and model, and one that changes the provider clears the model, unless it
+   sets them itself in the same callback (or they are fixed).
+4. With no harness after the hooks, core picks `defaultHarness` from `vibest.json` when it is available, else Claude
+   when it is available.
+
+The routing record names who set each field: `flag`, `agent:<id>`, `parent`, `plugin:<id>`, `default` or `stored`.
 
 **Refuse**: fail with `new SessionRefused({ reason })` (the Promise form throws it). The start fails before any terminal or worktree exists, and the
 caller (for example `vibest run`) prints the reason. **Crash or timeout**: the start fails the same way with

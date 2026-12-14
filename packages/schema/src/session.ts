@@ -397,14 +397,17 @@ export class NotInRepository extends GuidedError<NotInRepository>()(
   }),
 ) {}
 
+export const routedBy = (decisions: Readonly<Record<string, string>>) =>
+  [...new Set(Object.values(decisions))].filter((by) => by !== "flag" && by !== "stored")
+
 export const describeRun = (s: {
   harness: string
   provider?: string | undefined
   model?: string | undefined
   decisions: Readonly<Record<string, string>>
 }) => {
-  const plugins = [...new Set(Object.values(s.decisions))]
-  const by = plugins.length === 0 ? "" : ` (chosen by plugin ${plugins.join(", ")})`
+  const deciders = routedBy(s.decisions)
+  const by = deciders.length === 0 ? "" : ` (chosen by ${deciders.join(", ")})`
 
   return [s.harness, s.provider, s.model].filter(Boolean).join(" / ") + by
 }

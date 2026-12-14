@@ -174,7 +174,7 @@ modules' names, except a domain facade re-exporting its own domain, see below).
 | `core`                   | The agent engine: persistence and the event log, the Bus, sessions and their executions, the inbox, the plugin host, harness, runtime and agent catalogs.                                                                                                                                                                                                                                                |
 | `server`                 | vibestd: the `HttpApi` handlers (`handlers/<domain>.ts`), admission, the service graph roots (`services.ts`, `app.ts`), its two listeners (the Unix socket and the TCP listener), the transport to other environments (`environment/`: the ssh line, forwarding and the event relay), the hourly update check (`update-check.ts`).                                                                       |
 | `platform-bun`           | The Bun platform of the binary (`bun.ts`: vibestd `Host` and its `replacements`; `plugin-source.ts`). `packages/cli` maps `#platform` to it.                                                                                                                                                                                                                                                             |
-| `plugin-builtins`        | The builtin plugins in load order (`pre`): the agent definitions, the Pi and Claude harnesses, the hc and herdr runtimes, runtime choice, `vibest.harness-default`, `vibest.agent-files`.                                                                                                                                                                                                                |
+| `plugin-builtins`        | The builtin plugins in load order (`pre`): the agent definitions, the Pi and Claude harnesses, the hc and herdr runtimes, runtime choice, `vibest.agent-files`.                                                                                                                                                                                                                                          |
 | `plugin-idle-stop`       | Shipped optional plugin `vibest.idle-stop`.                                                                                                                                                                                                                                                                                                                                                              |
 | `plugin-report-reminder` | Shipped optional plugin `vibest.report-reminder`.                                                                                                                                                                                                                                                                                                                                                        |
 | `cli`                    | The pure Bun server (`libexec/vibestd`): its entrypoint (`src/main.ts`, `src/vibestd.ts`), embedded harness/skill asset archiving (`assets-archive.ts`, `embedded-assets.ts`), the hourly update check (`update-check.ts`), platform target definitions (`platform-target.ts`), and the build/pack scripts (`script/build.ts`, `script/pack.ts`) that pair Rust `bin/vibest` with Bun `libexec/vibestd`. |
@@ -827,11 +827,11 @@ starting it, not its life.
 
 **Hooks** (OpenCode V2 semantics: `<domain>.hook("<action>.<phase>")`, the domain the product noun, the action the verb the CLI and HTTP use, the phase `before` (may change the event or refuse) or `after` (observes); an experimental hook starts with `experimental.`):
 
-| Hook                                       | Changes / Refusal                                                                                          | Runs                                                      |
-| ------------------------------------------ | ---------------------------------------------------------------------------------------------------------- | --------------------------------------------------------- |
-| `agent.hook("experimental.choose.before")` | `agent`; refuses with `SessionRefused`                                                                     | once per new session with no agent named, where it starts |
-| `session.start.before`                     | any of `prompt`, `harness`, `provider`, `model`, `environmentId`, `runtime`; refuses with `SessionRefused` | before every Agent starts, the entry session included     |
-| `tool.hook("experimental.execute.before")` | read-only event `{ session, tool, input, cwd }`; refuses with `ToolRefused`                                | before a harness runs a tool call (`Integration.guard`)   |
+| Hook                                       | Changes / Refusal                                                                                          | Runs                                                                                          |
+| ------------------------------------------ | ---------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| `agent.hook("experimental.choose.before")` | `agent`; refuses with `SessionRefused`                                                                     | once per new session with no agent named, where it starts                                     |
+| `session.start.before`                     | any of `prompt`, `harness`, `provider`, `model`, `environmentId`, `runtime`; refuses with `SessionRefused` | before every new Agent session starts, the entry session included; not on a resume or handoff |
+| `tool.hook("experimental.execute.before")` | read-only event `{ session, tool, input, cwd }`; refuses with `ToolRefused`                                | before a harness runs a tool call (`Integration.guard`)                                       |
 
 `agent.hook("experimental.choose.before")` carries only what every environment knows when it starts a session: `directory`, `parentSessionId`, `prompt`,
 `files` and `issues`; it is not asked when the caller named an agent, which is final. When no callback leaves an `agent`, the start fails with "no plugin chose an agent; name one with
@@ -849,8 +849,8 @@ once, nothing is inserted and nothing starts; a defect or a timeout there is als
 crashed: ...`, `plugin <id> timed out after 5s`), and the caller sees the plugin id and the reason. On `tool.hook("experimental.execute.before")`,
 each callback gets a frozen deep clone of `{ session, tool, input, cwd }` and runs sequentially in load order; `Effect.fail(new ToolRefused({ reason }))` (or throwing `new ToolRefused({ reason })` in a Promise plugin) stops immediately and returns `reason` to the harness pre-tool hook, while a crash or timeout is logged, counted, and skipped so a broken plugin does not brick tool calls. The builtin `vibest.guard` enforces only protocol self-protection (`VIBEST_SESSION_ID` tampering and direct `vibest.sock` requests).
 
-**Default harness.** No builtin chooses or refuses a harness by quota. The builtin `vibest.harness-default`
-loads in `pre` but runs only if neither [routing nor inheritance](#9-harness-choice) selected a harness.
+**Default harness.** No builtin chooses or refuses a harness by quota. Core applies the default harness after the
+hooks of a new session ([§9](#9-harness-choice)).
 
 **Plugin API facts** (`@vibest/plugin`): vibestd maps this module and `effect` to its own instances when it loads a
 plugin, so a plugin imports both normally and bundles neither. A plugin's `effect` runs once per load in the plugin's
@@ -898,7 +898,7 @@ See [loading on Bun](plugin-loading.md#loading-on-bun) for resolution and module
 ```
 builtin plugins         `@vibest/plugin-builtins` `pre`: vibest.agent, vibest.guard, vibest.harness-pi, vibest.harness-claude,
                         vibest.harness-agy, vibest.harness-grok, vibest.harness-opencode, vibest.runtime-herdr-core, vibest.runtime-herdr,
-                        vibest.runtime-rex, vibest.runtime-choice, vibest.harness-default, vibest.agent-files
+                        vibest.runtime-rex, vibest.runtime-choice, vibest.agent-files
 user plugins            the plugins directory (sorted by name), then `vibest.json` `plugins`, in order
 ```
 
@@ -940,24 +940,23 @@ a plugin send goes through the inbox like any other send.
 
 **Plugin entries** (as OpenCode's `plugins`): the ordered `plugins` list of `vibest.json`.
 
-| Entry                                 | Meaning                                                                                                                                                                                                                                                                                                                                                              |
-| ------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `"./plugins/x.ts"`                    | add a local plugin: a `.ts`/`.js` file or a directory, by a path starting with `/` or `file://` (absolute, taken as is) or `./` or `../` (resolved from the vibest home)                                                                                                                                                                                             |
-| `{ "plugin": "…", "options": { … } }` | add a local plugin with options; the key is `plugin`, whether the value is a path or a builtin id                                                                                                                                                                                                                                                                    |
-| `"vibest.report-reminder"`            | the id of a shipped opt-in plugin turns it on                                                                                                                                                                                                                                                                                                                        |
-| `"@scope/vibest-plugin-x"`            | any other string is not an entry: npm plugins are not loaded, and `vibest doctor` names the entry. The `vibest.` prefix is only for builtins                                                                                                                                                                                                                         |
-| `"-check"`                            | remove the plugins added before it whose id matches, builtins included (a builtin only by exact id; `*` and `prefix.*` match user plugins only, `*` also failed ones). Builtins are kept or removed from the config text at every activation, so removing and restoring one needs no restart. Example: `"-vibest.harness-default"` drops the builtin default harness |
+| Entry                                 | Meaning                                                                                                                                                                                                                                                                                                                                                                                       |
+| ------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `"./plugins/x.ts"`                    | add a local plugin: a `.ts`/`.js` file or a directory, by a path starting with `/` or `file://` (absolute, taken as is) or `./` or `../` (resolved from the vibest home)                                                                                                                                                                                                                      |
+| `{ "plugin": "…", "options": { … } }` | add a local plugin with options; the key is `plugin`, whether the value is a path or a builtin id                                                                                                                                                                                                                                                                                             |
+| `"vibest.report-reminder"`            | the id of a shipped opt-in plugin turns it on                                                                                                                                                                                                                                                                                                                                                 |
+| `"@scope/vibest-plugin-x"`            | any other string is not an entry: npm plugins are not loaded, and `vibest doctor` names the entry. The `vibest.` prefix is only for builtins                                                                                                                                                                                                                                                  |
+| `"-check"`                            | remove the plugins added before it whose id matches, builtins included (a builtin only by exact id; `*` and `prefix.*` match user plugins only, `*` also failed ones). Builtins are kept or removed from the config text at every activation, so removing and restoring one needs no restart. Example: `"-vibest.runtime-choice"` drops the builtin that runs a child in its parent's runtime |
 
 Files and directories in `~/.vibest/plugins/` are added without an entry, before the entries. A plugin reads its
 options from `context.options` (V2's `PluginOptions`) and they reload live. This router follows [§9](#9-harness-choice):
 
 ```ts
 export default Plugin.define({
-  id: "route-unset",
+  id: "route-children",
   async setup({ session, options }) {
     await session.hook("start.before", (event) => {
       if (event.parentSessionId === undefined) return
-      if (event.harness !== undefined || event.provider !== undefined || event.model !== undefined) return
       if (typeof options.harness === "string") event.harness = options.harness
     })
   },
@@ -966,7 +965,7 @@ export default Plugin.define({
 
 `vibest.json` is one JSON document, comments and trailing commas included. Its keys are `plugins`,
 `concurrency` (a list of `{ "max" }` rules), `defaultRuntime` (the CLI's runtime for a `vibest` from a plain terminal,
-runtime-port §4), `defaultHarness` (read by `vibest.harness-default`), `providers` and `codemode`. A key vibest does
+runtime-port §4), `defaultHarness` (read by core at each new start, [§9](#9-harness-choice)), `providers` and `codemode`. A key vibest does
 not know is named by `vibest doctor` and ignored. A provider field OpenCode defines and vibest does not read is named the same way, without its value, and the rest of that provider still applies. A section that does not decode is named from the file as it is now,
 and the other sections still apply. `plugins` and `concurrency` keep the last value that decoded. `codemode` keeps the
 last allowlist that decoded. `providers` fails that call (`InvalidRequest`) and does not apply the bad value.
@@ -1117,28 +1116,32 @@ conversation.
 
 ## 9. Harness choice
 
-**Automatic routing for a new session.** Resolve `harness`, `provider` and `model` as
-one group. Never fill gaps with another harness's defaults. This order governs automatic choices, not hook permissions:
-a [`session.start.before` hook](#7-plugin-architecture) may still override an explicit choice or refuse the start.
+**Who decides harness, provider and model.** The three fields are one group: whoever sets the harness owns provider
+and model too, and no source contributes only part of another source's group. One function in core
+(`Plugins.start`) applies the order below for `vibest run`, the entry session and `vibest handoff`.
 
-1. **CLI or API request.** Explicit choices win. Naming a harness (`--harness`) resets the group: keep only the
-   provider and model supplied with it. Naming a provider without a harness resets the model the same way: keep only
-   the model supplied with it. `--model` alone overrides just that field. Either still prevents automatic routing.
-2. **Agent definition** ([S62](../features/sessions.md#s62-an-agents-own-harness)). If the request names no harness
-   and the definition does, use the definition's group, keeping any explicit overrides.
-3. **Routing plugins.** Each sees the request as filled in by the agent definition and edited by earlier hooks,
-   without inherited or global defaults. An automatic router chooses only when all three fields are unset.
-4. **Inheritance.** If no harness was selected, inherit the local parent's harness; its provider too when no provider
-   was selected; its model too when neither a provider nor a model was selected. A selected provider takes no model
-   from the parent. A field cleared by a hook stays cleared. A new root session has no parent to inherit from.
-5. **Global defaults** ([G5](../features/plugins.md#g5-a-routing-plugin-picks-the-harness)). If no harness was
-   selected or inherited, `vibest.harness-default` picks the saved `defaultHarness` if available, otherwise Claude if available.
-   `decisions` credits the builtin for its choice. `"-vibest.harness-default"` in `vibest.json` disables both
-   global defaults, not inheritance. A run with no harness fails with `NoHarnessChosen`.
+A **new session** (`vibest run` or a new entry session, root or child):
 
-For example, a Pi caller starts an agent with no harness. With no flags, a router can pick Claude without inheriting
-Pi's model. With only `--model M`, the router abstains and the run inherits Pi and its provider, using M. With only
-`--provider P`, the run inherits Pi and uses P's default model, not the caller's.
+1. **Flags.** `--harness`, `--provider` and `--model` (or the API fields) are fixed; no hook changes them.
+2. **Candidate.** The first source that has a harness fills the fields the flags left: the agent definition
+   ([S62](../features/sessions.md#s62-an-agents-own-harness)), then the parent session's group (children only). A
+   flag harness takes no candidate (its provider and model are only the flags'); a flag provider that differs from the
+   candidate's drops its model.
+3. **`session.start.before` hooks** run in plugin order and see the candidate. They may change any field that is not
+   fixed. A hook that changes the harness clears provider and model, and one that changes the provider clears the
+   model, unless that same hook sets them (or they were flags).
+4. **Default.** With no harness yet, core picks `defaultHarness` from `vibest.json` when that harness is available,
+   else Claude when it is. This is a core step, not a plugin, and cannot be removed. Nothing left fails with
+   `NoHarnessChosen`.
+5. **Preflight.** The harness is available and accepts the provider and model.
+
+A **resume** (`vibest --continue`, `--resume`, the restart of an existing session) keeps the stored group; a
+**handoff** (`vibest handoff`, or a root session's `--resume --harness`) applies its flags to the stored group:
+missing provider and model keep the stored ones only when the harness is unchanged (and the model only when the
+provider is too). Neither runs `session.start.before`; the runtime is the request's or the session's last one.
+Preflight as above.
+
+`decisions` records who set each field: `flag`, `agent:<id>`, `parent`, `plugin:<id>`, `default` or `stored`.
 
 Validate the choice rather than silently replacing an invalid one. `vibest run` checks harness availability and the
 offered models ([§8](#8-harness-adapters)); opening a project checks availability only. Reopening a session keeps
@@ -1252,7 +1255,7 @@ prompt from the entry session or from vibest's own delivery is ignored). Of the 
   `worktreeSessionId` and `splitSessionId` name local resources. For a remote run, `issueId` links the returned
   session reference to the caller's issue after admission.
 - `Handoff` (`session.handoff`): switches a session's carrier to another harness, provider or model, make
-  before break: the new choice is validated (`session.start.before` with `handoff: {from}`, preflight), a candidate
+  before break: the new choice is validated (the stored group with the handoff's flags, [§9](#9-harness-choice); preflight), a candidate
   process starts in the session's worktree while the old carrier keeps running, and only once it is ready does one
   transaction write `session.handoff.done`, make it the current process, mark an open execution `interrupted` and put a
   handoff input at the front of the inbox; the old process then ends with reason `handoff`. A candidate that fails

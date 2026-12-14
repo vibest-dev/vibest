@@ -36,24 +36,6 @@ export default Plugin.define({ id: ${JSON.stringify(id)}, effect: (ctx) => ${eff
   return file
 }
 
-const withoutDefaultHarness = async (w: World) => {
-  await configurePlugins(w, (plugins) => [...plugins, "-vibest.harness-default"])
-  await until(
-    "vibest.harness-default removed",
-    async () => !(await w.activePlugins()).includes("vibest.harness-default"),
-    30_000,
-  )
-}
-
-const withDefaultHarness = async (w: World) => {
-  await configurePlugins(w, (plugins) => plugins.filter((p) => p !== "-vibest.harness-default"))
-  await until(
-    "vibest.harness-default back",
-    async () => (await w.activePlugins()).includes("vibest.harness-default"),
-    30_000,
-  )
-}
-
 const sessions = (w: World, cwd = w.repository) =>
   w.json<{ data: Array<Entry> }>(["ls", "--stopped"], { cwd }).then((l) => l.data)
 
@@ -117,7 +99,7 @@ export default Plugin.define({
   id: "promised",
   setup: async (ctx) => {
     await ctx.session.hook("start.before", async (e) => {
-      if (e.harness === undefined && e.prompt.includes("done-promised")) e.provider = "second"
+      if (e.prompt.includes("done-promised")) e.provider = "second"
     })
     void (async () => {
       for await (const fact of ctx.event.subscribe({ types: ["session.execution.succeeded"] }))
@@ -148,7 +130,7 @@ const checks: ReadonlyArray<Check> = [
         const id = await runId(w, { prompt: ask("routed") })
         const e = await entry(w, id)
         expect(
-          e?.harness === "pi" && e.routing?.decisions.provider === "router",
+          e?.harness === "pi" && e.routing?.decisions.provider === "plugin:router",
           `routed session: ${JSON.stringify(e)}`,
         )
         await resultOf(w, id, "routed")
@@ -238,20 +220,13 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "H6",
     title:
-      "`vibest` without `--harness`: a project's first start with the default deliberately removed (`-vibest.harness-default`) fails asking for it; with the default back, a Pi root session that exits is reopened with `vibest --continue` on Pi (the default does not override reuse)",
+      "`vibest` without `--harness`: a Pi root session that exits is reopened with `vibest --continue` on Pi (the default does not override reuse)",
     run: async (w) => {
       needs("pi", "herdr")
       const { model, dir } = await fakePi(w, "reuse")
 
       try {
         await w.freshServer({ env: { PI_CODING_AGENT_DIR: dir } })
-        await withoutDefaultHarness(w)
-        const first = await w.vibest(["--detach"], { timeoutMs: 60_000 })
-        expect(
-          first.code !== 0 && /no harness was chosen: pass --harness/.test(first.stderr + first.stdout),
-          `first start without --harness: ${first.code} ${first.stderr}${first.stdout}`,
-        )
-        await withDefaultHarness(w)
         await w.startEntry({ harness: "pi", env: { PI_CODING_AGENT_DIR: dir }, timeoutMs: 90_000 })
         const entryRow = await entrySession(w)
 
@@ -366,7 +341,7 @@ export default Plugin.define({ id: "user-${n + 1}", effect: () => Effect.void })
         )
       }
 
-      await configurePlugins(w, () => ["-*", "-vibest.harness-default", ...users])
+      await configurePlugins(w, () => ["-*", "-vibest.agent-files", ...users])
       await w.freshServer()
       const pid = await w.serverPid()
 
@@ -379,15 +354,11 @@ export default Plugin.define({ id: "user-${n + 1}", effect: () => Effect.void })
       )
       const ids = await active()
       expect(
-        !ids.includes("vibest.harness-default") && ids.includes("vibest.runtime-choice"),
-        `after -* and -vibest.harness-default: ${ids}`,
+        !ids.includes("vibest.agent-files") && ids.includes("vibest.runtime-choice"),
+        `after -* and -vibest.agent-files: ${ids}`,
       )
       await configurePlugins(w, () => ["-*", ...users])
-      await until(
-        "vibest.harness-default back",
-        async () => (await active()).includes("vibest.harness-default"),
-        60_000,
-      )
+      await until("vibest.agent-files back", async () => (await active()).includes("vibest.agent-files"), 60_000)
       expect((await w.serverPid()) === pid, "vibestd restarted")
     },
   },
@@ -494,7 +465,7 @@ export default Plugin.define({ id: "user-${n + 1}", effect: () => Effect.void })
         const id = await runId(w, { prompt: ask("promised") })
         const e = await entry(w, id)
         expect(
-          e?.harness === "pi" && e.routing?.decisions.provider === "promised",
+          e?.harness === "pi" && e.routing?.decisions.provider === "plugin:promised",
           `routed session: ${JSON.stringify(e)}`,
         )
         await resultOf(w, id, "promised")

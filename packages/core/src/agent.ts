@@ -3,7 +3,8 @@ export * as Agent from "./agent.ts"
 export * from "./agent/registry.ts"
 
 export {
-  definitionLaunch,
+  defaultHarness,
+  launchGroup,
   type LaunchChoice,
   definitionIn,
   definitionOf,
