@@ -310,7 +310,7 @@ const make = Effect.gen(function* () {
       const ready =
         viewer?.locate === undefined || runtime === undefined
           ? undefined
-          : yield* environments.ensure(environmentId, runtime, new Map(), true)
+          : yield* environments.ensure(environmentId, runtime)
 
       const ran = yield* environments.ask(environmentId, "remote.run", (link) =>
         Effect.gen(function* () {
