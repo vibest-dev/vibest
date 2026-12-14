@@ -282,7 +282,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "S24",
     title:
-      "vibestd killed (kill -9) after a take the harness never accepted (the Pi subagent and its pane's shell are stopped, so the shell keeps no job control over it, and curl takes for it): the take opens no execution; the next vibestd ends the claim in a not_started execution, leaves the row delivering with one notice, and does not deliver it again",
+      "vibestd killed (kill -9) after a take the harness never accepted (the Pi subagent and its pane's shell are stopped, so the shell keeps no job control over it, and curl takes for it): the take opens no execution; the next vibestd ends the claim in a not_started execution with one notice and the row waits again, once, for the next take",
     run: async (w) => {
       const p = await piProject(w, "s24")
       let shell: number | undefined
@@ -314,26 +314,26 @@ const checks: ReadonlyArray<Check> = [
         await w.killServer(await w.serverPid())
         await p.startServer()
         await until(
-          "the claim ends in a not_started execution that holds its row",
+          "the claim ends in a not_started execution that holds no row",
           () =>
             JSON.stringify(
               row<{ o: string | null; held: number }>(
                 w,
                 `SELECT t.outcome AS o, (SELECT count(*) FROM inbox m WHERE m.recipient_session_id = t.session_id
-                  AND m.recipient_execution_id = t.id AND m.status = 'delivering') AS held
+                  AND m.recipient_execution_id = t.id) AS held
                   FROM execution t WHERE t.session_id = ? ORDER BY t.id DESC LIMIT 1`,
                 sub,
               ),
-            ) === JSON.stringify({ o: "not_started", held: 1 }),
+            ) === JSON.stringify({ o: "not_started", held: 0 }),
           60_000,
         )
         await until(
           "the execution notice arrives",
-          () => p.sendRow(sub, message)?.status === "delivering" && p.notices(sub, "did not start the execution") === 1,
+          () => p.sendRow(sub, message)?.status === "pending" && p.notices(sub, "did not start the execution") === 1,
           30_000,
         )
         await Bun.sleep(3_000)
-        expect(p.sendRow(sub, message)?.status === "delivering", "the unaccepted row moved again")
+        expect(p.sendRow(sub, message)?.status === "pending", "the returned row moved again")
         expect(p.notices(sub, "was not delivered") === 0, "unexpected was-not-delivered notice")
         expect(p.notices(sub, "did not start the execution") === 1, "more than one notice")
 
