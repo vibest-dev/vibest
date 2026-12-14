@@ -6,6 +6,7 @@ import type { Project } from "@vibest/schema/project"
 import {
   addPluginHint,
   describeRun,
+  routedBy,
   SessionLaunchFailed,
   NoRuntime,
   SessionNotFound,
@@ -49,7 +50,7 @@ const present = (
     : rt.present(terminal, info).pipe(Effect.timeout(PRESENT_TIMEOUT), Effect.ignore)
 
 const routingSummaryOf = (decision: Omit<Parameters<typeof describeRun>[0], "harness">, harness: string) =>
-  Object.keys(decision.decisions).length === 0
+  routedBy(decision.decisions).length === 0
     ? undefined
     : describeRun({ harness, provider: decision.provider, model: decision.model, decisions: decision.decisions })
 
@@ -183,21 +184,6 @@ const make = Effect.gen(function* () {
       : Effect.fail(agentNotFound(id, agents))
   }
 
-  const storedChoice = (current: SessionRow | undefined, named: Required<Launch.LaunchChoice>) => {
-    const stored = current?.process
-
-    if (!stored || (named.harness !== undefined && named.harness !== stored.harness))
-      return { harness: named.harness, provider: named.provider, model: named.model }
-
-    const provider = named.provider ?? stored.provider ?? undefined
-
-    return {
-      harness: stored.harness,
-      provider,
-      model: named.model ?? (provider === (stored.provider ?? undefined) ? (stored.model ?? undefined) : undefined),
-    }
-  }
-
   const decide = (input: {
     readonly root: string
     readonly agent: string | undefined
@@ -211,15 +197,31 @@ const make = Effect.gen(function* () {
       const facts = { directory: input.root, parentSessionId: undefined, prompt: "", files: [] }
       const agent = input.agent ?? (yield* plugins.agent(facts))
 
-      const decision = yield* plugins.start({
-        ...facts,
-        agent,
-        ...storedChoice(input.current, input),
-        harnesses: yield* withHarness(harnessList),
-        environmentId: self.id,
-        runtime: input.runtime,
-        parentRuntime: input.current === undefined ? undefined : placedTerminal(input.current)?.runtime,
-      })
+      const stored = input.current?.process
+
+      const decision = yield* plugins.start(
+        {
+          ...facts,
+          agent,
+          harness: input.harness,
+          provider: input.provider,
+          model: input.model,
+          harnesses: yield* withHarness(harnessList),
+          environmentId: self.id,
+          runtime: input.runtime,
+          parentRuntime: input.current === undefined ? undefined : placedTerminal(input.current)?.runtime,
+        },
+        stored
+          ? {
+              type: "stored",
+              stored: {
+                harness: stored.harness,
+                provider: stored.provider ?? undefined,
+                model: stored.model ?? undefined,
+              },
+            }
+          : { type: "new" },
+      )
 
       return { ...decision, agent }
     })

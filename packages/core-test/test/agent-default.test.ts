@@ -2,7 +2,6 @@ import { assert, describe, it } from "@effect/vitest"
 import { Agents } from "@vibest/core/agent/registry"
 import { harnessesLayer, runtimesLayer, subscriptionsLayer } from "@vibest/core/fakes/harnesses"
 import { agentPlugin } from "@vibest/plugin-builtins/agent"
-import { harnessDefaultPlugin } from "@vibest/plugin-builtins/harness-default"
 import { memoryPluginHost } from "@vibest/testkit/bun"
 import { makePlugins } from "@vibest/testkit/session"
 import { testIdentity } from "@vibest/testkit/unit-helpers"
@@ -17,28 +16,14 @@ const facts = (parentSessionId?: string) => ({
 
 const agentCandidate = { source: "builtin:vibest.agent", revision: "1", options: {}, plugin: agentPlugin }
 
-const harnessCandidate = {
-  source: "builtin:vibest.harness-default",
-  revision: "1",
-  options: {},
-  plugin: harnessDefaultPlugin(),
-}
-
 const started = (
   input: ReturnType<typeof facts>,
   options: {
     readonly replaceCoordinator?: boolean
-    readonly agentLast?: boolean
     readonly withoutAgent?: boolean
   } = {},
 ) =>
-  makePlugins(
-    options.withoutAgent === true
-      ? [harnessCandidate]
-      : options.agentLast === true
-        ? [harnessCandidate, agentCandidate]
-        : [agentCandidate, harnessCandidate],
-  ).pipe(
+  makePlugins(options.withoutAgent === true ? [] : [agentCandidate]).pipe(
     Effect.tap(() =>
       options.replaceCoordinator === true
         ? Effect.flatMap(Agents.Service, (agents) =>
@@ -96,23 +81,19 @@ describe("session.agent.choose", () => {
 
       assert.strictEqual(entry.agent, "coordinator")
       assert.strictEqual(entry.harness, "claude")
-      assert.strictEqual(entry.decisions.harness, "vibest.harness-default")
+      assert.strictEqual(entry.decisions.harness, "default")
       assert.strictEqual(spawned.agent, "general")
     }),
   )
 
-  it.effect(
-    "the chosen agent's definition sets the harness before session.start.before, whichever plugin loads first",
-    () =>
-      Effect.gen(function* () {
-        for (const agentLast of [false, true]) {
-          const decision = yield* started(facts(), { replaceCoordinator: true, agentLast })
+  it.effect("the chosen agent's definition sets the harness before session.start.before", () =>
+    Effect.gen(function* () {
+      const decision = yield* started(facts(), { replaceCoordinator: true })
 
-          assert.strictEqual(decision.agent, "coordinator")
-          assert.strictEqual(decision.harness, "pi")
-          assert.strictEqual(decision.decisions.harness, "agent:coordinator")
-        }
-      }),
+      assert.strictEqual(decision.agent, "coordinator")
+      assert.strictEqual(decision.harness, "pi")
+      assert.strictEqual(decision.decisions.harness, "agent:coordinator")
+    }),
   )
 
   it.effect("no plugin choosing an agent refuses the start with one plain reason", () =>

@@ -310,6 +310,7 @@ describe.concurrent("Session", () => {
       assert.include(error.message, "no harness to inherit")
       assert.include(error.message, "this environment can run: ")
     }),
+    { missingBinary: ["claude"] },
   )
 
   test(

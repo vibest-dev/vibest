@@ -16,6 +16,10 @@ export type StartInput = Omit<VibestPlugin.SessionStartBefore, "subscriptions" |
   readonly files?: ReadonlyArray<string>
 }
 
+export type StartKind =
+  | { readonly type: "new"; readonly parent?: LaunchChoice | undefined }
+  | { readonly type: "stored"; readonly stored: LaunchChoice }
+
 export interface RunDecision extends Routing {
   readonly prompt: string
   readonly harness: string | undefined
@@ -31,7 +35,7 @@ export interface Interface {
   ) => Effect.Effect<string, SessionRefused | PluginsNotActive>
   readonly start: (
     input: StartInput,
-    inherit?: LaunchChoice,
+    kind?: StartKind,
   ) => Effect.Effect<RunDecision, SessionRefused | PluginsNotActive | AgentNotFound>
   readonly guard: (event: VibestPlugin.ToolExecuteBefore) => Effect.Effect<string | undefined>
   readonly list: Effect.Effect<ReadonlyArray<PluginInfo>>

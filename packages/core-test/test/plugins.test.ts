@@ -103,15 +103,11 @@ describe("plugins: start hook", () => {
 
       assert.strictEqual(s.harness, "claude")
       assert.strictEqual(s.model, "claude-haiku-5-5")
-      assert.deepStrictEqual(s.decisions, { harness: "route", model: "route", prompt: "route" })
+      assert.deepStrictEqual(s.decisions, { harness: "plugin:route", model: "plugin:route", prompt: "plugin:route" })
       const row = (yield* sessionStore.getSession(s.sessionId))!
       assert.strictEqual(harnessIdOf(row), "claude")
       assert.strictEqual(row.process?.model ?? null, "claude-haiku-5-5")
-      assert.deepStrictEqual(row.process?.routing?.decisions, {
-        harness: "route",
-        model: "route",
-        prompt: "route",
-      })
+      assert.deepStrictEqual(row.process?.routing?.decisions, s.decisions)
       yield* until(herdr.callsTo("open"), (c) => c.length > 0)
       const args = (yield* herdr.callsTo("open"))[0]!.argv
       assert.include(args.join(" "), "--model claude-haiku-5-5")
@@ -191,7 +187,10 @@ describe("plugins: start hook", () => {
       assert.strictEqual(unset._tag, "NoHarnessChosen")
       assert.include(unset.message, "no harness to inherit")
     }),
-    { plugins: [write("editor", (e) => ({ harness: e.prompt === "unset" ? undefined : "vim" }))] },
+    {
+      plugins: [write("editor", (e) => ({ harness: e.prompt === "unset" ? undefined : "vim" }))],
+      missingBinary: ["claude"],
+    },
   )
 
   onHost(

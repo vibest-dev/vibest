@@ -11,20 +11,10 @@ import { SqlClient } from "effect/sql"
 describe("vibest.sock", () => {
   const seenDirectory = { directory: "" }
   test(
-    "Session.Claim schedules with the project directory, not its key; a new root session with no harness fails, a reopened one keeps its harness",
+    "Session.Claim schedules with the project directory, not its key; a reopened one keeps its harness",
     Effect.gen(function* () {
       const repo = yield* makeRepository
       const c = yield* asCli(yield* client, repo)
-
-      const first = yield* Effect.flip(
-        c["server.session"]["session.claim"]({
-          headers: {},
-          payload: { agent: "general", runtime: "herdr", terminal: { id: "test/p1" } },
-        }),
-      )
-
-      assert.strictEqual(first._tag, "SessionLaunchFailed")
-      assert.match(first.message, /no harness was chosen/)
 
       const claimed = yield* c["server.session"]["session.claim"]({
         headers: {},
