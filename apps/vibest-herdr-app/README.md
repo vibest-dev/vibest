@@ -13,6 +13,8 @@ Vibest's own interface for [herdr-app](https://herdr.dev) 0.1.21. Private: not p
 - **The right panel**: Overview, Agents, Issues, Notes, Changes and Files.
 
 An environment vibestd cannot reach shows under the project list with the state vibestd reports.
+Settings > Look > Marks (`settings.json` `layouts.vibest.space_marks`, as in herdr's own layout) marks projects and
+spaces with a color dot (default) or a colored square with letters; a project's favicon shows in the letter style.
 
 All data comes from vibest. The interface never shows vibest's raw error text.
 

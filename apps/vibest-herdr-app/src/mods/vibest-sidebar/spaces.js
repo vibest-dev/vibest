@@ -30,6 +30,7 @@ import {
   kindIcon,
   machineIcon,
 } from "../../shared/machine-icons.ts"
+import { lettersOn } from "../../shared/mark-style.ts"
 import { isProjectSpace } from "../../shared/project-space.ts"
 import { selectSpace, showTabs, viewMode } from "../../shared/session-ui.ts"
 import { SMALL, TEXT } from "../../shared/text-size.ts"
@@ -829,7 +830,10 @@ export default class Spaces {
           .when(Boolean(tree), (el) =>
             el.pl(16).child(svg("mods/workspace-chrome/branch.svg").size(16).flex_none().text_color(t.dim)),
           )
-          .when(!tree, (el) =>
+          .when(!tree && !lettersOn(), (el) =>
+            el.child(h_flex().w(15).flex_none().justify_center().child(div().size(9).rounded(3).bg(fill))),
+          )
+          .when(!tree && lettersOn(), (el) =>
             el.child(
               h_flex()
                 .size(18)

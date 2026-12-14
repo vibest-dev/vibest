@@ -6,6 +6,7 @@ import { actionPill } from "../../shared/card.ts"
 import { openProjectContextMenu } from "../../shared/context-menu.ts"
 import { iconButton } from "../../shared/icon-button.ts"
 import { machineIcon } from "../../shared/machine-icons.ts"
+import { lettersOn } from "../../shared/mark-style.ts"
 import { otherEnvironments, type ProjectGroup } from "../../shared/project-groups.ts"
 import { chosenMark, type MarkChoice } from "../../shared/project-mark.ts"
 import { openProject, openProjectNewMenu, relativeTime, type Selected, statusText } from "../../shared/session-ui.ts"
@@ -35,6 +36,8 @@ const LINK_ICON = 14
 const HEADER = 32
 const MARK = 18
 const MARK_WIDE = 22
+const DOT = 9
+const DOT_BOX = 15
 
 export class ProjectsView {
   constructor(
@@ -77,9 +80,12 @@ export class ProjectsView {
     const choice = this.ui.marks[g.key]
     const picture = choice ? null : this.ui.favicon(g)
 
-    if (picture !== null) return image(picture).size(MARK).flex_none().rounded(RADIUS_SMALL)
-
     const mark = chosenMark(g.label, choice)
+
+    if (!lettersOn())
+      return h_flex().w(DOT_BOX).flex_none().justify_center().child(div().size(DOT).rounded(3).bg(mark.color))
+
+    if (picture !== null) return image(picture).size(MARK).flex_none().rounded(RADIUS_SMALL)
 
     return h_flex()
       .h(MARK)
