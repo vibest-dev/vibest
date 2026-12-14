@@ -1,7 +1,7 @@
 # vibest plugin API
 
 This is the reference for `@vibest/plugin`, the API a plugin you write uses. Every field a plugin can see is on this
-page. vibest's own integrations (harnesses, runtimes, machine links) use a separate built-in context that is not
+page. vibest's own integrations (harnesses, runtimes, environment links) use a separate built-in context that is not
 published and not described here.
 
 **Status.** No vibest API is declared stable yet (see "What is promised" below). Members marked _stable_ are the ones
@@ -228,7 +228,7 @@ the supported ones, so a plugin that registers it at load fails to load and `vib
   _write_ below; vibest copies those fields back only when the callback returns in time.
 - The event is sealed. Assigning to a field that is not writable, adding a field, or deleting one throws at once
   (a defect in the Effect form):
-  `start.before may not write machine; it may write prompt, harness, provider, model`. Values under a read-only field
+  `start.before may not write environmentId; it may write prompt, harness, provider, model`. Values under a read-only field
   (arrays, objects) are frozen.
 - When the callback returns, every writable field is decoded against its type. A value of the wrong type fails the
   callback with the field named: `start.before wrote a value it may not: Expected string | undefined at ["harness"]`,
@@ -247,7 +247,7 @@ with the new options. vibest does not validate it.
 
 ### `session.hook("start.before")`
 
-Fires before every agent session starts on this machine, the entry session included, and again when `vibest handoff`
+Fires before every agent session starts in this environment, the entry session included, and again when `vibest handoff`
 moves a session to another harness. It decides the harness, provider and model. A rewrite of `prompt` becomes the task
 only for a session dispatched with a new task. A handoff keeps the task already recorded and does not write this prompt
 into the session. The entry session does not submit this prompt.
@@ -295,7 +295,7 @@ type HarnessEntry = {
 
 ### `session.list` and `session.get`
 
-`list()` answers the live and waiting sessions on this machine: one whose process has not ended, one that has not
+`list()` answers the live and waiting sessions in this environment: one whose process has not ended, one that has not
 started and is not archived, and one waiting to start. A stopped session is omitted unless it is waiting to start, and
 an archived session is omitted. `get(sessionId)` answers one session, stopped or archived included, or `undefined`
 when the id is unknown.
@@ -350,7 +350,7 @@ when the id is unknown.
 `send(sessionId, { text, requestId? })` queues a message from the plugin to a session, as `vibest send` does. The
 recipient's model sees it as a message from vibest naming the plugin (`Message from Vibest · <plugin id>`), and the
 inbox row's sender is `{ type: "plugin", plugin: <id> }`. A message to a session that has ended goes to the nearest
-running session above it on this machine. `requestId` is an idempotency key the plugin chooses: any non-empty text of
+running session above it in this environment. `requestId` is an idempotency key the plugin chooses: any non-empty text of
 at most 256 characters, the same type as `requestId` of the HTTP `session.send` and of `session.inbox.enqueued`. A
 second send with the same `requestId` queues nothing, so a plugin that replays its work after a reload does not send
 twice. An input that does not decode is a defect naming the field (a rejection in the Promise form). It fails with
@@ -380,7 +380,7 @@ subscribe<const T extends readonly [EventType, ...ReadonlyArray<EventType>]>(inp
 subscribe(input?: { readonly types?: ReadonlyArray<EventType> }): Stream.Stream<EventOf<EventType>>
 ```
 
-A `Stream` (an `AsyncIterable` in the Promise form) of the facts vibest records on this machine, each after it is committed, in commit order. A
+A `Stream` (an `AsyncIterable` in the Promise form) of the facts vibest records in this environment, each after it is committed, in commit order. A
 nonempty tuple of `types` narrows the events. An omitted filter, an empty list, or any array that is not a nonempty tuple does not: the type is
 every public event, and that is also what the host emits for an omitted or empty filter. A dynamic list still filters at runtime when it is not
 empty, so the consumer checks `event.type`. It is live: no replay of earlier facts, no cursor. An unknown type is logged and
@@ -405,10 +405,10 @@ Shared payload parts:
 type Actor =
   | {
       readonly type: "session"
+      readonly environmentId: string
       readonly sessionId: string
       readonly agent?: string
       readonly title?: string
-      readonly machine?: string
     }
   | { readonly type: "plugin"; readonly plugin: string }
   | { readonly type: "vibest" }
@@ -423,6 +423,7 @@ type Actor =
 type Repository = { readonly path: string; readonly url?: string }
 
 type Failure = { readonly message: string; readonly kind?: "limit"; readonly resetAt?: number }
+type SessionRef = { readonly environmentId: string; readonly sessionId: string }
 ```
 
 | Type                                             | Payload (`data`)                                                                                                   | When                                          |
@@ -436,7 +437,7 @@ type Failure = { readonly message: string; readonly kind?: "limit"; readonly res
 | `session.renamed`                                | `sessionId`, `title`                                                                                               |                                               |
 | `session.directory.changed`                      | `sessionId`, `directory`                                                                                           |                                               |
 | `session.archived`                               | `sessionId`, `actor?`                                                                                              |                                               |
-| `session.linked` / `session.unlinked`            | `sessionId`, `toSessionId`, `toMachineId?`, `actor?`                                                               | a link between sessions is added or removed   |
+| `session.linked` / `session.unlinked`            | `sessionId`, `from: SessionRef`, `to: SessionRef`, `actor?`                                                        | a link between sessions is added or removed   |
 | `session.execution.started`                      | `sessionId`, `executionId`                                                                                         | the agent began working                       |
 | `session.execution.succeeded`                    | `sessionId`, `executionId`, `reply?`                                                                               | it finished with a reply                      |
 | `session.execution.failed`                       | `sessionId`, `executionId`, `failure: Failure`, `reply?`                                                           | it failed (`kind: "limit"` for a usage limit) |
@@ -445,8 +446,8 @@ type Failure = { readonly message: string; readonly kind?: "limit"; readonly res
 | `session.inbox.enqueued`                         | `sessionId`, `messageId`, `sender: Actor`, `requestId?`, `aboutSessionId?`, `text`, `delivery: "steer" \| "queue"` | a message was queued for the session          |
 | `session.inbox.delivered`                        | `sessionId`, `messageId`, `recipientExecutionId`                                                                   | it reached the agent                          |
 | `session.inbox.failed` / `session.inbox.dropped` | `sessionId`, `messageId`, `reason`                                                                                 | it could not be delivered / was dropped       |
-| `machine.added`                                  | `name`, `machineId`                                                                                                | another machine was added                     |
-| `machine.removed`                                | `name`                                                                                                             | it was removed                                |
+| `environment.added`                              | `environmentId`, `name`                                                                                            | another environment was added                 |
+| `environment.removed`                            | `environmentId`                                                                                                    | it was removed                                |
 
 Optional fields (`?`) are left out when not set. Times are ms since the epoch; ids of executions and messages are
 integers. A fact's own id is `eventId` and its time is `createdAt`, the same fields as `GET /api/event`. `id` and
@@ -454,7 +455,7 @@ integers. A fact's own id is `eventId` and its time is `createdAt`, the same fie
 
 The HTTP event stream (`GET /api/event`) carries the same events with the same payloads.
 
-`routing` is no longer on `session.created` or `session.handoff.done`, and `target` is no longer on `machine.added` (protocol 60, generation 30). A plugin-only caller has no replacement: `event.subscribe` is not sent `session.updated` or `machine.updated`, the plugin API has no `machine.list`, and `session.list` / `session.get` omit `routing`. An HTTP client can read the current row where the field is still present (`routing` on `session.updated`, `target` on `machine.updated` or `machine.list`). That row is not the historical fact. The stored events are unchanged. Another machine has to run this generation too: `event.subscribe` is forwarded, and a different generation does not connect.
+`routing` is not on `session.created` or `session.handoff.done`, and `target` is not on `environment.added`. A plugin-only caller has no replacement: `event.subscribe` is not sent `session.updated` or `environment.updated`, the plugin API has no `environment.list`, and `session.list` / `session.get` omit `routing`. An HTTP client can read the current row where the field is still present (`routing` on `session.updated`, `target` on `environment.updated` or `environment.list`). That row is not the historical fact. The stored events are unchanged. Another environment has to run this generation too: `event.subscribe` is forwarded, and a different generation does not connect.
 
 ## Experimental
 
@@ -463,8 +464,8 @@ live under `context.experimental`.
 
 ### `agent.hook("experimental.choose.before")`
 
-Fires on this machine, before `start.before`, when a start here names no agent. That includes a session this machine
-forwards to another machine: the agent is chosen here and sent with the call, and the other machine does not ask again.
+Fires in this environment, before `start.before`, when a start here names no agent. That includes a session this environment
+forwards to another environment: the agent is chosen here and sent with the call, and the other environment does not ask again.
 A caller that names an agent is final and this hook is not asked.
 
 | Field             | Type                  | Read/write | Meaning                               | Picked from                   |
@@ -508,8 +509,8 @@ Experimental because tool names and inputs differ per harness and are passed thr
 
 ```ts
 type SessionStatus = {
+  readonly environmentId: string
   readonly sessionId: string
-  readonly machine?: string
   readonly status: "idle" | "working" | "blocked" | "unseen_turn" | "unknown"
   readonly finishedTurns: number | null
   readonly git:
@@ -525,7 +526,7 @@ type SessionStatus = {
 }
 ```
 
-`machine` is optional and omitted; a status read here does not name a machine. `Session.Status` as `vibest read` prints
+`environmentId` is this environment's id. `Session.Status` as `vibest read` prints
 it. Experimental because it is an observation of the terminal, which may move.
 
 ## Errors
