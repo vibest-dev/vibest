@@ -21,18 +21,11 @@
     "@oxlint/plugins": "1.96.0",
     "bumpp": "12.3.0",
     "effect": "catalog:",
-    "lint-staged": "17.6.3",
     "oxfmt": "0.81.0",
     "oxlint": "1.96.0",
     "tsrs": "7.1.0-beta.tsrs7",
     "turbo": "^2.11.14",
     "typescript": "7.0.2"
-  },
-  "lint-staged": {
-    "*": [
-      "oxlint --fix --no-error-on-unmatched-pattern",
-      "oxfmt --no-error-on-unmatched-pattern"
-    ]
   },
   "packageManager": "pnpm@12.25.1"
 }

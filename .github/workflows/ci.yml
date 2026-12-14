@@ -73,8 +73,6 @@ jobs:
           filter: blob:none
       - uses: ./.github/actions/setup
 
-      - if: matrix.part.name == 'workspace'
-        run: pnpm run format:check
       - if: matrix.part.name == 'workspace' && github.ref != 'refs/heads/main'
         run: bun packages/protocol/script/compat.ts
       - run: pnpm run check test:unit ${{ matrix.part.filter }}
