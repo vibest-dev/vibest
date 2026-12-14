@@ -30,14 +30,13 @@ agy's other settings and credentials are not read or changed.
 
 ## Limits (agy 1.5.9)
 
-- Esc fires no `Stop`: the execution stays open until the next `Stop`, `vibest interrupt` or the process exit, and
-  queued messages wait for it.
+- Esc fires no hook, and vibest does not work around it: an execution the person stops with Esc stays open until
+  agy's next `Stop`, `vibest interrupt` or the process exit, and queued messages wait for it.
 - The guard is fail-open where agy is: a hook agy cannot start, or one past its 30 s timeout, is skipped and the tool
   runs, with nothing else asking first (`--dangerously-skip-permissions`).
 - Each new folder a session runs in (every worktree) is added to the profile's `trustedWorkspaces` by agy itself when
   vibest accepts its trust dialog; the list grows by one entry per session, and vibest never reads or cleans it.
-- On herdr-core nothing shows agy blocked (sign-in, a plan waiting for approval), and an execution ended by Esc stays
-  open until the next `Stop` or `vibest interrupt`.
+- On herdr-core nothing shows agy blocked (sign-in, a plan waiting for approval).
 - Usage: vibest has no agy usage data (it never runs agy's print mode, which opens a browser sign-in when agy is
   signed out); a session that hits a model's limit ends at its `Stop` with agy's error.
 

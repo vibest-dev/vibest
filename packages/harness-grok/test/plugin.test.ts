@@ -162,6 +162,27 @@ describe("@vibest/harness-grok", () => {
     )
   })
 
+  it("drops a cancelled turn's StopCancelled that arrives after the next turn's UserPromptSubmit", async () => {
+    recorded.length = 0
+    respond(() => ({ status: 204 }))
+    const env = { ...agent, VIBEST_PROCESS_ID: "9" }
+    const next = event("UserPromptSubmit", "main", { prompt: "next", promptId: "p2" })
+    const done = event("Stop", "main", { reason: "end_turn", lastAssistantMessage: "ok", promptId: "p2" })
+
+    for (const [name, body] of [
+      ["UserPromptSubmit", event("UserPromptSubmit", "main", { prompt: "first", promptId: "p1" })],
+      ["UserPromptSubmit", next],
+      ["StopCancelled", event("StopCancelled", "main", { cancelledBy: "user", promptId: "p1" })],
+      ["Stop", done],
+    ] as const)
+      assert.deepStrictEqual(await run(name, env, body), { code: 0, stdout: "" }, name)
+
+    assert.deepStrictEqual(recorded.map((r) => [r.path, r.body]).slice(1), [
+      ["/api/hook/grok/prompt", next],
+      ["/api/hook/grok/execution-end", done],
+    ])
+  })
+
   it("is a no-op outside a vibest session", async () => {
     recorded.length = 0
     assert.deepStrictEqual(await run("PreToolUse", {}, "{}"), { code: 0, stdout: '{"decision":"allow"}' })

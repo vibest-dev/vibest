@@ -1067,7 +1067,8 @@ folder for the project folder or scratchpad. The hooks run `sh` with the
 script under `${GROK_PLUGIN_ROOT}`: `SessionStart` records the process's own grok session id and reports ready,
 `UserPromptSubmit` is a typed prompt, `PreToolUse` is the fail-closed guard (`{"decision":"allow"|"deny"}`), and
 `Stop` (reason `end_turn`), `StopFailure` and `StopCancelled` end the execution as completed, failed or interrupted
-(`cancelledBy: user`). Prompts and turn ends of another session id (grok's subagents) are not posted, and a report
+(`cancelledBy: user`). A turn end whose `promptId` started before the newest `UserPromptSubmit` (grok can report a
+cancelled turn after the next prompt) is not posted. Prompts and turn ends of another session id (grok's subagents) are not posted, and a report
 naming `subagentType` is ignored. Every hook but the guard prints nothing and exits 0, because grok reads a printed
 decision or exit 2 as a block. vibest gives the session its id with `-s` and resumes it with `-r`; messages are
 typed without clearing the box first. `Ctrl+A Ctrl+K` follows the tracked open execution (`Typed.prompt` or `openFirst`) after an observed stop (the terminal left working and blocked, or that execution completed, failed, or was interrupted, within the stop wait) from interrupt, a steered send, stop, or archive, and can erase a draft typed during that execution; an unobserved stop sends no keys (`Esc Esc` opens grok's rewind picker). Not clearing first does not keep a draft unsent. `Ctrl+C` interrupts.
