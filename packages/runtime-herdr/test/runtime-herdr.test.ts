@@ -1,5 +1,5 @@
+import { BunServices } from "@effect/platform-bun"
 import { assert, describe, it } from "@effect/vitest"
-import { services } from "@vibest/cli/vibestd/platform.bun"
 import { HerdrError, type HerdrClient, type Method, type ParamsOf, type PushFrame } from "@vibest/herdr-sdk"
 import type { Runtime } from "@vibest/plugin/builtin"
 import { HerdrPool } from "@vibest/runtime-herdr/pool"
@@ -79,7 +79,7 @@ const scriptedSend = (agentNotReadyRefusals: number) =>
     yield* Fiber.join(sending)
 
     return calls.map((c) => c.method).filter((m) => m !== "agent.get")
-  }).pipe(Effect.provide(services))
+  }).pipe(Effect.provide(BunServices.layer))
 
 describe("send to an agent herdr started", () => {
   it.effect("waits until herdr marks it ready, then prompts it: no text typed into a launch still pending", () =>
@@ -114,7 +114,7 @@ describe("send to an agent herdr started", () => {
       const methods = calls.map((c) => c.method)
       assert.strictEqual(methods.filter((m) => m === "agent.prompt").length, 2)
       assert.notInclude(methods, "pane.send_input")
-    }).pipe(Effect.provide(services)),
+    }).pipe(Effect.provide(BunServices.layer)),
   )
 
   it.effect("an agent herdr never marks ready gets the text as one paste with Enter (pane.send_input)", () =>
@@ -155,7 +155,7 @@ describe("pane events", () => {
         terminal: TerminalRuntime.terminalOf("s", "w1:p2"),
         status: "done",
       })
-    }).pipe(Effect.provide(services)),
+    }).pipe(Effect.provide(BunServices.layer)),
   )
 })
 
@@ -213,7 +213,7 @@ describe("herdr event stream", () => {
       assert.include(JSON.stringify(logs), "socket closed")
       assert.strictEqual(yield* Queue.size(seen), 0)
     }).pipe(
-      Effect.provide(services),
+      Effect.provide(BunServices.layer),
       Effect.provide(
         Logger.layer([Logger.make((entry) => void logs.push([entry.message, Cause.pretty(entry.cause)]))]),
       ),
@@ -256,7 +256,7 @@ describe("open with stale near", () => {
         calls.map((c) => c.method),
         "workspace.create",
       )
-    }).pipe(Effect.provide(services), Effect.scoped),
+    }).pipe(Effect.provide(BunServices.layer), Effect.scoped),
   )
 
   it.effect("falls back to the default session when near session is unreachable", () =>
@@ -313,6 +313,6 @@ describe("open with stale near", () => {
 
       assert.deepStrictEqual(opened, TerminalRuntime.terminalOf("vibest", "w3:p1"))
       assert.deepStrictEqual(resolved, [{ session: "dead-session" }, { session: "vibest" }])
-    }).pipe(Effect.provide(services), Effect.scoped),
+    }).pipe(Effect.provide(BunServices.layer), Effect.scoped),
   )
 })

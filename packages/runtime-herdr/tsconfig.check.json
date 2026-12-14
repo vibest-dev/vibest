@@ -1,4 +1,4 @@
 {
   "extends": "@vibest/typescript/bun.json",
-  "include": ["test"]
+  "include": ["src", "test"]
 }
