@@ -225,9 +225,6 @@ importers:
       effect:
         specifier: 4.1.7
         version: 4.1.7
-      lint-staged:
-        specifier: 17.6.3
-        version: 17.6.3
       oxfmt:
         specifier: 0.81.0
         version: 0.81.0
@@ -1075,7 +1072,7 @@ importers:
         version: link:../../tools/vitest
       vitest:
         specifier: 'catalog:'
-        version: 5.1.2(@types/node@26.6.11)(vite@8.3.4(@types/node@26.6.11)(jiti@2.7.0)(yaml@2.9.0))
+        version: 5.1.2(@types/node@26.6.11)(vite@8.3.4(@types/node@26.6.11)(jiti@2.7.0)(yaml@2.9.1))
 
   packages/plugin-harnesses:
     dependencies:
@@ -3594,11 +3591,6 @@ packages:
     resolution: {integrity: sha512-WkUDrojuJs0xkgGf2udWxa3yGBRxPtxUkB79i6aCZLRgc7PM8fZe9TosfPDcvEpQZbuFASnHYmRLBLUbmLOIIA==}
     engines: {node: '>= 12.0.0'}
 
-  lint-staged@17.6.3:
-    resolution: {integrity: sha512-MuBskhLFmGK37UlEVMRS5GrMEE3lDZsnCuI9jF0zlxJ+sTSeNiTKaPcx3ewVmAHYXQmrQZapeVuC1RMpDARWsQ==}
-    engines: {node: '>=22.22.1'}
-    hasBin: true
-
   lit-element@4.2.2:
     resolution: {integrity: sha512-aFKhNToWxoyhkNDmWZwEva2SlQia+jfG0fjIWV//YeTaWrVnOxD89dPKfigCUspXFmjzOEUQpOkejH5Ly6sG0w==}
 
@@ -3900,10 +3892,6 @@ packages:
 
   std-env@4.3.0:
     resolution: {integrity: sha512-OtU/EgQ1kIm5KwqQpBC6ZEMXrZRui11w8zgfTWp8cdO9B8OaPsbA8bTHO2P+HNo1VlUTGMVBwPhydu6poeXiag==}
-
-  string-argv@0.4.0:
-    resolution: {integrity: sha512-UOtaksJ3SK3KLHba2i9I27fvuZNfBlImDP5wKsCOxCDMRDNxlipCe8rmnUAaDpqlQ93upnA0SzF2pjWhttozSA==}
-    engines: {node: '>=16.20.0'}
 
   stringify-entities@4.0.5:
     resolution: {integrity: sha512-jNuI2fNNw5ecxrWmgm90R3iH0Kc/94AQwoQWoSUYphWzvmUA2pjFG34H56Z7Z3FkvH3FpYwwewKAa97oQnPFhw==}
@@ -5496,6 +5484,15 @@ snapshots:
     optionalDependencies:
       vite: 8.3.4(@types/node@26.6.11)(jiti@2.7.0)(yaml@2.9.0)
 
+  '@vitest/mocker@5.1.2(vite@8.3.4(@types/node@26.6.11)(jiti@2.7.0)(yaml@2.9.1))':
+    dependencies:
+      '@jridgewell/trace-mapping': 0.3.31
+      '@vitest/spy': 5.1.2
+      estree-walker: 3.0.3
+      magic-string: 1.4.5
+    optionalDependencies:
+      vite: 8.3.4(@types/node@26.6.11)(jiti@2.7.0)(yaml@2.9.1)
+
   '@vitest/spy@5.1.2': {}
 
   '@vue/compiler-core@3.5.47':
@@ -5944,14 +5941,6 @@ snapshots:
       lightningcss-win32-arm64-msvc: 1.33.0
       lightningcss-win32-x64-msvc: 1.33.0
 
-  lint-staged@17.6.3:
-    dependencies:
-      picomatch: 4.0.7
-      string-argv: 0.4.0
-      tinyexec: 1.4.0
-    optionalDependencies:
-      yaml: 2.9.1
-
   lit-element@4.2.2:
     dependencies:
       '@lit-labs/ssr-dom-shim': 1.6.0
@@ -6279,8 +6268,6 @@ snapshots:
 
   std-env@4.3.0: {}
 
-  string-argv@0.4.0: {}
-
   stringify-entities@4.0.5:
     dependencies:
       character-entities-html4: 2.1.0
@@ -6431,6 +6418,19 @@ snapshots:
       jiti: 2.7.0
       yaml: 2.9.0
 
+  vite@8.3.4(@types/node@26.6.11)(jiti@2.7.0)(yaml@2.9.1):
+    dependencies:
+      lightningcss: 1.33.0
+      picomatch: 4.0.7
+      postcss: 8.5.34
+      rolldown: 1.2.13
+      tinyglobby: 0.2.17
+    optionalDependencies:
+      '@types/node': 26.6.11
+      fsevents: 2.3.3
+      jiti: 2.7.0
+      yaml: 2.9.1
+
   vitepress@1.6.4(@algolia/client-search@5.65.1)(@types/node@26.6.11)(lightningcss@1.33.0)(postcss@8.5.34)(search-insights@2.17.3)(typescript@7.0.2):
     dependencies:
       '@docsearch/css': 3.8.2
@@ -6496,6 +6496,27 @@ snapshots:
       tinyexec: 1.4.0
       tinyglobby: 0.2.17
       vite: 8.3.4(@types/node@26.6.11)(jiti@2.7.0)(yaml@2.9.0)
+      why-is-node-running: 3.2.1
+    optionalDependencies:
+      '@types/node': 26.6.11
+    transitivePeerDependencies:
+      - msw
+
+  vitest@5.1.2(@types/node@26.6.11)(vite@8.3.4(@types/node@26.6.11)(jiti@2.7.0)(yaml@2.9.1)):
+    dependencies:
+      '@types/chai': 5.2.3
+      '@vitest/mocker': 5.1.2(vite@8.3.4(@types/node@26.6.11)(jiti@2.7.0)(yaml@2.9.1))
+      chai: 6.3.0
+      es-module-lexer: 2.3.2
+      expect-type: 1.4.0
+      magic-string: 1.4.5
+      obug: 3.0.0
+      picomatch: 4.0.7
+      std-env: 4.3.0
+      tinybench: 6.2.5
+      tinyexec: 1.4.0
+      tinyglobby: 0.2.17
+      vite: 8.3.4(@types/node@26.6.11)(jiti@2.7.0)(yaml@2.9.1)
       why-is-node-running: 3.2.1
     optionalDependencies:
       '@types/node': 26.6.11

@@ -1,0 +1,48 @@
+amends "hk:/Config.pkl"
+import "hk:/Builtins.pkl"
+
+// Formats and lints the staged files and stages the fixes. oxlint and oxfmt come from the workspace's node_modules,
+// pinned in package.json.
+local staged = new Mapping<String, Step> {
+  ["oxlint"] {
+    glob = Builtins.ox_lint.glob
+    check = "node_modules/.bin/oxlint --no-error-on-unmatched-pattern {{files}}"
+    fix = "node_modules/.bin/oxlint --fix --no-error-on-unmatched-pattern {{files}}"
+  }
+  ["oxfmt"] {
+    depends = List("oxlint")
+    glob = Builtins.oxfmt.glob
+    exclude = Builtins.oxfmt.exclude
+    check = "node_modules/.bin/oxfmt --check --no-error-on-unmatched-pattern {{files}}"
+    fix = "node_modules/.bin/oxfmt --no-error-on-unmatched-pattern {{files}}"
+  }
+  ["gofmt"] {
+    glob = "**/*.go"
+    check = #"test -z "$(gofmt -l {{files}})""#
+    fix = "gofmt -w {{files}}"
+  }
+}
+
+hooks {
+  ["pre-commit"] {
+    fix = true
+    stash = "git"
+    steps = staged
+  }
+  // typecheck, lint and test of the turbo packages the pushed commits change and their dependents. Never build as a
+  // target, never the E2E or replay packages: those run in CI. A new branch (no HK_FROM_REF, or one that does not
+  // resolve) compares with where it left main.
+  ["pre-push"] {
+    steps {
+      ["affected"] {
+        check = #"""
+          base=
+          for ref in "$HK_FROM_REF" origin/main vibest-dev/main; do
+            [ -n "$ref" ] && base=$(git merge-base "$ref" HEAD 2>/dev/null) && break
+          done
+          exec node_modules/.bin/turbo run typecheck lint test --filter="...[${base:?no base to compare the push with: fetch main}]" --filter='!@vibest/e2e' --filter='!@vibest/replay'
+          """#
+      }
+    }
+  }
+}
