@@ -8,7 +8,7 @@ import { HttpApi } from "effect/http-api"
 import { VibestApi } from "../src/api.ts"
 import { PageCursor } from "../src/page.ts"
 
-const SCHEMA_SOURCE = path.join(import.meta.dirname, "../../schema/src")
+const SCHEMA_SOURCE = path.dirname(require.resolve("@vibest/schema"))
 
 const exported = async () => {
   const asts = new Set<SchemaAST.AST>()

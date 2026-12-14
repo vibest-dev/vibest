@@ -1,9 +1,9 @@
 import path from "node:path"
 
-const repoDir = path.resolve(import.meta.dir, "../../..")
+const skills = path.dirname(require.resolve("@vibest/skills/package.json"))
 
 export const skillFiles = (): ReadonlyArray<{ readonly rel: string; readonly file: string }> => {
-  const listed = Bun.spawnSync(["git", "ls-files", "-z", "--", "skills"], { cwd: repoDir })
+  const listed = Bun.spawnSync(["git", "ls-files", "-z", "--", "."], { cwd: skills })
 
   if (listed.exitCode !== 0) throw new Error(`git ls-files skills failed: ${listed.stderr.toString()}`)
 
@@ -11,5 +11,5 @@ export const skillFiles = (): ReadonlyArray<{ readonly rel: string; readonly fil
     .toString()
     .split("\0")
     .filter(Boolean)
-    .map((f) => ({ rel: path.posix.relative("skills", f), file: path.join(repoDir, f) }))
+    .map((rel) => ({ rel, file: path.join(skills, rel) }))
 }

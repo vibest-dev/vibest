@@ -179,6 +179,10 @@ export const failure = (
   return new RuntimeApi.RuntimeError({ code: "failed", message: error.message })
 }
 
+const historyBeyond = (rows: number, lines: number) => Math.max(0, lines - rows)
+
+const lastLines = (text: string, lines: number) => (lines > 0 ? text.split("\n").slice(-lines).join("\n") : text)
+
 const failWith = <A, R>(effect: Effect.Effect<A, HcFailure, R>) => effect.pipe(Effect.mapError(failure))
 
 const SHELL_WAIT = Duration.seconds(30)
@@ -497,8 +501,14 @@ export const make = (deps: {
 
     const read: VibestPlugin.Runtime.RuntimeDefinition<HcTerminal>["read"] = (terminal, lines) =>
       reach(terminal).pipe(
-        Effect.flatMap(({ hc, address }) => failWith(hc.call("terminal.read", { terminal: address, lines }))),
-        Effect.map((r) => r.text),
+        Effect.flatMap(({ hc, address }) =>
+          failWith(hc.call("terminal.get", { terminal: address })).pipe(
+            Effect.flatMap((t) =>
+              failWith(hc.call("terminal.read", { terminal: address, lines: historyBeyond(t.rows, lines) })),
+            ),
+          ),
+        ),
+        Effect.map((r) => lastLines(r.text, lines)),
       )
 
     const agentStatus: NonNullable<VibestPlugin.Runtime.RuntimeDefinition<HcTerminal>["agentStatus"]> = (terminal) =>

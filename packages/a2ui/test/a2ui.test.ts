@@ -34,7 +34,7 @@ describe("a2ui", () => {
     const example = card("1-decision.a2ui")
     const written = skill(example)
 
-    assert.strictEqual(fs.readFileSync(path.resolve(packageDir, "../../skills/a2ui/SKILL.md"), "utf8"), written)
+    assert.strictEqual(fs.readFileSync(require.resolve("@vibest/skills/a2ui/SKILL.md"), "utf8"), written)
     assert.include(catalog.instructions ?? "", '"component": "List"')
     assert.notInclude(written, '"component": "List"')
     assert.notInclude(written, '"component": "Image"')
@@ -55,7 +55,7 @@ describe("a2ui", () => {
   })
 
   it("keeps the attention skill as the workflow and points at a2ui for the ui", () => {
-    const attention = fs.readFileSync(path.resolve(packageDir, "../../skills/attention/SKILL.md"), "utf8")
+    const attention = fs.readFileSync(require.resolve("@vibest/skills/attention/SKILL.md"), "utf8")
 
     assert.include(attention, "vibest skill get a2ui")
     assert.notInclude(attention, "Positional Component Signatures")

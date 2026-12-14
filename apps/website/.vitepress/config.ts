@@ -4,7 +4,7 @@ import url from "node:url"
 
 import { defineConfig, type DefaultTheme } from "vitepress"
 
-const docs = url.fileURLToPath(new URL("../../../docs", import.meta.url))
+const docs = path.dirname(url.fileURLToPath(import.meta.resolve("@vibest/docs/package.json")))
 const repository = "https://github.com/vibest-dev/vibest"
 const excluded = ["testing"]
 

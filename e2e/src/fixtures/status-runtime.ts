@@ -57,7 +57,13 @@ const runtime: Omit<Runtime.TypedRuntimeDefinition<typeof Terminal.Type>, "event
       id(terminal),
       ["env", ...Object.entries(launch.env).map(([k, v]) => k + "=" + v), ...launch.argv].map(quote).join(" "),
     ).pipe(Effect.asVoid),
-  read: (terminal, lines) => hc("read", id(terminal), "--lines", String(lines)),
+  read: (terminal, lines) =>
+    hc("get", id(terminal)).pipe(
+      Effect.flatMap((raw) =>
+        hc("read", id(terminal), "--lines", String(Math.max(0, lines - (JSON.parse(raw) as { rows: number }).rows))),
+      ),
+      Effect.map((text) => (lines > 0 ? text.split("\n").slice(-lines).join("\n") : text)),
+    ),
   process: (terminal) =>
     hc("get", id(terminal)).pipe(Effect.map((raw) => ({ running: JSON.parse(raw).state === "live" }))),
   close: (terminal) => hc("kill", id(terminal)).pipe(Effect.asVoid),

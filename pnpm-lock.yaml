@@ -317,6 +317,9 @@ importers:
       '@vibest/client':
         specifier: workspace:*
         version: link:../packages/client
+      '@vibest/docs':
+        specifier: workspace:*
+        version: link:../docs
       '@vibest/protocol':
         specifier: workspace:*
         version: link:../packages/protocol
@@ -342,6 +345,9 @@ importers:
       '@types/bun':
         specifier: 'catalog:'
         version: 1.4.5
+      '@vibest/skills':
+        specifier: workspace:*
+        version: link:../../skills
       '@vibest/typescript':
         specifier: workspace:*
         version: link:../../tools/typescript
@@ -366,6 +372,21 @@ importers:
       '@vibest/core':
         specifier: workspace:*
         version: link:../core
+      '@vibest/harness-agy':
+        specifier: workspace:*
+        version: link:../harness-agy
+      '@vibest/harness-claude':
+        specifier: workspace:*
+        version: link:../harness-claude
+      '@vibest/harness-grok':
+        specifier: workspace:*
+        version: link:../harness-grok
+      '@vibest/harness-opencode':
+        specifier: workspace:*
+        version: link:../harness-opencode
+      '@vibest/harness-pi':
+        specifier: workspace:*
+        version: link:../harness-pi
       '@vibest/platform-bun':
         specifier: workspace:*
         version: link:../platform-bun
@@ -387,6 +408,9 @@ importers:
       '@vibest/server':
         specifier: workspace:*
         version: link:../server
+      '@vibest/skills':
+        specifier: workspace:*
+        version: link:../../skills
       '@vibest/testkit':
         specifier: workspace:*
         version: link:../testkit
@@ -540,12 +564,18 @@ importers:
       '@types/bun':
         specifier: 'catalog:'
         version: 1.4.5
+      '@vibest/cli':
+        specifier: workspace:*
+        version: link:../cli
       '@vibest/client':
         specifier: workspace:*
         version: link:../client
       '@vibest/core':
         specifier: workspace:*
         version: link:../core
+      '@vibest/platform-bun':
+        specifier: workspace:*
+        version: link:../platform-bun
       '@vibest/plugin':
         specifier: workspace:*
         version: link:../plugin
@@ -615,6 +645,9 @@ importers:
       '@types/bun':
         specifier: 'catalog:'
         version: 1.4.5
+      '@vibest/harness-build':
+        specifier: workspace:*
+        version: link:../../tools/harness-build
       '@vibest/protocol':
         specifier: workspace:*
         version: link:../protocol
@@ -679,6 +712,9 @@ importers:
       '@types/bun':
         specifier: 'catalog:'
         version: 1.4.5
+      '@vibest/harness-build':
+        specifier: workspace:*
+        version: link:../../tools/harness-build
       '@vibest/typescript':
         specifier: workspace:*
         version: link:../../tools/typescript
@@ -713,12 +749,12 @@ importers:
       '@types/bun':
         specifier: 'catalog:'
         version: 1.4.5
-      '@vibest/cli':
-        specifier: workspace:*
-        version: link:../cli
       '@vibest/core':
         specifier: workspace:*
         version: link:../core
+      '@vibest/harness-build':
+        specifier: workspace:*
+        version: link:../../tools/harness-build
       '@vibest/platform-bun':
         specifier: workspace:*
         version: link:../platform-bun
@@ -879,6 +915,9 @@ importers:
       '@types/bun':
         specifier: 'catalog:'
         version: 1.4.5
+      '@vibest/harness-build':
+        specifier: workspace:*
+        version: link:../../tools/harness-build
       '@vibest/protocol':
         specifier: workspace:*
         version: link:../protocol
@@ -912,6 +951,9 @@ importers:
       '@types/bun':
         specifier: 'catalog:'
         version: 1.4.5
+      '@vibest/cli':
+        specifier: workspace:*
+        version: link:../cli
       '@vibest/client':
         specifier: workspace:*
         version: link:../client
@@ -1403,6 +1445,9 @@ importers:
       '@vibest/core':
         specifier: workspace:*
         version: link:../core
+      '@vibest/docs':
+        specifier: workspace:*
+        version: link:../../docs
       '@vibest/plugin':
         specifier: workspace:*
         version: link:../plugin
@@ -1421,6 +1466,9 @@ importers:
       '@vibest/server':
         specifier: workspace:*
         version: link:../server
+      '@vibest/skills':
+        specifier: workspace:*
+        version: link:../../skills
       '@vibest/testkit':
         specifier: workspace:*
         version: link:../testkit
@@ -1568,6 +1616,9 @@ importers:
       '@types/bun':
         specifier: 'catalog:'
         version: 1.4.5
+      '@vibest/cli':
+        specifier: workspace:*
+        version: link:../../packages/cli
       '@vibest/typescript':
         specifier: workspace:*
         version: link:../typescript
@@ -1580,6 +1631,9 @@ importers:
       '@types/node':
         specifier: 26.6.11
         version: 26.6.11
+      '@vibest/cli':
+        specifier: workspace:*
+        version: link:../../packages/cli
       '@vibest/protocol':
         specifier: workspace:*
         version: link:../../packages/protocol
@@ -1642,6 +1696,15 @@ importers:
       '@vibest/cli':
         specifier: workspace:*
         version: link:../../packages/cli
+      '@vibest/e2e':
+        specifier: workspace:*
+        version: link:../../e2e
+      '@vibest/plugin':
+        specifier: workspace:*
+        version: link:../../packages/plugin
+      '@vibest/schema':
+        specifier: workspace:*
+        version: link:../../packages/schema
       '@vibest/typescript':
         specifier: workspace:*
         version: link:../typescript

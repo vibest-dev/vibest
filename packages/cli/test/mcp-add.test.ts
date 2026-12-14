@@ -1,10 +1,11 @@
 import { assert, describe, it } from "@effect/vitest"
-import { runVibest as vibest, tempDirectory } from "@vibest/testkit/fakes"
+import { tempDirectory } from "@vibest/testkit/fakes"
 import { Effect } from "effect"
 
 import * as Platform from "#platform"
 
 import { fakeVibestd, readBody, replyJson } from "./fake-vibestd.ts"
+import { runVibest as vibest } from "./run.ts"
 
 const TIMEOUT = 30_000
 
