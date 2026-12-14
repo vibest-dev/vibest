@@ -53,8 +53,6 @@ export const RETRY_FIRST = Duration.millis(250)
 const RETRY_MAX = Duration.seconds(30)
 export const LOGIN_RETRY = [Duration.minutes(2), Duration.minutes(5), Duration.minutes(10)] as const
 
-export const REPAIR_PAUSE = Duration.seconds(30)
-
 const cannotShow = (name: string, kind: string) =>
   `${name}'s ${kind} agents cannot be shown here; vibest read <id> reads them`
 
@@ -145,7 +143,6 @@ const make = Effect.gen(function* () {
     Map<string, { readonly notes: ReadonlyArray<PluginNote>; readonly at: number }>
   >()
 
-  const repairs = new Map<string, { readonly at: number; readonly note: string }>()
   const lock = yield* KeyedMutex.make<Environment.Id>()
   const changes = yield* PubSub.unbounded<EnvironmentChange>()
 
@@ -191,68 +188,86 @@ const make = Effect.gen(function* () {
         .map((r): PluginNote => ({ message: cannotShow(name, shownKind(here, r.runtime)) })),
     )
 
-  const ensure = Effect.fn("Environments.ensure")(
-    (environmentId: Environment.Id, kind: string, sessions: ReadonlyMap<string, TerminalTarget>, always = false) =>
-      lock.withLock(environmentId)(
-        Effect.gen(function* (): Effect.fn.Return<View> {
-          const row = yield* remoteStore.environment(environmentId)
-          const name = row?.name ?? environmentId
-          const here = yield* runtimes.all
-          const locate = here.find((r) => r.id === kind)?.locate
-          const label = shownKind(here, kind)
+  const unrepaired = new Map<string, string>()
 
-          if (row === undefined || locate === undefined) return { terminals: NONE, note: cannotShow(name, label) }
-          const seen = there.get(environmentId)
-          const reported = seen?.runtimes.find((r) => r.runtime === kind)
+  type Seen = View & {
+    readonly repair?: { readonly row: EnvironmentRow; readonly key: string; readonly fallback: string } | undefined
+  }
 
-          if (reported?.link === undefined)
-            return {
-              terminals: NONE,
-              note:
-                seen === undefined
-                  ? `${name} has not answered since vibestd started`
-                  : reported === undefined
-                    ? `${name} has no ${kind} runtime`
-                    : `${kind} on ${name} is ${reported.status}${reported.reason ? ` (${reported.reason})` : ""}`,
-            }
+  const view = Effect.fn("Environments.view")(function* (
+    environmentId: Environment.Id,
+    kind: string,
+    sessions: ReadonlyMap<string, TerminalTarget>,
+  ): Effect.fn.Return<Seen> {
+    const row = yield* remoteStore.environment(environmentId)
+    const name = row?.name ?? environmentId
+    const here = yield* runtimes.all
+    const locate = here.find((r) => r.id === kind)?.locate
+    const label = shownKind(here, kind)
 
-          const look = locate({ environmentName: row.name, target: row.target, link: reported.link }, sessions).pipe(
-            Effect.catchCause((cause) =>
-              Effect.succeed({
-                missing: false,
-                terminals: NONE,
-                note: `${kind} here could not look for ${name}: ${errorMessage(cause)}`,
-              }),
-            ),
-          )
+    if (row === undefined || locate === undefined) return { terminals: NONE, note: cannotShow(name, label) }
+    const seen = there.get(environmentId)
+    const reported = seen?.runtimes.find((r) => r.runtime === kind)
 
-          const first = yield* look
+    if (reported?.link === undefined)
+      return {
+        terminals: NONE,
+        note:
+          seen === undefined
+            ? `${name} has not answered since vibestd started`
+            : reported === undefined
+              ? `${name} has no ${kind} runtime`
+              : `${kind} on ${name} is ${reported.status}${reported.reason ? ` (${reported.reason})` : ""}`,
+      }
 
-          if (!first.missing) return first
-          const key = `${environmentId}\0${kind}`
-          const last = repairs.get(key)
-
-          if (
-            !always &&
-            last !== undefined &&
-            (yield* Clock.currentTimeMillis) - last.at < Duration.toMillis(REPAIR_PAUSE)
-          )
-            return { terminals: NONE, note: last.note }
-          const notes = yield* fire(entryOf(row), "connect.after", kind)
-          const again = yield* look
-
-          if (!again.missing) {
-            repairs.delete(key)
-
-            return again
-          }
-
-          const note = again.note ?? (notes.map(noteText).join("; ") || `${name}'s agents are not in ${label} here`)
-          repairs.set(key, { at: yield* Clock.currentTimeMillis, note })
-
-          return { terminals: NONE, note }
+    const found = yield* locate({ environmentName: row.name, target: row.target, link: reported.link }, sessions).pipe(
+      Effect.catchCause((cause) =>
+        Effect.succeed({
+          missing: false,
+          terminals: NONE,
+          note: `${kind} here could not look for ${name}: ${errorMessage(cause)}`,
         }),
       ),
+    )
+
+    const key = `${environmentId}\0${kind}`
+
+    if (!found.missing) {
+      unrepaired.delete(key)
+
+      return found
+    }
+
+    return {
+      terminals: NONE,
+      note: found.note,
+      repair: { row, key, fallback: `${name}'s agents are not in ${label} here` },
+    }
+  })
+
+  const look = (environmentId: Environment.Id, kind: string, sessions: ReadonlyMap<string, TerminalTarget>) =>
+    Effect.map(view(environmentId, kind, sessions), (found): View =>
+      found.repair === undefined
+        ? found
+        : { terminals: NONE, note: found.note ?? unrepaired.get(found.repair.key) ?? found.repair.fallback },
+    )
+
+  const ensure = Effect.fn("Environments.ensure")((environmentId: Environment.Id, kind: string) =>
+    lock.withLock(environmentId)(
+      Effect.gen(function* (): Effect.fn.Return<View> {
+        const first = yield* view(environmentId, kind, new Map())
+
+        if (first.repair === undefined) return first
+        const notes = yield* fire(entryOf(first.repair.row), "connect.after", kind)
+        const again = yield* view(environmentId, kind, new Map())
+
+        if (again.repair === undefined) return again
+        const note = again.note ?? (notes.map(noteText).join("; ") || again.repair.fallback)
+        unrepaired.set(again.repair.key, note)
+
+        return { terminals: NONE, note }
+      }),
+    ),
   )
 
   const set = (entry: Entry) =>
@@ -493,7 +508,7 @@ const make = Effect.gen(function* () {
             runtimes,
             (r) =>
               (environment.status === "connected"
-                ? ensure(environment.environmentId, r.runtime, new Map())
+                ? look(environment.environmentId, r.runtime, new Map())
                 : Effect.succeed<View>({ terminals: NONE, note: `${environment.name} is ${environment.status}` })
               ).pipe(Effect.map((view) => EnvironmentInfo.shown(r.runtime, view))),
             { concurrency: "unbounded" },
@@ -521,7 +536,7 @@ const make = Effect.gen(function* () {
         yield* Effect.forEach(
           kinds,
           (kind) =>
-            ensure(
+            look(
               environmentId,
               kind,
               new Map(
@@ -747,7 +762,7 @@ const make = Effect.gen(function* () {
           there.delete(environmentId)
           noted.delete(environmentId)
 
-          for (const key of repairs.keys()) if (key.startsWith(`${environmentId}\0`)) repairs.delete(key)
+          for (const key of unrepaired.keys()) if (key.startsWith(`${environmentId}\0`)) unrepaired.delete(key)
 
           return { environmentId, name: row.name, notes }
         }),

@@ -301,8 +301,10 @@ runtime plugins subscribe to `environment.connect.after` and `environment.remove
 UUID, display name, SSH target and reported runtimes. A reconnect or runtime registry change can refresh a
 mirror. Runtime hook failures become notes, not a different placement or a failed Vibest connection.
 
-`Environments.ensure` asks the matching runtime's `locate` for a local view. A missing mirror triggers the
-connect hook and a second lookup. After a failed repair, reads reuse the note for 30 s; a run tries again.
+Reads (`vibest ls`, `session.get`, `session.read`, `vibest environment ls`, peer events) only ask the matching runtime's
+`locate` for a local view, without the environment lock: a missing mirror is a note, the last failed repair's note
+when there is one. Repair is `Environments.ensure`, on a run: under the environment lock it fires the connect hook
+and looks again. The connect hook also runs on every connect and when a runtime plugin loads.
 `vibest environment ls` reports `runtimes`, `here` (visibility, runtime alias and notes) and hook notes. It
 does not promise a terminal can be focused, or that another runtime's connection is healthy.
 
@@ -347,7 +349,7 @@ old one fails `herdr machine list`, and that failure is the note. `connect` give
 environment hook's 30 s bound. `remove` runs `herdr machine remove <id>` for the profile of the link's session, or with no
 link the one with the event's target and session `default` (several: a note); removing a profile leaves B's sessions
 running. There is no re-check on a herdr server restart: the catalog is a client state file that a restart keeps, and
-`ensure` repairs at the next use.
+`ensure` repairs at the next run.
 
 herdr saves only a B session whose server is its own session leader (`getsid(0) == getpid()`, reported as
 `detached_server_daemon` by `ping`). Agents started by other environments open in B's session `default`; when it is not running,

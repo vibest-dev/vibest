@@ -1,6 +1,5 @@
 import { assert, describe, it } from "@effect/vitest"
 import { cliHeaders, withHeaders } from "@vibest/client/client"
-import { REPAIR_PAUSE } from "@vibest/core/environment/environments"
 import { ENVIRONMENT_TIMEOUT } from "@vibest/core/plugin"
 import type { RunInput } from "@vibest/core/session"
 import { type Environment, Plugin } from "@vibest/plugin/builtin"
@@ -9,7 +8,7 @@ import { ENVIRONMENT_ID_HEADER } from "@vibest/schema/headers"
 import { FakeRuntime, PluginHost, until, untilVirtual, yieldToIo } from "@vibest/testkit/fakes"
 import { entryOn, fakeRuns, MB, Net, repoStack, ssh } from "@vibest/testkit/machines-fakes"
 import * as Platform from "@vibest/testkit/platform"
-import { Duration, Effect, Fiber, PubSub, Stream } from "effect"
+import { Effect, Fiber, PubSub, Stream } from "effect"
 import { TestClock } from "effect/testing"
 
 type Side = {
@@ -202,7 +201,7 @@ describe("another environment's terminals here", () => {
     ),
   )
 
-  it.effect("the runtime forgot B: List, Get and run --environment-id call connect on the owner first", () =>
+  it.effect("the runtime forgot B: List, Get and Read only note it; run --environment-id calls connect first", () =>
     runs(
       Effect.gen(function* () {
         const { A, a, b, onPeer, runOnB, listed } = yield* pair()
@@ -224,9 +223,8 @@ describe("another environment's terminals here", () => {
         yield* yieldToIo
         assert.deepStrictEqual(yield* status, before, "events for unknown terminals are ignored")
         A.mirror.clear()
-        assert.deepStrictEqual((yield* listed(ran.sessionId)).terminal, row.terminal)
-        assert.lengthOf(A.connects, 2)
-        A.mirror.clear()
+        const onB = { runtime: "view", environmentId: b.id, target: { id: `t-${ran.sessionId}` } }
+        assert.deepStrictEqual((yield* listed(ran.sessionId)).terminal, onB)
 
         const got = yield* onPeer(a.raw["server.session"]["session.get"]({ params: { sessionId: ran.sessionId } }))
 
@@ -235,17 +233,19 @@ describe("another environment's terminals here", () => {
           { ...cliHeaders(), [ENVIRONMENT_ID_HEADER]: b.id },
         )
 
-        assert.deepStrictEqual(got.session.terminal, row.terminal)
-        assert.deepStrictEqual(
-          direct.data.find((session) => session.sessionId === ran.sessionId)?.terminal,
-          row.terminal,
+        const unseen = yield* onPeer(
+          a.raw["server.session"]["session.read"]({ params: { sessionId: ran.sessionId }, query: {} }),
         )
-        assert.lengthOf(A.connects, 3)
-        A.mirror.clear()
+
+        assert.deepStrictEqual(got.session.terminal, onB)
+        assert.deepStrictEqual(direct.data.find((session) => session.sessionId === ran.sessionId)?.terminal, onB)
+        assert.strictEqual(unseen.view, "mb's agents are not in view here")
+        assert.lengthOf(A.connects, 1, "reads do not repair")
         const again = yield* runOnB()
         assert.isUndefined(again.notes)
-        assert.lengthOf(A.connects, 4)
+        assert.lengthOf(A.connects, 2)
         assert.strictEqual(A.mirror.get("core-b"), "mb")
+        assert.deepStrictEqual((yield* listed(ran.sessionId)).terminal, row.terminal)
         const other = yield* runOnB("herdr")
         const plain = yield* listed(other.sessionId)
         assert.deepStrictEqual(plain.terminal, {
@@ -259,42 +259,32 @@ describe("another environment's terminals here", () => {
         )
 
         assert.deepStrictEqual(shown.terminal, row.terminal)
-        A.refuse = true
-        A.mirror.clear()
-
-        const unseen = yield* onPeer(
-          a.raw["server.session"]["session.read"]({ params: { sessionId: ran.sessionId }, query: {} }),
-        )
-
-        assert.strictEqual(unseen.view, "cannot add; fix: add by hand")
       }),
     ),
   )
 
-  it.effect(
-    "a hook that hangs: the pause starts when it gives up, so an ls 1 s later and one queued meanwhile wait",
-    () =>
-      runs(
-        Effect.gen(function* () {
-          const { A, runOnB, listed } = yield* pair()
-          const ran = yield* runOnB()
-          A.hang = true
-          A.mirror.clear()
-          const first = yield* Effect.forkChild(listed(ran.sessionId))
-          yield* until(
-            Effect.sync(() => A.connects.length),
-            (n) => n === 2,
-          )
-          const queued = yield* Effect.forkChild(listed(ran.sessionId))
-          yield* yieldToIo
-          yield* TestClock.adjust(ENVIRONMENT_TIMEOUT)
-          yield* Fiber.join(first)
-          yield* Fiber.join(queued)
-          yield* TestClock.adjust(Duration.seconds(1))
-          yield* listed(ran.sessionId)
-          assert.lengthOf(A.connects, 2, "no repair within the pause")
-        }),
-      ),
+  it.effect("a hook that hangs: List, Get and environment ls return at once, beside a run that waits on it", () =>
+    runs(
+      Effect.gen(function* () {
+        const { A, a, onPeer, runOnB, listed } = yield* pair()
+        const ran = yield* runOnB()
+        A.hang = true
+        A.mirror.clear()
+        assert.strictEqual((yield* listed(ran.sessionId)).terminal?.runtime, "view")
+        assert.lengthOf(A.connects, 1, "a read fires no hook")
+        const run = yield* Effect.forkChild(runOnB())
+        yield* until(
+          Effect.sync(() => A.connects.length),
+          (n) => n === 2,
+        )
+        yield* listed(ran.sessionId)
+        yield* onPeer(a.raw["server.session"]["session.get"]({ params: { sessionId: ran.sessionId } }))
+        yield* a.cli(a.raw["server.environment"]["environment.list"]({}))
+        assert.lengthOf(A.connects, 2, "reads neither repair nor wait on the run's repair")
+        yield* TestClock.adjust(ENVIRONMENT_TIMEOUT)
+        yield* Fiber.join(run)
+      }),
+    ),
   )
 
   it.effect(
@@ -324,11 +314,11 @@ describe("another environment's terminals here", () => {
   )
 
   it.effect(
-    "a repair that fails: the note and no address; paused 30 s for ls; run --environment-id tries and starts",
+    "a repair that fails: reads show B's target and no repair; run --environment-id tries and starts; reads show its note",
     () =>
       runs(
         Effect.gen(function* () {
-          const { A, b, ran: onBSide, runOnB, listed } = yield* pair()
+          const { A, b, ran: onBSide, onPeer, a, runOnB, listed } = yield* pair()
           const ran = yield* runOnB()
           A.refuse = true
           A.mirror.clear()
@@ -338,16 +328,19 @@ describe("another environment's terminals here", () => {
             environmentId: b.id,
             target: { id: `t-${ran.sessionId}` },
           })
-          assert.lengthOf(A.connects, 2)
           yield* listed(ran.sessionId)
-          assert.lengthOf(A.connects, 2, "within the pause")
-          yield* TestClock.adjust(REPAIR_PAUSE)
-          yield* listed(ran.sessionId)
-          assert.lengthOf(A.connects, 3, "after the pause")
+          assert.lengthOf(A.connects, 1, "reads do not repair")
           const started = yield* runOnB()
-          assert.lengthOf(A.connects, 4, "run --environment-id does not wait for the pause")
+          assert.lengthOf(A.connects, 2, "run --environment-id repairs")
           assert.deepStrictEqual(started.notes, [{ message: "cannot add; fix: add by hand" }])
           assert.lengthOf(onBSide, 2)
+
+          const unseen = yield* onPeer(
+            a.raw["server.session"]["session.read"]({ params: { sessionId: ran.sessionId }, query: {} }),
+          )
+
+          assert.strictEqual(unseen.view, "cannot add; fix: add by hand")
+          assert.lengthOf(A.connects, 2)
         }),
       ),
   )

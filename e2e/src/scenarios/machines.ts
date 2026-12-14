@@ -819,7 +819,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "M6",
     title:
-      "terminals in another environment: environment add mirrors B's hc core into A's hc; a run --environment-id row's address is A's hc terminal; typing into it on A starts a typed execution on B whose message arrives once; a rename in hc is followed; a mirror removed in hc is added back by the next ls and result; environment rm removes it from hc whatever its name",
+      "terminals in another environment: environment add mirrors B's hc core into A's hc; a run --environment-id row's address is A's hc terminal; typing into it on A starts a typed execution on B whose message arrives once; a rename in hc is followed; a mirror removed in hc is not added back by ls or result but by the next run --environment-id; environment rm removes it from hc whatever its name",
     run: async (w) => {
       let s: Setup | undefined
 
@@ -914,20 +914,26 @@ const checks: ReadonlyArray<Check> = [
 
         const dials = (await fs.readFile(s.log, "utf8")).split("\n").filter((l) => l.includes("vibest connect")).length
         expect((await s.hcA("machine", "rm", "mbx")).code === 0, "hc machine rm mbx")
+        const unrepaired = await shown()
+        expect(
+          unrepaired?.terminal?.target.address?.startsWith("mb") !== true,
+          `ls after hc machine rm: ${JSON.stringify(unrepaired)}`,
+        )
+        const got = (JSON.parse(await s.okA(["result", id8, "--environment-id", s.bId])) as { session: Listed }).session
+        expect(
+          got.terminal?.target.address?.startsWith("mb") !== true,
+          `result after hc machine rm: ${JSON.stringify(got)}`,
+        )
+        expect(!(await hcRows()).some((m) => m.id === core), `ls or result repaired: ${JSON.stringify(await hcRows())}`)
+        await s.run("mten")
+        expect(
+          (await hcRows()).some((m) => m.id === core && m.name === "mb"),
+          `A's hc after the run repaired it: ${JSON.stringify(await hcRows())}`,
+        )
         const repaired = await shown()
         expect(
           repaired?.terminal?.target.address?.startsWith("mb/t") === true,
-          `ls after hc machine rm: ${JSON.stringify(repaired)}`,
-        )
-        expect(
-          (await hcRows()).some((m) => m.id === core && m.name === "mb"),
-          `A's hc after the repair: ${JSON.stringify(await hcRows())}`,
-        )
-        expect((await s.hcA("machine", "rm", "mb")).code === 0, "hc machine rm mb")
-        const got = (JSON.parse(await s.okA(["result", id8, "--environment-id", s.bId])) as { session: Listed }).session
-        expect(
-          got.terminal?.target.address?.startsWith("mb/t") === true,
-          `result after hc machine rm: ${JSON.stringify(got)}`,
+          `ls after the run repaired it: ${JSON.stringify(repaired)}`,
         )
         const dialsAfter = (await fs.readFile(s.log, "utf8")).split("\n").filter((l) => l.includes("vibest connect"))
         expect(dialsAfter.length === dials, "vibest reconnected to repair")

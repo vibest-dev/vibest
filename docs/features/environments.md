@@ -121,7 +121,7 @@ or disconnected peer gives an error, not a local or empty list.
 ## M6. B's herdr-core terminals on A
 
 When both sides use hc, the runtime plugin mirrors B's core as an hc machine. A can show B's terminals under
-their hc addresses, follow a rename and repair a missing mirror on use. Typing there starts an execution on B.
+their hc addresses and follow a rename; a run on B repairs a missing mirror, while listing and reading only note it. Typing there starts an execution on B.
 Removing B drops a mirror no other environment needs. The hc name and address never route a Vibest call.
 
 ## M10. Environment load
@@ -137,7 +137,7 @@ limits up to the root, counting reclaimable page cache as available.
 
 For herdr, a remote run opens in B's `default` session. A's plugin saves a herdr machine for it. The profile
 survives B's detached server restarting; a server that is not its own session leader gets a restart note instead.
-Typing there runs the agent on B. `vibest ls` can repair a missing profile; removing B removes the matching profile.
+Typing there runs the agent on B. `vibest run --environment-id` repairs a missing profile, `vibest ls` only notes it; removing B removes the matching profile.
 
 ## M15. Host kind
 
