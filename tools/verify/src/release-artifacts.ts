@@ -6,10 +6,12 @@ import path from "node:path"
 import { detectPlatformTarget, PLATFORM_TARGETS } from "@vibest/cli/platform-target"
 import { Predicate, Schema } from "effect"
 
-const [version, flag, flagDir] = process.argv.slice(2)
+const [version, flag, flagDir, scope] = process.argv.slice(2)
 
-if (!version || flag !== "--from" || !flagDir) {
-  console.error("usage: bun tools/verify/src/release-artifacts.ts <version> --from <dir>")
+const librariesOnly = scope === "--libraries"
+
+if (!version || flag !== "--from" || !flagDir || (scope !== undefined && !librariesOnly)) {
+  console.error("usage: bun tools/verify/src/release-artifacts.ts <version> --from <dir> [--libraries]")
   process.exit(1)
 }
 
@@ -37,11 +39,9 @@ const packs = path.resolve(flagDir)
 
 const libraries = ["@vibest/schema", "@vibest/plugin"]
 
-const published: ReadonlyArray<string> = [
-  ...libraries,
-  "@vibest/cli",
-  ...PLATFORM_TARGETS.map((t) => `@vibest/cli-${t.id}`),
-]
+const published: ReadonlyArray<string> = librariesOnly
+  ? libraries
+  : [...libraries, "@vibest/cli", ...PLATFORM_TARGETS.map((t) => `@vibest/cli-${t.id}`)]
 
 const Dependencies = Schema.optional(Schema.Record(Schema.String, Schema.String))
 
@@ -183,7 +183,8 @@ const target = detectPlatformTarget()
 const platform = tarballs.get(`@vibest/cli-${target}`)
 const cli = tarballs.get("@vibest/cli")
 
-if (!platform || !cli) errors.push(`no packed @vibest/cli or @vibest/cli-${target}`)
+if (librariesOnly) console.log("== --libraries: no install")
+else if (!platform || !cli) errors.push(`no packed @vibest/cli or @vibest/cli-${target}`)
 else {
   const prefix = path.join(dir, "npm")
   const home = path.join(dir, "home")
@@ -249,7 +250,9 @@ if (errors.length) {
   process.exit(1)
 }
 
-console.log(`release-artifacts: ${tarballs.size} packages checked, vibest v${version} runs on ${target}`)
+console.log(
+  `release-artifacts: ${tarballs.size} packages checked${librariesOnly ? "" : `, vibest v${version} runs on ${target}`}`,
+)
 
 function escape(s: string) {
   return s.replace(/[.+?^${}()|[\]\\]/g, "\\$&")
