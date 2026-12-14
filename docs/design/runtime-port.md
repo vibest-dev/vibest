@@ -156,7 +156,7 @@ the runtime owns its connections to its product.
   (the runtime's `agentStatus`, passed through), and the execution is opened by the prompt hook and closed by the
   execution-end hook. An execution event never changes the status, and a status report never opens or accepts an
   execution. Executions open and close only through hooks, an interrupt and the process exit: no status report
-  opens, accepts or closes one. A harness that misses its end hook (Claude sends no `Stop` after an Esc) leaves the
+  opens, accepts or closes one. A harness that misses its end hook (agy sends no `Stop` after an Esc) leaves the
   execution open until its next end hook, an interrupt or the process exit, and queued messages wait for it. Reconciliation cannot reconstruct a missing reply. A [late report](../features/sessions.md#s5-reading-sessions) naming that
   execution can settle it, never a newer one. Core [does not guess](../../packages/core/src/session/transition.ts) when
   a report without an execution id could belong to an earlier unresolved execution of the same process.
@@ -222,7 +222,7 @@ when that path is missing, relative, unreadable, or the file is not in that shap
 reply rather than the wrong text. `vibest read` still shows the terminal. Hooks carry no marker for agy's own
 subagents, which run their own conversations in the same process: `hook.sh`
 forwards `prompt` and `stop` only for the first conversation the process reports (kept in
-`$TMPDIR/vibest-<uid>/agy-<session>-<process>`). agy fires no `Stop` when the person presses Esc; on herdr the execution then
+`$TMPDIR/vibest-<uid>/agy-<session>-<process>`). agy fires no hook when the person presses Esc, and vibest does not work around it: the execution
 stays open until the next `Stop`, `vibest interrupt`, or the process exit. vibest writes
 nothing to the terminal for agy and sets no `--settings`: classic herdr detects agy's state from its screen (it finds agy by
 process name: vibest types every command line), and on herdr-core agy writes no OSC 7501, so its status is `unknown` and its

@@ -10,6 +10,8 @@ vibest's integration for [Grok Build](https://x.ai) (`grok`):
 - **a typed prompt**: `UserPromptSubmit` posts to `POST /api/hook/grok/prompt`.
 - **the execution end**: `Stop` (a real turn end), `StopFailure` and `StopCancelled` post to
   `POST /api/hook/grok/execution-end`; vibestd writes the session's result (completed, failed or interrupted).
+  grok can report a cancelled turn after the next turn's `UserPromptSubmit`, so the hook records each prompt's
+  `promptId` and does not post a turn end whose `promptId` started before the newest turn.
 - **subagents are left out**: grok's subagents report with their own session id, which is not the one `SessionStart`
   recorded, so their prompts and turn ends are not posted; a failed or cancelled report that names `subagentType` is
   ignored by vibestd.

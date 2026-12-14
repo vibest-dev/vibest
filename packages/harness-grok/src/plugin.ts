@@ -10,8 +10,11 @@ post() {
 in_vibest() {
   [ -n "\${VIBEST_SESSION_ID:-}" ]
 }
+field_of() {
+  printf '%s' "$input" | tr '\\n' ' ' | sed -n 's/.*"'"$1"'" *: *"\\([^"]*\\)".*/\\1/p'
+}
 session_of() {
-  printf '%s' "$input" | tr '\\n' ' ' | sed -n 's/.*"sessionId" *: *"\\([^"]*\\)".*/\\1/p'
+  field_of sessionId
 }
 seen="\${TMPDIR:-/tmp}/vibest-$(id -u)/grok-\${VIBEST_SESSION_ID:-}-\${VIBEST_PROCESS_ID:-}"
 own_session() {
@@ -20,6 +23,12 @@ own_session() {
   mkdir -p -m 700 "\${seen%/*}"
   [ -s "$seen" ] || printf '%s' "$session" >"$seen"
   [ "$(cat "$seen")" = "$session" ]
+}
+# grok reports a cancelled turn off its command loop, so its StopCancelled can come after the next turn's
+# UserPromptSubmit: a turn end whose promptId started before the newest turn is an older turn's.
+older_turn() {
+  turn=$(field_of promptId)
+  [ -n "$turn" ] && grep -qxF -- "$turn" "$seen.turns" 2>/dev/null && [ "$(tail -n 1 "$seen.turns")" != "$turn" ]
 }
 case "\${1:-}" in
   guard)
@@ -44,11 +53,15 @@ case "\${1:-}" in
     ;;
   prompt)
     input=$(cat)
-    if in_vibest && own_session; then post /api/hook/grok/prompt "$input" >/dev/null; fi
+    if in_vibest && own_session; then
+      turn=$(field_of promptId)
+      [ -z "$turn" ] || printf '%s\\n' "$turn" >>"$seen.turns"
+      post /api/hook/grok/prompt "$input" >/dev/null
+    fi
     ;;
   stop)
     input=$(cat)
-    if in_vibest && own_session; then post /api/hook/grok/execution-end "$input" >/dev/null; fi
+    if in_vibest && own_session && ! older_turn; then post /api/hook/grok/execution-end "$input" >/dev/null; fi
     ;;
 esac
 exit 0
