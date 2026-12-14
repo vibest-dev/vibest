@@ -376,7 +376,7 @@ export const make = (deps: {
         if (subscribed) step = yield* Schedule.toStep(FOLLOW_BACKOFF)
 
         const [, delay] = yield* Effect.orDie(step(yield* Clock.currentTimeMillis, undefined))
-        yield* Effect.sleep(delay)
+        yield* events.pause(delay)
       }
     }).pipe(Effect.ensuring(Effect.sync(() => (following = false))))
 
@@ -816,5 +816,6 @@ export const make = (deps: {
       link,
       locate,
       events: events.events,
+      recheck: () => events.recheck,
     })
   })

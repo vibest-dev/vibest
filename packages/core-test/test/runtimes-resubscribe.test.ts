@@ -5,7 +5,7 @@ import { Runtimes } from "@vibest/core/runtime/registry"
 import { Runtime as RuntimeApi } from "@vibest/plugin/builtin"
 import { memoryBus } from "@vibest/testkit/bun"
 import { unusedRuntime } from "@vibest/testkit/session"
-import { Effect, Layer, Queue, Ref, Stream } from "effect"
+import { Effect, Fiber, Layer, Queue, Ref, Stream } from "effect"
 import { TestClock } from "effect/testing"
 
 const layer = Runtimes.layer.pipe(
@@ -112,6 +112,51 @@ describe("a runtime's events stream", () => {
       yield* runtime.status({ status: "offline", reason: "stopped" })
       assert.deepInclude(yield* changed, { runtime: "fake", status: "offline", reason: "stopped" })
       assert.deepStrictEqual(yield* runtimes.here, [{ runtime: "fake", status: "offline", reason: "stopped" }])
+    }).pipe(Effect.provide(layer)),
+  )
+
+  it.effect("the launch check waits for a runtime whose first status is not known yet", () =>
+    Effect.gen(function* () {
+      const runtime = yield* RuntimeApi.makeEvents({ status: "online" })
+      const events = Effect.sleep("1 second").pipe(Effect.as(runtime.events), Stream.unwrap)
+      const runtimes = yield* Runtimes.Service
+      yield* runtimes.transform((editor) =>
+        editor.add(unusedRuntime("late", undefined, { events, recheck: () => runtime.recheck })),
+      )
+      const checked = yield* Effect.forkChild(runtimes.online(runtimes.find("late")!))
+      yield* TestClock.adjust("1 second")
+      yield* Fiber.join(checked)
+    }).pipe(Effect.provide(layer)),
+  )
+
+  it.effect("the launch check asks an offline runtime to look again and takes the server that came back", () =>
+    Effect.gen(function* () {
+      const runtime = yield* RuntimeApi.makeEvents({ status: "offline", reason: "no server answers" })
+      const runtimes = yield* Runtimes.Service
+      yield* runtimes.transform((editor) =>
+        editor.add(
+          unusedRuntime("back", undefined, {
+            events: runtime.events,
+            recheck: () => runtime.status({ status: "online" }),
+          }),
+        ),
+      )
+      yield* Effect.yieldNow
+      yield* runtimes.online(runtimes.find("back")!)
+    }).pipe(Effect.provide(layer)),
+  )
+
+  it.effect("the launch check fails after a short wait when the runtime stays offline", () =>
+    Effect.gen(function* () {
+      const runtime = yield* RuntimeApi.makeEvents({ status: "offline", reason: "no server answers" })
+      const runtimes = yield* Runtimes.Service
+      yield* runtimes.transform((editor) =>
+        editor.add(unusedRuntime("down", undefined, { events: runtime.events, recheck: () => runtime.recheck })),
+      )
+      yield* Effect.yieldNow
+      const checked = yield* Effect.forkChild(Effect.flip(runtimes.online(runtimes.find("down")!)))
+      yield* TestClock.adjust("3 seconds")
+      assert.strictEqual((yield* Fiber.join(checked)).message, "the runtime down is offline (no server answers)")
     }).pipe(Effect.provide(layer)),
   )
 })

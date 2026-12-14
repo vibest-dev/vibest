@@ -92,6 +92,8 @@ const statusOf = (row: RuntimeRow.Status | undefined): RuntimeStatus =>
       ? { status: "online" }
       : { status: row.status, reason: row.reason ?? row.status }
 
+const RECHECK_WAIT = Duration.seconds(3)
+
 const RESUBSCRIBE_BACKOFF = Host.reconnectSchedule({ first: Duration.seconds(1), max: Duration.seconds(30) })
 
 export const make: Effect.Effect<
@@ -213,6 +215,18 @@ export const make: Effect.Effect<
       registry.get().map((runtime) => rowOf(runtime) ?? { runtime: runtime.id, ...statusOf(undefined) }),
     ),
     online: Effect.fn("Runtimes.online")(function* (runtime) {
+      if (statusOf(rowOf(runtime)).status !== "online" && runtime.recheck !== undefined)
+        yield* Effect.scoped(
+          Effect.gen(function* () {
+            const changes = yield* bus.subscribe([RuntimeChanged])
+            yield* runtime.recheck!()
+            yield* Stream.fromSubscription(changes).pipe(
+              Stream.filter((event) => event.data.environmentId === self.id && event.data.runtime === runtime.id),
+              Stream.runHead,
+              Effect.timeoutOption(RECHECK_WAIT),
+            )
+          }),
+        )
       const status = statusOf(rowOf(runtime))
 
       if (status.status !== "online")

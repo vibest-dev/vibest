@@ -351,7 +351,7 @@ export const make = (deps: {
 
           failures = subscribed ? 1 : failures + 1
           const [, delay] = yield* Effect.orDie(step(yield* Clock.currentTimeMillis, undefined))
-          yield* Effect.sleep(delay)
+          yield* socket === deps.socket ? events.pause(delay) : Effect.sleep(delay)
         }
       })
 
@@ -645,5 +645,6 @@ export const make = (deps: {
       doctor,
       attach,
       events: events.events,
+      recheck: () => events.recheck,
     })
   })
