@@ -16,8 +16,7 @@ const buildServer = async (
 ) => {
   const built = await w.run(directory, [
     process.execPath,
-    "run",
-    "build",
+    require.resolve("@vibest/cli/build"),
     vibestd,
     `bun-${process.platform}-${process.arch}`,
     "--no-bytecode",
