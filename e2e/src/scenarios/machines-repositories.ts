@@ -70,10 +70,12 @@ const NEWER = sameLength("9.9.9", "z")
 const otherRelease = async (w: World, version: string) =>
   buildPackagedVibest(w, path.join(w.root, `release-${version}-${crypto.randomUUID().slice(0, 8)}`), {
     patchServer: (bytes) => {
-      const from = `GENERATION = ${GENERATION};`
-      const at = bytes.indexOf(from)
-      expect(at >= 0 && bytes.indexOf(from, at + 1) < 0, `cannot find ${from} in vibestd`)
-      bytes.write(`GENERATION = ${String(GENERATION - 1).padEnd(String(GENERATION).length, " ")};`, at)
+      const declaredUnderAnyBundlerName = new RegExp(`\\bGENERATION\\d* = ${GENERATION};`, "g")
+      const found = [...bytes.toString("latin1").matchAll(declaredUnderAnyBundlerName)]
+      expect(found.length === 1, `cannot find one GENERATION = ${GENERATION}; in vibestd (found ${found.length})`)
+      const [declared] = found as [RegExpExecArray]
+      const name = declared[0].slice(0, declared[0].indexOf(" = "))
+      bytes.write(`${name} = ${String(GENERATION - 1).padEnd(String(GENERATION).length, " ")};`, declared.index)
 
       for (let i = bytes.indexOf(VERSION_LITERAL); i >= 0; i = bytes.indexOf(VERSION_LITERAL, i + 1))
         bytes.write(`"${version}"`, i)
