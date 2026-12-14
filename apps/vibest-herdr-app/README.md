@@ -12,7 +12,7 @@ Vibest's own interface for [herdr-app](https://herdr.dev) 0.1.21. Private: not p
 - **The middle**: the conversation's terminal, its replies, or the start page where you pick a harness.
 - **The right panel**: Overview, Agents, Issues, Notes, Changes and Files.
 
-A machine that is not connected yet shows under the project list with a Connect action.
+An environment vibestd cannot reach shows under the project list with the state vibestd reports.
 
 All data comes from vibest. The interface never shows vibest's raw error text.
 
@@ -190,14 +190,10 @@ Projects merge across machines as a view only (`project-groups.ts`): the key is 
 stays apart from its upstream; a project with several repositories uses all of them; one without a remote stays on its
 own (`environment:environmentId:directory`). This computer comes first and is where a click on the project goes.
 
-Other environments' projects arrive through the local vibestd (`vibest environment add`). The Projects sidebar
-shows disconnected environments and offers Connect for herdr machines it cannot match (`machine-links.ts`).
-The match uses the hc runtime's `here[].as` alias from `environment.list`, not an environment name. That alias needs
-hc on the other machine to answer, so a herdr machine whose ssh target (`hc machine ls`) is an environment's target
-also counts as that environment, the same identity vibest's hc mirror falls back to. Connect is offered only once
-herdr has listed its targets. Connect uses
-`environment.add` with herdr's machine name as the display label and the ssh target `hc machine ls` gives for it.
-A machine herdr reaches with its own command (`--via`) has no ssh target, so it cannot be connected from here. The rows show only while the event stream is live.
+Other environments' projects arrive through the local vibestd (`vibest environment add`); vibestd connects and
+reconnects them on its own. The Projects sidebar reads only `environment.list`: it shows each environment that is not
+connected with the state vibestd reports (`machine-links.ts`) and, for one that needs a login, the command to run.
+It never reads herdr's machines or adds an environment itself. The rows show only while the event stream is live.
 
 ## Build, test, install
 

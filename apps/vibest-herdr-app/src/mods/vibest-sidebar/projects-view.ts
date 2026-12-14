@@ -1,4 +1,4 @@
-import { h_flex, v_flex } from "gpui-base"
+import { h_flex } from "gpui-base"
 import { type Context, div, type Element, image, svg } from "gpui-kit"
 import { home } from "herdr"
 
@@ -24,7 +24,6 @@ export interface ProjectsUi {
   hover(id: string): (on: boolean, cx: Context) => void
   watchCtrl(held: boolean, cx: Context): void
   addProject(): void
-  connectMachine(name: string, cx: Context): void
   readonly copiedLogin: string | null
   copyLogin(command: string, cx: Context): void
 }
@@ -32,7 +31,6 @@ export interface ProjectsUi {
 const ROW = 32
 const LINK_ROW = 26
 const LINK_ACTION_ROW = 28
-const LINK_DETAIL_ROW = 40
 const LINK_ICON = 14
 const HEADER = 32
 const MARK = 20
@@ -177,11 +175,11 @@ export class ProjectsView {
 
   link(row: MachineLinkRow): Element {
     const t = this.t
-    const actionable = row.canConnect || row.login !== null
-    const height = row.detail !== null ? LINK_DETAIL_ROW : actionable ? LINK_ACTION_ROW : LINK_ROW
+    const actionable = row.login !== null
+    const height = actionable ? LINK_ACTION_ROW : LINK_ROW
 
     return h_flex()
-      .id(`machine-link-${row.environmentId ?? row.name}`)
+      .id(`machine-link-${row.environmentId}`)
       .h(height)
       .mx(4)
       .px(8)
@@ -194,34 +192,16 @@ export class ProjectsView {
           ? `${row.name} needs a login: run ${row.login}`
           : `${row.name} · ${row.why === "" ? row.note : row.why}`,
       )
+      .child(svg(machineIcon(row.environmentId)).size(LINK_ICON).flex_none().text_color(t.dim))
       .child(
-        svg(machineIcon(row.environmentId ?? row.name))
-          .size(LINK_ICON)
-          .flex_none()
-          .text_color(t.dim),
-      )
-      .child(
-        row.detail === null
-          ? div()
-              .flex_1()
-              .min_w(0)
-              .truncate()
-              .text_color(actionable ? t.muted : t.dim)
-              .child(row.name)
-          : v_flex()
-              .flex_1()
-              .min_w(0)
-              .child(div().truncate().text_color(t.muted).child(row.name))
-              .child(div().truncate().text_color(t.dim).child(row.detail)),
+        div()
+          .flex_1()
+          .min_w(0)
+          .truncate()
+          .text_color(actionable ? t.muted : t.dim)
+          .child(row.name),
       )
       .when(row.badge !== "", (el) => el.child(div().flex_none().text_color(t.dim).child(row.badge)))
-      .when(row.canConnect, (el) =>
-        el.child(
-          actionPill(t, `machine-connect-${row.name}`, "Connect", false, false, (cx) =>
-            this.ui.connectMachine(row.name, cx),
-          ),
-        ),
-      )
       .when(row.login !== null, (el) =>
         el.child(
           actionPill(

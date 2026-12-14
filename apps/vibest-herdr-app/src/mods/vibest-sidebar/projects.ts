@@ -1,5 +1,5 @@
 import { type AsyncContext, type Context } from "gpui-kit"
-import { appHome, checking, exec, focused, hc, machines, notify, openOverlay, pickFolder, run } from "herdr"
+import { appHome, checking, exec, focused, notify, openOverlay, pickFolder, run } from "herdr"
 
 import { processContextAction } from "../../shared/context-menu.ts"
 import { type ProjectGroup, projectGroups } from "../../shared/project-groups.ts"
@@ -20,24 +20,10 @@ import {
   switchRecentTab,
   viewMode,
 } from "../../shared/session-ui.ts"
-import {
-  addEnvironment,
-  addProject,
-  archiveProject,
-  SharedVibestState,
-  VibestdError,
-} from "../../shared/vibest-source.ts"
+import { addProject, archiveProject, SharedVibestState, VibestdError } from "../../shared/vibest-source.ts"
 import { viewState } from "../../shared/view-state.ts"
 import { archiveFailure, archiveOffer } from "./archive-failure.ts"
-import {
-  type ConnectAttempts,
-  type HerdrMachineRow,
-  machineLinkRows,
-  machineLinks,
-  openAttempts,
-  refusedAttempt,
-  sshTarget,
-} from "./machine-links.ts"
+import { machineLinkRows } from "./machine-links.ts"
 import type { ProjectsUi } from "./projects-view.ts"
 
 const HINT_MS = 2000
@@ -53,32 +39,6 @@ const favicon = async (directory: string): Promise<string | null> => {
 
   return copied.stdout ? `${name}.${copied.stdout}` : null
 }
-
-interface HerdrTargets {
-  readonly names: string
-  readonly rows: readonly HerdrMachineRow[] | null
-}
-
-interface HerdrMachineListing {
-  readonly machines?: readonly HerdrMachineRow[]
-}
-
-const herdrMachineRows = async (): Promise<readonly HerdrMachineRow[]> => {
-  const listed = await hc(["machine", "ls", "--json"])
-  const listing: HerdrMachineListing = listed.code === 0 ? JSON.parse(listed.stdout) : {}
-
-  return listing.machines ?? []
-}
-
-const connectToVibest = async (name: string): Promise<void> => {
-  const target = sshTarget(await herdrMachineRows(), name)
-
-  if (target === null) throw new Error(`herdr has no ssh target for ${name}`)
-
-  await addEnvironment(name, target)
-}
-
-const herdrMachineNames = (): (string | null)[] => machines().map((m) => m.name)
 
 const localDirectory = (g: ProjectGroup): string | null =>
   g.members.find((m) => m.machine === null)?.project.project.directory ?? null
@@ -96,9 +56,7 @@ export class Projects implements ProjectsUi {
   moving: Set<string>
   pendingArchiveKey: string | null = null
   addedProjectId: string | null = null
-  connectAttempts: ConnectAttempts = new Map()
   copiedLogin: string | null = null
-  herdrTargets: HerdrTargets = { names: "", rows: null }
 
   init(cx: AsyncContext): void {
     this.hovered = null
@@ -110,9 +68,7 @@ export class Projects implements ProjectsUi {
     this.moving = new Set()
     this.pendingArchiveKey = null
     this.addedProjectId = null
-    this.connectAttempts = new Map()
     this.copiedLogin = null
-    this.herdrTargets = { names: "", rows: null }
     this.feed = new SharedVibestState()
     this.cx = cx
   }
@@ -132,21 +88,6 @@ export class Projects implements ProjectsUi {
       }
 
       this.addedProjectId = projectId
-      task.notify()
-    })
-  }
-
-  connectMachine(name: string, cx: Context): void {
-    this.connectAttempts = new Map([...this.connectAttempts, [name, "connecting"]])
-    cx.notify()
-    this.cx.spawn(async (task) => {
-      const refused = await connectToVibest(name).then(
-        (): null => null,
-        (err: Error) => refusedAttempt("tag" in err ? String(err.tag) : ""),
-      )
-
-      if (refused !== null) this.connectAttempts = new Map([...this.connectAttempts, [name, refused]])
-
       task.notify()
     })
   }
@@ -320,34 +261,11 @@ export class Projects implements ProjectsUi {
     })
   }
 
-  listTargets(names: readonly (string | null)[]): void {
-    const key = names.join("\n")
-
-    if (this.herdrTargets.names === key) return
-
-    this.herdrTargets = { names: key, rows: null }
-    this.cx.spawn(async (task) => {
-      const rows = await herdrMachineRows().catch((): null => null)
-
-      if (this.herdrTargets.names !== key) return
-
-      this.herdrTargets = { names: key, rows }
-      task.notify()
-    })
-  }
-
   sync(onSwitch: (groups: readonly ProjectGroup[]) => void) {
     const state = this.feed.state
     const groups = projectGroups(state)
 
     const watching = state.note === "" && !checking()
-    const names = herdrMachineNames()
-
-    if (watching) this.listTargets(names)
-
-    const links = watching ? machineLinks(names, state.environments, this.herdrTargets.rows) : []
-
-    this.connectAttempts = openAttempts(this.connectAttempts, links)
     this.selected = viewMode() === "project" ? selected(groups) : null
 
     if (!checking()) {
@@ -365,7 +283,7 @@ export class Projects implements ProjectsUi {
       processContextAction(groups, state.sessions, this.cx)
     }
 
-    const linkRows = machineLinkRows(links, this.connectAttempts)
+    const linkRows = watching ? machineLinkRows(state.environments) : []
     const chosen = this.selected
     const projectIndex = chosen === null ? -1 : groups.findIndex((g) => g.key === chosen.group.key)
 
