@@ -27,6 +27,8 @@
     "vibest/no-module-let": "error",
     "vibest/no-src-tests": "error",
     "vibest/no-silent-cut": "error",
+    "vibest/no-effect-run": "error",
+    "vibest/no-dependency-bags": "error",
     "vibest/package-imports": "error",
     "vibest/plugin-builtin": "error",
     "vibest/core-no-node": "error",

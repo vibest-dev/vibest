@@ -60,6 +60,7 @@ import { Load } from "@vibest/server/environment/load"
 import { ServerHandlers } from "@vibest/server/handlers/server"
 import { HeapDump } from "@vibest/server/heap-dump"
 import { services } from "@vibest/server/services"
+import { Stop } from "@vibest/server/stop"
 import { UpdateCheck } from "@vibest/server/update-check"
 import { LayerNode } from "@vibest/util/layer-node"
 import {
@@ -370,7 +371,7 @@ export const sessionLayer = (replacements: LayerNode.Replacements = [], plugins 
       Identity.node,
       Kind.hostKindNode,
       ServerHandlers.identityNode,
-      ServerHandlers.shutdownNode,
+      Stop.shutdownNode,
       fakeProcesses,
       Processes.node,
       fakeGit,
@@ -419,7 +420,7 @@ export const sessionLayer = (replacements: LayerNode.Replacements = [], plugins 
         Layer.sync(Identity.Service, () => ({ id: Environment.Id.make(newUuid()), name: "test-host" })),
       ),
       ServerHandlers.identityNode.replace(Layer.succeed(ServerHandlers.Identity, {})),
-      ServerHandlers.shutdownNode.replace(Layer.effect(ServerHandlers.Shutdown, Deferred.make<void>())),
+      Stop.shutdownNode.replace(Layer.effect(Stop.Shutdown, Deferred.make<void>())),
       ...replacements,
     ],
   )

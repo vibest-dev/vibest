@@ -1,7 +1,5 @@
 import { App } from "@vibest/core/app"
-import { Bus } from "@vibest/core/bus"
 import { Admission } from "@vibest/core/dispatch/admission"
-import { Drain } from "@vibest/core/runtime/drain"
 import { Runtimes } from "@vibest/core/runtime/registry"
 import { REMOTE_CALLS } from "@vibest/protocol/access"
 import { VibestApi } from "@vibest/protocol/api"
@@ -12,12 +10,12 @@ import { pageReply } from "@vibest/schema/page"
 import type { Server } from "@vibest/schema/server"
 import { PROTOCOL } from "@vibest/schema/version"
 import { LayerNode } from "@vibest/util/layer-node"
-import { Context, Deferred, Effect, Predicate } from "effect"
+import { Context, Effect, Predicate } from "effect"
 import { HttpApiBuilder } from "effect/http-api"
 
 import { Kind } from "../environment/kind.ts"
 import { Requests } from "../requests.ts"
-import { stopOnce as stopServer } from "../stop.ts"
+import { Stop } from "../stop.ts"
 import { UpdateCheck } from "../update-check.ts"
 
 export * as ServerHandlers from "./server.ts"
@@ -25,10 +23,6 @@ export * as ServerHandlers from "./server.ts"
 export class Identity extends Context.Service<Identity, Server.Identity>()("vibest/ServerIdentity") {}
 
 export const identityNode = LayerNode.unbound(Identity)
-
-export class Shutdown extends Context.Service<Shutdown, Deferred.Deferred<void>>()("vibest/ServerShutdown") {}
-
-export const shutdownNode = LayerNode.unbound(Shutdown)
 
 export const ServerHandler = HttpApiBuilder.group(VibestApi, "server.server", (handlers) =>
   Effect.gen(function* () {
@@ -38,10 +32,7 @@ export const ServerHandler = HttpApiBuilder.group(VibestApi, "server.server", (h
     const updateStatus = yield* UpdateCheck.Service
     const { version } = yield* App.Service
     const { kind } = yield* Kind.HostKind
-    const shutdown = yield* Shutdown
-    const drain = yield* Drain.Service
-    const bus = yield* Bus.Service
-    const stopOnce = stopServer({ drain, bus, shutdown })
+    const stopOnce = yield* Stop.stopOnce
 
     return handlers
       .handle("server.ping", () =>

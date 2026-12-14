@@ -304,7 +304,6 @@ export const sessionSql = (
   random: SecureRandom.SecureRandom["Service"],
 ) => {
   const { publish } = bus
-  const afterCommitLive = (effect: Effect.Effect<void>) => bus.afterCommit(() => Effect.runSync(effect))
 
   const remember = (row: Pick<SessionRow, "id" | "status" | "endedAt">) =>
     archived(row) ? sessionLive.ended(row.id) : sessionLive.setStatus(row.id, row.status)
@@ -458,7 +457,7 @@ export const sessionSql = (
         { sessionId: id, processId: current.id, reason, ...(actor !== undefined && { actor }) },
         timed(at),
       )
-      yield* afterCommitLive(sessionLive.forgetProcess(id))
+      yield* bus.afterCommit(sessionLive.forgetProcess(id))
 
       return true
     })
@@ -539,7 +538,7 @@ export const sessionSql = (
         options,
       )
 
-      yield* afterCommitLive(sessionLive.forgetProcess(id))
+      yield* bus.afterCommit(sessionLive.forgetProcess(id))
 
       return processId
     })
@@ -625,7 +624,7 @@ export const sessionSql = (
       if (row === undefined || row.endedAt !== null) return false
       yield* publish(SessionEvent.Archived, { sessionId: id, ...(actor !== undefined && { actor }) })
       yield* resolveOpenAttention(sql, publish, sql`session_id = ${id}`, "session_archived", { type: "vibest" })
-      yield* afterCommitLive(sessionLive.ended(id))
+      yield* bus.afterCommit(sessionLive.ended(id))
 
       return true
     })
@@ -707,7 +706,7 @@ export const sessionSql = (
       const current = yield* findSession(Session.Id.make(id))
 
       if (current === undefined) return
-      yield* afterCommitLive(remember({ ...current, status }))
+      yield* bus.afterCommit(remember({ ...current, status }))
       yield* publish(SessionChanged, { sessionId: id })
     })
 
@@ -801,7 +800,6 @@ export const sessionSql = (
 
   return {
     briefs,
-    afterCommitLive,
     running,
     selectSessions,
     findSession,

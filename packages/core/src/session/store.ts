@@ -90,7 +90,6 @@ export const make = Effect.gen(function* () {
 
   const {
     briefs,
-    afterCommitLive,
     running,
     selectSessions,
     findSession,
@@ -296,7 +295,7 @@ export const make = Effect.gen(function* () {
                 yield* finishExecution(row.id, execution, { outcome: row.executionState }, row.executionPromptedAt)
             }
 
-            yield* afterCommitLive(sessionLive.setStatus(row.id, row.status))
+            yield* afterCommit(sessionLive.setStatus(row.id, row.status))
 
             return true as const
           }),
@@ -471,7 +470,7 @@ export const make = Effect.gen(function* () {
                 yield* linkTask(sql, publish, targetId, execution, at)
               }
 
-              yield* afterCommit(() => void moving.delete(targetId))
+              yield* afterCommit(Effect.sync(() => void moving.delete(targetId)))
 
               return {
                 sessionId: targetId,

@@ -822,7 +822,7 @@ describe("bus", () => {
     Effect.gen(function* () {
       const { bus } = yield* opened
       const ran: Array<string> = []
-      const mark = (name: string) => bus.afterCommit(() => void ran.push(name))
+      const mark = (name: string) => bus.afterCommit(Effect.sync(() => void ran.push(name)))
       yield* bus.transaction(mark("rolled back").pipe(Effect.andThen(Effect.fail("stop")))).pipe(Effect.exit)
       assert.deepStrictEqual(ran, [])
       yield* bus.transaction(
