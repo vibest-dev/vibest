@@ -107,7 +107,7 @@
       "outputs": ["dist/**"]
     },
     "//#format:check": {
-      "cache": false
+      "outputs": []
     },
     "lint": {
       "dependsOn": ["//#format:check"],
