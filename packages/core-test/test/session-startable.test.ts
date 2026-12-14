@@ -2,6 +2,7 @@ import { assert, describe, it } from "@effect/vitest"
 import { InboxStore } from "@vibest/core/inbox/store"
 import { SessionStore } from "@vibest/core/session/store"
 import { SessionId } from "@vibest/schema/id"
+import { memorySqlOnly } from "@vibest/testkit/bun"
 import { projectOf } from "@vibest/testkit/fakes"
 import { databaseWithBusAndSql, place, session } from "@vibest/testkit/unit-helpers"
 import { Effect } from "effect"
@@ -65,7 +66,7 @@ describe("SessionStore.waitQueue", () => {
         parentSessionId: exited,
       })
       assert.isFalse(yield* queued(child), "a session never started, with nothing pending")
-    }).pipe(Effect.provide(databaseWithBusAndSql(":memory:"))),
+    }).pipe(Effect.provide(databaseWithBusAndSql(memorySqlOnly))),
   )
 
   it.effect(
@@ -87,6 +88,6 @@ describe("SessionStore.waitQueue", () => {
           [before.id],
         )
         assert.deepStrictEqual(yield* store.waitQueue(id), [id])
-      }).pipe(Effect.provide(databaseWithBusAndSql(":memory:"))),
+      }).pipe(Effect.provide(databaseWithBusAndSql(memorySqlOnly))),
   )
 })

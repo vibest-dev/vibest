@@ -9,11 +9,12 @@ import { Projectors } from "@vibest/core/reactor"
 import { RemoteStore } from "@vibest/core/remote/store"
 import { SessionLive } from "@vibest/core/session/live"
 import { SessionStore } from "@vibest/core/session/store"
-import * as Platform from "@vibest/platform-bun/bun"
 import { KIND as RUNTIME } from "@vibest/runtime-herdr/terminal-runtime"
 import { Environment } from "@vibest/schema/environment"
 import { Session } from "@vibest/schema/session"
 import { Layer } from "effect"
+
+import { memorySqlOnly } from "./bun.ts"
 
 export const testIdentity = Identity.Service.of({
   id: Environment.Id.make("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"),
@@ -22,7 +23,7 @@ export const testIdentity = Identity.Service.of({
 
 export const testIdentityLayer = Layer.succeed(Identity.Service, testIdentity)
 
-export const memoryBus = Bus.layer.pipe(Layer.provide([Platform.sqlite(":memory:"), fakeRandom]))
+export const memoryBus = Bus.layer.pipe(Layer.provide([memorySqlOnly, fakeRandom]))
 
 const stores = () =>
   Layer.mergeAll(ProjectStore.layer, SessionStore.layer, InboxStore.layer, RemoteStore.layer).pipe(
@@ -31,25 +32,21 @@ const stores = () =>
     Layer.provide(testIdentityLayer),
   )
 
-export const database = (filename: string) =>
+export const database = <A, E>(sql: Layer.Layer<A, E>) =>
+  stores().pipe(Layer.provide(Bus.layer), Layer.provide(SessionLive.layer), Layer.provide([sql, fakeRandom]))
+
+export const databaseWithSql = <A, E>(sql: Layer.Layer<A, E>) =>
   stores().pipe(
     Layer.provide(Bus.layer),
     Layer.provide(SessionLive.layer),
-    Layer.provide([Platform.sqlite(filename), fakeRandom]),
+    Layer.provideMerge(Layer.merge(sql, fakeRandom)),
   )
 
-export const databaseWithSql = (filename: string) =>
-  stores().pipe(
-    Layer.provide(Bus.layer),
-    Layer.provide(SessionLive.layer),
-    Layer.provideMerge(Layer.merge(Platform.sqlite(filename), fakeRandom)),
-  )
-
-export const databaseWithBusAndSql = (filename: string) =>
+export const databaseWithBusAndSql = <A, E>(sql: Layer.Layer<A, E>) =>
   stores().pipe(
     Layer.provideMerge(Bus.layer),
     Layer.provide(SessionLive.layer),
-    Layer.provideMerge(Layer.merge(Platform.sqlite(filename), fakeRandom)),
+    Layer.provideMerge(Layer.merge(sql, fakeRandom)),
   )
 
 export const session = (

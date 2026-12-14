@@ -1,4 +1,5 @@
 import { assert, describe, it } from "@effect/vitest"
+import { services } from "@vibest/cli/vibestd/platform.bun"
 import { withHeaders } from "@vibest/client/unix-http"
 import { Inbound } from "@vibest/core/environment/inbound"
 import { sessionHeaders } from "@vibest/protocol/protocol"
@@ -6,7 +7,6 @@ import { Environment } from "@vibest/schema/environment"
 import { ENVIRONMENT_ID_HEADER } from "@vibest/schema/headers"
 import { until, newSessionId, newUuid } from "@vibest/testkit/fakes"
 import { peerRow, repoStack, twoMachines } from "@vibest/testkit/machines-fakes"
-import * as Platform from "@vibest/testkit/platform"
 import { Effect, Stream } from "effect"
 import { SqlClient, Statement } from "effect/sql"
 
@@ -75,7 +75,7 @@ describe("a Send retried with the same request across environments", () => {
       yield* arrived(2)
       yield* sendTwice(child, middle, pastEnded)
       yield* arrived(2)
-    }).pipe(Effect.scoped, Effect.provide(Platform.services)),
+    }).pipe(Effect.scoped, Effect.provide(services)),
   )
 
   it.effect(
@@ -114,6 +114,6 @@ describe("a Send retried with the same request across environments", () => {
         )
         assert.strictEqual(new Set(sent.map((row) => row.itemId)).size, recipients.length)
         assert.isAbove(reads.length, 1)
-      }).pipe(Effect.scoped, Effect.provide(Platform.services)),
+      }).pipe(Effect.scoped, Effect.provide(services)),
   )
 })

@@ -11,7 +11,6 @@ import { ProjectStore } from "@vibest/core/project/store"
 import { RemoteStore } from "@vibest/core/remote/store"
 import type { RunInput, Session } from "@vibest/core/session"
 import { SessionStore } from "@vibest/core/session/store"
-import { servePipe } from "@vibest/platform-bun/pipe-server"
 import { peerHeaders, sessionHeaders } from "@vibest/protocol/protocol"
 import { Environment } from "@vibest/schema/environment"
 import { Actor } from "@vibest/schema/event"
@@ -24,6 +23,7 @@ import * as Socket from "effect/socket/Socket"
 import { SqlClient } from "effect/sql"
 
 import { FakeGit, newSessionId, newUuid, tempDirectory, type TestOptions, until } from "./fakes.ts"
+import { servePipe } from "./pipe-server.ts"
 import { served } from "./rpc-helpers.ts"
 
 export { served }

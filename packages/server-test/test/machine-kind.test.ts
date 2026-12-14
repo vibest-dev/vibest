@@ -1,4 +1,5 @@
 import { assert, describe, it } from "@effect/vitest"
+import { services } from "@vibest/cli/vibestd/platform.bun"
 import { cliHeaders } from "@vibest/client/client"
 import { withHeaders } from "@vibest/client/unix-http"
 import { Environment } from "@vibest/schema/environment"
@@ -12,7 +13,6 @@ import {
 } from "@vibest/server/environment/kind"
 import { until, untilVirtual, newUuid } from "@vibest/testkit/fakes"
 import { machineName, Net, repoStack, ssh } from "@vibest/testkit/machines-fakes"
-import * as Platform from "@vibest/testkit/platform"
 import { fakeHandle } from "@vibest/util/fakes/fake-handle"
 import { Effect, FileSystem, Layer, Queue, Stream } from "effect"
 import { ChildProcess, ChildProcessSpawner } from "effect/process"
@@ -278,6 +278,6 @@ describe("environment kind across server.ping, server.connected, environment.lis
       )
 
       assert.isUndefined(different.find((row) => row.name === "racknerd")?.kind)
-    }).pipe(Effect.scoped, Effect.provide(Platform.services)),
+    }).pipe(Effect.scoped, Effect.provide(services)),
   )
 })

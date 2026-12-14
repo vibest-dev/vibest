@@ -1,4 +1,5 @@
 import { assert, describe, it } from "@effect/vitest"
+import { services } from "@vibest/cli/vibestd/platform.bun"
 import { cliHeaders, withHeaders } from "@vibest/client/client"
 import { ProjectPage } from "@vibest/protocol/groups/project"
 import { peerHeaders, sessionHeaders } from "@vibest/protocol/protocol"
@@ -20,7 +21,6 @@ import {
   repoStack,
   ssh,
 } from "@vibest/testkit/machines-fakes"
-import * as Platform from "@vibest/testkit/platform"
 import { Deferred, Effect, type Layer, Schema, type Scope } from "effect"
 import { SqlClient } from "effect/sql"
 
@@ -116,9 +116,8 @@ type Fixture = Effect.Success<ReturnType<typeof fixture>>
 const test = <E>(
   transport: Transport,
   title: string,
-  run: (f: Fixture) => Effect.Effect<void, E, Scope.Scope | Layer.Success<typeof Platform.services>>,
-) =>
-  it.live(title, () => fixture(transport).pipe(Effect.flatMap(run), Effect.scoped, Effect.provide(Platform.services)))
+  run: (f: Fixture) => Effect.Effect<void, E, Scope.Scope | Layer.Success<typeof services>>,
+) => it.live(title, () => fixture(transport).pipe(Effect.flatMap(run), Effect.scoped, Effect.provide(services)))
 
 for (const transport of ["unix", "tcp"] as const)
   describe(transport, () => {

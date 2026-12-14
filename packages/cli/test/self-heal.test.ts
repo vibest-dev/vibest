@@ -19,6 +19,7 @@ import { TestClock } from "effect/testing"
 
 import { VERSION } from "../src/version.ts"
 import { services } from "../src/vibestd/platform.bun.ts"
+import { sqlite } from "../src/vibestd/sqlite.bun.ts"
 import { replyJson } from "./fake-vibestd.ts"
 import { runVibest, runVibestd, stopRecorded } from "./run.ts"
 
@@ -62,7 +63,7 @@ layer(services)("server stop and ping socket handling", (it) => {
           yield* db.session.stopProcess(seeded, { type: "user" })
 
           return queued
-        }).pipe(Effect.provide(database(layout.database)))
+        }).pipe(Effect.provide(database(sqlite(layout.database))))
 
         const env = { HOME: layout.home, VIBEST_HOME: layout.home, TMPDIR: layout.home }
         const server = yield* Effect.forkScoped(runVibestd(layout.home, env))
@@ -100,7 +101,7 @@ layer(services)("server stop and ping socket handling", (it) => {
           assert.isFalse(yield* probe(layout.socket))
 
           const rows = yield* Effect.flatMap(InboxStore.Service, (inboxStore) => inboxStore.pendingInbox(seeded)).pipe(
-            Effect.provide(database(layout.database)),
+            Effect.provide(database(sqlite(layout.database))),
           )
 
           assert.deepStrictEqual(rows, [pending])

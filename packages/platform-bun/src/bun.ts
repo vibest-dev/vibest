@@ -621,5 +621,3 @@ export const selfCommand: ReadonlyArray<string> =
   process.argv[1] === undefined || process.argv[1].startsWith("/$bunfs/")
     ? [resolveCompiledSelf(process.execPath)]
     : [process.execPath, process.argv[1]]
-
-export { ConnectFailed, servePipe, type PipeStdio } from "./pipe-server.ts"

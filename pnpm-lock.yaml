@@ -405,9 +405,6 @@ importers:
       '@vibest/mcp':
         specifier: workspace:*
         version: link:../mcp
-      '@vibest/platform-bun':
-        specifier: workspace:*
-        version: link:../platform-bun
       '@vibest/plugin':
         specifier: workspace:*
         version: link:../plugin
@@ -594,9 +591,6 @@ importers:
       '@vibest/core':
         specifier: workspace:*
         version: link:../core
-      '@vibest/platform-bun':
-        specifier: workspace:*
-        version: link:../platform-bun
       '@vibest/plugin':
         specifier: workspace:*
         version: link:../plugin
@@ -776,9 +770,6 @@ importers:
       '@vibest/harness-build':
         specifier: workspace:*
         version: link:../../tools/harness-build
-      '@vibest/platform-bun':
-        specifier: workspace:*
-        version: link:../platform-bun
       '@vibest/server':
         specifier: workspace:*
         version: link:../server
@@ -1143,6 +1134,9 @@ importers:
       '@types/bun':
         specifier: 'catalog:'
         version: 1.4.5
+      '@vibest/cli':
+        specifier: workspace:*
+        version: link:../cli
       '@vibest/core':
         specifier: workspace:*
         version: link:../core
@@ -1304,6 +1298,9 @@ importers:
       '@types/bun':
         specifier: 'catalog:'
         version: 1.4.5
+      '@vibest/cli':
+        specifier: workspace:*
+        version: link:../cli
       '@vibest/herdr-sdk':
         specifier: workspace:*
         version: link:../herdr-sdk
@@ -1454,6 +1451,9 @@ importers:
       '@types/bun':
         specifier: 'catalog:'
         version: 1.4.5
+      '@vibest/cli':
+        specifier: workspace:*
+        version: link:../cli
       '@vibest/client':
         specifier: workspace:*
         version: link:../client
@@ -1532,9 +1532,6 @@ importers:
       '@vibest/mcp':
         specifier: workspace:*
         version: link:../mcp
-      '@vibest/platform-bun':
-        specifier: workspace:*
-        version: link:../platform-bun
       '@vibest/plugin':
         specifier: workspace:*
         version: link:../plugin

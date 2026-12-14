@@ -2,15 +2,15 @@ import { it } from "@effect/vitest"
 import { cliHeaders, connect } from "@vibest/client/client"
 import { Project } from "@vibest/core/project"
 import { SessionStore } from "@vibest/core/session/store"
-import * as Platform from "@vibest/platform-bun/bun"
 import { sessionHeaders } from "@vibest/protocol/protocol"
 import { Layout } from "@vibest/schema/layout"
 import * as Server from "@vibest/server/server"
 import { Cause, Effect, Exit, Layer, Option, type Scope } from "effect"
 
+import { httpServer } from "./bun.ts"
 import { authed, projectOf, testLayer, type TestOptions, type TestServices } from "./fakes.ts"
 
-const socketServer = Layer.unwrap(Effect.map(Layout, (layout) => Platform.httpServer(layout.socket)))
+const socketServer = Layer.unwrap(Effect.map(Layout, (layout) => httpServer(layout.socket)))
 
 export const served = (options?: TestOptions) =>
   Server.layer.pipe(

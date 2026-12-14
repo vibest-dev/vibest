@@ -1,8 +1,8 @@
 import { assert, describe, it } from "@effect/vitest"
+import { services } from "@vibest/cli/vibestd/platform.bun"
 import { cliHeaders, withHeaders } from "@vibest/client/client"
 import { ENVIRONMENT_ID_HEADER } from "@vibest/schema/headers"
 import { twoMachines } from "@vibest/testkit/machines-fakes"
-import * as Platform from "@vibest/testkit/platform"
 import { Effect, FileSystem } from "effect"
 
 import { httpRequest } from "./http-fixture.ts"
@@ -23,7 +23,7 @@ describe("only an environment UUID selects a peer", () => {
         const result = yield* withHeaders(project["project.search"]({ headers: {}, query: { query } }), headers)
         assert.deepStrictEqual(result.data, [`memory/test.md:1: ${owner.id} ${query} & more`])
       }
-    }).pipe(Effect.scoped, Effect.provide(Platform.services)),
+    }).pipe(Effect.scoped, Effect.provide(services)),
   )
 
   it.effect("a qualified path or actor filter is malformed, not another route; project ids stay opaque", () =>
@@ -44,6 +44,6 @@ describe("only an environment UUID selects a peer", () => {
         assert.propertyVal(JSON.parse(result.body), "_tag", "ProjectNotFound")
         assert.propertyVal(JSON.parse(result.body), "projectId", text)
       }
-    }).pipe(Effect.scoped, Effect.provide(Platform.services)),
+    }).pipe(Effect.scoped, Effect.provide(services)),
   )
 })
