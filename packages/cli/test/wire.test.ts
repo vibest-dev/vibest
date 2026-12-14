@@ -1,10 +1,11 @@
 import { assert, describe, it } from "@effect/vitest"
 import { cliHeaders } from "@vibest/client/client"
-import { runVibest } from "@vibest/testkit/fakes"
 import { twoMachines } from "@vibest/testkit/machines-fakes"
 import { Effect, type Schema } from "effect"
 
 import * as Platform from "#platform"
+
+import { runVibest } from "./run.ts"
 
 type Ran = { readonly code: number; readonly stdout: string; readonly stderr: string }
 

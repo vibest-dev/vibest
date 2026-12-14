@@ -16,6 +16,7 @@
   ],
   "type": "module",
   "exports": {
+    "./package.json": "./package.json",
     ".": "./src/public/index.ts",
     "./builtin": "./src/builtin/index.ts",
     "./builtin/launch": "./src/builtin/launch.ts",

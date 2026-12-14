@@ -1,11 +1,12 @@
 import { assert, describe, it } from "@effect/vitest"
 import { ENVIRONMENT_ID_HEADER } from "@vibest/schema/headers"
-import { runVibest as vibest, tempDirectory } from "@vibest/testkit/fakes"
+import { tempDirectory } from "@vibest/testkit/fakes"
 import { Effect, Schema } from "effect"
 
 import * as Platform from "#platform"
 
 import { fakeVibestd, readBody, replyJson } from "./fake-vibestd.ts"
+import { runVibest as vibest } from "./run.ts"
 
 const TIMEOUT = 30_000
 const environmentId = "abcd1234-abcd-4abc-8abc-abcd1234abcd"

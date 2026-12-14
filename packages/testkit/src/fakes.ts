@@ -111,9 +111,6 @@ export const withStdin = (input: string, command: string, args: ReadonlyArray<st
 
 export const PATH_WITHOUT_HARNESS_CLIS = "/usr/bin:/bin"
 
-const mainTs = `${import.meta.dirname}/../../cli/src/main.ts`
-const vibestBin = `${import.meta.dirname}/../../cli/dist/vibest`
-
 export const noteRecorded = (serverInfo: string) =>
   Effect.gen(function* () {
     const running = Option.getOrUndefined(yield* readServerInfo(serverInfo))
@@ -135,7 +132,7 @@ const run = (
   program: string,
   args: ReadonlyArray<string>,
   stdin: string,
-  vibestd: boolean,
+  mainTs?: string,
 ) =>
   Effect.gen(function* () {
     const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
@@ -155,7 +152,7 @@ const run = (
       }),
     )
 
-    if (vibestd) note(Number(handle.pid), mainTs)
+    if (mainTs !== undefined) note(Number(handle.pid), mainTs)
     const text = (s: Stream.Stream<Uint8Array, unknown>) => Stream.mkString(Stream.decodeText(s))
 
     const [stdout, stderr, code] = yield* Effect.all([text(handle.stdout), text(handle.stderr), handle.exitCode], {
@@ -167,20 +164,22 @@ const run = (
     return { stdout, stderr, code }
   }).pipe(Effect.scoped, Effect.orDie)
 
-export const runVibest = (cwd: string, env: Record<string, string>, args: ReadonlyArray<string>, stdin = "") =>
-  Effect.gen(function* () {
-    if (!(yield* (yield* FileSystem.FileSystem).exists(vibestBin).pipe(Effect.orDie)))
-      return yield* Effect.die(
-        new Error(
-          `${vibestBin} is not built: run the test through turbo (pnpm turbo run test --filter=@vibest/cli), which builds it first`,
-        ),
-      )
+export const runVibest =
+  (vibestBin: string) =>
+  (cwd: string, env: Record<string, string>, args: ReadonlyArray<string>, stdin = "") =>
+    Effect.gen(function* () {
+      if (!(yield* (yield* FileSystem.FileSystem).exists(vibestBin).pipe(Effect.orDie)))
+        return yield* Effect.die(
+          new Error(
+            `${vibestBin} is not built: run the test through turbo (pnpm turbo run test --filter=@vibest/cli), which builds it first`,
+          ),
+        )
 
-    return yield* run(cwd, env, vibestBin, args, stdin, false)
-  })
+      return yield* run(cwd, env, vibestBin, args, stdin)
+    })
 
-export const runVibestd = (cwd: string, env: Record<string, string>) =>
-  run(cwd, env, process.execPath, [mainTs], "", true)
+export const runVibestd = (mainTs: string) => (cwd: string, env: Record<string, string>) =>
+  run(cwd, env, process.execPath, [mainTs], "", mainTs)
 
 export const inertSecret = Secret.Service.of({
   list: Effect.die("unused"),
@@ -267,7 +266,7 @@ const endServerPid = async (pid: number) => {
   }
 }
 
-const ours = (pid: number, recorded: ReadonlyArray<string> | undefined) => {
+const ours = (pid: number, recorded: ReadonlyArray<string> | undefined, mainTs: string) => {
   const live = commandOf(pid)
 
   if (recorded !== undefined && recorded.length > 0 && recorded.every((part) => live.includes(part))) return true
@@ -275,12 +274,12 @@ const ours = (pid: number, recorded: ReadonlyArray<string> | undefined) => {
   return live.includes(mainTs)
 }
 
-export const stopRecorded = (serverInfo: string) =>
+export const stopRecorded = (mainTs: string) => (serverInfo: string) =>
   Effect.gen(function* () {
     yield* noteRecorded(serverInfo)
     const running = Option.getOrUndefined(yield* readServerInfo(serverInfo))
 
-    if (!running || !ours(running.pid, running.command)) return
+    if (!running || !ours(running.pid, running.command, mainTs)) return
     yield* Effect.promise(() => endServerPid(running.pid))
   }).pipe(Effect.ignore)
 

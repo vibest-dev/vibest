@@ -4,6 +4,7 @@ import os from "node:os"
 import path from "node:path"
 
 import { detectPlatformTarget } from "@vibest/cli/platform-target"
+import { directory, dist as cliDist, installSh, version } from "@vibest/cli/workspace"
 
 const root = path.resolve(import.meta.dirname, "../../..")
 const noCache = process.argv.includes("--no-cache")
@@ -143,17 +144,10 @@ type Step = readonly [string, ReadonlyArray<string>, Options?]
 
 const archiveSteps: Array<Step> =
   has("archive") && !packAlsoBuildsArchives
-    ? [
-        [
-          "build the release archive",
-          ["bun", "script/build-archive.ts", target, release],
-          { cwd: path.join(root, "packages/cli") },
-        ],
-      ]
+    ? [["build the release archive", ["bun", "run", "build:archive", target, release], { cwd: directory }]]
     : []
 
 const releases = path.join(dir, "releases")
-const version: string = JSON.parse(fs.readFileSync(path.join(root, "packages/cli/package.json"), "utf8")).version
 
 if (curlLeg) {
   fs.mkdirSync(path.join(releases, "latest", "download"), { recursive: true })
@@ -170,7 +164,7 @@ const curlSteps: Array<Step> = curlLeg
           "sh",
           "-c",
           'curl -fsSL "$0" | sh -s -- "$@"',
-          `file://${path.join(root, "packages/cli/install.sh")}`,
+          `file://${installSh}`,
           "--from",
           release,
           "--root",
@@ -197,8 +191,6 @@ await all([
   steps([...archiveSteps, ...curlSteps]),
   (async () => {
     if (has("pack") && !alreadyPacked) {
-      const cliDist = path.join(root, "packages/cli/dist")
-
       for (const made of ["npm", "github"]) fs.rmSync(path.join(cliDist, made), { recursive: true, force: true })
 
       const cliPackArgs = [
@@ -222,8 +214,10 @@ await all([
 
         if (!(await pack("libraries", ...libraries.flatMap((name) => ["--filter", name])))) return false
 
-        for (const name of libraries)
-          fs.cpSync(path.join(root, "packages", name.slice("@vibest/".length), "dist/npm"), packs, { recursive: true })
+        for (const name of libraries) {
+          const library = path.dirname(require.resolve(`${name}/package.json`))
+          fs.cpSync(path.join(library, "dist/npm"), packs, { recursive: true })
+        }
       }
     }
 
@@ -258,7 +252,7 @@ const e2e = (method: string, install: string, ids: ReadonlyArray<string>, away: 
     `e2e on the ${method} install${ids === NPM_CHECKS ? ` (install and launch checks: ${ids.join(" ")})` : ""}`,
     [
       "bun",
-      "e2e/src/main.ts",
+      require.resolve("@vibest/e2e/main"),
       "--strict",
       ...(noCache ? ["--no-cache"] : []),
       ...(away.length > 0 ? ["--elsewhere", away.join(",")] : []),

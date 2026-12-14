@@ -7,6 +7,7 @@ import { Project } from "@vibest/core/project"
 import { SessionStore } from "@vibest/core/session/store"
 import { Output } from "@vibest/protocol/output"
 import { sessionHeaders } from "@vibest/protocol/protocol"
+import { GO_ENDPOINTS } from "@vibest/protocol/script/contract"
 import {
   AUTHORIZATION_HEADER,
   bearer,
@@ -63,7 +64,7 @@ const firstEvent = (socketPath: string, requestPath: string, headers: Record<str
       ),
   )
 
-const GO_ENDPOINTS = fs.readFileSync(path.resolve(import.meta.dirname, "../../../go/cli/endpoints.gen.go"), "utf8")
+const endpoints = fs.readFileSync(GO_ENDPOINTS, "utf8")
 
 const declaredOutput = (operationId: string) => {
   const root = Output.document()
@@ -73,7 +74,7 @@ const declaredOutput = (operationId: string) => {
 
 const helpType = (operationId: string): string | undefined => {
   const found = new RegExp(`\\{ID: "${operationId.replaceAll(".", "\\.")}",.*?Returns: ("(?:[^"\\\\]|\\\\.)*")`).exec(
-    GO_ENDPOINTS,
+    endpoints,
   )
 
   return found === null ? undefined : JSON.parse(found[1]!)

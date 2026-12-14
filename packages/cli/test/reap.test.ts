@@ -5,11 +5,12 @@ import path from "node:path"
 
 import { assert, it } from "@effect/vitest"
 import { withoutRuntimePlugins } from "@vibest/core/fakes/directory"
-import { runVibest, stopRecorded } from "@vibest/testkit/fakes"
 import { alive, endNoted, note, noteChildren, parentPid, reapEndedRuns } from "@vibest/vitest/reap"
 import { Effect } from "effect"
 
 import * as Platform from "#platform"
+
+import { runVibest, stopRecorded } from "./run.ts"
 
 const noteIn = (file: string, pid: number | undefined, marker: string) => {
   const saved = process.env.VIBEST_REAP_FILE

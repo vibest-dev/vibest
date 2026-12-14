@@ -1,9 +1,10 @@
 import { assert, it } from "@effect/vitest"
 import { tempDaemonLayout } from "@vibest/core/fakes/directory"
-import { runVibest, stopRecorded } from "@vibest/testkit/fakes"
 import { Effect } from "effect"
 
 import * as Platform from "#platform"
+
+import { runVibest, stopRecorded } from "./run.ts"
 
 it.live(
   "the compiled binary runs mcp exec without external wasm assets",

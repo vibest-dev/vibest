@@ -15,7 +15,7 @@ const repoDir = path.resolve(cliDir, "../..")
 
 const GOARCH = { arm64: "arm64", x64: "amd64" } as const
 
-const ATTENTION_UI_WORKER = path.join(repoDir, "packages/platform-bun/src/attention-ui-worker.ts")
+const ATTENTION_UI_WORKER = require.resolve("@vibest/platform-bun/attention-ui-worker")
 
 export const buildGoEntrypoint = (outfile: string, target?: PlatformTarget): number => {
   const resolvedOut = path.resolve(cliDir, outfile)
