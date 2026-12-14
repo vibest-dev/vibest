@@ -1,7 +1,5 @@
-import fs from "node:fs"
 import http from "node:http"
 import type { AddressInfo } from "node:net"
-import path from "node:path"
 
 import type { Mcp as McpSchema } from "@vibest/schema/mcp"
 import { Cause, Effect, Exit, Option, Predicate } from "effect"
@@ -11,37 +9,39 @@ import { OAuthFlowError } from "../src/errors.ts"
 import { Mcp } from "../src/index.ts"
 import { McpOAuth } from "../src/oauth.ts"
 import { McpSecrets } from "../src/secrets.ts"
-import { testMcpEnv, withoutSecrets, withTempDirAsync } from "./support.ts"
+import { fakeProcesses, testMcpEnv, withoutSecrets, withTempDirAsync } from "./support.ts"
 
 describe("McpSecrets lazy !command resolver", () => {
   it("never executes !command during fingerprinting, unescapes !!, resolves lazily, and fails closed", async () => {
-    await withTempDirAsync("vibest-mcp-sec-", async (dir) => {
-      const marker = path.join(dir, "executed.txt")
-      const cmd = `!sh -c 'echo ran > "${marker}"; printf "secret-val"'`
+    const cmd = `!sh -c 'printf "secret-val"'`
 
-      const fp = McpSecrets.fingerprintSecret({ Authorization: cmd })
-      expect(fp).toMatch(/^[0-9a-f]{64}$/)
-      expect(fs.existsSync(marker)).toBe(false)
+    const commands = fakeProcesses((call) =>
+      call.args.at(-1)?.includes("exit 1") ? { exitCode: 1 } : { stdout: "secret-val" },
+    )
 
-      const escaped = await Effect.runPromise(
-        McpSecrets.resolveValue("!!literal-bang", "test").pipe(Effect.provide(withoutSecrets)),
-      )
+    const fp = McpSecrets.fingerprintSecret({ Authorization: cmd })
+    expect(fp).toMatch(/^[0-9a-f]{64}$/)
+    expect(commands.calls).toEqual([])
 
-      expect(escaped).toBe("!literal-bang")
+    const escaped = await Effect.runPromise(
+      McpSecrets.resolveValue("!!literal-bang", "test").pipe(Effect.provide(withoutSecrets(commands))),
+    )
 
-      const resolved = await Effect.runPromise(
-        McpSecrets.resolveValue(cmd, "test").pipe(Effect.provide(withoutSecrets)),
-      )
+    expect(escaped).toBe("!literal-bang")
+    expect(commands.calls).toEqual([])
 
-      expect(resolved).toBe("secret-val")
-      expect(fs.existsSync(marker)).toBe(true)
+    const resolved = await Effect.runPromise(
+      McpSecrets.resolveValue(cmd, "test").pipe(Effect.provide(withoutSecrets(commands))),
+    )
 
-      const exit = await Effect.runPromiseExit(
-        McpSecrets.resolveValue("!sh -c 'exit 1'", "test.fail").pipe(Effect.provide(withoutSecrets)),
-      )
+    expect(resolved).toBe("secret-val")
+    expect(commands.calls.map((call) => call.args)).toEqual([["-c", `sh -c 'printf "secret-val"'`]])
 
-      expect(Exit.isFailure(exit)).toBe(true)
-    })
+    const exit = await Effect.runPromiseExit(
+      McpSecrets.resolveValue("!sh -c 'exit 1'", "test.fail").pipe(Effect.provide(withoutSecrets(commands))),
+    )
+
+    expect(Exit.isFailure(exit)).toBe(true)
   })
 })
 
@@ -239,6 +239,8 @@ describe("McpOAuth PKCE 2-step headless flow, origin-locked headers, and 403 ins
   })
 
   it("returns typed OAuthFlowError on malformed URLs and resolves !command secrets before HTTP requests", async () => {
+    const printf = fakeProcesses((call) => ({ stdout: call.args.at(-1)?.replace("printf ", "") ?? "" }))
+
     await withTempDirAsync("vibest-mcp-sec-", async (vibestHome) => {
       const badUrlExit = await Effect.runPromiseExit(
         Effect.scoped(
@@ -291,7 +293,7 @@ describe("McpOAuth PKCE 2-step headless flow, origin-locked headers, and 403 ins
 
               yield* rt.connect("remote-secret")
             }),
-          ).pipe(Effect.provide(testMcpEnv(vibestHome))),
+          ).pipe(Effect.provide(testMcpEnv(vibestHome, printf))),
         )
 
         expect(seenHeaders.length).toBeGreaterThan(0)

@@ -1,7 +1,7 @@
 import fs from "node:fs"
 import path from "node:path"
 
-import { BunServices } from "@effect/platform-bun"
+import { BunFileSystem, BunPath } from "@effect/platform-bun"
 import { Spill } from "@vibest/core/spill"
 import { ToolOutput } from "@vibest/core/tool-output"
 import { Layout } from "@vibest/schema/layout"
@@ -14,6 +14,8 @@ import { describe, expect, it } from "vitest"
 import { McpMetadataCache } from "../src/metadata-cache.ts"
 import { NpxResolver } from "../src/npx-resolver.ts"
 import { noSecrets, withTempDirAsync } from "./support.ts"
+
+const files = Layer.mergeAll(BunFileSystem.layer, BunPath.layer)
 
 const decodeServerName = Schema.decodeUnknownSync(Mcp.ServerName)
 
@@ -39,7 +41,7 @@ describe("NpxResolver", () => {
           vibestHome,
           npmCacheDir: npmCache,
           populateOnMiss: false,
-        }).pipe(Effect.provide(BunServices.layer)),
+        }).pipe(Effect.provide(files)),
       )
 
       expect(first.resolved).toBe(true)
@@ -54,7 +56,7 @@ describe("NpxResolver", () => {
           vibestHome,
           npmCacheDir: npmCache,
           populateOnMiss: false,
-        }).pipe(Effect.provide(BunServices.layer)),
+        }).pipe(Effect.provide(files)),
       )
 
       expect(npmExec).toEqual({ binPath: binFile, extraArgs: ["--flag"], isJs: true })
@@ -66,7 +68,7 @@ describe("NpxResolver", () => {
           vibestHome,
           npmCacheDir: npmCache,
           populateOnMiss: false,
-        }).pipe(Effect.provide(BunServices.layer)),
+        }).pipe(Effect.provide(files)),
       )
 
       expect(wrongVersion).toBeUndefined()
@@ -146,7 +148,7 @@ describe("McpMetadataCache", () => {
           expect(yield* store.get("shared-remote", remoteFp)).toBeUndefined()
           const reloaded = yield* McpMetadataCache.make(vibestHome)
           expect(yield* reloaded.get("shared-remote", remoteFp)).toBeUndefined()
-        }).pipe(Effect.provide(BunServices.layer)),
+        }).pipe(Effect.provide(files)),
       )
     })
   })
@@ -183,13 +185,11 @@ describe("ToolOutput unified exit guard", () => {
       const hugeText = "A".repeat(4096)
       const scratchpadDir = path.join(root, "scratch", "prj_test", "scratchpad")
 
-      const layoutLayer = Layer.effect(Layout, Layout.make(root, path.join(root, "scratch"))).pipe(
-        Layer.provide(BunServices.layer),
-      )
+      const layoutLayer = Layer.effect(Layout, Layout.make(root, path.join(root, "scratch"))).pipe(Layer.provide(files))
 
       const toolOutputLayer = ToolOutput.layer.pipe(
         Layer.provideMerge(Spill.layer),
-        Layer.provide(Layer.mergeAll(BunServices.layer, layoutLayer, noSecrets, Digest.layerWebCrypto)),
+        Layer.provide(Layer.mergeAll(files, layoutLayer, noSecrets, Digest.layerWebCrypto)),
       )
 
       await Effect.runPromise(
@@ -280,13 +280,11 @@ describe("ToolOutput unified exit guard", () => {
       fs.utimesSync(otherFile, thirtyDaysAgo, thirtyDaysAgo)
       fs.utimesSync(projectOld, eightDaysAgo, eightDaysAgo)
 
-      const layoutLayer = Layer.effect(Layout, Layout.make(root, path.join(root, "scratch"))).pipe(
-        Layer.provide(BunServices.layer),
-      )
+      const layoutLayer = Layer.effect(Layout, Layout.make(root, path.join(root, "scratch"))).pipe(Layer.provide(files))
 
       const toolOutputLayer = ToolOutput.layer.pipe(
         Layer.provideMerge(Spill.layer),
-        Layer.provide(Layer.mergeAll(BunServices.layer, layoutLayer, noSecrets, Digest.layerWebCrypto)),
+        Layer.provide(Layer.mergeAll(files, layoutLayer, noSecrets, Digest.layerWebCrypto)),
       )
 
       await Effect.runPromise(

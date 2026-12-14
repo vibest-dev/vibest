@@ -2,9 +2,10 @@ import fs from "node:fs"
 import os from "node:os"
 import path from "node:path"
 
-import { BunServices } from "@effect/platform-bun"
+import { BunFileSystem, BunPath } from "@effect/platform-bun"
 import { assert, describe, it } from "@effect/vitest"
 import { harnessesLayer } from "@vibest/core/fakes/harnesses"
+import * as FakeSpawner from "@vibest/core/fakes/spawner"
 import { memoryBus } from "@vibest/core/fakes/sqlite"
 import { Harness, pendingSetups, startable } from "@vibest/core/harness"
 import type { Harness as HarnessPlugin } from "@vibest/plugin/builtin"
@@ -33,6 +34,8 @@ const marked: HarnessPlugin.HarnessDefinition = {
   },
 }
 
+const locateSh = FakeSpawner.make(() => ({ stdout: "/bin/sh\n" })).layer
+
 const world = () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "vibest-harness-setup-"))
   const shipped = path.join(root, "cache", "1.0", "harnesses")
@@ -47,8 +50,8 @@ const world = () => {
     Layer.provideMerge(
       Layer.succeed(EmbeddedAssets, () => ({ harnesses: shipped, skills: path.join(root, "skills") })),
     ),
-    Layer.provideMerge(BunServices.layer),
-    Layer.provide(ConfigProvider.layer(ConfigProvider.fromUnknown({ HOME: home, PATH: process.env.PATH ?? "" }))),
+    Layer.provideMerge(Layer.mergeAll(BunFileSystem.layer, BunPath.layer, locateSh)),
+    Layer.provide(ConfigProvider.layer(ConfigProvider.fromUnknown({ HOME: home, PATH: "/bin" }))),
   )
 
   return { root, home, file, layer, stable: path.join(root, "vibest", "harnesses", "marked") }

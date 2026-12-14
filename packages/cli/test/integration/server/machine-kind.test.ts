@@ -5,6 +5,7 @@ import { cliHeaders } from "@vibest/client/client"
 import { withHeaders } from "@vibest/client/unix-http"
 import { newUuid } from "@vibest/core/fakes/ids"
 import { until, untilVirtual } from "@vibest/core/fakes/observe"
+import * as FakeSpawner from "@vibest/core/fakes/spawner"
 import { Environment } from "@vibest/schema/environment"
 import type { EventStream } from "@vibest/schema/event-stream"
 import {
@@ -14,21 +15,14 @@ import {
   parseIoregProductName,
   probeEnvironmentKind,
 } from "@vibest/server/environment/kind"
-import { fakeHandle } from "@vibest/util/fakes/fake-handle"
 import { Effect, FileSystem, Layer, Queue, Stream } from "effect"
-import { ChildProcess, ChildProcessSpawner } from "effect/process"
 
 const makeSpawner = (responses: Readonly<Record<string, string>>, calls: Array<string>) =>
-  Layer.succeed(
-    ChildProcessSpawner.ChildProcessSpawner,
-    ChildProcessSpawner.make((command) => {
-      if (!ChildProcess.isStandardCommand(command)) return Effect.die("unexpected piped command")
-      const rendered = [command.command, ...command.args].join(" ")
-      calls.push(rendered)
+  FakeSpawner.make((call) => {
+    calls.push(call.line)
 
-      return Effect.succeed(fakeHandle(Stream.make(new TextEncoder().encode(responses[rendered] ?? ""))))
-    }),
-  )
+    return { stdout: responses[call.line] ?? "" }
+  }).layer
 
 describe("machine kind classification", () => {
   it("extracts ioreg product-name and classifies macOS models", () => {

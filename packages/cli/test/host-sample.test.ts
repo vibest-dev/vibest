@@ -1,9 +1,9 @@
 import os from "node:os"
 
 import { afterEach, assert, describe, it, vi } from "@effect/vitest"
+import * as FakeSpawner from "@vibest/core/fakes/spawner"
 import { Load } from "@vibest/server/environment/load"
 import { Clock, Effect, Fiber, FileSystem, Layer } from "effect"
-import { ChildProcessSpawner } from "effect/process"
 import { TestClock } from "effect/testing"
 
 import { darwinAvailableBytes, layer } from "../src/vibestd/host-sample.ts"
@@ -51,10 +51,7 @@ const linuxRead = (cgroupPath: string, pinned: boolean, limitedAt: string, recla
       }),
   })
 
-  const spawner = Layer.succeed(
-    ChildProcessSpawner.ChildProcessSpawner,
-    ChildProcessSpawner.make(() => Effect.die("no process on linux")),
-  )
+  const spawner = FakeSpawner.make(() => Effect.die("no process on linux")).layer
 
   return Effect.gen(function* () {
     const fiber = yield* Effect.forkChild(Effect.flatMap(Load.HostSample, (sample) => sample.read))

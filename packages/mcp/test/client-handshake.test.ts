@@ -1,12 +1,11 @@
-import { BunServices } from "@effect/platform-bun"
 import { InMemoryTransport, isInitializeRequest, isJSONRPCRequest } from "@modelcontextprotocol/client"
 import { App } from "@vibest/core/app"
 import { fakeRandom } from "@vibest/core/fakes/secure-random"
-import { Effect, Layer } from "effect"
+import { Effect, FileSystem, Layer, Path } from "effect"
 import { describe, expect, it } from "vitest"
 
 import { McpClient } from "../src/client.ts"
-import { noSecrets, testProcesses } from "./support.ts"
+import { noProcess, noSecrets, processesOf } from "./support.ts"
 
 const injectedVersion = "9.9.9-injected"
 
@@ -41,10 +40,12 @@ describe("MCP initialize handshake", () => {
       ).pipe(
         Effect.provide(
           Layer.mergeAll(
-            BunServices.layer,
+            FileSystem.layerNoop({}),
+            Path.layer,
+            noProcess.layer,
             noSecrets,
             fakeRandom,
-            testProcesses,
+            processesOf(noProcess),
             Layer.succeed(App.Service, { version: injectedVersion }),
           ),
         ),

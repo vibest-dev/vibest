@@ -1,17 +1,14 @@
-import fs from "node:fs"
-import os from "node:os"
-import path from "node:path"
-
-import { BunServices } from "@effect/platform-bun"
 import { assert, describe, it } from "@effect/vitest"
 import { Bus, HarnessChanged } from "@vibest/core/bus"
+import { pathsLayer } from "@vibest/core/fakes/files"
 import { harnessesLayer } from "@vibest/core/fakes/harnesses"
+import * as FakeSpawner from "@vibest/core/fakes/spawner"
 import { memoryBus } from "@vibest/core/fakes/sqlite"
 import { FAILED_MODELS_TTL, Harness, harnessGet, harnessList, harnessModels } from "@vibest/core/harness"
 import { MODELS_TIMEOUT } from "@vibest/core/harness/models"
 import type { Harness as HarnessPlugin } from "@vibest/plugin/builtin"
 import { EmbeddedAssets, Layout } from "@vibest/schema/layout"
-import { ConfigProvider, Effect, Fiber, Layer, Predicate, PubSub } from "effect"
+import { ConfigProvider, Effect, Fiber, Layer, Path, Predicate, PubSub, Stream } from "effect"
 import { TestClock } from "effect/testing"
 
 const fake = (id: string): HarnessPlugin.HarnessDefinition => ({
@@ -31,36 +28,44 @@ const fake = (id: string): HarnessPlugin.HarnessDefinition => ({
 })
 
 const world = () => {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "vibest-harness-catalog-"))
-  const shipped = path.join(root, "harnesses")
-  const bin = path.join(root, "bin")
-  fs.mkdirSync(bin)
-  const probe = (id: string) => path.join(root, `${id}.probe`)
-  process.env.PATH = `${bin}:${process.env.PATH}`
+  const installed = new Map<string, () => FakeSpawner.Process>()
+  const files = new Map<string, number>()
+  const counted = new Map<string, number>()
+  const signedIn = { now: false }
 
-  const install = (id: string, body: string) => {
-    fs.mkdirSync(path.join(shipped, id), { recursive: true })
-    fs.writeFileSync(path.join(bin, id), `#!/bin/sh\necho x >> "${probe(id)}"\n${body}\n`)
-    fs.chmodSync(path.join(bin, id), 0o755)
+  const install = (id: string, run: () => FakeSpawner.Process) => {
+    installed.set(id, run)
+    files.set(`/shipped/${id}`, 0)
+    files.set(`/bin/${id}`, (files.get(`/bin/${id}`) ?? 0) + 1)
   }
 
-  install("quick", "echo quick-model")
-  install("hang", `[ -f "${path.join(root, "signed-in")}" ] && echo hang-model || exec sleep 600`)
-  install("old", "echo old 1.0.0")
+  install("quick", () => ({ stdout: "quick-model\n" }))
+  install("hang", () => (signedIn.now ? { stdout: "hang-model\n" } : { stdout: Stream.never }))
+  install("old", () => ({ stdout: "old 1.0.0\n" }))
+
+  const spawner = FakeSpawner.make((call) => {
+    if (call.command === "/bin/sh") {
+      const id = call.args.at(-1) ?? ""
+
+      return { stdout: installed.has(id) ? `/bin/${id}\n` : "" }
+    }
+
+    const id = call.command.replace("/bin/", "")
+    counted.set(id, (counted.get(id) ?? 0) + 1)
+
+    return installed.get(id)?.() ?? { exitCode: 127 }
+  })
 
   const layer = Harness.layer.pipe(
     Layer.provideMerge(memoryBus),
     Layer.provideMerge(harnessesLayer([fake("quick"), fake("hang"), { ...fake("old"), version: { min: "2.0.0" } }])),
-    Layer.provideMerge(Layer.effect(Layout, Layout.make(path.join(root, "vibest")))),
-    Layer.provideMerge(
-      Layer.succeed(EmbeddedAssets, () => ({ harnesses: shipped, skills: path.join(root, "skills") })),
-    ),
-    Layer.provideMerge(BunServices.layer),
-    Layer.provide(ConfigProvider.layer(ConfigProvider.fromUnknown({ HOME: root, PATH: `${bin}:/usr/bin:/bin` }))),
+    Layer.provideMerge(Layer.effect(Layout, Layout.make("/home/vibest"))),
+    Layer.provideMerge(Layer.succeed(EmbeddedAssets, () => ({ harnesses: "/shipped", skills: "/skills" }))),
+    Layer.provideMerge(Layer.mergeAll(spawner.layer, pathsLayer(files), Path.layer)),
+    Layer.provide(ConfigProvider.layer(ConfigProvider.fromUnknown({ HOME: "/home", PATH: "/bin" }))),
   )
 
-  const probes = (id: string) =>
-    fs.existsSync(probe(id)) ? fs.readFileSync(probe(id), "utf8").split("\n").filter(Boolean).length : 0
+  const probes = (id: string) => counted.get(id) ?? 0
 
   const started = (id: string): Effect.Effect<void> =>
     Effect.suspend(() =>
@@ -69,9 +74,11 @@ const world = () => {
         : Effect.promise(() => new Promise((resolve) => setTimeout(resolve, 10))).pipe(Effect.andThen(started(id))),
     )
 
-  const signIn = () => fs.writeFileSync(path.join(root, "signed-in"), "")
+  const signIn = () => {
+    signedIn.now = true
+  }
 
-  return { layer, probes, started, install, bin, signIn }
+  return { layer, probes, started, install, signIn }
 }
 
 const models = (id: string) => Effect.flatMap(Harness.Service, (harness) => harness.models(id, null))
@@ -153,8 +160,7 @@ describe("harness availability and models", () => {
         yield* models("quick")
         assert.strictEqual(w.probes("quick"), 1)
 
-        w.install("quick", "echo quick-model-2")
-        fs.utimesSync(path.join(w.bin, "quick"), 2, 2)
+        w.install("quick", () => ({ stdout: "quick-model-2\n" }))
 
         const changes = yield* Effect.flatMap(Bus.Service, (bus) => bus.subscribe([HarnessChanged]))
         assert.strictEqual((yield* harnessGet("quick")).listing.type, "pending")

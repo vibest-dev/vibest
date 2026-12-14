@@ -2,10 +2,11 @@ import fs from "node:fs"
 import os from "node:os"
 import path from "node:path"
 
-import { BunServices } from "@effect/platform-bun"
+import { BunFileSystem, BunPath } from "@effect/platform-bun"
 import { App } from "@vibest/core/app"
 import { Bus } from "@vibest/core/bus"
 import { fakeRandom } from "@vibest/core/fakes/secure-random"
+import * as FakeSpawner from "@vibest/core/fakes/spawner"
 import { Integrations } from "@vibest/core/integration/integration"
 import { Credential } from "@vibest/core/provider/credential"
 import { Processes } from "@vibest/core/runtime/processes"
@@ -13,7 +14,7 @@ import { HostEnv } from "@vibest/core/runtime/registry"
 import { Secret } from "@vibest/core/secret/secret"
 import { SecretStore } from "@vibest/core/secret/store"
 import { Layout } from "@vibest/schema/layout"
-import { Effect, Layer } from "effect"
+import { Effect, Layer, Stream } from "effect"
 import { Digest } from "effect/crypto"
 
 import { McpMetadataCache } from "../src/metadata-cache.ts"
@@ -75,30 +76,83 @@ export const noSecrets = Layer.succeed(
 
 const testApp = Layer.succeed(App.Service, { version: "0.0.0-test" })
 
-export const testProcesses = Processes.layer.pipe(
-  Layer.provide(
-    Layer.succeed(Processes.ProcessPlatform, {
-      liveness: (pid) => Processes.livenessOf(() => process.kill(pid, 0)),
-      terminate: (pid) => process.kill(pid, "SIGTERM"),
-      signalGroup: (pid, signal) => process.kill(-pid, signal),
-      pid: process.pid,
-      uid: process.getuid?.(),
-    }),
-  ),
-  Layer.provide(BunServices.layer),
-)
+export interface McpRequest {
+  readonly id?: string | number
+  readonly method: string
+  readonly params?: {
+    readonly name?: string
+    readonly protocolVersion?: string
+    readonly arguments?: { readonly text?: string }
+  }
+}
 
-export const withoutSecrets = Layer.mergeAll(BunServices.layer, noSecrets, testApp, fakeRandom, testProcesses)
+export type McpReply = ReadonlyArray<object> | Stream.Stream<object> | undefined
 
-export const testMcpEnv = (vibestHome: string) => {
-  const layoutLayer = Layer.effect(Layout, Layout.make(vibestHome)).pipe(Layer.provide(BunServices.layer))
+const encoder = new TextEncoder()
+
+export const mcpServer =
+  (answer: (request: McpRequest, pid: number) => McpReply) =>
+  (stdin: Stream.Stream<Uint8Array>, pid: number): Stream.Stream<Uint8Array> =>
+    stdin.pipe(
+      Stream.decodeText(),
+      Stream.splitLines,
+      Stream.filter((line) => line.trim() !== ""),
+      Stream.flatMap(
+        (line) => {
+          const reply = answer(JSON.parse(line), pid)
+
+          return reply === undefined ? Stream.empty : Stream.isStream(reply) ? reply : Stream.fromIterable(reply)
+        },
+        { concurrency: "unbounded" },
+      ),
+      Stream.map((message) => encoder.encode(`${JSON.stringify(message)}\n`)),
+    )
+
+export interface FakeProcesses extends FakeSpawner.FakeSpawner {
+  readonly signalled: Array<readonly [number, Processes.GroupSignal]>
+}
+
+export const fakeProcesses = (script: Parameters<typeof FakeSpawner.make>[0]): FakeProcesses => ({
+  ...FakeSpawner.make(script),
+  signalled: [],
+})
+
+export const served = (answer: (request: McpRequest, pid: number) => McpReply) =>
+  fakeProcesses(() => ({ serve: mcpServer(answer) }))
+
+export const noProcess = fakeProcesses(() => Effect.die("this test starts no process"))
+
+export const processesOf = (fake: FakeProcesses) =>
+  Processes.layer.pipe(
+    Layer.provide(
+      Layer.succeed(Processes.ProcessPlatform, {
+        liveness: (pid) => (fake.alive(pid) ? "alive" : "exited"),
+        terminate: () => {},
+        signalGroup: (pid, signal) => {
+          fake.signalled.push([pid, signal])
+        },
+        pid: 1,
+        uid: undefined,
+      }),
+    ),
+    Layer.provide(fake.layer),
+  )
+
+const files = Layer.mergeAll(BunFileSystem.layer, BunPath.layer)
+
+export const withoutSecrets = (fake: FakeProcesses = noProcess) =>
+  Layer.mergeAll(files, fake.layer, noSecrets, testApp, fakeRandom, processesOf(fake))
+
+export const testMcpEnv = (vibestHome: string, fake: FakeProcesses = noProcess) => {
+  const layoutLayer = Layer.effect(Layout, Layout.make(vibestHome)).pipe(Layer.provide(files))
 
   const base = Layer.mergeAll(
-    BunServices.layer,
+    files,
+    fake.layer,
     layoutLayer,
     noopBusLayer,
     fakeRandom,
-    testProcesses,
+    processesOf(fake),
     McpOAuthCallback.none,
   )
 

@@ -11,6 +11,7 @@ import { tempDirectory, projectOf } from "@vibest/core/fakes/directory"
 import { CLAUDE, AGY, PI } from "@vibest/core/fakes/harnesses"
 import { EXECUTIONS, until, untilVirtual } from "@vibest/core/fakes/observe"
 import { makeRepository } from "@vibest/core/fakes/repository"
+import * as FakeSpawner from "@vibest/core/fakes/spawner"
 import { Inbox } from "@vibest/core/inbox"
 import { InboxStore } from "@vibest/core/inbox/store"
 import { Project } from "@vibest/core/project"
@@ -23,7 +24,6 @@ import { Layout } from "@vibest/schema/layout"
 import { Session } from "@vibest/schema/session"
 import * as Server from "@vibest/server/server"
 import { ConfigProvider, Effect, Exit, FileSystem, Layer, Path, type Schema, Scope } from "effect"
-import { ChildProcessSpawner } from "effect/process"
 import { SqlClient } from "effect/sql"
 import { TestClock } from "effect/testing"
 
@@ -55,10 +55,7 @@ const test = <E>(
   timeout?: number,
 ) => rpcTest(name, Effect.scoped(program), pulled, timeout)
 
-const noProcess = Layer.succeed(
-  ChildProcessSpawner.ChildProcessSpawner,
-  ChildProcessSpawner.make(() => Effect.die("unit tests start no process")),
-)
+const noProcess = FakeSpawner.make(() => Effect.die("unit tests start no process")).layer
 
 const session = (env: Record<string, string>) =>
   Effect.gen(function* () {
