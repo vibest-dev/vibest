@@ -3,12 +3,12 @@ import { services } from "@vibest/cli/vibestd/platform.bun"
 import { cliHeaders, withHeaders } from "@vibest/client/client"
 import { ENVIRONMENT_TIMEOUT } from "@vibest/core/plugin"
 import type { RunInput } from "@vibest/core/session"
-import { type Environment, Plugin } from "@vibest/plugin/builtin"
+import { type Environment, Plugin, Runtime } from "@vibest/plugin/builtin"
 import { sessionHeaders } from "@vibest/protocol/protocol"
 import { ENVIRONMENT_ID_HEADER } from "@vibest/schema/headers"
 import { FakeRuntime, PluginHost, until, untilVirtual, yieldToIo } from "@vibest/testkit/fakes"
 import { entryOn, fakeRuns, MB, Net, repoStack, ssh } from "@vibest/testkit/machines-fakes"
-import { Effect, Fiber, PubSub, Stream } from "effect"
+import { Effect, Fiber } from "effect"
 import { TestClock } from "effect/testing"
 
 type Side = {
@@ -19,6 +19,8 @@ type Side = {
   readonly removes: Array<Environment.Info>
   refuse: boolean
   hang: boolean
+  initial: Runtime.RuntimeStatus
+  events?: Runtime.RuntimeEvents
 }
 
 const side = (id: string): Side => ({
@@ -29,6 +31,7 @@ const side = (id: string): Side => ({
   removes: [],
   refuse: false,
   hang: false,
+  initial: { status: "online" },
 })
 
 const unused = () => Effect.die(new Error("not used in this test"))
@@ -40,16 +43,17 @@ const viewPlugin = (s: Side) =>
     id: `view-${s.id}`,
     effect: (ctx) =>
       Effect.gen(function* () {
+        const events = yield* Runtime.makeEvents(s.initial)
+        s.events = events
         yield* ctx.runtime.transform((editor) =>
           editor.add({
             id: "view",
-            status: () => Effect.succeed({ status: "online" as const }),
             open: unused,
             send: unused,
             read: () => Effect.succeed("screen of B"),
             process: unused,
             close: unused,
-            events: Stream.never,
+            events: events.events,
             link: () => Effect.succeed(s.link),
             locate: (peer, sessions) =>
               Effect.sync(() => {
@@ -109,11 +113,16 @@ const counting = (seen: Array<string>) =>
       }),
   })
 
-const pair = (extra: ReadonlyArray<Plugin.Plugin> = [], options: { readonly late?: boolean } = {}) =>
+const pair = (
+  extra: ReadonlyArray<Plugin.Plugin> = [],
+  options: { readonly late?: boolean; readonly bView?: Runtime.RuntimeStatus } = {},
+) =>
   Effect.gen(function* () {
     const net = new Net()
     const A = side("a")
     const B = side("b")
+
+    if (options.bView !== undefined) B.initial = options.bView
     const ran: Array<RunInput> = []
     const a = yield* repoStack(net, { plugins: [...(options.late ? [] : [viewPlugin(A)]), ...extra] })
 
@@ -201,6 +210,49 @@ describe("another environment's terminals here", () => {
     ),
   )
 
+  it.effect("B's runtime going online and offline reaches A's environment ls and terminal projection (I-421)", () =>
+    runs(
+      Effect.gen(function* () {
+        const { A, B, a, b, runOnB, listed } = yield* pair([], {
+          bView: { status: "offline", reason: "view is not running" },
+        })
+
+        const view = a.cli(a.raw["server.environment"]["environment.list"]({})).pipe(
+          Effect.map((page) => ({
+            runtime: page.data[0]?.runtimes?.find((r) => r.runtime === "view"),
+            here: page.data[0]?.here?.find((r) => r.runtime === "view"),
+          })),
+        )
+
+        const offline = yield* view
+        assert.deepInclude(offline.runtime, { status: "offline", reason: "view is not running" })
+        assert.isFalse(offline.here?.visible)
+        assert.strictEqual(A.mirror.size, 0)
+
+        yield* B.events!.status({ status: "online" })
+        const online = yield* until(view, (seen) => seen.runtime?.status === "online" && seen.here?.visible === true)
+        assert.deepStrictEqual(online.runtime?.link, { core: "core-b" })
+        assert.strictEqual(online.here?.as, "mb")
+
+        const ran = yield* runOnB()
+        assert.deepStrictEqual((yield* listed(ran.sessionId)).terminal, {
+          runtime: "view",
+          target: { id: `mb/${ran.sessionId}` },
+        })
+
+        yield* B.events!.status({ status: "offline", reason: "view stopped" })
+        const stopped = yield* until(view, (seen) => seen.runtime?.status === "offline")
+        assert.deepInclude(stopped.runtime, { reason: "view stopped" })
+        assert.isFalse(stopped.here?.visible)
+        assert.deepStrictEqual((yield* listed(ran.sessionId)).terminal, {
+          runtime: "view",
+          environmentId: b.id,
+          target: { id: `t-${ran.sessionId}` },
+        })
+      }),
+    ),
+  )
+
   it.effect("the runtime forgot B: List, Get and Read only note it; run --environment-id calls connect first", () =>
     runs(
       Effect.gen(function* () {
@@ -218,8 +270,8 @@ describe("another environment's terminals here", () => {
 
         const before = yield* status
         assert.strictEqual(before?.environmentId, b.id)
-        yield* PubSub.publish(events, { type: "status", terminal: foreign, status: "working" })
-        yield* PubSub.publish(events, { type: "exited", terminal: foreign })
+        yield* events.publish({ type: "status", terminal: foreign, status: "working" })
+        yield* events.publish({ type: "exited", terminal: foreign })
         yield* yieldToIo
         assert.deepStrictEqual(yield* status, before, "events for unknown terminals are ignored")
         A.mirror.clear()

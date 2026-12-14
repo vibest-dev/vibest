@@ -8,7 +8,9 @@ import type {
   Transform,
 } from "@vibest/plugin/builtin"
 import type { Name as AgentName } from "@vibest/schema/agent"
+import type { Id as EnvironmentId } from "@vibest/schema/environment"
 import type { Id as HarnessId } from "@vibest/schema/harness"
+import type { Status as RuntimeRow } from "@vibest/schema/runtime"
 import type { HarnessUnavailable, NoRuntime } from "@vibest/schema/session"
 import type { Subscription } from "@vibest/schema/subscription"
 import type { Effect, Stream } from "effect"
@@ -28,7 +30,12 @@ export interface RuntimesDomain extends PluginRuntime.RuntimeDomain {
   readonly statuses: Effect.Effect<
     ReadonlyArray<{ readonly runtime: RuntimeDefinition; readonly status: PluginRuntime.RuntimeStatus }>
   >
+  readonly here: Effect.Effect<ReadonlyArray<RuntimeRow>>
   readonly online: (runtime: RuntimeDefinition) => Effect.Effect<void, NoRuntime>
+  readonly at: (environmentId: EnvironmentId) => Effect.Effect<ReadonlyArray<RuntimeRow> | undefined>
+  readonly heard: (environmentId: EnvironmentId, rows: ReadonlyArray<RuntimeRow>) => Effect.Effect<void>
+  readonly report: (environmentId: EnvironmentId, row: RuntimeRow) => Effect.Effect<void>
+  readonly forget: (environmentId: EnvironmentId) => Effect.Effect<void>
   readonly callers: Effect.Effect<ReadonlyArray<Caller>>
   readonly added: Stream.Stream<ReadonlyArray<string>>
 }

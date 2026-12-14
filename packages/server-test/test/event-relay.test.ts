@@ -16,6 +16,7 @@ import { Session } from "@vibest/schema/session"
 import { PROTOCOL } from "@vibest/schema/version"
 import { makeRepository, newSessionId, projectOf, until, untilVirtual } from "@vibest/testkit/fakes"
 import { machineName, Net, ssh } from "@vibest/testkit/machines-fakes"
+import { onlineEvents } from "@vibest/testkit/session"
 import { Deferred, Effect, FileSystem, Queue, Schema, Stream } from "effect"
 import { HttpServerResponse } from "effect/http"
 
@@ -610,13 +611,12 @@ describe("the event stream with remote environments", () => {
               ctx.runtime.transform((editor) =>
                 editor.add({
                   id: "hc",
-                  status: () => Effect.succeed({ status: "online" as const }),
                   open: unused,
                   send: unused,
                   read: unused,
                   process: unused,
                   close: unused,
-                  events: Stream.never,
+                  events: onlineEvents,
                   link: () => Effect.succeed({ core: coreId }),
                   locate: (_peer, sessions) => {
                     if (mirrorName === undefined) return Effect.succeed({ missing: true, terminals: new Map() })

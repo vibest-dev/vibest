@@ -8,8 +8,10 @@ import {
   isCurrent,
   type StoredRow,
 } from "@vibest/schema/durable-event-manifest"
+import { Environment } from "@vibest/schema/environment"
 import { Event, InvalidDurableEvent } from "@vibest/schema/event"
 import { McpEvent } from "@vibest/schema/mcp-event"
+import { Runtime } from "@vibest/schema/runtime"
 import { AgentStatus, Session } from "@vibest/schema/session"
 import { TerminalTarget } from "@vibest/schema/terminal"
 import { LayerNode } from "@vibest/util/layer-node"
@@ -64,10 +66,11 @@ export const TerminalExited = Event.ephemeral({
   },
 })
 
-export const RuntimeReset = Event.ephemeral({
-  type: "runtime.reset",
+export const RuntimeChanged = Event.ephemeral({
+  type: "runtime.changed",
   schema: {
-    runtime: Schema.String,
+    environmentId: Environment.Id,
+    ...Runtime.Status.fields,
   },
 })
 
@@ -100,7 +103,7 @@ export const HarnessChanged = Event.ephemeral({
 export const EphemeralDefinitions = Event.inventory(
   TerminalState,
   TerminalExited,
-  RuntimeReset,
+  RuntimeChanged,
   DrainReleased,
   SessionChanged,
   ProjectChanged,

@@ -14,7 +14,6 @@ import {
   Option,
   Path,
   Predicate,
-  PubSub,
   type Scope,
   Schedule,
   Schema,
@@ -202,9 +201,31 @@ export const make = (deps: {
     const fs = yield* FileSystem.FileSystem
     const path = yield* Path.Path
     const typedLaunchMs = Duration.toMillis(deps.typedLaunch ?? Duration.millis(TYPED_LAUNCH_MS))
-    const events = yield* PubSub.unbounded<RuntimeEvent>()
     const cores = new Map<string, Core>()
     const home = yield* connect(deps.socket)
+
+    const blocked = (e: { readonly message: string }) =>
+      Effect.succeed<VibestPlugin.Runtime.RuntimeStatus>({ status: "blocked", reason: e.message })
+
+    const offline: VibestPlugin.Runtime.RuntimeStatus = {
+      status: "offline",
+      reason: `no herdr-core answers at ${home.socketPath} (start one with hc server start)`,
+    }
+
+    const probe = home.hello.pipe(
+      Effect.as<VibestPlugin.Runtime.RuntimeStatus>({ status: "online" }),
+      Effect.catchTags({
+        HcGenerationMismatch: blocked,
+        HcCoreTooOld: blocked,
+        HcMethodsMissing: blocked,
+      }),
+      Effect.orElseSucceed(() => offline),
+    )
+
+    const events = yield* RuntimeApi.makeEvents<HcTerminal>({
+      status: "offline",
+      reason: `connecting to herdr-core at ${home.socketPath}`,
+    })
 
     const shell =
       Option.getOrElse(yield* Config.option(Config.String("SHELL")).pipe(Effect.orDie), () => "") || "/bin/sh"
@@ -218,7 +239,7 @@ export const make = (deps: {
       core.busy.delete(address)
 
       return wake(core, address).pipe(
-        Effect.andThen(PubSub.publish(events, { type: "exited", terminal: hcTerminal(socket, address, deps.socket) })),
+        Effect.andThen(events.publish({ type: "exited", terminal: hcTerminal(socket, address, deps.socket) })),
       )
     }
 
@@ -241,7 +262,8 @@ export const make = (deps: {
           for (const t of notice.result.terminals) track(core, t)
 
           for (const t of notice.result.terminals) if (!core.busy.has(t.address)) yield* wake(core, t.address)
-          yield* PubSub.publish(events, { type: "reset" })
+
+          if (socket === deps.socket) yield* events.status({ status: "online" })
         })
 
       if (Predicate.isTagged(notice, "Notification"))
@@ -263,7 +285,7 @@ export const make = (deps: {
 
         return state === "unknown"
           ? Effect.void
-          : PubSub.publish(events, {
+          : events.publish({
               type: "status",
               terminal: hcTerminal(socket, terminal, deps.socket),
               status: state,
@@ -316,10 +338,16 @@ export const make = (deps: {
             Effect.ignore,
           )
 
-          if (subscribed) {
-            yield* PubSub.publish(events, { type: "reset" })
-            step = yield* Schedule.toStep(FOLLOW_BACKOFF)
-          }
+          if (socket === deps.socket)
+            yield* events.status(
+              yield* Effect.map(probe, (now) =>
+                now.status === "online"
+                  ? { status: "offline" as const, reason: `herdr-core at ${socket} dropped the event subscription` }
+                  : now,
+              ),
+            )
+
+          if (subscribed) step = yield* Schedule.toStep(FOLLOW_BACKOFF)
 
           failures = subscribed ? 1 : failures + 1
           const [, delay] = yield* Effect.orDie(step(yield* Clock.currentTimeMillis, undefined))
@@ -356,25 +384,6 @@ export const make = (deps: {
     const get = (terminal: Terminal) =>
       reach(terminal).pipe(
         Effect.flatMap(({ hc, address }) => failWith(hc.call("terminal.get", { terminal: address }))),
-      )
-
-    const blocked = (e: { readonly message: string }) =>
-      Effect.succeed({ status: "blocked" as const, reason: e.message })
-
-    const status: Runtime["status"] = () =>
-      home.hello.pipe(
-        Effect.as({ status: "online" as const }),
-        Effect.catchTags({
-          HcGenerationMismatch: blocked,
-          HcCoreTooOld: blocked,
-          HcMethodsMissing: blocked,
-        }),
-        Effect.catch(() =>
-          Effect.succeed({
-            status: "offline" as const,
-            reason: `no herdr-core answers at ${home.socketPath} (start one with hc server start)`,
-          }),
-        ),
       )
 
     const report = (
@@ -615,6 +624,8 @@ export const make = (deps: {
       return ["env", `HC_SOCKET=${socket}`, "hc", "attach", terminal.address]
     }
 
+    yield* coreAt(deps.socket)
+
     return RuntimeApi.define({
       id: KIND,
       ...(deps.name !== undefined && { name: deps.name }),
@@ -623,7 +634,6 @@ export const make = (deps: {
       ...(deps.locate !== undefined && { locate: deps.locate }),
       terminal: HcTerminal,
       format: formatHcTerminal,
-      status,
       open,
       send,
       read,
@@ -634,6 +644,6 @@ export const make = (deps: {
       present,
       doctor,
       attach,
-      events: RuntimeApi.eventsFrom(events),
+      events: events.events,
     })
   })

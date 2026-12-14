@@ -5,7 +5,7 @@ import os from "node:os"
 import path from "node:path"
 
 import { assert, describe, it } from "@effect/vitest"
-import { Effect, Stream } from "effect"
+import { Effect, Option, Stream } from "effect"
 
 import { connect } from "../../src/client.ts"
 import { make } from "../../src/terminal-runtime.ts"
@@ -366,10 +366,15 @@ describe("runtime-rex against a Rex server older than API revision 31", () => {
         shell: "/bin/sh",
       })
 
-      const status = yield* runtime.status()
-      assert.strictEqual(status.status, "blocked")
+      const first = yield* runtime.events.pipe(
+        Stream.filter((event) => event.type === "runtime" && event.status.status !== "offline"),
+        Stream.runHead,
+      )
 
-      if (status.status === "blocked") assert.match(status.reason, /revision 11.*restart Rex Server/)
+      const status = Option.isSome(first) && first.value.type === "runtime" ? first.value.status : undefined
+      assert.strictEqual(status?.status, "blocked")
+
+      if (status?.status === "blocked") assert.match(status.reason, /revision 11.*restart Rex Server/)
 
       const opened = yield* runtime
         .open({ directory: "/tmp", cwd: "/tmp", launch: { argv: [], env: {} }, label: "x" })

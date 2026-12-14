@@ -37,7 +37,7 @@ another environment. The session's own `environmentId` is independent of whether
 ## 3. The interface
 
 [`RuntimeDefinition`](../../packages/plugin/src/builtin/runtime.ts) requires `events`. Its `status` events describe agents;
-`status()` describes the runtime. Alongside the launch and working directory, `open` takes optional placement hints:
+its `runtime` events describe the runtime itself. Alongside the launch and working directory, `open` takes optional placement hints:
 `near` (beside that terminal when possible),
 `split` (a split beside `near` instead of a tab of its own, `vibest run --split`), `focus` (the user is waiting to
 see it), `target` (where the caller sits in this runtime, the value its own `caller.target` gave; herdr: the
@@ -59,7 +59,7 @@ is the shape; each `packages/runtime-*` shows how it implements one):
 - `attach(target, terminal?)`: none.
 - `link()`: other environments cannot show its terminals.
 - `locate(remote, sessions)`: remote rows say "cannot be shown here".
-- `doctor(harnesses)`: `vibest doctor` shows `status` only.
+- `doctor(harnesses)`: `vibest doctor` shows the runtime's status only.
 
 The planned tern runtime would bind `events` to `tern events`, `agentStatus` to OSC 7501 on the window side, `present` to
 `rename` and `attach` to `tern`.
@@ -87,9 +87,28 @@ workspace, and a main checkout's workspace takes its linked worktrees' workspace
 
 `RuntimeError.code`: `not_found`, `busy`, `unreachable` (transient, retried), `incompatible` (needs the user),
 `failed` (anything else). `events` carries at least `exited` for each terminal whose program ended or that closed, and
-`reset` when the runtime lost track; core then reads each of its terminals once. `events` emits `reset` first, after
-subscribing (`Runtime.eventsFrom` over a PubSub). On failure core logs and resubscribes with capped exponential
-backoff, starting over after each `reset`. `agentStatus` returning `not_found` means the agent is absent.
+`{ type: "runtime", status }` with the runtime's own status (`{ status: "online" }` or `{ status: "offline" | "blocked", reason }`):
+first the current one, as soon as the stream is subscribed, then each change, and only a change. `Runtime.makeEvents(initial)`
+gives a runtime the stream, `publish` for terminal events and `status` that pushes only a different status. A runtime
+whose own connection is its source reports it: subscribed is online, a lost or refused connection is offline with the
+reason, a connected but incompatible product is blocked with the reason; it never polls. herdr reports once at start
+(on `PATH` online, otherwise blocked), and a herdr session restart as offline then online. On failure of the stream core
+marks the runtime offline, logs and resubscribes with capped exponential backoff, starting over after each status.
+`agentStatus` returning `not_found` means the agent is absent.
+
+vibestd keeps one table of runtime statuses keyed by environment and runtime
+([registry](../../packages/core/src/runtime/registry.ts)). This environment's rows come from each runtime's `events`,
+with the runtime's `link()` read when it comes online; another environment's rows come from its `remote.hello` and
+then from its `runtime.status` events over the open link (a lost link leaves them). `server.ping`, `vibest doctor`,
+`vibest environment ls`, the online check before a launch, terminal views of other environments and reconcile read
+the table; nothing calls the runtime to ask. Each change publishes one `runtime.changed` Bus event; this environment's
+changes reach `event.subscribe` as `runtime.status`. Reconcile reads a runtime's terminals again each time it comes
+online, which is what a runtime's `reset` did before.
+
+Migration for a runtime plugin (beta): `status()` is gone and so is the `reset` event. Push the status on `events`
+instead: replace `PubSub` plus `Runtime.eventsFrom` with `Runtime.makeEvents(initial)`, publish terminal events with
+its `publish`, call its `status` where the old code published `reset` (online after subscribing again, offline or
+blocked with the reason when the connection is lost or incompatible), and drop `status` from the definition.
 
 `run(terminal, launch)` starts a program in an existing terminal once its shell is ready. Without `run`,
 [session.launch](../../packages/core/src/session/entry.ts) fails with `SessionLaunchFailed` before opening the pane.
@@ -151,7 +170,7 @@ the runtime owns its connections to its product.
   goes idle but the interrupt is not confirmed.
 - Every runtime supplies `events`. Core [subscribes](../../packages/core/src/runtime/registry.ts) rather than polling in
   the background. It retries a failed stream, not a cancelled subscription. Core [reconciles](../../packages/core/src/session/reconcile.ts)
-  at startup and on reset. An unknown [agent status](#3-the-interface) does not confirm message pickup.
+  at startup and each time the runtime comes online. An unknown [agent status](#3-the-interface) does not confirm message pickup.
 - Status and execution are two fields with one writer each: `status` is what the terminal last reported through OSC 7501
   (the runtime's `agentStatus`, passed through), and the execution is opened by the prompt hook and closed by the
   execution-end hook. An execution event never changes the status, and a status report never opens or accepts an
@@ -270,10 +289,10 @@ unavailable, `vibest read <id> --environment-id <uuid>` still reaches B over Vib
   operations on B need a live connection; a queued reply to the session's origin uses B's outbox. An execution
   ending is not a reply message. See [Multiple environments](multi-environment.md).
 
-Core follows its own runtimes (`core/src/runtime/registry.ts`). A runtime that registers or comes back publishes
-one reset. The runtime registry follows every
-committed change: a definition that appears starts its event merge and a reset, one that is removed (its transform
-disposed or its plugin unloaded) stops its merge.
+Core follows its own runtimes (`core/src/runtime/registry.ts`). A runtime that registers or comes back online
+starts one reconcile. The runtime registry follows every
+committed change: a definition that appears starts its event merge and reports its status, one that is removed (its transform
+disposed or its plugin unloaded) stops its merge and leaves the status table.
 
 ## 8. Order of work
 

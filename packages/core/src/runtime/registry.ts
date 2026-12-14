@@ -1,12 +1,15 @@
 import * as VibestPlugin from "@vibest/plugin/builtin"
 import { Host } from "@vibest/plugin/host"
+import type { Environment } from "@vibest/schema/environment"
 import { messageOf } from "@vibest/schema/error"
+import type { Runtime as RuntimeRow } from "@vibest/schema/runtime"
 import { NoRuntime } from "@vibest/schema/session"
 import { formatTerminalTarget, type TerminalTarget } from "@vibest/schema/terminal"
 import { LayerNode } from "@vibest/util/layer-node"
 import { Cause, Context, Duration, Effect, FiberMap, Layer, Match, PubSub, type Scope, Stream } from "effect"
 
-import { type BoundProcess, Bus, RuntimeReset, TerminalExited, TerminalState } from "../bus.ts"
+import { type BoundProcess, Bus, RuntimeChanged, TerminalExited, TerminalState } from "../bus.ts"
+import { Identity } from "../identity.ts"
 import type { HostEnv as PluginHostEnv, RuntimesDomain } from "../plugin/domains.ts"
 import * as Registry from "../plugin/registry.ts"
 import { SessionStore } from "../session/store.ts"
@@ -34,7 +37,7 @@ const publishRuntimeEvent = (
   bus: Bus.Interface,
   processesAt: ProcessesAt,
   runtime: string,
-  event: RuntimeEvent,
+  event: Exclude<RuntimeEvent, { readonly type: "runtime" }>,
 ): Effect.Effect<void> => {
   switch (event.type) {
     case "status":
@@ -47,8 +50,6 @@ const publishRuntimeEvent = (
       return Effect.flatMap(processesAt(runtime, event.terminal), (processes) =>
         Effect.asVoid(bus.publish(TerminalExited, { runtime, terminal: event.terminal, processes })),
       )
-    case "reset":
-      return Effect.asVoid(bus.publish(RuntimeReset, { runtime }))
   }
 }
 
@@ -81,122 +82,177 @@ const sameMembers = (a: Runtime, b: Runtime) => {
   return members.length === others.size && members.every(([key, value]) => others.get(key) === value)
 }
 
+const sameRow = (a: RuntimeRow.Status, b: RuntimeRow.Status) =>
+  a.status === b.status && a.reason === b.reason && JSON.stringify(a.link) === JSON.stringify(b.link)
+
+const statusOf = (row: RuntimeRow.Status | undefined): RuntimeStatus =>
+  row === undefined
+    ? { status: "offline", reason: "it has not reported its status yet" }
+    : row.status === "online"
+      ? { status: "online" }
+      : { status: row.status, reason: row.reason ?? row.status }
+
 const RESUBSCRIBE_BACKOFF = Host.reconnectSchedule({ first: Duration.seconds(1), max: Duration.seconds(30) })
 
-export const make: Effect.Effect<RuntimesDomain, never, Bus.Service | TerminalProcesses | HostEnv | Scope.Scope> =
-  Effect.gen(function* () {
-    const bus = yield* Bus.Service
-    const processesAt = yield* TerminalProcesses
-    const env = yield* HostEnv
-    const followers = yield* FiberMap.make<string>()
-    const defined = new Map<string, Runtime>()
-    const added = yield* PubSub.unbounded<ReadonlyArray<string>>()
+export const make: Effect.Effect<
+  RuntimesDomain,
+  never,
+  Bus.Service | TerminalProcesses | HostEnv | Identity.Service | Scope.Scope
+> = Effect.gen(function* () {
+  const bus = yield* Bus.Service
+  const self = yield* Identity.Service
+  const table = new Map<Environment.Id, Map<string, RuntimeRow.Status>>()
 
-    const follow = (runtime: Runtime) =>
-      runtime.events.pipe(
-        Stream.tap((event) => publishRuntimeEvent(bus, processesAt, runtime.id, event)),
-        Stream.filter((event) => event.type === "reset"),
-        Stream.catchCause((cause) =>
-          Cause.hasInterruptsOnly(cause)
-            ? Stream.failCause(cause)
-            : Stream.fromEffect(Effect.logError(`runtime ${runtime.id} events ended`, cause)).pipe(
-                Stream.drain,
-                Stream.concat(Stream.fail("reconnect")),
-              ),
-        ),
-        Stream.retry(RESUBSCRIBE_BACKOFF),
-        Stream.runDrain,
-        Effect.orDie,
-      )
+  const report = (environmentId: Environment.Id, row: RuntimeRow.Status) =>
+    Effect.suspend(() => {
+      const rows = table.get(environmentId) ?? new Map<string, RuntimeRow.Status>()
+      const before = rows.get(row.runtime)
+      rows.set(row.runtime, row)
+      table.set(environmentId, rows)
 
-    const reconcile = (list: ReadonlyArray<Runtime>) =>
-      Effect.gen(function* () {
-        for (const [id, runtime] of defined) {
-          const next = list.find((candidate) => candidate.id === id)
+      return before !== undefined && sameRow(before, row)
+        ? Effect.void
+        : Effect.asVoid(bus.publish(RuntimeChanged, { environmentId, ...row }))
+    })
 
-          if (next !== undefined && sameMembers(next, runtime)) continue
-          defined.delete(id)
-          yield* FiberMap.remove(followers, id)
-        }
+  const reportHere = (runtime: Runtime, status: RuntimeStatus) =>
+    Effect.gen(function* () {
+      const link =
+        status.status === "online" && runtime.link !== undefined
+          ? yield* runtime.link().pipe(Effect.catchCause(() => Effect.succeed(undefined)))
+          : undefined
 
-        const fresh: Array<string> = []
-
-        for (const runtime of list) {
-          if (defined.has(runtime.id)) {
-            defined.set(runtime.id, runtime)
-            continue
-          }
-
-          fresh.push(runtime.id)
-          defined.set(runtime.id, runtime)
-          yield* FiberMap.run(followers, runtime.id, follow(runtime))
-        }
-
-        env.drop(list.flatMap((runtime) => runtime.caller?.env ?? []))
-
-        if (fresh.length > 0) yield* PubSub.publish(added, fresh)
+      yield* report(self.id, {
+        runtime: runtime.id,
+        status: status.status,
+        ...("reason" in status && { reason: status.reason }),
+        ...(link !== undefined && { link }),
       })
+    })
 
-    const registry = Registry.definitions<Runtime>("runtime", reconcile)
-    const all = Effect.sync(() => registry.get())
+  const rowOf = (runtime: Runtime) => table.get(self.id)?.get(runtime.id)
+  const processesAt = yield* TerminalProcesses
+  const env = yield* HostEnv
+  const followers = yield* FiberMap.make<string>()
+  const defined = new Map<string, Runtime>()
+  const added = yield* PubSub.unbounded<ReadonlyArray<string>>()
 
-    return {
-      transform: registry.transform,
-      all,
-      find: (id) => (id ? registry.get().find((runtime) => runtime.id === id) : undefined),
-      route: Effect.fn("Runtimes.route")((id) =>
-        Effect.suspend(() => {
-          const loaded = registry.get()
-          const found = loaded.find((runtime) => runtime.id === id)
-
-          return found === undefined ? Effect.fail(notLoaded(id, loaded)) : Effect.succeed(found)
-        }),
+  const follow = (runtime: Runtime) =>
+    runtime.events.pipe(
+      Stream.tap((event) =>
+        event.type === "runtime"
+          ? reportHere(runtime, event.status)
+          : publishRuntimeEvent(bus, processesAt, runtime.id, event),
       ),
-      statuses: Effect.suspend(() =>
-        Effect.forEach(
-          registry.get(),
-          (runtime) => runtime.status().pipe(Effect.map((status) => ({ runtime, status }))),
-          { concurrency: "unbounded" },
-        ),
-      ),
-      online: Effect.fn("Runtimes.online")((runtime) =>
-        runtime.status().pipe(
-          Effect.catchCause((cause) =>
-            Cause.hasInterruptsOnly(cause)
-              ? Effect.failCause(cause)
-              : Effect.fail(
-                  new NoRuntime({
-                    message: `the runtime ${runtime.id}'s status could not be read: ${messageOf(Cause.squash(cause))}`,
+      Stream.filter((event) => event.type === "runtime"),
+      Stream.catchCause((cause) =>
+        Cause.hasInterruptsOnly(cause)
+          ? Stream.failCause(cause)
+          : Stream.fromEffect(
+              Effect.logError(`runtime ${runtime.id} events ended`, cause).pipe(
+                Effect.andThen(
+                  reportHere(runtime, {
+                    status: "offline",
+                    reason: `its events ended: ${messageOf(Cause.squash(cause))}`,
                   }),
                 ),
-          ),
-          Effect.flatMap((status) =>
-            status.status === "online"
-              ? Effect.void
-              : Effect.fail(
-                  new NoRuntime({
-                    message: `the runtime ${runtime.id} is ${status.status}${"reason" in status ? ` (${status.reason})` : ""}`,
-                  }),
-                ),
-          ),
-        ),
+              ),
+            ).pipe(Stream.drain, Stream.concat(Stream.fail("reconnect"))),
       ),
-      added: Stream.fromPubSub(added),
-      callers: Effect.sync(() =>
-        registry.get().flatMap((runtime) =>
-          runtime.caller === undefined
-            ? []
-            : [
-                {
-                  ...runtime.caller,
-                  id: runtime.id,
-                  ...(runtime.name !== undefined && { name: runtime.name }),
-                },
-              ],
-        ),
+      Stream.retry(RESUBSCRIBE_BACKOFF),
+      Stream.runDrain,
+      Effect.orDie,
+    )
+
+  const reconcile = (list: ReadonlyArray<Runtime>) =>
+    Effect.gen(function* () {
+      for (const [id, runtime] of defined) {
+        const next = list.find((candidate) => candidate.id === id)
+
+        if (next !== undefined && sameMembers(next, runtime)) continue
+        defined.delete(id)
+        table.get(self.id)?.delete(id)
+        yield* FiberMap.remove(followers, id)
+      }
+
+      const fresh: Array<string> = []
+
+      for (const runtime of list) {
+        if (defined.has(runtime.id)) {
+          defined.set(runtime.id, runtime)
+          continue
+        }
+
+        fresh.push(runtime.id)
+        defined.set(runtime.id, runtime)
+        yield* FiberMap.run(followers, runtime.id, follow(runtime))
+      }
+
+      env.drop(list.flatMap((runtime) => runtime.caller?.env ?? []))
+
+      if (fresh.length > 0) yield* PubSub.publish(added, fresh)
+    })
+
+  const registry = Registry.definitions<Runtime>("runtime", reconcile)
+  const all = Effect.sync(() => registry.get())
+
+  return {
+    transform: registry.transform,
+    all,
+    find: (id) => (id ? registry.get().find((runtime) => runtime.id === id) : undefined),
+    route: Effect.fn("Runtimes.route")((id) =>
+      Effect.suspend(() => {
+        const loaded = registry.get()
+        const found = loaded.find((runtime) => runtime.id === id)
+
+        return found === undefined ? Effect.fail(notLoaded(id, loaded)) : Effect.succeed(found)
+      }),
+    ),
+    statuses: Effect.sync(() => registry.get().map((runtime) => ({ runtime, status: statusOf(rowOf(runtime)) }))),
+    here: Effect.sync(() =>
+      registry.get().map((runtime) => rowOf(runtime) ?? { runtime: runtime.id, ...statusOf(undefined) }),
+    ),
+    online: Effect.fn("Runtimes.online")(function* (runtime) {
+      const status = statusOf(rowOf(runtime))
+
+      if (status.status !== "online")
+        return yield* new NoRuntime({
+          message: `the runtime ${runtime.id} is ${status.status} (${status.reason})`,
+        })
+    }),
+    at: (environmentId) =>
+      Effect.sync(() => {
+        const rows = table.get(environmentId)
+
+        return rows === undefined ? undefined : [...rows.values()]
+      }),
+    heard: (environmentId, rows) =>
+      Effect.gen(function* () {
+        const kept = table.get(environmentId) ?? new Map<string, RuntimeRow.Status>()
+        table.set(environmentId, kept)
+
+        for (const runtime of kept.keys()) if (!rows.some((row) => row.runtime === runtime)) kept.delete(runtime)
+
+        for (const row of rows) yield* report(environmentId, row)
+      }),
+    report,
+    forget: (environmentId) => Effect.sync(() => void table.delete(environmentId)),
+    added: Stream.fromPubSub(added),
+    callers: Effect.sync(() =>
+      registry.get().flatMap((runtime) =>
+        runtime.caller === undefined
+          ? []
+          : [
+              {
+                ...runtime.caller,
+                id: runtime.id,
+                ...(runtime.name !== undefined && { name: runtime.name }),
+              },
+            ],
       ),
-    }
-  })
+    ),
+  }
+})
 
 export type Interface = RuntimesDomain
 
@@ -204,7 +260,11 @@ export class Service extends Context.Service<Service, Interface>()("vibest/Runti
 
 export const layer = Layer.effect(Service, make)
 
-export const node = LayerNode.make({ service: Service, layer, deps: [Bus.node, terminalProcessesNode, hostEnvNode] })
+export const node = LayerNode.make({
+  service: Service,
+  layer,
+  deps: [Bus.node, terminalProcessesNode, hostEnvNode, Identity.node],
+})
 
 export type AgentSeen = AgentStatus | "absent"
 
@@ -245,23 +305,4 @@ export const paneTail = Effect.fn("Runtimes.paneTail")((h: Runtime, terminal: Te
         Effect.orElseSucceed(() => ""),
       )
     : Effect.succeed(""),
-)
-
-export const runtimesHere = Effect.fn("Runtimes.runtimesHere")((runtimes: RuntimesDomain) =>
-  Effect.flatMap(runtimes.statuses, (rows) =>
-    Effect.forEach(
-      rows,
-      ({ runtime, status }) =>
-        (runtime.link?.() ?? Effect.succeed(undefined)).pipe(
-          Effect.catchCause(() => Effect.succeed(undefined)),
-          Effect.map((link) => ({
-            runtime: runtime.id,
-            status: status.status,
-            ...("reason" in status && { reason: status.reason }),
-            ...(link !== undefined && { link }),
-          })),
-        ),
-      { concurrency: "unbounded" },
-    ),
-  ),
 )

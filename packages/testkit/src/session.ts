@@ -112,7 +112,7 @@ const runtimes = LayerNode.make({
     Runtimes.Service,
     Effect.flatMap(FakeRuntime, (fake) => runtimesFrom([fake.runtime])),
   ),
-  deps: [runtimeNode, Bus.node, Runtimes.hostEnvNode, Runtimes.terminalProcessesNode],
+  deps: [runtimeNode, Bus.node, Runtimes.hostEnvNode, Runtimes.terminalProcessesNode, Identity.node],
 })
 
 const subscriptions = LayerNode.make({
@@ -468,6 +468,10 @@ export interface TestOptions extends FakeRuntimeOptions {
   readonly kind?: EnvironmentKind
 }
 
+const online: VibestPlugin.Runtime.RuntimeEvent = { type: "runtime", status: { status: "online" } }
+
+export const onlineEvents = Stream.make(online).pipe(Stream.concat(Stream.never))
+
 export const unusedRuntime = (
   id: string,
   caller: VibestPlugin.Runtime.RuntimeCaller | undefined,
@@ -478,13 +482,12 @@ export const unusedRuntime = (
   return {
     id,
     ...(caller !== undefined && { caller }),
-    status: () => Effect.succeed({ status: "online" }),
     open: unused,
     send: unused,
     read: unused,
     process: unused,
     close: unused,
-    events: Stream.empty,
+    events: onlineEvents,
     ...overrides,
   }
 }
@@ -629,7 +632,7 @@ export const restartWithRuntimePlugin = (activates: Effect.Effect<void>) =>
     const emptyRuntimes = LayerNode.make({
       service: Runtimes.Service,
       layer: Layer.effect(Runtimes.Service, makeRuntimes),
-      deps: [Bus.node, Runtimes.hostEnvNode, Runtimes.terminalProcessesNode],
+      deps: [Bus.node, Runtimes.hostEnvNode, Runtimes.terminalProcessesNode, Identity.node],
     })
 
     const held = [

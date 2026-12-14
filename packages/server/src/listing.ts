@@ -158,6 +158,7 @@ export const sessionListing = (deps: {
       const statusIds = new Set<string>()
       const harnessIds = new Set<string>()
       const issues = new Map<string, { readonly projectId: string; readonly issueId: string }>()
+      const runtimes: Array<EventStream.Change> = []
 
       for (const event of events) {
         if (event.type === "project.issue.created" || event.type === "project.issue.updated")
@@ -169,9 +170,14 @@ export const sessionListing = (deps: {
           for (const id of yield* sessionsAt(event.data.runtime, event.data.terminal)) sessionIds.add(id)
         else if (event.type === "terminal.state")
           for (const id of yield* sessionsAt(event.data.runtime, event.data.terminal)) statusIds.add(id)
-        else if (event.type === "runtime.reset")
-          for (const info of yield* listed(ListScope.All(), false))
-            if (info.runtime === event.data.runtime) sessionIds.add(info.sessionId)
+        else if (event.type === "runtime.changed") {
+          const { environmentId: _, ...status } = event.data
+          runtimes.push(change({ type: "runtime.status", data: status }))
+
+          if (status.status === "online")
+            for (const info of yield* listed(ListScope.All(), false))
+              if (info.runtime === status.runtime) sessionIds.add(info.sessionId)
+        }
       }
 
       for (const id of sessionIds) statusIds.delete(id)
@@ -182,6 +188,7 @@ export const sessionListing = (deps: {
         ...(yield* Effect.forEach(projectIds, watchProject)).flat(),
         ...(yield* Effect.forEach(harnessIds, watchHarness)).flat(),
         ...(yield* Effect.forEach(issues.values(), watchIssue)).flat(),
+        ...runtimes,
       ]
     })
 

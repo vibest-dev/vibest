@@ -4,7 +4,7 @@ import { SessionEvent } from "@vibest/schema/session-event"
 import { LayerNode } from "@vibest/util/layer-node"
 import { Clock, Context, Duration, Effect, Layer, Option, Predicate, Ref } from "effect"
 
-import { type BoundProcess, Bus, RuntimeReset, TerminalExited, TerminalState } from "../bus.ts"
+import { type BoundProcess, Bus, RuntimeChanged, TerminalExited, TerminalState } from "../bus.ts"
 import {
   type SessionRow,
   sessionEnded,
@@ -17,6 +17,7 @@ import {
   archived,
 } from "../database/rows.ts"
 import { Harnesses, pulls } from "../harness/registry.ts"
+import { Identity } from "../identity.ts"
 import { Inbox } from "../inbox.ts"
 import { InboxStore } from "../inbox/store.ts"
 import { Plugins } from "../plugin.ts"
@@ -40,6 +41,7 @@ export const START_TIMEOUT = Duration.seconds(120)
 
 export const make = Effect.gen(function* () {
   const sessionStore = yield* SessionStore.Service
+  const self = yield* Identity.Service
   const inboxStore = yield* InboxStore.Service
   const runtimes = yield* Runtimes.Service
   const plugins = yield* Plugins.Service
@@ -320,8 +322,10 @@ export const make = Effect.gen(function* () {
       )
     }),
   )
-  yield* reactor.on([RuntimeReset], (event) =>
-    republish().pipe(Effect.andThen(reconcile({ runtime: event.data.runtime }))),
+  yield* reactor.on([RuntimeChanged], (event) =>
+    event.data.environmentId === self.id && event.data.status === "online"
+      ? republish().pipe(Effect.andThen(reconcile({ runtime: event.data.runtime })))
+      : Effect.void,
   )
 
   yield* Effect.forkIn(
@@ -356,6 +360,7 @@ export const node = LayerNode.make({
     Delivery.node,
     Exits.node,
     Harnesses.node,
+    Identity.node,
     Inbox.node,
     Launcher.node,
     Processes.node,

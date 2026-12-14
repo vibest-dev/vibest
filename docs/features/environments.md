@@ -129,6 +129,14 @@ When both sides use hc, the runtime plugin mirrors B's core as an hc machine. A 
 their hc addresses and follow a rename; a run on B repairs a missing mirror, while listing and reading only note it. Typing there starts an execution on B.
 Removing B drops a mirror no other environment needs. The hc name and address never route a Vibest call.
 
+## M23. B's runtime status follows B
+
+`vibest environment ls` shows each of B's runtimes as B reports it now. B pushes a change of a runtime's status
+(online, offline or blocked, with a reason) over the open link, so a runtime that starts or stops on B after the link
+opened shows on A without reconnecting. When B's hc comes online, A mirrors B's core and a session's row gets A's hc
+address; when it goes offline, A lists it offline and the row keeps B's address. A lost link leaves B's last reported
+statuses; the environment's own status shows the link.
+
 ## M10. Environment load
 
 `vibest status` reports local load. `vibest api experimental.environment.load --environment-id <uuid>` asks B for

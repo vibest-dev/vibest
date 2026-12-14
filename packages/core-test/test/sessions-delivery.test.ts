@@ -24,7 +24,7 @@ import {
   pick,
   sqlNotices,
 } from "@vibest/testkit/sessions-helpers"
-import { Clock, Deferred, Effect, Exit, Fiber, PubSub, Ref, Scope } from "effect"
+import { Clock, Deferred, Effect, Exit, Fiber, Ref, Scope } from "effect"
 import { SqlClient } from "effect/sql"
 import { TestClock } from "effect/testing"
 
@@ -278,7 +278,7 @@ describe.concurrent("Session", () => {
       yield* until(runtime.callsTo("process"), (calls) => calls.length > 0)
       const terminal = terminalOf((yield* sessionStore.getSession(id))!)!.target["id"]!
       yield* runtime.updateAgent(id, (agent) => ({ ...agent, alive: false }))
-      yield* PubSub.publish(runtime.events, { type: "exited", terminal: { id: terminal } })
+      yield* runtime.events.publish({ type: "exited", terminal: { id: terminal } })
 
       const notices = yield* until(sqlNotices(id), (all) =>
         all.some((message) => message.includes("exited before it started working")),

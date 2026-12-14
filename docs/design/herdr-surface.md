@@ -239,7 +239,7 @@ environment UUID; a saved herdr machine is not a route for hooks or worktree ope
   `pane.agent_detected` with no agent gives `exited` (the program ended, the pane stays at its shell).
   `pane.agent_detected` has no pane filter, so its frames are picked by `pane_id`; a subscription frame names its
   kind in `event`, a workspace event in its data's `type`. `pane_closed` and `pane_exited` on the session's broadcast
-  are `exited` too. A herdr restart ends every pane subscription and is published as `reset`; core then reads each
+  are `exited` too. A herdr restart ends every pane subscription and is published as offline, then online; core then reads each
   terminal's `state` once, which subscribes again. A row from before this vibestd teaches the name its events carry
   once its agent is found in the pane. `state` is herdr's status for a detected agent, and for one `open` started
   only once it is `interactive_ready`.

@@ -1,4 +1,5 @@
 import { Harness as PluginHarness } from "@vibest/plugin/builtin"
+import { Environment } from "@vibest/schema/environment"
 import { HarnessUnavailable } from "@vibest/schema/session"
 import { Effect, Layer, Predicate, type Scope } from "effect"
 
@@ -6,6 +7,7 @@ import { Harness } from "../src/harness.ts"
 import { ListingFailed, normalizeModels } from "../src/harness/models.ts"
 import { Harnesses } from "../src/harness/registry.ts"
 import { Subscriptions } from "../src/harness/subscriptions.ts"
+import { Identity } from "../src/identity.ts"
 import type { HarnessDefinition, HarnessesDomain } from "../src/plugin/domains.ts"
 import { Runtimes } from "../src/runtime/registry.ts"
 
@@ -156,7 +158,16 @@ export const noHostEnv = Layer.succeed(Runtimes.HostEnv, { drop: () => {} })
 
 export const noTerminalProcesses = Layer.succeed(Runtimes.TerminalProcesses, () => Effect.succeed([]))
 
-export const runtimesLayer = Runtimes.layer.pipe(Layer.provide(noHostEnv), Layer.provide(noTerminalProcesses))
+export const hereIdentity = Layer.succeed(Identity.Service, {
+  id: Environment.Id.make("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"),
+  name: "test-host",
+})
+
+export const runtimesLayer = Runtimes.layer.pipe(
+  Layer.provide(noHostEnv),
+  Layer.provide(noTerminalProcesses),
+  Layer.provide(hereIdentity),
+)
 
 export const harnessesLayer = (definitions: ReadonlyArray<HarnessDefinition> = HARNESSES) =>
   Layer.effect(Harnesses.Service, harnessesFrom(definitions))

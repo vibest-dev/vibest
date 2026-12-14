@@ -2,9 +2,9 @@
   "openapi": "3.1.0",
   "info": {
     "title": "vibest HttpApi",
-    "version": "64",
+    "version": "65",
     "description": "On TCP, an Origin header is refused with 403 Forbidden, and a closing listener answers 503 ServerStopping. An unknown environment is 404 EnvironmentNotFound. A local generation preflight that refuses the peer is EnvironmentIncompatible; a peer that refuses the protocol answers 409 ProtocolRejected. A forwarded call returns the peer's status and body without rewriting session IDs; prefer is not forwarded, and a Prefer: return=minimal spill is written on the caller. No HTTP answer is EnvironmentUnavailable.",
-    "x-vibest-generation": 34
+    "x-vibest-generation": 35
   },
   "paths": {
     "/api/project/location": {
@@ -23197,6 +23197,7 @@
                     "session.removed",
                     "session.status",
                     "environment.updated",
+                    "runtime.status",
                     "harness.updated",
                     "issue.updated",
                     "project.created",
@@ -23236,6 +23237,7 @@
                       "session.removed",
                       "session.status",
                       "environment.updated",
+                      "runtime.status",
                       "harness.updated",
                       "issue.updated",
                       "project.created",
@@ -23671,6 +23673,81 @@
                                 },
                                 "required": [
                                   "environment"
+                                ],
+                                "additionalProperties": false
+                              }
+                            },
+                            "required": [
+                              "eventId",
+                              "createdAt",
+                              "environmentId",
+                              "type",
+                              "data"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "eventId": {
+                                "type": "string",
+                                "pattern": "^evt_[0-9a-f]{12}[0-9A-Za-z]{14}$"
+                              },
+                              "createdAt": {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              },
+                              "environmentId": {
+                                "$ref": "#/components/schemas/EnvironmentId"
+                              },
+                              "type": {
+                                "type": "string",
+                                "enum": [
+                                  "runtime.status"
+                                ]
+                              },
+                              "data": {
+                                "type": "object",
+                                "properties": {
+                                  "runtime": {
+                                    "type": "string"
+                                  },
+                                  "status": {
+                                    "type": "string",
+                                    "enum": [
+                                      "online",
+                                      "offline",
+                                      "blocked"
+                                    ]
+                                  },
+                                  "reason": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "link": {
+                                    "anyOf": [
+                                      {
+                                        "type": "object",
+                                        "additionalProperties": {
+                                          "type": "string"
+                                        }
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "runtime",
+                                  "status"
                                 ],
                                 "additionalProperties": false
                               }

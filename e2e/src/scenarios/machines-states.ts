@@ -8,6 +8,14 @@ import { setup, stopVibestd, type Setup } from "./machines.ts"
 
 type Environment = { status: string; why?: string }
 
+type RuntimeView = { runtime: string; status: string; reason?: string }
+
+type HereView = { runtime: string; visible: boolean; as?: string }
+
+type EnvironmentView = { runtimes?: Array<RuntimeView>; here?: Array<HereView> }
+
+type Listed = { sessionId: string; environmentId?: string; terminal?: { target: { address?: string } } }
+
 const checks: ReadonlyArray<Check> = [
   {
     id: "M5",
@@ -90,6 +98,66 @@ const checks: ReadonlyArray<Check> = [
           ["harness", "ls", "--environment-id", s.bId],
           `${s.bId} is unreachable: a different vibestd answers there`,
         )
+      } finally {
+        await s?.stop()
+      }
+    },
+  },
+  {
+    id: "M23",
+    title:
+      "B's runtime status follows B: environment add while B's hc is stopped lists it offline; starting hc on B turns it online on A, mirrors B's core and gives a run --environment-id row A's hc address; stopping it again lists it offline",
+    run: async (w) => {
+      let s: Setup | undefined
+
+      try {
+        s = await setup(w, { bSession: true })
+        expect((await s.hcB("server", "stop")).code === 0, "hc server stop on B")
+
+        const hcOnA = async () => {
+          const environments = (JSON.parse(await s!.okA(["environment", "ls"])) as { data: Array<EnvironmentView> })
+            .data
+
+          const hc = environments[0]?.runtimes?.find((r) => r.runtime === "hc")
+          const here = environments[0]?.here?.find((r) => r.runtime === "hc")
+
+          return { hc, here, environments }
+        }
+
+        await s.okA(["environment", "add", "mb", "b-host"])
+        const stopped = await hcOnA()
+        expect(
+          stopped.hc?.status === "offline" && stopped.here?.visible === false,
+          `environment ls with B's hc stopped: ${JSON.stringify(stopped.environments)}`,
+        )
+
+        expect((await s.hcB("server", "start")).code === 0, "hc server start on B")
+        await until(
+          "A lists B's hc online and visible",
+          async () => {
+            const seen = await hcOnA()
+
+            return seen.hc?.status === "online" && seen.here?.visible === true && seen.here.as === "mb"
+          },
+          90_000,
+        )
+
+        const id = await s.run("mtwentythree")
+        let row: Listed | undefined
+        await until(
+          "A's row has B's terminal under A's hc",
+          async () => {
+            row = (JSON.parse(await s!.okA(["ls"])) as { data: Array<Listed> }).data.find(
+              (r) => r.environmentId === s!.bId && r.sessionId === id,
+            )
+
+            return /^mb\/t\d+$/.test(row?.terminal?.target.address ?? "")
+          },
+          60_000,
+        )
+
+        expect((await s.hcB("server", "stop")).code === 0, "hc server stop on B again")
+        await until("A lists B's hc offline again", async () => (await hcOnA()).hc?.status === "offline", 60_000)
       } finally {
         await s?.stop()
       }

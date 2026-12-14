@@ -63,13 +63,6 @@ export const runtimeContract = (
     const marker = `vbt-contract-${Math.random().toString(16).slice(2, 8)}`
     const ran = (word: string) => `printf 'vbt-%s-${word}\n' "$VBT_CONTRACT"`
 
-    const shown = yield* runtime.status()
-    yield* that(
-      "status",
-      shown.status === "online" || shown.status === "offline" || shown.status === "blocked",
-      `reported a status that is not one of online, offline, blocked: ${JSON.stringify(shown)}`,
-    )
-
     const seen = yield* Ref.make<ReadonlyArray<Runtime.RuntimeEvent>>([])
     yield* runtime.events.pipe(
       Stream.runForEach((event) => Ref.update(seen, (events) => [...events, event])),
@@ -92,7 +85,11 @@ export const runtimeContract = (
     }
 
     const [first] = yield* until("events", Ref.get(seen), (events) => events.length > 0, "emitted no event", timeout)
-    yield* that("events", first?.type === "reset", `began with ${JSON.stringify(first)} instead of a reset event`)
+    yield* that(
+      "events",
+      first?.type === "runtime" && ["online", "offline", "blocked"].includes(first.status.status),
+      `began with ${JSON.stringify(first)} instead of the runtime's status (online, offline or blocked)`,
+    )
 
     const terminal = yield* runtime.open({
       directory: options.cwd,

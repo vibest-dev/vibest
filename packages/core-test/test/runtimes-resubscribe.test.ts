@@ -1,17 +1,18 @@
 import { assert, describe, it } from "@effect/vitest"
 import { Bus, type BusEvent } from "@vibest/core/bus"
-import { noHostEnv, noTerminalProcesses } from "@vibest/core/fakes/harnesses"
+import { hereIdentity, noHostEnv, noTerminalProcesses } from "@vibest/core/fakes/harnesses"
 import { Runtimes } from "@vibest/core/runtime/registry"
 import { Runtime as RuntimeApi } from "@vibest/plugin/builtin"
 import { memoryBus } from "@vibest/testkit/bun"
 import { unusedRuntime } from "@vibest/testkit/session"
-import { Effect, Layer, PubSub, Queue, Ref, Stream } from "effect"
+import { Effect, Layer, Queue, Ref, Stream } from "effect"
 import { TestClock } from "effect/testing"
 
 const layer = Runtimes.layer.pipe(
   Layer.provideMerge(memoryBus),
   Layer.provide(noHostEnv),
   Layer.provide(noTerminalProcesses),
+  Layer.provide(hereIdentity),
 )
 
 const follow = (events: Stream.Stream<RuntimeApi.RuntimeEvent>) =>
@@ -32,14 +33,14 @@ const follow = (events: Stream.Stream<RuntimeApi.RuntimeEvent>) =>
   })
 
 describe("a runtime's events stream", () => {
-  it.effect("publishes runtime.reset only once the subscription is acquired, however late", () =>
+  it.effect("publishes the runtime's status only once the subscription is acquired, however late", () =>
     Effect.gen(function* () {
-      const pubsub = yield* PubSub.unbounded<RuntimeApi.RuntimeEvent>()
+      const runtime = yield* RuntimeApi.makeEvents({ status: "online" })
       const acquired = yield* Ref.make(false)
 
       const events = Effect.sleep("5 seconds").pipe(
         Effect.andThen(Ref.set(acquired, true)),
-        Effect.as(RuntimeApi.eventsFrom(pubsub)),
+        Effect.as(runtime.events),
         Stream.unwrap,
       )
 
@@ -47,9 +48,9 @@ describe("a runtime's events stream", () => {
       yield* TestClock.adjust("4 seconds")
       assert.strictEqual((yield* Queue.clear(seen)).length, 0)
       yield* TestClock.adjust("1 second")
-      assert.strictEqual((yield* Queue.take(seen)).type, "runtime.reset")
+      assert.strictEqual((yield* Queue.take(seen)).type, "runtime.changed")
       assert.isTrue(yield* Ref.get(acquired))
-      yield* PubSub.publish(pubsub, { type: "status", terminal: { id: "t1" }, status: "idle" })
+      yield* runtime.publish({ type: "status", terminal: { id: "t1" }, status: "idle" })
       assert.strictEqual((yield* Queue.take(seen)).type, "terminal.state")
     }).pipe(Effect.provide(layer)),
   )
@@ -63,7 +64,9 @@ describe("a runtime's events stream", () => {
 
         return attempt === 2
           ? Stream.die("closed")
-          : Stream.succeed<RuntimeApi.RuntimeEvent>({ type: "reset" }).pipe(Stream.concat(Stream.die("closed")))
+          : Stream.succeed<RuntimeApi.RuntimeEvent>({ type: "runtime", status: { status: "online" } }).pipe(
+              Stream.concat(Stream.die("closed")),
+            )
       }).pipe(Stream.unwrap)
 
       yield* follow(events)
@@ -82,6 +85,33 @@ describe("a runtime's events stream", () => {
       assert.strictEqual(yield* count, 3)
       yield* TestClock.adjust("1 millis")
       assert.strictEqual(yield* count, 4)
+    }).pipe(Effect.provide(layer)),
+  )
+
+  it.effect("a status change updates the table and publishes one runtime.changed; the same status publishes none", () =>
+    Effect.gen(function* () {
+      const runtime = yield* RuntimeApi.makeEvents({ status: "offline", reason: "not started" })
+      const seen = yield* follow(runtime.events)
+      const runtimes = yield* Runtimes.Service
+      const changed = Effect.map(Queue.take(seen), (event) => (event.type === "runtime.changed" ? event.data : event))
+      const rt = runtimes.find("fake")!
+
+      assert.deepInclude(yield* changed, { runtime: "fake", status: "offline", reason: "not started" })
+      assert.deepStrictEqual(
+        (yield* runtimes.statuses).map((row) => row.status),
+        [{ status: "offline", reason: "not started" }],
+      )
+      assert.strictEqual((yield* Effect.flip(runtimes.online(rt))).message, "the runtime fake is offline (not started)")
+
+      yield* runtime.status({ status: "online" })
+      assert.deepInclude(yield* changed, { runtime: "fake", status: "online" })
+      assert.deepStrictEqual(yield* runtimes.here, [{ runtime: "fake", status: "online" }])
+      yield* runtimes.online(rt)
+
+      yield* runtime.status({ status: "online" })
+      yield* runtime.status({ status: "offline", reason: "stopped" })
+      assert.deepInclude(yield* changed, { runtime: "fake", status: "offline", reason: "stopped" })
+      assert.deepStrictEqual(yield* runtimes.here, [{ runtime: "fake", status: "offline", reason: "stopped" }])
     }).pipe(Effect.provide(layer)),
   )
 })

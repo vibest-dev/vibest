@@ -3,7 +3,7 @@ import {
   type BusEvent,
   HarnessChanged,
   ProjectChanged,
-  RuntimeReset,
+  RuntimeChanged,
   SessionChanged,
   TerminalExited,
   TerminalState,
@@ -32,7 +32,7 @@ const followed = [
   HarnessChanged,
   TerminalState,
   TerminalExited,
-  RuntimeReset,
+  RuntimeChanged,
   ProjectEvent.IssueCreated,
   ProjectEvent.IssueUpdated,
   ...PublicEvents,
@@ -166,24 +166,28 @@ export const layer = Layer.effect(
       Effect.suspend(() =>
         subscribers.size === 0
           ? Effect.void
-          : listing.watchDeltas(batch).pipe(
-              Effect.flatMap((changes) => Effect.forEach(changes, item)),
-              Effect.tap(() =>
-                Effect.forEach(
-                  batch.flatMap((event) => factOf(event) ?? []),
-                  publishFact,
-                  { discard: true },
+          : listing
+              .watchDeltas(
+                batch.filter((event) => event.type !== "runtime.changed" || event.data.environmentId === self.id),
+              )
+              .pipe(
+                Effect.flatMap((changes) => Effect.forEach(changes, item)),
+                Effect.tap(() =>
+                  Effect.forEach(
+                    batch.flatMap((event) => factOf(event) ?? []),
+                    publishFact,
+                    { discard: true },
+                  ),
+                ),
+                Effect.flatMap((rows) => Effect.forEach(rows, publish, { discard: true })),
+                Effect.catchCause((cause) =>
+                  Cause.hasInterruptsOnly(cause)
+                    ? Effect.failCause(cause)
+                    : Effect.logError("The event feed could not read a change", cause).pipe(
+                        Effect.andThen(failAll("vibestd could not read a change")),
+                      ),
                 ),
               ),
-              Effect.flatMap((rows) => Effect.forEach(rows, publish, { discard: true })),
-              Effect.catchCause((cause) =>
-                Cause.hasInterruptsOnly(cause)
-                  ? Effect.failCause(cause)
-                  : Effect.logError("The event feed could not read a change", cause).pipe(
-                      Effect.andThen(failAll("vibestd could not read a change")),
-                    ),
-              ),
-            ),
       )
 
     const subscription = yield* bus.subscribe(followed)
