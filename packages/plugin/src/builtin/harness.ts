@@ -1,5 +1,5 @@
 import type { SubscriptionAccount, SubscriptionLimit } from "@vibest/schema/subscription"
-import { type Effect, Predicate, type Schema, type Types } from "effect"
+import { Effect, Predicate, type Schema, type Types } from "effect"
 
 import type { Transform } from "./registration.ts"
 
@@ -83,7 +83,7 @@ export interface HarnessDefinition {
   readonly subscription?: (userHome: string, binary: string) => Effect.Effect<ReadonlyArray<SubscriptionRead>>
   readonly guardAnswer?: (reason: string | undefined) => Schema.Json
   readonly guardCall?: (event: HarnessEvent) => HarnessEvent | undefined
-  readonly executionEnd?: (event: HarnessEvent) =>
+  readonly executionEnd?: (event: HarnessEvent) => Effect.Effect<
     | {
         readonly reply: string
         readonly failure?: string
@@ -92,6 +92,7 @@ export interface HarnessDefinition {
         readonly executionId?: number
       }
     | undefined
+  >
   readonly prompt?: (
     event: HarnessEvent,
   ) =>
@@ -143,14 +144,15 @@ export const hookPrompt: NonNullable<HarnessDefinition["prompt"]> = (event) => {
   return { text: event.text }
 }
 
-export const hookExecutionEnd: NonNullable<HarnessDefinition["executionEnd"]> = (event) => {
-  if (event.type !== "execution.end") return undefined
-
-  return {
-    reply: Predicate.isString(event.reply) ? event.reply : "",
-    ...(event.interrupted === true
-      ? { interrupted: true }
-      : Predicate.isString(event.failure) && event.failure !== "" && { failure: event.failure }),
-    ...(Predicate.isNumber(event.executionId) && { executionId: event.executionId }),
-  }
-}
+export const hookExecutionEnd: NonNullable<HarnessDefinition["executionEnd"]> = (event) =>
+  Effect.succeed(
+    event.type !== "execution.end"
+      ? undefined
+      : {
+          reply: Predicate.isString(event.reply) ? event.reply : "",
+          ...(event.interrupted === true
+            ? { interrupted: true }
+            : Predicate.isString(event.failure) && event.failure !== "" && { failure: event.failure }),
+          ...(Predicate.isNumber(event.executionId) && { executionId: event.executionId }),
+        },
+  )

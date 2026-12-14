@@ -87,7 +87,7 @@ export const writeEnd = (id: SessionId, harness: string, payload: Schema.JsonObj
             : payload
 
     const body = Predicate.isNumber(bound) ? { ...withHook, executionId: bound } : withHook
-    const observed = adapter.executionEnd?.(body)
+    const observed = adapter.executionEnd === undefined ? undefined : yield* adapter.executionEnd(body)
 
     if (observed === undefined) return
     yield* (yield* Integration.Service).observedEnd({ id, harness }, executionEndFrom(adapter, observed, at))

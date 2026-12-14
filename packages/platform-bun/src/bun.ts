@@ -487,13 +487,7 @@ export const replacements: LayerNode.Replacements = [
       name: "vibest/Builtins",
       layer: Layer.effect(
         Builtins,
-        Effect.flatMap(Layout, (layout) =>
-          pre(
-            layout.home,
-            (text) => diagnose(parseConfigText(text)).defaultHarness,
-            (file) => fs.readFileSync(file, "utf8"),
-          ),
-        ),
+        Effect.flatMap(Layout, (layout) => pre(layout.home, (text) => diagnose(parseConfigText(text)).defaultHarness)),
       ),
       deps: [platformNode, PlatformNode.layout],
     }),

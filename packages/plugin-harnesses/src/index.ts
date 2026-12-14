@@ -1,3 +1,5 @@
+import { Effect, FileSystem } from "effect"
+
 import { agy } from "./agy.ts"
 import { claude } from "./claude.ts"
 import { grok } from "./grok.ts"
@@ -9,7 +11,7 @@ import { piSubscription } from "./subscriptions/pi.ts"
 
 export const piPlugin = harnessPlugin(pi, piSubscription)
 export const claudePlugin = harnessPlugin(claude, claudeSubscription)
-export const agyPlugin = (readTranscript: (file: string) => string) => harnessPlugin(agy(readTranscript))
+export const agyPlugin = Effect.flatMap(Effect.service(FileSystem.FileSystem), (fs) => harnessPlugin(agy(fs)))
 export const grokPlugin = harnessPlugin(grok)
 export const opencodePlugin = harnessPlugin(opencode)
 
