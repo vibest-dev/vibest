@@ -1,5 +1,9 @@
 # Harness Integration
 
+Integrate one harness at a time through its native terminal plugins and hooks, not a separate ACP, SDK or app-server channel.
+Use terminal keys only as a last resort. Verify delivery, replies, the guard, interruption, resume and failure handling;
+document limits alongside the [harness capabilities](../../docs/features/harnesses.md).
+
 1. Results and messages never come from a pane's screen. No screen text is pushed to an agent, except the last lines of a session's terminal in the notice that its harness exited or did not start its execution; `vibest read` is only for an agent or user to inspect a terminal when needed.
 2. All five builtin harnesses (`claude`, `pi`, `agy`, `grok`, `opencode`) reach `vibestd` directly over the Unix socket (`/api/hook/*` and `/api/inbox/*` on `vibest.sock`, see [http-api-and-naming.md](http-api-and-naming.md)). Claude uses `$.http.fetch` with literal `$.env.get` names; Pi and OpenCode talk in-process over the socket; agy and Grok Build hook scripts pipe the payload to `"$VIBEST_CLI_PATH" harness hook <route> [header: value]...`, a hidden transport that posts it to the socket with the session headers and names no harness (the harness-specific answers stay in each script). No hook uses `curl` or another external HTTP client.
 3. A delivered message shows in the harness UI; its full text goes with it as context. Nothing is injected into the system prompt. vibestd sends `detail` (one entry per message: `{ sender, text }`, `text` the unwrapped text) next to `content`. `sender` is the tagged actor: `{ type: "session", environmentId, sessionId, agent?, title? }`, `{ type: "plugin", plugin }`, `{ type: "vibest" }` or `{ type: "user" }`. For a session, use the originating environment’s UUID and bare session ID on both direct and outbox deliveries. An unproven historical sender can be `unresolved`; a label is not an ID. Each integration formats `detail` itself.

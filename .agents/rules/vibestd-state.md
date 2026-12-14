@@ -1,6 +1,7 @@
 # vibestd State
 
-vibestd is a long-running server, so it keeps little in memory.
+Aim for vibestd RSS below 100 MB. Investigate growth; do not cap memory or fail a build on this target.
+[D15](../../docs/features/server.md#d15-memory-does-not-grow-with-use) checks for growth, not an RSS limit.
 
 1. State that must survive a restart, or grows with sessions or rows, lives in sqlite and is read when needed: integration versions, harness pids, launch records, pending rows.
 2. Memory holds only small bounded things: per-project locks, one-shot timers (a session's execution-end checks), open connections, and state that must not outlive the vibestd that made it. Per-session memory (status, the in-memory flags of `Tracked`, a handoff in progress) lives in one service, `SessionLive` (`packages/core/src/session/live.ts`); `Db` reads it when it builds a row, and its entries go when the session ends.
