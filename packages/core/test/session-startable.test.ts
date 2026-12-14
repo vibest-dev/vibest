@@ -1,10 +1,10 @@
 import { assert, describe, it } from "@effect/vitest"
+import { databaseWithBusAndSql, place, session } from "@vibest/core/fakes/db"
+import { projectOf } from "@vibest/core/fakes/directory"
+import { memorySqlOnly } from "@vibest/core/fakes/sqlite"
 import { InboxStore } from "@vibest/core/inbox/store"
 import { SessionStore } from "@vibest/core/session/store"
 import { SessionId } from "@vibest/schema/id"
-import { memorySqlOnly } from "@vibest/testkit/bun"
-import { projectOf } from "@vibest/testkit/fakes"
-import { databaseWithBusAndSql, place, session } from "@vibest/testkit/unit-helpers"
 import { Effect } from "effect"
 import { TestClock } from "effect/testing"
 

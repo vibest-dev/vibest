@@ -5,10 +5,10 @@ import path from "node:path"
 import { BunServices } from "@effect/platform-bun"
 import { assert, describe, it } from "@effect/vitest"
 import { harnessesLayer } from "@vibest/core/fakes/harnesses"
+import { memoryBus } from "@vibest/core/fakes/sqlite"
 import { Harness, pendingSetups, startable } from "@vibest/core/harness"
 import type { Harness as HarnessPlugin } from "@vibest/plugin/builtin"
 import { EmbeddedAssets, Layout } from "@vibest/schema/layout"
-import { memoryBus } from "@vibest/testkit/unit-helpers"
 import { ConfigProvider, Effect, Layer } from "effect"
 
 const marked: HarnessPlugin.HarnessDefinition = {

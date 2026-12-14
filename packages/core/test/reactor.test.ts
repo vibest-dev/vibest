@@ -1,7 +1,7 @@
 import { assert, describe, it } from "@effect/vitest"
 import { Bus, TerminalExited } from "@vibest/core/bus"
+import { memoryBus } from "@vibest/core/fakes/sqlite"
 import * as Reactor from "@vibest/core/reactor"
-import { memoryBus } from "@vibest/testkit/bun"
 import { Effect, Layer } from "effect"
 
 describe("Reactor", () => {

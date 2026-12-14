@@ -9,8 +9,8 @@ import {
   EXECUTION_COMPLETED_MIGRATION_ID,
   LOG_SCHEMA,
 } from "@vibest/core/database/schema.sql"
+import { memorySqlite } from "@vibest/core/fakes/sqlite"
 import { Environment } from "@vibest/schema/environment"
-import { memorySqlite } from "@vibest/testkit/bun"
 import { Effect, Exit, Layer, Logger, References } from "effect"
 import { SqlClient } from "effect/sql"
 

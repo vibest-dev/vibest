@@ -1,10 +1,10 @@
 import { assert, it } from "@effect/vitest"
+import { database, place, session } from "@vibest/core/fakes/db"
+import { projectOf } from "@vibest/core/fakes/directory"
+import { memorySqlOnly } from "@vibest/core/fakes/sqlite"
 import { SessionStore } from "@vibest/core/session/store"
 import { KIND as RUNTIME } from "@vibest/runtime-herdr/terminal-runtime"
 import { SessionId } from "@vibest/schema/id"
-import { memorySqlOnly } from "@vibest/testkit/bun"
-import { projectOf } from "@vibest/testkit/fakes"
-import { database, place, session } from "@vibest/testkit/unit-helpers"
 import { Effect } from "effect"
 
 it.effect("a session row's open execution is the newest one and its last execution the one that ended before", () =>
