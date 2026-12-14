@@ -44,7 +44,7 @@ export interface Input {
   readonly shared?: boolean | undefined
   readonly clientInfo?: Implementation | undefined
   readonly mcpEvents?: boolean | undefined
-  readonly authProvider: Effect.Effect<AuthProvider | undefined>
+  readonly authProvider: Effect.Effect<AuthProvider | undefined, never, Scope.Scope>
   readonly baseFetch?: FetchLike | undefined
   readonly services: Context.Context<Services>
   readonly scope: Scope.Scope
@@ -176,7 +176,7 @@ export const make = (input: Input): Connection => {
 
       const scope = yield* Scope.fork(input.scope)
       state.scope = scope
-      const authProvider = yield* input.authProvider
+      const authProvider = yield* input.authProvider.pipe(Scope.provide(scope))
       const config = input.config
 
       const result = yield* McpClient.connect({

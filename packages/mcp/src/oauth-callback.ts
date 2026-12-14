@@ -1,8 +1,9 @@
-import http from "node:http"
+import { LayerNode } from "@vibest/util/layer-node"
+import { Context, Effect, Layer, type Scope } from "effect"
 
-import { Effect, Predicate } from "effect"
+export * as McpOAuthCallback from "./oauth-callback.ts"
 
-export interface LoopbackOptions {
+export interface Options {
   readonly redirectPath: string
   readonly requestedPort: number
   readonly expectedState: string
@@ -13,80 +14,16 @@ export interface LoopbackOptions {
   ) => Effect.Effect<void, { readonly message: string }>
 }
 
-export interface LoopbackHandle {
+export interface Listener {
   readonly port: number
-  readonly close: () => void
 }
 
-export const startLoopbackListener = (options: LoopbackOptions): Effect.Effect<LoopbackHandle | undefined> =>
-  Effect.gen(function* () {
-    const runFork = Effect.runForkWith(yield* Effect.context())
+export interface Interface {
+  readonly listen: (options: Options) => Effect.Effect<Listener | undefined, never, Scope.Scope>
+}
 
-    return yield* Effect.tryPromise({
-      try: () =>
-        new Promise<LoopbackHandle>((resolve, reject) => {
-          const srv = http.createServer((req, res) => {
-            const reqUrl = new URL(req.url ?? "/", "http://127.0.0.1")
+export class Service extends Context.Service<Service, Interface>()("vibest/McpOAuthCallback") {}
 
-            if (reqUrl.pathname !== options.redirectPath) {
-              res.writeHead(404).end("Not found")
+export const none = Layer.succeed(Service, Service.of({ listen: () => Effect.succeed(undefined) }))
 
-              return
-            }
-
-            const errorParam = reqUrl.searchParams.get("error_description") ?? reqUrl.searchParams.get("error")
-
-            if (errorParam) {
-              res.writeHead(400).end(`OAuth error: ${errorParam}`)
-
-              return
-            }
-
-            const returnedState = reqUrl.searchParams.get("state")
-            const code = reqUrl.searchParams.get("code")
-
-            if (returnedState !== options.expectedState || !code) {
-              res.writeHead(400).end("Invalid OAuth state or missing code")
-
-              return
-            }
-
-            const rawHost = (req.headers.host ?? "").split(":")[0]?.toLowerCase()
-            const host = rawHost === "localhost" ? "localhost" : "127.0.0.1"
-
-            runFork(
-              options.onCallback(code, reqUrl.searchParams.get("iss") ?? undefined, host).pipe(
-                Effect.match({
-                  onFailure: (error) => {
-                    res.writeHead(400, { "content-type": "text/plain" }).end(`Authorization failed: ${error.message}`)
-                  },
-                  onSuccess: () => {
-                    res
-                      .writeHead(200, { "content-type": "text/plain" })
-                      .end("Authorization complete. You may close this tab.")
-                  },
-                }),
-              ),
-            )
-          })
-
-          srv.once("error", reject)
-          srv.listen(options.requestedPort, "127.0.0.1", () => {
-            const addr = srv.address()
-
-            if (addr && !Predicate.isString(addr)) {
-              resolve({
-                port: addr.port,
-                close: () => {
-                  srv.close()
-                },
-              })
-            } else {
-              srv.close()
-              reject(new Error("Failed to bind loopback callback server"))
-            }
-          })
-        }),
-      catch: () => undefined,
-    }).pipe(Effect.orElseSucceed(() => undefined))
-  })
+export const node = LayerNode.unbound(Service)

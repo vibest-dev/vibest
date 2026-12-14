@@ -193,7 +193,10 @@ export const entryAuthProvider = Effect.gen(function* () {
   const secrets = yield* Secret.Service
   const credentials = yield* Credential.Service
 
-  return (name: McpSchema.ServerName, config: McpSchema.ServerConfig): Effect.Effect<AuthProvider | undefined> =>
+  return (
+    name: McpSchema.ServerName,
+    config: McpSchema.ServerConfig,
+  ): Effect.Effect<AuthProvider | undefined, never, Scope.Scope> =>
     Effect.gen(function* () {
       if (config.type !== "remote") return undefined
 

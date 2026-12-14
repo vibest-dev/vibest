@@ -7,13 +7,6 @@ const boundaries = [
   "/packages/plugin/src/public/adapter.ts",
 ]
 
-const pending = [
-  "/packages/mcp/src/client.ts",
-  "/packages/mcp/src/oauth.ts",
-  "/packages/mcp/src/oauth-callback.ts",
-  "/packages/mcp/src/oauth-fetch.ts",
-]
-
 const runner = /^run(Sync|Promise|Fork)(Exit)?(With)?$/u
 
 const message = "Effect code does not leave Effect to run Effect: yield the effect, or fork it into a scope."
@@ -22,8 +15,7 @@ export const noEffectRun = {
   create(context) {
     const file = normalized(context)
 
-    if (!/\/packages\/[^/]+\/src\//u.test(file) || [...boundaries, ...pending].some((part) => file.includes(part)))
-      return {}
+    if (!/\/packages\/[^/]+\/src\//u.test(file) || boundaries.some((part) => file.includes(part))) return {}
 
     return {
       MemberExpression(node) {
