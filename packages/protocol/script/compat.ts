@@ -587,7 +587,7 @@ const forbidden = (finding: Finding) =>
 
 const remote = (contract: Contract, endpoint: string) => accessOf(contract, endpoint).includes("remote")
 
-const betweenMachines = (old: Contract, next: Contract) => (finding: Finding) =>
+const betweenEnvironments = (old: Contract, next: Contract) => (finding: Finding) =>
   finding.breaking &&
   finding.change !== REMOVED &&
   !STABLE_CALLS.has(finding.endpoint) &&
@@ -603,7 +603,7 @@ export const check = (old: Contract, next: Contract): Verdict => {
     fails:
       findings.some(forbidden) ||
       (findings.some((finding) => finding.breaking) && next.protocol <= old.protocol) ||
-      (findings.some(betweenMachines(old, next)) && !raised(old, next)),
+      (findings.some(betweenEnvironments(old, next)) && !raised(old, next)),
   }
 }
 
@@ -626,7 +626,7 @@ export const report = (old: Contract, next: Contract, { findings, fails }: Verdi
     : breaking.length > 0 && !bumped
       ? "FAIL: breaking differences without a PROTOCOL bump. Make the change additive, or bump PROTOCOL in packages/schema/src/version.ts, run pnpm --filter @vibest/protocol contract and list these differences in the pull request."
       : fails
-        ? "FAIL: a breaking difference on a remote-callable endpoint that both releases offer, without a GENERATION raise. Make it additive, rename the endpoint (another machine sees it absent), or raise GENERATION in packages/protocol/src/protocol.ts: machines on the two releases then refuse to connect."
+        ? "FAIL: a breaking difference on a remote-callable endpoint that both releases offer, without a GENERATION raise. Make it additive, rename the endpoint (another environment sees it absent), or raise GENERATION in packages/protocol/src/protocol.ts: environments on the two releases then refuse to connect."
         : bumped && breaking.length === 0
           ? "PASS. PROTOCOL was bumped with no breaking difference in openapi.json: the pull request must name the change of meaning that needs the bump."
           : bumped
