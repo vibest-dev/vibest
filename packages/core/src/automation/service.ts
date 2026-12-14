@@ -1,39 +1,17 @@
 import { Automation } from "@vibest/schema/automation"
-import { messageOf } from "@vibest/schema/error"
 import { ProjectNotFound } from "@vibest/schema/project"
-import { Session as DomainSession } from "@vibest/schema/session"
-import { KeyedMutex } from "@vibest/util/keyed-mutex"
 import { LayerNode } from "@vibest/util/layer-node"
-import {
-  Cause,
-  Clock,
-  Context,
-  DateTime,
-  Duration,
-  Effect,
-  Layer,
-  Option,
-  Ref,
-  Result,
-  Schema,
-  Semaphore,
-} from "effect"
+import { Cause, Clock, Context, DateTime, Duration, Effect, Layer, Option, Ref, Result, Semaphore } from "effect"
 
-import { sessionMcpScope } from "../agent/mcp-scope.ts"
-import { Agents } from "../agent/registry.ts"
 import { CodeMode } from "../codemode.ts"
-import { archived } from "../database/rows.ts"
 import { PlatformNode } from "../effect/platform.ts"
 import { identifierSequence } from "../identifier.ts"
 import { Mcp } from "../mcp.ts"
 import { Secret } from "../secret/secret.ts"
-import { Session } from "../session.ts"
 import { SessionStore } from "../session/store.ts"
-import { ToolOutput } from "../tool-output.ts"
 import { AutomationCode } from "./code.ts"
 import { AutomationEventStream } from "./event.ts"
-import { type CheckedTarget, FAILED_RETRY, LATE_AFTER, createExecutor } from "./execute.ts"
-import { AutomationNotice } from "./notice.ts"
+import { AutomationExecutor, FAILED_RETRY, LATE_AFTER } from "./execute.ts"
 import {
   computeInitialDue,
   computeResumeDue,
@@ -48,7 +26,7 @@ import {
 import { AutomationScheduler } from "./scheduler.ts"
 import { type ListFilter, toInfo } from "./sql.ts"
 import { AutomationStore } from "./store.ts"
-import { createWatchManager } from "./watch.ts"
+import { AutomationWatch } from "./watch.ts"
 
 export * as AutomationService from "./service.ts"
 
@@ -68,10 +46,6 @@ const TICK_CONCURRENCY = 4
 const TIMER_KEY = "automation.next"
 
 const misfitReason = (problems: string) => `its script does not fit the current CodeMode API:\n${problems}`
-
-const checkedSend = (sessionId: DomainSession.Id): CheckedTarget => ({ type: "send", sessionId })
-
-const acceptSession = (id: string) => Schema.decodeUnknownEffect(DomainSession.Id)(id).pipe(Effect.orDie)
 
 export interface Interface {
   readonly create: (input: CreateRequest) => Effect.Effect<Automation.Info, Automation.InvalidError | ProjectNotFound>
@@ -98,95 +72,16 @@ export const make = Effect.gen(function* () {
   const store = yield* AutomationStore.Service
   const secrets = yield* Secret.Service
   const codemode = yield* CodeMode.Service
-  const toolOutput = yield* ToolOutput.Service
   const mcp = yield* Mcp.Service
-  const sessions = yield* Session.Service
   const sessionStore = yield* SessionStore.Service
-  const agents = yield* Agents.Service
   const nextId = yield* identifierSequence("ascending")
   const { arm, cancel } = yield* AutomationScheduler.Service
-  const notice = yield* AutomationNotice.Service
   const armLock = yield* Semaphore.make(1)
   const tickLock = yield* Semaphore.make(1)
   const tickRunning = yield* Ref.make(false)
-  const runLocks = yield* KeyedMutex.make<Automation.ID>()
 
-  const resolveMcpScope = (sessionId: string) => sessionMcpScope(sessionStore, agents, sessionId)
-
-  const checkTarget = Effect.fn("Automation.checkTarget")(function* (
-    creator: string | undefined,
-    projectId: string,
-    target: Automation.Target,
-  ): Effect.fn.Return<CheckedTarget, Automation.InvalidError> {
-    if (target.type === "run") {
-      if (creator === undefined)
-        return yield* new Automation.InvalidError({
-          message:
-            "An agent target starts each run as a child of the session that created the automation, and a user-created automation has none; create it from a session, or give a session target",
-        })
-
-      const owner = Schema.is(DomainSession.Id)(creator) ? yield* sessionStore.getSession(creator) : undefined
-
-      if (owner === undefined || archived(owner))
-        return yield* new Automation.InvalidError({
-          message: `The session that created this automation (${creator}) no longer exists; an agent target starts each run as its child`,
-        })
-
-      if (owner.projectId !== projectId)
-        return yield* new Automation.InvalidError({
-          message: `The session that created this automation (${creator}) moved to another project`,
-        })
-
-      return target
-    }
-
-    if (target.sessionId === creator) return checkedSend(yield* acceptSession(target.sessionId))
-
-    const id = yield* sessionStore
-      .resolveSession(target.sessionId)
-      .pipe(Effect.mapError((error) => new Automation.InvalidError({ message: messageOf(error) })))
-
-    if ((yield* sessionStore.sessionIdentity(id))?.projectId !== projectId)
-      return yield* new Automation.InvalidError({
-        message: `${id} belongs to another project; an automation sends only to a session of its own project (${projectId})`,
-      })
-
-    return checkedSend(id)
-  })
-
-  const folderOf = Effect.fn("Automation.folderOf")(function* (info: Automation.Info) {
-    const creator = Automation.actorSessionId(info.actor)
-    const directory = creator === undefined ? undefined : yield* sessionStore.sessionDirectory(creator)
-
-    if (directory === undefined)
-      return yield* new Automation.InvalidError({
-        message: `The session that created this automation (${creator}) records no folder to start a run in`,
-      })
-
-    return directory
-  })
-
-  const { pauseWith, executeRow, kept, checkSavedTarget } = createExecutor({
-    store,
-    notifyPaused: notice.paused,
-    codemode,
-    toolOutput,
-    sessions,
-    resolveMcpScope,
-    folderOf,
-    checkTarget,
-  })
-
-  const { syncWatches, hasWatch } = yield* createWatchManager({
-    store,
-    mcp,
-    arm,
-    cancel,
-    withRunLock: runLocks.withLock,
-    pauseWith,
-    executeRow,
-    resolveMcpScope,
-  })
+  const { pauseWith, executeRow, kept, checkSavedTarget, checkTarget, withRunLock } = yield* AutomationExecutor.Service
+  const { syncWatches, hasWatch } = yield* AutomationWatch.Service
 
   const tickCore = Effect.fn("Automation.tick")(function* () {
     const from = yield* Clock.currentTimeMillis
@@ -195,7 +90,7 @@ export const make = Effect.gen(function* () {
     yield* Effect.forEach(
       due,
       Effect.fnUntraced(function* (initial) {
-        yield* runLocks.withLock(Automation.ID.make(initial.id))(
+        yield* withRunLock(Automation.ID.make(initial.id))(
           Effect.gen(function* () {
             const row = yield* store.getRow(initial.id)
 
@@ -523,7 +418,7 @@ export const make = Effect.gen(function* () {
       )
     })
 
-    yield* runLocks.withLock(Automation.ID.make(existing.id))(edit)
+    yield* withRunLock(Automation.ID.make(existing.id))(edit)
     const updated = input.code === undefined ? yield* store.get(existing.id) : yield* resume(existing.id)
 
     yield* armNext
@@ -547,7 +442,7 @@ export const make = Effect.gen(function* () {
   ): Effect.fn.Return<Automation.Info, Automation.AutomationNotFound | Automation.InvalidError> {
     const initial = yield* store.requireRow(id)
 
-    yield* runLocks.withLock(Automation.ID.make(initial.id))(
+    yield* withRunLock(Automation.ID.make(initial.id))(
       Effect.gen(function* () {
         const row = yield* store.requireRow(id)
 
@@ -593,12 +488,10 @@ export const node = LayerNode.make({
     Secret.node,
     AutomationStore.node,
     CodeMode.node,
-    ToolOutput.node,
     Mcp.node,
-    Session.node,
     SessionStore.node,
-    Agents.node,
-    AutomationNotice.node,
     AutomationScheduler.node,
+    AutomationExecutor.node,
+    AutomationWatch.node,
   ],
 })

@@ -22,7 +22,7 @@ Status: rules 1, 2, 7 and 8 hold on main: every service module in core, server a
 - Rule 3: `Builtins` (`plugin.ts`) and `UserPlatform` (`system-prompt.ts`) are `Context.Reference`s whose default is right only in tests.
 - Rule 4: `EnvironmentTransport` (`server/src/environment/line.ts`) and `Link.open` (`core/src/environment/link.ts`) require `Scope` in their type.
 - Rule 5: `EnvironmentTransport` fails with a plain `Error`, which `cli/src/vibestd/environment-transport.bun.ts` builds; `SystemPromptDirUnsafe` (`plugin/src/effect/launch.ts`) and `SealedFileError` (`effect/sealed-file.ts`) are `Data.TaggedError`s, not `Schema.TaggedError`s.
-- Rule 9: `core/src/automation` (`ExecuteDeps`, `WatchDeps`) and mcp's `connection.ts` (`Input`) and `entry.ts` (`EntryContext`) take dependency bags.
+- Rule 9: mcp's `connection.ts` (`Input`) and `entry.ts` (`EntryContext`) take dependency bags.
 - Rule 10: `@vibest/util/bounded` detaches the interrupt of a late fiber (`Effect.forkDetach`).
 - Rule 12: mcp's `client.ts`, `oauth.ts`, `oauth-callback.ts`, `oauth-fetch.ts` and `stdio.ts` run effects behind SDK callbacks.
 - Rule 13: `dispatch/handoff.ts` (`Dispatch.handoff`, the candidate's start), `runtime/registry.ts` (`runtimesHere`) and `environment/environments.ts` (`ensure`) catch every cause, pure interrupts included, outside a supervision point; the supervision wrappers `reactor.ts` (`logFailure`) and `plugin/supervisor.ts` (the first activation) end a pure interrupt quietly instead of passing it on, and `session/delivery.ts` (`undeliverable`) returns on one.
