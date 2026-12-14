@@ -158,7 +158,7 @@ export const make = Effect.gen(function* () {
 
     if (verdict.kind === "expired") {
       if (verdict.outcome === "not_started") {
-        const message = yield* notStarted(session)
+        const message = yield* notStarted(session, "if it starts late, that reply is not collected")
 
         if (yield* closeWithNotice(session, verdict.execution, "not_started", { message }, message))
           yield* deliverQueued(h, { ...session, openExecution: null }, terminal)
@@ -261,7 +261,7 @@ export const make = Effect.gen(function* () {
   const checkFailed = (id: SessionId) =>
     Effect.forkIn(locked(id, true)(check(id)).pipe(logged(`check ${id}`)), scope).pipe(Effect.asVoid)
 
-  const notStarted = (session: SessionRow) =>
+  const notStarted = (session: SessionRow, late: string) =>
     Effect.gen(function* () {
       const terminal = terminalOf(session)?.target
       const routed = yield* live(session).pipe(Effect.option)
@@ -271,7 +271,7 @@ export const make = Effect.gen(function* () {
           ? ""
           : yield* screen.lastLinesOrHint(routed.value, terminal, session)
 
-      return `${sessionLabel(session)} did not start the execution it was sent; it is idle and takes queued messages again (if it starts late, that reply is not collected)${shows}`
+      return `${sessionLabel(session)} did not start the execution it was sent; it is idle and takes queued messages again (${late})${shows}`
     })
 
   const claimExpiry = (id: SessionId): Effect.Effect<unknown, unknown> =>
@@ -280,7 +280,11 @@ export const make = Effect.gen(function* () {
 
       if (session === undefined || !inbox.pulls(harnessIdOf(session)) || executionStateOf(session) === "open") return
 
-      if ((yield* inboxStore.claimed(id)).length > 0) yield* sessionStore.expireClaim(id, yield* notStarted(session))
+      if ((yield* inboxStore.claimed(id)).length > 0)
+        yield* sessionStore.expireClaim(
+          id,
+          yield* notStarted(session, "the batch it was sent waits for its next take, or for its late start"),
+        )
     })
 
   const armClaim = (id: SessionId) => reactor.arm(`claim:${id}`, CONFIRM_TIMEOUT, claimExpiry(id))
