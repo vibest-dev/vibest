@@ -211,8 +211,25 @@ export const make: Effect.Effect<
       }),
     ),
     statuses: Effect.sync(() => registry.get().map((runtime) => ({ runtime, status: statusOf(rowOf(runtime)) }))),
-    here: Effect.sync(() =>
-      registry.get().map((runtime) => rowOf(runtime) ?? { runtime: runtime.id, ...statusOf(undefined) }),
+    here: Effect.suspend(() =>
+      Effect.forEach(
+        registry.get(),
+        (runtime) => {
+          const row = rowOf(runtime) ?? { runtime: runtime.id, ...statusOf(undefined) }
+
+          return row.status !== "online" || runtime.link === undefined
+            ? Effect.succeed(row)
+            : runtime.link().pipe(
+                Effect.catchCause(() => Effect.succeed(undefined)),
+                Effect.map((link) => {
+                  const { link: _reported, ...rest } = row
+
+                  return link === undefined ? rest : { ...rest, link }
+                }),
+              )
+        },
+        { concurrency: "unbounded" },
+      ),
     ),
     online: Effect.fn("Runtimes.online")(function* (runtime) {
       if (statusOf(rowOf(runtime)).status !== "online" && runtime.recheck !== undefined)
