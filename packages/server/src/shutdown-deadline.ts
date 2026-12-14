@@ -1,6 +1,6 @@
 import { SHUTDOWN_DEADLINE, SHUTDOWN_FLUSH } from "@vibest/client/client"
 import type { Releases } from "@vibest/util/layer-node"
-import { Deferred, Duration, Effect, Stream } from "effect"
+import { Console, Deferred, Duration, Effect, Stream } from "effect"
 
 export interface ShutdownHost {
   readonly signals: Stream.Stream<string>
@@ -41,7 +41,7 @@ export const install = (host: ShutdownHost, releases: Releases, stopRequested: D
         Effect.flatMap(Deferred.succeed(started, signal), (first) =>
           first
             ? Effect.void
-            : Effect.logError(releasingText(`received ${signal} again during shutdown`, releases.pending())).pipe(
+            : Console.error(releasingText(`received ${signal} again during shutdown`, releases.pending())).pipe(
                 Effect.andThen(host.exit(1)),
               ),
         ),

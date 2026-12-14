@@ -132,7 +132,7 @@
       }
     },
     {
-      "files": ["packages/cli/src/vibestd.ts"],
+      "files": ["packages/cli/src/vibestd.ts", "packages/server/src/shutdown-deadline.ts"],
       "rules": {
         "eslint/no-restricted-imports": "off"
       }
