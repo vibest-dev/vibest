@@ -1,5 +1,4 @@
 {
-  "extends": "@vibest/typescript/neutral.json",
-  "include": ["src"],
-  "exclude": ["src/**/*.node.ts"]
+  "extends": "@vibest/typescript/bun.json",
+  "include": ["src", "test"]
 }
