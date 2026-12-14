@@ -68,6 +68,7 @@ type FactOf<D extends Event.Definition> = {
 export type Fact =
   | FactOf<typeof SessionEvent.ExecutionAllocated>
   | FactOf<typeof SessionEvent.ExecutionInputTyped>
+  | FactOf<typeof SessionEvent.ExecutionStarted>
   | FactOf<typeof SessionEvent.ExecutionCompleted>
   | FactOf<typeof SessionEvent.ExecutionFailed>
   | FactOf<typeof SessionEvent.ExecutionInterrupted>
@@ -168,8 +169,10 @@ const typed = (
 ): Transition => {
   if (input.reporter !== undefined && input.reporter !== process?.id) return IGNORED
 
-  if (input.text === undefined || input.text === "") return IGNORED
+  if (input.text === "") return IGNORED
   const open = rows.find((row) => row.open)
+
+  if (input.text === undefined) return personTurn(sessionId, rows, open, process, input.at)
 
   if (open !== undefined)
     return {
@@ -196,6 +199,26 @@ const typed = (
         },
         at: input.at,
       },
+    ],
+    verdict: { kind: "typed", execution: executionId, allocated: true },
+  }
+}
+
+const personTurn = (
+  sessionId: string,
+  rows: ReadonlyArray<ExecutionRow>,
+  open: ExecutionRow | undefined,
+  process: ProcessRow | undefined,
+  at: number,
+): Transition => {
+  if (open !== undefined) return nothing({ kind: "typed", execution: open.id, allocated: false })
+  const executionId = rows.reduce((max, row) => Math.max(max, row.id), 0) + 1
+  const data = { sessionId, executionId, ...(process !== undefined && { processId: process.id }) }
+
+  return {
+    facts: [
+      { event: SessionEvent.ExecutionAllocated, data, at },
+      { event: SessionEvent.ExecutionStarted, data, at },
     ],
     verdict: { kind: "typed", execution: executionId, allocated: true },
   }

@@ -213,7 +213,9 @@ a plugin's hooks, and an `--add-dir` folder reorders agy's workspace); `~/.vibes
 vibestd points at the install's `harnesses`, so an update does not break the entry. The folder's `vibest/` holds `plugin.json`, `hooks.json`, `hook.sh` and the builtin skills. Its hooks run
 `hook.sh` with the plugin root as working directory: `SessionStart` (agy runs it after the first input, with the
 `conversationId`) and `PreInvocation` (before each model call) post to `POST /api/hook/agy/prompt` on `$VIBEST_HOME/vibest.sock`, which records
-the conversation and opens or accepts the execution as working; `Stop` posts to `POST /api/hook/agy/execution-end`, the
+the conversation and, when no execution is open, opens and starts one for the person's turn, whose text it does not carry (a
+later `PreInvocation` of the same turn changes nothing). agy on herdr-core writes no OSC 7501 and has no ready hook, so its
+readiness and busy state follow from these executions; `Stop` posts to `POST /api/hook/agy/execution-end`, the
 execution end, `failed` when agy names an `error`. The reply is not in the `Stop` payload: vibestd reads the `transcriptPath`
 that this `Stop` names, on the machine that received the hook (a session in another environment keeps its transcript there, and
 the hook is posted to that environment's `vibest.sock`). The reply is reset on each `MODEL` `PLANNER_RESPONSE` after the last `USER_INPUT`: the step's `content` when it

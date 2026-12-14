@@ -233,22 +233,19 @@ export const make = Effect.gen(function* () {
 
   const userPrompt = Effect.fn("Delivery.userPrompt")(function* (
     id: string,
-    text: string,
+    text: string | undefined,
     at?: number,
     process?: number,
   ) {
     const now = at ?? (yield* Clock.currentTimeMillis)
     const prompting = yield* Ref.get((yield* sessionLive.track(id)).prompting)
 
+    if (prompting || text?.trim() === "") return undefined
+
     return yield* bus
       .transaction(
         Effect.gen(function* () {
-          const started = yield* sessionStore.startObserved(
-            id,
-            prompting || text.trim() === "" ? undefined : text,
-            now,
-            process,
-          )
+          const started = yield* sessionStore.startObserved(id, text, now, process)
 
           if (started?.allocated) yield* attentionStore.replied(id)
 

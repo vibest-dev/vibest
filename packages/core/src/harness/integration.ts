@@ -134,8 +134,6 @@ const make = Effect.gen(function* () {
       return
     }
 
-    if (prompt.text === undefined) return
-
     const execution = yield* sessions.userPrompt(who.id, prompt.text, yield* Clock.currentTimeMillis, who.process)
 
     return execution === undefined ? undefined : { executionId: execution }

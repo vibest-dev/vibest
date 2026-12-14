@@ -83,11 +83,21 @@ const cases: ReadonlyArray<Case> = [
     verdict: IGNORED,
   },
   {
-    name: "typing while vibest is prompting is ignored",
-    rows: [],
+    name: "a person turn whose text is unknown opens and starts the next execution",
+    rows: [row(1, { outcome: "completed" })],
+    input: { type: "typed", text: undefined, at: 9 },
+    facts: [
+      ["session.execution.allocated", { sessionId: S, executionId: 2, processId: 2 }, 9],
+      ["session.execution.started", { sessionId: S, executionId: 2, processId: 2 }, 9],
+    ],
+    verdict: { kind: "typed", execution: 2, allocated: true },
+  },
+  {
+    name: "a person turn whose text is unknown while an execution is open changes nothing",
+    rows: [row(1, { open: true })],
     input: { type: "typed", text: undefined, at: 9 },
     facts: [],
-    verdict: IGNORED,
+    verdict: { kind: "typed", execution: 1, allocated: false },
   },
   {
     name: "typing into an open execution records the input on it",

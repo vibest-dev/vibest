@@ -126,7 +126,12 @@ export interface Interface {
   ) => Effect.Effect<string, SessionNotFound | NoRuntime | RuntimeUnreachable>
   readonly list: (filter?: SessionFilter) => Effect.Effect<ReadonlyArray<SessionSchema.Info>>
   readonly check: (id: SessionSchema.Id, bound?: number) => Effect.Effect<void>
-  readonly userPrompt: (id: string, text: string, at?: number, process?: number) => Effect.Effect<number | undefined>
+  readonly userPrompt: (
+    id: string,
+    text: string | undefined,
+    at?: number,
+    process?: number,
+  ) => Effect.Effect<number | undefined>
   readonly typeTaken: (id: SessionSchema.Id, ids: ReadonlyArray<number>) => Effect.Effect<void>
   readonly inMemory: Effect.Effect<{
     readonly tracked: number
