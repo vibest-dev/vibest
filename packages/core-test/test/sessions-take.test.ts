@@ -160,7 +160,7 @@ describe.concurrent("an idle session takes its next batch", () => {
   )
 
   test(
-    "a claim the harness never accepts ends in a not_started execution, its rows wait again for the next take, and a late accept is refused",
+    "a claim the harness never accepts ends in a not_started execution, its rows wait again for the next take, and that take delivers them",
     Effect.gen(function* () {
       const { sessionStore, inbox, entryId, sender } = yield* entryAsked
       const { messageIds: ids } = (yield* inbox.take(entryId, undefined))!
@@ -169,7 +169,6 @@ describe.concurrent("an idle session takes its next batch", () => {
       yield* notStarted(sessionStore, entryId)
       assert.deepStrictEqual(yield* inboxStatuses(sender), ["pending"])
       assert.isUndefined(yield* sessionStore.openExecution(entryId))
-      assert.isUndefined(yield* sessionStore.acceptClaim(entryId, ids))
       const again = (yield* inbox.take(entryId, undefined))!
       assert.deepStrictEqual(again.messageIds, ids)
       assert.isDefined(yield* sessionStore.acceptClaim(entryId, again.messageIds))
@@ -178,31 +177,75 @@ describe.concurrent("an idle session takes its next batch", () => {
   )
 
   test(
-    "rows an execution took are failed with a notice to their sender when that execution fails",
+    "an accept that comes after its claim expired delivers the batch once and leaves no second take",
     Effect.gen(function* () {
-      const { sessionStore, inboxStore, inbox, entryId, sender } = yield* entryAsked
+      const { sessionStore, inbox, entryId, sender } = yield* entryAsked
       const { messageIds: ids } = (yield* inbox.take(entryId, undefined))!
-      const execution = (yield* sessionStore.acceptClaim(entryId, ids))!
-
-      const second = (yield* inboxStore.insertSend(entryId, "a second question", {
-        type: "session",
-        environmentId: sessionStore.environmentId,
-        sessionId: sender,
-      }))!
-
-      assert.deepStrictEqual(yield* inboxStore.claim(entryId, [second.id], execution), [second.id])
-      yield* sessionStore.closeExecution(entryId, execution, "failed", { failure: { message: "the model failed" } })
-      yield* until(inboxStatuses(sender), (statuses) => statuses.includes("failed"))
-      assert.deepStrictEqual(yield* inboxStatuses(sender), ["delivered", "failed"])
-      const sql = yield* SqlClient.SqlClient
-
-      const [notice] = yield* sql<{ text: string }>`SELECT text FROM inbox
-        WHERE recipient_session_id = ${sender} AND sender_type = 'vibest'`.pipe(Effect.orDie)
-
-      assert.include(notice!.text, "was not delivered: the execution it was delivered into failed before it finished")
-      assert.include(notice!.text, "a second question")
+      yield* TestClock.adjust("9 seconds")
+      yield* notStarted(sessionStore, entryId)
+      assert.deepStrictEqual(yield* inboxStatuses(sender), ["pending"])
+      const late = (yield* sessionStore.acceptClaim(entryId, ids))!
+      assert.strictEqual(yield* sessionStore.openExecution(entryId), late)
+      assert.deepStrictEqual(yield* inboxStatuses(sender), ["delivered"])
+      assert.isUndefined(yield* sessionStore.acceptClaim(entryId, ids))
+      yield* sessionStore.closeExecution(entryId, late, "succeeded", {})
+      assert.isUndefined(yield* inbox.take(entryId, undefined))
     }),
   )
+
+  const ends = [
+    {
+      ending: "fails",
+      ended: "failed",
+      end: (store: SessionStore.Interface, id: string, execution: number) =>
+        store.closeExecution(id, execution, "failed", { failure: { message: "the model failed" } }),
+    },
+    {
+      ending: "is interrupted",
+      ended: "was interrupted",
+      end: (store: SessionStore.Interface, id: string, execution: number) =>
+        store.closeExecution(id, execution, "interrupted", {}),
+    },
+    {
+      ending: "is lost",
+      ended: "was lost",
+      end: (store: SessionStore.Interface, id: string, execution: number) =>
+        store.closeExecution(id, execution, "lost", {}),
+    },
+    {
+      ending: "is lost to an archive",
+      ended: "was lost",
+      end: (store: SessionStore.Interface, id: string) => store.archive(id),
+    },
+  ]
+
+  for (const { ending, ended, end } of ends)
+    test(
+      `rows a started execution took stay delivered when it ${ending}, and their sender learns it ended before replying`,
+      Effect.gen(function* () {
+        const { sessionStore, inboxStore, inbox, entryId, sender } = yield* entryAsked
+        const { messageIds: ids } = (yield* inbox.take(entryId, undefined))!
+        const execution = (yield* sessionStore.acceptClaim(entryId, ids))!
+
+        const second = (yield* inboxStore.insertSend(entryId, "a second question", {
+          type: "session",
+          environmentId: sessionStore.environmentId,
+          sessionId: sender,
+        }))!
+
+        assert.deepStrictEqual(yield* inboxStore.claim(entryId, [second.id], execution), [second.id])
+        yield* end(sessionStore, entryId, execution)
+        assert.deepStrictEqual(yield* inboxStatuses(sender), ["delivered", "delivered"])
+        const sql = yield* SqlClient.SqlClient
+
+        const notices = yield* sql<{ text: string }>`SELECT text FROM inbox
+          WHERE recipient_session_id = ${sender} AND sender_type = 'vibest'`.pipe(Effect.orDie)
+
+        assert.lengthOf(notices, 1)
+        assert.include(notices[0]!.text, `was delivered, but the execution it went into ${ended} before replying`)
+        assert.include(notices[0]!.text, "a second question")
+      }),
+    )
 
   test(
     "a claim waits through a long typed execution and expires only once the session is idle again",

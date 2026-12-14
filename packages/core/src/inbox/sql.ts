@@ -1,5 +1,6 @@
 import type { Environment } from "@vibest/schema/environment"
 import { type Actor } from "@vibest/schema/event"
+import { sessionLabel } from "@vibest/schema/id"
 import { type Delivery, InboxRow, RequestConflict, type InboxStatus } from "@vibest/schema/session"
 import { SessionEvent } from "@vibest/schema/session-event"
 import { Clock, Effect, Match, Schema } from "effect"
@@ -361,6 +362,18 @@ export const claimedIds = (sql: SqlClient.SqlClient, sessionId: string, ids?: Re
         ids === undefined ? sql`` : sql` AND ${sql.in("id", ids)}`
       } ORDER BY id`.pipe(Effect.map((rows) => rows.map((r) => r.id)))
 
+const acceptable = (sql: SqlClient.SqlClient, sessionId: string) =>
+  sql`(status = 'pending' OR (status = 'delivering' AND recipient_execution_id IS NULL))
+    AND id IS NOT (SELECT message_id FROM session WHERE id = ${sessionId})`
+
+export const acceptableIds = (sql: SqlClient.SqlClient, sessionId: string, ids: ReadonlyArray<number>) =>
+  ids.length === 0
+    ? Effect.succeed<ReadonlyArray<number>>([])
+    : sql<{ id: number }>`SELECT id FROM inbox
+        WHERE recipient_session_id = ${sessionId} AND ${sql.in("id", ids)} AND ${acceptable(sql, sessionId)}
+          AND EXISTS (SELECT 1 FROM session s WHERE s.id = recipient_session_id AND s.ended_at IS NULL)
+        ORDER BY id`.pipe(Effect.map((rows) => rows.map((r) => r.id)))
+
 export const confirmBatch = (
   sql: SqlClient.SqlClient,
   bus: Bus.Interface,
@@ -373,11 +386,50 @@ export const confirmBatch = (
     : moveInbox(
         sql,
         bus,
-        sql`recipient_session_id = ${sessionId} AND status = 'delivering' AND recipient_execution_id IS NULL
-          AND ${sql.in("id", ids)}`,
+        sql`recipient_session_id = ${sessionId} AND ${sql.in("id", ids)} AND ${acceptable(sql, sessionId)}`,
         "delivered",
         { execution },
       )
+
+export const settleTaken = (
+  sql: SqlClient.SqlClient,
+  bus: Bus.Interface,
+  random: SecureRandom.SecureRandom["Service"],
+  sessionId: string,
+  execution: number,
+  ended: string,
+) =>
+  Effect.gen(function* () {
+    const taken = yield* inboxWhere(
+      sql,
+      sql`m.recipient_session_id = ${sessionId} AND m.status = 'delivering' AND m.recipient_execution_id = ${execution}
+        AND m.id IS NOT (SELECT message_id FROM session WHERE id = ${sessionId})
+        AND EXISTS (SELECT 1 FROM execution e WHERE e.session_id = ${sessionId} AND e.id = ${execution}
+          AND e.started_at IS NOT NULL)`,
+    )
+
+    if (taken.length === 0) return
+    yield* moveInbox(
+      sql,
+      bus,
+      sql`recipient_session_id = ${sessionId} AND ${sql.in(
+        "id",
+        taken.map((r) => r.id),
+      )}`,
+      "delivered",
+      { execution },
+    )
+    const [row] = yield* sql<{ id: string; title: string }>`SELECT id, title FROM session WHERE id = ${sessionId}`
+    const label = row === undefined ? sessionId : sessionLabel(row)
+    const local = yield* pinnedOwner(sql)
+
+    for (const [sender, group] of Map.groupBy(taken, (r) => localSessionOf(r.sender, local) ?? null)) {
+      const message = `A message to ${label} was delivered, but the execution it went into ${ended} before replying:\n\n${group.map((r) => r.text).join("\n\n")}`
+
+      if (sender === null) yield* insertInboxRow(sql, bus.publish, random, { sessionId, text: message })
+      else yield* tellSender(sql, bus.publish, random, sender, message)
+    }
+  }).pipe(Effect.catchTag("SchemaError", Effect.die))
 
 export const confirmTask = (sql: SqlClient.SqlClient, bus: Bus.Interface, sessionId: string, execution: number) =>
   moveInbox(

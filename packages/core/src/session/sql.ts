@@ -13,6 +13,7 @@ import { type AgentStatus, Session, SessionNotFound } from "@vibest/schema/sessi
 import { SessionEvent } from "@vibest/schema/session-event"
 import { canonicalTarget, TerminalTarget } from "@vibest/schema/terminal"
 import { Effect, Schema } from "effect"
+import type { SecureRandom } from "effect/crypto"
 import type { SqlClient, Statement } from "effect/sql"
 
 import { resolveOpenAttention } from "../attention/sql.ts"
@@ -27,6 +28,7 @@ import {
   type ProcessStart,
   type SessionBrief,
 } from "../database/rows.ts"
+import { settleTaken } from "../inbox/sql.ts"
 import { SessionLive } from "./live.ts"
 import { unwrapped } from "./replies.ts"
 import { type ExecutionRow, type Input, transition } from "./transition.ts"
@@ -292,11 +294,14 @@ export const nearestAlive = (sql: SqlClient.SqlClient, id: string): Effect.Effec
     }
   }).pipe(Effect.orDie)
 
+const ENDED = { failed: "failed", interrupted: "was interrupted", unresolved: "was lost" }
+
 export const sessionSql = (
   sql: SqlClient.SqlClient,
   bus: Bus.Interface,
   sessionLive: SessionLive.Interface,
   moving: ReadonlySet<string>,
+  random: SecureRandom.SecureRandom["Service"],
 ) => {
   const { publish } = bus
   const afterCommitLive = (effect: Effect.Effect<void>) => bus.afterCommit(() => Effect.runSync(effect))
@@ -423,6 +428,7 @@ export const sessionSql = (
 
       if (row === undefined || row.outcome !== null) return false
       yield* publish(SessionEvent.ExecutionUnresolved, { sessionId, executionId: execution, observation }, timed(at))
+      yield* settleTaken(sql, bus, random, sessionId, execution, ENDED.unresolved)
 
       return true
     })
@@ -684,6 +690,14 @@ export const sessionSql = (
       const result = transition(id, yield* executionRows(id), process, input)
 
       for (const fact of result.facts) yield* publish(fact.event, fact.data, timed(fact.at))
+
+      for (const fact of result.facts)
+        if (fact.event === SessionEvent.ExecutionFailed)
+          yield* settleTaken(sql, bus, random, id, fact.data.executionId, ENDED.failed)
+        else if (fact.event === SessionEvent.ExecutionInterrupted)
+          yield* settleTaken(sql, bus, random, id, fact.data.executionId, ENDED.interrupted)
+        else if (fact.event === SessionEvent.ExecutionUnresolved)
+          yield* settleTaken(sql, bus, random, id, fact.data.executionId, ENDED.unresolved)
 
       return result
     })

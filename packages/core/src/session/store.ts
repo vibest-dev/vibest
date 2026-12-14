@@ -28,6 +28,7 @@ import {
 import { PlatformNode } from "../effect/platform.ts"
 import { identifierSequence } from "../identifier.ts"
 import {
+  acceptableIds,
   claimedIds,
   confirm,
   confirmBatch,
@@ -85,7 +86,7 @@ export const make = Effect.gen(function* () {
   })
 
   const moving = new Set<string>()
-  const session = sessionSql(sql, bus, sessionLive, moving)
+  const session = sessionSql(sql, bus, sessionLive, moving, random)
 
   const {
     briefs,
@@ -688,7 +689,7 @@ export const make = Effect.gen(function* () {
     acceptClaim: Effect.fn("SessionStore.acceptClaim")((id: string, ids: ReadonlyArray<number>) =>
       tx(
         Effect.gen(function* () {
-          const claimed = yield* claimedIds(sql, id, ids)
+          const claimed = yield* acceptableIds(sql, id, ids)
 
           if (claimed.length === 0) return undefined
           const execution = (yield* openExecution(sql, id)) ?? (yield* allocateExecution(sql, publish, id, yield* now))
