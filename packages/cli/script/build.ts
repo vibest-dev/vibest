@@ -6,8 +6,8 @@ import util from "node:util"
 import type { BunPlugin } from "bun"
 
 import pkg from "../package.json" with { type: "json" }
-import { packFiles } from "../src/assets-archive.ts"
-import { detectPlatformTarget, findTarget, PLATFORM_TARGETS, type PlatformTarget } from "../src/platform-target.ts"
+import { packFiles } from "./assets-archive.ts"
+import { detectPlatformTarget, findTarget, PLATFORM_TARGETS, type PlatformTarget } from "./platform-target.ts"
 import { skillFiles } from "./skill-files.ts"
 
 const cliDir = path.dirname(import.meta.dir)
@@ -100,12 +100,12 @@ export const prepareAssetsArchive = (harnessesDir?: string, prebuilt = false) =>
 const embeddedAssetsPlugin = (archivePath: string): BunPlugin => ({
   name: "vibest-embedded-assets",
   setup(build) {
-    build.onLoad({ filter: /packages[/\\]cli[/\\]src[/\\]embedded-assets\.ts$/ }, () => ({
+    build.onLoad({ filter: /packages[/\\]cli[/\\]src[/\\]vibestd[/\\]embedded-assets\.ts$/ }, () => ({
       loader: "js",
       contents: [
         'import { readFileSync } from "node:fs"',
-        'import { materializeAssets } from "./assets-archive.ts"',
-        'import { VERSION } from "./version.ts"',
+        'import { materializeAssets } from "./assets.ts"',
+        'import { VERSION } from "../version.ts"',
         `import archive from ${JSON.stringify(archivePath.replaceAll("\\", "/"))} with { type: "file" }`,
         "export const loadEmbeddedAssets = () => readFileSync(archive)",
         "export const materializeEmbedded = (home) => materializeAssets(home, VERSION, loadEmbeddedAssets())",

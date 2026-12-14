@@ -17,26 +17,22 @@ export const isCommandSecret = (value: string): boolean => value.startsWith("!")
 
 const unescapeLiteral = (value: string): string => (value.startsWith("!!") ? value.slice(1) : value)
 
-const shellCommandFor = (command: string): readonly [string, ReadonlyArray<string>] =>
-  process.platform === "win32" ? ["cmd.exe", ["/d", "/s", "/c", command]] : ["/bin/sh", ["-c", command]]
-
 const runSecretCommand = (
   command: string,
   context: string,
 ): Effect.Effect<string, SecretResolutionError, ChildProcessSpawner.ChildProcessSpawner> =>
   Effect.gen(function* () {
     const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
-    const [bin, args] = shellCommandFor(command)
 
     const program = Effect.scoped(
       Effect.gen(function* () {
         const handle = yield* spawner
           .spawn(
-            ChildProcess.make(bin, [...args], {
+            ChildProcess.make("/bin/sh", ["-c", command], {
               stdin: "ignore",
               stdout: "pipe",
               stderr: "ignore",
-              detached: process.platform !== "win32",
+              detached: true,
               forceKillAfter: Duration.seconds(1),
             }),
           )

@@ -4,8 +4,8 @@ import path from "node:path"
 import util from "node:util"
 
 import pkg from "../package.json" with { type: "json" }
-import { detectPlatformTarget, findTarget, PLATFORM_TARGETS, type PlatformTarget } from "../src/platform-target.ts"
 import { buildBinaries, buildGoEntrypoint } from "./build.ts"
+import { detectPlatformTarget, findTarget, PLATFORM_TARGETS, type PlatformTarget } from "./platform-target.ts"
 
 const cliDir = path.dirname(import.meta.dir)
 

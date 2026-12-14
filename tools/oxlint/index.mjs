@@ -5,6 +5,7 @@ import { projectorWrites } from "./event/projector-writes.mjs"
 import { sqlBoundary } from "./event/sql-boundary.mjs"
 import { coreNoNode } from "./imports/core-no-node.mjs"
 import { environmentTransport } from "./imports/environment-transport.mjs"
+import { noHostBuiltins } from "./imports/no-host-builtins.mjs"
 import { nodeImportStyle } from "./imports/node-import-style.mjs"
 import { packageImports } from "./imports/package-imports.mjs"
 import { pluginBuiltin } from "./imports/plugin-builtin.mjs"
@@ -46,6 +47,7 @@ export default {
     "package-imports": packageImports,
     "plugin-builtin": pluginBuiltin,
     "core-no-node": coreNoNode,
+    "no-host-builtins": noHostBuiltins,
     "environment-transport": environmentTransport,
     "id-suffix": idSuffix,
     "not-found-tag": notFoundTag,

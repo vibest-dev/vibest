@@ -1,5 +1,5 @@
-import { materializeAssets } from "./assets-archive.ts"
-import { VERSION } from "./version.ts"
+import { VERSION } from "../version.ts"
+import { materializeAssets } from "./assets.ts"
 
 export const loadEmbeddedAssets = (): Uint8Array | undefined => undefined
 

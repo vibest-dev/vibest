@@ -19,6 +19,7 @@
   "type": "module",
   "exports": {
     "./build": "./script/build.ts",
+    "./platform-target": "./script/platform-target.ts",
     "./workspace": "./script/workspace.ts",
     "./*": "./src/*.ts",
     "./fakes/*": "./fakes/*.ts"

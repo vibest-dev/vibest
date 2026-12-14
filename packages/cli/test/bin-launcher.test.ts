@@ -5,7 +5,7 @@ import path from "node:path"
 
 import { assert, it } from "@effect/vitest"
 
-import { detectPlatformTarget } from "../src/platform-target.ts"
+import { detectPlatformTarget } from "../script/platform-target.ts"
 
 const launcherSource = path.join(import.meta.dirname, "..", "bin", "vibest")
 const target = detectPlatformTarget()

@@ -2,8 +2,8 @@ import fs from "node:fs"
 import os from "node:os"
 import path from "node:path"
 
-import { findTarget, PLATFORM_TARGETS } from "../src/platform-target.ts"
 import { buildBinaries, buildGoEntrypoint } from "./build.ts"
+import { findTarget, PLATFORM_TARGETS } from "./platform-target.ts"
 
 const app = path.dirname(import.meta.dir)
 const [targetId, outdir = path.join(app, "dist/release")] = process.argv.slice(2)
