@@ -237,7 +237,7 @@ test(
     yield* settled
     yield* runtime.updateAgent(id, (agent) => ({ ...agent, alive: false }))
     yield* sessions.check(id)
-    yield* until(sessionStore.getSession(id), (row) => row !== undefined && exitedAt(row) !== null)
+    const stopped = yield* until(sessionStore.getSession(id), (row) => row !== undefined && exitedAt(row) !== null)
     yield* (yield* Admission.Service).configure([{ max: 1 }])
     yield* inboxStore.insertSend(id, "waiting-one", {
       type: "session",
@@ -259,7 +259,11 @@ test(
     yield* TestClock.adjust("1 second")
     yield* sessions.handoff(id, { harness: "grok" }, { type: "user" })
     yield* (yield* Admission.Service).configure(undefined)
-    yield* until(sessionStore.getSession(id), (row) => row !== undefined && (row.process?.placedAt ?? null) !== null)
+
+    yield* until(
+      sessionStore.getSession(id),
+      (row) => row?.process?.id !== stopped?.process?.id && (row?.process?.placedAt ?? null) !== null,
+    )
 
     const first = modelText(
       (yield* runtime.callsTo("open")).slice(before.opens),
