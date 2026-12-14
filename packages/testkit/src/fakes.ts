@@ -16,7 +16,6 @@ import {
   subscriptionsLayer,
 } from "@vibest/core/fakes/harnesses"
 import { livenessOf, Processes } from "@vibest/core/runtime/processes"
-import { Secret } from "@vibest/core/secret/secret"
 import { SessionStore } from "@vibest/core/session/store"
 import { FakeRuntime } from "@vibest/plugin/fakes/fake-runtime"
 import { SessionId } from "@vibest/schema/id"
@@ -32,7 +31,9 @@ import { agentsLayer } from "./agents.ts"
 
 export const VERSION = "0.0.0-local"
 
-export { newSessionId, newUuid } from "./ids.ts"
+export { newSessionId, newUuid } from "@vibest/core/fakes/ids"
+
+export { inertSecret } from "@vibest/core/fakes/secret"
 
 export {
   agentsLayer,
@@ -179,18 +180,6 @@ export const runVibest =
 
 export const runVibestd = (mainTs: string) => (cwd: string, env: Record<string, string>) =>
   run(cwd, env, process.execPath, [mainTs], "", mainTs)
-
-export const inertSecret = Secret.Service.of({
-  list: Effect.die("unused"),
-  set: () => Effect.die("unused"),
-  remove: () => Effect.die("unused"),
-  known: Effect.die("unused"),
-  redact: (text) => text,
-  redactJson: (text) => text,
-  resolve: Effect.succeed,
-  read: () => Effect.die("unused"),
-  write: () => Effect.die("unused"),
-})
 
 export const processesOn = (platform: Processes.ProcessPlatform["Service"]) =>
   Processes.layer.pipe(Layer.provide(Layer.succeed(Processes.ProcessPlatform, platform)))

@@ -1,20 +1,20 @@
-import { Bus } from "@vibest/core/bus"
-import { Database } from "@vibest/core/database/database"
-import type { NewSession } from "@vibest/core/database/rows"
-import { fakeRandom } from "@vibest/core/fakes/secure-random"
-import { Identity } from "@vibest/core/identity"
-import { InboxStore } from "@vibest/core/inbox/store"
-import { ProjectStore } from "@vibest/core/project/store"
-import { Projectors } from "@vibest/core/reactor"
-import { RemoteStore } from "@vibest/core/remote/store"
-import { SessionLive } from "@vibest/core/session/live"
-import { SessionStore } from "@vibest/core/session/store"
-import { KIND as RUNTIME } from "@vibest/runtime-herdr/terminal-runtime"
 import { Environment } from "@vibest/schema/environment"
 import { Session } from "@vibest/schema/session"
 import { Layer } from "effect"
 
-import { memorySqlOnly } from "./bun.ts"
+import { Bus } from "../src/bus.ts"
+import { Database } from "../src/database/database.ts"
+import type { NewSession } from "../src/database/rows.ts"
+import { Identity } from "../src/identity.ts"
+import { InboxStore } from "../src/inbox/store.ts"
+import { ProjectStore } from "../src/project/store.ts"
+import { Projectors } from "../src/reactor.ts"
+import { RemoteStore } from "../src/remote/store.ts"
+import { SessionLive } from "../src/session/live.ts"
+import { SessionStore } from "../src/session/store.ts"
+import { fakeRandom } from "./secure-random.ts"
+
+const RUNTIME = "herdr"
 
 export const testIdentity = Identity.Service.of({
   id: Environment.Id.make("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"),
@@ -22,8 +22,6 @@ export const testIdentity = Identity.Service.of({
 })
 
 export const testIdentityLayer = Layer.succeed(Identity.Service, testIdentity)
-
-export const memoryBus = Bus.layer.pipe(Layer.provide([memorySqlOnly, fakeRandom]))
 
 const stores = () =>
   Layer.mergeAll(ProjectStore.layer, SessionStore.layer, InboxStore.layer, RemoteStore.layer).pipe(
