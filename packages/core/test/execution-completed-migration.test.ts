@@ -10,8 +10,8 @@ import {
   PROJECTION_SCHEMA,
   SUCCEEDED_EXECUTION_TABLE,
 } from "@vibest/core/database/schema.sql"
+import { memorySqlite } from "@vibest/core/fakes/sqlite"
 import { Environment } from "@vibest/schema/environment"
-import { memorySqlite } from "@vibest/testkit/bun"
 import { Effect, Exit } from "effect"
 import { SqlClient } from "effect/sql"
 

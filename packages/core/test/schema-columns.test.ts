@@ -1,8 +1,8 @@
 import { assert, describe, it } from "@effect/vitest"
 import { open } from "@vibest/core/database/migration"
+import { testIdentity } from "@vibest/core/fakes/db"
+import { memorySqlite } from "@vibest/core/fakes/sqlite"
 import { Actor } from "@vibest/schema/event"
-import { memorySqlite } from "@vibest/testkit/bun"
-import { testIdentity } from "@vibest/testkit/unit-helpers"
 import { Effect } from "effect"
 import { SqlClient } from "effect/sql"
 

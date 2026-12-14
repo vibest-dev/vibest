@@ -1,10 +1,10 @@
 import { assert, describe, it } from "@effect/vitest"
 import { Bus, DrainReleased, TerminalExited } from "@vibest/core/bus"
 import { installBaseline } from "@vibest/core/database/migration"
+import { memorySqlite } from "@vibest/core/fakes/sqlite"
 import { Projectors } from "@vibest/core/reactor"
 import { ProjectEvent } from "@vibest/schema/project-event"
 import { SessionEvent } from "@vibest/schema/session-event"
-import { memorySqlite } from "@vibest/testkit/bun"
 import { Effect, Layer, PubSub } from "effect"
 import { SqlClient } from "effect/sql"
 
