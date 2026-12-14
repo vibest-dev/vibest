@@ -212,7 +212,7 @@ An execution's input is its typed text, or the inbox rows delivered into that ex
 execution and then writes `session.inbox.delivered` with that execution's id, once the text is its input. A pulled
 batch is first a claim: `session.inbox.delivery.started` with no execution. Its accept delivers it into the execution open
 then, or opens one; a claim never accepted ends in a `not_started` execution and its rows return to pending for the
-next take. Launch arguments are
+next take. Rows a started execution took are failed, with a notice to their sender, when it ends without success. Launch arguments are
 only how the original delegation is carried; it is not delivered until that write. A second message that arrives while
 the delegation is still waiting stays pending and is not part of that execution.
 

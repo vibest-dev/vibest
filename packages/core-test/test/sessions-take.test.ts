@@ -177,6 +177,32 @@ describe.concurrent("an idle session takes its next batch", () => {
     }),
   )
 
+  test(
+    "rows an execution took are failed with a notice to their sender when that execution fails",
+    Effect.gen(function* () {
+      const { sessionStore, inboxStore, inbox, entryId, sender } = yield* entryAsked
+      const { messageIds: ids } = (yield* inbox.take(entryId, undefined))!
+      const execution = (yield* sessionStore.acceptClaim(entryId, ids))!
+
+      const second = (yield* inboxStore.insertSend(entryId, "a second question", {
+        type: "session",
+        environmentId: sessionStore.environmentId,
+        sessionId: sender,
+      }))!
+
+      assert.deepStrictEqual(yield* inboxStore.claim(entryId, [second.id], execution), [second.id])
+      yield* sessionStore.closeExecution(entryId, execution, "failed", { failure: { message: "the model failed" } })
+      yield* until(inboxStatuses(sender), (statuses) => statuses.includes("failed"))
+      assert.deepStrictEqual(yield* inboxStatuses(sender), ["delivered", "failed"])
+      const sql = yield* SqlClient.SqlClient
+
+      const [notice] = yield* sql<{ text: string }>`SELECT text FROM inbox
+        WHERE recipient_session_id = ${sender} AND sender_type = 'vibest'`.pipe(Effect.orDie)
+
+      assert.include(notice!.text, "was not delivered: the execution it was delivered into failed before it finished")
+      assert.include(notice!.text, "a second question")
+    }),
+  )
 
   test(
     "a claim waits through a long typed execution and expires only once the session is idle again",

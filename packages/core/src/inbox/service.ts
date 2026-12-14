@@ -1,4 +1,4 @@
-import { sessionLabel, type SessionId } from "@vibest/schema/id"
+import { sessionLabel, SessionId } from "@vibest/schema/id"
 import type { InboxRow, InboxSignal, Taken } from "@vibest/schema/session"
 import { SessionEvent } from "@vibest/schema/session-event"
 import type { TerminalTarget } from "@vibest/schema/terminal"
@@ -245,6 +245,27 @@ export const layer = Layer.effect(
           ),
           Effect.asVoid,
         ),
+    )
+
+    const failTaken = (sessionId: string, execution: number, ended: string) =>
+      Effect.gen(function* () {
+        const taken = yield* inboxStore.takenBy(sessionId, execution)
+
+        if (taken.length === 0) return
+        const session = yield* sessionStore.getSession(SessionId.make(sessionId))
+
+        if (session !== undefined)
+          yield* undelivered(session, taken, `the execution it was delivered into ${ended} before it finished`)
+      })
+
+    yield* reactor.on([SessionEvent.ExecutionFailed], (event) =>
+      failTaken(event.data.sessionId, event.data.executionId, "failed"),
+    )
+    yield* reactor.on([SessionEvent.ExecutionInterrupted], (event) =>
+      failTaken(event.data.sessionId, event.data.executionId, "was interrupted"),
+    )
+    yield* reactor.on([SessionEvent.ExecutionUnresolved], (event) =>
+      failTaken(event.data.sessionId, event.data.executionId, "was lost"),
     )
 
     const dropQueue = Effect.fn("Inbox.dropQueue")((session: SessionRow, reason: string) =>

@@ -176,6 +176,16 @@ export const make = Effect.gen(function* () {
       ).pipe(Effect.orDie),
     ),
 
+    takenBy: Effect.fn("InboxStore.takenBy")((sessionId: string, execution: number) =>
+      inboxWhere(
+        sql,
+        sql`m.recipient_session_id = ${sessionId} AND m.status = 'delivering' AND m.recipient_execution_id = ${execution}
+          AND m.id IS NOT (SELECT message_id FROM session WHERE id = ${sessionId})
+          AND EXISTS (SELECT 1 FROM execution e WHERE e.session_id = ${sessionId} AND e.id = ${execution}
+            AND e.started_at IS NOT NULL)`,
+      ).pipe(Effect.orDie),
+    ),
+
     claimed: Effect.fn("InboxStore.claimed")((sessionId: string, ids?: ReadonlyArray<number>) =>
       claimedIds(sql, sessionId, ids).pipe(Effect.orDie),
     ),
