@@ -194,12 +194,6 @@
     "@vibest/e2e#test": {
       "cache": false
     },
-    "//#e2e": {
-      "dependsOn": ["@vibest/cli#build"],
-      "inputs": ["e2e/src/**"],
-      "outputs": [],
-      "cache": true
-    },
     "@vibest/replay#replay": {
       "dependsOn": ["@vibest/cli#build"],
       "inputs": [

@@ -109,8 +109,7 @@ and `integration stop` ends cleanly.
   and their relative and workspace imports recursively (including type-only imports), the versions of herdr, hc, claude, pi,
   bun and node, the install method, the hashes of user settings the shadows read, and the login `PATH`. Passes are kept under
   `<git-common-dir>/vibest-e2e/cache`, shared by every worktree. Agent-tier checks are never cached; `--no-cache` runs
-  everything; `pnpm verify --no-cache` passes it to both legs, the run before a release. Turborepo's `e2e` task (`turbo run e2e`) skips the whole suite when neither the build nor `e2e`
-  changed, but it cannot see tool versions or the user's settings, so `pnpm verify` runs the runner and its cache.
+  everything; `pnpm verify --no-cache` passes it to both legs, the run before a release.
 - **Invariants.** After each check: no terminal outside its herdr sessions, no herdr session left. After the run: the
   user files the shadows read are unchanged, no line of the user's shell history files (`~/.zsh_history`, `~/.bash_history`,
   fish's) names one of this run's worlds (the user's own terminals and other runs keep writing there, so the file
