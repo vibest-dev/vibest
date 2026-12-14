@@ -139,7 +139,7 @@ export interface PublishOptions {
 
 interface TransactionBuffer {
   readonly events: Array<BusEvent>
-  readonly after: Array<() => void>
+  readonly after: Array<Effect.Effect<void>>
   readonly fiberId: number
   closed: boolean
 }
@@ -312,7 +312,7 @@ const make = Effect.gen(function* () {
           .withTransaction(restore(Effect.provideService(body, Buffer, buffer)))
           .pipe(Effect.ensuring(Effect.sync(() => (buffer.closed = true))))
 
-        for (const apply of buffer.after) apply()
+        for (const effect of buffer.after) yield* effect
         yield* deliver(buffer.events)
 
         return result
@@ -389,11 +389,11 @@ const make = Effect.gen(function* () {
     ).pipe(Effect.orDie, Effect.withSpan("Bus.publish"))
   }
 
-  const afterCommit = Effect.fn("Bus.afterCommit")(function* (apply: () => void) {
+  const afterCommit = Effect.fn("Bus.afterCommit")(function* (effect: Effect.Effect<void>) {
     const buffer = yield* Buffer
 
-    if (buffer !== undefined && !buffer.closed) buffer.after.push(apply)
-    else apply()
+    if (buffer !== undefined && !buffer.closed) buffer.after.push(effect)
+    else yield* effect
   })
 
   const logPage = (aggregate: string, after: number, limit: number) =>
