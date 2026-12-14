@@ -217,7 +217,7 @@ const checks: ReadonlyArray<Check> = [
           "B's first execution completed",
           () =>
             s!.bDb<{ n: number }>(
-              "SELECT count(*) AS n FROM execution WHERE session_id = ? AND outcome = 'succeeded'",
+              "SELECT count(*) AS n FROM execution WHERE session_id = ? AND outcome = 'completed'",
               first,
             )?.n === 1,
           120_000,

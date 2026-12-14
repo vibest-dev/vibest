@@ -415,9 +415,9 @@ const checks: ReadonlyArray<Check> = [
 
         expect(
           executions.length === 2 &&
-            executions[0]!.outcome === "succeeded" &&
+            executions[0]!.outcome === "completed" &&
             (executions[0]!.reply ?? "").includes("first-answer") &&
-            executions[1]!.outcome === "succeeded" &&
+            executions[1]!.outcome === "completed" &&
             (executions[1]!.reply ?? "").includes("second-answer"),
           `executions: ${JSON.stringify(executions)}`,
         )

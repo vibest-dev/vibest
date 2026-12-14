@@ -153,7 +153,7 @@ test(
     assert.deepStrictEqual(handoffs, [])
     assert.deepStrictEqual(
       executions.map((row) => row.outcome),
-      ["succeeded"],
+      ["completed"],
     )
     assert.strictEqual(times(joined, "waiting-task-marker"), 1)
     assert.strictEqual(times(joined, "files/plan.md"), 1)

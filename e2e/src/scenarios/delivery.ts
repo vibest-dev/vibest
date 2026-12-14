@@ -495,7 +495,7 @@ const checks: ReadonlyArray<Check> = [
         )
 
         expect(
-          merged?.status === "succeeded" && sends.length === 2 && sends.every((s) => s.execution === merged.id),
+          merged?.status === "completed" && sends.length === 2 && sends.every((s) => s.execution === merged.id),
           `the sends ${JSON.stringify(sends)} are not both on the merged execution ${JSON.stringify(merged)}`,
         )
         expect(
@@ -690,7 +690,7 @@ const checks: ReadonlyArray<Check> = [
         )
 
         expect(
-          JSON.stringify(executions.map((t) => t.status)) === '["interrupted","succeeded"]',
+          JSON.stringify(executions.map((t) => t.status)) === '["interrupted","completed"]',
           `the subagent's executions: ${JSON.stringify(executions)}`,
         )
         expect(model.asked("next") === 1, `the send after the interrupt reached the model ${model.asked("next")} times`)
@@ -700,7 +700,7 @@ const checks: ReadonlyArray<Check> = [
           "session.inbox.enqueued",
           "session.execution.allocated",
           "session.inbox.delivered",
-          "session.execution.succeeded",
+          "session.execution.completed",
         ])
       } finally {
         entryModel.stop()

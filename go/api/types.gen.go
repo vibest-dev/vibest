@@ -6535,14 +6535,14 @@ func (v *SessionEdges) UnmarshalJSON(data []byte) error {
 
 type SessionExecutionOutcome string
 
-const SessionExecutionOutcomeSucceeded SessionExecutionOutcome = "succeeded"
+const SessionExecutionOutcomeCompleted SessionExecutionOutcome = "completed"
 const SessionExecutionOutcomeFailed SessionExecutionOutcome = "failed"
 const SessionExecutionOutcomeInterrupted SessionExecutionOutcome = "interrupted"
 const SessionExecutionOutcomeLost SessionExecutionOutcome = "lost"
 const SessionExecutionOutcomeNotStarted SessionExecutionOutcome = "not_started"
 
 func (v SessionExecutionOutcome) serdeEnum() serdeEnum {
-	return serdeEnum{name: "SessionExecutionOutcome", variants: []string{"succeeded", "failed", "interrupted", "lost", "not_started"}}
+	return serdeEnum{name: "SessionExecutionOutcome", variants: []string{"completed", "failed", "interrupted", "lost", "not_started"}}
 }
 
 func (v *SessionExecutionOutcome) UnmarshalJSON(data []byte) error {
@@ -6963,14 +6963,14 @@ func (v *SessionRemoteRunInput) UnmarshalJSON(data []byte) error {
 
 type SessionReplyOutcome string
 
-const SessionReplyOutcomeSucceeded SessionReplyOutcome = "succeeded"
+const SessionReplyOutcomeCompleted SessionReplyOutcome = "completed"
 const SessionReplyOutcomeFailed SessionReplyOutcome = "failed"
 const SessionReplyOutcomeInterrupted SessionReplyOutcome = "interrupted"
 const SessionReplyOutcomeLost SessionReplyOutcome = "lost"
 const SessionReplyOutcomeNotStarted SessionReplyOutcome = "not_started"
 
 func (v SessionReplyOutcome) serdeEnum() serdeEnum {
-	return serdeEnum{name: "SessionReplyOutcome", variants: []string{"succeeded", "failed", "interrupted", "lost", "not_started"}}
+	return serdeEnum{name: "SessionReplyOutcome", variants: []string{"completed", "failed", "interrupted", "lost", "not_started"}}
 }
 
 func (v *SessionReplyOutcome) UnmarshalJSON(data []byte) error {
@@ -7577,7 +7577,7 @@ const EventSubscribeQueryTypesStringSessionArchived EventSubscribeQueryTypesStri
 const EventSubscribeQueryTypesStringSessionLinked EventSubscribeQueryTypesString = "session.linked"
 const EventSubscribeQueryTypesStringSessionUnlinked EventSubscribeQueryTypesString = "session.unlinked"
 const EventSubscribeQueryTypesStringSessionExecutionStarted EventSubscribeQueryTypesString = "session.execution.started"
-const EventSubscribeQueryTypesStringSessionExecutionSucceeded EventSubscribeQueryTypesString = "session.execution.succeeded"
+const EventSubscribeQueryTypesStringSessionExecutionCompleted EventSubscribeQueryTypesString = "session.execution.completed"
 const EventSubscribeQueryTypesStringSessionExecutionFailed EventSubscribeQueryTypesString = "session.execution.failed"
 const EventSubscribeQueryTypesStringSessionExecutionInterrupted EventSubscribeQueryTypesString = "session.execution.interrupted"
 const EventSubscribeQueryTypesStringSessionExecutionUnresolved EventSubscribeQueryTypesString = "session.execution.unresolved"
@@ -7589,7 +7589,7 @@ const EventSubscribeQueryTypesStringEnvironmentAdded EventSubscribeQueryTypesStr
 const EventSubscribeQueryTypesStringEnvironmentRemoved EventSubscribeQueryTypesString = "environment.removed"
 
 func (v EventSubscribeQueryTypesString) serdeEnum() serdeEnum {
-	return serdeEnum{name: "EventSubscribeQueryTypesString", variants: []string{"server.connected", "project.updated", "project.removed", "session.updated", "session.removed", "session.status", "environment.updated", "harness.updated", "issue.updated", "project.created", "project.moved", "project.repositories.changed", "project.archived", "project.unarchived", "session.created", "session.handoff.done", "session.renamed", "session.directory.changed", "session.archived", "session.linked", "session.unlinked", "session.execution.started", "session.execution.succeeded", "session.execution.failed", "session.execution.interrupted", "session.execution.unresolved", "session.inbox.enqueued", "session.inbox.delivered", "session.inbox.failed", "session.inbox.dropped", "environment.added", "environment.removed"}}
+	return serdeEnum{name: "EventSubscribeQueryTypesString", variants: []string{"server.connected", "project.updated", "project.removed", "session.updated", "session.removed", "session.status", "environment.updated", "harness.updated", "issue.updated", "project.created", "project.moved", "project.repositories.changed", "project.archived", "project.unarchived", "session.created", "session.handoff.done", "session.renamed", "session.directory.changed", "session.archived", "session.linked", "session.unlinked", "session.execution.started", "session.execution.completed", "session.execution.failed", "session.execution.interrupted", "session.execution.unresolved", "session.inbox.enqueued", "session.inbox.delivered", "session.inbox.failed", "session.inbox.dropped", "environment.added", "environment.removed"}}
 }
 
 func (v *EventSubscribeQueryTypesString) UnmarshalJSON(data []byte) error {
@@ -7620,7 +7620,7 @@ const EventSubscribeQueryTypesVariant2ItemSessionArchived EventSubscribeQueryTyp
 const EventSubscribeQueryTypesVariant2ItemSessionLinked EventSubscribeQueryTypesVariant2Item = "session.linked"
 const EventSubscribeQueryTypesVariant2ItemSessionUnlinked EventSubscribeQueryTypesVariant2Item = "session.unlinked"
 const EventSubscribeQueryTypesVariant2ItemSessionExecutionStarted EventSubscribeQueryTypesVariant2Item = "session.execution.started"
-const EventSubscribeQueryTypesVariant2ItemSessionExecutionSucceeded EventSubscribeQueryTypesVariant2Item = "session.execution.succeeded"
+const EventSubscribeQueryTypesVariant2ItemSessionExecutionCompleted EventSubscribeQueryTypesVariant2Item = "session.execution.completed"
 const EventSubscribeQueryTypesVariant2ItemSessionExecutionFailed EventSubscribeQueryTypesVariant2Item = "session.execution.failed"
 const EventSubscribeQueryTypesVariant2ItemSessionExecutionInterrupted EventSubscribeQueryTypesVariant2Item = "session.execution.interrupted"
 const EventSubscribeQueryTypesVariant2ItemSessionExecutionUnresolved EventSubscribeQueryTypesVariant2Item = "session.execution.unresolved"
@@ -7632,7 +7632,7 @@ const EventSubscribeQueryTypesVariant2ItemEnvironmentAdded EventSubscribeQueryTy
 const EventSubscribeQueryTypesVariant2ItemEnvironmentRemoved EventSubscribeQueryTypesVariant2Item = "environment.removed"
 
 func (v EventSubscribeQueryTypesVariant2Item) serdeEnum() serdeEnum {
-	return serdeEnum{name: "EventSubscribeQueryTypesVariant2Item", variants: []string{"server.connected", "project.updated", "project.removed", "session.updated", "session.removed", "session.status", "environment.updated", "harness.updated", "issue.updated", "project.created", "project.moved", "project.repositories.changed", "project.archived", "project.unarchived", "session.created", "session.handoff.done", "session.renamed", "session.directory.changed", "session.archived", "session.linked", "session.unlinked", "session.execution.started", "session.execution.succeeded", "session.execution.failed", "session.execution.interrupted", "session.execution.unresolved", "session.inbox.enqueued", "session.inbox.delivered", "session.inbox.failed", "session.inbox.dropped", "environment.added", "environment.removed"}}
+	return serdeEnum{name: "EventSubscribeQueryTypesVariant2Item", variants: []string{"server.connected", "project.updated", "project.removed", "session.updated", "session.removed", "session.status", "environment.updated", "harness.updated", "issue.updated", "project.created", "project.moved", "project.repositories.changed", "project.archived", "project.unarchived", "session.created", "session.handoff.done", "session.renamed", "session.directory.changed", "session.archived", "session.linked", "session.unlinked", "session.execution.started", "session.execution.completed", "session.execution.failed", "session.execution.interrupted", "session.execution.unresolved", "session.inbox.enqueued", "session.inbox.delivered", "session.inbox.failed", "session.inbox.dropped", "environment.added", "environment.removed"}}
 }
 
 func (v *EventSubscribeQueryTypesVariant2Item) UnmarshalJSON(data []byte) error {
@@ -8512,31 +8512,31 @@ func (v *EventSubscribeEventSessionExecutionStartedData) UnmarshalJSON(data []by
 	return serdeUnmarshal(data, v)
 }
 
-type EventSubscribeEventSessionExecutionSucceededDurable struct {
+type EventSubscribeEventSessionExecutionCompletedDurable struct {
 	AggregateId string `json:"aggregateId"`
 	Seq         int64  `json:"seq"`
 	Version     int64  `json:"version"`
 }
 
-func (v EventSubscribeEventSessionExecutionSucceededDurable) MarshalJSON() ([]byte, error) {
+func (v EventSubscribeEventSessionExecutionCompletedDurable) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *EventSubscribeEventSessionExecutionSucceededDurable) UnmarshalJSON(data []byte) error {
+func (v *EventSubscribeEventSessionExecutionCompletedDurable) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
-type EventSubscribeEventSessionExecutionSucceededData struct {
+type EventSubscribeEventSessionExecutionCompletedData struct {
 	SessionId   string  `json:"sessionId"`
 	ExecutionId int64   `json:"executionId"`
 	Reply       *string `json:"reply,omitzero"`
 }
 
-func (v EventSubscribeEventSessionExecutionSucceededData) MarshalJSON() ([]byte, error) {
+func (v EventSubscribeEventSessionExecutionCompletedData) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *EventSubscribeEventSessionExecutionSucceededData) UnmarshalJSON(data []byte) error {
+func (v *EventSubscribeEventSessionExecutionCompletedData) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
@@ -9358,19 +9358,19 @@ func (v *EventSubscribeEventSessionExecutionStarted) UnmarshalJSON(data []byte) 
 	return serdeUnmarshal(data, v)
 }
 
-type EventSubscribeEventSessionExecutionSucceeded struct {
+type EventSubscribeEventSessionExecutionCompleted struct {
 	EventId       string                                              `json:"eventId"`
 	CreatedAt     int64                                               `json:"createdAt"`
 	EnvironmentID EnvironmentID                                       `json:"environmentId"`
-	Durable       EventSubscribeEventSessionExecutionSucceededDurable `json:"durable"`
-	Data          EventSubscribeEventSessionExecutionSucceededData    `json:"data"`
+	Durable       EventSubscribeEventSessionExecutionCompletedDurable `json:"durable"`
+	Data          EventSubscribeEventSessionExecutionCompletedData    `json:"data"`
 }
 
-func (v EventSubscribeEventSessionExecutionSucceeded) MarshalJSON() ([]byte, error) {
+func (v EventSubscribeEventSessionExecutionCompleted) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *EventSubscribeEventSessionExecutionSucceeded) UnmarshalJSON(data []byte) error {
+func (v *EventSubscribeEventSessionExecutionCompleted) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
@@ -9541,7 +9541,7 @@ type EventSubscribeEvent struct {
 	SessionLinked               *EventSubscribeEventSessionLinked
 	SessionUnlinked             *EventSubscribeEventSessionUnlinked
 	SessionExecutionStarted     *EventSubscribeEventSessionExecutionStarted
-	SessionExecutionSucceeded   *EventSubscribeEventSessionExecutionSucceeded
+	SessionExecutionCompleted   *EventSubscribeEventSessionExecutionCompleted
 	SessionExecutionFailed      *EventSubscribeEventSessionExecutionFailed
 	SessionExecutionInterrupted *EventSubscribeEventSessionExecutionInterrupted
 	SessionExecutionUnresolved  *EventSubscribeEventSessionExecutionUnresolved
@@ -9599,8 +9599,8 @@ func (v EventSubscribeEvent) MarshalJSON() ([]byte, error) {
 		return marshalTagged("type", "session.unlinked", v.SessionUnlinked)
 	case v.SessionExecutionStarted != nil:
 		return marshalTagged("type", "session.execution.started", v.SessionExecutionStarted)
-	case v.SessionExecutionSucceeded != nil:
-		return marshalTagged("type", "session.execution.succeeded", v.SessionExecutionSucceeded)
+	case v.SessionExecutionCompleted != nil:
+		return marshalTagged("type", "session.execution.completed", v.SessionExecutionCompleted)
 	case v.SessionExecutionFailed != nil:
 		return marshalTagged("type", "session.execution.failed", v.SessionExecutionFailed)
 	case v.SessionExecutionInterrupted != nil:
@@ -9624,7 +9624,7 @@ func (v EventSubscribeEvent) MarshalJSON() ([]byte, error) {
 }
 
 func (v EventSubscribeEvent) serdeEnum() serdeEnum {
-	return serdeEnum{name: "EventSubscribeEvent", tag: "type", variants: []string{"server.connected", "project.updated", "project.removed", "session.updated", "session.removed", "session.status", "environment.updated", "harness.updated", "issue.updated", "project.created", "project.moved", "project.repositories.changed", "project.archived", "project.unarchived", "session.created", "session.handoff.done", "session.renamed", "session.directory.changed", "session.archived", "session.linked", "session.unlinked", "session.execution.started", "session.execution.succeeded", "session.execution.failed", "session.execution.interrupted", "session.execution.unresolved", "session.inbox.enqueued", "session.inbox.delivered", "session.inbox.failed", "session.inbox.dropped", "environment.added", "environment.removed"}}
+	return serdeEnum{name: "EventSubscribeEvent", tag: "type", variants: []string{"server.connected", "project.updated", "project.removed", "session.updated", "session.removed", "session.status", "environment.updated", "harness.updated", "issue.updated", "project.created", "project.moved", "project.repositories.changed", "project.archived", "project.unarchived", "session.created", "session.handoff.done", "session.renamed", "session.directory.changed", "session.archived", "session.linked", "session.unlinked", "session.execution.started", "session.execution.completed", "session.execution.failed", "session.execution.interrupted", "session.execution.unresolved", "session.inbox.enqueued", "session.inbox.delivered", "session.inbox.failed", "session.inbox.dropped", "environment.added", "environment.removed"}}
 }
 
 func (v *EventSubscribeEvent) UnmarshalJSON(data []byte) error {

@@ -154,8 +154,12 @@ the runtime owns its connections to its product.
   at startup and on reset. An unknown [agent status](#3-the-interface) does not confirm message pickup.
 - Status and execution are two fields with one writer each: `status` is what the terminal last reported through OSC 7501
   (the runtime's `agentStatus`, passed through), and the execution is opened by the prompt hook and closed by the
-  execution-end hook. Neither changes the other: a status report never opens or closes an execution, and an execution
-  event never changes the status. Reconciliation cannot reconstruct a missing reply. A [late report](../features/sessions.md#s5-reading-sessions) naming that
+  execution-end hook. An execution event never changes the status, and a status report never opens or accepts an
+  execution. One status-to-execution path remains, as a fallback: an execution its prompt hook accepted, whose terminal
+  then reports `idle`, `done` or `error` with no execution-end hook within 10 s (`HOOK_GRACE`), is closed `lost`
+  (`statusFallbackLost` in `session/transition.ts`). Harnesses miss the end hook on the ordinary path (an Esc interrupt
+  in Claude sends no `Stop`), and without it the execution stays open and the queue never drains. It is removed once
+  the harness integrations report interrupts through a hook. Reconciliation cannot reconstruct a missing reply. A [late report](../features/sessions.md#s5-reading-sessions) naming that
   execution can settle it, never a newer one. Core [does not guess](../../packages/core/src/session/transition.ts) when
   a report without an execution id could belong to an earlier unresolved execution of the same process.
 - First input in the launch: a harness definition's `promptArgs` are the arguments after which the first message always comes last. `Harness.harnessArgv` (`@vibest/plugin`) is the only
@@ -186,7 +190,7 @@ the runtime owns its connections to its product.
   once the start releases the session lock instead of after the ready timeout. When a harness exits with an execution it never started working on, the exit notice to
   its creator says so and carries the last 10 lines of its terminal.
 - The input box is the person's: vibestd never clears it before it types a message (a first task, delivered messages,
-  a retype). Not clearing first does not keep an unsent draft unsent. A harness definition's `clearKeys` are sent in one case only. The open execution must be the one tracked in memory: `Typed.prompt` when a message or retype is typed, or `openFirst` when the launch's first message is in the argv (agy's `--prompt-interactive` included). The harness echoing that text as a submitted prompt does not change the tracking. The definition must interrupt by keys, and the stop must be observed: the terminal is no longer working or blocked, or the execution succeeded, failed, or was interrupted, within the stop wait. `session.interrupt`, a steered `session.send`, `session.stop`, and `session.archive` call that interrupt. The keys remove the prompt the harness may draw back (grok does when the interrupt lands before it starts working). A draft the person typed while that execution ran can be erased with them. An unobserved stop sends no keys. grok's `clearKeys` are `ctrl+a` then `ctrl+k`.
+  a retype). Not clearing first does not keep an unsent draft unsent. A harness definition's `clearKeys` are sent in one case only. The open execution must be the one tracked in memory: `Typed.prompt` when a message or retype is typed, or `openFirst` when the launch's first message is in the argv (agy's `--prompt-interactive` included). The harness echoing that text as a submitted prompt does not change the tracking. The definition must interrupt by keys, and the stop must be observed: the terminal is no longer working or blocked, or the execution completed, failed, or was interrupted, within the stop wait. `session.interrupt`, a steered `session.send`, `session.stop`, and `session.archive` call that interrupt. The keys remove the prompt the harness may draw back (grok does when the interrupt lands before it starts working). A draft the person typed while that execution ran can be erased with them. An unobserved stop sends no keys. grok's `clearKeys` are `ctrl+a` then `ctrl+k`.
 - Known and accepted, not handled: on herdr-core a typed message waits behind a person's draft only for the core's own
   hold (measured from the person's last key); a draft left unsent past it is submitted together with the delivered
   message. On runtimes without a hold (herdr, Rex) the message is typed after whatever draft is in the box and
@@ -219,7 +223,7 @@ reply rather than the wrong text. `vibest read` still shows the terminal. Hooks 
 subagents, which run their own conversations in the same process: `hook.sh`
 forwards `prompt` and `stop` only for the first conversation the process reports (kept in
 `$TMPDIR/vibest-<uid>/agy-<session>-<process>`). agy fires no `Stop` when the person presses Esc; on herdr the execution then
-stays open until the next `Stop`, `vibest interrupt`, or the process exit. vibest writes
+becomes `lost` after 10 s of idle (the status fallback above); on herdr-core, where agy writes no status, it stays open until the next `Stop`, `vibest interrupt`, or the process exit. vibest writes
 nothing to the terminal for agy and sets no `--settings`: classic herdr detects agy's state from its screen (it finds agy by
 process name: vibest types every command line), and on herdr-core agy writes no OSC 7501, so its status is `unknown` and its
 `execution` alone says whether it works. The added folder shows in agy's workspace list and the agent can read it, as Claude's `--plugin-dir`

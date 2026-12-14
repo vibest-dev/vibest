@@ -21,8 +21,8 @@ const end = (executionId: number) => ({
 })
 
 const events: Array<PublicEventOf<PublicEventType>> = [
-  { ...end(4), type: "session.execution.succeeded" },
-  { ...end(6), type: "session.execution.succeeded" },
+  { ...end(4), type: "session.execution.completed" },
+  { ...end(6), type: "session.execution.completed" },
   { ...end(8), type: "session.execution.failed", data: { ...end(8).data, failure: { message: "failed" } } },
 ]
 

@@ -102,7 +102,11 @@ const canonical = (statement: string) =>
   statement.replace(/'[^']*'|[\s"]/gu, (part) => (part.startsWith("'") ? part : ""))
 
 export const inspectSchema = (
-  knownMigrations: ReadonlySet<string> = new Set([...BASELINE_MIGRATIONS, ENVIRONMENT_MIGRATION_ID]),
+  knownMigrations: ReadonlySet<string> = new Set([
+    ...BASELINE_MIGRATIONS,
+    ENVIRONMENT_MIGRATION_ID,
+    EXECUTION_COMPLETED_MIGRATION_ID,
+  ]),
   schema?: ReadonlyArray<string>,
 ) =>
   Effect.gen(function* () {
@@ -145,7 +149,13 @@ export const inspectSchema = (
 
     const baseline = !applied.has(ENVIRONMENT_MIGRATION_ID)
     const pending = [...knownMigrations].some((id) => !applied.has(id))
-    const projections = baseline ? BASELINE_PROJECTION_SCHEMA : PROJECTION_SCHEMA
+
+    const projections = baseline
+      ? BASELINE_PROJECTION_SCHEMA
+      : applied.has(EXECUTION_COMPLETED_MIGRATION_ID)
+        ? PROJECTION_SCHEMA
+        : PROJECTION_SCHEMA.map((statement) => (statement === EXECUTION_TABLE ? SUCCEEDED_EXECUTION_TABLE : statement))
+
     const expected = objectsOf(schema && !pending ? schema : [...LOG_SCHEMA, ...projections, ...AUTOMATION_SCHEMA])
 
     for (const { type, name, statement } of expected) {
@@ -180,6 +190,28 @@ const hex = (length: number) => "[0-9a-f]".repeat(length)
 
 const uuid = (column: string) =>
   `instr(${column}, char(0)) = 0 AND ${column} GLOB '${hex(8)}-${hex(4)}-4${hex(3)}-[89ab]${hex(3)}-${hex(12)}'`
+
+export const EXECUTION_COMPLETED_MIGRATION_ID = "20261214000000_execution_completed"
+
+const executionTable = (outcomes: string) => `CREATE TABLE execution (
+    session_id   TEXT NOT NULL,
+    id           INTEGER NOT NULL,
+    process_id   INTEGER,
+    typed        TEXT,
+    allocated_at INTEGER NOT NULL,
+    started_at   INTEGER,
+    outcome      TEXT CHECK (outcome IN (${outcomes})),
+    failure      TEXT,
+    failure_kind TEXT CHECK (failure_kind IN ('limit')),
+    reply        TEXT,
+    ended_at     INTEGER,
+    owner        INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (session_id, id)
+  ) STRICT`
+
+export const EXECUTION_TABLE = executionTable("'completed', 'failed', 'interrupted', 'lost', 'not_started'")
+
+export const SUCCEEDED_EXECUTION_TABLE = executionTable("'succeeded', 'failed', 'interrupted', 'lost', 'not_started'")
 
 export const ENVIRONMENT_SCHEMA = [
   `CREATE TABLE session (
@@ -325,21 +357,7 @@ const sharedProjections = [
   ) STRICT`,
   `CREATE INDEX process_live ON process (session_id) WHERE ended_at IS NULL`,
   `CREATE INDEX process_terminal ON process (runtime, terminal) WHERE ended_at IS NULL AND terminal IS NOT NULL`,
-  `CREATE TABLE execution (
-    session_id   TEXT NOT NULL,
-    id           INTEGER NOT NULL,
-    process_id   INTEGER,
-    typed        TEXT,
-    allocated_at INTEGER NOT NULL,
-    started_at   INTEGER,
-    outcome      TEXT CHECK (outcome IN ('succeeded', 'failed', 'interrupted', 'lost', 'not_started')),
-    failure      TEXT,
-    failure_kind TEXT CHECK (failure_kind IN ('limit')),
-    reply        TEXT,
-    ended_at     INTEGER,
-    owner        INTEGER NOT NULL DEFAULT 0,
-    PRIMARY KEY (session_id, id)
-  ) STRICT`,
+  EXECUTION_TABLE,
   `CREATE UNIQUE INDEX execution_open ON execution (session_id) WHERE owner = 1`,
   `CREATE TABLE issue (
     id         TEXT    PRIMARY KEY,
@@ -375,7 +393,10 @@ const sharedProjections = [
 
 export const PROJECTION_SCHEMA = [...sharedProjections, ...ENVIRONMENT_SCHEMA]
 
-export const BASELINE_PROJECTION_SCHEMA = [...sharedProjections, ...BASELINE_ENVIRONMENT_SCHEMA]
+export const BASELINE_PROJECTION_SCHEMA = [
+  ...sharedProjections.map((statement) => (statement === EXECUTION_TABLE ? SUCCEEDED_EXECUTION_TABLE : statement)),
+  ...BASELINE_ENVIRONMENT_SCHEMA,
+]
 
 export const AUTOMATION_SCHEMA = [
   `CREATE TABLE automation (

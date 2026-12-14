@@ -293,7 +293,7 @@ describe("events after the lists", () => {
 
     const ended = (id: string, reply: string, environmentId = LOCAL): Item =>
       JSON.parse(
-        `{"type":"session.execution.succeeded","environmentId":"${environmentId}","eventId":"${id}","createdAt":3,"durable":{"aggregateId":"s1","seq":1,"version":1},"data":{"sessionId":"s1","executionId":1,"reply":"${reply}"}}`,
+        `{"type":"session.execution.completed","environmentId":"${environmentId}","eventId":"${id}","createdAt":3,"durable":{"aggregateId":"s1","seq":1,"version":1},"data":{"sessionId":"s1","executionId":1,"reply":"${reply}"}}`,
       )
 
     const client = ready()

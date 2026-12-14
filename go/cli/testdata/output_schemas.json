@@ -2062,7 +2062,7 @@
               {
                 "type": "string",
                 "enum": [
-                  "succeeded",
+                  "completed",
                   "failed",
                   "interrupted",
                   "lost",
@@ -11031,7 +11031,7 @@
           "outcome": {
             "type": "string",
             "enum": [
-              "succeeded",
+              "completed",
               "failed",
               "interrupted",
               "lost",
@@ -14541,7 +14541,7 @@
             "type": {
               "type": "string",
               "enum": [
-                "session.execution.succeeded"
+                "session.execution.completed"
               ]
             },
             "durable": {

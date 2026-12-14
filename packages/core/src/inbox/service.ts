@@ -117,7 +117,7 @@ export const layer = Layer.effect(
 
     yield* reactor.on(
       [
-        SessionEvent.ExecutionSucceeded,
+        SessionEvent.ExecutionCompleted,
         SessionEvent.ExecutionFailed,
         SessionEvent.ExecutionInterrupted,
         SessionEvent.ExecutionUnresolved,

@@ -7,6 +7,7 @@ export * as SessionLive from "./live.ts"
 
 export interface Tracked {
   readonly blockedNotified: Ref.Ref<number | undefined>
+  readonly idleSeen: Ref.Ref<{ readonly execution: number; readonly at: number } | undefined>
   readonly prompting: Ref.Ref<boolean>
   readonly stopping: Ref.Ref<boolean>
   readonly launchRechecked: Ref.Ref<boolean>
@@ -16,6 +17,7 @@ export interface Tracked {
 
 const newTracked: Effect.Effect<Tracked> = Effect.all({
   blockedNotified: Ref.make<number | undefined>(undefined),
+  idleSeen: Ref.make<{ readonly execution: number; readonly at: number } | undefined>(undefined),
   prompting: Ref.make(false),
   stopping: Ref.make(false),
   launchRechecked: Ref.make(false),

@@ -30,7 +30,7 @@ import { VERSION } from "./version.ts"
 
 const HARNESS = "opencode"
 
-const EXECUTION_ENDS = ["session.execution.succeeded", "session.execution.failed", "session.execution.interrupted"]
+const EXECUTION_ENDS = ["session.execution.completed", "session.execution.failed", "session.execution.interrupted"]
 
 const { withVibest } = makeClient({ version: VERSION })
 

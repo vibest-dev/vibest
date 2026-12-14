@@ -64,14 +64,14 @@ const checks: ReadonlyArray<Check> = [
           ).map((t) => t.status)
 
         expect(
-          JSON.stringify(outcomes()) === '["interrupted","succeeded","succeeded"]',
+          JSON.stringify(outcomes()) === '["interrupted","completed","completed"]',
           `the subagent's executions: ${JSON.stringify(outcomes())}`,
         )
 
         await w.ok(["send", "--steer", sub, "--", ask("idle")], { cwd: m.repo, timeoutMs: 60_000 })
         await until("the idle steer's reply", async () => (await replyOf(w, sub, m.repo)).includes("done-idle"), 60_000)
         expect(
-          JSON.stringify(outcomes()) === '["interrupted","succeeded","succeeded","succeeded"]',
+          JSON.stringify(outcomes()) === '["interrupted","completed","completed","completed"]',
           `after the idle steer the subagent's executions: ${JSON.stringify(outcomes())}`,
         )
         expect(
@@ -92,7 +92,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "S74-twice",
     title:
-      "two vibest send --steer in quick succession to a Pi subagent in a long execution are both delivered, the subagent ends on a succeeded execution, and neither is reported as not started",
+      "two vibest send --steer in quick succession to a Pi subagent in a long execution are both delivered, the subagent ends on a completed execution, and neither is reported as not started",
     run: async (w) => {
       needs("pi", "herdr")
       const entryModel = heldModel()
@@ -145,8 +145,8 @@ const checks: ReadonlyArray<Check> = [
           `an execution of the subagent did not start or was lost: ${JSON.stringify(outcomes)}`,
         )
         expect(
-          outcomes.at(-1)?.outcome === "succeeded" && (await replyOf(w, sub, m.repo)).includes("done-"),
-          `the subagent did not end on a succeeded execution: ${JSON.stringify(outcomes)}`,
+          outcomes.at(-1)?.outcome === "completed" && (await replyOf(w, sub, m.repo)).includes("done-"),
+          `the subagent did not end on a completed execution: ${JSON.stringify(outcomes)}`,
         )
         expect(
           inboxRows(w, "text LIKE '%did not start%' OR text LIKE '%was not delivered%'") === 0,
@@ -162,7 +162,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "S74-twice-claude",
     title:
-      "two vibest send --steer in quick succession to a Claude session running a long tool call are both delivered, the session ends on a succeeded execution, and neither steer is reported as not started",
+      "two vibest send --steer in quick succession to a Claude session running a long tool call are both delivered, the session ends on a completed execution, and neither steer is reported as not started",
     run: async (w) => {
       needs("claude", "herdr")
       const held: Array<() => void> = []
@@ -255,8 +255,8 @@ const checks: ReadonlyArray<Check> = [
             `an execution did not start or was lost: ${JSON.stringify(outcomes)}`,
           )
           expect(
-            outcomes.at(-1)?.outcome === "succeeded",
-            `the session did not end on a succeeded execution: ${JSON.stringify(outcomes)}`,
+            outcomes.at(-1)?.outcome === "completed",
+            `the session did not end on a completed execution: ${JSON.stringify(outcomes)}`,
           )
           expect(
             asked.has("steer-first") && asked.has("steer-second"),

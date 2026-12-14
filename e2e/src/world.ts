@@ -815,7 +815,7 @@ export const expectReplied = async (w: World, sub: string) => {
     "session.inbox.delivery.started",
     "process.updated",
     "session.execution.started",
-    "session.execution.succeeded",
+    "session.execution.completed",
   ])
 
   const task = row<{ status: string; execution: number | null }>(
@@ -837,7 +837,7 @@ export const expectReplied = async (w: World, sub: string) => {
   )
 
   expect(
-    execution?.status === "succeeded" && execution.reply !== null,
+    execution?.status === "completed" && execution.reply !== null,
     `${sub}'s task execution: ${JSON.stringify(execution)}`,
   )
 }

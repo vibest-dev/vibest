@@ -173,7 +173,7 @@ describe.concurrent("vibest archive: process proof", () => {
         })
 
       const reportedExecutionEndEvent = (id: string) =>
-        eventsOf(id, "session.execution.succeeded").pipe(Effect.map((rows) => rows.at(-1)?.data.reply))
+        eventsOf(id, "session.execution.completed").pipe(Effect.map((rows) => rows.at(-1)?.data.reply))
 
       const a = yield* workingSession
       yield* worktreeDeletedOutsideVibest(a)

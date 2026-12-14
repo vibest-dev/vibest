@@ -606,14 +606,14 @@ const checks: ReadonlyArray<Check> = [
         model.release()
         await until(
           "the subagent's held execution completed with its reply",
-          () => executions().some((e) => e.outcome === "succeeded" && (e.reply ?? "").includes("done-zero")),
+          () => executions().some((e) => e.outcome === "completed" && (e.reply ?? "").includes("done-zero")),
           60_000,
         ).catch(async (e: Error) => {
           const log = await fs.readFile(path.join(w.vibestHome, "vibestd.log"), "utf8").catch(() => "")
           throw new Error(`${e.message}; executions ${JSON.stringify(executions())}\nvibestd.log:\n${log.slice(-4000)}`)
         })
         expect(
-          executions().every((e) => e.outcome === "succeeded"),
+          executions().every((e) => e.outcome === "completed"),
           `an execution of the subagent did not complete: ${JSON.stringify(executions())}`,
         )
 

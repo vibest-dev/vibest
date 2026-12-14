@@ -378,7 +378,7 @@ describe("pi-vibest", () => {
         yield* until(
           sql<{ id: number; outcome: string | null; reply: string | null }>`SELECT id, outcome, reply FROM execution
             WHERE session_id = ${id}`.pipe(Effect.orDie),
-          (rows) => rows.length === 1 && rows[0]?.id === launch && rows[0]?.outcome === "succeeded",
+          (rows) => rows.length === 1 && rows[0]?.id === launch && rows[0]?.outcome === "completed",
         )
         assert.strictEqual(
           (yield* sql<{ reply: string | null }>`SELECT reply FROM execution WHERE session_id = ${id}`)[0]?.reply,
@@ -671,7 +671,7 @@ describe("pi-vibest", () => {
       yield* until(
         sql<{ outcome: string | null; reply: string | null }>`SELECT outcome, reply FROM execution
           WHERE session_id = ${id} AND id = ${first}`.pipe(Effect.orDie),
-        (rows) => rows[0]?.outcome === "succeeded",
+        (rows) => rows[0]?.outcome === "completed",
       )
 
       yield* s.emit("input", { type: "input", text: "human follow-up", source: "interactive" }, tuiStart)
@@ -690,7 +690,7 @@ describe("pi-vibest", () => {
       yield* until(
         sql<{ outcome: string | null; reply: string | null }>`SELECT outcome, reply FROM execution
           WHERE session_id = ${id} AND id > ${first}`.pipe(Effect.orDie),
-        (rows) => rows[0]?.outcome === "succeeded" && rows[0]?.reply === "follow-up reply",
+        (rows) => rows[0]?.outcome === "completed" && rows[0]?.reply === "follow-up reply",
       )
 
       const lost = (yield* sessionStore.startExecution(id, 2)).execution
@@ -741,7 +741,7 @@ describe("pi-vibest", () => {
       yield* until(
         sql<{ outcome: string | null; reply: string | null }>`SELECT outcome, reply FROM execution
           WHERE session_id = ${id2} AND id > ${initial}`.pipe(Effect.orDie),
-        (rows) => rows[0]?.outcome === "succeeded" && rows[0]?.reply === "pulled reply",
+        (rows) => rows[0]?.outcome === "completed" && rows[0]?.reply === "pulled reply",
       )
       assert.strictEqual(
         (yield* sql<{

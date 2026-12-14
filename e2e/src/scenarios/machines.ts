@@ -504,7 +504,7 @@ const checks: ReadonlyArray<Check> = [
 
         expect(
           started?.origin === a.id &&
-            /inbox\.enqueued\.4 session\.created\.4 .*process\.started\.2 .*execution\.allocated\.1 .*execution\.started\.1 .*execution\.succeeded\.1 .*session\.archived\.3/.test(
+            /inbox\.enqueued\.4 session\.created\.4 .*process\.started\.2 .*execution\.allocated\.1 .*execution\.started\.1 .*execution\.completed\.1 .*session\.archived\.3/.test(
               started.facts,
             ),
           `B's session started for A: ${JSON.stringify(started)}`,
@@ -606,7 +606,7 @@ const checks: ReadonlyArray<Check> = [
           "B's execution completed",
           () =>
             s!.bDb<{ n: number }>(
-              "SELECT count(*) AS n FROM execution WHERE session_id = ? AND outcome = 'succeeded'",
+              "SELECT count(*) AS n FROM execution WHERE session_id = ? AND outcome = 'completed'",
               id8,
             )?.n === 1,
           120_000,

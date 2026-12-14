@@ -204,7 +204,7 @@ const checks: ReadonlyArray<Check> = [
         ]
 
         for (const id of subs) {
-          await until(`${id}'s result`, async () => (await executionOutcome(w, id)) === "succeeded", 120_000)
+          await until(`${id}'s result`, async () => (await executionOutcome(w, id)) === "completed", 120_000)
           expect(/pong/.test((await latest(w, id))?.message ?? ""), `${id}: ${(await latest(w, id))?.message}`)
           expect(
             (row<{ n: number }>(
@@ -382,7 +382,7 @@ const checks: ReadonlyArray<Check> = [
       try {
         const env = `PI_CODING_AGENT_DIR=${await piDir(w, "pi-i3", model.url)}`
         await withSession(w, "pi", ["--env", env], "guard and result", async ({ id }) => {
-          await until("the session's result", async () => (await executionOutcome(w, id)) === "succeeded", 120_000)
+          await until("the session's result", async () => (await executionOutcome(w, id)) === "completed", 120_000)
           expect(
             results.some((r) => r.includes("vibest.sock is vibestd's socket")),
             `the vibest.sock call was not refused: ${JSON.stringify(results)}`,
@@ -434,7 +434,7 @@ const checks: ReadonlyArray<Check> = [
         const besideRan = await installBesidePlugin(w, claudeConfigOf(flags))
         await withSession(w, "claude", envArgs(flags), "Answer once.", async ({ id, socket }) => {
           const settled = (want: string) => async () => (await executionOutcome(w, id)) === want
-          await until("the answer's result", settled("succeeded"), 120_000)
+          await until("the answer's result", settled("completed"), 120_000)
           const first = await latest(w, id)
           expect(/summary: e2e answer/.test(first?.message ?? ""), `answer: ${first?.message.slice(0, 500)}`)
           expect(await Bun.file(besideRan).exists(), "I4: the installed plugin's SessionStart hook did not run")
@@ -542,7 +542,7 @@ const checks: ReadonlyArray<Check> = [
         const flags = await claudeEnv(w, "taking", model.url)
         await withSession(w, "claude", envArgs(flags), "Answer once.", async ({ id }) => {
           const settled = (want: string) => async () => (await executionOutcome(w, id)) === want
-          await until("the task's result", settled("succeeded"), 120_000)
+          await until("the task's result", settled("completed"), 120_000)
           await w.ok(["send", id, "FIRST-HOLD"])
           await until("the first send held at the model", () => holding, 60_000)
           await until("its execution open", settled("open"), 60_000)
@@ -573,7 +573,7 @@ const checks: ReadonlyArray<Check> = [
           )
 
           expect(
-            executions.length === 3 && executions.every((e) => e.outcome === "succeeded"),
+            executions.length === 3 && executions.every((e) => e.outcome === "completed"),
             `executions: ${JSON.stringify(executions)}`,
           )
           expect(
@@ -644,7 +644,7 @@ const checks: ReadonlyArray<Check> = [
         await withSession(w, "claude", envArgs(flags), "Answer once.", async ({ id, socket }) => {
           const settled = (want: string) => async () => (await executionOutcome(w, id)) === want
           const reply = (want: string) => async () => (await latest(w, id))?.message.includes(want) === true
-          await until("the task's result", settled("succeeded"), 120_000)
+          await until("the task's result", settled("completed"), 120_000)
           await w.ok(["send", id, "FIRST-HOLD"])
           await until("the first send held at the model", () => firstHeld, 60_000)
           await until("its execution open", settled("open"), 60_000)
@@ -681,7 +681,7 @@ const checks: ReadonlyArray<Check> = [
 
           expect(
             executions.length === replies.length &&
-              executions.every((e, i) => e.outcome === "succeeded" && (e.reply ?? "").includes(replies[i]!)),
+              executions.every((e, i) => e.outcome === "completed" && (e.reply ?? "").includes(replies[i]!)),
             `executions: ${JSON.stringify(executions)}`,
           )
 
@@ -780,7 +780,7 @@ const checks: ReadonlyArray<Check> = [
           async ({ id, socket }) => {
             await until(
               "the session's result",
-              async () => (await executionOutcome(w, id)) === "succeeded",
+              async () => (await executionOutcome(w, id)) === "completed",
               180_000,
             ).catch((e: Error) => {
               throw new Error(`${e.message}; the model got ${model.requests.length} requests`)

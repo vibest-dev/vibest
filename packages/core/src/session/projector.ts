@@ -208,10 +208,10 @@ export const layer = Layer.effectDiscard(
       ),
     )
     yield* bus.project(
-      SessionEvent.ExecutionSucceeded,
+      SessionEvent.ExecutionCompleted,
       active(
         (event) =>
-          sql`UPDATE execution SET outcome = 'succeeded', reply = ${event.data.reply ?? null}, ended_at = ${event.created}, owner = 0,
+          sql`UPDATE execution SET outcome = 'completed', reply = ${event.data.reply ?? null}, ended_at = ${event.created}, owner = 0,
               failure = null, failure_kind = null
             WHERE ${openEnded(event.data.sessionId, event.data.executionId)}`,
       ),

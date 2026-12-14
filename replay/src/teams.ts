@@ -11,7 +11,7 @@ import { recordedModel, recordedPi } from "./recorded-model.ts"
 import type { ExpectedExit } from "./terminal-notice.ts"
 
 const completed = (w: World, id: string) =>
-  row<{ n: number }>(w, "SELECT count(*) AS n FROM execution WHERE session_id = ? AND outcome = 'succeeded'", id)?.n ??
+  row<{ n: number }>(w, "SELECT count(*) AS n FROM execution WHERE session_id = ? AND outcome = 'completed'", id)?.n ??
   0
 
 const working = (w: World) => row<{ n: number }>(w, "SELECT count(*) AS n FROM execution WHERE outcome IS NULL")?.n ?? 0
@@ -56,7 +56,7 @@ const childOf = async (w: World, entry: string) => {
 const executionCompleted = (w: World, session: string, id: string) =>
   row<{ n: number }>(
     w,
-    "SELECT count(*) AS n FROM execution WHERE session_id = ? AND id = ? AND outcome = 'succeeded'",
+    "SELECT count(*) AS n FROM execution WHERE session_id = ? AND id = ? AND outcome = 'completed'",
     session,
     id,
   )?.n === 1

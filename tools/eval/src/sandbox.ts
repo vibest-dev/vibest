@@ -446,7 +446,7 @@ export const runStoryEval = async (story: StorySpec, opts: EvalCliOptions): Prom
 
         if (quietStreak >= 2) {
           const entry = team.find((member) => member.sessionId === sessionId)
-          finalState = entry?.execution?.outcome ?? "succeeded"
+          finalState = entry?.execution?.outcome ?? "completed"
           break
         }
       } else {

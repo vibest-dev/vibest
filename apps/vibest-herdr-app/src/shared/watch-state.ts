@@ -284,7 +284,7 @@ const apply: Handlers = {
     ...state,
     issues: upsertIssue(state.issues, { ...event.data.issue, environmentId: event.environmentId }),
   }),
-  "session.execution.succeeded": turnEnded,
+  "session.execution.completed": turnEnded,
   "session.execution.failed": turnEnded,
   "session.execution.interrupted": turnEnded,
   "session.execution.unresolved": turnEnded,

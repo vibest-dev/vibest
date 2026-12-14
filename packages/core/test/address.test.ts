@@ -16,9 +16,9 @@ const THIRD = Environment.Id.make("cccccccc-cccc-4ccc-8ccc-cccccccccccc")
 const stamp = { eventId: "evt_00000000000a00000000000001", createdAt: 1, environmentId: PEER }
 const noViews = { viewSessions: () => Effect.die("only a session update needs a terminal view") }
 
-const succeeded = {
+const completed = {
   ...stamp,
-  type: "session.execution.succeeded",
+  type: "session.execution.completed",
   durable: { aggregateId: ID, seq: 1, version: 1 },
   data: { sessionId: ID, executionId: 1, reply: ID },
 } satisfies EventStream.Item
@@ -26,8 +26,8 @@ const succeeded = {
 describe("session references across environments", () => {
   it.effect("a relayed fact carries its owner beside the bare aggregate, session id and reply", () =>
     Effect.gen(function* () {
-      const shown = yield* PeerEvent.project(noViews, PEER, succeeded)
-      assert.deepStrictEqual(shown, { ...succeeded, environmentId: PEER })
+      const shown = yield* PeerEvent.project(noViews, PEER, completed)
+      assert.deepStrictEqual(shown, { ...completed, environmentId: PEER })
     }),
   )
 
@@ -132,7 +132,7 @@ describe("session references across environments", () => {
   )
 
   it("stored log pages preserve unknown versions, metadata and tool JSON that resembles a session reference", () => {
-    const { eventId, createdAt, type, durable, data } = succeeded
+    const { eventId, createdAt, type, durable, data } = completed
     const row = { eventId, createdAt, type, durable, data: { ...data, tool: { sessionId: ID, text: ID } } }
 
     const unknown = {

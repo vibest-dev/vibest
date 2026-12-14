@@ -86,7 +86,7 @@ export const make = Effect.gen(function* () {
             sameTerminal(event.data.terminal, terminal) &&
             event.data.state !== "working" &&
             event.data.state !== "blocked") ||
-            ((event.type === "session.execution.succeeded" ||
+            ((event.type === "session.execution.completed" ||
               event.type === "session.execution.failed" ||
               event.type === "session.execution.interrupted") &&
               event.data.sessionId === session.id)

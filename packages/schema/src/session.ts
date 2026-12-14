@@ -106,7 +106,7 @@ export const Event = {
 export const ExecutionState = Schema.Literals([
   "none",
   "open",
-  "succeeded",
+  "completed",
   "failed",
   "interrupted",
   "lost",

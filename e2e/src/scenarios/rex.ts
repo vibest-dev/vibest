@@ -176,7 +176,7 @@ export const entryInRex = async (w: World, rex: Rex, repo: string, flags: Readon
 }
 
 const completed = (w: World, id: string) =>
-  row<{ n: number }>(w, "SELECT count(*) AS n FROM execution WHERE session_id = ? AND outcome = 'succeeded'", id)?.n ??
+  row<{ n: number }>(w, "SELECT count(*) AS n FROM execution WHERE session_id = ? AND outcome = 'completed'", id)?.n ??
   0
 
 const windowOf = (view: View, blockId: string) =>
@@ -241,7 +241,7 @@ const PING = "Run no command and use no tool. Reply with exactly: REX-PONG-3"
 const replyOf = (w: World, id: string) =>
   row<{ reply: string | null }>(
     w,
-    "SELECT reply FROM execution WHERE session_id = ? AND outcome = 'succeeded' ORDER BY id DESC LIMIT 1",
+    "SELECT reply FROM execution WHERE session_id = ? AND outcome = 'completed' ORDER BY id DESC LIMIT 1",
     id,
   )?.reply ?? ""
 
@@ -578,7 +578,7 @@ const checks: ReadonlyArray<Check> = [
             ? undefined
             : row<{ reply: string | null; outcome: string | null }>(
                 w,
-                "SELECT reply, outcome FROM execution WHERE session_id = ? AND id >= ? AND outcome = 'succeeded' AND reply LIKE '%SUMMARY-REX%' ORDER BY id LIMIT 1",
+                "SELECT reply, outcome FROM execution WHERE session_id = ? AND id >= ? AND outcome = 'completed' AND reply LIKE '%SUMMARY-REX%' ORDER BY id LIMIT 1",
                 entry.id,
                 delivered.execution!,
               )

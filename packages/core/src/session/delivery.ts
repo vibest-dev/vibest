@@ -205,7 +205,7 @@ export const make = Effect.gen(function* () {
                 Effect.map(settled, (done) => (done ? Option.some(true) : Option.none())),
                 (event) =>
                   (event.type === "session.execution.interrupted" ||
-                    event.type === "session.execution.succeeded" ||
+                    event.type === "session.execution.completed" ||
                     event.type === "session.execution.failed" ||
                     event.type === "session.execution.unresolved") &&
                   event.data.sessionId === id
@@ -276,7 +276,7 @@ export const make = Effect.gen(function* () {
   })
 
   yield* reactor.on(
-    [SessionEvent.ExecutionSucceeded, SessionEvent.ExecutionInterrupted, SessionEvent.ExecutionUnresolved],
+    [SessionEvent.ExecutionCompleted, SessionEvent.ExecutionInterrupted, SessionEvent.ExecutionUnresolved],
     (event) => wakes.wake(event.data.sessionId, { rows: new Set(), ended: true }),
   )
   yield* reactor.on([SessionEvent.InboxEnqueued], (event) =>

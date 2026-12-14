@@ -51,7 +51,7 @@ layer(Platform.services)("server stop and ping socket handling", (it) => {
               status: "unknown",
               startedAt: 1,
               exitedAt: null,
-              executionState: "succeeded",
+              executionState: "completed",
               executionPromptedAt: 0,
               createdAt: 1,
               lastActiveAt: 1,

@@ -23212,7 +23212,7 @@
                     "session.linked",
                     "session.unlinked",
                     "session.execution.started",
-                    "session.execution.succeeded",
+                    "session.execution.completed",
                     "session.execution.failed",
                     "session.execution.interrupted",
                     "session.execution.unresolved",
@@ -23251,7 +23251,7 @@
                       "session.linked",
                       "session.unlinked",
                       "session.execution.started",
-                      "session.execution.succeeded",
+                      "session.execution.completed",
                       "session.execution.failed",
                       "session.execution.interrupted",
                       "session.execution.unresolved",
@@ -25256,7 +25256,7 @@
                               "type": {
                                 "type": "string",
                                 "enum": [
-                                  "session.execution.succeeded"
+                                  "session.execution.completed"
                                 ]
                               },
                               "durable": {
@@ -29337,7 +29337,7 @@
               {
                 "type": "string",
                 "enum": [
-                  "succeeded",
+                  "completed",
                   "failed",
                   "interrupted",
                   "lost",
@@ -38306,7 +38306,7 @@
           "outcome": {
             "type": "string",
             "enum": [
-              "succeeded",
+              "completed",
               "failed",
               "interrupted",
               "lost",

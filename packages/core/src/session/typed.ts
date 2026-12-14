@@ -41,7 +41,7 @@ export const make = Effect.gen(function* () {
 
   yield* reactor.on(
     [
-      SessionEvent.ExecutionSucceeded,
+      SessionEvent.ExecutionCompleted,
       SessionEvent.ExecutionFailed,
       SessionEvent.ExecutionInterrupted,
       SessionEvent.ExecutionUnresolved,
