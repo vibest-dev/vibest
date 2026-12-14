@@ -8,7 +8,7 @@
   },
   "globalEnv": ["RUNNER_OS", "RUNNER_ARCH"],
   "globalPassThroughEnv": ["VITEST_MAX_WORKERS"],
-  "globalDependencies": ["mise.toml", "packages/testkit/src/**"],
+  "globalDependencies": ["mise.toml"],
   "tasks": {
     "build": {
       "dependsOn": ["^build"],
