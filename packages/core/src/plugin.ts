@@ -482,9 +482,6 @@ export const makeHost = (options: { readonly timeout?: Duration.Input } = {}) =>
     })
 
     const start = Effect.fn("Plugins.start")(function* (input: StartInput, kind: StartKind = { type: "new" }) {
-      const definition = agents.find(input.agent)
-
-      if (definition === undefined) return yield* agentNotFound(input.agent, agents)
       const flags = { harness: input.harness, provider: input.provider, model: input.model }
 
       if (kind.type === "stored") {
@@ -500,6 +497,9 @@ export const makeHost = (options: { readonly timeout?: Duration.Input } = {}) =>
         } satisfies RunDecision
       }
 
+      const definition = agents.find(input.agent)
+
+      if (definition === undefined) return yield* agentNotFound(input.agent, agents)
       const trace: Array<TraceEntry> = []
       const entries = yield* admit("session.start.before")
 

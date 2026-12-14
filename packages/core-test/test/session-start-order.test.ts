@@ -186,6 +186,22 @@ describe("session start: harness, provider and model are one group", () => {
     ),
   )
 
+  it.effect("a resume or handoff needs no agent definition; a new start of a missing agent is AgentNotFound", () =>
+    host((h) =>
+      Effect.gen(function* () {
+        const gone = { ...event, agent: "deleted" }
+
+        assert.deepStrictEqual(launch(yield* h.service.start(gone, { type: "stored", stored })), stored)
+        assert.deepStrictEqual(launch(yield* h.service.start({ ...gone, harness: "pi" }, { type: "stored", stored })), {
+          harness: "pi",
+          provider: undefined,
+          model: undefined,
+        })
+        assert.strictEqual((yield* Effect.flip(h.service.start(gone)))._tag, "AgentNotFound")
+      }),
+    ),
+  )
+
   it.effect("a handoff's flags form the group: a new harness drops the stored provider and model", () =>
     host((h) =>
       Effect.gen(function* () {
