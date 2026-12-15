@@ -414,6 +414,51 @@ func TestUpgradeHandsRestartToTheInstalledBinary(t *testing.T) {
 	}
 }
 
+func TestUpgradeRunsNoProcessInTheCallerDirectory(t *testing.T) {
+	h := harnessWithHomeAndWorkdir(t)
+	writeFile(t, filepath.Join(h.workdir, "package.json"), "{\"name\":\"project\"}\n")
+	writeFile(t, filepath.Join(h.workdir, ".npmrc"), "registry=http://127.0.0.1:9/\n")
+	writeFile(t, filepath.Join(h.workdir, "bunfig.toml"), "[install]\nregistry = \"http://127.0.0.1:9/\"\n")
+	bunHome := filepath.Join(h.dir, "bun")
+	installed := filepath.Join(bunHome, "install", "global", "node_modules", "@vibest", "cli", "bin", "vibest")
+	data, err := os.ReadFile(vibestBin)
+	if err != nil {
+		t.Fatal(err)
+	}
+	testkit.WriteExecutable(t, installed, string(data))
+	record := filepath.Join(h.dir, "dirs")
+	next := filepath.Join(h.dir, "next-vibest")
+	testkit.WriteExecutable(t, next, "#!/bin/sh\nif [ \"$1\" = --version ]; then echo 'vibest v999.0.0'; exit 0; fi\nprintf '%s handover\\n' \"$(pwd -P)\" >> "+update.ShellQuote(record)+"\n")
+	testkit.WriteExecutable(t, filepath.Join(bunHome, "bin", "bun"), "#!/bin/sh\nprintf '%s %s\\n' \"$(pwd -P)\" \"$1\" >> "+update.ShellQuote(record)+"\ncase \"$1\" in\npm) echo '\"999.0.0\"' ;;\nadd) cp "+update.ShellQuote(next)+" "+update.ShellQuote(filepath.Join(bunHome, "bin", "vibest"))+" ;;\nesac\n")
+	out := invocation{bin: installed, args: []string{"upgrade"}, dir: h.workdir, env: append(hostEnv(), "VIBEST_HOME="+h.home, "PATH=/usr/bin:/bin")}.run(t)
+	if out.Code != 0 {
+		t.Fatalf("upgrade: %+v", out)
+	}
+	global, err := filepath.EvalSymlinks(filepath.Join(bunHome, "install", "global"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	home, err := filepath.EvalSymlinks(h.home)
+	if err != nil {
+		t.Fatal(err)
+	}
+	recorded, err := os.ReadFile(record)
+	if err != nil {
+		t.Fatalf("no processes recorded (%v); output: %+v", err, out)
+	}
+	lines := strings.Split(strings.TrimSuffix(string(recorded), "\n"), "\n")
+	for _, want := range []string{global + " pm", global + " add", home + " handover"} {
+		if !slices.Contains(lines, want) {
+			t.Fatalf("no %q in:\n%s", want, recorded)
+		}
+	}
+	for _, line := range lines {
+		if !strings.HasPrefix(line, global+" ") && !strings.HasPrefix(line, home+" ") {
+			t.Fatalf("a process ran outside the install and the vibest home: %q", line)
+		}
+	}
+}
+
 func TestUpgradeKeepsItsNameForOlderReleases(t *testing.T) {
 	if subcommand(rootCommand(), "upgrade") == nil {
 		t.Fatal("no upgrade command: an older vibest that installed this one by a package manager hands its update over to <new vibest> upgrade")

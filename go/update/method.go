@@ -149,6 +149,7 @@ func installCommand(realPath, version string, target *PlatformTarget, exists fun
 			Program: managerIn(bin, true, "bun", exists),
 			Args:    []string{"add", "-g", pkg, "@vibest/cli-" + target.ID + "@" + version},
 			Env:     []EnvVar{{Name: "BUN_INSTALL", Value: manager.Home}},
+			Dir:     joinPath(manager.Home, "install/global"),
 			Bin:     GlobalBin{Dir: bin},
 		}
 	case ManagerPnpm:
@@ -160,6 +161,7 @@ func installCommand(realPath, version string, target *PlatformTarget, exists fun
 		}
 		if found {
 			install.Env = pnpmHomeEnv(home)
+			install.Dir = home
 		}
 		return install
 	case ManagerNpm:
@@ -167,6 +169,7 @@ func installCommand(realPath, version string, target *PlatformTarget, exists fun
 		return PackageInstall{
 			Program: managerIn(bin, true, "npm", exists),
 			Args:    []string{"install", "-g", "--prefix", manager.Prefix, pkg},
+			Dir:     manager.Prefix,
 			Bin:     GlobalBin{Dir: bin},
 		}
 	}
