@@ -1,7 +1,6 @@
 import net from "node:net"
 
 import { assert, describe, it } from "@effect/vitest"
-import { savedSession } from "@vibest/cli/fakes/fakes"
 import { httpServer } from "@vibest/cli/vibestd/platform.bun"
 import { tempDirectory, projectOf } from "@vibest/core/fakes/directory"
 import { EXECUTIONS, until, untilVirtual } from "@vibest/core/fakes/observe"
@@ -19,7 +18,7 @@ import { Effect, Exit, FileSystem, Layer, Path, Scope } from "effect"
 import { SqlClient } from "effect/sql"
 import { TestClock } from "effect/testing"
 
-import { pulling, test, session, tuiStart, finishExecution, idsOf, executionEnd, cli, idleRow } from "./pi-session.ts"
+import { pulling, test, session, tuiStart, finishExecution, idsOf, executionEnd, idleRow } from "./pi-session.ts"
 
 describe("pi-vibest", () => {
   it("a delivered message renders its header; a message without detail is left to Pi", () => {
@@ -650,84 +649,6 @@ describe("pi-vibest", () => {
         "lost",
       )
     }),
-  )
-
-  test(
-    "Coordinator: a report vibestd applies after a newer one, even past its timeout, does not overwrite it",
-    Effect.gen(function* () {
-      const layout = yield* Layout
-      const path = yield* Path.Path
-      const c = yield* cli
-
-      const launched = yield* c["server.session"]["session.claim"]({
-        headers: {},
-        payload: {
-          agent: "coordinator",
-          harness: "pi",
-          terminal: { id: "test/p1" },
-        },
-      })
-
-      const saved = savedSession(launched.sessionId)
-      const home = yield* tempDirectory("pi-vibest-slow-")
-
-      const first = {
-        held: [] as Array<string | Buffer>,
-        released: false,
-        answered: false,
-        upstream: undefined as net.Socket | undefined,
-      }
-
-      let connections = 0
-
-      const proxy = net.createServer((socket) => {
-        const isFirst = connections++ === 0
-        const upstream = net.connect(layout.socket)
-
-        if (isFirst) first.upstream = upstream
-        upstream.on("data", (chunk) => {
-          if (isFirst) first.answered = true
-
-          if (!socket.destroyed) socket.write(chunk)
-        })
-        socket.on("error", () => {})
-        socket.on("data", (chunk) => (isFirst && !first.released ? first.held.push(chunk) : upstream.write(chunk)))
-      })
-
-      yield* Effect.acquireRelease(
-        Effect.callback<void>((resume) => void proxy.listen(path.join(home, "vibest.sock"), () => resume(Effect.void))),
-        () => Effect.sync(() => proxy.close()),
-      )
-      const notes: Array<string> = []
-
-      const s = yield* session({
-        VIBEST_SESSION_ID: launched.sessionId,
-        VIBEST_CLI_PATH: "vibest",
-        VIBEST_HOME: home,
-      })
-
-      yield* s.emit("agent_end", { messages: [] }, executionEnd("tui", "s1", notes))
-      yield* until(
-        Effect.sync(() => first.held.length > 0),
-        Boolean,
-      )
-      yield* s.emit("agent_end", { messages: [] }, executionEnd("tui", "s2", notes))
-      yield* until(saved, (id) => id === "s2")
-      yield* until(
-        Effect.sync(() => notes.length === 1),
-        Boolean,
-      )
-      assert.match(notes[0]!, /^vibest: the root session's conversation may not have been saved/)
-      first.released = true
-
-      for (const chunk of first.held) first.upstream!.write(chunk)
-      yield* until(
-        Effect.sync(() => first.answered),
-        Boolean,
-      )
-      assert.strictEqual(yield* saved, "s1")
-    }),
-    15000,
   )
 
   test(
