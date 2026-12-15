@@ -154,13 +154,13 @@ built from the same commit as that release's vibestd, so they send the protocol 
 an npm install adds them. `vibest herdr-app install` downloads the one for the running vibest, checked against the
 release's `SHA256SUMS`, into the herdr-app home (`HERDR_APP_HOME`, else `$XDG_CONFIG_HOME/herdr-app`, else
 `~/.config/herdr-app`); with no such home it exits 1 naming it and changes nothing. Once they are installed (the home
-holds vibest's record `vibest-installed.json` or a `vibest-*` mod), `vibest upgrade` updates them right after vibestd
+holds `vibest-installed.json` or a `vibest-*` mod), `vibest upgrade` updates them right after vibestd
 runs the new version, with no question; a failed download prints one line naming `vibest herdr-app install` and the
 upgrade still succeeds. Without them, `vibest upgrade` says nothing about herdr-app.
 
-Updates follow herdr-app's rule for its own shipped mods: each mod folder and each layout and theme file is recorded
-with the SHA-256 of its files as installed. One still as installed is replaced; one the person edited is renamed to
-`<name>-edited` and a fresh copy installed, with a line saying so; one the new version no longer ships is removed only
-if untouched. `keys.json` is merged: the person's bindings stay, and each that differs from vibest's is reported.
-`settings.json` and anything not vibest's are never touched. Every file lands by a rename, so herdr-app's hot reload
-never reads a half-written one. The app's note for refused mods names `vibest herdr-app install`.
+vibest's mods, layout and themes (`mods/vibest-*`, `layouts/vibest.*`, `themes/vibest-*`) belong to vibest: every
+install or update replaces each of them whole, so a person who wants to customise one copies it under another name
+first. `vibest-installed.json` in the home lists what vibest installed, so one the new version no longer ships is
+removed. `keys.json` is merged: the person's bindings stay, and each that differs from vibest's is reported.
+`settings.json` and anything vibest did not install are never touched. Every file lands by a rename, so herdr-app's
+hot reload never reads a half-written one. The app's note for refused mods names `vibest herdr-app install`.

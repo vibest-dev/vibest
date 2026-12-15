@@ -5,11 +5,9 @@ import (
 	"encoding/json"
 	"errors"
 	"io/fs"
-	"maps"
 	"os"
 	"path/filepath"
 	"slices"
-	"strconv"
 	"strings"
 
 	"github.com/vibest-dev/vibest/go/sock"
@@ -27,7 +25,7 @@ func herdrAppCommand() *Command {
 			{
 				Name:      "install",
 				About:     "Install vibest's herdr-app mods for this vibest version",
-				LongAbout: "Downloads vibest-herdr-app-<version>.tar.gz from this vibest's release and installs it into the herdr-app home ($HERDR_APP_HOME, else $XDG_CONFIG_HOME/herdr-app, else ~/.config/herdr-app). A vibest mod, layout or theme you edited is kept as <name>-edited beside the new copy; your own key bindings stay; settings.json and anything not vibest's are never touched. Once installed, vibest upgrade keeps them matched to vibestd",
+				LongAbout: "Downloads vibest-herdr-app-<version>.tar.gz from this vibest's release and installs it into the herdr-app home ($HERDR_APP_HOME, else $XDG_CONFIG_HOME/herdr-app, else ~/.config/herdr-app). vibest's mods, layout and themes are replaced whole, so copy one under another name before customising it; your own key bindings stay; settings.json and anything not vibest's are never touched. Once installed, vibest upgrade keeps them matched to vibestd",
 				Run:       herdrAppInstall,
 				Prints:    "plain text: what was installed and what was kept",
 			},
@@ -108,7 +106,7 @@ func herdrAppReleaseBase() string {
 }
 
 func syncHerdrApp(shipped, home string, say func(string)) error {
-	installed := map[string]map[string]string{}
+	var installed []string
 	if data, err := os.ReadFile(filepath.Join(home, herdrAppRecord)); err == nil {
 		_ = json.Unmarshal(data, &installed)
 	}
@@ -116,46 +114,22 @@ func syncHerdrApp(shipped, home string, say func(string)) error {
 	if err != nil {
 		return err
 	}
-	for unit, was := range installed {
-		if slices.Contains(units, unit) {
-			continue
-		}
-		if target := filepath.Join(home, unit); untouched(target, was) {
-			if err := os.RemoveAll(target); err != nil {
+	for _, unit := range installed {
+		if !slices.Contains(units, unit) && filepath.IsLocal(unit) {
+			if err := os.RemoveAll(filepath.Join(home, unit)); err != nil {
 				return err
 			}
 		}
-		delete(installed, unit)
 	}
 	for _, unit := range units {
-		want, err := fingerprints(filepath.Join(shipped, unit))
-		if err != nil {
+		if err := placeUnit(filepath.Join(shipped, unit), filepath.Join(home, unit)); err != nil {
 			return err
 		}
-		target := filepath.Join(home, unit)
-		was, recorded := installed[unit]
-		if recorded && maps.Equal(was, want) && untouched(target, want) {
-			continue
-		}
-		if !recorded {
-			was = want
-		}
-		if _, err := os.Lstat(target); err == nil && !untouched(target, was) {
-			clone := editedName(target)
-			if err := os.Rename(target, clone); err != nil {
-				return err
-			}
-			say("you edited " + target + "; it is kept as " + clone + ", and vibest's new copy is in its place")
-		}
-		if err := placeUnit(filepath.Join(shipped, unit), target); err != nil {
-			return err
-		}
-		installed[unit] = want
 	}
 	if err := mergeHerdrAppKeys(shipped, home, say); err != nil {
 		return err
 	}
-	record, err := json.MarshalIndent(installed, "", "  ")
+	record, err := json.MarshalIndent(units, "", "  ")
 	if err != nil {
 		return err
 	}
@@ -181,62 +155,6 @@ func herdrAppUnits(shipped string) ([]string, error) {
 		}
 	}
 	return units, nil
-}
-
-func fingerprints(unit string) (map[string]string, error) {
-	files := map[string]string{}
-	err := filepath.WalkDir(unit, func(path string, entry fs.DirEntry, err error) error {
-		if err != nil {
-			return err
-		}
-		if path != unit && strings.HasPrefix(entry.Name(), ".") {
-			if entry.IsDir() {
-				return filepath.SkipDir
-			}
-			return nil
-		}
-		if entry.IsDir() {
-			return nil
-		}
-		name, _ := filepath.Rel(filepath.Dir(unit), path)
-		if path != unit {
-			name, _ = filepath.Rel(unit, path)
-		}
-		sum, err := update.SHA256File(path)
-		files[filepath.ToSlash(name)] = sum
-		return err
-	})
-	return files, err
-}
-
-func untouched(target string, files map[string]string) bool {
-	found, err := fingerprints(target)
-	if err != nil {
-		return false
-	}
-	for _, helper := range []string{"gpui-kit.d.ts", "herdr.d.ts", "jsconfig.json"} {
-		if _, ok := files[helper]; !ok {
-			delete(found, helper)
-		}
-	}
-	return maps.Equal(found, files)
-}
-
-func editedName(target string) string {
-	ext := ""
-	if info, err := os.Stat(target); err == nil && !info.IsDir() {
-		ext = filepath.Ext(target)
-	}
-	base := strings.TrimSuffix(target, ext) + "-edited"
-	for i := 1; ; i++ {
-		name := base
-		if i > 1 {
-			name += "-" + strconv.Itoa(i)
-		}
-		if _, err := os.Lstat(name + ext); errors.Is(err, fs.ErrNotExist) {
-			return name + ext
-		}
-	}
 }
 
 func placeUnit(src, target string) error {

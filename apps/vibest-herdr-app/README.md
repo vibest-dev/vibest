@@ -205,10 +205,9 @@ pnpm --filter vibest-herdr-app check   # herdr-app check on every dist/mods/*/ f
 ```
 
 `vibest herdr-app install` downloads this vibest version's `vibest-herdr-app-<version>.tar.gz` and installs it into
-the herdr-app home; once installed, `vibest upgrade` updates it with vibestd. It follows herdr-app's rule for its own
-shipped mods: a mod, layout or theme as vibest installed it is replaced, one the person edited is kept as
-`<name>-edited` beside the new copy, and one vibest no longer ships is removed only if untouched
-(`vibest-installed.json` in the home records what was installed). It merges `keys.json` into the home's
+the herdr-app home; once installed, `vibest upgrade` updates it with vibestd. vibest's mods, layout and themes belong to
+vibest: each install replaces them whole, and removes one vibest no longer ships (`vibest-installed.json` in the home
+lists what it installed). To customise one, copy it under another name first. It merges `keys.json` into the home's
 `keys.json`: a key the person already bound stays theirs and is reported, except a `vibest-<mod>.<command>` binding
 whose mod is not shipped: that key takes the shipped binding, or is dropped when the shipped keys have none. It never
 touches `settings.json`. Then:

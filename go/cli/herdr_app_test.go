@@ -39,23 +39,23 @@ func syncOnce(t *testing.T, shipped, home string) []string {
 	return said
 }
 
-func TestSyncHerdrAppInstallsUpdatesKeepsEditsAndLeavesTheRest(t *testing.T) {
+func TestSyncHerdrAppReplacesVibestItemsWholeAndLeavesTheRest(t *testing.T) {
 	home, first, second := t.TempDir(), t.TempDir(), t.TempDir()
 	keys := `{"layout:vibest":{"ctrl-tab":"vibest-sidebar.switch","cmd-t":"vibest-topbar.new"}}`
 	writeTree(t, first, map[string]string{
-		"keys.json":                    keys,
-		"layouts/vibest.json":          "layout 1",
-		"themes/vibest-dark.json":      "dark 1",
-		"mods/vibest-sidebar/main.js":  "sidebar 1",
-		"mods/vibest-sidebar/mod.json": "{}",
-		"mods/vibest-topbar/main.js":   "topbar 1",
-		"mods/vibest-old/main.js":      "old 1",
-		"mods/vibest-gone/main.js":     "old edited 1",
+		"keys.json":                   keys,
+		"layouts/vibest.json":         "layout 1",
+		"themes/vibest-dark.json":     "dark 1",
+		"mods/vibest-sidebar/main.js": "sidebar 1",
+		"mods/vibest-sidebar/old.svg": "icon",
+		"mods/vibest-topbar/main.js":  "topbar 1",
+		"mods/vibest-gone/main.js":    "gone 1",
 	})
 	writeTree(t, home, map[string]string{
-		"settings.json":      `{"theme":"mine"}`,
-		"keys.json":          `{"global":{"ctrl-tab":"tab.next"},"layout:vibest":{"cmd-t":"terminal"}}`,
-		"mods/notes/main.js": "the person's own mod",
+		"settings.json":            `{"theme":"mine"}`,
+		"keys.json":                `{"global":{"ctrl-tab":"tab.next"},"layout:vibest":{"cmd-t":"terminal"}}`,
+		"mods/notes/main.js":       "the person's own mod",
+		"mods/vibest-mine/main.js": "a vibest-named mod vibest never installed",
 	})
 
 	said := syncOnce(t, first, home)
@@ -70,46 +70,31 @@ func TestSyncHerdrAppInstallsUpdatesKeepsEditsAndLeavesTheRest(t *testing.T) {
 		t.Fatalf("said %q", said)
 	}
 
-	writeTree(t, home, map[string]string{
-		"mods/vibest-sidebar/main.js":      "sidebar 1, edited",
-		"mods/vibest-topbar/gpui-kit.d.ts": "helper",
-		"mods/vibest-gone/main.js":         "old edited 1, edited",
-	})
+	writeTree(t, home, map[string]string{"mods/vibest-sidebar/main.js": "sidebar 1, edited", "mods/vibest-sidebar/extra.js": "added"})
 	writeTree(t, second, map[string]string{
-		"keys.json":                    keys,
-		"layouts/vibest.json":          "layout 2",
-		"themes/vibest-dark.json":      "dark 1",
-		"mods/vibest-sidebar/main.js":  "sidebar 2",
-		"mods/vibest-sidebar/mod.json": "{}",
-		"mods/vibest-topbar/main.js":   "topbar 2",
+		"keys.json":                   keys,
+		"layouts/vibest.json":         "layout 2",
+		"themes/vibest-dark.json":     "dark 1",
+		"mods/vibest-sidebar/main.js": "sidebar 2",
+		"mods/vibest-topbar/main.js":  "topbar 2",
 	})
-	said = syncOnce(t, second, home)
+	syncOnce(t, second, home)
 
-	sidebar := filepath.Join(home, "mods/vibest-sidebar")
-	if readText(t, filepath.Join(sidebar, "main.js")) != "sidebar 2" || readText(t, sidebar+"-edited/main.js") != "sidebar 1, edited" {
-		t.Fatal("the edited sidebar was not kept as vibest-sidebar-edited beside the new copy")
-	}
-	if len(said) != 2 || !strings.Contains(said[0]+said[1], "it is kept as "+sidebar+"-edited") {
-		t.Fatalf("said %q", said)
+	found, _ := os.ReadDir(filepath.Join(home, "mods/vibest-sidebar"))
+	if readText(t, filepath.Join(home, "mods/vibest-sidebar/main.js")) != "sidebar 2" || len(found) != 1 {
+		t.Fatalf("the edited sidebar was not replaced whole: %v", found)
 	}
 	if readText(t, filepath.Join(home, "mods/vibest-topbar/main.js")) != "topbar 2" || readText(t, filepath.Join(home, "layouts/vibest.json")) != "layout 2" {
-		t.Fatal("an untouched mod or layout was not updated")
+		t.Fatal("a mod or layout was not updated")
 	}
-	if _, err := os.Stat(filepath.Join(home, "mods/vibest-old")); !os.IsNotExist(err) {
-		t.Fatal("the untouched mod vibest no longer ships was not removed")
+	if _, err := os.Stat(filepath.Join(home, "mods/vibest-gone")); !os.IsNotExist(err) {
+		t.Fatal("the mod vibest no longer ships was not removed")
 	}
-	if readText(t, filepath.Join(home, "mods/vibest-gone/main.js")) != "old edited 1, edited" {
-		t.Fatal("an edited mod vibest no longer ships was removed")
-	}
-	if readText(t, filepath.Join(home, "settings.json")) != `{"theme":"mine"}` || readText(t, filepath.Join(home, "mods/notes/main.js")) != "the person's own mod" {
-		t.Fatal("settings.json or the person's own mod was touched")
+	if readText(t, filepath.Join(home, "settings.json")) != `{"theme":"mine"}` || readText(t, filepath.Join(home, "mods/notes/main.js")) != "the person's own mod" || readText(t, filepath.Join(home, "mods/vibest-mine/main.js")) != "a vibest-named mod vibest never installed" {
+		t.Fatal("settings.json or a mod vibest did not install was touched")
 	}
 	if strays, _ := filepath.Glob(filepath.Join(home, "*", ".vibest-*")); len(strays) > 0 {
 		t.Fatalf("staging folders were left behind: %v", strays)
-	}
-
-	if said := syncOnce(t, second, home); len(said) != 1 {
-		t.Fatalf("a sync with nothing new said %q", said)
 	}
 }
 

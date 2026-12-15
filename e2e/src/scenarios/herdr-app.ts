@@ -9,7 +9,7 @@ const checks: Array<Check> = [
   {
     id: "U22",
     title:
-      "vibest herdr-app install installs this version's herdr-app mods from its release into the herdr-app home: refused while that home does not exist; a mod the person edited is kept as <name>-edited beside the new copy, vibest's keys join the person's, and settings.json is untouched",
+      "vibest herdr-app install installs this version's herdr-app mods from its release into the herdr-app home: refused while that home does not exist; a vibest mod the person edited is replaced whole, vibest's keys join the person's, and settings.json is untouched",
     run: async (w) => {
       const root = await workDir(w, "u22-install")
       const asset = `vibest-herdr-app-${buildVersion}.tar.gz`
@@ -53,17 +53,9 @@ const checks: Array<Check> = [
 
         await fs.writeFile(sidebar, `${shipped}\n// mine\n`)
         const second = await install.vibest(["herdr-app", "install"], env)
-        const said = out(second)
-        expect(
-          second.code === 0 && said.includes(`it is kept as ${path.join(home, "mods", "vibest-sidebar-edited")}`),
-          `vibest herdr-app install over an edited mod exited ${second.code}: ${said}`,
-        )
-        expect(
-          (await fs.readFile(sidebar, "utf8")) === shipped &&
-            (await fs.readFile(path.join(home, "mods", "vibest-sidebar-edited", "main.js"), "utf8")) ===
-              `${shipped}\n// mine\n`,
-          "the edited mod was not kept as vibest-sidebar-edited beside the new copy",
-        )
+
+        expect(second.code === 0, `vibest herdr-app install over an edited mod exited ${second.code}: ${out(second)}`)
+        expect((await fs.readFile(sidebar, "utf8")) === shipped, "the edited vibest mod was not replaced whole")
         expect((await fs.readFile(path.join(home, "settings.json"), "utf8")) === settings, "settings.json was changed")
       } finally {
         await release.stop()
