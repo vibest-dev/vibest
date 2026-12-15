@@ -293,7 +293,7 @@ describe("Claude plugin requests", () => {
       type: "execution.end",
       reply: "done",
     })
-    assert.deepStrictEqual(reported[2]!.body, { type: "input", text: "next" })
+    assert.deepStrictEqual(reported[2]!.body, { type: "input", text: "next", context: true })
   })
 
   it("an execution end is interrupted after an abort and names the failure of a refusal or an API error; only a person's prompt is reported", async () => {
@@ -536,7 +536,7 @@ describe("Claude plugin inbox", () => {
     await h.turnStart("typed now", "t1")
     takes.push(batch(4, [{ sender: { type: "vibest" }, text: "later" }], "later"))
     const prompts = () => h.requests.filter((r) => r.url.endsWith("/api/hook/claude/prompt")).map((r) => r.body)
-    assert.deepStrictEqual(prompts(), [{ type: "input", text: "typed now" }])
+    assert.deepStrictEqual(prompts(), [{ type: "input", text: "typed now", context: true }])
     await h.hooks["prompt.submit"]!(
       h.$,
       { text: "queued over", origin: { kind: "composer" }, turnId: "t1" },
@@ -555,6 +555,29 @@ describe("Claude plugin inbox", () => {
     await h.executionComplete({ reason: "answer", answer: "second", turnId: "t2" })
     await h.tick()
     assert.lengthOf(idleTakes(h), 1)
+  })
+
+  it("a prompt typed over a running turn is reported when its turn starts without asking for context, so vibestd takes nothing for it", async () => {
+    const h = host()
+    h.state.answer = (r) => inbox(r, [])
+    await h.start()
+    await h.prompt("typed now", { kind: "composer" })
+    await h.turnStart("typed now", "t1")
+    await h.hooks["prompt.submit"]!(
+      h.$,
+      { text: "queued over", origin: { kind: "composer" }, turnId: "t1" },
+      async (e: HookEvent) => e,
+    )
+    await h.executionComplete({ reason: "answer", answer: "first", turnId: "t1" })
+    await h.turnStart("queued over", "t2")
+    await settle()
+    assert.deepStrictEqual(
+      h.requests.filter((r) => r.url.endsWith("/api/hook/claude/prompt")).map((r) => r.body),
+      [
+        { type: "input", text: "typed now", context: true },
+        { type: "input", text: "queued over" },
+      ],
+    )
   })
 
   it("a prompt Claude never starts after the turn it was typed over stops holding the inbox", async () => {
@@ -662,7 +685,7 @@ describe("Claude plugin inbox", () => {
     )
 
     assert.deepStrictEqual(reports, [
-      { type: "input", text: "TYPED-ASK" },
+      { type: "input", text: "TYPED-ASK", context: true },
       {
         type: "execution.end",
         reply: "typed-answer",
@@ -716,7 +739,7 @@ describe("Claude plugin inbox", () => {
       h.requests.filter((r) => r.url.endsWith("/api/hook/claude/prompt")).map((r) => r.body),
       [
         { type: "accepted", messageIds: [1], refused: true },
-        { type: "input", text: "vibest: you have new messages" },
+        { type: "input", text: "vibest: you have new messages", context: true },
         { type: "accepted", messageIds: [1] },
       ],
     )

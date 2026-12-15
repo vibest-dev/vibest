@@ -17,7 +17,8 @@ reply, no message has the session as sender, and the root session's model gets n
 ## S4. Send after an interrupt
 
 `vibest interrupt` stops a session's running execution, which sends and notifies nothing, and the next `vibest send` is
-delivered and its execution's reply can be read. On Claude Code that send arrives through the wake line (S86).
+delivered and its execution's reply can be read. On Claude Code the plugin submits it as usual; only after an Esc does it
+arrive through the wake line (S86).
 
 ## S74. Steer a working session
 
@@ -38,9 +39,9 @@ A steer sent to a Claude Code, Pi or OpenCode session while it runs a tool call 
 same execution, and its row is delivered into that execution; nothing is interrupted. A plain send made at the same time
 is delivered after the execution ends, in the next execution.
 
-## S86. A send after an interrupt
+## S86. A send after an Esc
 
-After `vibest interrupt` or an Esc, Claude Code refuses a plugin's prompt until the next real input. A send made then
+After the person presses Esc, Claude Code refuses a plugin's prompt until the next real input. A send made then
 is not lost: vibestd returns it to the queue and types only the fixed line `vibest: you have new messages`, and the turn
 that line starts carries the waiting messages as context. A prompt the person types after an Esc carries them the same
 way, under `Arrived before your prompt; your prompt takes precedence.`
@@ -61,7 +62,7 @@ made while an execution runs waits until it ends and then opens the next executi
 Taking a send opens no execution; the send opens one when Claude starts it. A prompt the person types after a send was
 taken and before Claude starts it is an execution of its own, the send opens the next one, and each keeps its own
 reply. A send taken and never started ends in a `not_started` execution and is not delivered again. A prompt the person
-types carries what is waiting as context, under `Arrived before your prompt; your prompt takes precedence.`, and a steer
+types while it is idle carries what is waiting as context, under `Arrived before your prompt; your prompt takes precedence.`, and a steer
 reaches a working session between tool calls (S85).
 
 ## S82. A runtime's idle report does not end an execution

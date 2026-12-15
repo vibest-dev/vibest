@@ -356,10 +356,15 @@ export function register(on: On) {
       bound = undefined
 
       return typed
-        ? report(host, hookRoute("claude", "prompt"), { type: "input", text }, (body) => {
-            bind(host)(body)
-            answered?.(body)
-          })
+        ? report(
+            host,
+            hookRoute("claude", "prompt"),
+            { type: "input", text, ...(answered && { context: true }) },
+            (body) => {
+              bind(host)(body)
+              answered?.(body)
+            },
+          )
         : Promise.resolve()
     })
 
