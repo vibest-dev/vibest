@@ -1,0 +1,36 @@
+:root {
+  --studio: #f2f4f7;
+  --glass: #ffffff;
+  --edge: #d5dbe4;
+  --text: #121720;
+  --mute: #485263;
+  --thread: #9c4209;
+  --thread-soft: rgba(156, 66, 9, 0.1);
+  --sans: "Archivo Variable", ui-sans-serif, system-ui, sans-serif;
+  --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+}
+
+.dark {
+  --studio: #0e1218;
+  --glass: #161c26;
+  --edge: #273142;
+  --text: #e7eaf0;
+  --mute: #8b95a7;
+  --thread: #ff8a3d;
+  --thread-soft: rgba(255, 138, 61, 0.16);
+}
+
+::selection {
+  background: var(--thread);
+  color: var(--studio);
+}
+
+html {
+  caret-color: var(--thread);
+  scrollbar-color: var(--edge) var(--studio);
+}
+
+:focus-visible {
+  outline: 2px solid var(--thread);
+  outline-offset: 3px;
+}
