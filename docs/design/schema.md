@@ -152,7 +152,7 @@ its `session.inbox.enqueued` fact, so a row is named by both. A session's origin
 named by `session.message_id`, written in the same transaction as `session.created`; `result` and `vibest ls` follow
 that, not the earliest row. A notice is from `vibest` and may name `about_session_id`. Anything else is an ordinary
 message. `delivery` is `steer` when `vibest send --steer` queued the row; pending steered rows come before every other pending row except a
-handoff notice (`request_id` `handoff:…`, taken first and alone so the next carrier gets the handoff input), newest steered row first, and while a
+handoff notice (`request_id` `handoff:…`, taken first and alone so the next carrier gets the handoff input), steered rows in the order they were sent, and while a
 turn runs a harness that takes its inbox takes only them.
 
 - The `session.inbox.enqueued` sender is a session (`type: "session"`, `environmentId`, `sessionId`, optional

@@ -515,7 +515,7 @@ How an execution ends:
   earlier activity and changes nothing.
 - Queued Messages: one wake is one delivery; the batch goes pending, delivering, delivered, or failed with the owner
   told. A batch is every queued message up to the first one of the other kind: the user's own messages (sent bare) or
-  every other sender's (wrapped), never both. Steered messages go first, newest first, in the same batch; while a turn runs a harness that takes its inbox takes only them. A batch of three or more wrapped messages, or of two over 16 KiB, is
+  every other sender's (wrapped), never both. Steered messages go first, in the order they were sent, in the same batch; while a turn runs a harness that takes its inbox takes only them. A batch of three or more wrapped messages, or of two over 16 KiB, is
   written to one `inbox-<session>-<first inbox id>.md` file in the project scratchpad and delivered as one `<vibest-message>`
   naming the file with a one-line index (`Inbox.render`, used by typed and pulled delivery alike); a failed write
   delivers it inline. A broken connection before the handover leaves it pending for the next check; after it, the text may have

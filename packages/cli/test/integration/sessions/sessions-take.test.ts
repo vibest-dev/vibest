@@ -406,6 +406,22 @@ describe.concurrent("an idle session takes its next batch", () => {
   )
 
   test(
+    "steers go in the order they were sent, ahead of follow-ups, in a turn take and an idle take",
+    Effect.gen(function* () {
+      const { sessionStore, inboxStore, sessions, inbox, entryId, sender } = yield* entryAsked
+      yield* steerFrom(sessionStore, inboxStore, entryId, sender, "use 3000")
+      yield* steerFrom(sessionStore, inboxStore, entryId, sender, "no, use 4000")
+      const idle = (yield* inboxStore.pendingInbox(entryId)).map((r) => r.text)
+      assert.lengthOf(idle, 3)
+      assert.include(idle[0], "use 3000")
+      assert.include(idle[1], "no, use 4000")
+      yield* sessions.userPrompt(entryId, "working")
+      const steered = (yield* inbox.take(entryId, undefined, true))!
+      assert.isBelow(steered.content.indexOf("use 3000"), steered.content.indexOf("no, use 4000"))
+    }),
+  )
+
+  test(
     "an idle take batches follow-ups and steers together, steers first, with no header",
     Effect.gen(function* () {
       const { sessionStore, inboxStore, inbox, entryId, sender } = yield* entryAsked

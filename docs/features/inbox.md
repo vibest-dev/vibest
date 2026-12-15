@@ -24,7 +24,7 @@ delivered and its execution's reply can be read.
 `vibest send --steer` is delivered at the session's next step without stopping it; a harness that cannot take it
 mid-turn is interrupted first. Claude Code, Pi and OpenCode take it between tool calls under the line `Steer: arrived
 while you worked.`, the model's next request carries it, and its row is delivered into that execution. Several steers
-waiting together go in one batch, newest first. A plain send made meanwhile still waits for the execution to end (S2),
+waiting together go in one batch, in the order they were sent. A plain send made meanwhile still waits for the execution to end (S2),
 and a session that makes no further tool call gets the steer when the execution ends, first. A typed harness (agy,
 grok) has its running execution ended interrupted, as with `vibest interrupt`, and the steer is the next input, before
 any message queued earlier, batched as in S2 and S70; that needs the right to interrupt the session as well as to send
