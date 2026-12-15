@@ -216,7 +216,7 @@ describe.concurrent("Session", () => {
         sql<{
           status: string
         }>`SELECT status AS status FROM inbox WHERE recipient_session_id = ${id} AND text = 'next'`.pipe(Effect.orDie),
-        (rows) => rows[0]?.status === "delivering",
+        (rows) => rows[0]?.status === "delivered",
       )
       assert.strictEqual(executionStateOf((yield* sessionStore.getSession(id))!), "completed")
       assert.include(yield* replyOf(id), "landed")
@@ -227,7 +227,7 @@ describe.concurrent("Session", () => {
         yield* sql<{
           status: string
         }>`SELECT status AS status FROM inbox WHERE recipient_session_id = ${id} AND text = 'next'`.pipe(Effect.orDie),
-        [{ status: "delivering" }],
+        [{ status: "delivered" }],
       )
     }),
     { promptsIgnored: true, hooked: ["pi"] },

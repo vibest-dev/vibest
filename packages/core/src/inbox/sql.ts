@@ -1,5 +1,5 @@
 import type { Environment } from "@vibest/schema/environment"
-import { type Actor } from "@vibest/schema/event"
+import { type Actor, type ExecutionOutcome } from "@vibest/schema/event"
 import { sessionLabel } from "@vibest/schema/id"
 import { type Delivery, InboxRow, RequestConflict, type InboxStatus } from "@vibest/schema/session"
 import { SessionEvent } from "@vibest/schema/session-event"
@@ -347,18 +347,6 @@ export const tellSender = (
     yield* insertInboxRow(sql, publish, random, { sessionId: sender, text: content })
   })
 
-export const confirm = (sql: SqlClient.SqlClient, bus: Bus.Interface, sessionId: string, execution: number) =>
-  moveInbox(
-    sql,
-    bus,
-    sql`recipient_session_id = ${sessionId} AND status = 'delivering' AND recipient_execution_id = ${execution}
-      AND (id = (SELECT message_id FROM session WHERE id = ${sessionId})
-        OR EXISTS (SELECT 1 FROM execution e WHERE e.session_id = ${sessionId} AND e.id = ${execution}
-          AND e.outcome = 'completed' AND e.typed IS NULL))`,
-    "delivered",
-    { execution },
-  )
-
 export const claimedIds = (sql: SqlClient.SqlClient, sessionId: string, ids?: ReadonlyArray<number>) =>
   sql<{ id: number }>`SELECT id FROM inbox
     WHERE recipient_session_id = ${sessionId} AND status = 'delivering' AND recipient_execution_id IS NULL
@@ -395,24 +383,49 @@ export const confirmBatch = (
         { execution },
       )
 
-export const settleTaken = (
+const EXECUTION_ENDED = {
+  failed: "failed",
+  interrupted: "was interrupted",
+  lost: "was lost",
+} satisfies Record<Exclude<ExecutionOutcome, "completed" | "not_started">, string>
+
+export const settleExecution = (
   sql: SqlClient.SqlClient,
   bus: Bus.Interface,
   random: SecureRandom.SecureRandom["Service"],
   sessionId: string,
   execution: number,
-  ended: string,
+  writing: boolean,
 ) =>
   Effect.gen(function* () {
+    const [ended] = yield* sql<{ outcome: ExecutionOutcome | null; taken: number }>`SELECT outcome,
+        (started_at IS NOT NULL OR typed IS NOT NULL) AS taken
+      FROM execution WHERE session_id = ${sessionId} AND id = ${execution}`
+
+    if (ended?.outcome == null) return
+
+    if (ended.outcome === "completed") {
+      if (writing) return
+
+      return yield* moveInbox(
+        sql,
+        bus,
+        sql`recipient_session_id = ${sessionId} AND status = 'delivering' AND recipient_execution_id = ${execution}`,
+        "delivered",
+        { execution },
+      )
+    }
+
+    if (ended.outcome === "not_started" || ended.taken !== 1) return
+
     const taken = yield* inboxWhere(
       sql,
       sql`m.recipient_session_id = ${sessionId} AND m.status = 'delivering' AND m.recipient_execution_id = ${execution}
-        AND m.id IS NOT (SELECT message_id FROM session WHERE id = ${sessionId})
-        AND EXISTS (SELECT 1 FROM execution e WHERE e.session_id = ${sessionId} AND e.id = ${execution}
-          AND e.started_at IS NOT NULL)`,
+        AND m.id IS NOT (SELECT message_id FROM session WHERE id = ${sessionId})`,
     )
 
     if (taken.length === 0) return
+
     yield* moveInbox(
       sql,
       bus,
@@ -428,7 +441,7 @@ export const settleTaken = (
     const local = yield* pinnedOwner(sql)
 
     for (const [sender, group] of Map.groupBy(taken, (r) => localSessionOf(r.sender, local) ?? null)) {
-      const message = `A message to ${label} was delivered, but the execution it went into ${ended} before replying:\n\n${group.map((r) => r.text).join("\n\n")}`
+      const message = `A message to ${label} was delivered, but the execution it went into ${EXECUTION_ENDED[ended.outcome]} before replying:\n\n${group.map((r) => r.text).join("\n\n")}`
 
       if (sender === null) yield* insertInboxRow(sql, bus.publish, random, { sessionId, text: message })
       else yield* tellSender(sql, bus.publish, random, sender, message)

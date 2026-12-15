@@ -249,6 +249,18 @@ describe.concurrent("an idle session takes its next batch", () => {
     )
 
   test(
+    "rows typed into an execution are delivered when it completes",
+    Effect.gen(function* () {
+      const { sessionStore, inboxStore, entryId, sender } = yield* entryAsked
+      const [row] = yield* inboxStore.pendingInbox(entryId)
+      const { execution } = (yield* sessionStore.startObserved(entryId, "a question", 1))!
+      assert.deepStrictEqual(yield* inboxStore.claim(entryId, [row!.id], execution), [row!.id])
+      yield* sessionStore.closeExecution(entryId, execution, "completed", {})
+      assert.deepStrictEqual(yield* inboxStatuses(sender), ["delivered"])
+    }),
+  )
+
+  test(
     "a claim waits through a long typed execution and expires only once the session is idle again",
     Effect.gen(function* () {
       const { sessionStore, sessions, inbox, entryId, sender } = yield* entryAsked
