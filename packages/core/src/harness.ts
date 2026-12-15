@@ -58,6 +58,14 @@ const LOCATE_ON_PATH =
   'IFS=:; for d in $PATH; do [ -f "$d/$1" ] && [ -x "$d/$1" ] && { printf "%s\\n" "$d/$1"; exit 0; }; done; exit 1'
 
 const VERSION_TIMEOUT = Duration.seconds(3)
+const LOGIN_SHELL_TIMEOUT = Duration.seconds(8)
+const LOGIN_PATH_TTL = Duration.seconds(10)
+
+const pathIn = (env: string) =>
+  env
+    .split("\n")
+    .findLast((line) => line.startsWith("PATH="))
+    ?.slice("PATH=".length)
 
 const tooOld = (id: string, installed: string, { min, update }: PluginHarness.HarnessVersion) =>
   `${id} ${installed} is too old (requires >= ${min}). ${update === undefined ? `Update ${id} yourself` : `Run ${update.join(" ")}`}`
@@ -128,7 +136,8 @@ export const make = Effect.gen(function* () {
   const materialize = yield* EmbeddedAssets
   const embedded = layout === undefined ? undefined : materialize(layout.home)?.harnesses
   const plugins = embedded || beside
-  const searchPath = (yield* Config.String("PATH").pipe(Config.withDefault(""))).split(":").filter(Boolean)
+  const searchPath = yield* Config.String("PATH").pipe(Config.withDefault(""))
+  const loginShell = yield* Config.String("SHELL").pipe(Config.withDefault("/bin/sh"))
   const userHome = yield* Config.String("HOME").pipe(Config.withDefault(""))
   const stablePlugins = layout === undefined || !plugins ? undefined : layout.harnesses
 
@@ -244,12 +253,12 @@ export const make = Effect.gen(function* () {
     return { harness: id, description: definition.description, file, before: before ?? null, after: change.after }
   })
 
-  const located = (binary: string) =>
+  const locateOn = (dirs: string, binary: string) =>
     spawner
       .string(
         ChildProcess.make("/bin/sh", ["-c", LOCATE_ON_PATH, "sh", binary], {
           stdin: "ignore",
-          env: { PATH: searchPath.join(":") },
+          env: { PATH: dirs },
           extendEnv: false,
         }),
       )
@@ -257,6 +266,24 @@ export const make = Effect.gen(function* () {
         Effect.map((out) => out.trim() || undefined),
         Effect.orElseSucceed(() => undefined),
       )
+
+  const loginPath = yield* Effect.cachedWithTTL(
+    spawner.string(ChildProcess.make(loginShell, ["-lic", "env"], { stdin: "ignore", extendEnv: true })).pipe(
+      Effect.timeoutOption(LOGIN_SHELL_TIMEOUT),
+      Effect.map((out) => pathIn(Option.getOrElse(out, () => ""))),
+      Effect.orElseSucceed(() => undefined),
+    ),
+    LOGIN_PATH_TTL,
+  )
+
+  const located = (binary: string) =>
+    Effect.flatMap(locateOn(searchPath, binary), (found) =>
+      found !== undefined
+        ? Effect.succeed(found)
+        : Effect.flatMap(loginPath, (login) =>
+            login === undefined ? Effect.succeed(undefined) : locateOn(login, binary),
+          ),
+    )
 
   const stampOf = (binary: string) =>
     Effect.gen(function* () {

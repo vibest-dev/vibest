@@ -24,7 +24,11 @@ describe("Harness.available runs the PATH lookup through /bin/sh", () => {
               Layer.provide(harnessesLayer([pi])),
               Layer.provide(BunServices.layer),
               Layer.provide(Layer.succeed(VibestCommand, ["vibest"])),
-              Layer.provide(ConfigProvider.layer(ConfigProvider.fromUnknown({ HOME: "/nowhere", PATH: dir }))),
+              Layer.provide(
+                ConfigProvider.layer(
+                  ConfigProvider.fromUnknown({ HOME: "/nowhere", PATH: dir, SHELL: "/usr/bin/false" }),
+                ),
+              ),
             ),
           ),
         )
