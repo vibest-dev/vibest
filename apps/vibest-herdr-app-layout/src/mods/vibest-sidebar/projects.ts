@@ -1,5 +1,18 @@
 import { type AsyncContext, type Context } from "gpui-kit"
-import { appHome, checking, exec, focused, hc, machines, notify, openOverlay, pickFolder, run } from "herdr"
+import {
+  appHome,
+  checking,
+  exec,
+  focused,
+  hc,
+  machines,
+  notify,
+  openOverlay,
+  pickFolder,
+  readTextFile,
+  run,
+  writeTextFile,
+} from "herdr"
 
 import { processContextAction } from "../../shared/context-menu.ts"
 import { type ProjectGroup, projectGroups } from "../../shared/project-groups.ts"
@@ -37,6 +50,7 @@ import {
   sshTarget,
 } from "./machine-links.ts"
 import type { ProjectsUi } from "./projects-view.ts"
+import { type ModsUpdate, updateMods } from "./update-mods.ts"
 
 const HINT_MS = 2000
 const ICONS = "cache/vibest-icons"
@@ -85,6 +99,7 @@ export class Projects implements ProjectsUi {
   addedProjectId: string | null = null
   connectAttempts: ConnectAttempts = new Map()
   copiedLogin: string | null = null
+  modsUpdate: ModsUpdate = { step: "idle", error: "" }
 
   init(cx: AsyncContext): void {
     this.hovered = null
@@ -97,6 +112,7 @@ export class Projects implements ProjectsUi {
     this.addedProjectId = null
     this.connectAttempts = new Map()
     this.copiedLogin = null
+    this.modsUpdate = { step: "idle", error: "" }
     this.feed = new SharedVibestState()
     this.cx = cx
   }
@@ -131,6 +147,15 @@ export class Projects implements ProjectsUi {
 
       if (refused !== null) this.connectAttempts = new Map([...this.connectAttempts, [name, refused]])
 
+      task.notify()
+    })
+  }
+
+  updateMods(cx: Context): void {
+    this.modsUpdate = { step: "running", error: "" }
+    cx.notify()
+    this.cx.spawn(async (task) => {
+      this.modsUpdate = await updateMods({ exec, readTextFile, writeTextFile, appHome })
       task.notify()
     })
   }

@@ -11,6 +11,7 @@ import exits from "./scenarios/exits.ts"
 import harness from "./scenarios/harness.ts"
 import hcTerminals from "./scenarios/hc-terminals.ts"
 import hc from "./scenarios/hc.ts"
+import herdrApp from "./scenarios/herdr-app.ts"
 import inbox from "./scenarios/inbox.ts"
 import integration from "./scenarios/integration.ts"
 import issueAttention from "./scenarios/issue-attention.ts"
@@ -51,7 +52,7 @@ export const areas = {
   plugins: area(plugins),
   harness: area(harness, gaps("harness")),
   integration: area(integration),
-  update: area(update, gaps("update")),
+  update: area(update, herdrApp, gaps("update")),
   start: area(start),
   inbox: area(inbox),
   exits: area(exits),

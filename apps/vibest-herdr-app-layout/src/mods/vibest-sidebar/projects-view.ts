@@ -14,6 +14,7 @@ import type { Theme } from "../../shared/theme-colors.ts"
 import { CLEAR, RADIUS, RADIUS_SMALL } from "../../shared/tokens.ts"
 import type { MachineLinkRow } from "./machine-links.ts"
 import { projectCard } from "./project-card.ts"
+import type { ModsUpdate } from "./update-mods.ts"
 
 export interface ProjectsUi {
   readonly hovered: string | null
@@ -27,6 +28,15 @@ export interface ProjectsUi {
   connectMachine(name: string, cx: Context): void
   readonly copiedLogin: string | null
   copyLogin(command: string, cx: Context): void
+  readonly modsUpdate: ModsUpdate
+  updateMods(cx: Context): void
+}
+
+const MODS_BUTTON: Record<ModsUpdate["step"], string> = {
+  idle: "Update mods",
+  running: "Updating mods…",
+  done: "Mods updated",
+  failed: "Update mods",
 }
 
 const ROW = 32
@@ -221,6 +231,25 @@ export class ProjectsView {
           ),
         ),
       )
+  }
+
+  updateMods(): Element {
+    const { step, error } = this.ui.modsUpdate
+
+    const pill = actionPill(
+      this.t,
+      "update-mods",
+      MODS_BUTTON[step],
+      true,
+      step === "running" || step === "done",
+      (cx) => this.ui.updateMods(cx),
+    )
+
+    return v_flex()
+      .items_end()
+      .gap(4)
+      .child(pill)
+      .when(step === "failed", (el) => el.child(div().text_size(SMALL()).text_color(this.t.blocked).child(error)))
   }
 
   section(groups: readonly ProjectGroup[], links: readonly MachineLinkRow[], note: string) {
