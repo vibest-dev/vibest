@@ -18,14 +18,9 @@ const virtual = "virtual:docs"
 
 const slugify = (text: string) =>
   text
-    .normalize("NFKD")
-    .replace(/[\u{300}-\u{36f}]/gu, "")
-    .replace(/\p{Cc}/gu, "")
-    .replace(/[\s~`!@#$%^&*()\-_+=[\]{}|\\;:"'“”‘’<>,.?/]+/g, "-")
-    .replace(/-{2,}/g, "-")
-    .replace(/^-+|-+$/g, "")
-    .replace(/^(\d)/, "_$1")
     .toLowerCase()
+    .replace(/[^\p{L}\p{M}\p{N}\p{Pc}\- ]/gu, "")
+    .replaceAll(" ", "-")
 
 export const docs = (root: string): Plugin => {
   const highlighter = createHighlighter({ themes: ["github-dark"], langs: languages })
