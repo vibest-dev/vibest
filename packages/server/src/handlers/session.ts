@@ -1,9 +1,11 @@
 import { Bus } from "@vibest/core/bus"
 import { attachPlace, filterCallerEnv, specHits } from "@vibest/core/caller"
+import { harnessIdOf } from "@vibest/core/database/rows"
 import { Route } from "@vibest/core/dispatch/route"
 import { Edges } from "@vibest/core/environment/edges"
 import { Environments } from "@vibest/core/environment/environments"
 import { Remote } from "@vibest/core/environment/remote"
+import { Harnesses, pulls } from "@vibest/core/harness/registry"
 import { Identity } from "@vibest/core/identity"
 import { IssueStore } from "@vibest/core/issue/store"
 import { RemoteStore, type RemoteScope } from "@vibest/core/remote/store"
@@ -27,7 +29,7 @@ import {
   NoRuntime,
   RuntimeUnreachable,
 } from "@vibest/schema/session"
-import { Effect, Predicate } from "effect"
+import { Effect, Option, Predicate } from "effect"
 import { HttpApiBuilder } from "effect/http-api"
 
 import * as Listing from "../listing.ts"
@@ -54,6 +56,7 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
     const sessionStore = yield* SessionStore.Service
     const issueStore = yield* IssueStore.Service
     const runtimes = yield* Runtimes.Service
+    const harnesses = yield* Harnesses.Service
     const environments = yield* Environments.Service
     const remoteService = yield* Remote.Service
     const bus = yield* Bus.Service
@@ -424,7 +427,26 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
             return { sessionId: target, queued }
           })
 
-        return deliver(id, p.delivery ?? "queue").pipe(
+        const sent =
+          p.delivery === "steer"
+            ? Effect.gen(function* () {
+                const target = yield* sessionStore.resolveSession(id).pipe(Effect.option)
+                const session = Option.isSome(target) ? yield* sessionStore.getSession(target.value) : undefined
+                const running = session === undefined ? undefined : yield* sessionStore.openExecution(session.id)
+
+                if (session === undefined || running === undefined || pulls(harnesses.find(harnessIdOf(session))))
+                  return yield* deliver(id, "steer")
+                const steered = yield* managed("session.interrupt", id)
+                const queued = yield* deliver(steered, "steer")
+
+                if (queued.queued === true && queued.sessionId === steered)
+                  yield* sessions.interrupt(steered, running, yield* actor)
+
+                return queued
+              })
+            : deliver(id, "queue")
+
+        return sent.pipe(
           Effect.map((sent) => ({
             environmentId: "environmentId" in sent ? sent.environmentId : self.id,
             sessionId: sent.sessionId,

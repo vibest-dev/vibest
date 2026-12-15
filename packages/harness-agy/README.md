@@ -19,7 +19,7 @@ registered once in `~/.gemini/config/plugins.json` by `vibest harness setup agy`
   agy that could say so. While it waits, vibest's startup step accepts agy's folder trust dialog.
 - **typed messages**: later messages are typed into agy without clearing the input box first. That does not keep a
   draft you left there unsent: the runtime may submit it with the message (herdr-core after its own hold, herdr and
-  Rex at once). The clear keys (`ctrl+e`, then `ctrl+u` 40 times) follow a tracked open execution (`Typed.prompt`, or `openFirst` for this argv prompt) after an observed stop (that execution completed, failed, or was interrupted through its end hook within the stop wait; the terminal status is not read). `session.interrupt`, stop, and archive call that interrupt, and that can erase a draft typed while that execution ran. An unobserved stop sends no keys.
+  Rex at once). The clear keys (`ctrl+e`, then `ctrl+u` 40 times) follow a tracked open execution (`Typed.prompt`, or `openFirst` for this argv prompt) after an observed stop (that execution completed, failed, or was interrupted through its end hook within the stop wait; the terminal status is not read). `session.interrupt`, a steered send, stop, and archive call that interrupt, and that can erase a draft typed while that execution ran. An unobserved stop sends no keys.
 - **agy's own subagents** run their own conversations in the same process and fire the same hooks; only the first
   conversation the process reports goes to vibestd.
 

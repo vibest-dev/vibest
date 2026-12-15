@@ -21,13 +21,14 @@ delivered and its execution's reply can be read.
 
 ## S74. Steer a working session
 
-`vibest send --steer` reaches a working session at its next tool call, inside the running execution, and stops nothing:
-Claude Code, Pi and OpenCode take it between tool calls under the line `Steer: arrived while you worked.`, the
-model's next request carries it, and its row is delivered into that execution. Several steers waiting together go in
-one batch, newest first. A plain send made meanwhile still waits for the execution to end (S2). A session that makes
-no further tool call, and a typed harness (agy, grok), get the steer when the execution ends, first, batched as in S2
-and S70. It needs only the right to send; to stop a session, `vibest interrupt`. A routed steer must reach the owner
-live. A queued return to the sender’s origin cannot steer ([M2](environments.md#m2-messages-survive-a-lost-connection)).
+`vibest send --steer` is delivered at the session's next step without stopping it; a harness that cannot take it
+mid-turn is interrupted first. Claude Code, Pi and OpenCode take it between tool calls under the line `Steer: arrived
+while you worked.`, the model's next request carries it, and its row is delivered into that execution. Several steers
+waiting together go in one batch, newest first. A plain send made meanwhile still waits for the execution to end (S2),
+and a session that makes no further tool call gets the steer when the execution ends, first. A typed harness (agy,
+grok) has its running execution ended interrupted, as with `vibest interrupt`, and the steer is the next input, before
+any message queued earlier, batched as in S2 and S70; that needs the right to interrupt the session as well as to send
+to it. To a pull harness a steer needs only the right to send. A routed steer must reach the owner live. A queued return to the sender’s origin cannot steer ([M2](environments.md#m2-messages-survive-a-lost-connection)).
 On an idle session it is a plain send, a session waiting for a free slot keeps its place, and on a session with no live
 process it is plain pending input, which starts or resumes the session.
 
@@ -36,7 +37,7 @@ process it is plain pending input, which starts or resumes the session.
 A harness that takes messages typed into its input box (agy, grok) gets nothing cleared before a message. That is
 not a promise that an unsent draft stays unsent. On herdr-core the message waits behind the draft only for the core's
 own hold after the person's last key; a draft left longer is submitted together with the message. On herdr and Rex,
-which have no hold, the message is typed after the draft and submitted with it at once. The harness's clear keys follow the tracked open execution after an observed stop: `Typed.prompt` for a typed handoff, or `openFirst` for the launch's first message in argv. `session.interrupt`, `session.stop`, and `session.archive` call that interrupt. The stop is observed when that execution completed, failed, or was interrupted through its end hook within the stop wait; the terminal status is not read. The keys remove the prompt the harness drew back, and can erase a draft the person typed while that execution was running. An unobserved stop sends no keys. Check `S80` types the draft through an
+which have no hold, the message is typed after the draft and submitted with it at once. The harness's clear keys follow the tracked open execution after an observed stop: `Typed.prompt` for a typed handoff, or `openFirst` for the launch's first message in argv. `session.interrupt`, a steered `session.send`, `session.stop`, and `session.archive` call that interrupt. The stop is observed when that execution completed, failed, or was interrupted through its end hook within the stop wait; the terminal status is not read. The keys remove the prompt the harness drew back, and can erase a draft the person typed while that execution was running. An unobserved stop sends no keys. Check `S80` types the draft through an
 attached herdr-core client into a typed harness definition running a real Pi, and reads the screen and what the model
 received: the draft is still on screen, or it went out with the message.
 

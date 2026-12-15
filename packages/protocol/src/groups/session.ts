@@ -292,7 +292,7 @@ const endpoints = HttpApiGroup.make("server.session").add(
             delivery: {
               name: "steer",
               flag: "steer",
-              help: "Send delivery steer: deliver this message while the session works, at its next tool call, without stopping it. On an idle session it is a plain send. Without it the delivery is queue",
+              help: "Send delivery steer: delivered at the session's next step without stopping it; a harness that cannot take it mid-turn is interrupted first. On an idle session it is a plain send. Without it the delivery is queue",
             },
           },
           hide: ["actor"],
