@@ -683,6 +683,8 @@ describe("pi-vibest", () => {
       yield* s.emit("session_start", { type: "session_start", reason: "new" }, executionEnd("rpc", "s-rpc"))
       yield* s.emit("session_start", { type: "session_start", reason: "new" }, executionEnd("print", "s-print"))
       assert.strictEqual(yield* until(saved, (id) => id !== null), "s-startup")
+      // The inbox subscription's first take carries the startup conversation; let it land before s1 is reported.
+      yield* TestClock.withLive(Effect.sleep("300 millis"))
       const s1 = `s1:${launched.sessionId}`
       yield* s.emit("agent_end", { messages: [] }, executionEnd("tui", s1))
       yield* until(saved, (id) => id === s1)
