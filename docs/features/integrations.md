@@ -38,8 +38,10 @@ Every end of a Claude main-loop execution reaches vibest: an answer is a complet
 pane gives exactly one interrupted execution and no notice, and so does `vibest interrupt`, also while a background shell keeps
 the terminal busy. `vibest interrupt` presses no key: the plugin's held inbox wait answers interrupt and the plugin ends the
 running turn itself. The next message after it is submitted by the plugin as usual (after a person's Esc, Claude refuses a
-plugin's submit until the person types, and vibestd types the message instead; a message of many lines arrives as Claude's
-paste, and it is still that message's execution). Either way the interrupted prompt stays in
+plugin's submit until the person types, and vibestd types the message's summary line instead, the same line the plugin
+submits, never the raw `<vibest-agent-message>` envelope; the plugin then gives the full message to Claude as prompt
+context, as it does for its own submit; a summary of many lines arrives as Claude's paste, and it is still that message's
+execution). Either way the interrupted prompt stays in
 the conversation. An Esc also adds Claude's "[Request interrupted by user]" marker as a further user message; the plugin's
 abort writes no interruption marker, so the model is not told that the previous prompt was interrupted.
 

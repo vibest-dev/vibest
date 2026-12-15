@@ -14,6 +14,7 @@ import { FakeRuntime } from "@vibest/plugin/fakes/fake-runtime"
 import { KIND as RUNTIME } from "@vibest/runtime-herdr/terminal-runtime"
 import { Environment } from "@vibest/schema/environment"
 import { SessionId } from "@vibest/schema/id"
+import { formatDelivery } from "@vibest/schema/session"
 import { Effect, Fiber, FileSystem } from "effect"
 import { SqlClient } from "effect/sql"
 import { TestClock } from "effect/testing"
@@ -374,7 +375,7 @@ describe.concurrent("an idle session takes its next batch", () => {
   )
 
   test(
-    "the fallback types a spilled batch exactly as it was taken, so the harness can match it",
+    "the fallback types the batch's summary line, as the plugin submits it, not the taken envelope",
     Effect.gen(function* () {
       const { sessionStore, inboxStore, sessions, inbox, entryId, sender } = yield* entryAsked
       const herdr = yield* FakeRuntime
@@ -392,7 +393,8 @@ describe.concurrent("an idle session takes its next batch", () => {
       assert.lengthOf(taken.messageIds, 3)
       yield* sessions.typeTaken(entryId, taken.messageIds)
       const typed = (yield* herdr.callsTo("send")).map((c) => c.text)
-      assert.deepStrictEqual(typed.at(-1), taken.content)
+      assert.deepStrictEqual(typed.at(-1), formatDelivery(taken.detail))
+      assert.notInclude(typed.at(-1), taken.content)
     }),
   )
 

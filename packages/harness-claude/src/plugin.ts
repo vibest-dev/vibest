@@ -387,7 +387,7 @@ export function register(on: On) {
   const takeRetyped = (text: string) => {
     const taken = retyped
 
-    if (taken === undefined || !text.includes(taken.content.trim())) return undefined
+    if (taken === undefined || !text.includes(shown(taken.detail).trim())) return undefined
     retyped = undefined
 
     return taken

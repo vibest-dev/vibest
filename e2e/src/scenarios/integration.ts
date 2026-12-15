@@ -420,7 +420,7 @@ const checks: ReadonlyArray<Check> = [
     id: "I7",
     covers: ["I4", "R7", "S4"],
     title:
-      "Claude (fake model): every main-loop execution end is the plugin's turn.complete: an answer is the execution's reply, Esc in the pane and `vibest interrupt` are each one interrupted execution with no text and no notice, also while a background shell keeps the terminal working, and a send right after `vibest interrupt` is exactly one turn; a message of many lines sent after the Esc, which Claude refuses from the plugin and vibestd pastes into the pane, is delivered into one execution; I4: vibest's plugin loads beside a plugin the user installed",
+      "Claude (fake model): every main-loop execution end is the plugin's turn.complete: an answer is the execution's reply, Esc in the pane and `vibest interrupt` are each one interrupted execution with no text and no notice, also while a background shell keeps the terminal working, and a send right after `vibest interrupt` is exactly one turn; a message of many lines sent after the Esc, which Claude refuses from the plugin and vibestd pastes into the pane as its summary line (never the raw envelope), is delivered into one execution; I4: vibest's plugin loads beside a plugin the user installed",
     run: async (w) => {
       needs("herdr", "claude")
       const HOLD = "Keep working on this until you are stopped."
@@ -495,6 +495,15 @@ const checks: ReadonlyArray<Check> = [
           await until("the second held execution at the model", () => held === 2, 60_000)
           await until("the second held execution open", settled("open"), 60_000)
           await until("the message after the Esc delivered", delivered, 30_000)
+
+          const retyped = await w.run(w.root, ["herdr", "pane", "read", paneOf(w, id)!], {
+            env: { HERDR_SOCKET_PATH: socket },
+          })
+
+          expect(
+            !retyped.stdout.includes("<vibest-agent-message"),
+            `the message after the Esc is typed as its summary line, not the raw envelope: ${retyped.stdout.slice(-1500)}`,
+          )
           await w.ok(["interrupt", id], { timeoutMs: 60_000 })
           await until("the interrupted execution's turn.complete", async () => (await aborted()) === 2, 30_000)
           await until("the execution interrupted", settled("interrupted"), 30_000)

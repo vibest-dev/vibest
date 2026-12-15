@@ -1,5 +1,5 @@
 import { sessionLabel, type SessionId } from "@vibest/schema/id"
-import type { InboxRow, InboxSignal, Taken } from "@vibest/schema/session"
+import { formatDelivery, type InboxRow, type InboxSignal, type Taken } from "@vibest/schema/session"
 import { SessionEvent } from "@vibest/schema/session-event"
 import type { TerminalTarget } from "@vibest/schema/terminal"
 import { LayerNode } from "@vibest/util/layer-node"
@@ -81,7 +81,7 @@ export const layer = Layer.effect(
 
     const pullsId = (harnessId: string) => pulls(harnesses.find(harnessId))
 
-    const handedOver = new Map<string, string>()
+    const retypes = new Map<string, string>()
     const waiting = new Map<string, Set<Subscriber>>()
     const interrupting = new Map<string, Interrupting>()
 
@@ -125,12 +125,10 @@ export const layer = Layer.effect(
       (event) => wake(event.data.sessionId),
     )
     yield* reactor.on([SessionEvent.InboxEnqueued], (event) => wake(event.data.sessionId))
-    yield* reactor.on([SessionEvent.InboxDelivered], (event) =>
-      Effect.sync(() => handedOver.delete(event.data.sessionId)),
-    )
+    yield* reactor.on([SessionEvent.InboxDelivered], (event) => Effect.sync(() => retypes.delete(event.data.sessionId)))
     yield* reactor.on([SessionEvent.InboxDeliveryStarted], (event) =>
       Effect.sync(() => {
-        if (event.data.executionId !== undefined) handedOver.delete(event.data.sessionId)
+        if (event.data.executionId !== undefined) retypes.delete(event.data.sessionId)
       }),
     )
 
@@ -186,9 +184,10 @@ export const layer = Layer.effect(
 
       if (rows === undefined) return undefined
       const content = yield* render(session, rows)
-      handedOver.set(sessionId, content)
+      const detail = detailOf(rows)
+      retypes.set(sessionId, formatDelivery(detail))
 
-      return { messageIds: rows.map((r) => r.id), content, detail: detailOf(rows) } satisfies Taken
+      return { messageIds: rows.map((r) => r.id), content, detail } satisfies Taken
     })
 
     const ready = (sessionId: SessionId, process: number | undefined) =>
@@ -268,10 +267,10 @@ export const layer = Layer.effect(
 
     const claimRetype = Effect.fn("Inbox.claimRetype")((sessionId: string) =>
       Effect.sync(() => {
-        const content = handedOver.get(sessionId)
-        handedOver.delete(sessionId)
+        const line = retypes.get(sessionId)
+        retypes.delete(sessionId)
 
-        return content
+        return line
       }),
     )
 

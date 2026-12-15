@@ -351,7 +351,8 @@ Delivery follows omac `inbox.ts` and `sessions.ts` (copied):
   claimed is an ordinary prompt and opens its own execution. A claim not accepted within the confirmation timeout of
   the session being idle ends in a `not_started` execution that holds its rows (still `delivering`) with the usual
   notice; vibestd does the same at start to every claim it finds. A refused submit is reported by the claim's ids, and
-  vibestd types that batch into the terminal once. A
+  vibestd types that batch's summary line (the line the plugin submits) into the terminal once; the integration
+  matches that line and adds the full message as prompt context, as it does for its own submit. A
   process vibest starts, whatever its delivery, takes its first message in its launch argv (a new session's task, or the
   queued messages that resume a session with no process); pull and type are only for a process already running.
 - **Into a subagent** through herdr `agent.prompt`, text unchanged, then confirmed: within 8 s the state

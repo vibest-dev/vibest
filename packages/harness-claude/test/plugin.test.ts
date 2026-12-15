@@ -732,16 +732,59 @@ describe("Claude plugin inbox", () => {
     await h.draw()
     await settle()
     await h.prompt("an unrelated question", { kind: "composer" })
-    await h.prompt("the interrupted draftfirst", { kind: "composer" })
-    await h.prompt("first", { kind: "composer" })
+    assert.notProperty(
+      await h.prompt("first", { kind: "composer" }),
+      "context",
+      "the raw envelope is not what is typed",
+    )
+    const retyped = await h.prompt("the interrupted draftMessage from Vibest\nsame", { kind: "composer" })
+    assert.deepStrictEqual((retyped as { context: string[] }).context, ["first"])
+    await h.prompt("Message from Vibest\nsame", { kind: "composer" })
     await settle()
     assert.deepStrictEqual(
       h.requests.filter((r) => r.url.endsWith("/api/hook/claude/prompt")).map((r) => r.body),
       [
         { type: "accepted", messageIds: [1], refused: true },
         { type: "input", text: "an unrelated question" },
-        { type: "accepted", messageIds: [1] },
         { type: "input", text: "first" },
+        { type: "accepted", messageIds: [1] },
+        { type: "input", text: "Message from Vibest\nsame" },
+      ],
+    )
+  })
+
+  it("a refused batch of several messages that vibestd pastes as its summary is that batch, with the full text as context", async () => {
+    const h = host()
+
+    const takes = [
+      batch(
+        3,
+        [
+          { sender: { type: "vibest" }, text: "one\ntwo" },
+          { sender: { type: "vibest" }, text: "three" },
+        ],
+        "<vibest-agent-message>full</vibest-agent-message>",
+      ),
+    ]
+
+    h.state.answer = (r) => inbox(r, takes)
+    await h.start()
+    await h.tick()
+    h.state.submit = async () => ({ drop: "the session was stopped and nobody has sent input since" })
+    await h.draw()
+    await settle()
+    const summary = h.submitted.at(-1)!
+    assert.deepStrictEqual(summary, "Message from Vibest\none…\n\nMessage from Vibest\nthree")
+    const pasted = await h.prompt(`<pasted_content id="1">${summary}</pasted_content id="1">`, { kind: "composer" })
+    await settle()
+    assert.deepStrictEqual((pasted as { context: string[] }).context, [
+      "<vibest-agent-message>full</vibest-agent-message>",
+    ])
+    assert.deepStrictEqual(
+      h.requests.filter((r) => r.url.endsWith("/api/hook/claude/prompt")).map((r) => r.body),
+      [
+        { type: "accepted", messageIds: [3], refused: true },
+        { type: "accepted", messageIds: [3] },
       ],
     )
   })
@@ -759,13 +802,13 @@ describe("Claude plugin inbox", () => {
     await h.turnStart("QUESTION", "t1")
     await h.hooks["prompt.submit"]!(
       h.$,
-      { text: "BATCH", origin: { kind: "composer" }, turnId: "t1" },
+      { text: "Message from Vibest\nBATCH", origin: { kind: "composer" }, turnId: "t1" },
       async (e: HookEvent) => e,
     )
     await settle()
     await h.executionComplete({ reason: "answer", answer: "typed-answer", turnId: "t1" })
     await settle()
-    await h.turnStart("BATCH", "t2")
+    await h.turnStart("Message from Vibest\nBATCH", "t2")
     await h.executionComplete({ reason: "answer", answer: "batch-answer", turnId: "t2" })
     await settle()
 
