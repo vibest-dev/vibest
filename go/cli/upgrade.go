@@ -57,6 +57,9 @@ type upgradeRequest struct {
 }
 
 func upgradeRun(m *Matches) int {
+	if err := leaveCallerDirectory(); err != nil {
+		return exitWith(err)
+	}
 	if m.Flag("print_latest") {
 		return exitWith(printLatest())
 	}
@@ -69,6 +72,18 @@ func upgradeRun(m *Matches) int {
 		request.restartAfter, request.afterPid = true, uint32(pid)
 	}
 	return exitWith(runUpgrade(request))
+}
+
+func leaveCallerDirectory() error {
+	home := sock.VibestHome()
+	err := os.MkdirAll(home, 0o777)
+	if err == nil {
+		err = os.Chdir(home)
+	}
+	if err != nil {
+		return errors.New("UpgradeFailed: could not enter " + home + ": " + sock.OSErrorText(err))
+	}
+	return nil
 }
 
 type serverPlanAction int
@@ -293,7 +308,7 @@ func installWithPackageManager(method update.InstallMethod, platform *update.Pla
 	shown := install.Shown()
 	progress.stage("Installing vibest " + latest + ": " + shown + "…")
 	entry := ""
-	if _, err = runCaptured(install.Program, install.Args, install.Env); err != nil {
+	if _, err = runCaptured(install, install.Args); err != nil {
 		err = errors.New("failed:\n" + err.Error() + "\n")
 	} else {
 		entry, err = installedEntry(install)
@@ -408,7 +423,7 @@ func installCurl(method update.InstallMethod, platform *update.PlatformTarget, s
 func installedEntry(install update.PackageInstall) (string, error) {
 	dir := install.Bin.Dir
 	if install.Bin.Ask {
-		answer, err := runCaptured(install.Program, install.Bin.Args, install.Env)
+		answer, err := runCaptured(install, install.Bin.Args)
 		if err != nil {
 			return "", errors.New(install.Program + " " + strings.Join(install.Bin.Args, " ") + " did not say where it links vibest (" + err.Error() + ")")
 		}
@@ -617,10 +632,11 @@ func runInherit(argv []string) error {
 	return nil
 }
 
-func runCaptured(program string, args []string, env []update.EnvVar) (string, error) {
+func runCaptured(install update.PackageInstall, args []string) (string, error) {
+	program := install.Program
 	path := program
 	environ := os.Environ()
-	for _, pair := range env {
+	for _, pair := range install.Env {
 		environ = append(environ, pair.Name+"="+pair.Value)
 		if pair.Name == "PATH" && !strings.Contains(program, "/") {
 			path = lookPathInList(program, pair.Value)
@@ -628,6 +644,7 @@ func runCaptured(program string, args []string, env []update.EnvVar) (string, er
 	}
 	command := exec.Command(path, args...)
 	command.Args[0] = program
+	command.Dir = install.Dir
 	command.Env = environ
 	var stdout, stderr strings.Builder
 	command.Stdout, command.Stderr = &stdout, &stderr

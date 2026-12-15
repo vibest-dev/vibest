@@ -21,6 +21,12 @@ the one it installs. The download has no total time limit. An install either
 links the new version, a complete copy that runs, or leaves the old install as it was; a directory of the new version
 left by an earlier attempt is replaced by the copy just downloaded.
 
+`vibest upgrade` does not depend on the directory it is run from, and it never looks up a project. Every process it
+starts runs in the install's own directory or in the vibest home: the version query and the package manager in the
+directory the install owns (bun's `install/global`, `PNPM_HOME`, the npm prefix), everything else (the new vibest
+it hands over to, version probes) in the vibest home. A `package.json`, `.npmrc` or `bunfig.toml` in the directory it
+is run from changes neither the version it finds nor what it installs.
+
 ## U2. Updating with a Pi root session mid-execution
 
 `vibest upgrade` replaces vibestd with the new version and restarts an old Pi root session that is mid-execution, in its own
