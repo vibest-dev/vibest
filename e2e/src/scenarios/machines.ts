@@ -5,7 +5,7 @@ import { commandOf } from "@vibest/vitest/reap"
 
 import type { Check } from "../check.ts"
 import { ask, delegatingModel, type Message, piDir, sendOrReply, text, toolCall } from "../fake-model.ts"
-import { type HarnessInfo } from "../harness-info.ts"
+import { type HarnessInfo, type HarnessModel } from "../harness-info.ts"
 import { alive, binary, dbAt, expect, fail, needs, row, until, vibestdEvents, type World } from "../world.ts"
 import { configurePlugins } from "../world/plugins.ts"
 import { fakeSsh, sh, sshChildren } from "./fake-ssh.ts"
@@ -177,6 +177,7 @@ export const setup = async (
   options: {
     readonly bSession?: boolean
     readonly aWithoutGrok?: boolean
+    readonly bModels?: ReadonlyArray<string>
     readonly aProject?: string
     readonly bBinary?: string
     readonly aServerBinary?: string
@@ -193,7 +194,7 @@ export const setup = async (
   const subs = subModel()
   const main = delegatingModel("pi")
   const piA = await piDir(w, "pi-a", main.url)
-  const piB = await piDir(w, "pi-b", subs.url)
+  const piB = await piDir(w, "pi-b", subs.url, options.bModels)
   const loginPath = w.env().PATH!
 
   const bEnv = {
@@ -747,12 +748,12 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "M9",
     title:
-      "harness ls --environment-id: A removes the builtin grok plugin and B keeps it; A's harness ls has no grok, --environment-id <uuid> lists grok with the same shape, A's event stream relays mb's server.connected tagged with B's environment id once mb connects, A's root session gets the same list, and after B stops the call fails saying mb is not connected",
+      "harness ls --environment-id: A removes the builtin grok plugin and B keeps it; A's harness ls has no grok, --environment-id <uuid> lists grok with the same shape, harness models pi --environment-id <uuid> answers B's own pi model list, with a model only B has, A's event stream relays mb's server.connected tagged with B's environment id once mb connects, A's root session gets the same list, and after B stops the call fails saying mb is not connected",
     run: async (w) => {
       let s: Setup | undefined
 
       try {
-        s = await setup(w, { aWithoutGrok: true })
+        s = await setup(w, { aWithoutGrok: true, bModels: ["m", "m9-b"] })
         const events = await vibestdEvents(w, w.repository)
         await s.okA(["environment", "add", "mb", "b-host"])
 
@@ -769,6 +770,17 @@ const checks: ReadonlyArray<Check> = [
         expect(
           grok !== undefined && Object.keys(grok).sort().join() === Object.keys(local[0]!).sort().join(),
           `B's list: ${JSON.stringify(remote)}`,
+        )
+
+        const modelIds = (out: string) =>
+          (JSON.parse(out) as { data: Array<HarnessModel> }).data.map((m) => m.modelId).join()
+
+        const aModels = modelIds(await s.okA(["harness", "models", "pi"]))
+        const bModels = modelIds(await s.okB(["harness", "models", "pi"]))
+        const routedModels = modelIds(await s.okA(["harness", "models", "pi", "--environment-id", s.bId]))
+        expect(
+          bModels.includes("m9-b") && !aModels.includes("m9-b") && routedModels === bModels,
+          `harness models pi --environment-id: ${routedModels}, B's own: ${bModels}, A's own: ${aModels}`,
         )
 
         const fromAgent = (

@@ -106,8 +106,8 @@ export const claudeSendOrReply = (r: AnthropicRequest, done: string): Step => {
 export const taskIn = (r: AnthropicRequest) =>
   /done-(\w+)/.exec(text(r.messages.findLast((m) => m.role === "user" && !text(m).includes('"tool_result"'))))?.[1]
 
-export const piDir = (w: World, name: string, url: string) =>
-  piShadow(path.join(w.root, name), w.profile, { fake: { baseUrl: url } })
+export const piDir = (w: World, name: string, url: string, models?: ReadonlyArray<string>) =>
+  piShadow(path.join(w.root, name), w.profile, { fake: { baseUrl: url, ...(models !== undefined && { models }) } })
 
 export const fakePi = async (w: World, name: string) => {
   const model = heldModel()
