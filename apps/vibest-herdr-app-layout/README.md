@@ -1,6 +1,7 @@
-# vibest-herdr-app
+# vibest-herdr-app-layout
 
-Vibest's own interface for [herdr-app](https://herdr.dev) 0.1.18. Private: not published, not part of a release.
+Vibest's own interface for [herdr-app](https://herdr.dev) 0.1.18. Not published to npm: each vibest release carries it as
+`vibest-herdr-app-layout-<version>.tar.gz`, built from the same commit as its vibestd (see Build, test, install).
 
 ## What it shows
 
@@ -29,7 +30,7 @@ Source lives in `src/`, laid out like the herdr-app home it installs into (`~/.c
 | `src/mods/<name>/`                                            | one mod: `mod.json`, `index.ts`, its other sources and tests |
 | `src/shared/`                                                 | code two or more mods use, with its tests                    |
 | `types/herdr-app-0.1.18/`                                     | herdr-app's own `herdr.d.ts` and `gpui-kit.d.ts`, unchanged  |
-| `build.ts`, `install.ts`                                      | the build (`src/` to `dist/`) and the install                |
+| `build.ts`, `pack.ts`                                         | the build (`src/` to `dist/`) and the release asset          |
 
 ## Look
 
@@ -198,17 +199,27 @@ A machine herdr reaches with its own command (`--via`) has no ssh target, so it 
 ## Build, test, install
 
 ```sh
-pnpm --filter vibest-herdr-app build   # src/ to dist/
-pnpm --filter vibest-herdr-app test    # the tests beside the code, and the mod folder rules
-pnpm --filter vibest-herdr-app check   # herdr-app check on every dist/mods/*/ folder
+pnpm --filter vibest-herdr-app-layout build   # src/ to dist/
+pnpm --filter vibest-herdr-app-layout test    # the tests beside the code, and the mod folder rules
+pnpm --filter vibest-herdr-app-layout check   # herdr-app check on every dist/mods/*/ folder
 ```
 
-Install builds, copies `dist/` into the herdr-app home and merges `src/keys.json` into its `keys.json`. A key
-the person already bound stays theirs and is reported, except a `vibest-<mod>.<command>` binding whose mod is not
-in `dist/mods`: that key takes the shipped binding, or is dropped when the shipped keys have none:
+Each vibest release carries these mods as `vibest-herdr-app-layout-<version>.tar.gz`, built from the same commit as its
+vibestd and listed in the release's `SHA256SUMS`. vibest's installers never touch the herdr-app home.
+
+Updating: when vibestd refuses the mods' protocol, the sidebar shows an Update mods button in its bottom-right corner.
+It reads `vibest --version`, downloads that release's archive and `SHA256SUMS`, checks the checksum, replaces every
+`vibest-*` mod, `vibest.*` layout and `vibest-*` theme in the herdr-app home whole, deletes the ones the archive no
+longer has and merges the archive's `keys.json` keeping your bindings; herdr-app reloads the mods. It never touches
+`settings.json` or anything not named vibest. So copy a vibest mod under a name that does not start with `vibest`
+before customising it.
+
+First install, by hand: download `vibest-herdr-app-layout-<version>.tar.gz` for your `vibest --version` from the release
+(or build one with `bun pack.ts <version> <dir>`), check it against `SHA256SUMS`, unpack `mods`, `layouts` and `themes`
+into the herdr-app home (`$HERDR_APP_HOME`, default `~/.config/herdr-app`), and add the archive's `keys.json` bindings
+to the home's. Then:
 
 ```sh
-pnpm --filter vibest-herdr-app setup
 herdr-app do layout.switch --name vibest
 ```
 

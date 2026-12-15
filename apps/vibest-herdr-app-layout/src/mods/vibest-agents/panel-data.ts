@@ -156,7 +156,7 @@ const ISSUE_LABELS: Readonly<Record<VibestIssueStatus, string>> = {
   canceled: "Canceled",
 }
 
-export const issueTone = (status: VibestIssueStatus): string => `issue_${status}`
+export const issueTone = (status: VibestIssueStatus): `issue_${VibestIssueStatus}` => `issue_${status}`
 
 export const issueLabel = (status: VibestIssueStatus): string => ISSUE_LABELS[status]
 

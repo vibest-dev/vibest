@@ -243,7 +243,7 @@ importers:
 
   .agents/skills: {}
 
-  apps/vibest-herdr-app:
+  apps/vibest-herdr-app-layout:
     dependencies:
       '@vibest/a2ui':
         specifier: workspace:*
@@ -266,7 +266,7 @@ importers:
         version: link:../../tools/vitest
       vitest:
         specifier: 'catalog:'
-        version: 5.1.2(@types/node@26.6.11)(vite@8.3.4(@types/node@26.6.11)(jiti@2.7.0)(yaml@2.9.0))
+        version: 5.1.2(@types/node@26.6.11)(vite@8.3.4(@types/node@26.6.11)(jiti@2.7.0)(yaml@2.9.1))
 
   docs: {}
 

@@ -1,9 +1,10 @@
 import { ScrollHandle } from "gpui-base"
-import { type AsyncContext, type Context, type Element, View } from "gpui-kit"
+import { type AsyncContext, type Context, div, type Element, View } from "gpui-kit"
 import { checking, nextCommand } from "herdr"
 
 import { switcherClosed } from "../../shared/switcher-signal.ts"
 import { themeColors } from "../../shared/theme-colors.ts"
+import { MODS_OUTDATED } from "../../shared/vibest-model.ts"
 import { ProjectsView } from "./projects-view.ts"
 import { Projects } from "./projects.ts"
 import { followSwitch, listRevealIndex, revealed, SidebarView, sidebarCommand } from "./sidebar.ts"
@@ -53,9 +54,10 @@ export default class Sidebar extends View {
     this.revealedAt = revealed(this.scroll, this.revealedAt, revealIndex)
 
     const theme = themeColors()
-    const parts = new ProjectsView(theme, this.projects).section(frame.groups, frame.linkRows, frame.note)
+    const projectsView = new ProjectsView(theme, this.projects)
+    const parts = projectsView.section(frame.groups, frame.linkRows, frame.note)
 
-    return new SidebarView(theme).render(
+    const list = new SidebarView(theme).render(
       parts.header,
       parts.projectRows,
       parts.links,
@@ -64,5 +66,13 @@ export default class Sidebar extends View {
       revealIndex,
       (held, cx) => this.projects.watchCtrl(held, cx),
     )
+
+    if (frame.note !== MODS_OUTDATED) return list
+
+    return div()
+      .relative()
+      .size_full()
+      .child(list)
+      .child(div().absolute().bottom(8).right(8).child(projectsView.updateMods()))
   }
 }

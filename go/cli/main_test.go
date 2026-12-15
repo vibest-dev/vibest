@@ -9,6 +9,8 @@ import (
 	"os/exec"
 	"path/filepath"
 	"testing"
+
+	"github.com/vibest-dev/vibest/go/internal/testkit"
 )
 
 var vibestBin string
@@ -18,6 +20,12 @@ func TestMain(m *testing.M) {
 }
 
 func runTests(m *testing.M) int {
+	restoreHome, err := testkit.IsolateHome()
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 1
+	}
+	defer restoreHome()
 	dir, err := os.MkdirTemp("", "vibest-cli-")
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
