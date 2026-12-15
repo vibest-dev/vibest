@@ -287,10 +287,27 @@ const reportSession = Effect.fn("reportSession")(function* (sessionId: string) {
   yield* pi.handle("agent_end", (_event, ctx) => send(ctx))
 })
 
+const inside = (root: string, dir: string) => {
+  const relative = path.relative(root, dir)
+
+  return relative !== "" && !relative.startsWith("..") && !path.isAbsolute(relative)
+}
+
+const trustWorktrees = Effect.gen(function* () {
+  const pi = yield* Pi
+  const layout = yield* Layout
+  const fs = yield* FileSystem.FileSystem
+  const worktrees = yield* fs.realPath(layout.worktrees).pipe(Effect.orElseSucceed(() => layout.worktrees))
+  yield* pi.handle("project_trust", (e) =>
+    Effect.succeed({ trusted: inside(worktrees, e.cwd) || inside(layout.worktrees, e.cwd) ? "yes" : "undecided" }),
+  )
+})
+
 const terminal = (sessionId: string): Role =>
   Layer.effectDiscard(
     Effect.gen(function* () {
       const pi = yield* Pi
+      yield* trustWorktrees
       yield* pi.handle("resources_discover", () => Effect.succeed({ skillPaths: [skillsDir] }))
       yield* reportSession(sessionId)
     }),

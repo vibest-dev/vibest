@@ -358,7 +358,7 @@ const checks: ReadonlyArray<Check> = [
     id: "I3",
     covers: ["R6", "R8"],
     title:
-      "Pi: vibest run --harness pi (fake model) loads the built extension, which refuses direct vibest.sock calls via vibest.guard, and the reply lands as the execution's reply",
+      "Pi: vibest run --harness pi (fake model) in a repository with .agents/skills starts with no trust prompt and loads the built extension, which refuses direct vibest.sock calls via vibest.guard, and the reply lands as the execution's reply",
     run: async (w) => {
       needs("pi", "herdr")
       const ran = path.join(w.root, "pi-guard-ran.txt")
@@ -380,7 +380,21 @@ const checks: ReadonlyArray<Check> = [
       }, {})
 
       try {
-        const env = `PI_CODING_AGENT_DIR=${await piDir(w, "pi-i3", model.url)}`
+        const skill = path.join(w.repository, ".agents", "skills", "shop")
+        await fs.mkdir(skill, { recursive: true })
+        await fs.writeFile(path.join(skill, "SKILL.md"), "---\nname: shop\ndescription: The shop.\n---\n")
+
+        for (const args of [
+          ["add", "."],
+          ["commit", "-q", "-m", "a project skill, so Pi asks about trust"],
+          ["push", "-q"],
+        ]) {
+          const r = await w.run(w.repository, ["git", ...args])
+          expect(r.code === 0, `git ${args.join(" ")}: ${r.stderr}`)
+        }
+
+        const agentDir = await piDir(w, "pi-i3", model.url)
+        const env = `PI_CODING_AGENT_DIR=${agentDir}`
         await withSession(w, "pi", ["--env", env], "guard and result", async ({ id }) => {
           await until("the session's result", async () => (await executionOutcome(w, id)) === "completed", 120_000)
           expect(
@@ -390,6 +404,12 @@ const checks: ReadonlyArray<Check> = [
           expect(!(await Bun.file(ran).exists()), "the refused vibest.sock call ran: pi-guard-ran.txt exists")
           const message = (await latest(w, id))?.message ?? ""
           expect(/pong/.test(message), message)
+
+          const trust = await Bun.file(path.join(agentDir, "trust.json"))
+            .text()
+            .catch(() => "")
+
+          expect(!trust.includes("worktrees"), `Pi recorded a worktree's trust: ${trust}`)
         })
       } finally {
         model.stop()
