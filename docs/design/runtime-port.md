@@ -103,9 +103,10 @@ describes a live server that can start after the runtime came online; another en
 then from its `runtime.status` events over the open link (a lost link leaves them). `server.ping`, `vibest doctor`,
 `vibest environment ls`, the online check before a launch, terminal views of other environments and reconcile read
 the table; nothing calls the runtime to ask. The one exception is the online check before a launch: when the row is
-missing or not online and the runtime has the optional `recheck()`, core calls it (hc and Rex wake their follow loop
+missing or not online, core calls the runtime's optional `recheck()` when it has one (hc and Rex wake their follow loop
 out of its backoff wait at once, `RuntimeEvents.recheck`) and waits up to 3 s for the runtime's next status before
-failing, so a first launch on a just-started vibestd or right after the person started the server does not fail. Each change publishes one `runtime.changed` Bus event; this environment's
+failing, so a first launch on a just-started vibestd, right after the person started the server, or while herdr reports
+a session restart as offline then online does not fail. Each change publishes one `runtime.changed` Bus event; this environment's
 changes reach `event.subscribe` as `runtime.status`. Reconcile reads a runtime's terminals again each time it comes
 online, which is what a runtime's `reset` did before.
 

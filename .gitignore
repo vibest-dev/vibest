@@ -5,6 +5,5 @@ go/vibest
 .cache/
 .*.bun-build
 **/test/.tmp*/
-**/.vitepress/cache/
 e2e/evidence/
 replay/evidence/
