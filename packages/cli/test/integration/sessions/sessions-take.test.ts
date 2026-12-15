@@ -392,6 +392,7 @@ describe.concurrent("an idle session takes its next batch", () => {
       assert.isUndefined(yield* inbox.take(entryId, undefined, true))
       assert.isUndefined(yield* inbox.take(entryId, undefined))
       yield* steerFrom(sessionStore, inboxStore, entryId, sender, "a steer")
+      assert.strictEqual(yield* inbox.wait(entryId, undefined), "ready")
       const steered = (yield* inbox.take(entryId, undefined, true))!
       assert.isTrue(steered.content.startsWith("Steer: arrived while you worked.\n\n"))
       assert.include(steered.content, "a steer")

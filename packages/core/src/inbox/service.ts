@@ -59,7 +59,7 @@ export interface Interface {
   readonly pulls: (harnessId: string) => boolean
   readonly take: (sessionId: SessionId, process: number | undefined, turn?: boolean) => Effect.Effect<Taken | undefined>
   readonly takePending: (sessionId: SessionId, prompt: string | undefined) => Effect.Effect<Taken | undefined>
-  readonly wait: (sessionId: SessionId, process: number | undefined, turn?: boolean) => Effect.Effect<Waited>
+  readonly wait: (sessionId: SessionId, process: number | undefined) => Effect.Effect<Waited>
   readonly render: (session: SessionRow, batch: ReadonlyArray<InboxRow>, arrival?: Arrival) => Effect.Effect<string>
   readonly stream: (sessionId: string, process: number | undefined) => Stream.Stream<InboxSignal>
   readonly interrupt: (sessionId: string, execution: number) => Effect.Effect<void, never, Scope.Scope>
@@ -210,12 +210,17 @@ export const layer = Layer.effect(
         )
       })
 
-    const wait = Effect.fn("Inbox.wait")((sessionId: SessionId, process: number | undefined, turn = false) =>
+    const takeableEither = (sessionId: SessionId, process: number | undefined) =>
+      Effect.flatMap(ready(sessionId, process, false), (idle) =>
+        idle ? Effect.succeed(true) : ready(sessionId, process, true),
+      )
+
+    const wait = Effect.fn("Inbox.wait")((sessionId: SessionId, process: number | undefined) =>
       stream(sessionId, process).pipe(
         Stream.mapEffect((signal) =>
           signal.type === "interrupt"
             ? Effect.succeed<Waited>({ interrupt: signal.executionId })
-            : Effect.map(ready(sessionId, process, turn), (isReady): Waited => (isReady ? "ready" : undefined)),
+            : Effect.map(takeableEither(sessionId, process), (isReady): Waited => (isReady ? "ready" : undefined)),
         ),
         Stream.filter(Predicate.isNotUndefined),
         Stream.runHead,

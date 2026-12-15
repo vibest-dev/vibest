@@ -10099,18 +10099,6 @@ func (v *InboxTakeResponse) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
-type InboxWaitRequest struct {
-	Turn *bool `json:"turn,omitzero"`
-}
-
-func (v InboxWaitRequest) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-func (v *InboxWaitRequest) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type InboxWaitResponse struct {
 	Ready                bool   `json:"ready"`
 	InterruptExecutionId *Float `json:"interruptExecutionId,omitzero"`

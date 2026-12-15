@@ -7140,24 +7140,7 @@
             }
           }
         },
-        "summary": "Wait until an inbox batch can be taken or vibestd interrupts the session",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "properties": {
-                  "turn": {
-                    "type": "boolean",
-                    "description": "Take while a turn runs: only steered messages, for the open execution"
-                  }
-                },
-                "additionalProperties": false
-              }
-            }
-          },
-          "required": true
-        },
+        "summary": "Wait until an inbox batch can be taken, idle or a steer during a turn, or vibestd interrupts the session",
         "x-vibest-access": "session",
         "x-vibest-raw": false,
         "x-vibest-here": "process"
