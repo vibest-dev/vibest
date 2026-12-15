@@ -68,12 +68,11 @@ export const make = Effect.gen(function* () {
     Effect.gen(function* () {
       if (!(yield* isLiveSession(sql, sessionId)) || (yield* fromOldProcess(sql, sessionId, process))) return undefined
 
-      if ((yield* claimedIds(sql, sessionId)).length > 0) return undefined
       const execution = yield* openExecution(sql, sessionId)
 
       if (turn) return yield* steerable(sessionId, execution)
 
-      if (execution !== undefined) return undefined
+      if (execution !== undefined || (yield* claimedIds(sql, sessionId)).length > 0) return undefined
       const pending = yield* findSend(sql, sessionId, "pending")
 
       return pending.length === 0 ? undefined : nextBatch(pending)
