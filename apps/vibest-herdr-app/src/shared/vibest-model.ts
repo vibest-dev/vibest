@@ -18,7 +18,10 @@ export const sameSession = (a: SessionRef, b: SessionRef): boolean =>
 
 export const NOT_CONNECTED = "Not connected to vibest"
 
-export const MODS_OUTDATED = "The vibest mods need updating to match vibest: run vibest herdr-app install"
+export const MODS_OUTDATED = "The vibest mods need updating to match vibest"
+
+export const UPDATE_MODS_PROMPT =
+  "Update vibest's herdr-app mods to match the installed vibest. Run vibest --version; it prints vibest v<version>. Download vibest-herdr-app-<version>.tar.gz and SHA256SUMS from https://github.com/vibest-dev/vibest/releases/download/v<version>/ and check that the archive's SHA-256 is the one SHA256SUMS lists for it; stop if it is not. The herdr-app home is $HERDR_APP_HOME, or ~/.config/herdr-app when that is unset. Unpack the archive into a temporary folder. In the home, replace each vibest item the archive holds (mods/vibest-*/, layouts/vibest.*, themes/vibest-*) whole, writing it under a temporary name beside the old one and renaming it into place, and delete each vibest-* mod, vibest.* layout and vibest-* theme in the home that the archive does not hold. Merge the archive's keys.json into the home's keys.json: keep every binding already there, except one to a vibest-<mod>.<command> whose mod the archive does not hold, and add the archive's sections and keys that are missing; if the home has no keys.json yet, open herdr-app once first. Never touch settings.json or anything not named vibest. To customise a vibest mod, layout or theme, copy it under a name that does not start with vibest first: the next update replaces it."
 
 export const REFUSED = "vibest refused the connection"
 

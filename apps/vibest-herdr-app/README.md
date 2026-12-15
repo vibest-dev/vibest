@@ -1,7 +1,7 @@
 # vibest-herdr-app
 
 Vibest's own interface for [herdr-app](https://herdr.dev) 0.1.18. Not published to npm: each vibest release carries it as
-`vibest-herdr-app-<version>.tar.gz`, built from the same commit as its vibestd, and `vibest herdr-app install` installs it.
+`vibest-herdr-app-<version>.tar.gz`, built from the same commit as its vibestd (see Build, test, install).
 
 ## What it shows
 
@@ -204,16 +204,20 @@ pnpm --filter vibest-herdr-app test    # the tests beside the code, and the mod 
 pnpm --filter vibest-herdr-app check   # herdr-app check on every dist/mods/*/ folder
 ```
 
-`vibest herdr-app install` downloads this vibest version's `vibest-herdr-app-<version>.tar.gz` and installs it into
-the herdr-app home; once installed, `vibest upgrade` updates it with vibestd. vibest's mods, layout and themes belong to
-vibest: each install replaces them whole, and removes one vibest no longer ships (`vibest-installed.json` in the home
-lists what it installed). To customise one, copy it under another name first. It merges `keys.json` into the home's
-`keys.json`: a key the person already bound stays theirs and is reported, except a `vibest-<mod>.<command>` binding
-whose mod is not shipped: that key takes the shipped binding, or is dropped when the shipped keys have none. It never
-touches `settings.json`. Then:
+vibest itself never installs or updates these mods. Each vibest release carries them as
+`vibest-herdr-app-<version>.tar.gz`, built from the same commit as its vibestd and listed in the release's
+`SHA256SUMS`. To install or update them, paste this prompt to your coding agent, or follow it by hand; the sidebar's
+"mods need updating" note offers the same prompt with a copy button:
+
+```text
+Update vibest's herdr-app mods to match the installed vibest. Run vibest --version; it prints vibest v<version>. Download vibest-herdr-app-<version>.tar.gz and SHA256SUMS from https://github.com/vibest-dev/vibest/releases/download/v<version>/ and check that the archive's SHA-256 is the one SHA256SUMS lists for it; stop if it is not. The herdr-app home is $HERDR_APP_HOME, or ~/.config/herdr-app when that is unset. Unpack the archive into a temporary folder. In the home, replace each vibest item the archive holds (mods/vibest-*/, layouts/vibest.*, themes/vibest-*) whole, writing it under a temporary name beside the old one and renaming it into place, and delete each vibest-* mod, vibest.* layout and vibest-* theme in the home that the archive does not hold. Merge the archive's keys.json into the home's keys.json: keep every binding already there, except one to a vibest-<mod>.<command> whose mod the archive does not hold, and add the archive's sections and keys that are missing; if the home has no keys.json yet, open herdr-app once first. Never touch settings.json or anything not named vibest. To customise a vibest mod, layout or theme, copy it under a name that does not start with vibest first: the next update replaces it.
+```
+
+vibest's mods, layout and themes belong to vibest: every update replaces them whole, so copy one under a name that does
+not start with `vibest` before customising it. To install a local build instead, run `bun pack.ts <version> <dir>`
+and follow the same steps with `<dir>/vibest-herdr-app-<version>.tar.gz` in place of the download. Then:
 
 ```sh
-vibest herdr-app install
 herdr-app do layout.switch --name vibest
 ```
 

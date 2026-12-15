@@ -84,7 +84,7 @@ export class Projects implements ProjectsUi {
   pendingArchiveKey: string | null = null
   addedProjectId: string | null = null
   connectAttempts: ConnectAttempts = new Map()
-  copiedLogin: string | null = null
+  copiedText: string | null = null
 
   init(cx: AsyncContext): void {
     this.hovered = null
@@ -96,7 +96,7 @@ export class Projects implements ProjectsUi {
     this.pendingArchiveKey = null
     this.addedProjectId = null
     this.connectAttempts = new Map()
-    this.copiedLogin = null
+    this.copiedText = null
     this.feed = new SharedVibestState()
     this.cx = cx
   }
@@ -135,9 +135,9 @@ export class Projects implements ProjectsUi {
     })
   }
 
-  copyLogin(command: string, cx: Context): void {
+  copyText(command: string, cx: Context): void {
     cx.write_to_clipboard(command)
-    this.copiedLogin = command
+    this.copiedText = command
     cx.notify()
   }
 

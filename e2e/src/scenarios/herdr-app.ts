@@ -3,62 +3,46 @@ import path from "node:path"
 
 import type { Check } from "../check.ts"
 import { buildVersion, expect } from "../world.ts"
-import { downloadPath, installSh, out, serve, sha256, thisInstall, workDir } from "./update.ts"
+import { installSh, out, workDir } from "./update.ts"
 
 const checks: Array<Check> = [
   {
     id: "U22",
     title:
-      "vibest herdr-app install installs this version's herdr-app mods from its release into the herdr-app home: refused while that home does not exist; a vibest mod the person edited is replaced whole, vibest's keys join the person's, and settings.json is untouched",
+      "the release asset vibest-herdr-app-<version>.tar.gz holds vibest's mods, layout, themes and keys.json, and its sidebar carries the mods-need-updating note with the update prompt naming the asset and SHA256SUMS",
     run: async (w) => {
-      const root = await workDir(w, "u22-install")
-      const asset = `vibest-herdr-app-${buildVersion}.tar.gz`
+      const root = await workDir(w, "u22-pack")
+      const asset = path.join(root, `vibest-herdr-app-${buildVersion}.tar.gz`)
       const packer = path.join(path.dirname(installSh), "../../apps/vibest-herdr-app/pack.ts")
       const packed = await w.run(root, ["bun", packer, buildVersion, root], { timeoutMs: 120_000 })
 
       expect(packed.code === 0, `pack.ts exited ${packed.code}: ${out(packed)}`)
-      const tarball = path.join(root, asset)
-      const sums = `${await sha256(tarball)}  ${asset}\n`
+      const listed = await w.run(root, ["tar", "-tzf", asset])
+      const names = listed.stdout.split("\n")
 
-      const release = serve(
-        new Map([
-          [downloadPath(buildVersion, asset), () => new Response(Bun.file(tarball))],
-          [downloadPath(buildVersion, "SHA256SUMS"), () => new Response(sums)],
-        ]),
-      )
+      for (const name of [
+        "keys.json",
+        "layouts/vibest.json",
+        "themes/vibest-dark.json",
+        "mods/vibest-sidebar/main.js",
+      ]) {
+        expect(names.includes(name), `${asset} lacks ${name}: ${names.join(" ")}`)
+      }
 
-      try {
-        const install = await thisInstall(w, root, `${release.url}/releases`)
-        const home = path.join(root, "herdr-app")
-        const env = { HERDR_APP_HOME: home }
-        const refused = await install.vibest(["herdr-app", "install"], env)
-        expect(
-          refused.code === 1 && out(refused).includes(`HerdrAppNotFound: there is no herdr-app home at ${home}`),
-          `vibest herdr-app install without a home exited ${refused.code}: ${out(refused)}`,
-        )
+      const unpacked = path.join(root, "unpacked")
 
-        const settings = '{"theme":"mine"}\n'
-        await fs.mkdir(home)
-        await fs.writeFile(path.join(home, "settings.json"), settings)
-        await fs.writeFile(path.join(home, "keys.json"), '{"global":{"ctrl-tab":"tab.next"}}\n')
-        const first = await install.vibest(["herdr-app", "install"], env)
-        expect(first.code === 0, `vibest herdr-app install exited ${first.code}: ${out(first)}`)
-        const sidebar = path.join(home, "mods", "vibest-sidebar", "main.js")
-        const shipped = await fs.readFile(sidebar, "utf8")
-        const keys = JSON.parse(await fs.readFile(path.join(home, "keys.json"), "utf8"))
-        expect(
-          keys.global["ctrl-tab"] === "tab.next" && keys["layout:vibest"]["ctrl-tab"] === "vibest-sidebar.switch",
-          `keys.json after the install: ${JSON.stringify(keys)}`,
-        )
+      await fs.mkdir(unpacked)
+      const extracted = await w.run(root, ["tar", "-xzf", asset, "-C", unpacked])
 
-        await fs.writeFile(sidebar, `${shipped}\n// mine\n`)
-        const second = await install.vibest(["herdr-app", "install"], env)
+      expect(extracted.code === 0, `tar -x exited ${extracted.code}: ${out(extracted)}`)
+      const sidebar = await fs.readFile(path.join(unpacked, "mods", "vibest-sidebar", "main.js"), "utf8")
 
-        expect(second.code === 0, `vibest herdr-app install over an edited mod exited ${second.code}: ${out(second)}`)
-        expect((await fs.readFile(sidebar, "utf8")) === shipped, "the edited vibest mod was not replaced whole")
-        expect((await fs.readFile(path.join(home, "settings.json"), "utf8")) === settings, "settings.json was changed")
-      } finally {
-        await release.stop()
+      for (const text of [
+        "The vibest mods need updating to match vibest",
+        "vibest-herdr-app-<version>.tar.gz and SHA256SUMS",
+        "Never touch settings.json",
+      ]) {
+        expect(sidebar.includes(text), `the packed sidebar does not carry "${text}"`)
       }
     },
   },
