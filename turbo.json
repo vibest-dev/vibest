@@ -55,15 +55,6 @@
     "vibest-herdr-app#build": {
       "outputs": ["dist/**"]
     },
-    "@vibest/website#build": {
-      "inputs": [
-        "$TURBO_DEFAULT$",
-        "$TURBO_ROOT$/docs/**",
-        "!$TURBO_ROOT$/docs/testing/**",
-        "!$TURBO_ROOT$/docs/.turbo/*.log"
-      ],
-      "outputs": ["dist/**"]
-    },
     "dev": {
       "persistent": true,
       "cache": false
