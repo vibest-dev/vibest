@@ -12,12 +12,14 @@ export const InboxHandler = HttpApiBuilder.group(VibestApi, "server.inbox", (han
     const inbox = yield* Inbox.Service
 
     return handlers
-      .handle("inbox.take", () =>
+      .handle("inbox.take", ({ payload }) =>
         Effect.gen(function* () {
           const { sessionId } = yield* AgentCaller
           const request = yield* HttpServerRequest.HttpServerRequest
 
-          return yield* inbox.take(sessionId, processOf(reader(request.headers)))
+          return payload.wake === undefined
+            ? yield* inbox.take(sessionId, processOf(reader(request.headers)), payload.turn === true)
+            : yield* inbox.takeWoken(sessionId, payload.wake)
         }),
       )
       .handle("inbox.wait", () =>

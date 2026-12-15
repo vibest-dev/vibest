@@ -47,7 +47,15 @@ import { type ObservedEnd } from "./replies.ts"
 import { carrierSql } from "./sql-carrier.ts"
 import { sessionEdges, type RunLinks } from "./sql-edges.ts"
 import { sessionReads } from "./sql-reads.ts"
-import { isLiveSession, allocateExecution, currentProcessId, openExecution, sessionSql, startedAt } from "./sql.ts"
+import {
+  isLiveSession,
+  allocateExecution,
+  currentProcessId,
+  openExecution,
+  sessionSql,
+  startedAt,
+  wasTaken,
+} from "./sql.ts"
 import type { Input } from "./transition.ts"
 
 export * as SessionStore from "./store.ts"
@@ -832,12 +840,7 @@ export const make = Effect.gen(function* () {
       Effect.gen(function* () {
         const execution = yield* openExecution(sql, id)
 
-        if (execution === undefined) return false
-
-        const [row] = yield* sql<{ taken: number }>`SELECT (t.started_at IS NOT NULL OR t.typed IS NOT NULL) AS taken
-          FROM execution t WHERE t.session_id = ${id} AND t.id = ${execution}`
-
-        return row?.taken === 1
+        return execution !== undefined && (yield* wasTaken(sql, id, execution))
       }).pipe(Effect.orDie),
     ),
 

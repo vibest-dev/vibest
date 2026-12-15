@@ -102,6 +102,24 @@ describe("observed execution end", () => {
   )
 
   test(
+    "a prompt typed while a turn runs and one typed when idle each open their execution and take nothing: a pending row stays pending",
+    Effect.gen(function* () {
+      const integration = yield* Integration.Service
+      const { id, sessionStore, inboxStore, row } = yield* runWorking(yield* makeRepository, "pulling-claude")
+      const who = { id, harness: "pulling-claude" as const, process: row.process?.id }
+      yield* inboxStore.insertSend(id, "WAITING")
+      yield* integration.prompt(who, typedBody("typed while a turn runs"))
+      yield* integration.executionEnd(who, executionComplete("Turn 1 answer", (yield* sessionStore.openExecution(id))!))
+      assert.isDefined(yield* integration.prompt(who, typedBody("a typed question")))
+      assert.deepStrictEqual(
+        (yield* inboxStore.pendingInbox(id)).map((r) => r.text),
+        ["WAITING"],
+      )
+    }),
+    { hooked: ["pi", "pulling-claude"], harnesses: [PULLING_CLAUDE] },
+  )
+
+  test(
     "a prompt typed while a batch is claimed is its own execution, the batch's accept opens the next, and each keeps its reply",
     Effect.gen(function* () {
       const inbox = yield* Inbox.Service

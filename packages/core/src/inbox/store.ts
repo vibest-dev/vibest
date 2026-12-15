@@ -1,5 +1,6 @@
 import { type Actor } from "@vibest/schema/event"
 import { type Delivery, type InboxStatus, Session } from "@vibest/schema/session"
+import { SessionEvent } from "@vibest/schema/session-event"
 import { LayerNode } from "@vibest/util/layer-node"
 import { Clock, Context, Effect, Layer } from "effect"
 import { SecureRandom } from "effect/crypto"
@@ -10,7 +11,7 @@ import { type NewInboxRow, pinnedOwner } from "../database/rows.ts"
 import { PlatformNode } from "../effect/platform.ts"
 import { Projectors } from "../reactor.ts"
 import { nextBatch } from "../runtime/batch.ts"
-import { fromOldProcess, isLiveSession, openExecution } from "../session/sql.ts"
+import { fromOldProcess, isLiveSession, openExecution, wasTaken } from "../session/sql.ts"
 import {
   claimedIds,
   settleExecution,
@@ -55,16 +56,38 @@ export const make = Effect.gen(function* () {
       ).pipe(Effect.catchTags({ SqlError: Effect.die, SchemaError: Effect.die })),
   )
 
-  const takeable = (sessionId: string, process: number | undefined) =>
+  const steerable = (sessionId: string, execution: number | undefined) =>
+    Effect.gen(function* () {
+      if (execution === undefined || !(yield* wasTaken(sql, sessionId, execution))) return undefined
+      const steers = (yield* findSend(sql, sessionId, "pending")).filter((r) => r.delivery === "steer")
+
+      return steers.length === 0 ? undefined : steers
+    })
+
+  const takeable = (sessionId: string, process: number | undefined, turn: boolean) =>
     Effect.gen(function* () {
       if (!(yield* isLiveSession(sql, sessionId)) || (yield* fromOldProcess(sql, sessionId, process))) return undefined
 
-      if ((yield* openExecution(sql, sessionId)) !== undefined || (yield* claimedIds(sql, sessionId)).length > 0)
-        return undefined
+      const execution = yield* openExecution(sql, sessionId)
+
+      if (turn) return yield* steerable(sessionId, execution)
+
+      if (execution !== undefined || (yield* claimedIds(sql, sessionId)).length > 0) return undefined
       const pending = yield* findSend(sql, sessionId, "pending")
 
       return pending.length === 0 ? undefined : nextBatch(pending)
     })
+
+  const take = (sessionId: string, rows: ReadonlyArray<{ readonly id: number }>) =>
+    moveInbox(
+      sql,
+      bus,
+      sql`recipient_session_id = ${sessionId} AND ${sql.in(
+        "id",
+        rows.map((r) => r.id),
+      )}`,
+      "delivering",
+    )
 
   return {
     insertInbox: Effect.fn("InboxStore.insertInbox")((row: NewInboxRow, at?: number) =>
@@ -198,30 +221,50 @@ export const make = Effect.gen(function* () {
       Effect.orDie,
     ),
 
-    inboxReady: Effect.fn("InboxStore.inboxReady")((sessionId: string, process: number | undefined) =>
-      takeable(sessionId, process).pipe(
+    inboxReady: Effect.fn("InboxStore.inboxReady")((sessionId: string, process: number | undefined, turn = false) =>
+      takeable(sessionId, process, turn).pipe(
         Effect.map((batch) => batch !== undefined),
         Effect.orDie,
       ),
     ),
 
-    takeInbox: Effect.fn("InboxStore.takeInbox")((sessionId: string, process: number | undefined) =>
+    takeInbox: Effect.fn("InboxStore.takeInbox")((sessionId: string, process: number | undefined, turn = false) =>
       tx(
         Effect.gen(function* () {
-          const batch = yield* takeable(sessionId, process)
+          const batch = yield* takeable(sessionId, process, turn)
 
           if (batch === undefined) return undefined
-          yield* moveInbox(
-            sql,
-            bus,
-            sql`recipient_session_id = ${sessionId} AND ${sql.in(
-              "id",
-              batch.map((r) => r.id),
-            )}`,
-            "delivering",
-          )
+          yield* take(sessionId, batch)
 
           return batch
+        }),
+      ).pipe(Effect.orDie),
+    ),
+
+    takePending: Effect.fn("InboxStore.takePending")((sessionId: string) =>
+      tx(
+        Effect.gen(function* () {
+          if (!(yield* isLiveSession(sql, sessionId))) return undefined
+          const pending = yield* findSend(sql, sessionId, "pending")
+
+          if (pending.length === 0) return undefined
+          yield* take(sessionId, pending)
+
+          return pending
+        }),
+      ).pipe(Effect.orDie),
+    ),
+
+    returnClaimed: Effect.fn("InboxStore.returnClaimed")((sessionId: string, ids: ReadonlyArray<number>) =>
+      tx(
+        Effect.gen(function* () {
+          const claimed = yield* claimedIds(sql, sessionId, ids)
+          const at = yield* now
+
+          for (const messageId of claimed)
+            yield* publish(SessionEvent.InboxDeliveryReturned, { sessionId, messageId }, { at })
+
+          return claimed
         }),
       ).pipe(Effect.orDie),
     ),

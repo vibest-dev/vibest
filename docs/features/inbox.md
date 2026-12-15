@@ -21,14 +21,16 @@ delivered and its execution's reply can be read.
 
 ## S74. Steer a working session
 
-`vibest send --steer` speaks to a session now instead of after its execution: the running execution ends interrupted, as
-with `vibest interrupt`, and the message is the next input delivered, alone in an execution of its own, before any
-message queued earlier. Several steered messages waiting together go newest first, each alone. Messages already queued
-stay in the queue and are delivered afterwards, batched as in S2 and S70 (a message from the user goes apart from
-messages from sessions, plugins and vibest, which can put one in a later execution). It needs the right to interrupt
-that session as well as to send to it, so a routed steer must reach the owner live. A queued return to the sender’s origin cannot steer ([M2](environments.md#m2-messages-survive-a-lost-connection)). On an idle session it is a plain
-send, a session waiting for a free slot keeps its place, and on a session with no live process it is plain pending
-input, which starts or resumes the session.
+`vibest send --steer` is delivered at the session's next step without stopping it; a harness that cannot take it
+mid-turn is interrupted first. Claude Code, Pi and OpenCode take it between tool calls under the line `Steer: arrived
+while you worked.`, the model's next request carries it, and its row is delivered into that execution. Several steers
+waiting together go in one batch, in the order they were sent. A plain send made meanwhile still waits for the execution to end (S2),
+and a session that makes no further tool call gets the steer when the execution ends, first. A typed harness (agy,
+grok) has its running execution ended interrupted, as with `vibest interrupt`, and the steer is the next input, before
+any message queued earlier, batched as in S2 and S70; that needs the right to interrupt the session as well as to send
+to it. To a pull harness a steer needs only the right to send. A routed steer must reach the owner live. A queued return to the sender’s origin cannot steer ([M2](environments.md#m2-messages-survive-a-lost-connection)).
+On an idle session it is a plain send, a session waiting for a free slot keeps its place, and on a session with no live
+process it is plain pending input, which starts or resumes the session.
 
 ## S80. A typed message does not clear the box first
 
@@ -56,8 +58,9 @@ when its end hook comes seconds after the idle report, with no lost execution an
 ## S54. A first task is delivered once
 
 A session's original message is the one recorded with the session when it is created. It belongs to one execution, and
-no other message is delivered into that execution. It is marked delivered only when a handoff report names its id. Launch
-arguments alone never do. A message that arrives while that execution is still open stays out of it.
+no other message is delivered into that execution, except a steer: Claude Code, Pi and OpenCode take one into it at
+their next tool call (S74). It is marked delivered only when a handoff report names its id. Launch arguments alone never
+do. Any other message that arrives while that execution is still open stays out of it.
 
 ## Unconfirmed hand-over
 

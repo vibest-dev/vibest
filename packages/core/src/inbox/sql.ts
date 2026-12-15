@@ -55,7 +55,7 @@ export const findSend = (sql: SqlClient.SqlClient, sessionId: string, status: In
   return inboxWhere(
     sql,
     sql`m.recipient_session_id = ${sessionId} AND m.status = ${status} AND ${notDelegation}`,
-    sql`handoff DESC, m.delivery = 'steer' DESC, CASE WHEN m.delivery = 'steer' THEN -m.id ELSE m.id END`,
+    sql`handoff DESC, m.delivery = 'steer' DESC, m.id`,
   )
 }
 

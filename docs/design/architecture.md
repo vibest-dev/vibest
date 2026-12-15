@@ -99,7 +99,7 @@ manages it. Items marked planned are not built.
   hold after the last key ends, and on herdr and Rex at once. The harness definition's `clearKeys` (agy and grok name their own) follow the tracked open execution after an observed stop.
   Tracking is `Typed.prompt` for a typed handoff, or `openFirst` for the launch's first message in argv (agy's `--prompt-interactive` included).
   The stop is observed when that execution completed, failed, or was interrupted through its end hook within the stop wait; the terminal status is not read.
-  `session.interrupt`, a steered `session.send`, `session.stop`, and `session.archive` call that interrupt.
+  `session.interrupt`, a steered `session.send` to a harness that cannot take it mid-turn, `session.stop`, and `session.archive` call that interrupt.
   The keys remove the cancelled prompt the harness drew back, and can erase a draft the person typed during that execution.
   An unobserved stop sends no keys. A row with no session to go to is dropped.
 - **Delivery is by recipient.** `vibest send <id>` from the user reaches any unfinished session of the same project, the entry session included. A session reaches only sessions it has a directed `session_edge` link to; when its creator has ended, a message goes to the nearest session above it that is still running, locally or back to the origin. An execution end writes `session.execution.completed` (or `session.execution.failed` / `session.execution.interrupted`), and the completed event carries the reply
@@ -515,7 +515,7 @@ How an execution ends:
   earlier activity and changes nothing.
 - Queued Messages: one wake is one delivery; the batch goes pending, delivering, delivered, or failed with the owner
   told. A batch is every queued message up to the first one of the other kind: the user's own messages (sent bare) or
-  every other sender's (wrapped), never both. A steered message is taken before that, newest first and alone. A batch of three or more wrapped messages, or of two over 16 KiB, is
+  every other sender's (wrapped), never both. Steered messages go first, in the order they were sent, in the same batch; while a turn runs a harness that takes its inbox takes only them. A batch of three or more wrapped messages, or of two over 16 KiB, is
   written to one `inbox-<session>-<first inbox id>.md` file in the project scratchpad and delivered as one `<vibest-message>`
   naming the file with a one-line index (`Inbox.render`, used by typed and pulled delivery alike); a failed write
   delivers it inline. A broken connection before the handover leaves it pending for the next check; after it, the text may have

@@ -6,6 +6,7 @@ import { HARNESSES, PULLING_PI } from "@vibest/core/fakes/harnesses"
 import { until } from "@vibest/core/fakes/observe"
 import { makeRepository } from "@vibest/core/fakes/repository"
 import { Inbox } from "@vibest/core/inbox"
+import { WAKE_LINE } from "@vibest/core/inbox/spill"
 import { InboxStore } from "@vibest/core/inbox/store"
 import { RemoteStore } from "@vibest/core/remote/store"
 import { Session } from "@vibest/core/session"
@@ -302,65 +303,38 @@ describe.concurrent("an idle session takes its next batch", () => {
     }),
   )
 
+  const steerFrom = (
+    sessionStore: SessionStore.Interface,
+    inboxStore: InboxStore.Interface,
+    entryId: string,
+    sender: string,
+    text: string,
+  ) =>
+    inboxStore.insertSend(
+      entryId,
+      text,
+      { type: "session", environmentId: sessionStore.environmentId, sessionId: SessionId.make(sender) },
+      undefined,
+      "steer",
+    )
+
   test(
-    "a refusal reported again types the batch no second time, also through a rebuilt Session service",
+    "a refused take returns its rows to pending and types only the wake line, once also when reported again through a rebuilt Session service",
     Effect.gen(function* () {
-      const { sessions, inbox, entryId } = yield* entryAsked
+      const { sessions, inbox, entryId, sender } = yield* entryAsked
       const herdr = yield* FakeRuntime
       const { messageIds: ids } = (yield* inbox.take(entryId, undefined))!
-      yield* sessions.typeTaken(entryId, ids)
+      yield* sessions.refused(entryId, ids)
       const restarted = yield* restartSessions
-      yield* restarted.typeTaken(entryId, ids)
-      const typed = yield* herdr.callsTo("send")
-      assert.lengthOf(
-        typed.filter((c) => c.text?.includes("a question")),
-        1,
-      )
-    }),
-  )
-
-  test(
-    "a batch an earlier vibestd took is never typed by the fallback, ends not_started without a failure and waits again",
-    Effect.gen(function* () {
-      const { sessionStore, inboxStore, sessions, entryId, sender } = yield* entryAsked
-      const herdr = yield* FakeRuntime
-      const rows = (yield* inboxStore.takeInbox(entryId, undefined))!
-      yield* sessions.typeTaken(
-        entryId,
-        rows.map((r) => r.id),
-      )
-      const typed = yield* herdr.callsTo("send")
-      assert.lengthOf(
-        typed.filter((c) => c.text?.includes("a question")),
-        0,
-      )
-      yield* TestClock.adjust("9 seconds")
-      yield* notStarted(sessionStore, entryId)
+      yield* restarted.refused(entryId, ids)
+      const typed = (yield* herdr.callsTo("send")).map((c) => c.text)
+      assert.deepStrictEqual(typed.filter((t) => t?.startsWith(WAKE_LINE) || t?.includes("a question")).length, 1)
       assert.deepStrictEqual(yield* inboxStatuses(sender), ["pending"])
-      assert.isUndefined(yield* sessionStore.openExecution(entryId))
     }),
   )
 
   test(
-    "a batch accepted and closed before the fallback send is not typed, and typing opens no second execution",
-    Effect.gen(function* () {
-      const { sessionStore, sessions, inbox, entryId } = yield* entryAsked
-      const herdr = yield* FakeRuntime
-      const { messageIds: ids } = (yield* inbox.take(entryId, undefined))!
-      const execution = (yield* sessionStore.acceptClaim(entryId, ids))!
-      yield* sessionStore.closeExecution(entryId, execution, "completed", {})
-      yield* sessions.typeTaken(entryId, ids)
-      const typed = yield* herdr.callsTo("send")
-      assert.lengthOf(
-        typed.filter((c) => c.text?.includes("a question")),
-        0,
-      )
-      assert.isUndefined(yield* sessionStore.openExecution(entryId))
-    }),
-  )
-
-  test(
-    "a late refusal of a closed batch does not type the batch claimed after it, which its own refusal still types once",
+    "a late refusal of an accepted batch types nothing, and the refusal of the batch claimed after it types the wake line",
     Effect.gen(function* () {
       const { sessionStore, inboxStore, sessions, inbox, entryId, sender } = yield* entryAsked
       const herdr = yield* FakeRuntime
@@ -373,53 +347,85 @@ describe.concurrent("an idle session takes its next batch", () => {
         sessionId: sender,
       })
       const { messageIds: second } = (yield* inbox.take(entryId, undefined))!
+      const woken = Effect.map(herdr.callsTo("send"), (calls) => calls.filter((c) => c.text?.startsWith(WAKE_LINE)))
 
-      const typedSecond = Effect.map(herdr.callsTo("send"), (calls) =>
-        calls.filter((c) => c.text?.includes("a second question")),
-      )
-
-      yield* sessions.typeTaken(entryId, first)
-      assert.lengthOf(yield* typedSecond, 0)
-      yield* sessions.typeTaken(entryId, second)
-      assert.lengthOf(yield* typedSecond, 1)
+      yield* sessions.refused(entryId, first)
+      assert.lengthOf(yield* woken, 0)
+      yield* sessions.refused(entryId, second)
+      assert.lengthOf(yield* woken, 1)
+      assert.isUndefined(yield* sessionStore.openExecution(entryId))
     }),
   )
 
   test(
-    "the fallback types a spilled batch exactly as it was taken, so the harness can match it",
+    "the wake line typed after a refusal carries an id; a take with that id takes every pending row once, steer first, and a take with any other id takes nothing",
     Effect.gen(function* () {
       const { sessionStore, inboxStore, sessions, inbox, entryId, sender } = yield* entryAsked
       const herdr = yield* FakeRuntime
-      yield* inboxStore.insertSend(entryId, "a second question", {
-        type: "session",
-        environmentId: sessionStore.environmentId,
-        sessionId: sender,
-      })
-      yield* inboxStore.insertSend(entryId, "a third question", {
-        type: "session",
-        environmentId: sessionStore.environmentId,
-        sessionId: sender,
-      })
-      const taken = (yield* inbox.take(entryId, undefined))!
-      assert.lengthOf(taken.messageIds, 3)
-      yield* sessions.typeTaken(entryId, taken.messageIds)
-      const typed = (yield* herdr.callsTo("send")).map((c) => c.text)
-      assert.deepStrictEqual(typed.at(-1), taken.content)
+      const { messageIds } = (yield* inbox.take(entryId, undefined))!
+      yield* steerFrom(sessionStore, inboxStore, entryId, sender, "a steer")
+      yield* sessions.refused(entryId, messageIds)
+      const typed = (yield* herdr.callsTo("send")).map((c) => c.text).find((t) => t?.startsWith(WAKE_LINE))!
+      const wake = /^vibest: you have new messages \[([a-z0-9]{6})\]$/.exec(typed)![1]!
+      assert.isUndefined(yield* inbox.takeWoken(entryId, "000000"))
+      const woken = (yield* inbox.takeWoken(entryId, wake))!
+      assert.isFalse(woken.content.startsWith("Steer:"))
+      assert.isBelow(woken.content.indexOf("a steer"), woken.content.indexOf("a question"))
+      assert.isUndefined(yield* inbox.takeWoken(entryId, wake))
+      const execution = (yield* sessions.userPrompt(entryId, typed))!
+      assert.strictEqual(yield* sessionStore.acceptClaim(entryId, woken.messageIds), execution)
+      assert.deepStrictEqual(yield* inboxStatuses(sender), ["delivered", "delivered"])
     }),
   )
 
   test(
-    "a typed prompt during a claim opens its own execution, and the claim's accept joins the execution still open",
+    "a turn take during a started execution takes only the pending steers, under the steer header, and leaves follow-ups pending",
     Effect.gen(function* () {
-      const { sessionStore, sessions, inbox, entryId, sender } = yield* entryAsked
-      const { messageIds: ids } = (yield* inbox.take(entryId, undefined))!
-      yield* sessions.typeTaken(entryId, ids)
-      assert.isUndefined(yield* sessionStore.openExecution(entryId))
-      yield* sessions.userPrompt(entryId, "a question")
-      const typed = (yield* sessionStore.openExecution(entryId))!
-      assert.deepStrictEqual(yield* inboxStatuses(sender), ["delivering"])
-      assert.strictEqual(yield* sessionStore.acceptClaim(entryId, ids), typed)
-      assert.deepStrictEqual(yield* inboxStatuses(sender), ["delivered"])
+      const { sessionStore, inboxStore, sessions, inbox, entryId, sender } = yield* entryAsked
+      const execution = (yield* sessions.userPrompt(entryId, "working"))!
+      assert.isUndefined(yield* inbox.take(entryId, undefined, true))
+      assert.isUndefined(yield* inbox.take(entryId, undefined))
+      yield* steerFrom(sessionStore, inboxStore, entryId, sender, "a steer")
+      assert.strictEqual(yield* inbox.wait(entryId, undefined), "ready")
+      const steered = (yield* inbox.take(entryId, undefined, true))!
+      assert.isTrue(steered.content.startsWith("Steer: arrived while you worked.\n\n"))
+      assert.include(steered.content, "a steer")
+      assert.notInclude(steered.content, "a question")
+      yield* steerFrom(sessionStore, inboxStore, entryId, sender, "a second steer")
+      const again = (yield* inbox.take(entryId, undefined, true))!
+      assert.include(again.content, "a second steer")
+      assert.strictEqual(yield* sessionStore.acceptClaim(entryId, steered.messageIds), execution)
+      assert.strictEqual(yield* sessionStore.acceptClaim(entryId, again.messageIds), execution)
+      assert.deepStrictEqual(yield* inboxStatuses(sender), ["pending", "delivered", "delivered"])
+    }),
+  )
+
+  test(
+    "steers go in the order they were sent, ahead of follow-ups, in a turn take and an idle take",
+    Effect.gen(function* () {
+      const { sessionStore, inboxStore, sessions, inbox, entryId, sender } = yield* entryAsked
+      yield* steerFrom(sessionStore, inboxStore, entryId, sender, "use 3000")
+      yield* steerFrom(sessionStore, inboxStore, entryId, sender, "no, use 4000")
+      const idle = (yield* inboxStore.pendingInbox(entryId)).map((r) => r.text)
+      assert.lengthOf(idle, 3)
+      assert.include(idle[0], "use 3000")
+      assert.include(idle[1], "no, use 4000")
+      yield* sessions.userPrompt(entryId, "working")
+      const steered = (yield* inbox.take(entryId, undefined, true))!
+      assert.isBelow(steered.content.indexOf("use 3000"), steered.content.indexOf("no, use 4000"))
+    }),
+  )
+
+  test(
+    "an idle take batches follow-ups and steers together, steers first, with no header",
+    Effect.gen(function* () {
+      const { sessionStore, inboxStore, inbox, entryId, sender } = yield* entryAsked
+      yield* steerFrom(sessionStore, inboxStore, entryId, sender, "a steer")
+      assert.isUndefined(yield* inbox.take(entryId, undefined, true))
+      const taken = (yield* inbox.take(entryId, undefined))!
+      assert.lengthOf(taken.messageIds, 2)
+      assert.isTrue(taken.content.startsWith("<"))
+      assert.isBelow(taken.content.indexOf("a steer"), taken.content.indexOf("a question"))
     }),
   )
 

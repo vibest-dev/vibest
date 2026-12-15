@@ -181,9 +181,13 @@ const integration = (ctx: Context, sessionId: string) =>
 
           if (session === undefined || (yield* Ref.get(busy)) || (yield* Ref.get(initial)) !== undefined) return
 
-          const taken = yield* withVibest(yield* claim, (client) => client["server.inbox"]["inbox.take"](), {
-            start: false,
-          })
+          const taken = yield* withVibest(
+            yield* claim,
+            (client) => client["server.inbox"]["inbox.take"]({ payload: {} }),
+            {
+              start: false,
+            },
+          )
 
           if (taken === undefined) return
           yield* Ref.set(busy, true)

@@ -218,6 +218,16 @@ export const InboxSignal = Schema.Union([
 
 export type InboxSignal = typeof InboxSignal.Type
 
+export const InboxTakeInput = Schema.Struct({
+  turn: Schema.optionalKey(Schema.Boolean).annotate({
+    description: "Take while a turn runs: only steered messages, for the open execution",
+  }),
+  wake: Schema.optionalKey(Schema.String).annotate({
+    description:
+      "The id in the wake line vibestd typed after a refused submit: take everything pending for the turn it starts",
+  }),
+})
+
 export const InboxWaited = Schema.Struct({
   ready: Schema.Boolean,
   interruptExecutionId: Schema.optionalKey(Schema.Number),

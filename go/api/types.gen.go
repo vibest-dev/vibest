@@ -9834,6 +9834,19 @@ type HookReadyRequest = HookReadyInput
 
 type HookReadyResponse = HookReady
 
+type InboxTakeRequest struct {
+	Turn *bool   `json:"turn,omitzero"`
+	Wake *string `json:"wake,omitzero"`
+}
+
+func (v InboxTakeRequest) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *InboxTakeRequest) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
 type InboxTakeResponseDetailItemSenderSession struct {
 	EnvironmentID EnvironmentID `json:"environmentId"`
 	SessionId     string        `json:"sessionId"`

@@ -226,19 +226,16 @@ export const make = Effect.gen(function* () {
       .pipe(Effect.orDie)
   })
 
-  const typeTaken = Effect.fn("Delivery.typeTaken")(function* (id: Session.Id, ids: ReadonlyArray<number>) {
+  const refused = Effect.fn("Delivery.refused")(function* (id: Session.Id, ids: ReadonlyArray<number>) {
     yield* locks.withLock(id)(
       Effect.gen(function* () {
         const session = yield* sessionStore.getSession(id)
 
-        if (session === undefined || (yield* inboxStore.claimed(id, ids)).length === 0) return
-        const text = yield* inbox.claimRetype(id)
-
-        if (text === undefined) return
+        if (session === undefined || (yield* inboxStore.returnClaimed(id, ids)).length === 0) return
         const h = yield* runtimes.route(runtimeOf(session))
         const terminal = terminalOf(session)?.target
 
-        if (terminal !== undefined) yield* h.send(terminal, { text }).pipe(Effect.ignore)
+        if (terminal !== undefined) yield* h.send(terminal, { text: yield* inbox.wakeLine(id) }).pipe(Effect.ignore)
       }).pipe(Effect.catchTag("NoRuntime", () => Effect.void)),
     )
   })
@@ -251,7 +248,7 @@ export const make = Effect.gen(function* () {
     wakes.wake(event.data.sessionId, { rows: new Set([event.data.messageId]), ended: false }),
   )
 
-  return { deliverQueued, send, admit, interrupt, userPrompt, typeTaken }
+  return { deliverQueued, send, admit, interrupt, userPrompt, refused }
 })
 
 export type Interface = Effect.Success<typeof make>

@@ -12,6 +12,21 @@ const INDEX_LIMIT = 20
 
 const LINE_LIMIT = 120
 
+export const WAKE_LINE = "vibest: you have new messages"
+
+export type Arrival = "plain" | "turn"
+
+const ARRIVAL_HEADER = {
+  plain: undefined,
+  turn: "Steer: arrived while you worked.",
+} satisfies Record<Arrival, string | undefined>
+
+export const headed = (arrival: Arrival, text: string) => {
+  const header = ARRIVAL_HEADER[arrival]
+
+  return header === undefined ? text : `${header}\n\n${text}`
+}
+
 export const content = (batch: ReadonlyArray<InboxRow>) => batch.map((r) => r.text).join("\n\n")
 
 export const spills = (batch: ReadonlyArray<InboxRow>) =>

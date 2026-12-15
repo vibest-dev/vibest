@@ -133,7 +133,7 @@ export interface Interface {
     process?: number,
     newTurn?: boolean,
   ) => Effect.Effect<number | undefined>
-  readonly typeTaken: (id: SessionSchema.Id, ids: ReadonlyArray<number>) => Effect.Effect<void>
+  readonly refused: (id: SessionSchema.Id, ids: ReadonlyArray<number>) => Effect.Effect<void>
   readonly inMemory: Effect.Effect<{
     readonly tracked: number
     readonly locks: number
@@ -151,7 +151,7 @@ export const make = Effect.gen(function* () {
   const sessionLive = yield* SessionLive.Service
   const locks = yield* SessionLocks.Service
   const { get, result, status, list, statuses } = yield* Infos.Service
-  const { send, admit, interrupt, userPrompt, typeTaken } = yield* Delivery.Service
+  const { send, admit, interrupt, userPrompt, refused } = yield* Delivery.Service
   const reconcile = yield* Reconcile.Service
   const { run, handoff } = yield* Dispatch.Service
   const { archive, stop } = yield* Archive.Service
@@ -194,7 +194,7 @@ export const make = Effect.gen(function* () {
     statuses,
     list,
     check: reconcile.check,
-    typeTaken,
+    refused,
     userPrompt,
     inMemory: Effect.gen(function* () {
       return {
