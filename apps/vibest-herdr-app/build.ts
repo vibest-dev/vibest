@@ -11,6 +11,8 @@ await fs.cp(path.join(src, "layouts"), path.join(dist, "layouts"), { recursive: 
 
 await fs.cp(path.join(src, "themes"), path.join(dist, "themes"), { recursive: true })
 
+await fs.copyFile(path.join(src, "keys.json"), path.join(dist, "keys.json"))
+
 for await (const entry of new Bun.Glob("mods/*/index.ts").scan(src)) {
   const mod = path.dirname(entry)
 
