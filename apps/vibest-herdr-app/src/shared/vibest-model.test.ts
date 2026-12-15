@@ -4,7 +4,9 @@ import { cannotWatch, MODS_OUTDATED, NOT_CONNECTED, REFUSED, refusalNote } from 
 
 describe("watch notes", () => {
   it("tells the person to update the mods when vibest refuses their protocol", () => {
-    expect(refusalNote("ProtocolRejected")).toBe("The vibest mods need updating to match vibest")
+    expect(refusalNote("ProtocolRejected")).toBe(
+      "The vibest mods need updating to match vibest: run vibest herdr-app install",
+    )
   })
 
   it("says vibest refused the connection for any other refusal, never the daemon's own words", () => {

@@ -1,5 +1,3 @@
-// The release asset: bun pack.ts <version> <outdir> builds dist/ and writes <outdir>/vibest-herdr-app-<version>.tar.gz,
-// which `vibest herdr-app install` and `vibest upgrade` download for that version.
 import path from "node:path"
 
 import "./build.ts"

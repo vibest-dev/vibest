@@ -23,6 +23,7 @@ func visibleCommand() *Command {
 		serverCommand(),
 		authCommand(),
 		secretCommand(),
+		herdrAppCommand(),
 	}
 	for i := range Endpoints {
 		endpoint := &Endpoints[i]

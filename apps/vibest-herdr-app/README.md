@@ -1,6 +1,7 @@
 # vibest-herdr-app
 
-Vibest's own interface for [herdr-app](https://herdr.dev) 0.1.18. Private: not published, not part of a release.
+Vibest's own interface for [herdr-app](https://herdr.dev) 0.1.18. Not published to npm: each vibest release carries it as
+`vibest-herdr-app-<version>.tar.gz`, built from the same commit as its vibestd, and `vibest herdr-app install` installs it.
 
 ## What it shows
 
@@ -29,7 +30,7 @@ Source lives in `src/`, laid out like the herdr-app home it installs into (`~/.c
 | `src/mods/<name>/`                                            | one mod: `mod.json`, `index.ts`, its other sources and tests |
 | `src/shared/`                                                 | code two or more mods use, with its tests                    |
 | `types/herdr-app-0.1.18/`                                     | herdr-app's own `herdr.d.ts` and `gpui-kit.d.ts`, unchanged  |
-| `build.ts`, `install.ts`                                      | the build (`src/` to `dist/`) and the install                |
+| `build.ts`, `pack.ts`                                         | the build (`src/` to `dist/`) and the release asset          |
 
 ## Look
 
@@ -203,12 +204,17 @@ pnpm --filter vibest-herdr-app test    # the tests beside the code, and the mod 
 pnpm --filter vibest-herdr-app check   # herdr-app check on every dist/mods/*/ folder
 ```
 
-Install builds, copies `dist/` into the herdr-app home and merges `src/keys.json` into its `keys.json`. A key
-the person already bound stays theirs and is reported, except a `vibest-<mod>.<command>` binding whose mod is not
-in `dist/mods`: that key takes the shipped binding, or is dropped when the shipped keys have none:
+`vibest herdr-app install` downloads this vibest version's `vibest-herdr-app-<version>.tar.gz` and installs it into
+the herdr-app home; once installed, `vibest upgrade` updates it with vibestd. It follows herdr-app's rule for its own
+shipped mods: a mod, layout or theme as vibest installed it is replaced, one the person edited is kept as
+`<name>-edited` beside the new copy, and one vibest no longer ships is removed only if untouched
+(`vibest-installed.json` in the home records what was installed). It merges `keys.json` into the home's
+`keys.json`: a key the person already bound stays theirs and is reported, except a `vibest-<mod>.<command>` binding
+whose mod is not shipped: that key takes the shipped binding, or is dropped when the shipped keys have none. It never
+touches `settings.json`. Then:
 
 ```sh
-pnpm --filter vibest-herdr-app setup
+vibest herdr-app install
 herdr-app do layout.switch --name vibest
 ```
 
