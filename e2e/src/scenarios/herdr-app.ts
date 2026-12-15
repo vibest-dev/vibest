@@ -39,8 +39,9 @@ const checks: Array<Check> = [
 
       for (const text of [
         "The vibest mods need updating to match vibest",
-        "vibest-herdr-app-<version>.tar.gz and SHA256SUMS",
-        "Never touch settings.json",
+        "Update mods",
+        "vibest-herdr-app-<version>.tar.gz",
+        "SHA256SUMS",
       ]) {
         expect(sidebar.includes(text), `the packed sidebar does not carry "${text}"`)
       }

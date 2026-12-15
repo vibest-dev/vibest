@@ -12,7 +12,7 @@ import { openProject, openProjectNewMenu, relativeTime, type Selected, statusTex
 import { SMALL, TEXT } from "../../shared/text-size.ts"
 import type { Theme } from "../../shared/theme-colors.ts"
 import { CLEAR, RADIUS, RADIUS_SMALL } from "../../shared/tokens.ts"
-import { MODS_OUTDATED, UPDATE_MODS_PROMPT } from "../../shared/vibest-model.ts"
+import { UPDATE_MODS_PROMPT } from "../../shared/vibest-model.ts"
 import type { MachineLinkRow } from "./machine-links.ts"
 import { projectCard } from "./project-card.ts"
 
@@ -225,44 +225,18 @@ export class ProjectsView {
   }
 
   updateMods(): Element {
-    const t = this.t
-
-    return h_flex()
-      .mx(4)
-      .px(8)
-      .py(6)
-      .gap(8)
-      .items_center()
-      .flex_none()
-      .text_size(SMALL())
-      .child(
-        div()
-          .flex_1()
-          .min_w(0)
-          .text_color(t.muted)
-          .child("Paste this prompt to your coding agent, or follow it by hand."),
-      )
-      .child(
-        actionPill(
-          t,
-          "update-mods-prompt-copy",
-          this.ui.copiedText === UPDATE_MODS_PROMPT ? "Copied" : "Copy prompt",
-          false,
-          false,
-          (cx) => this.ui.copyText(UPDATE_MODS_PROMPT, cx),
-        ),
-      )
+    return actionPill(this.t, "update-mods", "Update mods", true, false, (cx) =>
+      this.ui.copyText(UPDATE_MODS_PROMPT, cx),
+    )
   }
 
   section(groups: readonly ProjectGroup[], links: readonly MachineLinkRow[], note: string) {
     const t = this.t
 
-    const listed =
+    const projectRows =
       groups.length === 0
         ? [div().mx(4).px(8).pt(8).text_size(TEXT()).text_color(t.muted).child("No vibest projects yet.")]
         : groups.map((g, i) => this.group(g, i))
-
-    const projectRows = note === MODS_OUTDATED ? [this.updateMods(), ...listed] : listed
 
     return {
       header: h_flex()
