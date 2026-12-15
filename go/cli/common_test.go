@@ -138,12 +138,14 @@ func (s *mockServer) one(t testing.TB) testkit.Request {
 func hostEnv() []string {
 	var env []string
 	for _, entry := range os.Environ() {
-		if !strings.HasPrefix(entry, "VIBEST_") {
+		if !strings.HasPrefix(entry, "VIBEST_") && !strings.HasPrefix(entry, "HERDR_APP_HOME=") {
 			env = append(env, entry)
 		}
 	}
-	return env
+	return append(env, "HERDR_APP_HOME="+noHerdrAppHome)
 }
+
+const noHerdrAppHome = "/nonexistent/herdr-app"
 
 func installedWith(t testing.TB, vibestd string) string {
 	t.Helper()

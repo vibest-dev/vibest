@@ -109,6 +109,7 @@ func runUpgrade(request upgradeRequest) error {
 		return errors.New("InvalidInput: --beta and --stable choose opposite channels; pass one")
 	}
 	if request.restartAfter {
+		updateHerdrApp()
 		return restartAgents(Version, request.yes, restartForUpgrade, request.afterPid)
 	}
 	home := sock.VibestHome()
@@ -191,6 +192,7 @@ func runUpgrade(request upgradeRequest) error {
 	} else {
 		running = &ping
 	}
+	replaced := false
 	switch serverPlan(running, target.version, target.command) {
 	case planNone:
 		return nil
@@ -200,6 +202,7 @@ func runUpgrade(request upgradeRequest) error {
 			return replaceFailedError(target, failed, back, running, home)
 		}
 		WriteStdoutLine("vibestd replaced; agents kept running")
+		replaced = true
 	}
 	serving, servingErr := client.Ping()
 	progress.clear()
@@ -212,6 +215,9 @@ func runUpgrade(request upgradeRequest) error {
 			return errors.New("UpgradeFailed: " + err.Error() + ". vibest " + target.version + " is installed and vibestd runs it; to restart the agents still on the old integration, run vibest upgrade again")
 		}
 		return nil
+	}
+	if replaced && target.version == Version {
+		updateHerdrApp()
 	}
 	return restartAgents(target.version, request.yes, restartForUpgrade, uint32(os.Getpid()))
 }
