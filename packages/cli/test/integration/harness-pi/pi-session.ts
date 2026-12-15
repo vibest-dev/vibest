@@ -1,10 +1,8 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent"
 import { testLayer } from "@vibest/cli/fakes/fakes"
-import { asCli, test as rpcTest } from "@vibest/cli/fakes/rpc-helpers"
+import { test as rpcTest } from "@vibest/cli/fakes/rpc-helpers"
 import { type TestServices } from "@vibest/cli/fakes/session"
-import { connect } from "@vibest/client/client"
 import { CLAUDE, AGY, PI } from "@vibest/core/fakes/harnesses"
-import { makeRepository } from "@vibest/core/fakes/repository"
 import * as FakeSpawner from "@vibest/core/fakes/spawner"
 import { Project } from "@vibest/core/project"
 import { extension, services } from "@vibest/harness-pi/src/extension.ts"
@@ -143,12 +141,6 @@ export const executionEnd = (mode: string, sessionId: string, notes: Array<strin
   mode,
   sessionManager: { getSessionId: () => sessionId },
   ui: { notify: (message: string) => void notes.push(message) },
-})
-
-export const cli = Effect.gen(function* () {
-  const root = yield* makeRepository
-
-  return yield* asCli(yield* connect((yield* Layout).socket), root)
 })
 
 export const idleRow = <H extends "pi" | "claude">(harnessId: H) => ({
