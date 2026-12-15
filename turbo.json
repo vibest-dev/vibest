@@ -55,6 +55,10 @@
     "vibest-herdr-app-layout#build": {
       "outputs": ["dist/**"]
     },
+    "@vibest/website#build": {
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/docs/features/**", "$TURBO_ROOT$/docs/design/**"],
+      "outputs": [".cloudflare/output/**"]
+    },
     "dev": {
       "persistent": true,
       "cache": false
