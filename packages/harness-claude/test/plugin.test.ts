@@ -713,6 +713,22 @@ describe("Claude plugin inbox", () => {
     )
   })
 
+  it("a wake line typed after a draft Claude put back still takes the pending messages by its id", async () => {
+    const h = host()
+    h.state.answer = (r) =>
+      (r.body as { wake?: string }).wake === "ab12cd"
+        ? { status: 200, body: { messageIds: [1], content: "first", detail: [] } }
+        : inbox(r, [])
+
+    await h.start()
+    const entered = (await h.prompt("my draft vibest: you have new messages [ab12cd]", { kind: "composer" })) as {
+      context?: string[]
+    }
+
+    await settle()
+    assert.deepStrictEqual(entered.context, ["first"])
+  })
+
   it("after a refused submit it stops asking until a turn starts; the wake line vibestd types takes the pending messages by its id as context and reports them accepted", async () => {
     const h = host()
     const takes = [batch(1, [{ sender: { type: "vibest" }, text: "same" }], "first")]
