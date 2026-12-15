@@ -6,7 +6,7 @@ import { Claim, claimHeaders, hookCall, HttpConnector, makeClient } from "@vibes
 import { SocketConnector } from "@vibest/client/socket-connector"
 import { nodeUnixHttpClient } from "@vibest/client/unix-http.node"
 import { Layout, VibestCommand } from "@vibest/schema/layout"
-import { Accepted, senderHead } from "@vibest/schema/session"
+import { Accepted, senderHead, type Taken } from "@vibest/schema/session"
 import {
   Cause,
   Config,
@@ -175,30 +175,36 @@ const integration = (ctx: Context, sessionId: string) =>
           Effect.ignore,
         )
 
+      const hand = (session: string, taken: Taken, delivery: "queue" | "steer") =>
+        Effect.tryPromise(() =>
+          ctx.session.prompt({
+            sessionID: session,
+            text: `${[...new Set(taken.detail.map((entry) => senderHead(entry.sender)))].join("\n")}\n\n${taken.content}`,
+            metadata: { vibest: { ids: [...taken.messageIds] } },
+            delivery,
+          }),
+        )
+
       const takeNext = taking.withPermit(
         Effect.gen(function* () {
           const session = yield* Ref.get(current)
 
-          if (session === undefined || (yield* Ref.get(busy)) || (yield* Ref.get(initial)) !== undefined) return
+          if (session === undefined || (yield* Ref.get(initial)) !== undefined) return
+          const turn = yield* Ref.get(busy)
 
           const taken = yield* withVibest(
             yield* claim,
-            (client) => client["server.inbox"]["inbox.take"]({ payload: {} }),
+            (client) => client["server.inbox"]["inbox.take"]({ payload: turn ? { turn } : {} }),
             {
               start: false,
             },
           )
 
           if (taken === undefined) return
+
+          if (turn) return yield* hand(session, taken, "steer")
           yield* Ref.set(busy, true)
-          yield* Effect.tryPromise(() =>
-            ctx.session.prompt({
-              sessionID: session,
-              text: `${[...new Set(taken.detail.map((entry) => senderHead(entry.sender)))].join("\n")}\n\n${taken.content}`,
-              metadata: { vibest: { ids: [...taken.messageIds] } },
-              delivery: "queue",
-            }),
-          ).pipe(Effect.tapError(() => Ref.set(busy, false)))
+          yield* hand(session, taken, "queue").pipe(Effect.tapError(() => Ref.set(busy, false)))
         }).pipe(Effect.ignore),
       )
 

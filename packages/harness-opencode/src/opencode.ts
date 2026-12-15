@@ -46,7 +46,7 @@ export interface Context {
       readonly sessionID: string
       readonly text: string
       readonly metadata: { readonly vibest: Schema.JsonObject }
-      readonly delivery: "queue"
+      readonly delivery: "queue" | "steer"
     }) => Promise<void>
     readonly context: (input: { readonly sessionID: string }) => Promise<ReadonlyArray<Message>>
     readonly get: (input: { readonly sessionID: string }) => Promise<{ readonly parentID?: string }>

@@ -175,7 +175,8 @@ default model and a resumed session keeps the model it already has. Prompts of O
 ## H20. OpenCode keeps the person's draft and its own subagents apart
 
 A draft typed in OpenCode's input box stays there, unsent, while a `vibest send` is delivered as its own execution, because
-the plugin hands messages to OpenCode's session queue, not to the input box. A subagent's child session finishing does not end
+the plugin hands messages to OpenCode's session queue, not to the input box; a steered message goes in with OpenCode's
+`steer` delivery while it works (S85). A subagent's child session finishing does not end
 the parent's execution or give it the child's reply.
 
 ## H21. OpenCode with a real model
@@ -194,3 +195,8 @@ A harness whose model listing hangs or fails holds up nothing else: right after 
 once and `vibest run` with another harness starts without waiting on it. `vibest harness models <harness>` then names the
 failure (a listing is given up after 15 seconds). Routing still offers such a harness; a session started with it is refused
 before launch with the reason its models could not be listed.
+
+## H24. Pi reports the conversation it switches to
+
+A Pi root session reports its conversation when it starts. `/new`, `/resume` and `/fork` in its TUI each report the
+conversation they open before the next execution, and that execution runs in it, in the same vibest session.
