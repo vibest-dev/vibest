@@ -89,6 +89,10 @@ const checks: Array<Check> = [
       const refused = await updateMods(filesHost(w, root, home), `file://${root}`)
 
       expect(refused.error === "the checksum does not match", `a wrong checksum gave ${refused.step}: ${refused.error}`)
+
+      const missing = await updateMods(filesHost(w, root, home), `file://${path.join(root, "none")}`)
+
+      expect(missing.error === "the download failed", `a missing release gave ${missing.step}: ${missing.error}`)
     },
   },
 ]

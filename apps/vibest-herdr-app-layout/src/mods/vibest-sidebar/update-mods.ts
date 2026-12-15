@@ -27,8 +27,8 @@ const INSTALL_TIMEOUT = 300_000
 export const INSTALL_SCRIPT = `base=$1 asset=$2 home=$3
 tmp=$(mktemp -d) || { echo "no temporary folder" >&2; exit 1; }
 fail() { echo "$1" >&2; rm -rf "$tmp"; exit 1; }
-curl -fsSL -o "$tmp/$asset" "$base/$asset" || fail "the download failed"
-curl -fsSL -o "$tmp/SHA256SUMS" "$base/SHA256SUMS" || fail "the download failed"
+curl -fsL -o "$tmp/$asset" "$base/$asset" || fail "the download failed"
+curl -fsL -o "$tmp/SHA256SUMS" "$base/SHA256SUMS" || fail "the download failed"
 want=$(awk -v a="$asset" '$2 == a { print $1 }' "$tmp/SHA256SUMS")
 if command -v sha256sum >/dev/null 2>&1; then got=$(sha256sum "$tmp/$asset"); else got=$(shasum -a 256 "$tmp/$asset"); fi
 [ -n "$want" ] && [ "\${got%% *}" = "$want" ] || fail "the checksum does not match"
