@@ -16,13 +16,6 @@ func AgentSessionFromEnv() (string, bool) {
 	return NonEmptyEnv("VIBEST_SESSION_ID")
 }
 
-func VibestHome() string {
-	if value := os.Getenv("VIBEST_HOME"); value != "" {
-		return value
-	}
-	return filepath.Join(os.Getenv("HOME"), ".vibest")
-}
-
 func SocketPathIn(home string) string {
 	return filepath.Join(home, "vibest.sock")
 }

@@ -16,7 +16,6 @@ import (
 	"unicode"
 
 	"github.com/vibest-dev/vibest/go/api"
-	"github.com/vibest-dev/vibest/go/sock"
 	"github.com/vibest-dev/vibest/go/update"
 )
 
@@ -41,7 +40,7 @@ var portTarget = regexp.MustCompile(`^(.+):(\d+)$`)
 func controlPath(target string) string {
 	hash := fnv.New64a()
 	hash.Write([]byte(target))
-	return filepath.Join(sock.VibestHome(), fmt.Sprintf("ssh-%012x", hash.Sum64()&0xffffffffffff))
+	return filepath.Join(homes.Vibest, fmt.Sprintf("ssh-%012x", hash.Sum64()&0xffffffffffff))
 }
 
 func sshArgv(target string, person bool, script string, args ...string) []string {

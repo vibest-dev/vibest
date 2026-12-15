@@ -110,7 +110,7 @@ func exitText(line string) int {
 }
 
 func serverStart(m *Matches) int {
-	options, err := api.ServerOptionsFromEnv()
+	options, err := api.ServerOptionsFor(homes.Vibest)
 	if err == nil {
 		_, err = api.EnsureServer(options)
 	}
@@ -170,7 +170,7 @@ func serverRestart(m *Matches) int {
 }
 
 func restartServer(target serverTarget, yes bool) error {
-	home := sock.VibestHome()
+	home := homes.Vibest
 	var oldCommand []string
 	if ping, err := api.Unix(sock.SocketPathIn(home)).Ping(); err == nil {
 		oldCommand = ping.Command
@@ -234,7 +234,7 @@ func probeVersionDisplay(argv []string) string {
 func serverOptionsForTarget(home string, targetCommand, startedFrom []string) (api.ServerOptions, error) {
 	socket := sock.SocketPathIn(home)
 	if len(targetCommand) == 1 && slices.Equal(targetCommand, startedFrom) {
-		options, err := api.ServerOptionsForExecutable(targetCommand[0])
+		options, err := api.ServerOptionsForExecutable(home, targetCommand[0])
 		if err != nil {
 			return options, err
 		}
@@ -333,7 +333,7 @@ func olderThanFloor(socket string, err error) error {
 }
 
 func replaceServer(target serverTarget, startedFrom []string, confirm bool) *replaceFailed {
-	home := sock.VibestHome()
+	home := homes.Vibest
 	socket := sock.SocketPathIn(home)
 	client := api.Unix(socket)
 	old, err := client.Ping()
@@ -522,7 +522,7 @@ func connectedCLIClient(home string) (*api.Client, error) {
 }
 
 func restartAgents(version string, yes bool, caller restartCaller, afterPid uint32) error {
-	home := sock.VibestHome()
+	home := homes.Vibest
 	client, err := connectedCLIClient(home)
 	if err != nil {
 		return err

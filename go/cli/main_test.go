@@ -26,6 +26,7 @@ func runTests(m *testing.M) int {
 		return 1
 	}
 	defer restoreHome()
+	homes = Home{User: os.Getenv("HOME"), Vibest: os.Getenv("VIBEST_HOME")}
 	dir, err := os.MkdirTemp("", "vibest-cli-")
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
@@ -38,6 +39,12 @@ func runTests(m *testing.M) int {
 		return 1
 	}
 	return m.Run()
+}
+
+func useVibestHome(t *testing.T, dir string) {
+	saved := homes
+	homes.Vibest = dir
+	t.Cleanup(func() { homes = saved })
 }
 
 func packageVersion() (string, error) {

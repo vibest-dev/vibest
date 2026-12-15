@@ -108,7 +108,7 @@ func vibestdStatus(socket, log, version string, ping *sock.Object, recordedPid a
 }
 
 func probeVibestd(version string) *sock.Object {
-	home := sock.VibestHome()
+	home := homes.Vibest
 	socket := sock.SocketPathIn(home)
 	ping, _ := probePing(socket)
 	return vibestdStatus(socket, sock.LogPathIn(home), version, ping, readRecordedPid(home))
@@ -123,7 +123,7 @@ func buildStatusValue(version string, command []any, ping *sock.Object, load any
 }
 
 func statusRun(m *Matches) int {
-	socket := sock.SocketPathIn(sock.VibestHome())
+	socket := sock.SocketPathIn(homes.Vibest)
 	ping, _ := probePing(socket)
 	_, isSession := sock.AgentSessionFromEnv()
 	if line, ok := updateNoticeLine(ping, Version, isSession); ok {

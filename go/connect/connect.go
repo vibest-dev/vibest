@@ -44,9 +44,9 @@ func (e *Error) Unwrap() error {
 	return e.Err
 }
 
-func Run(stdin io.Reader, stdout io.Writer) error {
+func Run(socketPath string, stdin io.Reader, stdout io.Writer) error {
 	signal.Notify(make(chan os.Signal, 1), syscall.SIGPIPE)
-	return ServePipe(sock.SocketPathIn(sock.VibestHome()), stdin, stdout)
+	return ServePipe(socketPath, stdin, stdout)
 }
 
 func probeSocket(socketPath string) error {

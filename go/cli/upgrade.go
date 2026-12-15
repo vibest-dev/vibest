@@ -75,7 +75,7 @@ func upgradeRun(m *Matches) int {
 }
 
 func leaveCallerDirectory() error {
-	home := sock.VibestHome()
+	home := homes.Vibest
 	err := os.MkdirAll(home, 0o777)
 	if err == nil {
 		err = os.Chdir(home)
@@ -111,7 +111,7 @@ func runUpgrade(request upgradeRequest) error {
 	if request.restartAfter {
 		return restartAgents(Version, request.yes, restartForUpgrade, request.afterPid)
 	}
-	home := sock.VibestHome()
+	home := homes.Vibest
 	progress := newProgressLine()
 	defer progress.clear()
 	lock, waited, err := takeUpgradeLock(home, progress)

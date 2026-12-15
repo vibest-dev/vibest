@@ -27,7 +27,15 @@ func connectRun(m *Matches) int {
 	return runConnect()
 }
 
-func Main(args []string) int {
+type Home struct {
+	User   string
+	Vibest string
+}
+
+var homes Home
+
+func Main(args []string, resolved Home) int {
+	homes = resolved
 	for _, arg := range args {
 		if !utf8.ValidString(arg) {
 			return usageFailure("Error: arguments must be valid UTF-8")
@@ -72,7 +80,7 @@ func execVibestd() int {
 }
 
 func runConnect() int {
-	err := connect.Run(os.Stdin, os.Stdout)
+	err := connect.Run(socketPath(), os.Stdin, os.Stdout)
 	var connectErr *connect.Error
 	if errors.As(err, &connectErr) && connectErr.Kind == connect.ServerUnavailable {
 		err = startThenConnect()
@@ -84,18 +92,18 @@ func runConnect() int {
 }
 
 func startThenConnect() error {
-	options, err := api.ServerOptionsFromEnv()
+	options, err := api.ServerOptionsFor(homes.Vibest)
 	if err != nil {
 		return err
 	}
 	if _, err := api.EnsureServer(options); err != nil {
 		return err
 	}
-	return connect.Run(os.Stdin, os.Stdout)
+	return connect.Run(options.SocketPath, os.Stdin, os.Stdout)
 }
 
 func runHarnessHook(tail []string) int {
-	return hook.Run(tail, os.Stdin, os.Stdout, os.Stderr)
+	return hook.Run(homes.Vibest, tail, os.Stdin, os.Stdout, os.Stderr)
 }
 
 func WriteStdout(text string) {

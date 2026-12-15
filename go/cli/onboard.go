@@ -50,7 +50,6 @@ func localBinFrom(hcInstallDir, homeEnv string) string {
 func onboardEnvFromEnv() OnboardEnv {
 	pathEnv, _ := sock.NonEmptyEnv("PATH")
 	installDir, _ := sock.NonEmptyEnv("HC_INSTALL_DIR")
-	home, _ := sock.NonEmptyEnv("HOME")
 	version, ok := sock.NonEmptyEnv("HC_VERSION")
 	if !ok {
 		version = hcInstallVersion
@@ -60,9 +59,9 @@ func onboardEnvFromEnv() OnboardEnv {
 		releases = defaultHerdrReleasesURL
 	}
 	return OnboardEnv{
-		Home:        sock.VibestHome(),
+		Home:        homes.Vibest,
 		PathEnv:     pathEnv,
-		BinDir:      localBinFrom(installDir, home),
+		BinDir:      localBinFrom(installDir, homes.User),
 		HCVersion:   version,
 		ReleasesURL: strings.TrimRight(releases, "/"),
 	}
@@ -224,7 +223,7 @@ func connectServerAt(socket string, headers api.CallerHeaders, startOnUnreachabl
 		if !startOnUnreachable || !ok || !apiErr.IsConnectError() {
 			return nil, api.PingResult{}, err
 		}
-		options, err := api.ServerOptionsFromEnv()
+		options, err := api.ServerOptionsFor(homes.Vibest)
 		if err != nil {
 			return nil, api.PingResult{}, err
 		}
