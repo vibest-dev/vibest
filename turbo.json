@@ -52,7 +52,7 @@
       "inputs": ["src/**", "cards/**", "script/**", "package.json"],
       "outputs": ["$TURBO_ROOT$/skills/a2ui/SKILL.md"]
     },
-    "vibest-herdr-app#build": {
+    "vibest-herdr-app-mod#build": {
       "outputs": ["dist/**"]
     },
     "dev": {

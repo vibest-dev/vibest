@@ -9,11 +9,11 @@ const checks: Array<Check> = [
   {
     id: "U22",
     title:
-      "the release asset vibest-herdr-app-<version>.tar.gz holds vibest's mods, layout, themes and keys.json, and its sidebar carries the mods-need-updating note with the update prompt naming the asset and SHA256SUMS",
+      "the release asset vibest-herdr-app-mod-<version>.tar.gz holds vibest's mods, layout, themes and keys.json, and its sidebar carries the mods-need-updating note with the update prompt naming the asset and SHA256SUMS",
     run: async (w) => {
       const root = await workDir(w, "u22-pack")
-      const asset = path.join(root, `vibest-herdr-app-${buildVersion}.tar.gz`)
-      const packer = path.join(path.dirname(installSh), "../../apps/vibest-herdr-app/pack.ts")
+      const asset = path.join(root, `vibest-herdr-app-mod-${buildVersion}.tar.gz`)
+      const packer = path.join(path.dirname(installSh), "../../apps/vibest-herdr-app-mod/pack.ts")
       const packed = await w.run(root, ["bun", packer, buildVersion, root], { timeoutMs: 120_000 })
 
       expect(packed.code === 0, `pack.ts exited ${packed.code}: ${out(packed)}`)
@@ -40,7 +40,7 @@ const checks: Array<Check> = [
       for (const text of [
         "The vibest mods need updating to match vibest",
         "Update mods",
-        "vibest-herdr-app-<version>.tar.gz",
+        "vibest-herdr-app-mod-<version>.tar.gz",
         "SHA256SUMS",
       ]) {
         expect(sidebar.includes(text), `the packed sidebar does not carry "${text}"`)

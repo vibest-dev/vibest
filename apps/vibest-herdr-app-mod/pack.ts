@@ -13,7 +13,7 @@ const tar = Bun.spawnSync(
   [
     "tar",
     "-czf",
-    path.resolve(outdir, `vibest-herdr-app-${version}.tar.gz`),
+    path.resolve(outdir, `vibest-herdr-app-mod-${version}.tar.gz`),
     "-C",
     path.join(import.meta.dir, "dist"),
     "keys.json",
