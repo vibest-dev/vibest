@@ -57,7 +57,7 @@
     },
     "@vibest/website#build": {
       "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/docs/features/**", "$TURBO_ROOT$/docs/design/**"],
-      "outputs": [".cloudflare/output/**"]
+      "outputs": [".vercel/output/**"]
     },
     "dev": {
       "persistent": true,

@@ -36,5 +36,3 @@ allowBuilds:
   # Transitive dependencies of @earendil-works/pi-coding-agent, which @vibest/harness-pi only uses for types: their scripts are not needed.
   "@google/genai": false
   protobufjs: false
-  # @cloudflare/vite-plugin runs the site in workerd, whose install script fetches its binary.
-  workerd: true

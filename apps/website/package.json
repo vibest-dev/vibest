@@ -18,13 +18,12 @@
     "react-dom": "19.3.1"
   },
   "devDependencies": {
-    "@cloudflare/vite-plugin": "2.0.3",
     "@types/markdown-it": "14.2.0",
     "@types/react": "19.3.4",
     "@types/react-dom": "19.3.0",
     "@vitejs/plugin-react": "6.3.1",
-    "cf": "1.1.0",
     "markdown-it": "15.1.0",
+    "nitro": "3.0.261211-rc",
     "shiki": "4.6.1",
     "vite": "8.3.4"
   }
