@@ -343,8 +343,10 @@ func TestBetaOnlyRegistryForEachManager(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			dir := t.TempDir()
 			program, real := c.place(dir)
-			if err := os.MkdirAll(filepath.Dir(program), 0o755); err != nil {
-				t.Fatal(err)
+			for _, sub := range []string{filepath.Dir(program), filepath.Dir(real)} {
+				if err := os.MkdirAll(sub, 0o755); err != nil {
+					t.Fatal(err)
+				}
 			}
 			if err := os.WriteFile(program, []byte(managerScript(c.absent)), 0o755); err != nil {
 				t.Fatal(err)
@@ -402,9 +404,37 @@ func TestBun145LatestOnlyRegistryIsVisibleOnBeta(t *testing.T) {
 		t.Fatal(err)
 	}
 	real := filepath.Join(dir, "install", "global", "node_modules", "@vibest", "cli", "bin", "vibest")
+	if err := os.MkdirAll(filepath.Dir(real), 0o755); err != nil {
+		t.Fatal(err)
+	}
 	found, err := resolveAt(t, real, Beta)
 	if err != nil || found.Version() != "0.4.0" {
 		t.Fatalf("beta channel = %+v, %v", found, err)
+	}
+}
+
+func TestBunViewDoesNotDependOnTheWorkingDirectory(t *testing.T) {
+	dir := t.TempDir()
+	global := filepath.Join(dir, "install", "global")
+	for _, sub := range []string{filepath.Join(dir, "bin"), global} {
+		if err := os.MkdirAll(sub, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(global, "package.json"), []byte("{}"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	script := "#!/bin/sh\n" +
+		"[ -f package.json ] || { echo \"error: No package.json was found for directory \\\"$PWD\\\"\" >&2; exit 1; }\n" +
+		"printf '%s\\n' '\"0.4.0\"'\n"
+	if err := os.WriteFile(filepath.Join(dir, "bin", "bun"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(t.TempDir())
+	real := filepath.Join(global, "node_modules", "@vibest", "cli", "bin", "vibest")
+	found, err := resolveAt(t, real, Stable)
+	if err != nil || found.Version() != "0.4.0" {
+		t.Fatalf("stable = %+v, %v", found, err)
 	}
 }
 
