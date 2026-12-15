@@ -321,7 +321,7 @@ describe("events after the lists", () => {
     ).toHaveLength(RECENT_REPLIES)
   })
 
-  it("drops archived sessions from initial lists and live updates", () => {
+  it("drops stopped and archived sessions from initial lists and live updates", () => {
     const client = ready()
     const archived = { ...SESSION("old"), sessionId: "s_old", state: "archived" as const }
 
@@ -331,6 +331,12 @@ describe("events after the lists", () => {
     const archivedS1 = { ...SESSION("entry"), state: "archived" as const }
 
     client.deliver(event("session.updated", `{"session":${JSON.stringify(archivedS1)}}`))
+    expect(client.state.sessions).toEqual([])
+
+    const stopped = { ...SESSION("entry"), state: "stopped" as const }
+
+    client.deliver(event("session.updated", `{"session":${JSON.stringify({ ...stopped, state: "running" })}}`))
+    client.deliver(event("session.updated", `{"session":${JSON.stringify(stopped)}}`))
     expect(client.state.sessions).toEqual([])
   })
 

@@ -88,9 +88,7 @@ const BUCKET = {
 } as const satisfies Record<AgentStatus, "working" | "blocked" | "idle" | "none">
 
 const count = (group: ProjectGroup, bucket: "working" | "blocked" | "idle"): number =>
-  group.sessions.filter(
-    (s) => s.session.state !== "stopped" && s.session.state !== "archived" && BUCKET[shownStatus(s)] === bucket,
-  ).length
+  group.sessions.filter((s) => BUCKET[shownStatus(s)] === bucket).length
 
 export const switcherCard = (group: ProjectGroup, replies: readonly SessionReply[]): SwitcherCard => ({
   key: group.key,

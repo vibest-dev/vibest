@@ -201,12 +201,14 @@ export const withInventory = (
   }
 }
 
+const gone = (s: WireSession): boolean => s.state === "stopped" || s.state === "archived"
+
 export const applyLists = (state: WatchedState, where: string, lists: Lists, now: number): WatchedState => {
   const kept = withoutEnvironment(state, where)
   const before = (s: WireSession) => state.sessions.find(matching(s))
 
   const sessions = lists.sessions
-    .filter((s) => s.state !== "archived")
+    .filter((s) => !gone(s))
     .reduce((all, s) => upsertSession(all, session(s, state.localEnvironmentId, before(s))), kept.sessions)
 
   return {
@@ -232,10 +234,9 @@ const apply: Handlers = {
     return {
       ...state,
       projects: touched(state.projects, s.projectId, where, now),
-      sessions:
-        s.state === "archived"
-          ? state.sessions.filter((each) => !matching(s)(each))
-          : upsertSession(state.sessions, session(s, state.localEnvironmentId, state.sessions.find(matching(s)))),
+      sessions: gone(s)
+        ? state.sessions.filter((each) => !matching(s)(each))
+        : upsertSession(state.sessions, session(s, state.localEnvironmentId, state.sessions.find(matching(s)))),
     }
   },
   "session.status": (state, event) => ({ ...state, sessions: withStatus(state.sessions, event.data.status) }),

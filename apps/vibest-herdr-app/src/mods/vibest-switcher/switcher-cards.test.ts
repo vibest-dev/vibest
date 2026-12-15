@@ -1,8 +1,7 @@
 import { describe, expect, it } from "vitest"
 
-import { type ProjectGroup, projectGroups } from "../../shared/project-groups.ts"
+import { projectGroups } from "../../shared/project-groups.ts"
 import { LOCAL, MINI, mockState } from "../../shared/vibest-mock.ts"
-import type { VibestSession } from "../../shared/vibest-model.ts"
 import { firstPick, releaseAction, spaceCard, stepPick, switcherCards, switchOrder } from "./switcher-cards.ts"
 
 const NOW = 1_800_000_000_000
@@ -72,19 +71,6 @@ describe("switcherCards", () => {
       latest: "Checkout page copy",
       reply: "one\ntwo\nthree…",
     })
-  })
-
-  it("does not count stopped sessions as working, blocked, or idle", () => {
-    const shop = groups.find((g) => g.label === "shop")!
-
-    const stopped: ProjectGroup = {
-      ...shop,
-      sessions: shop.sessions.map((s): VibestSession => ({ ...s, session: { ...s.session, state: "stopped" } })),
-    }
-
-    const [card] = switcherCards([stopped], [], [], [])
-
-    expect(card).toMatchObject({ working: 0, blocked: 0, idle: 0 })
   })
 
   it("lists spaces after projects, with their machine, and orders both by what was used last", () => {
