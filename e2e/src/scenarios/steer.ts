@@ -18,8 +18,9 @@ import { withSession } from "./integration.ts"
 const checks: ReadonlyArray<Check> = [
   {
     id: "S74",
+    covers: ["S85"],
     title:
-      "vibest send --steer ends a Pi subagent's held execution interrupted and its message is delivered alone before a send queued earlier; on an idle session --steer is a plain send",
+      "vibest send --steer to a Pi subagent in a held execution reaches the model in that same execution, nothing is interrupted, and a send queued earlier is delivered after it ends, in the next execution; on an idle session --steer is a plain send",
     run: async (w) => {
       needs("pi", "herdr")
       const entryModel = heldModel()
@@ -34,6 +35,11 @@ const checks: ReadonlyArray<Check> = [
         await until("the subagent's execution held", () => model.held() > 0, 60_000)
         await w.ok(["send", sub, "--", ask("earlier")], { cwd: m.repo })
         await w.ok(["send", "--steer", sub, "--", ask("steered")], { cwd: m.repo, timeoutMs: 60_000 })
+        await until(
+          "the steer handed to Pi",
+          () => inboxRows(w, "recipient_session_id = ? AND delivery = 'steer' AND status != 'pending'", sub) > 0,
+          30_000,
+        )
         model.release()
         await until(
           "the earlier send's reply",
@@ -47,31 +53,30 @@ const checks: ReadonlyArray<Check> = [
           sub,
         )
 
+        const outcomes = () =>
+          rows<{ id: number; status: string | null }>(
+            w,
+            "SELECT id, outcome AS status FROM execution WHERE session_id = ? ORDER BY id",
+            sub,
+          )
+
+        const first = outcomes()[0]?.id
+        const steered = delivered.find((d) => d.content.includes("done-steered"))
+        const earlier = delivered.find((d) => d.content.includes("done-earlier"))
         expect(
-          delivered.length === 2 &&
-            delivered[0]!.content.includes("done-steered") &&
-            delivered[1]!.content.includes("done-earlier") &&
-            delivered[0]!.execution < delivered[1]!.execution,
-          `the steered message was not delivered alone before the earlier one: ${JSON.stringify(delivered)}`,
+          steered?.execution === first && earlier !== undefined && earlier.execution > first!,
+          `the steer did not join the held execution ${first} before the earlier send: ${JSON.stringify(delivered)}`,
         )
         expect(model.asked("steered") > 0, "the model was never asked the steered message")
-
-        const outcomes = () =>
-          rows<{ status: string | null }>(
-            w,
-            "SELECT outcome AS status FROM execution WHERE session_id = ? ORDER BY id",
-            sub,
-          ).map((t) => t.status)
-
         expect(
-          JSON.stringify(outcomes()) === '["interrupted","completed","completed"]',
+          JSON.stringify(outcomes().map((e) => e.status)) === '["completed","completed"]',
           `the subagent's executions: ${JSON.stringify(outcomes())}`,
         )
 
         await w.ok(["send", "--steer", sub, "--", ask("idle")], { cwd: m.repo, timeoutMs: 60_000 })
         await until("the idle steer's reply", async () => (await replyOf(w, sub, m.repo)).includes("done-idle"), 60_000)
         expect(
-          JSON.stringify(outcomes()) === '["interrupted","completed","completed","completed"]',
+          JSON.stringify(outcomes().map((e) => e.status)) === '["completed","completed","completed"]',
           `after the idle steer the subagent's executions: ${JSON.stringify(outcomes())}`,
         )
         expect(
@@ -79,8 +84,8 @@ const checks: ReadonlyArray<Check> = [
             w,
             "type = 'session.inbox.enqueued.4' AND json_extract(data, '$.sessionId') = ? AND json_extract(data, '$.delivery') = 'steer'",
             sub,
-          ) === 1,
-          "the steer on the idle session was not a plain send",
+          ) === 2,
+          "the steers were not stored as steers",
         )
       } finally {
         entryModel.stop()
@@ -113,7 +118,11 @@ const checks: ReadonlyArray<Check> = [
         )
         const second = w.ok(["send", "--steer", sub, "--", ask("second")], { cwd: m.repo, timeoutMs: 60_000 })
         await Promise.all([first, second])
-        await until("a steer asked of the model", () => model.asked("first") + model.asked("second") > 0, 60_000)
+        await until(
+          "both steers handed to Pi",
+          () => inboxRows(w, "recipient_session_id = ? AND delivery = 'steer' AND status = 'pending'", sub) === 0,
+          30_000,
+        )
         model.release()
         await until(
           "the subagent idle with nothing left to deliver",

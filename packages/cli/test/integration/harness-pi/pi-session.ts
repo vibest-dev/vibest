@@ -1,0 +1,170 @@
+import type { ExtensionAPI } from "@earendil-works/pi-coding-agent"
+import { testLayer } from "@vibest/cli/fakes/fakes"
+import { asCli, test as rpcTest } from "@vibest/cli/fakes/rpc-helpers"
+import { type TestServices } from "@vibest/cli/fakes/session"
+import { connect } from "@vibest/client/client"
+import { CLAUDE, AGY, PI } from "@vibest/core/fakes/harnesses"
+import { makeRepository } from "@vibest/core/fakes/repository"
+import * as FakeSpawner from "@vibest/core/fakes/spawner"
+import { Project } from "@vibest/core/project"
+import { extension, services } from "@vibest/harness-pi/src/extension.ts"
+import { Pi } from "@vibest/harness-pi/src/pi.ts"
+import { Layout } from "@vibest/schema/layout"
+import { ConfigProvider, Effect, FileSystem, Layer, type Schema, Scope } from "effect"
+
+export type FakeEvent = Schema.JsonObject
+
+export type FakeContext = {
+  readonly mode?: string
+  readonly hasUI?: boolean
+  readonly cwd?: string
+  readonly isIdle?: () => boolean
+  readonly abort?: () => void
+  readonly sessionManager?: { readonly getSessionId: () => string }
+  readonly ui?: { readonly notify: (message: string) => void }
+}
+
+export type FakeAnswer = Schema.Json | undefined | void
+
+export type FakeHandler = (e: FakeEvent, ctx: FakeContext) => FakeAnswer | Promise<FakeAnswer>
+
+export type SentMessage = Parameters<ExtensionAPI["sendMessage"]>[0]
+
+export const pulled = { harnesses: [{ ...PI, delivery: "pull" as const }, CLAUDE, AGY] }
+
+export const pulling = () => testLayer(pulled)
+
+export const test = <E>(
+  name: string,
+  program: Effect.Effect<void, E, TestServices | Project.Service | Scope.Scope>,
+  timeout?: number,
+) => rpcTest(name, Effect.scoped(program), pulled, timeout)
+
+export const noProcess = FakeSpawner.make(() => Effect.die("unit tests start no process")).layer
+
+export const session = (env: Record<string, string>) =>
+  Effect.gen(function* () {
+    const layout = yield* Layout
+    const fs = yield* FileSystem.FileSystem
+    const statuses: Array<string> = []
+    const unused = Effect.die("unexpected tty operation")
+
+    const file: FileSystem.File = {
+      [FileSystem.FileTypeId]: FileSystem.FileTypeId,
+      stat: unused,
+      seek: () => unused,
+      sync: unused,
+      read: () => unused,
+      readAlloc: () => unused,
+      truncate: () => unused,
+      writeAll: () => unused,
+      write: (bytes: Uint8Array) =>
+        Effect.sync(() => {
+          statuses.push(new TextDecoder().decode(bytes))
+
+          return bytes.length
+        }),
+    }
+
+    const noTty = Layer.succeed(
+      FileSystem.FileSystem,
+      FileSystem.makeNoop({
+        ...fs,
+        open: (path, options) => (path === "/dev/tty" ? Effect.succeed(file) : fs.open(path, options)),
+      }),
+    )
+
+    const handlers = new Map<string, Array<FakeHandler>>()
+    const messages: Array<{ message: SentMessage; options: Parameters<ExtensionAPI["sendMessage"]>[1] }> = []
+    const renderers: Array<unknown> = []
+
+    const fake: Pick<ExtensionAPI, "sendMessage" | "registerToolRenderer"> & {
+      on: (event: string, handler: FakeHandler) => () => void
+    } = {
+      on: (event, handler) => {
+        handlers.set(event, [...(handlers.get(event) ?? []), handler])
+
+        return () =>
+          handlers.set(
+            event,
+            (handlers.get(event) ?? []).filter((h) => h !== handler),
+          )
+      },
+      sendMessage: (message, options) => void messages.push({ message, options }),
+      registerToolRenderer: (resolver) => void renderers.push(resolver),
+    }
+
+    const api = fake as Pick<ExtensionAPI, "on" | "sendMessage" | "registerToolRenderer">
+
+    const emit = (event: string, e: FakeEvent = {}, ctx: FakeContext = {}) =>
+      Effect.promise(async () => {
+        const results: Array<FakeAnswer> = []
+        const full = { sessionManager: { getSessionId: () => "pi-session" }, ...ctx }
+
+        for (const h of handlers.get(event) ?? []) results.push(await h(e, full))
+
+        return results
+      })
+
+    const config = ConfigProvider.layer(
+      ConfigProvider.fromUnknown({ HOME: layout.home, VIBEST_HOME: layout.home, ...env }),
+    )
+
+    yield* Effect.promise(() =>
+      Pi.runMain(api, extension.pipe(Layer.provide(Layer.mergeAll(services, noTty, noProcess)), Layer.provide(config))),
+    )
+
+    yield* Effect.addFinalizer(() => emit("session_shutdown"))
+
+    return { handlers, messages, renderers, statuses, emit }
+  })
+
+export const tuiStart = {
+  mode: "tui",
+  hasUI: true,
+  isIdle: () => true,
+  sessionManager: { getSessionId: () => "s" },
+  ui: { notify: () => {} },
+}
+
+export const finishExecution = (
+  s: { readonly emit: (event: string, e?: FakeEvent, ctx?: FakeContext) => Effect.Effect<ReadonlyArray<FakeAnswer>> },
+  ids: ReadonlyArray<number>,
+) =>
+  Effect.gen(function* () {
+    yield* s.emit("message_start", { message: { role: "custom", customType: "vibest", details: { ids } } }, tuiStart)
+    yield* s.emit("agent_end", { messages: [] }, tuiStart)
+    yield* s.emit("agent_settled", { aborted: false }, tuiStart)
+  })
+
+export const idsOf = (message: SentMessage) => (message.details as { ids: ReadonlyArray<number> }).ids
+
+export const executionEnd = (mode: string, sessionId: string, notes: Array<string> = []) => ({
+  mode,
+  sessionManager: { getSessionId: () => sessionId },
+  ui: { notify: (message: string) => void notes.push(message) },
+})
+
+export const cli = Effect.gen(function* () {
+  const root = yield* makeRepository
+
+  return yield* asCli(yield* connect((yield* Layout).socket), root)
+})
+
+export const idleRow = <H extends "pi" | "claude">(harnessId: H) => ({
+  agent: "general",
+  name: "n",
+  harnessId,
+  provider: null,
+  model: null,
+  harnessSessionId: null,
+  runtime: "herdr",
+  terminal: { id: "test/p0" },
+  status: "idle" as const,
+  startedAt: 1,
+  exitedAt: 1,
+  executionState: "none" as const,
+  executionPromptedAt: 0,
+  createdAt: 1,
+  lastActiveAt: 1,
+})

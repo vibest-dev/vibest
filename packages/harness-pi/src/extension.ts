@@ -20,7 +20,7 @@ import {
 import { SocketConnector } from "@vibest/client/socket-connector"
 import { nodeUnixHttpClient } from "@vibest/client/unix-http.node"
 import { Layout, VibestCommand } from "@vibest/schema/layout"
-import { Detail } from "@vibest/schema/session"
+import { Detail, Taken } from "@vibest/schema/session"
 import {
   Cause,
   Config,
@@ -51,7 +51,16 @@ const decodeGuardDeny = Schema.decodeUnknownOption(Schema.Struct({ deny: Schema.
 
 const decodeVibestDetails = Schema.decodeUnknownOption(Schema.Struct({ ids: Schema.Array(Schema.Number) }))
 
-const decodeAccepted = Schema.decodeUnknownOption(Schema.Struct({ executionId: Schema.Number }))
+const decodeAccepted = Schema.decodeUnknownOption(
+  Schema.Struct({ executionId: Schema.Number, taken: Schema.optionalKey(Taken) }),
+)
+
+const vibestMessageOf = (taken: Taken) => ({
+  customType: "vibest",
+  content: taken.content,
+  display: true,
+  details: { ids: taken.messageIds, detail: taken.detail },
+})
 
 const decodeDetail = Schema.decodeUnknownOption(Schema.Array(Detail))
 
@@ -165,6 +174,7 @@ const session = (sessionId: string, processId: Ref.Ref<string | undefined>, inte
       const layout = yield* Layout
       const root = yield* Ref.make(false)
       const reply = yield* Ref.make({ text: "", error: "" })
+      const pending = yield* Ref.make<Taken | undefined>(undefined)
       const { initialPending, bound } = interrupts
 
       const prompt = (headers: Effect.Success<ReturnType<typeof piHeaders>>, event: string) =>
@@ -214,9 +224,18 @@ const session = (sessionId: string, processId: Ref.Ref<string | undefined>, inte
           yield* interrupts.reported(exit)
           const accepted = Exit.isSuccess(exit) ? decodeAccepted(exit.value) : Option.none()
 
-          if (Option.isSome(accepted)) yield* Ref.set(bound, accepted.value.executionId)
+          if (Option.isSome(accepted)) {
+            yield* Ref.set(bound, accepted.value.executionId)
+            yield* Ref.set(pending, accepted.value.taken)
+          }
+
           yield* interrupts.settle(ctx)
         }),
+      )
+      yield* pi.handle("before_agent_start", () =>
+        Effect.map(Ref.getAndSet(pending, undefined), (taken) =>
+          taken === undefined ? undefined : { message: vibestMessageOf(taken) },
+        ),
       )
       yield* pi.handle("agent_settled", (e, ctx) =>
         Effect.gen(function* () {
@@ -327,26 +346,18 @@ const inbox = (sessionId: string, processId: Ref.Ref<string | undefined>, interr
 
       const takeNext = (ctx: ExtensionContext) =>
         Effect.gen(function* () {
-          if (!ctx.isIdle()) return
+          const turn = !ctx.isIdle()
 
           const taken = yield* withVibest(
             yield* identity(ctx),
-            (client) => client["server.inbox"]["inbox.take"]({ payload: {} }),
+            (client) => client["server.inbox"]["inbox.take"]({ payload: turn ? { turn } : {} }),
             {
               start: false,
             },
           )
 
           if (taken === undefined) return
-          yield* pi.sendMessage(
-            {
-              customType: "vibest",
-              content: taken.content,
-              display: true,
-              details: { ids: taken.messageIds, detail: taken.detail },
-            },
-            { triggerTurn: true },
-          )
+          yield* pi.sendMessage(vibestMessageOf(taken), turn ? { deliverAs: "steer" } : { triggerTurn: true })
         }).pipe(Effect.ignore)
 
       yield* pi.handle("agent_settled", (_e, ctx) => takeNext(ctx))

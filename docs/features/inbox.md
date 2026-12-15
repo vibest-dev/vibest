@@ -95,6 +95,8 @@ conversation is cleared, and after the root session is stopped and resumed in th
 ## S12. Pi root session inbox and its screen
 
 A Pi root session takes each message from a session when it is idle, in an execution of its own, also after a server restart.
+A steer is handed to Pi while it works and read before its next model request; a prompt the person types carries what is
+waiting as a vibest message after it.
 
 ## S13. Status changes reach vibestd at once
 
