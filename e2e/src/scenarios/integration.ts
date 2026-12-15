@@ -409,7 +409,7 @@ const checks: ReadonlyArray<Check> = [
             .text()
             .catch(() => "")
 
-          expect(!trust.includes("worktrees"), `Pi recorded a worktree's trust: ${trust}`)
+          expect(!trust.includes(w.vibestHome), `Pi recorded a worktree's trust: ${trust}`)
         })
       } finally {
         model.stop()
