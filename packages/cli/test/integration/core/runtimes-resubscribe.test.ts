@@ -101,7 +101,9 @@ describe("a runtime's events stream", () => {
         (yield* runtimes.statuses).map((row) => row.status),
         [{ status: "offline", reason: "not started" }],
       )
-      assert.strictEqual((yield* Effect.flip(runtimes.online(rt))).message, "the runtime fake is offline (not started)")
+      const refused = yield* Effect.forkChild(Effect.flip(runtimes.online(rt)))
+      yield* TestClock.adjust("3 seconds")
+      assert.strictEqual((yield* Fiber.join(refused)).message, "the runtime fake is offline (not started)")
 
       yield* runtime.status({ status: "online" })
       assert.deepInclude(yield* changed, { runtime: "fake", status: "online" })
@@ -143,6 +145,21 @@ describe("a runtime's events stream", () => {
       )
       yield* Effect.yieldNow
       yield* runtimes.online(runtimes.find("back")!)
+    }).pipe(Effect.provide(layer)),
+  )
+
+  it.effect("the launch check waits out a restart reported as offline then online, with no recheck", () =>
+    Effect.gen(function* () {
+      const runtime = yield* RuntimeApi.makeEvents({ status: "online" })
+      const seen = yield* follow(runtime.events)
+      const runtimes = yield* Runtimes.Service
+      yield* Queue.take(seen)
+      yield* runtime.status({ status: "offline", reason: "herdr session default restarted" })
+      yield* Queue.take(seen)
+      const checked = yield* Effect.forkChild(runtimes.online(runtimes.find("fake")!))
+      yield* Effect.yieldNow
+      yield* runtime.status({ status: "online" })
+      yield* Fiber.join(checked)
     }).pipe(Effect.provide(layer)),
   )
 

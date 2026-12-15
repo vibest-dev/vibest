@@ -232,13 +232,14 @@ export const make: Effect.Effect<
       ),
     ),
     online: Effect.fn("Runtimes.online")(function* (runtime) {
-      if (statusOf(rowOf(runtime)).status !== "online" && runtime.recheck !== undefined)
+      if (statusOf(rowOf(runtime)).status !== "online")
         yield* Effect.scoped(
           Effect.gen(function* () {
             const changes = yield* bus.subscribe([RuntimeChanged])
 
             if (statusOf(rowOf(runtime)).status === "online") return
-            yield* runtime.recheck!()
+
+            if (runtime.recheck !== undefined) yield* runtime.recheck()
             yield* Stream.fromSubscription(changes).pipe(
               Stream.filter((event) => event.data.environmentId === self.id && event.data.runtime === runtime.id),
               Stream.runHead,
