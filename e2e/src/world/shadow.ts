@@ -169,3 +169,8 @@ export const piShadow = async (
 
   return dir
 }
+
+export const piTrust = async (dir: string, folder: string) => {
+  const file = path.join(dir, "trust.json")
+  await writeJson(file, { ...(await readJson(file)), [await fs.realpath(folder)]: true })
+}
