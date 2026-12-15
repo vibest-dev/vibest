@@ -17,7 +17,7 @@ vibest's integration for [Grok Build](https://x.ai) (`grok`):
   ignored by vibestd.
 - **typed messages**: grok takes no messages through its hooks, so vibestd types them and does not clear the box
   first (`Ctrl+A Ctrl+K` would; `Esc Esc` would open grok's rewind picker). Not clearing first does not keep a draft
-  unsent: the runtime may submit it with the message. Those clear keys follow a tracked open execution (`Typed.prompt` or `openFirst`) after an observed stop (the terminal left working and blocked, or that execution completed, failed, or was interrupted, within the stop wait). `session.interrupt`, a steered send, stop, and archive call that interrupt, and that can erase a draft typed while that execution ran. An unobserved stop sends no keys.
+  unsent: the runtime may submit it with the message. Those clear keys follow a tracked open execution (`Typed.prompt` or `openFirst`) after an observed stop (the terminal left working and blocked, or that execution completed, failed, or was interrupted, within the stop wait). `session.interrupt`, stop, and archive call that interrupt, and that can erase a draft typed while that execution ran. An unobserved stop sends no keys.
 
 Every hook pipes its payload to `"$VIBEST_CLI_PATH" harness hook <route>`, which posts it to `vibest.sock` with the
 session headers (no `curl`). Every hook prints nothing and exits 0 except the guard: grok reads a `Stop` or `UserPromptSubmit` hook that prints

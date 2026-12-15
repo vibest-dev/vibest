@@ -209,7 +209,7 @@ export const Taken = Schema.Struct({
 
 export type Taken = typeof Taken.Type
 
-export const Accepted = Schema.Struct({ executionId: Schema.Number })
+export const Accepted = Schema.Struct({ executionId: Schema.Number, taken: Schema.optionalKey(Taken) })
 
 export const InboxSignal = Schema.Union([
   Schema.Struct({ type: Schema.tag("wake") }),
@@ -217,6 +217,12 @@ export const InboxSignal = Schema.Union([
 ]).pipe(Schema.toTaggedUnion("type"), Schema.annotate({ identifier: "Inbox.Signal" }))
 
 export type InboxSignal = typeof InboxSignal.Type
+
+export const InboxTakeInput = Schema.Struct({
+  turn: Schema.optionalKey(Schema.Boolean).annotate({
+    description: "Take while a turn runs: only steered messages, for the open execution",
+  }),
+})
 
 export const InboxWaited = Schema.Struct({
   ready: Schema.Boolean,

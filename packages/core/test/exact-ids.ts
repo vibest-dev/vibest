@@ -71,7 +71,7 @@ sessions.stop(reference, { type: "user" })
 sessions.interrupt(reference)
 
 // @ts-expect-error a session reference is not an exact session id
-sessions.typeTaken(reference, [])
+sessions.refused(reference, [])
 
 // @ts-expect-error a raw string is not a project id
 projectStore.projectRow(project)

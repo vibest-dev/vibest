@@ -46,7 +46,7 @@ describe("nextBatch", () => {
     )
   })
 
-  it("takes a steered message alone", () => {
+  it("batches a steered message like a follow-up, in front of the messages behind it", () => {
     const pending = [
       { ...row(3, { type: "user" }), delivery: "steer" as const },
       row(1, { type: "user" }),
@@ -55,7 +55,7 @@ describe("nextBatch", () => {
 
     assert.deepStrictEqual(
       nextBatch(pending).map((r) => r.id),
-      [3],
+      [3, 1, 2],
     )
   })
 
@@ -73,19 +73,6 @@ describe("nextBatch", () => {
       { ...row(1, { type: "vibest" as const }), handoff: true },
       row(2, { type: "vibest" }),
       row(3, agent("ses_aaaaaaaaaaaa0000000000000A")),
-    ]
-
-    assert.deepStrictEqual(
-      nextBatch(pending).map((r) => r.id),
-      [1],
-    )
-  })
-
-  it("ends a batch before a steered message, so a handoff notice taken first never carries it", () => {
-    const pending = [
-      row(1, { type: "vibest" }),
-      { ...row(3, { type: "vibest" }), delivery: "steer" as const },
-      row(2, agent("ses_aaaaaaaaaaaa0000000000000A")),
     ]
 
     assert.deepStrictEqual(

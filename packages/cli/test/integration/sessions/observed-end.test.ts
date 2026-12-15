@@ -102,6 +102,32 @@ describe("observed execution end", () => {
   )
 
   test(
+    "a person's prompt to a pulling harness takes what is pending as context, and its accept binds it to that prompt's execution; a second prompt takes nothing",
+    Effect.gen(function* () {
+      const integration = yield* Integration.Service
+      const { id, sessionStore, inboxStore, row } = yield* runWorking(yield* makeRepository, "pulling-claude")
+      const who = { id, harness: "pulling-claude" as const, process: row.process?.id }
+      yield* integration.executionEnd(who, executionComplete("Turn 1 answer", (yield* sessionStore.openExecution(id))!))
+      yield* inboxStore.insertSend(id, "WAITING")
+      const answer = (yield* integration.prompt(who, typedBody("a typed question")))!
+      assert.include(answer.taken?.content, "WAITING")
+      assert.strictEqual(
+        yield* integration
+          .prompt(who, acceptedBody({ messageIds: answer.taken!.messageIds }))
+          .pipe(Effect.map((a) => a?.executionId)),
+        answer.executionId,
+      )
+      assert.deepStrictEqual(
+        (yield* inboxStore.inboxWithStatus(id, "delivered")).map((r) => r.text),
+        ["WAITING"],
+      )
+      yield* integration.executionEnd(who, executionComplete("Turn 2 answer", answer.executionId))
+      assert.isUndefined((yield* integration.prompt(who, typedBody("another question")))?.taken)
+    }),
+    { hooked: ["pi", "pulling-claude"], harnesses: [PULLING_CLAUDE] },
+  )
+
+  test(
     "a prompt typed while a batch is claimed is its own execution, the batch's accept opens the next, and each keeps its reply",
     Effect.gen(function* () {
       const inbox = yield* Inbox.Service

@@ -118,7 +118,7 @@ column name does not say:
   the session's active execution.
 - `inbox.about_session_id` is the session a notice is about; `transfer_id` the sender's item id of a cross-environment
   transfer; `sender_execution_id` a local agent send's open execution; `delivery` `steer` marks a row `vibest send --steer`
-  queued while an execution was open, `queue` every other row; `text` is the message. The `inbox_status` index is full on purpose: a
+  queued, `queue` every other row; `text` is the message. The `inbox_status` index is full on purpose: a
   partial `IN (...)` index is not used for `status = 'pending'`.
 - `attention.session_id` is the session that asked (its answer goes there); null is the user's own item.
 
@@ -151,8 +151,9 @@ An inbox row is text for one recipient session (`recipient_session_id`); its id 
 its `session.inbox.enqueued` fact, so a row is named by both. A session's original delegation is the message
 named by `session.message_id`, written in the same transaction as `session.created`; `result` and `vibest ls` follow
 that, not the earliest row. A notice is from `vibest` and may name `about_session_id`. Anything else is an ordinary
-message. `delivery` is `steer` only when `vibest send --steer` queued the row while an execution was open; a pending steered row is delivered alone and before every other pending row except a
-handoff notice (`request_id` `handoff:…`, taken first so the next carrier gets the handoff input), newest steered row first.
+message. `delivery` is `steer` when `vibest send --steer` queued the row; pending steered rows come before every other pending row except a
+handoff notice (`request_id` `handoff:…`, taken first and alone so the next carrier gets the handoff input), newest steered row first, and while a
+turn runs a harness that takes its inbox takes only them.
 
 - The `session.inbox.enqueued` sender is a session (`type: "session"`, `environmentId`, `sessionId`, optional
   `agent` and `title`), a plugin, vibest or the user. A stored session sender uses `source_environment_id` and
@@ -201,7 +202,7 @@ What a fact means beyond its fields:
   `session.execution.interrupted`; `session.execution.unresolved` (timeout or disconnect) is not a confirmed failure, and a
   later terminal event for that id still applies; `session.execution.input.typed` is more direct input while it is open.
 - `session.inbox.enqueued` starts pending and carries no status; its `delivery` is `steer` when `vibest send --steer`
-  queued it while an execution was open and `queue` otherwise; `session.inbox.delivery.started` is a reservation, not
+  queued it and `queue` otherwise; `session.inbox.delivery.started` is a reservation, not
   delivery, and is not written again for each wait; `session.inbox.delivery.returned` gives a claim the harness never
   accepted back to pending; `session.inbox.delivered` hands the message as that execution's
   input; `session.inbox.failed` is a recorded failure, not an unknown result; `session.inbox.dropped` ends local delivery

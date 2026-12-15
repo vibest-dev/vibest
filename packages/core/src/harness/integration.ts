@@ -7,6 +7,7 @@ import * as Guard from "../agent/guard.ts"
 import { Bus } from "../bus.ts"
 import { limitFailure, limitText, terminalOf } from "../database/rows.ts"
 import { PlatformNode } from "../effect/platform.ts"
+import { Inbox } from "../inbox.ts"
 import { InboxStore } from "../inbox/store.ts"
 import { Plugins } from "../plugin.ts"
 import type { HarnessDefinition } from "../plugin/domains.ts"
@@ -29,6 +30,7 @@ const make = Effect.gen(function* () {
   const bus = yield* Bus.Service
   const sessionStore = yield* SessionStore.Service
   const inboxStore = yield* InboxStore.Service
+  const inbox = yield* Inbox.Service
   const sessions = yield* Session.Service
   const harnesses = yield* Harnesses.Service
   const plugins = yield* Plugins.Service
@@ -122,7 +124,7 @@ const make = Effect.gen(function* () {
     if (prompt === undefined) return
 
     if ("messageIds" in prompt) {
-      if (prompt.refused) return yield* sessions.typeTaken(who.id, prompt.messageIds)
+      if (prompt.refused) return yield* sessions.refused(who.id, prompt.messageIds)
       const execution = yield* sessionStore.acceptClaim(who.id, prompt.messageIds)
 
       return execution === undefined ? undefined : { executionId: execution }
@@ -142,7 +144,10 @@ const make = Effect.gen(function* () {
       definition.promptStartsTurn === true,
     )
 
-    return execution === undefined ? undefined : { executionId: execution }
+    if (execution === undefined) return undefined
+    const taken = yield* inbox.takePending(who.id, prompt.text)
+
+    return { executionId: execution, ...(taken !== undefined && { taken }) }
   })
 
   const ready = Effect.fn("Integration.ready")(function* (
@@ -204,6 +209,7 @@ export const node = LayerNode.make({
   layer,
   deps: [
     Bus.node,
+    Inbox.node,
     InboxStore.node,
     SessionStore.node,
     Harnesses.node,

@@ -238,14 +238,9 @@ describe("Environment ownership", () => {
       yield* inbox.setInboxStatus(A, [1], "delivered", "delivering", 1)
       assert.deepStrictEqual(
         (yield* inbox.takeInbox(A, undefined))?.map((row) => row.id),
-        [2],
+        [2, 3, 4, 5, 6],
       )
-      yield* inbox.setInboxStatus(A, [2], "delivered", "delivering", 1)
-      assert.deepStrictEqual(
-        (yield* inbox.takeInbox(A, undefined))?.map((row) => row.id),
-        [3, 4, 5, 6],
-      )
-      yield* inbox.setInboxStatus(A, [3, 4, 5, 6], "delivered", "delivering", 1)
+      yield* inbox.setInboxStatus(A, [2, 3, 4, 5, 6], "delivered", "delivering", 1)
       const received = (yield* sessions.sessionRecord(A, 0)).entries
       assert.deepStrictEqual(
         received.flatMap((entry) => (entry.kind === "received" ? [entry.text] : [])),

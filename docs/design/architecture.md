@@ -99,7 +99,7 @@ manages it. Items marked planned are not built.
   hold after the last key ends, and on herdr and Rex at once. The harness definition's `clearKeys` (agy and grok name their own) follow the tracked open execution after an observed stop.
   Tracking is `Typed.prompt` for a typed handoff, or `openFirst` for the launch's first message in argv (agy's `--prompt-interactive` included).
   The stop is observed when that execution completed, failed, or was interrupted through its end hook within the stop wait; the terminal status is not read.
-  `session.interrupt`, a steered `session.send`, `session.stop`, and `session.archive` call that interrupt.
+  `session.interrupt`, `session.stop`, and `session.archive` call that interrupt.
   The keys remove the cancelled prompt the harness drew back, and can erase a draft the person typed during that execution.
   An unobserved stop sends no keys. A row with no session to go to is dropped.
 - **Delivery is by recipient.** `vibest send <id>` from the user reaches any unfinished session of the same project, the entry session included. A session reaches only sessions it has a directed `session_edge` link to; when its creator has ended, a message goes to the nearest session above it that is still running, locally or back to the origin. An execution end writes `session.execution.completed` (or `session.execution.failed` / `session.execution.interrupted`), and the completed event carries the reply
@@ -336,7 +336,7 @@ Delivery follows omac `inbox.ts` and `sessions.ts` (copied):
   plugin holds an `inbox.wait` over HTTP on `vibest.sock` that vibestd answers when a batch can be taken or after 25 s, the Pi extension follows its SSE stream); the integration asks
   for the next batch with `take` only while its session is idle. The subscription stream carries `wake` and `interrupt`,
   and a held `inbox.wait` answers `interrupt` the same way. The interrupt names the execution it is for: while
-  `vibest interrupt` (or archive, stop or steer) waits for a session whose definition says `interrupt: "integration"`,
+  `vibest interrupt` (or archive or stop) waits for a session whose definition says `interrupt: "integration"`,
   vibestd tells each stream and wait that session holds, and one it opens meanwhile while that execution is still the
   open one, at most once per process. The integration aborts only the turn of that execution and ignores an interrupt
   for any other; it learns each turn's execution from the answer to its prompt report (`{ execution }`, for a typed
@@ -515,7 +515,7 @@ How an execution ends:
   earlier activity and changes nothing.
 - Queued Messages: one wake is one delivery; the batch goes pending, delivering, delivered, or failed with the owner
   told. A batch is every queued message up to the first one of the other kind: the user's own messages (sent bare) or
-  every other sender's (wrapped), never both. A steered message is taken before that, newest first and alone. A batch of three or more wrapped messages, or of two over 16 KiB, is
+  every other sender's (wrapped), never both. Steered messages go first, newest first, in the same batch; while a turn runs a harness that takes its inbox takes only them. A batch of three or more wrapped messages, or of two over 16 KiB, is
   written to one `inbox-<session>-<first inbox id>.md` file in the project scratchpad and delivered as one `<vibest-message>`
   naming the file with a one-line index (`Inbox.render`, used by typed and pulled delivery alike); a failed write
   delivers it inline. A broken connection before the handover leaves it pending for the next check; after it, the text may have
@@ -1071,7 +1071,7 @@ script under `${GROK_PLUGIN_ROOT}`: `SessionStart` records the process's own gro
 cancelled turn after the next prompt) is not posted. Prompts and turn ends of another session id (grok's subagents) are not posted, and a report
 naming `subagentType` is ignored. Every hook but the guard prints nothing and exits 0, because grok reads a printed
 decision or exit 2 as a block. vibest gives the session its id with `-s` and resumes it with `-r`; messages are
-typed without clearing the box first. `Ctrl+A Ctrl+K` follows the tracked open execution (`Typed.prompt` or `openFirst`) after an observed stop (that execution completed, failed, or was interrupted through its end hook within the stop wait; the terminal status is not read) from interrupt, a steered send, stop, or archive, and can erase a draft typed during that execution; an unobserved stop sends no keys (`Esc Esc` opens grok's rewind picker). Not clearing first does not keep a draft unsent. `Ctrl+C` interrupts.
+typed without clearing the box first. `Ctrl+A Ctrl+K` follows the tracked open execution (`Typed.prompt` or `openFirst`) after an observed stop (that execution completed, failed, or was interrupted through its end hook within the stop wait; the terminal status is not read) from interrupt, stop, or archive, and can erase a draft typed during that execution; an unobserved stop sends no keys (`Esc Esc` opens grok's rewind picker). Not clearing first does not keep a draft unsent. `Ctrl+C` interrupts.
 
 **OpenCode: a server plugin.** `@vibest/harness-opencode` is an OpenCode 2.4.5 plugin (`server.mjs`, `{ id, setup(ctx) }`)
 that every launch names in `OPENCODE_CONFIG_CONTENT` with the session's OpenCode id, the system prompt file as

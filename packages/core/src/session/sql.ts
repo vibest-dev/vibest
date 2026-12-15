@@ -218,6 +218,10 @@ export const openExecution = (sql: SqlClient.SqlClient, sessionId: string) =>
     Effect.map((rows) => rows[0]?.id),
   )
 
+export const wasTaken = (sql: SqlClient.SqlClient, id: string, execution: number) =>
+  sql<{ taken: number }>`SELECT (started_at IS NOT NULL OR typed IS NOT NULL) AS taken
+    FROM execution WHERE session_id = ${id} AND id = ${execution}`.pipe(Effect.map((rows) => rows[0]?.taken === 1))
+
 export const startedAt = (sql: SqlClient.SqlClient, id: string, execution: number) =>
   sql<{ at: number | null }>`SELECT started_at AS at FROM execution
     WHERE session_id = ${id} AND id = ${execution}`.pipe(Effect.map((rows) => rows[0]?.at ?? null))

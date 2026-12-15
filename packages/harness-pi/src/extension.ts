@@ -329,9 +329,13 @@ const inbox = (sessionId: string, processId: Ref.Ref<string | undefined>, interr
         Effect.gen(function* () {
           if (!ctx.isIdle()) return
 
-          const taken = yield* withVibest(yield* identity(ctx), (client) => client["server.inbox"]["inbox.take"](), {
-            start: false,
-          })
+          const taken = yield* withVibest(
+            yield* identity(ctx),
+            (client) => client["server.inbox"]["inbox.take"]({ payload: {} }),
+            {
+              start: false,
+            },
+          )
 
           if (taken === undefined) return
           yield* pi.sendMessage(

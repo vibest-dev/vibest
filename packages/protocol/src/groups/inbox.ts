@@ -1,4 +1,4 @@
-import { InboxSignal, InboxWaited, Taken } from "@vibest/schema/session"
+import { InboxSignal, InboxTakeInput, InboxWaited, Taken } from "@vibest/schema/session"
 import { HttpApiEndpoint, HttpApiGroup, HttpApiSchema, OpenApi } from "effect/http-api"
 
 import { described } from "../endpoint.ts"
@@ -7,12 +7,14 @@ import { AgentMiddleware, CallerMiddleware, ProtocolMiddleware } from "../middle
 
 const endpoints = HttpApiGroup.make("server.inbox").add(
   HttpApiEndpoint.post("inbox.take", "/api/inbox/take", {
+    payload: InboxTakeInput,
     success: [Taken, HttpApiSchema.NoContent],
     error: [Forbidden],
   })
     .middleware(AgentMiddleware)
     .pipe(described("Take next inbox batch", "session", { here: "process", raw: false })),
   HttpApiEndpoint.post("inbox.wait", "/api/inbox/wait", {
+    payload: InboxTakeInput,
     success: InboxWaited,
     error: [Forbidden],
   })

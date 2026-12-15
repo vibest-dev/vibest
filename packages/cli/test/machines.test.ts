@@ -128,7 +128,7 @@ describe("the remote caller", () => {
           client["server.agent"]["experimental.agent.restart"]({ payload: { sessionIds: ["ses_x"] } }),
         ],
         ["hook.ready", client["server.hook"]["hook.ready"]({ params: { harness: "pi" }, payload: {} })],
-        ["inbox.take", client["server.inbox"]["inbox.take"]({})],
+        ["inbox.take", client["server.inbox"]["inbox.take"]({ payload: {} })],
         [
           "environment.add",
           client["server.environment"]["environment.add"]({ payload: { name: MC, target: ssh("c-host") } }),

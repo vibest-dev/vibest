@@ -7,9 +7,9 @@ export const nextBatch = (pending: ReadonlyArray<InboxRow & { readonly handoff?:
 
   if (first === undefined) return pending
 
-  if (first.delivery === "steer" || first.handoff) return [first]
+  if (first.handoff) return [first]
 
-  const other = pending.findIndex((row) => row.delivery === "steer" || row.handoff || fromUser(row) !== fromUser(first))
+  const other = pending.findIndex((row) => row.handoff || fromUser(row) !== fromUser(first))
 
   return other === -1 ? pending : pending.slice(0, other)
 }

@@ -424,23 +424,12 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
             return { sessionId: target, queued }
           })
 
-        return p.delivery === "steer"
-          ? Effect.gen(function* () {
-              const steered = yield* managed("session.interrupt", id)
-              const running = yield* sessionStore.openExecution(steered)
-              const sent = yield* deliver(steered, running === undefined ? "queue" : "steer")
-
-              if (sent.queued === true && sent.sessionId === steered && running !== undefined)
-                yield* sessions.interrupt(steered, running, yield* actor)
-
-              return { environmentId: self.id, sessionId: sent.sessionId }
-            })
-          : deliver(id, "queue").pipe(
-              Effect.map((sent) => ({
-                environmentId: "environmentId" in sent ? sent.environmentId : self.id,
-                sessionId: sent.sessionId,
-              })),
-            )
+        return deliver(id, p.delivery ?? "queue").pipe(
+          Effect.map((sent) => ({
+            environmentId: "environmentId" in sent ? sent.environmentId : self.id,
+            sessionId: sent.sessionId,
+          })),
+        )
       })
       .handle("session.interrupt", ({ params: { sessionId: id } }) =>
         managed("session.interrupt", id).pipe(
