@@ -522,7 +522,10 @@ describe("pi-vibest", () => {
       )
       yield* TestClock.withLive(Effect.sleep("300 millis"))
       yield* inboxStore.insertSend(id, "a follow-up")
+      yield* TestClock.withLive(Effect.sleep("300 millis"))
+      busy = false
       yield* s.emit("input", { type: "input", text: "the person's prompt", source: "interactive" }, ctx)
+      busy = true
 
       const [answer] = yield* s.emit(
         "before_agent_start",

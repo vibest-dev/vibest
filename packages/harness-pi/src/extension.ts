@@ -219,7 +219,7 @@ const session = (sessionId: string, processId: Ref.Ref<string | undefined>, inte
           }
 
           yield* Ref.set(bound, undefined)
-          const event = encodeJson({ type: "input", text: e.text })
+          const event = encodeJson({ type: "input", text: e.text, ...(ctx.isIdle() && { context: true }) })
           const exit = yield* prompt(headers, event)
           yield* interrupts.reported(exit)
           const accepted = Exit.isSuccess(exit) ? decodeAccepted(exit.value) : Option.none()
