@@ -57,8 +57,11 @@ saying no harness was chosen.
 ## H8. Every shipped harness is loaded
 
 Claude, Pi, agy, grok and opencode are loaded without any line in `~/.vibest/vibest.json`, and `vibest harness ls` lists
-each. Whether this machine can start one is checked only when it is asked for: a harness whose binary is not on
-`PATH` is listed as unavailable saying so, and vibestd starts as usual. `"-vibest.harness-agy"` (or another
+each. Whether this machine can start one is checked only when it is asked for: a harness whose binary is on neither
+vibestd's `PATH` nor its login shell's `PATH` (`$SHELL -lic env`, read on the first miss and kept) is listed as
+unavailable saying so, and vibestd starts as usual. A harness installed after vibestd started is found without a
+restart: a lookup by name (`vibest run --harness`, `vibest harness models` or `harness get`) reads the login shell's
+`PATH` again when the binary is on neither, and then runs the harness with that `PATH`. `"-vibest.harness-agy"` (or another
 `-vibest.harness-<id>`) in `plugins` removes one.
 
 ## H9. Antigravity (agy)

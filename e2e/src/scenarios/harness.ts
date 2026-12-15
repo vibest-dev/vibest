@@ -14,7 +14,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "H8",
     title:
-      "agy, grok and opencode are loaded by default: with no plugin configured, `harness ls` lists agy, grok and opencode; on a PATH without their binaries vibestd starts, their plugins are active, and each is listed unavailable saying it is not on PATH",
+      "agy, grok and opencode are loaded by default: with no plugin configured, `harness ls` lists agy, grok and opencode; on a PATH and a login shell without their binaries vibestd starts, their plugins are active, and each is listed unavailable saying it is not on PATH",
     run: async (w) => {
       const all = await listed(w)
       expect(
@@ -27,7 +27,9 @@ const checks: ReadonlyArray<Check> = [
       const node = Bun.which("node")
 
       if (node !== null) await fs.symlink(node, path.join(bin, "node"))
-      const env = { PATH: bin + ":/usr/bin:/bin" }
+      const loginShell = path.join(w.root, "no-harness-login-shell")
+      await fs.writeFile(loginShell, "#!/bin/sh\nexec env\n", { mode: 0o755 })
+      const env = { PATH: bin + ":/usr/bin:/bin", SHELL: loginShell }
 
       try {
         const plugins = await w.activePlugins({ env })
