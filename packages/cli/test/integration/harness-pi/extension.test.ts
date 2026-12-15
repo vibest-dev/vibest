@@ -1,188 +1,25 @@
 import net from "node:net"
 
-import type { ExtensionAPI } from "@earendil-works/pi-coding-agent"
 import { assert, describe, it } from "@effect/vitest"
-import { savedSession, testLayer } from "@vibest/cli/fakes/fakes"
-import { asCli, test as rpcTest } from "@vibest/cli/fakes/rpc-helpers"
-import { type TestServices } from "@vibest/cli/fakes/session"
+import { savedSession } from "@vibest/cli/fakes/fakes"
 import { httpServer } from "@vibest/cli/vibestd/platform.bun"
-import { connect } from "@vibest/client/client"
 import { tempDirectory, projectOf } from "@vibest/core/fakes/directory"
-import { CLAUDE, AGY, PI } from "@vibest/core/fakes/harnesses"
 import { EXECUTIONS, until, untilVirtual } from "@vibest/core/fakes/observe"
-import { makeRepository } from "@vibest/core/fakes/repository"
-import * as FakeSpawner from "@vibest/core/fakes/spawner"
 import { Inbox } from "@vibest/core/inbox"
 import { InboxStore } from "@vibest/core/inbox/store"
 import { Project } from "@vibest/core/project"
 import { noticeEnvelope } from "@vibest/core/session/replies"
 import { SessionStore } from "@vibest/core/session/store"
-import { extension, services, skillsDir, vibestMessage } from "@vibest/harness-pi/src/extension.ts"
-import { Pi } from "@vibest/harness-pi/src/pi.ts"
+import { skillsDir, vibestMessage } from "@vibest/harness-pi/src/extension.ts"
 import { FakeRuntime } from "@vibest/plugin/fakes/fake-runtime"
 import { Layout } from "@vibest/schema/layout"
 import { Session } from "@vibest/schema/session"
 import * as Server from "@vibest/server/server"
-import { ConfigProvider, Effect, Exit, FileSystem, Layer, Path, type Schema, Scope } from "effect"
+import { Effect, Exit, FileSystem, Layer, Path, Scope } from "effect"
 import { SqlClient } from "effect/sql"
 import { TestClock } from "effect/testing"
 
-type FakeEvent = Schema.JsonObject
-
-type FakeContext = {
-  readonly mode?: string
-  readonly hasUI?: boolean
-  readonly cwd?: string
-  readonly isIdle?: () => boolean
-  readonly abort?: () => void
-  readonly sessionManager?: { readonly getSessionId: () => string }
-  readonly ui?: { readonly notify: (message: string) => void }
-}
-
-type FakeAnswer = Schema.Json | undefined | void
-
-type FakeHandler = (e: FakeEvent, ctx: FakeContext) => FakeAnswer | Promise<FakeAnswer>
-
-type SentMessage = Parameters<ExtensionAPI["sendMessage"]>[0]
-
-const pulled = { harnesses: [{ ...PI, delivery: "pull" as const }, CLAUDE, AGY] }
-
-const pulling = () => testLayer(pulled)
-
-const test = <E>(
-  name: string,
-  program: Effect.Effect<void, E, TestServices | Project.Service | Scope.Scope>,
-  timeout?: number,
-) => rpcTest(name, Effect.scoped(program), pulled, timeout)
-
-const noProcess = FakeSpawner.make(() => Effect.die("unit tests start no process")).layer
-
-const session = (env: Record<string, string>) =>
-  Effect.gen(function* () {
-    const layout = yield* Layout
-    const fs = yield* FileSystem.FileSystem
-    const statuses: Array<string> = []
-    const unused = Effect.die("unexpected tty operation")
-
-    const file: FileSystem.File = {
-      [FileSystem.FileTypeId]: FileSystem.FileTypeId,
-      stat: unused,
-      seek: () => unused,
-      sync: unused,
-      read: () => unused,
-      readAlloc: () => unused,
-      truncate: () => unused,
-      writeAll: () => unused,
-      write: (bytes: Uint8Array) =>
-        Effect.sync(() => {
-          statuses.push(new TextDecoder().decode(bytes))
-
-          return bytes.length
-        }),
-    }
-
-    const noTty = Layer.succeed(
-      FileSystem.FileSystem,
-      FileSystem.makeNoop({
-        ...fs,
-        open: (path, options) => (path === "/dev/tty" ? Effect.succeed(file) : fs.open(path, options)),
-      }),
-    )
-
-    const handlers = new Map<string, Array<FakeHandler>>()
-    const messages: Array<{ message: SentMessage; options: Parameters<ExtensionAPI["sendMessage"]>[1] }> = []
-    const renderers: Array<unknown> = []
-
-    const fake: Pick<ExtensionAPI, "sendMessage" | "registerToolRenderer"> & {
-      on: (event: string, handler: FakeHandler) => () => void
-    } = {
-      on: (event, handler) => {
-        handlers.set(event, [...(handlers.get(event) ?? []), handler])
-
-        return () =>
-          handlers.set(
-            event,
-            (handlers.get(event) ?? []).filter((h) => h !== handler),
-          )
-      },
-      sendMessage: (message, options) => void messages.push({ message, options }),
-      registerToolRenderer: (resolver) => void renderers.push(resolver),
-    }
-
-    const api = fake as Pick<ExtensionAPI, "on" | "sendMessage" | "registerToolRenderer">
-
-    const emit = (event: string, e: FakeEvent = {}, ctx: FakeContext = {}) =>
-      Effect.promise(async () => {
-        const results: Array<FakeAnswer> = []
-        const full = { sessionManager: { getSessionId: () => "pi-session" }, ...ctx }
-
-        for (const h of handlers.get(event) ?? []) results.push(await h(e, full))
-
-        return results
-      })
-
-    const config = ConfigProvider.layer(
-      ConfigProvider.fromUnknown({ HOME: layout.home, VIBEST_HOME: layout.home, ...env }),
-    )
-
-    yield* Effect.promise(() =>
-      Pi.runMain(api, extension.pipe(Layer.provide(Layer.mergeAll(services, noTty, noProcess)), Layer.provide(config))),
-    )
-
-    yield* Effect.addFinalizer(() => emit("session_shutdown"))
-
-    return { handlers, messages, renderers, statuses, emit }
-  })
-
-const tuiStart = {
-  mode: "tui",
-  hasUI: true,
-  isIdle: () => true,
-  sessionManager: { getSessionId: () => "s" },
-  ui: { notify: () => {} },
-}
-
-const finishExecution = (
-  s: { readonly emit: (event: string, e?: FakeEvent, ctx?: FakeContext) => Effect.Effect<ReadonlyArray<FakeAnswer>> },
-  ids: ReadonlyArray<number>,
-) =>
-  Effect.gen(function* () {
-    yield* s.emit("message_start", { message: { role: "custom", customType: "vibest", details: { ids } } }, tuiStart)
-    yield* s.emit("agent_end", { messages: [] }, tuiStart)
-    yield* s.emit("agent_settled", { aborted: false }, tuiStart)
-  })
-
-const idsOf = (message: SentMessage) => (message.details as { ids: ReadonlyArray<number> }).ids
-
-const executionEnd = (mode: string, sessionId: string, notes: Array<string> = []) => ({
-  mode,
-  sessionManager: { getSessionId: () => sessionId },
-  ui: { notify: (message: string) => void notes.push(message) },
-})
-
-const cli = Effect.gen(function* () {
-  const root = yield* makeRepository
-
-  return yield* asCli(yield* connect((yield* Layout).socket), root)
-})
-
-const idleRow = <H extends "pi" | "claude">(harnessId: H) => ({
-  agent: "general",
-  name: "n",
-  harnessId,
-  provider: null,
-  model: null,
-  harnessSessionId: null,
-  runtime: "herdr",
-  terminal: { id: "test/p0" },
-  status: "idle" as const,
-  startedAt: 1,
-  exitedAt: 1,
-  executionState: "none" as const,
-  executionPromptedAt: 0,
-  createdAt: 1,
-  lastActiveAt: 1,
-})
+import { pulling, test, session, tuiStart, finishExecution, idsOf, executionEnd, cli, idleRow } from "./pi-session.ts"
 
 describe("pi-vibest", () => {
   it("a delivered message renders its header; a message without detail is left to Pi", () => {
@@ -629,6 +466,73 @@ describe("pi-vibest", () => {
   )
 
   test(
+    "while Pi streams a steer is taken for the running turn and sent deliverAs steer, and its message_start delivers it into that execution; a prompt typed while it streams takes nothing and a pending follow-up stays pending",
+    Effect.gen(function* () {
+      const sessionStore = yield* SessionStore.Service
+      const inboxStore = yield* InboxStore.Service
+      const sql = yield* SqlClient.SqlClient
+      const id = Session.Id.make("ses_fafafafafafa0000000000000F")
+      yield* sessionStore.insertSession({ id, ...idleRow("pi"), exitedAt: null }, yield* projectOf("r"))
+      const first = (yield* sessionStore.startExecution(id, 1)).execution
+      yield* sessionStore.patchLive(id, { ready: 1 })
+      let busy = true
+      const ctx = { ...tuiStart, isIdle: () => !busy }
+
+      const s = yield* session({
+        VIBEST_SESSION_ID: id,
+        VIBEST_PROCESS_ID: String((yield* sessionStore.currentProcessId(id))!),
+        VIBEST_CLI_PATH: "vibest",
+      })
+
+      yield* s.emit("session_start", { reason: "startup" }, ctx)
+      yield* s.emit("input", { type: "input", text: "the task", source: "interactive" }, ctx)
+      yield* until(
+        sql<{
+          started: number | null
+        }>`SELECT started_at AS started FROM execution WHERE session_id = ${id} AND id = ${first}`.pipe(Effect.orDie),
+        (rows) => rows[0]?.started !== null,
+      )
+      yield* inboxStore.insertSend(id, "a steer", undefined, undefined, "steer")
+      yield* until(
+        Effect.sync(() => s.messages.length),
+        (n) => n === 1,
+      )
+      const sent = s.messages[0]!
+      assert.deepStrictEqual(sent.options, { deliverAs: "steer" })
+      assert.include((sent.message as { content: string }).content, "Steer: arrived while you worked.")
+      yield* s.emit(
+        "message_start",
+        { message: { role: "custom", customType: "vibest", details: { ids: idsOf(sent.message) } } },
+        ctx,
+      )
+      yield* until(
+        sql<{ status: string; execution: number | null }>`SELECT status, recipient_execution_id AS execution FROM inbox
+          WHERE recipient_session_id = ${id} AND text LIKE '%a steer%'`.pipe(Effect.orDie),
+        (rows) => rows[0]?.status === "delivered" && rows[0]?.execution === first,
+      )
+      yield* s.emit("agent_end", { messages: [] }, ctx)
+      busy = false
+      yield* s.emit("agent_settled", { aborted: false }, ctx)
+      busy = true
+      yield* until(
+        sql<{ outcome: string | null }>`SELECT outcome FROM execution WHERE session_id = ${id} AND id = ${first}`.pipe(
+          Effect.orDie,
+        ),
+        (rows) => rows[0]?.outcome === "completed",
+      )
+      yield* TestClock.withLive(Effect.sleep("300 millis"))
+      yield* inboxStore.insertSend(id, "a follow-up")
+      yield* s.emit("input", { type: "input", text: "typed while Pi streams", source: "interactive" }, ctx)
+      yield* TestClock.withLive(Effect.sleep("300 millis"))
+      assert.deepStrictEqual(
+        (yield* inboxStore.pendingInbox(id)).map((r) => r.text),
+        ["a follow-up"],
+      )
+      assert.strictEqual(s.messages.length, 1, "nothing was sent besides the steer")
+    }),
+  )
+
+  test(
     "the launch execution named by the ready answer binds the first turn once and is cleared after settle; a closed one is not named and an inbox pull binds its own",
     Effect.gen(function* () {
       const sessionStore = yield* SessionStore.Service
@@ -745,85 +649,6 @@ describe("pi-vibest", () => {
         }>`SELECT outcome FROM execution WHERE session_id = ${id2} AND id = ${initial}`)[0]?.outcome,
         "lost",
       )
-    }),
-  )
-
-  test(
-    "Coordinator: a TUI startup execution reports its session id once; /new, /resume and /fork report before the next execution",
-    Effect.gen(function* () {
-      const sessionStore = yield* SessionStore.Service
-      const c = yield* cli
-
-      const launched = yield* c["server.session"]["session.claim"]({
-        headers: {},
-        payload: {
-          agent: "coordinator",
-          harness: "pi",
-          terminal: { id: "test/p1" },
-        },
-      })
-
-      assert.isNull(launched.harnessSessionId)
-      const saved = savedSession(launched.sessionId)
-
-      const env = {
-        VIBEST_SESSION_ID: launched.sessionId,
-        VIBEST_CLI_PATH: "vibest",
-      }
-
-      const s = yield* session(env)
-      yield* s.emit("agent_end", { messages: [] }, executionEnd("rpc", "child"))
-      yield* s.emit("agent_end", { messages: [] }, executionEnd("print", "child"))
-      yield* s.emit("session_start", { type: "session_start", reason: "startup" }, executionEnd("tui", "s-startup"))
-      yield* s.emit("session_start", { type: "session_start", reason: "reload" }, executionEnd("tui", "s-reload"))
-      yield* s.emit("session_start", { type: "session_start", reason: "new" }, executionEnd("rpc", "s-rpc"))
-      yield* s.emit("session_start", { type: "session_start", reason: "new" }, executionEnd("print", "s-print"))
-      assert.strictEqual(yield* until(saved, (id) => id !== null), "s-startup")
-      const s1 = `s1:${launched.sessionId}`
-      yield* s.emit("agent_end", { messages: [] }, executionEnd("tui", s1))
-      yield* until(saved, (id) => id === s1)
-      yield* TestClock.withLive(Effect.sleep("300 millis"))
-      yield* sessionStore.noteConversation(launched.sessionId, "other")
-      yield* s.emit("agent_end", { messages: [] }, executionEnd("tui", s1))
-      yield* TestClock.withLive(Effect.sleep("300 millis"))
-      assert.strictEqual(yield* saved, "other")
-      yield* s.emit("session_start", { type: "session_start", reason: "new" }, executionEnd("tui", "s-new"))
-      yield* until(saved, (id) => id === "s-new")
-      yield* s.emit("session_start", { type: "session_start", reason: "resume" }, executionEnd("tui", "s-resume"))
-      yield* until(saved, (id) => id === "s-resume")
-      yield* s.emit("session_start", { type: "session_start", reason: "fork" }, executionEnd("tui", "s-fork"))
-      yield* until(saved, (id) => id === "s-fork")
-      yield* TestClock.withLive(Effect.sleep("300 millis"))
-      assert.strictEqual(
-        (yield* c["server.session"]["session.claim"]({
-          headers: {},
-          payload: {
-            agent: "coordinator",
-            harness: "pi",
-            harnessSession: "continue",
-            terminal: { id: "test/p1" },
-          },
-        })).harnessSessionId,
-        "s-fork",
-      )
-      yield* sessionStore.noteConversation(launched.sessionId, "kept")
-      yield* s.emit("agent_end", { messages: [] }, executionEnd("tui", "s-fork"))
-      assert.strictEqual(yield* saved, "kept")
-
-      const renewed = yield* c["server.session"]["session.claim"]({
-        headers: {},
-        payload: {
-          agent: "coordinator",
-          harness: "pi",
-          harnessSession: "new",
-          terminal: { id: "test/p1" },
-        },
-      })
-
-      assert.notStrictEqual(renewed.sessionId, launched.sessionId)
-      assert.isNull(renewed.harnessSessionId)
-      assert.strictEqual(yield* saved, "kept")
-      assert.isNull(yield* savedSession(renewed.sessionId))
     }),
   )
 
