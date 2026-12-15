@@ -199,7 +199,7 @@ export const make = Effect.gen(function* () {
         Effect.flatMap((notStarted) => {
           if (claimedRows().length === 0 || handedInto === undefined) return Effect.void
 
-          if (notStarted === HANDOFF_UNPROVED) return inboxStore.confirm(session.id, handedInto)
+          if (notStarted === HANDOFF_UNPROVED) return inboxStore.settleEnded(session.id, handedInto)
 
           if (notStarted) return Effect.void
 

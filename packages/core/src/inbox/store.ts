@@ -13,7 +13,7 @@ import { nextBatch } from "../runtime/batch.ts"
 import { fromOldProcess, isLiveSession, openExecution } from "../session/sql.ts"
 import {
   claimedIds,
-  confirm,
+  settleExecution,
   dropUnsent,
   findSend,
   inboxIn,
@@ -161,8 +161,8 @@ export const make = Effect.gen(function* () {
       }).pipe(Effect.orDie),
     ),
 
-    confirm: Effect.fn("InboxStore.confirm")((sessionId: string, execution: number) =>
-      confirm(sql, bus, sessionId, execution).pipe(Effect.asVoid, Effect.orDie),
+    settleEnded: Effect.fn("InboxStore.settleEnded")((sessionId: string, execution: number) =>
+      tx(settleExecution(sql, bus, random, sessionId, execution, false)).pipe(Effect.orDie),
     ),
 
     dropUnsent: Effect.fn("InboxStore.dropUnsent")((sessionId: string, reason: string) =>

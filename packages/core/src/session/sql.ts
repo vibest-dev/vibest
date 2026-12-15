@@ -28,7 +28,7 @@ import {
   type ProcessStart,
   type SessionBrief,
 } from "../database/rows.ts"
-import { settleTaken } from "../inbox/sql.ts"
+import { settleExecution } from "../inbox/sql.ts"
 import { SessionLive } from "./live.ts"
 import { unwrapped } from "./replies.ts"
 import { type ExecutionRow, type Input, transition } from "./transition.ts"
@@ -294,8 +294,6 @@ export const nearestAlive = (sql: SqlClient.SqlClient, id: string): Effect.Effec
     }
   }).pipe(Effect.orDie)
 
-const ENDED = { failed: "failed", interrupted: "was interrupted", unresolved: "was lost" }
-
 export const sessionSql = (
   sql: SqlClient.SqlClient,
   bus: Bus.Interface,
@@ -427,7 +425,7 @@ export const sessionSql = (
 
       if (row === undefined || row.outcome !== null) return false
       yield* publish(SessionEvent.ExecutionUnresolved, { sessionId, executionId: execution, observation }, timed(at))
-      yield* settleTaken(sql, bus, random, sessionId, execution, ENDED.unresolved)
+      yield* settleExecution(sql, bus, random, sessionId, execution, false)
 
       return true
     })
@@ -691,12 +689,20 @@ export const sessionSql = (
       for (const fact of result.facts) yield* publish(fact.event, fact.data, timed(fact.at))
 
       for (const fact of result.facts)
-        if (fact.event === SessionEvent.ExecutionFailed)
-          yield* settleTaken(sql, bus, random, id, fact.data.executionId, ENDED.failed)
-        else if (fact.event === SessionEvent.ExecutionInterrupted)
-          yield* settleTaken(sql, bus, random, id, fact.data.executionId, ENDED.interrupted)
-        else if (fact.event === SessionEvent.ExecutionUnresolved)
-          yield* settleTaken(sql, bus, random, id, fact.data.executionId, ENDED.unresolved)
+        if (
+          fact.event === SessionEvent.ExecutionCompleted ||
+          fact.event === SessionEvent.ExecutionFailed ||
+          fact.event === SessionEvent.ExecutionInterrupted ||
+          fact.event === SessionEvent.ExecutionUnresolved
+        )
+          yield* settleExecution(
+            sql,
+            bus,
+            random,
+            id,
+            fact.data.executionId,
+            fact.event === SessionEvent.ExecutionCompleted && (yield* sessionLive.isPrompting(id)),
+          )
 
       return result
     })

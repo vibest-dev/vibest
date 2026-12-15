@@ -30,7 +30,6 @@ import { identifierSequence } from "../identifier.ts"
 import {
   acceptableIds,
   claimedIds,
-  confirm,
   confirmBatch,
   confirmTask,
   dropUnsent,
@@ -792,14 +791,10 @@ export const make = Effect.gen(function* () {
       ) =>
         tx(
           Effect.gen(function* () {
-            const closed = yield* finishExecution(id, execution, {
+            return yield* finishExecution(id, execution, {
               outcome: status,
               ...(options.failure !== undefined && { failure: options.failure }),
             })
-
-            if (closed && status === "completed") yield* confirm(sql, bus, id, execution)
-
-            return closed
           }),
         ).pipe(Effect.orDie),
     ),
@@ -905,10 +900,7 @@ export const make = Effect.gen(function* () {
           if (verdict.kind !== "ended") return undefined
           const wrote = facts.length > 0
 
-          if (wrote)
-            yield* end.status === "completed" && !(yield* sessionLive.isPrompting(id))
-              ? confirm(sql, bus, id, verdict.execution)
-              : confirmTask(sql, bus, id, verdict.execution)
+          if (wrote) yield* confirmTask(sql, bus, id, verdict.execution)
 
           if (!wrote || !verdict.current) return { status: end.status, closed: false }
 
@@ -923,9 +915,7 @@ export const make = Effect.gen(function* () {
           Effect.gen(function* () {
             const stamp = at === undefined ? yield* now : Math.max(at, yield* now)
             const execution = (yield* openExecution(sql, id)) ?? (yield* allocateExecution(sql, publish, id, stamp))
-            const wrote = yield* finishExecution(id, execution, end, stamp)
-
-            if (wrote && end.outcome === "completed") yield* confirm(sql, bus, id, execution)
+            yield* finishExecution(id, execution, end, stamp)
 
             if (notice !== undefined)
               yield* insertInboxRow(sql, publish, random, { sessionId: id, text: notice }, stamp)
