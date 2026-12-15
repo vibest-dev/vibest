@@ -328,10 +328,7 @@ describe.concurrent("an idle session takes its next batch", () => {
       const restarted = yield* restartSessions
       yield* restarted.refused(entryId, ids)
       const typed = (yield* herdr.callsTo("send")).map((c) => c.text)
-      assert.deepStrictEqual(
-        typed.filter((t) => t === WAKE_LINE || t?.includes("a question")),
-        [WAKE_LINE],
-      )
+      assert.deepStrictEqual(typed.filter((t) => t?.startsWith(WAKE_LINE) || t?.includes("a question")).length, 1)
       assert.deepStrictEqual(yield* inboxStatuses(sender), ["pending"])
     }),
   )
@@ -350,7 +347,7 @@ describe.concurrent("an idle session takes its next batch", () => {
         sessionId: sender,
       })
       const { messageIds: second } = (yield* inbox.take(entryId, undefined))!
-      const woken = Effect.map(herdr.callsTo("send"), (calls) => calls.filter((c) => c.text === WAKE_LINE))
+      const woken = Effect.map(herdr.callsTo("send"), (calls) => calls.filter((c) => c.text?.startsWith(WAKE_LINE)))
 
       yield* sessions.refused(entryId, first)
       assert.lengthOf(yield* woken, 0)
@@ -361,26 +358,23 @@ describe.concurrent("an idle session takes its next batch", () => {
   )
 
   test(
-    "a prompt takes every pending row at once, steer first, under the prompt header; the wake line takes them plain; the accept binds them to the prompt's execution",
+    "the wake line typed after a refusal carries an id; a take with that id takes every pending row once, steer first, and a take with any other id takes nothing",
     Effect.gen(function* () {
       const { sessionStore, inboxStore, sessions, inbox, entryId, sender } = yield* entryAsked
+      const herdr = yield* FakeRuntime
+      const { messageIds } = (yield* inbox.take(entryId, undefined))!
       yield* steerFrom(sessionStore, inboxStore, entryId, sender, "a steer")
-      const execution = (yield* sessions.userPrompt(entryId, "my own prompt"))!
-      const taken = (yield* inbox.takePending(entryId, "my own prompt"))!
-      assert.isTrue(taken.content.startsWith("Arrived before your prompt; your prompt takes precedence.\n\n"))
-      assert.isBelow(taken.content.indexOf("a steer"), taken.content.indexOf("a question"))
-      assert.isUndefined(yield* inbox.takePending(entryId, "my own prompt"))
-      assert.strictEqual(yield* sessionStore.acceptClaim(entryId, taken.messageIds), execution)
+      yield* sessions.refused(entryId, messageIds)
+      const typed = (yield* herdr.callsTo("send")).map((c) => c.text).find((t) => t?.startsWith(WAKE_LINE))!
+      const wake = /^vibest: you have new messages \[([a-z0-9]{6})\]$/.exec(typed)![1]!
+      assert.isUndefined(yield* inbox.takeWoken(entryId, "000000"))
+      const woken = (yield* inbox.takeWoken(entryId, wake))!
+      assert.isFalse(woken.content.startsWith("Steer:"))
+      assert.isBelow(woken.content.indexOf("a steer"), woken.content.indexOf("a question"))
+      assert.isUndefined(yield* inbox.takeWoken(entryId, wake))
+      const execution = (yield* sessions.userPrompt(entryId, typed))!
+      assert.strictEqual(yield* sessionStore.acceptClaim(entryId, woken.messageIds), execution)
       assert.deepStrictEqual(yield* inboxStatuses(sender), ["delivered", "delivered"])
-
-      yield* inboxStore.insertSend(entryId, "a later question", {
-        type: "session",
-        environmentId: sessionStore.environmentId,
-        sessionId: sender,
-      })
-      const woken = (yield* inbox.takePending(entryId, WAKE_LINE))!
-      assert.isTrue(woken.content.includes("a later question"))
-      assert.isFalse(woken.content.includes("Arrived before your prompt"))
     }),
   )
 
