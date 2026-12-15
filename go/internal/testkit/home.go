@@ -15,7 +15,6 @@ var isolatedHomeDirs = []struct{ name, dir string }{
 	{"XDG_STATE_HOME", "state"},
 	{"XDG_RUNTIME_DIR", "run"},
 	{"VIBEST_HOME", "vibest"},
-	{"HERDR_APP_HOME", "config/herdr-app"},
 }
 
 func RunWithIsolatedHome(m *testing.M) int {
@@ -37,11 +36,9 @@ func IsolateHome() (func(), error) {
 	keepGoCaches()
 	for _, entry := range isolatedHomeDirs {
 		path := filepath.Join(root, entry.dir)
-		if entry.name != "HERDR_APP_HOME" {
-			if err := os.MkdirAll(path, 0o700); err != nil {
-				removeRoot()
-				return nil, err
-			}
+		if err := os.MkdirAll(path, 0o700); err != nil {
+			removeRoot()
+			return nil, err
 		}
 		if err := os.Setenv(entry.name, path); err != nil {
 			removeRoot()
