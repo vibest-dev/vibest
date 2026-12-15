@@ -2,7 +2,6 @@ import type {
   AgentEndEvent,
   AgentSettledEvent,
   BeforeAgentStartEvent,
-  BeforeAgentStartEventResult,
   ExtensionAPI,
   ExtensionContext,
   InputEvent,
@@ -30,10 +29,7 @@ interface Events {
     readonly event: ResourcesDiscoverEvent
     readonly result: ResourcesDiscoverResult | void
   }
-  readonly before_agent_start: {
-    readonly event: BeforeAgentStartEvent
-    readonly result: BeforeAgentStartEventResult | undefined
-  }
+  readonly before_agent_start: { readonly event: BeforeAgentStartEvent; readonly result: void }
   readonly input: { readonly event: InputEvent; readonly result: InputEventResult | void }
   readonly tool_call: { readonly event: ToolCallEvent; readonly result: ToolCallEventResult | undefined }
   readonly message_start: { readonly event: MessageStartEvent; readonly result: void }

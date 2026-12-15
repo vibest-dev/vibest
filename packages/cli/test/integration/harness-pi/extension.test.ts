@@ -466,7 +466,7 @@ describe("pi-vibest", () => {
   )
 
   test(
-    "while Pi streams a steer is taken for the running turn and sent deliverAs steer, and its message_start delivers it into that execution; a person's prompt gets what is pending from before_agent_start",
+    "while Pi streams a steer is taken for the running turn and sent deliverAs steer, and its message_start delivers it into that execution; a prompt typed while it streams takes nothing and a pending follow-up stays pending",
     Effect.gen(function* () {
       const sessionStore = yield* SessionStore.Service
       const inboxStore = yield* InboxStore.Service
@@ -522,23 +522,11 @@ describe("pi-vibest", () => {
       )
       yield* TestClock.withLive(Effect.sleep("300 millis"))
       yield* inboxStore.insertSend(id, "a follow-up")
+      yield* s.emit("input", { type: "input", text: "typed while Pi streams", source: "interactive" }, ctx)
       yield* TestClock.withLive(Effect.sleep("300 millis"))
-      busy = false
-      yield* s.emit("input", { type: "input", text: "the person's prompt", source: "interactive" }, ctx)
-      busy = true
-
-      const [answer] = yield* s.emit(
-        "before_agent_start",
-        { type: "before_agent_start", prompt: "the person's prompt" },
-        ctx,
-      )
-
-      const message = (answer as { message: { content: string; details: { ids: ReadonlyArray<number> } } }).message
-      assert.include(message.content, "Arrived before your prompt; your prompt takes precedence.")
-      assert.include(message.content, "a follow-up")
       assert.deepStrictEqual(
-        yield* s.emit("before_agent_start", { type: "before_agent_start", prompt: "again" }, ctx),
-        [undefined],
+        (yield* inboxStore.pendingInbox(id)).map((r) => r.text),
+        ["a follow-up"],
       )
       assert.strictEqual(s.messages.length, 1, "nothing was sent besides the steer")
     }),
