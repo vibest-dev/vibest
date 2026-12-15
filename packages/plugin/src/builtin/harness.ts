@@ -99,7 +99,7 @@ export interface HarnessDefinition {
   ) =>
     | { readonly executionId: number }
     | { readonly messageIds: ReadonlyArray<number>; readonly refused?: true }
-    | { readonly text?: string; readonly context?: true }
+    | { readonly text?: string }
     | undefined
   readonly harnessSessionIdOf?: (event: HarnessEvent) => string | undefined
 }
@@ -142,7 +142,7 @@ export const hookPrompt: NonNullable<HarnessDefinition["prompt"]> = (event) => {
 
   if (event.type !== "input" || !Predicate.isString(event.text) || event.text.trim() === "") return undefined
 
-  return { text: event.text, ...(event.context === true && { context: true as const }) }
+  return { text: event.text }
 }
 
 export const hookExecutionEnd: NonNullable<HarnessDefinition["executionEnd"]> = (event) =>

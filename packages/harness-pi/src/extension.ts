@@ -51,9 +51,7 @@ const decodeGuardDeny = Schema.decodeUnknownOption(Schema.Struct({ deny: Schema.
 
 const decodeVibestDetails = Schema.decodeUnknownOption(Schema.Struct({ ids: Schema.Array(Schema.Number) }))
 
-const decodeAccepted = Schema.decodeUnknownOption(
-  Schema.Struct({ executionId: Schema.Number, taken: Schema.optionalKey(Taken) }),
-)
+const decodeAccepted = Schema.decodeUnknownOption(Schema.Struct({ executionId: Schema.Number }))
 
 const vibestMessageOf = (taken: Taken) => ({
   customType: "vibest",
@@ -174,7 +172,6 @@ const session = (sessionId: string, processId: Ref.Ref<string | undefined>, inte
       const layout = yield* Layout
       const root = yield* Ref.make(false)
       const reply = yield* Ref.make({ text: "", error: "" })
-      const pending = yield* Ref.make<Taken | undefined>(undefined)
       const { initialPending, bound } = interrupts
 
       const prompt = (headers: Effect.Success<ReturnType<typeof piHeaders>>, event: string) =>
@@ -219,23 +216,15 @@ const session = (sessionId: string, processId: Ref.Ref<string | undefined>, inte
           }
 
           yield* Ref.set(bound, undefined)
-          const event = encodeJson({ type: "input", text: e.text, ...(ctx.isIdle() && { context: true }) })
+          const event = encodeJson({ type: "input", text: e.text })
           const exit = yield* prompt(headers, event)
           yield* interrupts.reported(exit)
           const accepted = Exit.isSuccess(exit) ? decodeAccepted(exit.value) : Option.none()
 
-          if (Option.isSome(accepted)) {
-            yield* Ref.set(bound, accepted.value.executionId)
-            yield* Ref.set(pending, accepted.value.taken)
-          }
+          if (Option.isSome(accepted)) yield* Ref.set(bound, accepted.value.executionId)
 
           yield* interrupts.settle(ctx)
         }),
-      )
-      yield* pi.handle("before_agent_start", () =>
-        Effect.map(Ref.getAndSet(pending, undefined), (taken) =>
-          taken === undefined ? undefined : { message: vibestMessageOf(taken) },
-        ),
       )
       yield* pi.handle("agent_settled", (e, ctx) =>
         Effect.gen(function* () {

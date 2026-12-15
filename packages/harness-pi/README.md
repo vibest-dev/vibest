@@ -6,8 +6,7 @@ Implementation notes for the Pi [harness adapter](../../docs/design/architecture
 Pi's own packages, which Pi resolves for the extensions it loads. With `VIBEST_SESSION_ID` it
 serves the session (inbox rows taken in process and delivered as custom messages: the model gets the full text as Pi's `content`, and the TUI shows the two-line form from `details.detail` — Pi's own `display` boolean only means the pane shows the message: an
 execution starts when Pi is idle; while it works only steered rows are taken and sent with `deliverAs: "steer"`, read
-before its next model request; rows taken for a person's prompt come back from `before_agent_start` as a custom message
-after it; execution starts and ends are sent); without it it does
+before its next model request; a person's prompt takes nothing; execution starts and ends are sent); without it it does
 nothing. Tool calls go through the session's agent definition in vibestd. Only the TUI session
 is the harness's root session: print, RPC and JSON modes have no PTY, so a Pi child of a session, which inherits
 `VIBEST_SESSION_ID`, takes no rows, reports nothing and does not change the TUI. Pi calls the extension factory once per

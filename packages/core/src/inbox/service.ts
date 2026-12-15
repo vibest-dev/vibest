@@ -3,7 +3,7 @@ import type { InboxRow, InboxSignal, Taken } from "@vibest/schema/session"
 import { SessionEvent } from "@vibest/schema/session-event"
 import type { TerminalTarget } from "@vibest/schema/terminal"
 import { LayerNode } from "@vibest/util/layer-node"
-import { Context, Duration, Effect, Layer, Option, Predicate, Queue, Scope, Stream } from "effect"
+import { Context, Duration, Effect, Layer, Option, Predicate, Queue, Random, Scope, Stream } from "effect"
 
 import { Bus } from "../bus.ts"
 import { type NewInboxRow, type SessionRow, harnessIdOf, localSessionOf } from "../database/rows.ts"
@@ -58,7 +58,8 @@ export interface Interface {
   readonly enqueue: (row: NewInboxRow) => Effect.Effect<InboxRow | undefined>
   readonly pulls: (harnessId: string) => boolean
   readonly take: (sessionId: SessionId, process: number | undefined, turn?: boolean) => Effect.Effect<Taken | undefined>
-  readonly takePending: (sessionId: SessionId, prompt: string | undefined) => Effect.Effect<Taken | undefined>
+  readonly wakeLine: (sessionId: SessionId) => Effect.Effect<string>
+  readonly takeWoken: (sessionId: SessionId, wake: string) => Effect.Effect<Taken | undefined>
   readonly wait: (sessionId: SessionId, process: number | undefined) => Effect.Effect<Waited>
   readonly render: (session: SessionRow, batch: ReadonlyArray<InboxRow>, arrival?: Arrival) => Effect.Effect<string>
   readonly stream: (sessionId: string, process: number | undefined) => Stream.Stream<InboxSignal>
@@ -68,6 +69,8 @@ export interface Interface {
 }
 
 export class Service extends Context.Service<Service, Interface>()("vibest/Inbox") {}
+
+const WAKE_CHARS = "abcdefghijklmnopqrstuvwxyz0123456789"
 
 export const layer = Layer.effect(
   Service,
@@ -195,8 +198,25 @@ export const layer = Layer.effect(
     const take = (sessionId: SessionId, process: number | undefined, turn = false) =>
       takeWith(sessionId, turn ? "turn" : "plain", inboxStore.takeInbox(sessionId, process, turn))
 
-    const takePending = (sessionId: SessionId, prompt: string | undefined) =>
-      takeWith(sessionId, prompt?.trim() === WAKE_LINE ? "plain" : "prompt", inboxStore.takePending(sessionId))
+    const wakes = new Map<SessionId, string>()
+
+    const wakeLine = (sessionId: SessionId) =>
+      Effect.gen(function* () {
+        let wake = ""
+
+        for (let i = 0; i < 6; i++) wake += WAKE_CHARS[yield* Random.nextIntBetween(0, WAKE_CHARS.length - 1)]
+        wakes.set(sessionId, wake)
+
+        return `${WAKE_LINE} [${wake}]`
+      })
+
+    const takeWoken = (sessionId: SessionId, wake: string) =>
+      Effect.suspend(() => {
+        if (wakes.get(sessionId) !== wake) return Effect.succeed(undefined)
+        wakes.delete(sessionId)
+
+        return takeWith(sessionId, "plain", inboxStore.takePending(sessionId))
+      })
 
     const ready = (sessionId: SessionId, process: number | undefined, turn: boolean) =>
       Effect.gen(function* () {
@@ -284,7 +304,8 @@ export const layer = Layer.effect(
       enqueue: inboxStore.insertInbox,
       pulls: pullsId,
       take,
-      takePending,
+      wakeLine,
+      takeWoken,
       wait,
       render,
       stream,
