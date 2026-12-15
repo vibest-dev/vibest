@@ -74,7 +74,7 @@ export const updateMods = async (host: UpdateHost, releases = RELEASES): Promise
 
   if (version === null) return failed("vibest --version did not answer")
 
-  const asset = `vibest-herdr-app-mod-${version}.tar.gz`
+  const asset = `vibest-herdr-app-layout-${version}.tar.gz`
 
   const installed = await host
     .exec("sh", ["-c", INSTALL_SCRIPT, "update-mods", `${releases}/v${version}`, asset, host.appHome()], {

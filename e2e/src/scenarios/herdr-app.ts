@@ -1,7 +1,10 @@
 import fs from "node:fs/promises"
 import path from "node:path"
 
-import { type UpdateHost, updateMods } from "../../../apps/vibest-herdr-app-mod/src/mods/vibest-sidebar/update-mods.ts"
+import {
+  type UpdateHost,
+  updateMods,
+} from "../../../apps/vibest-herdr-app-layout/src/mods/vibest-sidebar/update-mods.ts"
 import type { Check } from "../check.ts"
 import { buildVersion, expect, type World } from "../world.ts"
 import { installSh, out, workDir } from "./update.ts"
@@ -27,12 +30,12 @@ const checks: Array<Check> = [
   {
     id: "U22",
     title:
-      "the release asset vibest-herdr-app-mod-<version>.tar.gz holds vibest's mods, layout, themes and keys.json, and the sidebar's update installs it from a release folder: checksum checked, vibest items replaced whole, dropped ones deleted, keys merged keeping the person's, settings.json untouched",
+      "the release asset vibest-herdr-app-layout-<version>.tar.gz holds vibest's mods, layout, themes and keys.json, and the sidebar's update installs it from a release folder: checksum checked, vibest items replaced whole, dropped ones deleted, keys merged keeping the person's, settings.json untouched",
     run: async (w) => {
       const root = await workDir(w, "u22-pack")
       const release = path.join(root, `v${buildVersion}`)
-      const name = `vibest-herdr-app-mod-${buildVersion}.tar.gz`
-      const packer = path.join(path.dirname(installSh), "../../apps/vibest-herdr-app-mod/pack.ts")
+      const name = `vibest-herdr-app-layout-${buildVersion}.tar.gz`
+      const packer = path.join(path.dirname(installSh), "../../apps/vibest-herdr-app-layout/pack.ts")
 
       await fs.mkdir(release)
       const packed = await w.run(root, [process.execPath, packer, buildVersion, release], { timeoutMs: 120_000 })

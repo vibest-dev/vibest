@@ -23,7 +23,7 @@ export const j = headers.get("x-api-key")
       "4 vibest(header-name)",
       "5 vibest(header-name)",
     ])
-    expect(oxlintFindings(source, "apps/vibest-herdr-app-mod/src/a.ts")).toHaveLength(5)
+    expect(oxlintFindings(source, "apps/vibest-herdr-app-layout/src/a.ts")).toHaveLength(5)
     expect(oxlintFindings(source, "packages/schema/src/headers.ts")).toEqual([])
     expect(oxlintFindings(source, "packages/server/test/a.test.ts")).toEqual([])
   })

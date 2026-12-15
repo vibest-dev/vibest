@@ -74,7 +74,7 @@ herdr-app's attention card draws an item's ui from `experimental.attention.ui` w
 and, or, not), never a remote image, and a link only on the person's click; anything else shows the summary. A
 button answers the item with `attention.resolve` and the message the ui produced, and the card ends; what the person
 typed stays through a refresh. No E2E check drives herdr-app yet, so the drawer's own tests
-(`apps/vibest-herdr-app-mod/src/mods/vibest-agents/attention-ui.test.ts`) are its check.
+(`apps/vibest-herdr-app-layout/src/mods/vibest-agents/attention-ui.test.ts`) are its check.
 
 ## S14. Several repositories
 

@@ -1,7 +1,7 @@
-# vibest-herdr-app-mod
+# vibest-herdr-app-layout
 
 Vibest's own interface for [herdr-app](https://herdr.dev) 0.1.18. Not published to npm: each vibest release carries it as
-`vibest-herdr-app-mod-<version>.tar.gz`, built from the same commit as its vibestd (see Build, test, install).
+`vibest-herdr-app-layout-<version>.tar.gz`, built from the same commit as its vibestd (see Build, test, install).
 
 ## What it shows
 
@@ -199,12 +199,12 @@ A machine herdr reaches with its own command (`--via`) has no ssh target, so it 
 ## Build, test, install
 
 ```sh
-pnpm --filter vibest-herdr-app-mod build   # src/ to dist/
-pnpm --filter vibest-herdr-app-mod test    # the tests beside the code, and the mod folder rules
-pnpm --filter vibest-herdr-app-mod check   # herdr-app check on every dist/mods/*/ folder
+pnpm --filter vibest-herdr-app-layout build   # src/ to dist/
+pnpm --filter vibest-herdr-app-layout test    # the tests beside the code, and the mod folder rules
+pnpm --filter vibest-herdr-app-layout check   # herdr-app check on every dist/mods/*/ folder
 ```
 
-Each vibest release carries these mods as `vibest-herdr-app-mod-<version>.tar.gz`, built from the same commit as its
+Each vibest release carries these mods as `vibest-herdr-app-layout-<version>.tar.gz`, built from the same commit as its
 vibestd and listed in the release's `SHA256SUMS`. vibest's installers never touch the herdr-app home.
 
 Updating: when vibestd refuses the mods' protocol, the sidebar shows an Update mods button in its bottom-right corner.
@@ -214,7 +214,7 @@ longer has and merges the archive's `keys.json` keeping your bindings; herdr-app
 `settings.json` or anything not named vibest. So copy a vibest mod under a name that does not start with `vibest`
 before customising it.
 
-First install, by hand: download `vibest-herdr-app-mod-<version>.tar.gz` for your `vibest --version` from the release
+First install, by hand: download `vibest-herdr-app-layout-<version>.tar.gz` for your `vibest --version` from the release
 (or build one with `bun pack.ts <version> <dir>`), check it against `SHA256SUMS`, unpack `mods`, `layouts` and `themes`
 into the herdr-app home (`$HERDR_APP_HOME`, default `~/.config/herdr-app`), and add the archive's `keys.json` bindings
 to the home's. Then:

@@ -7,15 +7,15 @@ const scopes = [
   "/packages/mcp/src/",
   "/packages/schema/src/",
   "/packages/cli/src/",
-  "/apps/vibest-herdr-app-mod/src/",
+  "/apps/vibest-herdr-app-layout/src/",
 ]
 
 const owners = ["/packages/schema/src/text.ts", "/packages/core/src/tool-output.ts", "/packages/core/src/spill.ts"]
 
 const keptAsTheyAre = [
-  "/apps/vibest-herdr-app-mod/src/shared/watch-state.ts",
-  "/apps/vibest-herdr-app-mod/src/shared/session-ui.ts",
-  "/apps/vibest-herdr-app-mod/src/shared/project-mark.ts",
+  "/apps/vibest-herdr-app-layout/src/shared/watch-state.ts",
+  "/apps/vibest-herdr-app-layout/src/shared/session-ui.ts",
+  "/apps/vibest-herdr-app-layout/src/shared/project-mark.ts",
   "/packages/server/src/observability.ts",
 ]
 

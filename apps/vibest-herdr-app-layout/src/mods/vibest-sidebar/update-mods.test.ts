@@ -57,7 +57,7 @@ describe("updateMods", () => {
 
     const install = calls.find((c) => c.command === "sh")!
 
-    expect(install.args.slice(3)).toEqual([`${RELEASES}/v1.2.3`, "vibest-herdr-app-mod-1.2.3.tar.gz", "/home/app"])
+    expect(install.args.slice(3)).toEqual([`${RELEASES}/v1.2.3`, "vibest-herdr-app-layout-1.2.3.tar.gz", "/home/app"])
     expect(calls.at(-1)).toEqual({ command: "rm", args: ["-rf", "/tmp/u1"] })
     expect(written).toEqual({})
   })

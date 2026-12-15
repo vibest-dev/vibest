@@ -149,7 +149,7 @@ later `vibest upgrade --yes` still restarts that agent.
 
 ## U22. Each release carries the herdr-app mods that match its vibestd
 
-Each release carries `vibest-herdr-app-mod-<version>.tar.gz`, listed in its `SHA256SUMS`: vibest's herdr-app mods
+Each release carries `vibest-herdr-app-layout-<version>.tar.gz`, listed in its `SHA256SUMS`: vibest's herdr-app mods
 (`mods/vibest-*`), layout (`layouts/vibest.*`), themes (`themes/vibest-*`) and `keys.json`, built from the same
 commit as that release's vibestd, so they send the protocol it accepts. Neither `install.sh`, npm nor `vibest upgrade`
 touches the herdr-app home. When vibestd refuses the mods' protocol, the sidebar notes "The vibest mods need updating

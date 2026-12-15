@@ -20,7 +20,7 @@ describe("no-silent-cut", () => {
       "4 vibest(no-silent-cut)",
       "5 vibest(no-silent-cut)",
     ])
-    expect(oxlintFindings(cuts, "apps/vibest-herdr-app-mod/src/mods/x.ts")).toHaveLength(5)
+    expect(oxlintFindings(cuts, "apps/vibest-herdr-app-layout/src/mods/x.ts")).toHaveLength(5)
   })
 
   it("allows the helper and the spill, tests, and packages outside the scope", () => {
