@@ -153,6 +153,7 @@ export const sessionCommand = Effect.fn("sessionCommand")(function* <E, R>(input
 
   const commandEnv = {
     ...env,
+    PATH: yield* harness.path,
     [SECRETS_KEY_ENV]: "",
     [SESSION_ID_ENV]: saved.sessionId,
     ...(saved.process !== undefined && { [PROCESS_ID_ENV]: String(saved.process) }),

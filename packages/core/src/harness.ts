@@ -91,6 +91,7 @@ export interface ModelListing {
 
 export interface Interface {
   readonly available: (id: string) => Effect.Effect<boolean>
+  readonly path: Effect.Effect<string>
   readonly version: (id: string) => Effect.Effect<string | undefined>
   readonly plugin: (id: string) => Effect.Effect<string, HarnessUnavailable>
   readonly setup: (id: string) => Effect.Effect<HarnessSetup | undefined, HarnessUnavailable>
@@ -136,7 +137,7 @@ export const make = Effect.gen(function* () {
   const materialize = yield* EmbeddedAssets
   const embedded = layout === undefined ? undefined : materialize(layout.home)?.harnesses
   const plugins = embedded || beside
-  const searchPath = yield* Config.String("PATH").pipe(Config.withDefault(""))
+  let runPath = yield* Config.String("PATH").pipe(Config.withDefault(""))
   const loginShell = yield* Config.String("SHELL").pipe(Config.withDefault("/bin/sh"))
   const userHome = yield* Config.String("HOME").pipe(Config.withDefault(""))
   const stablePlugins = layout === undefined || !plugins ? undefined : layout.harnesses
@@ -156,9 +157,10 @@ export const make = Effect.gen(function* () {
       const models = yield* (
         definition === undefined
           ? Effect.fail(new ListingFailed({ reason: "failed", message: unprovided(id, harnesses.all).message }))
-          : listModels(definition, providerName === "" ? null : providerName, Object.fromEntries(entries)).pipe(
-              Effect.provide(pinned),
-            )
+          : listModels(definition, providerName === "" ? null : providerName, {
+              PATH: runPath,
+              ...Object.fromEntries(entries),
+            }).pipe(Effect.provide(pinned))
       ).pipe(Effect.result)
 
       const listed: Listed = { models, stamp, listedAt: yield* Clock.currentTimeMillis }
@@ -276,13 +278,23 @@ export const make = Effect.gen(function* () {
     LOGIN_PATH_TTL,
   )
 
+  const widenTo = (login: string) => {
+    runPath = [...new Set([...login.split(":"), ...runPath.split(":")].filter(Boolean))].join(":")
+  }
+
   const located = (binary: string) =>
-    Effect.flatMap(locateOn(searchPath, binary), (found) =>
-      found !== undefined
-        ? Effect.succeed(found)
-        : Effect.flatMap(loginPath, (login) =>
-            login === undefined ? Effect.succeed(undefined) : locateOn(login, binary),
-          ),
+    Effect.flatMap(
+      Effect.suspend(() => locateOn(runPath, binary)),
+      (found) =>
+        found !== undefined
+          ? Effect.succeed(found)
+          : Effect.flatMap(loginPath, (login) =>
+              login === undefined
+                ? Effect.succeed(undefined)
+                : locateOn(login, binary).pipe(
+                    Effect.tap((late) => (late === undefined ? Effect.void : Effect.sync(() => widenTo(login)))),
+                  ),
+            ),
     )
 
   const stampOf = (binary: string) =>
@@ -317,7 +329,7 @@ export const make = Effect.gen(function* () {
         ChildProcess.make(binary, ["--version"], {
           stdin: "ignore",
           cwd: userHome,
-          env: { HOME: userHome },
+          env: { HOME: userHome, PATH: runPath },
           extendEnv: true,
         }),
       )
@@ -373,6 +385,7 @@ export const make = Effect.gen(function* () {
           : Effect.map(located(definition.binary), (binary) => binary !== undefined)
       }),
     ),
+    path: Effect.sync(() => runPath),
     version,
     plugin,
     models: Effect.fn("Harness.models")(function* (id, provider, env) {

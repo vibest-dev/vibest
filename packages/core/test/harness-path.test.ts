@@ -17,7 +17,8 @@ const late: HarnessPlugin.HarnessDefinition = {
   delivery: "typed",
   promptArgs: [],
   launchArgs: () => [],
-  models: { args: () => [], answer: () => [] },
+  models: { args: () => ["models"], answer: (lines) => lines.map((model) => ({ model, default: false })) },
+  version: { min: "1.0.0" },
 }
 
 const world = () => {
@@ -25,6 +26,10 @@ const world = () => {
 
   const spawner = FakeSpawner.make((call) => {
     if (call.command === "/bin/zsh") return { stdout: "welcome banner\nHOME=/home\nPATH=/login/bin:/bin\n" }
+
+    if (call.command === "/login/bin/late") return { stdout: "late 1.2.0\n" }
+
+    if (call.command === "late") return { stdout: "late-model\n" }
 
     const dirs = String(call.env?.["PATH"] ?? "").split(":")
     const found = dirs.find((dir) => files.has(`${dir}/late`))
@@ -38,10 +43,16 @@ const world = () => {
     Layer.provideMerge(Layer.effect(Layout, Layout.make("/home/vibest"))),
     Layer.provideMerge(Layer.succeed(EmbeddedAssets, () => ({ harnesses: "/shipped", skills: "/skills" }))),
     Layer.provideMerge(Layer.mergeAll(spawner.layer, pathsLayer(files), Path.layer)),
-    Layer.provide(ConfigProvider.layer(ConfigProvider.fromUnknown({ HOME: "/home", PATH: "/bin", SHELL: "/bin/zsh" }))),
+    Layer.provide(
+      ConfigProvider.layer(ConfigProvider.fromUnknown({ HOME: "/home", PATH: "/usr/bin:/bin", SHELL: "/bin/zsh" })),
+    ),
   )
 
-  return { layer, install: (dir: string) => files.set(`${dir}/late`, 0) }
+  return {
+    layer,
+    install: (dir: string) => files.set(`${dir}/late`, 0),
+    pathOf: (command: string) => spawner.calls.findLast((call) => call.command === command)?.env?.["PATH"],
+  }
 }
 
 describe("harness lookup", () => {
@@ -52,10 +63,30 @@ describe("harness lookup", () => {
       const harness = yield* Harness.Service
       assert.isFalse(yield* harness.available("late"))
       assert.deepStrictEqual((yield* harnessGet("late")).status, { type: "missing", message: "late is not on PATH" })
+      assert.strictEqual(yield* harness.path, "/usr/bin:/bin")
 
       w.install("/login/bin")
       assert.isTrue(yield* harness.available("late"))
       assert.strictEqual((yield* harnessGet("late")).status.type, "available")
+      assert.strictEqual(yield* harness.path, "/login/bin:/bin:/usr/bin")
+    }).pipe(Effect.provide(w.layer))
+  })
+
+  it.effect("runs the version check and the model listing with the PATH the late harness was found on", () => {
+    const w = world()
+    w.install("/login/bin")
+
+    return Effect.gen(function* () {
+      const harness = yield* Harness.Service
+      assert.strictEqual(yield* harness.version("late"), "1.2.0")
+      assert.strictEqual(w.pathOf("/login/bin/late"), "/login/bin:/bin:/usr/bin")
+
+      const listed = yield* harness.models("late", null)
+      assert.deepStrictEqual(
+        listed.models.map((m) => m.model),
+        ["late-model"],
+      )
+      assert.strictEqual(w.pathOf("late"), "/login/bin:/bin:/usr/bin")
     }).pipe(Effect.provide(w.layer))
   })
 })

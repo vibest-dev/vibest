@@ -6,6 +6,7 @@ import { database, session } from "@vibest/core/fakes/db"
 import { projectOf } from "@vibest/core/fakes/directory"
 import { makeRepository } from "@vibest/core/fakes/repository"
 import { memorySqlOnly } from "@vibest/core/fakes/sqlite"
+import { Harness } from "@vibest/core/harness"
 import { SessionLaunch } from "@vibest/core/session/entry"
 import { Launcher } from "@vibest/core/session/launcher"
 import { SessionStore } from "@vibest/core/session/store"
@@ -208,6 +209,33 @@ describe.concurrent("Launcher project near-terminal", () => {
       assert.isUndefined(lastOpen?.near)
       assert.strictEqual(lastOpen?.label, "targeted")
       assert.strictEqual(lastOpen?.target, "other-session")
+    }),
+  )
+
+  test(
+    "SessionLaunch.launch starts the harness with the PATH Harness found its binary on",
+    Effect.gen(function* () {
+      const entry = yield* SessionLaunch.Service
+      const fake = yield* FakeRuntime
+      const repo = yield* makeRepository
+      const projectId = yield* projectOf(repo)
+
+      yield* entry.launch({
+        projectId,
+        root: repo,
+        sessionId: undefined,
+        harnessSession: "new",
+        harness: "pi",
+        provider: undefined,
+        model: undefined,
+        focus: false,
+        runtime: "herdr",
+        agent: "coordinator",
+      })
+
+      const started = (yield* fake.callsTo("run")).at(-1)
+      assert.include(started?.argv ?? [], "pi")
+      assert.include(started?.env ?? [], `PATH=${yield* (yield* Harness.Service).path}`)
     }),
   )
 
