@@ -10,6 +10,10 @@
   "ignorePatterns": [
     "apps/vibest-herdr-app-layout/types/**",
     "**/dist/**",
+    "herdr-app-layout/keys.json",
+    "herdr-app-layout/layouts/**",
+    "herdr-app-layout/mods/**",
+    "herdr-app-layout/themes/**",
     "tools/oxlint/anti-slop/**",
     "**/node_modules/**",
     "packages/herdr-sdk/src/generated/**",

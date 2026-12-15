@@ -11,6 +11,7 @@
   "type": "module",
   "scripts": {
     "build": "bun build.ts",
+    "folder": "bun build.ts && cd ../../herdr-app-layout && rm -rf keys.json layouts mods themes && cp -R ../apps/vibest-herdr-app-layout/dist/keys.json ../apps/vibest-herdr-app-layout/dist/layouts ../apps/vibest-herdr-app-layout/dist/mods ../apps/vibest-herdr-app-layout/dist/themes .",
     "check": "for mod in dist/mods/*/; do herdr-app check \"$mod\" || exit 1; rm -f \"$mod\"gpui-kit.d.ts \"$mod\"herdr.d.ts \"$mod\"jsconfig.json; done",
     "typecheck": "tsrs --noEmit --fast && tsrs --noEmit --fast -p tsconfig.build.json",
     "test": "bun ./node_modules/vitest/vitest.mjs run --config @vibest/vitest/config apps/vibest-herdr-app-layout",

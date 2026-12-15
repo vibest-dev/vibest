@@ -194,6 +194,7 @@
     "apps/vibest-herdr-app-layout/types",
     "apps/vibest-herdr-app-layout/src/mods/vibest-sidebar/spaces.js",
     "dist",
+    "herdr-app-layout",
     "node_modules",
     ".cache",
     "packages/herdr-sdk/src/generated",

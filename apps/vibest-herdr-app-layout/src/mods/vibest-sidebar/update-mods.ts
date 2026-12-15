@@ -47,7 +47,7 @@ for dir in mods layouts themes; do
     [ -e "$tmp/tree/$dir/\${old##*/}" ] || rm -rf "$old"
   done
 done
-printf '%s\n' "$tmp"
+echo "$tmp"
 ls "$tmp/tree/mods"`
 
 const versionOf = (stdout: string): string | null => /^vibest v(\S+)/.exec(stdout.trim())?.[1] ?? null
