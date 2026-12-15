@@ -38,7 +38,7 @@ func herdrAppInstall(*Matches) int {
 	if info, err := os.Stat(home); err != nil || !info.IsDir() {
 		return exitText("HerdrAppNotFound: there is no herdr-app home at " + home + ". Install herdr-app and open it once, or set HERDR_APP_HOME to its home, then run vibest herdr-app install again")
 	}
-	if err := installHerdrApp(home); err != nil {
+	if err := installHerdrApp(home, fetchReleaseAsset); err != nil {
 		return exitText("HerdrAppInstallFailed: " + err.Error())
 	}
 	return 0
@@ -49,7 +49,7 @@ func updateHerdrApp() {
 	if !herdrAppInstalled(home) {
 		return
 	}
-	if err := installHerdrApp(home); err != nil {
+	if err := installHerdrApp(home, fetchReleaseAsset); err != nil {
 		WriteStdoutLine("vibest's herdr-app mods were not updated (" + err.Error() + "); run vibest herdr-app install")
 	}
 }
@@ -73,17 +73,24 @@ func herdrAppInstalled(home string) bool {
 	return len(mods) > 0
 }
 
-func installHerdrApp(home string) error {
+type assetFetch func(name, dest string) error
+
+func fetchReleaseAsset(name, dest string) error {
+	base := herdrAppReleaseBase()
+	client := update.BuildHTTPClient(update.DefaultHTTPTimeout)
+	_, err := update.DownloadAndVerify(client, base+"/"+name, base+"/SHA256SUMS", name, dest, func(update.DownloadProgress) {})
+	return err
+}
+
+func installHerdrApp(home string, fetch assetFetch) error {
 	dir, err := os.MkdirTemp("", "vibest-herdr-app-")
 	if err != nil {
 		return err
 	}
 	defer os.RemoveAll(dir)
 	name := "vibest-herdr-app-" + Version + ".tar.gz"
-	base := herdrAppReleaseBase()
 	archive := filepath.Join(dir, name)
-	client := update.BuildHTTPClient(update.DefaultHTTPTimeout)
-	if _, err := update.DownloadAndVerify(client, base+"/"+name, base+"/SHA256SUMS", name, archive, func(update.DownloadProgress) {}); err != nil {
+	if err := fetch(name, archive); err != nil {
 		return errors.New(name + " could not be fetched (" + err.Error() + "); nothing in " + home + " was changed")
 	}
 	shipped := filepath.Join(dir, "tree")

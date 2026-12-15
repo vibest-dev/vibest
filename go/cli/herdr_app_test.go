@@ -1,7 +1,10 @@
 package cli
 
 import (
+	"archive/tar"
+	"compress/gzip"
 	"os"
+	"os/user"
 	"path/filepath"
 	"reflect"
 	"strings"
@@ -157,5 +160,49 @@ func TestMergeKeys(t *testing.T) {
 		if err != nil || string(got) != c.want || strings.Join(kept, ",") != c.kept {
 			t.Errorf("%s: got %s kept %q err %v", c.name, got, kept, err)
 		}
+	}
+}
+
+func TestGoTestsNeverSeeTheRealHome(t *testing.T) {
+	real, err := user.Current()
+	if err != nil {
+		t.Fatal(err)
+	}
+	home, _ := os.UserHomeDir()
+	if home == real.HomeDir || herdrAppHome() == filepath.Join(real.HomeDir, ".config", "herdr-app") {
+		t.Fatalf("HOME is the real home %s: TestMain must isolate it", real.HomeDir)
+	}
+}
+
+func TestInstallHerdrAppUnpacksTheFetchedAssetForThisVersion(t *testing.T) {
+	home := t.TempDir()
+	var asked string
+	fetch := func(name, dest string) error {
+		asked = name
+		file, err := os.Create(dest)
+		if err != nil {
+			return err
+		}
+		defer file.Close()
+		zipped := gzip.NewWriter(file)
+		archive := tar.NewWriter(zipped)
+		for name, text := range map[string]string{"keys.json": "{}", "mods/vibest-feed/main.js": "feed"} {
+			if err := archive.WriteHeader(&tar.Header{Name: name, Mode: 0o644, Size: int64(len(text)), Typeflag: tar.TypeReg}); err != nil {
+				return err
+			}
+			if _, err := archive.Write([]byte(text)); err != nil {
+				return err
+			}
+		}
+		if err := archive.Close(); err != nil {
+			return err
+		}
+		return zipped.Close()
+	}
+	if err := installHerdrApp(home, fetch); err != nil {
+		t.Fatal(err)
+	}
+	if asked != "vibest-herdr-app-"+Version+".tar.gz" || readText(t, filepath.Join(home, "mods/vibest-feed/main.js")) != "feed" || !herdrAppInstalled(home) {
+		t.Fatalf("asked for %q; the asset was not installed", asked)
 	}
 }
