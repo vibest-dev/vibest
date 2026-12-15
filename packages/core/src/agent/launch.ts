@@ -110,7 +110,7 @@ export const sessionCommand = Effect.fn("sessionCommand")(function* <E, R>(input
 
   if (providerError) return yield* unavailable(providerError)
 
-  if (!(yield* harness.available(input.harness))) return yield* unavailable(`${adapter.binary} is not on PATH`)
+  if (!(yield* harness.lookUp(input.harness))) return yield* unavailable(`${adapter.binary} is not on PATH`)
   const pluginDir = yield* harness.plugin(input.harness)
   yield* unsafeOnly(systemPromptRoot)
 
@@ -153,6 +153,7 @@ export const sessionCommand = Effect.fn("sessionCommand")(function* <E, R>(input
 
   const commandEnv = {
     ...env,
+    PATH: yield* harness.path,
     [SECRETS_KEY_ENV]: "",
     [SESSION_ID_ENV]: saved.sessionId,
     ...(saved.process !== undefined && { [PROCESS_ID_ENV]: String(saved.process) }),

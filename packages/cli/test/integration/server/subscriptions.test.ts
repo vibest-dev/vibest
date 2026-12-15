@@ -35,6 +35,8 @@ interface Spawned {
 const harnessLayer = (installed: ReadonlyArray<string>) =>
   Layer.succeed(Harness.Service, {
     available: (id) => Effect.succeed(installed.includes(id)),
+    lookUp: (id) => Effect.succeed(installed.includes(id)),
+    path: Effect.succeed("/usr/bin:/bin"),
     plugin: (id) => Effect.fail(new HarnessUnavailable({ harness: id, message: "unused" })),
     models: () => Effect.die("unused"),
     listing: () => Effect.die("unused"),
