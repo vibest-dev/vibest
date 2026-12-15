@@ -31,9 +31,10 @@ vibestd's unix socket `<VIBEST_HOME>/vibest.sock`; the plugin runs no `vibest` p
   running turn, when its own turn starts; vibestd answers the execution the batch opened, and the turn's end report
   names it. A
   `drop` (Claude refuses a plugin's submit after the person pressed Esc, until someone types) is reported with
-  `refused: true`; vibestd returns the rows to the queue and types only `vibest: you have new messages`, and the module
-  stops asking until a turn starts. A `composer` or `bridge` prompt waits up to 1 s for its report's answer; when vibestd
-  took pending messages for it (`taken`), their text is attached as context and reported accepted. The submit has to come from inside a hook's call stack: a
+  `refused: true`; vibestd returns the rows to the queue and types only `vibest: you have new messages [<id>]` (a random 6-character id it keeps for the session), and the module
+  stops asking until a turn starts. When a `composer` or `bridge` prompt is that line, the module takes with
+  `{ wake: <id> }`; vibestd answers every pending message once, only for the id it typed, and their text is attached
+  as context and reported accepted. Any other prompt takes nothing. The submit has to come from inside a hook's call stack: a
   submit from a clock callback would skip this module's own `prompt.submit` hook as re-entry. The render hook awaits
   the submit before it returns: Claude Code reads the call against the hooks still running when it arrives, and under
   load a hook that returned at once had often settled first, so its own `prompt.submit` hook was skipped the same way

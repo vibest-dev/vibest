@@ -42,9 +42,9 @@ is delivered after the execution ends, in the next execution.
 ## S86. A send after an Esc
 
 After the person presses Esc, Claude Code refuses a plugin's prompt until the next real input. A send made then
-is not lost: vibestd returns it to the queue and types only the fixed line `vibest: you have new messages`, and the turn
-that line starts carries the waiting messages as context. A prompt the person types after an Esc carries them the same
-way, under `Arrived before your prompt; your prompt takes precedence.`
+is not lost: vibestd returns it to the queue and types only the line `vibest: you have new messages [<id>]`, with a
+random id it keeps for that session, and the turn that line starts takes every waiting message by that id as context,
+steers first. Any other prompt takes nothing.
 
 ## S80. A typed message does not clear the box first
 
@@ -62,8 +62,8 @@ made while an execution runs waits until it ends and then opens the next executi
 Taking a send opens no execution; the send opens one when Claude starts it. A prompt the person types after a send was
 taken and before Claude starts it is an execution of its own, the send opens the next one, and each keeps its own
 reply. A send taken and never started ends in a `not_started` execution and is not delivered again. A prompt the person
-types while it is idle carries what is waiting as context, under `Arrived before your prompt; your prompt takes precedence.`, and a steer
-reaches a working session between tool calls (S85).
+types takes nothing: a waiting send starts its own execution when Claude is idle, and a steer reaches a working
+session between tool calls (S85).
 
 ## S82. A runtime's idle report does not end an execution
 

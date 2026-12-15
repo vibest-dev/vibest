@@ -253,7 +253,7 @@ const checks: ReadonlyArray<Check> = [
     id: "S86-claude",
     covers: ["S4", "I7"],
     title:
-      "a send after an Esc reaches Claude: Claude refuses the plugin's submit, vibestd types only the wake line, and the turn it starts carries the send as context",
+      "a send after an Esc reaches Claude: Claude refuses the plugin's submit, vibestd types only the wake line with its id, and the turn it starts takes the send by that id as context",
     run: async (w) => {
       needs("claude", "herdr")
       const WAKE = "vibest: you have new messages"

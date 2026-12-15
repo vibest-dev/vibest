@@ -15,7 +15,7 @@ export const REPORT_BACKOFF_MS = [1000, 2000, 4000, 8000, 15_000, 30_000] as con
 export const REPORT_TRY_MS = 10_000
 export const UNREACHABLE = "vibestd unreachable; the tool call is refused."
 export const FULL_MAX = 100
-export const PROMPT_TAKE_MS = 1000
+const WAKE = /^vibest: you have new messages \[([a-z0-9]{6})\]$/
 
 export const shown = (detail: Taken["detail"]) => formatDelivery(detail)
 
@@ -342,7 +342,7 @@ export function register(on: On) {
     host.after(pause, () => void ask(host))
   }
 
-  const reportTyped = (host: Host, text: string, origin: string, answered?: (body: Json | undefined) => void) =>
+  const reportTyped = (host: Host, text: string, origin: string) =>
     inOrder(() => {
       const typed = origin === "composer" || origin === "bridge"
       launchOpen = false
@@ -356,15 +356,7 @@ export function register(on: On) {
       bound = undefined
 
       return typed
-        ? report(
-            host,
-            hookRoute("claude", "prompt"),
-            { type: "input", text, ...(answered && { context: true }) },
-            (body) => {
-              bind(host)(body)
-              answered?.(body)
-            },
-          )
+        ? report(host, hookRoute("claude", "prompt"), { type: "input", text }, bind(host))
         : Promise.resolve()
     })
 
@@ -570,18 +562,16 @@ export function register(on: On) {
       if (event.origin.kind === "composer" || event.origin.kind === "bridge") initialPending = undefined
 
       if (!(await identity(host).catch(() => undefined))) return next(event)
-      let answer: Json | undefined
+      void reportTyped(host, event.text, event.origin.kind)
+      const wake = WAKE.exec(event.text.trim())?.[1]
 
-      const reported = reportTyped(host, event.text, event.origin.kind, (body) => (answer = body))
+      if (wake === undefined || (event.origin.kind !== "composer" && event.origin.kind !== "bridge")) return next(event)
+      const woken = await post(host, TAKE_ROUTE, { wake }, REPORT_TRY_MS).catch(() => undefined)
 
-      if (event.origin.kind !== "composer" && event.origin.kind !== "bridge") return next(event)
-      await Promise.race([reported, new Promise<void>((resolve) => host.after(PROMPT_TAKE_MS, resolve))])
-      const pending = member(answer, "taken")
+      if (woken?.status !== 200 || !isTaken(woken.body)) return next(event)
+      void reportTaken(host, woken.body)
 
-      if (!isTaken(pending)) return next(event)
-      void reportTaken(host, pending)
-
-      return next({ ...event, context: [...(event.context ?? []), pending.content] })
+      return next({ ...event, context: [...(event.context ?? []), woken.body.content] })
     }
 
     const fresh = (event.origin.kind === "composer" || event.origin.kind === "bridge") && event.turnId === undefined
