@@ -47,6 +47,24 @@ export const agentStateOf = (status: api.Status | null | undefined): AgentStatus
 
 export const KIND = "hc"
 
+export const HC_INSTALL = "curl -fsSL https://releases.herdr.dev/core/install.sh | sh"
+
+export const startHc = Effect.gen(function* () {
+  const fs = yield* FileSystem.FileSystem
+  const path = yield* Path.Path
+
+  for (const dir of (yield* Config.String("PATH").pipe(Config.withDefault(""))).split(":")) {
+    const info = dir === "" ? Option.none() : yield* Effect.option(fs.stat(path.join(dir, "hc")))
+
+    if (Option.isSome(info) && info.value.type === "File" && (info.value.mode & 0o111) !== 0) return "hc server start"
+  }
+
+  return HC_INSTALL
+}).pipe(Effect.orDie)
+
+const notAnswering = (fix: string) =>
+  fix === HC_INSTALL ? `hc is not installed; install it with ${fix}` : `start one with ${fix}`
+
 export const LABEL = {
   runtime: "vibest.runtime",
   project: "vibest.project",
@@ -212,10 +230,15 @@ export const make = (options: {
     const blocked = (e: { readonly message: string }) =>
       Effect.succeed<VibestPlugin.Runtime.RuntimeStatus>({ status: "blocked", reason: e.message })
 
-    const offline: VibestPlugin.Runtime.RuntimeStatus = {
+    const startFix = startHc.pipe(
+      Effect.provideService(FileSystem.FileSystem, fs),
+      Effect.provideService(Path.Path, path),
+    )
+
+    const offline = Effect.map(startFix, (fix): VibestPlugin.Runtime.RuntimeStatus => ({
       status: "offline",
-      reason: `no herdr-core answers at ${home.socketPath} (start one with hc server start)`,
-    }
+      reason: `no herdr-core answers at ${home.socketPath} (${notAnswering(fix)})`,
+    }))
 
     const probe = home.hello.pipe(
       Effect.as<VibestPlugin.Runtime.RuntimeStatus>({ status: "online" }),
@@ -224,7 +247,7 @@ export const make = (options: {
         HcCoreTooOld: blocked,
         HcMethodsMissing: blocked,
       }),
-      Effect.orElseSucceed(() => offline),
+      Effect.catch(() => offline),
     )
 
     const events = yield* RuntimeApi.makeEvents<HcTerminal>({
@@ -407,8 +430,10 @@ export const make = (options: {
           HcMethodsMissing: incompatible,
         }),
         Effect.catch(() =>
-          Effect.succeed(
-            report("herdr-core", [{ ok: false, text: "herdr-core is not running", fix: "hc server start" }]),
+          Effect.map(startFix, (fix) =>
+            report("herdr-core", [
+              { ok: false, text: fix === HC_INSTALL ? "hc is not installed" : "herdr-core is not running", fix },
+            ]),
           ),
         ),
       )

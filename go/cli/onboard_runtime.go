@@ -16,7 +16,8 @@ import (
 )
 
 const (
-	noRuntimeHelp         = "no terminal runtime is installed. Install herdr-core with curl -fsSL https://releases.herdr.dev/core/install.sh | sh, or install Rex or Herdr, then run vibest again"
+	hcInstallScript       = "curl -fsSL https://releases.herdr.dev/core/install.sh | sh"
+	noRuntimeHelp         = "no terminal runtime is installed. Install herdr-core with " + hcInstallScript + ", or install Rex or Herdr, then run vibest again"
 	hcPollInterval        = 250 * time.Millisecond
 	hcReadyTimeout        = 15 * time.Second
 	installerFetchTimeout = 30 * time.Second

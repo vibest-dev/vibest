@@ -88,7 +88,7 @@ const inventory = (hc: Hc, held: Held) => {
 
 type Inventory = ReturnType<typeof inventory>
 
-const ensure = (machines: Inventory, event: Event) => {
+const ensure = (machines: Inventory, startFix: Effect.Effect<string>, event: Event) => {
   const { held } = machines
   const current = () => held.get(event.environmentId) === event
   const notes: Array<VibestPlugin.EnvironmentNote> = []
@@ -200,13 +200,11 @@ const ensure = (machines: Inventory, event: Event) => {
     })
   }).pipe(
     Effect.catch((e) =>
-      Effect.sync(() =>
-        notes.push({
-          message: failed(e),
-          fix: Predicate.isTagged(e, "HcTransportError")
-            ? "hc server start"
-            : addCommand(event, hcThere(event)?.link?.session ?? ""),
-        }),
+      Effect.map(
+        Predicate.isTagged(e, "HcTransportError")
+          ? startFix
+          : Effect.succeed(addCommand(event, hcThere(event)?.link?.session ?? "")),
+        (fix) => notes.push({ message: failed(e), fix }),
       ),
     ),
     Effect.as(notes),
@@ -269,7 +267,7 @@ const discard = (machines: Inventory, event: Event) => {
   )
 }
 
-const lifecycle = (hc: Hc) => {
+const lifecycle = (hc: Hc, startFix: Effect.Effect<string>) => {
   const held = new Map<VibestPlugin.Environment.Id, Event>()
   const machines = inventory(hc, held)
 
@@ -278,7 +276,7 @@ const lifecycle = (hc: Hc) => {
       Effect.suspend(() => {
         held.set(event.environmentId, event)
 
-        return ensure(machines, event)
+        return ensure(machines, startFix, event)
       }),
     remove: (event: Event) =>
       Effect.suspend(() => {
@@ -286,7 +284,7 @@ const lifecycle = (hc: Hc) => {
 
         return discard(machines, event)
       }),
-    reset: () => Effect.forEach([...held.values()], (event) => ensure(machines, event), { discard: true }),
+    reset: () => Effect.forEach([...held.values()], (event) => ensure(machines, startFix, event), { discard: true }),
   }
 }
 
@@ -296,6 +294,7 @@ export const locate = (
   hc: Hc,
   remote: VibestPlugin.Runtime.Remote,
   sessions: ReadonlyMap<string, HcTerminal>,
+  startFix: Effect.Effect<string>,
 ): Effect.Effect<VibestPlugin.Runtime.Located<HcTerminal>> =>
   Effect.gen(function* () {
     const core = remote.link.core
@@ -338,21 +337,22 @@ export const locate = (
     }
   }).pipe(
     Effect.catch((e) =>
-      Effect.succeed({
+      Effect.map(Predicate.isTagged(e, "HcTransportError") ? startFix : Effect.succeed(""), (fix) => ({
         missing: false,
         terminals: NONE,
-        note: `${failed(e)}${Predicate.isTagged(e, "HcTransportError") ? "; fix: hc server start" : ""}`,
-      }),
+        note: `${failed(e)}${fix === "" ? "" : `; fix: ${fix}`}`,
+      })),
     ),
   )
 
 export const mirror = (
   environment: VibestPlugin.EnvironmentDomain,
   hc: Hc,
+  startFix: Effect.Effect<string>,
   resets: Stream.Stream<unknown>,
 ): Effect.Effect<void, never, Scope.Scope> =>
   Effect.gen(function* () {
-    const machines = lifecycle(hc)
+    const machines = lifecycle(hc, startFix)
     yield* environment.hook("connect.after", machines.connect, { runtime: KIND })
     yield* environment.hook("remove.after", machines.remove, { runtime: KIND })
     yield* resets.pipe(Stream.runForEach(machines.reset), Effect.forkScoped)
