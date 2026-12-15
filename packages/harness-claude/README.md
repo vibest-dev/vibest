@@ -30,8 +30,9 @@ vibestd's unix socket `<VIBEST_HOME>/vibest.sock`; the plugin runs no `vibest` p
   running turn, when its own turn starts; vibestd answers the execution the batch opened, and the turn's end report
   names it. A
   `drop` (Claude refuses a plugin's submit after the person pressed Esc, until someone types) is reported with
-  `refused: true`; vibestd then types the batch's text into the pane, and the `composer` prompt that ends with that
-  text (after any draft Claude put back) is reported as that batch, like a submit of its own. The submit has to come from inside a hook's call stack: a
+  `refused: true`; vibestd then types the batch's summary line (the line this module submits, never the full text)
+  into the pane, and the `composer` prompt that contains that line (after any draft Claude put back, or inside Claude's
+  paste) is reported as that batch and gets the full text as context, like a submit of its own. The submit has to come from inside a hook's call stack: a
   submit from a clock callback would skip this module's own `prompt.submit` hook as re-entry. The render hook awaits
   the submit before it returns: Claude Code reads the call against the hooks still running when it arrives, and under
   load a hook that returned at once had often settled first, so its own `prompt.submit` hook was skipped the same way

@@ -500,9 +500,10 @@ const checks: ReadonlyArray<Check> = [
             env: { HERDR_SOCKET_PATH: socket },
           })
 
+          const squeezed = retyped.stdout.replace(/\s+/g, "")
           expect(
-            !retyped.stdout.includes("<vibest-agent-message"),
-            `the message after the Esc is typed as its summary line, not the raw envelope: ${retyped.stdout.slice(-1500)}`,
+            !retyped.stdout.includes("<vibest-agent-message") && squeezed.includes(`${HOLD}…`.replace(/\s+/g, "")),
+            `the message after the Esc is typed as its summary line (its excerpt "${HOLD}…" on screen), not the raw envelope or a collapsed paste: ${retyped.stdout.slice(-1500)}`,
           )
           await w.ok(["interrupt", id], { timeoutMs: 60_000 })
           await until("the interrupted execution's turn.complete", async () => (await aborted()) === 2, 30_000)
