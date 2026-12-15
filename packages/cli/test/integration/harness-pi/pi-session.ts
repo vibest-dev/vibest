@@ -99,7 +99,7 @@ export const session = (env: Record<string, string>) =>
     const emit = (event: string, e: FakeEvent = {}, ctx: FakeContext = {}) =>
       Effect.promise(async () => {
         const results: Array<FakeAnswer> = []
-        const full = { sessionManager: { getSessionId: () => "pi-session" }, ...ctx }
+        const full = { sessionManager: { getSessionId: () => "pi-session" }, isIdle: () => true, ...ctx }
 
         for (const h of handlers.get(event) ?? []) results.push(await h(e, full))
 

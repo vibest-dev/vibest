@@ -145,7 +145,7 @@ const make = Effect.gen(function* () {
     )
 
     if (execution === undefined) return undefined
-    const taken = yield* inbox.takePending(who.id, prompt.text)
+    const taken = prompt.context === true ? yield* inbox.takePending(who.id, prompt.text) : undefined
 
     return { executionId: execution, ...(taken !== undefined && { taken }) }
   })
