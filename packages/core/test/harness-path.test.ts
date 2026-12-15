@@ -3,7 +3,7 @@ import { pathsLayer } from "@vibest/core/fakes/files"
 import { harnessesLayer } from "@vibest/core/fakes/harnesses"
 import * as FakeSpawner from "@vibest/core/fakes/spawner"
 import { memoryBus } from "@vibest/core/fakes/sqlite"
-import { Harness, harnessGet } from "@vibest/core/harness"
+import { Harness, harnessGet, harnessList, startable } from "@vibest/core/harness"
 import type { Harness as HarnessPlugin } from "@vibest/plugin/builtin"
 import { EmbeddedAssets, Layout } from "@vibest/schema/layout"
 import { ConfigProvider, Effect, Layer, Path } from "effect"
@@ -23,9 +23,10 @@ const late: HarnessPlugin.HarnessDefinition = {
 
 const world = () => {
   const files = new Map<string, number>([["/shipped/late", 0]])
+  const login = { path: "/login/bin:/bin" }
 
   const spawner = FakeSpawner.make((call) => {
-    if (call.command === "/bin/zsh") return { stdout: "welcome banner\nHOME=/home\nPATH=/login/bin:/bin\n" }
+    if (call.command === "/bin/zsh") return { stdout: `welcome banner\nHOME=/home\nPATH=${login.path}\n` }
 
     if (call.command === "/login/bin/late") return { stdout: "late 1.2.0\n" }
 
@@ -51,6 +52,10 @@ const world = () => {
   return {
     layer,
     install: (dir: string) => files.set(`${dir}/late`, 0),
+    loginPath: (path: string) => {
+      login.path = path
+    },
+    shells: () => spawner.calls.filter((call) => call.command === "/bin/zsh").length,
     pathOf: (command: string) => spawner.calls.findLast((call) => call.command === command)?.env?.["PATH"],
   }
 }
@@ -87,6 +92,36 @@ describe("harness lookup", () => {
         ["late-model"],
       )
       assert.strictEqual(w.pathOf("late"), "/login/bin:/bin:/usr/bin")
+    }).pipe(Effect.provide(w.layer))
+  })
+
+  it.effect("lists harnesses that are not installed without starting a login shell once its PATH is known", () => {
+    const w = world()
+
+    return Effect.gen(function* () {
+      yield* harnessList
+      assert.strictEqual(w.shells(), 1)
+
+      yield* harnessList
+      yield* harnessList
+      assert.strictEqual(w.shells(), 1)
+      assert.strictEqual((yield* harnessList)[0]!.status.type, "missing")
+    }).pipe(Effect.provide(w.layer))
+  })
+
+  it.effect("reads the login shell's PATH again when a harness asked for by name is on neither PATH", () => {
+    const w = world()
+
+    return Effect.gen(function* () {
+      yield* harnessList
+      w.loginPath("/bun/bin:/login/bin:/bin")
+      w.install("/bun/bin")
+      assert.strictEqual((yield* harnessList)[0]!.status.type, "missing")
+      assert.strictEqual(w.shells(), 1)
+
+      yield* startable("late", null)
+      assert.strictEqual(w.shells(), 2)
+      assert.strictEqual((yield* harnessList)[0]!.status.type, "available")
     }).pipe(Effect.provide(w.layer))
   })
 })

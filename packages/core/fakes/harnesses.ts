@@ -185,6 +185,7 @@ export interface HarnessStandIn {
 export const harnessLayer = (options: HarnessStandIn = {}) =>
   Layer.succeed(Harness.Service, {
     available: (id) => Effect.succeed(!(options.missingBinary ?? []).includes(id)),
+    lookUp: (id) => Effect.succeed(!(options.missingBinary ?? []).includes(id)),
     path: Effect.succeed(options.path ?? "/usr/bin:/bin"),
     plugin: (id) =>
       (options.hooked ?? (options.harnesses ?? HARNESSES).map((h) => h.id)).includes(id)
