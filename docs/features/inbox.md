@@ -17,7 +17,8 @@ reply, no message has the session as sender, and the root session's model gets n
 ## S4. Send after an interrupt
 
 `vibest interrupt` stops a session's running execution, which sends and notifies nothing, and the next `vibest send` is
-delivered and its execution's reply can be read.
+delivered and its execution's reply can be read. On Claude Code the plugin submits it as usual; only after an Esc does it
+arrive through the wake line (S86).
 
 ## S74. Steer a working session
 
@@ -31,6 +32,19 @@ any message queued earlier, batched as in S2 and S70; that needs the right to in
 to it. To a pull harness a steer needs only the right to send. A routed steer must reach the owner live. A queued return to the sender’s origin cannot steer ([M2](environments.md#m2-messages-survive-a-lost-connection)).
 On an idle session it is a plain send, a session waiting for a free slot keeps its place, and on a session with no live
 process it is plain pending input, which starts or resumes the session.
+
+## S85. A steer reaches a working session between tool calls
+
+A steer sent to a Claude Code, Pi or OpenCode session while it runs a tool call is in the model's next request of the
+same execution, and its row is delivered into that execution; nothing is interrupted. A plain send made at the same time
+is delivered after the execution ends, in the next execution.
+
+## S86. A send after an Esc
+
+After the person presses Esc, Claude Code refuses a plugin's prompt until the next real input. A send made then
+is not lost: vibestd returns it to the queue and types only the line `vibest: you have new messages [<id>]`, with a
+random id it keeps for that session, and the turn that line starts takes every waiting message by that id as context,
+steers first. Any other prompt takes nothing.
 
 ## S80. A typed message does not clear the box first
 
@@ -47,7 +61,9 @@ A Claude session takes a send when it is idle: the send is one inbox row deliver
 made while an execution runs waits until it ends and then opens the next execution, and every execution has its own reply.
 Taking a send opens no execution; the send opens one when Claude starts it. A prompt the person types after a send was
 taken and before Claude starts it is an execution of its own, the send opens the next one, and each keeps its own
-reply. A send taken and never started ends in a `not_started` execution and is not delivered again.
+reply. A send taken and never started ends in a `not_started` execution and is not delivered again. A prompt the person
+types takes nothing: a waiting send starts its own execution when Claude is idle, and a steer reaches a working
+session between tool calls (S85).
 
 ## S82. A runtime's idle report does not end an execution
 

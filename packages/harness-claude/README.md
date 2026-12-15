@@ -22,7 +22,8 @@ vibestd's unix socket `<VIBEST_HOME>/vibest.sock`; the plugin runs no `vibest` p
   waited behind ended (the person took it back to edit) is forgotten too. A prompt typed while idle holds the inbox from
   its submit until its turn has started, so no batch is taken while that prompt is still entering. Reports to vibestd go out one at a time, retries
   included, so a turn's end always arrives before the next prompt. The module claims a batch only while idle, so a claimed batch never waits
-  behind a queued turn. A batch comes with its row ids,
+  behind a queued turn. While a turn runs it asks with `{ turn: true }` and takes only steered messages; such a batch is submitted
+  at once with `wait: false` (Claude Code 2.1.333), which enters the running turn at its next step and interrupts nothing. A batch comes with its row ids,
   the two-line form (`Message from @General · <title> (<id> on <uuid>)` then the first line; a notice is `Message from Vibest`, a user send is `Message from You`) and its full text. The line is submitted with
   `$.prompt.submit` from the AbovePrompt `ui.render` hook, one batch per draw, and this module's own `prompt.submit`
   hook attaches the full text as context. This module's own `prompt.submit` hook reports the batch accepted
@@ -30,8 +31,10 @@ vibestd's unix socket `<VIBEST_HOME>/vibest.sock`; the plugin runs no `vibest` p
   running turn, when its own turn starts; vibestd answers the execution the batch opened, and the turn's end report
   names it. A
   `drop` (Claude refuses a plugin's submit after the person pressed Esc, until someone types) is reported with
-  `refused: true`; vibestd then types the batch's text into the pane, and the `composer` prompt that ends with that
-  text (after any draft Claude put back) is reported as that batch, like a submit of its own. The submit has to come from inside a hook's call stack: a
+  `refused: true`; vibestd returns the rows to the queue and types only `vibest: you have new messages [<id>]` (a random 6-character id it keeps for the session), and the module
+  stops asking until a turn starts. When a `composer` or `bridge` prompt is that line, the module takes with
+  `{ wake: <id> }`; vibestd answers every pending message once, only for the id it typed, and their text is attached
+  as context and reported accepted. Any other prompt takes nothing. The submit has to come from inside a hook's call stack: a
   submit from a clock callback would skip this module's own `prompt.submit` hook as re-entry. The render hook awaits
   the submit before it returns: Claude Code reads the call against the hooks still running when it arrives, and under
   load a hook that returned at once had often settled first, so its own `prompt.submit` hook was skipped the same way
@@ -103,9 +106,9 @@ does not read or change either. The AbovePrompt drain needs an interactive UI: u
 `src/plugin.ts` imports types from `claude-code`. Those declarations are not in this repository. `bun scripts/prepare-claude-types.ts`,
 which `pnpm run typecheck` runs before the plugin project (`tsconfig.check.json`), writes an ignored cache at
 `packages/harness-claude/.cache/claude-code.d.ts`. A cold cache needs network access to GitHub.
-It reuses that file only when its SHA-256 is `e51e637fbbebb2a6a49c4bdc3860a251c2ca2295884822dff0f4c3e3ec802163`, including a copy placed there by hand for offline use. Otherwise it fetches
-`https://raw.githubusercontent.com/anthropics/claude-code/2eff7a8d21c80be48904f62ebdea36d945d7b504/mods/types/claude-code.d.ts` and keeps the result only when that checksum matches.
-The pin is anthropics/claude-code `2eff7a8d21c80be48904f62ebdea36d945d7b504`, `mods/types/claude-code.d.ts`. The file's own
+It reuses that file only when its SHA-256 is `182706f36df66d3d25a204b994f1c1a0d704a7069f6a3888735e29b290e328cd`, including a copy placed there by hand for offline use. Otherwise it fetches
+`https://raw.githubusercontent.com/anthropics/claude-code/e57d9b7ab960f16828911520e991df989ca2c3f1/mods/types/claude-code.d.ts` and keeps the result only when that checksum matches.
+The pin is anthropics/claude-code `e57d9b7ab960f16828911520e991df989ca2c3f1`, `mods/types/claude-code.d.ts`. The file's own
 "Written by Claude Code 2.1.277" header is stale and does not date that pin. Upstream marks the file all rights reserved
 under Anthropic's commercial terms. This repository does not assert permission to redistribute it, and a missing or
 unverified cache fails typecheck instead of skipping the plugin project. The cache was not produced by running Claude or `/plugin-types`.

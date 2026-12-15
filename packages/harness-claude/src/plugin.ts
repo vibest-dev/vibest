@@ -15,6 +15,7 @@ export const REPORT_BACKOFF_MS = [1000, 2000, 4000, 8000, 15_000, 30_000] as con
 export const REPORT_TRY_MS = 10_000
 export const UNREACHABLE = "vibestd unreachable; the tool call is refused."
 export const FULL_MAX = 100
+const WAKE = /vibest: you have new messages \[([a-z0-9]{6})\]$/
 
 export const shown = (detail: Taken["detail"]) => formatDelivery(detail)
 
@@ -43,7 +44,7 @@ function nativeHost($: EngineInterface) {
     plugin: () => $.plugin.name,
     fetch: (socketPath: string, path: string, headers: Record<string, string>, body: string) =>
       $.http.fetch(`http://vibestd${path}`, { method: "POST", socketPath, headers, body }),
-    submit: (text: string) => $.prompt.submit({ text }),
+    submit: (text: string, wait?: false) => $.prompt.submit(wait === false ? { text, wait } : { text }),
     abort: (turnId: string) => $.turn.abort({ turnId }),
     redraw: () => $.ui.invalidate("ui.render"),
     after: (ms: number, fn: () => void) => $.clock.after(ms, fn),
@@ -123,7 +124,8 @@ export function register(on: On) {
   let reports: Promise<void> = Promise.resolve()
   let processId: string | undefined
   let bound: number | undefined
-  let retyped: Taken | undefined
+  let woke = false
+  const steers = new WeakSet<Taken>()
   let initialPending: number | undefined
   let launchOpen = true
   let turnSeen = false
@@ -283,9 +285,10 @@ export function register(on: On) {
     }
 
     if (member(waited.body, "ready") !== true) return true
+    const turn = running !== undefined
 
-    if (!idle() || draining || queue.length > 0) return false
-    const r = await post(host, TAKE_ROUTE, {}, REPORT_TRY_MS)
+    if ((!turn && !idle()) || draining || queue.length > 0) return false
+    const r = await post(host, TAKE_ROUTE, { turn }, REPORT_TRY_MS)
 
     if (r.status === 409) return false
     answered(host, r, "take")
@@ -293,6 +296,8 @@ export function register(on: On) {
     if (r.status === 204) return true
 
     if (!isTaken(r.body)) throw new Error("take answered an unknown shape")
+
+    if (turn) steers.add(r.body)
     queue.push(r.body)
     host.redraw()
 
@@ -319,7 +324,7 @@ export function register(on: On) {
   }
 
   const ask = async (host: Host) => {
-    if (asking) return
+    if (asking || woke) return
     asking = true
     let pause = 0
 
@@ -384,15 +389,6 @@ export function register(on: On) {
     return taken
   }
 
-  const takeRetyped = (text: string) => {
-    const taken = retyped
-
-    if (taken === undefined || !text.includes(taken.content.trim())) return undefined
-    retyped = undefined
-
-    return taken
-  }
-
   const forget = (line: string, batch: Taken) => {
     const list = full.get(line)
     const at = list?.lastIndexOf(batch) ?? -1
@@ -417,6 +413,12 @@ export function register(on: On) {
     turnSeen = true
     running = e.turnId
     void abortInterrupted(nativeHost($))
+
+    if (woke) {
+      woke = false
+      void ask(nativeHost($))
+    }
+
     const started = queued.filter((q) => q.text.trim() !== "" && e.text.includes(q.text.trim()))
 
     if (started.length > 0) {
@@ -434,20 +436,21 @@ export function register(on: On) {
 
   on("ui.render", { component: "AbovePrompt" }, async ($, e, next) => {
     const batch = queue[0]
+    const steer = batch !== undefined && steers.has(batch)
 
-    if (batch !== undefined && !draining && idle()) {
+    if (batch !== undefined && !draining && (steer || idle())) {
       const host = nativeHost($)
       draining = true
       queue.shift()
       const line = shown(batch.detail)
       keep(line, batch)
-      await host.submit(line).then(
+      await host.submit(line, steer ? false : undefined).then(
         (r) => {
           draining = false
 
           if (r.drop !== undefined) {
             forget(line, batch)
-            retyped = batch
+            woke = true
             void report(host, hookRoute("claude", "prompt"), {
               type: "accepted",
               messageIds: batch.messageIds,
@@ -514,7 +517,7 @@ export function register(on: On) {
       const host = nativeHost($)
 
       const own = event.origin.kind === "plugin" && event.origin.name === host.plugin()
-      const taken = own ? takeFull(event.text) : event.origin.kind === "composer" ? takeRetyped(event.text) : undefined
+      const taken = own ? takeFull(event.text) : undefined
 
       if (own && taken === undefined) return next(event)
 
@@ -523,7 +526,7 @@ export function register(on: On) {
           ? event
           : { ...event, context: [...(event.context ?? []), taken.content] }
 
-        if (event.turnId !== undefined) {
+        if (event.turnId !== undefined && !steers.has(taken)) {
           const waiting = { text: event.text, origin: event.origin.kind, over: event.turnId, taken }
           queued.push(waiting)
           const result = await next(entered)
@@ -558,9 +561,17 @@ export function register(on: On) {
 
       if (event.origin.kind === "composer" || event.origin.kind === "bridge") initialPending = undefined
 
-      if (await identity(host).catch(() => undefined)) void reportTyped(host, event.text, event.origin.kind)
+      if (!(await identity(host).catch(() => undefined))) return next(event)
+      void reportTyped(host, event.text, event.origin.kind)
+      const wake = WAKE.exec(event.text.trim())?.[1]
 
-      return next(event)
+      if (wake === undefined || (event.origin.kind !== "composer" && event.origin.kind !== "bridge")) return next(event)
+      const woken = await post(host, TAKE_ROUTE, { wake }, REPORT_TRY_MS).catch(() => undefined)
+
+      if (woken?.status !== 200 || !isTaken(woken.body)) return next(event)
+      void reportTaken(host, woken.body)
+
+      return next({ ...event, context: [...(event.context ?? []), woken.body.content] })
     }
 
     const fresh = (event.origin.kind === "composer" || event.origin.kind === "bridge") && event.turnId === undefined

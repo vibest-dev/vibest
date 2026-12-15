@@ -10,7 +10,7 @@ import {
   subagentFolder,
   text,
 } from "../fake-model.ts"
-import { expect, needs, replyOf, row, rows, until } from "../world.ts"
+import { expect, needs, paneOf, replyOf, row, rows, until } from "../world.ts"
 import { countFacts, inboxRows, piEntry, runSub } from "./delivery.ts"
 import { dropHerdrSession } from "./inbox.ts"
 import { withSession } from "./integration.ts"
@@ -160,67 +160,49 @@ const checks: ReadonlyArray<Check> = [
     },
   },
   {
-    id: "S74-twice-claude",
+    id: "S85-claude",
+    covers: ["S74"],
     title:
-      "two vibest send --steer in quick succession to a Claude session running a long tool call are both delivered, the session ends on a completed execution, and neither steer is reported as not started",
+      "two vibest send --steer to a Claude session running a tool call reach the model between tool calls in the same execution, nothing is interrupted, and a plain send made at the same time is delivered after it ends, in the next execution",
     run: async (w) => {
       needs("claude", "herdr")
-      const held: Array<() => void> = []
       const asked = new Set<string>()
-      let released = false
 
       const model = fakeAnthropic((r) => {
         if (r.tools.length === 0 || subagentFolder(r.system) === undefined) return "ok"
 
-        const word = [
+        const words = [
           ...r.messages
             .map(text)
             .join("\n")
-            .matchAll(/steer-(?:first|second)|stuck/g),
-        ].at(-1)?.[0]
+            .matchAll(/steer-(?:first|second)|plain-later|stuck/g),
+        ].map((m) => m[0])
 
-        if (word === undefined) return "status: completed"
-        asked.add(word)
+        for (const word of words) asked.add(word)
 
-        if (word === "stuck" && r.results.length === 0)
-          return { tool: "Bash", input: { command: "sleep 60", description: "wait" } }
-        const answer = `done-${word}\nstatus: completed`
+        if (words.includes("plain-later")) return "done-plain-later\nstatus: completed"
 
-        if (released) return answer
+        if (words.includes("steer-second")) return "done-steered\nstatus: completed"
 
-        return new Promise<Step>((resolve) => held.push(() => resolve(answer)))
+        if (words.includes("stuck")) return { tool: "Bash", input: { command: "sleep 2", description: "wait" } }
+
+        return "status: completed"
       })
 
       try {
-        const flags = await claudeEnv(w, "steer-twice", model.url)
+        const flags = await claudeEnv(w, "steer-mid-turn", model.url)
         await withSession(w, "claude", envArgs(flags), "Say stuck.", async ({ id }) => {
           await until("the execution running its tool", () => asked.has("stuck"), 120_000)
-          const first = w.ok(["send", "--steer", id, "--", "Say steer-first."], { timeoutMs: 60_000 })
-          await until(
-            "the first steer queued",
-            () =>
-              (row<{ n: number }>(
-                w,
-                "SELECT count(*) AS n FROM inbox WHERE recipient_session_id = ? AND delivery = 'steer'",
-                id,
-              )?.n ?? 0) > 0,
-            30_000,
-          )
-          const second = w.ok(["send", "--steer", id, "--", "Say steer-second."], { timeoutMs: 60_000 })
-          await Promise.all([first, second])
-          await until(
-            "a steer asked of the model",
-            () => asked.has("steer-first") || asked.has("steer-second"),
-            30_000,
-          ).catch(async (e: Error) => {
-            const screen = await w.vibest(["read", id, "--lines", "40"])
-            throw new Error(
-              `${e.message}; requests ${JSON.stringify(model.requests.slice(-4).map((r) => [r.tools.length, text(lastUser(r)).slice(-400)]))}; screen ${screen.stdout}`,
-            )
-          })
-          released = true
 
-          for (const go of held.splice(0)) go()
+          const execution = row<{ id: number }>(
+            w,
+            "SELECT id FROM execution WHERE session_id = ? AND outcome IS NULL",
+            id,
+          )?.id
+
+          await w.ok(["send", "--steer", id, "--", "Say steer-first."], { timeoutMs: 60_000 })
+          await w.ok(["send", id, "--", "Say plain-later."], { timeoutMs: 60_000 })
+          await w.ok(["send", "--steer", id, "--", "Say steer-second."], { timeoutMs: 60_000 })
           await until(
             "the session idle with nothing left to deliver",
             () =>
@@ -231,40 +213,108 @@ const checks: ReadonlyArray<Check> = [
               )?.n ?? 0) === 0 &&
               row<{ n: number }>(w, "SELECT count(*) AS n FROM execution WHERE session_id = ? AND outcome IS NULL", id)
                 ?.n === 0,
-            120_000,
+            180_000,
           )
 
-          const steers = rows<{ status: string; execution: number | null }>(
+          const delivered = rows<{ delivery: string; execution: number | null; content: string }>(
             w,
-            "SELECT status, recipient_execution_id AS execution FROM inbox WHERE recipient_session_id = ? AND delivery = 'steer' ORDER BY id",
+            "SELECT delivery, recipient_execution_id AS execution, text AS content FROM inbox WHERE recipient_session_id = ? AND sender_type = 'user' AND text LIKE 'Say %' ORDER BY id",
             id,
           )
 
-          const outcomes = rows<{ id: number; outcome: string | null; failure: string | null }>(
+          const outcomes = rows<{ id: number; outcome: string | null }>(
             w,
-            "SELECT id, outcome, failure FROM execution WHERE session_id = ? ORDER BY id",
+            "SELECT id, outcome FROM execution WHERE session_id = ? ORDER BY id",
             id,
           )
 
+          const steers = delivered.filter((d) => d.delivery === "steer")
+          const plain = delivered.find((d) => d.delivery === "queue")
           expect(
-            steers.length === 2 && steers.every((s) => s.status === "delivered" && s.execution !== null),
-            `both steers were not delivered: ${JSON.stringify(steers)}; executions ${JSON.stringify(outcomes)}`,
+            execution !== undefined && steers.length === 2 && steers.every((s) => s.execution === execution),
+            `the steers did not join the running execution ${execution}: ${JSON.stringify(delivered)}`,
           )
           expect(
-            outcomes.every((e) => e.outcome !== "not_started" && e.outcome !== "lost" && e.outcome !== "failed"),
-            `an execution did not start or was lost: ${JSON.stringify(outcomes)}`,
+            plain?.execution !== null && plain !== undefined && plain.execution! > execution!,
+            `the plain send was not delivered after the execution: ${JSON.stringify(delivered)}`,
           )
           expect(
-            outcomes.at(-1)?.outcome === "completed",
-            `the session did not end on a completed execution: ${JSON.stringify(outcomes)}`,
+            outcomes.every((e) => e.outcome === "completed"),
+            `an execution was interrupted or did not complete: ${JSON.stringify(outcomes)}`,
           )
-          expect(
-            asked.has("steer-first") && asked.has("steer-second"),
-            `the model was not asked both steers: ${JSON.stringify([...asked])}`,
-          )
+          expect(asked.has("plain-later"), "the model was never asked the plain send")
         })
       } finally {
-        for (const go of held.splice(0)) go()
+        model.stop()
+      }
+    },
+  },
+  {
+    id: "S86-claude",
+    covers: ["S4", "I7"],
+    title:
+      "a send after an Esc reaches Claude: Claude refuses the plugin's submit, vibestd types only the wake line with its id, and the turn it starts takes the send by that id as context",
+    run: async (w) => {
+      needs("claude", "herdr")
+      const WAKE = "vibest: you have new messages"
+      let held = 0
+      const wakeTurns: Array<string> = []
+
+      const model = fakeAnthropic((r) => {
+        if (r.tools.length === 0 || subagentFolder(r.system) === undefined) return "ok"
+        const last = text(lastUser(r))
+
+        if (last.includes(WAKE)) wakeTurns.push(last)
+
+        if (last.includes("HOLD-ME")) {
+          held++
+
+          return new Promise<Step>(() => {})
+        }
+
+        return "status: completed"
+      })
+
+      try {
+        const flags = await claudeEnv(w, "wake-line", model.url)
+        await withSession(w, "claude", envArgs(flags), "Answer once.", async ({ id, socket }) => {
+          const outcome = () =>
+            row<{ outcome: string | null }>(
+              w,
+              "SELECT outcome FROM execution WHERE session_id = ? ORDER BY id DESC LIMIT 1",
+              id,
+            )?.outcome
+
+          await until("the task's result", () => outcome() === "completed", 120_000)
+          await w.ok(["send", id, "HOLD-ME"])
+          await until("the held execution at the model", () => held === 1, 60_000)
+
+          const esc = await w.run(w.root, ["herdr", "pane", "send-keys", paneOf(w, id)!, "esc"], {
+            env: { HERDR_SOCKET_PATH: socket },
+          })
+
+          expect(esc.code === 0, `herdr send-keys esc: ${esc.stderr}`)
+          await until("the execution interrupted", () => outcome() === "interrupted", 60_000)
+          await w.ok(["send", id, "AFTER-INTERRUPT"])
+          await until(
+            "the send delivered",
+            () =>
+              row<{ status: string }>(
+                w,
+                "SELECT status FROM inbox WHERE recipient_session_id = ? AND text LIKE '%AFTER-INTERRUPT%'",
+                id,
+              )?.status === "delivered",
+            90_000,
+          )
+
+          const screen = (await w.vibest(["read", id, "--lines", "60"])).stdout
+          expect(
+            wakeTurns.some((t) => t.includes("AFTER-INTERRUPT")),
+            `no wake-line turn carried the send: ${JSON.stringify(wakeTurns)}`,
+          )
+          expect(screen.includes(WAKE), `the pane does not show the wake line: ${screen}`)
+        })
+      } finally {
         model.stop()
       }
     },
