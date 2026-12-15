@@ -262,6 +262,11 @@ func TestResourceListsHarnessAndAgentMatchQueriesAndTransforms(t *testing.T) {
 	if out.Code != 0 || req.Route != "/api/harness" || req.Headers[sock.HeaderEnvironmentID] != peerEnvironmentID || out.Stdout != `{"data":`+data+`,"cursor":{}}`+"\n" {
 		t.Errorf("%+v %+v", out, req)
 	}
+	models := `{"data":[{"modelId":"m","name":"M","default":true,"provider":"p"}],"cursor":{}}`
+	out, reqs := h.mockScript(t, []string{"harness", "models", "pi", "--environment-id", peerEnvironmentID}, ok200(pingReply(true)), ok200(models))
+	if out.Code != 0 || len(reqs) != 2 || reqs[1].Route != "/api/harness/pi/model" || reqs[1].Headers[sock.HeaderEnvironmentID] != peerEnvironmentID || out.Stdout != models+"\n" {
+		t.Errorf("%+v %+v", out, reqs)
+	}
 	agents := `{"data":[{"agentId":"general","description":"Worker","plugin":"builtin"}],"invalid":[{"source":"/bad.md","error":"invalid frontmatter","plugin":"vibest.agent-files"}],"cursor":{}}`
 	if got := checkOK(t, h, "agent ls --environment-id="+peerEnvironmentID, "GET", "/api/agent", "", agents); got != agents+"\n" {
 		t.Error(got)

@@ -118,10 +118,11 @@ affect it.
 Without `--environment-id` it clones here. The user or an agent may run it; vibest never clones by itself. A folder that is
 not empty is refused. It clones the default branch: a run on B still needs A's commit there.
 
-## M9. Listing another environment's harnesses
+## M9. Listing another environment's harnesses and models
 
-`vibest harness ls --environment-id <uuid>` asks B each time, including plugins available only there. An unknown
-or disconnected peer gives an error, not a local or empty list.
+`vibest harness ls --environment-id <uuid>` asks B each time, including plugins available only there, and
+`vibest harness models <harness> --environment-id <uuid>` lists B's models for that harness, so a run on B can name
+`--model`. An unknown or disconnected peer gives an error, not a local or empty list.
 
 ## M6. B's herdr-core terminals on A
 
