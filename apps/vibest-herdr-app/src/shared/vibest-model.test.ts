@@ -20,7 +20,7 @@ describe("watch notes", () => {
 })
 
 describe("hiddenTerminalNote", () => {
-  it("gives vibest's note on why the terminal's runtime is not visible here, and none for a session without a terminal", () => {
+  it("gives vibest's note on why the terminal's runtime is not visible here, the environment's reason when it is not connected, and none for a session without a terminal", () => {
     const note = "hc on mini is offline"
     const mini = { ...environmentOf(MINI, "mini", "connected"), here: [{ runtime: "hc", visible: false, note }] }
     const state = { ...mockState(0), localEnvironmentId: LOCAL, environments: [mini] }
@@ -32,5 +32,10 @@ describe("hiddenTerminalNote", () => {
 
     expect(hiddenTerminalNote(state, running.session)).toBe(note)
     expect(hiddenTerminalNote(state, sessionOf({ environmentId: MINI }).session)).toBeNull()
+
+    const why = "mini runs an older vibest"
+    const old = { ...state, environments: [{ ...mini, status: "needs_upgrade" as const, why }] }
+
+    expect(hiddenTerminalNote(old, running.session)).toBe(why)
   })
 })

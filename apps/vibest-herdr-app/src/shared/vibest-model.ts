@@ -95,11 +95,12 @@ export const hiddenTerminalNote = (state: VibestState, session: VibestSession["s
 
   const environmentId = terminal.environmentId ?? session.environmentId
 
-  const shown = state.environments
-    .find((each) => each.environmentId === environmentId)
-    ?.here?.find((item) => item.runtime === terminal.runtime)
+  const environment = state.environments.find((each) => each.environmentId === environmentId)
 
-  return shown?.note ?? null
+  if (environment && environment.status !== "connected")
+    return environment.why ?? `${environment.name} is ${environment.status.replaceAll("_", " ")}`
+
+  return environment?.here?.find((item) => item.runtime === terminal.runtime)?.note ?? null
 }
 
 export const environmentPlace = (state: VibestState, environmentId: string): EnvironmentPlace => {
