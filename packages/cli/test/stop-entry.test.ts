@@ -92,18 +92,25 @@ const workingPiRoot = Effect.gen(function* () {
     text: "waiting for the root session",
   })
 
+  const harnessStartsIn = (terminal: string) =>
+    Effect.andThen(herdr.addPane(terminal, terminal, "/"), processes.set(5151, "alive"))
+
   const moveTo = (terminal: string, harness: "pi" | "claude" = "pi") =>
-    c["server.session"]["session.claim"]({
-      headers: {},
-      payload: {
-        sessionId: started.sessionId,
-        agent: "coordinator",
-        harness,
-        harnessSession: "move",
-        terminal: { id: terminal },
-        runtime: TEST_HERDR,
-        pid: 5151,
-      },
+    Effect.gen(function* () {
+      yield* harnessStartsIn(terminal)
+
+      return yield* c["server.session"]["session.claim"]({
+        headers: {},
+        payload: {
+          sessionId: started.sessionId,
+          agent: "coordinator",
+          harness,
+          harnessSession: "move",
+          terminal: { id: terminal },
+          runtime: TEST_HERDR,
+          pid: 5151,
+        },
+      })
     })
 
   const startAt = (terminal: string, harness: "pi" | "claude" = "pi") =>
