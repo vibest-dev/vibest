@@ -675,6 +675,7 @@ describe("pi-vibest", () => {
         VIBEST_CLI_PATH: "vibest",
       }
 
+      yield* (yield* InboxStore.Service).insertSend(launched.sessionId, "taken at startup")
       const s = yield* session(env)
       yield* s.emit("agent_end", { messages: [] }, executionEnd("rpc", "child"))
       yield* s.emit("agent_end", { messages: [] }, executionEnd("print", "child"))
@@ -683,7 +684,10 @@ describe("pi-vibest", () => {
       yield* s.emit("session_start", { type: "session_start", reason: "new" }, executionEnd("rpc", "s-rpc"))
       yield* s.emit("session_start", { type: "session_start", reason: "new" }, executionEnd("print", "s-print"))
       assert.strictEqual(yield* until(saved, (id) => id !== null), "s-startup")
-      yield* TestClock.withLive(Effect.sleep("300 millis"))
+      yield* until(
+        Effect.sync(() => s.messages.length),
+        (n) => n === 1,
+      )
       const s1 = `s1:${launched.sessionId}`
       yield* s.emit("agent_end", { messages: [] }, executionEnd("tui", s1))
       yield* until(saved, (id) => id === s1)
