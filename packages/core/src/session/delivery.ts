@@ -17,7 +17,6 @@ import {
   archived,
 } from "../database/rows.ts"
 import { Inbox } from "../inbox.ts"
-import { WAKE_LINE } from "../inbox/spill.ts"
 import { InboxStore } from "../inbox/store.ts"
 import { errorMessage } from "../plugin.ts"
 import * as Reactor from "../reactor.ts"
@@ -236,7 +235,7 @@ export const make = Effect.gen(function* () {
         const h = yield* runtimes.route(runtimeOf(session))
         const terminal = terminalOf(session)?.target
 
-        if (terminal !== undefined) yield* h.send(terminal, { text: WAKE_LINE }).pipe(Effect.ignore)
+        if (terminal !== undefined) yield* h.send(terminal, { text: yield* inbox.wakeLine(id) }).pipe(Effect.ignore)
       }).pipe(Effect.catchTag("NoRuntime", () => Effect.void)),
     )
   })

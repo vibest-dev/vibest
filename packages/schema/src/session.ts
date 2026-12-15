@@ -209,7 +209,7 @@ export const Taken = Schema.Struct({
 
 export type Taken = typeof Taken.Type
 
-export const Accepted = Schema.Struct({ executionId: Schema.Number, taken: Schema.optionalKey(Taken) })
+export const Accepted = Schema.Struct({ executionId: Schema.Number })
 
 export const InboxSignal = Schema.Union([
   Schema.Struct({ type: Schema.tag("wake") }),
@@ -221,6 +221,10 @@ export type InboxSignal = typeof InboxSignal.Type
 export const InboxTakeInput = Schema.Struct({
   turn: Schema.optionalKey(Schema.Boolean).annotate({
     description: "Take while a turn runs: only steered messages, for the open execution",
+  }),
+  wake: Schema.optionalKey(Schema.String).annotate({
+    description:
+      "The id in the wake line vibestd typed after a refused submit: take everything pending for the turn it starts",
   }),
 })
 
