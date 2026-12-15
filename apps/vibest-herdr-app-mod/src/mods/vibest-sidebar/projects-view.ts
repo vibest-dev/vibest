@@ -12,9 +12,9 @@ import { openProject, openProjectNewMenu, relativeTime, type Selected, statusTex
 import { SMALL, TEXT } from "../../shared/text-size.ts"
 import type { Theme } from "../../shared/theme-colors.ts"
 import { CLEAR, RADIUS, RADIUS_SMALL } from "../../shared/tokens.ts"
-import { UPDATE_MODS_PROMPT } from "../../shared/vibest-model.ts"
 import type { MachineLinkRow } from "./machine-links.ts"
 import { projectCard } from "./project-card.ts"
+import type { ModsUpdate } from "./update-mods.ts"
 
 export interface ProjectsUi {
   readonly hovered: string | null
@@ -26,8 +26,17 @@ export interface ProjectsUi {
   watchCtrl(held: boolean, cx: Context): void
   addProject(): void
   connectMachine(name: string, cx: Context): void
-  readonly copiedText: string | null
-  copyText(command: string, cx: Context): void
+  readonly copiedLogin: string | null
+  copyLogin(command: string, cx: Context): void
+  readonly modsUpdate: ModsUpdate
+  updateMods(cx: Context): void
+}
+
+const MODS_BUTTON: Record<ModsUpdate["step"], string> = {
+  idle: "Update mods",
+  running: "Updating mods…",
+  done: "Mods updated",
+  failed: "Update mods",
 }
 
 const ROW = 32
@@ -215,19 +224,32 @@ export class ProjectsView {
           actionPill(
             t,
             `machine-login-copy-${row.environmentId}`,
-            this.ui.copiedText === row.login ? "Copied" : "Copy login",
+            this.ui.copiedLogin === row.login ? "Copied" : "Copy login",
             false,
             false,
-            (cx) => this.ui.copyText(row.login!, cx),
+            (cx) => this.ui.copyLogin(row.login!, cx),
           ),
         ),
       )
   }
 
   updateMods(): Element {
-    return actionPill(this.t, "update-mods", "Update mods", true, false, (cx) =>
-      this.ui.copyText(UPDATE_MODS_PROMPT, cx),
+    const { step, error } = this.ui.modsUpdate
+
+    const pill = actionPill(
+      this.t,
+      "update-mods",
+      MODS_BUTTON[step],
+      true,
+      step === "running" || step === "done",
+      (cx) => this.ui.updateMods(cx),
     )
+
+    return v_flex()
+      .items_end()
+      .gap(4)
+      .child(pill)
+      .when(step === "failed", (el) => el.child(div().text_size(SMALL()).text_color(this.t.danger).child(error)))
   }
 
   section(groups: readonly ProjectGroup[], links: readonly MachineLinkRow[], note: string) {

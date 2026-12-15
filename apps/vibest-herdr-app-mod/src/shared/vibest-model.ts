@@ -20,9 +20,6 @@ export const NOT_CONNECTED = "Not connected to vibest"
 
 export const MODS_OUTDATED = "The vibest mods need updating to match vibest"
 
-export const UPDATE_MODS_PROMPT =
-  "Update vibest's herdr-app mods to match the installed vibest.\n1. Run `vibest --version` to get <version>.\n2. Download `vibest-herdr-app-mod-<version>.tar.gz` and `SHA256SUMS` from https://github.com/vibest-dev/vibest/releases/download/v<version>/. Stop if the checksum does not match.\n3. In the herdr-app home (`$HERDR_APP_HOME`, default `~/.config/herdr-app`), replace every `vibest-*` mod, `vibest.*` layout and `vibest-*` theme with the archive's copy, and delete the ones the archive no longer has.\n4. Merge the archive's `keys.json` into the home's, keeping existing bindings.\n\nNever touch `settings.json` or anything not named vibest."
-
 export const REFUSED = "vibest refused the connection"
 
 const CANNOT_WATCH: ReadonlySet<string> = new Set([NOT_CONNECTED, MODS_OUTDATED, REFUSED])
