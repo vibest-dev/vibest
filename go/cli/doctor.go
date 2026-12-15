@@ -90,7 +90,7 @@ func checkServer(home string, client *api.Client) ([]update.Finding, *api.PingRe
 	if info, err := client.Ping(); err == nil {
 		ping = &info
 	} else {
-		options, err := api.ServerOptionsFromEnv()
+		options, err := api.ServerOptionsFor(homes.Vibest)
 		var started api.PingResult
 		if err == nil {
 			started, err = api.EnsureServer(options)
@@ -354,7 +354,7 @@ func serverSections(home string, replies doctorReplies, width int) []doctorSecti
 }
 
 func doctorRun(m *Matches) int {
-	home := sock.VibestHome()
+	home := homes.Vibest
 	client := api.Unix(sock.SocketPathIn(home)).WithTimeout(doctorQueryTimeout)
 	var sections []doctorSection
 	if installs := update.ExtraVibests(); len(installs) > 0 {

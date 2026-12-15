@@ -38,10 +38,10 @@ type hookEnv struct {
 	process    string
 }
 
-func envFromProcess() hookEnv {
+func envFromProcess(vibestHome string) hookEnv {
 	process, _ := sock.NonEmptyEnv("VIBEST_PROCESS_ID")
 	return hookEnv{
-		vibestHome: sock.VibestHome(),
+		vibestHome: vibestHome,
 		sessionID:  os.Getenv("VIBEST_SESSION_ID"),
 		process:    process,
 	}
@@ -213,7 +213,7 @@ func runRoute(route string, headerLines []string, env hookEnv, body []byte, stdo
 	return 1
 }
 
-func Run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
+func Run(vibestHome string, args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	if len(args) == 0 || !sock.IsValidRoute(args[0]) {
 		_, _ = io.WriteString(stderr, usage)
 		return 2
@@ -223,5 +223,5 @@ func Run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		_, _ = fmt.Fprintf(stderr, "vibest harness hook failed (stdin: %s)\n", sock.OSErrorText(err))
 		return 1
 	}
-	return runRoute(args[0], args[1:], envFromProcess(), body, stdout, stderr)
+	return runRoute(args[0], args[1:], envFromProcess(vibestHome), body, stdout, stderr)
 }

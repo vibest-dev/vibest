@@ -195,7 +195,7 @@ func incompatibleServerFromBody(socket string, body *sock.Object) string {
 }
 
 func socketPath() string {
-	return sock.SocketPathIn(sock.VibestHome())
+	return sock.SocketPathIn(homes.Vibest)
 }
 
 func ensureServer(socket string) (api.PingResult, error) {
@@ -205,7 +205,7 @@ func ensureServer(socket string) (api.PingResult, error) {
 		}
 		return api.PingResult{}, errors.New(formatIncompatibleServer(socket, ping))
 	}
-	options, err := api.ServerOptionsFromEnv()
+	options, err := api.ServerOptionsFor(homes.Vibest)
 	if err != nil {
 		return api.PingResult{}, err
 	}
@@ -508,7 +508,7 @@ func bridge(headers api.CallerHeaders, allowStart bool, action func(*api.Client,
 		return 1, &api.ApiError{Kind: api.ErrServerUnavailable, Socket: socket, Message: "vibestd is unreachable on " + socket + " (not running, or this process may not connect to its socket); ask the user to check it, or to run: vibest server start"}
 	}
 	if err != nil {
-		options, err := api.ServerOptionsFromEnv()
+		options, err := api.ServerOptionsFor(homes.Vibest)
 		if err != nil {
 			return 1, err
 		}

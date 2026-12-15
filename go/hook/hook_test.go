@@ -65,12 +65,11 @@ func serve(t *testing.T, listener *net.UnixListener, replies ...string) (<-chan 
 
 func runHook(t *testing.T, home string, args []string, env map[string]string, stdin string) hookOutput {
 	t.Helper()
-	t.Setenv("VIBEST_HOME", home)
 	for _, name := range []string{"VIBEST_SESSION_ID", "VIBEST_PROCESS_ID"} {
 		t.Setenv(name, env[name])
 	}
 	var stdout, stderr bytes.Buffer
-	code := Run(args, strings.NewReader(stdin), &stdout, &stderr)
+	code := Run(home, args, strings.NewReader(stdin), &stdout, &stderr)
 	return hookOutput{code, stdout.String(), stderr.String()}
 }
 

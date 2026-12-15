@@ -41,7 +41,6 @@ func readWireFrame(t *testing.T, r io.Reader) wireFrame {
 
 func useHome(t *testing.T) string {
 	home := testkit.TempDir(t)
-	t.Setenv("VIBEST_HOME", home)
 	t.Setenv("VIBEST_SESSION_ID", "")
 	return home
 }
@@ -52,7 +51,7 @@ type running struct {
 	done   chan error
 }
 
-func startRun(t *testing.T) *running {
+func startRun(t *testing.T, home string) *running {
 	stdinR, stdinW, err := os.Pipe()
 	if err != nil {
 		t.Fatal(err)
@@ -63,7 +62,7 @@ func startRun(t *testing.T) *running {
 	}
 	r := &running{stdin: stdinW, stdout: stdoutR, done: make(chan error, 1)}
 	go func() {
-		err := Run(stdinR, stdoutW)
+		err := Run(filepath.Join(home, "vibest.sock"), stdinR, stdoutW)
 		stdoutW.Close()
 		r.done <- err
 	}()
@@ -121,7 +120,7 @@ func startPipe(t *testing.T, handler connHandler) *testPipe {
 		close(stop)
 		listener.Close()
 	})
-	p := &testPipe{running: startRun(t), t: t, home: home}
+	p := &testPipe{running: startRun(t, home), t: t, home: home}
 	magic := make([]byte, len(pipeMagic))
 	if _, err := io.ReadFull(p.stdout, magic); err != nil || !bytes.Equal(magic, pipeMagic) {
 		t.Fatalf("magic %q %v", magic, err)
@@ -268,9 +267,9 @@ func waitUntil(condition func() bool) bool {
 	return condition()
 }
 
-func expectUnavailable(t *testing.T, errno syscall.Errno, text string) {
+func expectUnavailable(t *testing.T, home string, errno syscall.Errno, text string) {
 	var stdout bytes.Buffer
-	err := Run(strings.NewReader(""), &stdout)
+	err := Run(filepath.Join(home, "vibest.sock"), strings.NewReader(""), &stdout)
 	var connectErr *Error
 	if !errors.As(err, &connectErr) || connectErr.Kind != ServerUnavailable || !errors.Is(err, errno) {
 		t.Fatalf("expected ServerUnavailable(%v), got %v", errno, err)
@@ -284,8 +283,7 @@ func expectUnavailable(t *testing.T, errno syscall.Errno, text string) {
 }
 
 func TestMissingSocketReturnsServerUnavailableWithoutStdout(t *testing.T) {
-	useHome(t)
-	expectUnavailable(t, syscall.ENOENT, "vibestd unavailable: No such file or directory (os error 2)")
+	expectUnavailable(t, useHome(t), syscall.ENOENT, "vibestd unavailable: No such file or directory (os error 2)")
 }
 
 func TestStaleSocketReturnsServerUnavailableWithoutStdout(t *testing.T) {
@@ -296,7 +294,7 @@ func TestStaleSocketReturnsServerUnavailableWithoutStdout(t *testing.T) {
 	}
 	listener.SetUnlinkOnClose(false)
 	listener.Close()
-	expectUnavailable(t, syscall.ECONNREFUSED, fmt.Sprintf("vibestd unavailable: Connection refused (os error %d)", int(syscall.ECONNREFUSED)))
+	expectUnavailable(t, home, syscall.ECONNREFUSED, fmt.Sprintf("vibestd unavailable: Connection refused (os error %d)", int(syscall.ECONNREFUSED)))
 }
 
 func TestHandshakePingPongAndIncompatibleMagic(t *testing.T) {
@@ -304,7 +302,7 @@ func TestHandshakePingPongAndIncompatibleMagic(t *testing.T) {
 	p.pingPong()
 
 	var stdout bytes.Buffer
-	err := Run(strings.NewReader("{\"jsonrpc\":\"2.0\"}\n"), &stdout)
+	err := Run(filepath.Join(p.home, "vibest.sock"), strings.NewReader("{\"jsonrpc\":\"2.0\"}\n"), &stdout)
 	if err == nil || err.Error() != "incompatible peer magic" || !bytes.Equal(stdout.Bytes(), pipeMagic) {
 		t.Fatalf("err %v stdout %q", err, stdout.Bytes())
 	}

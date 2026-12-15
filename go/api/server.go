@@ -69,16 +69,15 @@ type ServerOptions struct {
 	PollInterval time.Duration
 }
 
-func ServerOptionsFromEnv() (ServerOptions, error) {
+func ServerOptionsFor(home string) (ServerOptions, error) {
 	selfExe, err := CanonicalCurrentExe()
 	if err != nil {
-		return ServerOptions{}, unavailable(sock.SocketPathIn(sock.VibestHome()), "could not locate current executable: "+sock.OSErrorText(err))
+		return ServerOptions{}, unavailable(sock.SocketPathIn(home), "could not locate current executable: "+sock.OSErrorText(err))
 	}
-	return ServerOptionsForExecutable(selfExe)
+	return ServerOptionsForExecutable(home, selfExe)
 }
 
-func ServerOptionsForExecutable(selfExe string) (ServerOptions, error) {
-	home := sock.VibestHome()
+func ServerOptionsForExecutable(home, selfExe string) (ServerOptions, error) {
 	program, err := ResolveVibestdExecFrom(selfExe)
 	if err != nil {
 		return ServerOptions{}, unavailable(sock.SocketPathIn(home), err.Error())

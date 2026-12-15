@@ -34,7 +34,7 @@ func TestClassifyResponseReportsIncompatibleServerOn426And409ProtocolRejected(t 
 }
 
 func TestClassifyResponseRendersTaggedRepliesAsSentAndUntaggedByStatus(t *testing.T) {
-	t.Setenv("VIBEST_HOME", t.TempDir())
+	useVibestHome(t, t.TempDir())
 	cases := []struct {
 		status int
 		body   string
