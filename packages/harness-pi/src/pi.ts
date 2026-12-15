@@ -7,6 +7,9 @@ import type {
   InputEvent,
   InputEventResult,
   MessageStartEvent,
+  ProjectTrustContext,
+  ProjectTrustEvent,
+  ProjectTrustEventResult,
   ResourcesDiscoverEvent,
   ResourcesDiscoverResult,
   SessionStartEvent,
@@ -16,6 +19,11 @@ import type {
 import { Context, Effect, Exit, FiberSet, Layer, Scope } from "effect"
 
 interface Events {
+  readonly project_trust: {
+    readonly event: ProjectTrustEvent
+    readonly result: ProjectTrustEventResult
+    readonly ctx: ProjectTrustContext
+  }
   readonly session_start: { readonly event: SessionStartEvent; readonly result: void }
   readonly resources_discover: {
     readonly event: ResourcesDiscoverEvent
@@ -29,13 +37,16 @@ interface Events {
   readonly agent_settled: { readonly event: AgentSettledEvent; readonly result: void }
 }
 
+type Ctx<K extends keyof Events> = Events[K] extends { readonly ctx: infer C } ? C : ExtensionContext
+
 type Registrars = {
   readonly [K in keyof Events]: (
-    handler: (e: Events[K]["event"], ctx: ExtensionContext) => Promise<Events[K]["result"]>,
+    handler: (e: Events[K]["event"], ctx: Ctx<K>) => Promise<Events[K]["result"]>,
   ) => () => void
 }
 
 const registrars = (api: Pick<ExtensionAPI, "on">): Registrars => ({
+  project_trust: (handler) => api.on("project_trust", handler),
   session_start: (handler) => api.on("session_start", handler),
   resources_discover: (handler) => api.on("resources_discover", handler),
   before_agent_start: (handler) => api.on("before_agent_start", handler),
@@ -51,7 +62,7 @@ export class Pi extends Context.Service<
   {
     readonly handle: <K extends keyof Events, E, R>(
       event: K,
-      f: (event: Events[K]["event"], ctx: ExtensionContext) => Effect.Effect<Events[K]["result"], E, R>,
+      f: (event: Events[K]["event"], ctx: Ctx<K>) => Effect.Effect<Events[K]["result"], E, R>,
     ) => Effect.Effect<void, never, R | Scope.Scope>
     readonly sendMessage: (...args: Parameters<ExtensionAPI["sendMessage"]>) => Effect.Effect<void>
   }
@@ -62,7 +73,7 @@ export class Pi extends Context.Service<
       Pi.of({
         handle: <K extends keyof Events, E, R>(
           event: K,
-          f: (event: Events[K]["event"], ctx: ExtensionContext) => Effect.Effect<Events[K]["result"], E, R>,
+          f: (event: Events[K]["event"], ctx: Ctx<K>) => Effect.Effect<Events[K]["result"], E, R>,
         ) =>
           Effect.gen(function* () {
             const run = yield* FiberSet.makeRuntimePromise<R>()

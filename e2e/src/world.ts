@@ -13,7 +13,7 @@ import { removeStoppedSession, userConfigHome, sessionNamesForWorld, worldTmpBas
 import { vibestd } from "./world-http.ts"
 import { entrySessionId, foreignTerminalsIn, herdrPane, readDb, SESSIONS } from "./world/db.ts"
 import { copyEvidence, redactor } from "./world/redact.ts"
-import { claudeShadow, piShadow, type Profile } from "./world/shadow.ts"
+import { claudeShadow, piShadow, piTrust, type Profile } from "./world/shadow.ts"
 import {
   endHerdrSocket,
   endWorldProcesses,
@@ -356,6 +356,8 @@ export class World {
     const dir = await piShadow(path.join(this.root, `pi-entry-${this.entryModels.length}`), this.profile, {
       fake: { baseUrl: model.url },
     })
+
+    await piTrust(dir, options.cwd ?? this.repository)
 
     if (options.runtime !== "hc" && options.socket === undefined)
       await this.ensureHerdr(options.session ?? this.herdrSession, this.env(options.processEnv))

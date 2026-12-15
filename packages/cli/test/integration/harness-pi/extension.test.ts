@@ -450,6 +450,25 @@ describe("pi-vibest", () => {
   )
 
   test(
+    "with VIBEST_SESSION_ID, Pi trusts a folder inside vibest's worktrees without asking and writes no decision; any other folder is left to Pi",
+    Effect.gen(function* () {
+      const layout = yield* Layout
+      const p = yield* Path.Path
+
+      const s = yield* session({
+        VIBEST_SESSION_ID: "ses_cccccccccccc0000000000000C",
+        VIBEST_CLI_PATH: "vibest",
+      })
+
+      const trust = (cwd: string) => s.emit("project_trust", { type: "project_trust", cwd })
+      assert.deepStrictEqual(yield* trust(p.join(layout.worktrees, "shop", "a1b2")), [{ trusted: "yes" }])
+      assert.deepStrictEqual(yield* trust(layout.worktrees), [{ trusted: "undecided" }])
+      assert.deepStrictEqual(yield* trust(p.join(layout.home, "elsewhere")), [{ trusted: "undecided" }])
+      assert.deepStrictEqual(yield* trust("/"), [{ trusted: "undecided" }])
+    }),
+  )
+
+  test(
     "Plain Pi, without VIBEST_SESSION_ID: no handlers but session_shutdown",
     Effect.gen(function* () {
       const s = yield* session({})

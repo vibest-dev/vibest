@@ -16,7 +16,8 @@ stream is subscribed again when the connection drops or vibestd closes it (rows 
 else ends it with a notice to the user. A send that got no answer is unknown, not failed: vibestd may still apply it,
 and keeps the newest conversation id either way (the last report wins). A TUI `session_start` for `new`, `resume` or
 `fork` reports its conversation id before another execution; `agent_end` reports the first startup id. Pi 1.1.0 warns and
-recreates the id of an empty `/new` that has no file yet. Every vibest session gets the vibest skills through `resources_discover`. Every session's prompt is passed with
+recreates the id of an empty `/new` that has no file yet. Every vibest session gets the vibest skills through `resources_discover`. Pi asks to trust a folder whose project resources (such as `.agents/skills`) it would load, which vibest
+cannot answer; the extension answers Pi's `project_trust` with yes, not remembered, for a folder inside vibest's `worktrees`, so Pi writes nothing to its `trust.json`, and leaves any other folder to Pi. Every session's prompt is passed with
 `--append-system-prompt`, after Pi's coding-assistant preamble, and no `--tools` list is passed, so the user's other
 extensions keep their prompt sections and tools. A user prompt is Pi's
 `input` event, except source `extension`, which is vibest's own deliveries. Pi refuses `--provider` without
