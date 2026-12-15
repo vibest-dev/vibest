@@ -17,7 +17,7 @@ const executionComplete = (reply: string, executionId?: number, interrupted = fa
 
 const acceptedBody = (body: Schema.JsonObject) => JSON.stringify({ type: "accepted", ...body })
 
-const typedBody = (text: string) => JSON.stringify({ type: "input", text })
+const typedBody = (text: string, context?: true) => JSON.stringify({ type: "input", text, context })
 
 const repliesSince = (id: string, from: number) =>
   Effect.flatMap(SqlClient.SqlClient, (sql) =>
@@ -102,14 +102,14 @@ describe("observed execution end", () => {
   )
 
   test(
-    "a person's prompt to a pulling harness takes what is pending as context, and its accept binds it to that prompt's execution; a second prompt takes nothing",
+    "a person's prompt that can still carry context takes what is pending, and its accept binds it to that prompt's execution; a second prompt takes nothing; one reported after its turn started takes nothing",
     Effect.gen(function* () {
       const integration = yield* Integration.Service
       const { id, sessionStore, inboxStore, row } = yield* runWorking(yield* makeRepository, "pulling-claude")
       const who = { id, harness: "pulling-claude" as const, process: row.process?.id }
       yield* integration.executionEnd(who, executionComplete("Turn 1 answer", (yield* sessionStore.openExecution(id))!))
       yield* inboxStore.insertSend(id, "WAITING")
-      const answer = (yield* integration.prompt(who, typedBody("a typed question")))!
+      const answer = (yield* integration.prompt(who, typedBody("a typed question", true)))!
       assert.include(answer.taken?.content, "WAITING")
       assert.strictEqual(
         yield* integration
@@ -122,7 +122,14 @@ describe("observed execution end", () => {
         ["WAITING"],
       )
       yield* integration.executionEnd(who, executionComplete("Turn 2 answer", answer.executionId))
-      assert.isUndefined((yield* integration.prompt(who, typedBody("another question")))?.taken)
+      assert.isUndefined((yield* integration.prompt(who, typedBody("another question", true)))?.taken)
+      yield* integration.executionEnd(who, executionComplete("Turn 3 answer"))
+      yield* inboxStore.insertSend(id, "STILL WAITING")
+      assert.isUndefined((yield* integration.prompt(who, typedBody("typed over a turn")))?.taken)
+      assert.deepStrictEqual(
+        (yield* inboxStore.pendingInbox(id)).map((r) => r.text),
+        ["STILL WAITING"],
+      )
     }),
     { hooked: ["pi", "pulling-claude"], harnesses: [PULLING_CLAUDE] },
   )
