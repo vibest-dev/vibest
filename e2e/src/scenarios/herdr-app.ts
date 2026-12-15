@@ -14,7 +14,7 @@ const checks: Array<Check> = [
       const root = await workDir(w, "u22-pack")
       const asset = path.join(root, `vibest-herdr-app-mod-${buildVersion}.tar.gz`)
       const packer = path.join(path.dirname(installSh), "../../apps/vibest-herdr-app-mod/pack.ts")
-      const packed = await w.run(root, ["bun", packer, buildVersion, root], { timeoutMs: 120_000 })
+      const packed = await w.run(root, [process.execPath, packer, buildVersion, root], { timeoutMs: 120_000 })
 
       expect(packed.code === 0, `pack.ts exited ${packed.code}: ${out(packed)}`)
       const listed = await w.run(root, ["tar", "-tzf", asset])
