@@ -1,6 +1,3 @@
-import fs from "node:fs"
-import path from "node:path"
-
 import { describe, expect, it } from "vitest"
 
 import { cannotWatch, MODS_OUTDATED, NOT_CONNECTED, REFUSED, refusalNote, UPDATE_MODS_PROMPT } from "./vibest-model.ts"
@@ -21,10 +18,14 @@ describe("watch notes", () => {
   })
 
   it("offers the same update prompt the README and docs/features/update.md give", () => {
-    const read = (file: string) => fs.readFileSync(path.join(import.meta.dirname, file), "utf8")
+    const docs = import.meta.glob(["../../README.md", "../../../../docs/features/update.md"], {
+      query: "?raw",
+      import: "default",
+      eager: true,
+    })
 
-    for (const file of ["../../README.md", "../../../../docs/features/update.md"]) {
-      expect(read(file)).toContain(UPDATE_MODS_PROMPT)
-    }
+    expect(Object.keys(docs)).toHaveLength(2)
+
+    for (const text of Object.values(docs)) expect(text).toContain(UPDATE_MODS_PROMPT)
   })
 })
