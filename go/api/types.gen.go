@@ -9818,135 +9818,8 @@ type HarnessModelsResponse = HarnessModelPage
 
 type HookGuardResponse = json.RawMessage
 
-type HookPromptResponseTakenDetailItemSenderSession struct {
-	EnvironmentID EnvironmentID `json:"environmentId"`
-	SessionId     string        `json:"sessionId"`
-	Agent         *string       `json:"agent,omitzero"`
-	Title         *string       `json:"title,omitzero"`
-}
-
-func (v HookPromptResponseTakenDetailItemSenderSession) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-func (v *HookPromptResponseTakenDetailItemSenderSession) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
-type HookPromptResponseTakenDetailItemSenderPlugin struct {
-	Plugin string `json:"plugin"`
-}
-
-func (v HookPromptResponseTakenDetailItemSenderPlugin) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-func (v *HookPromptResponseTakenDetailItemSenderPlugin) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
-type HookPromptResponseTakenDetailItemSenderVibest struct{}
-
-func (v HookPromptResponseTakenDetailItemSenderVibest) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-func (v *HookPromptResponseTakenDetailItemSenderVibest) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
-type HookPromptResponseTakenDetailItemSenderUser struct {
-	Harness          *string `json:"harness,omitzero"`
-	HarnessSessionId *string `json:"harnessSessionId,omitzero"`
-	App              *string `json:"app,omitzero"`
-	AppSessionId     *string `json:"appSessionId,omitzero"`
-}
-
-func (v HookPromptResponseTakenDetailItemSenderUser) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-func (v *HookPromptResponseTakenDetailItemSenderUser) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
-type HookPromptResponseTakenDetailItemSenderUnresolved struct {
-	SessionId       string  `json:"sessionId"`
-	EnvironmentName *string `json:"environmentName,omitzero"`
-	Agent           *string `json:"agent,omitzero"`
-	Title           *string `json:"title,omitzero"`
-}
-
-func (v HookPromptResponseTakenDetailItemSenderUnresolved) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-func (v *HookPromptResponseTakenDetailItemSenderUnresolved) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
-type HookPromptResponseTakenDetailItemSender struct {
-	Session    *HookPromptResponseTakenDetailItemSenderSession
-	Plugin     *HookPromptResponseTakenDetailItemSenderPlugin
-	Vibest     *HookPromptResponseTakenDetailItemSenderVibest
-	User       *HookPromptResponseTakenDetailItemSenderUser
-	Unresolved *HookPromptResponseTakenDetailItemSenderUnresolved
-}
-
-func (v HookPromptResponseTakenDetailItemSender) MarshalJSON() ([]byte, error) {
-	switch {
-	case v.Session != nil:
-		return marshalTagged("type", "session", v.Session)
-	case v.Plugin != nil:
-		return marshalTagged("type", "plugin", v.Plugin)
-	case v.Vibest != nil:
-		return marshalTagged("type", "vibest", v.Vibest)
-	case v.User != nil:
-		return marshalTagged("type", "user", v.User)
-	case v.Unresolved != nil:
-		return marshalTagged("type", "unresolved", v.Unresolved)
-	}
-	return nil, emptyEnum("HookPromptResponseTakenDetailItemSender")
-}
-
-func (v HookPromptResponseTakenDetailItemSender) serdeEnum() serdeEnum {
-	return serdeEnum{name: "HookPromptResponseTakenDetailItemSender", tag: "type", variants: []string{"session", "plugin", "vibest", "user", "unresolved"}}
-}
-
-func (v *HookPromptResponseTakenDetailItemSender) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
-type HookPromptResponseTakenDetailItem struct {
-	Sender HookPromptResponseTakenDetailItemSender `json:"sender"`
-	Text   string                                  `json:"text"`
-}
-
-func (v HookPromptResponseTakenDetailItem) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-func (v *HookPromptResponseTakenDetailItem) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
-type HookPromptResponseTaken struct {
-	MessageIds []Float                             `json:"messageIds"`
-	Content    string                              `json:"content"`
-	Detail     []HookPromptResponseTakenDetailItem `json:"detail"`
-}
-
-func (v HookPromptResponseTaken) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-func (v *HookPromptResponseTaken) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type HookPromptResponse struct {
-	ExecutionId Float                    `json:"executionId"`
-	Taken       *HookPromptResponseTaken `json:"taken,omitzero"`
+	ExecutionId Float `json:"executionId"`
 }
 
 func (v HookPromptResponse) MarshalJSON() ([]byte, error) {
@@ -9962,7 +9835,8 @@ type HookReadyRequest = HookReadyInput
 type HookReadyResponse = HookReady
 
 type InboxTakeRequest struct {
-	Turn *bool `json:"turn,omitzero"`
+	Turn *bool   `json:"turn,omitzero"`
+	Wake *string `json:"wake,omitzero"`
 }
 
 func (v InboxTakeRequest) MarshalJSON() ([]byte, error) {

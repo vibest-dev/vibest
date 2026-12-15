@@ -293,7 +293,7 @@ describe("Claude plugin requests", () => {
       type: "execution.end",
       reply: "done",
     })
-    assert.deepStrictEqual(reported[2]!.body, { type: "input", text: "next", context: true })
+    assert.deepStrictEqual(reported[2]!.body, { type: "input", text: "next" })
   })
 
   it("an execution end is interrupted after an abort and names the failure of a refusal or an API error; only a person's prompt is reported", async () => {
@@ -536,7 +536,7 @@ describe("Claude plugin inbox", () => {
     await h.turnStart("typed now", "t1")
     takes.push(batch(4, [{ sender: { type: "vibest" }, text: "later" }], "later"))
     const prompts = () => h.requests.filter((r) => r.url.endsWith("/api/hook/claude/prompt")).map((r) => r.body)
-    assert.deepStrictEqual(prompts(), [{ type: "input", text: "typed now", context: true }])
+    assert.deepStrictEqual(prompts(), [{ type: "input", text: "typed now" }])
     await h.hooks["prompt.submit"]!(
       h.$,
       { text: "queued over", origin: { kind: "composer" }, turnId: "t1" },
@@ -557,7 +557,7 @@ describe("Claude plugin inbox", () => {
     assert.lengthOf(idleTakes(h), 1)
   })
 
-  it("a prompt typed over a running turn is reported when its turn starts without asking for context, so vibestd takes nothing for it", async () => {
+  it("a prompt typed over a running turn is reported when its turn starts and takes nothing", async () => {
     const h = host()
     h.state.answer = (r) => inbox(r, [])
     await h.start()
@@ -574,10 +574,11 @@ describe("Claude plugin inbox", () => {
     assert.deepStrictEqual(
       h.requests.filter((r) => r.url.endsWith("/api/hook/claude/prompt")).map((r) => r.body),
       [
-        { type: "input", text: "typed now", context: true },
+        { type: "input", text: "typed now" },
         { type: "input", text: "queued over" },
       ],
     )
+    assert.isFalse(h.requests.some((r) => (r.body as { wake?: string }).wake !== undefined))
   })
 
   it("a prompt Claude never starts after the turn it was typed over stops holding the inbox", async () => {
@@ -685,7 +686,7 @@ describe("Claude plugin inbox", () => {
     )
 
     assert.deepStrictEqual(reports, [
-      { type: "input", text: "TYPED-ASK", context: true },
+      { type: "input", text: "TYPED-ASK" },
       {
         type: "execution.end",
         reply: "typed-answer",
@@ -712,12 +713,12 @@ describe("Claude plugin inbox", () => {
     )
   })
 
-  it("after a refused submit it stops asking until a turn starts; the prompt that starts it gets the pending messages vibestd answers as context and reports them accepted", async () => {
+  it("after a refused submit it stops asking until a turn starts; the wake line vibestd types takes the pending messages by its id as context and reports them accepted", async () => {
     const h = host()
     const takes = [batch(1, [{ sender: { type: "vibest" }, text: "same" }], "first")]
     h.state.answer = (r) => {
-      if (r.url.endsWith("/api/hook/claude/prompt") && (r.body as { type: string }).type === "input")
-        return { status: 200, body: { executionId: 3, taken: { messageIds: [1], content: "first", detail: [] } } }
+      if ((r.body as { wake?: string }).wake === "k7q2xa")
+        return { status: 200, body: { messageIds: [1], content: "first", detail: [] } }
 
       return inbox(r, takes)
     }
@@ -732,18 +733,19 @@ describe("Claude plugin inbox", () => {
     await h.tick()
     await h.tick()
     assert.strictEqual(waits(), before, "no wait while woke")
-    const entered = (await h.prompt("vibest: you have new messages", { kind: "composer" })) as { context?: string[] }
+    const wakeLine = "vibest: you have new messages [k7q2xa]"
+    const entered = (await h.prompt(wakeLine, { kind: "composer" })) as { context?: string[] }
     await settle()
     assert.deepStrictEqual(entered.context, ["first"])
     assert.deepStrictEqual(
       h.requests.filter((r) => r.url.endsWith("/api/hook/claude/prompt")).map((r) => r.body),
       [
         { type: "accepted", messageIds: [1], refused: true },
-        { type: "input", text: "vibest: you have new messages", context: true },
+        { type: "input", text: "vibest: you have new messages [k7q2xa]" },
         { type: "accepted", messageIds: [1] },
       ],
     )
-    await h.turnStart("vibest: you have new messages", "t1")
+    await h.turnStart("vibest: you have new messages [k7q2xa]", "t1")
     await h.tick()
     assert.isAbove(waits(), before, "asks again once a turn starts")
   })
