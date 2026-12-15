@@ -249,7 +249,7 @@ export class ProjectsView {
       .items_end()
       .gap(4)
       .child(pill)
-      .when(step === "failed", (el) => el.child(div().text_size(SMALL()).text_color(this.t.danger).child(error)))
+      .when(step === "failed", (el) => el.child(div().text_size(SMALL()).text_color(this.t.blocked).child(error)))
   }
 
   section(groups: readonly ProjectGroup[], links: readonly MachineLinkRow[], note: string) {
