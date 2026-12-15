@@ -151,7 +151,7 @@ var parityRoutes = []route{
 	answers(api.RouteProjectAdd, api.ProjectInfo{ProjectId: "prj_1", Directory: "/repo", Repositories: []api.ProjectRepository{}}),
 	answers(api.RouteProjectMove, api.ProjectMoved{ProjectId: "prj_1", From: "/old", To: "/repo", Repaired: []string{}, Manual: []string{}}),
 	answers(api.RouteProjectArchive, api.ProjectArchived{ProjectId: "prj_1", ArchivedSessionIds: []string{}, KeptWorktrees: []string{}, PausedAutomationIds: []string{}}),
-	answers(api.RouteEnvironmentAdd, api.EnvironmentAdded{Environment: api.EnvironmentInfo{Name: "mini", EnvironmentID: peerEnvironmentID, Status: api.EnvironmentInfoStatusConnected, Target: api.EnvironmentTarget{Type: "ssh", Destination: "mini.local"}}, Notes: []api.EnvironmentAddedNotesItem{}}),
+	answers(api.RouteEnvironmentAdd, api.EnvironmentAdded{Environment: api.EnvironmentInfo{Name: "mini", EnvironmentID: peerEnvironmentID, Status: api.EnvironmentInfoStatusConnected, Target: api.EnvironmentTarget{Type: "ssh", Destination: "mini.local"}, Runtimes: []api.RuntimeStatus{{Runtime: "hc", Status: api.RuntimeStatusStatusOnline}}}, Notes: []api.EnvironmentAddedNotesItem{}}),
 	answers(api.RouteEnvironmentRemove, api.EnvironmentRemoved{EnvironmentID: peerEnvironmentID, Name: "mini", Notes: []api.EnvironmentRemovedNotesItem{}}),
 	answers(api.RouteHookReady, api.HookReady{}),
 	answers(api.RouteSessionLaunch, api.EntryLaunched{SessionId: "ses_new", ProjectId: "prj_1", Runtime: "hc", Terminal: map[string]string{"address": "t1"}, Location: "hc t1"}),

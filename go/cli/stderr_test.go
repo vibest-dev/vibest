@@ -23,6 +23,7 @@ var stderrWriters = map[string]string{
 	"runInstallerScript":     "a child process the person watches",
 	"runInherit":             "a child process the person watches",
 	"runThere":               "ssh to another environment, which the person watches",
+	"runToStderr":            "hc machine add copying hc to another environment, which the person watches",
 	"environmentLogin":       "ssh to another environment, which the person watches",
 }
 

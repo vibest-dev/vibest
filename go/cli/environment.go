@@ -1,8 +1,12 @@
 package cli
 
 import (
+	"encoding/json"
 	"errors"
+	"os"
+	"os/exec"
 	"regexp"
+	"strconv"
 	"strings"
 
 	"github.com/vibest-dev/vibest/go/api"
@@ -42,7 +46,7 @@ func environmentCommand() *Command {
 				Args: []*Arg{
 					{ID: "name", Help: "A display name for this environment, not its routing ID", ValueName: "name", Required: true},
 					{ID: "target", Help: "An ssh target: user@host, user@host:port, or a Host from the ssh config", ValueName: "target", Required: true},
-					{ID: "install", Long: "install", Help: "When vibest is missing there or older than this one, install this version there without asking (without a terminal, add fails instead)", Action: SetTrue},
+					{ID: "install", Long: "install", Help: "Install without asking: when vibest is missing there or older than this one, this version of vibest (without a terminal, add fails instead); when the environment has no terminal runtime, this machine's hc, copied with hc machine add --install (without a terminal, add only names the command)", Action: SetTrue},
 				},
 				Run:    environmentAdd,
 				Prints: "one line of JSON: the environment added and its notes",
@@ -148,10 +152,54 @@ func environmentAdd(m *Matches) int {
 			if err := installOn(target, at, url, releases); err != nil {
 				return 1, bridgeError(err.Error())
 			}
-			return printAnswered(client.Answer("POST", api.EndpointEnvironmentAdd.Path, nil, payload))
+			if added, err = client.Answer("POST", api.EndpointEnvironmentAdd.Path, nil, payload); err != nil {
+				return 1, err
+			}
 		}
-		return printAnswer(added)
+		if code, err := printAnswer(added); err != nil {
+			return code, err
+		}
+		return offerHC(TerminalUI{}, m.Flag("install"), name, target, added, hcHere(), runToStderr)
 	})
+}
+
+// offerHC installs hc on an environment just added with no terminal runtime online, through hc's own
+// machine add --install, which copies this machine's hc there. A runtime already there is never touched.
+func offerHC(ui Ui, install bool, name, target string, added []byte, hc string, run func(string, ...string) int) (int, error) {
+	var answer api.EnvironmentAdded
+	if json.Unmarshal(added, &answer) != nil || answer.Environment.Status != api.EnvironmentInfoStatusConnected {
+		return 0, nil
+	}
+	for _, runtime := range answer.Environment.Runtimes {
+		if runtime.Status == api.RuntimeStatusStatusOnline {
+			return 0, nil
+		}
+	}
+	command := "hc machine add --name " + name + " --install " + target
+	if hc == "" {
+		ui.WriteStderr("Note: " + name + " has no terminal runtime, and this machine has no hc to copy there: install herdr-core here with " + hcInstallScript + ", then run " + command)
+		return 0, nil
+	}
+	if !install && (!ui.IsInteractive() || !ui.AskConfirm(name+" has no terminal runtime. Install hc there?", false)) {
+		ui.WriteStderr("Note: " + name + " has no terminal runtime; " + command + " copies this machine's hc there, as vibest environment add " + name + " " + target + " --install does when adding")
+		return 0, nil
+	}
+	if code := run(hc, "machine", "add", "--name", name, "--install", target); code != 0 {
+		return 1, bridgeError("installing hc on " + name + " failed (exit " + strconv.Itoa(code) + "); run " + command)
+	}
+	return 0, nil
+}
+
+func hcHere() string {
+	env := onboardEnvFromEnv()
+	return findHCIn(env.PathEnv, env.BinDir)
+}
+
+// runToStderr runs a command with its output on stderr, so stdout keeps one JSON line.
+func runToStderr(file string, args ...string) int {
+	command := exec.Command(file, args...)
+	command.Stdin, command.Stdout, command.Stderr = os.Stdin, os.Stderr, os.Stderr
+	return exitCodeOf(command.Run())
 }
 
 func installIfBehind(target string) error {

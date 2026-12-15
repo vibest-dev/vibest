@@ -72,6 +72,7 @@ const provenElsewhere: ReadonlyArray<readonly [string, string]> = [
   ["H21", "agent tier"],
   ["I16", "agent tier (H17)"],
   ["M12", "packages/cli/test/integration/server/environment-releases.test.ts"],
+  ["M24", "go/cli/environment_test.go and packages/runtime-herdr-core/test/runtime-herdr-core-errors.test.ts"],
   ["PRV1", "packages/cli/test/integration/server/providers.test.ts"],
   ["PRV3", "packages/cli/test/integration/server/providers.test.ts"],
   ["PRV4", "packages/cli/test/integration/server/providers.test.ts"],

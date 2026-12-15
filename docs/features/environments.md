@@ -104,6 +104,19 @@ The E2E check M21 starts B on the previous published release (`OLDER_VERSION` in
 `e2e/src/world/release-build.ts`, downloaded from GitHub Releases) and runs in the E2E jobs of a release and of ci.yml
 started by hand, not on a pull request.
 
+## M24. hc for a B with no terminal runtime
+
+After `vibest environment add <name> <target>` connects, a B that reports no terminal runtime online (hc, herdr or Rex)
+can get hc from A: in a terminal the add asks `<name> has no terminal runtime. Install hc there? [y/N]`, and
+`--install` answers yes without asking, as it does for vibest itself. Yes runs `hc machine add --name <name> --install
+<target>` on A, which copies A's hc there and starts it, so B's hc comes online and A shows B's terminals as in M6.
+A B with a runtime online gets nothing installed, and nothing is ever installed on A. Without a terminal and without
+`--install`, or on a no, the add still succeeds and a note names `hc machine add --name <name> --install <target>`. When
+A has no hc to copy, nothing is installed and the note says to install herdr-core on A first. A note on either side
+suggests `hc server start` only where hc is installed; where it is not, it names hc's installer.
+Checked by `go/cli/environment_test.go` and `packages/runtime-herdr-core/test/runtime-herdr-core-errors.test.ts`; no
+E2E check runs hc's own install over ssh.
+
 ## M13. Choosing B's project
 
 When B has several projects holding A's repositories, B refuses `vibest run --environment-id <uuid> -- <prompt>` listing each with its id and
