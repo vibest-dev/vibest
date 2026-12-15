@@ -263,6 +263,7 @@ func queryTag(realPath, tag string, timeout time.Duration) (string, bool, string
 	defer cancel()
 	cmd := exec.CommandContext(ctx, commandProgram(command), command.Args...)
 	cmd.WaitDelay = time.Second
+	cmd.Dir = command.Dir
 	cmd.Env = os.Environ()
 	for _, pair := range command.Env {
 		cmd.Env = append(cmd.Env, pair.Name+"="+pair.Value)

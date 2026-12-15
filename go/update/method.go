@@ -61,6 +61,7 @@ type PackageInstall struct {
 	Program string
 	Args    []string
 	Env     []EnvVar
+	Dir     string
 	Bin     GlobalBin
 }
 
@@ -188,18 +189,21 @@ func DistTagsCommand(realPath, tag string) PackageInstall {
 			Program: managerIn(joinPath(manager.Home, "bin"), true, "bun", isFile),
 			Args:    append([]string{"pm"}, view...),
 			Env:     []EnvVar{{Name: "BUN_INSTALL", Value: manager.Home}},
+			Dir:     joinPath(manager.Home, "install/global"),
 		}
 	case ManagerPnpm:
 		home, _, found := strings.Cut(realPath, "/global/")
 		install := PackageInstall{Program: managerIn(home, found, "pnpm", isFile), Args: view}
 		if found {
 			install.Env = pnpmHomeEnv(home)
+			install.Dir = home
 		}
 		return install
 	case ManagerNpm:
 		return PackageInstall{
 			Program: managerIn(joinPath(manager.Prefix, "bin"), true, "npm", isFile),
 			Args:    append(append([]string{}, view...), "--prefix", manager.Prefix),
+			Dir:     manager.Prefix,
 		}
 	}
 	return PackageInstall{Program: "npm", Args: view}
