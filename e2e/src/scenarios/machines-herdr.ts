@@ -319,22 +319,17 @@ const checks: ReadonlyArray<Check> = [
             (r) => r.environmentId === bId && r.sessionId === printed,
           )
 
-        let first: Listed | undefined
-        await until(
-          "A's row has its terminal",
-          async () => {
-            first = await shown()
-
-            return (first?.terminal?.target.pane ?? "") !== ""
-          },
-          60_000,
-        )
-
         const matches = (row: Listed | undefined) =>
           row?.terminal?.target.session === s!.sessions.b &&
           row?.terminal?.target.pane === name &&
           row?.terminal?.target.machine === label
 
+        let first: Listed | undefined
+        await until(
+          "A's row names B's pane under the saved machine",
+          async () => matches((first = await shown())),
+          60_000,
+        ).catch(() => undefined)
         expect(matches(first), `A's row: ${JSON.stringify(first)}`)
         await until("the first notice", () => s!.notices(id8, "hseven") === 1, 120_000)
 
