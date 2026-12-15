@@ -31,6 +31,13 @@ const fakeOpenCodeModel = (ran: string) => {
 
     if (task.includes("oc-ping")) return reply("OC-PONG")
 
+    if (task.includes("oc-steer-mark")) return reply("OC-STEERED")
+
+    if (task.includes("oc-work"))
+      return toolDone
+        ? reply("OC-WORK-DONE")
+        : toolCall("call-work", "shell", { command: "sleep 5", description: "work" })
+
     if (task.includes("oc-kidwork")) {
       await Bun.sleep(3_000)
       childDone = true
@@ -454,8 +461,53 @@ const resumeKeepsModel: Check = {
   },
 }
 
+const steered: Check = {
+  id: "S85-opencode",
+  covers: ["S85"],
+  title:
+    "OpenCode on herdr-core with vibest's plugin: a vibest send --steer during a tool call reaches the model in the same execution, nothing is interrupted, and a plain send made at the same time is delivered after it ends, in the next execution",
+  run: async (w) => {
+    const o = await openCodeWorld(w, "hc", "ocsteer")
+    const ids: Array<string> = []
+
+    try {
+      const id = await o.start("oc-first")
+      ids.push(id)
+
+      const wait = (what: string, n: number, ms = 120_000) =>
+        until(what, () => o.ended(id, n), ms).catch((e: Error) => {
+          throw new Error(`${e.message}: ${shown(o, id)}`)
+        })
+
+      await wait("the first execution", 1, 180_000)
+      await o.send(id, "oc-work")
+      await until("the tool call", () => o.model.requests.some((m) => lastUser(m).includes("oc-work")), 60_000)
+      await w.ok(["send", "--steer", id, "--", "oc-steer-mark"], { cwd: o.repo, env: o.cliEnv, timeoutMs: 60_000 })
+      await o.send(id, "oc-ping")
+      await wait("the execution after the steered one", 3)
+
+      const [, work, next] = o.executions(id)
+
+      const steer = row<{ execution: number | null }>(
+        w,
+        "SELECT recipient_execution_id AS execution FROM inbox WHERE recipient_session_id = ? AND delivery = 'steer'",
+        id,
+      )
+
+      expect(
+        work?.outcome === "completed" && work.reply === "OC-STEERED" && steer?.execution === work.id,
+        `the steer did not join the working execution: ${shown(o, id)} steer ${JSON.stringify(steer)}`,
+      )
+      expect(next?.outcome === "completed" && next.reply === "OC-PONG", `the plain send: ${shown(o, id)}`)
+    } finally {
+      await o.close(ids)
+    }
+  },
+}
+
 const checks: ReadonlyArray<Check> = [
   listed,
+  steered,
   fullIntegration("hc"),
   fullIntegration("rex"),
   draftAndChild,
