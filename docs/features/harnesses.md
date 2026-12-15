@@ -175,7 +175,8 @@ default model and a resumed session keeps the model it already has. Prompts of O
 ## H20. OpenCode keeps the person's draft and its own subagents apart
 
 A draft typed in OpenCode's input box stays there, unsent, while a `vibest send` is delivered as its own execution, because
-the plugin hands messages to OpenCode's session queue, not to the input box. A subagent's child session finishing does not end
+the plugin hands messages to OpenCode's session queue, not to the input box; a steered message goes in with OpenCode's
+`steer` delivery while it works (S85). A subagent's child session finishing does not end
 the parent's execution or give it the child's reply.
 
 ## H21. OpenCode with a real model
