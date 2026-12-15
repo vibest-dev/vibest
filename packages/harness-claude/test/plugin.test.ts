@@ -721,10 +721,9 @@ describe("Claude plugin inbox", () => {
         : inbox(r, [])
 
     await h.start()
-    const entered = (await h.prompt("my draft vibest: you have new messages [ab12cd]", { kind: "composer" })) as {
-      context?: string[]
-    }
 
+    const draft = "my draft vibest: you have new messages [ab12cd]"
+    const entered = (await h.prompt(draft, { kind: "composer" })) as { context?: string[] }
     await settle()
     assert.deepStrictEqual(entered.context, ["first"])
   })
