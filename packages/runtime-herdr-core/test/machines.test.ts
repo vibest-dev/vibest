@@ -9,6 +9,8 @@ import { locate, mirror } from "../src/machines.ts"
 
 type Row = api.MachineView
 
+const START = Effect.succeed("hc server start")
+
 const row = (name: string, id: string, extra: Partial<Row> = {}): Row => ({
   host: "b-host",
   id,
@@ -84,7 +86,7 @@ type Noted = Environment.Info & { readonly noted: Array<EnvironmentNote> }
 const noting = (hook: "connect.after" | "remove.after") => (hc: Parameters<typeof mirror>[1], event: Noted) =>
   Effect.gen(function* () {
     const hooks = yield* environmentHooks(
-      Plugin.define({ id: "hc-test", effect: (ctx) => mirror(ctx.environment, hc, Stream.never) }),
+      Plugin.define({ id: "hc-test", effect: (ctx) => mirror(ctx.environment, hc, START, Stream.never) }),
     )
 
     event.noted.push(...(yield* hooks.fire(hook, event)))
@@ -198,9 +200,9 @@ describe("hc mirrors vibest's environments", () => {
   it.effect("locate: missing, found by core id under a renamed name, and unreachable with its why", () =>
     Effect.gen(function* () {
       const peer = { environmentName: "mb", target: "b-host", link: linked }
-      const none = yield* locate(fake([]).hc, peer, asked(["s1"]))
+      const none = yield* locate(fake([]).hc, peer, asked(["s1"]), START)
       assert.isTrue(none.missing)
-      const found = yield* locate(fake([row("mb", "core-new")]).hc, peer, asked(["s1", "s2", "s9"]))
+      const found = yield* locate(fake([row("mb", "core-new")]).hc, peer, asked(["s1", "s2", "s9"]), START)
       assert.isFalse(found.missing)
       assert.include(found.note ?? "", "no terminal of that session under mb/")
       assert.strictEqual(found.as, "mb")
@@ -216,11 +218,12 @@ describe("hc mirrors vibest's environments", () => {
         fake([row("mb", "core-new", { state: "unreachable", why: "ssh refused" })]).hc,
         peer,
         asked(["s1"]),
+        START,
       )
 
       assert.isFalse(down.missing)
       assert.strictEqual(down.note, "hc here reaches mb as mb: unreachable (ssh refused)")
-      const offline = yield* locate(fake([], { offline: true }).hc, peer, asked(["s1"]))
+      const offline = yield* locate(fake([], { offline: true }).hc, peer, asked(["s1"]), START)
       assert.isFalse(offline.missing)
       assert.include(offline.note ?? "", "fix: hc server start")
     }),
@@ -262,7 +265,7 @@ describe("hc mirrors vibest's environments", () => {
       const resets = Stream.fromEffect(Deferred.await(reset)).pipe(Stream.onEnd(Deferred.succeed(done, undefined)))
 
       const hooks = yield* environmentHooks(
-        Plugin.define({ id: "hc-test", effect: (ctx) => mirror(ctx.environment, hc, resets) }),
+        Plugin.define({ id: "hc-test", effect: (ctx) => mirror(ctx.environment, hc, START, resets) }),
       )
 
       return { fire: hooks.fire, reset: Deferred.succeed(reset, undefined).pipe(Effect.andThen(Deferred.await(done))) }
@@ -383,7 +386,7 @@ describe("hc mirrors vibest's environments", () => {
       yield* Fiber.join(resetting)
       yield* Fiber.join(removing)
       assert.isEmpty(f.rows)
-      assert.isTrue((yield* locate(f.hc, remote, asked([]))).missing)
+      assert.isTrue((yield* locate(f.hc, remote, asked([]), START)).missing)
     }),
   )
 
@@ -406,7 +409,7 @@ describe("hc mirrors vibest's environments", () => {
           yield* Fiber.join(connecting)
           assert.deepStrictEqual(notes, fail ? [{ message: "hc here: busy" }] : [])
           assert.deepStrictEqual(f.rows, [row("mb", linked.core)])
-          const found = yield* locate(f.hc, remote, asked(["s1"]))
+          const found = yield* locate(f.hc, remote, asked(["s1"]), START)
           assert.isFalse(found.missing)
           assert.strictEqual(found.as, "mb")
           assert.deepStrictEqual(found.terminals.get("s1"), { address: "mb/t7" })

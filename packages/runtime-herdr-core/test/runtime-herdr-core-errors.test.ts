@@ -3,7 +3,7 @@ import { type HcClient, HcCoreTooOld, HcError, HcTransportError, type api } from
 import { Effect, FileSystem, Layer, Path, Ref, Stream } from "effect"
 import { TestClock } from "effect/testing"
 
-import { FOLLOW_ATTEMPTS, failure, HcConnector, hcTerminal, make } from "../src/terminal-runtime.ts"
+import { FOLLOW_ATTEMPTS, failure, HC_INSTALL, HcConnector, hcTerminal, make } from "../src/terminal-runtime.ts"
 
 const HOME = "/run/home.sock"
 
@@ -38,13 +38,23 @@ const fakeClient = (
     ),
 })
 
-const runtimeWith = (greeting: HcClient["hello"]) =>
+const hcOnPath = Layer.mergeAll(
+  FileSystem.layerNoop({
+    stat: (at) =>
+      at.endsWith("/hc")
+        ? Effect.succeed({ type: "File", mode: 0o755 } as FileSystem.File.Info)
+        : Effect.fail(new Error("absent") as never),
+  }),
+  Path.layer,
+)
+
+const runtimeWith = (greeting: HcClient["hello"], fs: Layer.Layer<FileSystem.FileSystem | Path.Path> = platform) =>
   Effect.gen(function* () {
     const counts = yield* Ref.make<Record<string, number>>({})
 
     const runtime = yield* make({ socket: HOME }).pipe(
       Effect.provideService(HcConnector, { connect: (socket) => Effect.succeed(fakeClient(socket, greeting, counts)) }),
-      Effect.provide(platform),
+      Effect.provide(fs),
     )
 
     return { runtime, counts }
@@ -80,12 +90,18 @@ describe("runtime-herdr-core errors, reconnects and doctor", () => {
       const online = yield* runtimeWith(Effect.succeed({ ...hello, version: "hc 0.1.22" }))
       assert.deepStrictEqual(yield* online.runtime.doctor!([]), { name: "herdr-core 0.1.22", checks: [] })
 
-      const offline = yield* runtimeWith(Effect.fail(down("hello")))
+      const offline = yield* runtimeWith(Effect.fail(down("hello")), hcOnPath)
       assert.deepStrictEqual(yield* offline.runtime.doctor!([]), {
         name: "herdr-core",
         checks: [{ ok: false, text: "herdr-core is not running", fix: "hc server start" }],
       })
       assert.strictEqual((yield* Ref.get(offline.counts))["hello"], 1)
+
+      const missing = yield* runtimeWith(Effect.fail(down("hello")))
+      assert.deepStrictEqual(yield* missing.runtime.doctor!([]), {
+        name: "herdr-core",
+        checks: [{ ok: false, text: "hc is not installed", fix: HC_INSTALL }],
+      })
 
       const old = new HcCoreTooOld({ socketPath: HOME, version: "0.1.9", minimum: "0.1.13", message: "update hc" })
       const blocked = yield* runtimeWith(Effect.fail(old))
