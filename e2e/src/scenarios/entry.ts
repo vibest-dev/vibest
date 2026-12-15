@@ -244,6 +244,74 @@ const checks: ReadonlyArray<Check> = [
     },
   },
   {
+    id: "H24",
+    title:
+      "a Pi root session reports its conversation at startup, and /new, /resume and /fork in its TUI each report the conversation they open before the next execution, which completes in it",
+    run: async (w) => {
+      needs("pi", "herdr")
+      const model = heldModel()
+      model.release()
+      const session = w.herdrSession
+      const socket = socketOf(w, session)
+
+      try {
+        const env = { PI_CODING_AGENT_DIR: await piDir(w, "pi-switch", model.url) }
+        await w.freshServer({ env })
+        await w.startEntry({ harness: "pi", session, env, extra: [], timeoutMs: 60_000 })
+        const { pane } = await piReady(w, "the root session")
+        const started = await readyConversation(w, "the root session")
+        await execution(w, socket, pane, ask("first"), "done-first")
+        const id = liveEntry(w)!.id
+        expect(liveEntry(w)!.conversation === started, `the conversation moved off ${started} without a switch`)
+
+        const reported = async (command: string, from: ReadonlyArray<string | null>) => {
+          await until(
+            `${command}: a new conversation reported`,
+            () => !from.includes(liveEntry(w)?.conversation ?? null),
+            30_000,
+          )
+
+          return liveEntry(w)!.conversation!
+        }
+
+        await typePrompt(socket, pane, "/new")
+        const fresh = await reported("/new", [started])
+        await execution(w, socket, pane, ask("second"), "done-second")
+        expect(liveEntry(w)!.conversation === fresh, `the execution after /new ran in ${liveEntry(w)!.conversation}`)
+
+        await typePrompt(socket, pane, "/resume")
+        await until("the /resume picker", async () => (await screen(socket, pane)).includes("Resume Session"), 30_000)
+        await herdr(socket, "pane.send_text", { pane_id: pane, text: '"done-first"' })
+        await herdr(socket, "pane.send_keys", { pane_id: pane, keys: ["enter"] })
+        await until(
+          "/resume: the first conversation reported",
+          () => liveEntry(w)?.conversation === started,
+          30_000,
+        ).catch(async (e) =>
+          fail(
+            `${e}\n${await screen(socket, pane)}\nconversation ${liveEntry(w)?.conversation}, started ${started}, new ${fresh}`,
+          ),
+        )
+        await execution(w, socket, pane, ask("third"), "done-third")
+        expect(
+          liveEntry(w)!.conversation === started,
+          `the execution after /resume ran in ${liveEntry(w)!.conversation}`,
+        )
+
+        await typePrompt(socket, pane, "/fork")
+        await until("the /fork picker", async () => (await screen(socket, pane)).includes("Fork from Message"), 30_000)
+        await herdr(socket, "pane.send_keys", { pane_id: pane, keys: ["enter"] })
+        const forked = await reported("/fork", [started, fresh])
+        await execution(w, socket, pane, ask("fourth"), "done-fourth")
+        expect(liveEntry(w)!.conversation === forked, `the execution after /fork ran in ${liveEntry(w)!.conversation}`)
+        expect(liveEntry(w)!.id === id, "a switch opened another vibest session")
+      } finally {
+        model.stop()
+        await dropHerdrSession(w, session)
+      }
+    },
+  },
+  {
     id: "S14",
     title:
       "several repositories: each is its own Project (also from a subdirectory or a linked worktree); a nested repository and another clone of the same origin are other Projects; Pi runs in two repositories at once get worktrees of their own repository and their own answers",

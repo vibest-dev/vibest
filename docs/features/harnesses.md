@@ -194,3 +194,8 @@ A harness whose model listing hangs or fails holds up nothing else: right after 
 once and `vibest run` with another harness starts without waiting on it. `vibest harness models <harness>` then names the
 failure (a listing is given up after 15 seconds). Routing still offers such a harness; a session started with it is refused
 before launch with the reason its models could not be listed.
+
+## H24. Pi reports the conversation it switches to
+
+A Pi root session reports its conversation when it starts. `/new`, `/resume` and `/fork` in its TUI each report the
+conversation they open before the next execution, and that execution runs in it, in the same vibest session.
