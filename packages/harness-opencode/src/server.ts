@@ -45,7 +45,7 @@ const decodeAccepted = Schema.decodeUnknownOption(Accepted)
 type Report =
   | { readonly type: "accepted"; readonly messageIds: ReadonlyArray<number> }
   | { readonly type: "accepted"; readonly executionId: number }
-  | { readonly type: "input"; readonly text: string }
+  | { readonly type: "input"; readonly text: string; readonly context?: true }
   | {
       readonly type: "execution.end"
       readonly reply: string
@@ -287,8 +287,16 @@ const integration = (ctx: Context, sessionId: string) =>
             return
           }
 
-          if (!(yield* Ref.getAndSet(busy, true))) yield* Ref.set(bound, undefined)
-          const typed = yield* report("hook.prompt", { type: "input", text: event.prompt.text })
+          const idle = !(yield* Ref.getAndSet(busy, true))
+
+          if (idle) yield* Ref.set(bound, undefined)
+
+          const typed = yield* report("hook.prompt", {
+            type: "input",
+            text: event.prompt.text,
+            ...(idle && { context: true as const }),
+          })
+
           yield* Exit.isSuccess(typed) ? Ref.set(launchOpen, false) : Ref.set(missed, true)
           yield* bindAnswer(typed)
 
