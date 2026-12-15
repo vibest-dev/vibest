@@ -159,18 +159,28 @@ func environmentAdd(m *Matches) int {
 		if code, err := printAnswer(added); err != nil {
 			return code, err
 		}
-		return offerHC(TerminalUI{}, m.Flag("install"), name, target, added, hcHere(), runToStderr)
+		var answer api.EnvironmentAdded
+		var page api.EnvironmentPage
+		if json.Unmarshal(added, &answer) != nil || client.GetJSON(api.EndpointEnvironmentList.Path, &page) != nil {
+			return 0, nil
+		}
+		for _, listed := range page.Data {
+			if listed.EnvironmentID == answer.Environment.EnvironmentID {
+				return offerHC(TerminalUI{}, m.Flag("install"), name, target, listed, hcHere(), runToStderr)
+			}
+		}
+		return 0, nil
 	})
 }
 
 // offerHC installs hc on an environment just added with no terminal runtime online, through hc's own
 // machine add --install, which copies this machine's hc there. A runtime already there is never touched.
-func offerHC(ui Ui, install bool, name, target string, added []byte, hc string, run func(string, ...string) int) (int, error) {
-	var answer api.EnvironmentAdded
-	if json.Unmarshal(added, &answer) != nil || answer.Environment.Status != api.EnvironmentInfoStatusConnected {
+// listed is the environment's row from environment ls: the add answer carries no runtimes.
+func offerHC(ui Ui, install bool, name, target string, listed api.EnvironmentInfo, hc string, run func(string, ...string) int) (int, error) {
+	if listed.Status != api.EnvironmentInfoStatusConnected {
 		return 0, nil
 	}
-	for _, runtime := range answer.Environment.Runtimes {
+	for _, runtime := range listed.Runtimes {
 		if runtime.Status == api.RuntimeStatusStatusOnline {
 			return 0, nil
 		}

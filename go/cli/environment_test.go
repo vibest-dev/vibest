@@ -1,10 +1,12 @@
 package cli
 
 import (
+	"encoding/json"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/vibest-dev/vibest/go/api"
 	"github.com/vibest-dev/vibest/go/internal/testkit"
 	"github.com/vibest-dev/vibest/go/sock"
 )
@@ -38,11 +40,12 @@ func TestEnvironmentLsAndRemovePrintTheBody(t *testing.T) {
 
 func TestEnvironmentAddPrintsTheEnvironmentAndItsNotes(t *testing.T) {
 	h := newHarness(t, false)
-	out, req := h.configCall(t, []string{"environment", "add", "mini", "user@host"}, "200 OK",
-		`{"environment":{"name":"mini","environmentId":"`+peerEnvironmentID+`","target":{"type":"ssh","destination":"user@host"},"status":"connected","version":"0.2.0","runtimes":[{"runtime":"hc","status":"online"}]},"notes":[{"plugin":null,"message":"ok","fix":null},{"plugin":"vibest.hc","message":"warn","fix":"run hc"}]}`)
-	configWant(t, out, 0, `{"environment":{"name":"mini","environmentId":"`+peerEnvironmentID+`","target":{"type":"ssh","destination":"user@host"},"status":"connected","version":"0.2.0","runtimes":[{"runtime":"hc","status":"online"}]},"notes":[{"plugin":null,"message":"ok","fix":null},{"plugin":"vibest.hc","message":"warn","fix":"run hc"}]}`+"\n", "")
-	if req.Method != "POST" || req.Route != "/api/environment" || req.Body != `{"name":"mini","target":{"type":"ssh","destination":"user@host"}}` {
-		t.Fatalf("add request %+v", req)
+	added := `{"environment":{"name":"mini","environmentId":"` + peerEnvironmentID + `","target":{"type":"ssh","destination":"user@host"},"status":"connected","version":"0.2.0"},"notes":[{"plugin":null,"message":"ok","fix":null},{"plugin":"vibest.hc","message":"warn","fix":"run hc"}]}`
+	page := `{"environmentId":"` + localEnvironmentID + `","data":[{"name":"mini","environmentId":"` + peerEnvironmentID + `","target":{"type":"ssh","destination":"user@host"},"status":"connected","runtimes":[{"runtime":"hc","status":"online"}]}],"cursor":{}}`
+	out, reqs := h.mockScript(t, []string{"environment", "add", "mini", "user@host"}, ok200(pingWith("0.0.1", `"projectClone":true`)), ok200(added), ok200(page))
+	configWant(t, out, 0, added+"\n", "")
+	if len(reqs) != 3 || reqs[1].Method != "POST" || reqs[1].Route != "/api/environment" || reqs[1].Body != `{"name":"mini","target":{"type":"ssh","destination":"user@host"}}` || reqs[2].Method != "GET" || reqs[2].Route != "/api/environment" {
+		t.Fatalf("requests %+v", reqs)
 	}
 	t.Setenv("PATH", h.dir)
 	status, body, want := contractError(t, "EnvironmentAlreadyAdded")
@@ -94,14 +97,18 @@ func TestControlPathIsTheOneVibestdUses(t *testing.T) {
 }
 
 func TestEnvironmentAddOffersHCOnlyWhenNoRuntimeIsOnline(t *testing.T) {
-	answer := func(status, runtimes string) []byte {
-		return []byte(`{"environment":{"name":"mb","environmentId":"` + peerEnvironmentID + `","target":{"type":"ssh","destination":"u@b"},"status":"` + status + `","runtimes":[` + runtimes + `]},"notes":[]}`)
+	answer := func(status, runtimes string) api.EnvironmentInfo {
+		var listed api.EnvironmentInfo
+		if err := json.Unmarshal([]byte(`{"name":"mb","environmentId":"`+peerEnvironmentID+`","target":{"type":"ssh","destination":"u@b"},"status":"`+status+`","runtimes":[`+runtimes+`]}`), &listed); err != nil {
+			t.Fatal(err)
+		}
+		return listed
 	}
 	none := answer("connected", `{"runtime":"hc","status":"offline","reason":"no herdr-core answers"},{"runtime":"herdr","status":"blocked","reason":"no terminal"}`)
 	command := "hc machine add --name mb --install u@b"
 	for _, tc := range []struct {
 		name        string
-		added       []byte
+		added       api.EnvironmentInfo
 		hc          string
 		install     bool
 		interactive bool
