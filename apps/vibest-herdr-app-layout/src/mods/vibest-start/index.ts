@@ -1,10 +1,11 @@
 import { h_flex, v_flex } from "gpui-base"
 import { type AsyncContext, type Context, div, type Element, svg, View } from "gpui-kit"
-import { checking } from "herdr"
+import { checking, knownAgents, type Program } from "herdr"
 
 import { chevron } from "../../shared/card.ts"
 import { harnessProblem, harnessView } from "../../shared/harness-list.ts"
-import { EMPTY_STATE_ICON, icon, INLINE_ICON } from "../../shared/icon-button.ts"
+import { harnessVisual } from "../../shared/harness-visual.ts"
+import { harnessRowIcon, INLINE_ICON } from "../../shared/icon-button.ts"
 import { machineIcon } from "../../shared/machine-icons.ts"
 import { projectGroups } from "../../shared/project-groups.ts"
 import { chooseEnvironment, startPlace, startRequest, startTop } from "../../shared/session-ui.ts"
@@ -21,15 +22,24 @@ const placeName = (place: EnvironmentPlace): string => place.label ?? "This mach
 
 export default class Start extends View {
   feed: SharedVibestState
+  known: readonly Program[]
   picking: boolean
   starting: string | null
   note: string
 
-  init(_props: Record<string, never>, _cx: AsyncContext): void {
+  init(_props: Record<string, never>, cx: AsyncContext): void {
     this.feed = new SharedVibestState()
     this.picking = false
     this.starting = null
     this.note = ""
+    this.known = []
+
+    if (checking()) return
+
+    cx.spawn(async (task) => {
+      this.known = await knownAgents().catch((): Program[] => [])
+      task.notify()
+    })
   }
 
   pick(environmentId: string, cx: Context): void {
@@ -105,6 +115,7 @@ export default class Start extends View {
       .on_click((_, cx) => {
         if (usable) this.start(harness.id, cx)
       })
+      .child(harnessRowIcon(harnessVisual(harness.id, this.known).icon, usable ? t.muted : t.dim))
       .child(
         div()
           .flex_1()
@@ -137,7 +148,6 @@ export default class Start extends View {
         v_flex()
           .w(WIDTH)
           .gap(8)
-          .child(svg(icon("terminal")).size(EMPTY_STATE_ICON).text_color(t.muted))
           .child(
             div()
               .pb(4)

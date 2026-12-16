@@ -98,7 +98,7 @@ export const selected = (groups: readonly ProjectGroup[]): Selected | null => {
 
   const drawn = new Set([
     ...panes().flatMap((p) => (p.tab === tab && p.terminal ? [p.terminal] : [])),
-    ...[f?.terminal, f?.shown].filter((t): t is string => Boolean(t)),
+    ...(f?.pane ? [f.terminal, f.shown] : []).filter((t): t is string => Boolean(t)),
   ])
 
   return resolveSelection(groups, drawn)
@@ -130,6 +130,15 @@ export const showSession = (s: VibestSession, project?: ProjectRef | null): bool
   })
 
   run(peek ? "terminal.peek" : "pane.focus", { terminal })
+
+  return true
+}
+
+export const peekSession = (s: VibestSession): boolean => {
+  if (s.address === null) return false
+
+  clearPanelFocus()
+  run("terminal.peek", { terminal: s.address })
 
   return true
 }

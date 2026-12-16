@@ -6,7 +6,8 @@ import { actionPill } from "../../shared/card.ts"
 import { openProjectContextMenu } from "../../shared/context-menu.ts"
 import { icon, iconButton, INLINE_ICON } from "../../shared/icon-button.ts"
 import { machineIcon } from "../../shared/machine-icons.ts"
-import { MARK, markTile } from "../../shared/mark-tile.ts"
+import { lettersOn } from "../../shared/mark-style.ts"
+import { MARK, markDot, markTile } from "../../shared/mark-tile.ts"
 import { otherEnvironments, type ProjectGroup, type ProjectMember } from "../../shared/project-groups.ts"
 import { chosenMark, type MarkChoice } from "../../shared/project-mark.ts"
 import { projectStatus } from "../../shared/project-status.ts"
@@ -27,7 +28,6 @@ export interface ProjectsUi {
   hover(id: string): (on: boolean, cx: Context) => void
   watchCtrl(held: boolean, cx: Context): void
   addProject(): void
-  connectMachine(name: string, cx: Context): void
   readonly copiedLogin: string | null
   copyLogin(command: string, cx: Context): void
   readonly modsUpdate: ModsUpdate
@@ -84,11 +84,15 @@ export class ProjectsView {
 
   mark(g: ProjectGroup): Element {
     const choice = this.ui.marks[g.key]
+    const mark = chosenMark(g.label, choice)
+
+    if (!lettersOn()) return markDot(mark)
+
     const picture = choice ? null : this.ui.favicon(g)
 
     if (picture !== null) return image(picture).size(MARK).flex_none().rounded(RADIUS_SMALL)
 
-    return markTile(chosenMark(g.label, choice))
+    return markTile(mark)
   }
 
   card(g: ProjectGroup): string {
@@ -178,7 +182,7 @@ export class ProjectsView {
     const t = this.t
 
     return h_flex()
-      .id(`machine-link-${row.environmentId ?? row.name}`)
+      .id(`machine-link-${row.environmentId}`)
       .h(LINK_ROW)
       .mx(4)
       .px(8)
@@ -191,25 +195,13 @@ export class ProjectsView {
           ? `${row.name} needs a login: run ${row.login}`
           : `${row.name} · ${row.why === "" ? row.note : row.why}`,
       )
-      .child(
-        svg(machineIcon(row.environmentId ?? row.name))
-          .size(INLINE_ICON)
-          .flex_none()
-          .text_color(t.dim),
-      )
+      .child(svg(machineIcon(row.environmentId)).size(INLINE_ICON).flex_none().text_color(t.dim))
       .child(
         v_flex()
           .flex_1()
           .min_w(0)
           .child(div().truncate().text_color(t.muted).child(row.name))
           .child(div().truncate().text_color(t.dim).child(row.note)),
-      )
-      .when(row.canConnect, (el) =>
-        el.child(
-          actionPill(t, `machine-connect-${row.name}`, "Connect", false, false, (cx) =>
-            this.ui.connectMachine(row.name, cx),
-          ),
-        ),
       )
       .when(row.login !== null, (el) =>
         el.child(

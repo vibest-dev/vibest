@@ -1,6 +1,6 @@
 # vibest-herdr-app-layout
 
-Vibest's own interface for [herdr-app](https://herdr.dev) 0.1.18. Not published to npm: each vibest release carries it as
+Vibest's own interface for [herdr-app](https://herdr.dev) 0.1.21. Not published to npm: each vibest release carries it as
 `vibest-herdr-app-layout-<version>.tar.gz`, built from the same commit as its vibestd (see Build, test, install).
 
 ## What it shows
@@ -13,7 +13,8 @@ Vibest's own interface for [herdr-app](https://herdr.dev) 0.1.18. Not published 
 - **The middle**: the conversation's terminal, or the project start page where you pick a harness.
 - **The right panel**: Overview, Agents, Issues, Notes, Changes and Files.
 
-A machine that is not connected yet shows under the project list with a Connect action.
+An environment that is connecting, needs a login or runs another vibest version shows under the project list with
+the state vibestd reports; an offline one is left out, and so is an offline machine under Spaces.
 
 All data comes from vibest. The interface never shows vibest's raw error text.
 
@@ -29,7 +30,7 @@ Source lives in `src/`, laid out like the herdr-app home it installs into (`~/.c
 | `src/keys.json`                                               | key bindings merged into the home's `keys.json` on install   |
 | `src/mods/<name>/`                                            | one mod: `mod.json`, `index.ts`, its other sources and tests |
 | `src/shared/`                                                 | code two or more mods use, with its tests                    |
-| `types/herdr-app-0.1.18/`                                     | herdr-app's own `herdr.d.ts` and `gpui-kit.d.ts`, unchanged  |
+| `types/herdr-app-0.1.21/`                                     | herdr-app's own `herdr.d.ts` and `gpui-kit.d.ts`, unchanged  |
 | `build.ts`, `pack.ts`                                         | the build (`src/` to `dist/`) and the release asset          |
 
 ## Look
@@ -41,6 +42,10 @@ fonts, sizes, theme, colors and appearance. The vibest themes are optional; pick
 ```json
 "theme": {"light": "vibest-light", "dark": "vibest-dark"}
 ```
+
+Settings > Look > Marks (`settings.json` `layouts.vibest.space_marks`, as in herdr's own layout) marks projects and
+spaces with a color dot (default) or a colored square with letters; a project's favicon shows in the letter style.
+The layout is titled Vibest in herdr-app's layout list.
 
 ## Layout
 
@@ -95,8 +100,8 @@ padding, not dividers. Dragging resizes within each node's `min` and `max`, and 
   linted; porting it to TypeScript is open work. In that mod, projects live in `projects.ts` and `projects-view.ts`,
   spaces in `spaces.js`, and `sidebar.ts` composes the two into the one scrolling list.
 
-Types come from herdr-app 0.1.18's own `herdr.d.ts` and `gpui-kit.d.ts`, vendored unchanged in
-`types/herdr-app-0.1.18/`; `tsconfig.json` maps `herdr` to the first. The types of what vibestd sends and takes
+Types come from herdr-app 0.1.21's own `herdr.d.ts` and `gpui-kit.d.ts`, vendored unchanged in
+`types/herdr-app-0.1.21/`; `tsconfig.json` maps `herdr` to the first. The types of what vibestd sends and takes
 (event stream items, issues, attention items, project info, harness choices, launch payloads) come from
 `@vibest/protocol` and `@vibest/schema` as type-only imports in `src/shared/`; a mod takes them from there.
 
@@ -166,11 +171,10 @@ Projects merge across machines as a view only (`project-groups.ts`): the key is 
 stays apart from its upstream; a project with several repositories uses all of them; one without a remote stays on its
 own (`environment:environmentId:directory`). This computer comes first and is where a click on the project goes.
 
-Other environments' projects arrive through the local vibestd (`vibest environment add`). The Projects sidebar
-shows disconnected environments and offers Connect for herdr machines it cannot match (`machine-links.ts`).
-The match uses the hc runtime's `here[].as` alias from `environment.list`, not an environment name. Connect uses
-`environment.add` with herdr's machine name as the display label and the ssh target `hc machine ls` gives for it.
-A machine herdr reaches with its own command (`--via`) has no ssh target, so it cannot be connected from here. The rows show only while the event stream is live.
+Other environments' projects arrive through the local vibestd (`vibest environment add`); vibestd connects and
+reconnects them on its own. The Projects sidebar reads only `environment.list`: it shows each environment that is neither
+connected nor offline with the state vibestd reports (`machine-links.ts`) and, for one that needs a login, the command to run.
+It never reads herdr's machines or adds an environment itself. The rows show only while the event stream is live.
 
 ## Build, test, install
 
