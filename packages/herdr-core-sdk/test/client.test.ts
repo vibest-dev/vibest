@@ -1,10 +1,12 @@
 import { BunServices, BunSocketServer } from "@effect/platform-bun"
 import { assert, layer } from "@effect/vitest"
-import { Cause, Effect, FileSystem, Layer, Option, Path, Schema, Stream } from "effect"
+import { Cause, Deferred, Duration, Effect, FileSystem, Fiber, Layer, Option, Path, Schema, Stream } from "effect"
 import * as Socket from "effect/socket/Socket"
+import { TestClock } from "effect/testing"
 
 import * as HcBun from "../src/bun.js"
 import {
+  CALL_TIMEOUT,
   Hc,
   HcCoreTooOld,
   HcGenerationMismatch,
@@ -63,14 +65,25 @@ const fakeCore = (core: Core) => (socket: Socket.Socket) =>
     yield* writer.write(new Socket.CloseEvent())
   }).pipe(Effect.scoped, Effect.orDie)
 
-const fakeServer = (core: Core = CURRENT) =>
+const heldCore =
+  (asked: Deferred.Deferred<void>, answer: Effect.Effect<string> = Effect.never) =>
+  (socket: Socket.Socket) =>
+    Effect.gen(function* () {
+      const pull = yield* Socket.readerString(socket)
+      const writer = yield* socket.writer
+      const request = yield* decodeRequest((yield* pull).join("").trim())
+      yield* Deferred.succeed(asked, undefined)
+      yield* writer.write(`${(yield* answer).replace("ID", String(request.id))}\n`)
+    }).pipe(Effect.scoped, Effect.orDie)
+
+const fakeServer = (core: Core = CURRENT, handler = fakeCore(core)) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem
     const path = yield* Path.Path
     const dir = yield* fs.makeTempDirectoryScoped({ prefix: "vibest-hc-" })
     const socketPath = path.join(dir, "hc.sock")
     const server = yield* BunSocketServer.make({ path: socketPath })
-    yield* Effect.forkScoped(server.run(fakeCore(core)))
+    yield* Effect.forkScoped(server.run(handler))
 
     return { hc: yield* Hc.make(socketPath), dir }
   })
@@ -81,6 +94,34 @@ layer(Layer.mergeAll(BunServices.layer, HcBun.layer))("Hc client", (it) => {
       const { hc } = yield* fakeServer()
       assert.instanceOf(yield* Effect.flip(hc.call("terminal.read", { terminal: "t1" })), HcTransportError)
     }),
+  )
+
+  it.effect("a call the core never answers fails after the call timeout instead of waiting forever", () =>
+    Effect.gen(function* () {
+      const asked = yield* Deferred.make<void>()
+      const { hc } = yield* fakeServer(CURRENT, heldCore(asked))
+      const read = yield* Effect.forkChild(Effect.flip(hc.call("terminal.read", { terminal: "t1" })))
+      yield* Deferred.await(asked)
+      yield* TestClock.adjust(CALL_TIMEOUT)
+      const e = yield* Fiber.join(read)
+      assert.instanceOf(e, HcTransportError)
+      assert.include(e.message, "no answer within")
+    }),
+  )
+
+  it.effect(
+    "a terminal.send the core holds past the call timeout, as it does for a person's draft, still succeeds",
+    () =>
+      Effect.gen(function* () {
+        const asked = yield* Deferred.make<void>()
+        const typed = yield* Deferred.make<string>()
+        const { hc } = yield* fakeServer(CURRENT, heldCore(asked, Deferred.await(typed)))
+        const send = yield* Effect.forkChild(hc.call("terminal.send", { terminal: "t1", text: "hi" }))
+        yield* Deferred.await(asked)
+        yield* TestClock.adjust(Duration.sum(CALL_TIMEOUT, Duration.seconds(30)))
+        yield* Deferred.succeed(typed, '{"id":ID,"jsonrpc":"2.0","result":{"turn":1}}')
+        assert.strictEqual((yield* Fiber.join(send)).turn, 1)
+      }),
   )
 
   it.effect("hello refuses an older version, saying to update herdr-core", () =>
