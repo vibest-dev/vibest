@@ -63,18 +63,16 @@ const issueCard = (t: Theme, issue: VibestIssue, group: ProjectGroup | undefined
         .on_click(() => showSession(opens!, group)),
     )
     .child(
-      h_flex()
-        .gap(INLINE_GAP)
-        .items_center()
-        .child(div().flex_1().text_size(META).text_color(t.muted).child(`I-${issue.number}`))
-        .child(div().flex_none().text_size(META).text_color(t.muted).child(relativeTime(issue.updatedAt, ui.now))),
-    )
-    .child(
       div()
         .text_size(BODY)
         .text_color(closed ? t.muted : t.foreground)
-        .when(closed, (el) => el.line_through())
         .child(issue.title),
+    )
+    .child(
+      div()
+        .text_size(META)
+        .text_color(t.muted)
+        .child(`I-${issue.number} · ${relativeTime(issue.updatedAt, ui.now)}`),
     )
     .when(hasLinks, (el) =>
       el.child(
@@ -223,7 +221,12 @@ const issuesToolbar = (t: Theme, open: number, ui: InspectorUi): Element =>
     .items_center()
     .child(div().flex_1().text_size(META).text_color(t.dim).child(`${open} open`))
     .child(
-      iconButton(t, "issues-view", ui.issuesView === "board" ? "layers" : "sidebar", (cx) => ui.toggleIssuesView(cx)),
+      iconButton(
+        t,
+        "issues-view",
+        ui.issuesView === "board" ? "mods/vibest-agents/view-list.svg" : "mods/vibest-agents/view-board.svg",
+        (cx) => ui.toggleIssuesView(cx),
+      ),
     )
 
 export const issuesBody = (
