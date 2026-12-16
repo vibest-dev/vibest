@@ -177,7 +177,7 @@ const make = Effect.gen(function* () {
 
     list: Effect.fn("Remote.list")(function* (
       scope: ListScope,
-      filter: { readonly stopped?: boolean | undefined; readonly unarchived?: boolean | undefined },
+      stopped: boolean | undefined,
       page?: { readonly limit?: number | undefined; readonly cursor?: string | undefined },
       members?: ReadonlyArray<Session.Ref>,
     ) {
@@ -211,8 +211,7 @@ const make = Effect.gen(function* () {
               const got = yield* environments.ask(info.environmentId, "session.list", (link) =>
                 link.sessions(
                   {
-                    stopped: filter.stopped,
-                    unarchived: filter.unarchived,
+                    stopped,
                     limit: wanted === undefined ? (page?.limit ?? MAX_LIMIT) : MAX_LIMIT,
                     cursor,
                   },
