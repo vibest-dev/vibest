@@ -13,7 +13,6 @@ export interface MenuHarnessRow {
   readonly harness: string
   readonly label: string
   readonly icon: string
-  readonly tint: boolean
   readonly enabled: boolean
   readonly hint: string
 }
@@ -22,7 +21,6 @@ export interface MenuSpaceAgentRow {
   readonly key: string
   readonly label: string
   readonly icon: string
-  readonly tint: boolean
   readonly enabled: boolean
   readonly hint: string
   readonly argv: readonly string[]
@@ -42,7 +40,6 @@ export const menuHarnessRows = (harnesses: readonly VibestHarness[], known: read
       harness: harness.id,
       label: visual.label || harness.id,
       icon: visual.icon,
-      tint: visual.tint,
       enabled,
       hint: enabled ? (shortcut <= 9 ? String(shortcut) : "") : problem,
     }
@@ -57,13 +54,10 @@ export const spaceAgentRows = (known: readonly KnownAgent[], failed: boolean): M
   return chosen.map((agent) => {
     if (agent.installed) shortcut += 1
 
-    const hasIcon = agent.icon !== null && agent.icon !== ""
-
     return {
       key: agent.key,
       label: agent.name,
-      icon: hasIcon ? agent.icon! : "icons/agent.svg",
-      tint: hasIcon ? agent.tint : true,
+      icon: agent.icon || harnessVisual(agent.key, []).icon,
       enabled: agent.installed,
       hint: agent.installed ? (shortcut <= 9 ? String(shortcut) : "") : "not installed",
       argv: agent.run,

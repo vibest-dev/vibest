@@ -2394,6 +2394,18 @@
             "required": false
           },
           {
+            "name": "unarchived",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "true",
+                "false"
+              ]
+            },
+            "required": false
+          },
+          {
             "name": "allProjects",
             "in": "query",
             "schema": {
@@ -2651,6 +2663,9 @@
             "stopped": {
               "help": "Include sessions that are not running, archived ones too",
               "default": false
+            },
+            "unarchived": {
+              "help": "Include stopped sessions that have not been archived"
             },
             "allProjects": {
               "name": "all",

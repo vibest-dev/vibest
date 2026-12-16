@@ -1,4 +1,4 @@
-import { type Context, div, type Element, svg } from "gpui-kit"
+import { type Color, type Context, div, type Element, image, svg } from "gpui-kit"
 
 import type { Theme } from "./theme-colors.ts"
 import { RADIUS } from "./tokens.ts"
@@ -9,6 +9,11 @@ export const INLINE_ICON = 14
 export const EMPTY_STATE_ICON = 20
 
 export const icon = (name: string): string => (name.endsWith(".svg") ? name : `mods/workspace-chrome/${name}.svg`)
+
+export const harnessRowIcon = (path: string, tone: Color): Element =>
+  path.endsWith(".svg")
+    ? svg(path).size(INLINE_ICON).flex_none().text_color(tone)
+    : image(path).size(INLINE_ICON).flex_none()
 
 export const iconButton = (
   t: Theme,

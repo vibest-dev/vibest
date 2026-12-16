@@ -170,6 +170,8 @@ export const make = Effect.gen(function* () {
         if (!ALLOCATION_LEAF.test(candidate)) continue
         const where = layout.allocationWorktree(repository, candidate)
 
+        if (yield* sessionStore.directoryRecorded(where)) continue
+
         const made = yield* fs.makeDirectory(where).pipe(
           Effect.as(true),
           Effect.catchTag("PlatformError", (e) =>

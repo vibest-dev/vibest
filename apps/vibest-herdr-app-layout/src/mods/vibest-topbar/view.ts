@@ -99,7 +99,7 @@ const tabElement = (t: Theme, tab: TopbarTab, index: number, ui: TopbarUi): Elem
   const closable = tab.kind === "session" ? tab.closable : true
   const dot = tab.kind === "start" ? null : statusDot(t, tab.status)
 
-  const tabIcon = tab.kind === "start" ? icon("terminal") : tab.label !== null ? machineIcon(tab.environmentId) : null
+  const tabIcon = tab.kind === "session" && tab.label !== null ? machineIcon(tab.environmentId) : null
 
   return h_flex()
     .id(`ws-tab-${index}`)

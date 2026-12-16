@@ -51,14 +51,11 @@ export const IssueHandler = HttpApiBuilder.group(VibestApi, "server.issue", (han
               ? yield* issues.anywhere(params.issueId)
               : yield* issues.get(project.id, params.issueId)
 
-          const away = yield* remote.list(
-            issueScope(yield* listScope(undefined), issue.projectId),
-            true,
-            undefined,
-            issue.sessions,
-          )
+          const scope = issueScope(yield* listScope(undefined), issue.projectId)
 
-          const rows = [...(yield* listing.onIssue(issue.projectId, issue.sessions)), ...away.sessions]
+          const away = yield* remote.list(scope, { stopped: true }, undefined, issue.sessions)
+
+          const rows = [...(yield* listing.onIssue(scope, issue.projectId, issue.sessions)), ...away.sessions]
 
           return { issue, sessions: Listing.mergedPage(rows, [], Math.max(rows.length, 1)).data }
         }),

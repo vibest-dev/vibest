@@ -68,22 +68,21 @@ const make = Effect.gen(function* () {
   const issueStore = yield* IssueStore.Service
   const infos = projectInfos(projects, projectStore)
 
-  const onIssue = (projectId: string, refs: readonly SessionSchema.Ref[], page?: PageRequest) =>
+  const filterOf = (scope: ListScope) =>
+    Predicate.isTagged(scope, "Remote")
+      ? { remote: scope }
+      : Predicate.isTagged(scope, "Project")
+        ? { projectId: scope.id }
+        : {}
+
+  const onIssue = (scope: ListScope, projectId: string, refs: readonly SessionSchema.Ref[], page?: PageRequest) =>
     sessions.list({
+      ...filterOf(scope),
       projectId,
       stopped: true,
       ids: refs.flatMap((ref) => (ref.environmentId === sessionStore.environmentId ? [ref.sessionId] : [])),
       ...(page !== undefined && { page }),
     })
-
-  const filterOf = (scope: ListScope) =>
-    Predicate.isTagged(scope, "Remote")
-      ? scope.project === "" && scope.session === undefined
-        ? {}
-        : { remote: scope }
-      : Predicate.isTagged(scope, "Project")
-        ? { projectId: scope.id }
-        : {}
 
   const listed = (scope: ListScope, stopped: boolean, unarchived = false, page?: PageRequest) =>
     sessions.list({ ...filterOf(scope), stopped, unarchived, ...(page !== undefined && { page }) })

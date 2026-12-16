@@ -31,7 +31,8 @@ import {
   kindIcon,
   machineIcon,
 } from "../../shared/machine-icons.ts"
-import { markTile } from "../../shared/mark-tile.ts"
+import { lettersOn } from "../../shared/mark-style.ts"
+import { markDot, markTile } from "../../shared/mark-tile.ts"
 import { openMenu } from "../../shared/menu-overlay.ts"
 import { projectMark } from "../../shared/project-mark.ts"
 import { isProjectSpace } from "../../shared/project-space.ts"
@@ -427,7 +428,9 @@ export default class Spaces {
         ...this.machines.map((m) => m.name),
         ...Object.keys(this.reconnecting),
       ]),
-    ].sort()
+    ]
+      .filter((m) => m in this.reconnecting || this.machines.find((k) => k.name === m)?.state !== "unreachable")
+      .sort()
     const loading = (m) => {
       const layout = machines().find((k) => k.name === m)?.layout
       return (
@@ -448,9 +451,10 @@ export default class Spaces {
         .text_color(t.dim)
         .child(collapsed ? "…" : "Loading…")
     if (!remote.length) {
-      if (loading(null) && !rows.length) return [loadingRow(null)]
-      this.activeAt = rows.findIndex((r) => r.w.active)
-      return rows.map(draw)
+      const local = rows.filter((r) => !r.w.machine)
+      if (loading(null) && !local.length) return [loadingRow(null)]
+      this.activeAt = local.findIndex((r) => r.w.active)
+      return local.map(draw)
     }
     let before = 0
     const machineNames = [null, ...remote]
@@ -826,7 +830,10 @@ export default class Spaces {
           .when(Boolean(tree), (el) =>
             el.pl(16).child(svg("mods/workspace-chrome/branch.svg").size(INLINE_ICON).flex_none().text_color(t.dim)),
           )
-          .when(!tree, (el) => el.child(markTile({ text: projectMark(w.name).text, color: fill, fill: `${fill}24` })))
+          .when(!tree, (el) => {
+            const mark = { text: projectMark(w.name).text, color: fill, fill: `${fill}24` }
+            return el.child(lettersOn() ? markTile(mark) : markDot(mark))
+          })
           .child(
             div()
               .flex_initial()
