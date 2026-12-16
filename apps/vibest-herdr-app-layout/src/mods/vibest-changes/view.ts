@@ -9,6 +9,7 @@ import { CONTROL_INSET_X, INLINE_GAP, INLINE_GAP_TIGHT, PANEL_INSET, RADIUS } fr
 import type { BranchOption, ChangedFile, DiffRow, FileGroup, Selection } from "./changes-data.ts"
 
 const HEADER_H = 36
+const NO_BASE = "No main or origin/main to compare this branch's commits against"
 const FILE_ROW_H = 26
 const PICKER_W = 320
 const PICKER_MAX_H = 360
@@ -19,6 +20,7 @@ export interface ChangesUi {
   readonly options: readonly BranchOption[]
   readonly shown: BranchOption | null
   readonly groups: readonly FileGroup[]
+  readonly noBase: boolean
   readonly open: Selection | null
   readonly rows: readonly DiffRow[]
   readonly longest: number
@@ -267,6 +269,19 @@ export const changesView = (t: Theme, ui: ChangesUi): Element => {
   const gutter = column * 2 + GUTTER_GAP * 2
   const openFile = ui.groups.find((g) => g.kind === ui.open?.group)?.files.find((f) => f.path === ui.open?.path) ?? null
   const rows = ui.groups.reduce((n, g) => n + 1 + g.files.length, 0)
+
+  const baseNote = ui.noBase
+    ? [
+        readable("changes-no-base", NO_BASE)
+          .h(FILE_ROW_H)
+          .flex_none()
+          .px(CONTROL_INSET_X)
+          .items_center()
+          .text_size(META)
+          .text_color(t.dim),
+      ]
+    : []
+
   const font = terminalFont() || HERDR_TERMINAL_FONT
 
   return v_flex()
@@ -301,12 +316,14 @@ export const changesView = (t: Theme, ui: ChangesUi): Element => {
         ),
     )
     .when(rows === 0, (el) =>
-      el.child(
-        readable("changes-note", emptyNote(ui))
-          .px(PANEL_INSET + INLINE_GAP)
-          .py(10)
-          .text_color(t.dim),
-      ),
+      el
+        .child(
+          readable("changes-note", emptyNote(ui))
+            .px(PANEL_INSET + INLINE_GAP)
+            .py(10)
+            .text_color(t.dim),
+        )
+        .children(baseNote),
     )
     .when(rows > 0, (el) =>
       el
@@ -314,7 +331,7 @@ export const changesView = (t: Theme, ui: ChangesUi): Element => {
           div()
             .flex_1()
             .min_h(44)
-            .max_h(rows * FILE_ROW_H + 12)
+            .max_h((rows + baseNote.length) * FILE_ROW_H + 12)
             .relative()
             .border_b(1)
             .border_color(t.border)
@@ -330,7 +347,8 @@ export const changesView = (t: Theme, ui: ChangesUi): Element => {
                     groupHeader(t, group),
                     ...group.files.map((f) => fileRow(t, ui, group, f)),
                   ]),
-                ),
+                )
+                .children(baseNote),
             )
             .child(Scrollbar.vertical("changes-list").absolute().inset_0()),
         )

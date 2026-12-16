@@ -11,6 +11,8 @@ import { SharedVibestState, worktreeOwners } from "../../shared/vibest-source.ts
 import {
   type ChangedFile,
   changedFiles,
+  BASE_REFS,
+  compareBase,
   type FileGroup,
   fileGroups,
   type GroupKind,
@@ -38,7 +40,6 @@ import { changesView } from "./view.ts"
 const CHILD = "changes"
 const REFRESH_MS = 10_000
 const TICK_MS = 1000
-const BASE_BRANCH = "main"
 
 const READ = ["--no-optional-locks", "-c", "core.fsmonitor=false", "-c", "diff.autoRefreshIndex=false"]
 
@@ -76,6 +77,7 @@ export default class Changes extends View {
   shown: Shown | null = null
   groups: FileGroup[] = []
   open: Selection | null = null
+  base: string | null = null
   rows: DiffRow[] = []
   longest = 0
   gutterChars = 4
@@ -205,7 +207,12 @@ export default class Changes extends View {
         if (branch === null) throw new Error("no worktree")
 
         const where = { path: branch.path, on: place.on }
-        const commits = await this.commitRange(where, branch.ref ?? "HEAD")
+
+        const base = compareBase(
+          await git(branch.path, place.on, ["for-each-ref", "--format=%(refname)%09%(symref)", ...BASE_REFS]),
+        )
+
+        const commits = base === null ? null : await this.commitRange(where, base, branch.ref ?? "HEAD")
         const working = branch.ref === null
 
         const [staged, unstaged, committed] = await Promise.all([
@@ -221,8 +228,9 @@ export default class Changes extends View {
         this.groups = fileGroups(
           staged,
           unstaged,
-          commits === null ? null : { count: commits.count, base: BASE_BRANCH, files: committed },
+          commits === null || base === null ? null : { count: commits.count, base, files: committed },
         )
+        this.base = base
         this.open = keptSelection(this.groups, this.open)
 
         if (this.open === null) this.setLines([])
@@ -241,9 +249,10 @@ export default class Changes extends View {
 
   async commitRange(
     { path, on }: Where,
+    compared: string,
     tip: string,
   ): Promise<{ readonly count: number; readonly range: readonly [string, string] } | null> {
-    const merged = await exec("git", [...READ, "merge-base", BASE_BRANCH, tip], { cwd: path, on })
+    const merged = await exec("git", [...READ, "merge-base", compared, tip], { cwd: path, on })
 
     if (merged.code !== 0) return null
 
@@ -408,6 +417,7 @@ export default class Changes extends View {
       options,
       shown: options.find((o) => o.key === this.shown?.key) ?? null,
       groups: this.groups,
+      noBase: this.shown !== null && this.base === null,
       open: this.open,
       rows: this.rows,
       longest: this.longest,
