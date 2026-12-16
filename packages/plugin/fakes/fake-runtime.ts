@@ -37,6 +37,7 @@ export interface FakeRuntimeOptions {
   readonly noFocus?: boolean
   readonly splits?: boolean
   readonly screen?: string
+  readonly sessionTerminals?: boolean
 }
 
 export interface RuntimeCalls {
@@ -384,6 +385,30 @@ export class FakeRuntime extends Context.Service<
         terminal: FakeTerminal,
         format: (t) => t.id,
         ...(!options.noRun && { run }),
+        ...(options.sessionTerminals === true && {
+          sessionTerminals: () =>
+            Effect.gen(function* () {
+              const all = yield* Ref.get(agents)
+              const live = yield* Ref.get(panes)
+
+              return HashMap.toEntries(all).flatMap(([id, agent]) =>
+                agent.vibestSession === undefined || !HashMap.has(live, id)
+                  ? []
+                  : [
+                      {
+                        terminal: { id },
+                        sessionId: agent.vibestSession,
+                        close: Effect.gen(function* () {
+                          const now = HashMap.get(yield* Ref.get(agents), id)
+
+                          if (Option.isSome(now) && now.value.vibestSession === agent.vibestSession)
+                            yield* runtime.close({ id })
+                        }),
+                      },
+                    ],
+              )
+            }),
+        }),
         open: (input) =>
           call(
             "open",
