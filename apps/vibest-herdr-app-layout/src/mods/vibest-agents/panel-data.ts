@@ -23,15 +23,13 @@ import { leaseRenewedSince, type WatchLease } from "../../shared/watch-lease.ts"
 
 export type { InspectorTab } from "../../shared/panel-tabs.ts"
 
-export type BundleFailure = "load" | "reply" | "dismiss"
-
 export interface ProjectBundle {
   readonly memberKey: string
   readonly directory: string
   readonly environmentId: string
   readonly loading: boolean
   readonly issues: readonly VibestIssue[]
-  readonly failure: BundleFailure | null
+  readonly loadFailed: boolean
   readonly attention: readonly VibestAttention[]
   readonly info: Project.Folder | null
   readonly notes: string | null
@@ -45,7 +43,7 @@ export const loadedBundle = (bundle: ProjectBundle, snap: ProjectSnapshot, now: 
   attention: snap.attention,
   info: snap.info,
   notes: snap.notes,
-  failure: null,
+  loadFailed: false,
   loadedAt: now,
 })
 
@@ -79,10 +77,10 @@ export const artifactFile = (artifacts: string, rel: string, machine: string | n
   on: machine,
 })
 
-export const failedBundle = (bundle: ProjectBundle, failure: BundleFailure): ProjectBundle => ({
+export const failedBundle = (bundle: ProjectBundle): ProjectBundle => ({
   ...bundle,
   loading: false,
-  failure,
+  loadFailed: true,
 })
 
 const isListed = (state: VibestState, member: ProjectMember): boolean =>
@@ -107,7 +105,7 @@ export const ISSUES_NOT_LOADED = "Couldn't load issues"
 export const overviewUnknown = (member: ProjectMember | null, bundle: ProjectBundle | null): string => {
   if (member === null) return NO_PROJECT
 
-  if (bundle?.failure === "load") return ISSUES_NOT_LOADED
+  if (bundle?.loadFailed) return ISSUES_NOT_LOADED
 
   return bundle === null || bundle.loadedAt === 0 ? LOADING : ""
 }
@@ -288,7 +286,11 @@ export interface FocusItem {
   readonly title: string
   readonly detail: string
   readonly session: VibestSession | null
+  readonly fallback?: "issues"
 }
+
+export const focusCardTarget = (item: FocusItem): VibestSession | "issues" | null =>
+  item.session?.address ? item.session : (item.fallback ?? null)
 
 export interface Focus {
   readonly status: Activity
@@ -360,6 +362,7 @@ export const focusOf = (
             id: issue.issueId,
             title: `I-${issue.number} ${issue.title}`,
             detail: "In review",
+            fallback: "issues",
             session: all.find((card) => card.issues.includes(issue))?.session ?? null,
           },
         ]
