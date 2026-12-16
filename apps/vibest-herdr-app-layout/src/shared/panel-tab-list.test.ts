@@ -1,17 +1,7 @@
 import { expect, test } from "vitest"
 
 import type { PanelFile } from "./file-view.ts"
-import {
-  activePanelTab,
-  closeTab,
-  panelTabWidth,
-  panelTabWindow,
-  ALL_TABS,
-  FILE_TAB_WIDTH,
-  tabClosable,
-  moveTab,
-  openTabs,
-} from "./panel-tab-list.ts"
+import { activePanelTab, closeTab, panelTabWindow, ALL_TABS, tabClosable, moveTab, openTabs } from "./panel-tab-list.ts"
 
 test("only some tabs are open until the user opens more", () => {
   expect(ALL_TABS.filter((tab) => !openTabs([]).includes(tab))).toEqual(["notes", "library", "files", "changes"])
@@ -85,12 +75,22 @@ test("Overview, Agents, Issues and Files fit together at the default 1280px spli
   }
 })
 
+test("a README preview and all three default tabs stay visible at the 1280px split", () => {
+  for (const selected of [0, 1, 2, 3]) {
+    const strip = panelTabWindow(485, 3, 1, selected, 4)
+    expect(strip).toMatchObject({ first: 0, last: 3, left: 0, width: 485 })
+    expect(strip.fileWidth).toBeGreaterThanOrEqual(200)
+    expect(strip.tabWidth).toBeGreaterThanOrEqual(90)
+    expect(strip.tabWidth * 3 + strip.fileWidth + 12).toBeCloseTo(485)
+  }
+})
+
 test("tabs share available space and scroll before losing their labels", () => {
-  expect(panelTabWidth(408, 3, 0, 4)).toBeCloseTo(400 / 3)
-  expect(panelTabWidth(360, 7, 0, 4)).toBe(112)
-  expect(panelTabWidth(800, 3, 0, 4)).toBe(160)
-  expect(panelTabWidth(408 + FILE_TAB_WIDTH + 4, 3, 1, 4)).toBeCloseTo(400 / 3)
-  expect(panelTabWidth(360, 4, 2, 4)).toBe(112)
+  expect(panelTabWindow(408, 3, 0, 0, 4).tabWidth).toBeCloseTo(400 / 3)
+  expect(panelTabWindow(360, 7, 0, 0, 4).tabWidth).toBe(112)
+  expect(panelTabWindow(800, 3, 0, 0, 4).tabWidth).toBe(160)
+  expect(panelTabWindow(644, 3, 1, 3, 4).tabWidth).toBeCloseTo(400 / 3)
+  expect(panelTabWindow(360, 4, 2, 0, 4).tabWidth).toBe(112)
   const open = ["overview", "agents", "issues"] as const
   expect(tabClosable("overview", open)).toBe(false)
   expect(tabClosable("agents", open)).toBe(true)

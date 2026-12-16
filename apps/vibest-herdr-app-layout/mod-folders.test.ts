@@ -44,6 +44,7 @@ it("frames the terminal and right panel like the space card, with a draggable ga
   const project = findNode(layout, "project-view")
 
   expect(project).toMatchObject(PANE_SPLIT)
+  expect(project).not.toHaveProperty("border")
   expect(findNode(project, "workspace-main")).toMatchObject(PANE_CARD)
   expect(findNode(project, RIGHT_PANEL)).toMatchObject(PANE_CARD)
   expect(findNode(layout, "space-card")).toMatchObject(PANE_CARD)

@@ -92,20 +92,30 @@ export const activePanelTab = (
   return tabIndex >= 0 ? { index: tabIndex, key: `tab:${shown}` } : { index: -1, key: null }
 }
 
-export const FILE_TAB_WIDTH = 232
-
-export const panelTabWidth = (room: number, count: number, files: number, gap: number): number =>
-  Math.max(112, Math.min(160, (room - files * (FILE_TAB_WIDTH + gap) - gap * (count - 1)) / count))
+const FILE_TAB_WIDTH = 232
+const MIN_FILE_WIDTH = 200
+const MIN_TAB_WIDTH = 90
 
 export const panelTabWindow = (room: number, count: number, files: number, selected: number, gap: number) => {
-  const tabWidth = panelTabWidth(room, count, files, gap)
-  const fileWidth = Math.min(FILE_TAB_WIDTH, Math.max(200, room - tabWidth - gap))
+  const lastIndex = count + files - 1
+  const available = room - gap * lastIndex
+
+  if (available >= count * MIN_TAB_WIDTH + files * MIN_FILE_WIDTH) {
+    const tabWidth = Math.min(160, Math.max(MIN_TAB_WIDTH, (available - files * FILE_TAB_WIDTH) / count))
+    const fileWidth = files ? Math.min(FILE_TAB_WIDTH, (available - count * tabWidth) / files) : FILE_TAB_WIDTH
+    const width = Math.min(room, count * tabWidth + files * fileWidth + gap * lastIndex)
+
+    return { first: 0, last: lastIndex, left: 0, width, tabWidth, fileWidth }
+  }
+
+  const tabWidth = 112
+  const fileWidth = Math.min(FILE_TAB_WIDTH, Math.max(MIN_FILE_WIDTH, room - tabWidth - gap))
   const widthAt = (index: number) => (index < count ? tabWidth : fileWidth)
   let first = selected
   let last = selected
   let width = widthAt(selected)
 
-  while (last + 1 < count + files && width + gap + widthAt(last + 1) <= room) {
+  while (last < lastIndex && width + gap + widthAt(last + 1) <= room) {
     last++
     width += gap + widthAt(last)
   }
