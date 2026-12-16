@@ -235,6 +235,24 @@ describe("events after the lists", () => {
     expect(client.deliver(event("session.removed", '{"sessionId":"s1","projectId":"p1"}')).state.sessions).toEqual([])
   })
 
+  it("drops stopped and archived sessions from the lists and from live updates", () => {
+    const listed = ready()
+
+    listed.deliver(connected())
+    listed.answer(listed.reads.at(-1)!, {
+      ...LISTS,
+      sessions: [SESSION(), { ...SESSION("old"), sessionId: "s_old", state: "stopped" as const }],
+    })
+    expect(listed.state.sessions.map((s) => s.session.sessionId)).toEqual(["s1"])
+
+    for (const state of ["stopped", "archived"] as const) {
+      const client = ready()
+
+      client.deliver(event("session.updated", `{"session":${JSON.stringify({ ...SESSION("entry"), state })}}`))
+      expect(client.state.sessions).toEqual([])
+    }
+  })
+
   it("drops a removed project with its sessions", () => {
     const removed = ready().deliver(event("project.removed", '{"projectId":"p1"}')).state
 

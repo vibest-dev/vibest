@@ -12,7 +12,6 @@ export type { InspectorTab, PanelTab } from "./panel-tab-list.ts"
 export interface PanelBadges {
   readonly agents: number
   readonly issues: number
-  readonly attention: number
 }
 
 const BADGES = SIGNAL.inspectorBadges
@@ -112,7 +111,7 @@ export const closeActivePanelTab = (): boolean => {
   return true
 }
 
-const noBadges: PanelBadges = { agents: 0, issues: 0, attention: 0 }
+const noBadges: PanelBadges = { agents: 0, issues: 0 }
 
 export const panelBadges = (): PanelBadges => {
   const raw = String(shared(BADGES) ?? "")
