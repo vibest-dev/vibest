@@ -35,7 +35,7 @@ import { panelProject } from "../../shared/project-selection.ts"
 import { followView, syncStartRequest } from "../../shared/session-ui.ts"
 import { BODY, META } from "../../shared/text-size.ts"
 import { type Theme, themeColors } from "../../shared/theme-colors.ts"
-import { cardTab, panelDivider } from "../../shared/tokens.ts"
+import { cardTab } from "../../shared/tokens.ts"
 import { WatchOwner } from "../../shared/vibest-source.ts"
 
 const TAB_HEIGHT = 32
@@ -211,7 +211,6 @@ export default class PanelTabs extends View {
       .overflow_hidden()
       .bg(t.background)
       .id("panel-tabs")
-      .map((el) => panelDivider(t, el))
       .track_focus(this.handle)
       .on_mouse_down("left", (_e, cx) => {
         this.handle.focus()
