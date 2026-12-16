@@ -4,6 +4,7 @@ import os from "node:os"
 import path from "node:path"
 
 import * as cli from "@vibest/cli/workspace"
+import { type Keys, mergeKeys } from "vibest-herdr-app-layout/merge-keys"
 
 import { entryModel } from "../../e2e/src/fake-model.ts"
 import { piShadow, piTrust } from "../../e2e/src/world/shadow.ts"
@@ -21,6 +22,11 @@ const HARNESSES_OTHER_THAN_PI_AND_GROK_AND_RUNTIMES_OTHER_THAN_HC = [
 ]
 
 const UNREACHABLE = "http://127.0.0.1:9"
+
+export const until = async (what: string, ok: () => Promise<boolean>, timeoutMs = 60_000) => {
+  for (const deadline = Date.now() + timeoutMs; !(await ok()); await Bun.sleep(250))
+    if (Date.now() > deadline) throw new Error(`timed out waiting for ${what}`)
+}
 
 export interface Ran {
   readonly code: number
@@ -177,7 +183,9 @@ export class Slot {
       `${JSON.stringify({ defaultHarness: "pi", plugins: HARNESSES_OTHER_THAN_PI_AND_GROK_AND_RUNTIMES_OTHER_THAN_HC }, null, 2)}\n`,
     )
 
-    for (const part of ["keys.json", "layouts", "mods", "themes"])
+    await fs.copyFile(path.join(layoutBuild, "keys.json"), path.join(this.work, "layout-keys.json"))
+
+    for (const part of ["layouts", "mods", "themes"])
       await fs.cp(path.join(layoutBuild, part), path.join(this.appHome, part), { recursive: true })
     await fs.writeFile(path.join(this.appHome, "vibest.json"), `${JSON.stringify({ home: this.vibestHome })}\n`)
     await fs.writeFile(
@@ -229,6 +237,9 @@ export class Slot {
 
     if (!options.app) return
 
+    const keys = path.join(this.appHome, "keys.json")
+    const firstLaunch = !(await exists(keys))
+
     const app = Bun.spawn(["herdr-app"], {
       cwd: this.work,
       env: this.env(),
@@ -239,6 +250,18 @@ export class Slot {
 
     app.unref()
     await fs.writeFile(this.appPidFile, String(app.pid))
+
+    if (!firstLaunch) return
+
+    await until("herdr-app's default keys", () => exists(keys))
+    const defaults: Keys = JSON.parse(await fs.readFile(keys, "utf8"))
+    const layout: Keys = JSON.parse(await fs.readFile(path.join(this.work, "layout-keys.json"), "utf8"))
+    const mods = new Set(await fs.readdir(path.join(this.appHome, "mods")))
+    const merged = mergeKeys(defaults, layout, mods)
+    const next = path.join(this.tmp, "keys.json")
+
+    await fs.writeFile(next, `${JSON.stringify(merged.keys, null, 2)}\n`)
+    await fs.rename(next, keys)
   }
 
   async stop() {

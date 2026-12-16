@@ -1,5 +1,6 @@
+import { harnessTitle, harnessVisual } from "./harness-visual.ts"
 import type { ProjectGroup } from "./project-groups.ts"
-import type { SessionRef } from "./vibest-model.ts"
+import type { SessionRef, VibestSession } from "./vibest-model.ts"
 
 export const TAB_PREFIX = "vibest-"
 export const LEGACY_SPACE = "vibest-projects"
@@ -41,6 +42,13 @@ export interface UpkeepSpace {
 export interface UpkeepPane {
   readonly tab: string
   readonly terminal: string | null
+}
+
+export const nativeTabTitle = (s: VibestSession, tops: readonly VibestSession[]): string => {
+  const { title, harness } = s.session
+  const shared = s.parent === null && tops.some((top) => top.session.title === title && top.session.harness !== harness)
+
+  return shared ? harnessTitle(title, harnessVisual(harness, [])) : title
 }
 
 export interface PlacedSession {

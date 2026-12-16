@@ -25,7 +25,7 @@ import {
   selected,
   selectTabIndex,
   showTabs,
-  startRequest,
+  projectPageKey,
   switchRecentTab,
   viewMode,
 } from "../../shared/session-ui.ts"
@@ -163,7 +163,7 @@ export class Projects implements ProjectsUi {
         break
       }
 
-      if (startRequest()?.key === group.key) showTabs()
+      if (projectPageKey() === group.key) showTabs()
 
       task.notify()
     })
@@ -195,7 +195,8 @@ export class Projects implements ProjectsUi {
 
     if (name === "recent") return switchRecentTab(groups, state.sessions, cx)
 
-    if (name === "close-tab") return closeActiveTab(groups, state.sessions, cx)
+    if (name === "close_start_panel_or_space_tab" || name === "close-tab")
+      return closeActiveTab(groups, state.sessions, cx)
 
     if (name === "close-pane") {
       const terminal = focused()?.terminal ?? null
@@ -293,9 +294,9 @@ export class Projects implements ProjectsUi {
 
       if (this.addedProjectId !== null) this.startAdded(groups)
 
-      const starting = startRequest()
+      const page = projectPageKey()
 
-      if (starting !== null && state.note === "" && !groups.some((g) => g.key === starting.key)) showTabs()
+      if (page !== null && state.note === "" && !groups.some((g) => g.key === page)) showTabs()
       processContextAction(groups, state.sessions, this.cx)
     }
 

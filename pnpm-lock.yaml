@@ -248,6 +248,9 @@ importers:
       '@vibest/cli':
         specifier: workspace:*
         version: link:../packages/cli
+      vibest-herdr-app-layout:
+        specifier: workspace:*
+        version: link:../apps/vibest-herdr-app-layout
     devDependencies:
       '@types/bun':
         specifier: 'catalog:'

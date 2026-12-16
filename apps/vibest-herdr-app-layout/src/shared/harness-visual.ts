@@ -6,6 +6,9 @@ export interface HarnessVisual {
   readonly label: string
 }
 
+export const harnessTitle = (title: string, harness: HarnessVisual | null): string =>
+  harness ? `${harness.label} · ${title}` : title
+
 const STATIC_HARNESS_ICONS = new Map<string, HarnessVisual>([
   ["agy", { icon: "icons/antigravity.svg", tint: false, label: "Antigravity" }],
   ["antigravity", { icon: "icons/antigravity.svg", tint: false, label: "Antigravity" }],
