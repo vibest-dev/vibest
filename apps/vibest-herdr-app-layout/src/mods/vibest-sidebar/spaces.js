@@ -427,7 +427,9 @@ export default class Spaces {
         ...this.machines.map((m) => m.name),
         ...Object.keys(this.reconnecting),
       ]),
-    ].sort()
+    ]
+      .filter((m) => m in this.reconnecting || this.machines.find((k) => k.name === m)?.state !== "unreachable")
+      .sort()
     const loading = (m) => {
       const layout = machines().find((k) => k.name === m)?.layout
       return (

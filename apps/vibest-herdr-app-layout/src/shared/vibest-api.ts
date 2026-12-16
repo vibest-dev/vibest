@@ -23,7 +23,6 @@ const ROUTES = routes({
   "experimental.session.log": ["GET", "/api/experimental/session/:sessionId/log"],
   "harness.list": ["GET", "/api/harness"],
   "issue.list": ["GET", "/api/issue"],
-  "environment.add": ["POST", "/api/environment"],
   "environment.list": ["GET", "/api/environment"],
   "project.add": ["POST", "/api/project/location"],
   "project.archive": ["POST", "/api/project/:projectId/archive"],

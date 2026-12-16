@@ -1,187 +1,40 @@
 import { describe, expect, it } from "vitest"
 
 import { environmentOf } from "../../shared/vibest-mock.ts"
-import type { VibestEnvironment } from "../../shared/vibest-model.ts"
-import { machineLinkRows, machineLinks, openAttempts, sshTarget, refusedAttempt } from "./machine-links.ts"
-
-const added = (name: string, status: VibestEnvironment["status"], why = ""): VibestEnvironment => ({
-  ...environmentOf(`id-${name}`, name, status, why),
-  here: [{ runtime: "hc", visible: true, as: name }],
-})
-
-describe("machineLinks", () => {
-  it("says a machine herdr knows and vibest does not is not added", () => {
-    expect(machineLinks(["mac-mini"], [])).toEqual([{ name: "mac-mini", status: "not-added", why: "" }])
-  })
-
-  it("uses the machine reported by hc to match a known environment", () => {
-    expect(machineLinks(["mac-mini"], [added("mac-mini", "unreachable", "ssh timed out")])).toEqual([
-      { environmentId: "id-mac-mini", name: "mac-mini", status: "unreachable", why: "ssh timed out" },
-    ])
-  })
-
-  it("keeps both owners with the same label and matches only explicit Herdr names", () => {
-    const a = {
-      ...added("box", "needs_login"),
-      environmentId: "a",
-      here: [{ runtime: "hc", visible: true, as: "alpha" }],
-    }
-
-    const b: VibestEnvironment = { ...a, environmentId: "b", here: [] }
-    const links = machineLinks(["box", "alpha"], [a, b])
-    expect(machineLinkRows(links, new Map()).map((r) => [r.name, r.canConnect, r.login])).toEqual([
-      ["box", true, null],
-      ["box", false, "vibest environment login a"],
-      ["box", false, "vibest environment login b"],
-    ])
-  })
-
-  it("leaves this computer out", () => {
-    expect(machineLinks([null], [])).toEqual([])
-  })
-
-  it("lists a machine only vibest knows after herdr's machines", () => {
-    expect(machineLinks(["mac-mini"], [added("vps", "connecting")])).toEqual([
-      { name: "mac-mini", status: "not-added", why: "" },
-      { environmentId: "id-vps", name: "vps", status: "connecting", why: "" },
-    ])
-  })
-
-  it("treats names that differ in case as two machines", () => {
-    expect(machineLinks(["Mac-Mini"], [added("mac-mini", "connected")])).toEqual([
-      { name: "Mac-Mini", status: "not-added", why: "" },
-      { environmentId: "id-mac-mini", name: "mac-mini", status: "connected", why: "" },
-    ])
-  })
-})
+import { machineLinkRows } from "./machine-links.ts"
 
 describe("machineLinkRows", () => {
-  const none = new Map<string, never>()
-
-  it("shows no row for a connected machine", () => {
+  it("shows no row for a connected or an offline environment", () => {
     expect(
-      machineLinkRows([{ environmentId: "id-mac-mini", name: "mac-mini", status: "connected", why: "" }], none),
+      machineLinkRows([environmentOf("id-a", "a", "connected"), environmentOf("id-b", "b", "unreachable")]),
     ).toEqual([])
   })
 
-  it("offers Connect for a machine that is not added", () => {
-    expect(machineLinkRows([{ name: "mac-mini", status: "not-added", why: "" }], none)).toEqual([
-      { name: "mac-mini", note: "Not connected to vibest", why: "", canConnect: true, login: null },
+  it("words each other state vibest reports with a fixed sentence", () => {
+    const rows = machineLinkRows([
+      environmentOf("id-a", "a", "connecting"),
+      environmentOf("id-c", "c", "needs_upgrade"),
     ])
+
+    expect(rows.map((row) => row.note)).toEqual(["Connecting…", "Runs another vibest version"])
+    expect(rows.every((row) => row.login === null)).toBe(true)
   })
 
-  it("words each state vibest reports with a fixed sentence and no action", () => {
-    const rows = machineLinkRows(
-      [
-        { environmentId: "id-a", name: "a", status: "connecting", why: "" },
-        { environmentId: "id-b", name: "b", status: "unreachable", why: "" },
-        { environmentId: "id-c", name: "c", status: "needs_upgrade", why: "" },
-      ],
-      none,
-    )
-
-    expect(rows.map((row) => row.note)).toEqual(["Connecting…", "Can't be reached", "Runs another vibest version"])
-    expect(rows.some((row) => row.canConnect)).toBe(false)
-  })
-
-  it("says Connecting and withholds the action while an add is in flight", () => {
-    expect(
-      machineLinkRows([{ name: "mac-mini", status: "not-added", why: "" }], new Map([["mac-mini", "connecting"]])),
-    ).toEqual([{ name: "mac-mini", note: "Connecting…", why: "", canConnect: false, login: null }])
-  })
-
-  it("names the machine that could not be connected and keeps the action", () => {
-    expect(
-      machineLinkRows([{ name: "mac-mini", status: "not-added", why: "" }], new Map([["mac-mini", "failed"]])),
-    ).toEqual([
-      {
-        name: "mac-mini",
-        note: "Couldn't connect mac-mini. Check that vibest is installed there and ssh needs no password",
-        why: "",
-        canConnect: true,
-        login: null,
-      },
-    ])
-  })
-
-  it("lets the state vibest reports win over an earlier attempt", () => {
-    expect(
-      machineLinkRows(
-        [{ environmentId: "id-mac-mini", name: "mac-mini", status: "unreachable", why: "" }],
-        new Map([["mac-mini", "failed"]]),
-      ),
-    ).toEqual([
+  it("offers the login command for an environment that needs a login", () => {
+    expect(machineLinkRows([environmentOf("id-mac-mini", "mac-mini", "needs_login", "ssh refused the key")])).toEqual([
       {
         environmentId: "id-mac-mini",
         name: "mac-mini",
-        note: "Can't be reached",
-        why: "",
-        canConnect: false,
-        login: null,
-      },
-    ])
-  })
-
-  it("offers the login command for a machine that needs a login", () => {
-    expect(
-      machineLinkRows(
-        [{ environmentId: "id-mac-mini", name: "mac-mini", status: "needs_login", why: "ssh refused the key" }],
-        none,
-      ),
-    ).toEqual([
-      {
-        name: "mac-mini",
-        environmentId: "id-mac-mini",
         note: "Needs a login",
         why: "ssh refused the key",
-        canConnect: false,
         login: "vibest environment login id-mac-mini",
       },
     ])
   })
-})
 
-describe("openAttempts", () => {
-  it("keeps the attempt for a machine that is still not added", () => {
-    const attempts = new Map([["mac-mini", "connecting"] as const])
+  it("keeps two environments with the same name apart", () => {
+    const rows = machineLinkRows([environmentOf("a", "box", "connecting"), environmentOf("b", "box", "connecting")])
 
-    expect(openAttempts(attempts, [{ name: "mac-mini", status: "not-added", why: "" }])).toEqual(attempts)
-  })
-
-  it("forgets the attempt once vibest reports the machine", () => {
-    const attempts = new Map([["mac-mini", "connecting"] as const])
-
-    expect(
-      openAttempts(attempts, [{ environmentId: "id-mac-mini", name: "mac-mini", status: "connected", why: "" }]).size,
-    ).toBe(0)
-  })
-})
-
-describe("sshTarget", () => {
-  it("is the target herdr reaches the machine by", () => {
-    expect(sshTarget([{ name: "vps", target: "me@10.0.0.7" }], "vps")).toBe("me@10.0.0.7")
-  })
-
-  it("is nothing for a machine herdr reaches with its own command", () => {
-    expect(sshTarget([{ name: "box", target: "fly ssh console -C", via: true }], "box")).toBeNull()
-  })
-
-  it("is nothing for a machine herdr does not list", () => {
-    expect(sshTarget([], "vps")).toBeNull()
-  })
-
-  it("says why a connect was refused when vibest names the reason, and what to check when it does not", () => {
-    const note = (tag: string): string | undefined =>
-      machineLinkRows(
-        [{ name: "mac-mini", status: "not-added", why: "" }],
-        new Map([["mac-mini", refusedAttempt(tag)]]),
-      )[0]?.note
-
-    expect(note("EnvironmentIncompatible")).toBe("Runs another vibest version")
-    expect(note("EnvironmentAlreadyAdded")).toBe("Is connected under another name")
-    expect(note("EnvironmentFailed")).toBe(
-      "Couldn't connect mac-mini. Check that vibest is installed there and ssh needs no password",
-    )
-    expect(note("")).toBe("Couldn't connect mac-mini. Check that vibest is installed there and ssh needs no password")
+    expect(rows.map((row) => row.environmentId)).toEqual(["a", "b"])
   })
 })
