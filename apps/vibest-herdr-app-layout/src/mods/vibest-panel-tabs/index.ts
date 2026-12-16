@@ -167,12 +167,9 @@ export default class PanelTabs extends View {
   }
 
   closeButton(t: Theme, tab: PanelTab, shown: PanelTab | null): Element {
-    const inline = tab === shown
-
     return div()
       .id(`panel-tab-x-${tab}`)
-      .when(inline, (el) => el.flex_none().mr(-6))
-      .when(!inline, (el) => el.absolute().right(2))
+      .flex_none()
       .size(HIT_BOX)
       .flex()
       .items_center()
@@ -207,7 +204,6 @@ export default class PanelTabs extends View {
       .id(`panel-tab-${tab}`)
       .h(TAB_HEIGHT)
       .flex_none()
-      .relative()
       .px(8)
       .gap(4)
       .items_center()
@@ -247,8 +243,12 @@ export default class PanelTabs extends View {
             .child(String(n)),
         ),
       )
-      .when(closable && (on || (labelled && this.hovered === tab && this.dragged === null)), (el) =>
-        el.child(this.closeButton(t, tab, shown)),
+      .when(closable && labelled, (el) =>
+        el.child(
+          on || (this.hovered === tab && this.dragged === null)
+            ? this.closeButton(t, tab, shown)
+            : div().size(HIT_BOX).flex_none(),
+        ),
       )
   }
 
@@ -268,11 +268,12 @@ export default class PanelTabs extends View {
       ...open.map((tab) => {
         const n = count(tab, badges)
 
-        const inlineClose = file === null && tab === shown && tabClosable(tab, open)
-
-        return tabWidth(n > 0 ? `${PANEL_LABELS[tab]} ${n}` : PANEL_LABELS[tab]) + (inlineClose ? HIT_BOX + GAP : 0)
+        return tabWidth(
+          n > 0 ? `${PANEL_LABELS[tab]} ${n}` : PANEL_LABELS[tab],
+          tabClosable(tab, open) ? HIT_BOX + GAP : 0,
+        )
       }),
-      ...files.map((f) => tabWidth(fileName(f.path), FILE_TAB_MAX)),
+      ...files.map((f) => tabWidth(fileName(f.path), HIT_BOX + GAP, FILE_TAB_MAX)),
     ]
 
     const room = this.barWidth - 2 * EDGE - HIT_BOX - (closed.length > 0 ? HIT_BOX + GAP : 0) - 2 * GAP

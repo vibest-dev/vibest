@@ -64,7 +64,6 @@ export default class Changes extends View {
   shown: Shown | null = null
   files: ChangedFile[] = []
   open: string | null = null
-  closed = false
   rows: DiffRow[] = []
   longest = 0
   gutterChars = 4
@@ -152,7 +151,6 @@ export default class Changes extends View {
     this.shown = null
     this.files = []
     this.open = null
-    this.closed = false
     this.setLines([])
     this.loading = false
     this.error = null
@@ -216,7 +214,7 @@ export default class Changes extends View {
 
         if (this.open !== null && !this.files.some((f) => f.path === this.open)) this.open = null
 
-        if (this.open === null && !this.closed) this.open = this.files[0]?.path ?? null
+        this.open ??= this.files[0]?.path ?? null
 
         if (this.open === null) this.setLines([])
         else await this.load(this.open, target)
@@ -315,18 +313,17 @@ export default class Changes extends View {
   pickFile(path: string, cx: Context): void {
     const target = this.target
 
-    this.open = this.open === path ? null : path
-    this.closed = this.open === null
-    this.setLines([])
+    if (target === null || this.open === path) return
 
-    if (target !== null && this.open !== null)
-      this.cx.spawn(async (task) => {
-        await this.load(path, target).catch(() => {
-          if (this.target === target && this.open === path)
-            this.setLines(["Cannot preview this diff (too large or unreadable)"])
-        })
-        task.notify()
+    this.open = path
+    this.setLines([])
+    this.cx.spawn(async (task) => {
+      await this.load(path, target).catch(() => {
+        if (this.target === target && this.open === path)
+          this.setLines(["Cannot preview this diff (too large or unreadable)"])
       })
+      task.notify()
+    })
 
     cx.notify()
   }

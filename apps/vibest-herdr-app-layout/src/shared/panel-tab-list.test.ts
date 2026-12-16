@@ -72,14 +72,14 @@ test("activePanelTab returns -1 when no open built-in or file tab matches", () =
 test("the default tabs keep their labels in a 480 px panel; five open tabs do not fit", () => {
   expect(
     labelsFit(
-      ["Overview", "Agents", "Changes"].map((l) => tabWidth(l)),
+      ["Overview", "Agents", "Changes"].map((l) => tabWidth(l, l === "Overview" ? 0 : 28)),
       408,
       8,
     ),
   ).toBe(true)
   expect(
     labelsFit(
-      ["Overview", "Agents", "Changes", "Issues 8", "Notes"].map((l) => tabWidth(l)),
+      ["Overview", "Agents", "Changes", "Issues 8", "Notes"].map((l) => tabWidth(l, l === "Overview" ? 0 : 28)),
       408,
       8,
     ),
@@ -88,24 +88,25 @@ test("the default tabs keep their labels in a 480 px panel; five open tabs do no
 
 test("a long file name counts only as wide as its capped tab", () => {
   const widths = [
-    ...["Overview", "Agents", "Changes"].map((l) => tabWidth(l)),
-    tabWidth("a-very-long-generated-module-name-for-testing.ts", FILE_TAB_MAX),
+    ...["Overview", "Agents", "Changes"].map((l) => tabWidth(l, l === "Overview" ? 0 : 28)),
+    tabWidth("a-very-long-generated-module-name-for-testing.ts", 28, FILE_TAB_MAX),
   ]
 
   expect(widths.at(-1)).toBe(FILE_TAB_MAX)
   expect(labelsFit(widths, 528, 8)).toBe(true)
 })
 
-test("the pinned Overview tab reserves no close button, so the default tabs keep their labels at 368 px", () => {
+test("all closable tabs reserve their hover targets before deciding whether to fold labels", () => {
   const open = ["overview", "agents", "changes"] as const
 
+  expect(labelsFit([tabWidth("Overview", 0), tabWidth("Issues 8", 28)], 296, 8)).toBe(true)
   expect(tabClosable("overview", open)).toBe(false)
   expect(tabClosable("agents", open)).toBe(true)
   expect(
     labelsFit(
-      ["Overview", "Agents", "Changes"].map((l) => tabWidth(l)),
+      ["Overview", "Agents", "Changes"].map((l) => tabWidth(l, l === "Overview" ? 0 : 28)),
       296,
       8,
     ),
-  ).toBe(true)
+  ).toBe(false)
 })

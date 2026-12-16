@@ -121,8 +121,9 @@ const columnKey = (status: VibestIssueStatus): string => `column-${status}`
 
 const boardColumn = (t: Theme, g: IssueGroup, group: ProjectGroup | undefined, ui: InspectorUi): Element =>
   v_flex()
-    .w(COLUMN_WIDTH)
-    .flex_none()
+    .flex_basis(COLUMN_WIDTH)
+    .flex_grow(1)
+    .min_w(0)
     .min_h(COLUMN_MIN_HEIGHT)
     .p(CARD_STACK_GAP)
     .gap(CARD_STACK_GAP)
@@ -183,7 +184,7 @@ const issuesBoard = (t: Theme, board: IssueBoard, group: ProjectGroup | undefine
         .id("issues-board")
         .gap(SECTION_GAP)
         .items_start()
-        .overflow_x_scrollbar()
+        .flex_wrap()
         .children(unfolded.map((g) => boardColumn(t, g, group, ui))),
     )
 }
