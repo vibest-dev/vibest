@@ -17,7 +17,13 @@ import { consumeFilesAction, openFileToolbarContextMenu, openFileTreeContextMenu
 import { button, readable } from "../../shared/controls.ts"
 import { fileGlyph } from "../../shared/file-badge.ts"
 import { editorState, isMarkdown, type Loaded, markdownView } from "../../shared/file-editor.ts"
-import { dirtyFolderMarks, filterRepoFiles, isImageFile, isMutedTreeEntry } from "../../shared/file-meta.ts"
+import {
+  dirtyFolderMarks,
+  filterRepoFiles,
+  isImageFile,
+  isMutedTreeEntry,
+  relativeFilePath,
+} from "../../shared/file-meta.ts"
 import { fileName, type PanelFile } from "../../shared/file-view.ts"
 import { CHROME_ICON, EMPTY_STATE_ICON, icon, iconButton, INLINE_ICON } from "../../shared/icon-button.ts"
 import { markdownDocument } from "../../shared/markdown.ts"
@@ -63,14 +69,6 @@ const dirOf = (relPath: string): string => {
   const slash = relPath.lastIndexOf("/")
 
   return slash > 0 ? relPath.slice(0, slash) : ""
-}
-
-const relativeToRoot = (filePath: string, cwd: string | null): string | null => {
-  if (!cwd) return null
-
-  const root = cwd.length > 1 ? cwd.replace(/\/+$/, "") : cwd
-
-  return filePath.startsWith(`${root}/`) ? filePath.slice(root.length + 1) : null
 }
 
 const rootLabelOf = (cwd: string | null): string => {
@@ -377,7 +375,7 @@ export default class Files extends View {
           ? tool(t, "files-more-actions", "mods/vibest-files/ellipsis.svg", "File actions", () =>
               openFileToolbarContextMenu({
                 fullPath: file.path,
-                relPath: relativeToRoot(file.path, file.project?.directory ?? folder.where.cwd),
+                relPath: relativeFilePath(file, folder.where.cwd),
                 on: file.on,
                 isMarkdown: isMd,
                 mdSource: this.mdSource,

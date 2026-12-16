@@ -98,6 +98,15 @@ export interface BreadcrumbSegment {
 
 const trimTrailingSlash = (value: string): string => (value.length > 1 ? value.replace(/\/+$/, "") : value)
 
+export const relativeFilePath = (file: PanelFile, cwd: string | null | undefined): string | null => {
+  const directory = file.project?.directory ?? cwd
+
+  if (!directory) return null
+  const prefix = directory.endsWith("/") ? directory : directory + "/"
+
+  return file.path.startsWith(prefix) ? file.path.slice(prefix.length) : null
+}
+
 export const fileBreadcrumb = (filePath: string, rootCwd: string | null | undefined): readonly BreadcrumbSegment[] => {
   const cleanFile = trimTrailingSlash(filePath)
 

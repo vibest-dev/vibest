@@ -6,6 +6,7 @@ import { openPanelTabContextMenu, processContextAction } from "../../shared/cont
 import { controlName } from "../../shared/control-name.ts"
 import { readable, tabItem } from "../../shared/controls.ts"
 import { fileBadge } from "../../shared/file-badge.ts"
+import { relativeFilePath } from "../../shared/file-meta.ts"
 import { fileName, sameFile } from "../../shared/file-view.ts"
 import { icon, iconButton, INLINE_ICON } from "../../shared/icon-button.ts"
 import { findNode, panelMode, RIGHT_STACK } from "../../shared/layout-tree.ts"
@@ -99,12 +100,12 @@ export default class PanelTabs extends View {
     cx.notify()
   }
 
-  tab(t: Theme, state: PanelState, item: PanelItem, on: boolean, badge: number): Element {
+  tab(t: Theme, state: PanelState, item: PanelItem, on: boolean, badge: number, relativePath?: string | null): Element {
     const builtIn = isPanelTab(item)
     const title = builtIn ? PANEL_LABELS[item] : fileName(item.path)
     const label = badge > 0 ? title + " " + badge : title
     const id = builtIn ? `panel-tab-${item}` : `panel-file-${item.on ?? ""}:${item.path}`
-    const name = builtIn ? title : controlName(item.path, undefined, item.on)
+    const name = builtIn ? title : controlName(relativePath ?? title, undefined, item.on)
     const closable = !builtIn || tabClosable(item, state.open)
     const preview = !builtIn && sameFile(item, state.preview)
 
@@ -160,9 +161,9 @@ export default class PanelTabs extends View {
           )
           .when(badge > 0, (el) =>
             el.child(readable("badge", String(badge)).flex_none().text_size(META).text_color(t.dim)),
-          ),
+          )
+          .when(preview, (el) => el.child(div().flex_none().text_size(META).text_color(t.muted).child("Preview"))),
       )
-      .when(preview, (el) => el.child(div().flex_none().text_size(META).text_color(t.muted).child("Preview")))
       .when(closable && (on || (this.hovered === id && this.dragged === null)), (el) =>
         el.child(
           iconButton(t, `${id}-x`, "x", controlName(builtIn ? "Close tab" : "Close file", name), () =>
@@ -190,7 +191,7 @@ export default class PanelTabs extends View {
       followView()
     }
 
-    const { chosen, key, groups, sessions } = panelProject()
+    const { chosen, member, key, groups, sessions } = panelProject()
 
     if (!checking() && mode === "panel") processContextAction(groups, sessions, cx)
 
@@ -307,7 +308,15 @@ export default class PanelTabs extends View {
                   ),
                 ),
               )
-              .children(files.map((file) => this.tab(t, state, file, !chat && sameFile(file, visibleFile(state)), 0)))
+              .children(
+                files.map((file) => {
+                  const path =
+                    relativeFilePath(file, member?.project.project.directory) ??
+                    relativeFilePath(file, chosen?.top?.session.directory)
+
+                  return this.tab(t, state, file, !chat && sameFile(file, visibleFile(state)), 0, path)
+                }),
+              )
               .map((el) => Tabs.new("panel-tab-list").h_flex().flex_initial().min_w(0).child(el)),
           ),
       )

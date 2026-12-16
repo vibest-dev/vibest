@@ -8,6 +8,7 @@ import {
   filterRepoFiles,
   isImageFile,
   isMutedTreeEntry,
+  relativeFilePath,
 } from "./file-meta.ts"
 
 describe("fileVisual and isImageFile", () => {
@@ -44,6 +45,15 @@ describe("fileVisual and isImageFile", () => {
 })
 
 describe("fileBreadcrumb", () => {
+  it("names workspace and Library files relative to their own roots", () => {
+    const file = { path: "/private/tmp/shop/src/app.ts", on: "mini" }
+    const doc = { path: "/store/artifacts/spec.md", on: "mini", project: { label: "Demo", directory: "/store" } }
+
+    expect(relativeFilePath(file, "/private/tmp/shop/")).toBe("src/app.ts")
+    expect(relativeFilePath(doc, "/private/tmp/shop")).toBe("artifacts/spec.md")
+    expect(relativeFilePath(file, "/other")).toBeNull()
+  })
+
   it("lists siblings within the project store instead of the workspace", () => {
     const file = { path: "/store/artifacts/summary.md", on: "mini", project: { label: "Demo", directory: "/store" } }
     expect(breadcrumbMenus(file, "/repo").map((c) => [c.label, c.directory])).toEqual([
