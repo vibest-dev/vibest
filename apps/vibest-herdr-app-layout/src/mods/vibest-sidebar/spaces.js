@@ -32,6 +32,7 @@ import {
   machineIcon,
 } from "../../shared/machine-icons.ts"
 import { markTile } from "../../shared/mark-tile.ts"
+import { openMenu } from "../../shared/menu-overlay.ts"
 import { projectMark } from "../../shared/project-mark.ts"
 import { isProjectSpace } from "../../shared/project-space.ts"
 import { selectSpace, showTabs, viewMode } from "../../shared/session-ui.ts"
@@ -362,7 +363,7 @@ export default class Spaces {
 
   menu(w) {
     // A popup is as tall as its items; height is only the most.
-    openOverlay({ mod: "menu", kind: "popup", width: 200, height: 260, props: { tab: "space", target: { id: w.id } } })
+    openMenu({ mod: "menu", kind: "popup", width: 200, height: 260, props: { tab: "space", target: { id: w.id } } })
   }
 
   orderingDue(now) {
