@@ -71,7 +71,6 @@ export const openItem = (state: PanelState, item: PanelItem, keep = false): Pane
   return {
     ...state,
     active: item,
-    open: state.active === "files" ? state.open.filter((tab) => tab !== "files") : state.open,
     files: preview && !keep ? files.map((file) => (sameFile(file, preview) ? item : file)) : [...files, item],
     preview: keep ? preview : item,
   }

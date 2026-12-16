@@ -121,8 +121,7 @@ export class Breadcrumbs {
           const trigger = button("crumb-" + index, label)
             .px(3)
             .py(4)
-            .max_w(isFile ? 192 : 112)
-            .truncate()
+            .min_w(0)
             .rounded(RADIUS)
             .cursor_pointer()
             .tooltip(path)
@@ -131,7 +130,14 @@ export class Breadcrumbs {
             .hover((s) => s.bg(t.hover))
             .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
             .on_click((_e, cx) => change(!menu, cx))
-            .child(label)
+            .child(
+              div()
+                .flex_initial()
+                .min_w(0)
+                .max_w(isFile ? 176 : 106)
+                .truncate()
+                .child(label),
+            )
 
           return h_flex()
             .flex_none()

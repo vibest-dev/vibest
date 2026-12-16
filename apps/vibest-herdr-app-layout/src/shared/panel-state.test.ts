@@ -17,7 +17,7 @@ test("returning to a file tab restores its project's last inspector counts", () 
 
 test("the next preview replaces only the preview; double-click keeps it", () => {
   const preview = openItem(openItem(initial, "files"), a)
-  expect(preview.open).not.toContain("files")
+  expect(preview.open).toContain("files")
   expect(preview.preview).toEqual(a)
   const next = openItem(preview, b)
   expect(next.files).toEqual([b])
@@ -28,6 +28,16 @@ test("the next preview replaces only the preview; double-click keeps it", () => 
   expect(openItem(several, b).preview).toEqual(c)
   expect(closeItem(several, c)).toMatchObject({ active: b, preview: null, files: [b] })
   expect(keepOnly(several, b)).toMatchObject({ active: b, open: ["overview"], preview: null, files: [b] })
+})
+
+test("opening files leaves Files in place and selecting it keeps the documents", () => {
+  const explorer = openItem(openItem(initial, "changes"), "files")
+  const kept = openItem(explorer, a, true)
+  const preview = openItem(openItem(kept, "files"), b)
+
+  expect(preview.open).toEqual(explorer.open)
+  expect(openItem(preview, "files")).toMatchObject({ active: "files", files: [a, b], preview: b })
+  expect(closeItem(kept, a)).toMatchObject({ active: "files", open: explorer.open })
 })
 
 test("reopening a linked document refreshes and keeps the existing preview", () => {
