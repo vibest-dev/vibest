@@ -3,9 +3,10 @@ import { inboxOf, peerRow, twoMachines } from "@vibest/cli/fakes/machines-fakes"
 import { services } from "@vibest/cli/vibestd/platform.bun"
 import { cliHeaders } from "@vibest/client/client"
 import { withHeaders } from "@vibest/client/unix-http"
-import { newSessionId } from "@vibest/core/fakes/ids"
+import { newSessionId, newUuid } from "@vibest/core/fakes/ids"
 import { FakeRuntime } from "@vibest/plugin/fakes/fake-runtime"
 import { sessionHeaders } from "@vibest/protocol/protocol"
+import { Environment } from "@vibest/schema/environment"
 import { ENVIRONMENT_ID_HEADER } from "@vibest/schema/headers"
 import { SessionId } from "@vibest/schema/id"
 import { Clock, Effect } from "effect"
@@ -68,6 +69,32 @@ describe("the user on A and sessions created on B", () => {
         assert.strictEqual(archived.sessionId, localOnB)
         assert.isNotNull((yield* b.db.session.getSession(localOnB))?.endedAt)
       }).pipe(Effect.scoped, Effect.provide(services)),
+  )
+
+  it.effect("the user on A cannot reach a session another environment started on B", () =>
+    Effect.gen(function* () {
+      const { a, b } = yield* twoMachines()
+      const otherPeers = SessionId.make(newSessionId())
+      const now = yield* Clock.currentTimeMillis
+      yield* b.db.session.insertSession(
+        peerRow(otherPeers, { name: "from-another-a", createdAt: now, lastActiveAt: now }),
+        b.project,
+        { origin: { environmentId: Environment.Id.make(newUuid()), projectId: b.project } },
+      )
+      const params = { sessionId: otherPeers }
+      const asUser = { ...cliHeaders(), [ENVIRONMENT_ID_HEADER]: b.id }
+
+      for (const call of [
+        a.raw["server.session"]["session.get"]({ params }),
+        a.raw["server.session"]["session.send"]({ headers: {}, params, payload: { text: "nope" } }),
+        a.raw["server.session"]["session.read"]({ params, query: {} }),
+        a.raw["server.session"]["session.stop"]({ params }),
+        a.raw["server.session"]["session.archive"]({ params, payload: {} }),
+      ] as ReadonlyArray<Effect.Effect<unknown, { readonly _tag: string }>>)
+        assert.strictEqual((yield* Effect.flip(withHeaders(call, asUser)))._tag, "SessionNotFound")
+
+      assert.isNull((yield* b.db.session.getSession(otherPeers))?.endedAt ?? null)
+    }).pipe(Effect.scoped, Effect.provide(services)),
   )
 
   it.effect(
