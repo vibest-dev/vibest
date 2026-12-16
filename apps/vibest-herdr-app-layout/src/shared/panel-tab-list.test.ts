@@ -1,7 +1,7 @@
 import { expect, test } from "vitest"
 
 import type { PanelFile } from "./file-view.ts"
-import { activePanelTab, closeTab, moveTab, parseOpenTabs } from "./panel-tab-list.ts"
+import { activePanelTab, closeTab, labelsFit, moveTab, parseOpenTabs } from "./panel-tab-list.ts"
 
 test("only some tabs are open until the user opens more", () => {
   expect(parseOpenTabs("")).toEqual(["overview", "agents", "changes"])
@@ -58,4 +58,9 @@ test("activePanelTab returns -1 when no open built-in or file tab matches", () =
   expect(activePanelTab(open, [], "issues", null)).toEqual({ index: -1, key: null })
   expect(activePanelTab(open, [], null, null)).toEqual({ index: -1, key: null })
   expect(activePanelTab(open, [existing], "agents", file)).toEqual({ index: -1, key: null })
+})
+
+test("the default tabs keep their labels in a 480 px panel; five open tabs do not fit", () => {
+  expect(labelsFit(["Overview", "Agents", "Changes"], 408, 8)).toBe(true)
+  expect(labelsFit(["Overview", "Agents", "Changes", "Issues 8", "Notes"], 408, 8)).toBe(false)
 })
