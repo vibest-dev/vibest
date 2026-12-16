@@ -1,3 +1,5 @@
-import { layoutOptions } from "herdr"
+import * as herdr from "herdr"
 
-export const lettersOn = (): boolean => layoutOptions().space_marks === "letter"
+const olderHerdrApp: Partial<typeof herdr> = herdr
+
+export const lettersOn = (): boolean => olderHerdrApp.layoutOptions?.().space_marks === "letter"
