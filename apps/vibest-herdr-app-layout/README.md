@@ -217,9 +217,9 @@ before customising it.
 First install: ask your coding agent in herdr-app to add `herdr.dev/layouts/vibest-dev/vibest--herdr-app-layout`. That
 listing is the repository's `herdr-app-layout/` folder: the latest release's `vibest-herdr-app-layout-<version>.tar.gz`
 unpacked, beside the hand-written `RECIPE.md` and `preview.png`. Nobody refreshes it by hand: after each release,
-`.github/workflows/herdr-app-layout.yml` downloads that asset, checks it against the release's `SHA256SUMS` and merges
-a pull request that replaces the folder's built files. It follows the release, not `src/`, so it may be older than
-your vibest; then Update mods brings it to your version. Never add it again to update it. To install by
+`.github/workflows/herdr-app-layout.yml` downloads that asset, checks it against the release's `SHA256SUMS`, and once
+ci.yml's `check` passes on a commit that replaces the folder's built files, pushes that commit to `main`. It follows the
+release, not `src/`, so it may be older than your vibest; then Update mods brings it to your version. Never add it again to update it. To install by
 hand instead, unpack the release archive (or `bun pack.ts <version> <dir>`) into the herdr-app home
 (`$HERDR_APP_HOME`, default `~/.config/herdr-app`) and merge its `keys.json` into the home's. Then:
 

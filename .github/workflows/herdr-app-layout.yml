@@ -7,10 +7,10 @@ name: herdr-app-layout
 #   gh workflow run herdr-app-layout.yml -R vibest-dev/vibest --ref main -f version=<version>
 # It downloads that release's vibest-herdr-app-layout-<version>.tar.gz and SHA256SUMS, checks the checksum, and replaces
 # keys.json, layouts/, mods/ and themes/ with the archive's (RECIPE.md and preview.png are written by hand and kept). When
-# that changes the folder, it opens a pull request with one commit. A pull request opened with GITHUB_TOKEN starts no
-# workflow, so it starts ci.yml on the branch by hand, waits for the "check" that main requires, stops the rest of that
-# run (its E2E jobs), and merges with --match-head-commit. It needs "Allow GitHub Actions to create and approve pull
-# requests" on (Settings, Actions, General), and does not rely on auto-merge.
+# that changes the folder, it pushes one commit to a branch and starts ci.yml there by hand (a push with GITHUB_TOKEN
+# starts no workflow), waits for the "check" that main's ruleset requires, stops the rest of that run (its E2E jobs),
+# then pushes that same commit to main as a fast-forward: a commit whose required checks passed on another ref may be
+# pushed to main directly, so no pull request. When main moved meanwhile, that push is refused: run it again.
 on:
   workflow_dispatch:
     inputs:
@@ -24,8 +24,7 @@ concurrency:
   cancel-in-progress: false
 
 permissions:
-  contents: write # the branch
-  pull-requests: write # the pull request and its merge
+  contents: write # the branch and main
   actions: write # ci.yml on the branch
 
 defaults:
@@ -55,7 +54,7 @@ jobs:
           cd herdr-app-layout
           rm -rf keys.json layouts mods themes
           tar -xzf "$got/$asset" keys.json layouts mods themes
-      - name: Pull request, CI and merge
+      - name: CI, then main
         run: |
           git add -A herdr-app-layout
           if git diff --cached --quiet; then echo "herdr-app-layout/ already holds v$VERSION's layout"; exit 0; fi
@@ -66,11 +65,10 @@ jobs:
           git commit -m "chore(herdr-app): herdr-app-layout/ holds the v$VERSION layout"
           git push origin "$branch"
           sha=$(git rev-parse HEAD)
-          gh pr create --base main --head "$branch" --title "chore(herdr-app): herdr-app-layout/ holds the v$VERSION layout" \
-            --body "herdr-app-layout/ from the release asset vibest-herdr-app-layout-$VERSION.tar.gz, checked against v$VERSION's SHA256SUMS (.github/workflows/herdr-app-layout.yml)."
           gh workflow run ci.yml -R "$GITHUB_REPOSITORY" --ref "$branch"
           until run=$(gh run list -R "$GITHUB_REPOSITORY" -w ci.yml -b "$branch" -e workflow_dispatch -c "$sha" --json databaseId -q '.[0].databaseId') && [ -n "$run" ]; do sleep 10; done
           until check=$(gh api "repos/$GITHUB_REPOSITORY/commits/$sha/check-runs?check_name=check" -q '.check_runs[] | select(.status == "completed") | .conclusion') && [ -n "$check" ]; do sleep 30; done
           gh run cancel "$run" -R "$GITHUB_REPOSITORY" || true
           test "$check" = success || { echo "::error::check is $check on $sha (run $run)"; exit 1; }
-          gh pr merge "$branch" -R "$GITHUB_REPOSITORY" --squash --delete-branch --match-head-commit "$sha"
+          git push origin "$sha:main" || { echo "::error::main moved while check ran on $sha; run this workflow again"; exit 1; }
+          git push origin --delete "$branch"

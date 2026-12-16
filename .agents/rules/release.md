@@ -27,8 +27,8 @@
    by reading it back. Only the Public Beta alias step reads dist-tags after publishing, before it moves `beta`.
 
    After publishing, the release starts `.github/workflows/herdr-app-layout.yml`, which puts the release's
-   `vibest-herdr-app-layout-<version>.tar.gz` into `herdr-app-layout/` (what herdr.dev installs) through a pull request
-   it merges once ci.yml's `check` passes. Start it by hand with `-f version=<version>` to retry.
+   `vibest-herdr-app-layout-<version>.tar.gz` into `herdr-app-layout/` (what herdr.dev installs): one commit, pushed to
+   `main` once ci.yml's `check` passed on it on a branch. Start it by hand with `-f version=<version>` to retry.
 
    There is no local release or publish path: nobody tags or publishes from a machine.
 
