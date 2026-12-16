@@ -1,7 +1,6 @@
 import { sessionLabel, SessionId } from "@vibest/schema/id"
 import { ProcessEvent } from "@vibest/schema/process-event"
 import { SessionEvent } from "@vibest/schema/session-event"
-import type { TerminalTarget } from "@vibest/schema/terminal"
 import { LayerNode } from "@vibest/util/layer-node"
 import { Clock, Context, Duration, Effect, Layer, Option, Predicate, Ref } from "effect"
 
@@ -190,21 +189,6 @@ export const make = Effect.gen(function* () {
       discard: true,
     })
 
-  const closeLeft = (left: { readonly runtime: string; readonly target: TerminalTarget }) =>
-    runtimes.route(left.runtime).pipe(
-      Effect.flatMap((h) => h.close(left.target)),
-      Effect.catchIf(
-        (e) => Predicate.isTagged(e, "RuntimeError") && e.code === "not_found",
-        () => Effect.void,
-      ),
-    )
-
-  const closeLeftBehind = (where: "all" | { readonly runtime: string }) =>
-    Effect.gen(function* () {
-      const left = (yield* sessionStore.leftTerminals).filter((l) => where === "all" || l.runtime === where.runtime)
-      yield* Effect.forEach(left, (l) => closeLeft(l).pipe(Effect.ignore), { concurrency: 8, discard: true })
-    })
-
   let reconciles = 0
 
   const reconcile = (where: "all" | { readonly runtime: string }) =>
@@ -217,7 +201,6 @@ export const make = Effect.gen(function* () {
 
       const archiving = here.filter((row) => archived(row) && exitedAt(row) === null && terminalOf(row) !== null)
       yield* Effect.forEach(archiving, (row) => finishArchive(row.id), { concurrency: 8, discard: true })
-      yield* closeLeftBehind(where)
       yield* Effect.log(`reconcile ${where === "all" ? "all" : where.runtime}: ${rows.length} live sessions`)
       yield* Effect.forEach(
         rows.map((row) => row.id),
@@ -330,7 +313,13 @@ export const make = Effect.gen(function* () {
       const left = yield* sessionStore.leftTerminal(event.data.sessionId, event.data.processId)
 
       if (left === undefined) return
-      yield* closeLeft(left)
+      const h = yield* runtimes.route(left.runtime)
+      yield* h.close(left.target).pipe(
+        Effect.catchIf(
+          (e) => e.code === "not_found",
+          () => Effect.void,
+        ),
+      )
     }),
   )
   yield* reactor.on([RuntimeChanged], (event) =>

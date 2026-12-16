@@ -39,8 +39,7 @@ shell, the exit is recorded and its creator told.
 A session has at most one terminal, and it lasts as long as the harness run in it. Every terminal a session runs in is
 managed by vibest, the one it opened (`vibest run`, a started agent, a resume) and the one a person typed bare `vibest`
 in alike: vibest closes it when its harness exits, on every runtime and for every way the run ends (the harness exited
-or crashed, an update restarted it, a handoff or a move to another terminal replaced it), and, when the runtime could not
-be reached then, once the runtime is back or vibestd starts; the session stays, and the
+or crashed, an update restarted it, a handoff or a move to another terminal replaced it); the session stays, and the
 exit notice to its creator still carries the terminal's last lines. vibest keeps nothing of the terminal: the session
 reports no terminal, and a message sent to it later starts it in a new terminal, resuming the harness's own
 conversation where the harness can. This holds for every session, the root session a person started included. A message

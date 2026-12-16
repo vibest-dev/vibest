@@ -630,7 +630,6 @@ export const make = Effect.gen(function* () {
     lastProjectTerminal: Effect.fn("SessionStore.lastProjectTerminal")(session.lastProjectTerminal, Effect.orDie),
 
     leftTerminal: Effect.fn("SessionStore.leftTerminal")(session.leftTerminal, Effect.orDie),
-    leftTerminals: session.leftTerminals.pipe(Effect.orDie),
 
     processesAt: Effect.fn("SessionStore.processesAt")(session.processesAt, Effect.orDie),
 

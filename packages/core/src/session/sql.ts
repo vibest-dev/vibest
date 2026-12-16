@@ -739,14 +739,6 @@ export const sessionSql = (
       ),
     )
 
-  const leftTerminals = sql<{ runtime: string; terminal: string }>`SELECT p.runtime, p.terminal FROM session s
-      JOIN process p ON p.session_id = s.id AND p.id = s.process_id
-      WHERE s.ended_at IS NULL AND p.ended_at IS NOT NULL AND p.terminal IS NOT NULL
-        AND NOT EXISTS (SELECT 1 FROM process o
-          WHERE o.runtime = p.runtime AND o.terminal = p.terminal AND o.ended_at IS NULL)`.pipe(
-    Effect.map((rows) => rows.map((row) => ({ runtime: row.runtime, target: decodeTerminalJson(row.terminal) }))),
-  )
-
   const lastProjectTerminal = (projectId: string, runtime: string) =>
     sql<{ terminal: string }>`SELECT p.terminal FROM process p
       JOIN session s ON s.id = p.session_id
@@ -845,7 +837,6 @@ export const sessionSql = (
     processesAt,
     lastProjectTerminal,
     leftTerminal,
-    leftTerminals,
     fromCurrentHarness,
     canResumeConversation,
     latestReply,
