@@ -10,10 +10,11 @@ import { entryModel } from "../../e2e/src/fake-model.ts"
 import { piShadow, piTrust } from "../../e2e/src/world/shadow.ts"
 
 export const slotsRoot = "/tmp/dg"
+const sharedGrokRuntime = path.join(slotsRoot, ".grok-runtime")
 
 const layoutBuild = path.resolve(import.meta.dirname, "../../apps/vibest-herdr-app-layout/dist")
 
-const HARNESSES_OTHER_THAN_PI_AND_GROK_AND_RUNTIMES_OTHER_THAN_HC = [
+const DISABLED_PLUGINS = [
   "-vibest.harness-claude",
   "-vibest.harness-agy",
   "-vibest.harness-opencode",
@@ -154,8 +155,21 @@ export class Slot {
     return parsed
   }
 
+  private async writeConfig(plugins: ReadonlyArray<string>) {
+    await fs.writeFile(
+      path.join(this.vibestHome, "vibest.json"),
+      `${JSON.stringify({ defaultHarness: "pi", plugins }, null, 2)}\n`,
+    )
+  }
+
   async make() {
-    await fs.mkdir(slotsRoot, { recursive: true, mode: 0o700 })
+    await fs.mkdir(sharedGrokRuntime, { recursive: true, mode: 0o700 })
+
+    if (await exists(this.work)) {
+      await this.stop()
+      await fs.rm(this.root, { recursive: true })
+    }
+
     await fs.mkdir(this.root, { mode: 0o700 })
 
     for (const dir of [
@@ -178,10 +192,7 @@ export class Slot {
     await fs.writeFile(path.join(this.home, ".zshrc"), keepPath)
     await fs.writeFile(path.join(this.home, ".bash_env"), keepPath)
     await piShadow(this.pi, "first-run", {})
-    await fs.writeFile(
-      path.join(this.vibestHome, "vibest.json"),
-      `${JSON.stringify({ defaultHarness: "pi", plugins: HARNESSES_OTHER_THAN_PI_AND_GROK_AND_RUNTIMES_OTHER_THAN_HC }, null, 2)}\n`,
-    )
+    await this.writeConfig([...DISABLED_PLUGINS, "-vibest.harness-grok"])
 
     await fs.copyFile(path.join(layoutBuild, "keys.json"), path.join(this.work, "layout-keys.json"))
 
@@ -322,15 +333,17 @@ export class Slot {
       await fs.mkdir(dir, { mode: 0o700 })
     }
 
-    await fs.rm(this.baseline, { recursive: true, force: true })
-    await copyTree(this.work, this.baseline)
+    const grokHome = path.join(this.home, ".grok")
+    await fs.mkdir(grokHome, { mode: 0o700 })
+    await fs.symlink(sharedGrokRuntime, path.join(grokHome, "runtime"))
+    await this.writeConfig(DISABLED_PLUGINS)
+    await replaceTree(this.work, this.baseline)
   }
 
   async restore() {
     if (!(await exists(this.baseline))) throw new Error(`no baseline in ${this.baseline}: seed the slot first`)
     await this.stop()
-    await fs.rm(this.work, { recursive: true, force: true })
-    await copyTree(this.baseline, this.work)
+    await replaceTree(this.baseline, this.work)
   }
 }
 
@@ -378,8 +391,14 @@ const exists = (file: string) =>
     () => false,
   )
 
-const copyTree = async (from: string, to: string) => {
-  const argv = process.platform === "darwin" ? ["cp", "-cRp", from, to] : ["cp", "-Rp", "--reflink=auto", from, to]
+const replaceTree = async (from: string, to: string) => {
+  const runtime = await fs.readlink(path.join(from, "home/.grok/runtime")).catch(() => undefined)
+
+  if (runtime !== sharedGrokRuntime)
+    throw new Error(`${from} does not use the shared Grok runtime: seed the slot again`)
+
+  await fs.rm(to, { recursive: true, force: true })
+  const argv = process.platform === "darwin" ? ["cp", "-cRPp", from, to] : ["cp", "-RPp", "--reflink=auto", from, to]
   const p = Bun.spawnSync(argv, { stderr: "pipe" })
 
   if (p.exitCode !== 0) throw new Error(`${argv.join(" ")}: ${p.stderr.toString()}`)

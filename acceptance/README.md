@@ -17,13 +17,14 @@ bun acceptance/src/main.ts exec <slot> <dir> <command…>   # run a command in w
 bun acceptance/src/main.ts stop <slot>             # herdr-app by its pid, hc and vibestd through their sockets
 ```
 
-`seed` refuses a slot root that already exists: take a new name, never an existing run. `stop` (and so `restore`) ends only
-the processes the slot started: herdr-app, vibestd and the hc core with everything under them. If any other process
-holds a file in `work/`, such as a person's shell, it lists them and refuses. `exec` refuses a directory outside `work/`.
+Seeding an existing name stops that slot and replaces its entire directory, including the old baseline and any work
+since the last restore. Use a different name to keep a run. `stop` (also used by `seed` and `restore`) ends only the
+processes the slot started: herdr-app, vibestd and the hc core with everything under them. If any other process holds a
+file in `work/`, such as a person's shell, it lists them and refuses. `exec` refuses a directory outside `work/`.
 
 ## The slot
 
-Everything lives under `/tmp/dg/<slot>/work`, and `exec`, `start` and the recipe give every process only the slot's
+Slot state lives under `/tmp/dg/<slot>/work`, and `exec`, `start` and the recipe give every process only the slot's
 environment, nothing inherited from the caller: `HOME` and `ZDOTDIR` (`work/home`), `TMPDIR`, `XDG_CONFIG_HOME`,
 `XDG_DATA_HOME`, `XDG_CACHE_HOME`, `XDG_STATE_HOME`, `XDG_RUNTIME_DIR`, `VIBEST_HOME` (`work/vibest`), `HERDR_APP_HOME`
 (`work/herdr-app`), `HC_SOCKET` (`work/run/hc.sock`) and `PI_CODING_AGENT_DIR` (`work/pi`). `PATH` is the built
@@ -34,6 +35,12 @@ credential, login or session id reaches the slot.
 `vibest.json` keeps Pi (the default) and Grok Build and the hc runtime; the other harnesses and runtimes are off.
 herdr-app opens on the vibest layout with its welcome skipped. On the first `start --app` after a restore, the slot
 lets herdr-app write its platform defaults, then merges the seeded layout's shortcuts into `keys.json` for live reload.
+
+Only Grok Build's unpacked runtime is shared. In both `work/` and `baseline/`, `home/.grok/runtime` links to
+`/tmp/dg/.grok-runtime`. Grok populates that cache on first use. Its settings, logs and sign-in state stay in each
+slot. The seed recipe disables Grok during vibestd startup so model discovery cannot write to the cache. After
+shutdown it enables Grok and creates the link. Seed and restore copy the link, never its target. **Seed older slots
+again** before restoring them.
 
 ## The baseline
 
@@ -61,6 +68,6 @@ after a new build, a schema or layout change, or a change to the recipe.
    new port; it rewrites the Pi profile and must stay running while the check does.
 4. Replay the behavior under test, then `stop`.
 
-Measured on an M-series Mac (2026-12-16): `seed` 9.5 to 13 s; `restore` about 0.6 s (stop, delete, copy-on-write copy
-of a 363 MB tree); `start` about 0.55 s; `stop` 0.65 to 0.85 s; herdr-app showed both projects within 8 s of `start
---app`.
+Measured on an M-series Mac (2026-12-16): `du -sh` reported 21 MB for a restored slot (baseline and work together)
+and 351 MB for the shared Grok runtime. `start` took about 0.55 s; `stop` 0.65 to 0.85 s; herdr-app showed both projects
+within 8 s of `start --app`.
