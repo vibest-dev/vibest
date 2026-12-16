@@ -243,6 +243,19 @@ importers:
 
   .agents/skills: {}
 
+  acceptance:
+    dependencies:
+      '@vibest/cli':
+        specifier: workspace:*
+        version: link:../packages/cli
+    devDependencies:
+      '@types/bun':
+        specifier: 'catalog:'
+        version: 1.4.5
+      '@vibest/typescript':
+        specifier: workspace:*
+        version: link:../tools/typescript
+
   apps/vibest-herdr-app-layout:
     dependencies:
       '@vibest/protocol':
