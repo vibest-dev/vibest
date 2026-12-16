@@ -10,7 +10,7 @@ import { openMenu } from "./menu-overlay.ts"
 import { clearPanelFocus, isPanelFocused, markPanelClosedNow, recentlyClosedPanel } from "./panel-focus.ts"
 import { closeActivePanelTab, setPanelMode, updatePanel } from "./panel-tabs.ts"
 import { mainSession, type ProjectGroup } from "./project-groups.ts"
-import { closeStartPage, type MainChild, type ProjectPage, type StartPlace, type StartRequest } from "./project-page.ts"
+import { closeStartPage, type MainChild, ProjectPage, type StartPlace, type StartRequest } from "./project-page.ts"
 import {
   memberKeyOf,
   projectHomeKey,
@@ -131,21 +131,14 @@ const recentProjects = (groups: readonly ProjectGroup[]): readonly string[] =>
 
 const START = SIGNAL.starting
 
-const activeTab = (allSpaces: readonly SpaceInfo[]): string | null =>
-  allSpaces.find((s) => s.active)?.tabs.find((t) => t.active)?.id ?? null
+const projectPage = new ProjectPage({ slot: viewState.pageTab, panes, run })
 
-export const syncProjectPage = (page: ProjectPage, allSpaces: readonly SpaceInfo[]) => {
-  const tab = activeTab(allSpaces)
-  let start = startRequest()
+export const syncProjectPage = (allSpaces: readonly SpaceInfo[]) => {
+  const start = startRequest()
+  const homeKey = projectHomeKey()
+  const target = projectPage.sync(allSpaces, start, homeKey)
 
-  if (start && tab !== start.originTab && !allSpaces.some((s) => s.tabs.some((t) => t.id === start?.originTab))) {
-    start = { ...start, originTab: tab }
-    setStart(start)
-  }
-
-  const target = page.sync(tab, start, projectHomeKey())
-
-  if (start && !target) showTabs()
+  if (!target && (start || homeKey !== null)) showTabs()
 
   return target
 }
@@ -180,6 +173,10 @@ const setStart = (request: StartRequest | null): void => setShared(START, reques
 
 const showStart = (request: StartRequest | null): void => {
   setStart(request)
+
+  if (request) projectPage.open(spaces(), request.label)
+  else projectPage.leave()
+
   run("layout.select", { stack: MAIN, child: request ? "start" : "terminals" })
 }
 
@@ -317,7 +314,6 @@ export const newTop = (group: ProjectGroup, fresh: boolean): void => {
     places: startPlaces(group),
     environmentId: group.members[0]!.environmentId,
     launched: null,
-    originTab: activeTab(spaces()),
   })
 }
 

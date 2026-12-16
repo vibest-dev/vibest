@@ -45,6 +45,7 @@ const kept = <T>(slot: Slot<T>): Kept<T> => {
 
 export const viewState = {
   projectTabs: kept(VIEW.projectTabs),
+  pageTab: kept(VIEW.pageTab),
   panels: kept(VIEW.panels),
   projectMarks: kept(VIEW.projectMarks),
   machineKinds: kept(VIEW.machineKinds),

@@ -26,6 +26,9 @@ All data comes from vibest. The interface never shows vibest's raw error text.
 - `cmd-1` through `cmd-9` select a tab by position. `ctrl-1` through `ctrl-9` open a project by position in the sidebar.
 - `cmd-w` closes New session, a closable panel tab or a tab in a plain space. Closing New session returns to the
   project's previous conversation or, if none is running, its Overview. It does not close a running top-level session.
+- `cmd-p` opens Herdr's Go to picker. New session and the project's empty Overview share one temporary tab named
+  after the project in the current space. It has no terminal. Picking a session, including the one you just left,
+  removes that tab. Escape keeps the page open. Without a space the page opens without a tab.
 - `cmd-shift-w` closes a pane in a plain space or a non-session pane.
 - `cmd-d` and `cmd-shift-d` go to the program in the terminal. They do not split the pane.
 

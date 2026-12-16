@@ -7,7 +7,6 @@ import { findNode } from "../../shared/layout-tree.ts"
 import { lightsShown, liveLayout } from "../../shared/live-layout.ts"
 import { BAR_TOP, CARD_BORDER, EDGE, LIGHTS_INSET } from "../../shared/metrics.ts"
 import { type ProjectGroup, projectGroups } from "../../shared/project-groups.ts"
-import { ProjectPage } from "../../shared/project-page.ts"
 import { isProjectSpace, tabSessionRef } from "../../shared/project-space.ts"
 import {
   activeFocus,
@@ -69,7 +68,6 @@ export default class Topbar extends View {
   scroll: ScrollHandle
   selectedKey: string | null = null
   shown: ShownConversation | null = null
-  page: ProjectPage
   selectedIndex = -1
   feed: WatchOwner
   cx: AsyncContext
@@ -79,7 +77,6 @@ export default class Topbar extends View {
     this.scroll = ScrollHandle.new()
     this.selectedKey = null
     this.shown = null
-    this.page = new ProjectPage()
     this.selectedIndex = -1
     this.feed = new WatchOwner()
     this.cx = cx
@@ -118,7 +115,7 @@ export default class Topbar extends View {
     if (viewMode() === "space") return openSpaceNewMenu(at)
 
     const allSpaces = spaces()
-    const page = syncProjectPage(this.page, allSpaces)
+    const page = syncProjectPage(allSpaces)
     const live = this.feed.state
     const groups = projectGroups(live)
     const allPanes = panes()
@@ -157,7 +154,7 @@ export default class Topbar extends View {
   render(): Element {
     const tree = liveLayout()
     const allSpaces = spaces()
-    let page = checking() ? null : syncProjectPage(this.page, allSpaces)
+    let page = checking() ? null : syncProjectPage(allSpaces)
     const allPanes = panes()
     const live = this.feed.state
     const groups = projectGroups(live)
@@ -167,7 +164,7 @@ export default class Topbar extends View {
 
       if (emptied) {
         newTop(emptied, emptied.tops.length > 0)
-        page = syncProjectPage(this.page, allSpaces)
+        page = syncProjectPage(allSpaces)
       }
     }
 
