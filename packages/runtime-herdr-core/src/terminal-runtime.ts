@@ -196,6 +196,7 @@ const FOLLOW_BACKOFF = Host.reconnectSchedule({ first: Duration.millis(500), max
 const EXIT_EVENTS = new Set(["finished", "removed", "lost"])
 
 const decodeCreated = Schema.decodeUnknownSync(api.Terminal)
+const decodeLabelledIn = Schema.decodeUnknownSync(Schema.Struct({ record: Schema.optional(api.Terminal) }))
 const decodeStatus = Schema.decodeUnknownSync(Schema.Struct({ status: Schema.optional(Schema.NullOr(api.Status)) }))
 const decodeForeground = Schema.decodeUnknownSync(Schema.NullishOr(api.Foreground))
 
@@ -302,6 +303,14 @@ export const make = (options: {
 
       if (type === "created") {
         track(core, decodeCreated(data))
+
+        return Effect.void
+      }
+
+      if (type === "labels") {
+        const added = decodeLabelledIn(data).record
+
+        if (added !== undefined) track(core, added)
 
         return Effect.void
       }
