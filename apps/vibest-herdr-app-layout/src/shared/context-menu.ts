@@ -33,7 +33,7 @@ import {
 import type { ProjectGroup } from "./project-groups.ts"
 import { readProjectTabs } from "./project-tabs-store.ts"
 import { entryTabKey, isClosableEntry, projectTabList } from "./project-tabs.ts"
-import { closeCurrentProjectTab, openProjectNewMenu, showTabs } from "./session-ui.ts"
+import { closeCurrentProjectTab, openProjectNewMenu, requestNewAgent, showTabs } from "./session-ui.ts"
 import { type VibestSession } from "./vibest-model.ts"
 import { SIGNAL } from "./view-state-slots.ts"
 
@@ -130,6 +130,7 @@ export const executeContextAction = (action: ContextMenuAction): void => {
       return
 
     case "open-new-menu":
+    case "start-agent":
     case "copy-text":
     case "open-finder":
     case "close-project-tab":
@@ -289,6 +290,11 @@ export const processContextAction = (
 
       return
     }
+
+    case "start-agent":
+      requestNewAgent(cx, action.projectKey, action.place, action.harness)
+
+      return
 
     case "copy-text": {
       const text = action.text

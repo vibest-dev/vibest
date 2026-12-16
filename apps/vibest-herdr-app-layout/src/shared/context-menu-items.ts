@@ -1,6 +1,7 @@
 import type { PanelFile } from "./file-view.ts"
 import type { PanelTab } from "./panel-tab-list.ts"
 import type { ProjectGroup } from "./project-groups.ts"
+import type { StartPlace } from "./session-ui.ts"
 import type { EnvironmentPlace } from "./vibest-model.ts"
 
 export interface ContextPlace extends EnvironmentPlace {
@@ -10,6 +11,7 @@ export interface ContextPlace extends EnvironmentPlace {
 
 export type ContextMenuAction =
   | { readonly kind: "open-new-menu"; readonly projectKey: string; readonly defaultEnvironmentId: string | null }
+  | { readonly kind: "start-agent"; readonly projectKey: string; readonly place: StartPlace; readonly harness: string }
   | { readonly kind: "open-space"; readonly directory: string; readonly machine: string }
   | { readonly kind: "copy-text"; readonly text: string }
   | { readonly kind: "quote-reply"; readonly text: string }
