@@ -1,5 +1,5 @@
 import type { AsyncContext } from "gpui-kit"
-import { exec, openOverlay, run, setShared, shared, spaces, window } from "herdr"
+import { exec, run, setShared, shared, spaces, window } from "herdr"
 
 import {
   type ContextMenuAction,
@@ -19,6 +19,7 @@ import {
 import { openFiles, sameFile, setOpenFiles, setShownFile, shownFile } from "./file-view.ts"
 import { findNode, RIGHT_PANEL, RIGHT_STACK } from "./layout-tree.ts"
 import { liveLayout } from "./live-layout.ts"
+import { openMenu } from "./menu-overlay.ts"
 import { closeTab } from "./panel-tab-list.ts"
 import {
   closePanelFile,
@@ -49,7 +50,7 @@ export interface MenuPlace {
 export const openContextMenu = (items: readonly ContextMenuItem[], at: MenuPlace | null = null): void => {
   if (items.length === 0) return
 
-  openOverlay({
+  openMenu({
     mod: "vibest-context-menu",
     kind: "popup",
     width: MENU_WIDTH,
