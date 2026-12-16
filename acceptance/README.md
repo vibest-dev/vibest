@@ -17,7 +17,9 @@ bun acceptance/src/main.ts exec <slot> <dir> <command…>   # run a command in w
 bun acceptance/src/main.ts stop <slot>             # herdr-app by its pid, hc and vibestd through their sockets
 ```
 
-`seed` refuses a slot root that already exists: take a new name, never an existing run.
+`seed` refuses a slot root that already exists: take a new name, never an existing run. `stop` (and so `restore`) ends only
+the processes the slot started: herdr-app, vibestd and the hc core with everything under them. If any other process
+holds a file in `work/`, such as a person's shell, it lists them and refuses. `exec` refuses a directory outside `work/`.
 
 ## The slot
 

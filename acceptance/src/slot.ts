@@ -187,8 +187,15 @@ export class Slot {
   }
 
   async exec(dir: string, argv: ReadonlyArray<string>) {
+    const work = await fs.realpath(this.work)
+    const cwd = await fs.realpath(path.resolve(work, dir))
+    const inside = path.relative(work, cwd)
+
+    if (inside.startsWith("..") || path.isAbsolute(inside))
+      throw new Error(`exec runs only inside ${this.work}, not in ${cwd}`)
+
     const p = Bun.spawn([...argv], {
-      cwd: path.resolve(this.work, dir),
+      cwd,
       env: this.env(),
       stdio: ["inherit", "inherit", "inherit"],
     })
@@ -235,28 +242,40 @@ export class Slot {
   }
 
   async stop() {
-    const appPid = Number(await fs.readFile(this.appPidFile, "utf8").catch(() => ""))
-
-    if (appPid > 0) await endPid(appPid)
-    await fs.rm(this.appPidFile, { force: true })
+    const started = await this.startedProcesses()
 
     if (await exists(this.hcSocket)) await this.run(this.work, ["hc", "server", "stop"])
 
     if (await exists(path.join(this.vibestHome, "vibestd.json")))
       await this.run(this.work, [cli.binary, "server", "stop"])
 
-    for (const pid of this.processesInWork()) await endPid(pid)
-    const left = this.processesInWork()
+    for (const pid of started) await endPid(pid)
+    await fs.rm(this.appPidFile, { force: true })
+    const others = holders(this.work)
 
-    if (left.length > 0) throw new Error(`processes still hold files in ${this.work}: ${left.join(" ")}`)
+    if (others.length > 0)
+      throw new Error(
+        `processes this slot did not start hold files in ${this.work}; end them, then retry:\n${others.join("\n")}`,
+      )
   }
 
-  processesInWork() {
-    return Bun.spawnSync(["lsof", "-t", "+D", this.work], { stdout: "pipe", stderr: "ignore" })
-      .stdout.toString()
-      .split(/\s+/)
-      .map(Number)
-      .filter((pid) => Number.isInteger(pid) && pid > 1 && pid !== process.pid)
+  async startedProcesses() {
+    const recorded = async (file: string, read: (text: string) => number | undefined) =>
+      read(await fs.readFile(file, "utf8").catch(() => ""))
+
+    const roots = [
+      await recorded(this.appPidFile, (text) => Number(text) || undefined),
+      await recorded(path.join(this.vibestHome, "vibestd.json"), (text) => {
+        try {
+          return Number(JSON.parse(text).pid) || undefined
+        } catch {
+          return undefined
+        }
+      }),
+      ...pidsOf(["lsof", "-t", this.hcSocket]),
+    ].filter((pid) => pid !== undefined)
+
+    return descendantsOf(roots)
   }
 
   async save() {
@@ -291,6 +310,44 @@ export class Slot {
     await copyTree(this.baseline, this.work)
   }
 }
+
+const pidsOf = (argv: ReadonlyArray<string>) =>
+  Bun.spawnSync([...argv], { stdout: "pipe", stderr: "ignore" })
+    .stdout.toString()
+    .split(/\s+/)
+    .map(Number)
+    .filter((pid) => Number.isInteger(pid) && pid > 1 && pid !== process.pid)
+
+const descendantsOf = (roots: ReadonlyArray<number>) => {
+  const children = new Map<number, Array<number>>()
+
+  for (const line of Bun.spawnSync(["ps", "-A", "-o", "pid=,ppid="], { stdout: "pipe" })
+    .stdout.toString()
+    .split("\n")) {
+    const [pid, ppid] = line.trim().split(/\s+/).map(Number)
+
+    if (pid !== undefined && ppid !== undefined) children.set(ppid, [...(children.get(ppid) ?? []), pid])
+  }
+
+  const found = new Set<number>()
+
+  for (const queue = [...roots]; queue.length > 0;) {
+    const pid = queue.pop()!
+
+    if (found.has(pid)) continue
+    found.add(pid)
+    queue.push(...(children.get(pid) ?? []))
+  }
+
+  return [...found]
+}
+
+const holders = (dir: string) =>
+  pidsOf(["lsof", "-t", "+D", dir]).map((pid) => {
+    const command = Bun.spawnSync(["ps", "-o", "command=", "-p", String(pid)], { stdout: "pipe" }).stdout.toString()
+
+    return `${pid} ${command.trim()}`
+  })
 
 const exists = (file: string) =>
   fs.stat(file).then(
