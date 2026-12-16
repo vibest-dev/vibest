@@ -18,7 +18,17 @@ import { Effect, Exit, FileSystem, Layer, Path, Scope } from "effect"
 import { SqlClient } from "effect/sql"
 import { TestClock } from "effect/testing"
 
-import { pulling, test, session, tuiStart, finishExecution, idsOf, executionEnd, idleRow } from "./pi-session.ts"
+import {
+  pulling,
+  test,
+  session,
+  tuiStart,
+  finishExecution,
+  idsOf,
+  executionEnd,
+  idleRow,
+  prompted,
+} from "./pi-session.ts"
 
 describe("pi-vibest", () => {
   it("a delivered message renders its header; a message without detail is left to Pi", () => {
@@ -181,7 +191,7 @@ describe("pi-vibest", () => {
         })
 
         yield* s.emit("session_start", { reason: "startup" }, tuiStart)
-        yield* s.emit("input", { type: "input", text: "the launch task", source: "interactive" }, tuiStart)
+        yield* prompted(s, "the launch task", tuiStart)
         yield* Layer.build(Server.layer.pipe(Layer.provide(httpServer(layout.socket)), Layer.provide(Project.layer)))
         yield* untilVirtual(sessionStore.readyAt(id), (at) => at !== undefined)
         yield* TestClock.withLive(Effect.sleep("300 millis"))
@@ -408,7 +418,7 @@ describe("pi-vibest", () => {
   )
 
   test(
-    "an input event records what the user typed, in any session; an extension delivery does not",
+    "a prompt Pi starts records what the user typed, in any session; an extension delivery and a prompt Pi does not start (no model or API key) do not",
     Effect.gen(function* () {
       const sessionStore = yield* SessionStore.Service
       const sql = yield* SqlClient.SqlClient
@@ -440,10 +450,11 @@ describe("pi-vibest", () => {
       })
 
       yield* s.emit("session_start", { reason: "startup" }, { mode: "rpc" })
-      yield* s.emit("input", { type: "input", text: "hello from the pane", source: "interactive" })
+      yield* prompted(s, "hello from the pane")
       assert.deepStrictEqual(yield* messages(), [{ input: "hello from the pane", inbox: null }])
       yield* s.emit("input", { type: "input", text: "vibest handed this over", source: "extension" })
-      yield* s.emit("input", { type: "input", text: "again", source: "interactive" })
+      yield* s.emit("input", { type: "input", text: "no model or key to start it", source: "interactive" })
+      yield* prompted(s, "again")
       assert.deepStrictEqual(yield* messages(), [{ input: "hello from the pane\nagain", inbox: null }])
 
       const coordinator = yield* session({
@@ -452,7 +463,7 @@ describe("pi-vibest", () => {
       })
 
       yield* coordinator.emit("session_start", { reason: "startup" }, { mode: "rpc" })
-      yield* coordinator.emit("input", { type: "input", text: "the normal conversation", source: "interactive" })
+      yield* prompted(coordinator, "the normal conversation")
       assert.deepStrictEqual(
         yield* sql<{
           n: number
@@ -484,7 +495,7 @@ describe("pi-vibest", () => {
       })
 
       yield* s.emit("session_start", { reason: "startup" }, ctx)
-      yield* s.emit("input", { type: "input", text: "the task", source: "interactive" }, ctx)
+      yield* prompted(s, "the task", ctx)
       yield* until(
         sql<{
           started: number | null
@@ -550,7 +561,7 @@ describe("pi-vibest", () => {
       })
 
       yield* s.emit("session_start", { reason: "startup" }, tuiStart)
-      yield* s.emit("input", { type: "input", text: "initial cli argv prompt", source: "interactive" }, tuiStart)
+      yield* prompted(s, "initial cli argv prompt", tuiStart)
       yield* until(
         sql<{ started: number | null; typed: string | null }>`SELECT started_at AS started, typed FROM execution
           WHERE session_id = ${id} AND id = ${first}`.pipe(Effect.orDie),
@@ -573,7 +584,7 @@ describe("pi-vibest", () => {
         (rows) => rows[0]?.outcome === "completed",
       )
 
-      yield* s.emit("input", { type: "input", text: "human follow-up", source: "interactive" }, tuiStart)
+      yield* prompted(s, "human follow-up", tuiStart)
       yield* until(
         sql<{ typed: string | null }>`SELECT typed FROM execution WHERE session_id = ${id} AND id > ${first}`.pipe(
           Effect.orDie,
