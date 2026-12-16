@@ -65,6 +65,12 @@ export type RequestArgs<Id extends OperationId> = Args<Request<Id>, Target>
 
 type QueryValues = Readonly<Record<string, string | number | boolean | undefined>>
 
+export const sessionPage = (environmentId: string, cursor: string | undefined, stopped: boolean) =>
+  ({
+    environmentId,
+    query: { allProjects: "true", stopped: stopped ? "true" : undefined, limit: "500", cursor },
+  }) as const
+
 const queryText = (query: QueryValues): string => {
   const pairs = Object.entries(query)
     .filter(([, value]) => value !== undefined)

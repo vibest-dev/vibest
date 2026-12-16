@@ -95,6 +95,55 @@ export interface IssueFilter {
   readonly flipped: ReadonlySet<string>
 }
 
+const issueFold = (status: VibestIssueStatus, empty: boolean, filter: IssueFilter) => {
+  const key = filter.view === "board" ? "column-" + status : status
+  const folded = empty || (!filter.query.trim() && isClosedIssue(status))
+
+  return { key, folded: folded !== filter.flipped.has(key) }
+}
+
+export class IssueDetails implements IssueLinks {
+  live = new Map<string, VibestSession>()
+  readonly past = new Map<string, PastSession | null>()
+  readonly headings = new Map<string, string>()
+  private readonly revisions = new Map<string, { loadedAt: number; updatedAt: number }>()
+
+  reads(issues: readonly VibestIssue[], loadedAt: number, filter: IssueFilter) {
+    const environments = new Set<string>()
+    const files = new Set<string>()
+
+    for (const issue of issues) {
+      if (filter.statuses.size && !filter.statuses.has(issue.status)) continue
+
+      if (!filter.query.trim() && issueFold(issue.status, false, filter).folded) continue
+      const { issueId, updatedAt } = issue
+      const seen = this.revisions.get(issueId)
+      const changed = seen?.updatedAt !== updatedAt || seen.loadedAt !== loadedAt
+
+      if (changed) this.revisions.set(issueId, { loadedAt, updatedAt })
+
+      for (const ref of issue.sessions) {
+        const key = sessionKey(ref)
+
+        if (this.live.has(key) || (!changed && this.past.has(key))) continue
+
+        if (!this.past.has(key)) this.past.set(key, null)
+        environments.add(ref.environmentId)
+      }
+
+      if (!changed) continue
+
+      for (const ref of issue.artifacts) {
+        const rel = artifactRelPath(ref)
+
+        if (rel) files.add(rel)
+      }
+    }
+
+    return { environments, files }
+  }
+}
+
 export const issueResults = (issues: readonly VibestIssue[], links: IssueLinks, filter: IssueFilter) => {
   const needle = filter.query.trim().toLowerCase()
   const hits: VibestIssue[] = []
@@ -126,9 +175,7 @@ export const issueResults = (issues: readonly VibestIssue[], links: IssueLinks, 
     }
 
     if (rows.length === 0 && filter.view === "list") continue
-    const key = filter.view === "board" ? "column-" + status : status
-    const folded = rows.length === 0 || isClosedIssue(status)
-    groups.push({ status, rows, key, folded: needle ? rows.length === 0 : folded !== filter.flipped.has(key) })
+    groups.push({ status, rows, ...issueFold(status, rows.length === 0, filter) })
   }
 
   return { groups, hits }

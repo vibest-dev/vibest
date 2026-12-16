@@ -1,7 +1,7 @@
 import { ENVIRONMENT_ID_HEADER, PROJECT_HEADER } from "@vibest/schema/headers"
 import { describe, expect, it } from "vitest"
 
-import { requestFor, target } from "./vibest-api.ts"
+import { requestFor, sessionPage, target } from "./vibest-api.ts"
 import { LOCAL, MINI } from "./vibest-mock.ts"
 
 describe("target", () => {
@@ -9,6 +9,16 @@ describe("target", () => {
     expect(target("session.stop", { params: { sessionId: "ses 1" } })).toBe("/api/session/ses%201/stop")
     expect(target("issue.list", { query: { limit: "500", cursor: undefined } })).toBe("/api/issue?limit=500")
   })
+})
+
+it("reads native stopped sessions on their owner without forwarding a project scope", () => {
+  const request = requestFor({}, "session.list", sessionPage(MINI, "next", true))
+
+  expect(request.init.headers).toEqual({ [ENVIRONMENT_ID_HEADER]: MINI })
+  expect(request.path).toBe("/api/session?allProjects=true&stopped=true&limit=500&cursor=next")
+  expect(requestFor({}, "session.list", sessionPage(MINI, undefined, false)).path).toBe(
+    "/api/session?allProjects=true&limit=500",
+  )
 })
 
 it("edits only the chosen issue field as the person in the displayed project and environment", () => {

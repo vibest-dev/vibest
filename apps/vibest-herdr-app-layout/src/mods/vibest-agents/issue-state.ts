@@ -5,9 +5,14 @@ import { notify, readTextFile } from "herdr"
 import { isMarkdown } from "../../shared/file-editor.ts"
 import type { ProjectMember } from "../../shared/project-groups.ts"
 import { sessionKey, type VibestSession } from "../../shared/vibest-model.ts"
-import { projectSessions, updateIssue, type VibestIssue, type VibestIssueStatus } from "../../shared/vibest-source.ts"
-import { artifactHeading, type PastSession } from "./issue-data.ts"
-import { artifactFile, artifactRelPath, ISSUE_ORDER, type ProjectBundle } from "./panel-data.ts"
+import {
+  environmentSessions,
+  updateIssue,
+  type VibestIssue,
+  type VibestIssueStatus,
+} from "../../shared/vibest-source.ts"
+import { artifactHeading, IssueDetails, type IssueFilter } from "./issue-data.ts"
+import { artifactFile, ISSUE_ORDER, type ProjectBundle } from "./panel-data.ts"
 
 export class IssueState {
   readonly search = InputState.new({ placeholder: "Search issues" })
@@ -24,9 +29,8 @@ export class IssueState {
   reveal = false
   environmentId = ""
   memberKey = ""
-  live = new Map<string, VibestSession>()
-  past = new Map<string, PastSession | null>()
-  headings = new Map<string, string>()
+  details = new IssueDetails()
+  readonly searchFolds = new Set<string>()
 
   constructor(readonly cx: AsyncContext) {
     for (const input of [this.search, this.rename, this.statusSearch]) {
@@ -43,6 +47,7 @@ export class IssueState {
     }
 
     this.search.on("change", (_, changed) => {
+      this.searchFolds.clear()
       this.match = 0
       this.reveal = true
       changed.notify()
@@ -97,66 +102,53 @@ export class IssueState {
     })
   }
 
-  sync(member: ProjectMember, bundle: ProjectBundle, sessions: readonly VibestSession[], canRead: boolean): void {
+  sync(
+    member: ProjectMember,
+    bundle: ProjectBundle,
+    sessions: readonly VibestSession[],
+    canRead: boolean,
+    filter: IssueFilter,
+  ): void {
     if (this.memberKey !== bundle.memberKey) {
       this.memberKey = bundle.memberKey
       this.environmentId = bundle.environmentId
       this.menu = ""
       this.editing = null
-      this.past = new Map()
-      this.headings = new Map()
+      this.details = new IssueDetails()
     }
 
-    this.live = new Map(sessions.map((s) => [sessionKey(s.session), s]))
+    const details = this.details
+    details.live = new Map(sessions.map((s) => [sessionKey(s.session), s]))
 
     if (!canRead) return
+    const { environments, files } = details.reads(bundle.issues, bundle.loadedAt, filter)
 
-    const { past, headings } = this
-    const files: { rel: string; path: string; on: string | null }[] = []
-    let missing = false
-
-    for (const issue of bundle.issues) {
-      for (const ref of issue.sessions) {
-        const key = sessionKey(ref)
-
-        if (this.live.has(key) || past.has(key)) continue
-        past.set(key, null)
-        missing = true
-      }
-
-      if (!bundle.info || member.machine === undefined) continue
-
-      for (const ref of issue.artifacts) {
-        const rel = artifactRelPath(ref)
-
-        if (!rel || !isMarkdown(rel) || headings.has(rel)) continue
-        headings.set(rel, "")
-        files.push({ rel, ...artifactFile(bundle.info.artifacts, rel, member.machine) })
-      }
-    }
-
-    if (missing)
+    for (const owner of environments) {
       this.cx.spawn(async (task) => {
-        const list = await projectSessions(member.project.project.projectId, member.environmentId).catch(
-          (): never[] => [],
-        )
+        const list = await environmentSessions(owner, true).catch((): never[] => [])
 
         for (const s of list) {
           const key = sessionKey(s)
 
-          if (past.has(key)) past.set(key, { title: s.title, state: s.state })
+          if (details.past.has(key)) details.past.set(key, { title: s.title, state: s.state })
         }
 
         task.notify()
       })
+    }
 
-    if (files.length)
+    const folder = bundle.info?.artifacts
+    const on = member.machine
+    const docs = [...files].filter(isMarkdown)
+
+    if (folder && on !== undefined && docs.length)
       this.cx.spawn(async (task) => {
         await Promise.all(
-          files.map(async ({ rel, path, on }) => {
-            const text = await readTextFile(path, { on }).catch((): null => null)
+          docs.map(async (rel) => {
+            const file = artifactFile(folder, rel, on)
+            const text = await readTextFile(file.path, { on }).catch((): null => null)
 
-            if (text) headings.set(rel, artifactHeading(text))
+            if (text !== null) details.headings.set(rel, artifactHeading(text))
           }),
         )
         task.notify()

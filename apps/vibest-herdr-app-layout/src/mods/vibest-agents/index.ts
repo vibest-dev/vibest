@@ -189,10 +189,14 @@ export default class Agents extends View {
 
     const bundle = withFeedIssues(loaded, member?.project.project.projectId, this.feed.issues)
 
+    const query = this.tab === "issues" ? this.issues.search.value().trim() : ""
+    const flipped = query ? this.issues.searchFolds : this.flipped
+    const issueFilter = { query, flipped, view: this.issuesView, statuses: this.issues.statuses }
+
     if (!checking()) {
       if (this.tab === "issues" && bundle && member) {
         const canRead = mayRead(state, this.feed.lease, member, this.startedAt, Date.now())
-        this.issues.sync(member, bundle, state.sessions, canRead)
+        this.issues.sync(member, bundle, state.sessions, canRead, issueFilter)
       }
 
       setPanelFocus("agents", this.handle.is_focused() || this.issues.inputFocused)
@@ -202,8 +206,8 @@ export default class Agents extends View {
     const ui: InspectorUi = {
       tab: this.tab,
       now: this.now,
-      flipped: this.flipped,
-      issuesView: this.issuesView,
+      flipped,
+      issueFilter,
       issues: this.issues,
       toggleIssuesView: (cx) => {
         this.issuesView = this.issuesView === "board" ? "list" : "board"
@@ -218,7 +222,7 @@ export default class Agents extends View {
       },
       onKeyDown: (e, cx) => this.onKeyDown(e, cx),
       toggleGroup: (status, cx) => {
-        if (!this.flipped.delete(status)) this.flipped.add(status)
+        if (!flipped.delete(status)) flipped.add(status)
 
         cx.notify()
       },

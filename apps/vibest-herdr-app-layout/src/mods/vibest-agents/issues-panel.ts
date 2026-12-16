@@ -114,7 +114,7 @@ const chip = (t: Theme, id: string, { label, target }: IssueChip, ui: InspectorU
 const issueCard = (t: Theme, row: IssueRow, ui: InspectorUi): Element => {
   const { issue, title, subtitle, chips, target } = row
   const state = ui.issues
-  const board = ui.issuesView === "board"
+  const board = ui.issueFilter.view === "board"
   const closed = isClosedIssue(issue.status)
   const editing = state.editing?.issueId === issue.issueId
 
@@ -176,7 +176,7 @@ const issueCard = (t: Theme, row: IssueRow, ui: InspectorUi): Element => {
 }
 
 const heading = (t: Theme, g: IssueGroup, ui: InspectorUi): Element => {
-  const board = ui.issuesView === "board"
+  const board = ui.issueFilter.view === "board"
 
   return h_flex()
     .id("issues-" + g.key)
@@ -324,7 +324,7 @@ const toolbar = (t: Theme, ui: InspectorUi): Element => {
       iconButton(
         t,
         "issues-view",
-        ui.issuesView === "board" ? "mods/vibest-agents/view-list.svg" : "mods/vibest-agents/view-board.svg",
+        ui.issueFilter.view === "board" ? "mods/vibest-agents/view-list.svg" : "mods/vibest-agents/view-board.svg",
         (cx) => ui.toggleIssuesView(cx),
       ),
     )
@@ -341,12 +341,7 @@ export const issuesBody = (
   const state = ui.issues
   const issues = bundle?.issues ?? []
 
-  const { groups, hits } = issueResults(issues, state, {
-    query: state.search.value(),
-    statuses: state.statuses,
-    view: ui.issuesView,
-    flipped: ui.flipped,
-  })
+  const { groups, hits } = issueResults(issues, state.details, ui.issueFilter)
 
   state.count = hits.length
 
@@ -381,5 +376,5 @@ export const issuesBody = (
 
   if (!groups.some((g) => g.rows.length)) return body.child("No matching issues")
 
-  return body.child(ui.issuesView === "board" ? board(t, groups, ui, active) : list(t, groups, ui, active))
+  return body.child(ui.issueFilter.view === "board" ? board(t, groups, ui, active) : list(t, groups, ui, active))
 }

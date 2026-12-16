@@ -15,7 +15,7 @@ import {
 } from "../../shared/vibest-model.ts"
 import type { VibestAttention, VibestIssue, VibestIssueStatus } from "../../shared/vibest-source.ts"
 import { emptyState } from "../../shared/watch-state.ts"
-import { type IssueLinks, type IssueFilter, issueResults, artifactHeading } from "./issue-data.ts"
+import { type IssueLinks, type IssueFilter, IssueDetails, issueResults, artifactHeading } from "./issue-data.ts"
 import {
   activeProjectMember,
   agentCards,
@@ -192,6 +192,18 @@ describe("panel-data", () => {
     ])
     expect(results.groups[0]?.rows[0]?.chips[0]?.label.matches).toEqual([{ start: 0, end: 5, index: 2 }])
     expect(issueResults(issues, links, filter).groups.map((g) => g.folded)).toEqual([false, true])
+  })
+
+  it("lets a search fold its matches without changing the folds used outside search", () => {
+    const issues = [makeIssue(1, "done")]
+    const flipped = new Set<string>()
+    const search = { ...filter, query: "issue", flipped }
+    const done = issueResults(issues, links, search).groups[0]!
+
+    expect(done.folded).toBe(false)
+    flipped.add(done.key)
+    expect(issueResults(issues, links, search).groups[0]?.folded).toBe(true)
+    expect(issueResults(issues, links, filter).groups[0]?.folded).toBe(true)
   })
 
   it("reads a project, on this machine or another, only from a live watch that lists it there", () => {
@@ -599,6 +611,26 @@ describe("a remote project's open panel", () => {
         { ...issue, environmentId: remote.environmentId, title: "New", updatedAt: issue.updatedAt + 1 },
       ])?.issues,
     ).toEqual([issue])
+  })
+
+  it("refreshes linked details on issue updates and new project snapshots, not on redraw", () => {
+    const stopped = makeSession({ environmentId: MINI, title: "Reviewer", state: "stopped", address: null }).session
+    const linked = { ...issue, sessions: [stopped], artifacts: ["artifacts/note.md"] }
+    const details = new IssueDetails()
+    const reads = { environments: new Set([MINI]), files: new Set(["note.md"]) }
+
+    expect(details.reads([linked], bundle.loadedAt, filter)).toEqual(reads)
+    details.past.set(sessionKey(stopped), stopped)
+    details.headings.set("note.md", "Draft")
+    expect(details.reads([linked], bundle.loadedAt, filter)).toEqual({ environments: new Set(), files: new Set() })
+
+    const updated = { ...linked, updatedAt: linked.updatedAt + 1 }
+    expect(details.reads([updated], bundle.loadedAt, filter)).toEqual(reads)
+    details.headings.set("note.md", "Ready")
+    expect(details.reads([updated], bundle.loadedAt + 1, filter)).toEqual(reads)
+    details.past.set(sessionKey(stopped), { title: stopped.title, state: "archived" })
+    const row = issueResults([updated], details, filter).groups[0]!.rows[0]!
+    expect(row.chips.map((chip) => chip.label.value)).toEqual(["Ready", "Archived · Reviewer"])
   })
 
   it("opens an artifact on the machine the project is on", () => {
