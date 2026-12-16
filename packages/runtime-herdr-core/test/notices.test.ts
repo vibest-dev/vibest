@@ -74,6 +74,13 @@ const workingEvent = (seq: number) =>
     params: { data: { status: { state: "working" } }, seq, terminal: "t1", type: "status" },
   })
 
+const labelledEvent = (seq: number, record: string) =>
+  JSON.stringify({
+    jsonrpc: "2.0",
+    method: "event",
+    params: { data: { labels: {}, record: JSON.parse(record) }, seq, terminal: "t1", type: "labels" },
+  })
+
 const MISSED = JSON.stringify({ jsonrpc: "2.0", method: "missed", params: {} })
 
 const Request = Schema.decodeUnknownEffect(
@@ -112,7 +119,8 @@ const fakeCore = Effect.gen(function* () {
       })
 
       if (request.method === "events.subscribe") {
-        yield* reply(`{"channel":null,"seq":0,"terminals":[${yield* terminalJson}]}`)
+        const matching = (yield* Ref.get(labels))["vibest.runtime"] === "hc"
+        yield* reply(`{"channel":null,"seq":0,"terminals":[${matching ? yield* terminalJson : ""}]}`)
         const closed = yield* Deferred.make<void>()
         yield* Queue.offer(subscribers, {
           push: (pushed) => writer.write(`${pushed}\n`).pipe(Effect.orDie),
@@ -249,6 +257,24 @@ describe("runtime-herdr-core against a fake core", () => {
       yield* sub.push(workingEvent(2))
       assert.deepStrictEqual(yield* core.next, { type: "status", terminal: core.terminal, status: "working" })
       assert.isTrue((yield* core.runtime.process(core.terminal)).running)
+    }),
+  )
+
+  live(
+    "a terminal labelled into the filter while a program runs in it publishes its exit back at the shell",
+    Effect.gen(function* () {
+      const core = yield* fakeCore
+      yield* Ref.set(core.labels, {})
+      yield* Ref.set(core.foreground, sleeping)
+      const sub = yield* core.follow
+      yield* Ref.set(core.labels, { "vibest.runtime": "hc" })
+      yield* sub.push(labelledEvent(1, recordedTerminal(sleeping, { "vibest.runtime": "hc" })))
+      yield* Ref.set(core.foreground, shell)
+      yield* sub.push(foregroundEvent(2, shell))
+      assert.deepStrictEqual(yield* core.next.pipe(Effect.timeout("3 seconds")), {
+        type: "exited",
+        terminal: core.terminal,
+      })
     }),
   )
 
