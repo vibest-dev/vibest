@@ -39,17 +39,20 @@ export type OutboxRow = {
 }
 
 export const ofRemote = (sql: SqlClient.SqlClient, session: Statement.Fragment, scope: RemoteScope) =>
-  scope.session === undefined
-    ? sql`NOT EXISTS (WITH RECURSIVE line(id) AS (
-        SELECT ${session} UNION SELECT a.parent_session_id FROM session a JOIN line ON a.id = line.id
-          WHERE a.parent_session_id IS NOT NULL)
-      SELECT 1 FROM session o WHERE o.id IN (SELECT id FROM line) AND o.origin_environment_id IS NOT NULL
-        AND (o.origin_environment_id <> ${scope.remote} OR (${scope.project} <> '' AND o.origin_project_id <> ${scope.project})))`
-    : sql`EXISTS (WITH RECURSIVE line(id) AS (
+  scope.session !== undefined
+    ? sql`EXISTS (WITH RECURSIVE line(id) AS (
         SELECT ${session} UNION SELECT a.parent_session_id FROM session a JOIN line ON a.id = line.id
           WHERE a.parent_session_id IS NOT NULL)
       SELECT 1 FROM session o WHERE o.id IN (SELECT id FROM line) AND o.origin_environment_id = ${scope.remote}
         AND o.origin_project_id = ${scope.project} AND o.origin_session_id = ${scope.session})`
+    : scope.project !== ""
+      ? sql`EXISTS (SELECT 1 FROM session o WHERE o.id = ${session} AND o.origin_environment_id = ${scope.remote}
+          AND o.origin_project_id = ${scope.project})`
+      : sql`NOT EXISTS (WITH RECURSIVE line(id) AS (
+          SELECT ${session} UNION SELECT a.parent_session_id FROM session a JOIN line ON a.id = line.id
+            WHERE a.parent_session_id IS NOT NULL)
+        SELECT 1 FROM session o WHERE o.id IN (SELECT id FROM line) AND o.origin_environment_id IS NOT NULL
+          AND o.origin_environment_id <> ${scope.remote})`
 
 export const queueForRemote = (
   sql: SqlClient.SqlClient,

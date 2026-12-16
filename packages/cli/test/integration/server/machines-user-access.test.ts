@@ -117,6 +117,45 @@ describe("the user on A and sessions created on B", () => {
   )
 
   it.effect(
+    "the user on A in a project lists only the sessions that project started on B, and still gets a B-local session by id",
+    () =>
+      Effect.gen(function* () {
+        const { a, b } = yield* twoMachines()
+        const now = yield* Clock.currentTimeMillis
+        const own = SessionId.make(newSessionId())
+        const localOnB = SessionId.make(newSessionId())
+        yield* b.db.session.insertSession(
+          peerRow(own, { name: "from-this-project", createdAt: now, lastActiveAt: now }),
+          b.project,
+          { origin: { environmentId: a.id, projectId: a.project } },
+        )
+        yield* b.db.session.insertSession(
+          peerRow(localOnB, { name: "local-on-b", createdAt: now, lastActiveAt: now }),
+          b.project,
+          { cwd: b.directory },
+        )
+        const inProject = { ...cliHeaders(a.project), [ENVIRONMENT_ID_HEADER]: b.id }
+
+        const listed = yield* withHeaders(
+          a.raw["server.session"]["session.list"]({ headers: {}, query: { stopped: true } }),
+          inProject,
+        )
+
+        assert.deepStrictEqual(
+          listed.data.map((row) => row.sessionId),
+          [own],
+        )
+
+        const got = yield* withHeaders(
+          a.raw["server.session"]["session.get"]({ params: { sessionId: localOnB } }),
+          inProject,
+        )
+
+        assert.strictEqual(got.session.sessionId, localOnB)
+      }).pipe(Effect.scoped, Effect.provide(services)),
+  )
+
+  it.effect(
     "session.list with unarchived=true includes stopped-but-unarchived sessions and excludes archived ones, locally and on a remote machine",
     () =>
       Effect.gen(function* () {
