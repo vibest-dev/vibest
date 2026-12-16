@@ -49,7 +49,7 @@ export const resolveFocusedVibestSession = (
   }
 
   const bySession = groupLookup(groups)
-  const direct = [focus.terminal, focus.shown].filter((t): t is string => t !== null)
+  const direct = focus.pane === null ? [] : [focus.terminal, focus.shown].filter((t): t is string => t !== null)
 
   for (const terminal of direct) {
     const match = byTerminal.get(terminal)

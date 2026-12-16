@@ -4,7 +4,7 @@ import { div, type Element } from "gpui-kit"
 import { card, chevron } from "../../shared/card.ts"
 import { iconButton } from "../../shared/icon-button.ts"
 import type { ProjectMember, ProjectGroup } from "../../shared/project-groups.ts"
-import { relativeTime, showSession } from "../../shared/session-ui.ts"
+import { peekSession, relativeTime } from "../../shared/session-ui.ts"
 import { BODY, META, SECTION } from "../../shared/text-size.ts"
 import type { Theme } from "../../shared/theme-colors.ts"
 import {
@@ -52,7 +52,7 @@ const issueCard = (t: Theme, issue: VibestIssue, group: ProjectGroup | undefined
       el
         .cursor_pointer()
         .hover((s) => s.bg(t.hover))
-        .on_click(() => showSession(opens!, group)),
+        .on_click(() => peekSession(opens!)),
     )
     .child(
       div()
@@ -79,7 +79,7 @@ const issueCard = (t: Theme, issue: VibestIssue, group: ProjectGroup | undefined
                 `issue-ses-${issue.issueId}-${idx}`,
                 info.label,
                 "terminal",
-                info.session?.address ? () => showSession(info.session!, group) : null,
+                info.session?.address ? () => peekSession(info.session!) : null,
               ),
             ),
           )
