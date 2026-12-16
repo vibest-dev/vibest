@@ -4,13 +4,14 @@ import { home } from "herdr"
 
 import { actionPill } from "../../shared/card.ts"
 import { openProjectContextMenu } from "../../shared/context-menu.ts"
-import { iconButton } from "../../shared/icon-button.ts"
+import { iconButton, INLINE_ICON } from "../../shared/icon-button.ts"
 import { machineIcon } from "../../shared/machine-icons.ts"
+import { MARK, markTile } from "../../shared/mark-tile.ts"
 import { otherEnvironments, type ProjectGroup } from "../../shared/project-groups.ts"
 import { chosenMark, type MarkChoice } from "../../shared/project-mark.ts"
 import { projectStatus } from "../../shared/project-status.ts"
 import { openProject, openProjectNewMenu, relativeTime, type Selected, statusText } from "../../shared/session-ui.ts"
-import { BODY, META } from "../../shared/text-size.ts"
+import { BODY, META, SECTION } from "../../shared/text-size.ts"
 import type { Theme } from "../../shared/theme-colors.ts"
 import { CLEAR, RADIUS, RADIUS_SMALL } from "../../shared/tokens.ts"
 import type { MachineLinkRow } from "./machine-links.ts"
@@ -43,8 +44,6 @@ const MODS_BUTTON: Record<ModsUpdate["step"], string> = {
 const ROW = 32
 const LINK_ROW = 44
 const HEADER = 32
-const MARK = 20
-const MARK_WIDE = 26
 
 export class ProjectsView {
   constructor(
@@ -89,20 +88,7 @@ export class ProjectsView {
 
     if (picture !== null) return image(picture).size(MARK).flex_none().rounded(RADIUS_SMALL)
 
-    const mark = chosenMark(g.label, choice)
-
-    return h_flex()
-      .h(MARK)
-      .w(MARK_WIDE)
-      .flex_none()
-      .rounded(RADIUS_SMALL)
-      .bg(mark.fill)
-      .items_center()
-      .justify_center()
-      .text_size(META)
-      .font_bold()
-      .text_color(mark.color)
-      .child(mark.text)
+    return markTile(chosenMark(g.label, choice))
   }
 
   card(g: ProjectGroup): string {
@@ -159,7 +145,7 @@ export class ProjectsView {
           elsewhere.map((member) =>
             svg(machineIcon(member.machine ?? member.environmentId))
               .id(`on-${member.environmentId}-${g.key}`)
-              .size(MARK)
+              .size(INLINE_ICON)
               .flex_none()
               .text_color(t.dim)
               .tooltip(g.members.some((m) => m.label === null) ? `Also on ${member.label}` : `On ${member.label}`),
@@ -202,7 +188,7 @@ export class ProjectsView {
       )
       .child(
         svg(machineIcon(row.environmentId ?? row.name))
-          .size(MARK)
+          .size(INLINE_ICON)
           .flex_none()
           .text_color(t.dim),
       )
@@ -271,7 +257,7 @@ export class ProjectsView {
         .text_size(META)
         .text_color(t.dim)
         .gap(8)
-        .child(div().flex_none().child("Projects"))
+        .child(div().flex_none().text_size(SECTION).font_semibold().text_color(t.muted).child("Projects"))
         .child(div().flex_1().min_w(0).truncate().text_right().child(note))
         .child(iconButton(t, "project-new", "plus", () => this.ui.addProject())),
       projectRows,

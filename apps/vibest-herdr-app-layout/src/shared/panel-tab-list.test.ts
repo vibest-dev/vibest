@@ -1,7 +1,16 @@
 import { expect, test } from "vitest"
 
 import type { PanelFile } from "./file-view.ts"
-import { activePanelTab, closeTab, moveTab, parseOpenTabs } from "./panel-tab-list.ts"
+import {
+  activePanelTab,
+  closeTab,
+  FILE_TAB_MAX,
+  labelsFit,
+  tabClosable,
+  tabWidth,
+  moveTab,
+  parseOpenTabs,
+} from "./panel-tab-list.ts"
 
 test("only some tabs are open until the user opens more", () => {
   expect(parseOpenTabs("")).toEqual(["overview", "agents", "changes"])
@@ -58,4 +67,45 @@ test("activePanelTab returns -1 when no open built-in or file tab matches", () =
   expect(activePanelTab(open, [], "issues", null)).toEqual({ index: -1, key: null })
   expect(activePanelTab(open, [], null, null)).toEqual({ index: -1, key: null })
   expect(activePanelTab(open, [existing], "agents", file)).toEqual({ index: -1, key: null })
+})
+
+test("the default tabs keep their labels in a 480 px panel; five open tabs do not fit", () => {
+  expect(
+    labelsFit(
+      ["Overview", "Agents", "Changes"].map((l) => tabWidth(l)),
+      408,
+      8,
+    ),
+  ).toBe(true)
+  expect(
+    labelsFit(
+      ["Overview", "Agents", "Changes", "Issues 8", "Notes"].map((l) => tabWidth(l)),
+      408,
+      8,
+    ),
+  ).toBe(false)
+})
+
+test("a long file name counts only as wide as its capped tab", () => {
+  const widths = [
+    ...["Overview", "Agents", "Changes"].map((l) => tabWidth(l)),
+    tabWidth("a-very-long-generated-module-name-for-testing.ts", FILE_TAB_MAX),
+  ]
+
+  expect(widths.at(-1)).toBe(FILE_TAB_MAX)
+  expect(labelsFit(widths, 528, 8)).toBe(true)
+})
+
+test("the pinned Overview tab reserves no close button, so the default tabs keep their labels at 368 px", () => {
+  const open = ["overview", "agents", "changes"] as const
+
+  expect(tabClosable("overview", open)).toBe(false)
+  expect(tabClosable("agents", open)).toBe(true)
+  expect(
+    labelsFit(
+      ["Overview", "Agents", "Changes"].map((l) => tabWidth(l)),
+      296,
+      8,
+    ),
+  ).toBe(true)
 })
