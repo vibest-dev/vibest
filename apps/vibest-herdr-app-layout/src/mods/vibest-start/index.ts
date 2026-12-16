@@ -4,10 +4,10 @@ import { checking } from "herdr"
 
 import { chevron } from "../../shared/card.ts"
 import { harnessProblem, harnessView } from "../../shared/harness-list.ts"
-import { ICON } from "../../shared/icon-button.ts"
+import { CHROME_ICON } from "../../shared/icon-button.ts"
 import { machineIcon } from "../../shared/machine-icons.ts"
 import { chooseEnvironment, startPlace, startRequest, startTop } from "../../shared/session-ui.ts"
-import { SMALL, TEXT } from "../../shared/text-size.ts"
+import { BODY, META } from "../../shared/text-size.ts"
 import { type Theme, themeColors } from "../../shared/theme-colors.ts"
 import { RADIUS } from "../../shared/tokens.ts"
 import { type EnvironmentPlace, type VibestHarness } from "../../shared/vibest-model.ts"
@@ -65,7 +65,7 @@ export default class Start extends View {
       .gap(8)
       .items_center()
       .rounded(RADIUS)
-      .text_size(TEXT())
+      .text_size(BODY)
       .text_color(open === null ? t.muted : t.foreground)
       .cursor_pointer()
       .hover((s) => s.bg(t.hover))
@@ -81,7 +81,7 @@ export default class Start extends View {
           .flex_none(),
       )
       .child(div().flex_1().min_w(0).truncate().child(placeName(place)))
-      .when(open !== null, (el) => el.child(chevron(open).size(ICON)))
+      .when(open !== null, (el) => el.child(chevron(open).size(CHROME_ICON)))
   }
 
   row(t: Theme, harness: VibestHarness): Element {
@@ -98,7 +98,7 @@ export default class Start extends View {
       .rounded(RADIUS)
       .border(1)
       .border_color(t.border)
-      .text_size(TEXT())
+      .text_size(BODY)
       .text_color(usable ? t.foreground : t.dim)
       .when(usable, (el) => el.cursor_pointer().hover((s) => s.bg(t.hover)))
       .on_click((_, cx) => {
@@ -111,7 +111,7 @@ export default class Start extends View {
           .truncate()
           .child(this.starting === harness.id ? `Starting ${harness.id}…` : harness.id),
       )
-      .when(problem !== "", (el) => el.child(div().flex_none().text_size(SMALL()).child(problem)))
+      .when(problem !== "", (el) => el.child(div().flex_none().text_size(META).child(problem)))
   }
 
   render(): Element {
@@ -137,7 +137,7 @@ export default class Start extends View {
           .gap(8)
           .child(
             div()
-              .text_size(TEXT())
+              .text_size(BODY)
               .font_semibold()
               .text_color(t.foreground)
               .child(request?.label ?? ""),
@@ -145,7 +145,7 @@ export default class Start extends View {
           .child(
             div()
               .pb(8)
-              .text_size(SMALL())
+              .text_size(META)
               .text_color(t.muted)
               .child(
                 request?.fresh
@@ -167,12 +167,12 @@ export default class Start extends View {
           .when(listed?.loading === true && note === "", (el) =>
             el.child(
               div()
-                .text_size(SMALL())
+                .text_size(META)
                 .text_color(t.dim)
                 .child(`Loading harnesses on ${placeName(place).toLowerCase()}…`),
             ),
           )
-          .when(note !== "", (el) => el.child(div().text_size(SMALL()).text_color(t.blocked).child(note))),
+          .when(note !== "", (el) => el.child(div().text_size(META).text_color(t.blocked).child(note))),
       )
   }
 }

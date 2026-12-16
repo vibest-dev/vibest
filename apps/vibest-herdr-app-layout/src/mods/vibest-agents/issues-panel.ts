@@ -2,10 +2,10 @@ import { h_flex, v_flex } from "gpui-base"
 import { div, type Element } from "gpui-kit"
 
 import { card, chevron } from "../../shared/card.ts"
-import { ICON, iconButton } from "../../shared/icon-button.ts"
+import { CHROME_ICON, iconButton } from "../../shared/icon-button.ts"
 import type { ProjectMember, ProjectGroup } from "../../shared/project-groups.ts"
 import { relativeTime, showSession } from "../../shared/session-ui.ts"
-import { SMALL, TEXT } from "../../shared/text-size.ts"
+import { BODY, META } from "../../shared/text-size.ts"
 import type { Theme } from "../../shared/theme-colors.ts"
 import {
   CARD_INSET_X,
@@ -41,7 +41,7 @@ import {
 } from "./panel-data.ts"
 import { chipButton, noProject, statusIcon } from "./panel-parts.ts"
 
-const TEXT_INDENT = ICON + INLINE_GAP
+const TEXT_INDENT = CHROME_ICON + INLINE_GAP
 
 const FAILURES: Readonly<Record<BundleFailure, string>> = {
   load: ISSUES_NOT_LOADED,
@@ -62,13 +62,13 @@ const issueCard = (t: Theme, issue: VibestIssue, group: ProjectGroup | undefined
         .gap(INLINE_GAP)
         .items_center()
         .child(statusIcon(t, issue.status))
-        .child(div().flex_1().text_size(SMALL()).text_color(t.dim).child(`I-${issue.number}`))
-        .child(div().flex_none().text_size(SMALL()).text_color(t.dim).child(relativeTime(issue.updatedAt, ui.now))),
+        .child(div().flex_1().text_size(META).text_color(t.dim).child(`I-${issue.number}`))
+        .child(div().flex_none().text_size(META).text_color(t.dim).child(relativeTime(issue.updatedAt, ui.now))),
     )
     .child(
       div()
         .pl(TEXT_INDENT)
-        .text_size(TEXT())
+        .text_size(BODY)
         .text_color(closed ? t.muted : t.foreground)
         .when(closed, (el) => el.line_through())
         .child(issue.title),
@@ -114,10 +114,10 @@ const statusHeading = (t: Theme, status: VibestIssueStatus, count: number | null
   h_flex()
     .gap(INLINE_GAP)
     .items_center()
-    .text_size(TEXT())
+    .text_size(BODY)
     .child(statusIcon(t, status))
     .child(div().font_medium().text_color(t.foreground).child(issueLabel(status)))
-    .when(count !== null, (el) => el.child(div().text_size(SMALL()).text_color(t.dim).child(String(count))))
+    .when(count !== null, (el) => el.child(div().text_size(META).text_color(t.dim).child(String(count))))
 
 const columnKey = (status: VibestIssueStatus): string => `column-${status}`
 
@@ -217,7 +217,7 @@ const issuesToolbar = (t: Theme, open: number, ui: InspectorUi): Element =>
     .pl(CARD_INSET_X)
     .gap(INLINE_GAP)
     .items_center()
-    .child(div().flex_1().text_size(SMALL()).text_color(t.dim).child(`${open} open`))
+    .child(div().flex_1().text_size(META).text_color(t.dim).child(`${open} open`))
     .child(
       iconButton(t, "issues-view", ui.issuesView === "board" ? "layers" : "sidebar", (cx) => ui.toggleIssuesView(cx)),
     )
@@ -246,10 +246,10 @@ export const issuesBody = (
     .gap(SECTION_GAP)
     .overflow_y_scrollbar()
     .when(attention.length > 0, (el) => el.child(attentionSection(t, attention, issuesById, group, ui)))
-    .when(note !== "", (el) => el.child(div().text_size(SMALL()).text_color(t.dim).child(note)))
-    .when(loading, (el) => el.child(div().text_size(TEXT()).text_color(t.dim).child("Loading issues…")))
+    .when(note !== "", (el) => el.child(div().text_size(META).text_color(t.dim).child(note)))
+    .when(loading, (el) => el.child(div().text_size(BODY).text_color(t.dim).child("Loading issues…")))
     .when(!loading && note === "" && groups.length === 0 && attention.length === 0, (el) =>
-      el.child(div().text_size(TEXT()).text_color(t.muted).child("No issues in this project yet.")),
+      el.child(div().text_size(BODY).text_color(t.muted).child("No issues in this project yet.")),
     )
     .when(issues.length > 0, (el) => el.child(issuesToolbar(t, openIssueCount(issues), ui)))
     .when(ui.issuesView === "board" && issues.length > 0, (el) =>

@@ -2,11 +2,11 @@ import { h_flex, type ScrollHandle } from "gpui-base"
 import { type Context, div, type Element, svg } from "gpui-kit"
 import { run } from "herdr"
 
-import { icon, iconButton, SMALL_ICON } from "../../shared/icon-button.ts"
+import { icon, iconButton, INLINE_ICON } from "../../shared/icon-button.ts"
 import { RIGHT_PANEL } from "../../shared/layout-tree.ts"
 import { machineIcon } from "../../shared/machine-icons.ts"
 import { EDGE } from "../../shared/metrics.ts"
-import { TEXT } from "../../shared/text-size.ts"
+import { BODY } from "../../shared/text-size.ts"
 import type { Theme } from "../../shared/theme-colors.ts"
 import { cardTab, RADIUS, RADIUS_SMALL } from "../../shared/tokens.ts"
 import { isAgentStatus, SHOWS_MARK, STATUS_TONE } from "../../shared/vibest-model.ts"
@@ -31,7 +31,6 @@ export interface TopbarUi {
 
 const TAB_HEIGHT = 28
 const TAB_WIDTH = 152
-const TOPBAR_BUTTON = 28
 const REMOTE_ICON = 12
 const DOT = 8
 const CLOSE_SIZE = 16
@@ -39,7 +38,6 @@ const DRAG_MIN_W = 24
 
 const panelButton = (t: Theme, on: boolean): Element =>
   iconButton(t, "panel-right", "panel-right", () => run(on ? "layout.hide" : "layout.show", { id: RIGHT_PANEL }), {
-    size: TOPBAR_BUTTON,
     on,
   })
 
@@ -68,7 +66,7 @@ const closeButton = (t: Theme, id: string, onClose: (cx: Context) => void): Elem
       cx.stop_propagation()
       onClose(cx)
     })
-    .child(svg(icon("x")).size(SMALL_ICON))
+    .child(svg(icon("x")).size(INLINE_ICON))
 
 const trailingSlot = (
   t: Theme,
@@ -164,15 +162,11 @@ export const topbarView = (t: Theme, state: TopbarState, win: TopbarWindow, ui: 
     .gap(4)
     .items_center()
     .bg(t.background)
-    .text_size(TEXT())
+    .text_size(BODY)
     .when(state.sidebarHidden, (el) =>
       el.child(
-        iconButton(
-          t,
-          "toggle-sidebar",
-          "mods/vibest-topbar/panel-left-open.svg",
-          () => run("layout.toggle", { id: "sidebar" }),
-          { size: TOPBAR_BUTTON },
+        iconButton(t, "toggle-sidebar", "mods/vibest-topbar/panel-left-open.svg", () =>
+          run("layout.toggle", { id: "sidebar" }),
         ),
       ),
     )
@@ -201,8 +195,8 @@ export const topbarView = (t: Theme, state: TopbarState, win: TopbarWindow, ui: 
         .when(state.shownPanel === null, (el) => el.child(panelButton(t, false)))
         .when(win.buttons, (el) =>
           el
-            .child(iconButton(t, "minimize", "minus", () => run("window.minimize"), { size: TOPBAR_BUTTON }))
-            .child(iconButton(t, "maximize", "square", () => run("window.maximize"), { size: TOPBAR_BUTTON }))
-            .child(iconButton(t, "close-window", "x", () => run("window.close"), { size: TOPBAR_BUTTON })),
+            .child(iconButton(t, "minimize", "minus", () => run("window.minimize")))
+            .child(iconButton(t, "maximize", "square", () => run("window.maximize")))
+            .child(iconButton(t, "close-window", "x", () => run("window.close"))),
         ),
     )

@@ -1,8 +1,8 @@
 import { h_flex } from "gpui-base"
 import { type Color, type Context, div, type Element, svg } from "gpui-kit"
 
-import { BUTTON, icon, SMALL_ICON } from "./icon-button.ts"
-import { SMALL, TEXT } from "./text-size.ts"
+import { HIT_BOX, icon, INLINE_ICON } from "./icon-button.ts"
+import { BODY, META } from "./text-size.ts"
 import type { Theme } from "./theme-colors.ts"
 import {
   CARD_INSET_X,
@@ -25,11 +25,11 @@ export const card = (t: Theme, el: Box, surface: CardSurface): Box =>
 
 export const chevron = (shown: boolean): Box =>
   svg(icon(shown ? "chevron-down" : "chevron-right"))
-    .size(SMALL_ICON)
+    .size(INLINE_ICON)
     .flex_none()
 
 export const chevronButton = (shown: boolean): Element =>
-  h_flex().size(BUTTON).flex_none().items_center().justify_center().child(chevron(shown))
+  h_flex().size(HIT_BOX).flex_none().items_center().justify_center().child(chevron(shown))
 
 export const sectionLabel = (text: string, color: Color): Box =>
   h_flex()
@@ -37,14 +37,14 @@ export const sectionLabel = (text: string, color: Color): Box =>
     .h(ROW_HEIGHT)
     .gap(INLINE_GAP)
     .items_center()
-    .text_size(SMALL())
+    .text_size(META)
     .child(div().font_medium().text_color(color).child(text))
 
 export const foldRow = (t: Theme, id: string, label: string, open: boolean, toggle: (cx: Context) => void): Box =>
   quietSurface(t, h_flex().id(id).flex_none().h(CARD_ROW_HEIGHT).px(CARD_INSET_X))
     .gap(INLINE_GAP)
     .items_center()
-    .text_size(TEXT())
+    .text_size(BODY)
     .text_color(t.muted)
     .hover((s) => s.text_color(t.foreground))
     .cursor_pointer()
@@ -71,7 +71,7 @@ export const actionPill = (
     .border(1)
     .border_color(primary ? t.accent : t.border)
     .bg(primary ? t.accent : t.background)
-    .text_size(SMALL())
+    .text_size(META)
     .text_color(disabled ? t.dim : primary ? t.accent_foreground : t.foreground)
     .when(!disabled, (el) =>
       el

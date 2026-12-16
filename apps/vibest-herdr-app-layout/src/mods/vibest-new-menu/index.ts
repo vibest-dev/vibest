@@ -3,10 +3,10 @@ import { type AsyncContext, type Context, div, type Element, type FocusHandle, i
 import { checking, closeOverlay, knownAgents, openOverlay, panes, props, run, setShared, shared, spaces } from "herdr"
 
 import { harnessView } from "../../shared/harness-list.ts"
-import { SMALL_ICON } from "../../shared/icon-button.ts"
+import { INLINE_ICON } from "../../shared/icon-button.ts"
 import { machineIcon } from "../../shared/machine-icons.ts"
 import { requestNewAgent, type StartPlace } from "../../shared/session-ui.ts"
-import { SMALL, TEXT } from "../../shared/text-size.ts"
+import { BODY, META } from "../../shared/text-size.ts"
 import { type Theme, themeColors } from "../../shared/theme-colors.ts"
 import { CLEAR, RADIUS } from "../../shared/tokens.ts"
 import { SharedVibestState } from "../../shared/vibest-source.ts"
@@ -292,7 +292,7 @@ export default class VibestNewMenu extends View {
       .child(lead)
       .child(div().flex_1().min_w(0).truncate().child(name))
       .when(hint !== "", (el) =>
-        el.child(div().flex_none().max_w(128).truncate().text_size(SMALL()).text_color(t.dim).child(hint)),
+        el.child(div().flex_none().max_w(128).truncate().text_size(META).text_color(t.dim).child(hint)),
       )
   }
 
@@ -337,7 +337,7 @@ export default class VibestNewMenu extends View {
             .on_click((_e, cx) => this.pickPlace(place, cx))
             .child(
               svg(machineIcon(place.machine === undefined ? place.environmentId : place.machine))
-                .size(SMALL_ICON)
+                .size(INLINE_ICON)
                 .flex_none()
                 .text_color(active || hovered ? t.foreground : t.dim),
             )
@@ -345,7 +345,7 @@ export default class VibestNewMenu extends View {
               div()
                 .min_w(0)
                 .truncate()
-                .text_size(SMALL())
+                .text_size(META)
                 .child(place.label ?? "Local"),
             )
         }),
@@ -386,7 +386,7 @@ export default class VibestNewMenu extends View {
       .h(height)
       .bg(t.popover)
       .p(5)
-      .text_size(TEXT())
+      .text_size(BODY)
       .track_focus(this.handle)
       .on_key_down((e, cx) => this.handleKey(e, cx, items, () => this.startSpaceTerminal(spaceId), shortcuts))
       .child(
@@ -399,7 +399,7 @@ export default class VibestNewMenu extends View {
           "T",
         ),
       )
-      .child(div().px(9).pt(8).pb(4).text_size(SMALL()).text_color(t.dim).child("Start an agent"))
+      .child(div().px(9).pt(8).pb(4).text_size(META).text_color(t.dim).child("Start an agent"))
       .child(
         v_flex()
           .id("new-menu-agents")
@@ -429,7 +429,7 @@ export default class VibestNewMenu extends View {
               div()
                 .px(9)
                 .py(6)
-                .text_size(SMALL())
+                .text_size(META)
                 .text_color(this.error ? t.blocked : t.dim)
                 .child(statusLine),
             ),
@@ -509,11 +509,11 @@ export default class VibestNewMenu extends View {
       .h(height)
       .bg(t.popover)
       .p(5)
-      .text_size(TEXT())
+      .text_size(BODY)
       .track_focus(this.handle)
       .on_key_down((e, cx) => this.handleKey(e, cx, items, null, shortcuts))
       .when(hasMachinePicker, (el) => el.child(this.machineBar(t, places)).child(div().h(1).mx(4).my(5).bg(t.border)))
-      .child(div().px(9).pt(4).pb(4).text_size(SMALL()).text_color(t.dim).child("Start an agent"))
+      .child(div().px(9).pt(4).pb(4).text_size(META).text_color(t.dim).child("Start an agent"))
       .child(
         v_flex()
           .id("new-menu-agents")
@@ -543,7 +543,7 @@ export default class VibestNewMenu extends View {
               div()
                 .px(9)
                 .py(6)
-                .text_size(SMALL())
+                .text_size(META)
                 .text_color(listed.failed ? t.blocked : t.dim)
                 .child(statusLine),
             ),

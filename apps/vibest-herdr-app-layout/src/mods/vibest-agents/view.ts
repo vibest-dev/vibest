@@ -4,7 +4,7 @@ import { div, type Element } from "gpui-kit"
 import type { PanelBadges } from "../../shared/panel-tabs.ts"
 import { groupAgents, type ProjectMember, mainSession, type ProjectGroup } from "../../shared/project-groups.ts"
 import type { Selected } from "../../shared/session-ui.ts"
-import { SMALL } from "../../shared/text-size.ts"
+import { META } from "../../shared/text-size.ts"
 import type { Theme } from "../../shared/theme-colors.ts"
 import { PANEL_INSET, ROW_HEIGHT } from "../../shared/tokens.ts"
 import type { VibestState } from "../../shared/vibest-model.ts"
@@ -43,7 +43,7 @@ const inspectorBody = (
 }
 
 const panelNote = (t: Theme, note: string): Element =>
-  div().h(ROW_HEIGHT).px(PANEL_INSET).flex_none().truncate().text_size(SMALL()).text_color(t.dim).child(note)
+  div().h(ROW_HEIGHT).px(PANEL_INSET).flex_none().truncate().text_size(META).text_color(t.dim).child(note)
 
 export const inspectorView = (
   t: Theme,

@@ -2,9 +2,9 @@ import { h_flex, type ScrollHandle } from "gpui-base"
 import { type Context, div, type Element, svg } from "gpui-kit"
 import { run } from "herdr"
 
-import { icon, iconButton, SMALL_ICON } from "../../shared/icon-button.ts"
+import { icon, iconButton, INLINE_ICON } from "../../shared/icon-button.ts"
 import { EDGE } from "../../shared/metrics.ts"
-import { TEXT } from "../../shared/text-size.ts"
+import { BODY } from "../../shared/text-size.ts"
 import type { Theme } from "../../shared/theme-colors.ts"
 import { cardTab, RADIUS, RADIUS_SMALL } from "../../shared/tokens.ts"
 import type { SpaceTab, SpaceTabsState } from "./space-tabs-state.ts"
@@ -29,7 +29,6 @@ export interface SpaceTabsUi {
 
 const TAB_HEIGHT = 28
 const TAB_WIDTH = 152
-const BUTTON = 28
 const DOT = 8
 const CLOSE_SIZE = 16
 const DRAG_MIN_W = 24
@@ -51,7 +50,7 @@ const closeButton = (t: Theme, id: string, onClose: () => void): Element =>
       cx.stop_propagation()
       onClose()
     })
-    .child(svg(icon("x")).size(SMALL_ICON))
+    .child(svg(icon("x")).size(INLINE_ICON))
 
 const trailingSlot = (t: Theme, tab: SpaceTab, index: number, hovered: boolean, ui: SpaceTabsUi): Element => {
   if (hovered) return closeButton(t, `space-tab-x-${index}`, () => ui.close(tab))
@@ -127,15 +126,11 @@ export const spaceTabsView = (t: Theme, state: SpaceTabsState, win: SpaceTabsWin
     .gap(4)
     .items_center()
     .bg(t.background)
-    .text_size(TEXT())
+    .text_size(BODY)
     .when(win.sidebarHidden, (el) =>
       el.child(
-        iconButton(
-          t,
-          "space-toggle-sidebar",
-          "mods/vibest-space-tabs/panel-left-open.svg",
-          () => run("layout.toggle", { id: "sidebar" }),
-          { size: BUTTON },
+        iconButton(t, "space-toggle-sidebar", "mods/vibest-space-tabs/panel-left-open.svg", () =>
+          run("layout.toggle", { id: "sidebar" }),
         ),
       ),
     )
@@ -158,7 +153,7 @@ export const spaceTabsView = (t: Theme, state: SpaceTabsState, win: SpaceTabsWin
     .child(div().flex_1().min_w(DRAG_MIN_W).h_full())
     .when(win.buttons, (el) =>
       el
-        .child(iconButton(t, "space-minimize", "minus", () => run("window.minimize"), { size: BUTTON }))
-        .child(iconButton(t, "space-maximize", "square", () => run("window.maximize"), { size: BUTTON }))
-        .child(iconButton(t, "space-close-window", "x", () => run("window.close"), { size: BUTTON })),
+        .child(iconButton(t, "space-minimize", "minus", () => run("window.minimize")))
+        .child(iconButton(t, "space-maximize", "square", () => run("window.maximize")))
+        .child(iconButton(t, "space-close-window", "x", () => run("window.close"))),
     )
