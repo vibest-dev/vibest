@@ -3,7 +3,7 @@ import { type Color, div, type Element } from "gpui-kit"
 
 import { card, sectionLabel } from "../../shared/card.ts"
 import { showPanelTab } from "../../shared/panel-tabs.ts"
-import { groupAgents, type ProjectMember, type ProjectGroup } from "../../shared/project-groups.ts"
+import type { ProjectMember, ProjectGroup } from "../../shared/project-groups.ts"
 import { type Selected, showSession } from "../../shared/session-ui.ts"
 import { BODY, META } from "../../shared/text-size.ts"
 import type { Theme } from "../../shared/theme-colors.ts"
@@ -22,6 +22,7 @@ import {
   focusOf,
   type InspectorTab,
   overviewUnknown,
+  projectRows,
   type ProjectBundle,
 } from "./panel-data.ts"
 import { paneText } from "./panel-parts.ts"
@@ -88,7 +89,7 @@ export const overviewBody = (
   const group = shown?.group
   const issues = bundle?.issues ?? []
   const attention = bundle?.attention ?? []
-  const cards = agentCards(shown ? groupAgents(shown.group, shown.top) : [], issues, attention)
+  const cards = agentCards(projectRows(group), issues, attention)
   const focus = focusOf(cards, issues, attention)
 
   return v_flex()

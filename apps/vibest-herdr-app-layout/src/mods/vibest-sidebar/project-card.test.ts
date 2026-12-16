@@ -41,7 +41,6 @@ const group = (sessions: VibestSession[]): ProjectGroup => ({
   ],
   sessions,
   tops: sessions,
-  activity: "idle",
 })
 
 describe("projectCard", () => {

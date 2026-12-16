@@ -48,7 +48,6 @@ const group: ProjectGroup = {
   ],
   tops: [],
   sessions: [],
-  activity: "working",
 }
 
 const labels = (items: readonly ContextMenuItem[]): string[] =>

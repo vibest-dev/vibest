@@ -218,7 +218,7 @@ export const sessionChipInfo = (ref: SessionRef, sessions: readonly VibestSessio
 
   return {
     session: match,
-    label: match?.session.title || ref.sessionId.slice(0, 10),
+    label: match?.session.title || ref.sessionId,
   }
 }
 
@@ -248,6 +248,9 @@ const urgency = (card: AgentCard): number => (card.asks.length > 0 ? 2 : URGENCY
 
 const byUrgencyThenRecent = (a: AgentCard, b: AgentCard): number =>
   urgency(b) - urgency(a) || (b.session.session.activeAt ?? 0) - (a.session.session.activeAt ?? 0)
+
+export const projectRows = (group: ProjectGroup | undefined): AgentRow[] =>
+  (group?.sessions ?? []).map((session) => ({ session, depth: 0 }))
 
 export const agentCards = (
   rows: readonly AgentRow[],

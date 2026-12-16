@@ -9,6 +9,7 @@ import {
   otherEnvironments,
   projectGroups,
 } from "./project-groups.ts"
+import { projectStatus } from "./project-status.ts"
 import {
   DEVBOX,
   LOCAL,
@@ -58,7 +59,7 @@ describe("projectGroups", () => {
 
     expect(vibest?.members.map((m) => m.environmentId)).toEqual([LOCAL, MINI])
     expect(vibest?.label).toBe("acme/vibest")
-    expect(vibest?.activity).toBe("working")
+    expect(projectStatus(vibest?.sessions ?? [], 0)).toBe("working")
   })
 
   it("merges a project of several repositories however each machine lists them, and not one with another repository", () => {
@@ -129,8 +130,9 @@ describe("projectGroups", () => {
     expect(vibest?.tops).toEqual([])
   })
 
-  it("takes the loudest activity vibestd reports for the members", () => {
-    expect(byLabel("shop")?.activity).toBe("blocked")
+  it("takes the loudest status vibestd reports for the members, and needs you while attention is open", () => {
+    expect(projectStatus(byLabel("shop")?.sessions ?? [], 0)).toBe("blocked")
+    expect(projectStatus(byLabel("notes")?.sessions ?? [], 1)).toBe("blocked")
   })
 })
 
