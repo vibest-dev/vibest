@@ -60,7 +60,7 @@ root (row, padding 0 4)
    ├─ project-view (row)   a project's conversations
    │  ├─ workspace-main (column, at least 320 px)
    │  │  ├─ topbar         vibest-topbar: the project's tabs, the new-tab menu, panel toggles
-   │  │  └─ main (stack)   terminals | start (vibest-start)
+   │  │  └─ main (stack)   terminals | start | project-home (vibest-start)
    │  └─ right-panel (column, 480 px, 364 to 900 px)
    │     ├─ right-tabs     vibest-panel-tabs
    │     └─ right-body (row)

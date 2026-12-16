@@ -4,11 +4,11 @@ import { hc, notify, type PaneInfo, panes, run, setShared, shared, type SpaceInf
 
 import { readable } from "./controls.ts"
 import { resolveSelection, type Selected } from "./focus-target.ts"
-import { findNode, WORKSPACE } from "./layout-tree.ts"
+import { findNode, MAIN, PROJECT_HOME, RIGHT_PANEL, WORKSPACE } from "./layout-tree.ts"
 import { liveLayout } from "./live-layout.ts"
 import { openMenu } from "./menu-overlay.ts"
 import { clearPanelFocus, isPanelFocused, markPanelClosedNow, recentlyClosedPanel } from "./panel-focus.ts"
-import { closeActivePanelTab } from "./panel-tabs.ts"
+import { closeActivePanelTab, showPanelTab } from "./panel-tabs.ts"
 import { mainSession, type ProjectGroup } from "./project-groups.ts"
 import {
   isProjectSpace,
@@ -146,7 +146,6 @@ const recentProjects = (groups: readonly ProjectGroup[]): readonly string[] =>
   viewState.recentProjects.get().filter((key) => groups.some((group) => group.key === key))
 
 const START = SIGNAL.starting
-const MAIN = "main"
 
 export interface StartPlace extends EnvironmentPlace {
   readonly projectId: string
@@ -222,7 +221,11 @@ export const followView = (): boolean => {
 export type MainChild = "terminals" | "start"
 
 export const followMain = (child: MainChild): void => {
-  if (findNode(liveLayout(), MAIN)?.active !== child) run("layout.select", { stack: MAIN, child })
+  const active = findNode(liveLayout(), MAIN)?.active
+
+  if (active === child || (child === "start" && active === PROJECT_HOME)) return
+
+  run("layout.select", { stack: MAIN, child })
 }
 
 export const startPlace = (request: StartRequest): StartPlace | undefined =>
@@ -537,6 +540,19 @@ export const openProject = (group: ProjectGroup, cx: Context): void => {
   else newTop(group, false)
 }
 
+export const closeStartTab = (groups: readonly ProjectGroup[], cx: Context): void => {
+  const start = startRequest()
+  const group = groups.find((g) => g.key === start?.key)
+
+  if (!group) return
+  if (group.tops.length > 0) return openProject(group, cx)
+
+  clearPanelFocus()
+  run("layout.select", { stack: MAIN, child: PROJECT_HOME })
+  run("layout.show", { id: RIGHT_PANEL })
+  showPanelTab("overview")
+}
+
 export const closeCurrentProjectTab = (
   projectKey: string,
   key: string,
@@ -641,11 +657,7 @@ export const closeActiveTab = (
     return
   }
 
-  if (startRequest() !== null) {
-    showTabs()
-
-    return
-  }
+  if (startRequest() !== null) return closeStartTab(groups, cx)
 
   const tabs = readProjectTabs()
   const target = focusedVibestSession(groups, sessions, panes())

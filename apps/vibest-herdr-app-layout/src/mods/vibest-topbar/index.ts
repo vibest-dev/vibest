@@ -18,6 +18,7 @@ import { findProjectForSession, lastActiveProjectTab } from "../../shared/projec
 import {
   closeActiveTab,
   closeCurrentProjectTab,
+  closeStartTab,
   focusProjectTab,
   followMain,
   followPendingLaunch,
@@ -27,7 +28,6 @@ import {
   openProjectNewMenu,
   openSpaceNewMenu,
   selectTabIndex,
-  showTabs,
   switchRecentTab,
   syncStartRequest,
   viewMode,
@@ -231,11 +231,7 @@ export default class Topbar extends View {
         if (note) notify({ title: note, level: "warning" })
       },
       close: (tab: TopbarTab, cx: Context) => {
-        if (tab.kind === "start") {
-          showTabs()
-
-          return
-        }
+        if (tab.kind === "start") return closeStartTab(groups, cx)
 
         closeCurrentProjectTab(tab.projectKey, tab.key, groups, live.sessions, cx)
       },

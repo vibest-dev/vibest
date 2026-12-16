@@ -182,6 +182,20 @@ describe("topbarState", () => {
     })
   })
 
+  it("keeps the empty project selected without a New session tab after closing it", () => {
+    const state = topbarState({
+      state: mockState(1),
+      layout: { id: "main", active: "project-home" },
+      projectTabs: EMPTY_PROJECT_TABS,
+      activeProjectKey: "docs",
+      hasActiveGroup: true,
+      sessions: [],
+      start: { key: "docs" },
+    })
+
+    expect(state).toMatchObject({ activeProjectKey: "docs", tabs: [], canAdd: true })
+  })
+
   it("has no tabs and no add button when no project is active", () => {
     const state = topbarState({
       state: mockState(1),

@@ -1,6 +1,6 @@
 import { v_flex } from "gpui-base"
 import { type AsyncContext, type Context, div, type Element, svg, View } from "gpui-kit"
-import { checking, knownAgents, type Program } from "herdr"
+import { checking, knownAgents, type Program, props } from "herdr"
 
 import { chevron } from "../../shared/card.ts"
 import { environmentName, withControlNames } from "../../shared/control-name.ts"
@@ -28,15 +28,17 @@ export default class Start extends View {
   picking: boolean
   starting: string | null
   note: string
+  home: boolean
 
   init(_props: Record<string, never>, cx: AsyncContext): void {
+    this.home = props()?.home === true
     this.feed = new SharedVibestState()
     this.picking = false
     this.starting = null
     this.note = ""
     this.known = []
 
-    if (checking()) return
+    if (checking() || this.home) return
 
     cx.spawn(async (task) => {
       this.known = await knownAgents().catch((): Program[] => [])
@@ -134,6 +136,23 @@ export default class Start extends View {
   render(): Element {
     const t = themeColors()
     const request = startRequest()
+
+    if (this.home) {
+      return v_flex()
+        .size_full()
+        .items_center()
+        .justify_center()
+        .gap(8)
+        .child(
+          div()
+            .text_size(TITLE)
+            .font_semibold()
+            .text_color(t.foreground)
+            .child(request?.label ?? ""),
+        )
+        .child(div().text_size(META).text_color(t.muted).child("No conversation is running."))
+    }
+
     const place = request ? (startPlace(request) ?? null) : null
     const state = this.feed.state
     const hasConversation = projectGroups(state).some((group) => group.key === request?.key && group.tops.length > 0)
