@@ -165,10 +165,12 @@ export default class PanelTabs extends View {
   }
 
   closeButton(t: Theme, tab: PanelTab, shown: PanelTab | null): Element {
+    const inline = tab === shown
+
     return div()
       .id(`panel-tab-x-${tab}`)
-      .absolute()
-      .right(2)
+      .when(inline, (el) => el.flex_none().mr(-6))
+      .when(!inline, (el) => el.absolute().right(2))
       .size(HIT_BOX)
       .flex()
       .items_center()
@@ -243,7 +245,7 @@ export default class PanelTabs extends View {
             .child(String(n)),
         ),
       )
-      .when(closable && this.hovered === tab && this.dragged === null, (el) =>
+      .when(closable && (on || (this.hovered === tab && this.dragged === null)), (el) =>
         el.child(this.closeButton(t, tab, shown)),
       )
   }
@@ -269,7 +271,7 @@ export default class PanelTabs extends View {
       ...files.map((f) => fileName(f.path)),
     ]
 
-    const room = this.barWidth - 2 * EDGE - HIT_BOX - (closed.length > 0 ? HIT_BOX + GAP : 0) - 2 * GAP
+    const room = this.barWidth - 2 * EDGE - 2 * HIT_BOX - (closed.length > 0 ? HIT_BOX + GAP : 0) - 3 * GAP
     const compact = !labelsFit(labels, room, TAB_GAP)
 
     if (active.key !== this.selectedKey || active.index !== this.selectedIndex) {
