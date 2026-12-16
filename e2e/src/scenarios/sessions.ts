@@ -139,14 +139,15 @@ const fileReadingModel = () => {
 }
 
 const filesPlugin = (out: string) => `import fs from "node:fs"
-import { Plugin } from "@vibest/plugin/builtin"
-import { Effect } from "effect"
+import { Plugin } from "@vibest/plugin"
 export default Plugin.define({
   id: "see-files",
-  effect: (ctx) =>
-    ctx.session.hook("start.before", (event) =>
-      Effect.sync(() => fs.appendFileSync(${JSON.stringify(out)}, JSON.stringify({ prompt: event.prompt, files: event.files, contents: event.files.map((file) => fs.readFileSync(file, "utf8")) }) + "\\n")),
-    ),
+  setup: async (ctx) => {
+    await ctx.session.hook("start.before", ({ prompt, files }) => {
+      const contents = files.map((file) => fs.readFileSync(file, "utf8"))
+      fs.appendFileSync(${JSON.stringify(out)}, JSON.stringify({ prompt, files, contents }) + "\\n")
+    })
+  },
 })
 `
 
@@ -693,6 +694,7 @@ const checks: ReadonlyArray<Check> = [
           seen !== undefined &&
             seen.files.length === 1 &&
             seen.contents[0] === "the answer is s57-word-hazel\n" &&
+            path.isAbsolute(copy) &&
             path.basename(copy) === "s57-notes.md" &&
             folder.endsWith(`/sessions/${id}`) &&
             path.dirname(path.dirname(path.dirname(folder))).endsWith("/projects") &&

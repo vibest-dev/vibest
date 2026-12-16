@@ -195,8 +195,8 @@ list` names the plugin that added each agent; a plugin loaded later replaces an 
 it and vibestd copies it to `<project folder>/sessions/<session id>/files/<file name>`; two files of the same name are
 both kept (the second as `<name>-2.<extension>`). Neither the file content nor its path is put into the task text: the task's `<vibest-agent-message>` carries one
 `<attachment><absolute path></attachment>` per copy, beside `<session-id>` and outside `<message>`, and the agent reads
-them itself (every harness can read the project folder). A plugin sees the task text as written in
-`session.start.before` `prompt` and the copies' absolute paths in `files`. Archiving the
+them itself (every harness can read the project folder). A file plugin registered with `session.hook("start.before")` sees the task text as written
+in `event.prompt` and the copies' absolute paths in `event.files`. Archiving the
 session removes `<project folder>/sessions/<session id>/`. A file over 10 MiB, one that cannot be read, or one that is
 not a regular file refuses the run. For a remote run, the files travel with the request. The attachments name copies in the destination environment’s project folder.
 
