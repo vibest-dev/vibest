@@ -634,6 +634,36 @@ jobs:
           tag=$(tagged)
           if [ "$tag" != "$SHA" ]; then echo "::error::v$VERSION tags ${tag:-nothing}, not $SHA"; exit 1; fi
 
+      # herdr.dev installs the layout from vibest-dev/vibest-herdr-app-layout (herdr.dev/layouts/vibest-dev/vibest-herdr-app-layout):
+      # its keys.json, layouts/, mods/ and themes/ become this release's checked layout archive, beside the hand-written
+      # RECIPE.md and preview.png, in one commit "vibest <version>" tagged v<version>, pushed with a deploy key. A re-run
+      # keeps a v<version> there that holds exactly this archive and fails on any other.
+      - name: The herdr.dev layout
+        env:
+          DEPLOY_KEY: ${{ secrets.HERDR_APP_LAYOUT_DEPLOY_KEY }}
+        run: |
+          layout="$RUNNER_TEMP/release/github/vibest-herdr-app-layout-$VERSION.tar.gz"
+          (umask 077 && printf '%s\n' "$DEPLOY_KEY" > "$RUNNER_TEMP/layout-key")
+          echo "github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl" > "$RUNNER_TEMP/github-known-hosts"
+          export GIT_SSH_COMMAND="ssh -i $RUNNER_TEMP/layout-key -o IdentitiesOnly=yes -o UserKnownHostsFile=$RUNNER_TEMP/github-known-hosts"
+          repo="$RUNNER_TEMP/vibest-herdr-app-layout"
+          git clone -q git@github.com:vibest-dev/vibest-herdr-app-layout.git "$repo"
+          cd "$repo"
+          tagged=$(git tag -l "v$VERSION")
+          if [ -n "$tagged" ]; then git checkout -q "v$VERSION"; fi
+          rm -rf keys.json layouts mods themes
+          tar -xzf "$layout" keys.json layouts mods themes
+          git add -A
+          if [ -n "$tagged" ]; then
+            git diff --cached --quiet || { echo "::error::vibest-herdr-app-layout's v$VERSION holds another layout"; git diff --cached --stat; exit 1; }
+            echo "vibest-herdr-app-layout's v$VERSION holds this layout; kept"
+            exit 0
+          fi
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit -q --allow-empty -m "vibest $VERSION"
+          git tag "v$VERSION"
+          git push -q --atomic origin HEAD:main "v$VERSION"
+
       - name: Point npm beta at the Public Beta release
         if: env.CHANNEL == 'stable'
         run: |
@@ -646,20 +676,3 @@ jobs:
             fi
             npm dist-tag add "$name@$VERSION" beta </dev/null
           done < "$RUNNER_TEMP/release/npm/publish-order"
-
-  # herdr.dev lists herdr-app-layout/ on main: herdr-app-layout.yml puts this release's layout asset there. The release
-  # was published with GITHUB_TOKEN, which starts no `release` workflow, so this job starts it.
-  herdr-app-layout:
-    needs: [plan, publish]
-    if: >-
-      (github.actor == github.repository_owner || github.actor == 'iamdin') &&
-      (github.triggering_actor == github.repository_owner || github.triggering_actor == 'iamdin')
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    permissions:
-      actions: write
-    steps:
-      - env:
-          GH_TOKEN: ${{ github.token }}
-          VERSION: ${{ needs.plan.outputs.version }}
-        run: gh workflow run herdr-app-layout.yml -R "$GITHUB_REPOSITORY" --ref main -f version="$VERSION"

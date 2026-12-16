@@ -26,9 +26,10 @@
    checked. Nothing is rebuilt or repacked after verify. Registry reads can lag a publish: never verify a new tarball
    by reading it back. Only the Public Beta alias step reads dist-tags after publishing, before it moves `beta`.
 
-   After publishing, the release starts `.github/workflows/herdr-app-layout.yml`, which puts the release's
-   `vibest-herdr-app-layout-<version>.tar.gz` into `herdr-app-layout/` (what herdr.dev installs): one commit, pushed to
-   `main` once ci.yml's `check` passed on it on a branch. Start it by hand with `-f version=<version>` to retry.
+   After the GitHub Release, the publish job puts that release's layout archive into
+   [vibest-dev/vibest-herdr-app-layout](https://github.com/vibest-dev/vibest-herdr-app-layout) (what herdr.dev installs):
+   one commit `vibest <version>` tagged `v<version>`, pushed to its `main` with the deploy key
+   `HERDR_APP_LAYOUT_DEPLOY_KEY`, a secret of the `release` environment. RECIPE.md and preview.png there are kept.
 
    There is no local release or publish path: nobody tags or publishes from a machine.
 
@@ -98,6 +99,8 @@ Settings the workflow needs and cannot set itself. Check them before the first r
       Create new package names before configuring trust. Each package.json `repository.url` is
       `git+https://github.com/vibest-dev/vibest.git`, which provenance requires.
 
+- [ ] Repository vibest-dev/vibest-herdr-app-layout: a deploy key with write access, its private key stored as the
+      secret `HERDR_APP_LAYOUT_DEPLOY_KEY` of the environment `release`.
 - [ ] Once a release has published with OIDC: revoke any npm token that could publish these packages.
 - [ ] The publish job pins Node 26.15.0 and checks its bundled npm 11.21.3. OIDC dist-tags require npm 11.21.0 or
       later on npm 11, or 12.2.0 or later on npm 12.
