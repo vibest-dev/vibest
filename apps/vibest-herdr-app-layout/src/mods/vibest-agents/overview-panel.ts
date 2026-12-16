@@ -1,7 +1,8 @@
 import { h_flex, v_flex } from "gpui-base"
-import { type Color, div, type Element } from "gpui-kit"
+import { type Color, div, type Element, svg } from "gpui-kit"
 
 import { card, sectionLabel } from "../../shared/card.ts"
+import { EMPTY_STATE_ICON, icon } from "../../shared/icon-button.ts"
 import { showPanelTab } from "../../shared/panel-tabs.ts"
 import type { ProjectMember, ProjectGroup } from "../../shared/project-groups.ts"
 import { type Selected, showSession } from "../../shared/session-ui.ts"
@@ -100,11 +101,17 @@ export const overviewBody = (
     .gap(SECTION_GAP)
     .overflow_y_scrollbar()
     .child(
-      div()
-        .text_size(BODY)
-        .font_medium()
-        .text_color(focus.needsYou.length > 0 ? t.foreground : t.muted)
-        .child(focus.headline),
+      focus.needsYou.length > 0
+        ? div().text_size(BODY).font_medium().text_color(t.foreground).child(focus.headline)
+        : v_flex()
+            .flex_none()
+            .items_center()
+            .gap(INLINE_GAP)
+            .py(SECTION_GAP)
+            .text_size(BODY)
+            .text_color(t.muted)
+            .child(svg(icon("circle-check")).size(EMPTY_STATE_ICON))
+            .child(focus.headline),
     )
     .when(focus.needsYou.length > 0, (el) =>
       el.child(focusSection(t, "Waiting for you", t.blocked, focus.needsYou, group, "issues")),

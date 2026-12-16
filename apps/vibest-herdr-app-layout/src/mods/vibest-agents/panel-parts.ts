@@ -35,7 +35,7 @@ export const chipButton = (
     .border_color(t.border)
     .bg(t.hover)
     .text_size(META)
-    .text_color(onClick === null ? t.dim : t.muted)
+    .text_color(t.muted)
     .when(onClick !== null, (el) =>
       el
         .cursor_pointer()
@@ -45,7 +45,7 @@ export const chipButton = (
           onClick!(cx)
         }),
     )
-    .when(leadIcon !== null, (el) => el.child(svg(icon(leadIcon!)).size(INLINE_ICON).flex_none().text_color(t.dim)))
+    .when(leadIcon !== null, (el) => el.child(svg(icon(leadIcon!)).size(INLINE_ICON).flex_none().text_color(t.muted)))
     .child(div().max_w(CHIP_LABEL_WIDTH).truncate().child(label))
 
 export const paneText = (t: Theme, text: string): Element =>
