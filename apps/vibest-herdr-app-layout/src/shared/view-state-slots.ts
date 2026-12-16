@@ -2,6 +2,7 @@ import type { EnvironmentKind } from "@vibest/schema/environment"
 
 import type { Panels } from "./panel-state.ts"
 import type { MarkChoice } from "./project-mark.ts"
+import type { PageTab } from "./project-page.ts"
 import { parseProjectTabs, type ProjectTabsState, serializeProjectTabs } from "./project-tabs.ts"
 
 export type Stored = string | readonly string[] | null
@@ -63,6 +64,7 @@ export const VIEW = {
     parse: (stored) => parseProjectTabs(text(stored)),
     serialize: serializeProjectTabs,
   } satisfies Slot<ProjectTabsState>,
+  pageTab: jsonSlot<PageTab | null>("vibest.environment.page-tab", null),
   panels: jsonSlot<Panels>("vibest.environment.panels", {}),
   projectMarks: jsonSlot("vibest.project-marks", noMarks),
   machineKinds: jsonSlot("vibest.environment.machine-kinds", noKinds),

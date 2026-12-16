@@ -35,7 +35,6 @@ import {
   showPanelTab,
   updatePanel,
 } from "../../shared/panel-tabs.ts"
-import { ProjectPage } from "../../shared/project-page.ts"
 import { panelProject } from "../../shared/project-selection.ts"
 import { followMain, followView, syncProjectPage } from "../../shared/session-ui.ts"
 import { BODY, META } from "../../shared/text-size.ts"
@@ -57,7 +56,6 @@ export default class PanelTabs extends View {
   width: number
   fileWidth: number
   watch?: WatchOwner
-  page = new ProjectPage()
 
   init(_props: Record<string, never>, cx: AsyncContext): void {
     this.handle = cx.focus_handle()
@@ -193,7 +191,7 @@ export default class PanelTabs extends View {
     const full = chat || mode === "panel"
 
     if (!checking() && mode === "panel") {
-      const page = syncProjectPage(this.page, spaces())
+      const page = syncProjectPage(spaces())
 
       if (!followView()) followMain(page?.child ?? "terminals")
     }

@@ -33,6 +33,10 @@ Files browses the workspace. A click previews a file, a double-click on its tab 
 sibling menus and Markdown preview or source. Switching Projects restores the open tabs, selection, issue view and
 folds. In full screen, the first tab shows the chat without leaving full screen.
 
+From New session or an empty project's Overview, Herdr's Go to picker can return to the previous session or select
+another one. The project page uses one temporary tab without a terminal in the current space. Escape leaves the page
+and its tab in place. Choosing a session removes only the page's own tab.
+
 ## P9. Creating a Project
 
 `vibest project create` makes a Project through vibestd, from relative paths too: both folders exist afterwards. A
