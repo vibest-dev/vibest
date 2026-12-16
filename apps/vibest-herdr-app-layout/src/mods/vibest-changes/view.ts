@@ -163,6 +163,7 @@ const fileRow = (t: Theme, ui: ChangesUi, group: FileGroup, f: ChangedFile): Ele
     .items_center()
     .rounded(RADIUS)
     .cursor_pointer()
+    .tooltip(f.path)
     .when(open, (el) => el.bg(t.selected))
     .hover((s) => s.bg(t.hover))
     .on_click((_e, cx) => ui.pickFile({ group: group.kind, path: f.path }, cx))
@@ -173,11 +174,12 @@ const fileRow = (t: Theme, ui: ChangesUi, group: FileGroup, f: ChangedFile): Ele
         .min_w(0)
         .child(
           div()
+            .min_w(0)
             .text_color(t.dim)
             .truncate()
             .child(parts.length > 0 ? `${parts.join("/")}/` : ""),
         )
-        .child(div().flex_none().max_w(260).truncate().child(name)),
+        .child(div().flex_shrink_0().max_w_full().truncate().child(name)),
     )
 
   return lineCounts(t, row, f.add, f.del)
