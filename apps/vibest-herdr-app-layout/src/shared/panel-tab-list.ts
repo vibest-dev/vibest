@@ -130,4 +130,17 @@ export const panelTabWindow = (room: number, count: number, files: number, selec
   return { first, last, left, width, tabWidth, fileWidth }
 }
 
+export const panelTabControls = (width: number, badge: number, selected: boolean, hovered: boolean) => {
+  const compact = width < (badge > 0 ? 124 : 112)
+  const close = hovered || (selected && !compact)
+
+  return {
+    close,
+    badge: compact && close ? 0 : badge,
+    left: compact ? 4 : 8,
+    right: compact && close ? 0 : 4,
+    gap: compact ? 2 : 4,
+  }
+}
+
 export const tabClosable = (tab: PanelTab, open: readonly PanelTab[]): boolean => open.length > 1 && tab !== PINNED_TAB

@@ -1,7 +1,16 @@
 import { expect, test } from "vitest"
 
 import type { PanelFile } from "./file-view.ts"
-import { activePanelTab, closeTab, panelTabWindow, ALL_TABS, tabClosable, moveTab, openTabs } from "./panel-tab-list.ts"
+import {
+  activePanelTab,
+  closeTab,
+  panelTabControls,
+  panelTabWindow,
+  ALL_TABS,
+  tabClosable,
+  moveTab,
+  openTabs,
+} from "./panel-tab-list.ts"
 
 test("only some tabs are open until the user opens more", () => {
   expect(ALL_TABS.filter((tab) => !openTabs([]).includes(tab))).toEqual(["notes", "library", "files", "changes"])
@@ -83,6 +92,24 @@ test("a README preview and all three default tabs stay visible at the 1280px spl
     expect(strip.tabWidth).toBeGreaterThanOrEqual(90)
     expect(strip.tabWidth * 3 + strip.fileWidth + 12).toBeCloseTo(485)
   }
+})
+
+test("Issues 24 keeps room for the title when selected or hovered beside a preview", () => {
+  const { tabWidth } = panelTabWindow(485, 3, 1, 2, 4)
+  const selected = panelTabControls(tabWidth, 24, true, false)
+  const hovered = panelTabControls(tabWidth, 24, true, true)
+
+  expect(selected).toMatchObject({ close: false, badge: 24 })
+  expect(hovered).toMatchObject({ close: true, badge: 0 })
+  expect(panelTabControls(tabWidth, 24, false, true)).toEqual(hovered)
+
+  for (const slot of [selected, hovered]) {
+    const trailing = slot.close ? 24 : 16
+    const title = tabWidth - slot.left - slot.right - 14 - 2 * slot.gap - trailing
+    expect(title).toBeGreaterThanOrEqual(44)
+  }
+
+  expect(panelTabControls(140, 24, true, false)).toMatchObject({ close: true, badge: 24 })
 })
 
 test("tabs share available space and scroll before losing their labels", () => {
