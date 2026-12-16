@@ -6,7 +6,7 @@ import { icon, iconButton, INLINE_ICON } from "../../shared/icon-button.ts"
 import { EDGE } from "../../shared/metrics.ts"
 import { BODY } from "../../shared/text-size.ts"
 import type { Theme } from "../../shared/theme-colors.ts"
-import { cardTab, RADIUS, RADIUS_SMALL } from "../../shared/tokens.ts"
+import { cardTab, RADIUS_SMALL } from "../../shared/tokens.ts"
 import type { SpaceTab, SpaceTabsState } from "./space-tabs-state.ts"
 
 export interface SpaceTabsWindow {
@@ -98,24 +98,6 @@ const tabElement = (t: Theme, tab: SpaceTab, index: number, ui: SpaceTabsUi): El
     .child(div().flex_1().min_w(0).truncate().child(tab.title))
     .child(trailingSlot(t, tab, index, ui.hovered === tab.key, ui))
 
-const addButton = (t: Theme, onAdd: () => void): Element =>
-  h_flex()
-    .id("space-new-tab")
-    .size(TAB_HEIGHT)
-    .flex_none()
-    .items_center()
-    .justify_center()
-    .rounded(RADIUS)
-    .text_color(t.muted)
-    .hover((s) => s.bg(t.hover).text_color(t.foreground))
-    .cursor_pointer()
-    .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
-    .on_click((_e, cx) => {
-      cx.stop_propagation()
-      onAdd()
-    })
-    .child(svg(icon("plus")).size(16))
-
 export const spaceTabsView = (t: Theme, state: SpaceTabsState, win: SpaceTabsWindow, ui: SpaceTabsUi): Element =>
   h_flex()
     .size_full()
@@ -149,7 +131,7 @@ export const spaceTabsView = (t: Theme, state: SpaceTabsState, win: SpaceTabsWin
           .children(state.tabs.map((tab, i) => tabElement(t, tab, i, ui))),
       ),
     )
-    .when(state.spaceId !== null, (el) => el.child(addButton(t, () => ui.add())))
+    .when(state.spaceId !== null, (el) => el.child(iconButton(t, "space-new-tab", "plus", () => ui.add())))
     .child(div().flex_1().min_w(DRAG_MIN_W).h_full())
     .when(win.buttons, (el) =>
       el
