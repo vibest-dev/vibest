@@ -96,7 +96,10 @@ export const activePanelTab = (
 const APPROX_CHAR_WIDTH = 8
 const TAB_FRAME_WIDTH = 34
 
-export const labelsFit = (labels: readonly string[], room: number, gap: number): boolean =>
-  labels.reduce((sum, label) => sum + TAB_FRAME_WIDTH + [...label].length * APPROX_CHAR_WIDTH, 0) +
-    gap * Math.max(labels.length - 1, 0) <=
-  room
+export const FILE_TAB_MAX = 160
+
+export const tabWidth = (label: string, max = Number.POSITIVE_INFINITY): number =>
+  Math.min(TAB_FRAME_WIDTH + [...label].length * APPROX_CHAR_WIDTH, max)
+
+export const labelsFit = (widths: readonly number[], room: number, gap: number): boolean =>
+  widths.reduce((sum, width) => sum + width, 0) + gap * Math.max(widths.length - 1, 0) <= room

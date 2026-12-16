@@ -15,7 +15,9 @@ import {
   ALL_TABS,
   PINNED_TAB,
   closeTab,
+  FILE_TAB_MAX,
   labelsFit,
+  tabWidth,
   moveTab,
   PANEL_ICONS,
   PANEL_LABELS,
@@ -38,7 +40,6 @@ import { type Theme, themeColors } from "../../shared/theme-colors.ts"
 import { cardTab, RADIUS_SMALL } from "../../shared/tokens.ts"
 
 const TAB_HEIGHT = 28
-const FILE_TAB_MAX = 160
 const TAB_GAP = 8
 const GAP = 4
 
@@ -262,17 +263,17 @@ export default class PanelTabs extends View {
     const closed = ALL_TABS.filter((tab) => !open.includes(tab))
     const active = activePanelTab(open, files, file === null ? shown : null, file)
 
-    const labels = [
+    const widths = [
       ...open.map((tab) => {
         const n = count(tab, badges)
 
-        return n > 0 ? `${PANEL_LABELS[tab]} ${n}` : PANEL_LABELS[tab]
+        return tabWidth(n > 0 ? `${PANEL_LABELS[tab]} ${n}` : PANEL_LABELS[tab])
       }),
-      ...files.map((f) => fileName(f.path)),
+      ...files.map((f) => tabWidth(fileName(f.path), FILE_TAB_MAX)),
     ]
 
     const room = this.barWidth - 2 * EDGE - 2 * HIT_BOX - (closed.length > 0 ? HIT_BOX + GAP : 0) - 3 * GAP
-    const compact = !labelsFit(labels, room, TAB_GAP)
+    const compact = !labelsFit(widths, room, TAB_GAP)
 
     if (active.key !== this.selectedKey || active.index !== this.selectedIndex) {
       this.selectedKey = active.key
