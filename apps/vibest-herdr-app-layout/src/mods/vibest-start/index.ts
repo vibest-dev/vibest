@@ -4,10 +4,10 @@ import { checking } from "herdr"
 
 import { chevron } from "../../shared/card.ts"
 import { harnessProblem, harnessView } from "../../shared/harness-list.ts"
-import { CHROME_ICON } from "../../shared/icon-button.ts"
+import { INLINE_ICON } from "../../shared/icon-button.ts"
 import { machineIcon } from "../../shared/machine-icons.ts"
 import { chooseEnvironment, startPlace, startRequest, startTop } from "../../shared/session-ui.ts"
-import { BODY, META } from "../../shared/text-size.ts"
+import { BODY, META, TITLE } from "../../shared/text-size.ts"
 import { type Theme, themeColors } from "../../shared/theme-colors.ts"
 import { RADIUS } from "../../shared/tokens.ts"
 import { type EnvironmentPlace, type VibestHarness } from "../../shared/vibest-model.ts"
@@ -77,11 +77,11 @@ export default class Start extends View {
       })
       .child(
         svg(machineIcon(place.machine === undefined ? place.environmentId : place.machine))
-          .size(16)
+          .size(INLINE_ICON)
           .flex_none(),
       )
       .child(div().flex_1().min_w(0).truncate().child(placeName(place)))
-      .when(open !== null, (el) => el.child(chevron(open).size(CHROME_ICON)))
+      .when(open !== null, (el) => el.child(chevron(open).size(INLINE_ICON)))
   }
 
   row(t: Theme, harness: VibestHarness): Element {
@@ -137,7 +137,8 @@ export default class Start extends View {
           .gap(8)
           .child(
             div()
-              .text_size(BODY)
+              .pb(4)
+              .text_size(TITLE)
               .font_semibold()
               .text_color(t.foreground)
               .child(request?.label ?? ""),
