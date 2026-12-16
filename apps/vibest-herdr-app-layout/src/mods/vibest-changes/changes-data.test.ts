@@ -3,13 +3,17 @@ import { describe, expect, it } from "vitest"
 import {
   branchOptions,
   changedFiles,
+  compareBase,
   diffRows,
+  fileGroups,
+  keptSelection,
   newFileLines,
   newFileStat,
   nextTarget,
   type Place,
   parseWorktrees,
   repositoriesOf,
+  repositoryOptions,
   shownBranch,
   type Worktree,
 } from "./changes-data.ts"
@@ -46,9 +50,21 @@ describe("branch picker", () => {
 
   it("lists each live worktree's branch, labelled with the session that owns it", () => {
     expect(options).toEqual([
-      { path: "/repo", name: "main", title: "Vibest/repo" },
-      { path: "/home/.vibest/worktrees/repo/ab12", name: "feat/cli", title: "Write the CLI" },
-      { path: "/home/.vibest/worktrees/repo/cd34", name: "detached 3333333", title: "cd34" },
+      { key: "/repo", path: "/repo", ref: null, name: "main", title: "Vibest/repo" },
+      {
+        key: "/home/.vibest/worktrees/repo/ab12",
+        path: "/home/.vibest/worktrees/repo/ab12",
+        ref: null,
+        name: "feat/cli",
+        title: "Write the CLI",
+      },
+      {
+        key: "/home/.vibest/worktrees/repo/cd34",
+        path: "/home/.vibest/worktrees/repo/cd34",
+        ref: null,
+        name: "detached 3333333",
+        title: "cd34",
+      },
     ])
   })
 
@@ -75,6 +91,27 @@ describe("branch picker", () => {
   })
 })
 
+describe("local branches", () => {
+  it("adds each local branch no worktree has checked out, compared from the repository", () => {
+    const options = repositoryOptions(
+      {
+        path: "/repo",
+        label: null,
+        worktrees: parseWorktrees("worktree /repo\nHEAD 1111111\nbranch refs/heads/feature\n"),
+        branches: ["feature", "main"],
+      },
+      [],
+    )
+
+    expect(options).toEqual([
+      { key: "/repo", path: "/repo", ref: null, name: "feature", title: null },
+      { key: "/repo#main", path: "/repo", ref: "main", name: "main", title: null },
+    ])
+    expect(shownBranch(options, "/repo", "/repo#main")?.ref).toBe("main")
+    expect(shownBranch(options, "/repo", null)?.ref).toBe(null)
+  })
+})
+
 describe("changed files", () => {
   it("joins the diff against the base with untracked files", () => {
     const files = changedFiles(
@@ -96,13 +133,71 @@ describe("changed files", () => {
   })
 })
 
+describe("file groups", () => {
+  const files = (...paths: string[]) => changedFiles(paths.flatMap((p) => ["M", p]).join("\0") + "\0", "", [])
+
+  const groups = fileGroups(files("src/a.ts"), files("README.md", "src/a.ts"), {
+    count: 2,
+    base: "main",
+    files: files("src/a.ts", "src/b.ts"),
+  })
+
+  it("lists staged, unstaged and the branch's commits against its base, each file under every group it is in", () => {
+    expect(groups.map((g) => [g.kind, g.title, g.files.map((f) => f.path)])).toEqual([
+      ["staged", "Staged", ["src/a.ts"]],
+      ["unstaged", "Unstaged", ["README.md", "src/a.ts"]],
+      ["commits", "2 commits ahead of main", ["src/a.ts", "src/b.ts"]],
+    ])
+  })
+
+  it("leaves out empty groups and a branch with no commits of its own", () => {
+    expect(fileGroups([], files("a"), null).map((g) => g.kind)).toEqual(["unstaged"])
+    expect(fileGroups([], [], null)).toEqual([])
+    expect(fileGroups([], [], { count: 1, base: "main", files: files("a") })[0]!.title).toBe("1 commit ahead of main")
+  })
+
+  it("keeps the selected file across a refresh by path, in its group when it is still there", () => {
+    expect(keptSelection(groups, { group: "unstaged", path: "src/a.ts" })).toEqual({
+      group: "unstaged",
+      path: "src/a.ts",
+    })
+    expect(keptSelection(groups, { group: "unstaged", path: "src/b.ts" })).toEqual({
+      group: "commits",
+      path: "src/b.ts",
+    })
+  })
+
+  it("selects the first file when nothing was selected or the selected file has no changes left", () => {
+    expect(keptSelection(groups, null)).toEqual({ group: "staged", path: "src/a.ts" })
+    expect(keptSelection(groups, { group: "staged", path: "gone.ts" })).toEqual({ group: "staged", path: "src/a.ts" })
+    expect(keptSelection([], { group: "staged", path: "src/a.ts" })).toBe(null)
+  })
+})
+
+describe("base to compare commits against", () => {
+  it("is local main when there is one", () => {
+    expect(compareBase("refs/heads/main\t\nrefs/remotes/origin/main\t\n")).toBe("main")
+  })
+
+  it("is origin's default branch when there is no local main, as in a project created on a feature branch", () => {
+    expect(compareBase("refs/remotes/origin/HEAD\trefs/remotes/origin/trunk\nrefs/remotes/origin/main\t\n")).toBe(
+      "origin/trunk",
+    )
+    expect(compareBase("refs/remotes/origin/main\t\n")).toBe("origin/main")
+  })
+
+  it("is missing when neither exists", () => {
+    expect(compareBase("")).toBe(null)
+  })
+})
+
 describe("diff rows", () => {
-  it("numbers old and new lines from each hunk", () => {
+  it("numbers old and new lines in their own columns from each hunk", () => {
     expect(diffRows(["@@ -10,2 +10,2 @@", " same", "-gone", "+came"])).toEqual([
       { kind: "@", text: "@@ -10,2 +10,2 @@" },
-      { kind: " ", number: 10, text: "same" },
-      { kind: "-", number: 11, text: "gone" },
-      { kind: "+", number: 11, text: "came" },
+      { kind: " ", before: 10, after: 10, text: "same" },
+      { kind: "-", before: 11, text: "gone" },
+      { kind: "+", after: 11, text: "came" },
     ])
   })
 
@@ -132,9 +227,15 @@ describe("a project of several repositories", () => {
     ]
 
     expect(options).toEqual([
-      { path: "/proj/api", name: "api · main", title: null },
-      { path: "/home/.vibest/worktrees/proj/ab12/api", name: "api · feat/api", title: "Wire the API" },
-      { path: "/proj/web", name: "web · main", title: null },
+      { key: "/proj/api", path: "/proj/api", ref: null, name: "api · main", title: null },
+      {
+        key: "/home/.vibest/worktrees/proj/ab12/api",
+        path: "/home/.vibest/worktrees/proj/ab12/api",
+        ref: null,
+        name: "api · feat/api",
+        title: "Wire the API",
+      },
+      { key: "/proj/web", path: "/proj/web", ref: null, name: "web · main", title: null },
     ])
     expect(shownBranch(options, "/home/.vibest/worktrees/proj/ab12", null)?.name).toBe("api · feat/api")
     expect(shownBranch(options, "/proj", null)?.name).toBe("api · main")
@@ -192,8 +293,8 @@ describe("target", () => {
     expect(
       shownBranch(
         [
-          { path: "/repo", name: "main", title: null },
-          { path: "/wt/a", name: "feat/a", title: null },
+          { key: "/repo", path: "/repo", ref: null, name: "main", title: null },
+          { key: "/wt/a", path: "/wt/a", ref: null, name: "feat/a", title: null },
         ],
         after!.place.wanted,
         after!.picked,

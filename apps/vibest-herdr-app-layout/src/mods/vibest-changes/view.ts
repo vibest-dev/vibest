@@ -1,14 +1,15 @@
-import { Checkbox, h_flex, Popover, Scrollbar, v_flex, v_virtual_list } from "gpui-base"
+import { Checkbox, h_flex, Popover, type ScrollHandle, Scrollbar, v_flex, v_virtual_list } from "gpui-base"
 import { type Color, type Context, div, type Element, svg } from "gpui-kit"
 
 import { button, readable } from "../../shared/controls.ts"
-import { HIT_BOX, icon, INLINE_ICON } from "../../shared/icon-button.ts"
+import { HIT_BOX, icon, iconButton, INLINE_ICON } from "../../shared/icon-button.ts"
 import { BODY, META, terminalFont, terminalFontSize } from "../../shared/text-size.ts"
 import type { Theme } from "../../shared/theme-colors.ts"
 import { CONTROL_INSET_X, INLINE_GAP, INLINE_GAP_TIGHT, PANEL_INSET, RADIUS } from "../../shared/tokens.ts"
-import type { BranchOption, ChangedFile, DiffRow } from "./changes-data.ts"
+import type { BranchOption, ChangedFile, DiffRow, FileGroup, Selection } from "./changes-data.ts"
 
 const HEADER_H = 36
+const NO_BASE = "No main or origin/main to compare this branch's commits against"
 const FILE_ROW_H = 26
 const PICKER_W = 320
 const PICKER_MAX_H = 360
@@ -18,17 +19,20 @@ export interface ChangesUi {
   readonly hasProject: boolean
   readonly options: readonly BranchOption[]
   readonly shown: BranchOption | null
-  readonly files: readonly ChangedFile[]
-  readonly open: string | null
+  readonly groups: readonly FileGroup[]
+  readonly noBase: boolean
+  readonly open: Selection | null
   readonly rows: readonly DiffRow[]
   readonly longest: number
   readonly gutterChars: number
+  readonly diffX: ScrollHandle
   readonly loading: boolean
   readonly error: string | null
   readonly pickerOpen: boolean
   readonly setPickerOpen: (open: boolean, cx: Context) => void
-  readonly pickBranch: (path: string, cx: Context) => void
-  readonly pickFile: (path: string, cx: Context) => void
+  readonly pickBranch: (key: string, cx: Context) => void
+  readonly pickFile: (open: Selection, cx: Context) => void
+  readonly refresh: (cx: Context) => void
 }
 
 const rowHeight = (size: number): number => Math.ceil(size * 1.8)
@@ -95,17 +99,17 @@ const picker = (t: Theme, ui: ChangesUi): Element => {
     .shadow_lg()
     .children(
       ui.options.map((option) =>
-        Checkbox.new(`changes-branch-${option.path}`)
+        Checkbox.new(`changes-branch-${option.key}`)
           .role("menu_item_radio")
-          .checked(option.path === shown?.path)
+          .checked(option.key === shown?.key)
           .accessibility_label([option.title, option.name].filter(Boolean).join(", "))
           .px(CONTROL_INSET_X)
           .py(INLINE_GAP_TIGHT)
           .rounded(RADIUS)
           .cursor_pointer()
-          .when(option.path === shown?.path, (el) => el.bg(t.selected))
+          .when(option.key === shown?.key, (el) => el.bg(t.selected))
           .hover((s) => s.bg(t.hover))
-          .on_change((_checked, cx) => ui.pickBranch(option.path, cx))
+          .on_change((_checked, cx) => ui.pickBranch(option.key, cx))
           .child(branchLabel(t, option)),
       ),
     )
@@ -125,14 +129,39 @@ const emptyNote = (ui: ChangesUi): string => {
 
   if (ui.loading || ui.shown === null) return "Loading changes…"
 
+  if (ui.noBase) return NO_BASE
+
   return "No changes on this branch"
 }
 
-const fileRow = (t: Theme, ui: ChangesUi, f: ChangedFile): Element => {
+const lineCounts = (t: Theme, el: Element, add: number, del: number): Element =>
+  el
+    .when(add > 0, (row) => row.child(div().flex_none().text_size(META).text_color(t.ansi2).child(`+${add}`)))
+    .when(del > 0, (row) => row.child(div().flex_none().text_size(META).text_color(t.ansi1).child(`−${del}`)))
+
+const groupHeader = (t: Theme, group: FileGroup): Element =>
+  lineCounts(
+    t,
+    h_flex()
+      .h(FILE_ROW_H)
+      .flex_none()
+      .px(CONTROL_INSET_X)
+      .gap(INLINE_GAP)
+      .items_center()
+      .text_size(META)
+      .child(div().min_w(0).truncate().font_medium().text_color(t.muted).child(group.title))
+      .child(div().flex_none().text_color(t.dim).child(String(group.files.length)))
+      .child(div().flex_1()),
+    group.files.reduce((n, f) => n + f.add, 0),
+    group.files.reduce((n, f) => n + f.del, 0),
+  )
+
+const fileRow = (t: Theme, ui: ChangesUi, group: FileGroup, f: ChangedFile): Element => {
   const parts = f.path.split("/")
   const name = parts.pop() ?? f.path
+  const open = ui.open?.group === group.kind && ui.open.path === f.path
 
-  return button(`change-${f.path}`, "Show diff for", f.path)
+  const row = button(`change-${group.kind}-${f.path}`, "Show diff for", f.path)
     .h(FILE_ROW_H)
     .flex_none()
     .px(CONTROL_INSET_X)
@@ -140,9 +169,11 @@ const fileRow = (t: Theme, ui: ChangesUi, f: ChangedFile): Element => {
     .items_center()
     .rounded(RADIUS)
     .cursor_pointer()
-    .when(ui.open === f.path, (el) => el.bg(t.selected))
-    .hover((s) => s.bg(t.hover))
-    .on_click((_e, cx) => ui.pickFile(f.path, cx))
+    .tooltip(f.path)
+    .selected(open)
+    .when(open, (el) => el.bg(t.border))
+    .when(!open, (el) => el.hover((s) => s.bg(t.hover)))
+    .on_click((_e, cx) => ui.pickFile({ group: group.kind, path: f.path }, cx))
     .child(div().w(INLINE_ICON).flex_none().text_size(META).text_color(statusColor(t, f.status)).child(f.status))
     .child(
       h_flex()
@@ -150,45 +181,109 @@ const fileRow = (t: Theme, ui: ChangesUi, f: ChangedFile): Element => {
         .min_w(0)
         .child(
           div()
+            .min_w(0)
             .text_color(t.dim)
             .truncate()
             .child(parts.length > 0 ? `${parts.join("/")}/` : ""),
         )
-        .child(div().flex_none().max_w(260).truncate().child(name)),
+        .child(div().flex_shrink_0().max_w_full().truncate().child(name)),
     )
-    .when(f.add > 0, (el) => el.child(div().text_size(META).text_color(t.ansi2).child(`+${f.add}`)))
-    .when(f.del > 0, (el) => el.child(div().text_size(META).text_color(t.ansi1).child(`−${f.del}`)))
+
+  return lineCounts(t, row, f.add, f.del)
 }
 
-const diffRow = (t: Theme, row: DiffRow, size: number, gutter: number): Element => {
+const GUTTER_GAP = 10
+
+const lineNumber = (t: Theme, value: number | undefined, width: number): Element =>
+  div()
+    .w(width)
+    .flex_none()
+    .text_right()
+    .text_color(t.dim)
+    .child(value === undefined ? "" : String(value))
+
+const tint = (t: Theme, kind: DiffRow["kind"]): Color | null => {
+  const tints: Partial<Record<DiffRow["kind"], Color>> = { "+": `${t.ansi2}18`, "-": `${t.ansi1}18` }
+
+  return tints[kind] ?? null
+}
+
+const diffRow = (t: Theme, row: DiffRow, size: number, column: number, scrolled: number): Element => {
   const height = rowHeight(size)
+  const gutter = column * 2 + GUTTER_GAP * 2
+  const shade = tint(t, row.kind)
 
   if (row.kind === "@")
-    return readable("hunk", row.text).w_full().px(12).h(height).flex_none().truncate().bg(t.raised).text_color(t.dim)
+    return readable("hunk", row.text)
+      .w_full()
+      .pl(gutter)
+      .h(height)
+      .flex_none()
+      .truncate()
+      .bg(t.raised)
+      .text_color(t.dim)
 
-  return h_flex()
+  return div()
+    .relative()
     .w_full()
     .h(height)
     .flex_none()
-    .gap(10)
-    .when(row.kind === "+", (el) => el.bg(`${t.ansi2}18`))
-    .when(row.kind === "-", (el) => el.bg(`${t.ansi1}18`))
+    .when(shade !== null, (el) => el.bg(shade!))
+    .child(readable("line", row.text, `${row.kind} ${row.text}`).size_full().pl(gutter).truncate())
     .child(
       div()
-        .w(gutter)
-        .flex_none()
-        .text_right()
-        .text_color(t.dim)
-        .child(row.number === undefined ? "" : String(row.number)),
+        .absolute()
+        .top(0)
+        .left(scrolled)
+        .h_full()
+        .bg(t.background)
+        .child(
+          h_flex()
+            .h_full()
+            .gap(GUTTER_GAP)
+            .pr(GUTTER_GAP)
+            .when(shade !== null, (el) => el.bg(shade!))
+            .child(lineNumber(t, row.before, column))
+            .child(lineNumber(t, row.after, column)),
+        ),
     )
-    .child(readable("line", row.text, `${row.kind} ${row.text}`).flex_1().min_w(0).truncate())
 }
+
+const statusName = { A: "Added", M: "Modified", D: "Deleted", U: "Unmerged" } as const
+
+const fileHeader = (t: Theme, file: ChangedFile): Element =>
+  h_flex()
+    .h(FILE_ROW_H)
+    .flex_none()
+    .px(PANEL_INSET + CONTROL_INSET_X)
+    .gap(INLINE_GAP)
+    .items_center()
+    .border_b(1)
+    .border_color(t.border)
+    .text_size(META)
+    .tooltip(file.path)
+    .child(div().flex_none().text_color(statusColor(t, file.status)).child(statusName[file.status]))
+    .child(div().min_w(0).truncate().font_medium().text_color(t.foreground).child(file.path))
 
 export const changesView = (t: Theme, ui: ChangesUi): Element => {
   const size = terminalFontSize()
-  const gutter = Math.ceil(ui.gutterChars * charWidth(size)) + 2
-  const add = ui.files.reduce((n, f) => n + f.add, 0)
-  const del = ui.files.reduce((n, f) => n + f.del, 0)
+  const column = Math.ceil(ui.gutterChars * charWidth(size)) + 2
+  const gutter = column * 2 + GUTTER_GAP * 2
+  const openFile = ui.groups.find((g) => g.kind === ui.open?.group)?.files.find((f) => f.path === ui.open?.path) ?? null
+  const rows = ui.groups.reduce((n, g) => n + 1 + g.files.length, 0)
+
+  const baseNote = ui.noBase
+    ? [
+        readable("changes-no-base", NO_BASE)
+          .h(FILE_ROW_H)
+          .flex_none()
+          .px(CONTROL_INSET_X)
+          .items_center()
+          .text_size(META)
+          .text_color(t.dim),
+      ]
+    : []
+
   const font = terminalFont() || HERDR_TERMINAL_FONT
 
   return v_flex()
@@ -210,73 +305,90 @@ export const changesView = (t: Theme, ui: ChangesUi): Element => {
         .border_color(t.border)
         .when(ui.hasProject, (el) => el.child(picker(t, ui)))
         .child(div().flex_1())
-        .when(ui.files.length > 0, (el) =>
-          el
-            .child(div().text_size(META).text_color(t.dim).child(`${ui.files.length} files`))
-            .child(div().text_size(META).text_color(t.ansi2).child(`+${add}`))
-            .child(div().text_size(META).text_color(t.ansi1).child(`−${del}`)),
+        .when(ui.hasProject, (el) =>
+          el.child(
+            iconButton(
+              t,
+              "changes-refresh",
+              "mods/vibest-agents/refresh-cw.svg",
+              "Refresh changes",
+              ui.refresh,
+            ).tooltip("Refresh changes"),
+          ),
         ),
     )
-    .child(
-      div()
-        .flex_1()
-        .min_h(44)
-        .max_h(ui.files.length * FILE_ROW_H + 12)
-        .relative()
-        .border_b(1)
-        .border_color(t.border)
-        .child(
-          v_flex()
-            .id("changes-list")
-            .absolute()
-            .inset_0()
-            .overflow_y_scroll()
-            .p(PANEL_INSET)
-            .children(ui.files.map((f) => fileRow(t, ui, f)))
-            .when(ui.files.length === 0, (el) =>
-              el.child(readable("changes-note", emptyNote(ui)).p(INLINE_GAP).text_color(t.dim)),
-            ),
-        )
-        .child(Scrollbar.vertical("changes-list").absolute().inset_0()),
+    .when(rows === 0, (el) =>
+      el.child(
+        readable("changes-note", emptyNote(ui))
+          .px(PANEL_INSET + INLINE_GAP)
+          .py(10)
+          .text_color(t.dim),
+      ),
     )
-    .child(
-      div()
-        .flex_1()
-        .min_h(0)
-        .relative()
-        .font_family(font)
-        .text_size(size)
+    .when(rows > 0, (el) =>
+      el
         .child(
           div()
-            .id("changes-diff-x")
-            .size_full()
-            .overflow_x_scrollbar()
+            .flex_1()
+            .min_h(44)
+            .max_h((rows + baseNote.length) * FILE_ROW_H + 12)
+            .relative()
+            .border_b(1)
+            .border_color(t.border)
+            .child(
+              v_flex()
+                .id("changes-list")
+                .absolute()
+                .inset_0()
+                .overflow_y_scroll()
+                .p(PANEL_INSET)
+                .children(
+                  ui.groups.flatMap((group) => [
+                    groupHeader(t, group),
+                    ...group.files.map((f) => fileRow(t, ui, group, f)),
+                  ]),
+                )
+                .children(baseNote),
+            )
+            .child(Scrollbar.vertical("changes-list").absolute().inset_0()),
+        )
+        .when(openFile !== null, (row) => row.child(fileHeader(t, openFile!)))
+        .child(
+          div()
+            .flex_1()
+            .min_h(0)
+            .relative()
+            .font_family(font)
+            .text_size(size)
             .child(
               div()
-                .w_full()
-                .min_w(Math.max(300, ui.longest * charWidth(size) + gutter + 20))
-                .h_full()
+                .id("changes-diff-x")
+                .size_full()
+                .overflow_x_scrollbar()
+                .track_scroll(ui.diffX)
                 .child(
-                  v_virtual_list(
-                    "changes-diff",
-                    ui.rows.length,
-                    rowHeight(size),
-                    (i) => String(i),
-                    (range) => ui.rows.slice(range.start, range.end).map((row) => diffRow(t, row, size, gutter)),
-                  ).size_full(),
+                  div()
+                    .w_full()
+                    .min_w(Math.max(300, ui.longest * charWidth(size) + gutter + 20))
+                    .h_full()
+                    .child(
+                      v_virtual_list(
+                        "changes-diff",
+                        ui.rows.length,
+                        rowHeight(size),
+                        (i) => String(i),
+                        (range) => {
+                          const scrolled = ui.diffX.offset().x
+
+                          return ui.rows
+                            .slice(range.start, range.end)
+                            .map((row) => diffRow(t, row, size, column, scrolled))
+                        },
+                      ).size_full(),
+                    ),
                 ),
-            ),
-        )
-        .child(Scrollbar.vertical("changes-diff").viewport_from_layout().absolute().inset_0())
-        .when(ui.open === null && ui.files.length > 0, (el) =>
-          el.child(
-            readable("no-change-selected", "Select a file to view its changes")
-              .absolute()
-              .top(6)
-              .px(12)
-              .text_size(META)
-              .text_color(t.dim),
-          ),
+            )
+            .child(Scrollbar.vertical("changes-diff").viewport_from_layout().absolute().inset_0()),
         ),
     )
 }

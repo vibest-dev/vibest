@@ -7,7 +7,9 @@ export interface Worktree {
 }
 
 export interface BranchOption {
+  readonly key: string
   readonly path: string
+  readonly ref: string | null
   readonly name: string
   readonly title: string | null
 }
@@ -30,7 +32,8 @@ export interface ChangedFile {
 
 export interface DiffRow {
   readonly kind: "@" | "+" | "-" | " " | ""
-  readonly number?: number
+  readonly before?: number
+  readonly after?: number
   readonly text: string
 }
 
@@ -62,26 +65,52 @@ export const branchOptions = (
   owners: readonly OwnerSession[],
   repository: string | null,
 ): BranchOption[] =>
-  worktrees.map((w) => {
+  worktrees.map((w): BranchOption => {
     const branch = w.branch ?? `detached ${w.head.slice(0, 7)}`
     const folder = trimmed(w.path).split("/")
     const leaf = folder.at(-1)
     const detachedTitle = leaf === repository ? folder.slice(-2).join("/") : leaf
 
     return {
+      key: w.path,
       path: w.path,
+      ref: null,
       name: repository === null ? branch : `${repository} · ${branch}`,
       title:
         owners.find((s) => owns(s.directory, w.path))?.title || (w.branch === null ? detachedTitle || w.path : null),
     }
   })
 
-export const shownBranch = <T extends { readonly path: string }>(
+export interface RepositoryBranches {
+  readonly path: string
+  readonly label: string | null
+  readonly worktrees: readonly Worktree[]
+  readonly branches: readonly string[]
+}
+
+export const repositoryOptions = (list: RepositoryBranches, owners: readonly OwnerSession[]): BranchOption[] => {
+  const checkedOut = new Set(list.worktrees.map((w) => w.branch))
+
+  return [
+    ...branchOptions(list.worktrees, owners, list.label),
+    ...list.branches
+      .filter((branch) => !checkedOut.has(branch))
+      .map((branch): BranchOption => ({
+        key: `${list.path}#${branch}`,
+        path: list.path,
+        ref: branch,
+        name: list.label === null ? branch : `${list.label} · ${branch}`,
+        title: null,
+      })),
+  ]
+}
+
+export const shownBranch = <T extends { readonly key: string; readonly path: string }>(
   options: readonly T[],
   wanted: string | null,
   picked: string | null,
 ): T | null =>
-  options.find((o) => o.path === picked) ??
+  options.find((o) => o.key === picked) ??
   options.find((o) => wanted !== null && owns(wanted, o.path)) ??
   options[0] ??
   null
@@ -175,6 +204,79 @@ export const changedFiles = (nameStatus: string, numstat: string, untracked: rea
   return files.sort((a, b) => a.path.localeCompare(b.path))
 }
 
+export type GroupKind = "staged" | "unstaged" | "commits"
+
+export interface FileGroup {
+  readonly kind: GroupKind
+  readonly title: string
+  readonly files: readonly ChangedFile[]
+}
+
+export interface Commits {
+  readonly count: number
+  readonly base: string
+  readonly files: readonly ChangedFile[]
+}
+
+export interface Selection {
+  readonly group: GroupKind
+  readonly path: string
+}
+
+export const fileGroups = (
+  staged: readonly ChangedFile[],
+  unstaged: readonly ChangedFile[],
+  commits: Commits | null,
+): FileGroup[] =>
+  [
+    { kind: "staged" as const, title: "Staged", files: staged },
+    { kind: "unstaged" as const, title: "Unstaged", files: unstaged },
+    ...(commits === null
+      ? []
+      : [
+          {
+            kind: "commits" as const,
+            title: `${commits.count} commit${commits.count === 1 ? "" : "s"} ahead of ${commits.base}`,
+            files: commits.files,
+          },
+        ]),
+  ].filter((group) => group.files.length > 0)
+
+export const keptSelection = (groups: readonly FileGroup[], previous: Selection | null): Selection | null => {
+  const holds = (group: FileGroup): boolean => group.files.some((f) => f.path === previous?.path)
+  const home = groups.find((g) => g.kind === previous?.group && holds(g)) ?? groups.find(holds)
+  const first = groups[0]
+
+  if (previous !== null && home !== undefined) return { group: home.kind, path: previous.path }
+
+  return first === undefined ? null : { group: first.kind, path: first.files[0]!.path }
+}
+
+export const BASE_REFS = ["refs/heads/main", "refs/remotes/origin/HEAD", "refs/remotes/origin/main"]
+
+const shortRef = (ref: string): string => ref.replace(/^refs\/(heads|remotes)\//, "")
+
+export const compareBase = (forEachRef: string): string | null => {
+  const refs = new Map(
+    forEachRef
+      .split("\n")
+      .filter(Boolean)
+      .map((line) => {
+        const [name = "", target = ""] = line.split("\t")
+
+        return [name, target] as const
+      }),
+  )
+
+  if (refs.has(BASE_REFS[0]!)) return shortRef(BASE_REFS[0]!)
+
+  const remoteDefault = refs.get(BASE_REFS[1]!)
+
+  if (remoteDefault) return shortRef(remoteDefault)
+
+  return refs.has(BASE_REFS[2]!) ? shortRef(BASE_REFS[2]!) : null
+}
+
 export const countLines = (text: string): number => (text ? text.split("\n").length - Number(text.endsWith("\n")) : 0)
 
 const WIDE =
@@ -202,15 +304,11 @@ export const diffRows = (lines: readonly string[]): DiffRow[] => {
 
     const text = untab(line.slice(1)) || " "
 
-    if (line.startsWith("-")) return { kind: "-", number: old++, text }
+    if (line.startsWith("-")) return { kind: "-", before: old++, text }
 
-    if (line.startsWith("+")) return { kind: "+", number: next++, text }
+    if (line.startsWith("+")) return { kind: "+", after: next++, text }
 
-    if (line.startsWith(" ")) {
-      old++
-
-      return { kind: " ", number: next++, text }
-    }
+    if (line.startsWith(" ")) return { kind: " ", before: old++, after: next++, text }
 
     return { kind: "", text: line }
   })
