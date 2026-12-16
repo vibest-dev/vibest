@@ -2,7 +2,7 @@ import { h_flex, type ScrollHandle } from "gpui-base"
 import { type Context, div, type Element, svg } from "gpui-kit"
 import { run } from "herdr"
 
-import { icon, iconButton, INLINE_ICON } from "../../shared/icon-button.ts"
+import { CHROME_ICON, HIT_BOX, icon, iconButton } from "../../shared/icon-button.ts"
 import { EDGE } from "../../shared/metrics.ts"
 import { BODY } from "../../shared/text-size.ts"
 import type { Theme } from "../../shared/theme-colors.ts"
@@ -30,13 +30,12 @@ export interface SpaceTabsUi {
 const TAB_HEIGHT = 28
 const TAB_WIDTH = 152
 const DOT = 8
-const CLOSE_SIZE = 16
 const DRAG_MIN_W = 24
 
 const closeButton = (t: Theme, id: string, onClose: () => void): Element =>
   div()
     .id(id)
-    .size(CLOSE_SIZE)
+    .size(HIT_BOX)
     .flex_none()
     .flex()
     .items_center()
@@ -50,14 +49,14 @@ const closeButton = (t: Theme, id: string, onClose: () => void): Element =>
       cx.stop_propagation()
       onClose()
     })
-    .child(svg(icon("x")).size(INLINE_ICON))
+    .child(svg(icon("x")).size(CHROME_ICON))
 
 const trailingSlot = (t: Theme, tab: SpaceTab, index: number, hovered: boolean, ui: SpaceTabsUi): Element => {
   if (hovered) return closeButton(t, `space-tab-x-${index}`, () => ui.close(tab))
 
   if (tab.status === "working" || tab.status === "blocked" || tab.status === "done") {
     return h_flex()
-      .size(CLOSE_SIZE)
+      .size(HIT_BOX)
       .flex_none()
       .items_center()
       .justify_center()
@@ -72,7 +71,7 @@ const trailingSlot = (t: Theme, tab: SpaceTab, index: number, hovered: boolean, 
 
   if (tab.active) return closeButton(t, `space-tab-x-${index}`, () => ui.close(tab))
 
-  return div().size(CLOSE_SIZE).flex_none()
+  return div().size(HIT_BOX).flex_none()
 }
 
 const tabElement = (t: Theme, tab: SpaceTab, index: number, ui: SpaceTabsUi): Element =>

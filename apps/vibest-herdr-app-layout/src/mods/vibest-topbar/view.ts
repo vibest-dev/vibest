@@ -2,7 +2,7 @@ import { h_flex, type ScrollHandle } from "gpui-base"
 import { type Context, div, type Element, svg } from "gpui-kit"
 import { run } from "herdr"
 
-import { icon, iconButton, INLINE_ICON } from "../../shared/icon-button.ts"
+import { CHROME_ICON, HIT_BOX, icon, iconButton, INLINE_ICON } from "../../shared/icon-button.ts"
 import { RIGHT_PANEL } from "../../shared/layout-tree.ts"
 import { machineIcon } from "../../shared/machine-icons.ts"
 import { EDGE } from "../../shared/metrics.ts"
@@ -32,7 +32,6 @@ export interface TopbarUi {
 const TAB_HEIGHT = 28
 const TAB_WIDTH = 152
 const DOT = 8
-const CLOSE_SIZE = 16
 const DRAG_MIN_W = 24
 
 const panelButton = (t: Theme, on: boolean): Element =>
@@ -51,7 +50,7 @@ const statusDot = (t: Theme, status: string | null): Element | null => {
 const closeButton = (t: Theme, id: string, onClose: (cx: Context) => void): Element =>
   div()
     .id(id)
-    .size(CLOSE_SIZE)
+    .size(HIT_BOX)
     .flex_none()
     .flex()
     .items_center()
@@ -65,7 +64,7 @@ const closeButton = (t: Theme, id: string, onClose: (cx: Context) => void): Elem
       cx.stop_propagation()
       onClose(cx)
     })
-    .child(svg(icon("x")).size(INLINE_ICON))
+    .child(svg(icon("x")).size(CHROME_ICON))
 
 const trailingSlot = (
   t: Theme,
@@ -79,11 +78,11 @@ const trailingSlot = (
 ): Element => {
   if (closable && hovered) return closeButton(t, `ws-tab-x-${index}`, (cx) => ui.close(tab, cx))
 
-  if (dot !== null) return h_flex().size(CLOSE_SIZE).flex_none().items_center().justify_center().child(dot)
+  if (dot !== null) return h_flex().size(HIT_BOX).flex_none().items_center().justify_center().child(dot)
 
   if (closable && active) return closeButton(t, `ws-tab-x-${index}`, (cx) => ui.close(tab, cx))
 
-  return div().size(CLOSE_SIZE).flex_none()
+  return div().size(HIT_BOX).flex_none()
 }
 
 const tabTooltip = (tab: TopbarTab): string => {

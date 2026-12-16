@@ -5,7 +5,7 @@ import { checking, openOverlay, run } from "herdr"
 import { openPanelTabContextMenu } from "../../shared/context-menu.ts"
 import { fileBadge } from "../../shared/file-badge.ts"
 import { fileName, openFiles, type PanelFile, sameFile, shownFile } from "../../shared/file-view.ts"
-import { HIT_BOX, icon, iconButton, INLINE_ICON } from "../../shared/icon-button.ts"
+import { CHROME_ICON, HIT_BOX, icon, iconButton, INLINE_ICON } from "../../shared/icon-button.ts"
 import { findNode, RIGHT_PANEL, RIGHT_STACK } from "../../shared/layout-tree.ts"
 import { liveLayout } from "../../shared/live-layout.ts"
 import { BAR_TOP, CARD_BORDER, EDGE } from "../../shared/metrics.ts"
@@ -37,7 +37,6 @@ import { BODY, META } from "../../shared/text-size.ts"
 import { type Theme, themeColors } from "../../shared/theme-colors.ts"
 import { cardTab, RADIUS_SMALL } from "../../shared/tokens.ts"
 
-const CLOSE = 16
 const TAB_HEIGHT = 28
 const FILE_TAB_MAX = 160
 const TAB_GAP = 8
@@ -110,7 +109,7 @@ export default class PanelTabs extends View {
           on || this.hoveredFile === id
             ? div()
                 .id(`${id}-x`)
-                .size(CLOSE)
+                .size(HIT_BOX)
                 .flex_none()
                 .flex()
                 .items_center()
@@ -125,8 +124,8 @@ export default class PanelTabs extends View {
                   closePanelFile(file, on)
                   cx.notify()
                 })
-                .child(svg(icon("x")).size(INLINE_ICON))
-            : div().size(CLOSE).flex_none(),
+                .child(svg(icon("x")).size(CHROME_ICON))
+            : div().size(HIT_BOX).flex_none(),
         ),
       )
   }
@@ -169,8 +168,8 @@ export default class PanelTabs extends View {
     return div()
       .id(`panel-tab-x-${tab}`)
       .absolute()
-      .right(4)
-      .size(CLOSE)
+      .right(2)
+      .size(HIT_BOX)
       .flex()
       .items_center()
       .justify_center()
@@ -184,7 +183,7 @@ export default class PanelTabs extends View {
         cx.stop_propagation()
         this.closeOpen(tab, shown, cx)
       })
-      .child(svg(icon("x")).size(INLINE_ICON))
+      .child(svg(icon("x")).size(CHROME_ICON))
   }
 
   tab(
