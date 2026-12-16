@@ -32,7 +32,8 @@ release, telemetry and feedback URLs and the npm registry point at an unreachabl
 credential, login or session id reaches the slot.
 
 `vibest.json` keeps Pi (the default) and Grok Build and the hc runtime; the other harnesses and runtimes are off.
-herdr-app opens on the vibest layout with its welcome skipped.
+herdr-app opens on the vibest layout with its welcome skipped. On the first `start --app` after a restore, the slot
+lets herdr-app write its platform defaults, then merges the seeded layout's shortcuts into `keys.json` for live reload.
 
 ## The baseline
 
