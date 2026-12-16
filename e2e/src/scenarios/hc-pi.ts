@@ -1,10 +1,6 @@
-import fs from "node:fs/promises"
-import path from "node:path"
-
 import type { Check } from "../check.ts"
 import { ask, delegatingModel, piDir } from "../fake-model.ts"
-import { entryInLs, expect, needs, row, rows, runId, runtimeOf, until } from "../world.ts"
-import { piShadow } from "../world/shadow.ts"
+import { entryInLs, expect, needs, rows, runId, runtimeOf, until } from "../world.ts"
 import { addressOf, isolatedCore } from "./hc.ts"
 import { project } from "./inbox.ts"
 
@@ -18,74 +14,6 @@ const processes = (w: Parameters<Check["run"]>[0], id: string) =>
   )
 
 const checks: ReadonlyArray<Check> = [
-  {
-    id: "S87",
-    title:
-      "herdr-core runtime: a Pi subagent whose Pi cannot run its first prompt (no model or API key) does not stay running: its first execution ends as not started and its creator is told, with the terminal's last lines",
-    run: async (w) => {
-      needs("pi", "hc")
-      const model = delegatingModel("pi")
-      w.ownRuntimes.add("hc")
-      await w.stopServer()
-      const piAgentDir = await piDir(w, "pi-hc-nokey", model.url)
-      const core = await isolatedCore(w, piAgentDir, "hc-nokey")
-      const keyless = await piShadow(path.join(w.root, "pi-hc-nokey-none"), w.profile, {})
-
-      try {
-        const repo = await project(w, "hc-nokey")
-        await w.startEntry({
-          harness: "pi",
-          runtime: "hc",
-          cwd: repo,
-          env: { PI_CODING_AGENT_DIR: piAgentDir },
-          processEnv: { CLAUDE_CONFIG_DIR: undefined },
-          extra: ["--runtime", "hc"],
-          hc: { run: core.hc },
-          timeoutMs: 60_000,
-        })
-        await entryInLs(w, repo, 60_000)
-
-        const sub = await runId(
-          w,
-          {
-            harness: "pi",
-            flags: ["--runtime", "hc", "--env", `PI_CODING_AGENT_DIR=${keyless}`, "--title", "No key"],
-            prompt: ask("never"),
-          },
-          { cwd: repo, timeoutMs: 60_000 },
-        )
-
-        const told = () =>
-          model.seen.find((m) => m.includes(sub) && m.includes("did not start working on its first message"))
-
-        await until(
-          "the creator told that the subagent did not start its execution",
-          () => told() !== undefined,
-          120_000,
-        ).catch(async (e: Error) => {
-          throw new Error(
-            `${e.message}; the model saw: ${JSON.stringify(model.seen, null, 1)}\nterminals:\n${await core.screens()}`,
-          )
-        })
-        const saved = /saved to (\S+\.txt)/.exec(told()!)?.[1]
-        expect(saved !== undefined, `the notice names no saved terminal: ${told()}`)
-        const screen = await fs.readFile(saved!, "utf8")
-        expect(/No (model|API key)/.test(screen), `the saved terminal does not show Pi's error: ${screen}`)
-
-        const first = row<{ outcome: string | null }>(
-          w,
-          "SELECT outcome FROM execution WHERE session_id = ? AND id = 1",
-          sub,
-        )
-
-        expect(first?.outcome === "not_started", `the subagent's first execution: ${JSON.stringify(first)}`)
-      } finally {
-        model.stop()
-        await w.stopServer()
-        await core.stop()
-      }
-    },
-  },
   {
     id: "S88",
     title:
