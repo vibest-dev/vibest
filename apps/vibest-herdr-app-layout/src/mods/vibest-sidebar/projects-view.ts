@@ -104,16 +104,16 @@ export class ProjectsView {
   }
 
   elsewhere(g: ProjectGroup, members: readonly ProjectMember[]): Element {
-    const [only] = members
+    const places = [...new Map(members.map((m) => [m.environmentId, m])).values()]
+    const [only] = places
     const on = g.members.some((m) => m.label === null) ? "Also on" : "On"
-    const picture = members.length === 1 && only ? machineIcon(only.machine ?? only.environmentId) : icon("server")
+    const picture = places.length === 1 && only ? machineIcon(only.machine ?? only.environmentId) : icon("server")
 
-    return svg(picture)
+    return div()
       .id(`on-${g.key}`)
-      .size(INLINE_ICON)
       .flex_none()
-      .text_color(this.t.dim)
-      .tooltip(`${on} ${members.map((m) => m.label).join(", ")}`)
+      .tooltip(`${on} ${places.map((m) => m.label).join(", ")}`)
+      .child(svg(picture).size(INLINE_ICON).text_color(this.t.dim))
   }
 
   group(g: ProjectGroup, index: number): Element {
@@ -155,8 +155,9 @@ export class ProjectsView {
         .gap(8)
         .items_center()
         .when(elsewhere.length > 0, (el) => el.child(this.elsewhere(g, elsewhere)))
+        .when(status === null && hovered, (el) => el.child(plus))
         .when(status !== null, (el) => el.child(status!))
-        .when(hovered, (el) =>
+        .when(status !== null && hovered, (el) =>
           el.child(
             h_flex()
               .absolute()
