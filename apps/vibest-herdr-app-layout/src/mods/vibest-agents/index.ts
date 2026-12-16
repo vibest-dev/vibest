@@ -1,31 +1,27 @@
 import { type AsyncContext, type Context, type Element, type FocusHandle, type KeyEvent, View } from "gpui-kit"
-import { checking, nextCommand, panes } from "herdr"
+import { checking, nextCommand } from "herdr"
 
 import { markPanelClosedNow, setPanelFocus } from "../../shared/panel-focus.ts"
-import { closeActivePanelTab, inspectorTab, publishBadges, showPanelFile } from "../../shared/panel-tabs.ts"
-import { type ProjectMember, projectGroups } from "../../shared/project-groups.ts"
-import { focusedVibestSession } from "../../shared/project-tabs-store.ts"
-import { selected, startRequest, viewMode } from "../../shared/session-ui.ts"
+import { isPanelTab } from "../../shared/panel-state.ts"
+import { closeActivePanelTab, readPanel, updatePanel, publishBadges, showPanelFile } from "../../shared/panel-tabs.ts"
+import type { ProjectMember } from "../../shared/project-groups.ts"
+import { memberKeyOf, panelProject } from "../../shared/project-selection.ts"
 import { themeColors } from "../../shared/theme-colors.ts"
 import { projectSnapshot, SharedVibestState } from "../../shared/vibest-source.ts"
-import { viewState } from "../../shared/view-state.ts"
 import type { InspectorUi } from "./inspector-types.ts"
+import { Library } from "./library.ts"
 import {
-  activeProjectMember,
   failedBundle,
   type InspectorTab,
-  type IssuesView,
   artifactFile,
   loadedBundle,
   mayRead,
   type ProjectBundle,
   withFeedIssues,
 } from "./panel-data.ts"
-import { inspectorBadges, inspectorView, shownGroup } from "./view.ts"
+import { inspectorBadges, inspectorView } from "./view.ts"
 
 const CLOCK_MS = 30_000
-
-const memberKeyOf = (member: ProjectMember): string => `${member.environmentId}:${member.project.project.projectId}`
 
 const emptyBundle = (member: ProjectMember): ProjectBundle => ({
   memberKey: memberKeyOf(member),
@@ -46,8 +42,7 @@ export default class Agents extends View {
   feed: SharedVibestState
   cx: AsyncContext
   tab: InspectorTab
-  flipped: Set<string>
-  issuesView: IssuesView
+  library: Library
   handle: FocusHandle
   bundles: Map<string, ProjectBundle>
   inFlight: Set<string>
@@ -61,9 +56,8 @@ export default class Agents extends View {
     this.feed = new SharedVibestState()
     this.cx = cx
     this.handle = cx.focus_handle()
-    this.tab = inspectorTab()
-    this.flipped = new Set()
-    this.issuesView = viewState.issuesView.get()
+    this.tab = "overview"
+    this.library = new Library()
     this.bundles = new Map()
     this.inFlight = new Set()
     this.again = new Set()
@@ -137,40 +131,28 @@ export default class Agents extends View {
     }
   }
 
-  followTabs(member: ProjectMember | null): void {
-    const tab = inspectorTab()
-    const opened = tab !== this.tab
-
-    this.tab = tab
-
-    if (member !== null && !checking() && opened) this.refreshMember(member)
-  }
-
   render(): Element {
     const state = this.feed.state
-    const groups = projectGroups(state)
-    const chosen = viewMode() === "space" ? null : shownGroup(groups, selected(groups))
-    const focusedTarget = checking() ? null : focusedVibestSession(groups, state.sessions, panes())
-
-    const fallbackEnvironmentId = startRequest()?.environmentId ?? focusedTarget?.session.session.environmentId ?? null
-
-    const member = activeProjectMember(chosen?.group, chosen?.top ?? null, fallbackEnvironmentId)
+    const { chosen, member, key: nextKey } = panelProject(state)
+    const panel = readPanel(nextKey)
+    const tab = panel.active
     const previousKey = this.activeMember ? memberKeyOf(this.activeMember) : null
-    const nextKey = member ? memberKeyOf(member) : null
+    const inspector = isPanelTab(tab) && tab !== "files" && tab !== "changes" ? tab : this.tab
+    const opened = this.tab !== inspector
+    this.tab = inspector
+    const flipped = new Set(panel.flipped)
 
     this.activeMember = member
 
-    if (!checking() && member !== null && nextKey !== null) {
+    if (!checking() && member !== null) {
       const existing = this.bundles.get(nextKey)
 
-      if (!existing || nextKey !== previousKey || member.project.changedAt !== this.seenChange) {
+      if (!existing || opened || nextKey !== previousKey || member.project.changedAt !== this.seenChange) {
         this.refreshMember(member)
       }
 
       this.seenChange = member.project.changedAt
     }
-
-    this.followTabs(member)
 
     const loaded = nextKey ? (this.bundles.get(nextKey) ?? null) : null
 
@@ -178,17 +160,19 @@ export default class Agents extends View {
 
     if (!checking()) {
       setPanelFocus("agents", this.handle.is_focused())
-      publishBadges(inspectorBadges(chosen, bundle))
+      publishBadges(nextKey, inspectorBadges(chosen, bundle))
     }
+
+    this.library.follow(tab === "library" ? bundle?.info?.directory : undefined, member?.machine, this.cx)
 
     const ui: InspectorUi = {
       tab: this.tab,
       now: this.now,
-      flipped: this.flipped,
-      issuesView: this.issuesView,
+      flipped,
+      library: this.library,
+      issuesView: panel.issuesView,
       toggleIssuesView: (cx) => {
-        this.issuesView = this.issuesView === "board" ? "list" : "board"
-        viewState.issuesView.set(this.issuesView)
+        updatePanel({ issuesView: panel.issuesView === "board" ? "list" : "board" })
         cx.notify()
       },
       handle: this.handle,
@@ -199,14 +183,19 @@ export default class Agents extends View {
       },
       onKeyDown: (e, cx) => this.onKeyDown(e, cx),
       toggleGroup: (status, cx) => {
-        if (!this.flipped.delete(status)) this.flipped.add(status)
+        if (!flipped.delete(status)) flipped.add(status)
+        updatePanel({ flipped: [...flipped] })
 
         cx.notify()
       },
       openArtifact: (rel) => {
         const folder = bundle?.info?.artifacts
 
-        if (folder && member && member.machine !== undefined) showPanelFile(artifactFile(folder, rel, member.machine))
+        if (folder && bundle?.info && member && member.machine !== undefined)
+          showPanelFile({
+            ...artifactFile(folder, rel, member.machine),
+            project: { directory: bundle.info.directory, label: chosen?.group.label ?? "Project" },
+          })
       },
     }
 

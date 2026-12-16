@@ -110,32 +110,6 @@ export const overviewUnknown = (member: ProjectMember | null, bundle: ProjectBun
   return bundle === null || bundle.loadedAt === 0 ? LOADING : ""
 }
 
-export const activeProjectMember = (
-  group: ProjectGroup | null | undefined,
-  selectedSession: VibestSession | null,
-  fallbackEnvironmentId?: string | null,
-): ProjectMember | null => {
-  if (!group || group.members.length === 0) return null
-
-  if (selectedSession) {
-    const matched = group.members.find(
-      (m) =>
-        m.environmentId === selectedSession.session.environmentId &&
-        m.project.project.projectId === selectedSession.session.projectId,
-    )
-
-    if (matched) return matched
-  }
-
-  if (fallbackEnvironmentId) {
-    const matched = group.members.find((m) => m.environmentId === fallbackEnvironmentId)
-
-    if (matched) return matched
-  }
-
-  return group.members[0] ?? null
-}
-
 const ISSUE_ORDER: readonly VibestIssueStatus[] = [
   "backlog",
   "todo",

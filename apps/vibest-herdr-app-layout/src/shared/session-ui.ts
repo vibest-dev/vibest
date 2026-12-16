@@ -2,13 +2,14 @@ import type { AgentStatus } from "@vibest/schema/session"
 import { type AsyncContext, type Context, div, type Element } from "gpui-kit"
 import { hc, notify, type PaneInfo, panes, run, setShared, shared, type SpaceInfo, spaces } from "herdr"
 
-import { resolveSelection, type Selected } from "./focus-target.ts"
+import type { Selected } from "./focus-target.ts"
 import { findNode, WORKSPACE } from "./layout-tree.ts"
 import { liveLayout } from "./live-layout.ts"
 import { openMenu } from "./menu-overlay.ts"
 import { clearPanelFocus, isPanelFocused, markPanelClosedNow, recentlyClosedPanel } from "./panel-focus.ts"
 import { closeActivePanelTab } from "./panel-tabs.ts"
 import { mainSession, type ProjectGroup } from "./project-groups.ts"
+import { startRequest, type StartRequest, type StartPlace } from "./project-selection.ts"
 import {
   isProjectSpace,
   tabSessionRef,
@@ -38,7 +39,7 @@ import {
 } from "./project-tabs.ts"
 import { META } from "./text-size.ts"
 import type { Theme } from "./theme-colors.ts"
-import { sameSession, type SessionRef, type EnvironmentPlace, STATUS_TONE, type VibestSession } from "./vibest-model.ts"
+import { sameSession, type SessionRef, STATUS_TONE, type VibestSession } from "./vibest-model.ts"
 import { launch } from "./vibest-source.ts"
 import { SIGNAL } from "./view-state-slots.ts"
 import { viewState } from "./view-state.ts"
@@ -82,27 +83,9 @@ const PENDING_LAUNCH_MS = 30_000
 
 const sessionTab = (s: VibestSession): string => `${TAB_PREFIX}${s.session.sessionId}`
 
+export { selected, startRequest, type StartPlace } from "./project-selection.ts"
+
 export type { Selected }
-
-export const selected = (groups: readonly ProjectGroup[]): Selected | null => {
-  const start = startRequest()
-
-  if (start) {
-    const group = groups.find((g) => g.key === start.key)
-
-    return group ? { group, top: null } : null
-  }
-
-  const f = activeFocus()
-  const tab = f?.tab
-
-  const drawn = new Set([
-    ...panes().flatMap((p) => (p.tab === tab && p.terminal ? [p.terminal] : [])),
-    ...(f?.pane ? [f.terminal, f.shown] : []).filter((t): t is string => Boolean(t)),
-  ])
-
-  return resolveSelection(groups, drawn)
-}
 
 export interface ProjectRef {
   readonly key: string
@@ -148,32 +131,6 @@ const recentProjects = (groups: readonly ProjectGroup[]): readonly string[] =>
 
 const START = SIGNAL.starting
 const MAIN = "main"
-
-export interface StartPlace extends EnvironmentPlace {
-  readonly projectId: string
-  readonly directory: string
-}
-
-export interface StartRequest {
-  readonly key: string
-  readonly label: string
-  readonly fresh: boolean
-  readonly places: readonly StartPlace[]
-  readonly environmentId: string
-  readonly launched: SessionRef | null
-  readonly attempt?: number
-  readonly originSpace?: string | null
-}
-
-export const startRequest = (): StartRequest | null => {
-  const value = shared(START)
-
-  if (!value) return null
-
-  const request: StartRequest = JSON.parse(String(value))
-
-  return request
-}
 
 export const syncStartRequest = (allSpaces: readonly SpaceInfo[] = spaces()): StartRequest | null => {
   const start = startRequest()

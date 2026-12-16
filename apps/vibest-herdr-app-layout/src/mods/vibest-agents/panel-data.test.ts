@@ -3,14 +3,13 @@ import { Issue } from "@vibest/schema/issue"
 import { ProjectFolder, projectNotesPath } from "@vibest/schema/project-folder"
 import { describe, expect, it } from "vitest"
 
-import type { ProjectGroup } from "../../shared/project-groups.ts"
+import { activeProjectMember, type ProjectGroup } from "../../shared/project-groups.ts"
 import { projectStatus } from "../../shared/project-status.ts"
 import { LOCAL, MINI, environmentOf, projectOf, type SessionFields, sessionOf } from "../../shared/vibest-mock.ts"
 import { MODS_OUTDATED, REFUSED, type VibestEnvironment, type VibestSession } from "../../shared/vibest-model.ts"
 import type { VibestAttention, VibestIssue, VibestIssueStatus } from "../../shared/vibest-source.ts"
 import { emptyState } from "../../shared/watch-state.ts"
 import {
-  activeProjectMember,
   agentCards,
   artifactRelPath,
   focusCardTarget,

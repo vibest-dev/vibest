@@ -1,18 +1,19 @@
-import type { PanelFile } from "./panel-file.ts"
+import { sameFile, type PanelFile } from "./file-view.ts"
 
-export type InspectorTab = "overview" | "agents" | "issues" | "notes"
+export type InspectorTab = "overview" | "agents" | "issues" | "notes" | "library"
 
 export type PanelTab = InspectorTab | "files" | "changes"
 
 export const PINNED_TAB: PanelTab = "overview"
 
-export const ALL_TABS: readonly PanelTab[] = ["overview", "agents", "issues", "notes", "files", "changes"]
+export const ALL_TABS: readonly PanelTab[] = ["overview", "agents", "issues", "notes", "library", "files", "changes"]
 
 export const PANEL_LABELS = {
   overview: "Overview",
   agents: "Agents",
   issues: "Issues",
   notes: "Notes",
+  library: "Library",
   files: "Files",
   changes: "Changes",
 } as const satisfies Record<PanelTab, string>
@@ -22,21 +23,19 @@ export const PANEL_ICONS = {
   agents: "layers",
   issues: "circle-check",
   notes: "file-text",
+  library: "files",
   files: "folder",
   changes: "git-compare",
 } as const satisfies Record<PanelTab, string>
 
-const DEFAULT_OPEN: readonly PanelTab[] = ["overview", "agents", "changes"]
+const DEFAULT_OPEN: readonly PanelTab[] = ["overview", "agents", "issues"]
 
-const pinnedFirst = (open: readonly PanelTab[]): readonly PanelTab[] => [
+export const pinnedFirst = (open: readonly PanelTab[]): readonly PanelTab[] => [
   PINNED_TAB,
   ...open.filter((tab) => tab !== PINNED_TAB),
 ]
 
-export const parseOpenTabs = (raw: string): readonly PanelTab[] => {
-  if (raw === "") return DEFAULT_OPEN
-
-  const saved: readonly string[] = JSON.parse(raw)
+export const openTabs = (saved: readonly string[]): readonly PanelTab[] => {
   const open = saved.flatMap((name, at) => ALL_TABS.filter((tab) => tab === name && saved.indexOf(name) === at))
 
   return open.length > 0 ? pinnedFirst(open) : DEFAULT_OPEN
@@ -79,7 +78,7 @@ export const activePanelTab = (
   file: PanelFile | null,
 ): ActivePanelTab => {
   if (file !== null) {
-    const fileIndex = files.findIndex((candidate) => candidate.path === file.path && candidate.on === file.on)
+    const fileIndex = files.findIndex((candidate) => sameFile(candidate, file))
 
     return fileIndex >= 0
       ? { index: open.length + fileIndex, key: `file:${file.on ?? ""}:${file.path}` }
@@ -93,15 +92,7 @@ export const activePanelTab = (
   return tabIndex >= 0 ? { index: tabIndex, key: `tab:${shown}` } : { index: -1, key: null }
 }
 
-const APPROX_CHAR_WIDTH = 8
-const TAB_FRAME_WIDTH = 34
-
-export const FILE_TAB_MAX = 160
-
-export const tabWidth = (label: string, closeSlot: number, max = Number.POSITIVE_INFINITY): number =>
-  Math.min(TAB_FRAME_WIDTH + [...label].length * APPROX_CHAR_WIDTH + closeSlot, max)
-
-export const labelsFit = (widths: readonly number[], room: number, gap: number): boolean =>
-  widths.reduce((sum, width) => sum + width, 0) + gap * Math.max(widths.length - 1, 0) <= room
+export const panelTabWidth = (room: number, count: number, gap: number): number =>
+  Math.max(112, Math.min(160, (room - gap * (count - 1)) / count))
 
 export const tabClosable = (tab: PanelTab, open: readonly PanelTab[]): boolean => open.length > 1 && tab !== PINNED_TAB

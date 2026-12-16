@@ -1,3 +1,14 @@
+import { ProjectFolder } from "@vibest/schema/project-folder"
+
+import type { PanelFile } from "./panel-file.ts"
+
+export const libraryRoots: readonly string[] = [
+  ProjectFolder.notes,
+  ProjectFolder.preferences,
+  ProjectFolder.artifacts,
+  ProjectFolder.memory,
+]
+
 export type FileVisualKind = "badge" | "image" | "file"
 
 export type FileColorKey = "ansi1" | "ansi2" | "ansi3" | "ansi4" | "ansi5" | "ansi6" | "muted"
@@ -119,6 +130,23 @@ export const fileBreadcrumb = (filePath: string, rootCwd: string | null | undefi
     relPath: "",
     isFile: i === shown.length - 1,
   }))
+}
+
+export const breadcrumbMenus = (file: PanelFile, cwd: string | null) => {
+  const root = file.project?.directory ?? cwd
+  const parts = fileBreadcrumb(file.path, root)
+  const paths = file.path.split("/")
+
+  return parts.map(({ label, isFile }, i) => {
+    const path = paths.slice(0, paths.length - parts.length + i + 1).join("/")
+
+    return {
+      label: i === 0 && file.project ? file.project.label : label,
+      path,
+      isFile,
+      directory: i === 0 && !isFile ? path : path.slice(0, path.lastIndexOf("/")) || "/",
+    }
+  })
 }
 
 export interface FolderMarks {

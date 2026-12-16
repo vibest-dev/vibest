@@ -15,17 +15,12 @@ import {
   type TopbarContextTab,
   topbarTabContextItems,
 } from "./context-menu-items.ts"
-import { openFiles, sameFile, setOpenFiles, setShownFile, shownFile } from "./file-view.ts"
-import { findNode, RIGHT_PANEL, RIGHT_STACK } from "./layout-tree.ts"
-import { liveLayout } from "./live-layout.ts"
 import { openMenu } from "./menu-overlay.ts"
-import { closeTab } from "./panel-tab-list.ts"
 import {
-  closePanelFile,
-  FILE_CHILD,
-  openPanelTabs,
-  setOpenPanelTabs,
-  shownPanelTab,
+  closePanelItem,
+  closeOtherPanelItems,
+  readPanel,
+  setPanelMode,
   showPanelFile,
   showPanelTab,
 } from "./panel-tabs.ts"
@@ -67,10 +62,9 @@ export const openTopbarTabContextMenu = (tab: TopbarContextTab, spaceTabCount = 
 }
 
 export const openPanelTabContextMenu = (target: PanelTabContextTarget): void => {
-  const openTabs = openPanelTabs()
-  const files = openFiles()
+  const { open: openTabs, files } = readPanel()
   const totalOpenCount = openTabs.length + files.length
-  const canCloseSelf = target.kind === "file" || openTabs.length > 1
+  const canCloseSelf = target.kind === "file" || target.tab !== "overview"
 
   openContextMenu(panelTabContextItems({ target, totalOpenCount, canCloseSelf }))
 }
@@ -157,44 +151,14 @@ export const executeContextAction = (action: ContextMenuAction): void => {
 
       return
 
-    case "close-panel-tab": {
-      const child = findNode(liveLayout(), RIGHT_STACK)?.active
-      const shown = child === FILE_CHILD && shownFile() !== null ? null : shownPanelTab(child)
-      const { open, next } = closeTab(openPanelTabs(), action.tab)
-
-      setOpenPanelTabs(open)
-
-      if (action.tab === shown && next !== null) showPanelTab(next)
-
-      return
-    }
-
+    case "close-panel-tab":
+      return closePanelItem(action.tab)
     case "close-other-panel-tabs":
-      setOpenPanelTabs([action.keepTab])
-      setOpenFiles([])
-      setShownFile(null)
-      showPanelTab(action.keepTab)
-
-      return
-
-    case "close-panel-file": {
-      const child = findNode(liveLayout(), RIGHT_STACK)?.active
-      const showing = child === FILE_CHILD && sameFile(action.file, shownFile())
-
-      closePanelFile(action.file, showing)
-
-      return
-    }
-
-    case "close-other-panel-files": {
-      const first = openPanelTabs()[0] ?? "agents"
-
-      setOpenPanelTabs([first])
-      setOpenFiles([action.keepFile])
-      showPanelFile(action.keepFile)
-
-      return
-    }
+      return closeOtherPanelItems(action.keepTab)
+    case "close-panel-file":
+      return closePanelItem(action.file)
+    case "close-other-panel-files":
+      return closeOtherPanelItems(action.keepFile)
 
     case "open-file":
       showPanelFile(action.file)
@@ -218,7 +182,7 @@ export const executeContextAction = (action: ContextMenuAction): void => {
       return
 
     case "hide-right-panel":
-      run("layout.hide", { id: RIGHT_PANEL })
+      setPanelMode("hidden")
   }
 }
 

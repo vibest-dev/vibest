@@ -27,3 +27,20 @@ export const findNode = (node: LayoutNode | undefined, id: string): LayoutNode |
 
   return undefined
 }
+
+export type PanelMode = "split" | "panel" | "chat" | "hidden"
+
+export const panelMode = (root: LayoutNode | undefined): PanelMode => {
+  if (findNode(root, "workspace-main")?.hidden) return "panel"
+  const chat = findNode(root, "chat-tabs")
+
+  if (chat && !chat.hidden) return "chat"
+
+  return findNode(root, RIGHT_PANEL)?.hidden ? "hidden" : "split"
+}
+
+export const panelVisibility = (mode: PanelMode) => ({
+  "workspace-main": mode !== "panel",
+  "chat-tabs": mode === "chat",
+  [RIGHT_PANEL]: mode === "split" || mode === "panel",
+})

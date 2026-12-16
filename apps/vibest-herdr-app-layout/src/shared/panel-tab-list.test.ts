@@ -1,22 +1,13 @@
 import { expect, test } from "vitest"
 
 import type { PanelFile } from "./file-view.ts"
-import {
-  activePanelTab,
-  closeTab,
-  FILE_TAB_MAX,
-  labelsFit,
-  tabClosable,
-  tabWidth,
-  moveTab,
-  parseOpenTabs,
-} from "./panel-tab-list.ts"
+import { activePanelTab, closeTab, panelTabWidth, ALL_TABS, tabClosable, moveTab, openTabs } from "./panel-tab-list.ts"
 
 test("only some tabs are open until the user opens more", () => {
-  expect(parseOpenTabs("")).toEqual(["overview", "agents", "changes"])
-  expect(parseOpenTabs('["files","bogus","agents"]')).toEqual(["overview", "files", "agents"])
-  expect(parseOpenTabs("[]")).toEqual(["overview", "agents", "changes"])
-  expect(parseOpenTabs('["agents","overview"]')).toEqual(["overview", "agents"])
+  expect(ALL_TABS.filter((tab) => !openTabs([]).includes(tab))).toEqual(["notes", "library", "files", "changes"])
+  expect(openTabs([])).toEqual(["overview", "agents", "issues"])
+  expect(openTabs(["files", "bogus", "agents", "files"])).toEqual(["overview", "files", "agents"])
+  expect(openTabs(["agents", "overview"])).toEqual(["overview", "agents"])
 })
 
 test("a dragged tab takes the place of the tab it is dragged onto", () => {
@@ -69,44 +60,11 @@ test("activePanelTab returns -1 when no open built-in or file tab matches", () =
   expect(activePanelTab(open, [existing], "agents", file)).toEqual({ index: -1, key: null })
 })
 
-test("the default tabs keep their labels in a 480 px panel; five open tabs do not fit", () => {
-  expect(
-    labelsFit(
-      ["Overview", "Agents", "Changes"].map((l) => tabWidth(l, l === "Overview" ? 0 : 28)),
-      408,
-      8,
-    ),
-  ).toBe(true)
-  expect(
-    labelsFit(
-      ["Overview", "Agents", "Changes", "Issues 8", "Notes"].map((l) => tabWidth(l, l === "Overview" ? 0 : 28)),
-      408,
-      8,
-    ),
-  ).toBe(false)
-})
-
-test("a long file name counts only as wide as its capped tab", () => {
-  const widths = [
-    ...["Overview", "Agents", "Changes"].map((l) => tabWidth(l, l === "Overview" ? 0 : 28)),
-    tabWidth("a-very-long-generated-module-name-for-testing.ts", 28, FILE_TAB_MAX),
-  ]
-
-  expect(widths.at(-1)).toBe(FILE_TAB_MAX)
-  expect(labelsFit(widths, 528, 8)).toBe(true)
-})
-
-test("all closable tabs reserve their hover targets before deciding whether to fold labels", () => {
-  const open = ["overview", "agents", "changes"] as const
-
-  expect(labelsFit([tabWidth("Overview", 0), tabWidth("Issues 8", 28)], 296, 8)).toBe(true)
+test("tabs share available space and scroll before losing their labels", () => {
+  expect(panelTabWidth(408, 3, 4)).toBeCloseTo(400 / 3)
+  expect(panelTabWidth(360, 7, 4)).toBe(112)
+  expect(panelTabWidth(800, 3, 4)).toBe(160)
+  const open = ["overview", "agents", "issues"] as const
   expect(tabClosable("overview", open)).toBe(false)
   expect(tabClosable("agents", open)).toBe(true)
-  expect(
-    labelsFit(
-      ["Overview", "Agents", "Changes"].map((l) => tabWidth(l, l === "Overview" ? 0 : 28)),
-      296,
-      8,
-    ),
-  ).toBe(false)
 })

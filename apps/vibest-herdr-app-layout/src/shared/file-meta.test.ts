@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest"
 
 import {
+  breadcrumbMenus,
   dirtyFolderMarks,
   fileBreadcrumb,
   fileVisual,
@@ -43,6 +44,19 @@ describe("fileVisual and isImageFile", () => {
 })
 
 describe("fileBreadcrumb", () => {
+  it("lists siblings within the project store instead of the workspace", () => {
+    const file = { path: "/store/artifacts/summary.md", on: "mini", project: { label: "Demo", directory: "/store" } }
+    expect(breadcrumbMenus(file, "/repo").map((c) => [c.label, c.directory])).toEqual([
+      ["Demo", "/store"],
+      ["artifacts", "/store"],
+      ["summary.md", "/store/artifacts"],
+    ])
+    expect(breadcrumbMenus({ path: "/repo/src/main.ts", on: null }, "/repo").map((c) => c.directory)).toEqual([
+      "/repo",
+      "/repo",
+      "/repo/src",
+    ])
+  })
   it("builds root-relative clickable segments for files inside rootCwd", () => {
     expect(fileBreadcrumb("/Users/me/vibest/src/shared/index.ts", "/Users/me/vibest")).toEqual([
       { label: "vibest", relPath: "", isFile: false },

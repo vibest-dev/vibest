@@ -131,6 +131,32 @@ export const projectGroups = (state: VibestState): ProjectGroup[] => {
   )
 }
 
+export const activeProjectMember = (
+  group: ProjectGroup | null | undefined,
+  selectedSession: VibestSession | null,
+  fallbackEnvironmentId?: string | null,
+): ProjectMember | null => {
+  if (!group || group.members.length === 0) return null
+
+  if (selectedSession) {
+    const matched = group.members.find(
+      (m) =>
+        m.environmentId === selectedSession.session.environmentId &&
+        m.project.project.projectId === selectedSession.session.projectId,
+    )
+
+    if (matched) return matched
+  }
+
+  if (fallbackEnvironmentId) {
+    const matched = group.members.find((m) => m.environmentId === fallbackEnvironmentId)
+
+    if (matched) return matched
+  }
+
+  return group.members[0] ?? null
+}
+
 export const otherEnvironments = (g: ProjectGroup): ProjectMember[] => g.members.filter((m) => m.label !== null)
 
 export interface AgentRow {

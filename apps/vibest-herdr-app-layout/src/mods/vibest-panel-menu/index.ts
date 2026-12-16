@@ -80,6 +80,8 @@ export default class PanelMenu extends View {
         tabs.map((tab, i) =>
           h_flex()
             .id(`panel-menu-${tab}`)
+            .role("menu_item")
+            .accessibility_label(PANEL_LABELS[tab])
             .h(32)
             .px(8)
             .gap(8)

@@ -1,7 +1,6 @@
 import type { EnvironmentKind } from "@vibest/schema/environment"
 
-import type { PanelFile } from "./panel-file.ts"
-import { type InspectorTab, type PanelTab, parseOpenTabs } from "./panel-tab-list.ts"
+import type { Panels } from "./panel-state.ts"
 import type { MarkChoice } from "./project-mark.ts"
 import { parseProjectTabs, type ProjectTabsState, serializeProjectTabs } from "./project-tabs.ts"
 
@@ -13,7 +12,7 @@ export interface Slot<T> {
   readonly serialize: (value: T) => Stored
 }
 
-export type IssuesView = "board" | "list"
+export type { IssuesView } from "./panel-state.ts"
 
 export type MachineKinds = Readonly<Record<string, EnvironmentKind>>
 
@@ -57,14 +56,6 @@ export const switchChoice = (
 
 const noKinds: MachineKinds = {}
 const noMarks: ProjectMarks = {}
-const noFiles: readonly PanelFile[] = []
-const noFile: PanelFile | null = null
-
-const inspectorTabOf = (stored: Stored): InspectorTab => {
-  const tab = text(stored)
-
-  return tab === "agents" || tab === "issues" || tab === "notes" ? tab : "overview"
-}
 
 export const VIEW = {
   projectTabs: {
@@ -72,32 +63,7 @@ export const VIEW = {
     parse: (stored) => parseProjectTabs(text(stored)),
     serialize: serializeProjectTabs,
   } satisfies Slot<ProjectTabsState>,
-  panelTabs: {
-    key: "vibest.panel-tabs",
-    parse: (stored) => parseOpenTabs(text(stored)),
-    serialize: (value) => JSON.stringify(value),
-  } satisfies Slot<readonly PanelTab[]>,
-  panelFiles: jsonSlot("vibest.panel-files", noFiles),
-  inspectorTab: {
-    key: "vibest.inspector-tab",
-    parse: inspectorTabOf,
-    serialize: (value) => value,
-  } satisfies Slot<InspectorTab>,
-  shownFile: {
-    key: "vibest.shown-file",
-    parse: (stored) => json(stored, noFile),
-    serialize: (value) => (value ? JSON.stringify(value) : null),
-  } satisfies Slot<PanelFile | null>,
-  issuesView: {
-    key: "vibest.issues-view",
-    parse: (stored) => (text(stored) === "list" ? "list" : "board"),
-    serialize: (value) => value,
-  } satisfies Slot<IssuesView>,
-  filesTreeOpen: {
-    key: "vibest.files-tree-open",
-    parse: (stored) => text(stored) !== "0",
-    serialize: (value) => (value ? "1" : "0"),
-  } satisfies Slot<boolean>,
+  panels: jsonSlot<Panels>("vibest.environment.panels", {}),
   projectMarks: jsonSlot("vibest.project-marks", noMarks),
   machineKinds: jsonSlot("vibest.environment.machine-kinds", noKinds),
   machineIcons: jsonSlot("vibest.machine-icons", noKinds),

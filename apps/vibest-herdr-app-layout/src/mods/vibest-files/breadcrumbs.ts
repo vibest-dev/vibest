@@ -1,0 +1,160 @@
+import { h_flex, Popover, v_flex } from "gpui-base"
+import { type Context, div, type Element, svg } from "gpui-kit"
+
+import { fileGlyph } from "../../shared/file-badge.ts"
+import { breadcrumbMenus, libraryRoots } from "../../shared/file-meta.ts"
+import { fileName, type PanelFile } from "../../shared/file-view.ts"
+import { icon, INLINE_ICON } from "../../shared/icon-button.ts"
+import { showPanelFile } from "../../shared/panel-tabs.ts"
+import { BODY, META } from "../../shared/text-size.ts"
+import type { Theme } from "../../shared/theme-colors.ts"
+import { RADIUS } from "../../shared/tokens.ts"
+import { directory, type Entry } from "./tree.ts"
+
+interface Menu {
+  readonly trigger: string
+  readonly path: string
+  entries: Entry[]
+  message: string
+}
+
+export class Breadcrumbs {
+  menu: Menu | null = null
+
+  browse(file: PanelFile, trigger: string, path: string, cx: Context): void {
+    const menu: Menu = { trigger, path, entries: [], message: "Loading…" }
+    this.menu = menu
+    cx.notify()
+    cx.spawn(async (task) => {
+      try {
+        const entries = await directory(path, file.on)
+        menu.entries = entries
+          .filter((e) => path !== file.project?.directory || libraryRoots.includes(e.name))
+          .sort((a, b) => Number(b.dir) - Number(a.dir) || a.name.localeCompare(b.name))
+        menu.message = menu.entries.length > 0 ? "" : "Empty folder"
+      } catch {
+        menu.message = "Can't read this folder"
+      }
+
+      task.notify()
+    })
+  }
+
+  list(t: Theme, file: PanelFile, menu: Menu, root: string): Element {
+    const { path, trigger } = menu
+
+    return v_flex()
+      .id("siblings-" + path)
+      .w(300)
+      .max_h(320)
+      .overflow_y_scroll()
+      .p(4)
+      .rounded(RADIUS)
+      .bg(t.popover)
+      .shadow_lg()
+      .text_size(BODY)
+      .when(path !== root, (el) =>
+        el.child(
+          h_flex()
+            .id("crumb-up")
+            .role("button")
+            .accessibility_label("Up one folder")
+            .gap(6)
+            .items_center()
+            .h(28)
+            .px(8)
+            .rounded(RADIUS)
+            .cursor_pointer()
+            .hover((s) => s.bg(t.hover))
+            .on_click((_e, cx) => this.browse(file, trigger, path.slice(0, path.lastIndexOf("/")) || "/", cx))
+            .child(svg(icon("chevron-left")).size(INLINE_ICON))
+            .child(fileName(path)),
+        ),
+      )
+      .when(menu.message !== "", (el) => el.child(div().p(8).text_color(t.muted).child(menu.message)))
+      .children(
+        menu.entries.map((entry) => {
+          const full = (path === "/" ? "" : path) + "/" + entry.name
+
+          return h_flex()
+            .id("sibling-" + full)
+            .role("menu_item")
+            .accessibility_label(entry.name)
+            .h(28)
+            .flex_none()
+            .gap(8)
+            .px(8)
+            .items_center()
+            .rounded(RADIUS)
+            .cursor_pointer()
+            .when(full === trigger, (el) => el.bg(t.border))
+            .hover((s) => s.bg(t.hover))
+            .on_click((_e, cx) => {
+              if (entry.dir) return this.browse(file, trigger, full, cx)
+              this.menu = null
+              showPanelFile({ ...file, path: full })
+              cx.notify()
+            })
+            .child(entry.dir ? svg(icon("folder")).size(INLINE_ICON).text_color(t.muted) : fileGlyph(t, entry.name))
+            .child(div().flex_1().min_w(0).truncate().child(entry.name))
+        }),
+      )
+  }
+
+  view(t: Theme, file: PanelFile, cwd: string | null): Element {
+    const crumbs = breadcrumbMenus(file, cwd)
+    const root = crumbs[0]?.directory ?? "/"
+
+    return h_flex()
+      .id("file-breadcrumbs")
+      .flex_1()
+      .min_w(0)
+      .items_center()
+      .overflow_x_scroll()
+      .children(
+        crumbs.map(({ path, label, directory: parent, isFile }, index) => {
+          const menu = this.menu?.trigger === path ? this.menu : null
+
+          const change = (open: boolean, cx: Context) => {
+            if (open) return this.browse(file, path, parent, cx)
+
+            if (this.menu?.trigger === path) this.menu = null
+            cx.notify()
+          }
+
+          const trigger = div()
+            .id("crumb-" + index)
+            .role("button")
+            .accessibility_label(label)
+            .px(3)
+            .py(4)
+            .max_w(isFile ? 192 : 112)
+            .truncate()
+            .rounded(RADIUS)
+            .cursor_pointer()
+            .tooltip(path)
+            .text_size(isFile ? BODY : META)
+            .text_color(isFile ? t.foreground : t.muted)
+            .hover((s) => s.bg(t.hover))
+            .on_mouse_down("left", (_e, cx) => {
+              cx.stop_propagation()
+              change(!menu, cx)
+            })
+            .child(label)
+
+          return h_flex()
+            .flex_none()
+            .items_center()
+            .when(index > 0, (el) => el.child(svg(icon("chevron-right")).size(INLINE_ICON).text_color(t.dim)))
+            .child(
+              Popover.new("crumb-popup-" + index)
+                .anchor("top_left")
+                .open(menu !== null)
+                .on_open_change(change)
+                .trigger(trigger)
+                .content(menu ? this.list(t, file, menu, root) : div()),
+            )
+        }),
+      )
+  }
+}

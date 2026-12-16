@@ -28,6 +28,11 @@ boundary, with a warning when truncated to compact under 70 lines; bootstrapped 
 tools. Saving or updating a memory maintains both `memory/<name>.md` and
 its one-line entry in `memory/MEMORY.md`, updating or removing stale entries instead of only appending.
 
+In the herdr-app layout, Library shows recent files and a Name, Size and Modified table for this Project folder.
+Files browses the workspace. A click previews a file, a double-click on its tab keeps it, and the viewer offers
+sibling menus and Markdown preview or source. Switching Projects restores the open tabs, selection, issue view and
+folds. In full screen, the first tab shows the chat without leaving full screen.
+
 ## P9. Creating a Project
 
 `vibest project create` makes a Project through vibestd, from relative paths too: both folders exist afterwards. A
