@@ -131,13 +131,13 @@ export const panelTabWindow = (room: number, count: number, files: number, selec
 }
 
 export const panelTabControls = (width: number, badge: number, selected: boolean, hovered: boolean) => {
-  const compact = width < (badge > 0 ? 124 : 112)
+  const compact = width < 124
   const close = hovered || (selected && !compact)
 
   return {
     close,
     badge: compact && close ? 0 : badge,
-    left: compact ? 4 : 8,
+    left: compact ? 2 : 8,
     right: compact && close ? 0 : 4,
     gap: compact ? 2 : 4,
   }
