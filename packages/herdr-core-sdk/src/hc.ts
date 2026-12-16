@@ -123,7 +123,13 @@ type Message = typeof Message.Type
 
 export const CALL_TIMEOUT = Duration.seconds(30)
 
-const WAITS_ON_ANOTHER_MACHINE: ReadonlySet<Method> = new Set(["machine.add"])
+const ANSWERS_AT_ONCE: ReadonlySet<Method> = new Set([
+  "hello",
+  "machine.list",
+  "terminal.get",
+  "terminal.list",
+  "terminal.read",
+])
 
 const decodeLine = Schema.decodeUnknownEffect(Schema.fromJsonString(Message))
 const encodeLine = Schema.encodeEffect(Schema.fromJsonString(Schema.Unknown))
@@ -183,7 +189,7 @@ function makeClient(socketPath: string, connect: SocketConnector["Service"]): Hc
       return yield* decodeResult(method, found.value)
     }).pipe(
       Effect.scoped,
-      WAITS_ON_ANOTHER_MACHINE.has(method)
+      !ANSWERS_AT_ONCE.has(method)
         ? (e) => e
         : Effect.timeoutOrElse({
             duration: CALL_TIMEOUT,
