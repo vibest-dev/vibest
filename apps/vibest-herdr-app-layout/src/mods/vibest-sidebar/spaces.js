@@ -31,6 +31,8 @@ import {
   kindIcon,
   machineIcon,
 } from "../../shared/machine-icons.ts"
+import { markTile } from "../../shared/mark-tile.ts"
+import { projectMark } from "../../shared/project-mark.ts"
 import { isProjectSpace } from "../../shared/project-space.ts"
 import { selectSpace, showTabs, viewMode } from "../../shared/session-ui.ts"
 import { BODY, META, SECTION } from "../../shared/text-size.ts"
@@ -823,21 +825,7 @@ export default class Spaces {
           .when(Boolean(tree), (el) =>
             el.pl(16).child(svg("mods/workspace-chrome/branch.svg").size(INLINE_ICON).flex_none().text_color(t.dim)),
           )
-          .when(!tree, (el) =>
-            el.child(
-              h_flex()
-                .size(20)
-                .flex_none()
-                .rounded(RADIUS_SMALL)
-                .bg(fill)
-                .items_center()
-                .justify_center()
-                .text_size(META)
-                .font_bold()
-                .text_color("#ffffff")
-                .child([...w.name][0]?.toUpperCase() ?? "?"),
-            ),
-          )
+          .when(!tree, (el) => el.child(markTile({ text: projectMark(w.name).text, color: fill, fill: `${fill}24` })))
           .child(
             div()
               .flex_initial()

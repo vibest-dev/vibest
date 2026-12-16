@@ -6,6 +6,7 @@ import { actionPill } from "../../shared/card.ts"
 import { openProjectContextMenu } from "../../shared/context-menu.ts"
 import { iconButton, INLINE_ICON } from "../../shared/icon-button.ts"
 import { machineIcon } from "../../shared/machine-icons.ts"
+import { MARK, markTile } from "../../shared/mark-tile.ts"
 import { otherEnvironments, type ProjectGroup } from "../../shared/project-groups.ts"
 import { chosenMark, type MarkChoice } from "../../shared/project-mark.ts"
 import { openProject, openProjectNewMenu, relativeTime, type Selected, statusText } from "../../shared/session-ui.ts"
@@ -42,8 +43,6 @@ const MODS_BUTTON: Record<ModsUpdate["step"], string> = {
 const ROW = 32
 const LINK_ROW = 44
 const HEADER = 32
-const MARK = 20
-const MARK_WIDE = 26
 
 export class ProjectsView {
   constructor(
@@ -88,20 +87,7 @@ export class ProjectsView {
 
     if (picture !== null) return image(picture).size(MARK).flex_none().rounded(RADIUS_SMALL)
 
-    const mark = chosenMark(g.label, choice)
-
-    return h_flex()
-      .h(MARK)
-      .w(MARK_WIDE)
-      .flex_none()
-      .rounded(RADIUS_SMALL)
-      .bg(mark.fill)
-      .items_center()
-      .justify_center()
-      .text_size(META)
-      .font_bold()
-      .text_color(mark.color)
-      .child(mark.text)
+    return markTile(chosenMark(g.label, choice))
   }
 
   card(g: ProjectGroup): string {
