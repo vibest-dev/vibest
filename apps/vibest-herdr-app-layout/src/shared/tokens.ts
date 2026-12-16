@@ -25,7 +25,7 @@ export const ROW_HEIGHT = 24
 export const HEADING_HEIGHT = 28
 export const CARD_ROW_HEIGHT = 36
 export const TAG_HEIGHT = 20
-export const COLUMN_WIDTH = 280
+export const COLUMN_WIDTH = 220
 
 export const hoverFill = (t: Theme): Color => `${t.border}80`
 
