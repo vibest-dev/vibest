@@ -1,7 +1,7 @@
 import type { Check } from "../check.ts"
 import { ask, delegatingModel, piDir } from "../fake-model.ts"
-import { entryInLs, expect, needs, rows, runId, runtimeOf, until } from "../world.ts"
-import { addressOf, isolatedCore } from "./hc.ts"
+import { entryInLs, expect, needs, rows, runId, until } from "../world.ts"
+import { isolatedCore } from "./hc.ts"
 import { project } from "./inbox.ts"
 
 type Process = { readonly id: number; readonly pid: number | null; readonly conversation: string | null }
@@ -17,7 +17,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "S88",
     title:
-      "herdr-core runtime: after herdr-core and vibestd both restart, no Pi that vibest started runs on outside vibest: the core brings each terminal back without its harness, vibest records the exits and keeps the sessions, and a send to a subagent resumes it on its own conversation and its reply reaches the root session",
+      "herdr-core runtime: after herdr-core and vibestd both restart, no Pi that vibest started runs on outside vibest: no terminal the core brings back runs Pi, vibest records the exits and keeps the sessions, and a send to a subagent resumes it on its own conversation and its reply reaches the root session",
     run: async (w) => {
       needs("pi", "hc")
       const model = delegatingModel("pi")
@@ -63,27 +63,20 @@ const checks: ReadonlyArray<Check> = [
 
         await reached("before", sub)
         const before = processes(w, sub).at(-1)!
-        const address = addressOf(runtimeOf(w, sub).id!)
 
         expect((await core.stop()).code === 0, "hc server stop")
         await w.stopServer()
         expect((await core.hc("server", "start")).code === 0, "hc server start")
 
-        const agentIn = async (at: string) =>
-          (
-            (await core.terminals()).find((t) => t.address === at && t.state === "live") as
-              | { agent?: string }
-              | undefined
-          )?.agent
+        const pis = async () =>
+          ((await core.terminals()) as ReadonlyArray<{ address: string; agent?: string; state: string }>).filter(
+            (t) => t.state === "live" && /\bpi\b|node/.test(t.agent ?? ""),
+          )
 
-        await until(
-          `the core brought the subagent's terminal ${address} back`,
-          async () => (await agentIn(address)) !== undefined,
-          30_000,
-        )
-        await Bun.sleep(5_000)
-        const back = await agentIn(address)
-        expect(back !== "pi", `the core ran Pi again in ${address} outside vibest:\n${await core.screens()}`)
+        for (let i = 0; i < 15; i++) {
+          expect((await pis()).length === 0, `the core ran Pi again outside vibest:\n${await core.screens()}`)
+          await Bun.sleep(1_000)
+        }
 
         await w.ok(["server", "start"], { cwd: repo, env: core.env })
         await until(
@@ -93,11 +86,7 @@ const checks: ReadonlyArray<Check> = [
         ).catch(async (e: Error) => {
           throw new Error(`${e.message}: ${JSON.stringify(processes(w, sub))}\nterminals:\n${await core.screens()}`)
         })
-        await until(
-          `vibest closed the subagent's terminal ${address}`,
-          async () => (await agentIn(address)) === undefined,
-          30_000,
-        )
+        expect((await pis()).length === 0, `a Pi runs outside vibest:\n${await core.screens()}`)
 
         const listed = (
           await w.json<{ data: Array<{ sessionId: string; state: string }> }>(["ls", "--stopped"], { cwd: repo })

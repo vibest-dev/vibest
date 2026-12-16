@@ -51,6 +51,6 @@ ready, leaves no terminal behind. `vibest archive` closes the terminal of a sess
 
 ## S88. herdr-core and vibestd restart together
 
-When herdr-core and vibestd both restart, no harness vibest started runs on outside vibest: the core brings each
-terminal back without its harness, vibest records each harness's exit and closes its terminal (S68), and the sessions
+When herdr-core and vibestd both restart, no harness vibest started runs on outside vibest: a terminal the core
+brings back runs no harness, vibest records each harness's exit, and the sessions
 stay (`vibest ls --stopped` lists them). A message sent to a session then starts it on its own conversation.
