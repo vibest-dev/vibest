@@ -50,8 +50,20 @@ describe("branch picker", () => {
   it("lists each live worktree's branch, labelled with the session that owns it", () => {
     expect(options).toEqual([
       { key: "/repo", path: "/repo", ref: null, name: "main", title: "Vibest/repo" },
-      { key: "/home/.vibest/worktrees/repo/ab12", path: "/home/.vibest/worktrees/repo/ab12", ref: null, name: "feat/cli", title: "Write the CLI" },
-      { key: "/home/.vibest/worktrees/repo/cd34", path: "/home/.vibest/worktrees/repo/cd34", ref: null, name: "detached 3333333", title: "cd34" },
+      {
+        key: "/home/.vibest/worktrees/repo/ab12",
+        path: "/home/.vibest/worktrees/repo/ab12",
+        ref: null,
+        name: "feat/cli",
+        title: "Write the CLI",
+      },
+      {
+        key: "/home/.vibest/worktrees/repo/cd34",
+        path: "/home/.vibest/worktrees/repo/cd34",
+        ref: null,
+        name: "detached 3333333",
+        title: "cd34",
+      },
     ])
   })
 
@@ -144,8 +156,14 @@ describe("file groups", () => {
   })
 
   it("keeps the selected file across a refresh by path, in its group when it is still there", () => {
-    expect(keptSelection(groups, { group: "unstaged", path: "src/a.ts" })).toEqual({ group: "unstaged", path: "src/a.ts" })
-    expect(keptSelection(groups, { group: "unstaged", path: "src/b.ts" })).toEqual({ group: "commits", path: "src/b.ts" })
+    expect(keptSelection(groups, { group: "unstaged", path: "src/a.ts" })).toEqual({
+      group: "unstaged",
+      path: "src/a.ts",
+    })
+    expect(keptSelection(groups, { group: "unstaged", path: "src/b.ts" })).toEqual({
+      group: "commits",
+      path: "src/b.ts",
+    })
   })
 
   it("selects the first file when nothing was selected or the selected file has no changes left", () => {
@@ -192,7 +210,13 @@ describe("a project of several repositories", () => {
 
     expect(options).toEqual([
       { key: "/proj/api", path: "/proj/api", ref: null, name: "api · main", title: null },
-      { key: "/home/.vibest/worktrees/proj/ab12/api", path: "/home/.vibest/worktrees/proj/ab12/api", ref: null, name: "api · feat/api", title: "Wire the API" },
+      {
+        key: "/home/.vibest/worktrees/proj/ab12/api",
+        path: "/home/.vibest/worktrees/proj/ab12/api",
+        ref: null,
+        name: "api · feat/api",
+        title: "Wire the API",
+      },
       { key: "/proj/web", path: "/proj/web", ref: null, name: "web · main", title: null },
     ])
     expect(shownBranch(options, "/home/.vibest/worktrees/proj/ab12", null)?.name).toBe("api · feat/api")

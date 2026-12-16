@@ -338,7 +338,10 @@ export default class Changes extends View {
   setLines(lines: readonly string[]): void {
     this.rows = diffRows(lines)
     this.longest = Math.max(0, ...this.rows.map((row) => displayColumns(row.text)))
-    this.gutterChars = Math.max(3, String(Math.max(0, ...this.rows.map((row) => Math.max(row.before ?? 0, row.after ?? 0)))).length)
+    this.gutterChars = Math.max(
+      3,
+      String(Math.max(0, ...this.rows.map((row) => Math.max(row.before ?? 0, row.after ?? 0)))).length,
+    )
   }
 
   loadOwners(place: Place): void {
@@ -419,6 +422,10 @@ export default class Changes extends View {
       },
       pickBranch: (key, cx) => this.pickBranch(key, cx),
       pickFile: (open, cx) => this.pickFile(open, cx),
+      refresh: (cx) => {
+        this.refresh()
+        cx.notify()
+      },
     })
   }
 }

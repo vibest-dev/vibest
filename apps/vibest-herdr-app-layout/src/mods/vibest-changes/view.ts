@@ -2,7 +2,7 @@ import { Checkbox, h_flex, Popover, type ScrollHandle, Scrollbar, v_flex, v_virt
 import { type Color, type Context, div, type Element, svg } from "gpui-kit"
 
 import { button, readable } from "../../shared/controls.ts"
-import { HIT_BOX, icon, INLINE_ICON } from "../../shared/icon-button.ts"
+import { HIT_BOX, icon, iconButton, INLINE_ICON } from "../../shared/icon-button.ts"
 import { BODY, META, terminalFont, terminalFontSize } from "../../shared/text-size.ts"
 import type { Theme } from "../../shared/theme-colors.ts"
 import { CONTROL_INSET_X, INLINE_GAP, INLINE_GAP_TIGHT, PANEL_INSET, RADIUS } from "../../shared/tokens.ts"
@@ -30,6 +30,7 @@ export interface ChangesUi {
   readonly setPickerOpen: (open: boolean, cx: Context) => void
   readonly pickBranch: (key: string, cx: Context) => void
   readonly pickFile: (open: Selection, cx: Context) => void
+  readonly refresh: (cx: Context) => void
 }
 
 const rowHeight = (size: number): number => Math.ceil(size * 1.8)
@@ -220,12 +221,7 @@ const diffRow = (t: Theme, row: DiffRow, size: number, column: number, scrolled:
     .h(height)
     .flex_none()
     .when(shade !== null, (el) => el.bg(shade!))
-    .child(
-      readable("line", row.text, `${row.kind} ${row.text}`)
-        .size_full()
-        .pl(gutter)
-        .truncate(),
-    )
+    .child(readable("line", row.text, `${row.kind} ${row.text}`).size_full().pl(gutter).truncate())
     .child(
       div()
         .absolute()
@@ -265,8 +261,7 @@ export const changesView = (t: Theme, ui: ChangesUi): Element => {
   const size = terminalFontSize()
   const column = Math.ceil(ui.gutterChars * charWidth(size)) + 2
   const gutter = column * 2 + GUTTER_GAP * 2
-  const openFile =
-    ui.groups.find((g) => g.kind === ui.open?.group)?.files.find((f) => f.path === ui.open?.path) ?? null
+  const openFile = ui.groups.find((g) => g.kind === ui.open?.group)?.files.find((f) => f.path === ui.open?.path) ?? null
   const rows = ui.groups.reduce((n, g) => n + 1 + g.files.length, 0)
   const font = terminalFont() || HERDR_TERMINAL_FONT
 
@@ -288,66 +283,90 @@ export const changesView = (t: Theme, ui: ChangesUi): Element => {
         .border_b(1)
         .border_color(t.border)
         .when(ui.hasProject, (el) => el.child(picker(t, ui)))
-        .child(div().flex_1()),
+        .child(div().flex_1())
+        .when(ui.hasProject, (el) =>
+          el.child(
+            iconButton(
+              t,
+              "changes-refresh",
+              "mods/vibest-agents/refresh-cw.svg",
+              "Refresh changes",
+              ui.refresh,
+            ).tooltip("Refresh changes"),
+          ),
+        ),
     )
-    .child(
-      div()
-        .flex_1()
-        .min_h(44)
-        .max_h(rows * FILE_ROW_H + 12)
-        .relative()
-        .border_b(1)
-        .border_color(t.border)
-        .child(
-          v_flex()
-            .id("changes-list")
-            .absolute()
-            .inset_0()
-            .overflow_y_scroll()
-            .p(PANEL_INSET)
-            .children(
-              ui.groups.flatMap((group) => [groupHeader(t, group), ...group.files.map((f) => fileRow(t, ui, group, f))]),
-            )
-            .when(rows === 0, (el) =>
-              el.child(readable("changes-note", emptyNote(ui)).p(INLINE_GAP).text_color(t.dim)),
-            ),
-        )
-        .child(Scrollbar.vertical("changes-list").absolute().inset_0()),
+    .when(rows === 0, (el) =>
+      el.child(
+        readable("changes-note", emptyNote(ui))
+          .px(PANEL_INSET + INLINE_GAP)
+          .py(10)
+          .text_color(t.dim),
+      ),
     )
-    .when(openFile !== null, (el) => el.child(fileHeader(t, openFile!)))
-    .child(
-      div()
-        .flex_1()
-        .min_h(0)
-        .relative()
-        .font_family(font)
-        .text_size(size)
+    .when(rows > 0, (el) =>
+      el
         .child(
           div()
-            .id("changes-diff-x")
-            .size_full()
-            .overflow_x_scrollbar()
-            .track_scroll(ui.diffX)
+            .flex_1()
+            .min_h(44)
+            .max_h(rows * FILE_ROW_H + 12)
+            .relative()
+            .border_b(1)
+            .border_color(t.border)
+            .child(
+              v_flex()
+                .id("changes-list")
+                .absolute()
+                .inset_0()
+                .overflow_y_scroll()
+                .p(PANEL_INSET)
+                .children(
+                  ui.groups.flatMap((group) => [
+                    groupHeader(t, group),
+                    ...group.files.map((f) => fileRow(t, ui, group, f)),
+                  ]),
+                ),
+            )
+            .child(Scrollbar.vertical("changes-list").absolute().inset_0()),
+        )
+        .when(openFile !== null, (row) => row.child(fileHeader(t, openFile!)))
+        .child(
+          div()
+            .flex_1()
+            .min_h(0)
+            .relative()
+            .font_family(font)
+            .text_size(size)
             .child(
               div()
-                .w_full()
-                .min_w(Math.max(300, ui.longest * charWidth(size) + gutter + 20))
-                .h_full()
+                .id("changes-diff-x")
+                .size_full()
+                .overflow_x_scrollbar()
+                .track_scroll(ui.diffX)
                 .child(
-                  v_virtual_list(
-                    "changes-diff",
-                    ui.rows.length,
-                    rowHeight(size),
-                    (i) => String(i),
-                    (range) => {
-                      const scrolled = ui.diffX.offset().x
+                  div()
+                    .w_full()
+                    .min_w(Math.max(300, ui.longest * charWidth(size) + gutter + 20))
+                    .h_full()
+                    .child(
+                      v_virtual_list(
+                        "changes-diff",
+                        ui.rows.length,
+                        rowHeight(size),
+                        (i) => String(i),
+                        (range) => {
+                          const scrolled = ui.diffX.offset().x
 
-                      return ui.rows.slice(range.start, range.end).map((row) => diffRow(t, row, size, column, scrolled))
-                    },
-                  ).size_full(),
+                          return ui.rows
+                            .slice(range.start, range.end)
+                            .map((row) => diffRow(t, row, size, column, scrolled))
+                        },
+                      ).size_full(),
+                    ),
                 ),
-            ),
-        )
-        .child(Scrollbar.vertical("changes-diff").viewport_from_layout().absolute().inset_0()),
+            )
+            .child(Scrollbar.vertical("changes-diff").viewport_from_layout().absolute().inset_0()),
+        ),
     )
 }
