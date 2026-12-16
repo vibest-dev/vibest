@@ -1,5 +1,5 @@
-import { h_flex, Popover, Scrollbar, v_flex, v_virtual_list } from "gpui-base"
-import { type Color, type Context, div, type Element, svg } from "gpui-kit"
+import { h_flex, Popover, Scrollbar, v_flex } from "gpui-base"
+import { type Color, type Context, div, type Element, list, svg } from "gpui-kit"
 
 import { HIT_BOX, icon, INLINE_ICON } from "../../shared/icon-button.ts"
 import { BODY, META, terminalFont, terminalFontSize } from "../../shared/text-size.ts"
@@ -20,7 +20,6 @@ export interface ChangesUi {
   readonly files: readonly ChangedFile[]
   readonly open: string | null
   readonly rows: readonly DiffRow[]
-  readonly longest: number
   readonly gutterChars: number
   readonly loading: boolean
   readonly error: string | null
@@ -160,16 +159,12 @@ const fileRow = (t: Theme, ui: ChangesUi, f: ChangedFile): Element => {
     .when(f.del > 0, (el) => el.child(div().text_size(META).text_color(t.ansi1).child(`−${f.del}`)))
 }
 
-const diffRow = (t: Theme, row: DiffRow, size: number, gutter: number): Element => {
-  const height = rowHeight(size)
-
-  if (row.kind === "@")
-    return div().w_full().px(12).h(height).flex_none().truncate().bg(t.raised).text_color(t.dim).child(row.text)
+const diffRow = (t: Theme, row: DiffRow, gutter: number): Element => {
+  if (row.kind === "@") return div().w_full().px(12).bg(t.raised).text_color(t.dim).child(row.text)
 
   return h_flex()
     .w_full()
-    .h(height)
-    .flex_none()
+    .items_start()
     .gap(10)
     .when(row.kind === "+", (el) => el.bg(`${t.ansi2}18`))
     .when(row.kind === "-", (el) => el.bg(`${t.ansi1}18`))
@@ -181,7 +176,7 @@ const diffRow = (t: Theme, row: DiffRow, size: number, gutter: number): Element 
         .text_color(t.dim)
         .child(row.number === undefined ? "" : String(row.number)),
     )
-    .child(div().flex_1().min_w(0).truncate().child(row.text))
+    .child(div().flex_1().min_w(0).child(row.text))
 }
 
 export const changesView = (t: Theme, ui: ChangesUi): Element => {
@@ -247,26 +242,14 @@ export const changesView = (t: Theme, ui: ChangesUi): Element => {
         .relative()
         .font_family(font)
         .text_size(size)
+        .line_height(rowHeight(size))
         .child(
-          div()
-            .id("changes-diff-x")
-            .size_full()
-            .overflow_x_scrollbar()
-            .child(
-              div()
-                .w_full()
-                .min_w(Math.max(300, ui.longest * charWidth(size) + gutter + 20))
-                .h_full()
-                .child(
-                  v_virtual_list(
-                    "changes-diff",
-                    ui.rows.length,
-                    rowHeight(size),
-                    (i) => String(i),
-                    (range) => ui.rows.slice(range.start, range.end).map((row) => diffRow(t, row, size, gutter)),
-                  ).size_full(),
-                ),
-            ),
+          list(
+            "changes-diff",
+            ui.rows.length,
+            (i) => String(i),
+            (i) => diffRow(t, ui.rows[i]!, gutter),
+          ),
         )
         .child(Scrollbar.vertical("changes-diff").viewport_from_layout().absolute().inset_0())
         .when(ui.open === null && ui.files.length > 0, (el) =>

@@ -14,7 +14,6 @@ import {
   changedFiles,
   diffRows,
   type DiffRow,
-  displayColumns,
   hunkLines,
   newFileLines,
   newFileStat,
@@ -66,7 +65,6 @@ export default class Changes extends View {
   open: string | null = null
   closed = false
   rows: DiffRow[] = []
-  longest = 0
   gutterChars = 4
   loading = false
   error: string | null = null
@@ -298,7 +296,6 @@ export default class Changes extends View {
 
   setLines(lines: readonly string[]): void {
     this.rows = diffRows(lines)
-    this.longest = Math.max(0, ...this.rows.map((row) => displayColumns(row.text)))
     this.gutterChars = Math.max(4, String(Math.max(0, ...this.rows.map((row) => row.number ?? 0))).length)
   }
 
@@ -345,7 +342,6 @@ export default class Changes extends View {
       files: this.files,
       open: this.open,
       rows: this.rows,
-      longest: this.longest,
       gutterChars: this.gutterChars,
       loading: this.loading,
       error: this.error,
