@@ -4,7 +4,7 @@ import { checking, run, settings } from "herdr"
 
 import { openPanelTabContextMenu, processContextAction } from "../../shared/context-menu.ts"
 import { controlName } from "../../shared/control-name.ts"
-import { tabItem } from "../../shared/controls.ts"
+import { readable, tabItem } from "../../shared/controls.ts"
 import { fileBadge } from "../../shared/file-badge.ts"
 import { fileName, sameFile } from "../../shared/file-view.ts"
 import { icon, iconButton, INLINE_ICON } from "../../shared/icon-button.ts"
@@ -108,7 +108,8 @@ export default class PanelTabs extends View {
     const closable = !builtIn || tabClosable(item, state.open)
     const preview = !builtIn && sameFile(item, state.preview)
 
-    return tabItem(id, preview ? name + ", preview" : name, on)
+    return h_flex()
+      .id(`${id}-body`)
       .h(TAB_HEIGHT)
       .w(builtIn ? this.width : this.fileWidth)
       .flex_none()
@@ -126,9 +127,8 @@ export default class PanelTabs extends View {
         else if (this.hovered === id) this.hovered = null
         cx.notify()
       })
-      .on_mouse_down("left", (_e, cx) => {
+      .on_mouse_down("left", () => {
         this.focusPanel()
-        cx.stop_propagation()
 
         if (builtIn) this.dragged = item
         this.swapped = null
@@ -144,15 +144,23 @@ export default class PanelTabs extends View {
           })
           .on_mouse_up("left", (_e, cx) => this.drop(cx)),
       )
-      .on_click((event) => (builtIn ? showPanelTab(item) : showPanelFile(item, event.click_count === 2)))
       .child(builtIn ? svg(icon(PANEL_ICONS[item])).size(INLINE_ICON).flex_none() : fileBadge(t, item.path, true))
       .child(
-        div()
+        h_flex()
           .flex_1()
           .min_w(0)
-          .truncate()
-          .when(preview, (el) => el.italic())
-          .child(label),
+          .items_center()
+          .gap(GAP)
+          .child(
+            div()
+              .min_w(0)
+              .truncate()
+              .when(preview, (el) => el.italic())
+              .child(title),
+          )
+          .when(badge > 0, (el) =>
+            el.child(readable("badge", String(badge)).flex_none().text_size(META).text_color(t.dim)),
+          ),
       )
       .when(preview, (el) => el.child(div().flex_none().text_size(META).text_color(t.muted).child("Preview")))
       .when(closable && (on || (this.hovered === id && this.dragged === null)), (el) =>
@@ -161,6 +169,12 @@ export default class PanelTabs extends View {
             closePanelItem(item),
           ),
         ),
+      )
+      .map((body) =>
+        tabItem(id, preview ? name + ", preview" : name, on)
+          .flex_none()
+          .on_click((event) => (builtIn ? showPanelTab(item) : showPanelFile(item, event.click_count === 2)))
+          .child(body),
       )
   }
 
