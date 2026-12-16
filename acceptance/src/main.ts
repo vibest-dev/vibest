@@ -2,7 +2,7 @@ import { seed } from "./seed.ts"
 import { Slot } from "./slot.ts"
 
 const USAGE =
-  "usage: bun acceptance/src/main.ts seed|restore|start|stop <slot> [--app] | exec <slot> <dir in work/> <command…>"
+  "usage: bun acceptance/src/main.ts seed|restore|start|stop|remove <slot> [--app] | exec <slot> <dir in work/> <command…>"
 
 const [command, name, ...rest] = process.argv.slice(2)
 
@@ -24,6 +24,8 @@ const run = () => {
       return slot.start({ app: rest.includes("--app") })
     case "stop":
       return slot.stop()
+    case "remove":
+      return slot.remove()
     case "exec":
       return slot.exec(rest[0] ?? ".", rest.slice(1))
     default:
