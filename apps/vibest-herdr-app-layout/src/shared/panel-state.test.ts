@@ -1,12 +1,19 @@
 import { expect, test } from "vitest"
 
 import type { PanelFile } from "./panel-file.ts"
-import { closeItem, keepOnly, openItem, panelChild, projectPanel } from "./panel-state.ts"
+import { closeItem, keepOnly, openItem, panelChild, patchPanel, projectPanel } from "./panel-state.ts"
 
 const initial = projectPanel({}, "a")
 const a: PanelFile = { path: "/repo/a.md", on: null }
 const b: PanelFile = { path: "/repo/b.md", on: null }
 const c = { path: "/repo/b.md", on: "mini" }
+
+test("returning to a file tab restores its project's last inspector counts", () => {
+  const first = patchPanel({ a: openItem(initial, a) }, "a", { badges: { agents: 2, issues: 5 } })
+  const both = patchPanel(first, "b", { badges: { agents: 3, issues: 1 } })
+  expect(projectPanel(both, "a")).toMatchObject({ active: a, badges: { agents: 2, issues: 5 } })
+  expect(projectPanel(both, "b").badges).toEqual({ agents: 3, issues: 1 })
+})
 
 test("the next preview replaces only the preview; double-click keeps it", () => {
   const preview = openItem(openItem(initial, "files"), a)

@@ -1,7 +1,7 @@
 import { v_flex } from "gpui-base"
 import { div, type Element } from "gpui-kit"
 
-import type { PanelBadges } from "../../shared/panel-tabs.ts"
+import type { PanelBadges } from "../../shared/panel-state.ts"
 import { groupAgents, type ProjectMember } from "../../shared/project-groups.ts"
 import type { Selected } from "../../shared/session-ui.ts"
 import { META } from "../../shared/text-size.ts"

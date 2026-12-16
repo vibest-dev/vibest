@@ -130,9 +130,6 @@ export default class Files extends View {
     })
     this.filterInput.on("change", (_e, changed) => {
       this.filter = this.filterInput.value()
-
-      if (this.filter.trim() !== "") this.folder.ensureAllFiles(changed)
-
       changed.notify()
     })
     this.filterInput.on("submit", (_e, submitted) => {
@@ -800,7 +797,11 @@ export default class Files extends View {
   render(cx: Context): Element {
     const folder = this.folder
 
-    if (!checking() && (folder.moved() || folder.stale(REFRESH_MS)) && panelShows(FILE_CHILD)) folder.refresh(cx)
+    if (!checking() && panelShows(FILE_CHILD)) {
+      if (folder.moved() || folder.stale(REFRESH_MS)) folder.refresh(cx)
+
+      if (this.filter.trim() !== "") folder.ensureAllFiles(cx)
+    }
 
     const t = themeColors()
     const panel = readPanel()

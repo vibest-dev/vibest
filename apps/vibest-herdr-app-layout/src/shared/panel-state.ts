@@ -7,7 +7,13 @@ export type PanelItem = PanelTab | PanelFile
 
 export const isPanelTab = (item: PanelItem): item is PanelTab => ALL_TABS.some((tab) => tab === item)
 
+export interface PanelBadges {
+  readonly agents: number
+  readonly issues: number
+}
+
 export interface PanelState {
+  readonly badges: PanelBadges
   readonly open: readonly PanelTab[]
   readonly files: readonly PanelFile[]
   readonly preview: PanelFile | null
@@ -21,6 +27,7 @@ export interface PanelState {
 export type Panels = Readonly<Record<string, PanelState>>
 
 const initial: PanelState = {
+  badges: { agents: 0, issues: 0 },
   open: openTabs([]),
   files: [],
   preview: null,
@@ -34,8 +41,13 @@ const initial: PanelState = {
 export const projectPanel = (panels: Panels, key: string): PanelState => {
   const saved = panels[key]
 
-  return saved ? { ...saved, open: openTabs(saved.open) } : initial
+  return saved ? { ...initial, ...saved, open: openTabs(saved.open) } : initial
 }
+
+export const patchPanel = (panels: Panels, key: string, patch: Partial<PanelState>) => ({
+  ...panels,
+  [key]: { ...projectPanel(panels, key), ...patch },
+})
 
 export const visibleFile = (state: PanelState): PanelFile | null => (isPanelTab(state.active) ? null : state.active)
 

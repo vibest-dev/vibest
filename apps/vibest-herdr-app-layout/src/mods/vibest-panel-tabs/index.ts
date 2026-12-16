@@ -2,7 +2,7 @@ import { h_flex, ScrollHandle } from "gpui-base"
 import { type AsyncContext, type Context, div, type Element, type FocusHandle, svg, View } from "gpui-kit"
 import { checking, run } from "herdr"
 
-import { openPanelTabContextMenu } from "../../shared/context-menu.ts"
+import { openPanelTabContextMenu, processContextAction } from "../../shared/context-menu.ts"
 import { fileBadge } from "../../shared/file-badge.ts"
 import { fileName, sameFile } from "../../shared/file-view.ts"
 import { icon, iconButton, INLINE_ICON } from "../../shared/icon-button.ts"
@@ -25,7 +25,6 @@ import {
 import {
   closeActivePanelTab,
   closePanelItem,
-  panelBadges,
   readPanel,
   setPanelMode,
   showPanelFile,
@@ -160,7 +159,7 @@ export default class PanelTabs extends View {
       )
   }
 
-  render(): Element {
+  render(cx: Context): Element {
     const t = themeColors()
     const layout = liveLayout()
     const mode = panelMode(layout)
@@ -172,12 +171,14 @@ export default class PanelTabs extends View {
       followView()
     }
 
-    const { chosen, key } = panelProject()
+    const { chosen, key, groups, sessions } = panelProject()
+
+    if (!checking() && mode === "panel") processContextAction(groups, sessions, cx)
+
     const state = readPanel(key)
-    const { open, files } = state
+    const { open, files, badges } = state
     this.width = panelTabWidth(this.stripWidth, open.length + files.length + Number(full), GAP)
     const child = panelChild(state.active)
-    const badges = panelBadges(key)
     const closed = ALL_TABS.filter((tab) => !open.includes(tab))
     const active = activePanelTab(open, files, isPanelTab(state.active) ? state.active : null, visibleFile(state))
     const selectedIndex = chat ? 0 : active.index + Number(full)

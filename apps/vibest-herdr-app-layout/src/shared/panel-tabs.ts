@@ -1,29 +1,27 @@
-import { run, setShared, shared } from "herdr"
+import { run } from "herdr"
 
 import { findNode, type PanelMode, panelMode, panelVisibility, RIGHT_PANEL, RIGHT_STACK } from "./layout-tree.ts"
 import { liveLayout } from "./live-layout.ts"
 import type { PanelFile } from "./panel-file.ts"
-import { closeItem, keepOnly, openItem, type PanelItem, type PanelState, projectPanel } from "./panel-state.ts"
+import {
+  closeItem,
+  keepOnly,
+  openItem,
+  type PanelItem,
+  type PanelState,
+  patchPanel,
+  projectPanel,
+} from "./panel-state.ts"
 import type { PanelTab } from "./panel-tab-list.ts"
 import { panelProject } from "./project-selection.ts"
-import { SIGNAL } from "./view-state-slots.ts"
 import { viewState } from "./view-state.ts"
 
 export type { InspectorTab, PanelTab } from "./panel-tab-list.ts"
 
-export interface PanelBadges {
-  readonly agents: number
-  readonly issues: number
-}
-
-const BADGES = SIGNAL.inspectorBadges
-
 export const readPanel = (key = panelProject().key): PanelState => projectPanel(viewState.panels.get(), key)
 
-export const updatePanel = (patch: Partial<PanelState>): void => {
-  const { key } = panelProject()
-  const panels = viewState.panels.get()
-  viewState.panels.setIfChanged({ ...panels, [key]: { ...projectPanel(panels, key), ...patch } })
+export const updatePanel = (patch: Partial<PanelState>, key = panelProject().key): void => {
+  viewState.panels.setIfChanged(patchPanel(viewState.panels.get(), key, patch))
 }
 
 export const FILE_CHILD = "files"
@@ -60,22 +58,4 @@ export const closeActivePanelTab = (): boolean => {
   closePanelItem(readPanel().active)
 
   return true
-}
-
-const noBadges: PanelBadges = { agents: 0, issues: 0 }
-
-export const panelBadges = (key: string): PanelBadges => {
-  const raw = String(shared(BADGES) ?? "")
-
-  if (raw === "") return noBadges
-
-  const current: { key: string; badges: PanelBadges } = JSON.parse(raw)
-
-  return current.key === key ? current.badges : noBadges
-}
-
-export const publishBadges = (key: string, badges: PanelBadges): void => {
-  const raw = JSON.stringify({ key, badges })
-
-  if (raw !== String(shared(BADGES) ?? "")) setShared(BADGES, raw)
 }

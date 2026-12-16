@@ -47,6 +47,7 @@ describe("view state slots", () => {
     expect(projectPanel(panels, "a")).toEqual(a)
     expect(projectPanel(panels, "b")).toEqual(b)
     expect(projectPanel(panels, "c")).toEqual({
+      badges: { agents: 0, issues: 0 },
       open: ["overview", "agents", "issues"],
       active: "overview",
       files: [],

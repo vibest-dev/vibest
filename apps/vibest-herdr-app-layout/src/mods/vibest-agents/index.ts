@@ -3,7 +3,7 @@ import { checking, nextCommand } from "herdr"
 
 import { markPanelClosedNow, setPanelFocus } from "../../shared/panel-focus.ts"
 import { isPanelTab } from "../../shared/panel-state.ts"
-import { closeActivePanelTab, readPanel, updatePanel, publishBadges, showPanelFile } from "../../shared/panel-tabs.ts"
+import { closeActivePanelTab, readPanel, updatePanel, showPanelFile } from "../../shared/panel-tabs.ts"
 import type { ProjectMember } from "../../shared/project-groups.ts"
 import { memberKeyOf, panelProject } from "../../shared/project-selection.ts"
 import { themeColors } from "../../shared/theme-colors.ts"
@@ -160,7 +160,10 @@ export default class Agents extends View {
 
     if (!checking()) {
       setPanelFocus("agents", this.handle.is_focused())
-      publishBadges(nextKey, inspectorBadges(chosen, bundle))
+      const badges = inspectorBadges(chosen, bundle)
+
+      if (panel.badges.agents !== badges.agents || panel.badges.issues !== badges.issues)
+        updatePanel({ badges }, nextKey)
     }
 
     this.library.follow(tab === "library" ? bundle?.info?.directory : undefined, member?.machine, this.cx)

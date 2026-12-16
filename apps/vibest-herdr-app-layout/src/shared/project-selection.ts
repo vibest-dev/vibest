@@ -75,5 +75,5 @@ export const panelProject = (state: VibestState = feed.state) => {
 
   const member = activeProjectMember(chosen?.group, chosen?.top ?? null, fallback)
 
-  return { chosen, member, key: member ? memberKeyOf(member) : "" }
+  return { chosen, member, key: member ? memberKeyOf(member) : "", groups, sessions: state.sessions }
 }
