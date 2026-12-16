@@ -1,10 +1,10 @@
 import { type AsyncContext, type Context, type Element, View } from "gpui-kit"
-import { checking, exec, focused, type FolderWatch, panes, readTextFile, spaces, watchFolder } from "herdr"
+import { checking, exec, type FolderWatch, panes, readTextFile, watchFolder } from "herdr"
 
 import { panelShows } from "../../shared/panel-tabs.ts"
 import { projectGroups } from "../../shared/project-groups.ts"
 import { focusedVibestSession } from "../../shared/project-tabs-store.ts"
-import { selected, viewMode } from "../../shared/session-ui.ts"
+import { selected } from "../../shared/session-ui.ts"
 import { themeColors } from "../../shared/theme-colors.ts"
 import { SharedVibestState } from "../../shared/vibest-source.ts"
 import {
@@ -16,12 +16,15 @@ import {
   type DiffRow,
   displayColumns,
   hunkLines,
-  lineCounts,
   newFileLines,
-  type OwnerSession,
+  newFileStat,
+  nextTarget,
   parseWorktrees,
+  type Place,
+  repositoriesOf,
   shownBranch,
   shownLines,
+  type Target,
 } from "./changes-data.ts"
 import { changesView } from "./view.ts"
 
@@ -40,21 +43,6 @@ const git = async (cwd: string, on: string | null, args: readonly string[]): Pro
   return r.stdout
 }
 
-interface Place {
-  readonly project: string | null
-  readonly key: string
-  readonly root: string
-  readonly on: string | null
-  readonly wanted: string
-  readonly owners: readonly OwnerSession[]
-}
-
-interface Target {
-  readonly key: string
-  readonly place: Place
-  readonly picked: string | null
-}
-
 interface Watched {
   readonly path: string
   pending: FolderWatch | null
@@ -62,7 +50,7 @@ interface Watched {
 
 interface Shown {
   readonly branch: BranchOption
-  readonly base: string
+  readonly against: readonly string[]
   readonly on: string | null
 }
 
@@ -105,8 +93,6 @@ export default class Changes extends View {
   }
 
   locate(): Place | null {
-    if (viewMode() === "space") return this.folderPlace()
-
     const state = this.feed.state
     const groups = projectGroups(state)
     const chosen = selected(groups)
@@ -126,7 +112,7 @@ export default class Changes extends View {
 
     if (member === undefined || member.machine === undefined) return null
 
-    const root = member.project.project.directory
+    const { directory: root, repositories } = member.project.project
     const wanted = session?.session.directory ?? root
 
     const owners = chosen.group.sessions
@@ -141,41 +127,26 @@ export default class Changes extends View {
     return {
       project,
       key: JSON.stringify([project, wanted]),
-      root,
+      repositories: repositoriesOf(repositories.map((r) => r.path)),
       on: member.machine,
       wanted,
       owners,
     }
   }
 
-  folderPlace(): Place | null {
-    const f = focused()
-    const pane = f?.pane ? panes().find((p) => p.pane === f.pane) : null
-    const space = spaces().find((s) => s.active)
-    const cwd = pane?.cwd || f?.cwd || space?.folder || null
-    const on = space?.machine ?? null
-
-    if (cwd === null) return null
-
-    return { project: null, key: JSON.stringify([cwd, on]), root: cwd, on, wanted: cwd, owners: [] }
-  }
-
   follow(place: Place | null): void {
-    const picked = place?.project == null ? null : (this.picks.get(place.project) ?? null)
-    const key = place === null ? "" : picked === null ? place.key : JSON.stringify([place.project, picked])
+    const before = this.target
+    const owners = new Set(before?.place.owners.map((o) => o.directory))
+    const next = nextTarget(before, place, this.picks)
 
-    if (place !== null && key === this.target?.key) {
-      const known = new Set(this.target.place.owners.map((o) => o.directory))
-      const grew = place.owners.some((o) => !known.has(o.directory))
+    this.target = next
 
-      this.target = { ...this.target, place }
-
-      if (grew) this.at = 0
+    if (next !== null && next === before) {
+      if (next.place.owners.some((o) => !owners.has(o.directory))) this.at = 0
 
       return
     }
 
-    this.target = place === null ? null : { key, place, picked }
     this.unwatch()
     this.options = []
     this.shown = null
@@ -200,46 +171,48 @@ export default class Changes extends View {
       try {
         const { place, picked } = target
 
-        const options =
-          place.project === null
-            ? await this.folderBranch(place)
-            : branchOptions(
-                parseWorktrees(await git(place.root, place.on, ["worktree", "list", "--porcelain"])),
-                place.owners,
-              )
+        const lists = await Promise.all(
+          place.repositories.map(async (repository) =>
+            branchOptions(
+              parseWorktrees(await git(repository.path, place.on, ["worktree", "list", "--porcelain"])),
+              place.owners,
+              repository.label,
+            ),
+          ),
+        )
 
+        const options = lists.flat()
         const branch = shownBranch(options, place.wanted, picked)
 
-        if (branch === null) {
-          if (this.target === target) {
-            this.error = "Not a git repository"
-            this.files = []
-            this.setLines([])
-          }
+        if (branch === null) throw new Error("no worktree")
 
-          return
-        }
-
-        const base = place.project === null ? "HEAD" : await this.base(branch.path, place.on)
+        const against = await this.against(branch.path, place.on)
 
         const [names, stats, others] = await Promise.all([
-          git(branch.path, place.on, ["diff", base, "--name-status", "-z", "--no-renames"]),
-          git(branch.path, place.on, ["diff", base, "--numstat", "-z", "--no-renames"]),
+          git(branch.path, place.on, ["diff", ...against, "--name-status", "-z", "--no-renames"]),
+          git(branch.path, place.on, ["diff", ...against, "--numstat", "-z", "--no-renames"]),
           git(branch.path, place.on, ["ls-files", "--others", "--exclude-standard", "-z"]),
         ])
 
-        const untracked = others.split("\0").filter(Boolean)
+        const untracked = await Promise.all(
+          others
+            .split("\0")
+            .filter(Boolean)
+            .map(async (path) => {
+              const stat = await exec("git", [...READ, "diff", "--no-index", "--numstat", "--", "/dev/null", path], {
+                cwd: branch.path,
+                on: place.on,
+              })
 
-        const counted =
-          untracked.length === 0
-            ? ""
-            : (await exec("wc", ["-l", "--", ...untracked], { cwd: branch.path, on: place.on })).stdout
+              return { path, stat: newFileStat(stat.stdout) }
+            }),
+        )
 
         if (this.target !== target) return
 
-        this.options = place.project === null ? [] : options
-        this.shown = { branch, base, on: place.on }
-        this.files = changedFiles(names, stats, untracked, lineCounts(counted))
+        this.options = options
+        this.shown = { branch, against, on: place.on }
+        this.files = changedFiles(names, stats, untracked)
 
         if (this.open !== null && !this.files.some((f) => f.path === this.open)) this.open = null
 
@@ -259,21 +232,14 @@ export default class Changes extends View {
     })
   }
 
-  async folderBranch(place: Place): Promise<BranchOption[]> {
-    const top = await exec("git", ["rev-parse", "--show-toplevel"], { cwd: place.root, on: place.on })
+  async against(path: string, on: string | null): Promise<readonly string[]> {
+    const head = await exec("git", [...READ, "rev-parse", "--verify", "--quiet", "HEAD"], { cwd: path, on })
 
-    if (top.code !== 0) return []
+    if (head.code !== 0) return ["--cached"]
 
-    const path = top.stdout.trim()
-    const name = (await git(path, place.on, ["branch", "--show-current"])).trim()
-
-    return [{ path, name: name || "HEAD", title: null }]
-  }
-
-  async base(path: string, on: string | null): Promise<string> {
     const merged = await exec("git", [...READ, "merge-base", BASE_BRANCH, "HEAD"], { cwd: path, on })
 
-    return merged.code === 0 ? merged.stdout.trim() : "HEAD"
+    return [merged.code === 0 ? merged.stdout.trim() : "HEAD"]
   }
 
   async load(path: string, target: Target): Promise<void> {
@@ -287,7 +253,15 @@ export default class Changes extends View {
     const lines = file.fresh
       ? newFileLines(await readTextFile(`${where}/${path}`, { on: shown.on }).catch((): null => null))
       : hunkLines(
-          await git(where, shown.on, ["diff", shown.base, "--no-ext-diff", "--no-textconv", "--no-color", "--", path]),
+          await git(where, shown.on, [
+            "diff",
+            ...shown.against,
+            "--no-ext-diff",
+            "--no-textconv",
+            "--no-color",
+            "--",
+            path,
+          ]),
           file.binary,
         )
 
@@ -333,7 +307,7 @@ export default class Changes extends View {
 
     this.pickerOpen = false
 
-    if (target?.place.project != null) this.picks.set(target.place.project, path)
+    if (target !== null) this.picks.set(target.place.project, path)
 
     cx.notify()
   }
@@ -365,8 +339,7 @@ export default class Changes extends View {
     }
 
     return changesView(themeColors(), {
-      located: this.target !== null,
-      scope: this.target?.place.project == null ? "folder" : "project",
+      hasProject: this.target !== null,
       options: this.options,
       shown: this.shown?.branch ?? null,
       files: this.files,

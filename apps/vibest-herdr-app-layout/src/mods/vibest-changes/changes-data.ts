@@ -38,6 +38,11 @@ const trimmed = (path: string): string => (path.length > 1 ? path.replace(/\/+$/
 
 export const samePath = (a: string, b: string): boolean => trimmed(a) === trimmed(b)
 
+const parentOf = (path: string): string => trimmed(path).replace(/\/[^/]*$/, "") || "/"
+
+const owns = (directory: string, worktree: string): boolean =>
+  samePath(directory, worktree) || samePath(directory, parentOf(worktree))
+
 export const parseWorktrees = (porcelain: string): Worktree[] =>
   porcelain.split("\n\n").flatMap((block) => {
     const lines = block.split("\n").filter(Boolean)
@@ -52,12 +57,20 @@ export const parseWorktrees = (porcelain: string): Worktree[] =>
     return [{ path, branch: field("branch")?.replace(/^refs\/heads\//, "") ?? null, head: field("HEAD") ?? "" }]
   })
 
-export const branchOptions = (worktrees: readonly Worktree[], owners: readonly OwnerSession[]): BranchOption[] =>
-  worktrees.map((w) => ({
-    path: w.path,
-    name: w.branch ?? `detached ${w.head.slice(0, 7)}`,
-    title: owners.find((s) => samePath(s.directory, w.path))?.title ?? null,
-  }))
+export const branchOptions = (
+  worktrees: readonly Worktree[],
+  owners: readonly OwnerSession[],
+  repository: string | null,
+): BranchOption[] =>
+  worktrees.map((w) => {
+    const branch = w.branch ?? `detached ${w.head.slice(0, 7)}`
+
+    return {
+      path: w.path,
+      name: repository === null ? branch : `${repository} · ${branch}`,
+      title: owners.find((s) => owns(s.directory, w.path))?.title ?? null,
+    }
+  })
 
 export const shownBranch = (
   options: readonly BranchOption[],
@@ -65,33 +78,78 @@ export const shownBranch = (
   picked: string | null,
 ): BranchOption | null =>
   options.find((o) => o.path === picked) ??
-  options.find((o) => wanted !== null && samePath(o.path, wanted)) ??
+  options.find((o) => wanted !== null && owns(wanted, o.path)) ??
   options[0] ??
   null
 
+export interface Repository {
+  readonly path: string
+  readonly label: string | null
+}
+
+export const repositoriesOf = (paths: readonly string[]): Repository[] =>
+  paths.map((path) => ({ path, label: paths.length > 1 ? (trimmed(path).split("/").at(-1) ?? path) : null }))
+
+export interface Place {
+  readonly project: string
+  readonly key: string
+  readonly repositories: readonly Repository[]
+  readonly on: string | null
+  readonly wanted: string
+  readonly owners: readonly OwnerSession[]
+}
+
+export interface Target {
+  readonly key: string
+  place: Place
+  readonly picked: string | null
+}
+
+export const nextTarget = (
+  previous: Target | null,
+  place: Place | null,
+  picks: ReadonlyMap<string, string>,
+): Target | null => {
+  if (place === null) return null
+
+  const picked = picks.get(place.project) ?? null
+  const key = picked === null ? place.key : JSON.stringify([place.project, picked])
+
+  if (previous?.key !== key) return { key, place, picked }
+
+  previous.place = place
+
+  return previous
+}
+
 const statusOf = (letter: string): FileStatus => (letter === "A" || letter === "D" || letter === "U" ? letter : "M")
 
-export const lineCounts = (wc: string): Map<string, number> =>
-  new Map(
-    wc.split("\n").flatMap((line) => {
-      const match = /^\s*(\d+) (.+)$/.exec(line)
+export interface LineStat {
+  readonly add: number
+  readonly del: number
+  readonly binary: boolean
+}
 
-      return match ? [[match[2]!, Number(match[1])] as const] : []
-    }),
-  )
+const statOf = (a: string, d: string): LineStat => ({ add: Number(a) || 0, del: Number(d) || 0, binary: a === "-" })
 
-export const changedFiles = (
-  nameStatus: string,
-  numstat: string,
-  untracked: readonly string[],
-  counts: ReadonlyMap<string, number>,
-): ChangedFile[] => {
-  const stats = new Map<string, { add: number; del: number; binary: boolean }>()
+export const newFileStat = (numstat: string): LineStat => {
+  const [a = "", d = ""] = numstat.split("\t")
+
+  return statOf(a, d)
+}
+
+export interface Untracked {
+  readonly path: string
+  readonly stat: LineStat
+}
+
+export const changedFiles = (nameStatus: string, numstat: string, untracked: readonly Untracked[]): ChangedFile[] => {
+  const stats = new Map<string, LineStat>()
 
   for (const entry of numstat.split("\0")) {
     const [a = "", d = "", ...parts] = entry.split("\t")
 
-    if (parts.length > 0) stats.set(parts.join("\t"), { add: Number(a) || 0, del: Number(d) || 0, binary: a === "-" })
+    if (parts.length > 0) stats.set(parts.join("\t"), statOf(a, d))
   }
 
   const fields = nameStatus.split("\0")
@@ -104,8 +162,8 @@ export const changedFiles = (
     files.push({ path, status: statusOf(fields[i]!.charAt(0)), ...stat, fresh: false })
   }
 
-  for (const path of untracked) {
-    files.push({ path, status: "A", add: counts.get(path) ?? 0, del: 0, binary: false, fresh: true })
+  for (const { path, stat } of untracked) {
+    files.push({ path, status: "A", ...stat, fresh: true })
   }
 
   return files.sort((a, b) => a.path.localeCompare(b.path))

@@ -14,8 +14,7 @@ const PICKER_MAX_H = 360
 const HERDR_TERMINAL_FONT = "JetBrains Mono"
 
 export interface ChangesUi {
-  readonly located: boolean
-  readonly scope: "project" | "folder"
+  readonly hasProject: boolean
   readonly options: readonly BranchOption[]
   readonly shown: BranchOption | null
   readonly files: readonly ChangedFile[]
@@ -51,15 +50,6 @@ const branchLabel = (t: Theme, option: BranchOption): Element =>
     .when(option.title !== null, (el) =>
       el.child(div().truncate().text_size(META).text_color(t.dim).child(option.name)),
     )
-
-const folderLabel = (t: Theme, shown: BranchOption): Element =>
-  h_flex()
-    .min_w(0)
-    .px(CONTROL_INSET_X)
-    .gap(INLINE_GAP_TIGHT)
-    .items_center()
-    .child(svg(icon("git-branch")).size(INLINE_ICON).flex_none().text_color(t.muted))
-    .child(div().min_w(0).truncate().text_size(BODY).font_medium().child(shown.name))
 
 const picker = (t: Theme, ui: ChangesUi): Element => {
   const shown = ui.shown
@@ -124,13 +114,13 @@ const picker = (t: Theme, ui: ChangesUi): Element => {
 }
 
 const emptyNote = (ui: ChangesUi): string => {
-  if (!ui.located) return "No folder"
+  if (!ui.hasProject) return "Open a project to see its changes"
 
   if (ui.error !== null) return ui.error
 
   if (ui.loading || ui.shown === null) return "Loading changes…"
 
-  return ui.scope === "folder" ? "No uncommitted changes" : "No changes on this branch"
+  return "No changes on this branch"
 }
 
 const fileRow = (t: Theme, ui: ChangesUi, f: ChangedFile): Element => {
@@ -217,8 +207,7 @@ export const changesView = (t: Theme, ui: ChangesUi): Element => {
         .items_center()
         .border_b(1)
         .border_color(t.border)
-        .when(ui.scope === "project" && ui.located, (el) => el.child(picker(t, ui)))
-        .when(ui.scope === "folder" && ui.shown !== null, (el) => el.child(folderLabel(t, ui.shown!)))
+        .when(ui.hasProject, (el) => el.child(picker(t, ui)))
         .child(div().flex_1())
         .when(ui.files.length > 0, (el) =>
           el

@@ -4,9 +4,12 @@ import {
   branchOptions,
   changedFiles,
   diffRows,
-  lineCounts,
   newFileLines,
+  newFileStat,
+  nextTarget,
+  type Place,
   parseWorktrees,
+  repositoriesOf,
   shownBranch,
 } from "./changes-data.ts"
 
@@ -31,10 +34,14 @@ const PORCELAIN = [
 ].join("\n")
 
 describe("branch picker", () => {
-  const options = branchOptions(parseWorktrees(PORCELAIN), [
-    { directory: "/home/.vibest/worktrees/repo/ab12/", title: "Write the CLI" },
-    { directory: "/repo", title: "Vibest/repo" },
-  ])
+  const options = branchOptions(
+    parseWorktrees(PORCELAIN),
+    [
+      { directory: "/home/.vibest/worktrees/repo/ab12/", title: "Write the CLI" },
+      { directory: "/repo", title: "Vibest/repo" },
+    ],
+    null,
+  )
 
   it("lists each live worktree's branch, labelled with the session that owns it", () => {
     expect(options).toEqual([
@@ -58,11 +65,14 @@ describe("changed files", () => {
     const files = changedFiles(
       "M\0src/a.ts\0A\0src/b.ts\0D\0old.ts\0",
       "3\t1\tsrc/a.ts\0" + "5\t0\tsrc/b.ts\0" + "0\t7\told.ts\0",
-      ["notes.md"],
-      lineCounts("       4 notes.md\n"),
+      [
+        { path: "notes.md", stat: newFileStat("4\t0\tnotes.md\n") },
+        { path: "logo.png", stat: newFileStat("-\t-\tlogo.png\n") },
+      ],
     )
 
     expect(files.map((f) => [f.path, f.status, f.add, f.del, f.fresh])).toEqual([
+      ["logo.png", "A", 0, 0, true],
       ["notes.md", "A", 4, 0, true],
       ["old.ts", "D", 0, 7, false],
       ["src/a.ts", "M", 3, 1, false],
@@ -83,5 +93,70 @@ describe("diff rows", () => {
 
   it("shows a new file as all added lines", () => {
     expect(newFileLines("a\nb\n")).toEqual(["@@ -0,0 +1,2 @@", "+a", "+b"])
+  })
+})
+
+describe("a project of several repositories", () => {
+  it("lists each repository's worktrees, named by repository and branch, owned by the session folder holding them", () => {
+    const repositories = repositoriesOf(["/proj/api", "/proj/web"])
+    const owners = [{ directory: "/home/.vibest/worktrees/proj/ab12", title: "Wire the API" }]
+
+    const options = [
+      ...branchOptions(
+        parseWorktrees(
+          "worktree /proj/api\nHEAD 1111111\nbranch refs/heads/main\n\nworktree /home/.vibest/worktrees/proj/ab12/api\nHEAD 2222222\nbranch refs/heads/feat/api\n",
+        ),
+        owners,
+        repositories[0]!.label,
+      ),
+      ...branchOptions(
+        parseWorktrees("worktree /proj/web\nHEAD 3333333\nbranch refs/heads/main\n"),
+        owners,
+        repositories[1]!.label,
+      ),
+    ]
+
+    expect(options).toEqual([
+      { path: "/proj/api", name: "api · main", title: null },
+      { path: "/home/.vibest/worktrees/proj/ab12/api", name: "api · feat/api", title: "Wire the API" },
+      { path: "/proj/web", name: "web · main", title: null },
+    ])
+    expect(shownBranch(options, "/home/.vibest/worktrees/proj/ab12", null)?.name).toBe("api · feat/api")
+    expect(shownBranch(options, "/proj", null)?.name).toBe("api · main")
+  })
+
+  it("names a single repository's branches without the repository", () => {
+    expect(repositoriesOf(["/repo"])).toEqual([{ path: "/repo", label: null }])
+  })
+})
+
+describe("target", () => {
+  const place = (wanted: string): Place => ({
+    project: "p",
+    key: JSON.stringify(["p", wanted]),
+    repositories: [{ path: "/repo", label: null }],
+    on: null,
+    wanted,
+    owners: [],
+  })
+
+  it("keeps the same target across redraws, so a load in flight still lands", () => {
+    const first = nextTarget(null, place("/repo"), new Map())
+    const again = nextTarget(first, place("/repo"), new Map())
+
+    expect(again).toBe(first)
+  })
+
+  it("follows the focused session until the person picks a branch, then keeps the pick", () => {
+    const picks = new Map<string, string>()
+    const first = nextTarget(null, place("/repo"), picks)
+
+    expect(nextTarget(first, place("/wt/a"), picks)).not.toBe(first)
+
+    picks.set("p", "/wt/b")
+    const picked = nextTarget(first, place("/wt/a"), picks)
+
+    expect(picked?.picked).toBe("/wt/b")
+    expect(nextTarget(picked, place("/repo"), picks)).toBe(picked)
   })
 })
