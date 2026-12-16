@@ -58,7 +58,7 @@ export const make = Effect.gen(function* () {
 
       if (
         execution !== undefined &&
-        (yield* sessionStore.executionAccepted(session.id)) &&
+        (yield* sessionStore.executionTaken(session.id)) &&
         (yield* closeWithNotice(
           session,
           execution,

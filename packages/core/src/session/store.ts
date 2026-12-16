@@ -47,15 +47,7 @@ import { type ObservedEnd } from "./replies.ts"
 import { carrierSql } from "./sql-carrier.ts"
 import { sessionEdges, type RunLinks } from "./sql-edges.ts"
 import { sessionReads } from "./sql-reads.ts"
-import {
-  isLiveSession,
-  allocateExecution,
-  currentProcessId,
-  openExecution,
-  sessionSql,
-  startedAt,
-  wasTaken,
-} from "./sql.ts"
+import { isLiveSession, allocateExecution, currentProcessId, openExecution, sessionSql, wasTaken } from "./sql.ts"
 import type { Input } from "./transition.ts"
 
 export * as SessionStore from "./store.ts"
@@ -656,11 +648,7 @@ export const make = Effect.gen(function* () {
           const execution = yield* openExecution(sql, id)
 
           if (execution !== undefined)
-            yield* releaseExecution(
-              id,
-              execution,
-              (yield* startedAt(sql, id, execution)) === null ? "not_started" : "lost",
-            )
+            yield* releaseExecution(id, execution, (yield* wasTaken(sql, id, execution)) ? "lost" : "not_started")
           yield* session.archive(id, actor)
         }),
       ).pipe(Effect.orDie),
@@ -704,14 +692,6 @@ export const make = Effect.gen(function* () {
           return execution
         }),
       ).pipe(Effect.orDie),
-    ),
-
-    executionAccepted: Effect.fn("SessionStore.executionAccepted")((id: string) =>
-      Effect.gen(function* () {
-        const execution = yield* openExecution(sql, id)
-
-        return execution !== undefined && (yield* startedAt(sql, id, execution)) !== null
-      }).pipe(Effect.orDie),
     ),
 
     launchExecution: Effect.fn("SessionStore.launchExecution")((id: string, process: number) =>

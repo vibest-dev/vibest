@@ -191,7 +191,7 @@ export const make = Effect.gen(function* () {
           yield* sessionStore.closeExecution(
             id,
             execution,
-            (yield* sessionStore.executionAccepted(id)) ? "lost" : "not_started",
+            (yield* sessionStore.executionTaken(id)) ? "lost" : "not_started",
           )
         yield* sessionStore.stopProcess(id, actor)
         yield* recount(runtimeOf(session), session.projectId).pipe(Effect.ignore)

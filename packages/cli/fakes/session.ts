@@ -226,9 +226,16 @@ const readyOnStart = LayerNode.make({
           const execution =
             launch?.working && process !== undefined ? yield* sessionStore.launchExecution(session, process) : undefined
 
-          if (execution !== undefined)
-            if (yield* sessionStore.acceptExecution(session, execution))
-              yield* sessionStore.setStatus(session, "working")
+          const reportsPromptText = launch?.harness === "grok"
+
+          const taken =
+            execution === undefined
+              ? false
+              : reportsPromptText
+                ? (yield* sessionStore.startObserved(session, "the launch prompt", at)) !== undefined
+                : yield* sessionStore.acceptExecution(session, execution)
+
+          if (taken) yield* sessionStore.setStatus(session, "working")
         }),
       )
       yield* Ref.set(fake.onPrompted, (session, text) =>
