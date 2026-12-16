@@ -176,7 +176,7 @@ B reports `kind` in `remote.hello`. A exposes it when known in `environment.upda
 ## M16. A session belongs to the environment that runs it
 
 B stores and dispatches the session. A stores no replica. A keeps its messaging links and, with `run --issue`, a
-reference on A's issue. B does not receive that issue. `vibest issue get <n>` and `vibest ls --issue <n>` can show
+reference on A's issue. B does not receive that issue. `vibest issue get <n>` can show
 B's session. A project-scoped `vibest ls` gives each peer 3 s to supply its rows and reports connection states
 separately. Equal session IDs in different environments stay distinct across pages.
 

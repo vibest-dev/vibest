@@ -755,7 +755,7 @@ describe("vibest run --environment-id and remote sessions", () => {
   )
 
   it.effect(
-    "a session another environment runs lists the same state, issues and owner with and without --issue and on its issue, behind more than a page of that environment's sessions",
+    "issue.get and session.list agree on the outcome and owner of a remote session beyond the default first page",
     () =>
       Effect.gen(function* () {
         const real = { sessions: (s: Session.Interface) => s, hooked: ["pi"] }
@@ -786,29 +786,18 @@ describe("vibest run --environment-id and remote sessions", () => {
 
         yield* until(b.db.session.getSession(id), (row) => (row?.process?.placedAt ?? null) !== null)
 
-        const listed = (query: { readonly issueId?: string; readonly limit?: number }) =>
-          Effect.map(asEntry(a.raw["server.session"]["session.list"]({ headers: {}, query })), ({ data: sessions }) => {
-            const row = sessions.find((session) => session.sessionId === id)
+        const listed = yield* asEntry(a.raw["server.session"]["session.list"]({ headers: {}, query: { limit: 100 } }))
+        const got = yield* asEntry(a.raw["server.issue"]["issue.get"]({ headers: {}, params: { issueId: "I-1" } }))
 
-            return { outcome: row?.execution?.outcome, environmentId: row?.environmentId }
-          })
-
-        const unfiltered = yield* listed({ limit: 100 })
-        assert.deepStrictEqual(unfiltered, { outcome: null, environmentId: b.id })
-        assert.deepStrictEqual(yield* listed({ issueId: "I-1" }), unfiltered)
-
-        const onIssue = (yield* asEntry(
-          a.raw["server.issue"]["issue.get"]({ headers: {}, params: { issueId: "I-1" } }),
-        )).sessions.find((session) => session.sessionId === id)
-
-        assert.deepStrictEqual(
-          { outcome: onIssue?.execution?.outcome, environmentId: onIssue?.environmentId },
-          unfiltered,
-        )
+        for (const rows of [listed.data, got.sessions]) {
+          const row = rows.find((session) => session.sessionId === id)
+          assert.strictEqual(row?.execution?.outcome, null)
+          assert.strictEqual(row?.environmentId, b.id)
+        }
       }).pipe(Effect.scoped, Effect.provide(services)),
   )
 
-  it.effect("equal session IDs and timestamps page once per owner, including issue pages", () =>
+  it.effect("equal session IDs and timestamps appear once per owner across pages and on the issue", () =>
     Effect.gen(function* () {
       const { net, a, b, asEntry, entryId } = yield* twoMachines()
       const id = SessionId.make(newSessionId())
@@ -826,7 +815,7 @@ describe("vibest run --environment-id and remote sessions", () => {
       })
       yield* a.db.session.insertSession(inserted(id), a.project)
 
-      const pages = (limit: number, query: { readonly issueId?: string } = {}) =>
+      const pages = (limit: number) =>
         Effect.gen(function* () {
           const seen: Array<ReturnType<typeof ref>> = []
           let cursor: string | undefined
@@ -835,7 +824,7 @@ describe("vibest run --environment-id and remote sessions", () => {
             const listed = yield* asEntry(
               a.raw["server.session"]["session.list"]({
                 headers: {},
-                query: { limit, ...query, ...(cursor !== undefined && { cursor }) },
+                query: { limit, ...(cursor !== undefined && { cursor }) },
               }),
             )
 
@@ -876,10 +865,6 @@ describe("vibest run --environment-id and remote sessions", () => {
           payload: { title: "Ship it", sessions: ordered },
         }),
       )
-
-      const onIssue = yield* pages(1, { issueId: "I-1" })
-
-      assert.deepStrictEqual(onIssue, ordered)
 
       const got = yield* asEntry(a.raw["server.issue"]["issue.get"]({ headers: {}, params: { issueId: "I-1" } }))
 

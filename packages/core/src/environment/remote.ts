@@ -272,14 +272,7 @@ const make = Effect.gen(function* () {
           .ask(environmentId, "session.list", (link) =>
             link.sessions({ limit: MAX_LIMIT, cursor: asked }, { projectId: project }),
           )
-          .pipe(
-            Effect.catchTags({
-              IssueNotFound: Effect.die,
-              AmbiguousIssue: Effect.die,
-              InvalidIssue: Effect.die,
-              InvalidCursor: Effect.die,
-            }),
-          )
+          .pipe(Effect.catchTag("InvalidCursor", Effect.die))
 
         found.push(...page.data)
         cursor = page.cursor.next

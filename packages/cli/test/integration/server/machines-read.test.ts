@@ -124,12 +124,12 @@ describe("M10 a session reads the environments", () => {
       )
 
       const here = yield* withHeaders(
-        b.raw["server.session"]["session.list"]({ headers: {}, query: { issueId: issue.issueId } }),
+        b.raw["server.issue"]["issue.get"]({ headers: {}, params: { issueId: issue.issueId } }),
         project,
       )
 
       assert.sameDeepMembers(
-        here.data.map(({ environmentId, sessionId }) => ({ environmentId, sessionId })),
+        here.sessions.map(({ environmentId, sessionId }) => ({ environmentId, sessionId })),
         [...issue.sessions],
       )
 
@@ -137,21 +137,15 @@ describe("M10 a session reads the environments", () => {
 
       const forwarded = { ...cliHeaders(), [ENVIRONMENT_ID_HEADER]: b.id }
 
-      const listed = yield* withHeaders(
-        a.raw["server.session"]["session.list"]({ headers: {}, query: { issueId: issue.issueId } }),
-        forwarded,
-      )
-
       const got = yield* withHeaders(
         a.raw["server.issue"]["issue.get"]({ headers: {}, params: { issueId: issue.issueId } }),
         forwarded,
       )
 
-      for (const rows of [listed.data, got.sessions])
-        assert.deepStrictEqual(
-          rows.map(({ environmentId, sessionId }) => ({ environmentId, sessionId })),
-          [{ environmentId: b.id, sessionId: localId }],
-        )
+      assert.deepStrictEqual(
+        got.sessions.map(({ environmentId, sessionId }) => ({ environmentId, sessionId })),
+        [{ environmentId: b.id, sessionId: localId }],
+      )
     }).pipe(Effect.scoped, Effect.provide(services)),
   )
 })

@@ -104,7 +104,7 @@ const endpoints = HttpApiGroup.make("server.issue").add(
       cli: {
         command: "issue get",
         output: "object",
-        about: "One issue, with its sessions listed as vibest ls --issue lists them",
+        about: "One issue and its sessions, including stopped and archived sessions",
         args: ["issueId"],
         fields: { issueId: { ...ISSUE_REF, nonEmpty: false } },
       },

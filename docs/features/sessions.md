@@ -51,12 +51,12 @@ execution's status and reply text, kept in the execution row; an execution vibes
 reply that arrives after vibestd gave up its execution as lost is recorded on that same execution, not on a later one); `vibest status` says vibestd is
 running and which process it is; `vibest ls` lists each session with its latest reply, its agent,
 its `state`: `queued` (for a slot), `running` (an execution is open), `open`, `stopped` (by
-`vibest stop`, until the next message) or `archived`, and `vibest ls --issue <n>` lists the sessions on one issue.
+`vibest stop`, until the next message) or `archived`. For one issue, `vibest issue get <n>` lists its sessions.
 `vibest result` prints `{ session, reply }`, the session as `vibest ls` lists it with its task uncut. The agent's observed
 status and the worktree's git state are read apart, with `session.status` (`vibest api session.status`, a map from session id to status,
 and the `session.status` event on the event stream): when one session's worktree cannot be read, its `git` is
 `{ type: "unknown", error }` (`git cannot read it` when the folder is gone), every session is still listed, and the others keep their git state.
-After `vibest archive`, only `vibest ls --stopped` lists the session, as `archived`.
+After `vibest archive`, `vibest ls` omits the session unless `--stopped` is set, then lists it as `archived`.
 
 ## S6. Archiving
 

@@ -7,7 +7,6 @@ import { Environments } from "@vibest/core/environment/environments"
 import { Remote } from "@vibest/core/environment/remote"
 import { Harnesses, pulls } from "@vibest/core/harness/registry"
 import { Identity } from "@vibest/core/identity"
-import { IssueStore } from "@vibest/core/issue/store"
 import { RemoteStore, type RemoteScope } from "@vibest/core/remote/store"
 import { Runtimes } from "@vibest/core/runtime/registry"
 import { Secret } from "@vibest/core/secret/secret"
@@ -35,18 +34,11 @@ import { HttpApiBuilder } from "effect/http-api"
 import * as Listing from "../listing.ts"
 import * as CallerChecks from "./caller.ts"
 import type { MethodOf } from "./caller.ts"
-import { issueScope, Routing } from "./remote.ts"
+import { Routing } from "./remote.ts"
 
 export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", (handlers) =>
   Effect.gen(function* () {
-    const {
-      project: scope,
-      readProject,
-      runtimeFromCaller,
-      actor,
-      actorOf,
-      sessionInOwnProject,
-    } = yield* CallerChecks.Service
+    const { project: scope, runtimeFromCaller, actor, actorOf, sessionInOwnProject } = yield* CallerChecks.Service
 
     const { reach, listScope } = yield* Routing
     const secrets = yield* Secret.Service
@@ -54,7 +46,6 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
     const sessions = yield* Session.Service
     const sessionLaunch = yield* SessionLaunch.Service
     const sessionStore = yield* SessionStore.Service
-    const issueStore = yield* IssueStore.Service
     const runtimes = yield* Runtimes.Service
     const harnesses = yield* Harnesses.Service
     const environments = yield* Environments.Service
@@ -162,40 +153,12 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
       })
 
     return handlers
-      .handle("session.list", ({ query: { stopped, unarchived, allProjects, issueId: issue, limit, cursor } }) =>
+      .handle("session.list", ({ query: { stopped, unarchived, allProjects, limit, cursor } }) =>
         Effect.gen(function* () {
           const page = yield* pageRequest({ limit, cursor })
 
           if (cursor !== undefined && sessionTie(page.after) === undefined) return yield* new InvalidCursor({ cursor })
           const reached = yield* listScope(allProjects)
-
-          if (issue !== undefined) {
-            const project = yield* readProject("session.list")
-
-            const { projectId, sessions } =
-              project === undefined ? yield* issueStore.anywhere(issue) : yield* issueStore.get(project.id, issue)
-
-            const away = yield* remoteService.list(
-              issueScope(reached, projectId),
-              { stopped: true },
-              { limit: page.limit, cursor },
-              sessions,
-            )
-
-            return {
-              ...pageReply(
-                Listing.mergedPage(
-                  [
-                    ...(yield* listing.onIssue(issueScope(reached, projectId), projectId, sessions, page)),
-                    ...away.sessions,
-                  ],
-                  [],
-                  page.limit,
-                ),
-              ),
-              environments: [],
-            }
-          }
 
           const away = yield* remoteService.list(reached, { stopped, unarchived }, { limit: page.limit, cursor })
           const local = yield* listing.listed(reached, stopped === true, unarchived === true, page)

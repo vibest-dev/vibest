@@ -2,9 +2,9 @@
   "openapi": "3.1.0",
   "info": {
     "title": "vibest HttpApi",
-    "version": "66",
+    "version": "67",
     "description": "On TCP, an Origin header is refused with 403 Forbidden, and a closing listener answers 503 ServerStopping. An unknown environment is 404 EnvironmentNotFound. A local generation preflight that refuses the peer is EnvironmentIncompatible; a peer that refuses the protocol answers 409 ProtocolRejected. A forwarded call returns the peer's status and body without rewriting session IDs; prefer is not forwarded, and a Prefer: return=minimal spill is written on the caller. No HTTP answer is EnvironmentUnavailable.",
-    "x-vibest-generation": 35
+    "x-vibest-generation": 36
   },
   "paths": {
     "/api/project/location": {
@@ -2418,14 +2418,6 @@
             "required": false
           },
           {
-            "name": "issueId",
-            "in": "query",
-            "schema": {
-              "type": "string"
-            },
-            "required": false
-          },
-          {
             "name": "limit",
             "in": "query",
             "schema": {
@@ -2582,16 +2574,13 @@
             }
           },
           "404": {
-            "description": "ProjectNotFound | IssueNotFound | SessionNotFound | EndpointNotFound",
+            "description": "ProjectNotFound | SessionNotFound | EndpointNotFound",
             "content": {
               "application/json": {
                 "schema": {
                   "anyOf": [
                     {
                       "$ref": "#/components/schemas/ProjectNotFoundEncoded"
-                    },
-                    {
-                      "$ref": "#/components/schemas/IssueNotFoundEncoded"
                     },
                     {
                       "$ref": "#/components/schemas/SessionNotFoundEncoded"
@@ -2605,18 +2594,11 @@
             }
           },
           "409": {
-            "description": "AmbiguousIssue | ProtocolRejected",
+            "description": "ProtocolRejected",
             "content": {
               "application/json": {
                 "schema": {
-                  "anyOf": [
-                    {
-                      "$ref": "#/components/schemas/AmbiguousIssueEncoded"
-                    },
-                    {
-                      "$ref": "#/components/schemas/ProtocolRejectedEncoded"
-                    }
-                  ]
+                  "$ref": "#/components/schemas/ProtocolRejectedEncoded"
                 }
               }
             }
@@ -2627,16 +2609,6 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/UnsupportedMediaTypeEncoded"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "InvalidIssue",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/InvalidIssueEncoded"
                 }
               }
             }
@@ -2658,7 +2630,7 @@
         "x-cli": {
           "command": "ls",
           "brief": "List sessions that have not exited, as JSON",
-          "about": "Sessions that have not exited, as JSON, one page at a time (more when cursor.next is set: pass it as --cursor), with every other environment and its connection state. A session's task is cut to 500 characters; the full task stays in the session's log; vibest ls --issue lists the sessions on an issue",
+          "about": "Sessions that have not exited, as JSON, one page at a time (more when cursor.next is set: pass it as --cursor), with every other environment and its connection state. A session's task is cut to 500 characters; the full task stays in the session's log. Use vibest issue get <n> for the sessions on one issue",
           "fields": {
             "stopped": {
               "help": "Include sessions that are not running, archived ones too",
@@ -2671,10 +2643,6 @@
               "name": "all",
               "short": "a",
               "help": "Every project's sessions, not only this one"
-            },
-            "issueId": {
-              "name": "issue",
-              "help": "Only the sessions on this issue (1, I-1 or an iss_ id prefix), whatever their state"
             },
             "limit": {
               "help": "At most this many items (default 50, at most 500)",
@@ -19588,7 +19556,7 @@
         "x-cli": {
           "command": "issue get",
           "output": "object",
-          "about": "One issue, with its sessions listed as vibest ls --issue lists them",
+          "about": "One issue and its sessions, including stopped and archived sessions",
           "args": [
             "issueId"
           ],

@@ -282,9 +282,9 @@ started on A, but a link back to its own creator grants no such right. A failed 
 ## Lists and events
 
 A project-scoped `session.list` merges local rows with peer rows, with 3 s per peer. A skipped peer still has
-a connection state in `environments`. Issue filtering uses both IDs. The cursor orders by `createdAt`, `sessionId`,
+a connection state in `environments`. The cursor orders by `createdAt`, `sessionId`,
 then `environmentId`; clients should pass `cursor.next` unchanged. A user listing globally on B reads B's rows,
-not another fan-out.
+not another fan-out. `issue.get` matches sessions by both `environmentId` and `sessionId`.
 
 Each HTTP `event.subscribe` envelope carries its source `environmentId`, including `server.connected`. A emits
 its own `environment.updated` about B: the envelope names A and `data.environment.environmentId` names B.

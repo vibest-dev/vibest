@@ -248,13 +248,13 @@ const cases: ReadonlyArray<Case> = [
     },
   },
   {
-    name: "ls --issue lists the sessions of that issue",
-    argv: () => ["ls", "--issue", "I-1"],
+    name: "issue get lists only the sessions still on the issue",
+    argv: () => ["issue", "get", "I-1"],
     check: (ran, out, ids) => {
       ok(ran)
-      assert.isTrue(listed(out, "sessionId", ids.child))
-      assert.isFalse(listed(out, "sessionId", ids.entry))
-      assert.isFalse(listed(out, "sessionId", ids.away))
+      const sessions = out.sessions as Json[]
+      assert.lengthOf(sessions, 1)
+      assert.include(sessions[0], ref(ids.local, ids.child!))
     },
   },
   {

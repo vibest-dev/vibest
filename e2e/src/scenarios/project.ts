@@ -313,7 +313,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "P14",
     title:
-      "only opening registers a Project: issue, attention, ls --issue, session link and unlink, automation create and project.locate from a git repository that is no Project answer ProjectNotFound and record nothing; after vibest project add the same issue ls works",
+      "only opening registers a Project: issue, attention, session link and unlink, automation create and project.locate from a git repository that is no Project answer ProjectNotFound and record nothing; after vibest project add the same issue ls works",
     run: async (w) => {
       needs("git")
       await w.ok(["server", "start"])
@@ -335,7 +335,6 @@ const checks: ReadonlyArray<Check> = [
         ["attention", "resolve", "att_x", "--", "hi"],
         ["attention", "resolve", "att_x"],
         ["attention", "ls"],
-        ["ls", "--issue", "1"],
         ["session", "link", a, b],
         ["session", "unlink", a, b],
         ["automation", "create", "p14", "--every", "1 hour", "--code-file", "p14.js"],
