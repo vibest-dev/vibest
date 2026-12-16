@@ -64,6 +64,10 @@ const picker = (t: Theme, ui: ChangesUi): Element => {
     .rounded(RADIUS)
     .cursor_pointer()
     .hover((s) => s.bg(t.hover))
+    .on_mouse_down("left", (_e, cx) => {
+      cx.stop_propagation()
+      ui.setPickerOpen(!ui.pickerOpen, cx)
+    })
     .child(svg(icon("git-branch")).size(INLINE_ICON).flex_none().text_color(t.muted))
     .child(
       div()
