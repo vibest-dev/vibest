@@ -38,6 +38,7 @@ const pane = (over: Partial<PaneInfo> = {}): PaneInfo => ({
   zoomed: false,
   movable: false,
   scroll: null,
+  program_background: null,
   ...over,
 })
 

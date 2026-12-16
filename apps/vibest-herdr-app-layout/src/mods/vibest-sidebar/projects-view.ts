@@ -6,7 +6,8 @@ import { actionPill } from "../../shared/card.ts"
 import { openProjectContextMenu } from "../../shared/context-menu.ts"
 import { iconButton, INLINE_ICON } from "../../shared/icon-button.ts"
 import { machineIcon } from "../../shared/machine-icons.ts"
-import { MARK, markTile } from "../../shared/mark-tile.ts"
+import { lettersOn } from "../../shared/mark-style.ts"
+import { MARK, markDot, markTile } from "../../shared/mark-tile.ts"
 import { otherEnvironments, type ProjectGroup } from "../../shared/project-groups.ts"
 import { chosenMark, type MarkChoice } from "../../shared/project-mark.ts"
 import { projectStatus } from "../../shared/project-status.ts"
@@ -84,11 +85,15 @@ export class ProjectsView {
 
   mark(g: ProjectGroup): Element {
     const choice = this.ui.marks[g.key]
+    const mark = chosenMark(g.label, choice)
+
+    if (!lettersOn()) return markDot(mark)
+
     const picture = choice ? null : this.ui.favicon(g)
 
     if (picture !== null) return image(picture).size(MARK).flex_none().rounded(RADIUS_SMALL)
 
-    return markTile(chosenMark(g.label, choice))
+    return markTile(mark)
   }
 
   card(g: ProjectGroup): string {

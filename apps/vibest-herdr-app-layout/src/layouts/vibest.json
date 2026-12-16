@@ -1,6 +1,7 @@
 {
   "id": "root",
   "type": "row",
+  "title": "Vibest",
   "titlebar": "none",
   "theme": {
     "light": "vibest-light",
@@ -11,6 +12,18 @@
   "terminal_menu": "vibest-context-menu",
   "terminal_padding": [4, 4],
   "background": "chrome",
+  "options": {
+    "space_marks": {
+      "kind": "choice",
+      "label": "Marks",
+      "description": "How projects and spaces are marked in the sidebar.",
+      "default": "color",
+      "choices": [
+        { "value": "color", "label": "Color" },
+        { "value": "letter", "label": "Letter" }
+      ]
+    }
+  },
   "children": [
     {
       "id": "sidebar",
