@@ -682,7 +682,11 @@ export default class Files extends View {
                 .items_center()
                 .child(svg(icon("git-compare")).size(CHROME_ICON).flex_none().text_color(t.muted))
                 .child(
-                  div().font_semibold().text_size(BODY).text_color(t.foreground).child(`Uncommitted changes (${counted})`),
+                  div()
+                    .font_semibold()
+                    .text_size(BODY)
+                    .text_color(t.foreground)
+                    .child(`Uncommitted changes (${counted})`),
                 ),
             )
             .child(
