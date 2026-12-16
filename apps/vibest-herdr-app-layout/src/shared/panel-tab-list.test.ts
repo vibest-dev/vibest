@@ -94,6 +94,18 @@ test("a README preview and all three default tabs stay visible at the 1280px spl
   }
 })
 
+test("compact Agents shows close only on hover and keeps its full title", () => {
+  for (const count of [3, 2]) {
+    const { tabWidth } = panelTabWindow(485, count, 1, 1, 4)
+    const selected = panelTabControls(tabWidth, 0, true, false)
+    const hovered = panelTabControls(tabWidth, 0, true, true)
+
+    expect(selected.close).toBe(false)
+    expect(hovered.close).toBe(true)
+    expect(tabWidth - hovered.left - hovered.right - 14 - 2 * hovered.gap - 24).toBeGreaterThanOrEqual(46)
+  }
+})
+
 test("Issues 24 keeps room for the title when selected or hovered beside a preview", () => {
   const { tabWidth } = panelTabWindow(485, 3, 1, 2, 4)
   const selected = panelTabControls(tabWidth, 24, true, false)
@@ -102,6 +114,7 @@ test("Issues 24 keeps room for the title when selected or hovered beside a previ
   expect(selected).toMatchObject({ close: false, badge: 24 })
   expect(hovered).toMatchObject({ close: true, badge: 0 })
   expect(panelTabControls(tabWidth, 24, false, true)).toEqual(hovered)
+  expect(panelTabControls(tabWidth, 24, false, false)).toMatchObject({ close: false, badge: 24 })
 
   for (const slot of [selected, hovered]) {
     const trailing = slot.close ? 24 : 16
