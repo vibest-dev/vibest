@@ -8,7 +8,6 @@ import { selected } from "../../shared/session-ui.ts"
 import { themeColors } from "../../shared/theme-colors.ts"
 import { SharedVibestState, worktreeOwners } from "../../shared/vibest-source.ts"
 import {
-  branchOptions,
   type ChangedFile,
   changedFiles,
   diffRows,
@@ -22,10 +21,11 @@ import {
   parseWorktrees,
   type Place,
   repositoriesOf,
+  type RepositoryBranches,
+  repositoryOptions,
   shownBranch,
   shownLines,
   type Target,
-  type Worktree,
 } from "./changes-data.ts"
 import { changesView } from "./view.ts"
 
@@ -50,6 +50,7 @@ interface Watched {
 }
 
 interface Shown {
+  readonly key: string
   readonly path: string
   readonly against: readonly string[]
   readonly on: string | null
@@ -62,7 +63,7 @@ export default class Changes extends View {
   picks = new Map<string, string>()
   pickerOpen = false
   history: { key: string; project: string; owners: readonly OwnerSession[] } | null = null
-  lists: { label: string | null; worktrees: Worktree[] }[] = []
+  lists: RepositoryBranches[] = []
   shown: Shown | null = null
   files: ChangedFile[] = []
   open: string | null = null
@@ -174,26 +175,30 @@ export default class Changes extends View {
         const { place, picked } = target
 
         const lists = await Promise.all(
-          place.repositories.map(async ({ path, label }) => ({
-            label,
-            worktrees: parseWorktrees(await git(path, place.on, ["worktree", "list", "--porcelain"])),
-          })),
+          place.repositories.map(async ({ path, label }) => {
+            const [porcelain, heads] = await Promise.all([
+              git(path, place.on, ["worktree", "list", "--porcelain"]),
+              git(path, place.on, ["for-each-ref", "--format=%(refname:short)", "refs/heads"]),
+            ])
+
+            return { path, label, worktrees: parseWorktrees(porcelain), branches: heads.split("\n").filter(Boolean) }
+          }),
         )
 
         const branch = shownBranch(
-          lists.flatMap((list) => list.worktrees),
+          lists.flatMap((list) => repositoryOptions(list, [])),
           place.wanted,
           picked,
         )
 
         if (branch === null) throw new Error("no worktree")
 
-        const against = await this.against(branch.path, place.on)
+        const against = await this.against(branch.path, place.on, branch.ref)
 
         const [names, stats, others] = await Promise.all([
           git(branch.path, place.on, ["diff", ...against, "--name-status", "-z", "--no-renames"]),
           git(branch.path, place.on, ["diff", ...against, "--numstat", "-z", "--no-renames"]),
-          git(branch.path, place.on, ["ls-files", "--others", "--exclude-standard", "-z"]),
+          branch.ref === null ? git(branch.path, place.on, ["ls-files", "--others", "--exclude-standard", "-z"]) : "",
         ])
 
         const untracked = await Promise.all(
@@ -213,7 +218,7 @@ export default class Changes extends View {
         if (this.target !== target) return
 
         this.lists = lists
-        this.shown = { path: branch.path, against, on: place.on }
+        this.shown = { key: branch.key, path: branch.path, against, on: place.on }
         this.files = changedFiles(names, stats, untracked)
 
         if (this.open !== null && !this.files.some((f) => f.path === this.open)) this.open = null
@@ -234,7 +239,13 @@ export default class Changes extends View {
     })
   }
 
-  async against(path: string, on: string | null): Promise<readonly string[]> {
+  async against(path: string, on: string | null, ref: string | null): Promise<readonly string[]> {
+    if (ref !== null) {
+      const base = await git(path, on, ["merge-base", BASE_BRANCH, ref]).catch(() => ref)
+
+      return [base.trim(), ref]
+    }
+
     const head = await exec("git", [...READ, "rev-parse", "--verify", "--quiet", "HEAD"], { cwd: path, on })
 
     if (head.code !== 0) return ["--cached"]
@@ -321,12 +332,12 @@ export default class Changes extends View {
     })
   }
 
-  pickBranch(path: string, cx: Context): void {
+  pickBranch(key: string, cx: Context): void {
     const target = this.target
 
     this.pickerOpen = false
 
-    if (target !== null) this.picks.set(target.place.project, path)
+    if (target !== null) this.picks.set(target.place.project, key)
 
     cx.notify()
   }
@@ -361,12 +372,12 @@ export default class Changes extends View {
     if (this.pickerOpen && place) this.loadOwners(place)
     const owners = place?.owners ?? []
     const known = this.history && this.history.project === place?.project ? [...owners, ...this.history.owners] : owners
-    const options = this.lists.flatMap(({ worktrees, label }) => branchOptions(worktrees, known, label))
+    const options = this.lists.flatMap((list) => repositoryOptions(list, known))
 
     return changesView(themeColors(), {
       hasProject: this.target !== null,
       options,
-      shown: options.find((o) => o.path === this.shown?.path) ?? null,
+      shown: options.find((o) => o.key === this.shown?.key) ?? null,
       files: this.files,
       open: this.open,
       rows: this.rows,
@@ -379,7 +390,7 @@ export default class Changes extends View {
         this.pickerOpen = open
         cx.notify()
       },
-      pickBranch: (path, cx) => this.pickBranch(path, cx),
+      pickBranch: (key, cx) => this.pickBranch(key, cx),
       pickFile: (path, cx) => this.pickFile(path, cx),
     })
   }

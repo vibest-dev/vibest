@@ -7,7 +7,9 @@ export interface Worktree {
 }
 
 export interface BranchOption {
+  readonly key: string
   readonly path: string
+  readonly ref: string | null
   readonly name: string
   readonly title: string | null
 }
@@ -62,26 +64,52 @@ export const branchOptions = (
   owners: readonly OwnerSession[],
   repository: string | null,
 ): BranchOption[] =>
-  worktrees.map((w) => {
+  worktrees.map((w): BranchOption => {
     const branch = w.branch ?? `detached ${w.head.slice(0, 7)}`
     const folder = trimmed(w.path).split("/")
     const leaf = folder.at(-1)
     const detachedTitle = leaf === repository ? folder.slice(-2).join("/") : leaf
 
     return {
+      key: w.path,
       path: w.path,
+      ref: null,
       name: repository === null ? branch : `${repository} · ${branch}`,
       title:
         owners.find((s) => owns(s.directory, w.path))?.title || (w.branch === null ? detachedTitle || w.path : null),
     }
   })
 
-export const shownBranch = <T extends { readonly path: string }>(
+export interface RepositoryBranches {
+  readonly path: string
+  readonly label: string | null
+  readonly worktrees: readonly Worktree[]
+  readonly branches: readonly string[]
+}
+
+export const repositoryOptions = (list: RepositoryBranches, owners: readonly OwnerSession[]): BranchOption[] => {
+  const checkedOut = new Set(list.worktrees.map((w) => w.branch))
+
+  return [
+    ...branchOptions(list.worktrees, owners, list.label),
+    ...list.branches
+      .filter((branch) => !checkedOut.has(branch))
+      .map((branch): BranchOption => ({
+        key: `${list.path}#${branch}`,
+        path: list.path,
+        ref: branch,
+        name: list.label === null ? branch : `${list.label} · ${branch}`,
+        title: null,
+      })),
+  ]
+}
+
+export const shownBranch = <T extends { readonly key: string; readonly path: string }>(
   options: readonly T[],
   wanted: string | null,
   picked: string | null,
 ): T | null =>
-  options.find((o) => o.path === picked) ??
+  options.find((o) => o.key === picked) ??
   options.find((o) => wanted !== null && owns(wanted, o.path)) ??
   options[0] ??
   null

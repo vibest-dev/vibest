@@ -27,7 +27,7 @@ export interface ChangesUi {
   readonly error: string | null
   readonly pickerOpen: boolean
   readonly setPickerOpen: (open: boolean, cx: Context) => void
-  readonly pickBranch: (path: string, cx: Context) => void
+  readonly pickBranch: (key: string, cx: Context) => void
   readonly pickFile: (path: string, cx: Context) => void
 }
 
@@ -95,17 +95,17 @@ const picker = (t: Theme, ui: ChangesUi): Element => {
     .shadow_lg()
     .children(
       ui.options.map((option) =>
-        Checkbox.new(`changes-branch-${option.path}`)
+        Checkbox.new(`changes-branch-${option.key}`)
           .role("menu_item_radio")
-          .checked(option.path === shown?.path)
+          .checked(option.key === shown?.key)
           .accessibility_label([option.title, option.name].filter(Boolean).join(", "))
           .px(CONTROL_INSET_X)
           .py(INLINE_GAP_TIGHT)
           .rounded(RADIUS)
           .cursor_pointer()
-          .when(option.path === shown?.path, (el) => el.bg(t.selected))
+          .when(option.key === shown?.key, (el) => el.bg(t.selected))
           .hover((s) => s.bg(t.hover))
-          .on_change((_checked, cx) => ui.pickBranch(option.path, cx))
+          .on_change((_checked, cx) => ui.pickBranch(option.key, cx))
           .child(branchLabel(t, option)),
       ),
     )

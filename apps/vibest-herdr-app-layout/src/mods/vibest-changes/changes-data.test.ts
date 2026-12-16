@@ -10,6 +10,7 @@ import {
   type Place,
   parseWorktrees,
   repositoriesOf,
+  repositoryOptions,
   shownBranch,
   type Worktree,
 } from "./changes-data.ts"
@@ -46,9 +47,9 @@ describe("branch picker", () => {
 
   it("lists each live worktree's branch, labelled with the session that owns it", () => {
     expect(options).toEqual([
-      { path: "/repo", name: "main", title: "Vibest/repo" },
-      { path: "/home/.vibest/worktrees/repo/ab12", name: "feat/cli", title: "Write the CLI" },
-      { path: "/home/.vibest/worktrees/repo/cd34", name: "detached 3333333", title: "cd34" },
+      { key: "/repo", path: "/repo", ref: null, name: "main", title: "Vibest/repo" },
+      { key: "/home/.vibest/worktrees/repo/ab12", path: "/home/.vibest/worktrees/repo/ab12", ref: null, name: "feat/cli", title: "Write the CLI" },
+      { key: "/home/.vibest/worktrees/repo/cd34", path: "/home/.vibest/worktrees/repo/cd34", ref: null, name: "detached 3333333", title: "cd34" },
     ])
   })
 
@@ -72,6 +73,27 @@ describe("branch picker", () => {
     expect(shownBranch(options, focused, "/home/.vibest/worktrees/repo/cd34")?.name).toBe("detached 3333333")
     expect(shownBranch(options, focused, null)?.name).toBe("feat/cli")
     expect(shownBranch(options, "/elsewhere", null)?.name).toBe("main")
+  })
+})
+
+describe("local branches", () => {
+  it("adds each local branch no worktree has checked out, compared from the repository", () => {
+    const options = repositoryOptions(
+      {
+        path: "/repo",
+        label: null,
+        worktrees: parseWorktrees("worktree /repo\nHEAD 1111111\nbranch refs/heads/feature\n"),
+        branches: ["feature", "main"],
+      },
+      [],
+    )
+
+    expect(options).toEqual([
+      { key: "/repo", path: "/repo", ref: null, name: "feature", title: null },
+      { key: "/repo#main", path: "/repo", ref: "main", name: "main", title: null },
+    ])
+    expect(shownBranch(options, "/repo", "/repo#main")?.ref).toBe("main")
+    expect(shownBranch(options, "/repo", null)?.ref).toBe(null)
   })
 })
 
@@ -132,9 +154,9 @@ describe("a project of several repositories", () => {
     ]
 
     expect(options).toEqual([
-      { path: "/proj/api", name: "api · main", title: null },
-      { path: "/home/.vibest/worktrees/proj/ab12/api", name: "api · feat/api", title: "Wire the API" },
-      { path: "/proj/web", name: "web · main", title: null },
+      { key: "/proj/api", path: "/proj/api", ref: null, name: "api · main", title: null },
+      { key: "/home/.vibest/worktrees/proj/ab12/api", path: "/home/.vibest/worktrees/proj/ab12/api", ref: null, name: "api · feat/api", title: "Wire the API" },
+      { key: "/proj/web", path: "/proj/web", ref: null, name: "web · main", title: null },
     ])
     expect(shownBranch(options, "/home/.vibest/worktrees/proj/ab12", null)?.name).toBe("api · feat/api")
     expect(shownBranch(options, "/proj", null)?.name).toBe("api · main")
@@ -192,8 +214,8 @@ describe("target", () => {
     expect(
       shownBranch(
         [
-          { path: "/repo", name: "main", title: null },
-          { path: "/wt/a", name: "feat/a", title: null },
+          { key: "/repo", path: "/repo", ref: null, name: "main", title: null },
+          { key: "/wt/a", path: "/wt/a", ref: null, name: "feat/a", title: null },
         ],
         after!.place.wanted,
         after!.picked,
