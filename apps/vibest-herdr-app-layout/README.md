@@ -169,7 +169,9 @@ home.
 
 The Changes picker reads Git's worktree list. For detached worktrees it also asks the selected environment for the
 project's recorded owners (`worktree.list`), so stopped and archived sessions can still supply a title. An unowned
-worktree shows its folder instead; picking a row still selects its exact checkout path.
+worktree shows its folder instead; picking a row still selects its exact checkout path. Local branches no worktree
+has checked out follow the worktrees and show only their commits against `main`. The list groups a checkout's
+changes into Staged, Unstaged (new files included) and the branch's commits ahead of `main`.
 
 The Agents panel reads the shown project's issues, attention items and project info (`issue.list`, `attention.list`,
 `project.current`) from vibestd's interface server, naming the project by its id, when the shown project changes,
