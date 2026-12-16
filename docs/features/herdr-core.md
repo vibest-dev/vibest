@@ -49,12 +49,11 @@ session records, keys from the vault by reference) plus the runtime's own enviro
 the shell a person typed bare `vibest` in apply to the first run only (S1). A harness still running when its ready timeout expires, without having reported
 ready, leaves no terminal behind. `vibest archive` closes the terminal of a session that is still running.
 
-## S87. A Pi that cannot start its first prompt
+## S87. A Pi with no model available
 
-A Pi session whose Pi has no model or API key for its first prompt does not stay running: once the ready timeout passes, its
-first execution ends as not started and its creator is told, with the last lines of its terminal and the file that holds
-the lines read (Pi's own error). A prompt a person types
-into such a Pi records no execution.
+A Pi session whose Pi has no model available (Pi warns "No models available") does not stay open: Pi exits at start, the
+first execution ends as not started, and its creator is told at once, with the last lines of its terminal (Pi's warning)
+and the file that holds the lines read.
 
 ## S88. herdr-core and vibestd restart together
 

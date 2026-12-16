@@ -398,37 +398,39 @@ const ready = (sessionId: string, processId: Ref.Ref<string | undefined>, interr
       yield* pi.handle("session_start", (_e, ctx) =>
         ctx.mode !== "tui"
           ? interrupts.launch(undefined)
-          : Ref.get(processId).pipe(
-              Effect.flatMap((current) =>
-                withVibest(
-                  Claim.session({
-                    sessionId,
-                    harness: "pi",
-                    pluginVersion: VERSION,
-                    ...(current !== undefined && { process: current }),
-                  }),
-                  (client) =>
-                    client["server.hook"]["hook.ready"]({ params: { harness: "pi" }, payload: { pid: process.pid } }),
-                  { start: false },
+          : ctx.modelRegistry.getAvailable().length === 0
+            ? Effect.sync(() => ctx.shutdown())
+            : Ref.get(processId).pipe(
+                Effect.flatMap((current) =>
+                  withVibest(
+                    Claim.session({
+                      sessionId,
+                      harness: "pi",
+                      pluginVersion: VERSION,
+                      ...(current !== undefined && { process: current }),
+                    }),
+                    (client) =>
+                      client["server.hook"]["hook.ready"]({ params: { harness: "pi" }, payload: { pid: process.pid } }),
+                    { start: false },
+                  ),
                 ),
+                Effect.tap((answer) =>
+                  answer.processId === undefined ? Effect.void : Ref.set(processId, String(answer.processId)),
+                ),
+                Effect.timeout("2 seconds"),
+                Effect.tap((answer) => interrupts.launch(answer.executionId)),
+                Effect.tapError(() => interrupts.launch(undefined)),
+                Effect.retry({
+                  while: (e) =>
+                    Predicate.isTagged(e, "ServerUnavailable") ||
+                    Predicate.isTagged(e, "HttpClientError") ||
+                    Predicate.isTagged(e, "TimeoutError"),
+                  schedule: Schedule.spaced("1 second"),
+                }),
+                Effect.ignore,
+                Effect.forkIn(scope),
+                Effect.asVoid,
               ),
-              Effect.tap((answer) =>
-                answer.processId === undefined ? Effect.void : Ref.set(processId, String(answer.processId)),
-              ),
-              Effect.timeout("2 seconds"),
-              Effect.tap((answer) => interrupts.launch(answer.executionId)),
-              Effect.tapError(() => interrupts.launch(undefined)),
-              Effect.retry({
-                while: (e) =>
-                  Predicate.isTagged(e, "ServerUnavailable") ||
-                  Predicate.isTagged(e, "HttpClientError") ||
-                  Predicate.isTagged(e, "TimeoutError"),
-                schedule: Schedule.spaced("1 second"),
-              }),
-              Effect.ignore,
-              Effect.forkIn(scope),
-              Effect.asVoid,
-            ),
       )
     }),
   )

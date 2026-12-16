@@ -21,7 +21,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "S87",
     title:
-      "herdr-core runtime: a Pi subagent whose Pi cannot run its first prompt (no model or API key) does not stay running: its first execution ends as not started and its creator is told, with the terminal's last lines",
+      "herdr-core runtime: a Pi subagent whose Pi has no model available does not stay open: Pi exits at start, its first execution ends as not started and its creator is told at once, with Pi's warning in the terminal's last lines",
     run: async (w) => {
       needs("pi", "hc")
       const model = delegatingModel("pi")
@@ -55,13 +55,12 @@ const checks: ReadonlyArray<Check> = [
           { cwd: repo, timeoutMs: 60_000 },
         )
 
-        const told = () =>
-          model.seen.find((m) => m.includes(sub) && m.includes("did not start working on its first message"))
+        const told = () => model.seen.find((m) => m.includes(sub) && m.includes("exited before it started working"))
 
         await until(
-          "the creator told that the subagent did not start its execution",
+          "the creator told that the subagent exited before it started working",
           () => told() !== undefined,
-          120_000,
+          60_000,
         ).catch(async (e: Error) => {
           throw new Error(
             `${e.message}; the model saw: ${JSON.stringify(model.seen, null, 1)}\nterminals:\n${await core.screens()}`,
@@ -70,7 +69,7 @@ const checks: ReadonlyArray<Check> = [
         const saved = /saved to (\S+\.txt)/.exec(told()!)?.[1]
         expect(saved !== undefined, `the notice names no saved terminal: ${told()}`)
         const screen = await fs.readFile(saved!, "utf8")
-        expect(/No (model|API key)/.test(screen), `the saved terminal does not show Pi's error: ${screen}`)
+        expect(/No models available/.test(screen), `the saved terminal does not show Pi's warning: ${screen}`)
 
         const first = row<{ outcome: string | null }>(
           w,
