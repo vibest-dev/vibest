@@ -72,19 +72,25 @@ test("activePanelTab returns -1 when no open built-in or file tab matches", () =
 
 test("a full-screen selection and the adjacent preview occupy whole tabs after a resize", () => {
   const full = panelTabWindow(932, 8, 1, 7, 4)
-  expect(full).toMatchObject({ first: 3, last: 8, left: 372, width: 852, fileWidth: 232 })
+  expect(full).toMatchObject({ first: 2, last: 8, left: 232, width: 928, fileWidth: 232 })
   const narrow = panelTabWindow(338, 7, 1, 6, 4)
-  expect(narrow).toMatchObject({ first: 6, last: 7, width: 338, fileWidth: 214 })
+  expect(narrow).toMatchObject({ first: 6, last: 7, width: 338, fileWidth: 222 })
   expect(panelTabWindow(338, 7, 1, 7, 4)).toEqual(narrow)
   expect(panelTabWindow(338, 7, 1, 0, 4)).toMatchObject({ first: 0, left: 0, last: 1 })
 })
 
+test("Overview, Agents, Issues and Files fit together at the default 1280px split", () => {
+  for (const active of [0, 3]) {
+    expect(panelTabWindow(486, 4, 0, active, 4)).toMatchObject({ first: 0, last: 3, left: 0, width: 486 })
+  }
+})
+
 test("tabs share available space and scroll before losing their labels", () => {
   expect(panelTabWidth(408, 3, 0, 4)).toBeCloseTo(400 / 3)
-  expect(panelTabWidth(360, 7, 0, 4)).toBe(120)
+  expect(panelTabWidth(360, 7, 0, 4)).toBe(112)
   expect(panelTabWidth(800, 3, 0, 4)).toBe(160)
   expect(panelTabWidth(408 + FILE_TAB_WIDTH + 4, 3, 1, 4)).toBeCloseTo(400 / 3)
-  expect(panelTabWidth(360, 4, 2, 4)).toBe(120)
+  expect(panelTabWidth(360, 4, 2, 4)).toBe(112)
   const open = ["overview", "agents", "issues"] as const
   expect(tabClosable("overview", open)).toBe(false)
   expect(tabClosable("agents", open)).toBe(true)
