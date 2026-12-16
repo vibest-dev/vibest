@@ -2,11 +2,11 @@ import { h_flex, type ScrollHandle } from "gpui-base"
 import { type Context, div, type Element, svg } from "gpui-kit"
 import { run } from "herdr"
 
-import { icon, iconButton, INLINE_ICON } from "../../shared/icon-button.ts"
+import { CHROME_ICON, HIT_BOX, icon, iconButton } from "../../shared/icon-button.ts"
 import { EDGE } from "../../shared/metrics.ts"
 import { BODY } from "../../shared/text-size.ts"
 import type { Theme } from "../../shared/theme-colors.ts"
-import { cardTab, RADIUS, RADIUS_SMALL } from "../../shared/tokens.ts"
+import { cardTab, RADIUS_SMALL } from "../../shared/tokens.ts"
 import type { SpaceTab, SpaceTabsState } from "./space-tabs-state.ts"
 
 export interface SpaceTabsWindow {
@@ -30,13 +30,12 @@ export interface SpaceTabsUi {
 const TAB_HEIGHT = 28
 const TAB_WIDTH = 152
 const DOT = 8
-const CLOSE_SIZE = 16
 const DRAG_MIN_W = 24
 
 const closeButton = (t: Theme, id: string, onClose: () => void): Element =>
   div()
     .id(id)
-    .size(CLOSE_SIZE)
+    .size(HIT_BOX)
     .flex_none()
     .flex()
     .items_center()
@@ -50,14 +49,14 @@ const closeButton = (t: Theme, id: string, onClose: () => void): Element =>
       cx.stop_propagation()
       onClose()
     })
-    .child(svg(icon("x")).size(INLINE_ICON))
+    .child(svg(icon("x")).size(CHROME_ICON))
 
 const trailingSlot = (t: Theme, tab: SpaceTab, index: number, hovered: boolean, ui: SpaceTabsUi): Element => {
   if (hovered) return closeButton(t, `space-tab-x-${index}`, () => ui.close(tab))
 
   if (tab.status === "working" || tab.status === "blocked" || tab.status === "done") {
     return h_flex()
-      .size(CLOSE_SIZE)
+      .size(HIT_BOX)
       .flex_none()
       .items_center()
       .justify_center()
@@ -72,7 +71,7 @@ const trailingSlot = (t: Theme, tab: SpaceTab, index: number, hovered: boolean, 
 
   if (tab.active) return closeButton(t, `space-tab-x-${index}`, () => ui.close(tab))
 
-  return div().size(CLOSE_SIZE).flex_none()
+  return div().size(HIT_BOX).flex_none()
 }
 
 const tabElement = (t: Theme, tab: SpaceTab, index: number, ui: SpaceTabsUi): Element =>
@@ -97,24 +96,6 @@ const tabElement = (t: Theme, tab: SpaceTab, index: number, ui: SpaceTabsUi): El
     .on_hover(ui.hover(tab.key))
     .child(div().flex_1().min_w(0).truncate().child(tab.title))
     .child(trailingSlot(t, tab, index, ui.hovered === tab.key, ui))
-
-const addButton = (t: Theme, onAdd: () => void): Element =>
-  h_flex()
-    .id("space-new-tab")
-    .size(TAB_HEIGHT)
-    .flex_none()
-    .items_center()
-    .justify_center()
-    .rounded(RADIUS)
-    .text_color(t.muted)
-    .hover((s) => s.bg(t.hover).text_color(t.foreground))
-    .cursor_pointer()
-    .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
-    .on_click((_e, cx) => {
-      cx.stop_propagation()
-      onAdd()
-    })
-    .child(svg(icon("plus")).size(16))
 
 export const spaceTabsView = (t: Theme, state: SpaceTabsState, win: SpaceTabsWindow, ui: SpaceTabsUi): Element =>
   h_flex()
@@ -149,7 +130,7 @@ export const spaceTabsView = (t: Theme, state: SpaceTabsState, win: SpaceTabsWin
           .children(state.tabs.map((tab, i) => tabElement(t, tab, i, ui))),
       ),
     )
-    .when(state.spaceId !== null, (el) => el.child(addButton(t, () => ui.add())))
+    .when(state.spaceId !== null, (el) => el.child(iconButton(t, "space-new-tab", "plus", () => ui.add())))
     .child(div().flex_1().min_w(DRAG_MIN_W).h_full())
     .when(win.buttons, (el) =>
       el

@@ -2,13 +2,13 @@ import { h_flex, type ScrollHandle } from "gpui-base"
 import { type Context, div, type Element, svg } from "gpui-kit"
 import { run } from "herdr"
 
-import { icon, iconButton, INLINE_ICON } from "../../shared/icon-button.ts"
+import { CHROME_ICON, HIT_BOX, icon, iconButton, INLINE_ICON } from "../../shared/icon-button.ts"
 import { RIGHT_PANEL } from "../../shared/layout-tree.ts"
 import { machineIcon } from "../../shared/machine-icons.ts"
 import { EDGE } from "../../shared/metrics.ts"
 import { BODY } from "../../shared/text-size.ts"
 import type { Theme } from "../../shared/theme-colors.ts"
-import { cardTab, RADIUS, RADIUS_SMALL } from "../../shared/tokens.ts"
+import { cardTab, RADIUS_SMALL } from "../../shared/tokens.ts"
 import { isAgentStatus, SHOWS_MARK, STATUS_TONE } from "../../shared/vibest-model.ts"
 import type { TopbarState, TopbarTab } from "./topbar-state.ts"
 
@@ -31,9 +31,7 @@ export interface TopbarUi {
 
 const TAB_HEIGHT = 28
 const TAB_WIDTH = 152
-const REMOTE_ICON = 12
 const DOT = 8
-const CLOSE_SIZE = 16
 const DRAG_MIN_W = 24
 
 const panelButton = (t: Theme, on: boolean): Element =>
@@ -52,7 +50,7 @@ const statusDot = (t: Theme, status: string | null): Element | null => {
 const closeButton = (t: Theme, id: string, onClose: (cx: Context) => void): Element =>
   div()
     .id(id)
-    .size(CLOSE_SIZE)
+    .size(HIT_BOX)
     .flex_none()
     .flex()
     .items_center()
@@ -66,7 +64,7 @@ const closeButton = (t: Theme, id: string, onClose: (cx: Context) => void): Elem
       cx.stop_propagation()
       onClose(cx)
     })
-    .child(svg(icon("x")).size(INLINE_ICON))
+    .child(svg(icon("x")).size(CHROME_ICON))
 
 const trailingSlot = (
   t: Theme,
@@ -80,11 +78,11 @@ const trailingSlot = (
 ): Element => {
   if (closable && hovered) return closeButton(t, `ws-tab-x-${index}`, (cx) => ui.close(tab, cx))
 
-  if (dot !== null) return h_flex().size(CLOSE_SIZE).flex_none().items_center().justify_center().child(dot)
+  if (dot !== null) return h_flex().size(HIT_BOX).flex_none().items_center().justify_center().child(dot)
 
   if (closable && active) return closeButton(t, `ws-tab-x-${index}`, (cx) => ui.close(tab, cx))
 
-  return div().size(CLOSE_SIZE).flex_none()
+  return div().size(HIT_BOX).flex_none()
 }
 
 const tabTooltip = (tab: TopbarTab): string => {
@@ -94,24 +92,6 @@ const tabTooltip = (tab: TopbarTab): string => {
 
   return tab.title
 }
-
-const addButton = (t: Theme, onAdd: (cx: Context) => void): Element =>
-  h_flex()
-    .id("topbar-new-tab")
-    .size(TAB_HEIGHT)
-    .flex_none()
-    .items_center()
-    .justify_center()
-    .rounded(RADIUS)
-    .text_color(t.muted)
-    .hover((s) => s.bg(t.hover).text_color(t.foreground))
-    .cursor_pointer()
-    .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
-    .on_click((_e, cx) => {
-      cx.stop_propagation()
-      onAdd(cx)
-    })
-    .child(svg(icon("plus")).size(16))
 
 const tabElement = (t: Theme, tab: TopbarTab, index: number, ui: TopbarUi): Element => {
   const active = tab.kind === "start" || tab.active
@@ -143,7 +123,7 @@ const tabElement = (t: Theme, tab: TopbarTab, index: number, ui: TopbarUi): Elem
     .when(remoteMachine !== null, (el) =>
       el.child(
         svg(machineIcon(remoteMachine))
-          .size(REMOTE_ICON)
+          .size(INLINE_ICON)
           .flex_none()
           .text_color(active ? t.muted : t.dim),
       ),
@@ -185,7 +165,7 @@ export const topbarView = (t: Theme, state: TopbarState, win: TopbarWindow, ui: 
           .children(state.tabs.map((tab, i) => tabElement(t, tab, i, ui))),
       ),
     )
-    .when(state.canAdd, (el) => el.child(addButton(t, (cx) => ui.add(cx))))
+    .when(state.canAdd, (el) => el.child(iconButton(t, "topbar-new-tab", "plus", (cx) => ui.add(cx))))
     .child(div().flex_1().min_w(DRAG_MIN_W).h_full())
     .child(
       h_flex()

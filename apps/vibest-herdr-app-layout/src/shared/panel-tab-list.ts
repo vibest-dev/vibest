@@ -92,3 +92,16 @@ export const activePanelTab = (
 
   return tabIndex >= 0 ? { index: tabIndex, key: `tab:${shown}` } : { index: -1, key: null }
 }
+
+const APPROX_CHAR_WIDTH = 8
+const TAB_FRAME_WIDTH = 34
+
+export const FILE_TAB_MAX = 160
+
+export const tabWidth = (label: string, max = Number.POSITIVE_INFINITY): number =>
+  Math.min(TAB_FRAME_WIDTH + [...label].length * APPROX_CHAR_WIDTH, max)
+
+export const labelsFit = (widths: readonly number[], room: number, gap: number): boolean =>
+  widths.reduce((sum, width) => sum + width, 0) + gap * Math.max(widths.length - 1, 0) <= room
+
+export const tabClosable = (tab: PanelTab, open: readonly PanelTab[]): boolean => open.length > 1 && tab !== PINNED_TAB

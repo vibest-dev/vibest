@@ -22,6 +22,7 @@ import {
   layout,
 } from "herdr"
 
+import { CHROME_ICON, HIT_BOX, INLINE_ICON } from "../../shared/icon-button.ts"
 import {
   chooseKind,
   chosenKinds,
@@ -30,9 +31,11 @@ import {
   kindIcon,
   machineIcon,
 } from "../../shared/machine-icons.ts"
+import { markTile } from "../../shared/mark-tile.ts"
+import { projectMark } from "../../shared/project-mark.ts"
 import { isProjectSpace } from "../../shared/project-space.ts"
 import { selectSpace, showTabs, viewMode } from "../../shared/session-ui.ts"
-import { META } from "../../shared/text-size.ts"
+import { BODY, META, SECTION } from "../../shared/text-size.ts"
 import { CLEAR, RADIUS, RADIUS_SMALL } from "../../shared/tokens.ts"
 import { viewState } from "../../shared/view-state.ts"
 
@@ -458,7 +461,7 @@ export default class Spaces {
       const rebuilt = this.rebuilt(machine) || !!repair
       const login = machine?.state === "needs_login" ? `hc machine login ${m}` : null
       const folded = this.folded.has(m)
-      const icon = svg(machineIcon(m)).size(16).flex_none()
+      const icon = svg(machineIcon(m)).size(INLINE_ICON).flex_none()
       const badge = div()
         .absolute()
         .right(-3)
@@ -579,7 +582,7 @@ export default class Spaces {
                 div()
                   .id(`machine-add-${m ?? "local"}`)
                   .flex_none()
-                  .size(24)
+                  .size(HIT_BOX)
                   .flex()
                   .items_center()
                   .justify_center()
@@ -591,12 +594,12 @@ export default class Spaces {
                     showTabs()
                     run("space.new", { machine: m ?? "" })
                   })
-                  .child(svg("mods/workspace-chrome/plus.svg").size(16)),
+                  .child(svg("mods/workspace-chrome/plus.svg").size(CHROME_ICON)),
               ),
             )
             .child(
               svg(`mods/workspace-chrome/chevron-${folded ? "right" : "down"}.svg`)
-                .size(16)
+                .size(INLINE_ICON)
                 .flex_none(),
             ),
         )
@@ -615,7 +618,7 @@ export default class Spaces {
               div()
                 .id(`machine-icon-${m ?? "local"}-${kind}`)
                 .flex_none()
-                .size(24)
+                .size(HIT_BOX)
                 .flex()
                 .items_center()
                 .justify_center()
@@ -628,7 +631,7 @@ export default class Spaces {
                   chooseKind(m, kind)
                   cx.notify()
                 })
-                .child(svg(kindIcon(kind)).size(16)),
+                .child(svg(kindIcon(kind)).size(CHROME_ICON)),
             ),
           )
           .when(Boolean(chosen), (el) =>
@@ -668,18 +671,11 @@ export default class Spaces {
             .rounded(RADIUS)
             .justify_center()
             .tooltip(`New space on ${m ?? "this computer"}`)
-            .child(
-              h_flex()
-                .size(16)
-                .rounded(RADIUS_SMALL)
-                .border_1()
-                .border_color(t.dim)
-                .items_center()
-                .justify_center()
-                .child(svg("mods/workspace-chrome/plus.svg").size(14)),
-            ),
+            .child(svg("mods/workspace-chrome/plus.svg").size(CHROME_ICON)),
         )
-        .when(!collapsed, (el) => el.child(svg("mods/workspace-chrome/plus.svg").size(16)).child("New space there"))
+        .when(!collapsed, (el) =>
+          el.child(svg("mods/workspace-chrome/plus.svg").size(INLINE_ICON)).child("New space there"),
+        )
       if (!collapsed && rebuilt) {
         before += 1
         return [head]
@@ -827,24 +823,19 @@ export default class Spaces {
           .gap(8)
           .items_center()
           .when(Boolean(tree), (el) =>
-            el.pl(16).child(svg("mods/workspace-chrome/branch.svg").size(16).flex_none().text_color(t.dim)),
+            el.pl(16).child(svg("mods/workspace-chrome/branch.svg").size(INLINE_ICON).flex_none().text_color(t.dim)),
           )
-          .when(!tree, (el) =>
-            el.child(
-              h_flex()
-                .size(20)
-                .flex_none()
-                .rounded(RADIUS_SMALL)
-                .bg(fill)
-                .items_center()
-                .justify_center()
-                .text_size(META)
-                .font_bold()
-                .text_color("#ffffff")
-                .child([...w.name][0]?.toUpperCase() ?? "?"),
-            ),
+          .when(!tree, (el) => el.child(markTile({ text: projectMark(w.name).text, color: fill, fill: `${fill}24` })))
+          .child(
+            div()
+              .flex_initial()
+              .min_w(SIDE_MIN)
+              .truncate()
+              .text_size(BODY)
+              .font_medium()
+              .text_color(t.foreground)
+              .child(w.name),
           )
-          .child(div().flex_initial().min_w(SIDE_MIN).truncate().font_medium().text_color(t.foreground).child(w.name))
           .child(g ? this.gitTail(g, tree, w.name, t) : div().flex_1()),
       )
   }
@@ -900,11 +891,11 @@ export default class Spaces {
       .text_size(META)
       .text_color(t.dim)
       .when(collapsed, (el) => el.pl(0).pr(0).justify_center())
-      .when(!collapsed, (el) => el.child("Spaces"))
+      .when(!collapsed, (el) => el.child(div().text_size(SECTION).font_semibold().text_color(t.muted).child("Spaces")))
       .child(
         div()
           .id("space-new")
-          .size(24)
+          .size(HIT_BOX)
           .flex_none()
           .flex()
           .items_center()
@@ -913,7 +904,7 @@ export default class Spaces {
           .hover((s) => s.bg(t.hover).text_color(t.foreground))
           .cursor_pointer()
           .on_click(() => (showTabs(), run("space.new")))
-          .child(svg("mods/workspace-chrome/plus.svg").size(16)),
+          .child(svg("mods/workspace-chrome/plus.svg").size(CHROME_ICON)),
       )
     return {
       header,

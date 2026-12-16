@@ -5,7 +5,7 @@ import { checking, openOverlay, run } from "herdr"
 import { openPanelTabContextMenu } from "../../shared/context-menu.ts"
 import { fileBadge } from "../../shared/file-badge.ts"
 import { fileName, openFiles, type PanelFile, sameFile, shownFile } from "../../shared/file-view.ts"
-import { icon, iconButton, INLINE_ICON } from "../../shared/icon-button.ts"
+import { CHROME_ICON, HIT_BOX, icon, iconButton, INLINE_ICON } from "../../shared/icon-button.ts"
 import { findNode, RIGHT_PANEL, RIGHT_STACK } from "../../shared/layout-tree.ts"
 import { liveLayout } from "../../shared/live-layout.ts"
 import { BAR_TOP, CARD_BORDER, EDGE } from "../../shared/metrics.ts"
@@ -13,8 +13,11 @@ import { markPanelClosedNow, setPanelFocus } from "../../shared/panel-focus.ts"
 import {
   activePanelTab,
   ALL_TABS,
-  PINNED_TAB,
   closeTab,
+  FILE_TAB_MAX,
+  labelsFit,
+  tabClosable,
+  tabWidth,
   moveTab,
   PANEL_ICONS,
   PANEL_LABELS,
@@ -36,9 +39,8 @@ import { BODY, META } from "../../shared/text-size.ts"
 import { type Theme, themeColors } from "../../shared/theme-colors.ts"
 import { cardTab, RADIUS_SMALL } from "../../shared/tokens.ts"
 
-const CLOSE = 16
 const TAB_HEIGHT = 28
-const TAB_WIDTH = 128
+const TAB_GAP = 8
 const GAP = 4
 
 const count = (tab: PanelTab, badges: PanelBadges): number => {
@@ -56,6 +58,7 @@ export default class PanelTabs extends View {
   scroll: ScrollHandle
   selectedKey: string | null = null
   selectedIndex = -1
+  barWidth = Number.POSITIVE_INFINITY
 
   init(_props: Record<string, never>, cx: AsyncContext): void {
     this.handle = cx.focus_handle()
@@ -69,16 +72,17 @@ export default class PanelTabs extends View {
     this.handle.release()
   }
 
-  fileTab(t: Theme, file: PanelFile, on: boolean, index: number): Element {
+  fileTab(t: Theme, file: PanelFile, on: boolean, index: number, compact: boolean): Element {
     const id = `panel-file-${index}`
+    const labelled = on || !compact
 
     return h_flex()
       .id(id)
       .h(TAB_HEIGHT)
-      .w(TAB_WIDTH)
       .flex_none()
+      .max_w(FILE_TAB_MAX)
       .pl(8)
-      .pr(4)
+      .pr(labelled ? 4 : 8)
       .gap(4)
       .items_center()
       .text_size(BODY)
@@ -100,28 +104,30 @@ export default class PanelTabs extends View {
       })
       .on_click(() => showPanelFile(file))
       .child(fileBadge(t, file.path, true))
-      .child(div().flex_1().min_w(0).truncate().child(fileName(file.path)))
-      .child(
-        on || this.hoveredFile === id
-          ? div()
-              .id(`${id}-x`)
-              .size(CLOSE)
-              .flex_none()
-              .flex()
-              .items_center()
-              .justify_center()
-              .rounded(RADIUS_SMALL)
-              .text_color(t.dim)
-              .hover((s) => s.bg(t.border).text_color(t.foreground))
-              .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
-              .cursor_pointer()
-              .on_click((_e, cx) => {
-                cx.stop_propagation()
-                closePanelFile(file, on)
-                cx.notify()
-              })
-              .child(svg(icon("x")).size(INLINE_ICON))
-          : div().size(CLOSE).flex_none(),
+      .when(labelled, (el) => el.child(div().flex_initial().min_w(0).truncate().child(fileName(file.path))))
+      .when(labelled, (el) =>
+        el.child(
+          on || this.hoveredFile === id
+            ? div()
+                .id(`${id}-x`)
+                .size(HIT_BOX)
+                .flex_none()
+                .flex()
+                .items_center()
+                .justify_center()
+                .rounded(RADIUS_SMALL)
+                .text_color(t.dim)
+                .hover((s) => s.bg(t.border).text_color(t.foreground))
+                .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+                .cursor_pointer()
+                .on_click((_e, cx) => {
+                  cx.stop_propagation()
+                  closePanelFile(file, on)
+                  cx.notify()
+                })
+                .child(svg(icon("x")).size(CHROME_ICON))
+            : div().size(HIT_BOX).flex_none(),
+        ),
       )
   }
 
@@ -159,42 +165,49 @@ export default class PanelTabs extends View {
     cx.notify()
   }
 
-  closeSlot(t: Theme, tab: PanelTab, shown: PanelTab | null, closable: boolean): Element {
-    if (!closable) return div().size(CLOSE).flex_none()
-
-    if (this.hovered !== tab || this.dragged !== null) return div().size(CLOSE).flex_none()
+  closeButton(t: Theme, tab: PanelTab, shown: PanelTab | null): Element {
+    const inline = tab === shown
 
     return div()
       .id(`panel-tab-x-${tab}`)
-      .size(CLOSE)
-      .flex_none()
+      .when(inline, (el) => el.flex_none().mr(-6))
+      .when(!inline, (el) => el.absolute().right(2))
+      .size(HIT_BOX)
       .flex()
       .items_center()
       .justify_center()
       .rounded(RADIUS_SMALL)
+      .bg(tab === shown ? t.border : t.hover)
       .text_color(t.dim)
-      .hover((s) => s.bg(t.border).text_color(t.foreground))
+      .hover((s) => s.text_color(t.foreground))
       .cursor_pointer()
       .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
       .on_click((_e, cx) => {
         cx.stop_propagation()
         this.closeOpen(tab, shown, cx)
       })
-      .child(svg(icon("x")).size(INLINE_ICON))
+      .child(svg(icon("x")).size(CHROME_ICON))
   }
 
-  tab(t: Theme, tab: PanelTab, shown: PanelTab | null, badges: PanelBadges, closable: boolean): Element {
+  tab(
+    t: Theme,
+    tab: PanelTab,
+    shown: PanelTab | null,
+    badges: PanelBadges,
+    closable: boolean,
+    compact: boolean,
+  ): Element {
     const on = tab === shown
+    const labelled = on || !compact
     const n = count(tab, badges)
     const urgent = tab === "issues" && badges.attention > 0
 
     return h_flex()
       .id(`panel-tab-${tab}`)
       .h(TAB_HEIGHT)
-      .w(TAB_WIDTH)
       .flex_none()
-      .pl(8)
-      .pr(4)
+      .relative()
+      .px(8)
       .gap(4)
       .items_center()
       .text_size(BODY)
@@ -221,22 +234,21 @@ export default class PanelTabs extends View {
       .on_mouse_move((_e, cx) => this.dragOver(tab, cx))
       .on_mouse_up("left", (_e, cx) => this.drop(cx))
       .on_click(() => showPanelTab(tab))
-      .child(
-        svg(icon(PANEL_ICONS[tab]))
-          .size(INLINE_ICON)
-          .flex_none()
-          .text_color(on ? t.muted : t.dim),
-      )
-      .child(div().flex_1().min_w(0).truncate().child(PANEL_LABELS[tab]))
+      .when(!labelled, (el) => el.tooltip(PANEL_LABELS[tab]))
+      .child(svg(icon(PANEL_ICONS[tab])).size(INLINE_ICON).flex_none())
+      .when(labelled, (el) => el.child(div().child(PANEL_LABELS[tab])))
       .when(n > 0, (el) =>
         el.child(
           div()
+            .flex_none()
             .text_size(META)
             .text_color(urgent ? t.blocked : t.dim)
             .child(String(n)),
         ),
       )
-      .child(this.closeSlot(t, tab, shown, closable))
+      .when(closable && (on || (labelled && this.hovered === tab && this.dragged === null)), (el) =>
+        el.child(this.closeButton(t, tab, shown)),
+      )
   }
 
   render(): Element {
@@ -250,6 +262,20 @@ export default class PanelTabs extends View {
     const open = saved.includes(shown) || file !== null ? saved : [...saved, shown]
     const closed = ALL_TABS.filter((tab) => !open.includes(tab))
     const active = activePanelTab(open, files, file === null ? shown : null, file)
+
+    const widths = [
+      ...open.map((tab) => {
+        const n = count(tab, badges)
+
+        const inlineClose = file === null && tab === shown && tabClosable(tab, open)
+
+        return tabWidth(n > 0 ? `${PANEL_LABELS[tab]} ${n}` : PANEL_LABELS[tab]) + (inlineClose ? HIT_BOX + GAP : 0)
+      }),
+      ...files.map((f) => tabWidth(fileName(f.path), FILE_TAB_MAX)),
+    ]
+
+    const room = this.barWidth - 2 * EDGE - HIT_BOX - (closed.length > 0 ? HIT_BOX + GAP : 0) - 2 * GAP
+    const compact = !labelsFit(widths, room, TAB_GAP)
 
     if (active.key !== this.selectedKey || active.index !== this.selectedIndex) {
       this.selectedKey = active.key
@@ -271,6 +297,12 @@ export default class PanelTabs extends View {
       .overflow_hidden()
       .bg(t.background)
       .id("panel-tabs")
+      .on_size_change((size, cx) => {
+        if (size.width === this.barWidth) return
+
+        this.barWidth = size.width
+        cx.notify()
+      })
       .track_focus(this.handle)
       .on_mouse_down("left", (_e, cx) => {
         this.handle.focus()
@@ -297,7 +329,7 @@ export default class PanelTabs extends View {
           .flex_initial()
           .min_w(0)
           .h(TAB_HEIGHT)
-          .gap(4)
+          .gap(TAB_GAP)
           .items_center()
           .id("panel-tab-strip")
           .overflow_x_scroll()
@@ -309,11 +341,9 @@ export default class PanelTabs extends View {
             }
           })
           .children(
-            open.map((tab) =>
-              this.tab(t, tab, file === null ? shown : null, badges, open.length > 1 && tab !== PINNED_TAB),
-            ),
+            open.map((tab) => this.tab(t, tab, file === null ? shown : null, badges, tabClosable(tab, open), compact)),
           )
-          .children(files.map((f, i) => this.fileTab(t, f, sameFile(f, file), i))),
+          .children(files.map((f, i) => this.fileTab(t, f, sameFile(f, file), i, compact))),
       )
       .when(closed.length > 0, (el) =>
         el.child(
@@ -334,9 +364,7 @@ export default class PanelTabs extends View {
           .flex_none()
           .gap(4)
           .items_center()
-          .child(
-            iconButton(t, "panel-right", "panel-right", () => run("layout.hide", { id: RIGHT_PANEL }), { on: true }),
-          ),
+          .child(iconButton(t, "panel-right", "panel-right", () => run("layout.hide", { id: RIGHT_PANEL }))),
       )
   }
 }
