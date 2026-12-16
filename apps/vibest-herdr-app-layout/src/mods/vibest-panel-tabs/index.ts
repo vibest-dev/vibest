@@ -104,7 +104,7 @@ export default class PanelTabs extends View {
       .on_click(() => showPanelFile(file))
       .child(fileBadge(t, file.path, true))
       .when(labelled, (el) => el.child(div().flex_initial().min_w(0).truncate().child(fileName(file.path))))
-      .when(labelled || this.hoveredFile === id, (el) =>
+      .when(labelled, (el) =>
         el.child(
           on || this.hoveredFile === id
             ? div()
@@ -245,7 +245,7 @@ export default class PanelTabs extends View {
             .child(String(n)),
         ),
       )
-      .when(closable && (on || (this.hovered === tab && this.dragged === null)), (el) =>
+      .when(closable && (on || (labelled && this.hovered === tab && this.dragged === null)), (el) =>
         el.child(this.closeButton(t, tab, shown)),
       )
   }
