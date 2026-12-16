@@ -10319,7 +10319,6 @@ func (v *SessionListQueryAllProjects) UnmarshalJSON(data []byte) error {
 type SessionListQuery struct {
 	Stopped     *SessionListQueryStopped     `json:"stopped,omitzero"`
 	AllProjects *SessionListQueryAllProjects `json:"allProjects,omitzero"`
-	IssueId     *string                      `json:"issueId,omitzero"`
 	Limit       *string                      `json:"limit,omitzero"`
 	Cursor      *string                      `json:"cursor,omitzero"`
 }

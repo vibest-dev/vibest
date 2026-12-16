@@ -76,20 +76,19 @@ const endpoints = HttpApiGroup.make("server.session").add(
     query: Schema.Struct({
       stopped: Schema.optional(BooleanFromQuery),
       allProjects: Schema.optional(BooleanFromQuery),
-      issueId: Schema.optional(Schema.String),
       ...PageQuery,
     }),
     success: SessionPage,
-    error: [Forbidden, ProjectNotFound, Issue.IssueNotFound, Issue.AmbiguousIssue, Issue.InvalidIssue, InvalidCursor],
+    error: [Forbidden, ProjectNotFound, InvalidCursor],
   }).pipe(
     described("List sessions", "agent", {
       project: "open",
       codemode: "default",
       cli: {
         command: "ls",
-        brief: "List sessions that have not exited, as JSON",
+        brief: "List this project's sessions that have not exited (every project's with --all), as JSON",
         about:
-          "Sessions that have not exited, as JSON, one page at a time (more when cursor.next is set: pass it as --cursor), with every other environment and its connection state. A session's task is cut to 500 characters; the full task stays in the session's log; vibest ls --issue lists the sessions on an issue",
+          "Sessions that have not exited, as JSON, one page at a time (more when cursor.next is set: pass it as --cursor), with every other environment and its connection state. A session's task is cut to 500 characters; the full task stays in the session's log. Use vibest issue get <n> for the sessions on one issue",
         fields: {
           stopped: {
             help: "Include sessions that are not running, archived ones too",
@@ -99,10 +98,6 @@ const endpoints = HttpApiGroup.make("server.session").add(
             name: "all",
             short: "a",
             help: "Every project's sessions, not only this one",
-          },
-          issueId: {
-            name: "issue",
-            help: "Only the sessions on this issue (1, I-1 or an iss_ id prefix), whatever their state",
           },
           ...PAGE_FIELDS,
         },

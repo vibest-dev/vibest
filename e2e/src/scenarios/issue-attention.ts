@@ -87,7 +87,7 @@ const checks: ReadonlyArray<Check> = [
     id: "P10",
     covers: ["P11"],
     title:
-      "issues and the attention queue: vibest run --issue 1 puts a Pi subagent (fake model) on I-1, and with the root session added, vibest issue get 1 and vibest ls --issue 1 list both with their state; the subagent moves I-1 to blocked and asks twice (two items), the second time with a ui that is listed and read as A2UI messages, while a broken ui returns the compiler's error and records nothing; it cannot answer itself; the user's resolve with a message reaches it and resolves the item, whose ui is then null, and it marks I-1 done; a closed issue and the user's dismissal resolve its next items and tell it so, and an archive resolves the rest",
+      "issues and the attention queue: vibest run --issue 1 puts a Pi subagent (fake model) on I-1, and with the root session added, vibest issue get 1 lists both with their state; the subagent moves I-1 to blocked and asks twice (two items), the second time with a ui that is listed and read as A2UI messages, while a broken ui returns the compiler's error and records nothing; it cannot answer itself; the user's resolve with a message reaches it and resolves the item, whose ui is then null, and it marks I-1 done; a closed issue and the user's dismissal resolve its next items and tell it so, and an archive resolves the rest",
     run: async (w) => {
       needs("pi", "herdr")
       const model = workerModel()
@@ -154,24 +154,14 @@ const checks: ReadonlyArray<Check> = [
         const open = () => w.json<{ data: Array<Item> }>(["attention", "ls"], cwd).then((l) => l.data)
         const issue = (n: string) => w.json<IssueResult>(["issue", "get", n], cwd)
         const onIssue = (await issue("1")).sessions
-        const lsIssue = (await w.json<{ data: Array<Listed> }>(["ls", "--issue", "I-1"], cwd)).data
 
         expect(
           onIssue
             .map((s) => s.sessionId)
             .sort()
             .join() === [worker, entry].sort().join() &&
-            onIssue.every((s) => s.state !== "" && s.environmentId === environmentId) &&
-            lsIssue.every((s) => s.environmentId === environmentId) &&
-            lsIssue
-              .map((s) => s.sessionId)
-              .sort()
-              .join() ===
-              onIssue
-                .map((s) => s.sessionId)
-                .sort()
-                .join(),
-          `issue get 1: ${JSON.stringify(onIssue)}; ls --issue I-1: ${JSON.stringify(lsIssue)}`,
+            onIssue.every((s) => s.state !== "" && s.environmentId === environmentId),
+          `issue get 1: ${JSON.stringify(onIssue)}`,
         )
 
         await until("the worker asked twice and tried to answer itself", () => model.outputs.length >= 6, 180_000)

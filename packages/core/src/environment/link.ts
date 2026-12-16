@@ -16,7 +16,6 @@ import type {
   UnsupportedMediaType,
 } from "@vibest/schema/error"
 import type { EventStream } from "@vibest/schema/event-stream"
-import type { AmbiguousIssue, IssueNotFound, InvalidIssue } from "@vibest/schema/issue"
 import type { InvalidCursor } from "@vibest/schema/page"
 import type { PluginsNotActive, SessionRefused } from "@vibest/schema/plugin"
 import type { ProjectNotFound } from "@vibest/schema/project"
@@ -123,10 +122,7 @@ export interface Link {
   readonly sessions: (
     query: { readonly stopped?: boolean | undefined; readonly limit: number; readonly cursor?: string | undefined },
     caller: Caller,
-  ) => Effect.Effect<
-    SessionPage,
-    Refused | SessionNotFound | ProjectNotFound | IssueNotFound | AmbiguousIssue | InvalidIssue | InvalidCursor
-  >
+  ) => Effect.Effect<SessionPage, Refused | SessionNotFound | ProjectNotFound | InvalidCursor>
   readonly send: (
     sessionId: string,
     input: Session.SendInput,

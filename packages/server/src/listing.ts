@@ -75,13 +75,12 @@ const make = Effect.gen(function* () {
         ? { projectId: scope.id }
         : {}
 
-  const onIssue = (scope: ListScope, projectId: string, refs: readonly SessionSchema.Ref[], page?: PageRequest) =>
+  const onIssue = (scope: ListScope, projectId: string, refs: readonly SessionSchema.Ref[]) =>
     sessions.list({
       ...filterOf(scope),
       projectId,
       stopped: true,
       ids: refs.flatMap((ref) => (ref.environmentId === sessionStore.environmentId ? [ref.sessionId] : [])),
-      ...(page !== undefined && { page }),
     })
 
   const listed = (scope: ListScope, stopped: boolean, unarchived = false, page?: PageRequest) =>

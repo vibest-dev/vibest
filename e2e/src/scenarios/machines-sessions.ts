@@ -135,7 +135,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "M16-issue",
     title:
-      "vibest run --environment-id <uuid> --issue 1 puts B's session reference on A's I-1: A's issue get 1 and ls --issue 1 list it with B's environment id, B starts it and its first message arrives once",
+      "vibest run --environment-id <uuid> --issue 1 puts B's session reference on A's I-1: A's issue get 1 lists it with B's environment id, B starts it and its first message arrives once",
     run: async (w) => {
       let s: Setup | undefined
 
@@ -157,13 +157,10 @@ const checks: ReadonlyArray<Check> = [
         expect(printed.environmentId === s.bId, `run --environment-id --issue printed ${JSON.stringify(printed)}`)
 
         const got = JSON.parse(await s.okA(["issue", "get", "1"])) as { sessions: Array<OnIssue> }
-        const listed = (JSON.parse(await s.okA(["ls", "--issue", "1"])) as { data: Array<OnIssue> }).data
 
         expect(
-          [got.sessions, listed].every((rows) =>
-            rows.some((r) => r.sessionId === printed.sessionId && r.environmentId === s!.bId),
-          ),
-          `issue get 1: ${JSON.stringify(got.sessions)}; ls --issue 1: ${JSON.stringify(listed)}`,
+          got.sessions.some((r) => r.sessionId === printed.sessionId && r.environmentId === printed.environmentId),
+          `issue get 1: ${JSON.stringify(got.sessions)}`,
         )
         await until("B has the session", () => s!.copiesOnB(printed.sessionId) === 1, 60_000)
         await until("the first notice", () => s!.notices(printed.sessionId, "issuerun") === 1, 120_000)

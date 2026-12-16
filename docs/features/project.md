@@ -45,8 +45,8 @@ vibest issue update I-1 --add-session '{"environmentId":"00000000-0000-4000-8000
 ```
 
 `issue.sessions` contains these references, not display names. `vibest run --issue <n>` puts the new session on the issue on the caller’s side; without it the new
-session is on no issue. `vibest issue get <n>` prints `{ issue, sessions }`: the issue, and its sessions as `vibest ls --issue <n>` lists
-them, each with its state. An artifact is `artifacts/<path>` or an http(s) URL: an absolute path or one that leaves
+session is on no issue. `vibest issue get <n>` prints `{ issue, sessions }`: the issue and its sessions,
+including stopped and archived ones, each with its state. An artifact is `artifacts/<path>` or an http(s) URL: an absolute path or one that leaves
 `artifacts/` is refused.
 The local interface, which acts for the user and has no repository of its own, names the Project by its id
 (`vibest-project-id`) to list its issues, get one or read its info (`project.current`); without an id `issue.list` lists
@@ -98,7 +98,7 @@ A folder becomes a Project only when the user opens it: bare `vibest` there (`se
 `vibest project add` (`project.add`) or the local interface's Add project; `vibest project create` and `vibest
 project clone` make a new one. Every other call finds a recorded Project or answers `ProjectNotFound`, whose message
 tells the person to run `vibest` in that folder, and records nothing. From a git repository that is no Project this
-holds for `vibest issue create|update|ls|get`, `vibest attention open|resolve|ls`, `vibest ls --issue`,
+holds for `vibest issue create|update|ls|get`, `vibest attention open|resolve|ls`,
 `vibest session link|unlink`, `vibest automation create`, and `project.locate`. It counts as
 working when each of them, run there, fails with `ProjectNotFound`, the project table is unchanged, and after `vibest
 project add` the same `vibest issue ls` answers.
