@@ -121,6 +121,17 @@ const everyPage = async <T>(page: (cursor?: string) => Promise<Page<T> | null>, 
   return [...(current?.data ?? []), ...rest]
 }
 
+export const updateIssue = async (
+  { issueId, projectId }: VibestIssue,
+  environmentId: string,
+  payload: { title: string } | { status: VibestIssueStatus },
+): Promise<void> => {
+  await call("issue.update", { params: { issueId }, projectId, environmentId, payload })
+}
+
+export const linkedSession = async ({ sessionId, environmentId }: SessionRef) =>
+  (await call("session.get", { params: { sessionId }, environmentId }))?.session
+
 export const worktreeOwners = async (projectId: string, environmentId: string) => {
   const page = await call("worktree.list", { projectId, environmentId })
 

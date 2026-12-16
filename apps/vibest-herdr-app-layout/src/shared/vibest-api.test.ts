@@ -11,6 +11,33 @@ describe("target", () => {
   })
 })
 
+it("reads one stopped session on its owner without forwarding a project scope", () => {
+  expect(requestFor({}, "session.get", { environmentId: MINI, params: { sessionId: "ses_1" } })).toEqual({
+    path: "/api/session/ses_1",
+    init: { method: "GET", headers: { [ENVIRONMENT_ID_HEADER]: MINI } },
+  })
+})
+
+it("edits only the chosen issue field as the person in the displayed project and environment", () => {
+  for (const payload of [{ title: "Review layout" }, { status: "in_review" }] as const) {
+    expect(
+      requestFor({}, "issue.update", {
+        projectId: "prj_1",
+        environmentId: MINI,
+        params: { issueId: "iss_1" },
+        payload,
+      }),
+    ).toEqual({
+      path: "/api/issue/iss_1",
+      init: {
+        method: "PATCH",
+        headers: { [ENVIRONMENT_ID_HEADER]: MINI, [PROJECT_HEADER]: "prj_1", "content-type": "application/json" },
+        body: JSON.stringify(payload),
+      },
+    })
+  }
+})
+
 it("routes a root launch by project and environment and keeps the owner out of its payload", () => {
   const payload = { harness: "pi", runtime: "hc", focus: false, harnessSession: "new" } as const
   expect(requestFor({}, "session.launch", { projectId: "prj_1", environmentId: MINI, payload })).toEqual({

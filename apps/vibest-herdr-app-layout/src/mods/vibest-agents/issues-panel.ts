@@ -1,17 +1,18 @@
-import { h_flex, v_flex } from "gpui-base"
-import { div, type Element } from "gpui-kit"
+import { h_flex, Input, v_flex } from "gpui-base"
+import { type Context, div, type Element, svg } from "gpui-kit"
 
-import { card, chevron } from "../../shared/card.ts"
-import { sessionName } from "../../shared/control-name.ts"
+import { chevron } from "../../shared/card.ts"
+import { controlName } from "../../shared/control-name.ts"
 import { button, readable } from "../../shared/controls.ts"
-import { iconButton } from "../../shared/icon-button.ts"
+import { CHROME_ICON, HIT_BOX, icon, iconButton, INLINE_ICON } from "../../shared/icon-button.ts"
 import type { ProjectMember, ProjectGroup } from "../../shared/project-groups.ts"
 import { peekSession, relativeTime } from "../../shared/session-ui.ts"
 import { BODY, META, SECTION } from "../../shared/text-size.ts"
 import type { Theme } from "../../shared/theme-colors.ts"
 import {
   CARD_INSET_X,
-  CARD_PART_GAP,
+  CARD_INSET_Y,
+  CARD_ROW_HEIGHT,
   CARD_STACK_GAP,
   COLUMN_WIDTH,
   CONTROL_INSET_X,
@@ -22,212 +23,351 @@ import {
   PANEL_INSET,
   RADIUS,
   SECTION_GAP,
+  TAG_INSET_X,
 } from "../../shared/tokens.ts"
-import { sessionKey } from "../../shared/vibest-model.ts"
-import type { VibestIssue, VibestIssueStatus } from "../../shared/vibest-source.ts"
+import { shownStatus, STATUS_TONE } from "../../shared/vibest-model.ts"
 import type { InspectorUi } from "./inspector-types.ts"
 import {
-  artifactRelPath,
-  groupIssues,
-  isClosedIssue,
-  ISSUES_NOT_LOADED,
-  type IssueBoard,
-  issueBoard,
+  type IssueChip,
   type IssueGroup,
-  issueLabel,
-  openIssueCount,
-  type ProjectBundle,
-  sessionChipInfo,
-} from "./panel-data.ts"
-import { chipButton, noProject, statusIcon } from "./panel-parts.ts"
+  issueResults,
+  type IssueRow,
+  type IssueTarget,
+  type IssueText,
+} from "./issue-data.ts"
+import { issueMenu, issueStatus, sessionNote, statusFilter } from "./issue-menu.ts"
+import { isClosedIssue, ISSUES_NOT_LOADED, issueLabel, type ProjectBundle } from "./panel-data.ts"
+import { noProject, statusIcon } from "./panel-parts.ts"
 
-const COLUMN_MIN_HEIGHT = 120
+const highlighted = (t: Theme, text: IssueText, active: number): Element => {
+  if (!text.matches.length) return div().min_w(0).truncate().child(text.value)
+  const parts: Element[] = []
+  let from = 0
 
-const issueCard = (t: Theme, issue: VibestIssue, group: ProjectGroup | undefined, ui: InspectorUi): Element => {
-  const hasLinks = issue.sessions.length > 0 || issue.artifacts.length > 0
-  const closed = isClosedIssue(issue.status)
-
-  const chips = issue.sessions.map((ref) => {
-    const { label, session } = sessionChipInfo(ref, group?.sessions ?? [])
-    const place = group?.members.find((m) => m.environmentId === ref.environmentId)?.label
-    const name = session ? sessionName(session.session, place) : "Session unavailable"
-
-    return { label, session, name, key: sessionKey(ref) }
-  })
-
-  const opens = chips.find((info) => info.session?.address)?.session ?? null
-
-  const id = `issue-${issue.issueId}`
-  const title = `I-${issue.number} ${issue.title}`
-
-  return card(t, id, title, opens ? () => peekSession(opens) : null)
-    .gap(CARD_PART_GAP)
-    .child(
-      (opens ? div().child(issue.title) : readable("issue-title", issue.title, title))
-        .text_size(BODY)
-        .text_color(closed ? t.muted : t.foreground),
-    )
-    .child(
+  for (const { start, end, index } of text.matches) {
+    if (start > from) parts.push(div().min_w(0).truncate().child(text.value.slice(from, start)))
+    parts.push(
       div()
-        .text_size(META)
-        .text_color(t.muted)
-        .child(`I-${issue.number} · ${relativeTime(issue.updatedAt, ui.now)}`),
+        .flex_none()
+        .bg(t.selection)
+        .when(index === active, (el) => el.bg(t.accent).text_color(t.accent_foreground))
+        .child(text.value.slice(start, end)),
     )
-    .when(hasLinks, (el) =>
-      el.child(
-        h_flex()
-          .gap(INLINE_GAP_TIGHT)
-          .flex_wrap()
-          .items_center()
-          .children(
-            chips.map((info) =>
-              chipButton(
-                t,
-                `issue-ses-${issue.issueId}-${info.key}`,
-                info.session?.address ? `Open session ${info.name} for I-${issue.number}` : info.name,
-                info.label,
-                "terminal",
-                info.session?.address ? () => peekSession(info.session!) : null,
-              ),
-            ),
-          )
-          .children(
-            issue.artifacts.map((ref) => {
-              const rel = artifactRelPath(ref)
+    from = end
+  }
 
-              return chipButton(
-                t,
-                `issue-art-${issue.issueId}-${ref}`,
-                rel === null ? ref : `Open artifact ${rel} for I-${issue.number}`,
-                rel ?? ref,
-                "file-text",
-                rel === null ? null : () => ui.openArtifact(rel),
-              )
-            }),
-          ),
-      ),
+  return h_flex()
+    .min_w(0)
+    .overflow_hidden()
+    .children(parts)
+    .child(div().min_w(0).truncate().child(text.value.slice(from)))
+}
+
+const open = (target: IssueTarget, ui: InspectorUi, cx: Context): void => {
+  switch (target.type) {
+    case "file":
+      return ui.openArtifact(target.rel)
+    case "url":
+    case "pr":
+      return cx.open_url(target.url)
+    case "session":
+      if (target.session) peekSession(target.session)
+  }
+}
+
+const chip = (
+  t: Theme,
+  id: string,
+  { label, target, note, controlName: name }: IssueChip,
+  ui: InspectorUi,
+): Element => {
+  const enabled = note !== undefined || target.type !== "session" || target.session?.address != null
+
+  const mark =
+    target.type === "session"
+      ? div()
+          .size(6)
+          .rounded_full()
+          .flex_none()
+          .bg(target.session ? t[STATUS_TONE[shownStatus(target.session)]] : t.dim)
+      : svg(target.type === "pr" ? "mods/vibest-agents/pull-request.svg" : icon("file-text"))
+          .size(INLINE_ICON)
+          .flex_none()
+
+  const link = button(id, name)
+    .disabled(!enabled)
+    .h(HIT_BOX)
+    .px(TAG_INSET_X)
+    .gap(INLINE_GAP_TIGHT)
+    .items_center()
+    .min_w(0)
+    .max_w_full()
+    .rounded_full()
+    .border_1()
+    .border_color(t.border)
+    .text_size(META)
+    .text_color(t.muted)
+    .tooltip(label.value)
+    .when(enabled, (el) => el.cursor_pointer().hover((s) => s.bg(t.selected).text_color(t.foreground)))
+    .child(mark)
+    .child(highlighted(t, label, ui.issues.match))
+
+  if (note) return sessionNote(t, ui.issues, id, link, label.value, note)
+
+  return link.on_click((_, cx) => {
+    cx.stop_propagation()
+    open(target, ui, cx)
+  })
+}
+
+const issueCard = (t: Theme, row: IssueRow, ui: InspectorUi): Element => {
+  const { issue, title, subtitle, chips, target } = row
+  const state = ui.issues
+  const board = ui.issueFilter.view === "board"
+  const closed = isClosedIssue(issue.status)
+  const editing = state.editing?.issueId === issue.issueId
+
+  const issueName = `I-${issue.number}`
+  const name = controlName(issueName, issue.title)
+
+  const label = v_flex()
+    .flex_1()
+    .min_w(0)
+    .justify_center()
+    .text_size(BODY)
+    .when(closed, (el) => el.text_color(t.muted))
+    .child(
+      (target ? div() : button("title", name).role("label").tab_stop(false))
+        .when(closed, (el) => el.line_through())
+        .child(highlighted(t, title, state.match)),
+    )
+    .when(!!subtitle, (el) => el.child(readable("subtitle", subtitle).text_size(META).text_color(t.muted).truncate()))
+
+  const links = h_flex()
+    .min_w(0)
+    .flex_wrap()
+    .gap(INLINE_GAP_TIGHT)
+    .when(!board, (el) => el.max_w_3_5().justify_end())
+    .children(chips.map((link, i) => chip(t, "issue-chip-" + issue.issueId + "-" + i, link, ui)))
+
+  const body = h_flex()
+    .items_center()
+    .gap(INLINE_GAP_TIGHT)
+    .child(issueStatus(t, state, issue))
+    .child(
+      editing
+        ? div()
+            .flex_1()
+            .min_w(0)
+            .on_mouse_down("left", (_, cx) => cx.stop_propagation())
+            .child(
+              Input.new(state.rename)
+                .accessibility_label(controlName("Rename", issueName))
+                .h(HEADING_HEIGHT)
+                .text_size(BODY)
+                .text_color(t.foreground),
+            )
+        : label,
+    )
+    .when(!editing && !board && chips.length > 0, (el) => el.child(links))
+
+  const id = "issue-" + issue.issueId
+
+  const rowControl =
+    target && !editing
+      ? button(id, name)
+          .flex_col()
+          .items_stretch()
+          .cursor_pointer()
+          .on_click((_, cx) => open(target, ui, cx))
+      : v_flex().id(id).role("group")
+
+  const card = rowControl
+    .w_full()
+    .min_w(0)
+    .flex_none()
+    .justify_center()
+    .min_h(subtitle ? 58 : 42)
+    .gap(INLINE_GAP_TIGHT)
+    .px(CONTROL_INSET_X)
+    .py(CARD_INSET_Y)
+    .rounded(RADIUS)
+    .text_color(t.foreground)
+    .when(board, (el) => el.bg(t.background).border_1().border_color(t.border))
+    .hover((el) => el.bg(board ? t.selected : t.hover))
+    .tooltip("I-" + issue.number + " · " + issue.title + " · " + relativeTime(issue.updatedAt, ui.now))
+    .child(body)
+    .when(board && !editing && chips.length > 0, (el) => el.child(links))
+
+  return issueMenu(t, state, issue, card)
+}
+
+const heading = (t: Theme, g: IssueGroup, ui: InspectorUi): Element => {
+  const board = ui.issueFilter.view === "board"
+
+  return button("issues-" + g.key, "Toggle", issueLabel(g.status))
+    .flex_none()
+    .h(CARD_ROW_HEIGHT)
+    .px(CONTROL_INSET_X)
+    .gap(INLINE_GAP)
+    .items_center()
+    .rounded(RADIUS)
+    .bg(t.hover)
+    .text_size(SECTION)
+    .hover((s) => s.bg(hoverFill(t)))
+    .cursor_pointer()
+    .on_click((_, cx) => ui.toggleGroup(g.key, cx))
+    .when(!board, (el) => el.child(chevron(!g.folded).text_color(t.dim)))
+    .child(statusIcon(t, g.status))
+    .child(div().font_semibold().text_color(t.foreground).child(issueLabel(g.status)))
+    .child(readable("count", String(g.rows.length)).text_size(META).text_color(t.dim))
+    .when(board && !g.folded, (el) =>
+      el.child(div().flex_1()).child(svg("mods/vibest-agents/eye.svg").size(CHROME_ICON).text_color(t.muted)),
     )
 }
 
-const statusHeading = (t: Theme, status: VibestIssueStatus, count: number | null): Element =>
-  h_flex()
-    .gap(INLINE_GAP)
-    .items_center()
-    .text_size(SECTION)
-    .child(statusIcon(t, status))
-    .child(div().font_semibold().text_color(t.foreground).child(issueLabel(status)))
-    .when(count !== null, (el) => el.child(readable("count", String(count)).text_size(META).text_color(t.dim)))
+const list = (t: Theme, groups: readonly IssueGroup[], ui: InspectorUi, active?: string): Element => {
+  const children: Element[] = []
 
-const columnKey = (status: VibestIssueStatus): string => `column-${status}`
+  for (const g of groups) {
+    children.push(heading(t, g, ui))
 
-const boardColumn = (t: Theme, g: IssueGroup, group: ProjectGroup | undefined, ui: InspectorUi): Element =>
-  v_flex()
-    .flex_basis(COLUMN_WIDTH)
-    .flex_grow(1)
-    .min_w(0)
-    .min_h(COLUMN_MIN_HEIGHT)
-    .p(CARD_STACK_GAP)
-    .gap(CARD_STACK_GAP)
-    .rounded(RADIUS)
-    .bg(t.hover)
-    .child(
-      button(`issues-column-${g.status}`, "Toggle", issueLabel(g.status))
-        .px(CONTROL_INSET_X)
-        .h(HEADING_HEIGHT)
-        .flex()
-        .items_center()
-        .rounded(RADIUS)
-        .cursor_pointer()
-        .hover((el) => el.bg(hoverFill(t)))
-        .on_click((_e, cx) => ui.toggleGroup(columnKey(g.status), cx))
-        .child(statusHeading(t, g.status, g.issues.length)),
-    )
-    .children(g.issues.map((issue) => issueCard(t, issue, group, ui)))
+    if (g.folded) continue
 
-const foldedColumn = (t: Theme, g: IssueGroup, ui: InspectorUi): Element =>
-  button(`issues-column-${g.status}`, "Toggle", issueLabel(g.status))
-    .flex_none()
-    .px(CONTROL_INSET_X)
-    .h(HEADING_HEIGHT)
-    .flex()
-    .items_center()
-    .rounded(RADIUS)
-    .bg(t.hover)
-    .cursor_pointer()
-    .hover((el) => el.bg(hoverFill(t)))
-    .on_click((_e, cx) => ui.toggleGroup(columnKey(g.status), cx))
-    .child(statusHeading(t, g.status, g.issues.length > 0 ? g.issues.length : null))
-
-const issuesBoard = (t: Theme, board: IssueBoard, group: ProjectGroup | undefined, ui: InspectorUi): Element => {
-  const all: readonly IssueGroup[] = [
-    ...board.columns,
-    ...board.empty.map((status): IssueGroup => ({ status, issues: [] })),
-  ]
-
-  const unfolded = all.filter((g) => g.issues.length > 0 !== ui.flipped.has(columnKey(g.status)))
-  const folded = all.filter((g) => !unfolded.includes(g))
+    for (const row of g.rows) {
+      if (active === row.issue.issueId) ui.issues.scroll.scroll_to_item(children.length)
+      children.push(issueCard(t, row, ui))
+    }
+  }
 
   return v_flex()
-    .flex_none()
+    .id("issues-list")
+    .role("list")
+    .flex_1()
+    .min_h(0)
+    .gap(2)
+    .overflow_y_scrollbar()
+    .track_scroll(ui.issues.scroll)
+    .children(children)
+}
+
+const board = (t: Theme, groups: readonly IssueGroup[], ui: InspectorUi, active?: string): Element => {
+  const folded = groups.filter((g) => g.folded)
+  const visible = groups.filter((g) => !g.folded)
+
+  return h_flex()
+    .id("issues-board")
+    .role("group")
+    .flex_1()
+    .min_h(0)
+    .min_w(0)
+    .overflow_x_scrollbar()
+    .track_scroll(ui.issues.scroll)
     .gap(SECTION_GAP)
+    .items_start()
+    .children(
+      visible.map((g, index) => {
+        const scroll = ui.issues.columns.get(g.status)!
+        const at = g.rows.findIndex((r) => r.issue.issueId === active)
+
+        if (at >= 0) {
+          ui.issues.scroll.scroll_to_item(index)
+          scroll.scroll_to_item(at)
+        }
+
+        return v_flex()
+          .w(COLUMN_WIDTH + 48)
+          .flex_none()
+          .max_h_full()
+          .p(CARD_STACK_GAP)
+          .rounded(RADIUS)
+          .bg(t.hover)
+          .child(heading(t, g, ui))
+          .child(
+            v_flex()
+              .id("issues-cards-" + g.status)
+              .min_h(0)
+              .gap(CARD_STACK_GAP)
+              .overflow_y_scrollbar()
+              .track_scroll(scroll)
+              .children(g.rows.map((r) => issueCard(t, r, ui))),
+          )
+      }),
+    )
     .when(folded.length > 0, (el) =>
       el.child(
-        h_flex()
-          .flex_wrap()
+        v_flex()
+          .w(COLUMN_WIDTH)
+          .flex_none()
           .gap(CARD_STACK_GAP)
-          .children(folded.map((g) => foldedColumn(t, g, ui))),
+          .children(folded.map((g) => heading(t, g, ui))),
       ),
     )
+}
+
+const toolbar = (t: Theme, ui: InspectorUi): Element => {
+  const state = ui.issues
+
+  return h_flex()
+    .flex_none()
+    .h(CARD_ROW_HEIGHT)
+    .gap(INLINE_GAP_TIGHT)
+    .items_center()
     .child(
       h_flex()
-        .id("issues-board")
-        .gap(SECTION_GAP)
-        .items_start()
-        .flex_wrap()
-        .children(unfolded.map((g) => boardColumn(t, g, group, ui))),
-    )
-}
-
-const issueSection = (t: Theme, g: IssueGroup, group: ProjectGroup | undefined, ui: InspectorUi): Element => {
-  const open = isClosedIssue(g.status) === ui.flipped.has(g.status)
-
-  return v_flex()
-    .flex_none()
-    .gap(CARD_STACK_GAP)
-    .child(
-      button(`issues-${g.status}`, "Toggle", issueLabel(g.status))
+        .flex_1()
+        .max_w(320)
+        .min_w(0)
         .h(HEADING_HEIGHT)
-        .px(CARD_INSET_X)
-        .gap(INLINE_GAP)
+        .px(PANEL_INSET)
         .items_center()
+        .gap(INLINE_GAP_TIGHT)
         .rounded(RADIUS)
-        .cursor_pointer()
-        .hover((s) => s.bg(t.hover))
-        .on_click((_e, cx) => ui.toggleGroup(g.status, cx))
-        .child(statusHeading(t, g.status, g.issues.length))
-        .child(div().flex_1())
-        .child(chevron(open).text_color(t.dim)),
+        .border_1()
+        .border_color(t.border)
+        .text_size(META)
+        .text_color(t.muted)
+        .on_mouse_down("left", (_, cx) => cx.stop_propagation())
+        .child(
+          button("issues-search", "Search issues")
+            .size(INLINE_ICON)
+            .flex_none()
+            .on_click(() => state.search.focus())
+            .child(svg(icon("search")).size(INLINE_ICON)),
+        )
+        .child(
+          Input.new(state.search)
+            .accessibility_label("Search issues")
+            .flex_1()
+            .min_w(0)
+            .h_full()
+            .text_size(BODY)
+            .text_color(t.foreground),
+        )
+        .when(state.search.value() !== "", (el) =>
+          el
+            .child(readable("match-count", state.count ? state.match + 1 + " of " + state.count : "0 of 0").flex_none())
+            .child(
+              iconButton(t, "issues-clear", "x", "Clear issue search", (cx) => {
+                state.search.set_value("")
+                state.search.focus()
+                cx.notify()
+              }),
+            ),
+        ),
     )
-    .when(open, (el) => el.children(g.issues.map((issue) => issueCard(t, issue, group, ui))))
-}
-
-const issuesToolbar = (t: Theme, open: number, ui: InspectorUi): Element =>
-  h_flex()
-    .flex_none()
-    .h(HEADING_HEIGHT)
-    .pl(CARD_INSET_X)
-    .gap(INLINE_GAP)
-    .items_center()
-    .child(readable("open-issues", `${open} open`).flex_1().text_size(META).text_color(t.dim))
+    .child(div().flex_grow(1))
+    .child(statusFilter(t, state))
     .child(
       iconButton(
         t,
         "issues-view",
-        ui.issuesView === "board" ? "mods/vibest-agents/view-list.svg" : "mods/vibest-agents/view-board.svg",
-        ui.issuesView === "board" ? "Show issue list" : "Show issue board",
+        ui.issueFilter.view === "board" ? "mods/vibest-agents/view-list.svg" : "mods/vibest-agents/view-board.svg",
+        ui.issueFilter.view === "board" ? "Show issue list" : "Show issue board",
         (cx) => ui.toggleIssuesView(cx),
       ),
     )
+}
 
 export const issuesBody = (
   t: Theme,
@@ -237,28 +377,45 @@ export const issuesBody = (
   ui: InspectorUi,
 ): Element => {
   if (!group || !member) return noProject(t)
-
+  const state = ui.issues
   const issues = bundle?.issues ?? []
-  const groups = groupIssues(issues)
-  const loading = bundle ? bundle.loading && bundle.loadedAt === 0 : true
 
-  return v_flex()
-    .id("issues-list")
+  const { groups, hits } = issueResults(issues, state.details, ui.issueFilter)
+
+  state.count = hits.length
+
+  if (state.match >= state.count) state.match = 0
+  const active = state.reveal ? hits[state.match]?.issueId : undefined
+  state.reveal = false
+
+  const body = v_flex()
     .flex_1()
     .min_h(0)
     .p(PANEL_INSET)
-    .gap(SECTION_GAP)
-    .overflow_y_scrollbar()
-    .when(bundle?.loadFailed === true, (el) =>
-      el.child(readable("issues-not-loaded", ISSUES_NOT_LOADED).text_size(META).text_color(t.dim)),
-    )
-    .when(loading, (el) => el.child(readable("issues-loading", "Loading issues…").text_size(BODY).text_color(t.dim)))
-    .when(!loading && !bundle?.loadFailed && issues.length === 0, (el) =>
-      el.child(readable("issues-empty", "No issues in this project yet.").text_size(BODY).text_color(t.muted)),
-    )
-    .when(issues.length > 0, (el) => el.child(issuesToolbar(t, openIssueCount(issues), ui)))
-    .when(ui.issuesView === "board" && issues.length > 0, (el) =>
-      el.child(issuesBoard(t, issueBoard(issues), group, ui)),
-    )
-    .when(ui.issuesView === "list", (el) => el.children(groups.map((g) => issueSection(t, g, group, ui))))
+    .gap(CARD_STACK_GAP)
+    .text_size(BODY)
+    .text_color(t.muted)
+    .when(!!bundle?.loadFailed, (el) => el.child(readable("load-error", ISSUES_NOT_LOADED).text_size(META)))
+
+  if (!issues.length) {
+    if (bundle?.loadFailed) return body
+
+    if (!bundle?.loadedAt) return body.child(readable("loading", "Loading issues…"))
+
+    return body
+      .items_center()
+      .justify_center()
+      .child(readable("empty", "Nothing to track yet").font_semibold().text_color(t.foreground))
+      .child(
+        readable("empty-help", "Ask your agent to create an issue and track its progress here.")
+          .px(CARD_INSET_X)
+          .text_center(),
+      )
+  }
+
+  body.child(toolbar(t, ui))
+
+  if (!groups.some((g) => g.rows.length)) return body.child(readable("no-hits", "No matching issues"))
+
+  return body.child(ui.issueFilter.view === "board" ? board(t, groups, ui, active) : list(t, groups, ui, active))
 }

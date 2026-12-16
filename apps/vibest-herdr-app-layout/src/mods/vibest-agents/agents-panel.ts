@@ -9,7 +9,7 @@ import { harnessVisual } from "../../shared/harness-visual.ts"
 import { CHROME_ICON } from "../../shared/icon-button.ts"
 import { showPanelTab } from "../../shared/panel-tabs.ts"
 import { groupAgents, type ProjectGroup } from "../../shared/project-groups.ts"
-import { peekSession, relativeTime, type Selected, statusLabel } from "../../shared/session-ui.ts"
+import { peekSession, relativeTime, type Selected } from "../../shared/session-ui.ts"
 import { BODY, META } from "../../shared/text-size.ts"
 import type { Theme } from "../../shared/theme-colors.ts"
 import {
@@ -24,7 +24,7 @@ import {
   TAG_HEIGHT,
   TAG_INSET_X,
 } from "../../shared/tokens.ts"
-import { sessionKey, shownStatus, STATUS_TONE, type VibestState } from "../../shared/vibest-model.ts"
+import { sessionKey, shownStatus, statusLabel, STATUS_TONE, type VibestState } from "../../shared/vibest-model.ts"
 import type { VibestIssue } from "../../shared/vibest-source.ts"
 import type { InspectorUi } from "./inspector-types.ts"
 import {

@@ -39,7 +39,14 @@ import {
 } from "./project-tabs.ts"
 import { META } from "./text-size.ts"
 import type { Theme } from "./theme-colors.ts"
-import { sameSession, type SessionRef, type EnvironmentPlace, STATUS_TONE, type VibestSession } from "./vibest-model.ts"
+import {
+  sameSession,
+  type SessionRef,
+  type EnvironmentPlace,
+  STATUS_TONE,
+  STATUS_LABEL,
+  type VibestSession,
+} from "./vibest-model.ts"
 import { launch } from "./vibest-source.ts"
 import { SIGNAL } from "./view-state-slots.ts"
 import { viewState } from "./view-state.ts"
@@ -58,24 +65,13 @@ export const relativeTime = (at: number | null, now: number): string => {
   return hours < 24 ? `${hours}h` : `${Math.floor(hours / 24)}d`
 }
 
-const LABEL: Record<AgentStatus, string | null> = {
-  idle: null,
-  working: "Working",
-  blocked: "Needs you",
-  done: "Done",
-  error: "Error",
-  unknown: null,
-}
-
 export const statusText = (t: Theme, status: AgentStatus): Element | null => {
-  const label = LABEL[status]
+  const label = STATUS_LABEL[status]
 
   return label === null
     ? null
     : readable("project-status", label).flex_none().text_size(META).text_color(t[STATUS_TONE[status]])
 }
-
-export const statusLabel = (status: AgentStatus): string => LABEL[status] ?? "Idle"
 
 const RECENT_KEEP = 8
 const FOCUS_TRIES = 30

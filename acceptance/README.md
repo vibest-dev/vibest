@@ -1,0 +1,65 @@
+# Acceptance slots
+
+Simulated-user acceptance drives an isolated herdr-app and the vibest CLI as a person would. A check never builds its
+starting data by clicking: it restores a stopped baseline that a CLI recipe built once, then creates only the live
+things it needs. Never pre-seed the result a check is testing.
+
+## Commands
+
+Build first (`pnpm install && pnpm build`; the slot copies `packages/cli/dist` and the herdr-app layout from
+`apps/vibest-herdr-app-layout/dist`). A slot name is 1 to 16 of `a-z`, `0-9` and `-`.
+
+```sh
+bun acceptance/src/main.ts seed <slot>             # once per build and worker: build /tmp/dg/<slot>/baseline
+bun acceptance/src/main.ts restore <slot>          # per check: stop the slot, replace work/ with a copy of the baseline
+bun acceptance/src/main.ts start <slot> [--app]    # hc core and vibestd; --app also opens herdr-app
+bun acceptance/src/main.ts exec <slot> <dir> <command…>   # run a command in work/<dir> with the slot's environment only
+bun acceptance/src/main.ts stop <slot>             # herdr-app by its pid, hc and vibestd through their sockets
+```
+
+`seed` refuses a slot root that already exists: take a new name, never an existing run. `stop` (and so `restore`) ends only
+the processes the slot started: herdr-app, vibestd and the hc core with everything under them. If any other process
+holds a file in `work/`, such as a person's shell, it lists them and refuses. `exec` refuses a directory outside `work/`.
+
+## The slot
+
+Everything lives under `/tmp/dg/<slot>/work`, and `exec`, `start` and the recipe give every process only the slot's
+environment, nothing inherited from the caller: `HOME` and `ZDOTDIR` (`work/home`), `TMPDIR`, `XDG_CONFIG_HOME`,
+`XDG_DATA_HOME`, `XDG_CACHE_HOME`, `XDG_STATE_HOME`, `XDG_RUNTIME_DIR`, `VIBEST_HOME` (`work/vibest`), `HERDR_APP_HOME`
+(`work/herdr-app`), `HC_SOCKET` (`work/run/hc.sock`) and `PI_CODING_AGENT_DIR` (`work/pi`). `PATH` is the built
+vibest first, then the directories of `hc`, `pi`, `grok`, `herdr-app`, `git` and `node`, then the system's. Herdr's
+release, telemetry and feedback URLs and the npm registry point at an unreachable loopback port. No owner file,
+credential, login or session id reaches the slot.
+
+`vibest.json` keeps Pi (the default) and Grok Build and the hc runtime; the other harnesses and runtimes are off.
+herdr-app opens on the vibest layout with its welcome skipped.
+
+## The baseline
+
+`seed` builds, in this order: two fixture repositories with their own Git metadata and no remote (`repos/shop`,
+`repos/docs`); `vibest project add` in each; issues in every status (shop: todo, in_progress, in_review, blocked, done,
+backlog, canceled; docs: todo, in_progress); one static attention item, `Review docs` on docs I-2, opened outside any
+session (it can be shown and dismissed, not replied to); and the history of one Pi root session in shop on hc that
+answered one message from a loopback fake model and was stopped. It then stops every process it started, checkpoints
+`vibest.db` and copies `work/` to `baseline/`, leaving out `vibestd.json`, the socket, `run/`, `tmp/` and hc's
+terminal state.
+
+The empty `vibest.db-wal` and its `vibest.db-shm` stay in the baseline: vibestd checks the schema through a read-only
+connection, which cannot open a WAL database whose `-shm` file is missing.
+
+Restore puts the copy back at the same paths (copy-on-write: `cp -c` on macOS, `--reflink=auto` elsewhere). Seed again
+after a new build, a schema or layout change, or a change to the recipe.
+
+## In a check
+
+1. `restore`, then `start` (`--app` for a GUI check). Bind the GUI driver to the pid in `work/run/herdr-app.pid` and
+   its window, never to an app found by name.
+2. Wait for the expected CLI listings (`exec <slot> repos/shop vibest issue ls`) and the expected window state.
+3. Create what the check needs live, for example a worker on an issue; let vibest allocate its worktree and terminal
+   and use the ids it returns. A check written in Bun calls `new Slot(name).liveModel()` for a loopback fake model on a
+   new port; it rewrites the Pi profile and must stay running while the check does.
+4. Replay the behavior under test, then `stop`.
+
+Measured on an M-series Mac (2026-12-16): `seed` 9.5 to 13 s; `restore` about 0.6 s (stop, delete, copy-on-write copy
+of a 363 MB tree); `start` about 0.55 s; `stop` 0.65 to 0.85 s; herdr-app showed both projects within 8 s of `start
+--app`.

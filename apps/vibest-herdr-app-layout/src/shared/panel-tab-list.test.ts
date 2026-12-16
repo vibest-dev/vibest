@@ -13,9 +13,9 @@ import {
 } from "./panel-tab-list.ts"
 
 test("only some tabs are open until the user opens more", () => {
-  expect(parseOpenTabs("")).toEqual(["overview", "agents", "changes"])
+  expect(parseOpenTabs("")).toEqual(["overview", "agents", "issues", "changes"])
   expect(parseOpenTabs('["files","bogus","agents"]')).toEqual(["overview", "files", "agents"])
-  expect(parseOpenTabs("[]")).toEqual(["overview", "agents", "changes"])
+  expect(parseOpenTabs("[]")).toEqual(["overview", "agents", "issues", "changes"])
   expect(parseOpenTabs('["agents","overview"]')).toEqual(["overview", "agents"])
 })
 
@@ -69,7 +69,7 @@ test("activePanelTab returns -1 when no open built-in or file tab matches", () =
   expect(activePanelTab(open, [existing], "agents", file)).toEqual({ index: -1, key: null })
 })
 
-test("the default tabs keep their labels in a 480 px panel; five open tabs do not fit", () => {
+test("three tabs keep their labels in a 480 px panel; five open tabs do not fit", () => {
   expect(
     labelsFit(
       ["Overview", "Agents", "Changes"].map((l) => tabWidth(l, l === "Overview" ? 0 : 28)),
