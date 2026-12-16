@@ -131,8 +131,8 @@ grok's background service. vibest never reads grok's own config or credential fi
 
 ## H17. A grok session runs on its reports
 
-`vibest run --harness grok -- <task>` starts `grok --no-leader -s <id> --trust --plugin-dir <vibest's grok plugin>` with the task after the
-system prompt. The launch passes `--trust`, so grok asks nothing about a new worktree and records its trust in
+`vibest run --harness grok -- <task>` starts `grok --no-leader -s <id> --trust --rules <system prompt> --plugin-dir <vibest's grok plugin>`
+with the task as its first prompt; an empty start sends no prompt. The launch passes `--trust`, so grok asks nothing about a new worktree and records its trust in
 `~/.grok/trusted_folders.toml` (as agy records its trust in its settings). vibest registers nothing in `~/.grok`: its
 `config.toml`, `hooks`, `installed-plugins` and `skills` stay as they were; what changes there is grok's own (that trust and its
 session state). The `--plugin-dir` value is vibest's grok plugin directory (basename `grok`). grok refuses

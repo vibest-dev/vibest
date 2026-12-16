@@ -166,6 +166,7 @@ export const sessionCommand = Effect.fn("sessionCommand")(function* <E, R>(input
     projectDir: layout.project(saved.projectId),
     scratchpadDir,
     systemPromptFile: promptPath,
+    systemPrompt: promptText,
     provider: input.provider,
     model: input.model,
     harnessSessionId: saved.harnessSessionId,

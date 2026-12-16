@@ -254,6 +254,7 @@ export const make = Effect.gen(function* () {
       projectDir: layout.project(session.projectId),
       scratchpadDir,
       systemPromptFile,
+      systemPrompt: system,
       provider: session.process?.provider ?? null,
       model: session.process?.model ?? null,
       harnessSessionId: id,

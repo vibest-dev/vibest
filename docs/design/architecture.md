@@ -1105,7 +1105,7 @@ messages. Only the root TUI session participates; child modes do not. See the
 [Pi integration](../../packages/harness-pi/README.md) for the adapter.
 
 **Arguments and models.** herdr refuses launch arguments with newlines, so Pi and Claude read the system prompt from
-a file and agy and grok get it in front of their first prompt. A harness lists its models from the user's home, not the
+a file, grok takes it as its launch's `--rules`, and agy gets it in front of its first prompt. A harness lists its models from the user's home, not the
 caller's directory (a worktree may be gone since). With a request the listing keeps stdin open, since a server may
 exit at EOF before it answers, and stops at the first output that holds a list. A model's provider null is the
 harness's default provider; `default` marks what it runs with no model given, as its own settings decide.
@@ -1376,7 +1376,7 @@ The session facts carry a snapshot of the project board: the open issues the ses
 the active issues (todo, in_progress, blocked, in_review; at most
 15 lines) and the count of open attention items. Beside `system-prompt.md`, `system-prompt.revision` holds a hash
 of the prompt without that board, preferences and memory, which change on their own. Claude and Pi read the
-rewritten file on every resume. A harness that takes its system prompt in its first message (agy, grok) does not:
+rewritten file on every resume, and grok gets it again as `--rules`. A harness that takes its system prompt in its first message (agy) does not:
 when it resumes a conversation and the revision differs from the one written at its previous start (after
 `vibest upgrade` or an agent definition change), or no revision was written (a session started before revisions
 existed, or a cleaned temp directory), the session gets one vibest notice naming the rewritten file; the resume then
