@@ -48,12 +48,12 @@ describe("fileBreadcrumb", () => {
     const file = { path: "/store/artifacts/summary.md", on: "mini", project: { label: "Demo", directory: "/store" } }
     expect(breadcrumbMenus(file, "/repo").map((c) => [c.label, c.directory])).toEqual([
       ["Demo", "/store"],
-      ["artifacts", "/store"],
+      ["artifacts", "/store/artifacts"],
       ["summary.md", "/store/artifacts"],
     ])
     expect(breadcrumbMenus({ path: "/repo/src/main.ts", on: null }, "/repo").map((c) => c.directory)).toEqual([
       "/repo",
-      "/repo",
+      "/repo/src",
       "/repo/src",
     ])
   })

@@ -144,7 +144,7 @@ export const breadcrumbMenus = (file: PanelFile, cwd: string | null) => {
       label: i === 0 && file.project ? file.project.label : label,
       path,
       isFile,
-      directory: i === 0 && !isFile ? path : path.slice(0, path.lastIndexOf("/")) || "/",
+      directory: isFile ? path.slice(0, path.lastIndexOf("/")) || "/" : path,
     }
   })
 }
