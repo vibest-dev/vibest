@@ -51,7 +51,7 @@ describe("projectCard", () => {
     ])
   })
 
-  it("counts only running agents, and says which work and which wait for the person", () => {
+  it("counts every live session, whatever runtime holds it, and says which work and which wait for the person", () => {
     const card = projectCard(
       group([
         session({ sessionId: "a", status: "working", activeAt: 5 }),
@@ -61,12 +61,12 @@ describe("projectCard", () => {
       "/Users/me",
     )
 
-    expect(card.agents).toBe("2 agents running · 1 working · 1 needs you")
+    expect(card.agents).toBe("3 agents running · 1 working · 2 need you")
     expect(card.lastActive).toBe(20)
   })
 
   it("says no agent runs when none does", () => {
-    expect(projectCard(group([session({ address: null })]), "/Users/me")).toMatchObject({
+    expect(projectCard(group([]), "/Users/me")).toMatchObject({
       agents: "No agent running",
       lastActive: null,
     })
