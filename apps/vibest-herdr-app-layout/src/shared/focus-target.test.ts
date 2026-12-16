@@ -108,4 +108,14 @@ describe("resolveActiveFocus and resolveFocusedVibestSession", () => {
 
     expect(target?.group.key).toBe("proj-abaopro")
   })
+
+  it("follows the focused tab, not a terminal peeked over it", () => {
+    const a = makeSession()
+    const b = makeSession({ sessionId: "ses_2", address: "t-peeked" })
+    const group = { ...makeGroup(a), sessions: [a, b], tops: [a, b] }
+    const panes = [{ tab: "tb-a", terminal: "t18p" }]
+    const peek = makeFocus({ tab: "tb-a", pane: null, terminal: "t-peeked" })
+
+    expect(resolveFocusedVibestSession([group], [a, b], panes, peek)?.session).toBe(a)
+  })
 })
