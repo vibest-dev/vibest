@@ -24,7 +24,7 @@ describe("accessible control names", () => {
     expect(rows.map(name)).toEqual(["Stop session Plan on Studio", name(session)])
   })
 
-  it("qualifies only equal names by stable key, including their menu actions", () => {
+  it("numbers only equal names in display order, including their menu actions", () => {
     const rows = [
       { key: "ses_b", title: "Vibest/shop" },
       { key: "ses_a", title: "Vibest/shop" },
@@ -32,14 +32,14 @@ describe("accessible control names", () => {
     ]
 
     const actions = (tabs: typeof rows) =>
-      withControlNames(
-        tabs,
-        (tab) => tab.key,
-        (tab) => tab.title,
-      ).map((tab) => controlName("Stop session", tab.controlName))
+      withControlNames(tabs, (tab) => tab.title).map((tab) => controlName("Stop session", tab.controlName))
 
-    expect(actions(rows)).toEqual(["Stop session Vibest/shop (2)", "Stop session Vibest/shop (1)", "Stop session Plan"])
-    expect(actions([...rows].reverse())).toEqual(actions(rows).reverse())
+    expect(actions(rows)).toEqual(["Stop session Vibest/shop (1)", "Stop session Vibest/shop (2)", "Stop session Plan"])
+    expect(actions([...rows].reverse())).toEqual([
+      "Stop session Plan",
+      "Stop session Vibest/shop (1)",
+      "Stop session Vibest/shop (2)",
+    ])
   })
 
   it("never speaks fallback session or environment IDs", () => {

@@ -9,27 +9,21 @@ export const controlName = (action: string, target?: string, environment?: strin
 
 export const withControlNames = <T>(
   rows: readonly T[],
-  key: (row: T) => string,
   title: (row: T) => string,
 ): (T & { readonly controlName: string })[] => {
-  const groups = new Map<string, string[]>()
+  const totals = new Map<string, number>()
+  const seen = new Map<string, number>()
+  const names = rows.map(title)
 
-  for (const row of rows) {
-    const name = title(row)
-    const group = groups.get(name)
+  for (const name of names) totals.set(name, (totals.get(name) ?? 0) + 1)
 
-    if (group) group.push(key(row))
-    else groups.set(name, [key(row)])
-  }
+  return rows.map((row, index) => {
+    const name = names[index]!
+    const ordinal = (seen.get(name) ?? 0) + 1
 
-  for (const keys of groups.values()) keys.sort()
+    seen.set(name, ordinal)
 
-  return rows.map((row) => {
-    const name = title(row)
-    const keys = groups.get(name)!
-    const controlName = keys.length === 1 ? name : `${name} (${keys.indexOf(key(row)) + 1})`
-
-    return { ...row, controlName }
+    return { ...row, controlName: totals.get(name) === 1 ? name : `${name} (${ordinal})` }
   })
 }
 

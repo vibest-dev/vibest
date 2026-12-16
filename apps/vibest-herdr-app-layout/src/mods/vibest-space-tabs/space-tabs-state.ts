@@ -36,10 +36,6 @@ export const spaceTabsState = (spaces: readonly SpaceInfo[], panes: readonly Pan
 
   return {
     spaceId: space.id,
-    tabs: withControlNames(
-      tabs,
-      (tab) => tab.key,
-      (tab) => tab.title,
-    ),
+    tabs: withControlNames(tabs, (tab) => tab.title),
   }
 }

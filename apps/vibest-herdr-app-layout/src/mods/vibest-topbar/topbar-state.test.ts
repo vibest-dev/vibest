@@ -121,7 +121,7 @@ describe("topbarState", () => {
   })
 
   it("uses separate action targets for two sessions with the same default title", () => {
-    const sessions = ["ses_a", "ses_b"].map((sessionId) => makeSession({ sessionId, title: "Vibest/shop" }))
+    const sessions = ["ses_b", "ses_a"].map((sessionId) => makeSession({ sessionId, title: "Vibest/shop" }))
 
     const projectTabs = sessions.reduce(
       (tabs, { session }) =>
@@ -146,7 +146,7 @@ describe("topbarState", () => {
       start: null,
     })
 
-    expect(state.tabs.map((tab) => tab.controlName).sort()).toEqual(["Vibest/shop (1)", "Vibest/shop (2)"])
+    expect(state.tabs.map((tab) => tab.controlName)).toEqual(["Vibest/shop (1)", "Vibest/shop (2)"])
   })
 
   it("shows a temporary active New session tab when startRequest is active", () => {

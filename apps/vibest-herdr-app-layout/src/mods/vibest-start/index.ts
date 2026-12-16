@@ -144,7 +144,6 @@ export default class Start extends View {
 
     const rows = withControlNames(
       (listed?.harnesses ?? []).map((harness) => ({ harness, visual: harnessVisual(harness.id, this.known) })),
-      (row) => row.harness.id,
       (row) => row.visual.label,
     )
 

@@ -73,8 +73,8 @@ describe("menu-data", () => {
     )
 
     expect(rows.map((row) => [row.label, row.controlName])).toEqual([
-      ["Antigravity", "Antigravity (2)"],
       ["Antigravity", "Antigravity (1)"],
+      ["Antigravity", "Antigravity (2)"],
     ])
   })
 

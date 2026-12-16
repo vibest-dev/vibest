@@ -48,11 +48,7 @@ export const menuHarnessRows = (harnesses: readonly VibestHarness[], known: read
     }
   })
 
-  return withControlNames(
-    rows,
-    (row) => row.harness,
-    (row) => row.label,
-  )
+  return withControlNames(rows, (row) => row.label)
 }
 
 export const spaceAgentRows = (known: readonly KnownAgent[], failed: boolean): MenuSpaceAgentRow[] => {
@@ -73,11 +69,7 @@ export const spaceAgentRows = (known: readonly KnownAgent[], failed: boolean): M
     }
   })
 
-  return withControlNames(
-    rows,
-    (row) => row.key,
-    (row) => row.label,
-  )
+  return withControlNames(rows, (row) => row.label)
 }
 
 export const nextMenuHover = (

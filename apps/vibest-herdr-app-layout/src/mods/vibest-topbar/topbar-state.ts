@@ -141,11 +141,7 @@ export const topbarState = (input: TopbarStateInput): TopbarState => {
 
     return {
       activeProjectKey: projectKey,
-      tabs: withControlNames(
-        tabs,
-        (tab) => tab.key,
-        (tab) => (tab.kind === "session" ? sessionName(tab, tab.label) : tab.title),
-      ),
+      tabs: withControlNames(tabs, (tab) => (tab.kind === "session" ? sessionName(tab, tab.label) : tab.title)),
       canAdd: input.hasActiveGroup,
       shownPanel,
       sidebarHidden,
