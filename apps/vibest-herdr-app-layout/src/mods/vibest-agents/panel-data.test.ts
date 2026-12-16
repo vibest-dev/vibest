@@ -14,6 +14,7 @@ import {
   activeProjectMember,
   agentCards,
   artifactRelPath,
+  focusCardTarget,
   focusOf,
   groupIssues,
   issueBoard,
@@ -468,8 +469,16 @@ describe("focusOf", () => {
     expect(focus.toReview.map((item) => [item.title, item.detail, item.session?.session.sessionId])).toEqual([
       ["I-2 Issue 2", "In review", "d"],
     ])
+    expect(focusCardTarget(focus.needsYou[0]!)).toBe(rows[0]!.session)
     expect(focus.working.map((item) => item.title)).toEqual(["Runner"])
     expect(focus.headline).toBe("2 waiting for you")
+  })
+
+  it("opens Issues for a review issue without a live terminal", () => {
+    const review = issue(3, "in_review", [])
+    const focus = focusOf(agentCards([], [review], []), [review], [])
+
+    expect(focusCardTarget(focus.toReview[0]!)).toBe("issues")
   })
 
   it("agrees with the project status the sidebar row shows", () => {
@@ -502,7 +511,10 @@ describe("focusOf", () => {
     expect(projectStatus(waiting, 0)).toBe("blocked")
     expect(overview(waiting, []).needsYou.map((item) => item.title)).toEqual(["Root is waiting for you"])
     expect(projectStatus(asked, 1)).toBe("blocked")
-    expect(overview(asked, [open]).needsYou.map((item) => item.title)).toEqual(["Pick one"])
+    const [request] = overview(asked, [open]).needsYou
+
+    expect(request!.title).toBe("Pick one")
+    expect(focusCardTarget(request!)).toBeNull()
     expect(projectStatus(working, 0)).toBe("working")
     expect(overview(working, []).headline).toBe("Nothing needs you. 1 working")
 

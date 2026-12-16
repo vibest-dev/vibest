@@ -286,7 +286,11 @@ export interface FocusItem {
   readonly title: string
   readonly detail: string
   readonly session: VibestSession | null
+  readonly fallback?: "issues"
 }
+
+export const focusCardTarget = (item: FocusItem): VibestSession | "issues" | null =>
+  item.session?.address ? item.session : (item.fallback ?? null)
 
 export interface Focus {
   readonly status: Activity
@@ -358,6 +362,7 @@ export const focusOf = (
             id: issue.issueId,
             title: `I-${issue.number} ${issue.title}`,
             detail: "In review",
+            fallback: "issues",
             session: all.find((card) => card.issues.includes(issue))?.session ?? null,
           },
         ]
