@@ -6,7 +6,7 @@ import { markPanelClosedNow, setPanelFocus } from "../../shared/panel-focus.ts"
 import { closeActivePanelTab, inspectorTab, publishBadges, showPanelFile } from "../../shared/panel-tabs.ts"
 import { type ProjectMember, projectGroups } from "../../shared/project-groups.ts"
 import { focusedVibestSession } from "../../shared/project-tabs-store.ts"
-import { selected, startRequest } from "../../shared/session-ui.ts"
+import { selected, startRequest, viewMode } from "../../shared/session-ui.ts"
 import { themeColors } from "../../shared/theme-colors.ts"
 import {
   attentionUi,
@@ -294,7 +294,7 @@ export default class Agents extends View {
   render(): Element {
     const state = this.feed.state
     const groups = projectGroups(state)
-    const chosen = shownGroup(groups, selected(groups))
+    const chosen = viewMode() === "space" ? null : shownGroup(groups, selected(groups))
     const focusedTarget = checking() ? null : focusedVibestSession(groups, state.sessions, panes())
 
     const fallbackEnvironmentId = startRequest()?.environmentId ?? focusedTarget?.session.session.environmentId ?? null
