@@ -282,7 +282,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "S34",
     title:
-      "herdr-core runtime: `vibest --runtime hc` typed into a terminal of the user's own core starts the root session in place, in that terminal on that core, and labels it for herdr-app; when its harness exits, vibest closes that terminal",
+      "herdr-core runtime: `vibest --runtime hc` typed into a terminal of the user's own core starts the root session in place, in that terminal on that core, and labels it for herdr-app; when its harness exits, vibest closes that terminal, also when the terminal is kept (as herdr-app keeps the pane it opens from its start page) and the core restarts under a running root session",
     run: async (w) => {
       needs("pi", "hc")
       const model = delegatingModel("pi")
@@ -351,6 +351,46 @@ const checks: ReadonlyArray<Check> = [
           async () => !(await core.terminals()).some((t) => t.address === users.address && t.state === "live"),
           30_000,
         )
+
+        const secondRepo = await project(w, "hc-here-restart")
+        const kept = await core.hc("run", "--bg", "--keep", "--name", "users-kept", "--json")
+        expect(kept.code === 0, `hc run: ${kept.stderr}${kept.stdout}`)
+        const keptTerminal = await core.get("users-kept")
+        await w.startEntry({
+          harness: "pi",
+          runtime: "hc",
+          cwd: secondRepo,
+          env: { PI_CODING_AGENT_DIR: piAgentDir },
+          extra: ["--runtime", "hc"],
+          hc: { run: core.hc, terminal: "users-kept" },
+          timeoutMs: 90_000,
+        })
+
+        const keptId = await entryIdInLs(w, secondRepo, 90_000).catch(async (e: Error) => {
+          throw new Error(`${e.message}\nterminals:\n${await core.screens()}`)
+        })
+
+        const keptHarness = () =>
+          row<{ pid: number | null; ended: number | null }>(
+            w,
+            "SELECT pid, ended_at AS ended FROM process WHERE session_id = ? ORDER BY id DESC LIMIT 1",
+            keptId,
+          )
+
+        await until(
+          "the second root session's harness pid recorded",
+          () => (keptHarness()?.pid ?? null) !== null,
+          30_000,
+        )
+        expect((await core.stop()).code === 0, "hc server stop")
+        expect((await core.hc("server", "start")).code === 0, "hc server start")
+        await until(
+          "vibest closed the shell the core brought back in the kept terminal of the root session",
+          async () => !(await core.terminals()).some((t) => t.address === keptTerminal.address && t.state === "live"),
+          60_000,
+        ).catch(async (e: Error) => {
+          throw new Error(`${e.message}\nterminals:\n${await core.screens()}`)
+        })
       } finally {
         model.stop()
         await w.stopServer()
