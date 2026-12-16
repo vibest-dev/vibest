@@ -1,4 +1,3 @@
-import { InputState } from "gpui-base"
 import { type AsyncContext, type Context, type Element, type FocusHandle, type KeyEvent, View } from "gpui-kit"
 import { checking, nextCommand, panes } from "herdr"
 
@@ -8,21 +7,11 @@ import { type ProjectMember, projectGroups } from "../../shared/project-groups.t
 import { focusedVibestSession } from "../../shared/project-tabs-store.ts"
 import { selected, startRequest, viewMode } from "../../shared/session-ui.ts"
 import { themeColors } from "../../shared/theme-colors.ts"
-import {
-  attentionUi,
-  projectSnapshot,
-  replyAttention,
-  resolveAttention,
-  SharedVibestState,
-  type VibestAttention,
-} from "../../shared/vibest-source.ts"
+import { projectSnapshot, SharedVibestState } from "../../shared/vibest-source.ts"
 import { viewState } from "../../shared/view-state.ts"
-import { mountUi, releaseUi } from "./attention-card.ts"
-import { type Surface, surfaceOf } from "./attention-ui.ts"
-import type { InspectorUi, ShownUi } from "./inspector-types.ts"
+import type { InspectorUi } from "./inspector-types.ts"
 import {
   activeProjectMember,
-  type BundleFailure,
   failedBundle,
   type InspectorTab,
   type IssuesView,
@@ -44,7 +33,7 @@ const emptyBundle = (member: ProjectMember): ProjectBundle => ({
   environmentId: member.environmentId,
   loading: true,
   issues: [],
-  failure: null,
+  loadFailed: false,
   attention: [],
   info: null,
   notes: null,
@@ -59,17 +48,12 @@ export default class Agents extends View {
   tab: InspectorTab
   flipped: Set<string>
   issuesView: IssuesView
-  replyingId: string | null
-  replySending: boolean
-  replyInput: InputState
   handle: FocusHandle
-  inputFocused = false
   bundles: Map<string, ProjectBundle>
   inFlight: Set<string>
   again: Set<string>
   activeMember: ProjectMember | null
   seenChange: number
-  uis: Map<string, ShownUi>
 
   init(_props: Record<string, never>, cx: AsyncContext): void {
     this.now = Date.now()
@@ -77,32 +61,14 @@ export default class Agents extends View {
     this.feed = new SharedVibestState()
     this.cx = cx
     this.handle = cx.focus_handle()
-    this.inputFocused = false
     this.tab = inspectorTab()
     this.flipped = new Set()
     this.issuesView = viewState.issuesView.get()
-    this.replyingId = null
-    this.replySending = false
     this.bundles = new Map()
     this.inFlight = new Set()
     this.again = new Set()
     this.activeMember = null
     this.seenChange = 0
-    this.uis = new Map()
-    this.replyInput = InputState.new({ placeholder: "Type reply and press Enter…" })
-    this.replyInput.on("focus", (_e, focused) => {
-      this.inputFocused = true
-      setPanelFocus("agents", true)
-      focused.notify()
-    })
-    this.replyInput.on("blur", (_e, blurred) => {
-      this.inputFocused = false
-      setPanelFocus("agents", this.handle.is_focused())
-      blurred.notify()
-    })
-    this.replyInput.on("submit", (_e, submitted) => {
-      if (this.replyingId !== null) this.submitReply(this.replyingId, submitted)
-    })
 
     if (checking()) return
 
@@ -141,11 +107,10 @@ export default class Agents extends View {
     this.cx.spawn(async (task) => {
       const next = await projectSnapshot(member.project.project.projectId, member.environmentId, member.machine).then(
         (snap) => loadedBundle(existing, snap, Date.now()),
-        () => failedBundle(existing, "load"),
+        () => failedBundle(existing),
       )
 
       this.bundles.set(key, next)
-      this.forgetUis(key, next.attention)
 
       this.inFlight.delete(key)
 
@@ -155,119 +120,9 @@ export default class Agents extends View {
     })
   }
 
-  failed(member: ProjectMember, failure: BundleFailure): void {
-    const key = memberKeyOf(member)
-
-    this.bundles.set(key, failedBundle(this.bundles.get(key) ?? emptyBundle(member), failure))
-  }
-
-  uiOf(item: VibestAttention, memberKey: string): ShownUi | null {
-    if (item.ui?.type !== "a2ui" || checking()) return null
-
-    const key = `${memberKey}:${item.attentionId}`
-    const known = this.uis.get(key)
-
-    if (known) return known
-
-    const member = this.activeMember
-    const loading: ShownUi = { state: "loading", memberKey }
-
-    this.uis.set(key, loading)
-
-    this.cx.spawn(async (task) => {
-      const surface = await attentionUi(member.project.project.projectId, member.environmentId, item.attentionId).then(
-        (answer): Surface | null => (answer === null ? null : surfaceOf(answer.messages)),
-        (): Surface | null => null,
-      )
-
-      if (this.uis.get(key) !== loading) return
-
-      this.uis.set(key, surface === null ? { state: "summary", memberKey } : mountUi(memberKey, surface))
-      task.notify()
-    })
-
-    return loading
-  }
-
-  forgetUis(memberKey: string, open: readonly VibestAttention[]): void {
-    const kept = new Set(open.map((item) => `${memberKey}:${item.attentionId}`))
-
-    for (const [id, shown] of this.uis) {
-      if (shown.memberKey !== memberKey || kept.has(id)) continue
-
-      releaseUi(shown)
-      this.uis.delete(id)
-    }
-  }
-
-  submitReply(id: string, cx: Context): void {
-    const message = this.replyInput.value().trim()
-
-    if (message !== "") this.answer(id, message, cx)
-  }
-
-  answer(id: string, message: string, cx: Context): void {
-    const member = this.activeMember
-
-    if (!member || this.replySending) return
-
-    this.replySending = true
-    cx.notify()
-
-    this.cx.spawn(async (task) => {
-      await replyAttention(member.project.project.projectId, member.environmentId, id, message).then(
-        () => {
-          if (this.activeMember && memberKeyOf(this.activeMember) === memberKeyOf(member) && this.replyingId === id) {
-            this.replyingId = null
-            this.replyInput.set_value("")
-          }
-
-          const key = `${memberKeyOf(member)}:${id}`
-          const shown = this.uis.get(key)
-
-          if (shown?.state === "drawn") this.uis.set(key, { ...shown, answered: true })
-
-          this.refreshMember(member)
-        },
-        () => this.failed(member, "reply"),
-      )
-      this.replySending = false
-      task.notify()
-    })
-  }
-
-  dismissAttention(id: string, cx: Context): void {
-    const member = this.activeMember
-
-    if (!member || this.replySending) return
-
-    this.replySending = true
-    cx.notify()
-
-    this.cx.spawn(async (task) => {
-      await resolveAttention(member.project.project.projectId, member.environmentId, id).then(
-        () => {
-          if (this.activeMember && memberKeyOf(this.activeMember) === memberKeyOf(member) && this.replyingId === id) {
-            this.replyingId = null
-            this.replyInput.set_value("")
-          }
-
-          this.refreshMember(member)
-        },
-        () => this.failed(member, "dismiss"),
-      )
-      this.replySending = false
-      task.notify()
-    })
-  }
-
   close(): void {
-    this.inputFocused = false
     setPanelFocus("agents", false)
-    this.replyInput.release()
     this.handle.release()
-
-    for (const shown of this.uis.values()) releaseUi(shown)
   }
 
   onKeyDown(e: KeyEvent, cx: Context): void {
@@ -308,10 +163,6 @@ export default class Agents extends View {
     if (!checking() && member !== null && nextKey !== null) {
       const existing = this.bundles.get(nextKey)
 
-      if (nextKey !== previousKey && this.replyingId !== null) {
-        this.replyingId = null
-      }
-
       if (!existing || nextKey !== previousKey || member.project.changedAt !== this.seenChange) {
         this.refreshMember(member)
       }
@@ -326,7 +177,7 @@ export default class Agents extends View {
     const bundle = withFeedIssues(loaded, member?.project.project.projectId, this.feed.issues)
 
     if (!checking()) {
-      setPanelFocus("agents", this.handle.is_focused() || this.inputFocused)
+      setPanelFocus("agents", this.handle.is_focused())
       publishBadges(inspectorBadges(chosen, bundle))
     }
 
@@ -340,9 +191,6 @@ export default class Agents extends View {
         viewState.issuesView.set(this.issuesView)
         cx.notify()
       },
-      replyingId: this.replyingId,
-      replySending: this.replySending,
-      replyInput: this.replyInput,
       handle: this.handle,
       focusPanel: (cx) => {
         this.handle.focus()
@@ -355,18 +203,6 @@ export default class Agents extends View {
 
         cx.notify()
       },
-      toggleReply: (id, cx) => {
-        this.replyingId = this.replyingId === id ? null : id
-        this.replyInput.set_value("")
-
-        if (this.replyingId !== null) this.replyInput.focus()
-
-        cx.notify()
-      },
-      submitReply: (id, cx) => this.submitReply(id, cx),
-      dismissAttention: (id, cx) => this.dismissAttention(id, cx),
-      uiOf: (item) => (nextKey === null ? null : this.uiOf(item, nextKey)),
-      answer: (id, message, cx) => this.answer(id, message, cx),
       openArtifact: (rel) => {
         const folder = bundle?.info?.artifacts
 

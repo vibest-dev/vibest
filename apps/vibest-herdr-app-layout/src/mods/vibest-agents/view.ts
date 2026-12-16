@@ -70,5 +70,4 @@ export const inspectorView = (
 export const inspectorBadges = (shown: Selected | null, bundle: ProjectBundle | null): PanelBadges => ({
   agents: shown ? groupAgents(shown.group, shown.top).length : 0,
   issues: bundle ? openIssueCount(bundle.issues) : 0,
-  attention: bundle?.attention.length ?? 0,
 })

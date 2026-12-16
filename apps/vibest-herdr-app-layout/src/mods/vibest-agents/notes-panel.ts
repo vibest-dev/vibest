@@ -14,19 +14,17 @@ const LOAD_FAILED = "Couldn't load notes"
 export const notesBody = (t: Theme, member: ProjectMember | null, bundle: ProjectBundle | null): Element => {
   if (!member) return noProject(t)
 
-  const failed = bundle?.failure === "load"
-
   if (bundle?.notes) {
     return v_flex()
       .flex_1()
       .min_h(0)
-      .when(failed, (el) =>
+      .when(bundle.loadFailed, (el) =>
         el.child(div().px(PANEL_INSET).pt(PANEL_INSET).text_size(META).text_color(t.dim).child(LOAD_FAILED)),
       )
       .child(markdownView(`notes-${bundle.memberKey}`, bundle.notes, t.foreground, BODY))
   }
 
-  if (failed) return paneText(t, LOAD_FAILED)
+  if (bundle?.loadFailed) return paneText(t, LOAD_FAILED)
 
   if (!bundle || bundle.loadedAt === 0) return paneText(t, LOADING)
 

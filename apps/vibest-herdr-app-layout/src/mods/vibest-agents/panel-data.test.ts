@@ -13,6 +13,7 @@ import {
   activeProjectMember,
   agentCards,
   artifactRelPath,
+  focusCardTarget,
   focusOf,
   groupIssues,
   issueBoard,
@@ -237,7 +238,7 @@ describe("reloading a project's issues", () => {
     environmentId: LOCAL,
     loading: true,
     issues: [],
-    failure: null,
+    loadFailed: false,
     attention: [],
     info: null,
     notes: null,
@@ -261,15 +262,8 @@ describe("reloading a project's issues", () => {
   it("says the issues could not be loaded instead of claiming nothing needs the person", () => {
     const shown = loadedBundle(empty, { issues: [], attention: [], info: null, notes: null }, 5)
 
-    expect(overviewUnknown(here!, failedBundle(empty, "load"))).toBe("Couldn't load issues")
-    expect(overviewUnknown(here!, failedBundle(shown, "load"))).toBe("Couldn't load issues")
-  })
-
-  it("keeps the overview when only a reply or a Dismiss failed", () => {
-    const shown = loadedBundle(empty, { issues: [], attention: [item], info: null, notes: null }, 5)
-
-    expect(overviewUnknown(here!, failedBundle(shown, "reply"))).toBe("")
-    expect(overviewUnknown(here!, failedBundle(shown, "dismiss"))).toBe("")
+    expect(overviewUnknown(here!, failedBundle(empty))).toBe("Couldn't load issues")
+    expect(overviewUnknown(here!, failedBundle(shown))).toBe("Couldn't load issues")
   })
 
   it("waits for a project on another machine like one here", () => {
@@ -283,22 +277,15 @@ describe("reloading a project's issues", () => {
     expect(overviewUnknown(null, null)).toBe("No vibest project selected.")
   })
 
-  it("keeps the shown attention when a reply fails, and says why", () => {
-    const shown = loadedBundle(empty, { issues: [], attention: [item], info: null, notes: null }, 5)
-    const failed = failedBundle(shown, "reply")
-
-    expect([failed.attention, failed.failure]).toEqual([[item], "reply"])
-  })
-
-  it("keeps the shown issues, attention and notes when a reload or a Dismiss fails, and says why", () => {
+  it("keeps the shown issues, attention and notes when a reload fails", () => {
     const shown = loadedBundle(empty, { issues: [issue], attention: [item], info: null, notes: "# Notes" }, 5)
-    const failed = failedBundle({ ...shown, loading: true }, "load")
+    const failed = failedBundle({ ...shown, loading: true })
 
-    expect([failed.issues, failed.attention, failed.notes, failed.failure, failed.loading]).toEqual([
+    expect([failed.issues, failed.attention, failed.notes, failed.loadFailed, failed.loading]).toEqual([
       [issue],
       [item],
       "# Notes",
-      "load",
+      true,
       false,
     ])
   })
@@ -470,8 +457,16 @@ describe("focusOf", () => {
     expect(focus.toReview.map((item) => [item.title, item.detail, item.session?.session.sessionId])).toEqual([
       ["I-2 Issue 2", "In review", "d"],
     ])
+    expect(focusCardTarget(focus.needsYou[0]!)).toBe(rows[0]!.session)
     expect(focus.working.map((item) => item.title)).toEqual(["Runner"])
     expect(focus.headline).toBe("2 waiting for you")
+  })
+
+  it("opens Issues for a review issue without a live terminal", () => {
+    const review = issue(3, "in_review", [])
+    const focus = focusOf(agentCards([], [review], []), [review], [])
+
+    expect(focusCardTarget(focus.toReview[0]!)).toBe("issues")
   })
 
   it("agrees with the project status the sidebar row shows", () => {
@@ -504,7 +499,10 @@ describe("focusOf", () => {
     expect(projectStatus(waiting, 0)).toBe("blocked")
     expect(overview(waiting, []).needsYou.map((item) => item.title)).toEqual(["Root is waiting for you"])
     expect(projectStatus(asked, 1)).toBe("blocked")
-    expect(overview(asked, [open]).needsYou.map((item) => item.title)).toEqual(["Pick one"])
+    const [request] = overview(asked, [open]).needsYou
+
+    expect(request!.title).toBe("Pick one")
+    expect(focusCardTarget(request!)).toBeNull()
     expect(projectStatus(working, 0)).toBe("working")
     expect(overview(working, []).headline).toBe("Nothing needs you. 1 working")
 
@@ -532,7 +530,7 @@ describe("a remote project's open panel", () => {
     environmentId: remote.environmentId,
     loading: false,
     issues: [issue],
-    failure: null,
+    loadFailed: false,
     attention: [],
     info: {
       directory: remote.project.project.directory,
