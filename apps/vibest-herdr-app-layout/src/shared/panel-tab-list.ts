@@ -107,39 +107,43 @@ export const panelTabControls = (badge: number, hovered: boolean) => ({
   badge: hovered ? 0 : badge,
 })
 
-export const panelTabWindow = (
+export const PANEL_TAB_GAP = 4
+
+export const panelTabStrip = (
   room: number,
   widths: readonly number[],
-  selected: number,
-  gap: number,
   offset: number,
+  reveal: number | null,
+  pointer: number | null,
 ) => {
-  let first = 0
-  let last = selected
-  let left = 0
-  let width = widths[0]
+  const total = widths.reduce((sum, width) => sum + width + PANEL_TAB_GAP, -PANEL_TAB_GAP)
+  const overflow = Math.max(0, total - room)
+  let left = Math.max(0, Math.min(offset, overflow))
 
-  for (let i = 1; i <= selected; i++) width += gap + widths[i]
+  if (reveal !== null) {
+    const start = widths.slice(0, reveal).reduce((sum, width) => sum + width + PANEL_TAB_GAP, 0)
 
-  while (first < selected && (width > room || left < offset - 1)) {
-    const step = widths[first] + gap
-    width -= step
-    left += step
-    first++
+    left = Math.min(start, Math.max(left, start + widths[reveal] - room))
   }
 
-  while (last + 1 < widths.length && width + gap + widths[last + 1] <= room) {
-    last++
-    width += gap + widths[last]
+  let hovered = -1
+
+  if (pointer !== null && pointer >= 0 && pointer < room) {
+    let x = pointer + left
+
+    for (const [index, width] of widths.entries()) {
+      if (x < width) {
+        hovered = index
+        break
+      }
+
+      x -= width + PANEL_TAB_GAP
+
+      if (x < 0) break
+    }
   }
 
-  while (first > 0 && width + gap + widths[first - 1] <= room) {
-    first--
-    width += gap + widths[first]
-    left -= gap + widths[first]
-  }
-
-  return { first, last, left, width }
+  return { left, fadeLeft: left > 1, fadeRight: left < overflow - 1, hovered }
 }
 
 export const tabClosable = (tab: PanelTab, open: readonly PanelTab[]): boolean => open.length > 1 && tab !== PINNED_TAB
