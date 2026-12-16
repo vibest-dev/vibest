@@ -166,8 +166,9 @@ const fileRow = (t: Theme, ui: ChangesUi, group: FileGroup, f: ChangedFile): Ele
     .rounded(RADIUS)
     .cursor_pointer()
     .tooltip(f.path)
-    .when(open, (el) => el.bg(t.selected))
-    .hover((s) => s.bg(t.hover))
+    .selected(open)
+    .when(open, (el) => el.bg(t.border))
+    .when(!open, (el) => el.hover((s) => s.bg(t.hover)))
     .on_click((_e, cx) => ui.pickFile({ group: group.kind, path: f.path }, cx))
     .child(div().w(INLINE_ICON).flex_none().text_size(META).text_color(statusColor(t, f.status)).child(f.status))
     .child(
