@@ -1,10 +1,11 @@
 import type { AgentStatus } from "@vibest/schema/session"
 import { type AsyncContext, type Context, div, type Element } from "gpui-kit"
-import { hc, notify, openOverlay, type PaneInfo, panes, run, setShared, shared, type SpaceInfo, spaces } from "herdr"
+import { hc, notify, type PaneInfo, panes, run, setShared, shared, type SpaceInfo, spaces } from "herdr"
 
 import { resolveSelection, type Selected, watchRoot, type WatchedRoot } from "./focus-target.ts"
 import { findNode, WORKSPACE } from "./layout-tree.ts"
 import { liveLayout } from "./live-layout.ts"
+import { openMenu } from "./menu-overlay.ts"
 import { clearPanelFocus, isPanelFocused, markPanelClosedNow, recentlyClosedPanel } from "./panel-focus.ts"
 import { closeActivePanelTab } from "./panel-tabs.ts"
 import { mainSession, type ProjectGroup } from "./project-groups.ts"
@@ -429,7 +430,7 @@ export const openProjectNewMenu = (
   const environmentId =
     places.find((p) => p.environmentId === defaultEnvironmentId)?.environmentId ?? places[0]!.environmentId
 
-  openOverlay({
+  openMenu({
     mod: "vibest-new-menu",
     kind: "popup",
     width: 260,
@@ -445,7 +446,7 @@ export const openProjectNewMenu = (
 }
 
 export const openSpaceNewMenu = (at: MenuAnchor = "pointer"): void => {
-  openOverlay({
+  openMenu({
     mod: "vibest-new-menu",
     kind: "popup",
     width: 260,

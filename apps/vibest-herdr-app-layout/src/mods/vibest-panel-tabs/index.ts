@@ -1,6 +1,6 @@
 import { h_flex, ScrollHandle } from "gpui-base"
 import { type AsyncContext, type Context, div, type Element, type FocusHandle, svg, View } from "gpui-kit"
-import { checking, openOverlay, run } from "herdr"
+import { checking, run } from "herdr"
 
 import { openPanelTabContextMenu } from "../../shared/context-menu.ts"
 import { fileBadge } from "../../shared/file-badge.ts"
@@ -8,6 +8,7 @@ import { fileName, openFiles, type PanelFile, sameFile, shownFile } from "../../
 import { CHROME_ICON, HIT_BOX, icon, iconButton, INLINE_ICON } from "../../shared/icon-button.ts"
 import { findNode, RIGHT_PANEL, RIGHT_STACK } from "../../shared/layout-tree.ts"
 import { liveLayout } from "../../shared/live-layout.ts"
+import { openMenu } from "../../shared/menu-overlay.ts"
 import { BAR_TOP, CARD_BORDER, EDGE } from "../../shared/metrics.ts"
 import { markPanelClosedNow, setPanelFocus } from "../../shared/panel-focus.ts"
 import {
@@ -348,7 +349,7 @@ export default class PanelTabs extends View {
       .when(closed.length > 0, (el) =>
         el.child(
           iconButton(t, "panel-tab-add", "plus", () =>
-            openOverlay({
+            openMenu({
               mod: "vibest-panel-menu",
               kind: "popup",
               width: 160,

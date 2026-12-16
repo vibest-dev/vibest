@@ -4,6 +4,7 @@ import { closeOverlay, panes, props, terminals } from "herdr"
 
 import { executeContextAction } from "../../shared/context-menu.ts"
 import { icon, INLINE_ICON } from "../../shared/icon-button.ts"
+import { replacedMenu } from "../../shared/menu-overlay.ts"
 import { isProjectTab } from "../../shared/project-space.ts"
 import { BODY, META } from "../../shared/text-size.ts"
 import { type Theme, themeColors } from "../../shared/theme-colors.ts"
@@ -20,6 +21,7 @@ import {
 
 interface ContextMenuProps {
   readonly overlay?: string
+  readonly menu?: string
   readonly items?: readonly ContextMenuItem[]
   readonly tab?: string
   readonly target?: { readonly pane?: string; readonly terminal?: string }
@@ -123,6 +125,8 @@ export default class VibestContextMenu extends View {
   render(): Element {
     const t = themeColors()
     const items = menuItems(this.menuProps())
+
+    if (replacedMenu(this.menuProps().menu)) this.close()
 
     return v_flex()
       .id("vibest-context-menu")

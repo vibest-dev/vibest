@@ -129,6 +129,7 @@ export const SIGNAL = {
   panelClosedAt: "vibest.panel-close-at",
   inspectorBadges: "vibest.inspector-badges",
   contextAction: "vibest.environment.context-action",
+  openMenu: "vibest.open-menu",
   filesAction: "vibest.files-action",
   quoteAction: "vibest.quote-action",
   watchLease: "vibest.watch-lease",

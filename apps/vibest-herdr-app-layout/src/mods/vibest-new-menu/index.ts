@@ -2,10 +2,12 @@ import { h_flex, v_flex } from "gpui-base"
 import { type AsyncContext, type Context, div, type Element, type FocusHandle, image, svg, View } from "gpui-kit"
 import { checking, closeOverlay, knownAgents, openOverlay, panes, props, run, setShared, shared, spaces } from "herdr"
 
+import { executeContextAction } from "../../shared/context-menu.ts"
 import { harnessView } from "../../shared/harness-list.ts"
 import { INLINE_ICON } from "../../shared/icon-button.ts"
 import { machineIcon } from "../../shared/machine-icons.ts"
-import { requestNewAgent, type StartPlace } from "../../shared/session-ui.ts"
+import { replacedMenu } from "../../shared/menu-overlay.ts"
+import type { StartPlace } from "../../shared/session-ui.ts"
 import { BODY, META } from "../../shared/text-size.ts"
 import { type Theme, themeColors } from "../../shared/theme-colors.ts"
 import { CLEAR, RADIUS } from "../../shared/tokens.ts"
@@ -26,6 +28,7 @@ const ROW_H = 31
 interface NewMenuProps {
   readonly mode?: "project" | "space"
   readonly overlay?: string
+  readonly menu?: string
   readonly projectKey?: string
   readonly label?: string
   readonly places?: readonly StartPlace[]
@@ -148,7 +151,9 @@ export default class VibestNewMenu extends View {
     const menuProps = this.menuProps()
     const place = this.activePlace()
 
-    if (menuProps.projectKey && place) requestNewAgent(this.cx, menuProps.projectKey, place, harness)
+    if (menuProps.projectKey && place) {
+      executeContextAction({ kind: "start-agent", projectKey: menuProps.projectKey, place, harness })
+    }
 
     this.close()
   }
@@ -477,6 +482,8 @@ export default class VibestNewMenu extends View {
 
   render(): Element {
     const t = themeColors()
+
+    if (replacedMenu(this.menuProps().menu)) this.close()
 
     if (this.isSpaceMode()) return this.renderSpace(t)
 

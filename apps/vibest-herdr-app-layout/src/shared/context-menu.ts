@@ -1,5 +1,5 @@
 import type { AsyncContext } from "gpui-kit"
-import { exec, openOverlay, run, setShared, shared, spaces, window } from "herdr"
+import { exec, notify, run, setShared, shared, spaces, window } from "herdr"
 
 import {
   type ContextMenuAction,
@@ -19,6 +19,7 @@ import {
 import { openFiles, sameFile, setOpenFiles, setShownFile, shownFile } from "./file-view.ts"
 import { findNode, RIGHT_PANEL, RIGHT_STACK } from "./layout-tree.ts"
 import { liveLayout } from "./live-layout.ts"
+import { openMenu } from "./menu-overlay.ts"
 import { closeTab } from "./panel-tab-list.ts"
 import {
   closePanelFile,
@@ -32,8 +33,9 @@ import {
 import type { ProjectGroup } from "./project-groups.ts"
 import { readProjectTabs } from "./project-tabs-store.ts"
 import { entryTabKey, isClosableEntry, projectTabList } from "./project-tabs.ts"
-import { closeCurrentProjectTab, openProjectNewMenu, showTabs } from "./session-ui.ts"
+import { closeCurrentProjectTab, openProjectNewMenu, requestNewAgent, showTabs } from "./session-ui.ts"
 import { type VibestSession } from "./vibest-model.ts"
+import { stopSession } from "./vibest-source.ts"
 import { SIGNAL } from "./view-state-slots.ts"
 
 const CONTEXT_ACTION_KEY = SIGNAL.contextAction
@@ -49,7 +51,7 @@ export interface MenuPlace {
 export const openContextMenu = (items: readonly ContextMenuItem[], at: MenuPlace | null = null): void => {
   if (items.length === 0) return
 
-  openOverlay({
+  openMenu({
     mod: "vibest-context-menu",
     kind: "popup",
     width: MENU_WIDTH,
@@ -129,6 +131,8 @@ export const executeContextAction = (action: ContextMenuAction): void => {
       return
 
     case "open-new-menu":
+    case "start-agent":
+    case "stop-session":
     case "copy-text":
     case "open-finder":
     case "close-project-tab":
@@ -285,6 +289,23 @@ export const processContextAction = (
       const group = groups.find((g) => g.key === action.projectKey)
 
       if (group) openProjectNewMenu(group, action.defaultEnvironmentId, "pointer")
+
+      return
+    }
+
+    case "start-agent":
+      requestNewAgent(cx, action.projectKey, action.place, action.harness)
+
+      return
+
+    case "stop-session": {
+      const session = action.session
+
+      cx.spawn(async () => {
+        await stopSession(session).catch(() => {
+          notify({ title: "Couldn't stop the session", level: "error" })
+        })
+      })
 
       return
     }
