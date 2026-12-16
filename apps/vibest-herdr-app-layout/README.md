@@ -59,7 +59,7 @@ root (row, padding 0 4)
    │  └─ right-panel (column, 480 px, 364 to 900 px)
    │     ├─ right-tabs     vibest-panel-tabs
    │     └─ right-body (row)
-   │        └─ right-stack changes (shipped) | files (vibest-files) | agents (vibest-agents)
+   │        └─ right-stack changes (vibest-changes) | files (vibest-files) | agents (vibest-agents)
    └─ space-view (column)  a herdr space
       ├─ space-topbar      vibest-space-tabs: the space's tabs, window buttons
       └─ space-body        space-terminals: the shown tab's terminals
