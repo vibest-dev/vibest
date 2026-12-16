@@ -8,7 +8,7 @@ import { INLINE_GAP_TIGHT, PANEL_INSET, RADIUS, TAG_HEIGHT, TAG_INSET_X } from "
 import type { VibestIssueStatus } from "../../shared/vibest-source.ts"
 import { issueTone, NO_PROJECT } from "./panel-data.ts"
 
-const CHIP_LABEL_WIDTH = 140
+const CHIP_LABEL_WIDTH = 220
 
 export const statusIcon = (t: Theme, status: VibestIssueStatus): Element =>
   svg(`mods/vibest-agents/status-${status}.svg`)

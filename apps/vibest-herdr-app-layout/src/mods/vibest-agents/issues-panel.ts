@@ -2,15 +2,14 @@ import { h_flex, v_flex } from "gpui-base"
 import { div, type Element } from "gpui-kit"
 
 import { card, chevron } from "../../shared/card.ts"
-import { CHROME_ICON, iconButton } from "../../shared/icon-button.ts"
+import { iconButton } from "../../shared/icon-button.ts"
 import type { ProjectMember, ProjectGroup } from "../../shared/project-groups.ts"
 import { relativeTime, showSession } from "../../shared/session-ui.ts"
-import { BODY, META } from "../../shared/text-size.ts"
+import { BODY, META, SECTION } from "../../shared/text-size.ts"
 import type { Theme } from "../../shared/theme-colors.ts"
 import {
   CARD_INSET_X,
   CARD_PART_GAP,
-  CARD_ROW_HEIGHT,
   CARD_STACK_GAP,
   COLUMN_WIDTH,
   CONTROL_INSET_X,
@@ -41,8 +40,6 @@ import {
 } from "./panel-data.ts"
 import { chipButton, noProject, statusIcon } from "./panel-parts.ts"
 
-const TEXT_INDENT = CHROME_ICON + INLINE_GAP
-
 const FAILURES: Readonly<Record<BundleFailure, string>> = {
   load: ISSUES_NOT_LOADED,
   reply: "Couldn't send the reply",
@@ -54,20 +51,26 @@ const COLUMN_MIN_HEIGHT = 120
 const issueCard = (t: Theme, issue: VibestIssue, group: ProjectGroup | undefined, ui: InspectorUi): Element => {
   const hasLinks = issue.sessions.length > 0 || issue.artifacts.length > 0
   const closed = isClosedIssue(issue.status)
+  const chips = issue.sessions.map((ref) => sessionChipInfo(ref, group?.sessions ?? []))
+  const opens = chips.find((info) => info.session?.address)?.session ?? null
 
   return card(t, v_flex().id(`issue-${issue.issueId}`).flex_none(), "raised")
     .gap(CARD_PART_GAP)
+    .when(opens !== null, (el) =>
+      el
+        .cursor_pointer()
+        .hover((s) => s.bg(t.hover))
+        .on_click(() => showSession(opens!, group)),
+    )
     .child(
       h_flex()
         .gap(INLINE_GAP)
         .items_center()
-        .child(statusIcon(t, issue.status))
-        .child(div().flex_1().text_size(META).text_color(t.dim).child(`I-${issue.number}`))
-        .child(div().flex_none().text_size(META).text_color(t.dim).child(relativeTime(issue.updatedAt, ui.now))),
+        .child(div().flex_1().text_size(META).text_color(t.muted).child(`I-${issue.number}`))
+        .child(div().flex_none().text_size(META).text_color(t.muted).child(relativeTime(issue.updatedAt, ui.now))),
     )
     .child(
       div()
-        .pl(TEXT_INDENT)
         .text_size(BODY)
         .text_color(closed ? t.muted : t.foreground)
         .when(closed, (el) => el.line_through())
@@ -76,22 +79,19 @@ const issueCard = (t: Theme, issue: VibestIssue, group: ProjectGroup | undefined
     .when(hasLinks, (el) =>
       el.child(
         h_flex()
-          .pl(TEXT_INDENT)
           .gap(INLINE_GAP_TIGHT)
           .flex_wrap()
           .items_center()
           .children(
-            issue.sessions.map((ref, idx) => {
-              const info = sessionChipInfo(ref, group?.sessions ?? [])
-
-              return chipButton(
+            chips.map((info, idx) =>
+              chipButton(
                 t,
                 `issue-ses-${issue.issueId}-${idx}`,
                 info.label,
                 "terminal",
                 info.session?.address ? () => showSession(info.session!, group) : null,
-              )
-            }),
+              ),
+            ),
           )
           .children(
             issue.artifacts.map((ref, idx) => {
@@ -114,9 +114,9 @@ const statusHeading = (t: Theme, status: VibestIssueStatus, count: number | null
   h_flex()
     .gap(INLINE_GAP)
     .items_center()
-    .text_size(BODY)
+    .text_size(SECTION)
     .child(statusIcon(t, status))
-    .child(div().font_medium().text_color(t.foreground).child(issueLabel(status)))
+    .child(div().font_semibold().text_color(t.foreground).child(issueLabel(status)))
     .when(count !== null, (el) => el.child(div().text_size(META).text_color(t.dim).child(String(count))))
 
 const columnKey = (status: VibestIssueStatus): string => `column-${status}`
@@ -148,8 +148,9 @@ const boardColumn = (t: Theme, g: IssueGroup, group: ProjectGroup | undefined, u
 const foldedColumn = (t: Theme, g: IssueGroup, ui: InspectorUi): Element =>
   div()
     .id(`issues-folded-${g.status}`)
-    .px(CARD_INSET_X)
-    .h(CARD_ROW_HEIGHT)
+    .flex_none()
+    .px(CONTROL_INSET_X)
+    .h(HEADING_HEIGHT)
     .flex()
     .items_center()
     .rounded(RADIUS)
@@ -168,21 +169,24 @@ const issuesBoard = (t: Theme, board: IssueBoard, group: ProjectGroup | undefine
   const unfolded = all.filter((g) => g.issues.length > 0 !== ui.flipped.has(columnKey(g.status)))
   const folded = all.filter((g) => !unfolded.includes(g))
 
-  return h_flex()
-    .id("issues-board")
+  return v_flex()
     .flex_none()
     .gap(SECTION_GAP)
-    .items_start()
-    .overflow_x_scrollbar()
-    .children(unfolded.map((g) => boardColumn(t, g, group, ui)))
     .when(folded.length > 0, (el) =>
       el.child(
-        v_flex()
-          .w(COLUMN_WIDTH)
-          .flex_none()
+        h_flex()
+          .flex_wrap()
           .gap(CARD_STACK_GAP)
           .children(folded.map((g) => foldedColumn(t, g, ui))),
       ),
+    )
+    .child(
+      h_flex()
+        .id("issues-board")
+        .gap(SECTION_GAP)
+        .items_start()
+        .overflow_x_scrollbar()
+        .children(unfolded.map((g) => boardColumn(t, g, group, ui))),
     )
 }
 
