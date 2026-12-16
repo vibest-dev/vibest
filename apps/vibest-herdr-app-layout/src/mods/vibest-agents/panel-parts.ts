@@ -8,8 +8,6 @@ import { INLINE_GAP_TIGHT, PANEL_INSET, RADIUS, TAG_HEIGHT, TAG_INSET_X } from "
 import type { VibestIssueStatus } from "../../shared/vibest-source.ts"
 import { issueTone, NO_PROJECT } from "./panel-data.ts"
 
-const CHIP_LABEL_WIDTH = 140
-
 export const statusIcon = (t: Theme, status: VibestIssueStatus): Element =>
   svg(`mods/vibest-agents/status-${status}.svg`)
     .size(CHROME_ICON)
@@ -30,12 +28,13 @@ export const chipButton = (
     .gap(INLINE_GAP_TIGHT)
     .items_center()
     .rounded(RADIUS)
-    .flex_none()
+    .min_w(0)
+    .max_w_full()
     .border(1)
     .border_color(t.border)
     .bg(t.hover)
     .text_size(META)
-    .text_color(onClick === null ? t.dim : t.muted)
+    .text_color(t.muted)
     .when(onClick !== null, (el) =>
       el
         .cursor_pointer()
@@ -45,8 +44,8 @@ export const chipButton = (
           onClick!(cx)
         }),
     )
-    .when(leadIcon !== null, (el) => el.child(svg(icon(leadIcon!)).size(INLINE_ICON).flex_none().text_color(t.dim)))
-    .child(div().max_w(CHIP_LABEL_WIDTH).truncate().child(label))
+    .when(leadIcon !== null, (el) => el.child(svg(icon(leadIcon!)).size(INLINE_ICON).flex_none().text_color(t.muted)))
+    .child(div().min_w(0).truncate().child(label))
 
 export const paneText = (t: Theme, text: string): Element =>
   div().p(PANEL_INSET).text_size(BODY).text_color(t.muted).child(text)

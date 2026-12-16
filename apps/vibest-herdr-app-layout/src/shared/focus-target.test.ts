@@ -26,7 +26,6 @@ const makeSession = (overrides: SessionFields = {}): VibestSession =>
 const makeGroup = (session: VibestSession): ProjectGroup => ({
   key: "proj-abaopro",
   label: "abaopro",
-  activity: "working",
   members: [],
   sessions: [session],
   tops: [session],

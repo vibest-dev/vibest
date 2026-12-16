@@ -1,13 +1,10 @@
 import {
-  type Activity,
   environmentPlace,
   type EnvironmentPlace,
   runningInHc,
   sameSession,
   sessionKey,
   type SessionRef,
-  loudest,
-  shownStatus,
   type VibestProject,
   type VibestSession,
   type VibestState,
@@ -23,7 +20,6 @@ export interface ProjectGroup {
   readonly members: readonly ProjectMember[]
   readonly tops: readonly VibestSession[]
   readonly sessions: readonly VibestSession[]
-  readonly activity: Activity
 }
 
 const physicalKey = (p: VibestProject): string => `environment:${p.environmentId}:${p.project.directory}`
@@ -130,7 +126,6 @@ export const projectGroups = (state: VibestState): ProjectGroup[] => {
         members: sorted,
         tops: sessions.filter((s) => s.parent === null && runningInHc(s)).sort(steady),
         sessions: sessions.sort(recent),
-        activity: loudest(sessions.map(shownStatus)),
       }
     }),
   )
