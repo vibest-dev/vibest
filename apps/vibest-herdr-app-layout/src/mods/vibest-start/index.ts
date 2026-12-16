@@ -137,6 +137,7 @@ export default class Start extends View {
           .gap(8)
           .child(
             div()
+              .pb(4)
               .text_size(TITLE)
               .font_semibold()
               .text_color(t.foreground)
