@@ -1,8 +1,8 @@
 # Acceptance slots
 
-Simulated-user acceptance drives an isolated herdr-app and the vibest CLI as a person would. A check never builds its
-starting data by clicking: it restores a stopped baseline that a CLI recipe built once, then creates only the live
-things it needs. Never pre-seed the result a check is testing.
+Simulated-user acceptance drives an isolated herdr-app and the vibest CLI as a person would. Seed a fresh slot for
+each check and remove it when the check ends. The CLI recipe builds the starting data, then the check creates only
+the live things it needs. Never pre-seed the result a check is testing.
 
 ## Commands
 
@@ -10,17 +10,19 @@ Build first (`pnpm install && pnpm build`; the slot copies `packages/cli/dist` a
 `apps/vibest-herdr-app-layout/dist`). A slot name is 1 to 16 of `a-z`, `0-9` and `-`.
 
 ```sh
-bun acceptance/src/main.ts seed <slot>             # once per build and worker: build /tmp/dg/<slot>/baseline
-bun acceptance/src/main.ts restore <slot>          # per check: stop the slot, replace work/ with a copy of the baseline
+bun acceptance/src/main.ts seed <slot>             # create a fresh work/ and stopped baseline for this check
 bun acceptance/src/main.ts start <slot> [--app]    # hc core and vibestd; --app also opens herdr-app
 bun acceptance/src/main.ts exec <slot> <dir> <command…>   # run a command in work/<dir> with the slot's environment only
-bun acceptance/src/main.ts stop <slot>             # herdr-app by its pid, hc and vibestd through their sockets
+bun acceptance/src/main.ts remove <slot>           # stop the slot and delete /tmp/dg/<slot>
+bun acceptance/src/main.ts stop <slot>             # stop the slot but keep its files
+bun acceptance/src/main.ts restore <slot>          # stop the slot and reset work/ to the baseline
 ```
 
 Seeding an existing name stops that slot and replaces its entire directory, including the old baseline and any work
-since the last restore. Use a different name to keep a run. `stop` (also used by `seed` and `restore`) ends only the
-processes the slot started: herdr-app, vibestd and the hc core with everything under them. If any other process holds a
-file in `work/`, such as a person's shell, it lists them and refuses. `exec` refuses a directory outside `work/`.
+since the last restore. Use a different name to keep a run. `stop` (also used by `seed`, `restore` and `remove`) ends
+only the processes the slot started: herdr-app, vibestd and the hc core with everything under them. If another process
+holds a file in `work/`, such as a person's shell, it lists the process and refuses. `exec` refuses a directory outside
+`work/`.
 
 ## The slot
 
@@ -39,8 +41,8 @@ lets herdr-app write its platform defaults, then merges the seeded layout's shor
 Only Grok Build's unpacked runtime is shared. In both `work/` and `baseline/`, `home/.grok/runtime` links to
 `/tmp/dg/.grok-runtime`. Grok populates that cache on first use. Its settings, logs and sign-in state stay in each
 slot. The seed recipe disables Grok during vibestd startup so model discovery cannot write to the cache. After
-shutdown it enables Grok and creates the link. Seed and restore copy the link, never its target. **Seed older slots
-again** before restoring them.
+shutdown it enables Grok and creates the link. Seed and restore copy the link, never its target. `remove` deletes the
+slot directory without following links, so the cache survives. **Seed older slots again** before restoring them.
 
 ## The baseline
 
@@ -60,13 +62,13 @@ after a new build, a schema or layout change, or a change to the recipe.
 
 ## In a check
 
-1. `restore`, then `start` (`--app` for a GUI check). Bind the GUI driver to the pid in `work/run/herdr-app.pid` and
+1. `seed`, then `start` (`--app` for a GUI check). Bind the GUI driver to the pid in `work/run/herdr-app.pid` and
    its window, never to an app found by name.
 2. Wait for the expected CLI listings (`exec <slot> repos/shop vibest issue ls`) and the expected window state.
 3. Create what the check needs live, for example a worker on an issue; let vibest allocate its worktree and terminal
    and use the ids it returns. A check written in Bun calls `new Slot(name).liveModel()` for a loopback fake model on a
    new port; it rewrites the Pi profile and must stay running while the check does.
-4. Replay the behavior under test, then `stop`.
+4. Replay the behavior under test. Run `remove` when done, even if the check failed.
 
 Measured on an M-series Mac (2026-12-16): `du -sh` reported 21 MB for a restored slot (baseline and work together)
 and 351 MB for the shared Grok runtime. `start` took about 0.55 s; `stop` 0.65 to 0.85 s; herdr-app showed both projects
