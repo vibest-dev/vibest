@@ -2,7 +2,6 @@ import { h_flex, type ScrollHandle, Tabs } from "gpui-base"
 import { type Context, div, type Element, svg } from "gpui-kit"
 import { run } from "herdr"
 
-import { sessionName } from "../../shared/control-name.ts"
 import { button, tabItem } from "../../shared/controls.ts"
 import { CHROME_ICON, HIT_BOX, icon, iconButton, INLINE_ICON } from "../../shared/icon-button.ts"
 import { RIGHT_PANEL } from "../../shared/layout-tree.ts"
@@ -56,10 +55,8 @@ const statusDot = (t: Theme, status: string | null): Element | null => {
   return div().size(DOT).flex_none().rounded_full().bg(t[tone])
 }
 
-export const tabName = (tab: TopbarTab): string => (tab.kind === "session" ? sessionName(tab, tab.label) : tab.title)
-
 const closeButton = (t: Theme, tab: TopbarTab, onClose: (cx: Context) => void): Element =>
-  button(`ws-tab-x-${tab.key}`, "Close tab", tabName(tab))
+  button(`ws-tab-x-${tab.key}`, "Close tab", tab.controlName)
     .size(HIT_BOX)
     .flex_none()
     .flex()
@@ -110,7 +107,7 @@ const tabElement = (t: Theme, tab: TopbarTab, ui: TopbarUi): Element => {
 
   const tabIcon = tab.kind === "session" && tab.label !== null ? machineIcon(tab.environmentId) : null
 
-  return tabItem(`ws-tab-${tab.key}`, tabName(tab), active)
+  return tabItem(`ws-tab-${tab.key}`, tab.controlName, active)
     .w(TAB_WIDTH)
     .flex_none()
     .h(TAB_HEIGHT)

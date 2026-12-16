@@ -7,6 +7,32 @@ export const controlName = (action: string, target?: string, environment?: strin
   return environment ? `${name} on ${environment}` : name
 }
 
+export const withControlNames = <T>(
+  rows: readonly T[],
+  key: (row: T) => string,
+  title: (row: T) => string,
+): (T & { readonly controlName: string })[] => {
+  const groups = new Map<string, string[]>()
+
+  for (const row of rows) {
+    const name = title(row)
+    const group = groups.get(name)
+
+    if (group) group.push(key(row))
+    else groups.set(name, [key(row)])
+  }
+
+  for (const keys of groups.values()) keys.sort()
+
+  return rows.map((row) => {
+    const name = title(row)
+    const keys = groups.get(name)!
+    const controlName = keys.length === 1 ? name : `${name} (${keys.indexOf(key(row)) + 1})`
+
+    return { ...row, controlName }
+  })
+}
+
 const placeLabel = (environmentId: string, label?: string | null): string | undefined =>
   label === environmentId ? undefined : label?.replace(` (${environmentId})`, "")
 

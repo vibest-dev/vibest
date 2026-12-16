@@ -75,12 +75,18 @@ export default class PanelTabs extends View {
     this.handle.release()
   }
 
+  focusPanel(): void {
+    this.handle.focus()
+    setPanelFocus("panel-tabs", true)
+  }
+
   fileTab(t: Theme, file: PanelFile, on: boolean, compact: boolean): Element {
     const id = `panel-file-${file.on ?? ""}:${file.path}`
     const name = controlName(file.path, undefined, file.on)
     const labelled = on || !compact
 
-    return tabItem(id, name, on)
+    return h_flex()
+      .id(`${id}-body`)
       .h(TAB_HEIGHT)
       .flex_none()
       .max_w(FILE_TAB_MAX)
@@ -95,16 +101,11 @@ export default class PanelTabs extends View {
         this.hoveredFile = hovered ? id : this.hoveredFile === id ? null : this.hoveredFile
         cx.notify()
       })
-      .on_mouse_down("left", (_e, cx) => {
-        this.handle.focus()
-        setPanelFocus("panel-tabs", true)
-        cx.stop_propagation()
-      })
+      .on_mouse_down("left", () => this.focusPanel())
       .on_mouse_down("right", (_e, cx) => {
         cx.stop_propagation()
         openPanelTabContextMenu({ kind: "file", file })
       })
-      .on_click(() => showPanelFile(file))
       .child(fileBadge(t, file.path, true))
       .when(labelled, (el) => el.child(div().flex_initial().min_w(0).truncate().child(fileName(file.path))))
       .when(labelled, (el) =>
@@ -130,7 +131,13 @@ export default class PanelTabs extends View {
             : div().size(HIT_BOX).flex_none(),
         ),
       )
-      .map((el) => h_flex().id(`${id}-wrap`).flex_none().tooltip(file.path).child(el))
+      .tooltip(file.path)
+      .map((el) =>
+        tabItem(id, name, on)
+          .flex_none()
+          .on_click(() => showPanelFile(file))
+          .child(el),
+      )
   }
 
   dragOver(tab: PanelTab, cx: Context): void {
@@ -199,7 +206,8 @@ export default class PanelTabs extends View {
     const labelled = on || !compact
     const n = count(tab, badges)
 
-    return tabItem(`panel-tab-${tab}`, PANEL_LABELS[tab], on)
+    return h_flex()
+      .id(`panel-tab-body-${tab}`)
       .h(TAB_HEIGHT)
       .flex_none()
       .px(8)
@@ -215,10 +223,8 @@ export default class PanelTabs extends View {
 
         cx.notify()
       })
-      .on_mouse_down("left", (_e, cx) => {
-        this.handle.focus()
-        setPanelFocus("panel-tabs", true)
-        cx.stop_propagation()
+      .on_mouse_down("left", () => {
+        this.focusPanel()
         this.dragged = tab
         this.swapped = null
       })
@@ -226,8 +232,9 @@ export default class PanelTabs extends View {
         cx.stop_propagation()
         openPanelTabContextMenu({ kind: "tab", tab })
       })
+      .on_mouse_move((_e, cx) => this.dragOver(tab, cx))
       .on_mouse_up("left", (_e, cx) => this.drop(cx))
-      .on_click(() => showPanelTab(tab))
+      .when(!labelled, (el) => el.tooltip(PANEL_LABELS[tab]))
       .child(svg(icon(PANEL_ICONS[tab])).size(INLINE_ICON).flex_none())
       .when(labelled, (el) => el.child(div().child(PANEL_LABELS[tab])))
       .when(n > 0, (el) => el.child(readable("badge", String(n)).flex_none().text_size(META).text_color(t.dim)))
@@ -239,11 +246,9 @@ export default class PanelTabs extends View {
         ),
       )
       .map((el) =>
-        h_flex()
-          .id(`panel-tab-wrap-${tab}`)
+        tabItem(`panel-tab-${tab}`, PANEL_LABELS[tab], on)
           .flex_none()
-          .on_mouse_move((_e, cx) => this.dragOver(tab, cx))
-          .when(!labelled, (wrap) => wrap.tooltip(PANEL_LABELS[tab]))
+          .on_click(() => showPanelTab(tab))
           .child(el),
       )
   }
@@ -303,8 +308,7 @@ export default class PanelTabs extends View {
       })
       .track_focus(this.handle)
       .on_mouse_down("left", (_e, cx) => {
-        this.handle.focus()
-        setPanelFocus("panel-tabs", true)
+        this.focusPanel()
         cx.notify()
       })
       .on_key_down((e, cx) => {

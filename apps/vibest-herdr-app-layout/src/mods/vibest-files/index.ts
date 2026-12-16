@@ -736,6 +736,7 @@ export default class Files extends View {
                     .on_click((_e, cx) => {
                       this.filterInput.set_value("")
                       this.filter = ""
+                      this.filterInput.focus()
                       cx.notify()
                     })
                     .child(svg(icon("x")).size(INLINE_ICON)),

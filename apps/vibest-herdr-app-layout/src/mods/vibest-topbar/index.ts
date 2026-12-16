@@ -42,7 +42,7 @@ import {
   topbarState,
   type TopbarTab,
 } from "./topbar-state.ts"
-import { tabName, type TopbarUi, topbarView } from "./view.ts"
+import { type TopbarUi, topbarView } from "./view.ts"
 
 interface ActiveProject {
   readonly key: string | null
@@ -239,7 +239,7 @@ export default class Topbar extends View {
 
         closeCurrentProjectTab(tab.projectKey, tab.key, groups, live.sessions, cx)
       },
-      menu: (tab: TopbarTab) => openTopbarTabContextMenu(tab, tabName(tab)),
+      menu: (tab: TopbarTab) => openTopbarTabContextMenu(tab, tab.controlName),
       add: () => this.openNewMenu(false),
     }
 

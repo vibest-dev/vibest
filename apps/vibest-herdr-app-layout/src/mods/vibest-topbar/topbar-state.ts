@@ -1,5 +1,6 @@
 import type { SpaceInfo } from "herdr"
 
+import { sessionName, withControlNames } from "../../shared/control-name.ts"
 import { findNode, type LayoutNode, RIGHT_PANEL, RIGHT_STACK } from "../../shared/layout-tree.ts"
 import type { ProjectGroup } from "../../shared/project-groups.ts"
 import {
@@ -59,7 +60,7 @@ export interface TopbarStartTab {
   readonly title: string
 }
 
-export type TopbarTab = TopbarSessionTab | TopbarStartTab
+export type TopbarTab = (TopbarSessionTab | TopbarStartTab) & { readonly controlName: string }
 
 export interface ActiveTopbarTab {
   readonly index: number
@@ -104,7 +105,7 @@ export const topbarState = (input: TopbarStateInput): TopbarState => {
     const projectKey = input.activeProjectKey
     const list = projectTabList(input.projectTabs, projectKey)
     const liveByKey = new Map(input.sessions.map((s) => [sessionTabKey(s.session), s]))
-    const tabs: TopbarTab[] = []
+    const tabs: (TopbarSessionTab | TopbarStartTab)[] = []
 
     for (const entry of list.entries) {
       const key = entryTabKey(entry)
@@ -140,7 +141,11 @@ export const topbarState = (input: TopbarStateInput): TopbarState => {
 
     return {
       activeProjectKey: projectKey,
-      tabs,
+      tabs: withControlNames(
+        tabs,
+        (tab) => tab.key,
+        (tab) => (tab.kind === "session" ? sessionName(tab, tab.label) : tab.title),
+      ),
       canAdd: input.hasActiveGroup,
       shownPanel,
       sidebarHidden,

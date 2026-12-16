@@ -273,11 +273,12 @@ export default class VibestNewMenu extends View {
     action: (cx: Context) => void,
     hint = "",
     enabled = true,
+    controlName = name,
   ): Element {
     const hoverBg = t.border
     const active = enabled && this.hovered === id
 
-    return button(id, name)
+    return button(id, controlName)
       .role("menu_item")
       .disabled(!enabled)
       .h(ROW_H)
@@ -426,6 +427,7 @@ export default class VibestNewMenu extends View {
                 () => this.startSpaceAgent(spaceId, row.label, row.argv),
                 row.hint,
                 row.enabled,
+                row.controlName,
               ),
             ),
           )
@@ -538,6 +540,7 @@ export default class VibestNewMenu extends View {
                 () => this.startAgent(row.harness),
                 row.hint,
                 row.enabled,
+                row.controlName,
               ),
             ),
           )

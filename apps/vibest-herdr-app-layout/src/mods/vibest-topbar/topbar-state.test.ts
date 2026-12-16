@@ -104,6 +104,7 @@ describe("topbarState", () => {
         label: null,
         sessionId: "ses_1",
         title: "Main thread",
+        controlName: "Main thread",
         status: "working",
         active: false,
         closable: false,
@@ -117,6 +118,35 @@ describe("topbarState", () => {
         },
       },
     ])
+  })
+
+  it("uses separate action targets for two sessions with the same default title", () => {
+    const sessions = ["ses_a", "ses_b"].map((sessionId) => makeSession({ sessionId, title: "Vibest/shop" }))
+
+    const projectTabs = sessions.reduce(
+      (tabs, { session }) =>
+        activateProjectTab(tabs, "shop", {
+          kind: "session",
+          environmentId: LOCAL,
+          sessionId: session.sessionId,
+          title: session.title,
+          topLevel: true,
+          running: true,
+        }),
+      EMPTY_PROJECT_TABS,
+    )
+
+    const state = topbarState({
+      state: mockState(1),
+      layout: null,
+      projectTabs,
+      activeProjectKey: "shop",
+      hasActiveGroup: true,
+      sessions,
+      start: null,
+    })
+
+    expect(state.tabs.map((tab) => tab.controlName).sort()).toEqual(["Vibest/shop (1)", "Vibest/shop (2)"])
   })
 
   it("shows a temporary active New session tab when startRequest is active", () => {
@@ -148,6 +178,7 @@ describe("topbarState", () => {
       key: "start",
       projectKey: "proj-vibest",
       title: "New session",
+      controlName: "New session",
     })
   })
 

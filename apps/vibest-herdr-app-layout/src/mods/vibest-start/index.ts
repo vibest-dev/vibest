@@ -3,7 +3,7 @@ import { type AsyncContext, type Context, div, type Element, svg, View } from "g
 import { checking, knownAgents, type Program } from "herdr"
 
 import { chevron } from "../../shared/card.ts"
-import { environmentName } from "../../shared/control-name.ts"
+import { environmentName, withControlNames } from "../../shared/control-name.ts"
 import { button, readable } from "../../shared/controls.ts"
 import { harnessProblem, harnessView } from "../../shared/harness-list.ts"
 import { harnessVisual } from "../../shared/harness-visual.ts"
@@ -102,13 +102,11 @@ export default class Start extends View {
       .when(open !== null, (el) => el.child(chevron(open).size(INLINE_ICON)))
   }
 
-  row(t: Theme, harness: VibestHarness): Element {
+  row(t: Theme, harness: VibestHarness, icon: string, name: string): Element {
     const problem = harnessProblem(harness.availability)
     const usable = problem === "" && this.starting === null
 
-    const visual = harnessVisual(harness.id, this.known)
-
-    return button(`harness-${harness.id}`, "Start", visual.label)
+    return button(`harness-${harness.id}`, "Start", name)
       .disabled(!usable)
       .h(ROW)
       .px(16)
@@ -122,7 +120,7 @@ export default class Start extends View {
       .text_color(usable ? t.foreground : t.dim)
       .when(usable, (el) => el.cursor_pointer().hover((s) => s.bg(t.hover)))
       .on_click((_, cx) => this.start(harness.id, cx))
-      .child(harnessRowIcon(visual.icon, usable ? t.muted : t.dim))
+      .child(harnessRowIcon(icon, usable ? t.muted : t.dim))
       .child(
         div()
           .flex_1()
@@ -143,6 +141,12 @@ export default class Start extends View {
     const others = request && this.picking ? request.places.filter((p) => p.environmentId !== place?.environmentId) : []
 
     const listed = place === null || checking() ? null : harnessView(state, this.feed.harnesses, place.environmentId)
+
+    const rows = withControlNames(
+      (listed?.harnesses ?? []).map((harness) => ({ harness, visual: harnessVisual(harness.id, this.known) })),
+      (row) => row.harness.id,
+      (row) => row.visual.label,
+    )
 
     const note = this.note || (listed?.failed ? "Couldn't load harnesses" : "")
 
@@ -184,7 +188,7 @@ export default class Start extends View {
                 .children(others.map((m) => this.placeRow(t, m, null))),
             ),
           )
-          .children((listed?.harnesses ?? []).map((harness) => this.row(t, harness)))
+          .children(rows.map((row) => this.row(t, row.harness, row.visual.icon, row.controlName)))
           .when(listed?.loading === true && note === "", (el) =>
             el.child(
               div()

@@ -34,7 +34,7 @@ const DOT = 8
 const DRAG_MIN_W = 24
 
 const closeButton = (t: Theme, tab: SpaceTab, onClose: () => void): Element =>
-  button(`space-tab-x-${tab.key}`, "Close tab", tab.title)
+  button(`space-tab-x-${tab.key}`, "Close tab", tab.controlName)
     .size(HIT_BOX)
     .flex_none()
     .flex()
@@ -75,7 +75,7 @@ const trailingSlot = (t: Theme, tab: SpaceTab, hovered: boolean, ui: SpaceTabsUi
 }
 
 const tabElement = (t: Theme, tab: SpaceTab, ui: SpaceTabsUi): Element =>
-  tabItem(`space-tab-${tab.key}`, tab.title, tab.active)
+  tabItem(`space-tab-${tab.key}`, tab.controlName, tab.active)
     .w(TAB_WIDTH)
     .flex_none()
     .h(TAB_HEIGHT)
