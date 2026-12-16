@@ -646,3 +646,20 @@ jobs:
             fi
             npm dist-tag add "$name@$VERSION" beta </dev/null
           done < "$RUNNER_TEMP/release/npm/publish-order"
+
+  # herdr.dev lists herdr-app-layout/ on main: herdr-app-layout.yml puts this release's layout asset there. The release
+  # was published with GITHUB_TOKEN, which starts no `release` workflow, so this job starts it.
+  herdr-app-layout:
+    needs: [plan, publish]
+    if: >-
+      (github.actor == github.repository_owner || github.actor == 'iamdin') &&
+      (github.triggering_actor == github.repository_owner || github.triggering_actor == 'iamdin')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.plan.outputs.version }}
+        run: gh workflow run herdr-app-layout.yml -R "$GITHUB_REPOSITORY" --ref main -f version="$VERSION"

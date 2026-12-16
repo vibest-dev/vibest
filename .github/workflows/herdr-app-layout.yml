@@ -1,0 +1,76 @@
+name: herdr-app-layout
+
+# herdr.dev installs vibest's herdr-app layout from herdr-app-layout/ on main, and people run the released vibest, so
+# that folder holds the latest release's layout asset, never a build of main's source. release.yml starts this workflow
+# after it publishes a release (a release published with GITHUB_TOKEN starts no `release` workflow); start it by hand for
+# a first run or a retry:
+#   gh workflow run herdr-app-layout.yml -R vibest-dev/vibest --ref main -f version=<version>
+# It downloads that release's vibest-herdr-app-layout-<version>.tar.gz and SHA256SUMS, checks the checksum, and replaces
+# keys.json, layouts/, mods/ and themes/ with the archive's (RECIPE.md and preview.png are written by hand and kept). When
+# that changes the folder, it opens a pull request with one commit. A pull request opened with GITHUB_TOKEN starts no
+# workflow, so it starts ci.yml on the branch by hand, waits for the "check" that main requires, stops the rest of that
+# run (its E2E jobs), and merges with --match-head-commit. It needs "Allow GitHub Actions to create and approve pull
+# requests" on (Settings, Actions, General), and does not rely on auto-merge.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "The released version (x.y.z or x.y.z-beta.n) whose layout goes into herdr-app-layout/"
+        required: true
+        type: string
+
+concurrency:
+  group: herdr-app-layout
+  cancel-in-progress: false
+
+permissions:
+  contents: write # the branch
+  pull-requests: write # the pull request and its merge
+  actions: write # ci.yml on the branch
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      VERSION: ${{ inputs.version }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: main
+      - name: The release's layout into herdr-app-layout/
+        run: |
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-beta\.[0-9]+)?$ ]] || { echo "::error::not a release version: $VERSION"; exit 1; }
+          asset="vibest-herdr-app-layout-$VERSION.tar.gz"
+          got=$(mktemp -d)
+          gh release download "v$VERSION" -R "$GITHUB_REPOSITORY" -D "$got" -p "$asset" -p SHA256SUMS
+          awk -v a="$asset" '$2 == a' "$got/SHA256SUMS" > "$got/want"
+          test -s "$got/want" || { echo "::error::SHA256SUMS of v$VERSION does not list $asset"; exit 1; }
+          (cd "$got" && sha256sum --strict -c want)
+          cd herdr-app-layout
+          rm -rf keys.json layouts mods themes
+          tar -xzf "$got/$asset" keys.json layouts mods themes
+      - name: Pull request, CI and merge
+        run: |
+          git add -A herdr-app-layout
+          if git diff --cached --quiet; then echo "herdr-app-layout/ already holds v$VERSION's layout"; exit 0; fi
+          branch="chore/herdr-app-layout-$VERSION"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -c "$branch"
+          git commit -m "chore(herdr-app): herdr-app-layout/ holds the v$VERSION layout"
+          git push origin "$branch"
+          sha=$(git rev-parse HEAD)
+          gh pr create --base main --head "$branch" --title "chore(herdr-app): herdr-app-layout/ holds the v$VERSION layout" \
+            --body "herdr-app-layout/ from the release asset vibest-herdr-app-layout-$VERSION.tar.gz, checked against v$VERSION's SHA256SUMS (.github/workflows/herdr-app-layout.yml)."
+          gh workflow run ci.yml -R "$GITHUB_REPOSITORY" --ref "$branch"
+          until run=$(gh run list -R "$GITHUB_REPOSITORY" -w ci.yml -b "$branch" -e workflow_dispatch -c "$sha" --json databaseId -q '.[0].databaseId') && [ -n "$run" ]; do sleep 10; done
+          until check=$(gh api "repos/$GITHUB_REPOSITORY/commits/$sha/check-runs?check_name=check" -q '.check_runs[] | select(.status == "completed") | .conclusion') && [ -n "$check" ]; do sleep 30; done
+          gh run cancel "$run" -R "$GITHUB_REPOSITORY" || true
+          test "$check" = success || { echo "::error::check is $check on $sha (run $run)"; exit 1; }
+          gh pr merge "$branch" -R "$GITHUB_REPOSITORY" --squash --delete-branch --match-head-commit "$sha"

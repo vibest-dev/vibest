@@ -26,6 +26,10 @@
    checked. Nothing is rebuilt or repacked after verify. Registry reads can lag a publish: never verify a new tarball
    by reading it back. Only the Public Beta alias step reads dist-tags after publishing, before it moves `beta`.
 
+   After publishing, the release starts `.github/workflows/herdr-app-layout.yml`, which puts the release's
+   `vibest-herdr-app-layout-<version>.tar.gz` into `herdr-app-layout/` (what herdr.dev installs) through a pull request
+   it merges once ci.yml's `check` passes. Start it by hand with `-f version=<version>` to retry.
+
    There is no local release or publish path: nobody tags or publishes from a machine.
 
 3. Within one run, the publish job tries each npm package up to four times, pausing 30 s, 60 s and 120 s between
