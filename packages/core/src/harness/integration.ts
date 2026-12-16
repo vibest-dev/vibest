@@ -134,6 +134,15 @@ const make = Effect.gen(function* () {
       return
     }
 
+    const launchMessage =
+      who.process === undefined ? undefined : yield* sessionStore.launchExecution(who.id, who.process)
+
+    if (launchMessage !== undefined) {
+      yield* sessionStore.acceptExecution(who.id, launchMessage)
+
+      return { executionId: launchMessage }
+    }
+
     const execution = yield* sessions.userPrompt(
       who.id,
       prompt.text,

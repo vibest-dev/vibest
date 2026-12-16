@@ -1298,7 +1298,10 @@ prompt from the entry session or from vibest's own delivery is ignored). Of the 
   conversation id a harness made for the session, the last report wins); vibestd hands over a
   first or restarted execution only after it, and answers with the session's current process id, which the
   integration sends with its later reports, and with `executionId`, the execution the launch of that process opened
-  while it has not started (the first execution of the process, not typed): the integration binds its first turn to it. A Ready is taken only from the current process: one that names an
+  while it has not started (the first execution of the process, not typed): the integration binds its first turn to it. A
+  user prompt the integration reports while that execution has not started starts it and is answered with its id, so a
+  Ready answer that never reached the harness (a busy vibestd) does not leave the launch execution waiting to be called
+  not started. A Ready is taken only from the current process: one that names an
   earlier process counts only when that process ran in the same terminal and the pid is new (a harness an in-place
   restart or move ran with the terminal's first environment); a pid an earlier process reported is a late report
   from it and changes nothing.
