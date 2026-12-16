@@ -4,11 +4,11 @@ import { home } from "herdr"
 
 import { actionPill } from "../../shared/card.ts"
 import { openProjectContextMenu } from "../../shared/context-menu.ts"
-import { iconButton, INLINE_ICON } from "../../shared/icon-button.ts"
+import { icon, iconButton, INLINE_ICON } from "../../shared/icon-button.ts"
 import { machineIcon } from "../../shared/machine-icons.ts"
 import { lettersOn } from "../../shared/mark-style.ts"
 import { MARK, markDot, markTile } from "../../shared/mark-tile.ts"
-import { otherEnvironments, type ProjectGroup } from "../../shared/project-groups.ts"
+import { otherEnvironments, type ProjectGroup, type ProjectMember } from "../../shared/project-groups.ts"
 import { chosenMark, type MarkChoice } from "../../shared/project-mark.ts"
 import { projectStatus } from "../../shared/project-status.ts"
 import { openProject, openProjectNewMenu, relativeTime, type Selected, statusText } from "../../shared/session-ui.ts"
@@ -107,6 +107,19 @@ export class ProjectsView {
     ].join("\n")
   }
 
+  elsewhere(g: ProjectGroup, members: readonly ProjectMember[]): Element {
+    const places = [...new Map(members.map((m) => [m.environmentId, m])).values()]
+    const [only] = places
+    const on = g.members.some((m) => m.label === null) ? "Also on" : "On"
+    const picture = places.length === 1 && only ? machineIcon(only.machine ?? only.environmentId) : icon("server")
+
+    return div()
+      .id(`on-${g.key}`)
+      .flex_none()
+      .tooltip(`${on} ${places.map((m) => m.label).join(", ")}`)
+      .child(svg(picture).size(INLINE_ICON).text_color(this.t.dim))
+  }
+
   group(g: ProjectGroup, index: number): Element {
     const t = this.t
     const ui = this.ui
@@ -145,18 +158,10 @@ export class ProjectsView {
         .flex_none()
         .gap(8)
         .items_center()
-        .children(
-          elsewhere.map((member) =>
-            svg(machineIcon(member.machine ?? member.environmentId))
-              .id(`on-${member.environmentId}-${g.key}`)
-              .size(INLINE_ICON)
-              .flex_none()
-              .text_color(t.dim)
-              .tooltip(g.members.some((m) => m.label === null) ? `Also on ${member.label}` : `On ${member.label}`),
-          ),
-        )
+        .when(elsewhere.length > 0, (el) => el.child(this.elsewhere(g, elsewhere)))
+        .when(status === null && hovered, (el) => el.child(plus))
         .when(status !== null, (el) => el.child(status!))
-        .when(hovered, (el) =>
+        .when(status !== null && hovered, (el) =>
           el.child(
             h_flex()
               .absolute()
