@@ -4,12 +4,12 @@ import { home } from "herdr"
 
 import { actionPill } from "../../shared/card.ts"
 import { openProjectContextMenu } from "../../shared/context-menu.ts"
-import { iconButton } from "../../shared/icon-button.ts"
+import { iconButton, INLINE_ICON } from "../../shared/icon-button.ts"
 import { machineIcon } from "../../shared/machine-icons.ts"
 import { otherEnvironments, type ProjectGroup } from "../../shared/project-groups.ts"
 import { chosenMark, type MarkChoice } from "../../shared/project-mark.ts"
 import { openProject, openProjectNewMenu, relativeTime, type Selected, statusText } from "../../shared/session-ui.ts"
-import { BODY, META } from "../../shared/text-size.ts"
+import { BODY, META, SECTION } from "../../shared/text-size.ts"
 import type { Theme } from "../../shared/theme-colors.ts"
 import { CLEAR, RADIUS, RADIUS_SMALL } from "../../shared/tokens.ts"
 import type { MachineLinkRow } from "./machine-links.ts"
@@ -158,7 +158,7 @@ export class ProjectsView {
           elsewhere.map((member) =>
             svg(machineIcon(member.machine ?? member.environmentId))
               .id(`on-${member.environmentId}-${g.key}`)
-              .size(MARK)
+              .size(INLINE_ICON)
               .flex_none()
               .text_color(t.dim)
               .tooltip(g.members.some((m) => m.label === null) ? `Also on ${member.label}` : `On ${member.label}`),
@@ -201,7 +201,7 @@ export class ProjectsView {
       )
       .child(
         svg(machineIcon(row.environmentId ?? row.name))
-          .size(MARK)
+          .size(INLINE_ICON)
           .flex_none()
           .text_color(t.dim),
       )
@@ -270,7 +270,7 @@ export class ProjectsView {
         .text_size(META)
         .text_color(t.dim)
         .gap(8)
-        .child(div().flex_none().child("Projects"))
+        .child(div().flex_none().text_size(SECTION).font_semibold().text_color(t.muted).child("Projects"))
         .child(div().flex_1().min_w(0).truncate().text_right().child(note))
         .child(iconButton(t, "project-new", "plus", () => this.ui.addProject())),
       projectRows,
