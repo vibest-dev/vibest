@@ -160,12 +160,16 @@ const fileRow = (t: Theme, ui: ChangesUi, f: ChangedFile): Element => {
     .when(f.del > 0, (el) => el.child(div().text_size(META).text_color(t.ansi1).child(`−${f.del}`)))
 }
 
-const diffRow = (t: Theme, row: DiffRow, gutter: number, width: number): Element => {
-  const line = h_flex().w_full().min_w(width).whitespace_nowrap()
+const diffRow = (t: Theme, row: DiffRow, size: number, gutter: number): Element => {
+  const height = rowHeight(size)
 
-  if (row.kind === "@") return line.px(12).bg(t.raised).text_color(t.dim).child(row.text)
+  if (row.kind === "@")
+    return div().w_full().px(12).h(height).flex_none().truncate().bg(t.raised).text_color(t.dim).child(row.text)
 
-  return line
+  return h_flex()
+    .w_full()
+    .h(height)
+    .flex_none()
     .gap(10)
     .when(row.kind === "+", (el) => el.bg(`${t.ansi2}18`))
     .when(row.kind === "-", (el) => el.bg(`${t.ansi1}18`))
@@ -177,14 +181,12 @@ const diffRow = (t: Theme, row: DiffRow, gutter: number, width: number): Element
         .text_color(t.dim)
         .child(row.number === undefined ? "" : String(row.number)),
     )
-    .child(div().flex_none().child(row.text))
+    .child(div().flex_1().min_w(0).truncate().child(row.text))
 }
 
 export const changesView = (t: Theme, ui: ChangesUi): Element => {
   const size = terminalFontSize()
   const gutter = Math.ceil(ui.gutterChars * charWidth(size)) + 2
-  const width = Math.ceil(ui.longest * charWidth(size)) + gutter + 20
-  const diff = JSON.stringify(["changes-diff", ui.shown?.path, ui.open])
   const add = ui.files.reduce((n, f) => n + f.add, 0)
   const del = ui.files.reduce((n, f) => n + f.del, 0)
   const font = terminalFont() || HERDR_TERMINAL_FONT
@@ -245,19 +247,32 @@ export const changesView = (t: Theme, ui: ChangesUi): Element => {
         .relative()
         .font_family(font)
         .text_size(size)
-        .line_height(rowHeight(size))
-        .when(ui.rows.length > 0, (el) =>
-          el
+        .child(
+          div()
+            .id("changes-diff-x")
+            .size_full()
+            .overflow_x_scrollbar()
             .child(
-              v_virtual_list(
-                diff,
-                ui.rows.length,
-                rowHeight(size),
-                (i) => String(i),
-                (range) => ui.rows.slice(range.start, range.end).map((row) => diffRow(t, row, gutter, width)),
-              ).size_full(),
-            )
-            .child(Scrollbar.new(diff).mode("always").absolute().inset_0()),
+              div()
+                .w_full()
+                .min_w(Math.max(300, ui.longest * charWidth(size) + gutter + 20))
+                .h_full()
+                .child(
+                  v_virtual_list(
+                    "changes-diff",
+                    ui.rows.length,
+                    rowHeight(size),
+                    (i) => String(i),
+                    (range) => ui.rows.slice(range.start, range.end).map((row) => diffRow(t, row, size, gutter)),
+                  ).size_full(),
+                ),
+            ),
+        )
+        .child(Scrollbar.vertical("changes-diff").viewport_from_layout().absolute().inset_0())
+        .when(ui.open === null && ui.files.length > 0, (el) =>
+          el.child(
+            div().absolute().top(6).px(12).text_size(META).text_color(t.dim).child("Select a file to view its changes"),
+          ),
         ),
     )
 }
