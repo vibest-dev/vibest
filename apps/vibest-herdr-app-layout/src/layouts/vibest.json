@@ -19,7 +19,7 @@
         "px": 256
       },
       "min": 208,
-      "max": 480,
+      "max": 400,
       "background": "chrome",
       "resizable": false,
       "children": [
@@ -140,7 +140,7 @@
               "type": "column",
               "hidden": false,
               "size": {
-                "px": 480
+                "weight": 0.9
               },
               "min": 364,
               "max": 900,
