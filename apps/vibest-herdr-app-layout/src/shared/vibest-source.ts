@@ -121,6 +121,19 @@ const everyPage = async <T>(page: (cursor?: string) => Promise<Page<T> | null>, 
   return [...(current?.data ?? []), ...rest]
 }
 
+export const updateIssue = async (
+  { issueId, projectId }: VibestIssue,
+  environmentId: string,
+  payload: { title: string } | { status: VibestIssueStatus },
+): Promise<void> => {
+  await call("issue.update", { params: { issueId }, projectId, environmentId, payload })
+}
+
+export const projectSessions = (projectId: string, environmentId: string) =>
+  everyPage((cursor) =>
+    call("session.list", { projectId, environmentId, query: { stopped: "true", limit: LIMIT, cursor } }),
+  )
+
 export const worktreeOwners = async (projectId: string, environmentId: string) => {
   const page = await call("worktree.list", { projectId, environmentId })
 

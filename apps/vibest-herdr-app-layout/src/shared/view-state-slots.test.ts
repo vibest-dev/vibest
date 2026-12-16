@@ -14,7 +14,7 @@ describe("view state slots", () => {
 
   it("falls back to each setting's default when nothing is stored", () => {
     expect(VIEW.projectTabs.parse(null)).toEqual({ byProject: {} })
-    expect(VIEW.panelTabs.parse(null)).toEqual(["overview", "agents", "changes"])
+    expect(VIEW.panelTabs.parse(null)).toEqual(["overview", "agents", "issues", "changes"])
     expect(VIEW.panelFiles.parse("")).toEqual([])
     expect(VIEW.inspectorTab.parse(null)).toBe("overview")
     expect(VIEW.shownFile.parse(null)).toBeNull()

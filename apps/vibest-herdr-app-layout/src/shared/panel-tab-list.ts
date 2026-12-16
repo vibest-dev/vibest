@@ -26,7 +26,7 @@ export const PANEL_ICONS = {
   changes: "git-compare",
 } as const satisfies Record<PanelTab, string>
 
-const DEFAULT_OPEN: readonly PanelTab[] = ["overview", "agents", "changes"]
+const DEFAULT_OPEN: readonly PanelTab[] = ["overview", "agents", "issues", "changes"]
 
 const pinnedFirst = (open: readonly PanelTab[]): readonly PanelTab[] => [
   PINNED_TAB,

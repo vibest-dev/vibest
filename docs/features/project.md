@@ -53,6 +53,12 @@ The local interface, which acts for the user and has no repository of its own, n
 every Project's issues and `issue.get` takes only an issue id (P15). None of these records a Project: from a
 repository that is no Project the CLI answers `ProjectNotFound` (P14).
 
+In herdr-app, Issues is open by default on a fresh layout. Search matches titles and chips; filter by status or switch
+between list and board. In review and Blocked come first. Done and Canceled start folded. Click a status icon to change
+it, or right-click a row to change status or rename the issue as the user. A row opens its first artifact file, otherwise
+its GitHub pull request, otherwise a linked live session. Each chip opens its own target; stopped sessions keep their
+titles but have no terminal to show. A session's activity does not change the issue status.
+
 ## P11. Attention queue
 
 An agent asks the user with `vibest attention open <summary>`, optionally with a ui it wrote as A2UI Express

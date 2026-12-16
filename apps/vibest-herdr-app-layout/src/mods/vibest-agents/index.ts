@@ -10,6 +10,7 @@ import { themeColors } from "../../shared/theme-colors.ts"
 import { projectSnapshot, SharedVibestState } from "../../shared/vibest-source.ts"
 import { viewState } from "../../shared/view-state.ts"
 import type { InspectorUi } from "./inspector-types.ts"
+import { IssueState } from "./issue-state.ts"
 import {
   activeProjectMember,
   failedBundle,
@@ -48,6 +49,7 @@ export default class Agents extends View {
   tab: InspectorTab
   flipped: Set<string>
   issuesView: IssuesView
+  issues: IssueState
   handle: FocusHandle
   bundles: Map<string, ProjectBundle>
   inFlight: Set<string>
@@ -64,6 +66,7 @@ export default class Agents extends View {
     this.tab = inspectorTab()
     this.flipped = new Set()
     this.issuesView = viewState.issuesView.get()
+    this.issues = new IssueState(cx)
     this.bundles = new Map()
     this.inFlight = new Set()
     this.again = new Set()
@@ -122,10 +125,20 @@ export default class Agents extends View {
 
   close(): void {
     setPanelFocus("agents", false)
+    this.issues.close()
     this.handle.release()
   }
 
   onKeyDown(e: KeyEvent, cx: Context): void {
+    if (e.key === "escape" && this.issues.editing) {
+      this.issues.editing = null
+      this.handle.focus()
+      cx.stop_propagation()
+      cx.notify()
+
+      return
+    }
+
     if (e.keystroke !== "cmd-w") return
 
     cx.stop_propagation()
@@ -177,7 +190,12 @@ export default class Agents extends View {
     const bundle = withFeedIssues(loaded, member?.project.project.projectId, this.feed.issues)
 
     if (!checking()) {
-      setPanelFocus("agents", this.handle.is_focused())
+      if (this.tab === "issues" && bundle && member) {
+        const canRead = mayRead(state, this.feed.lease, member, this.startedAt, Date.now())
+        this.issues.sync(member, bundle, state.sessions, canRead)
+      }
+
+      setPanelFocus("agents", this.handle.is_focused() || this.issues.inputFocused)
       publishBadges(inspectorBadges(chosen, bundle))
     }
 
@@ -186,6 +204,7 @@ export default class Agents extends View {
       now: this.now,
       flipped: this.flipped,
       issuesView: this.issuesView,
+      issues: this.issues,
       toggleIssuesView: (cx) => {
         this.issuesView = this.issuesView === "board" ? "list" : "board"
         viewState.issuesView.set(this.issuesView)

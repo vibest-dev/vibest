@@ -138,6 +138,17 @@ export const loudest = (statuses: readonly AgentStatus[]): Activity =>
     "idle",
   )
 
+export const STATUS_LABEL: Record<AgentStatus, string | null> = {
+  idle: null,
+  working: "Working",
+  blocked: "Needs you",
+  done: "Done",
+  error: "Error",
+  unknown: null,
+}
+
+export const statusLabel = (status: AgentStatus): string => STATUS_LABEL[status] ?? "Idle"
+
 export const STATUS_TONE = {
   idle: "idle",
   working: "working",

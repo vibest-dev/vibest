@@ -10,7 +10,6 @@ import {
   isBusy,
   sameSession,
   sessionKey,
-  type SessionRef,
   type IssueUpdate,
   loginCommand,
   type VibestEnvironment,
@@ -136,12 +135,12 @@ export const activeProjectMember = (
   return group.members[0] ?? null
 }
 
-const ISSUE_ORDER: readonly VibestIssueStatus[] = [
-  "backlog",
-  "todo",
-  "in_progress",
+export const ISSUE_ORDER: readonly VibestIssueStatus[] = [
   "in_review",
   "blocked",
+  "in_progress",
+  "todo",
+  "backlog",
   "done",
   "canceled",
 ]
@@ -162,31 +161,7 @@ export const issueLabel = (status: VibestIssueStatus): string => ISSUE_LABELS[st
 
 export const isClosedIssue = (status: VibestIssueStatus): boolean => status === "done" || status === "canceled"
 
-export interface IssueGroup {
-  readonly status: VibestIssueStatus
-  readonly issues: readonly VibestIssue[]
-}
-
-export const groupIssues = (issues: readonly VibestIssue[]): IssueGroup[] =>
-  ISSUE_ORDER.flatMap((status) => {
-    const inStatus = issues.filter((issue) => issue.status === status).sort((a, b) => a.number - b.number)
-
-    return inStatus.length > 0 ? [{ status, issues: inStatus }] : []
-  })
-
 export type { IssuesView } from "../../shared/view-state-slots.ts"
-
-export interface IssueBoard {
-  readonly columns: readonly IssueGroup[]
-  readonly empty: readonly VibestIssueStatus[]
-}
-
-export const issueBoard = (issues: readonly VibestIssue[]): IssueBoard => {
-  const columns = groupIssues(issues)
-  const filled = new Set(columns.map((column) => column.status))
-
-  return { columns, empty: ISSUE_ORDER.filter((status) => !filled.has(status)) }
-}
 
 export const openIssueCount = (issues: readonly VibestIssue[]): number =>
   issues.filter((issue) => !isClosedIssue(issue.status)).length
@@ -206,20 +181,6 @@ export const artifactRelPath = (ref: string): string | null => {
   const rel = normalized.slice(artifacts.length)
 
   return rel === "" ? null : rel
-}
-
-export interface SessionChipInfo {
-  readonly session: VibestSession | null
-  readonly label: string
-}
-
-export const sessionChipInfo = (ref: SessionRef, sessions: readonly VibestSession[]): SessionChipInfo => {
-  const match = sessions.find((s) => sameSession(s.session, ref)) ?? null
-
-  return {
-    session: match,
-    label: match?.session.title || ref.sessionId,
-  }
 }
 
 export interface AgentCard {
