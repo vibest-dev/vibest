@@ -48,3 +48,9 @@ when vibestd starts, and start nothing. That later run starts with what vibest r
 session records, keys from the vault by reference) plus the runtime's own environment: `--env` and the environment of
 the shell a person typed bare `vibest` in apply to the first run only (S1). A harness still running when its ready timeout expires, without having reported
 ready, leaves no terminal behind. `vibest archive` closes the terminal of a session that is still running.
+
+## S88. herdr-core and vibestd restart together
+
+When herdr-core and vibestd both restart, no harness vibest started runs on outside vibest: a terminal the core
+brings back runs no harness, vibest records each harness's exit, and the sessions
+stay (`vibest ls --stopped` lists them). A message sent to a session then starts it on its own conversation.

@@ -9,6 +9,7 @@ import delivery from "./scenarios/delivery.ts"
 import entrySession from "./scenarios/entry.ts"
 import exits from "./scenarios/exits.ts"
 import harness from "./scenarios/harness.ts"
+import hcPi from "./scenarios/hc-pi.ts"
 import hcTerminals from "./scenarios/hc-terminals.ts"
 import hc from "./scenarios/hc.ts"
 import herdrApp from "./scenarios/herdr-app.ts"
@@ -57,7 +58,7 @@ export const areas = {
   inbox: area(inbox),
   exits: area(exits),
   restart: area(restart, restartEntry, restartHc),
-  hc: area(hc, hcTerminals),
+  hc: area(hc, hcTerminals, hcPi),
   rex: area(rex),
   opencode: area(opencode),
   sessions: area(sessions),

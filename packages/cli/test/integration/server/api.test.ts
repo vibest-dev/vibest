@@ -346,7 +346,7 @@ describe("vibest.sock", () => {
   )
 
   test(
-    "a Turn 1 reported as typed while the launch execution is open completes that execution once, with the reply its creator reads",
+    "a Turn 1 reported as typed while the launch execution is open starts that execution and completes it once, with the reply its creator reads",
     Effect.gen(function* () {
       const raw = yield* client
       const sessionStore = yield* SessionStore.Service
@@ -378,6 +378,10 @@ describe("vibest.sock", () => {
       assert.deepStrictEqual(yield* pi("hook.prompt", JSON.stringify({ type: "input", text: "work" })), {
         executionId: launch,
       })
+      assert.isTrue(
+        yield* sessionStore.executionWasAccepted(id, launch),
+        "the launch execution has started, so a turn longer than the ready timeout is not called not started",
+      )
       yield* pi("hook.executionEnd", JSON.stringify({ type: "execution.end", reply: "the child's answer" }))
       yield* until(sessionStore.getSession(id), (row) => (row ? executionStateOf(row) : undefined) === "completed")
 

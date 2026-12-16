@@ -59,6 +59,25 @@ describe("launchLine", () => {
     }).pipe(Effect.provide(services)),
   )
 
+  it.effect("the harness gets no terminal resume token, so only vibest restarts it after its terminal comes back", () =>
+    Effect.gen(function* () {
+      const { dir } = yield* argvScript
+
+      const launch = {
+        harness: "test",
+        argv: ["sh", "-c", 'printf "%s" "${OSC7577_TOKEN-unset}"'],
+        env: { VIBEST_SESSION_ID: "abcd1234-abcd-4abc-8abc-abcd1234abcd", VIBEST_HOME: dir },
+      }
+
+      const child = Bun.spawn([...(yield* launchLine(launch))], {
+        stdout: "pipe",
+        env: { ...Bun.env, OSC7577_TOKEN: "t" },
+      })
+
+      assert.strictEqual(yield* Effect.promise(() => new Response(child.stdout).text()), "unset")
+    }).pipe(Effect.provide(services)),
+  )
+
   it.effect(
     "a long launch is typed as a short line, since a tty drops input past 1024 bytes before the shell reads it",
     () =>
