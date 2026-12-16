@@ -113,7 +113,7 @@ export const nextTarget = (
   if (place === null) return null
 
   const picked = picks.get(place.project) ?? null
-  const key = picked === null ? place.key : JSON.stringify([place.project, picked])
+  const key = picked === null ? place.key : JSON.stringify(["picked", place.project, picked])
 
   if (previous?.key !== key) return { key, place, picked }
 

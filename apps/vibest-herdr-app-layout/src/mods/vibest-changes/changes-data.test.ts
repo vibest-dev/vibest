@@ -159,4 +159,28 @@ describe("target", () => {
     expect(picked?.picked).toBe("/wt/b")
     expect(nextTarget(picked, place("/repo"), picks)).toBe(picked)
   })
+
+  it("keeps a pick of the worktree already shown after focus moves", () => {
+    const picks = new Map<string, string>()
+    const shown = nextTarget(null, place("/repo"), picks)
+
+    picks.set("p", "/repo")
+    const picked = nextTarget(shown, place("/repo"), picks)
+
+    expect(picked?.picked).toBe("/repo")
+
+    const after = nextTarget(picked, place("/wt/a"), picks)
+
+    expect(after).toBe(picked)
+    expect(
+      shownBranch(
+        [
+          { path: "/repo", name: "main", title: null },
+          { path: "/wt/a", name: "feat/a", title: null },
+        ],
+        after!.place.wanted,
+        after!.picked,
+      )?.path,
+    ).toBe("/repo")
+  })
 })
