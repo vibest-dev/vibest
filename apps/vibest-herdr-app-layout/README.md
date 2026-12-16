@@ -20,6 +20,18 @@ the state vibestd reports; an offline one is left out, and so is an offline mach
 
 All data comes from vibest. The interface never shows vibest's raw error text.
 
+## Keyboard shortcuts (macOS)
+
+- `cmd-t` or `cmd-n` opens the new session menu in a project. Choose a harness to start a session.
+- `cmd-1` through `cmd-9` select a tab by position. `ctrl-1` through `ctrl-9` open a project by position in the sidebar.
+- `cmd-w` closes New session, a closable panel tab or a tab in a plain space. Closing New session returns to the
+  project's previous conversation or, if none is running, its Overview. It does not close a running top-level session.
+- `cmd-shift-w` closes a pane in a plain space or a non-session pane.
+- `cmd-d` and `cmd-shift-d` go to the program in the terminal. They do not split the pane.
+
+Herdr-app 0.1.21's command palette shows global shortcuts even when this layout overrides them. The Keybinds
+dialog lists both bindings. The layout binding wins over the global one.
+
 ## Files
 
 Source lives in `src/`, laid out like the herdr-app home it installs into (`~/.config/herdr-app`, or
@@ -63,7 +75,7 @@ root (row, padding 0 4)
    │  ├─ workspace-main (column, at least 320 px)
    │  │  ├─ chat-tabs      vibest-panel-tabs: only when the chat is the full-screen tab
    │  │  ├─ topbar         vibest-topbar: the project's tabs, the new-tab menu, panel toggles
-   │  │  └─ main (stack)   terminals | start (vibest-start)
+   │  │  └─ main (stack)   terminals | start | project-home (vibest-start)
    │  └─ right-panel (column, 7/12 of the workspace by default, at least 364 px)
    │     ├─ right-tabs     vibest-panel-tabs
    │     └─ right-body (row)
@@ -222,5 +234,6 @@ one per project, most recently opened first, with the previous project picked. `
 while `ctrl` stays held; releasing `ctrl` (or `enter`, or a click) opens the picked project, and `escape` closes it
 with no change. A card shows the project's name, how many sessions need you, work or wait, the newest session, and the
 first lines of the newest reply. The switcher hands the pick to `vibest-sidebar` through the shared values
-`vibest.switcher-open`, `vibest.switcher-steps` and `vibest.project-switch` (`switcher-signal.ts`). `ctrl-shift-l`
-switches back to another layout; deleting the copied files removes it.
+`vibest.switcher-open`, `vibest.switcher-steps` and `vibest.project-switch` (`switcher-signal.ts`).
+
+To switch to the next layout on macOS, press `cmd-shift-l`. To remove the layout, delete the copied files.

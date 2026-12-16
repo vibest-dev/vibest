@@ -9,6 +9,9 @@
     "directory": "apps/vibest-herdr-app-layout"
   },
   "type": "module",
+  "exports": {
+    "./merge-keys": "./src/mods/vibest-sidebar/merge-keys.ts"
+  },
   "scripts": {
     "build": "bun build.ts",
     "check": "for mod in dist/mods/*/; do herdr-app check \"$mod\" || exit 1; rm -f \"$mod\"gpui-kit.d.ts \"$mod\"herdr.d.ts \"$mod\"jsconfig.json; done",

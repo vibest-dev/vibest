@@ -8,10 +8,10 @@ const shipped: Keys = {
   "layout:vibest": {
     "ctrl-tab": "vibest-sidebar.switch",
     "ctrl-shift-tab": "vibest-sidebar.switch-back",
-    "cmd-w": "vibest-sidebar.close-tab",
+    "cmd-w": "vibest-sidebar.close_start_panel_or_space_tab",
     "cmd-shift-w": "vibest-sidebar.close-pane",
     "cmd-t": "vibest-topbar.new",
-    "cmd-n": "vibest-topbar.new-menu",
+    "cmd-n": "vibest-topbar.new",
     "cmd-1": "vibest-topbar.tab:1",
     "cmd-2": "vibest-topbar.tab:2",
     "cmd-3": "vibest-topbar.tab:3",
@@ -79,7 +79,10 @@ describe("mergeKeys", () => {
   })
 
   it("replaces the previous shipped keys whose mod is no longer shipped", () => {
-    expect(mergeKeys(previous, shipped, mods)).toEqual({ keys: shipped, kept: [] })
+    const merged = mergeKeys(previous, shipped, mods)
+
+    expect(merged.keys["layout:vibest"]).toEqual({ ...shipped["layout:vibest"], "cmd-n": "vibest-topbar.new-menu" })
+    expect(merged.kept).toEqual(["layout:vibest cmd-n"])
   })
 
   it("drops a binding to a missing vibest mod when the shipped keys have none", () => {

@@ -1,6 +1,6 @@
 import { h_flex, ScrollHandle, Tabs } from "gpui-base"
 import { type AsyncContext, type Context, div, type Element, type FocusHandle, svg, View } from "gpui-kit"
-import { checking, run, settings } from "herdr"
+import { checking, run, settings, spaces } from "herdr"
 
 import { openPanelTabContextMenu, processContextAction } from "../../shared/context-menu.ts"
 import { controlName } from "../../shared/control-name.ts"
@@ -34,8 +34,9 @@ import {
   showPanelTab,
   updatePanel,
 } from "../../shared/panel-tabs.ts"
+import { ProjectPage } from "../../shared/project-page.ts"
 import { panelProject } from "../../shared/project-selection.ts"
-import { followView, syncStartRequest } from "../../shared/session-ui.ts"
+import { followMain, followView, syncProjectPage } from "../../shared/session-ui.ts"
 import { BODY, META } from "../../shared/text-size.ts"
 import { type Theme, themeColors } from "../../shared/theme-colors.ts"
 import { cardTab } from "../../shared/tokens.ts"
@@ -55,6 +56,7 @@ export default class PanelTabs extends View {
   width: number
   fileWidth: number
   watch?: WatchOwner
+  page = new ProjectPage()
 
   init(_props: Record<string, never>, cx: AsyncContext): void {
     this.handle = cx.focus_handle()
@@ -187,8 +189,9 @@ export default class PanelTabs extends View {
     const full = chat || mode === "panel"
 
     if (!checking() && mode === "panel") {
-      syncStartRequest()
-      followView()
+      const page = syncProjectPage(this.page, spaces())
+
+      if (!followView()) followMain(page?.child ?? "terminals")
     }
 
     const { chosen, member, key, groups, sessions } = panelProject()

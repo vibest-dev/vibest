@@ -135,6 +135,15 @@
                       "content": {
                         "mod": "vibest-start"
                       }
+                    },
+                    {
+                      "id": "project-home",
+                      "type": "block",
+                      "background": "background",
+                      "content": {
+                        "mod": "vibest-start",
+                        "props": { "home": true }
+                      }
                     }
                   ],
                   "padding": [6, 6]

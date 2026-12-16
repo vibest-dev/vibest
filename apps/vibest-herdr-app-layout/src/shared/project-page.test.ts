@@ -1,0 +1,48 @@
+import { expect, it } from "vitest"
+
+import { resolveSelection } from "./focus-target.ts"
+import { PROJECT_HOME } from "./layout-tree.ts"
+import { projectGroups } from "./project-groups.ts"
+import { closeStartPage, ProjectPage, type StartRequest } from "./project-page.ts"
+import { LOCAL, mockState, projectOf, sessionOf } from "./vibest-mock.ts"
+
+it("leaves a closed start tab on docs Overview until Go to selects Grok in shop", () => {
+  const sessions = ["pi", "grok"].map((harness) =>
+    sessionOf({ projectId: "shop", sessionId: harness, harness, address: harness }),
+  )
+
+  const groups = projectGroups({
+    ...mockState(1),
+    projects: ["shop", "docs"].map((projectId) => projectOf({ projectId, directory: `/${projectId}` })),
+    sessions,
+  })
+
+  const docs = groups[1]!
+  const page = new ProjectPage()
+
+  let start: StartRequest | null = {
+    key: docs.key,
+    label: "docs",
+    fresh: false,
+    places: [],
+    environmentId: LOCAL,
+    launched: null,
+  }
+
+  let homeKey: string | null = null
+
+  expect(page.sync("pi", start, homeKey)?.child).toBe("start")
+  closeStartPage(groups, start, {
+    setStart: (value) => {
+      start = value
+    },
+    restore: () => expect.unreachable(),
+    overview: (group) => {
+      homeKey = group.key
+    },
+  })
+  expect(start).toBeNull()
+  expect(page.sync("pi", start, homeKey)).toEqual({ key: docs.key, child: PROJECT_HOME, start: null })
+  expect(page.sync("grok", start, homeKey)).toBeNull()
+  expect(resolveSelection(groups, new Set(["grok"]))?.top).toBe(sessions[1])
+})

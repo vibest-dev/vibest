@@ -4,18 +4,28 @@ import { hc, notify, type PaneInfo, panes, run, setShared, shared, type SpaceInf
 
 import { readable } from "./controls.ts"
 import type { Selected } from "./focus-target.ts"
-import { findNode, WORKSPACE } from "./layout-tree.ts"
+import { findNode, MAIN, PROJECT_HOME, RIGHT_PANEL, WORKSPACE } from "./layout-tree.ts"
 import { liveLayout } from "./live-layout.ts"
 import { openMenu } from "./menu-overlay.ts"
 import { clearPanelFocus, isPanelFocused, markPanelClosedNow, recentlyClosedPanel } from "./panel-focus.ts"
-import { closeActivePanelTab } from "./panel-tabs.ts"
+import { closeActivePanelTab, setPanelMode, updatePanel } from "./panel-tabs.ts"
 import { mainSession, type ProjectGroup } from "./project-groups.ts"
-import { startRequest, type StartRequest, type StartPlace } from "./project-selection.ts"
+import { closeStartPage, type MainChild, type ProjectPage, type StartPlace, type StartRequest } from "./project-page.ts"
+import {
+  memberKeyOf,
+  projectHomeKey,
+  projectPageKey,
+  selected,
+  startPlace,
+  startPlaces,
+  startRequest,
+} from "./project-selection.ts"
 import {
   isProjectSpace,
   tabSessionRef,
   local,
   moveCommand,
+  nativeTabTitle,
   opensByPeek,
   projectSpace,
   spaceUpkeep,
@@ -75,9 +85,7 @@ const PENDING_LAUNCH_MS = 30_000
 
 const sessionTab = (s: VibestSession): string => `${TAB_PREFIX}${s.session.sessionId}`
 
-export { selected, startRequest, type StartPlace } from "./project-selection.ts"
-
-export type { Selected }
+export { projectHomeKey, projectPageKey, selected, type Selected, startPlace, type StartPlace, startRequest }
 
 export interface ProjectRef {
   readonly key: string
@@ -122,9 +130,8 @@ const recentProjects = (groups: readonly ProjectGroup[]): readonly string[] =>
   viewState.recentProjects.get().filter((key) => groups.some((group) => group.key === key))
 
 const START = SIGNAL.starting
-const MAIN = "main"
 
-export const syncStartRequest = (allSpaces: readonly SpaceInfo[] = spaces()): StartRequest | null => {
+const syncStartRequest = (allSpaces: readonly SpaceInfo[]): StartRequest | null => {
   const start = startRequest()
 
   if (!start || start.originSpace === undefined) return start
@@ -147,12 +154,18 @@ export const syncStartRequest = (allSpaces: readonly SpaceInfo[] = spaces()): St
   return start
 }
 
+export const syncProjectPage = (page: ProjectPage, allSpaces: readonly SpaceInfo[]) => {
+  const tab = allSpaces.find((s) => s.active)?.tabs.find((t) => t.active)?.id ?? null
+
+  return page.sync(tab, syncStartRequest(allSpaces), projectHomeKey())
+}
+
 export type ViewMode = "project" | "space"
 
 const VIEW_CHILD: Record<ViewMode, string> = { project: "project-view", space: "space-view" }
 
 export const viewMode = (): ViewMode => {
-  if (startRequest() !== null) return "project"
+  if (projectPageKey() !== null) return "project"
 
   const active = spaces().find((s) => s.active)
 
@@ -169,14 +182,9 @@ export const followView = (): boolean => {
   return true
 }
 
-export type MainChild = "terminals" | "start"
-
 export const followMain = (child: MainChild): void => {
   if (findNode(liveLayout(), MAIN)?.active !== child) run("layout.select", { stack: MAIN, child })
 }
-
-export const startPlace = (request: StartRequest): StartPlace | undefined =>
-  request.places.find((p) => p.environmentId === request.environmentId)
 
 const setStart = (request: StartRequest | null): void => setShared(START, request ? JSON.stringify(request) : null)
 
@@ -294,9 +302,8 @@ const shownSpace = (): string | null => spaces().find((s) => s.active && !isProj
 
 export const currentPlace = (groups: readonly ProjectGroup[]): string | null => {
   if (viewMode() === "space") return shownSpace()
-  const start = startRequest()
 
-  return start && groups.some((g) => g.key === start.key) ? start.key : (recentProjects(groups)[0] ?? null)
+  return selected(groups)?.group.key ?? recentProjects(groups)[0] ?? null
 }
 
 export const followSpace = (): void => {
@@ -310,13 +317,6 @@ export const openTop = (group: ProjectGroup, top: VibestSession, cx: Context): v
 
   if (top.address) showMain(top.address, group, top, cx)
 }
-
-const startPlaces = (group: ProjectGroup): StartPlace[] =>
-  group.members.map(({ project, ...place }) => ({
-    ...place,
-    projectId: project.project.projectId,
-    directory: project.project.directory,
-  }))
 
 export const newTop = (group: ProjectGroup, fresh: boolean): void => {
   remember(group.key)
@@ -487,6 +487,20 @@ export const openProject = (group: ProjectGroup, cx: Context): void => {
   else newTop(group, false)
 }
 
+export const closeStartTab = (groups: readonly ProjectGroup[], cx: Context): void => {
+  closeStartPage(groups, startRequest(), {
+    setStart,
+    restore: (group) => openProject(group, cx),
+    overview: (group) => {
+      clearPanelFocus()
+      updatePanel({ active: "overview" }, memberKeyOf(group.members[0]!))
+      run("layout.select", { stack: MAIN, child: PROJECT_HOME })
+
+      if (findNode(liveLayout(), RIGHT_PANEL)?.hidden) setPanelMode("split")
+    },
+  })
+}
+
 export const closeCurrentProjectTab = (
   projectKey: string,
   key: string,
@@ -508,9 +522,9 @@ export const closeCurrentProjectTab = (
 }
 
 const activeProjectKey = (groups: readonly ProjectGroup[], sessions: readonly VibestSession[]): string | null => {
-  const start = startRequest()
+  const pageKey = projectPageKey()
 
-  if (start) return start.key
+  if (pageKey !== null) return pageKey
 
   if (viewMode() === "space") return null
 
@@ -591,11 +605,7 @@ export const closeActiveTab = (
     return
   }
 
-  if (startRequest() !== null) {
-    showTabs()
-
-    return
-  }
+  if (projectPageKey() !== null) return closeStartTab(groups, cx)
 
   const tabs = readProjectTabs()
   const target = focusedVibestSession(groups, sessions, panes())
@@ -641,7 +651,7 @@ const keepSpaces = (groups: readonly ProjectGroup[], moving: Set<string>, cx: Co
             {
               terminal: s.address,
               projectId: s.session.projectId,
-              title: s.session.title,
+              title: nativeTabTitle(s, g.tops),
               projectLabel: g.label,
               session: s,
             },

@@ -12,6 +12,8 @@ export interface LayoutNode {
   readonly children?: readonly LayoutNode[]
 }
 
+export const MAIN = "main"
+export const PROJECT_HOME = "project-home"
 export const RIGHT_STACK = "right-stack"
 export const RIGHT_PANEL = "right-panel"
 export const WORKSPACE = "workspace"

@@ -5,13 +5,14 @@ import {
   isProjectSpace,
   isProjectTab,
   moveCommand,
+  nativeTabTitle,
   opensByPeek,
   type PeekedSession,
   projectSpace,
   spaceUpkeep,
   tabSessionRef,
 } from "./project-space.ts"
-import { mockState, LOCAL, MINI } from "./vibest-mock.ts"
+import { mockState, LOCAL, MINI, sessionOf } from "./vibest-mock.ts"
 
 describe("project space", () => {
   it("knows a project's space, the old shared space and the session tabs on any machine", () => {
@@ -66,6 +67,15 @@ describe("project space", () => {
         sessions,
       ),
     ).toEqual([])
+  })
+
+  it("names matching root tabs by harness in Herdr's Go to picker", () => {
+    const pi = sessionOf({ title: "Vibest/shop", harness: "pi" })
+    const grok = sessionOf({ title: "Vibest/shop", harness: "grok", sessionId: "ses_2" })
+
+    expect(nativeTabTitle(pi, [pi, grok])).toBe("Pi · Vibest/shop")
+    expect(nativeTabTitle(grok, [pi, grok])).toBe("Grok · Vibest/shop")
+    expect(nativeTabTitle(pi, [pi])).toBe("Vibest/shop")
   })
 
   it("keeps a shell in a plain space before moving its last pane into a project", () => {

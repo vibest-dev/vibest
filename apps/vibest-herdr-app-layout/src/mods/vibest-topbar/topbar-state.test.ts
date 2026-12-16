@@ -104,7 +104,8 @@ describe("topbarState", () => {
         label: null,
         sessionId: "ses_1",
         title: "Main thread",
-        controlName: "Main thread",
+        harness: { icon: "icons/pi.svg", label: "Pi", tint: true },
+        controlName: "Pi · Main thread",
         status: "working",
         active: false,
         closable: false,
@@ -121,7 +122,9 @@ describe("topbarState", () => {
   })
 
   it("uses separate action targets for two sessions with the same default title", () => {
-    const sessions = ["ses_b", "ses_a"].map((sessionId) => makeSession({ sessionId, title: "Vibest/shop" }))
+    const sessions = ["pi", "grok", "pi"].map((harness, index) =>
+      makeSession({ sessionId: `ses_${index}`, harness, title: "Vibest/shop" }),
+    )
 
     const projectTabs = sessions.reduce(
       (tabs, { session }) =>
@@ -146,7 +149,16 @@ describe("topbarState", () => {
       start: null,
     })
 
-    expect(state.tabs.map((tab) => tab.controlName)).toEqual(["Vibest/shop (1)", "Vibest/shop (2)"])
+    expect(state.tabs.map((tab) => tab.controlName)).toEqual([
+      "Pi · Vibest/shop (1)",
+      "Grok · Vibest/shop",
+      "Pi · Vibest/shop (2)",
+    ])
+    expect(state.tabs.map((tab) => tab.kind === "session" && tab.harness?.icon)).toEqual([
+      "icons/pi.svg",
+      "icons/grok.svg",
+      "icons/pi.svg",
+    ])
   })
 
   it("shows a temporary active New session tab when startRequest is active", () => {
@@ -180,6 +192,20 @@ describe("topbarState", () => {
       title: "New session",
       controlName: "New session",
     })
+  })
+
+  it("keeps the empty project selected without a New session tab after closing it", () => {
+    const state = topbarState({
+      state: mockState(1),
+      layout: { id: "main", active: "project-home" },
+      projectTabs: EMPTY_PROJECT_TABS,
+      activeProjectKey: "docs",
+      hasActiveGroup: true,
+      sessions: [],
+      start: null,
+    })
+
+    expect(state).toMatchObject({ activeProjectKey: "docs", tabs: [], canAdd: true })
   })
 
   it("has no tabs and no add button when no project is active", () => {

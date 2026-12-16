@@ -1,4 +1,4 @@
-import { type Slot } from "./slot.ts"
+import { type Slot, until } from "./slot.ts"
 
 type Listed = { data: Array<{ sessionId: string; state: string; execution: { outcome: string | null } | null }> }
 
@@ -17,11 +17,6 @@ const ISSUES = {
     ["Review docs", "in_progress"],
   ],
 } as const
-
-const until = async (what: string, ok: () => Promise<boolean>, timeoutMs = 60_000) => {
-  for (const deadline = Date.now() + timeoutMs; !(await ok()); await Bun.sleep(250))
-    if (Date.now() > deadline) throw new Error(`timed out waiting for ${what}`)
-}
 
 const stoppedRootSession = async (slot: Slot, repo: string) => {
   const opened = await slot.vibest(repo, ["--harness", "pi", "--runtime", "hc", "--detach"], 90_000)

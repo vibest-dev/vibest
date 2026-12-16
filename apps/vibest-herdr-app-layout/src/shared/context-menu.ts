@@ -29,7 +29,7 @@ import {
 import type { ProjectGroup } from "./project-groups.ts"
 import { readProjectTabs } from "./project-tabs-store.ts"
 import { entryTabKey, isClosableEntry, projectTabList } from "./project-tabs.ts"
-import { closeCurrentProjectTab, openProjectNewMenu, requestNewAgent, showTabs } from "./session-ui.ts"
+import { closeCurrentProjectTab, closeStartTab, openProjectNewMenu, requestNewAgent, showTabs } from "./session-ui.ts"
 import { type VibestSession } from "./vibest-model.ts"
 import { stopSession } from "./vibest-source.ts"
 import { SIGNAL } from "./view-state-slots.ts"
@@ -113,6 +113,7 @@ export const executeContextAction = (action: ContextMenuAction): void => {
     case "stop-session":
     case "copy-text":
     case "open-finder":
+    case "close-start-tab":
     case "close-project-tab":
     case "close-other-project-tabs":
       queueContextAction(action)
@@ -150,11 +151,6 @@ export const executeContextAction = (action: ContextMenuAction): void => {
 
       return
     }
-
-    case "close-start-tab":
-      showTabs()
-
-      return
 
     case "close-panel-tab":
       return closePanelItem(action.tab)
@@ -273,6 +269,9 @@ export const processContextAction = (
 
       return
     }
+
+    case "close-start-tab":
+      return closeStartTab(groups, cx)
 
     case "close-project-tab":
       closeCurrentProjectTab(action.projectKey, action.tabKey, groups, sessions, cx)
