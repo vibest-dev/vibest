@@ -22,11 +22,9 @@ import {
   SECTION_GAP,
 } from "../../shared/tokens.ts"
 import type { VibestIssue, VibestIssueStatus } from "../../shared/vibest-source.ts"
-import { attentionSection } from "./attention-card.ts"
 import type { InspectorUi } from "./inspector-types.ts"
 import {
   artifactRelPath,
-  type BundleFailure,
   groupIssues,
   isClosedIssue,
   ISSUES_NOT_LOADED,
@@ -39,12 +37,6 @@ import {
   sessionChipInfo,
 } from "./panel-data.ts"
 import { chipButton, noProject, statusIcon } from "./panel-parts.ts"
-
-const FAILURES: Readonly<Record<BundleFailure, string>> = {
-  load: ISSUES_NOT_LOADED,
-  reply: "Couldn't send the reply",
-  dismiss: "Couldn't dismiss the item",
-}
 
 const COLUMN_MIN_HEIGHT = 120
 
@@ -240,11 +232,8 @@ export const issuesBody = (
   if (!group || !member) return noProject(t)
 
   const issues = bundle?.issues ?? []
-  const attention = bundle?.attention ?? []
   const groups = groupIssues(issues)
-  const issuesById = new Map(issues.map((issue) => [issue.issueId, issue]))
   const loading = bundle ? bundle.loading && bundle.loadedAt === 0 : true
-  const note = bundle?.failure ? FAILURES[bundle.failure] : ""
 
   return v_flex()
     .id("issues-list")
@@ -253,10 +242,11 @@ export const issuesBody = (
     .p(PANEL_INSET)
     .gap(SECTION_GAP)
     .overflow_y_scrollbar()
-    .when(attention.length > 0, (el) => el.child(attentionSection(t, attention, issuesById, group, ui)))
-    .when(note !== "", (el) => el.child(div().text_size(META).text_color(t.dim).child(note)))
+    .when(bundle?.loadFailed === true, (el) =>
+      el.child(div().text_size(META).text_color(t.dim).child(ISSUES_NOT_LOADED)),
+    )
     .when(loading, (el) => el.child(div().text_size(BODY).text_color(t.dim).child("Loading issues…")))
-    .when(!loading && note === "" && groups.length === 0 && attention.length === 0, (el) =>
+    .when(!loading && !bundle?.loadFailed && issues.length === 0, (el) =>
       el.child(div().text_size(BODY).text_color(t.muted).child("No issues in this project yet.")),
     )
     .when(issues.length > 0, (el) => el.child(issuesToolbar(t, openIssueCount(issues), ui)))

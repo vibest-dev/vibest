@@ -114,30 +114,6 @@ export const addEnvironment = async (name: string, target: string): Promise<void
   await call("environment.add", { payload: { name, target: { type: "ssh", destination: target } } })
 }
 
-export const replyAttention = async (
-  projectId: string,
-  environmentId: string,
-  attentionId: string,
-  message: string,
-): Promise<void> => {
-  await call("attention.resolve", { payload: { attentionId, message }, projectId, environmentId })
-}
-
-export const attentionUi = async (
-  projectId: string,
-  environmentId: string,
-  attentionId: string,
-): Promise<Success<"experimental.attention.ui"> | null> =>
-  call("experimental.attention.ui", { params: { attentionId }, projectId, environmentId })
-
-export const resolveAttention = async (
-  projectId: string,
-  environmentId: string,
-  attentionId: string,
-): Promise<void> => {
-  await call("attention.resolve", { payload: { attentionId }, projectId, environmentId })
-}
-
 export interface ProjectSnapshot {
   readonly issues: VibestIssue[]
   readonly attention: VibestAttention[]
