@@ -172,6 +172,13 @@ export const syncStartRequest = (allSpaces: readonly SpaceInfo[] = spaces()): St
 
   const activeSpace = allSpaces.find((s) => s.active)
 
+  if (activeSpace && !allSpaces.some((s) => s.id === start.originSpace)) {
+    const next = { ...start, originSpace: activeSpace.id }
+    setStart(next)
+
+    return next
+  }
+
   if (activeSpace && activeSpace.id !== start.originSpace && !isProjectSpace(activeSpace.id)) {
     showTabs()
 
