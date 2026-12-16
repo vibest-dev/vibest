@@ -31,7 +31,8 @@ its one-line entry in `memory/MEMORY.md`, updating or removing stale entries ins
 In the herdr-app layout, Library shows recent files and a Name, Size and Modified table for this Project folder.
 Files browses the workspace. A click previews a file, a double-click on its tab keeps it, and the viewer offers
 sibling menus and Markdown preview or source. Switching Projects restores the open tabs, selection, issue view and
-folds. In full screen, the first tab shows the chat without leaving full screen.
+folds. Tabs fit their contents and scroll sideways to keep the selection visible. Hovering a file tab shows its full
+path, even when the name is truncated. In full screen, the first tab shows the chat without leaving full screen.
 
 ## P9. Creating a Project
 

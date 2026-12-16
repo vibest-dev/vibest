@@ -5,6 +5,7 @@ import {
   activePanelTab,
   closeTab,
   panelTabControls,
+  panelTabSize,
   panelTabWindow,
   ALL_TABS,
   tabClosable,
@@ -69,69 +70,48 @@ test("activePanelTab returns -1 when no open built-in or file tab matches", () =
   expect(activePanelTab(open, [existing], "agents", file)).toEqual({ index: -1, key: null })
 })
 
-test("a full-screen selection and the adjacent preview occupy whole tabs after a resize", () => {
-  const full = panelTabWindow(932, 8, 1, 7, 4)
-  expect(full).toMatchObject({ first: 2, last: 8, left: 232, width: 928, fileWidth: 232 })
-  const narrow = panelTabWindow(338, 7, 1, 6, 4)
-  expect(narrow).toMatchObject({ first: 6, last: 7, width: 338, fileWidth: 222 })
-  expect(panelTabWindow(338, 7, 1, 7, 4)).toEqual(narrow)
-  expect(panelTabWindow(338, 7, 1, 0, 4)).toMatchObject({ first: 0, left: 0, last: 1 })
+test("tabs use their measured widths and leave spare room instead of stretching", () => {
+  const widths = [88, 97, 92, 104, 137, 192]
+
+  expect(panelTabWindow(932, widths, 5, 4)).toEqual({ first: 0, last: 5, left: 0, width: 730 })
+  expect(panelTabWindow(338, widths, 4, 4)).toEqual({ first: 4, last: 5, left: 397, width: 333 })
+  expect(panelTabWindow(338, widths, 5, 4)).toEqual(panelTabWindow(338, widths, 4, 4))
+  expect(panelTabWindow(338, widths, 0, 4)).toEqual({ first: 0, last: 2, left: 0, width: 285 })
 })
 
-test("Overview, Agents, Issues and Files fit together at the default 1280px split", () => {
-  for (const active of [0, 3]) {
-    expect(panelTabWindow(486, 4, 0, active, 4)).toMatchObject({ first: 0, last: 3, left: 0, width: 486 })
+test("a full-screen chat, built-in and file selection stays whole across resizes", () => {
+  const widths = [128, 88, 97, 92, 104, 137, 192]
+
+  for (const room of [192, 268, 338, 485, 668, 932]) {
+    for (const selected of widths.keys()) {
+      const { first, last, width, left } = panelTabWindow(room, widths, selected, 4)
+      expect(first).toBeLessThanOrEqual(selected)
+      expect(last).toBeGreaterThanOrEqual(selected)
+      expect(width).toBeLessThanOrEqual(room)
+      expect(width).toBe(widths.slice(first, last + 1).reduce((sum, w) => sum + 4 + w, -4))
+      expect(left).toBe(widths.slice(0, first).reduce((sum, w) => sum + 4 + w, 0))
+    }
   }
 })
 
-test("a README preview and all three default tabs stay visible at the 1280px split", () => {
+test("Overview, Agents, Issues and a README preview fit at the default 1280px split", () => {
   for (const selected of [0, 1, 2, 3]) {
-    const strip = panelTabWindow(485, 3, 1, selected, 4)
-    expect(strip).toMatchObject({ first: 0, last: 3, left: 0, width: 485 })
-    expect(strip.fileWidth).toBeGreaterThanOrEqual(200)
-    expect(strip.tabWidth).toBeGreaterThanOrEqual(90)
-    expect(strip.tabWidth * 3 + strip.fileWidth + 12).toBeCloseTo(485)
+    expect(panelTabWindow(485, [88, 97, 92, 192], selected, 4)).toEqual({ first: 0, last: 3, left: 0, width: 481 })
   }
 })
 
-test("compact Agents shows close only on hover and keeps its full title", () => {
-  for (const count of [3, 2]) {
-    const { tabWidth } = panelTabWindow(485, count, 1, 1, 4)
-    const selected = panelTabControls(tabWidth, 0, true, false)
-    const hovered = panelTabControls(tabWidth, 0, true, true)
-
-    expect(selected.close).toBe(false)
-    expect(hovered.close).toBe(true)
-    expect(tabWidth - hovered.left - hovered.right - 14 - 2 * hovered.gap - 24).toBeGreaterThanOrEqual(46)
-  }
+test("tabs cap long names at one viewport and only simplify below a single readable tab", () => {
+  expect(panelTabSize(932)).toMatchObject({ min: 88, max: 192, compact: false, previewMark: true })
+  expect(panelTabSize(150)).toMatchObject({ min: 88, max: 150, compact: false, previewMark: true })
+  expect(panelTabSize(88)).toMatchObject({ min: 88, max: 88, compact: false })
+  expect(panelTabSize(64)).toEqual({ min: 64, max: 64, compact: true, previewMark: false })
 })
 
-test("Issues 24 keeps room for the title when selected or hovered beside a preview", () => {
-  const { tabWidth } = panelTabWindow(485, 3, 1, 2, 4)
-  const selected = panelTabControls(tabWidth, 24, true, false)
-  const hovered = panelTabControls(tabWidth, 24, true, true)
-
-  expect(selected).toMatchObject({ close: false, badge: 24 })
-  expect(hovered).toMatchObject({ close: true, badge: 0 })
-  expect(panelTabControls(tabWidth, 24, false, true)).toEqual(hovered)
-  expect(panelTabControls(tabWidth, 24, false, false)).toMatchObject({ close: false, badge: 24 })
-
-  for (const slot of [selected, hovered]) {
-    const trailing = slot.close ? 24 : 16
-    const title = tabWidth - slot.left - slot.right - 14 - 2 * slot.gap - trailing
-    expect(title).toBeGreaterThanOrEqual(44)
-  }
-
-  expect(panelTabControls(140, 24, true, false)).toMatchObject({ close: true, badge: 24 })
-})
-
-test("tabs share available space and scroll before losing their labels", () => {
-  expect(panelTabWindow(408, 3, 0, 0, 4).tabWidth).toBeCloseTo(400 / 3)
-  expect(panelTabWindow(360, 7, 0, 0, 4).tabWidth).toBe(112)
-  expect(panelTabWindow(800, 3, 0, 0, 4).tabWidth).toBe(160)
-  expect(panelTabWindow(644, 3, 1, 3, 4).tabWidth).toBeCloseTo(400 / 3)
-  expect(panelTabWindow(360, 4, 2, 0, 4).tabWidth).toBe(112)
-  const open = ["overview", "agents", "issues"] as const
-  expect(tabClosable("overview", open)).toBe(false)
-  expect(tabClosable("agents", open)).toBe(true)
+test("Agents and Issues share one trailing slot for hover close or the count", () => {
+  expect(panelTabControls(0, false)).toEqual({ close: false, badge: 0 })
+  expect(panelTabControls(0, true)).toEqual({ close: true, badge: 0 })
+  expect(panelTabControls(24, true)).toEqual({ close: true, badge: 0 })
+  expect(panelTabControls(24, false)).toEqual({ close: false, badge: 24 })
+  expect(tabClosable("overview", openTabs([]))).toBe(false)
+  expect(tabClosable("agents", openTabs([]))).toBe(true)
 })
