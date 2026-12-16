@@ -248,15 +248,15 @@ export default class Changes extends View {
     if (merged.code !== 0) return null
 
     const base = merged.stdout.trim()
-    const count = Number(await git(path, on, ["rev-list", "--count", `${base}..${tip}`]))
+    const count = Number(await git(path, on, ["rev-list", "--count", `${base}..${tip}`, "--"]))
 
     return count > 0 ? { count, range: [base, tip] } : null
   }
 
   async changed({ path, on }: Where, against: readonly string[], untracked: boolean): Promise<ChangedFile[]> {
     const [names, stats, others] = await Promise.all([
-      git(path, on, ["diff", ...against, "--name-status", "-z", "--no-renames"]),
-      git(path, on, ["diff", ...against, "--numstat", "-z", "--no-renames"]),
+      git(path, on, ["diff", ...against, "--name-status", "-z", "--no-renames", "--"]),
+      git(path, on, ["diff", ...against, "--numstat", "-z", "--no-renames", "--"]),
       untracked ? git(path, on, ["ls-files", "--others", "--exclude-standard", "-z"]) : "",
     ])
 
