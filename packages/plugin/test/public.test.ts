@@ -42,7 +42,7 @@ const startEvent = (): SessionStartBefore => ({
   subscriptions: [],
   agent: "general",
   prompt: "hello",
-  files: [],
+  files: ["/project/sessions/child/files/brief.md"],
   harness: undefined,
   provider: undefined,
   model: undefined,
@@ -73,18 +73,22 @@ const failure = (exit: Exit.Exit<void, unknown>) => (Exit.isFailure(exit) ? Stri
 
 test("start.before sees only the picked fields and its routing writes reach the event", async () => {
   let seen: ReadonlyArray<string> = []
+  let files: ReadonlyArray<string> | undefined
 
   const { event, exit } = await runStart((e) => {
+    files = e.files
     seen = [...Object.keys(e), ...Object.keys(e.harnesses[0]!)]
     e.harness = "pi"
     e.model = "m"
   })
 
   expect(Exit.isSuccess(exit)).toBe(true)
+  expect(files).toEqual(event.files)
   expect(seen.toSorted()).toEqual(
     [
       "agent",
       "directory",
+      "files",
       "harness",
       "harnessId",
       "harnesses",

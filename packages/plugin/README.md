@@ -256,6 +256,7 @@ new task. The entry session does not submit this prompt.
 | Field             | Type                          | Read/write | Meaning                                                                      | Picked from                                      |
 | ----------------- | ----------------------------- | ---------- | ---------------------------------------------------------------------------- | ------------------------------------------------ |
 | `prompt`          | `string`                      | write      | the task a newly dispatched session receives; ignored for the entry session  | `SessionStart.prompt`                            |
+| `files`           | `ReadonlyArray<string>`       | read       | absolute paths of the session copies of `--file` attachments; `[]` if none   | `SessionStart.files`                             |
 | `agent`           | `string`                      | read       | the agent id of the session (`--agent` or the one chosen for it)             | `SessionStart.agent`                             |
 | `directory`       | `string`                      | read       | the directory the session will run in                                        | `SessionStart.directory`                         |
 | `parentSessionId` | `string \| undefined`         | read       | the session that started this one; `undefined` for a root session            | `SessionStart.parentSessionId`                   |

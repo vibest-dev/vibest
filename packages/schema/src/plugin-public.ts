@@ -8,7 +8,7 @@ import {
 import { HarnessInfo } from "./session-public.ts"
 
 export const SessionStart = SessionStartFull.mapFields((fields) => ({
-  ...Struct.pick(fields, ["prompt", "agent", "directory", "parentSessionId", "harness", "provider", "model"]),
+  ...Struct.pick(fields, ["prompt", "files", "agent", "directory", "parentSessionId", "harness", "provider", "model"]),
   harnesses: Schema.Array(HarnessInfo),
 }))
 
