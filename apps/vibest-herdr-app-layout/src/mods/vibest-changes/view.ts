@@ -198,8 +198,11 @@ const lineNumber = (t: Theme, value: number | undefined, width: number): Element
     .text_color(t.dim)
     .child(value === undefined ? "" : String(value))
 
-const tint = (t: Theme, kind: DiffRow["kind"]): Color | null =>
-  kind === "+" ? `${t.ansi2}18` : kind === "-" ? `${t.ansi1}18` : null
+const tint = (t: Theme, kind: DiffRow["kind"]): Color | null => {
+  const tints: Partial<Record<DiffRow["kind"], Color>> = { "+": `${t.ansi2}18`, "-": `${t.ansi1}18` }
+
+  return tints[kind] ?? null
+}
 
 const diffRow = (t: Theme, row: DiffRow, size: number, column: number, scrolled: number): Element => {
   const height = rowHeight(size)
