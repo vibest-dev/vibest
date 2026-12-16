@@ -111,6 +111,8 @@ const identityArgs = (env: Readonly<Record<string, string>>) =>
     return value === undefined ? [] : [`${key}=${value}`]
   })
 
+const TERMINAL_RESUME_TOKEN = "OSC7577_TOKEN"
+
 const MESSAGE_FROM_FILE = 'm=$(cat -- "$0") || exit 1; exec "$@" "$m"'
 
 const messageFromFile = (argv: ReadonlyArray<string>, file: string) => ["sh", "-c", MESSAGE_FROM_FILE, file, ...argv]
@@ -128,7 +130,7 @@ export const launchLine = Effect.fn("launchLine")(function* (launch: Launch) {
 
   const prefix = identityArgs(launch.env)
 
-  return prefix.length === 0 ? argv : ["env", ...prefix, ...argv]
+  return prefix.length === 0 ? argv : ["env", "-u", TERMINAL_RESUME_TOKEN, ...prefix, ...argv]
 })
 
 const shellLine = (argv: ReadonlyArray<string>) => argv.map(shellQuote).join(" ")
