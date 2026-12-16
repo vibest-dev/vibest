@@ -102,10 +102,6 @@ export const archiveProject = async (projectId: string, environmentId: string, f
 export const addProject = async (directory: string): Promise<string | null> =>
   (await call("project.add", { payload: { directory } }))?.projectId ?? null
 
-export const addEnvironment = async (name: string, target: string): Promise<void> => {
-  await call("environment.add", { payload: { name, target: { type: "ssh", destination: target } } })
-}
-
 export interface ProjectSnapshot {
   readonly issues: VibestIssue[]
   readonly attention: VibestAttention[]

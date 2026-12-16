@@ -20,7 +20,6 @@ const ROUTES = routes({
   "event.subscribe": ["GET", "/api/event"],
   "harness.list": ["GET", "/api/harness"],
   "issue.list": ["GET", "/api/issue"],
-  "environment.add": ["POST", "/api/environment"],
   "environment.list": ["GET", "/api/environment"],
   "project.add": ["POST", "/api/project/location"],
   "project.archive": ["POST", "/api/project/:projectId/archive"],

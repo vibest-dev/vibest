@@ -428,7 +428,9 @@ export default class Spaces {
         ...this.machines.map((m) => m.name),
         ...Object.keys(this.reconnecting),
       ]),
-    ].sort()
+    ]
+      .filter((m) => m in this.reconnecting || this.machines.find((k) => k.name === m)?.state !== "unreachable")
+      .sort()
     const loading = (m) => {
       const layout = machines().find((k) => k.name === m)?.layout
       return (
@@ -449,9 +451,10 @@ export default class Spaces {
         .text_color(t.dim)
         .child(collapsed ? "…" : "Loading…")
     if (!remote.length) {
-      if (loading(null) && !rows.length) return [loadingRow(null)]
-      this.activeAt = rows.findIndex((r) => r.w.active)
-      return rows.map(draw)
+      const local = rows.filter((r) => !r.w.machine)
+      if (loading(null) && !local.length) return [loadingRow(null)]
+      this.activeAt = local.findIndex((r) => r.w.active)
+      return local.map(draw)
     }
     let before = 0
     const machineNames = [null, ...remote]
