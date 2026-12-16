@@ -4,6 +4,7 @@ import {
   branchOptions,
   changedFiles,
   diffRows,
+  displayColumns,
   newFileLines,
   newFileStat,
   nextTarget,
@@ -58,6 +59,10 @@ describe("branch picker", () => {
     expect(shownBranch(options, focused, null)?.name).toBe("feat/cli")
     expect(shownBranch(options, "/elsewhere", null)?.name).toBe("main")
   })
+})
+
+it("includes both cells of wide glyphs in the scrollable diff width", () => {
+  expect(displayColumns("A漢🎉Z")).toBe(6)
 })
 
 describe("changed files", () => {

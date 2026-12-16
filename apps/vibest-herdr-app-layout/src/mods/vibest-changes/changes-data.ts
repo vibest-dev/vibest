@@ -171,6 +171,12 @@ export const changedFiles = (nameStatus: string, numstat: string, untracked: rea
 
 export const countLines = (text: string): number => (text ? text.split("\n").length - Number(text.endsWith("\n")) : 0)
 
+const WIDE =
+  /[\p{Ideographic}\p{Emoji_Presentation}\p{Extended_Pictographic}\u{1100}-\u{115f}\u{2e80}-\u{a4cf}\u{ac00}-\u{d7a3}\u{fe10}-\u{fe19}\u{fe30}-\u{fe6f}\u{ff01}-\u{ff60}\u{ffe0}-\u{ffe6}]/gu
+
+export const displayColumns = (text: string): number =>
+  text.length + (text.match(WIDE) ?? []).filter((glyph) => glyph.length === 1).length
+
 const untab = (text: string): string =>
   text.replace(/[^\t]*\t/g, (s) => s.slice(0, -1).padEnd(s.length - 1 - ((s.length - 1) % 4) + 4))
 
