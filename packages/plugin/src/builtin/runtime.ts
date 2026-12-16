@@ -128,6 +128,12 @@ export interface OpenInput<T = TerminalTarget> {
   readonly remote?: boolean
 }
 
+export interface SessionTerminal<T = TerminalTarget> {
+  readonly terminal: T
+  readonly sessionId: string
+  readonly close: Effect.Effect<void, RuntimeError>
+}
+
 export interface RuntimeDefinition<T = TerminalTarget> {
   readonly id: string
   readonly name?: string
@@ -156,6 +162,7 @@ export interface RuntimeDefinition<T = TerminalTarget> {
   readonly link?: () => Effect.Effect<Readonly<Record<string, string>> | undefined>
   readonly recheck?: () => Effect.Effect<void>
   readonly locate?: (remote: Remote, sessions: ReadonlyMap<string, T>) => Effect.Effect<Located<T>>
+  readonly sessionTerminals?: () => Effect.Effect<ReadonlyArray<SessionTerminal<T>>, RuntimeError>
   readonly splits?: boolean
 }
 
@@ -253,6 +260,12 @@ export const define = <T>(spec: TypedRuntimeDefinition<T>): RuntimeDefinition =>
     ...(spec.link !== undefined && { link: spec.link }),
     ...(spec.recheck !== undefined && { recheck: spec.recheck }),
     ...(spec.splits === true && { splits: true }),
+    ...(spec.sessionTerminals !== undefined && {
+      sessionTerminals: () =>
+        Effect.map(spec.sessionTerminals!(), (found) =>
+          found.map((s): SessionTerminal => ({ ...s, terminal: encode(s.terminal) })),
+        ),
+    }),
     ...(spec.locate !== undefined && {
       locate: (remote, sessions) =>
         Effect.gen(function* () {

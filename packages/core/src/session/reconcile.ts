@@ -1,8 +1,9 @@
 import { sessionLabel, SessionId } from "@vibest/schema/id"
 import { ProcessEvent } from "@vibest/schema/process-event"
 import { SessionEvent } from "@vibest/schema/session-event"
+import { canonicalTarget } from "@vibest/schema/terminal"
 import { LayerNode } from "@vibest/util/layer-node"
-import { Clock, Context, Duration, Effect, Layer, Option, Predicate, Ref } from "effect"
+import { Clock, Context, Duration, Effect, Layer, Option, Predicate, Ref, Schema } from "effect"
 
 import { type BoundProcess, Bus, RuntimeChanged, TerminalExited, TerminalState } from "../bus.ts"
 import {
@@ -189,6 +190,35 @@ export const make = Effect.gen(function* () {
       discard: true,
     })
 
+  const closeLeftShells = (where: "all" | { readonly runtime: string }) =>
+    Effect.gen(function* () {
+      for (const h of yield* runtimes.all) {
+        if (h.sessionTerminals === undefined || (where !== "all" && h.id !== where.runtime)) continue
+        const found = yield* h.sessionTerminals().pipe(Effect.orElseSucceed(() => []))
+
+        yield* Effect.forEach(
+          found.filter((left) => Schema.is(SessionId)(left.sessionId)),
+          (left) =>
+            locked(SessionId.make(left.sessionId))(
+              Effect.gen(function* () {
+                const process = (yield* sessionStore.getSession(SessionId.make(left.sessionId)))?.process
+
+                if (process === undefined || process === null) return
+
+                if (
+                  process.endedAt === null &&
+                  (process.terminal === null ||
+                    (process.runtime === h.id && canonicalTarget(process.terminal) === canonicalTarget(left.terminal)))
+                )
+                  return
+                yield* left.close
+              }),
+            ).pipe(logged(`close left terminal of ${left.sessionId}`)),
+          { concurrency: 8, discard: true },
+        )
+      }
+    })
+
   let reconciles = 0
 
   const reconcile = (where: "all" | { readonly runtime: string }) =>
@@ -201,6 +231,7 @@ export const make = Effect.gen(function* () {
 
       const archiving = here.filter((row) => archived(row) && exitedAt(row) === null && terminalOf(row) !== null)
       yield* Effect.forEach(archiving, (row) => finishArchive(row.id), { concurrency: 8, discard: true })
+      yield* closeLeftShells(where)
       yield* Effect.log(`reconcile ${where === "all" ? "all" : where.runtime}: ${rows.length} live sessions`)
       yield* Effect.forEach(
         rows.map((row) => row.id),

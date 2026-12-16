@@ -581,6 +581,29 @@ export const make = (options: {
         ),
       )
 
+    const closeIfOwned = (terminal: HcTerminal, sessionId: string) =>
+      get(terminal).pipe(
+        Effect.flatMap((t) => (t.labels[LABEL.session] === sessionId ? close(terminal) : Effect.void)),
+        Effect.catchIf(
+          (e) => e.code === "not_found",
+          () => Effect.void,
+        ),
+      )
+
+    const sessionTerminals: NonNullable<VibestPlugin.Runtime.RuntimeDefinition<HcTerminal>["sessionTerminals"]> = () =>
+      failWith(home.call("terminal.list", { labels: { [LABEL.runtime]: KIND } })).pipe(
+        Effect.map(({ terminals }) =>
+          terminals.flatMap((t) => {
+            const sessionId = t.labels[LABEL.session]
+
+            if (t.state !== "live" || sessionId === undefined || sessionId === "") return []
+            const terminal = hcTerminal(options.socket, t.address, options.socket)
+
+            return [{ terminal, sessionId, close: closeIfOwned(terminal, sessionId) }]
+          }),
+        ),
+      )
+
     const backToShell = (core: Core, address: string, terminal: HcTerminal) =>
       Deferred.make<void>().pipe(
         Effect.flatMap((back) => {
@@ -679,6 +702,7 @@ export const make = (options: {
       process,
       agentStatus,
       close,
+      sessionTerminals,
       run,
       present,
       doctor,

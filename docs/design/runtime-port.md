@@ -60,6 +60,13 @@ is the shape; each `packages/runtime-*` shows how it implements one):
 - `link()`: other environments cannot show its terminals.
 - `locate(remote, sessions)`: remote rows say "cannot be shown here".
 - `doctor(harnesses)`: `vibest doctor` shows the runtime's status only.
+- `sessionTerminals()`: core closes no terminal it did not see a harness exit from. With it, the runtime lists its live
+  terminals that carry a session label (`{ terminal, sessionId, close }`); whenever the runtime comes online and when
+  vibestd starts, [reconciliation](../../packages/core/src/session/reconcile.ts) runs each `close` under that session's
+  lock when the session is known here and has no live process on that terminal (a live process not yet placed counts).
+  `close` checks the label again and closes the terminal only while it still names that session. This catches a
+  terminal the runtime brought back after its exit was recorded while the runtime was unreachable (I-461). Only hc
+  implements it: herdr pane ids are reused after a herdr restart and carry no session label.
 
 The planned tern runtime would bind `events` to `tern events`, `agentStatus` to OSC 7501 on the window side, `present` to
 `rename` and `attach` to `tern`.
