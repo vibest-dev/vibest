@@ -62,6 +62,7 @@ describe("switcherCards", () => {
     )
 
     expect(card).toEqual({
+      kind: "Project",
       key: shop.key,
       label: "shop",
       machine: "This computer",
@@ -83,6 +84,7 @@ describe("switcherCards", () => {
     }
 
     expect(spaceCard(space)).toEqual({
+      kind: "Space",
       key: "ant6/s2",
       label: "memory",
       machine: "ant6",

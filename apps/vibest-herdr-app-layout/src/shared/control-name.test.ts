@@ -1,0 +1,34 @@
+import { describe, expect, it } from "vitest"
+
+import { controlName, environmentName, sessionName } from "./control-name.ts"
+
+describe("accessible control names", () => {
+  it("distinguishes repeated actions by target and environment", () => {
+    expect(controlName("Add project")).toBe("Add project")
+    expect(controlName("New session in", "Shop", null)).toBe("New session in Shop")
+    expect(controlName("New session in", "Shop", "Studio")).toBe("New session in Shop on Studio")
+    expect(controlName("Rename tab…", "Docs")).toBe("Rename tab Docs")
+  })
+
+  it("keeps a session action stable across reordering and activity changes", () => {
+    const session = { title: "Review docs", sessionId: "ses_1", environmentId: "remote", status: "working" }
+    const name = (row: typeof session) => controlName("Stop session", sessionName(row, "Studio"))
+
+    expect(name(session)).toBe("Stop session Review docs on Studio")
+
+    const rows = [
+      { ...session, title: "Plan" },
+      { ...session, status: "done" },
+    ]
+
+    expect(rows.map(name)).toEqual(["Stop session Plan on Studio", name(session)])
+  })
+
+  it("never speaks fallback session or environment IDs", () => {
+    const entry = { title: "ses_1", sessionId: "ses_1", environmentId: "remote" }
+
+    expect(environmentName({ environmentId: "remote", label: "remote" }, "Local")).toBe("Remote environment")
+    expect(sessionName(entry, entry.environmentId)).toBe("Untitled session")
+    expect(sessionName(entry, "Studio (remote)")).toBe("Untitled session on Studio")
+  })
+})

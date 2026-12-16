@@ -1,8 +1,10 @@
-import { h_flex, v_flex } from "gpui-base"
+import { Checkbox, h_flex, v_flex } from "gpui-base"
 import { type AsyncContext, type Context, div, type Element, type FocusHandle, svg, View } from "gpui-kit"
 import { checking, closeOverlay, knownAgents, openOverlay, panes, props, run, setShared, shared, spaces } from "herdr"
 
 import { executeContextAction } from "../../shared/context-menu.ts"
+import { environmentName } from "../../shared/control-name.ts"
+import { button } from "../../shared/controls.ts"
 import { harnessView } from "../../shared/harness-list.ts"
 import { harnessRowIcon, INLINE_ICON } from "../../shared/icon-button.ts"
 import { machineIcon } from "../../shared/machine-icons.ts"
@@ -275,8 +277,9 @@ export default class VibestNewMenu extends View {
     const hoverBg = t.border
     const active = enabled && this.hovered === id
 
-    return h_flex()
-      .id(id)
+    return button(id, name)
+      .role("menu_item")
+      .disabled(!enabled)
       .h(ROW_H)
       .px(9)
       .gap(10)
@@ -291,9 +294,7 @@ export default class VibestNewMenu extends View {
           .hover((s) => s.bg(hoverBg))
           .on_hover(this.hover(id)),
       )
-      .on_click((_e, cx) => {
-        if (enabled) action(cx)
-      })
+      .on_click((_e, cx) => action(cx))
       .child(lead)
       .child(div().flex_1().min_w(0).truncate().child(name))
       .when(hint !== "", (el) =>
@@ -322,8 +323,11 @@ export default class VibestNewMenu extends View {
           const active = place.environmentId === this.environmentId
           const hovered = !active && this.hovered === id
 
-          return h_flex()
-            .id(id)
+          return Checkbox.new(id)
+            .accessibility_label(environmentName(place, "Local"))
+            .role("menu_item_radio")
+            .checked(active)
+            .h_flex()
             .flex_1()
             .min_w(0)
             .h_full()
@@ -339,7 +343,7 @@ export default class VibestNewMenu extends View {
             .when(!active && !hovered, (el) => el.text_color(t.muted))
             .when(!active, (el) => el.hover((s) => s.bg(hoverBg).text_color(t.foreground)).on_hover(this.hover(id)))
             .cursor_pointer()
-            .on_click((_e, cx) => this.pickPlace(place, cx))
+            .on_change((_checked, cx) => this.pickPlace(place, cx))
             .child(
               svg(machineIcon(place.machine === undefined ? place.environmentId : place.machine))
                 .size(INLINE_ICON)
@@ -386,6 +390,7 @@ export default class VibestNewMenu extends View {
 
     return v_flex()
       .id("vibest-new-menu")
+      .role("menu")
       .min_h(0)
       .w_full()
       .h(height)
@@ -506,6 +511,7 @@ export default class VibestNewMenu extends View {
 
     return v_flex()
       .id("vibest-new-menu")
+      .role("menu")
       .min_h(0)
       .w_full()
       .h(height)

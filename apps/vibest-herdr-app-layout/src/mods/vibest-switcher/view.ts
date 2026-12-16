@@ -1,6 +1,8 @@
-import { h_flex, v_flex } from "gpui-base"
+import { Checkbox, h_flex } from "gpui-base"
 import { type Context, div, type Element, type FocusHandle, type KeyEvent, type Modifiers } from "gpui-kit"
 
+import { controlName } from "../../shared/control-name.ts"
+import { readable } from "../../shared/controls.ts"
 import { BODY, META } from "../../shared/text-size.ts"
 import type { Theme } from "../../shared/theme-colors.ts"
 import { RADIUS } from "../../shared/tokens.ts"
@@ -32,16 +34,21 @@ const counts = (t: Theme, card: SwitcherCard): Element =>
   h_flex()
     .gap(10)
     .text_size(META)
-    .when(card.blocked > 0, (el) => el.child(div().text_color(t.blocked).child(`${card.blocked} need you`)))
-    .when(card.working > 0, (el) => el.child(div().text_color(t.working).child(`${card.working} working`)))
-    .when(card.idle > 0, (el) => el.child(div().text_color(t.muted).child(`${card.idle} idle`)))
-    .when(card.blocked + card.working + card.idle === 0, (el) => el.child(div().text_color(t.dim).child("No sessions")))
+    .when(card.blocked > 0, (el) => el.child(readable("blocked", `${card.blocked} need you`).text_color(t.blocked)))
+    .when(card.working > 0, (el) => el.child(readable("working", `${card.working} working`).text_color(t.working)))
+    .when(card.idle > 0, (el) => el.child(readable("idle", `${card.idle} idle`).text_color(t.muted)))
+    .when(card.blocked + card.working + card.idle === 0, (el) =>
+      el.child(readable("empty", "No sessions").text_color(t.dim)),
+    )
 
 const cardView = (t: Theme, ui: SwitcherUi, card: SwitcherCard, index: number): Element => {
   const picked = index === ui.pick
 
-  return v_flex()
-    .id(`switcher-card-${index}`)
+  return Checkbox.new(`switcher-card-${card.key}`)
+    .role("radio_button")
+    .checked(picked)
+    .accessibility_label(controlName(card.kind, card.label, card.machine))
+    .v_flex()
     .flex_none()
     .w(picked ? PICKED_W : CARD_W)
     .h(picked ? PICKED_H : CARD_H)
@@ -55,7 +62,7 @@ const cardView = (t: Theme, ui: SwitcherUi, card: SwitcherCard, index: number): 
     .border_color(picked ? t.accent : t.border)
     .bg(picked ? t.raised : t.popover)
     .cursor_pointer()
-    .on_click(() => ui.choose(index))
+    .on_change(() => ui.choose(index))
     .child(
       div()
         .truncate()
@@ -90,6 +97,7 @@ const cardView = (t: Theme, ui: SwitcherUi, card: SwitcherCard, index: number): 
 export const switcherView = (t: Theme, ui: SwitcherUi): Element =>
   div()
     .id("vibest-switcher")
+    .role("radio_group")
     .relative()
     .size_full()
     .overflow_hidden()

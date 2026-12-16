@@ -1,6 +1,7 @@
 import { v_flex } from "gpui-base"
-import { div, type Element } from "gpui-kit"
+import type { Element } from "gpui-kit"
 
+import { button, readable } from "../../shared/controls.ts"
 import { markdownView } from "../../shared/file-editor.ts"
 import type { ProjectMember } from "../../shared/project-groups.ts"
 import { BODY, META } from "../../shared/text-size.ts"
@@ -19,9 +20,17 @@ export const notesBody = (t: Theme, member: ProjectMember | null, bundle: Projec
       .flex_1()
       .min_h(0)
       .when(bundle.loadFailed, (el) =>
-        el.child(div().px(PANEL_INSET).pt(PANEL_INSET).text_size(META).text_color(t.dim).child(LOAD_FAILED)),
+        el.child(
+          readable("notes-failed", LOAD_FAILED).px(PANEL_INSET).pt(PANEL_INSET).text_size(META).text_color(t.dim),
+        ),
       )
-      .child(markdownView(`notes-${bundle.memberKey}`, bundle.notes, t.foreground, BODY))
+      .child(
+        button("notes", bundle.notes)
+          .role("label")
+          .tab_stop(false)
+          .size_full()
+          .child(markdownView(`notes-${bundle.memberKey}`, bundle.notes, t.foreground, BODY)),
+      )
   }
 
   if (bundle?.loadFailed) return paneText(t, LOAD_FAILED)

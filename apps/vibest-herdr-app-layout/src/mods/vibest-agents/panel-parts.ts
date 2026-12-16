@@ -1,6 +1,7 @@
 import { h_flex } from "gpui-base"
 import { type Context, div, type Element, svg } from "gpui-kit"
 
+import { button, readable } from "../../shared/controls.ts"
 import { icon, CHROME_ICON, INLINE_ICON } from "../../shared/icon-button.ts"
 import { BODY, META } from "../../shared/text-size.ts"
 import type { Theme } from "../../shared/theme-colors.ts"
@@ -17,12 +18,12 @@ export const statusIcon = (t: Theme, status: VibestIssueStatus): Element =>
 export const chipButton = (
   t: Theme,
   id: string,
+  name: string,
   label: string,
   leadIcon: string | null,
   onClick: ((cx: Context) => void) | null,
 ): Element =>
-  h_flex()
-    .id(id)
+  (onClick === null ? h_flex().id(id).role("group") : button(id, name))
     .h(TAG_HEIGHT)
     .px(TAG_INSET_X)
     .gap(INLINE_GAP_TIGHT)
@@ -45,9 +46,9 @@ export const chipButton = (
         }),
     )
     .when(leadIcon !== null, (el) => el.child(svg(icon(leadIcon!)).size(INLINE_ICON).flex_none().text_color(t.muted)))
-    .child(div().min_w(0).truncate().child(label))
+    .child((onClick === null ? readable(`${id}-label`, label, name) : div().child(label)).min_w(0).truncate())
 
 export const paneText = (t: Theme, text: string): Element =>
-  div().p(PANEL_INSET).text_size(BODY).text_color(t.muted).child(text)
+  readable("panel-note", text).p(PANEL_INSET).text_size(BODY).text_color(t.muted)
 
 export const noProject = (t: Theme): Element => paneText(t, NO_PROJECT)

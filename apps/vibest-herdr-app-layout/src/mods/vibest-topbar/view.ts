@@ -1,7 +1,9 @@
-import { h_flex, type ScrollHandle } from "gpui-base"
+import { h_flex, type ScrollHandle, Tabs } from "gpui-base"
 import { type Context, div, type Element, svg } from "gpui-kit"
 import { run } from "herdr"
 
+import { sessionName } from "../../shared/control-name.ts"
+import { button, tabItem } from "../../shared/controls.ts"
 import { CHROME_ICON, HIT_BOX, icon, iconButton, INLINE_ICON } from "../../shared/icon-button.ts"
 import { RIGHT_PANEL } from "../../shared/layout-tree.ts"
 import { machineIcon } from "../../shared/machine-icons.ts"
@@ -35,9 +37,16 @@ const DOT = 8
 const DRAG_MIN_W = 24
 
 const panelButton = (t: Theme, on: boolean): Element =>
-  iconButton(t, "panel-right", "panel-right", () => run(on ? "layout.hide" : "layout.show", { id: RIGHT_PANEL }), {
-    on,
-  })
+  iconButton(
+    t,
+    "panel-right",
+    "panel-right",
+    on ? "Hide panel" : "Show panel",
+    () => run(on ? "layout.hide" : "layout.show", { id: RIGHT_PANEL }),
+    {
+      on,
+    },
+  )
 
 const statusDot = (t: Theme, status: string | null): Element | null => {
   const tone = status !== null && isAgentStatus(status) && SHOWS_MARK[status] ? STATUS_TONE[status] : null
@@ -47,9 +56,10 @@ const statusDot = (t: Theme, status: string | null): Element | null => {
   return div().size(DOT).flex_none().rounded_full().bg(t[tone])
 }
 
-const closeButton = (t: Theme, id: string, onClose: (cx: Context) => void): Element =>
-  div()
-    .id(id)
+export const tabName = (tab: TopbarTab): string => (tab.kind === "session" ? sessionName(tab, tab.label) : tab.title)
+
+const closeButton = (t: Theme, tab: TopbarTab, onClose: (cx: Context) => void): Element =>
+  button(`ws-tab-x-${tab.key}`, "Close tab", tabName(tab))
     .size(HIT_BOX)
     .flex_none()
     .flex()
@@ -69,18 +79,17 @@ const closeButton = (t: Theme, id: string, onClose: (cx: Context) => void): Elem
 const trailingSlot = (
   t: Theme,
   tab: TopbarTab,
-  index: number,
   active: boolean,
   hovered: boolean,
   closable: boolean,
   dot: Element | null,
   ui: TopbarUi,
 ): Element => {
-  if (closable && hovered) return closeButton(t, `ws-tab-x-${index}`, (cx) => ui.close(tab, cx))
+  if (closable && hovered) return closeButton(t, tab, (cx) => ui.close(tab, cx))
 
   if (dot !== null) return h_flex().size(HIT_BOX).flex_none().items_center().justify_center().child(dot)
 
-  if (closable && active) return closeButton(t, `ws-tab-x-${index}`, (cx) => ui.close(tab, cx))
+  if (closable && active) return closeButton(t, tab, (cx) => ui.close(tab, cx))
 
   return div().size(HIT_BOX).flex_none()
 }
@@ -93,7 +102,7 @@ const tabTooltip = (tab: TopbarTab): string => {
   return tab.title
 }
 
-const tabElement = (t: Theme, tab: TopbarTab, index: number, ui: TopbarUi): Element => {
+const tabElement = (t: Theme, tab: TopbarTab, ui: TopbarUi): Element => {
   const active = tab.kind === "start" || tab.active
   const hovered = ui.hovered === tab.key
   const closable = tab.kind === "session" ? tab.closable : true
@@ -101,8 +110,7 @@ const tabElement = (t: Theme, tab: TopbarTab, index: number, ui: TopbarUi): Elem
 
   const tabIcon = tab.kind === "session" && tab.label !== null ? machineIcon(tab.environmentId) : null
 
-  return h_flex()
-    .id(`ws-tab-${index}`)
+  return tabItem(`ws-tab-${tab.key}`, tabName(tab), active)
     .w(TAB_WIDTH)
     .flex_none()
     .h(TAB_HEIGHT)
@@ -112,7 +120,6 @@ const tabElement = (t: Theme, tab: TopbarTab, index: number, ui: TopbarUi): Elem
     .items_center()
     .map((el) => cardTab(t, el, active))
     .cursor_pointer()
-    .tooltip(tabTooltip(tab))
     .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
     .on_mouse_down("right", (_e, cx) => {
       cx.stop_propagation()
@@ -129,7 +136,8 @@ const tabElement = (t: Theme, tab: TopbarTab, index: number, ui: TopbarUi): Elem
       ),
     )
     .child(div().flex_1().min_w(0).truncate().child(tab.title))
-    .child(trailingSlot(t, tab, index, active, hovered, closable, dot, ui))
+    .child(trailingSlot(t, tab, active, hovered, closable, dot, ui))
+    .map((el) => h_flex().id(`ws-tab-wrap-${tab.key}`).flex_none().tooltip(tabTooltip(tab)).child(el))
 }
 
 export const topbarView = (t: Theme, state: TopbarState, win: TopbarWindow, ui: TopbarUi): Element =>
@@ -145,7 +153,7 @@ export const topbarView = (t: Theme, state: TopbarState, win: TopbarWindow, ui: 
     .text_size(BODY)
     .when(state.sidebarHidden, (el) =>
       el.child(
-        iconButton(t, "toggle-sidebar", "mods/vibest-topbar/panel-left-open.svg", () =>
+        iconButton(t, "toggle-sidebar", "mods/vibest-topbar/panel-left-open.svg", "Show sidebar", () =>
           run("layout.toggle", { id: "sidebar" }),
         ),
       ),
@@ -162,10 +170,11 @@ export const topbarView = (t: Theme, state: TopbarState, win: TopbarWindow, ui: 
           .overflow_x_scroll()
           .track_scroll(ui.scroll)
           .on_size_change((_size, cx) => ui.reveal(cx))
-          .children(state.tabs.map((tab, i) => tabElement(t, tab, i, ui))),
+          .children(state.tabs.map((tab) => tabElement(t, tab, ui)))
+          .map((el) => Tabs.new("project-tab-list").h_flex().flex_initial().min_w(0).child(el)),
       ),
     )
-    .when(state.canAdd, (el) => el.child(iconButton(t, "topbar-new-tab", "plus", (cx) => ui.add(cx))))
+    .when(state.canAdd, (el) => el.child(iconButton(t, "topbar-new-tab", "plus", "New session", (cx) => ui.add(cx))))
     .child(div().flex_1().min_w(DRAG_MIN_W).h_full())
     .child(
       h_flex()
@@ -175,8 +184,8 @@ export const topbarView = (t: Theme, state: TopbarState, win: TopbarWindow, ui: 
         .when(state.shownPanel === null, (el) => el.child(panelButton(t, false)))
         .when(win.buttons, (el) =>
           el
-            .child(iconButton(t, "minimize", "minus", () => run("window.minimize")))
-            .child(iconButton(t, "maximize", "square", () => run("window.maximize")))
-            .child(iconButton(t, "close-window", "x", () => run("window.close"))),
+            .child(iconButton(t, "minimize", "minus", "Minimize window", () => run("window.minimize")))
+            .child(iconButton(t, "maximize", "square", "Maximize window", () => run("window.maximize")))
+            .child(iconButton(t, "close-window", "x", "Close window", () => run("window.close"))),
         ),
     )

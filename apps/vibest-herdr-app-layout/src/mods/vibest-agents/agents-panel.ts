@@ -3,6 +3,8 @@ import { h_flex, v_flex } from "gpui-base"
 import { div, type Element, image, svg } from "gpui-kit"
 
 import { card, foldRow } from "../../shared/card.ts"
+import { sessionName } from "../../shared/control-name.ts"
+import { button, readable } from "../../shared/controls.ts"
 import { harnessVisual } from "../../shared/harness-visual.ts"
 import { CHROME_ICON } from "../../shared/icon-button.ts"
 import { showPanelTab } from "../../shared/panel-tabs.ts"
@@ -22,7 +24,7 @@ import {
   TAG_HEIGHT,
   TAG_INSET_X,
 } from "../../shared/tokens.ts"
-import { shownStatus, STATUS_TONE, type VibestState } from "../../shared/vibest-model.ts"
+import { sessionKey, shownStatus, STATUS_TONE, type VibestState } from "../../shared/vibest-model.ts"
 import type { VibestIssue } from "../../shared/vibest-source.ts"
 import type { InspectorUi } from "./inspector-types.ts"
 import {
@@ -43,7 +45,7 @@ const firstBranch = (branch: string): string => {
 }
 
 const statusText = (t: Theme, status: AgentStatus): Element =>
-  div().flex_none().text_size(META).text_color(t[STATUS_TONE[status]]).child(statusLabel(status))
+  readable("status", statusLabel(status)).flex_none().text_size(META).text_color(t[STATUS_TONE[status]])
 
 const agentIcon = (t: Theme, harness: string): Element => {
   const visual = harnessVisual(harness, [])
@@ -56,9 +58,8 @@ const agentIcon = (t: Theme, harness: string): Element => {
 const cardAttribute = (t: Theme, text: string): Element =>
   div().flex_initial().min_w(0).truncate().text_size(META).text_color(t.dim).child(text)
 
-const issueTag = (t: Theme, issue: VibestIssue): Element =>
-  h_flex()
-    .id(`agent-issue-${issue.issueId}`)
+const issueTag = (t: Theme, issue: VibestIssue, agent: string): Element =>
+  button(`agent-issue-${issue.issueId}`, `Open I-${issue.number} for`, agent)
     .flex_none()
     .h(TAG_HEIGHT)
     .px(TAG_INSET_X)
@@ -86,38 +87,38 @@ const agentCard = (
   const s = item.session
   const placed = item.issues.length > 0 || s.branch !== "" || item.startedBy !== null || !s.local
 
-  return card(t, v_flex().id(`agent-${s.session.environmentId}-${s.session.sessionId}`).flex_none(), "raised")
+  const id = `agent-${sessionKey(s.session)}`
+  const place = group?.members.find((m) => m.environmentId === s.session.environmentId)?.label
+  const name = sessionName(s.session, place)
+
+  return card(t, id, `Open agent ${name}`, s.address ? () => peekSession(s) : null)
     .gap(CARD_PART_GAP)
-    .hover((el) => el.bg(t.hover))
-    .cursor_pointer()
-    .on_click(() => peekSession(s))
     .child(
       h_flex()
         .gap(INLINE_GAP)
         .items_center()
         .child(agentIcon(t, s.session.harness))
         .child(
-          div()
+          (s.address ? div().child(s.session.title) : readable("agent-title", s.session.title, name))
             .flex_initial()
             .min_w(0)
             .truncate()
             .text_size(BODY)
             .font_medium()
-            .text_color(quiet ? t.muted : t.foreground)
-            .child(s.session.title),
+            .text_color(quiet ? t.muted : t.foreground),
         )
         .when(item.role !== null, (el) => el.child(cardAttribute(t, item.role ?? "")))
         .child(div().flex_1())
         .child(statusText(t, item.asks.length > 0 ? "blocked" : shownStatus(s)))
         .child(div().flex_none().text_size(META).text_color(t.dim).child(relativeTime(s.session.activeAt, now))),
     )
-    .children(item.asks.map((ask) => div().text_size(BODY).text_color(t.foreground).child(ask.summary)))
+    .children(item.asks.map((ask) => readable(ask.attentionId, ask.summary).text_size(BODY).text_color(t.foreground)))
     .when(placed, (el) =>
       el.child(
         h_flex()
           .gap(INLINE_GAP)
           .items_center()
-          .children(item.issues.map((issue) => issueTag(t, issue)))
+          .children(item.issues.map((issue) => issueTag(t, issue, name)))
           .when(s.branch !== "", (row) => row.child(cardAttribute(t, firstBranch(s.branch))))
           .when(item.startedBy !== null, (row) => row.child(cardAttribute(t, `from ${item.startedBy}`)))
           .when(!s.local, (row) =>
@@ -129,10 +130,7 @@ const agentCard = (
                 .bg(t.hover)
                 .text_size(META)
                 .text_color(t.muted)
-                .child(
-                  group?.members.find((m) => m.environmentId === s.session.environmentId)?.label ??
-                    s.session.environmentId,
-                ),
+                .child(place ?? s.session.environmentId),
             ),
           ),
       ),
@@ -156,6 +154,7 @@ export const agentsBody = (
 
   return v_flex()
     .id("agents-list")
+    .role("list")
     .flex_1()
     .min_h(0)
     .p(PANEL_INSET)
@@ -163,16 +162,17 @@ export const agentsBody = (
     .overflow_y_scrollbar()
     .when(rows.length === 0, (el) =>
       el.child(
-        div()
+        readable("agents-empty", group ? "No agents under this conversation." : "No vibest projects yet.")
           .text_size(BODY)
-          .text_color(t.muted)
-          .child(group ? "No agents under this conversation." : "No vibest projects yet."),
+          .text_color(t.muted),
       ),
     )
     .children(cards.active.map((item) => agentCard(t, item, false, now, group)))
     .when(folding, (el) =>
       el.child(
-        foldRow(t, FINISHED, `${cards.finished.length} finished`, finishedShown, (cx) => ui.toggleGroup(FINISHED, cx)),
+        foldRow(t, FINISHED, "Finished", `${cards.finished.length} finished`, finishedShown, (cx) =>
+          ui.toggleGroup(FINISHED, cx),
+        ),
       ),
     )
     .when(finishedShown, (el) => el.children(cards.finished.map((item) => agentCard(t, item, true, now, group))))

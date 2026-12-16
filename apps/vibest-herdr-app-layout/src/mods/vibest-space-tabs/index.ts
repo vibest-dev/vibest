@@ -71,6 +71,7 @@ export default class SpaceTabs extends View {
       menu: (tab) =>
         openTopbarTabContextMenu(
           { kind: "space-tab", tabId: tab.tabId, spaceId: state.spaceId ?? "" },
+          tab.title,
           state.tabs.length,
         ),
       add: () => openSpaceNewMenu("pointer"),

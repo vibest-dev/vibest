@@ -1,6 +1,7 @@
-import { h_flex } from "gpui-base"
+import { h_flex, v_flex } from "gpui-base"
 import { type Color, type Context, div, type Element, svg } from "gpui-kit"
 
+import { button, readable } from "./controls.ts"
 import { icon, INLINE_ICON } from "./icon-button.ts"
 import { BODY, META } from "./text-size.ts"
 import type { Theme } from "./theme-colors.ts"
@@ -18,10 +19,19 @@ import {
 
 type Box = ReturnType<typeof div>
 
-export type CardSurface = "raised" | "quiet"
+export const card = (t: Theme, id: string, name: string, open: (() => void) | null): Box => {
+  const row =
+    open === null
+      ? v_flex().id(id).role("group")
+      : button(id, name)
+          .flex_col()
+          .items_stretch()
+          .cursor_pointer()
+          .hover((s) => s.bg(t.hover))
+          .on_click(open)
 
-export const card = (t: Theme, el: Box, surface: CardSurface): Box =>
-  (surface === "raised" ? raisedSurface : quietSurface)(t, el.px(CARD_INSET_X).py(CARD_INSET_Y))
+  return raisedSurface(t, row.flex_none().px(CARD_INSET_X).py(CARD_INSET_Y))
+}
 
 export const chevron = (shown: boolean): Box =>
   svg(icon(shown ? "chevron-down" : "chevron-right"))
@@ -37,8 +47,15 @@ export const sectionLabel = (text: string, color: Color): Box =>
     .text_size(META)
     .child(div().font_medium().text_color(color).child(text))
 
-export const foldRow = (t: Theme, id: string, label: string, open: boolean, toggle: (cx: Context) => void): Box =>
-  quietSurface(t, h_flex().id(id).flex_none().h(CARD_ROW_HEIGHT).px(CARD_INSET_X))
+export const foldRow = (
+  t: Theme,
+  id: string,
+  name: string,
+  label: string,
+  open: boolean,
+  toggle: (cx: Context) => void,
+): Box =>
+  quietSurface(t, button(id, name).flex_none().h(CARD_ROW_HEIGHT).px(CARD_INSET_X))
     .gap(INLINE_GAP)
     .items_center()
     .text_size(BODY)
@@ -46,19 +63,20 @@ export const foldRow = (t: Theme, id: string, label: string, open: boolean, togg
     .hover((s) => s.text_color(t.foreground))
     .cursor_pointer()
     .on_click((_e, cx) => toggle(cx))
-    .child(div().flex_1().min_w(0).truncate().child(label))
+    .child(readable("fold-label", label).flex_1().min_w(0).truncate())
     .child(chevron(open))
 
 export const actionPill = (
   t: Theme,
   id: string,
+  name: string,
   label: string,
   primary: boolean,
   disabled: boolean,
   onClick: (cx: Context) => void,
 ): Element =>
-  h_flex()
-    .id(id)
+  button(id, name)
+    .disabled(disabled)
     .h(ROW_HEIGHT)
     .px(CONTROL_INSET_X)
     .items_center()
