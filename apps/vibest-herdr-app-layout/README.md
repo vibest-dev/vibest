@@ -8,7 +8,8 @@ Vibest's own interface for [herdr-app](https://herdr.dev) 0.1.18. Not published 
 - **Projects** on the left: vibest projects from every connected machine. The same repository on several machines
   shows as one project.
 - **Spaces** under them: plain herdr spaces for quick terminals.
-- **Tabs** at the top: the project's running conversations. When an agent stops, its tab closes.
+- **Tabs** at the top: the project's running conversations. When an agent stops, its tab closes. Stopping the open
+  project's last conversation shows its start page.
 - **The middle**: the conversation's terminal, or the project start page where you pick a harness.
 - **The right panel**: Overview, Agents, Issues, Notes, Changes and Files.
 
@@ -143,6 +144,10 @@ params or payload its endpoint needs does not typecheck. Requests for a project 
 client, so the types are type-only and the request is a plain `fetch` (`vibest-source.ts`); the event stream builds
 its path from the same table. The vibestd address and token come from `vibestd.json` in the vibestd
 home.
+
+The Changes picker reads Git's worktree list. For detached worktrees it also asks the selected environment for the
+project's recorded owners (`worktree.list`), so stopped and archived sessions can still supply a title. An unowned
+worktree shows its folder instead; picking a row still selects its exact checkout path.
 
 The Agents panel reads the shown project's issues, attention items and project info (`issue.list`, `attention.list`,
 `project.current`) from vibestd's interface server, naming the project by its id, when the shown project changes,

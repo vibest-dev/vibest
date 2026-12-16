@@ -13,6 +13,7 @@ import {
   isProjectSpace,
   tabSessionRef,
   local,
+  moveCommand,
   opensByPeek,
   projectSpace,
   spaceUpkeep,
@@ -172,6 +173,13 @@ export const syncStartRequest = (allSpaces: readonly SpaceInfo[] = spaces()): St
 
   const activeSpace = allSpaces.find((s) => s.active)
 
+  if (activeSpace && !allSpaces.some((s) => s.id === start.originSpace)) {
+    const next = { ...start, originSpace: activeSpace.id }
+    setStart(next)
+
+    return next
+  }
+
   if (activeSpace && activeSpace.id !== start.originSpace && !isProjectSpace(activeSpace.id)) {
     showTabs()
 
@@ -265,8 +273,8 @@ const paneOf = (terminal: string): PaneInfo | undefined => panes().find((p) => p
 
 const spaceOfTab = (tab: string): SpaceInfo | undefined => spaces().find((s) => s.tabs.some((t) => t.id === tab))
 
-const placed = (pane: PaneInfo, s: VibestSession): boolean =>
-  local(spaceOfTab(pane.tab)?.id ?? "") === projectSpace(s.session.projectId) && local(pane.tab) === sessionTab(s)
+const placed = (pane: PaneInfo, s: VibestSession, space = spaceOfTab(pane.tab)): boolean =>
+  local(space?.id ?? "") === projectSpace(s.session.projectId) && local(pane.tab) === sessionTab(s)
 
 const place = (terminal: string, s: VibestSession): void => {
   hc(["label", terminal, `herdr.space=${projectSpace(s.session.projectId)}`, `herdr.tab=${sessionTab(s)}`]).catch(
@@ -274,16 +282,24 @@ const place = (terminal: string, s: VibestSession): void => {
   )
 }
 
-const moveIntoProject = (terminal: string, s: VibestSession, cx: Context, tries = FOCUS_TRIES): void => {
+const moveIntoProject = (
+  terminal: string,
+  s: VibestSession,
+  cx: Context,
+  tries = FOCUS_TRIES,
+  sent?: ReturnType<typeof moveCommand>[0],
+): void => {
   const pane = paneOf(terminal)
 
   if (pane === undefined) return place(terminal, s)
+  const space = spaceOfTab(pane.tab)
 
-  if (placed(pane, s)) return
+  if (!space || placed(pane, s, space)) return
+  const [command, args] = moveCommand(space, terminal)
 
-  if (tries === FOCUS_TRIES) run("terminal.park", { terminal })
+  if (command !== sent) run(command, args)
 
-  if (tries > 0) cx.timer.after(FOCUS_MS, (next) => moveIntoProject(terminal, s, next, tries - 1))
+  if (tries > 0) cx.timer.after(FOCUS_MS, (next) => moveIntoProject(terminal, s, next, tries - 1, command))
 }
 
 const focusWhenShown = (terminal: string, s: VibestSession, cx: Context, tries = FOCUS_TRIES): void => {

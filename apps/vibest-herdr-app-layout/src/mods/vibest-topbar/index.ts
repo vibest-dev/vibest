@@ -7,7 +7,7 @@ import { findNode } from "../../shared/layout-tree.ts"
 import { lightsShown, liveLayout } from "../../shared/live-layout.ts"
 import { BAR_TOP, CARD_BORDER, EDGE, LIGHTS_INSET } from "../../shared/metrics.ts"
 import { type ProjectGroup, projectGroups } from "../../shared/project-groups.ts"
-import { tabSessionRef } from "../../shared/project-space.ts"
+import { isProjectSpace, tabSessionRef } from "../../shared/project-space.ts"
 import {
   activeFocus,
   readProjectTabs,
@@ -23,6 +23,7 @@ import {
   followPendingLaunch,
   followView,
   type MenuAnchor,
+  newTop,
   openProjectNewMenu,
   openSpaceNewMenu,
   selectTabIndex,
@@ -33,7 +34,13 @@ import {
 } from "../../shared/session-ui.ts"
 import { themeColors } from "../../shared/theme-colors.ts"
 import { WatchOwner } from "../../shared/vibest-source.ts"
-import { activeTopbarTab, topbarState, type TopbarTab } from "./topbar-state.ts"
+import {
+  activeTopbarTab,
+  projectAfterLastTab,
+  type ShownConversation,
+  topbarState,
+  type TopbarTab,
+} from "./topbar-state.ts"
 import { type TopbarUi, topbarView } from "./view.ts"
 
 interface ActiveProject {
@@ -59,6 +66,7 @@ export default class Topbar extends View {
   hovered: string | null = null
   scroll: ScrollHandle
   selectedKey: string | null = null
+  shown: ShownConversation | null = null
   selectedIndex = -1
   feed: WatchOwner
   cx: AsyncContext
@@ -67,6 +75,7 @@ export default class Topbar extends View {
     this.hovered = null
     this.scroll = ScrollHandle.new()
     this.selectedKey = null
+    this.shown = null
     this.selectedIndex = -1
     this.feed = new WatchOwner()
     this.cx = cx
@@ -144,10 +153,19 @@ export default class Topbar extends View {
   render(): Element {
     const tree = liveLayout()
     const allSpaces = spaces()
-    const start = checking() ? null : syncStartRequest(allSpaces)
+    let start = checking() ? null : syncStartRequest(allSpaces)
     const allPanes = panes()
     const live = this.feed.state
     const groups = projectGroups(live)
+
+    if (!checking() && start === null && live.note === "") {
+      const emptied = projectAfterLastTab(this.shown, groups, allSpaces)
+
+      if (emptied) {
+        newTop(emptied, emptied.tops.length > 0)
+        start = syncStartRequest(allSpaces)
+      }
+    }
 
     const synced = checking()
       ? { tabs: readProjectTabs(), focused: null }
@@ -166,6 +184,13 @@ export default class Topbar extends View {
     }
 
     const { key: activeProjectKey, group: activeGroup } = activeProject(start?.key ?? null, synced, groups)
+
+    const spaceId = allSpaces.find((s) => s.active)?.id
+
+    if (start || !spaceId || !isProjectSpace(spaceId)) this.shown = null
+    else if (synced.focused)
+      this.shown = { projectKey: synced.focused.group.key, session: synced.focused.session.session, spaceId }
+    else if (this.shown?.spaceId !== spaceId) this.shown = null
 
     const state = topbarState({
       layout: tree,

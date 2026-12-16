@@ -4,6 +4,7 @@ import { projectGroups } from "./project-groups.ts"
 import {
   isProjectSpace,
   isProjectTab,
+  moveCommand,
   opensByPeek,
   type PeekedSession,
   projectSpace,
@@ -65,6 +66,18 @@ describe("project space", () => {
         sessions,
       ),
     ).toEqual([])
+  })
+
+  it("keeps a shell in a plain space before moving its last pane into a project", () => {
+    const source = { id: "sp1", folder: "/home/me", tabs: [{ panes: 1 }] }
+
+    expect(moveCommand(source, "t1")).toEqual(["tab.new", { space: "sp1", folder: "/home/me", focus: false }])
+
+    for (const tabs of [[{ panes: 1 }, { panes: 1 }], [{ panes: 2 }]]) {
+      expect(moveCommand({ ...source, tabs }, "t1")).toEqual(["terminal.park", { terminal: "t1" }])
+    }
+
+    expect(moveCommand({ ...source, id: "vibest-projects" }, "t1")).toEqual(["terminal.park", { terminal: "t1" }])
   })
 
   it("leaves a session terminal in a person's own space alone", () => {

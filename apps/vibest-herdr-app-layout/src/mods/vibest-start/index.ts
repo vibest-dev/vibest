@@ -4,7 +4,7 @@ import { checking } from "herdr"
 
 import { chevron } from "../../shared/card.ts"
 import { harnessProblem, harnessView } from "../../shared/harness-list.ts"
-import { INLINE_ICON } from "../../shared/icon-button.ts"
+import { EMPTY_STATE_ICON, icon, INLINE_ICON } from "../../shared/icon-button.ts"
 import { machineIcon } from "../../shared/machine-icons.ts"
 import { chooseEnvironment, startPlace, startRequest, startTop } from "../../shared/session-ui.ts"
 import { BODY, META, TITLE } from "../../shared/text-size.ts"
@@ -135,6 +135,7 @@ export default class Start extends View {
         v_flex()
           .w(WIDTH)
           .gap(8)
+          .child(svg(icon("terminal")).size(EMPTY_STATE_ICON).text_color(t.muted))
           .child(
             div()
               .pb(4)
