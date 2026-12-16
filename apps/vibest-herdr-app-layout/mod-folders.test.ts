@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest"
 
+import { findNode, type LayoutNode, RIGHT_PANEL } from "./src/shared/layout-tree.ts"
+import { PANE_CARD, PANE_SPLIT } from "./src/shared/tokens.ts"
+
 declare global {
   interface ImportMeta {
     glob(pattern: readonly string[], options: { query: "?raw"; import: "default"; eager: true }): Record<string, string>
@@ -34,6 +37,17 @@ const resolve = (from: string, specifier: string): string => {
 
 const imports = (file: string): string[] =>
   [...(sources[file] ?? "").matchAll(/from "(\.[^"]+)"/g)].map((match) => resolve(file, match[1] ?? ""))
+
+it("frames the terminal and right panel like the space card, with a draggable gap", () => {
+  const files = import.meta.glob(["./src/layouts/vibest.json"], { query: "?raw", import: "default", eager: true })
+  const layout: LayoutNode = JSON.parse(files["./src/layouts/vibest.json"]!)
+  const project = findNode(layout, "project-view")
+
+  expect(project).toMatchObject(PANE_SPLIT)
+  expect(findNode(project, "workspace-main")).toMatchObject(PANE_CARD)
+  expect(findNode(project, RIGHT_PANEL)).toMatchObject(PANE_CARD)
+  expect(findNode(layout, "space-card")).toMatchObject(PANE_CARD)
+})
 
 describe("mod folders", () => {
   it("gives every mod folder an index.ts entry and a mod.json", () => {
