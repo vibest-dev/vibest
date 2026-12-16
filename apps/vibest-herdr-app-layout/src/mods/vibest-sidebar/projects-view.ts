@@ -8,6 +8,7 @@ import { iconButton } from "../../shared/icon-button.ts"
 import { machineIcon } from "../../shared/machine-icons.ts"
 import { otherEnvironments, type ProjectGroup } from "../../shared/project-groups.ts"
 import { chosenMark, type MarkChoice } from "../../shared/project-mark.ts"
+import { projectStatus } from "../../shared/project-status.ts"
 import { openProject, openProjectNewMenu, relativeTime, type Selected, statusText } from "../../shared/session-ui.ts"
 import { BODY, META } from "../../shared/text-size.ts"
 import type { Theme } from "../../shared/theme-colors.ts"
@@ -123,7 +124,7 @@ export class ProjectsView {
     const on = ui.selected?.group.key === g.key
     const hovered = ui.hovered === id
     const elsewhere = otherEnvironments(g)
-    const status = g.tops.length > 0 ? statusText(t, g.activity) : null
+    const status = g.tops.length > 0 ? statusText(t, projectStatus(g.sessions, 0)) : null
 
     const row = this.row(id, ROW, on, (cx) => openProject(g, cx))
       .tooltip(this.card(g))
