@@ -11,7 +11,8 @@ each terminal with its project and task and shows which session started which.
 ## S34. Starting in the user's own terminal
 
 `vibest --runtime hc` typed in a terminal of the user's own herdr-core starts the root session in place, in that terminal;
-when its harness exits, vibest closes that terminal (S68).
+when its harness exits, vibest closes that terminal (S68). In the vibest layout, opening that session from Projects
+moves its terminal there without closing its original plain space. If it was the last pane, the space keeps a shell.
 
 ## S35. herdr-core without naming it
 
