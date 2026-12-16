@@ -99,7 +99,7 @@ const tabElement = (t: Theme, tab: TopbarTab, index: number, ui: TopbarUi): Elem
   const closable = tab.kind === "session" ? tab.closable : true
   const dot = tab.kind === "start" ? null : statusDot(t, tab.status)
 
-  const remoteMachine = tab.kind === "session" && tab.label !== null ? tab.environmentId : null
+  const tabIcon = tab.kind === "start" ? icon("terminal") : tab.label !== null ? machineIcon(tab.environmentId) : null
 
   return h_flex()
     .id(`ws-tab-${index}`)
@@ -120,9 +120,9 @@ const tabElement = (t: Theme, tab: TopbarTab, index: number, ui: TopbarUi): Elem
     })
     .on_click((_e, cx) => ui.select(tab, cx))
     .on_hover(ui.hover(tab.key))
-    .when(remoteMachine !== null, (el) =>
+    .when(tabIcon !== null, (el) =>
       el.child(
-        svg(machineIcon(remoteMachine))
+        svg(tabIcon)
           .size(INLINE_ICON)
           .flex_none()
           .text_color(active ? t.muted : t.dim),
