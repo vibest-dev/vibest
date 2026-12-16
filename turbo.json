@@ -52,9 +52,6 @@
       "inputs": ["src/**", "cards/**", "script/**", "package.json"],
       "outputs": ["$TURBO_ROOT$/skills/a2ui/SKILL.md"]
     },
-    "vibest-herdr-app-layout#build": {
-      "outputs": ["dist/**"]
-    },
     "@vibest/website#build": {
       "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/docs/features/**", "$TURBO_ROOT$/docs/design/**"],
       "outputs": [".vercel/output/**"]
