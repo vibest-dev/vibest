@@ -140,7 +140,7 @@
               "type": "column",
               "hidden": false,
               "size": {
-                "px": 480
+                "weight": 0.9
               },
               "min": 364,
               "max": 900,
