@@ -7,6 +7,7 @@ import { harnessProblem, harnessView } from "../../shared/harness-list.ts"
 import { harnessVisual } from "../../shared/harness-visual.ts"
 import { harnessRowIcon, INLINE_ICON } from "../../shared/icon-button.ts"
 import { machineIcon } from "../../shared/machine-icons.ts"
+import { projectGroups } from "../../shared/project-groups.ts"
 import { chooseEnvironment, startPlace, startRequest, startTop } from "../../shared/session-ui.ts"
 import { BODY, META, TITLE } from "../../shared/text-size.ts"
 import { type Theme, themeColors } from "../../shared/theme-colors.ts"
@@ -129,11 +130,12 @@ export default class Start extends View {
     const t = themeColors()
     const request = startRequest()
     const place = request ? (startPlace(request) ?? null) : null
+    const state = this.feed.state
+    const hasConversation = projectGroups(state).some((group) => group.key === request?.key && group.tops.length > 0)
 
     const others = request && this.picking ? request.places.filter((p) => p.environmentId !== place?.environmentId) : []
 
-    const listed =
-      place === null || checking() ? null : harnessView(this.feed.state, this.feed.harnesses, place.environmentId)
+    const listed = place === null || checking() ? null : harnessView(state, this.feed.harnesses, place.environmentId)
 
     const note = this.note || (listed?.failed ? "Couldn't load harnesses" : "")
 
@@ -160,7 +162,7 @@ export default class Start extends View {
               .text_size(META)
               .text_color(t.muted)
               .child(
-                request?.fresh
+                hasConversation
                   ? "Pick a harness to start another conversation in this project."
                   : "No conversation is running. Pick a harness to start one.",
               ),
