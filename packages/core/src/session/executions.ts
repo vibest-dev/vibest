@@ -128,7 +128,7 @@ export const make = Effect.gen(function* () {
     const taken = Effect.gen(function* () {
       if ((yield* sessionStore.openExecution(session.id)) !== execution) return true
 
-      return yield* sessionStore.executionAccepted(session.id)
+      return yield* sessionStore.executionTaken(session.id)
     })
 
     const process = (yield* sessionStore.getSession(session.id))?.process?.id
