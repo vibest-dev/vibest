@@ -258,11 +258,6 @@ export const changesView = (t: Theme, ui: ChangesUi): Element => {
               ).size_full(),
             )
             .child(Scrollbar.new(diff).mode("always").absolute().inset_0()),
-        )
-        .when(ui.open === null && ui.files.length > 0, (el) =>
-          el.child(
-            div().absolute().top(6).px(12).text_size(META).text_color(t.dim).child("Select a file to view its changes"),
-          ),
         ),
     )
 }
