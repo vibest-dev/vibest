@@ -13,5 +13,5 @@
     "skipLibCheck": true,
     "typeRoots": ["./types/herdr-app-0.1.18"]
   },
-  "include": ["src", "mod-folders.test.ts", "herdr-app-layout-folder.test.ts", "types/herdr-app-0.1.18/*.d.ts"]
+  "include": ["src", "mod-folders.test.ts", "types/herdr-app-0.1.18/*.d.ts"]
 }
