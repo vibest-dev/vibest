@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest"
 
 import { resolveSelection } from "../../shared/focus-target.ts"
 import type { ProjectGroup } from "../../shared/project-groups.ts"
+import { projectStatus } from "../../shared/project-status.ts"
 import { LOCAL, MINI, environmentOf, projectOf, type SessionFields, sessionOf } from "../../shared/vibest-mock.ts"
 import { MODS_OUTDATED, REFUSED, type VibestEnvironment, type VibestSession } from "../../shared/vibest-model.ts"
 import type { VibestAttention, VibestIssue, VibestIssueStatus } from "../../shared/vibest-source.ts"
@@ -27,6 +28,7 @@ import {
   withFeedIssues,
   overviewUnknown,
   type ProjectBundle,
+  projectRows,
 } from "./panel-data.ts"
 
 const makeSession = (overrides: SessionFields = {}): VibestSession =>
@@ -92,7 +94,6 @@ const group: ProjectGroup = {
   ],
   tops: [],
   sessions: [],
-  activity: "working",
 }
 
 describe("panel-data", () => {
@@ -161,7 +162,7 @@ describe("panel-data", () => {
     expect(sessionChipInfo(s.session, [s])).toEqual({ session: s, label: "Builder" })
     expect(sessionChipInfo({ environmentId: LOCAL, sessionId: "ses_missing99999" }, [s])).toEqual({
       session: null,
-      label: "ses_missin",
+      label: "ses_missing99999",
     })
   })
 
@@ -483,6 +484,46 @@ describe("focusOf", () => {
     ])
     expect(focus.working.map((item) => item.title)).toEqual(["Runner"])
     expect(focus.headline).toBe("2 waiting for you")
+  })
+
+  it("agrees with the project status the sidebar row shows", () => {
+    const root = (status: VibestSession["status"]) =>
+      makeSession({ sessionId: "root", title: "Root", parentSessionId: null, status })
+
+    const sub = (status: VibestSession["status"]) =>
+      makeSession({ sessionId: "sub", title: "Sub", parentSessionId: "root", status })
+
+    const open: VibestAttention = {
+      environmentId: LOCAL,
+      attentionId: Attention.ID.make("att_000000000001AttentionAtten"),
+      projectId: "prj_1",
+      sessionId: null,
+      issueId: null,
+      summary: "Pick one",
+      ui: null,
+      createdAt: 1,
+      updatedAt: 1,
+      resolvedAt: null,
+    }
+
+    const overview = (sessions: VibestSession[], attention: VibestAttention[]) =>
+      focusOf(agentCards(projectRows({ ...group, sessions }), [], attention), [], attention)
+
+    const waiting = [root("blocked"), sub("idle")]
+    const asked = [root("done"), sub("done")]
+    const working = [root("done"), sub("working")]
+
+    expect(projectStatus(waiting, 0)).toBe("blocked")
+    expect(overview(waiting, []).needsYou.map((item) => item.title)).toEqual(["Root is waiting for you"])
+    expect(projectStatus(asked, 1)).toBe("blocked")
+    expect(overview(asked, [open]).needsYou.map((item) => item.title)).toEqual(["Pick one"])
+    expect(projectStatus(working, 0)).toBe("working")
+    expect(overview(working, []).headline).toBe("Nothing needs you. 1 working")
+
+    for (const sessions of [waiting, asked, working, [root("error")], [sub("working")], [root("idle")]]) {
+      expect(overview(sessions, []).status).toBe(projectStatus(sessions, 0))
+      expect(overview(sessions, [open]).status).toBe(projectStatus(sessions, 1))
+    }
   })
 
   it("says so when nothing needs the person", () => {

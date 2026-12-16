@@ -4,7 +4,9 @@ import type { AgentStatus } from "@vibest/schema/session"
 
 import type { PanelFile } from "../../shared/panel-file.ts"
 import type { AgentRow, ProjectMember, ProjectGroup } from "../../shared/project-groups.ts"
+import { projectStatus } from "../../shared/project-status.ts"
 import {
+  type Activity,
   isBusy,
   sameSession,
   sessionKey,
@@ -218,7 +220,7 @@ export const sessionChipInfo = (ref: SessionRef, sessions: readonly VibestSessio
 
   return {
     session: match,
-    label: match?.session.title || ref.sessionId.slice(0, 10),
+    label: match?.session.title || ref.sessionId,
   }
 }
 
@@ -248,6 +250,9 @@ const urgency = (card: AgentCard): number => (card.asks.length > 0 ? 2 : URGENCY
 
 const byUrgencyThenRecent = (a: AgentCard, b: AgentCard): number =>
   urgency(b) - urgency(a) || (b.session.session.activeAt ?? 0) - (a.session.session.activeAt ?? 0)
+
+export const projectRows = (group: ProjectGroup | undefined): AgentRow[] =>
+  (group?.sessions ?? []).map((session) => ({ session, depth: 0 }))
 
 export const agentCards = (
   rows: readonly AgentRow[],
@@ -286,6 +291,7 @@ export interface FocusItem {
 }
 
 export interface Focus {
+  readonly status: Activity
   readonly needsYou: readonly FocusItem[]
   readonly toReview: readonly FocusItem[]
   readonly working: readonly FocusItem[]
@@ -294,8 +300,10 @@ export interface Focus {
 
 const issueRef = (card: AgentCard): string => card.issues.map((issue) => `I-${issue.number}`).join(" ")
 
-const headlineOf = (needsYou: number, toReview: number, working: number): string => {
-  if (needsYou > 0) return `${needsYou} waiting for you`
+export const waitsForYou = (status: Activity): boolean => status === "blocked" || status === "error"
+
+const headlineOf = (status: Activity, needsYou: number, toReview: number, working: number): string => {
+  if (waitsForYou(status)) return `${needsYou} waiting for you`
 
   if (toReview > 0) return `Nothing is waiting for you. ${toReview} to review`
 
@@ -324,6 +332,11 @@ export const focusOf = (
   attention: readonly VibestAttention[],
 ): Focus => {
   const all = [...cards.active, ...cards.finished]
+
+  const status = projectStatus(
+    all.map((card) => card.session),
+    attention.filter((ask) => ask.resolvedAt === null).length,
+  )
 
   const quiet = (card: AgentCard, kind: "working" | "stuck"): boolean =>
     focusOfStatus[shownStatus(card.session)] === kind && card.asks.length === 0
@@ -357,7 +370,13 @@ export const focusOf = (
   const needsYou = [...asked, ...stuck]
   const toReview = inReview
 
-  return { needsYou, toReview, working, headline: headlineOf(needsYou.length, toReview.length, working.length) }
+  return {
+    status,
+    needsYou,
+    toReview,
+    working,
+    headline: headlineOf(status, needsYou.length, toReview.length, working.length),
+  }
 }
 
 export const environmentNote = (m: VibestEnvironment): string =>
