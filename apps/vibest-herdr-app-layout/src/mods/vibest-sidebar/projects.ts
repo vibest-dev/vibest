@@ -195,7 +195,8 @@ export class Projects implements ProjectsUi {
 
     if (name === "recent") return switchRecentTab(groups, state.sessions, cx)
 
-    if (name === "close-tab") return closeActiveTab(groups, state.sessions, cx)
+    if (name === "close_start_panel_or_space_tab" || name === "close-tab")
+      return closeActiveTab(groups, state.sessions, cx)
 
     if (name === "close-pane") {
       const terminal = focused()?.terminal ?? null

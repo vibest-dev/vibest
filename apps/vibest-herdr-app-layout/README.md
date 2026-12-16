@@ -18,6 +18,11 @@ the state vibestd reports; an offline one is left out, and so is an offline mach
 
 All data comes from vibest. The interface never shows vibest's raw error text.
 
+## Keyboard shortcuts (macOS)
+
+- `cmd-w` closes New session, a closable panel tab or a tab in a plain space. Closing New session returns to the
+  project's previous conversation or, if none is running, its Overview. It does not close a running top-level session.
+
 ## Files
 
 Source lives in `src/`, laid out like the herdr-app home it installs into (`~/.config/herdr-app`, or

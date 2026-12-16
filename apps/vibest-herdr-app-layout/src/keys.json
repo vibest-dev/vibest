@@ -2,7 +2,7 @@
   "layout:vibest": {
     "ctrl-tab": "vibest-sidebar.switch",
     "ctrl-shift-tab": "vibest-sidebar.switch-back",
-    "cmd-w": "vibest-sidebar.close-tab",
+    "cmd-w": "vibest-sidebar.close_start_panel_or_space_tab",
     "cmd-shift-w": "vibest-sidebar.close-pane",
     "cmd-t": "vibest-topbar.new",
     "cmd-n": "vibest-topbar.new-menu",

@@ -545,6 +545,7 @@ export const closeStartTab = (groups: readonly ProjectGroup[], cx: Context): voi
   const group = groups.find((g) => g.key === start?.key)
 
   if (!group) return
+
   if (group.tops.length > 0) return openProject(group, cx)
 
   clearPanelFocus()
