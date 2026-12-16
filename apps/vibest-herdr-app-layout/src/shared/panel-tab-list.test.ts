@@ -6,6 +6,7 @@ import {
   closeTab,
   FILE_TAB_MAX,
   labelsFit,
+  tabClosable,
   tabWidth,
   moveTab,
   parseOpenTabs,
@@ -93,4 +94,18 @@ test("a long file name counts only as wide as its capped tab", () => {
 
   expect(widths.at(-1)).toBe(FILE_TAB_MAX)
   expect(labelsFit(widths, 528, 8)).toBe(true)
+})
+
+test("the pinned Overview tab reserves no close button, so the default tabs keep their labels at 368 px", () => {
+  const open = ["overview", "agents", "changes"] as const
+
+  expect(tabClosable("overview", open)).toBe(false)
+  expect(tabClosable("agents", open)).toBe(true)
+  expect(
+    labelsFit(
+      ["Overview", "Agents", "Changes"].map((l) => tabWidth(l)),
+      296,
+      8,
+    ),
+  ).toBe(true)
 })

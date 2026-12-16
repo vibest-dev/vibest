@@ -13,10 +13,10 @@ import { markPanelClosedNow, setPanelFocus } from "../../shared/panel-focus.ts"
 import {
   activePanelTab,
   ALL_TABS,
-  PINNED_TAB,
   closeTab,
   FILE_TAB_MAX,
   labelsFit,
+  tabClosable,
   tabWidth,
   moveTab,
   PANEL_ICONS,
@@ -267,12 +267,14 @@ export default class PanelTabs extends View {
       ...open.map((tab) => {
         const n = count(tab, badges)
 
-        return tabWidth(n > 0 ? `${PANEL_LABELS[tab]} ${n}` : PANEL_LABELS[tab])
+        const inlineClose = file === null && tab === shown && tabClosable(tab, open)
+
+        return tabWidth(n > 0 ? `${PANEL_LABELS[tab]} ${n}` : PANEL_LABELS[tab]) + (inlineClose ? HIT_BOX + GAP : 0)
       }),
       ...files.map((f) => tabWidth(fileName(f.path), FILE_TAB_MAX)),
     ]
 
-    const room = this.barWidth - 2 * EDGE - 2 * HIT_BOX - (closed.length > 0 ? HIT_BOX + GAP : 0) - 3 * GAP
+    const room = this.barWidth - 2 * EDGE - HIT_BOX - (closed.length > 0 ? HIT_BOX + GAP : 0) - 2 * GAP
     const compact = !labelsFit(widths, room, TAB_GAP)
 
     if (active.key !== this.selectedKey || active.index !== this.selectedIndex) {
@@ -339,9 +341,7 @@ export default class PanelTabs extends View {
             }
           })
           .children(
-            open.map((tab) =>
-              this.tab(t, tab, file === null ? shown : null, badges, open.length > 1 && tab !== PINNED_TAB, compact),
-            ),
+            open.map((tab) => this.tab(t, tab, file === null ? shown : null, badges, tabClosable(tab, open), compact)),
           )
           .children(files.map((f, i) => this.fileTab(t, f, sameFile(f, file), i, compact))),
       )

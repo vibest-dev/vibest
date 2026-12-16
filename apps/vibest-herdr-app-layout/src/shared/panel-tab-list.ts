@@ -103,3 +103,5 @@ export const tabWidth = (label: string, max = Number.POSITIVE_INFINITY): number 
 
 export const labelsFit = (widths: readonly number[], room: number, gap: number): boolean =>
   widths.reduce((sum, width) => sum + width, 0) + gap * Math.max(widths.length - 1, 0) <= room
+
+export const tabClosable = (tab: PanelTab, open: readonly PanelTab[]): boolean => open.length > 1 && tab !== PINNED_TAB
