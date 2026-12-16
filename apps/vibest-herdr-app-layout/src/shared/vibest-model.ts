@@ -71,6 +71,7 @@ export interface SessionReply extends SessionRef {
 }
 
 export interface VibestState {
+  readonly pastSessionEvents?: Readonly<Record<string, string>>
   readonly projects: readonly VibestProject[]
   readonly sessions: readonly VibestSession[]
   readonly localEnvironmentId: string | null
@@ -137,6 +138,17 @@ export const loudest = (statuses: readonly AgentStatus[]): Activity =>
     (best, status) => (status !== "unknown" && RANK[status] > RANK[best] ? status : best),
     "idle",
   )
+
+export const STATUS_LABEL: Record<AgentStatus, string | null> = {
+  idle: null,
+  working: "Working",
+  blocked: "Needs you",
+  done: "Done",
+  error: "Error",
+  unknown: null,
+}
+
+export const statusLabel = (status: AgentStatus): string => STATUS_LABEL[status] ?? "Idle"
 
 export const STATUS_TONE = {
   idle: "idle",

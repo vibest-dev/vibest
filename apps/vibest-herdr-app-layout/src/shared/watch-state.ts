@@ -156,6 +156,17 @@ const upsertIssue = (issues: readonly WireIssue[], next: WireIssue): WireIssue[]
     next,
   ].slice(-RECENT_ISSUES)
 
+const RECENT_PAST_SESSIONS = 100
+
+const pastSessionEvents = (state: VibestState, ref: SessionRef, eventId: string) => {
+  const key = sessionKey(ref)
+  const recent = Object.entries(state.pastSessionEvents ?? {}).filter(([id]) => id !== key)
+
+  recent.push([key, eventId])
+
+  return Object.fromEntries(recent.slice(-RECENT_PAST_SESSIONS))
+}
+
 const turnEnded = (state: WatchedState, event: Item): WatchedState => {
   if (!("durable" in event)) return state
   const reply = turnReplyOf(event)
@@ -234,19 +245,23 @@ const apply: Handlers = {
     return {
       ...state,
       projects: touched(state.projects, s.projectId, where, now),
+      ...(gone(s) && { pastSessionEvents: pastSessionEvents(state, s, event.eventId) }),
       sessions: gone(s)
         ? state.sessions.filter((each) => !matching(s)(each))
         : upsertSession(state.sessions, session(s, state.localEnvironmentId, state.sessions.find(matching(s)))),
     }
   },
   "session.status": (state, event) => ({ ...state, sessions: withStatus(state.sessions, event.data.status) }),
-  "session.removed": (state, event, now) => ({
-    ...state,
-    projects: touched(state.projects, event.data.projectId, event.environmentId, now),
-    sessions: state.sessions.filter(
-      (s) => !sameSession(s.session, { sessionId: event.data.sessionId, environmentId: event.environmentId }),
-    ),
-  }),
+  "session.removed": (state, event, now) => {
+    const ref = { sessionId: event.data.sessionId, environmentId: event.environmentId }
+
+    return {
+      ...state,
+      projects: touched(state.projects, event.data.projectId, event.environmentId, now),
+      pastSessionEvents: pastSessionEvents(state, ref, event.eventId),
+      sessions: state.sessions.filter((s) => !sameSession(s.session, ref)),
+    }
+  },
   "project.removed": (state, event) => {
     const where = event.environmentId
 

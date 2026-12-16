@@ -2,7 +2,7 @@ import { type AsyncContext, type Context, type Element, type FocusHandle, type K
 import { checking, nextCommand, panes } from "herdr"
 
 import { markPanelClosedNow, setPanelFocus } from "../../shared/panel-focus.ts"
-import { closeActivePanelTab, inspectorTab, publishBadges, showPanelFile } from "../../shared/panel-tabs.ts"
+import { closeActivePanelTab, inspectorTab, panelShows, publishBadges, showPanelFile } from "../../shared/panel-tabs.ts"
 import { type ProjectMember, projectGroups } from "../../shared/project-groups.ts"
 import { focusedVibestSession } from "../../shared/project-tabs-store.ts"
 import { selected, startRequest, viewMode } from "../../shared/session-ui.ts"
@@ -10,6 +10,7 @@ import { themeColors } from "../../shared/theme-colors.ts"
 import { projectSnapshot, SharedVibestState } from "../../shared/vibest-source.ts"
 import { viewState } from "../../shared/view-state.ts"
 import type { InspectorUi } from "./inspector-types.ts"
+import { IssueState } from "./issue-state.ts"
 import {
   activeProjectMember,
   failedBundle,
@@ -48,6 +49,7 @@ export default class Agents extends View {
   tab: InspectorTab
   flipped: Set<string>
   issuesView: IssuesView
+  issues: IssueState
   handle: FocusHandle
   bundles: Map<string, ProjectBundle>
   inFlight: Set<string>
@@ -64,6 +66,7 @@ export default class Agents extends View {
     this.tab = inspectorTab()
     this.flipped = new Set()
     this.issuesView = viewState.issuesView.get()
+    this.issues = new IssueState(cx)
     this.bundles = new Map()
     this.inFlight = new Set()
     this.again = new Set()
@@ -122,10 +125,20 @@ export default class Agents extends View {
 
   close(): void {
     setPanelFocus("agents", false)
+    this.issues.close()
     this.handle.release()
   }
 
   onKeyDown(e: KeyEvent, cx: Context): void {
+    if (e.key === "escape" && this.issues.editing) {
+      this.issues.editing = null
+      this.handle.focus()
+      cx.stop_propagation()
+      cx.notify()
+
+      return
+    }
+
     if (e.keystroke !== "cmd-w") return
 
     cx.stop_propagation()
@@ -176,16 +189,29 @@ export default class Agents extends View {
 
     const bundle = withFeedIssues(loaded, member?.project.project.projectId, this.feed.issues)
 
+    const query = this.tab === "issues" ? this.issues.search.value().trim() : ""
+    const flipped = query ? this.issues.searchFolds : this.flipped
+    const issueFilter = { query, flipped, view: this.issuesView, statuses: this.issues.statuses }
+
     if (!checking()) {
-      setPanelFocus("agents", this.handle.is_focused())
+      const focused = this.handle.is_focused() || this.issues.inputFocused
+      const showing = this.tab === "issues" && panelShows("agents")
+
+      if (showing && bundle && member) {
+        const canRead = mayRead(state, this.feed.lease, member, this.startedAt, Date.now())
+        this.issues.sync(member, bundle, state, canRead, issueFilter, focused)
+      }
+
+      setPanelFocus("agents", focused)
       publishBadges(inspectorBadges(chosen, bundle))
     }
 
     const ui: InspectorUi = {
       tab: this.tab,
       now: this.now,
-      flipped: this.flipped,
-      issuesView: this.issuesView,
+      flipped,
+      issueFilter,
+      issues: this.issues,
       toggleIssuesView: (cx) => {
         this.issuesView = this.issuesView === "board" ? "list" : "board"
         viewState.issuesView.set(this.issuesView)
@@ -199,14 +225,15 @@ export default class Agents extends View {
       },
       onKeyDown: (e, cx) => this.onKeyDown(e, cx),
       toggleGroup: (status, cx) => {
-        if (!this.flipped.delete(status)) this.flipped.add(status)
+        if (!flipped.delete(status)) flipped.add(status)
 
         cx.notify()
       },
       openArtifact: (rel) => {
         const folder = bundle?.info?.artifacts
 
-        if (folder && member && member.machine !== undefined) showPanelFile(artifactFile(folder, rel, member.machine))
+        if (folder && chosen && member && member.machine !== undefined)
+          showPanelFile(artifactFile(folder, rel, member.machine, chosen.group.label))
       },
     }
 

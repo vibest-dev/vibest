@@ -6,21 +6,25 @@ import { describe, expect, it } from "vitest"
 import type { ProjectGroup } from "../../shared/project-groups.ts"
 import { projectStatus } from "../../shared/project-status.ts"
 import { LOCAL, MINI, environmentOf, projectOf, type SessionFields, sessionOf } from "../../shared/vibest-mock.ts"
-import { MODS_OUTDATED, REFUSED, type VibestEnvironment, type VibestSession } from "../../shared/vibest-model.ts"
+import {
+  MODS_OUTDATED,
+  REFUSED,
+  sessionKey,
+  type VibestEnvironment,
+  type VibestSession,
+} from "../../shared/vibest-model.ts"
 import type { VibestAttention, VibestIssue, VibestIssueStatus } from "../../shared/vibest-source.ts"
 import { emptyState } from "../../shared/watch-state.ts"
+import { type IssueLinks, type IssueFilter, IssueDetails, issueResults, artifactHeading } from "./issue-data.ts"
 import {
   activeProjectMember,
   agentCards,
   artifactRelPath,
   focusCardTarget,
   focusOf,
-  groupIssues,
-  issueBoard,
   environmentNote,
   openIssueCount,
   projectOfflineEnvironments,
-  sessionChipInfo,
   artifactFile,
   failedBundle,
   loadedBundle,
@@ -60,6 +64,9 @@ const makeIssue = (number: number, status: VibestIssueStatus, overrides: Partial
   updatedAt: number * 100,
   ...overrides,
 })
+
+const links: IssueLinks = { live: new Map(), past: new Map(), headings: new Map() }
+const filter: IssueFilter = { query: "", statuses: new Set(), flipped: new Set(), view: "list" }
 
 const group: ProjectGroup = {
   key: "github.com/vibest-dev/vibest",
@@ -118,15 +125,11 @@ describe("panel-data", () => {
       makeIssue(4, "in_progress"),
     ]
 
-    expect(groupIssues(issues).map((g) => `${g.status}:${g.issues.map((t) => t.number).join(",")}`)).toEqual([
-      "backlog:2",
-      "todo:6",
-      "in_progress:4,8",
-      "in_review:3",
-      "blocked:5",
-      "done:1",
-      "canceled:7",
-    ])
+    expect(
+      issueResults(issues, links, filter).groups.map(
+        (g) => `${g.status}:${g.rows.map((t) => t.issue.number).join(",")}`,
+      ),
+    ).toEqual(["in_review:3", "blocked:5", "in_progress:4,8", "todo:6", "backlog:2", "done:1", "canceled:7"])
     expect(openIssueCount(issues)).toBe(6)
   })
 
@@ -145,14 +148,76 @@ describe("panel-data", () => {
     expect(artifactRelPath("README.md")).toBeNull()
   })
 
-  it("resolves session chips from group sessions with short id fallback", () => {
-    const s = makeSession({ sessionId: "ses_abc123456789", title: "Builder" })
+  it("shows a chip per link, uses the live state independently of the issue and opens file, PR, then live session", () => {
+    const live = makeSession({ title: "Builder" })
+    const stopped = makeSession({ environmentId: MINI, title: "Reviewer", state: "stopped", address: null })
+    const pr = "https://github.com/vibest-dev/vibest/pull/123/files"
 
-    expect(sessionChipInfo(s.session, [s])).toEqual({ session: s, label: "Builder" })
-    expect(sessionChipInfo({ environmentId: LOCAL, sessionId: "ses_missing99999" }, [s])).toEqual({
-      session: null,
-      label: "ses_missing99999",
-    })
+    const row = (artifacts: string[]) =>
+      issueResults(
+        [makeIssue(1, "in_review", { sessions: [stopped.session, live.session], artifacts })],
+        {
+          live: new Map([[sessionKey(live.session), live]]),
+          past: new Map([[sessionKey(stopped.session), stopped.session]]),
+          headings: new Map([["docs/report.md", artifactHeading("---\nname: draft\n---\n## Panel notes\n# Appendix")]]),
+        },
+        filter,
+      ).groups[0]!.rows[0]!
+
+    const result = row([pr, "artifacts/docs/report.md"])
+    expect(result.chips.map((chip) => chip.label.value)).toEqual([
+      "#123",
+      "Panel notes",
+      "Stopped · Reviewer",
+      "Working · Builder",
+    ])
+    expect(result.chips[2]?.note).toContain("vibest send")
+    expect(result.chips[3]?.note).toBeUndefined()
+    expect(result.subtitle).toBe("Working")
+    expect(result.target).toEqual({ type: "file", rel: "docs/report.md" })
+    expect(row([pr]).target).toEqual({ type: "pr", url: pr })
+    expect(row([]).target).toEqual({ type: "session", session: live })
+  })
+
+  it("counts each matching span in filtered titles and chips and reveals closed results", () => {
+    const issues = [
+      makeIssue(1, "todo", { title: "Panel" }),
+      makeIssue(2, "done", { title: "Panel by panel", artifacts: ["artifacts/Panel.md"] }),
+    ]
+
+    const results = issueResults(issues, links, { ...filter, query: "panel", statuses: new Set(["done"]) })
+    expect(results.hits.map((hit) => hit.number)).toEqual([2, 2, 2])
+    expect(results.groups[0]?.folded).toBe(false)
+    expect(results.groups[0]?.rows[0]?.title.matches).toEqual([
+      { start: 0, end: 5, index: 0 },
+      { start: 9, end: 14, index: 1 },
+    ])
+    expect(results.groups[0]?.rows[0]?.chips[0]?.label.matches).toEqual([{ start: 0, end: 5, index: 2 }])
+    expect(issueResults(issues, links, filter).groups.map((g) => g.folded)).toEqual([false, true])
+  })
+
+  it("lets a search fold its matches without changing the folds used outside search", () => {
+    const issues = [makeIssue(1, "done")]
+    const flipped = new Set<string>()
+    const search = { ...filter, query: "issue", flipped }
+    const done = issueResults(issues, links, search).groups[0]!
+
+    expect(done.folded).toBe(false)
+    flipped.add(done.key)
+    const collapsed = issueResults(issues, links, search)
+    expect(collapsed.groups[0]?.folded).toBe(true)
+    expect(collapsed.hits).toEqual([])
+    expect(issueResults(issues, links, filter).groups[0]?.folded).toBe(true)
+  })
+
+  it.each(["list", "board"] as const)("numbers only visible matches in %s search", (view) => {
+    const issues = [makeIssue(1, "todo"), makeIssue(2, "done", { title: "Issue Issue" }), makeIssue(3, "canceled")]
+    const search = { ...filter, view, query: "issue", flipped: new Set([view === "board" ? "column-done" : "done"]) }
+    const { groups, hits } = issueResults(issues, links, search)
+
+    expect(hits.map((hit) => hit.number)).toEqual([1, 3])
+    expect(groups.find((g) => g.status === "done")?.rows).toHaveLength(1)
+    expect(groups.find((g) => g.status === "canceled")?.rows[0]?.title.matches[0]?.index).toBe(1)
   })
 
   it("reads a project, on this machine or another, only from a live watch that lists it there", () => {
@@ -382,28 +447,29 @@ describe("agentCards", () => {
   })
 })
 
-describe("issueBoard", () => {
-  it("gives a column to each status that has issues, and names the statuses that have none", () => {
-    const issue = (number: number, status: VibestIssueStatus): VibestIssue => ({
-      issueId: Issue.ID.make(`iss_${String(number).padStart(12, "0")}IssueIssueIssu`),
-      projectId: "prj_1",
-      number,
-      title: `Issue ${number}`,
-      status,
-      sessions: [],
-      artifacts: [],
-      createdAt: 1,
-      updatedAt: 1,
-    })
+it("keeps empty columns and folds them and closed issues until shown", () => {
+  const issues = [makeIssue(3, "done"), makeIssue(1, "done"), makeIssue(2, "todo")]
+  const { groups } = issueResults(issues, links, { ...filter, view: "board" })
+  expect(groups.filter((g) => g.rows.length).map((g) => [g.status, g.rows.map((row) => row.issue.number)])).toEqual([
+    ["todo", [2]],
+    ["done", [1, 3]],
+  ])
+  expect(groups.filter((g) => g.folded).map((g) => g.status)).toEqual([
+    "in_review",
+    "blocked",
+    "in_progress",
+    "backlog",
+    "done",
+    "canceled",
+  ])
 
-    const board = issueBoard([issue(3, "done"), issue(1, "done"), issue(2, "todo")])
-
-    expect(board.columns.map((column) => [column.status, column.issues.map((each) => each.number)])).toEqual([
-      ["todo", [2]],
-      ["done", [1, 3]],
-    ])
-    expect(board.empty).toEqual(["backlog", "in_progress", "in_review", "blocked", "canceled"])
+  const shown = issueResults(issues, links, {
+    ...filter,
+    view: "board",
+    flipped: new Set(["column-done", "column-todo"]),
   })
+
+  expect(shown.groups.filter((g) => !g.folded).map((g) => g.status)).toEqual(["done"])
 })
 
 describe("focusOf", () => {
@@ -561,11 +627,76 @@ describe("a remote project's open panel", () => {
     ).toEqual([issue])
   })
 
-  it("opens an artifact on the machine the project is on", () => {
-    expect(artifactFile(bundle.info!.artifacts, "note.md", remote.machine)).toEqual({
+  it("limits reads to changed issues and the past session that changed, including while Issues was closed", () => {
+    const stopped = makeSession({ environmentId: MINI, title: "Reviewer", state: "stopped", address: null }).session
+    const key = sessionKey(stopped)
+    const other = makeSession({ environmentId: MINI, sessionId: "ses_2", state: "stopped", address: null }).session
+    const linked = { ...issue, sessions: [stopped], artifacts: ["artifacts/note.md"] }
+    const second = makeIssue(5, "todo", { sessions: [other], artifacts: ["artifacts/other.md"] })
+    const issues = [linked, second]
+    const details = new IssueDetails()
+    const single = new Map([[key, stopped]])
+    const none = { sessions: new Map(), files: new Set() }
+    const state = emptyState("")
+
+    details.setSessions(state)
+    expect(details.reads(issues, filter)).toEqual({
+      sessions: new Map([
+        [key, stopped],
+        [sessionKey(other), other],
+      ]),
+      files: new Set(["note.md", "other.md"]),
+    })
+    details.past.set(key, stopped)
+    details.headings.set("note.md", "Draft")
+    details.setSessions({ ...state, sessions: [makeSession({ environmentId: MINI, sessionId: "ses_3" })] })
+    expect(details.reads(issues, filter)).toEqual(none)
+
+    const updated = { ...linked, updatedAt: linked.updatedAt + 1 }
+    expect(details.reads([updated, second], filter)).toEqual({ sessions: single, files: new Set(["note.md"]) })
+    details.headings.set("note.md", "Ready")
+    details.setSessions({ ...state, pastSessionEvents: { [key]: "evt_archive" } })
+    expect(details.reads([updated, second], filter)).toEqual({ sessions: single, files: new Set() })
+    details.past.set(key, { title: stopped.title, state: "archived" })
+    details.setSessions({ ...state, pastSessionEvents: { [key]: "evt_archive", "other:ses_1": "evt_other" } })
+    expect(details.reads([updated, second], filter)).toEqual(none)
+    const row = issueResults([updated], details, filter).groups[0]!.rows[0]!
+    expect(row.chips.map((chip) => chip.label.value)).toEqual(["Ready", "Archived · Reviewer"])
+    expect(row.chips[1]?.note).toBe("This session is archived.")
+  })
+
+  it("refreshes visible headings and their search hits on reselect or focus, not redraw", () => {
+    const issues = [
+      { ...issue, artifacts: ["artifacts/note.md"] },
+      makeIssue(5, "done", { artifacts: ["artifacts/closed.md"] }),
+    ]
+
+    const details = new IssueDetails()
+    const visible = new Set(["note.md"])
+
+    details.show(1, true, false)
+    expect(details.reads(issues, filter).files).toEqual(visible)
+    details.headings.set("note.md", "Draft")
+    details.show(1, true, false)
+    expect(details.reads(issues, filter).files.size).toBe(0)
+    details.show(1, true, true)
+    expect(details.reads(issues, filter).files).toEqual(visible)
+    details.show(1, false, true)
+    details.show(1, true, true)
+    expect(details.reads(issues, filter).files).toEqual(visible)
+    details.show(2, true, true)
+    expect(details.reads(issues, filter).files).toEqual(visible)
+    details.headings.set("note.md", artifactHeading("# Ready"))
+    expect(issueResults(issues, details, { ...filter, query: "Draft" }).hits).toEqual([])
+    expect(issueResults(issues, details, { ...filter, query: "Ready" }).hits).toEqual([issues[0]])
+  })
+
+  it("opens an artifact on its machine with the project name in its breadcrumb", () => {
+    expect(artifactFile(bundle.info!.artifacts, "note.md", remote.machine, group.label)).toEqual({
       path: "/remote/vibest/.vibest/artifacts/note.md",
       on: "hc-mini",
+      artifactBreadcrumb: ["vibest", "artifacts", "note.md"],
     })
-    expect(artifactFile("/local/artifacts", "note.md", null).on).toBeNull()
+    expect(artifactFile("/local/artifacts", "note.md", null, group.label).on).toBeNull()
   })
 })
