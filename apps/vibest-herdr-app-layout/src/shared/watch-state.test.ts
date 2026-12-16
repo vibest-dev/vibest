@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest"
 
-import { watchRoot } from "./focus-target.ts"
 import { harnessesConnected } from "./harness-list.ts"
 import { projectGroups } from "./project-groups.ts"
 import { DEVBOX, LOCAL, MINI, environmentOf, sessionOf } from "./vibest-mock.ts"
@@ -201,10 +200,8 @@ describe("events after the lists", () => {
     expect(client.state.sessions.map((s) => s.address)).toEqual(["t1r", null])
     client.deliver(event("project.updated", JSON.stringify({ project: PROJECT() }), MINI))
     const remote = projectGroups(client.state).find((group) => group.members[0]?.environmentId === MINI)!
-    const watched = { projectKey: remote.key, environmentId: MINI, sessionId: peer.sessionId }
 
     expect(remote.tops).toEqual([client.state.sessions[1]])
-    expect(watchRoot(watched, client.state.sessions, new Set(["t1r"]), null)).toEqual({ watched, exited: null })
     client.deliver(event("session.removed", '{"sessionId":"s1","projectId":"p1"}', MINI))
     expect(client.state.sessions.map((s) => s.session.environmentId)).toEqual([LOCAL])
   })
@@ -236,6 +233,24 @@ describe("events after the lists", () => {
       client.deliver(event("session.removed", '{"sessionId":"s1","projectId":"p1"}', MINI)).state.sessions,
     ).toHaveLength(1)
     expect(client.deliver(event("session.removed", '{"sessionId":"s1","projectId":"p1"}')).state.sessions).toEqual([])
+  })
+
+  it("drops stopped and archived sessions from the lists and from live updates", () => {
+    const listed = ready()
+
+    listed.deliver(connected())
+    listed.answer(listed.reads.at(-1)!, {
+      ...LISTS,
+      sessions: [SESSION(), { ...SESSION("old"), sessionId: "s_old", state: "stopped" as const }],
+    })
+    expect(listed.state.sessions.map((s) => s.session.sessionId)).toEqual(["s1"])
+
+    for (const state of ["stopped", "archived"] as const) {
+      const client = ready()
+
+      client.deliver(event("session.updated", `{"session":${JSON.stringify({ ...SESSION("entry"), state })}}`))
+      expect(client.state.sessions).toEqual([])
+    }
   })
 
   it("drops a removed project with its sessions", () => {

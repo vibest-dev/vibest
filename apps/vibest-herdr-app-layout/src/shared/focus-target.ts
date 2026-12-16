@@ -1,7 +1,7 @@
 import type { focused, PaneInfo, SpaceInfo } from "herdr"
 
 import type { ProjectGroup } from "./project-groups.ts"
-import { sessionKey, sameSession, type SessionRef, type VibestSession } from "./vibest-model.ts"
+import { sessionKey, type VibestSession } from "./vibest-model.ts"
 
 export type FocusInfo = NonNullable<ReturnType<typeof focused>>
 
@@ -98,18 +98,7 @@ const rootTop = (group: ProjectGroup, session: VibestSession): VibestSession | n
   return current && group.tops.includes(current) ? current : null
 }
 
-export const resolveSelection = (
-  groups: readonly ProjectGroup[],
-  stopped: WatchedRoot | null,
-  drawn: ReadonlySet<string>,
-): Selected | null => {
-  if (stopped) {
-    const group = groups.find((g) => g.key === stopped.projectKey)
-    const top = group?.sessions.find((s) => sameSession(s.session, stopped))
-
-    if (group && top) return { group, top }
-  }
-
+export const resolveSelection = (groups: readonly ProjectGroup[], drawn: ReadonlySet<string>): Selected | null => {
   for (const group of groups) {
     const top = group.tops.find((s) => s.address !== null && drawn.has(s.address))
 
@@ -123,40 +112,4 @@ export const resolveSelection = (
   }
 
   return null
-}
-
-export interface WatchedRoot extends SessionRef {
-  readonly projectKey: string
-}
-
-interface WatchStep {
-  readonly watched: WatchedRoot | null
-  readonly exited: { readonly projectKey: string; readonly session: VibestSession } | null
-}
-
-export const watchRoot = (
-  watched: WatchedRoot | null,
-  sessions: readonly VibestSession[],
-  paneTerminals: ReadonlySet<string>,
-  focus: FocusedVibestSession | null,
-): WatchStep => {
-  if (watched !== null) {
-    const now = sessions.find((s) => sameSession(s.session, watched))
-
-    if (now?.session.terminal === null)
-      return { watched: null, exited: { projectKey: watched.projectKey, session: now } }
-
-    if (now && (now.address === null || !paneTerminals.has(now.address))) return { watched, exited: null }
-  }
-
-  const next =
-    focus !== null && focus.session.parent === null
-      ? {
-          projectKey: focus.group.key,
-          environmentId: focus.session.session.environmentId,
-          sessionId: focus.session.session.sessionId,
-        }
-      : null
-
-  return { watched: next, exited: null }
 }

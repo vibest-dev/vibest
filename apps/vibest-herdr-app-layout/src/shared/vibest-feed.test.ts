@@ -4,7 +4,7 @@ import { expect, it } from "vitest"
 
 import { VibestFeed, type FeedHost, STATE } from "./vibest-feed.ts"
 import { LOCAL, MINI, environmentOf, sessionOf } from "./vibest-mock.ts"
-import { SIGNAL, VIEW } from "./view-state-slots.ts"
+import { VIEW } from "./view-state-slots.ts"
 import { type Lists, viewOf } from "./watch-state.ts"
 
 interface FakeContext {
@@ -115,7 +115,6 @@ it("starts against an empty daemon without consuming machine-keyed actions, tabs
       "vibest.new-action",
       JSON.stringify({ kind: "agent", projectKey: "p", place: { projectId: "p", machine: "local" }, harness: "pi" }),
     ],
-    ["vibest.stopped-shown", JSON.stringify({ projectKey: "p", machine: "local", sessionId: "ses_1" })],
     ["vibest.project-archive-action", JSON.stringify({ kind: "archive-project", projectKey: "p" })],
   ])
 
@@ -151,8 +150,6 @@ it("starts against an empty daemon without consuming machine-keyed actions, tabs
     environments: [],
   })
   expect(VIEW.projectTabs.parse(host.read(VIEW.projectTabs.key))).toEqual({ byProject: {} })
-
-  expect(host.read(SIGNAL.stoppedShown)).toBe("")
 
   for (const [key, value] of legacy) expect(stored.get(key)).toBe(value)
 })

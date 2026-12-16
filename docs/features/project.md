@@ -69,12 +69,7 @@ withdrew itself, or one its archive resolved, is not told.
 The local interface lists a Project's items, reads their ui, resolves them and replies (`attention.list`, `experimental.attention.ui`,
 `attention.resolve` with a message) by naming the Project's id; without an id `attention.list` lists every Project's items. From a repository that is no Project every attention command answers
 `ProjectNotFound` and records nothing (P14).
-herdr-app's attention card draws an item's ui from `experimental.attention.ui` when the card shows: only the agreed components
-(Column, Row, Card, Divider, Text, Button, TextField, CheckBox, ChoicePicker) and functions (formatString, required,
-and, or, not), never a remote image, and a link only on the person's click; anything else shows the summary. A
-button answers the item with `attention.resolve` and the message the ui produced, and the card ends; what the person
-typed stays through a refresh. No E2E check drives herdr-app yet, so the drawer's own tests
-(`apps/vibest-herdr-app-layout/src/mods/vibest-agents/attention-ui.test.ts`) are its check.
+In herdr-app, Overview and Agents show attention items. The Issues tab lists only issues and its badge counts open issues.
 
 ## S14. Several repositories
 
