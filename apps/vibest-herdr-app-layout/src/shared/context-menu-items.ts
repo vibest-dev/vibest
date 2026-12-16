@@ -2,7 +2,7 @@ import type { PanelFile } from "./file-view.ts"
 import type { PanelTab } from "./panel-tab-list.ts"
 import type { ProjectGroup } from "./project-groups.ts"
 import type { StartPlace } from "./session-ui.ts"
-import type { EnvironmentPlace } from "./vibest-model.ts"
+import type { EnvironmentPlace, SessionRef } from "./vibest-model.ts"
 
 export interface ContextPlace extends EnvironmentPlace {
   readonly projectId: string
@@ -12,6 +12,7 @@ export interface ContextPlace extends EnvironmentPlace {
 export type ContextMenuAction =
   | { readonly kind: "open-new-menu"; readonly projectKey: string; readonly defaultEnvironmentId: string | null }
   | { readonly kind: "start-agent"; readonly projectKey: string; readonly place: StartPlace; readonly harness: string }
+  | { readonly kind: "stop-session"; readonly session: SessionRef }
   | { readonly kind: "open-space"; readonly directory: string; readonly machine: string }
   | { readonly kind: "copy-text"; readonly text: string }
   | { readonly kind: "quote-reply"; readonly text: string }
@@ -176,6 +177,7 @@ export type TopbarContextTab =
       readonly environmentId: string
       readonly sessionId: string
       readonly closable: boolean
+      readonly entry: { readonly running: boolean }
     }
   | {
       readonly kind: "space-tab"
@@ -247,6 +249,18 @@ export const topbarTabContextItems = (input: TopbarTabContextInput): ContextMenu
       action: { kind: "copy-text", text: tab.sessionId },
     },
   ]
+
+  if (tab.entry.running || tab.closable) items.push({ kind: "separator" })
+
+  if (tab.entry.running) {
+    items.push({
+      kind: "action",
+      id: "ses-stop",
+      label: "Stop session",
+      icon: "square",
+      action: { kind: "stop-session", session: { environmentId: tab.environmentId, sessionId: tab.sessionId } },
+    })
+  }
 
   if (tab.closable) {
     items.push({

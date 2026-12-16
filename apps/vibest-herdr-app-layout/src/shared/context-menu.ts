@@ -1,5 +1,5 @@
 import type { AsyncContext } from "gpui-kit"
-import { exec, run, setShared, shared, spaces, window } from "herdr"
+import { exec, notify, run, setShared, shared, spaces, window } from "herdr"
 
 import {
   type ContextMenuAction,
@@ -35,6 +35,7 @@ import { readProjectTabs } from "./project-tabs-store.ts"
 import { entryTabKey, isClosableEntry, projectTabList } from "./project-tabs.ts"
 import { closeCurrentProjectTab, openProjectNewMenu, requestNewAgent, showTabs } from "./session-ui.ts"
 import { type VibestSession } from "./vibest-model.ts"
+import { stopSession } from "./vibest-source.ts"
 import { SIGNAL } from "./view-state-slots.ts"
 
 const CONTEXT_ACTION_KEY = SIGNAL.contextAction
@@ -131,6 +132,7 @@ export const executeContextAction = (action: ContextMenuAction): void => {
 
     case "open-new-menu":
     case "start-agent":
+    case "stop-session":
     case "copy-text":
     case "open-finder":
     case "close-project-tab":
@@ -295,6 +297,18 @@ export const processContextAction = (
       requestNewAgent(cx, action.projectKey, action.place, action.harness)
 
       return
+
+    case "stop-session": {
+      const session = action.session
+
+      cx.spawn(async () => {
+        await stopSession(session).catch(() => {
+          notify({ title: "Couldn't stop the session", level: "error" })
+        })
+      })
+
+      return
+    }
 
     case "copy-text": {
       const text = action.text

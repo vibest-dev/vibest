@@ -99,6 +99,10 @@ export const sendMessage = async ({ sessionId, environmentId }: SessionRef, text
   await call("session.send", { params: { sessionId }, payload: { text }, environmentId })
 }
 
+export const stopSession = async ({ sessionId, environmentId }: SessionRef): Promise<void> => {
+  await call("session.stop", { params: { sessionId }, environmentId })
+}
+
 export const archiveProject = async (projectId: string, environmentId: string, force = false): Promise<void> => {
   await call("project.archive", { params: { projectId }, payload: force ? { force: true } : {}, environmentId })
 }
