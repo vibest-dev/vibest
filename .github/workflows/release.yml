@@ -634,6 +634,19 @@ jobs:
           tag=$(tagged)
           if [ "$tag" != "$SHA" ]; then echo "::error::v$VERSION tags ${tag:-nothing}, not $SHA"; exit 1; fi
 
+      - name: Point npm beta at the Public Beta release
+        if: env.CHANNEL == 'stable'
+        run: |
+          while read -r name _; do
+            tags=$(npm dist-tag ls "$name" </dev/null)
+            beta=$(awk '$1 == "beta:" { print $2 }' <<<"$tags")
+            if [ "$beta" = "$VERSION" ]; then echo "$name beta already points to $VERSION; kept"; continue; fi
+            if [ -n "$beta" ] && ! printf '%s\n' "${beta%-beta.*}" "$VERSION" | sort -VC; then
+              echo "::error::$name beta is $beta; refusing to move it back to $VERSION"; exit 1
+            fi
+            npm dist-tag add "$name@$VERSION" beta </dev/null
+          done < "$RUNNER_TEMP/release/npm/publish-order"
+
       # herdr.dev installs the layout from vibest-dev/vibest-herdr-app-layout (herdr.dev/layouts/vibest-dev/vibest-herdr-app-layout):
       # its keys.json, layouts/, mods/ and themes/ become this release's checked layout archive, beside the hand-written
       # RECIPE.md and preview.png, in one commit "vibest <version>" tagged v<version>, pushed with a deploy key. A re-run
@@ -663,16 +676,3 @@ jobs:
             commit -q --allow-empty -m "vibest $VERSION"
           git tag "v$VERSION"
           git push -q --atomic origin HEAD:main "v$VERSION"
-
-      - name: Point npm beta at the Public Beta release
-        if: env.CHANNEL == 'stable'
-        run: |
-          while read -r name _; do
-            tags=$(npm dist-tag ls "$name" </dev/null)
-            beta=$(awk '$1 == "beta:" { print $2 }' <<<"$tags")
-            if [ "$beta" = "$VERSION" ]; then echo "$name beta already points to $VERSION; kept"; continue; fi
-            if [ -n "$beta" ] && ! printf '%s\n' "${beta%-beta.*}" "$VERSION" | sort -VC; then
-              echo "::error::$name beta is $beta; refusing to move it back to $VERSION"; exit 1
-            fi
-            npm dist-tag add "$name@$VERSION" beta </dev/null
-          done < "$RUNNER_TEMP/release/npm/publish-order"
