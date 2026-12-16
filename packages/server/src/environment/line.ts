@@ -258,7 +258,6 @@ const make = Effect.gen(function* () {
                 headers: {},
                 query: {
                   ...(query.stopped !== undefined && { stopped: query.stopped }),
-                  ...(query.unarchived !== undefined && { unarchived: query.unarchived }),
                   limit: query.limit,
                   ...(query.cursor !== undefined && { cursor: query.cursor }),
                 },

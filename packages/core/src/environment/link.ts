@@ -120,12 +120,7 @@ export interface Link {
     edges: ReadonlyArray<Session.Edge>,
   ) => Effect.Effect<Session.Edges, Refused | SessionNotFound | AmbiguousSession>
   readonly sessions: (
-    query: {
-      readonly stopped?: boolean | undefined
-      readonly unarchived?: boolean | undefined
-      readonly limit: number
-      readonly cursor?: string | undefined
-    },
+    query: { readonly stopped?: boolean | undefined; readonly limit: number; readonly cursor?: string | undefined },
     caller: Caller,
   ) => Effect.Effect<SessionPage, Refused | SessionNotFound | ProjectNotFound | InvalidCursor>
   readonly send: (

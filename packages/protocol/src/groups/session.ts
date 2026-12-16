@@ -75,7 +75,6 @@ const endpoints = HttpApiGroup.make("server.session").add(
     headers: ProjectHeaders,
     query: Schema.Struct({
       stopped: Schema.optional(BooleanFromQuery),
-      unarchived: Schema.optional(BooleanFromQuery),
       allProjects: Schema.optional(BooleanFromQuery),
       ...PageQuery,
     }),
@@ -87,16 +86,13 @@ const endpoints = HttpApiGroup.make("server.session").add(
       codemode: "default",
       cli: {
         command: "ls",
-        brief: "List sessions that have not exited, as JSON",
+        brief: "List this project's sessions that have not exited (every project's with --all), as JSON",
         about:
           "Sessions that have not exited, as JSON, one page at a time (more when cursor.next is set: pass it as --cursor), with every other environment and its connection state. A session's task is cut to 500 characters; the full task stays in the session's log. Use vibest issue get <n> for the sessions on one issue",
         fields: {
           stopped: {
             help: "Include sessions that are not running, archived ones too",
             default: false,
-          },
-          unarchived: {
-            help: "Include stopped sessions that have not been archived",
           },
           allProjects: {
             name: "all",

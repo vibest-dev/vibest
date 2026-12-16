@@ -2,9 +2,9 @@
   "openapi": "3.1.0",
   "info": {
     "title": "vibest HttpApi",
-    "version": "67",
+    "version": "68",
     "description": "On TCP, an Origin header is refused with 403 Forbidden, and a closing listener answers 503 ServerStopping. An unknown environment is 404 EnvironmentNotFound. A local generation preflight that refuses the peer is EnvironmentIncompatible; a peer that refuses the protocol answers 409 ProtocolRejected. A forwarded call returns the peer's status and body without rewriting session IDs; prefer is not forwarded, and a Prefer: return=minimal spill is written on the caller. No HTTP answer is EnvironmentUnavailable.",
-    "x-vibest-generation": 36
+    "x-vibest-generation": 37
   },
   "paths": {
     "/api/project/location": {
@@ -2394,18 +2394,6 @@
             "required": false
           },
           {
-            "name": "unarchived",
-            "in": "query",
-            "schema": {
-              "type": "string",
-              "enum": [
-                "true",
-                "false"
-              ]
-            },
-            "required": false
-          },
-          {
             "name": "allProjects",
             "in": "query",
             "schema": {
@@ -2629,15 +2617,12 @@
         "x-vibest-project": "open",
         "x-cli": {
           "command": "ls",
-          "brief": "List sessions that have not exited, as JSON",
+          "brief": "List this project's sessions that have not exited (every project's with --all), as JSON",
           "about": "Sessions that have not exited, as JSON, one page at a time (more when cursor.next is set: pass it as --cursor), with every other environment and its connection state. A session's task is cut to 500 characters; the full task stays in the session's log. Use vibest issue get <n> for the sessions on one issue",
           "fields": {
             "stopped": {
               "help": "Include sessions that are not running, archived ones too",
               "default": false
-            },
-            "unarchived": {
-              "help": "Include stopped sessions that have not been archived"
             },
             "allProjects": {
               "name": "all",

@@ -102,17 +102,15 @@ describe("the user on A and sessions created on B", () => {
         { cwd: b.directory },
       )
 
-      for (const query of [{ stopped: true }, { unarchived: true }]) {
-        const listed = yield* withHeaders(
-          a.raw["server.session"]["session.list"]({ headers: {}, query: { allProjects: true, ...query } }),
-          asUser,
-        )
+      const listed = yield* withHeaders(
+        a.raw["server.session"]["session.list"]({ headers: {}, query: { allProjects: true, stopped: true } }),
+        asUser,
+      )
 
-        const ids = listed.data.map((row) => row.sessionId)
+      const ids = listed.data.map((row) => row.sessionId)
 
-        assert.include(ids, localOnB)
-        assert.notInclude(ids, otherPeers)
-      }
+      assert.include(ids, localOnB)
+      assert.notInclude(ids, otherPeers)
     }).pipe(Effect.scoped, Effect.provide(services)),
   )
 
@@ -152,59 +150,6 @@ describe("the user on A and sessions created on B", () => {
         )
 
         assert.strictEqual(got.session.sessionId, localOnB)
-      }).pipe(Effect.scoped, Effect.provide(services)),
-  )
-
-  it.effect(
-    "session.list with unarchived=true includes stopped-but-unarchived sessions and excludes archived ones, locally and on a remote machine",
-    () =>
-      Effect.gen(function* () {
-        const { a, b } = yield* twoMachines()
-        const onB = { [ENVIRONMENT_ID_HEADER]: b.id }
-        const now = yield* Clock.currentTimeMillis
-        const liveId = newSessionId()
-        const stoppedId = newSessionId()
-        const archivedId = newSessionId()
-
-        yield* b.db.session.insertSession(
-          peerRow(liveId, { name: "live", createdAt: now, lastActiveAt: now }),
-          b.project,
-        )
-        yield* b.db.session.startProcess(liveId, {
-          harness: "pi",
-          runtime: "herdr",
-          terminal: { id: "live-pane" },
-        })
-
-        yield* b.db.session.insertSession(
-          peerRow(stoppedId, { name: "stopped", createdAt: now + 1, lastActiveAt: now + 1 }),
-          b.project,
-        )
-        yield* b.db.session.startProcess(stoppedId, {
-          harness: "pi",
-          runtime: "herdr",
-          terminal: { id: "stopped-pane" },
-        })
-        yield* b.db.session.endProcess(stoppedId, "stopped")
-
-        yield* b.db.session.insertSession(
-          peerRow(archivedId, { name: "archived", createdAt: now + 2, lastActiveAt: now + 2 }),
-          b.project,
-        )
-        yield* b.db.session.archive(archivedId)
-
-        const listOnB = (query: { readonly stopped?: boolean; readonly unarchived?: boolean }) =>
-          withHeaders(
-            a.raw["server.session"]["session.list"]({ headers: {}, query: { allProjects: true, ...query } }),
-            {
-              ...cliHeaders(),
-              ...onB,
-            },
-          ).pipe(Effect.map((page) => page.data.map((row) => row.sessionId)))
-
-        assert.sameMembers(yield* listOnB({}), [liveId])
-        assert.sameMembers(yield* listOnB({ unarchived: true }), [liveId, stoppedId])
-        assert.sameMembers(yield* listOnB({ stopped: true }), [liveId, stoppedId, archivedId])
       }).pipe(Effect.scoped, Effect.provide(services)),
   )
 })

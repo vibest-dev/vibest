@@ -153,15 +153,15 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
       })
 
     return handlers
-      .handle("session.list", ({ query: { stopped, unarchived, allProjects, limit, cursor } }) =>
+      .handle("session.list", ({ query: { stopped, allProjects, limit, cursor } }) =>
         Effect.gen(function* () {
           const page = yield* pageRequest({ limit, cursor })
 
           if (cursor !== undefined && sessionTie(page.after) === undefined) return yield* new InvalidCursor({ cursor })
           const reached = yield* listScope(allProjects)
 
-          const away = yield* remoteService.list(reached, { stopped, unarchived }, { limit: page.limit, cursor })
-          const local = yield* listing.listed(reached, stopped === true, unarchived === true, page)
+          const away = yield* remoteService.list(reached, stopped, { limit: page.limit, cursor })
+          const local = yield* listing.listed(reached, stopped === true, false, page)
 
           return {
             ...pageReply(Listing.mergedPage([...local, ...away.sessions], away.ends, page.limit)),
