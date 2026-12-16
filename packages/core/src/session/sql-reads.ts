@@ -6,6 +6,7 @@ import type { SqlClient } from "effect/sql"
 
 import { decodeRoutingJson, type RunBefore, SessionRow } from "../database/rows.ts"
 import { handoffNotice } from "../inbox/sql.ts"
+import { caseFoldedWorktrees } from "../paths.ts"
 import { ofRemote, type RemoteStart, type RemoteScope } from "../remote/sql.ts"
 import { creatorOf, nearestAlive } from "./sql.ts"
 
@@ -170,6 +171,16 @@ export const sessionReads = (sql: SqlClient.SqlClient, local: Environment.Id) =>
 
   startedByRemote: Effect.fn("SessionStore.startedByRemote")((id: string) =>
     sql`SELECT 1 FROM session WHERE id = ${id} AND origin_environment_id IS NOT NULL`.pipe(
+      Effect.map((rows) => rows.length > 0),
+      Effect.orDie,
+    ),
+  ),
+
+  directoryRecorded: Effect.fn("SessionStore.directoryRecorded")((directory: string) =>
+    (caseFoldedWorktrees
+      ? sql`SELECT 1 FROM session WHERE lower(directory) = lower(${directory}) LIMIT 1`
+      : sql`SELECT 1 FROM session WHERE directory = ${directory} LIMIT 1`
+    ).pipe(
       Effect.map((rows) => rows.length > 0),
       Effect.orDie,
     ),

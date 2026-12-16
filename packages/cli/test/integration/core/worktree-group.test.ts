@@ -85,6 +85,24 @@ describe("repository-grouped worktrees at worktrees/<repository name>/<4 hex>: a
   )
 
   test(
+    "a name an earlier session still records as its directory is skipped after that worktree was removed",
+    Effect.gen(function* () {
+      const layout = yield* Layout
+      const sessionStore = yield* SessionStore.Service
+      const sessions = yield* CoreSession.Service
+      const repo = yield* makeRepository
+      const repository = yield* repositoryDirectoryName(repo)
+      yield* sessionStore.insertSession(storedRow("ses_aaaaaaaaaaaa0000000000000A"), yield* projectOf(repo), {
+        cwd: layout.allocationWorktree(repository, "ab01"),
+      })
+      const { sessionId: id } = yield* sessions.run(yield* runInput(repo))
+      assert.strictEqual(yield* directoryOf(id), layout.allocationWorktree(repository, "ab02"))
+      assert.isUndefined(yield* sessionStore.earlierInDirectory(id))
+    }),
+    () => ({ crypto: scriptedLeaves(["ab01", "ab02"]) }),
+  )
+
+  test(
     "creation does not allocate inside an existing checkout at the repository name",
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem
