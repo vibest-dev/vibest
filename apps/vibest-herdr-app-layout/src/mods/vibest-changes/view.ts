@@ -129,6 +129,8 @@ const emptyNote = (ui: ChangesUi): string => {
 
   if (ui.loading || ui.shown === null) return "Loading changes…"
 
+  if (ui.noBase) return NO_BASE
+
   return "No changes on this branch"
 }
 
@@ -316,14 +318,12 @@ export const changesView = (t: Theme, ui: ChangesUi): Element => {
         ),
     )
     .when(rows === 0, (el) =>
-      el
-        .child(
-          readable("changes-note", emptyNote(ui))
-            .px(PANEL_INSET + INLINE_GAP)
-            .py(10)
-            .text_color(t.dim),
-        )
-        .children(baseNote),
+      el.child(
+        readable("changes-note", emptyNote(ui))
+          .px(PANEL_INSET + INLINE_GAP)
+          .py(10)
+          .text_color(t.dim),
+      ),
     )
     .when(rows > 0, (el) =>
       el
