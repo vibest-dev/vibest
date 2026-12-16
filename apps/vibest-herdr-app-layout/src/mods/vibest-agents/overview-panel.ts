@@ -19,9 +19,9 @@ import {
 } from "../../shared/tokens.ts"
 import {
   agentCards,
+  focusCardTarget,
   type FocusItem,
   focusOf,
-  type InspectorTab,
   overviewUnknown,
   projectRows,
   type ProjectBundle,
@@ -29,16 +29,23 @@ import {
 } from "./panel-data.ts"
 import { paneText } from "./panel-parts.ts"
 
-const focusCard = (t: Theme, item: FocusItem, group: ProjectGroup | undefined, fallback: InspectorTab): Element =>
-  card(t, v_flex().id(`focus-${item.id}`).flex_none(), "raised")
+const focusCard = (t: Theme, item: FocusItem, group: ProjectGroup | undefined): Element => {
+  const target = focusCardTarget(item)
+
+  return card(t, v_flex().id(`focus-${item.id}`).flex_none(), "raised")
     .gap(CARD_PART_GAP)
-    .cursor_pointer()
-    .hover((el) => el.bg(t.hover))
-    .on_click(() => {
-      if (item.session === null || !showSession(item.session, group)) showPanelTab(fallback)
-    })
+    .when(target !== null, (el) =>
+      el
+        .cursor_pointer()
+        .hover((s) => s.bg(t.hover))
+        .on_click(() => {
+          if (target === "issues") showPanelTab(target)
+          else showSession(target!, group)
+        }),
+    )
     .child(div().text_size(BODY).text_color(t.foreground).child(item.title))
     .when(item.detail !== "", (el) => el.child(div().truncate().text_size(META).text_color(t.dim).child(item.detail)))
+}
 
 const focusSection = (
   t: Theme,
@@ -46,13 +53,12 @@ const focusSection = (
   color: Color,
   items: readonly FocusItem[],
   group: ProjectGroup | undefined,
-  fallback: InspectorTab,
 ): Element =>
   v_flex()
     .flex_none()
     .gap(CARD_STACK_GAP)
     .child(sectionLabel(title, color))
-    .children(items.map((item) => focusCard(t, item, group, fallback)))
+    .children(items.map((item) => focusCard(t, item, group)))
 
 const workingRow = (t: Theme, item: FocusItem, group: ProjectGroup | undefined): Element =>
   div()
@@ -115,10 +121,10 @@ export const overviewBody = (
             .child(focus.headline),
     )
     .when(focus.needsYou.length > 0, (el) =>
-      el.child(focusSection(t, "Waiting for you", t.blocked, focus.needsYou, group, "issues")),
+      el.child(focusSection(t, "Waiting for you", t.blocked, focus.needsYou, group)),
     )
     .when(focus.toReview.length > 0, (el) =>
-      el.child(focusSection(t, "Ready to review", t.done, focus.toReview, group, "issues")),
+      el.child(focusSection(t, "Ready to review", t.done, focus.toReview, group)),
     )
     .when(focus.working.length > 0, (el) =>
       el.child(

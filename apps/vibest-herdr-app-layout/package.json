@@ -17,7 +17,6 @@
     "lint": "cd ../.. && oxlint apps/vibest-herdr-app-layout"
   },
   "dependencies": {
-    "@vibest/a2ui": "workspace:*",
     "@vibest/protocol": "workspace:*",
     "@vibest/schema": "workspace:*"
   },
