@@ -25,6 +25,7 @@ import {
   overviewUnknown,
   projectRows,
   type ProjectBundle,
+  waitsForYou,
 } from "./panel-data.ts"
 import { paneText } from "./panel-parts.ts"
 
@@ -101,7 +102,7 @@ export const overviewBody = (
     .gap(SECTION_GAP)
     .overflow_y_scrollbar()
     .child(
-      focus.needsYou.length > 0
+      waitsForYou(focus.status)
         ? div().text_size(BODY).font_medium().text_color(t.foreground).child(focus.headline)
         : v_flex()
             .flex_none()

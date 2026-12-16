@@ -124,7 +124,7 @@ export class ProjectsView {
     const on = ui.selected?.group.key === g.key
     const hovered = ui.hovered === id
     const elsewhere = otherEnvironments(g)
-    const status = g.tops.length > 0 ? statusText(t, projectStatus(g.sessions, 0)) : null
+    const status = statusText(t, projectStatus(g.sessions, 0))
 
     const row = this.row(id, ROW, on, (cx) => openProject(g, cx))
       .tooltip(this.card(g))

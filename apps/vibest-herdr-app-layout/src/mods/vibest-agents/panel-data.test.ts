@@ -519,6 +519,11 @@ describe("focusOf", () => {
     expect(overview(asked, [open]).needsYou.map((item) => item.title)).toEqual(["Pick one"])
     expect(projectStatus(working, 0)).toBe("working")
     expect(overview(working, []).headline).toBe("Nothing needs you. 1 working")
+
+    for (const sessions of [waiting, asked, working, [root("error")], [sub("working")], [root("idle")]]) {
+      expect(overview(sessions, []).status).toBe(projectStatus(sessions, 0))
+      expect(overview(sessions, [open]).status).toBe(projectStatus(sessions, 1))
+    }
   })
 
   it("says so when nothing needs the person", () => {
