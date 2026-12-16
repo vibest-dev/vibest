@@ -88,7 +88,7 @@ const endpoints = HttpApiGroup.make("server.session").add(
         command: "ls",
         brief: "List this project's sessions that have not exited (every project's with --all), as JSON",
         about:
-          "Sessions that have not exited, as JSON, one page at a time (more when cursor.next is set: pass it as --cursor), with every other environment and its connection state. A session's task is cut to 500 characters; the full task stays in the session's log. Use vibest issue get <n> for the sessions on one issue",
+          "List this project's sessions that have not exited (every project's with --all), as JSON, one page at a time (more when cursor.next is set: pass it as --cursor), with every other environment and its connection state. A session's task is cut to 500 characters; the full task stays in the session's log. Use vibest issue get <n> for the sessions on one issue",
         fields: {
           stopped: {
             help: "Include sessions that are not running, archived ones too",
