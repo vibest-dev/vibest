@@ -75,7 +75,7 @@
           "id": "project-view",
           "type": "row",
           "background": "chrome",
-          "gap": 0,
+          "gap": 4,
           "children": [
             {
               "id": "workspace-main",
@@ -150,7 +150,12 @@
                 }
               ],
               "resizable": false,
-              "min": 320
+              "min": 320,
+              "border": {
+                "width": 1,
+                "color": "border"
+              },
+              "radius": 8
             },
             {
               "id": "right-panel",
@@ -209,12 +214,17 @@
                   "resizable": false
                 }
               ],
-              "resizable": false
+              "resizable": false,
+              "border": {
+                "width": 1,
+                "color": "border"
+              },
+              "radius": 8
             }
           ],
           "divider": {
-            "width": 1,
-            "color": "border",
+            "width": 2,
+            "color": "#00000000",
             "hover": "muted"
           },
           "padding": [6, 0]
