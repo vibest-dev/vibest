@@ -682,7 +682,7 @@ export default class Files extends View {
                 .items_center()
                 .child(svg(icon("git-compare")).size(CHROME_ICON).flex_none().text_color(t.muted))
                 .child(
-                  div().font_semibold().text_size(BODY).text_color(t.foreground).child(`Changed files (${counted})`),
+                  div().font_semibold().text_size(BODY).text_color(t.foreground).child(`Uncommitted changes (${counted})`),
                 ),
             )
             .child(
@@ -712,7 +712,7 @@ export default class Files extends View {
                   .hover((s) => s.bg(t.hover))
                   .on_click(() => showPanelFile({ path: item.full, on: folder.where.on }))
                   .child(fileGlyph(t, item.rel))
-                  .child(div().flex_none().text_color(t.foreground).child(fileName(item.rel)))
+                  .child(div().min_w(0).truncate().text_color(t.foreground).child(fileName(item.rel)))
                   .when(parent !== "", (el) =>
                     el.child(div().flex_1().min_w(0).truncate().text_size(META).text_color(t.dim).child(parent)),
                   )
