@@ -6,9 +6,8 @@ import { projectGroups } from "../../shared/project-groups.ts"
 import { focusedVibestSession } from "../../shared/project-tabs-store.ts"
 import { selected } from "../../shared/session-ui.ts"
 import { themeColors } from "../../shared/theme-colors.ts"
-import { SharedVibestState } from "../../shared/vibest-source.ts"
+import { SharedVibestState, worktreeOwners } from "../../shared/vibest-source.ts"
 import {
-  type BranchOption,
   branchOptions,
   type ChangedFile,
   changedFiles,
@@ -19,12 +18,14 @@ import {
   newFileLines,
   newFileStat,
   nextTarget,
+  type OwnerSession,
   parseWorktrees,
   type Place,
   repositoriesOf,
   shownBranch,
   shownLines,
   type Target,
+  type Worktree,
 } from "./changes-data.ts"
 import { changesView } from "./view.ts"
 
@@ -49,7 +50,7 @@ interface Watched {
 }
 
 interface Shown {
-  readonly branch: BranchOption
+  readonly path: string
   readonly against: readonly string[]
   readonly on: string | null
 }
@@ -60,7 +61,8 @@ export default class Changes extends View {
   target: Target | null = null
   picks = new Map<string, string>()
   pickerOpen = false
-  options: BranchOption[] = []
+  history: { key: string; project: string; owners: readonly OwnerSession[] } | null = null
+  lists: { label: string | null; worktrees: Worktree[] }[] = []
   shown: Shown | null = null
   files: ChangedFile[] = []
   open: string | null = null
@@ -124,6 +126,8 @@ export default class Changes extends View {
     const project = JSON.stringify([member.environmentId, root, member.machine])
 
     return {
+      projectId: member.project.project.projectId,
+      environmentId: member.environmentId,
       project,
       key: JSON.stringify([project, wanted]),
       repositories: repositoriesOf(repositories.map((r) => r.path)),
@@ -147,7 +151,7 @@ export default class Changes extends View {
     }
 
     this.unwatch()
-    this.options = []
+    this.lists = []
     this.shown = null
     this.files = []
     this.open = null
@@ -170,17 +174,17 @@ export default class Changes extends View {
         const { place, picked } = target
 
         const lists = await Promise.all(
-          place.repositories.map(async (repository) =>
-            branchOptions(
-              parseWorktrees(await git(repository.path, place.on, ["worktree", "list", "--porcelain"])),
-              place.owners,
-              repository.label,
-            ),
-          ),
+          place.repositories.map(async ({ path, label }) => ({
+            label,
+            worktrees: parseWorktrees(await git(path, place.on, ["worktree", "list", "--porcelain"])),
+          })),
         )
 
-        const options = lists.flat()
-        const branch = shownBranch(options, place.wanted, picked)
+        const branch = shownBranch(
+          lists.flatMap((list) => list.worktrees),
+          place.wanted,
+          picked,
+        )
 
         if (branch === null) throw new Error("no worktree")
 
@@ -208,8 +212,8 @@ export default class Changes extends View {
 
         if (this.target !== target) return
 
-        this.options = options
-        this.shown = { branch, against, on: place.on }
+        this.lists = lists
+        this.shown = { path: branch.path, against, on: place.on }
         this.files = changedFiles(names, stats, untracked)
 
         if (this.open !== null && !this.files.some((f) => f.path === this.open)) this.open = null
@@ -246,7 +250,7 @@ export default class Changes extends View {
 
     if (shown === null || file === undefined) return
 
-    const where = shown.branch.path
+    const where = shown.path
 
     const lines = file.fresh
       ? newFileLines(await readTextFile(`${where}/${path}`, { on: shown.on }).catch((): null => null))
@@ -300,6 +304,23 @@ export default class Changes extends View {
     this.gutterChars = Math.max(4, String(Math.max(0, ...this.rows.map((row) => row.number ?? 0))).length)
   }
 
+  loadOwners(place: Place): void {
+    const detached = this.lists.flatMap(({ worktrees }) =>
+      worktrees.filter((w) => w.branch === null).map((w) => w.path),
+    )
+
+    const key = JSON.stringify([place.project, ...detached])
+
+    if (detached.length === 0 || this.history?.key === key) return
+    this.history = { project: place.project, key, owners: [] }
+    this.cx.spawn(async (task) => {
+      const owners = await worktreeOwners(place.projectId, place.environmentId).catch((): OwnerSession[] => [])
+
+      if (this.history?.key === key) this.history.owners = owners
+      task.notify()
+    })
+  }
+
   pickBranch(path: string, cx: Context): void {
     const target = this.target
 
@@ -335,10 +356,17 @@ export default class Changes extends View {
       if (this.target !== null && panelShows(CHILD) && this.due()) this.refresh()
     }
 
+    const place = this.target?.place
+
+    if (this.pickerOpen && place) this.loadOwners(place)
+    const owners = place?.owners ?? []
+    const known = this.history && this.history.project === place?.project ? [...owners, ...this.history.owners] : owners
+    const options = this.lists.flatMap(({ worktrees, label }) => branchOptions(worktrees, known, label))
+
     return changesView(themeColors(), {
       hasProject: this.target !== null,
-      options: this.options,
-      shown: this.shown?.branch ?? null,
+      options,
+      shown: options.find((o) => o.path === this.shown?.path) ?? null,
       files: this.files,
       open: this.open,
       rows: this.rows,
