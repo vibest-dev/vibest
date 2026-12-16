@@ -71,6 +71,21 @@ describe("fileBreadcrumb", () => {
     ])
   })
 
+  it("shows the artifact's project label instead of its storage directory", () => {
+    const file = {
+      path: "/projects/prj_1/artifacts/docs/report.md",
+      on: "mini",
+      project: { directory: "/projects/prj_1", label: "vibest" },
+    }
+
+    expect(breadcrumbMenus(file, "/projects").map((part) => part.label)).toEqual([
+      "vibest",
+      "artifacts",
+      "docs",
+      "report.md",
+    ])
+  })
+
   it("handles files outside rootCwd or without rootCwd cleanly", () => {
     expect(fileBreadcrumb("/var/folders/tmp/report.md", "/Users/me/vibest")).toEqual([
       { label: "folders", relPath: "", isFile: false },

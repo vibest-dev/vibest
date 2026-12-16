@@ -1,7 +1,8 @@
-import { h_flex, v_flex } from "gpui-base"
+import { v_flex } from "gpui-base"
 import { type AsyncContext, type Element, type FocusHandle, div, svg, View } from "gpui-kit"
 import { closeOverlay, props } from "herdr"
 
+import { button } from "../../shared/controls.ts"
 import { icon, CHROME_ICON } from "../../shared/icon-button.ts"
 import { replacedMenu } from "../../shared/menu-overlay.ts"
 import { PANEL_ICONS, PANEL_LABELS, type PanelTab } from "../../shared/panel-tab-list.ts"
@@ -54,6 +55,7 @@ export default class PanelMenu extends View {
 
     return v_flex()
       .id("vibest-panel-menu")
+      .role("menu")
       .w_full()
       .bg(t.popover)
       .p(4)
@@ -78,10 +80,8 @@ export default class PanelMenu extends View {
       })
       .children(
         tabs.map((tab, i) =>
-          h_flex()
-            .id(`panel-menu-${tab}`)
+          button(`panel-menu-${tab}`, PANEL_LABELS[tab])
             .role("menu_item")
-            .accessibility_label(PANEL_LABELS[tab])
             .h(32)
             .px(8)
             .gap(8)

@@ -92,6 +92,7 @@ export const SIGNAL = {
   starting: "vibest.environment.starting",
   panelFocus: "vibest.panel-focus",
   panelClosedAt: "vibest.panel-close-at",
+  issuesShownAt: "vibest.issues-shown-at",
   contextAction: "vibest.environment.context-action",
   openMenu: "vibest.open-menu",
   filesAction: "vibest.files-action",

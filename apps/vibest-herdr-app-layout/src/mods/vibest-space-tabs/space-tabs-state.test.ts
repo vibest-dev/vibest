@@ -46,10 +46,26 @@ describe("spaceTabsState", () => {
     expect(spaceTabsState([makeSpace({ active: false }), space], [])).toEqual({
       spaceId: "sp2",
       tabs: [
-        { key: "space-tab:tb1", tabId: "tb1", title: "server", status: "done", active: false },
-        { key: "space-tab:tb2", tabId: "tb2", title: "Terminal 2", status: null, active: true },
+        { key: "space-tab:tb1", tabId: "tb1", title: "server", controlName: "server", status: "done", active: false },
+        {
+          key: "space-tab:tb2",
+          tabId: "tb2",
+          title: "Terminal 2",
+          controlName: "Terminal 2",
+          status: null,
+          active: true,
+        },
       ],
     })
+  })
+
+  it("numbers same-titled tabs from left to right after a reorder", () => {
+    const first = makeTab({ id: "tb1", name: "Pi" })
+    const second = makeTab({ id: "tb2", name: "Pi" })
+    const names = (tabs: TabInfo[]) => spaceTabsState([makeSpace({ tabs })], []).tabs.map((tab) => tab.controlName)
+
+    expect(names([first, second])).toEqual(["Pi (1)", "Pi (2)"])
+    expect(names([second, first])).toEqual(["Pi (1)", "Pi (2)"])
   })
 
   it("is empty when the active space is the one that holds project conversations", () => {

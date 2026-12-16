@@ -1,8 +1,10 @@
-import { h_flex, ScrollHandle } from "gpui-base"
+import { h_flex, ScrollHandle, Tabs } from "gpui-base"
 import { type AsyncContext, type Context, div, type Element, type FocusHandle, svg, View } from "gpui-kit"
-import { checking, run } from "herdr"
+import { checking, run, settings } from "herdr"
 
 import { openPanelTabContextMenu, processContextAction } from "../../shared/context-menu.ts"
+import { controlName } from "../../shared/control-name.ts"
+import { tabItem } from "../../shared/controls.ts"
 import { fileBadge } from "../../shared/file-badge.ts"
 import { fileName, sameFile } from "../../shared/file-view.ts"
 import { icon, iconButton, INLINE_ICON } from "../../shared/icon-button.ts"
@@ -15,9 +17,8 @@ import { isPanelTab, panelChild, type PanelItem, type PanelState, visibleFile } 
 import {
   activePanelTab,
   ALL_TABS,
-  FILE_TAB_WIDTH,
+  panelTabWindow,
   tabClosable,
-  panelTabWidth,
   moveTab,
   PANEL_ICONS,
   PANEL_LABELS,
@@ -48,10 +49,10 @@ export default class PanelTabs extends View {
   hovered: string | null = null
   handle: FocusHandle
   scroll: ScrollHandle
-  selectedKey: string | null = null
-  selectedIndex = -1
+  selection = ""
   stripWidth = Number.POSITIVE_INFINITY
-  width = 160
+  width: number
+  fileWidth: number
   watch?: WatchOwner
 
   init(_props: Record<string, never>, cx: AsyncContext): void {
@@ -69,6 +70,11 @@ export default class PanelTabs extends View {
     this.scroll.release()
     setPanelFocus("panel-tabs", false)
     this.handle.release()
+  }
+
+  focusPanel(): void {
+    this.handle.focus()
+    setPanelFocus("panel-tabs", true)
   }
 
   dragOver(tab: PanelTab, cx: Context): void {
@@ -93,20 +99,18 @@ export default class PanelTabs extends View {
     cx.notify()
   }
 
-  tab(t: Theme, state: PanelState, item: PanelItem, index: number, on: boolean, badge: number): Element {
+  tab(t: Theme, state: PanelState, item: PanelItem, on: boolean, badge: number): Element {
     const builtIn = isPanelTab(item)
     const title = builtIn ? PANEL_LABELS[item] : fileName(item.path)
     const label = badge > 0 ? title + " " + badge : title
-    const id = builtIn ? `panel-tab-${item}` : `panel-file-${index}`
+    const id = builtIn ? `panel-tab-${item}` : `panel-file-${item.on ?? ""}:${item.path}`
+    const name = builtIn ? title : controlName(item.path, undefined, item.on)
     const closable = !builtIn || tabClosable(item, state.open)
     const preview = !builtIn && sameFile(item, state.preview)
 
-    return h_flex()
-      .id(id)
-      .role("tab")
-      .accessibility_label(preview ? label + ", preview" : label)
+    return tabItem(id, preview ? name + ", preview" : name, on)
       .h(TAB_HEIGHT)
-      .w(builtIn ? this.width : FILE_TAB_WIDTH)
+      .w(builtIn ? this.width : this.fileWidth)
       .flex_none()
       .pl(8)
       .pr(4)
@@ -123,8 +127,7 @@ export default class PanelTabs extends View {
         cx.notify()
       })
       .on_mouse_down("left", (_e, cx) => {
-        this.handle.focus()
-        setPanelFocus("panel-tabs", true)
+        this.focusPanel()
         cx.stop_propagation()
 
         if (builtIn) this.dragged = item
@@ -154,9 +157,9 @@ export default class PanelTabs extends View {
       .when(preview, (el) => el.child(div().flex_none().text_size(META).text_color(t.muted).child("Preview")))
       .when(closable && (on || (this.hovered === id && this.dragged === null)), (el) =>
         el.child(
-          iconButton(t, `${id}-x`, "x", () => closePanelItem(item))
-            .role("button")
-            .accessibility_label(`Close ${label}`),
+          iconButton(t, `${id}-x`, "x", controlName(builtIn ? "Close tab" : "Close file", name), () =>
+            closePanelItem(item),
+          ),
         ),
       )
   }
@@ -179,18 +182,21 @@ export default class PanelTabs extends View {
 
     const state = readPanel(key)
     const { open, files, badges } = state
-    this.width = panelTabWidth(this.stripWidth, open.length + Number(full), files.length, GAP)
     const child = panelChild(state.active)
     const closed = ALL_TABS.filter((tab) => !open.includes(tab))
     const active = activePanelTab(open, files, isPanelTab(state.active) ? state.active : null, visibleFile(state))
     const selectedIndex = chat ? 0 : active.index + Number(full)
     const selectedKey = chat ? "chat" : active.key
 
-    if (selectedKey !== this.selectedKey || selectedIndex !== this.selectedIndex) {
-      this.selectedKey = selectedKey
-      this.selectedIndex = selectedIndex
+    const count = open.length + Number(full)
+    const strip = panelTabWindow(this.stripWidth, count, files.length, selectedIndex, GAP)
+    this.width = strip.tabWidth
+    this.fileWidth = strip.fileWidth
+    const selection = [key, selectedKey, selectedIndex, count, files.length, this.stripWidth].join(":")
 
-      if (selectedIndex >= 0) this.scroll.scroll_to_item(selectedIndex)
+    if (selection !== this.selection) {
+      this.selection = selection
+      this.scroll.scroll_to_item(this.scroll.offset().x > strip.left ? strip.first : strip.last)
     }
 
     if (!checking()) {
@@ -215,8 +221,7 @@ export default class PanelTabs extends View {
       .id("panel-tabs")
       .track_focus(this.handle)
       .on_mouse_down("left", (_e, cx) => {
-        this.handle.focus()
-        setPanelFocus("panel-tabs", true)
+        this.focusPanel()
         cx.notify()
       })
       .on_key_down((e, cx) => {
@@ -235,66 +240,66 @@ export default class PanelTabs extends View {
       })
       .when(noSidebar, (el) =>
         el.child(
-          iconButton(t, "panel-sidebar", "panel-left", () => run("layout.show", { id: "sidebar" }))
-            .role("button")
-            .accessibility_label("Show sidebar"),
+          iconButton(t, "panel-sidebar", "panel-left", "Show sidebar", () => run("layout.show", { id: "sidebar" })),
         ),
       )
       .child(
         h_flex()
+          .id("panel-tab-space")
           .flex_1()
           .min_w(0)
-          .h(TAB_HEIGHT)
-          .gap(GAP)
-          .items_center()
-          .id("panel-tab-strip")
-          .overflow_x_scroll()
-          .track_scroll(this.scroll)
           .on_size_change((size, cx) => {
-            if (size.width === this.stripWidth) return
-            this.stripWidth = size.width
-            this.scroll.scroll_to_item(this.selectedIndex)
+            const width = size.width / Number(settings().zoom ?? 1)
+
+            if (width === this.stripWidth) return
+            this.stripWidth = width
             cx.notify()
           })
-          .when(full, (el) =>
-            el.child(
-              h_flex()
-                .id("panel-chat")
-                .role("tab")
-                .accessibility_label(`Chat: ${project}`)
-                .w(this.width)
-                .flex_none()
-                .h(TAB_HEIGHT)
-                .items_center()
-                .px(8)
-                .gap(GAP)
-                .map((row) => cardTab(t, row, chat))
-                .text_size(BODY)
-                .cursor_pointer()
-                .on_click(() => setPanelMode("chat"))
-                .child(svg(icon("terminal")).size(INLINE_ICON).flex_none())
-                .child(div().flex_1().min_w(0).truncate().child(project)),
-            ),
-          )
-          .children(
-            open.map((tab, i) =>
-              this.tab(
-                t,
-                state,
-                tab,
-                i,
-                !chat && state.active === tab,
-                tab === "issues" || tab === "agents" ? badges[tab] : 0,
-              ),
-            ),
-          )
-          .children(
-            files.map((file, i) => this.tab(t, state, file, i, !chat && sameFile(file, visibleFile(state)), 0)),
+          .child(
+            h_flex()
+              .w(strip.width)
+              .min_w(0)
+              .h(TAB_HEIGHT)
+              .gap(GAP)
+              .items_center()
+              .id("panel-tab-strip")
+              .overflow_x_scroll()
+              .track_scroll(this.scroll)
+              .when(full, (el) =>
+                el.child(
+                  tabItem("panel-chat", controlName("Chat:", project), chat)
+                    .w(this.width)
+                    .flex_none()
+                    .h(TAB_HEIGHT)
+                    .items_center()
+                    .px(8)
+                    .gap(GAP)
+                    .map((row) => cardTab(t, row, chat))
+                    .text_size(BODY)
+                    .cursor_pointer()
+                    .on_click(() => setPanelMode("chat"))
+                    .child(svg(icon("terminal")).size(INLINE_ICON).flex_none())
+                    .child(div().flex_1().min_w(0).truncate().child(project)),
+                ),
+              )
+              .children(
+                open.map((tab) =>
+                  this.tab(
+                    t,
+                    state,
+                    tab,
+                    !chat && state.active === tab,
+                    tab === "issues" || tab === "agents" ? badges[tab] : 0,
+                  ),
+                ),
+              )
+              .children(files.map((file) => this.tab(t, state, file, !chat && sameFile(file, visibleFile(state)), 0)))
+              .map((el) => Tabs.new("panel-tab-list").h_flex().flex_initial().min_w(0).child(el)),
           ),
       )
       .when(closed.length > 0, (el) =>
         el.child(
-          iconButton(t, "panel-tab-add", "plus", () =>
+          iconButton(t, "panel-tab-add", "plus", "Add panel tab", () =>
             openMenu({
               mod: "vibest-panel-menu",
               kind: "popup",
@@ -302,10 +307,7 @@ export default class PanelTabs extends View {
               height: 8 + 32 * closed.length,
               props: { tabs: closed },
             }),
-          )
-            .role("button")
-            .accessibility_label("Open tab")
-            .tooltip("Open tab"),
+          ).tooltip("Add panel tab"),
         ),
       )
       .child(
@@ -313,17 +315,12 @@ export default class PanelTabs extends View {
           t,
           "panel-full-screen",
           full ? "mods/vibest-panel-tabs/minimize.svg" : "mods/vibest-panel-tabs/maximize.svg",
+          fullLabel,
           () => setPanelMode(full ? "split" : "panel"),
-        )
-          .role("button")
-          .accessibility_label(fullLabel)
-          .tooltip(fullLabel),
+        ).tooltip(fullLabel),
       )
       .child(
-        iconButton(t, "panel-right", "panel-right", () => setPanelMode("hidden"))
-          .role("button")
-          .accessibility_label("Hide panel")
-          .tooltip("Hide panel"),
+        iconButton(t, "panel-right", "panel-right", "Hide panel", () => setPanelMode("hidden")).tooltip("Hide panel"),
       )
   }
 }

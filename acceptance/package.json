@@ -1,0 +1,18 @@
+{
+  "name": "@vibest/acceptance",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Isolated slots for simulated-user acceptance: seed a stopped baseline once, restore it per check. Not published.",
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsrs --noEmit --fast",
+    "lint": "cd .. && oxlint acceptance"
+  },
+  "dependencies": {
+    "@vibest/cli": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/bun": "catalog:",
+    "@vibest/typescript": "workspace:*"
+  }
+}

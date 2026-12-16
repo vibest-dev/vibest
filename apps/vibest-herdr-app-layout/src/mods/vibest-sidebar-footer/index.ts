@@ -17,7 +17,7 @@ export default class SidebarFooter extends View {
       .child(
         div()
           .relative()
-          .child(iconButton(t, "settings", "settings", () => run("app.settings")))
+          .child(iconButton(t, "settings", "settings", "Settings", () => run("app.settings")))
           .when(Boolean(updates().app.ready), (el) =>
             el.child(div().absolute().top(2).right(2).size(8).rounded_full().bg(t.accent)),
           ),

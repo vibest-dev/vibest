@@ -3,12 +3,13 @@ import { checking, nextCommand } from "herdr"
 
 import { markPanelClosedNow, setPanelFocus } from "../../shared/panel-focus.ts"
 import { isPanelTab } from "../../shared/panel-state.ts"
-import { closeActivePanelTab, readPanel, updatePanel, showPanelFile } from "../../shared/panel-tabs.ts"
+import { closeActivePanelTab, panelShows, readPanel, updatePanel, showPanelFile } from "../../shared/panel-tabs.ts"
 import type { ProjectMember } from "../../shared/project-groups.ts"
 import { memberKeyOf, panelProject } from "../../shared/project-selection.ts"
 import { themeColors } from "../../shared/theme-colors.ts"
 import { projectSnapshot, SharedVibestState } from "../../shared/vibest-source.ts"
 import type { InspectorUi } from "./inspector-types.ts"
+import { IssueState } from "./issue-state.ts"
 import { Library } from "./library.ts"
 import {
   failedBundle,
@@ -43,6 +44,7 @@ export default class Agents extends View {
   cx: AsyncContext
   tab: InspectorTab
   library: Library
+  issues: IssueState
   handle: FocusHandle
   bundles: Map<string, ProjectBundle>
   inFlight: Set<string>
@@ -58,6 +60,7 @@ export default class Agents extends View {
     this.handle = cx.focus_handle()
     this.tab = "overview"
     this.library = new Library()
+    this.issues = new IssueState(cx)
     this.bundles = new Map()
     this.inFlight = new Set()
     this.again = new Set()
@@ -116,10 +119,20 @@ export default class Agents extends View {
 
   close(): void {
     setPanelFocus("agents", false)
+    this.issues.close()
     this.handle.release()
   }
 
   onKeyDown(e: KeyEvent, cx: Context): void {
+    if (e.key === "escape" && this.issues.editing) {
+      this.issues.editing = null
+      this.handle.focus()
+      cx.stop_propagation()
+      cx.notify()
+
+      return
+    }
+
     if (e.keystroke !== "cmd-w") return
 
     cx.stop_propagation()
@@ -140,7 +153,6 @@ export default class Agents extends View {
     const inspector = isPanelTab(tab) && tab !== "files" && tab !== "changes" ? tab : this.tab
     const opened = this.tab !== inspector
     this.tab = inspector
-    const flipped = new Set(panel.flipped)
 
     this.activeMember = member
 
@@ -158,8 +170,20 @@ export default class Agents extends View {
 
     const bundle = withFeedIssues(loaded, member?.project.project.projectId, this.feed.issues)
 
+    const query = this.tab === "issues" ? this.issues.search.value().trim() : ""
+    const flipped = query ? this.issues.searchFolds : new Set(panel.flipped)
+    const issueFilter = { query, flipped, view: panel.issuesView, statuses: this.issues.statuses }
+
     if (!checking()) {
-      setPanelFocus("agents", this.handle.is_focused())
+      const focused = this.handle.is_focused() || this.issues.inputFocused
+      const showing = this.tab === "issues" && panelShows("agents")
+
+      if (showing && bundle && member) {
+        const canRead = mayRead(state, this.feed.lease, member, this.startedAt, Date.now())
+        this.issues.sync(member, bundle, state, canRead, issueFilter, focused)
+      }
+
+      setPanelFocus("agents", focused)
       const badges = inspectorBadges(chosen, bundle)
 
       if (panel.badges.agents !== badges.agents || panel.badges.issues !== badges.issues)
@@ -173,7 +197,8 @@ export default class Agents extends View {
       now: this.now,
       flipped,
       library: this.library,
-      issuesView: panel.issuesView,
+      issueFilter,
+      issues: this.issues,
       toggleIssuesView: (cx) => {
         updatePanel({ issuesView: panel.issuesView === "board" ? "list" : "board" })
         cx.notify()
@@ -187,18 +212,16 @@ export default class Agents extends View {
       onKeyDown: (e, cx) => this.onKeyDown(e, cx),
       toggleGroup: (status, cx) => {
         if (!flipped.delete(status)) flipped.add(status)
-        updatePanel({ flipped: [...flipped] })
+
+        if (!query) updatePanel({ flipped: [...flipped] })
 
         cx.notify()
       },
       openArtifact: (rel) => {
-        const folder = bundle?.info?.artifacts
+        const folder = bundle?.info
 
-        if (folder && bundle?.info && member && member.machine !== undefined)
-          showPanelFile({
-            ...artifactFile(folder, rel, member.machine),
-            project: { directory: bundle.info.directory, label: chosen?.group.label ?? "Project" },
-          })
+        if (folder && chosen && member && member.machine !== undefined)
+          showPanelFile({ ...artifactFile(folder, rel, member.machine, chosen.group.label), shownAt: Date.now() }, true)
       },
     }
 

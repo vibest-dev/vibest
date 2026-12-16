@@ -30,6 +30,14 @@ test("the next preview replaces only the preview; double-click keeps it", () => 
   expect(keepOnly(several, b)).toMatchObject({ active: b, open: ["overview"], preview: null, files: [b] })
 })
 
+test("reopening a linked document refreshes and keeps the existing preview", () => {
+  const linked = { ...a, project: { directory: "/repo", label: "Demo" }, shownAt: 100 }
+  const state = openItem(openItem(initial, a), linked, true)
+  expect(state).toMatchObject({ active: linked, preview: null })
+  expect(state.files).toEqual([linked])
+  expect(openItem(state, b).files).toHaveLength(2)
+})
+
 test("a Library file uses the viewer and returns to the library when closed", () => {
   const file = { ...a, project: { directory: "/repo", label: "Demo" } }
   const state = openItem(openItem(initial, "library"), file)

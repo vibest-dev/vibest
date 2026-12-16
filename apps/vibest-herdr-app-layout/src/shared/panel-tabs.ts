@@ -1,4 +1,4 @@
-import { run } from "herdr"
+import { run, setShared, shared } from "herdr"
 
 import { findNode, type PanelMode, panelMode, panelVisibility, RIGHT_PANEL, RIGHT_STACK } from "./layout-tree.ts"
 import { liveLayout } from "./live-layout.ts"
@@ -14,11 +14,14 @@ import {
 } from "./panel-state.ts"
 import type { PanelTab } from "./panel-tab-list.ts"
 import { panelProject } from "./project-selection.ts"
+import { SIGNAL } from "./view-state-slots.ts"
 import { viewState } from "./view-state.ts"
 
 export type { InspectorTab, PanelTab } from "./panel-tab-list.ts"
 
 export const readPanel = (key = panelProject().key): PanelState => projectPanel(viewState.panels.get(), key)
+
+export const issuesShownAt = (): number => Number(shared(SIGNAL.issuesShownAt) ?? 0)
 
 export const updatePanel = (patch: Partial<PanelState>, key = panelProject().key): void => {
   viewState.panels.setIfChanged(patchPanel(viewState.panels.get(), key, patch))
@@ -41,6 +44,7 @@ export const setPanelMode = (mode: PanelMode): void => {
 }
 
 const showItem = (item: PanelItem, keep = false): void => {
+  if (item === "issues") setShared(SIGNAL.issuesShownAt, String(Date.now()))
   updatePanel(openItem(readPanel(), item, keep))
 
   if (panelMode(liveLayout()) === "chat") setPanelMode("panel")

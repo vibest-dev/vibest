@@ -123,7 +123,7 @@ export const fileBreadcrumb = (filePath: string, rootCwd: string | null | undefi
   }
 
   const parts = cleanFile.split("/").filter(Boolean)
-  const shown = parts.length > 3 ? parts.slice(-3) : parts
+  const shown = parts.slice(-3)
 
   return shown.map((label, i) => ({
     label,

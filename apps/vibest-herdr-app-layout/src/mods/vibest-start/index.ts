@@ -1,8 +1,10 @@
-import { h_flex, v_flex } from "gpui-base"
+import { v_flex } from "gpui-base"
 import { type AsyncContext, type Context, div, type Element, svg, View } from "gpui-kit"
 import { checking, knownAgents, type Program } from "herdr"
 
 import { chevron } from "../../shared/card.ts"
+import { environmentName, withControlNames } from "../../shared/control-name.ts"
+import { button, readable } from "../../shared/controls.ts"
 import { harnessProblem, harnessView } from "../../shared/harness-list.ts"
 import { harnessVisual } from "../../shared/harness-visual.ts"
 import { harnessRowIcon, INLINE_ICON } from "../../shared/icon-button.ts"
@@ -69,8 +71,13 @@ export default class Start extends View {
   }
 
   placeRow(t: Theme, place: EnvironmentPlace, open: boolean | null): Element {
-    return h_flex()
-      .id(`environment-${place.environmentId}-${open === null ? "option" : "current"}`)
+    const name = environmentName(place, "This machine")
+
+    return button(
+      `environment-${place.environmentId}`,
+      open === null ? "Use environment" : "Choose environment",
+      open === null ? name : undefined,
+    )
       .h(ROW)
       .px(16)
       .gap(8)
@@ -91,16 +98,16 @@ export default class Start extends View {
           .size(INLINE_ICON)
           .flex_none(),
       )
-      .child(div().flex_1().min_w(0).truncate().child(placeName(place)))
+      .child(readable("environment-name", placeName(place), name).flex_1().min_w(0).truncate())
       .when(open !== null, (el) => el.child(chevron(open).size(INLINE_ICON)))
   }
 
-  row(t: Theme, harness: VibestHarness): Element {
+  row(t: Theme, harness: VibestHarness, icon: string, name: string): Element {
     const problem = harnessProblem(harness.availability)
     const usable = problem === "" && this.starting === null
 
-    return div()
-      .id(`harness-${harness.id}`)
+    return button(`harness-${harness.id}`, "Start", name)
+      .disabled(!usable)
       .h(ROW)
       .px(16)
       .gap(8)
@@ -112,10 +119,8 @@ export default class Start extends View {
       .text_size(BODY)
       .text_color(usable ? t.foreground : t.dim)
       .when(usable, (el) => el.cursor_pointer().hover((s) => s.bg(t.hover)))
-      .on_click((_, cx) => {
-        if (usable) this.start(harness.id, cx)
-      })
-      .child(harnessRowIcon(harnessVisual(harness.id, this.known).icon, usable ? t.muted : t.dim))
+      .on_click((_, cx) => this.start(harness.id, cx))
+      .child(harnessRowIcon(icon, usable ? t.muted : t.dim))
       .child(
         div()
           .flex_1()
@@ -123,7 +128,7 @@ export default class Start extends View {
           .truncate()
           .child(this.starting === harness.id ? `Starting ${harness.id}…` : harness.id),
       )
-      .when(problem !== "", (el) => el.child(div().flex_none().text_size(META).child(problem)))
+      .when(problem !== "", (el) => el.child(readable("unavailable", problem).flex_none().text_size(META)))
   }
 
   render(): Element {
@@ -137,10 +142,16 @@ export default class Start extends View {
 
     const listed = place === null || checking() ? null : harnessView(state, this.feed.harnesses, place.environmentId)
 
+    const rows = withControlNames(
+      (listed?.harnesses ?? []).map((harness) => ({ harness, visual: harnessVisual(harness.id, this.known) })),
+      (row) => row.visual.label,
+    )
+
     const note = this.note || (listed?.failed ? "Couldn't load harnesses" : "")
 
     return v_flex()
       .size_full()
+      .px(16)
       .items_center()
       .justify_center()
       .bg(t.background)
@@ -178,7 +189,7 @@ export default class Start extends View {
                 .children(others.map((m) => this.placeRow(t, m, null))),
             ),
           )
-          .children((listed?.harnesses ?? []).map((harness) => this.row(t, harness)))
+          .children(rows.map((row) => this.row(t, row.harness, row.visual.icon, row.controlName)))
           .when(listed?.loading === true && note === "", (el) =>
             el.child(
               div()
@@ -187,7 +198,7 @@ export default class Start extends View {
                 .child(`Loading harnesses on ${placeName(place).toLowerCase()}…`),
             ),
           )
-          .when(note !== "", (el) => el.child(div().text_size(META).text_color(t.blocked).child(note))),
+          .when(note !== "", (el) => el.child(readable("launch-note", note).text_size(META).text_color(t.blocked))),
       )
   }
 }

@@ -60,7 +60,13 @@ export const openItem = (state: PanelState, item: PanelItem, keep = false): Pane
   const { files, preview } = state
   const existing = files.find((file) => sameFile(file, item))
 
-  if (existing) return { ...state, active: existing, preview: keep && sameFile(item, preview) ? null : preview }
+  if (existing)
+    return {
+      ...state,
+      active: item,
+      files: item.project ? files.map((file) => (file === existing ? item : file)) : files,
+      preview: keep && sameFile(item, preview) ? null : preview,
+    }
 
   return {
     ...state,

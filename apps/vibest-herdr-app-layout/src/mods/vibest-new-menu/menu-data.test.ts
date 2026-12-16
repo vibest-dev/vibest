@@ -63,6 +63,21 @@ describe("menu-data", () => {
     ])
   })
 
+  it("distinguishes equal program labels without changing the visible menu", () => {
+    const rows = menuHarnessRows(
+      [
+        { id: "antigravity", availability: "available" },
+        { id: "agy", availability: "missing" },
+      ],
+      [],
+    )
+
+    expect(rows.map((row) => [row.label, row.controlName])).toEqual([
+      ["Antigravity", "Antigravity (1)"],
+      ["Antigravity", "Antigravity (2)"],
+    ])
+  })
+
   it("calculates exact height for all harnesses without scrolling and caps cleanly within 540px", () => {
     expect(menuHeight(3, false)).toBe(131)
     expect(menuHeight(6, true)).toBe(269)

@@ -14,6 +14,7 @@ import {
 import { appHome, checking, exec, nextCommand, readTextFile } from "herdr"
 
 import { consumeFilesAction, openFileToolbarContextMenu, openFileTreeContextMenu } from "../../shared/context-menu.ts"
+import { button, readable } from "../../shared/controls.ts"
 import { fileGlyph } from "../../shared/file-badge.ts"
 import { editorState, isMarkdown, type Loaded, markdownView } from "../../shared/file-editor.ts"
 import { dirtyFolderMarks, filterRepoFiles, isImageFile, isMutedTreeEntry } from "../../shared/file-meta.ts"
@@ -91,7 +92,7 @@ const previewCachePath = (filePath: string): string => {
 }
 
 const tool = (t: Theme, id: string, name: string, label: string, click: (cx: Context) => void, on = false): Element =>
-  iconButton(t, id, name, click, { on }).size(28).role("button").accessibility_label(label).tooltip(label)
+  iconButton(t, id, name, label, click, { on }).size(28).tooltip(label)
 
 export default class Files extends View {
   folder: Folder
@@ -215,7 +216,7 @@ export default class Files extends View {
   }
 
   follow(file: PanelFile | null, cx: Context): void {
-    const key = file ? `${file.on ?? ""}:${file.path}` : ""
+    const key = file ? `${file.on ?? ""}:${file.path}:${file.shownAt ?? ""}` : ""
 
     if (key === this.key || checking()) return
 
@@ -353,10 +354,8 @@ export default class Files extends View {
               ["Preview", "Source"].map((label) => {
                 const active = this.mdSource === (label === "Source")
 
-                return h_flex()
-                  .id("files-md-" + label)
-                  .role("button")
-                  .accessibility_label(label)
+                return button("files-md-" + label, label)
+                  .selected(active)
                   .h(26)
                   .px(8)
                   .rounded_full()
@@ -433,8 +432,8 @@ export default class Files extends View {
       const muted = !on && isMutedTreeEntry(entry.name)
 
       out.push(
-        h_flex()
-          .id(`file-${path}`)
+        button(`file-${path}`, path)
+          .selected(on)
           .h(TREE_ROW_H)
           .flex_none()
           .pl(10 + depth * TREE_INDENT)
@@ -443,8 +442,6 @@ export default class Files extends View {
           .items_center()
           .rounded(RADIUS)
           .cursor_pointer()
-          .role("button")
-          .accessibility_label(entry.name)
           .when(on, (el) => el.bg(t.border).text_color(t.foreground))
           .when(!on, (el) => el.text_color(muted ? t.dim : t.foreground).hover((s) => s.bg(t.hover)))
           .on_mouse_down("right", (_e, cx) => {
@@ -514,7 +511,10 @@ export default class Files extends View {
     }
 
     if (matches.length === 0) {
-      return [div().px(ROW_X).py(ROW_Y).text_size(META).text_color(t.dim).child("No matching files"), ...notes]
+      return [
+        readable("files-no-match", "No matching files").px(ROW_X).py(ROW_Y).text_size(META).text_color(t.dim),
+        ...notes,
+      ]
     }
 
     const rows = matches.map((relPath) => {
@@ -523,8 +523,8 @@ export default class Files extends View {
       const mark = folder.marks[full]
       const on = shown?.path === full && shown.on === folder.where.on
 
-      return h_flex()
-        .id(`filter-${relPath}`)
+      return button(`filter-${relPath}`, relPath)
+        .selected(on)
         .h(TREE_ROW_H)
         .flex_none()
         .px(ROW_X)
@@ -533,8 +533,6 @@ export default class Files extends View {
         .rounded(RADIUS)
         .cursor_pointer()
         .tooltip(relPath)
-        .role("button")
-        .accessibility_label(relPath)
         .when(on, (el) => el.bg(t.border).text_color(t.foreground))
         .when(!on, (el) => el.text_color(t.foreground).hover((s) => s.bg(t.hover)))
         .on_mouse_down("right", (_e, cx) => {
@@ -595,7 +593,15 @@ export default class Files extends View {
                 .rounded(RADIUS)
                 .bg(t.hover)
                 .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
-                .child(Input.new(this.filterInput).flex_1().min_w(0).h_full().text_size(META).text_color(t.foreground))
+                .child(
+                  Input.new(this.filterInput)
+                    .accessibility_label("Search files")
+                    .flex_1()
+                    .min_w(0)
+                    .h_full()
+                    .text_size(META)
+                    .text_color(t.foreground),
+                )
                 .child(
                   tool(t, "files-filter-clear", "x", "Close search", (cx) => {
                     this.filterInput.set_value("")
@@ -616,13 +622,14 @@ export default class Files extends View {
       .child(
         v_flex()
           .id("files-tree")
+          .role("list")
           .flex_1()
           .min_h(0)
           .overflow_y_scrollbar()
           .p(PANE_INSET)
           .children(listChildren)
           .when(!filtering && (Boolean(folder.error) || !folder.entries.get("")?.length), (el) =>
-            el.child(div().px(ROW_X).py(ROW_Y).text_size(BODY).text_color(t.dim).child(empty)),
+            el.child(readable("files-empty", empty).px(ROW_X).py(ROW_Y).text_size(BODY).text_color(t.dim)),
           )
           .when(!filtering && folder.limited, (el) =>
             el.child(
@@ -681,8 +688,7 @@ export default class Files extends View {
                 ),
             )
             .child(
-              div()
-                .id("files-empty-open-changes")
+              button("files-empty-open-changes", "Open diff")
                 .text_size(META)
                 .text_color(t.accent ?? t.ansi4)
                 .hover((s) => s.text_color(t.foreground))
@@ -698,8 +704,7 @@ export default class Files extends View {
               changed.map((item) => {
                 const parent = dirOf(item.rel)
 
-                return h_flex()
-                  .id(`changed-${item.rel}`)
+                return button(`changed-${item.rel}`, "Open changed file", item.rel)
                   .h(TREE_ROW_H)
                   .px(8)
                   .gap(6)
@@ -745,7 +750,7 @@ export default class Files extends View {
       .text_color(t.dim)
       .child(svg("mods/files/folder.svg").size(EMPTY_STATE_ICON).text_color(t.muted))
       .child(div().font_semibold().text_size(BODY).text_color(t.foreground).child(rootLabelOf(cwd)))
-      .child(div().text_size(META).child("Pick or filter a file on the right"))
+      .child(readable("file-hint", "Pick or filter a file on the right").text_size(META))
   }
 
   viewer(file: PanelFile | null, t: Theme): Element {

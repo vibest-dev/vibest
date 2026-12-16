@@ -15,7 +15,9 @@ import {
   type TopbarContextTab,
   topbarTabContextItems,
 } from "./context-menu-items.ts"
+import { controlName, projectName } from "./control-name.ts"
 import { openMenu } from "./menu-overlay.ts"
+import { PANEL_LABELS } from "./panel-tab-list.ts"
 import {
   closePanelItem,
   closeOtherPanelItems,
@@ -36,7 +38,7 @@ const CONTEXT_ACTION_KEY = SIGNAL.contextAction
 const FILES_ACTION_KEY = SIGNAL.filesAction
 const MENU_WIDTH = 210
 
-const openContextMenu = (items: readonly ContextMenuItem[]): void => {
+const openContextMenu = (items: readonly ContextMenuItem[], subject: string): void => {
   if (items.length === 0) return
 
   openMenu({
@@ -45,7 +47,7 @@ const openContextMenu = (items: readonly ContextMenuItem[]): void => {
     width: MENU_WIDTH,
     height: contextMenuHeight(items),
     at: "pointer",
-    props: { items },
+    props: { items, subject },
   })
 }
 
@@ -54,11 +56,11 @@ export const openProjectContextMenu = (group: ProjectGroup): void => {
   const closableCount = list.entries.filter(isClosableEntry).length
   const isMac = window()?.platform === "macos"
 
-  openContextMenu(projectContextItems({ group, closableCount, isMac }))
+  openContextMenu(projectContextItems({ group, closableCount, isMac }), projectName(group))
 }
 
-export const openTopbarTabContextMenu = (tab: TopbarContextTab, spaceTabCount = 0): void => {
-  openContextMenu(topbarTabContextItems({ tab, spaceTabCount }))
+export const openTopbarTabContextMenu = (tab: TopbarContextTab, title: string, spaceTabCount = 0): void => {
+  openContextMenu(topbarTabContextItems({ tab, spaceTabCount }), title)
 }
 
 export const openPanelTabContextMenu = (target: PanelTabContextTarget): void => {
@@ -66,19 +68,22 @@ export const openPanelTabContextMenu = (target: PanelTabContextTarget): void => 
   const totalOpenCount = openTabs.length + files.length
   const canCloseSelf = target.kind === "file" || target.tab !== "overview"
 
-  openContextMenu(panelTabContextItems({ target, totalOpenCount, canCloseSelf }))
+  openContextMenu(
+    panelTabContextItems({ target, totalOpenCount, canCloseSelf }),
+    target.kind === "tab" ? PANEL_LABELS[target.tab] : controlName(target.file.path, undefined, target.file.on),
+  )
 }
 
 export const openFileTreeContextMenu = (input: Omit<FileTreeContextInput, "isMac">): void => {
   const isMac = window()?.platform === "macos"
 
-  openContextMenu(fileTreeContextItems({ ...input, isMac }))
+  openContextMenu(fileTreeContextItems({ ...input, isMac }), input.relPath)
 }
 
 export const openFileToolbarContextMenu = (input: Omit<FileToolbarContextInput, "isMac">): void => {
   const isMac = window()?.platform === "macos"
 
-  openContextMenu(fileToolbarContextItems({ ...input, isMac }))
+  openContextMenu(fileToolbarContextItems({ ...input, isMac }), input.relPath ?? input.fullPath)
 }
 
 export const consumeFilesAction = (): "files-toggle-md" | "files-toggle-wrap" | null => {

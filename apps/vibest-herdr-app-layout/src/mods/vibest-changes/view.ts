@@ -1,6 +1,7 @@
-import { h_flex, Popover, Scrollbar, v_flex, v_virtual_list } from "gpui-base"
+import { Checkbox, h_flex, Popover, Scrollbar, v_flex, v_virtual_list } from "gpui-base"
 import { type Color, type Context, div, type Element, svg } from "gpui-kit"
 
+import { button, readable } from "../../shared/controls.ts"
 import { HIT_BOX, icon, INLINE_ICON } from "../../shared/icon-button.ts"
 import { BODY, META, terminalFont, terminalFontSize } from "../../shared/text-size.ts"
 import type { Theme } from "../../shared/theme-colors.ts"
@@ -54,8 +55,7 @@ const branchLabel = (t: Theme, option: BranchOption): Element =>
 const picker = (t: Theme, ui: ChangesUi): Element => {
   const shown = ui.shown
 
-  const trigger = h_flex()
-    .id("changes-branch")
+  const trigger = button("changes-branch", "Choose branch or worktree")
     .h(HIT_BOX)
     .min_w(0)
     .px(CONTROL_INSET_X)
@@ -64,10 +64,8 @@ const picker = (t: Theme, ui: ChangesUi): Element => {
     .rounded(RADIUS)
     .cursor_pointer()
     .hover((s) => s.bg(t.hover))
-    .on_mouse_down("left", (_e, cx) => {
-      cx.stop_propagation()
-      ui.setPickerOpen(!ui.pickerOpen, cx)
-    })
+    .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+    .on_click((_e, cx) => ui.setPickerOpen(!ui.pickerOpen, cx))
     .child(svg(icon("git-branch")).size(INLINE_ICON).flex_none().text_color(t.muted))
     .child(
       div()
@@ -84,6 +82,7 @@ const picker = (t: Theme, ui: ChangesUi): Element => {
 
   const list = v_flex()
     .id("changes-branches")
+    .role("menu")
     .w(PICKER_W)
     .max_h(PICKER_MAX_H)
     .overflow_y_scroll()
@@ -96,15 +95,17 @@ const picker = (t: Theme, ui: ChangesUi): Element => {
     .shadow_lg()
     .children(
       ui.options.map((option) =>
-        div()
-          .id(`changes-branch-${option.path}`)
+        Checkbox.new(`changes-branch-${option.path}`)
+          .role("menu_item_radio")
+          .checked(option.path === shown?.path)
+          .accessibility_label([option.title, option.name].filter(Boolean).join(", "))
           .px(CONTROL_INSET_X)
           .py(INLINE_GAP_TIGHT)
           .rounded(RADIUS)
           .cursor_pointer()
           .when(option.path === shown?.path, (el) => el.bg(t.selected))
           .hover((s) => s.bg(t.hover))
-          .on_click((_e, cx) => ui.pickBranch(option.path, cx))
+          .on_change((_checked, cx) => ui.pickBranch(option.path, cx))
           .child(branchLabel(t, option)),
       ),
     )
@@ -131,8 +132,7 @@ const fileRow = (t: Theme, ui: ChangesUi, f: ChangedFile): Element => {
   const parts = f.path.split("/")
   const name = parts.pop() ?? f.path
 
-  return h_flex()
-    .id(`change-${f.path}`)
+  return button(`change-${f.path}`, "Show diff for", f.path)
     .h(FILE_ROW_H)
     .flex_none()
     .px(CONTROL_INSET_X)
@@ -164,7 +164,7 @@ const diffRow = (t: Theme, row: DiffRow, size: number, gutter: number): Element 
   const height = rowHeight(size)
 
   if (row.kind === "@")
-    return div().w_full().px(12).h(height).flex_none().truncate().bg(t.raised).text_color(t.dim).child(row.text)
+    return readable("hunk", row.text).w_full().px(12).h(height).flex_none().truncate().bg(t.raised).text_color(t.dim)
 
   return h_flex()
     .w_full()
@@ -181,7 +181,7 @@ const diffRow = (t: Theme, row: DiffRow, size: number, gutter: number): Element 
         .text_color(t.dim)
         .child(row.number === undefined ? "" : String(row.number)),
     )
-    .child(div().flex_1().min_w(0).truncate().child(row.text))
+    .child(readable("line", row.text, `${row.kind} ${row.text}`).flex_1().min_w(0).truncate())
 }
 
 export const changesView = (t: Theme, ui: ChangesUi): Element => {
@@ -233,7 +233,9 @@ export const changesView = (t: Theme, ui: ChangesUi): Element => {
             .overflow_y_scroll()
             .p(PANEL_INSET)
             .children(ui.files.map((f) => fileRow(t, ui, f)))
-            .when(ui.files.length === 0, (el) => el.child(div().p(INLINE_GAP).text_color(t.dim).child(emptyNote(ui)))),
+            .when(ui.files.length === 0, (el) =>
+              el.child(readable("changes-note", emptyNote(ui)).p(INLINE_GAP).text_color(t.dim)),
+            ),
         )
         .child(Scrollbar.vertical("changes-list").absolute().inset_0()),
     )
@@ -268,7 +270,12 @@ export const changesView = (t: Theme, ui: ChangesUi): Element => {
         .child(Scrollbar.vertical("changes-diff").viewport_from_layout().absolute().inset_0())
         .when(ui.open === null && ui.files.length > 0, (el) =>
           el.child(
-            div().absolute().top(6).px(12).text_size(META).text_color(t.dim).child("Select a file to view its changes"),
+            readable("no-change-selected", "Select a file to view its changes")
+              .absolute()
+              .top(6)
+              .px(12)
+              .text_size(META)
+              .text_color(t.dim),
           ),
         ),
     )

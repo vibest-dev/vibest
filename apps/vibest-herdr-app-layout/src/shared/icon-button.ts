@@ -1,5 +1,6 @@
-import { type Color, type Context, div, type Element, image, svg } from "gpui-kit"
+import { type Color, type Context, type Element, image, svg } from "gpui-kit"
 
+import { button } from "./controls.ts"
 import type { Theme } from "./theme-colors.ts"
 import { RADIUS } from "./tokens.ts"
 
@@ -19,11 +20,11 @@ export const iconButton = (
   t: Theme,
   id: string,
   name: string,
+  label: string,
   action: (cx: Context) => void,
   { on = false }: { readonly on?: boolean } = {},
 ): Element =>
-  div()
-    .id(id)
+  button(id, label)
     .size(HIT_BOX)
     .flex_none()
     .flex()

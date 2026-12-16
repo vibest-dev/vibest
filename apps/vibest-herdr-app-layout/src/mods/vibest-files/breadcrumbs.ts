@@ -1,6 +1,7 @@
 import { h_flex, Popover, v_flex } from "gpui-base"
 import { type Context, div, type Element, svg } from "gpui-kit"
 
+import { button } from "../../shared/controls.ts"
 import { fileGlyph } from "../../shared/file-badge.ts"
 import { breadcrumbMenus, libraryRoots } from "../../shared/file-meta.ts"
 import { fileName, type PanelFile } from "../../shared/file-view.ts"
@@ -55,10 +56,7 @@ export class Breadcrumbs {
       .text_size(BODY)
       .when(path !== root, (el) =>
         el.child(
-          h_flex()
-            .id("crumb-up")
-            .role("button")
-            .accessibility_label("Up one folder")
+          button("crumb-up", "Up one folder")
             .gap(6)
             .items_center()
             .h(28)
@@ -76,10 +74,8 @@ export class Breadcrumbs {
         menu.entries.map((entry) => {
           const full = (path === "/" ? "" : path) + "/" + entry.name
 
-          return h_flex()
-            .id("sibling-" + full)
+          return button("sibling-" + full, entry.name)
             .role("menu_item")
-            .accessibility_label(entry.name)
             .h(28)
             .flex_none()
             .gap(8)
@@ -122,10 +118,7 @@ export class Breadcrumbs {
             cx.notify()
           }
 
-          const trigger = div()
-            .id("crumb-" + index)
-            .role("button")
-            .accessibility_label(label)
+          const trigger = button("crumb-" + index, label)
             .px(3)
             .py(4)
             .max_w(isFile ? 192 : 112)
@@ -136,10 +129,8 @@ export class Breadcrumbs {
             .text_size(isFile ? BODY : META)
             .text_color(isFile ? t.foreground : t.muted)
             .hover((s) => s.bg(t.hover))
-            .on_mouse_down("left", (_e, cx) => {
-              cx.stop_propagation()
-              change(!menu, cx)
-            })
+            .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+            .on_click((_e, cx) => change(!menu, cx))
             .child(label)
 
           return h_flex()

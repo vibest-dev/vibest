@@ -1,7 +1,8 @@
 import type { AgentStatus } from "@vibest/schema/session"
-import { type AsyncContext, type Context, div, type Element } from "gpui-kit"
+import { type AsyncContext, type Context, type Element } from "gpui-kit"
 import { hc, notify, type PaneInfo, panes, run, setShared, shared, type SpaceInfo, spaces } from "herdr"
 
+import { readable } from "./controls.ts"
 import type { Selected } from "./focus-target.ts"
 import { findNode, WORKSPACE } from "./layout-tree.ts"
 import { liveLayout } from "./live-layout.ts"
@@ -39,7 +40,7 @@ import {
 } from "./project-tabs.ts"
 import { META } from "./text-size.ts"
 import type { Theme } from "./theme-colors.ts"
-import { sameSession, type SessionRef, STATUS_TONE, type VibestSession } from "./vibest-model.ts"
+import { sameSession, type SessionRef, STATUS_TONE, STATUS_LABEL, type VibestSession } from "./vibest-model.ts"
 import { launch } from "./vibest-source.ts"
 import { SIGNAL } from "./view-state-slots.ts"
 import { viewState } from "./view-state.ts"
@@ -58,22 +59,13 @@ export const relativeTime = (at: number | null, now: number): string => {
   return hours < 24 ? `${hours}h` : `${Math.floor(hours / 24)}d`
 }
 
-const LABEL: Record<AgentStatus, string | null> = {
-  idle: null,
-  working: "Working",
-  blocked: "Needs you",
-  done: "Done",
-  error: "Error",
-  unknown: null,
-}
-
 export const statusText = (t: Theme, status: AgentStatus): Element | null => {
-  const label = LABEL[status]
+  const label = STATUS_LABEL[status]
 
-  return label === null ? null : div().flex_none().text_size(META).text_color(t[STATUS_TONE[status]]).child(label)
+  return label === null
+    ? null
+    : readable("project-status", label).flex_none().text_size(META).text_color(t[STATUS_TONE[status]])
 }
-
-export const statusLabel = (status: AgentStatus): string => LABEL[status] ?? "Idle"
 
 const RECENT_KEEP = 8
 const FOCUS_TRIES = 30

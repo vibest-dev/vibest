@@ -3,6 +3,7 @@ import { h_flex, v_flex } from "gpui-base"
 import { type AsyncContext, type Context, div, type Element, svg } from "gpui-kit"
 import { exec, readTextFile } from "herdr"
 
+import { button } from "../../shared/controls.ts"
 import { fileBadge } from "../../shared/file-badge.ts"
 import { isMarkdown } from "../../shared/file-editor.ts"
 import { libraryRoots } from "../../shared/file-meta.ts"
@@ -106,10 +107,8 @@ export class Library {
     const active = this.sort.column === column
     const arrow = this.sort.descending ? " ↓" : " ↑"
 
-    return div()
-      .id("library-" + column)
-      .role("button")
-      .accessibility_label("Sort by " + column)
+    return button("library-" + column, "Sort by", label)
+      .selected(active)
       .when(column === "name", (el) => el.flex_1().min_w(0))
       .cursor_pointer()
       .on_click((_e, cx) => {
@@ -124,10 +123,9 @@ export class Library {
     const preview = this.previews.get(entry.path)
     const kind = isMarkdown(name) ? "Markdown" : name.split(".").pop()?.toUpperCase()
 
-    return v_flex()
-      .id("recent-" + entry.path)
-      .role("button")
-      .accessibility_label("Open recent " + entry.path)
+    return button("recent-" + entry.path, "Open recent", entry.path)
+      .v_flex()
+      .items_stretch()
       .w(168)
       .flex_none()
       .gap(6)
@@ -197,13 +195,10 @@ export class Library {
           .gap(8)
           .child(div().flex_1().font_semibold().child("Recent files"))
           .child(
-            iconButton(t, "library-refresh", "mods/vibest-agents/refresh-cw.svg", (cx) => {
+            iconButton(t, "library-refresh", "mods/vibest-agents/refresh-cw.svg", "Refresh library", (cx) => {
               this.where = undefined
               cx.notify()
-            })
-              .role("button")
-              .accessibility_label("Refresh library")
-              .tooltip("Refresh library"),
+            }).tooltip("Refresh library"),
           ),
       )
       .when(this.message !== "", (el) => el.child(paneText(t, this.message)))
@@ -240,10 +235,7 @@ export class Library {
                 const expanded = flipped.has(key)
                 const depth = entry.path.split("/").length - 1
 
-                return h_flex()
-                  .id(key)
-                  .role("button")
-                  .accessibility_label((entry.dir ? (expanded ? "Collapse " : "Expand ") : "Open ") + entry.path)
+                return button(key, entry.dir ? (expanded ? "Collapse" : "Expand") : "Open", entry.path)
                   .h(40)
                   .flex_none()
                   .pl(10 + depth * 16)

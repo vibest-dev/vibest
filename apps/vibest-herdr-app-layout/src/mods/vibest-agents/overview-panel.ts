@@ -2,6 +2,8 @@ import { h_flex, v_flex } from "gpui-base"
 import { type Color, div, type Element, svg } from "gpui-kit"
 
 import { card, sectionLabel } from "../../shared/card.ts"
+import { controlName, sessionName } from "../../shared/control-name.ts"
+import { button, readable } from "../../shared/controls.ts"
 import { EMPTY_STATE_ICON, icon } from "../../shared/icon-button.ts"
 import { showPanelTab } from "../../shared/panel-tabs.ts"
 import type { ProjectMember } from "../../shared/project-groups.ts"
@@ -32,18 +34,26 @@ import { paneText } from "./panel-parts.ts"
 const focusCard = (t: Theme, item: FocusItem): Element => {
   const target = focusCardTarget(item)
 
-  return card(t, v_flex().id(`focus-${item.id}`).flex_none(), "raised")
-    .gap(CARD_PART_GAP)
-    .when(target !== null, (el) =>
-      el
-        .cursor_pointer()
-        .hover((s) => s.bg(t.hover))
-        .on_click(() => {
+  const open =
+    target === null
+      ? null
+      : () => {
           if (target === "issues") showPanelTab(target)
-          else peekSession(target!)
-        }),
+          else peekSession(target)
+        }
+
+  const name =
+    item.session && item.kind !== "issue"
+      ? controlName(item.kind === "attention" ? item.title + " for" : "Open session", sessionName(item.session.session))
+      : item.title
+
+  return card(t, `focus-${item.id}`, name, open)
+    .gap(CARD_PART_GAP)
+    .child(
+      (target === null || item.kind === "session" ? readable("title", item.title) : div().child(item.title))
+        .text_size(BODY)
+        .text_color(t.foreground),
     )
-    .child(div().text_size(BODY).text_color(t.foreground).child(item.title))
     .when(item.detail !== "", (el) => el.child(div().truncate().text_size(META).text_color(t.dim).child(item.detail)))
 }
 
@@ -58,8 +68,13 @@ const workingRow = (t: Theme, item: FocusItem): Element =>
   div()
     .px(CARD_INSET_X)
     .child(
-      h_flex()
-        .id(`focus-working-${item.id}`)
+      (item.session?.address
+        ? button(`focus-working-${item.id}`, "Open session", sessionName(item.session.session)).on_click((_e, cx) => {
+            cx.stop_propagation()
+            peekSession(item.session!)
+          })
+        : h_flex().id(`focus-working-${item.id}`).role("group")
+      )
         .h(ROW_HEIGHT)
         .gap(INLINE_GAP)
         .items_center()
@@ -67,12 +82,12 @@ const workingRow = (t: Theme, item: FocusItem): Element =>
         .text_color(t.muted)
         .hover((el) => el.text_color(t.foreground))
         .cursor_pointer()
-        .on_click((_e, cx) => {
-          cx.stop_propagation()
-
-          if (item.session !== null) peekSession(item.session)
-        })
-        .child(div().flex_1().min_w(0).truncate().child(item.title))
+        .child(
+          (item.session?.address ? div().child(item.title) : readable("title", item.title))
+            .flex_1()
+            .min_w(0)
+            .truncate(),
+        )
         .when(item.detail !== "", (el) =>
           el.child(div().flex_none().text_size(META).text_color(t.dim).child(item.detail)),
         ),
@@ -103,7 +118,7 @@ export const overviewBody = (
     .overflow_y_scrollbar()
     .child(
       waitsForYou(focus.status)
-        ? div().text_size(BODY).font_medium().text_color(t.foreground).child(focus.headline)
+        ? readable("attention", focus.headline).text_size(BODY).font_medium().text_color(t.foreground)
         : v_flex()
             .flex_none()
             .items_center()
@@ -112,7 +127,7 @@ export const overviewBody = (
             .text_size(BODY)
             .text_color(t.muted)
             .child(svg(icon("circle-check")).size(EMPTY_STATE_ICON))
-            .child(focus.headline),
+            .child(readable("attention", focus.headline)),
     )
     .when(focus.needsYou.length > 0, (el) => el.child(focusSection(t, "Waiting for you", t.blocked, focus.needsYou)))
     .when(focus.toReview.length > 0, (el) => el.child(focusSection(t, "Ready to review", t.done, focus.toReview)))
