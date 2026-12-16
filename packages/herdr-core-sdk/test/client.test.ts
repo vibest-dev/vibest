@@ -1,10 +1,12 @@
 import { BunServices, BunSocketServer } from "@effect/platform-bun"
 import { assert, layer } from "@effect/vitest"
-import { Cause, Effect, FileSystem, Layer, Option, Path, Schema, Stream } from "effect"
+import { Cause, Deferred, Effect, FileSystem, Fiber, Layer, Option, Path, Schema, Stream } from "effect"
 import * as Socket from "effect/socket/Socket"
+import { TestClock } from "effect/testing"
 
 import * as HcBun from "../src/bun.js"
 import {
+  CALL_TIMEOUT,
   Hc,
   HcCoreTooOld,
   HcGenerationMismatch,
@@ -63,14 +65,22 @@ const fakeCore = (core: Core) => (socket: Socket.Socket) =>
     yield* writer.write(new Socket.CloseEvent())
   }).pipe(Effect.scoped, Effect.orDie)
 
-const fakeServer = (core: Core = CURRENT) =>
+const silentCore = (asked: Deferred.Deferred<void>) => (socket: Socket.Socket) =>
+  Effect.gen(function* () {
+    const pull = yield* Socket.readerString(socket)
+    yield* pull
+    yield* Deferred.succeed(asked, undefined)
+    yield* Effect.never
+  }).pipe(Effect.scoped, Effect.orDie)
+
+const fakeServer = (core: Core = CURRENT, handler = fakeCore(core)) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem
     const path = yield* Path.Path
     const dir = yield* fs.makeTempDirectoryScoped({ prefix: "vibest-hc-" })
     const socketPath = path.join(dir, "hc.sock")
     const server = yield* BunSocketServer.make({ path: socketPath })
-    yield* Effect.forkScoped(server.run(fakeCore(core)))
+    yield* Effect.forkScoped(server.run(handler))
 
     return { hc: yield* Hc.make(socketPath), dir }
   })
@@ -80,6 +90,19 @@ layer(Layer.mergeAll(BunServices.layer, HcBun.layer))("Hc client", (it) => {
     Effect.gen(function* () {
       const { hc } = yield* fakeServer()
       assert.instanceOf(yield* Effect.flip(hc.call("terminal.read", { terminal: "t1" })), HcTransportError)
+    }),
+  )
+
+  it.effect("a call the core never answers fails after the call timeout instead of waiting forever", () =>
+    Effect.gen(function* () {
+      const asked = yield* Deferred.make<void>()
+      const { hc } = yield* fakeServer(CURRENT, silentCore(asked))
+      const read = yield* Effect.forkChild(Effect.flip(hc.call("terminal.read", { terminal: "t1" })))
+      yield* Deferred.await(asked)
+      yield* TestClock.adjust(CALL_TIMEOUT)
+      const e = yield* Fiber.join(read)
+      assert.instanceOf(e, HcTransportError)
+      assert.include(e.message, "no answer within")
     }),
   )
 

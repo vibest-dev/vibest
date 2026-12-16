@@ -1,4 +1,4 @@
-import { Cause, Context, Effect, Option, Schema, Stream } from "effect"
+import { Cause, Context, Duration, Effect, Option, Schema, Stream } from "effect"
 import * as Socket from "effect/socket/Socket"
 
 import { GENERATION, METHODS, MIN_VERSION, type SubscribeResult } from "./generated/api.js"
@@ -121,6 +121,10 @@ const Message = Schema.Struct({
 
 type Message = typeof Message.Type
 
+export const CALL_TIMEOUT = Duration.seconds(30)
+
+const WAITS_ON_ANOTHER_MACHINE: ReadonlySet<Method> = new Set(["machine.add"])
+
 const decodeLine = Schema.decodeUnknownEffect(Schema.fromJsonString(Message))
 const encodeLine = Schema.encodeEffect(Schema.fromJsonString(Schema.Unknown))
 const decodeEvent = Schema.decodeUnknownEffect(HcEvent)
@@ -177,7 +181,18 @@ function makeClient(socketPath: string, connect: SocketConnector["Service"]): Hc
       if (found.value.error) return yield* serverError(method, found.value.error)
 
       return yield* decodeResult(method, found.value)
-    }).pipe(Effect.scoped)
+    }).pipe(
+      Effect.scoped,
+      WAITS_ON_ANOTHER_MACHINE.has(method)
+        ? (e) => e
+        : Effect.timeoutOrElse({
+            duration: CALL_TIMEOUT,
+            orElse: () =>
+              Effect.fail(
+                new HcTransportError({ method, message: `no answer within ${Duration.format(CALL_TIMEOUT)}` }),
+              ),
+          }),
+    )
 
   const hello = call("hello", {}).pipe(
     Effect.flatMap((r): Effect.Effect<ResultOf<"hello">, HcIncompatible> => {
