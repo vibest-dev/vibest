@@ -1,10 +1,10 @@
 import { h_flex, v_flex } from "gpui-base"
-import { type AsyncContext, type Context, div, type Element, type FocusHandle, image, svg, View } from "gpui-kit"
+import { type AsyncContext, type Context, div, type Element, type FocusHandle, svg, View } from "gpui-kit"
 import { checking, closeOverlay, knownAgents, openOverlay, panes, props, run, setShared, shared, spaces } from "herdr"
 
 import { executeContextAction } from "../../shared/context-menu.ts"
 import { harnessView } from "../../shared/harness-list.ts"
-import { INLINE_ICON } from "../../shared/icon-button.ts"
+import { harnessRowIcon, INLINE_ICON } from "../../shared/icon-button.ts"
 import { machineIcon } from "../../shared/machine-icons.ts"
 import { replacedMenu } from "../../shared/menu-overlay.ts"
 import type { StartPlace } from "../../shared/session-ui.ts"
@@ -416,12 +416,7 @@ export default class VibestNewMenu extends View {
               this.row(
                 t,
                 `new-menu-agent-${row.key}`,
-                row.tint
-                  ? svg(row.icon)
-                      .size(16)
-                      .flex_none()
-                      .text_color(row.enabled ? t.foreground : t.dim)
-                  : image(row.icon).size(16).flex_none(),
+                harnessRowIcon(row.icon, row.enabled ? t.muted : t.dim),
                 row.label,
                 () => this.startSpaceAgent(spaceId, row.label, row.argv),
                 row.hint,
@@ -532,12 +527,7 @@ export default class VibestNewMenu extends View {
               this.row(
                 t,
                 `new-menu-harness-${row.harness}`,
-                row.tint
-                  ? svg(row.icon)
-                      .size(16)
-                      .flex_none()
-                      .text_color(row.enabled ? t.foreground : t.dim)
-                  : image(row.icon).size(16).flex_none(),
+                harnessRowIcon(row.icon, row.enabled ? t.muted : t.dim),
                 row.label,
                 () => this.startAgent(row.harness),
                 row.hint,
