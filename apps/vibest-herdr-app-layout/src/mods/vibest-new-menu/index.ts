@@ -6,6 +6,7 @@ import { executeContextAction } from "../../shared/context-menu.ts"
 import { harnessView } from "../../shared/harness-list.ts"
 import { INLINE_ICON } from "../../shared/icon-button.ts"
 import { machineIcon } from "../../shared/machine-icons.ts"
+import { replacedMenu } from "../../shared/menu-overlay.ts"
 import type { StartPlace } from "../../shared/session-ui.ts"
 import { BODY, META } from "../../shared/text-size.ts"
 import { type Theme, themeColors } from "../../shared/theme-colors.ts"
@@ -27,6 +28,7 @@ const ROW_H = 31
 interface NewMenuProps {
   readonly mode?: "project" | "space"
   readonly overlay?: string
+  readonly menu?: string
   readonly projectKey?: string
   readonly label?: string
   readonly places?: readonly StartPlace[]
@@ -480,6 +482,8 @@ export default class VibestNewMenu extends View {
 
   render(): Element {
     const t = themeColors()
+
+    if (replacedMenu(this.menuProps().menu)) this.close()
 
     if (this.isSpaceMode()) return this.renderSpace(t)
 

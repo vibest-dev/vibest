@@ -3,6 +3,7 @@ import { type AsyncContext, type Element, type FocusHandle, div, svg, View } fro
 import { closeOverlay, props } from "herdr"
 
 import { icon, CHROME_ICON } from "../../shared/icon-button.ts"
+import { replacedMenu } from "../../shared/menu-overlay.ts"
 import { PANEL_ICONS, PANEL_LABELS, type PanelTab } from "../../shared/panel-tab-list.ts"
 import { showPanelTab } from "../../shared/panel-tabs.ts"
 import { BODY } from "../../shared/text-size.ts"
@@ -11,6 +12,7 @@ import { RADIUS } from "../../shared/tokens.ts"
 
 interface PanelMenuProps {
   readonly overlay?: string
+  readonly menu?: string
   readonly tabs?: readonly PanelTab[]
 }
 
@@ -47,6 +49,8 @@ export default class PanelMenu extends View {
     const t = themeColors()
     const hoverBg = t.border
     const tabs = this.menuProps().tabs ?? []
+
+    if (replacedMenu(this.menuProps().menu)) this.close()
 
     return v_flex()
       .id("vibest-panel-menu")

@@ -1,13 +1,14 @@
-import { closeOverlay, openOverlay, type OverlaySpec, setShared, shared } from "herdr"
+import { openOverlay, type OverlaySpec, setShared, shared } from "herdr"
 
 import { SIGNAL } from "./view-state-slots.ts"
 
 const OPEN_MENU_KEY = SIGNAL.openMenu
 
 export const openMenu = (spec: OverlaySpec): void => {
-  const open = shared(OPEN_MENU_KEY)
+  const menu = `${Date.now()}:${Math.random()}`
 
-  if (open) closeOverlay(String(open))
-
-  setShared(OPEN_MENU_KEY, openOverlay(spec))
+  setShared(OPEN_MENU_KEY, menu)
+  openOverlay({ ...spec, props: { ...spec.props, menu } })
 }
+
+export const replacedMenu = (menu: string | undefined): boolean => menu !== undefined && shared(OPEN_MENU_KEY) !== menu
