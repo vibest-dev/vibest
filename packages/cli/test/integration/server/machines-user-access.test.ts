@@ -71,7 +71,7 @@ describe("the user on A and sessions created on B", () => {
       }).pipe(Effect.scoped, Effect.provide(services)),
   )
 
-  it.effect("the user on A cannot reach a session another environment started on B", () =>
+  it.effect("the user on A cannot reach or list a session another environment started on B", () =>
     Effect.gen(function* () {
       const { a, b } = yield* twoMachines()
       const otherPeers = SessionId.make(newSessionId())
@@ -94,6 +94,25 @@ describe("the user on A and sessions created on B", () => {
         assert.strictEqual((yield* Effect.flip(withHeaders(call, asUser)))._tag, "SessionNotFound")
 
       assert.isNull((yield* b.db.session.getSession(otherPeers))?.endedAt ?? null)
+
+      const localOnB = SessionId.make(newSessionId())
+      yield* b.db.session.insertSession(
+        peerRow(localOnB, { name: "local-on-b", createdAt: now, lastActiveAt: now }),
+        b.project,
+        { cwd: b.directory },
+      )
+
+      for (const query of [{ stopped: true }, { unarchived: true }]) {
+        const listed = yield* withHeaders(
+          a.raw["server.session"]["session.list"]({ headers: {}, query: { allProjects: true, ...query } }),
+          asUser,
+        )
+
+        const ids = listed.data.map((row) => row.sessionId)
+
+        assert.include(ids, localOnB)
+        assert.notInclude(ids, otherPeers)
+      }
     }).pipe(Effect.scoped, Effect.provide(services)),
   )
 
