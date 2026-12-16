@@ -18,6 +18,7 @@ import { isPanelTab, panelChild, type PanelItem, type PanelState, visibleFile } 
 import {
   activePanelTab,
   ALL_TABS,
+  panelTabControls,
   panelTabWindow,
   tabClosable,
   moveTab,
@@ -108,15 +109,18 @@ export default class PanelTabs extends View {
     const name = builtIn ? title : controlName(relativePath ?? title, undefined, item.on)
     const closable = !builtIn || tabClosable(item, state.open)
     const preview = !builtIn && sameFile(item, state.preview)
+    const width = builtIn ? this.width : this.fileWidth
+    const hovered = this.hovered === id && this.dragged === null
+    const controls = panelTabControls(width, badge, closable && on, closable && hovered)
 
     return h_flex()
       .id(`${id}-body`)
       .h(TAB_HEIGHT)
-      .w(builtIn ? this.width : this.fileWidth)
+      .w(width)
       .flex_none()
-      .pl(8)
-      .pr(4)
-      .gap(GAP)
+      .pl(controls.left)
+      .pr(controls.right)
+      .gap(controls.gap)
       .items_center()
       .text_size(BODY)
       .map((el) => cardTab(t, el, on))
@@ -151,7 +155,7 @@ export default class PanelTabs extends View {
           .flex_1()
           .min_w(0)
           .items_center()
-          .gap(GAP)
+          .gap(controls.gap)
           .child(
             div()
               .min_w(0)
@@ -159,12 +163,12 @@ export default class PanelTabs extends View {
               .when(preview, (el) => el.italic())
               .child(title),
           )
-          .when(badge > 0, (el) =>
-            el.child(readable("badge", String(badge)).flex_none().text_size(META).text_color(t.dim)),
+          .when(controls.badge > 0, (el) =>
+            el.child(readable("badge", String(controls.badge)).flex_none().text_size(META).text_color(t.dim)),
           )
           .when(preview, (el) => el.child(div().flex_none().text_size(META).text_color(t.muted).child("Preview"))),
       )
-      .when(closable && (on || (this.hovered === id && this.dragged === null)), (el) =>
+      .when(controls.close, (el) =>
         el.child(
           iconButton(t, `${id}-x`, "x", controlName(builtIn ? "Close tab" : "Close file", name), () =>
             closePanelItem(item),

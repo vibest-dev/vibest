@@ -101,8 +101,9 @@ Closing a tab does not delete the session. To reopen a stopped local root conver
 `vibest ls --stopped` in an hc terminal in the project directory, then `vibest --resume <id>`. To read its latest
 reply without restarting it, use `vibest result <id>`. Opening a project with no running conversations shows its start page.
 
-The panel tab bar has no line below it. The selected tab has a filled background. The project split, file toolbar
-and explorer use one theme-coloured hairline each. Only the two inner edges
+The terminal area and right panel are separate rounded cards with a 4 px gap. The native layout follows
+`PANE_CARD` and `PANE_SPLIT` in `src/shared/tokens.ts`. The panel tab bar has no line below it. The selected tab has
+a filled background. The file toolbar and explorer use one theme-coloured hairline each. Only the two inner edges
 are draggable: the sidebar's edge facing the workspace and the right panel's edge facing it. The window's own edges are
 padding, not dividers. Dragging resizes within each node's `min` and `max`, and herdr-app remembers the width in
 `layouts/.state/vibest.json`. No mod calls `layout.set`, which would clear that memory. `vibest-context-menu`,
