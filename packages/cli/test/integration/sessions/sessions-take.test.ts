@@ -89,7 +89,7 @@ describe.concurrent("an idle session takes its next batch", () => {
       const execution = yield* sessionStore.acceptClaim(entryId, taken!.messageIds)
       assert.isDefined(execution)
       assert.strictEqual(yield* sessionStore.openExecution(entryId), execution)
-      assert.isTrue(yield* sessionStore.executionAccepted(entryId))
+      assert.isTrue(yield* sessionStore.executionTaken(entryId))
       assert.deepStrictEqual(yield* inboxStatuses(sender), ["delivered"])
     }),
   )

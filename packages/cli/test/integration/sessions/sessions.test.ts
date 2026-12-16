@@ -289,6 +289,21 @@ describe.concurrent("Session", () => {
   )
 
   test(
+    "a grok that exits during the execution it took up from its launch prompt fails it, not as not started",
+    Effect.gen(function* () {
+      const { id, sessions, sessionStore } = yield* runWorking(yield* makeRepository, "grok")
+      yield* harnessExited(id)
+      yield* sessions.check(id)
+      yield* settled
+      assert.strictEqual(executionStateOf((yield* sessionStore.getSession(id))!), "failed")
+      const notices = yield* sqlNotices(id)
+      assert.lengthOf(notices, 1)
+      assert.include(notices[0], "exited during an execution")
+    }),
+    { hooked: ["grok"] },
+  )
+
+  test(
     "run without a harness and nothing to inherit is NoHarnessChosen",
     Effect.gen(function* () {
       const repo = yield* makeRepository

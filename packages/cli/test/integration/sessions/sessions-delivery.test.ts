@@ -55,9 +55,9 @@ describe.concurrent("Session", () => {
       const reads = yield* herdr.callsTo("read")
       assert.deepStrictEqual([...new Set(reads.map((r) => r.lines))], [0])
       assert.isDefined(yield* sessionStore.openExecution(id))
-      assert.isFalse(yield* sessionStore.executionAccepted(id))
+      assert.isFalse(yield* sessionStore.executionTaken(id))
       yield* sessionStore.acceptExecution(id, (yield* sessionStore.openExecution(id))!)
-      yield* untilVirtual(sessionStore.executionAccepted(id), (accepted) => accepted)
+      yield* untilVirtual(sessionStore.executionTaken(id), (accepted) => accepted)
     }),
     { harnesses: [PI, TRUST_DIALOG_IN_ARGV] },
   )
@@ -716,7 +716,7 @@ describe.concurrent("Session", () => {
 
       yield* integration.prompt(who, thought)
       assert.strictEqual((yield* sessionStore.getSession(id))!.status, "unknown")
-      assert.isTrue(yield* sessionStore.executionAccepted(id))
+      assert.isTrue(yield* sessionStore.executionTaken(id))
 
       const after = yield* sql<{
         started: number | null
@@ -901,7 +901,7 @@ describe.concurrent("Session", () => {
     { hooked: ["pi"] },
   )
   test(
-    "a prompt typed while a delivery awaits the runtime, then the harness dies: the unstarted execution is released, not failed, and the queued message is not left pending",
+    "a prompt typed while a delivery awaits the runtime, then the harness dies: the typed execution fails as an exit during it, and the queued message is not left pending",
     Effect.gen(function* () {
       const herdr = yield* FakeRuntime
       const { id, sessions, sessionStore, inboxStore } = yield* idleSession(yield* makeRepository)
@@ -916,7 +916,7 @@ describe.concurrent("Session", () => {
       yield* until(sessionStore.getSession(id), (session) => (session ? exitedAt(session) : undefined) != null)
       yield* settled
       assert.isUndefined(yield* sessionStore.openExecution(id))
-      assert.strictEqual(executionStateOf((yield* sessionStore.getSession(id))!), "not_started")
+      assert.strictEqual(executionStateOf((yield* sessionStore.getSession(id))!), "failed")
       assert.deepStrictEqual((yield* inboxStore.pendingInbox(id)).length, 0)
     }),
     { hooked: ["pi"] },

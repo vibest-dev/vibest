@@ -305,7 +305,7 @@ describe("server.stop over a real unix socket: only vibestd's own operations blo
       const prompted = yield* piExtensionHook({ type: "accepted", executionId: open })
       assert.strictEqual(tagOf(yield* Fiber.join(prompted)), "success")
       assert.strictEqual(yield* joinAdvancingClock(stopping), "accepted")
-      assert.isTrue(yield* (yield* SessionStore.Service).executionAccepted(id))
+      assert.isTrue(yield* (yield* SessionStore.Service).executionTaken(id))
     }),
     { promptsIgnored: true },
   )
