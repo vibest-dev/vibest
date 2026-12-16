@@ -252,18 +252,28 @@ describe("runtime-herdr-core errors, reconnects and doctor", () => {
   )
 
   it.effect(
-    "sessionTerminals lists live terminals labelled with a session; each close kills only while the label still names it",
+    "sessionTerminals lists live terminals labelled with a session; each close kills only an idle shell whose label still names it",
     () =>
       Effect.gen(function* () {
         const labels = new Map<string, Readonly<Record<string, string>>>([
           ["t1", { "vibest.runtime": "hc", "vibest.session": "ses_a" }],
           ["t2", { "vibest.runtime": "hc", "vibest.session": "ses_b" }],
           ["t3", { "vibest.runtime": "hc" }],
+          ["t5", { "vibest.runtime": "hc", "vibest.session": "ses_c" }],
         ])
 
         const calls: Array<string> = []
 
-        const record = (address: string, state = "live") => ({ address, state, labels: labels.get(address) ?? {} })
+        const shell = { pid: 10, name: "zsh", argv: ["/bin/zsh", "-l"], cwd: "/" }
+        const editor = { pid: 11, name: "vim", argv: ["vim", "notes.md"], cwd: "/" }
+
+        const record = (address: string, state = "live") => ({
+          address,
+          state,
+          pid: 10,
+          foreground: address === "t5" ? editor : shell,
+          labels: labels.get(address) ?? {},
+        })
 
         const client: HcClient = {
           socketPath: HOME,
@@ -273,7 +283,9 @@ describe("runtime-herdr-core errors, reconnects and doctor", () => {
             calls.push(`${method} ${params.terminal ?? ""}`.trim())
 
             if (method === "terminal.list")
-              return Effect.succeed({ terminals: [record("t1"), record("t2"), record("t3"), record("t4", "finished")] })
+              return Effect.succeed({
+                terminals: [record("t1"), record("t2"), record("t3"), record("t4", "finished"), record("t5")],
+              })
 
             return Effect.succeed(record(params.terminal!))
           }) as HcClient["call"],
@@ -290,6 +302,7 @@ describe("runtime-herdr-core errors, reconnects and doctor", () => {
           [
             [{ address: "t1" }, "ses_a"],
             [{ address: "t2" }, "ses_b"],
+            [{ address: "t5" }, "ses_c"],
           ],
         )
 
@@ -297,12 +310,14 @@ describe("runtime-herdr-core errors, reconnects and doctor", () => {
         calls.length = 0
         yield* found[0]!.close
         yield* found[1]!.close
+        yield* found[2]!.close
         assert.deepStrictEqual(calls, [
           "terminal.get t1",
           "terminal.get t1",
           "terminal.kill t1",
           "terminal.rm t1",
           "terminal.get t2",
+          "terminal.get t5",
         ])
       }).pipe(Effect.scoped),
   )

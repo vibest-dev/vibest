@@ -583,7 +583,9 @@ export const make = (options: {
 
     const closeIfOwned = (terminal: HcTerminal, sessionId: string) =>
       get(terminal).pipe(
-        Effect.flatMap((t) => (t.labels[LABEL.session] === sessionId ? close(terminal) : Effect.void)),
+        Effect.flatMap((t) =>
+          t.labels[LABEL.session] === sessionId && atShell(t.pid, t.foreground) ? close(terminal) : Effect.void,
+        ),
         Effect.catchIf(
           (e) => e.code === "not_found",
           () => Effect.void,
