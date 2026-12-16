@@ -157,6 +157,16 @@ const everyPage = async <T>(page: (cursor?: string) => Promise<Page<T> | null>, 
   return [...(current?.data ?? []), ...rest]
 }
 
+export const worktreeOwners = async (projectId: string, environmentId: string) => {
+  const page = await call("worktree.list", { projectId, environmentId })
+
+  return (
+    page?.data.flatMap((project) =>
+      project.worktrees.flatMap((tree) => tree.sessions.map((s) => ({ directory: tree.path, title: s.title }))),
+    ) ?? []
+  )
+}
+
 export const projectSnapshot = async (
   projectId: string,
   environmentId: string,

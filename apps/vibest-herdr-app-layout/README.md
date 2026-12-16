@@ -157,6 +157,10 @@ client, so the types are type-only and the request is a plain `fetch` (`vibest-s
 its path from the same table. The vibestd address and token come from `vibestd.json` in the vibestd
 home.
 
+The Changes picker reads Git's worktree list. For detached worktrees it also asks the selected environment for the
+project's recorded owners (`worktree.list`), so stopped and archived sessions can still supply a title. An unowned
+worktree shows its folder instead; picking a row still selects its exact checkout path.
+
 The Agents panel reads the shown project's issues, attention items and project info (`issue.list`, `attention.list`,
 `project.current`) from vibestd's interface server, naming the project by its id, when the shown project changes,
 its tab opens, or its open attention count changes; `issue.updated` rows from the stream are applied to the issues read. Reply and Dismiss go
