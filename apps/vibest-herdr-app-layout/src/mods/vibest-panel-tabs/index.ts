@@ -1,5 +1,15 @@
 import { h_flex, ScrollHandle, Tabs } from "gpui-base"
-import { type AsyncContext, type Context, div, type Element, type FocusHandle, svg, View } from "gpui-kit"
+import {
+  type AsyncContext,
+  Background,
+  type Context,
+  div,
+  type Element,
+  type FocusHandle,
+  PathBuilder,
+  svg,
+  View,
+} from "gpui-kit"
 import { checking, run, settings, spaces } from "herdr"
 
 import { openPanelTabContextMenu, processContextAction } from "../../shared/context-menu.ts"
@@ -47,6 +57,28 @@ import { WatchOwner } from "../../shared/vibest-source.ts"
 const TAB_HEIGHT = 32
 const GAP = 4
 
+const edgeFade = (t: Theme, side: "left" | "right") => {
+  const rect = PathBuilder.fill()
+    .add_polygon([
+      [0, 0],
+      ["100%", 0],
+      ["100%", "100%"],
+      [0, "100%"],
+    ])
+    .build()
+
+  const fade = Background.linear_gradient(side === "left" ? 270 : 90, `${t.dim}00`, `${t.dim}55`)
+
+  return window
+    .paint_path(rect, fade)
+    .absolute()
+    .top(0)
+    .h_full()
+    .w(12)
+    .when(side === "left", (el) => el.left(0))
+    .when(side === "right", (el) => el.right(0))
+}
+
 const tabBody = (t: Theme, size: ReturnType<typeof panelTabSize>, selected: boolean) => {
   const { min, max, compact } = size
 
@@ -73,6 +105,7 @@ export default class PanelTabs extends View {
   selection = ""
   stripWidth = Number.POSITIVE_INFINITY
   widths: number[] = []
+  viewport: ReturnType<typeof panelTabWindow> | null = null
   watch?: WatchOwner
   page = new ProjectPage()
 
@@ -201,19 +234,29 @@ export default class PanelTabs extends View {
       )
   }
 
-  strip(tabs: readonly Element[], selectedIndex: number, key: string): Element {
+  strip(t: Theme, tabs: readonly Element[], selectedIndex: number, key: string): Element {
     const widths = tabs.map((_, i) => this.widths[i] ?? 0)
-    const strip = widths.includes(0) ? null : panelTabWindow(this.stripWidth, widths, selectedIndex, GAP)
     const selection = [key, selectedIndex, this.stripWidth, ...widths].join(":")
+    let offset = this.scroll.offset().x
 
     if (selection !== this.selection) {
       this.selection = selection
-      const target = strip === null ? selectedIndex : this.scroll.offset().x > strip.left ? strip.first : strip.last
-      this.scroll.scroll_to_item(target)
+      this.viewport = widths.includes(0) ? null : panelTabWindow(this.stripWidth, widths, selectedIndex, GAP, offset)
+      const view = this.viewport
+
+      if (view === null || offset === view.left) this.scroll.scroll_to_item(selectedIndex)
+      else {
+        this.scroll.scroll_to_item(offset > view.left ? view.first : view.last)
+        offset = view.left
+      }
     }
+
+    const strip = this.viewport
+    const total = widths.reduce((sum, width) => sum + width + GAP, -GAP)
 
     return h_flex()
       .id("panel-tab-space")
+      .on_scroll_wheel((_e, cx) => cx.notify())
       .flex_1()
       .min_w(0)
       .on_size_change((size, cx) => {
@@ -248,7 +291,16 @@ export default class PanelTabs extends View {
                 .child(tab),
             ),
           )
-          .map((el) => Tabs.new("panel-tab-list").h_flex().flex_initial().min_w(0).child(el)),
+          .map((el) =>
+            Tabs.new("panel-tab-list")
+              .h_flex()
+              .relative()
+              .flex_initial()
+              .min_w(0)
+              .child(el)
+              .when(strip !== null && offset > 1, (row) => row.child(edgeFade(t, "left")))
+              .when(strip !== null && offset + strip.width < total - 1, (row) => row.child(edgeFade(t, "right"))),
+          ),
       )
   }
 
@@ -348,7 +400,7 @@ export default class PanelTabs extends View {
           iconButton(t, "panel-sidebar", "panel-left", "Show sidebar", () => run("layout.show", { id: "sidebar" })),
         ),
       )
-      .child(this.strip(tabs, selectedIndex, `${key}:${selectedKey}`))
+      .child(this.strip(t, tabs, selectedIndex, `${key}:${selectedKey}`))
       .when(closed.length > 0, (el) =>
         el.child(
           iconButton(t, "panel-tab-add", "plus", "Add panel tab", () =>

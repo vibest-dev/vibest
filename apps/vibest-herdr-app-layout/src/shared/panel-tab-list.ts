@@ -107,10 +107,26 @@ export const panelTabControls = (badge: number, hovered: boolean) => ({
   badge: hovered ? 0 : badge,
 })
 
-export const panelTabWindow = (room: number, widths: readonly number[], selected: number, gap: number) => {
-  let first = selected
+export const panelTabWindow = (
+  room: number,
+  widths: readonly number[],
+  selected: number,
+  gap: number,
+  offset: number,
+) => {
+  let first = 0
   let last = selected
-  let width = widths[selected]
+  let left = 0
+  let width = widths[0]
+
+  for (let i = 1; i <= selected; i++) width += gap + widths[i]
+
+  while (first < selected && (width > room || left < offset - 1)) {
+    const step = widths[first] + gap
+    width -= step
+    left += step
+    first++
+  }
 
   while (last + 1 < widths.length && width + gap + widths[last + 1] <= room) {
     last++
@@ -120,9 +136,8 @@ export const panelTabWindow = (room: number, widths: readonly number[], selected
   while (first > 0 && width + gap + widths[first - 1] <= room) {
     first--
     width += gap + widths[first]
+    left -= gap + widths[first]
   }
-
-  const left = widths.slice(0, first).reduce((offset, item) => offset + item + gap, 0)
 
   return { first, last, left, width }
 }

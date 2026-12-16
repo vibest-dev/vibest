@@ -73,10 +73,28 @@ test("activePanelTab returns -1 when no open built-in or file tab matches", () =
 test("tabs use their measured widths and leave spare room instead of stretching", () => {
   const widths = [88, 97, 92, 104, 137, 192]
 
-  expect(panelTabWindow(932, widths, 5, 4)).toEqual({ first: 0, last: 5, left: 0, width: 730 })
-  expect(panelTabWindow(338, widths, 4, 4)).toEqual({ first: 4, last: 5, left: 397, width: 333 })
-  expect(panelTabWindow(338, widths, 5, 4)).toEqual(panelTabWindow(338, widths, 4, 4))
-  expect(panelTabWindow(338, widths, 0, 4)).toEqual({ first: 0, last: 2, left: 0, width: 285 })
+  expect(panelTabWindow(932, widths, 5, 4, 0)).toEqual({ first: 0, last: 5, left: 0, width: 730 })
+  expect(panelTabWindow(338, widths, 4, 4, 397)).toEqual({ first: 4, last: 5, left: 397, width: 333 })
+  expect(panelTabWindow(338, widths, 5, 4, 0)).toEqual(panelTabWindow(338, widths, 4, 4, 397))
+  expect(panelTabWindow(338, widths, 0, 4, 397)).toEqual({ first: 0, last: 2, left: 0, width: 285 })
+})
+
+test("selecting a visible tab stays put; an off-screen selection reveals its nearest neighbours", () => {
+  const widths = [88, 97, 92, 110, 88, 144, 135, 192, 140, 137]
+  const first = panelTabWindow(485, widths, 0, 4, 0)
+
+  expect(panelTabWindow(485, widths, 3, 4, 0)).toEqual(first)
+  expect(panelTabWindow(485, widths, 7, 4, 0)).toMatchObject({ first: 5, last: 7 })
+
+  for (const [room, start] of [
+    [302, 8],
+    [485, 7],
+    [742, 6],
+  ]) {
+    const end = panelTabWindow(room, widths, 9, 4, 0)
+    expect(end).toMatchObject({ first: start, last: 9 })
+    expect(panelTabWindow(room, widths, start, 4, end.left)).toEqual(end)
+  }
 })
 
 test("a full-screen chat, built-in and file selection stays whole across resizes", () => {
@@ -84,7 +102,7 @@ test("a full-screen chat, built-in and file selection stays whole across resizes
 
   for (const room of [192, 268, 338, 485, 668, 932]) {
     for (const selected of widths.keys()) {
-      const { first, last, width, left } = panelTabWindow(room, widths, selected, 4)
+      const { first, last, width, left } = panelTabWindow(room, widths, selected, 4, 0)
       expect(first).toBeLessThanOrEqual(selected)
       expect(last).toBeGreaterThanOrEqual(selected)
       expect(width).toBeLessThanOrEqual(room)
@@ -96,7 +114,7 @@ test("a full-screen chat, built-in and file selection stays whole across resizes
 
 test("Overview, Agents, Issues and a README preview fit at the default 1280px split", () => {
   for (const selected of [0, 1, 2, 3]) {
-    expect(panelTabWindow(485, [88, 97, 92, 192], selected, 4)).toEqual({ first: 0, last: 3, left: 0, width: 481 })
+    expect(panelTabWindow(485, [88, 97, 92, 192], selected, 4, 0)).toEqual({ first: 0, last: 3, left: 0, width: 481 })
   }
 })
 
