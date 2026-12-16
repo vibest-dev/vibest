@@ -15,7 +15,7 @@ export interface StartRequest {
   readonly environmentId: string
   readonly launched: SessionRef | null
   readonly attempt?: number
-  readonly originTab: string | null
+  readonly originSpace?: string | null
 }
 
 export type MainChild = "terminals" | "start" | typeof PROJECT_HOME
@@ -51,14 +51,11 @@ export class ProjectPage {
   private originTab: string | null | undefined
 
   sync(tab: string | null, start: StartRequest | null, homeKey: string | null): PageTarget | null {
-    if (start) this.originTab = start.originTab
-    else if (homeKey === null || this.originTab === undefined) this.originTab = tab
-
-    if (this.originTab !== tab) return null
+    if (start || homeKey === null || this.originTab === undefined) this.originTab = tab
 
     if (start) return { key: start.key, start, child: "start" }
 
-    if (homeKey !== null) return { key: homeKey, start: null, child: PROJECT_HOME }
+    if (homeKey !== null && this.originTab === tab) return { key: homeKey, start: null, child: PROJECT_HOME }
 
     return null
   }

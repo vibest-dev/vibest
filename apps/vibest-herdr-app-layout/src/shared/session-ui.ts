@@ -131,23 +131,33 @@ const recentProjects = (groups: readonly ProjectGroup[]): readonly string[] =>
 
 const START = SIGNAL.starting
 
-const activeTab = (allSpaces: readonly SpaceInfo[]): string | null =>
-  allSpaces.find((s) => s.active)?.tabs.find((t) => t.active)?.id ?? null
+const syncStartRequest = (allSpaces: readonly SpaceInfo[]): StartRequest | null => {
+  const start = startRequest()
 
-export const syncProjectPage = (page: ProjectPage, allSpaces: readonly SpaceInfo[]) => {
-  const tab = activeTab(allSpaces)
-  let start = startRequest()
+  if (!start || start.originSpace === undefined) return start
 
-  if (start && tab !== start.originTab && !allSpaces.some((s) => s.tabs.some((t) => t.id === start?.originTab))) {
-    start = { ...start, originTab: tab }
-    setStart(start)
+  const activeSpace = allSpaces.find((s) => s.active)
+
+  if (activeSpace && !allSpaces.some((s) => s.id === start.originSpace)) {
+    const next = { ...start, originSpace: activeSpace.id }
+    setStart(next)
+
+    return next
   }
 
-  const target = page.sync(tab, start, projectHomeKey())
+  if (activeSpace && activeSpace.id !== start.originSpace && !isProjectSpace(activeSpace.id)) {
+    showTabs()
 
-  if (start && !target) showTabs()
+    return null
+  }
 
-  return target
+  return start
+}
+
+export const syncProjectPage = (page: ProjectPage, allSpaces: readonly SpaceInfo[]) => {
+  const tab = allSpaces.find((s) => s.active)?.tabs.find((t) => t.active)?.id ?? null
+
+  return page.sync(tab, syncStartRequest(allSpaces), projectHomeKey())
 }
 
 export type ViewMode = "project" | "space"
@@ -317,7 +327,7 @@ export const newTop = (group: ProjectGroup, fresh: boolean): void => {
     places: startPlaces(group),
     environmentId: group.members[0]!.environmentId,
     launched: null,
-    originTab: activeTab(spaces()),
+    originSpace: spaces().find((s) => s.active)?.id ?? null,
   })
 }
 
