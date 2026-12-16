@@ -26,8 +26,9 @@ const known: Program[] = [
 
 describe("menu-data", () => {
   it("resolves harness visuals from knownAgents first, then static presets, then fallback", () => {
-    expect(harnessVisual("claude", known)).toEqual({
-      icon: "icons/claude.svg",
+    expect(harnessVisual("grok", []).icon).toBe("icons/grok.svg")
+    expect(harnessVisual("claude", [{ ...known[0]!, icon: "icons/custom-claude.svg" }])).toEqual({
+      icon: "icons/custom-claude.svg",
       tint: false,
       label: "Claude Code",
     })
@@ -74,7 +75,7 @@ describe("menu-data", () => {
     const agents: KnownAgent[] = [
       { ...known[0]!, run: ["claude"], installed: true },
       { ...known[0]!, key: "codex", name: "Codex", icon: null, run: ["codex"], installed: false },
-      { ...known[0]!, key: "pi", name: "Pi", run: ["pi"], installed: false },
+      { ...known[0]!, key: "pi", name: "Pi", icon: "icons/pi.svg", run: ["pi"], installed: false },
       { ...known[0]!, key: "agy", name: "Antigravity", run: ["agy"], installed: false },
     ]
 
@@ -82,8 +83,8 @@ describe("menu-data", () => {
       spaceAgentRows(agents, false).map((r) => ({ key: r.key, enabled: r.enabled, hint: r.hint, icon: r.icon })),
     ).toEqual([
       { key: "claude", enabled: true, hint: "1", icon: "icons/claude.svg" },
-      { key: "codex", enabled: false, hint: "not installed", icon: "icons/agent.svg" },
-      { key: "pi", enabled: false, hint: "not installed", icon: "icons/claude.svg" },
+      { key: "codex", enabled: false, hint: "not installed", icon: "icons/codex.svg" },
+      { key: "pi", enabled: false, hint: "not installed", icon: "icons/pi.svg" },
     ])
     expect(spaceAgentRows(agents, true).map((r) => r.key)).toEqual(["claude"])
   })
