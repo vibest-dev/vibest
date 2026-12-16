@@ -18,8 +18,6 @@ export type FakeContext = {
   readonly cwd?: string
   readonly isIdle?: () => boolean
   readonly abort?: () => void
-  readonly modelRegistry?: { readonly getAvailable: () => ReadonlyArray<unknown> }
-  readonly shutdown?: () => void
   readonly sessionManager?: { readonly getSessionId: () => string }
   readonly ui?: { readonly notify: (message: string) => void }
 }
@@ -99,13 +97,7 @@ export const session = (env: Record<string, string>) =>
     const emit = (event: string, e: FakeEvent = {}, ctx: FakeContext = {}) =>
       Effect.promise(async () => {
         const results: Array<FakeAnswer> = []
-
-        const full = {
-          sessionManager: { getSessionId: () => "pi-session" },
-          isIdle: () => true,
-          modelRegistry: { getAvailable: () => [{}] },
-          ...ctx,
-        }
+        const full = { sessionManager: { getSessionId: () => "pi-session" }, isIdle: () => true, ...ctx }
 
         for (const h of handlers.get(event) ?? []) results.push(await h(e, full))
 
