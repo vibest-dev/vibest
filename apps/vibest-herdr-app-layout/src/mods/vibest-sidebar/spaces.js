@@ -22,6 +22,7 @@ import {
   layout,
 } from "herdr"
 
+import { button } from "../../shared/controls.ts"
 import { CHROME_ICON, HIT_BOX, INLINE_ICON } from "../../shared/icon-button.ts"
 import {
   chooseKind,
@@ -476,8 +477,7 @@ export default class Spaces {
         .border_1()
         .border_color(t.chrome)
         .bg(t.dim)
-      const bar = h_flex()
-        .id(`machine-${m ?? "local"}`)
+      const bar = button(`machine-${m ?? "local"}`, "Machine", m ?? "This computer")
         .on_mouse_down("right", (_e, cx) => {
           this.pickingIcon = this.pickingIcon === m ? undefined : m
           cx.notify()
@@ -516,8 +516,7 @@ export default class Spaces {
         })
         .when(machine?.keeps_running_after_logout === false, (el) =>
           el.child(
-            div()
-              .id(`machine-logout-${m}`)
+            button(`machine-logout-${m}`, "Fix logout for", m)
               .flex_none()
               .text_color(t.blocked)
               .tooltip("Agents stop when you disconnect. Click for the fix.")
@@ -566,8 +565,7 @@ export default class Spaces {
                       .child(repair?.error || "rebuilt ·"),
                   )
                   .child(
-                    div()
-                      .id(`machine-connect-${m}`)
+                    button(`machine-connect-${m}`, "Connect to", m)
                       .text_color(repair?.error ? t.blocked : t.muted)
                       .hover((s) => s.text_color(t.foreground))
                       .tooltip(
@@ -584,8 +582,7 @@ export default class Spaces {
             )
             .when(connected, (el) =>
               el.child(
-                div()
-                  .id(`machine-add-${m ?? "local"}`)
+                button(`machine-add-${m ?? "local"}`, "New space on", m ?? "This computer")
                   .flex_none()
                   .size(HIT_BOX)
                   .flex()
@@ -620,8 +617,7 @@ export default class Spaces {
           .text_color(t.dim)
           .children(
             Object.keys(KIND_LABELS).map((kind) =>
-              div()
-                .id(`machine-icon-${m ?? "local"}-${kind}`)
+              button(`machine-icon-${m ?? "local"}-${kind}`, `${KIND_LABELS[kind]} icon for`, m ?? "This computer")
                 .flex_none()
                 .size(HIT_BOX)
                 .flex()
@@ -641,8 +637,7 @@ export default class Spaces {
           )
           .when(Boolean(chosen), (el) =>
             el.child(
-              div()
-                .id(`machine-icon-${m ?? "local"}-auto`)
+              button(`machine-icon-${m ?? "local"}-auto`, "Automatic icon for", m ?? "This computer")
                 .flex_none()
                 .px(4)
                 .rounded(RADIUS_SMALL)
@@ -657,8 +652,7 @@ export default class Spaces {
             ),
           )
       const head = !collapsed && this.pickingIcon === m ? v_flex().flex_none().child(bar).child(picker()) : bar
-      const empty = h_flex()
-        .id(`machine-new-${m ?? "local"}`)
+      const empty = button(`machine-new-${m ?? "local"}`, "Create first space on", m ?? "This computer")
         .h(32)
         .flex_none()
         .px(collapsed ? 0 : 8)
@@ -710,8 +704,7 @@ export default class Spaces {
                         .child(login),
                     )
                     .child(
-                      div()
-                        .id(`machine-login-copy-${m}`)
+                      button(`machine-login-copy-${m}`, "Copy machine login for", m)
                         .flex_none()
                         .px(4)
                         .py(4)
@@ -773,9 +766,10 @@ export default class Spaces {
     const colors = shared("space.colors") ?? {}
     const color = colors[w.id] ?? "ansi6"
     const fill = color.startsWith("#") ? color : (MARK[color] ?? t[color])
-    return v_flex()
+    return button(`space-${w.id}`, "Space", w.name, w.machine)
+      .flex_col()
+      .items_stretch()
       .relative()
-      .id(`space-${w.id}`)
       .px(8)
       .h(rowHeight({ tree }))
       .flex_none()
@@ -803,14 +797,6 @@ export default class Spaces {
         this.pressed = w.id
         this.over = w.id
       })
-      .on_mouse_move((_e, cx) => {
-        const source = spaces().find((s) => s.id === this.pressed)
-        const over = source && (source.machine ?? null) === (w.machine ?? null) ? w.id : null
-        if (this.pressed !== null && this.over !== over) {
-          this.over = over
-          cx.notify()
-        }
-      })
       .on_mouse_up("left", (_e, cx) => {
         const from = this.pressed
         const over = this.over
@@ -819,10 +805,11 @@ export default class Spaces {
         if (from !== null && over === w.id && from !== w.id) {
           const index = spaces().findIndex((s) => s.id === w.id)
           if (index !== -1) run("space.move", { id: from, index: index + 1 })
-        } else if (from === w.id) selectSpace(w.id)
+        }
         cx.notify()
       })
       .on_mouse_down("right", () => this.menu(w))
+      .on_click(() => selectSpace(w.id))
       .child(
         h_flex()
           .gap(8)
@@ -846,12 +833,25 @@ export default class Spaces {
           )
           .child(g ? this.gitTail(g, tree, w.name, t) : div().flex_1()),
       )
+      .map((row) =>
+        v_flex()
+          .id(`space-drag-${w.id}`)
+          .flex_none()
+          .on_mouse_move((_e, cx) => {
+            const source = spaces().find((s) => s.id === this.pressed)
+            const over = source && (source.machine ?? null) === (w.machine ?? null) ? w.id : null
+            if (this.pressed !== null && this.over !== over) {
+              this.over = over
+              cx.notify()
+            }
+          })
+          .child(row),
+      )
   }
 
   compact({ w, i }, t) {
     return railCell(
-      h_flex()
-        .id(`space-${w.id}`)
+      button(`space-${w.id}`, "Space", w.name, w.machine)
         .relative()
         .w(RAIL_CELL)
         .h(32)
@@ -901,8 +901,7 @@ export default class Spaces {
       .when(collapsed, (el) => el.pl(0).pr(0).justify_center())
       .when(!collapsed, (el) => el.child(div().text_size(SECTION).font_semibold().text_color(t.muted).child("Spaces")))
       .child(
-        div()
-          .id("space-new")
+        button("space-new", "New space")
           .size(HIT_BOX)
           .flex_none()
           .flex()

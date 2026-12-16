@@ -171,12 +171,32 @@ describe("panel-data", () => {
       "Stopped · Reviewer",
       "Working · Builder",
     ])
+    expect(result.chips.map((chip) => chip.controlName)).toEqual([
+      "Open pull request #123 for I-1",
+      "Open artifact docs/report.md for I-1",
+      "Session details Reviewer for I-1",
+      "Open session Builder for I-1",
+    ])
     expect(result.chips[2]?.note).toContain("vibest send")
     expect(result.chips[3]?.note).toBeUndefined()
     expect(result.subtitle).toBe("Working")
     expect(result.target).toEqual({ type: "file", rel: "docs/report.md" })
     expect(row([pr]).target).toEqual({ type: "pr", url: pr })
     expect(row([]).target).toEqual({ type: "session", session: live })
+  })
+
+  it("scopes duplicate session links to the issue without activity or search state", () => {
+    const first = makeSession({ title: "Shop", sessionId: "ses_a", status: "working" })
+    const second = makeSession({ title: "Shop", sessionId: "ses_b", status: "idle" })
+    const sessions = [first, second]
+    const live = new Map(sessions.map((s) => [sessionKey(s.session), s]))
+    const issue = makeIssue(42, "todo", { sessions: sessions.map((s) => s.session) })
+    const result = issueResults([issue], { ...links, live }, { ...filter, query: "Shop" })
+
+    expect(result.groups[0]?.rows[0]?.chips.map((chip) => chip.controlName)).toEqual([
+      "Open session Shop for I-42 (1)",
+      "Open session Shop for I-42 (2)",
+    ])
   })
 
   it("counts each matching span in filtered titles and chips and reveals closed results", () => {

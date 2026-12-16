@@ -14,6 +14,7 @@ import {
 import { appHome, checking, exec, nextCommand, readTextFile } from "herdr"
 
 import { consumeFilesAction, openFileToolbarContextMenu, openFileTreeContextMenu } from "../../shared/context-menu.ts"
+import { button, readable } from "../../shared/controls.ts"
 import { fileBadge, tint } from "../../shared/file-badge.ts"
 import { editorState, isMarkdown, type Loaded, markdownView } from "../../shared/file-editor.ts"
 import {
@@ -106,8 +107,7 @@ const toolbarIconButton = (
   const accent = Boolean(options.accent)
   const accentColor = t.accent ?? t.ansi4
 
-  return h_flex()
-    .id(id)
+  return button(id, tip)
     .size(26)
     .flex_none()
     .items_center()
@@ -127,8 +127,7 @@ const toolbarIconButton = (
 }
 
 const treeToolButton = (t: Theme, id: string, iconPath: string, tip: string, onClick: (cx: Context) => void): Element =>
-  h_flex()
-    .id(id)
+  button(id, tip)
     .size(26)
     .flex_none()
     .items_center()
@@ -417,8 +416,7 @@ export default class Files extends View {
                   const canReveal = seg.relPath !== "" || idx === 0
 
                   items.push(
-                    div()
-                      .id(`crumb-${idx}`)
+                    (canReveal ? button(`crumb-${seg.relPath}`, "Reveal folder", seg.relPath || seg.label) : div())
                       .flex_none()
                       .text_size(META)
                       .text_color(t.muted)
@@ -545,8 +543,7 @@ export default class Files extends View {
       const muted = !on && isMutedTreeEntry(entry.name)
 
       out.push(
-        h_flex()
-          .id(`file-${path}`)
+        button(`file-${path}`, path)
           .h(TREE_ROW_H)
           .flex_none()
           .pl(ROW_X)
@@ -635,7 +632,10 @@ export default class Files extends View {
     }
 
     if (matches.length === 0) {
-      return [div().px(ROW_X).py(ROW_Y).text_size(META).text_color(t.dim).child("No matching files"), ...notes]
+      return [
+        readable("files-no-match", "No matching files").px(ROW_X).py(ROW_Y).text_size(META).text_color(t.dim),
+        ...notes,
+      ]
     }
 
     const rows = matches.map((relPath) => {
@@ -644,8 +644,7 @@ export default class Files extends View {
       const mark = folder.marks[full]
       const on = shown?.path === full && shown.on === folder.where.on
 
-      return h_flex()
-        .id(`filter-${relPath}`)
+      return button(`filter-${relPath}`, relPath)
         .h(TREE_ROW_H)
         .flex_none()
         .px(ROW_X)
@@ -715,12 +714,17 @@ export default class Files extends View {
               .border(1)
               .border_color(t.border)
               .on_mouse_down("left", (_e, clicked) => clicked.stop_propagation())
-              .child(svg(icon("search")).size(INLINE_ICON).flex_none().text_color(t.dim))
+              .child(
+                button("files-filter", "Filter files")
+                  .size(INLINE_ICON)
+                  .flex_none()
+                  .on_click(() => this.filterInput.focus())
+                  .child(svg(icon("search")).size(INLINE_ICON).text_color(t.dim)),
+              )
               .child(Input.new(this.filterInput).flex_1().min_w(0).h_full().text_size(META).text_color(t.foreground))
               .when(this.filter !== "", (el) =>
                 el.child(
-                  h_flex()
-                    .id("files-filter-clear")
+                  button("files-filter-clear", "Clear file filter")
                     .size(16)
                     .flex_none()
                     .items_center()
@@ -732,6 +736,7 @@ export default class Files extends View {
                     .on_click((_e, cx) => {
                       this.filterInput.set_value("")
                       this.filter = ""
+                      this.filterInput.focus()
                       cx.notify()
                     })
                     .child(svg(icon("x")).size(INLINE_ICON)),
@@ -754,13 +759,14 @@ export default class Files extends View {
       .child(
         v_flex()
           .id("files-tree")
+          .role("list")
           .flex_1()
           .min_h(0)
           .overflow_y_scrollbar()
           .p(PANE_INSET)
           .children(listChildren)
           .when(!filtering && (Boolean(folder.error) || !folder.entries.get("")?.length), (el) =>
-            el.child(div().px(ROW_X).py(ROW_Y).text_size(BODY).text_color(t.dim).child(empty)),
+            el.child(readable("files-empty", empty).px(ROW_X).py(ROW_Y).text_size(BODY).text_color(t.dim)),
           )
           .when(!filtering && folder.limited, (el) =>
             el.child(
@@ -819,8 +825,7 @@ export default class Files extends View {
                 ),
             )
             .child(
-              div()
-                .id("files-empty-open-changes")
+              button("files-empty-open-changes", "Open diff")
                 .text_size(META)
                 .text_color(t.accent ?? t.ansi4)
                 .hover((s) => s.text_color(t.foreground))
@@ -836,8 +841,7 @@ export default class Files extends View {
               changed.map((item) => {
                 const parent = dirOf(item.rel)
 
-                return h_flex()
-                  .id(`changed-${item.rel}`)
+                return button(`changed-${item.rel}`, "Open changed file", item.rel)
                   .h(TREE_ROW_H)
                   .px(8)
                   .gap(6)
@@ -883,7 +887,7 @@ export default class Files extends View {
       .text_color(t.dim)
       .child(svg("mods/files/folder.svg").size(EMPTY_STATE_ICON).text_color(t.muted))
       .child(div().font_semibold().text_size(BODY).text_color(t.foreground).child(rootLabelOf(cwd)))
-      .child(div().text_size(META).child("Pick or filter a file on the right"))
+      .child(readable("file-hint", "Pick or filter a file on the right").text_size(META))
   }
 
   viewer(file: PanelFile | null, t: Theme): Element {

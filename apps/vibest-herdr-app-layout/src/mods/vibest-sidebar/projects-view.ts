@@ -4,6 +4,8 @@ import { home } from "herdr"
 
 import { actionPill } from "../../shared/card.ts"
 import { openProjectContextMenu } from "../../shared/context-menu.ts"
+import { controlName, projectName } from "../../shared/control-name.ts"
+import { button, readable } from "../../shared/controls.ts"
 import { icon, iconButton, INLINE_ICON } from "../../shared/icon-button.ts"
 import { machineIcon } from "../../shared/machine-icons.ts"
 import { lettersOn } from "../../shared/mark-style.ts"
@@ -51,11 +53,10 @@ export class ProjectsView {
     readonly ui: ProjectsUi,
   ) {}
 
-  row(id: string, height: number, on: boolean, onClick: (cx: Context) => void): Element {
+  row(id: string, name: string, height: number, on: boolean, onClick: (cx: Context) => void): Element {
     const t = this.t
 
-    return h_flex()
-      .id(id)
+    return button(id, name)
       .h(height)
       .mx(4)
       .px(8)
@@ -129,7 +130,9 @@ export class ProjectsView {
     const elsewhere = otherEnvironments(g)
     const status = statusText(t, projectStatus(g.sessions, 0))
 
-    const row = this.row(id, ROW, on, (cx) => openProject(g, cx))
+    const project = projectName(g)
+
+    const row = this.row(id, controlName("Project", project), ROW, on, (cx) => openProject(g, cx))
       .tooltip(this.card(g))
       .on_mouse_down("right", (_e, cx) => {
         cx.stop_propagation()
@@ -148,7 +151,9 @@ export class ProjectsView {
       )
     }
 
-    const plus = iconButton(t, `new-${g.key}`, "plus", () => openProjectNewMenu(g))
+    const plus = iconButton(t, `new-${g.key}`, "plus", controlName("New session in", project), () =>
+      openProjectNewMenu(g),
+    )
 
     if (elsewhere.length === 0 && status === null) return row.when(hovered, (el) => el.child(plus))
 
@@ -208,6 +213,7 @@ export class ProjectsView {
           actionPill(
             t,
             `machine-login-copy-${row.environmentId}`,
+            controlName("Copy login for", row.name),
             this.ui.copiedLogin === row.login ? "Copied" : "Copy login",
             false,
             false,
@@ -223,6 +229,7 @@ export class ProjectsView {
     const pill = actionPill(
       this.t,
       "update-mods",
+      MODS_BUTTON.idle,
       MODS_BUTTON[step],
       true,
       step === "running" || step === "done",
@@ -241,7 +248,7 @@ export class ProjectsView {
 
     const projectRows =
       groups.length === 0
-        ? [div().mx(4).px(8).pt(8).text_size(BODY).text_color(t.muted).child("No vibest projects yet.")]
+        ? [readable("projects-empty", "No vibest projects yet.").mx(4).px(8).pt(8).text_size(BODY).text_color(t.muted)]
         : groups.map((g, i) => this.group(g, i))
 
     return {
@@ -255,8 +262,8 @@ export class ProjectsView {
         .text_color(t.dim)
         .gap(8)
         .child(div().flex_none().text_size(SECTION).font_semibold().text_color(t.muted).child("Projects"))
-        .child(div().flex_1().min_w(0).truncate().text_right().child(note))
-        .child(iconButton(t, "project-new", "plus", () => this.ui.addProject())),
+        .child(readable("project-note", note).flex_1().min_w(0).truncate().text_right().justify_end())
+        .child(iconButton(t, "project-new", "plus", "Add project", () => this.ui.addProject())),
       projectRows,
       links: links.map((row) => this.link(row)),
     }

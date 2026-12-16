@@ -1,5 +1,6 @@
 import type { Program } from "herdr"
 
+import { withControlNames } from "../../shared/control-name.ts"
 import { harnessProblem } from "../../shared/harness-list.ts"
 import { harnessVisual } from "../../shared/harness-visual.ts"
 import type { VibestHarness } from "../../shared/vibest-model.ts"
@@ -10,6 +11,7 @@ export type KnownAgent = Program & {
 }
 
 export interface MenuHarnessRow {
+  readonly controlName: string
   readonly harness: string
   readonly label: string
   readonly icon: string
@@ -18,6 +20,7 @@ export interface MenuHarnessRow {
 }
 
 export interface MenuSpaceAgentRow {
+  readonly controlName: string
   readonly key: string
   readonly label: string
   readonly icon: string
@@ -29,7 +32,7 @@ export interface MenuSpaceAgentRow {
 export const menuHarnessRows = (harnesses: readonly VibestHarness[], known: readonly Program[]): MenuHarnessRow[] => {
   let shortcut = 0
 
-  return harnesses.map((harness) => {
+  const rows = harnesses.map((harness) => {
     const visual = harnessVisual(harness.id, known)
     const problem = harnessProblem(harness.availability)
     const enabled = problem === ""
@@ -44,6 +47,8 @@ export const menuHarnessRows = (harnesses: readonly VibestHarness[], known: read
       hint: enabled ? (shortcut <= 9 ? String(shortcut) : "") : problem,
     }
   })
+
+  return withControlNames(rows, (row) => row.label)
 }
 
 export const spaceAgentRows = (known: readonly KnownAgent[], failed: boolean): MenuSpaceAgentRow[] => {
@@ -51,7 +56,7 @@ export const spaceAgentRows = (known: readonly KnownAgent[], failed: boolean): M
   const chosen = failed ? installed : [...installed, ...known.filter((agent) => !agent.installed).slice(0, 2)]
   let shortcut = 0
 
-  return chosen.map((agent) => {
+  const rows = chosen.map((agent) => {
     if (agent.installed) shortcut += 1
 
     return {
@@ -63,6 +68,8 @@ export const spaceAgentRows = (known: readonly KnownAgent[], failed: boolean): M
       argv: agent.run,
     }
   })
+
+  return withControlNames(rows, (row) => row.label)
 }
 
 export const nextMenuHover = (

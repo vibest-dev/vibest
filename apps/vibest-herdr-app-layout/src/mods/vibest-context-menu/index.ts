@@ -1,8 +1,9 @@
-import { h_flex, v_flex } from "gpui-base"
+import { v_flex } from "gpui-base"
 import { type AsyncContext, div, type Element, type FocusHandle, svg, View } from "gpui-kit"
 import { closeOverlay, panes, props, terminals } from "herdr"
 
 import { executeContextAction } from "../../shared/context-menu.ts"
+import { button } from "../../shared/controls.ts"
 import { icon, INLINE_ICON } from "../../shared/icon-button.ts"
 import { replacedMenu } from "../../shared/menu-overlay.ts"
 import { isProjectTab } from "../../shared/project-space.ts"
@@ -23,6 +24,7 @@ interface ContextMenuProps {
   readonly overlay?: string
   readonly menu?: string
   readonly items?: readonly ContextMenuItem[]
+  readonly subject?: string
   readonly tab?: string
   readonly target?: { readonly pane?: string; readonly terminal?: string }
 }
@@ -76,12 +78,12 @@ export default class VibestContextMenu extends View {
     executeContextAction(item.action)
   }
 
-  row(t: Theme, item: ContextMenuActionItem, index: number): Element {
+  row(t: Theme, item: ContextMenuActionItem, index: number, subject?: string): Element {
     const active = this.at === index
     const hoverBg = t.border.length === 7 ? (`${t.border}cc` as const) : t.border
 
-    return h_flex()
-      .id(`context-menu-${item.id}`)
+    return button(`context-menu-${item.id}`, item.label, subject)
+      .role("menu_item")
       .h(CONTEXT_ROW_H)
       .px(8)
       .gap(8)
@@ -124,12 +126,14 @@ export default class VibestContextMenu extends View {
 
   render(): Element {
     const t = themeColors()
-    const items = menuItems(this.menuProps())
+    const props = this.menuProps()
+    const items = menuItems(props)
 
-    if (replacedMenu(this.menuProps().menu)) this.close()
+    if (replacedMenu(props.menu)) this.close()
 
     return v_flex()
       .id("vibest-context-menu")
+      .role("menu")
       .w_full()
       .h(contextMenuHeight(items))
       .bg(t.popover)
@@ -156,7 +160,7 @@ export default class VibestContextMenu extends View {
         items.map((item, idx) =>
           item.kind === "separator"
             ? div().id(`context-sep-${idx}`).h(1).mx(4).my(4).flex_none().bg(t.border)
-            : this.row(t, item, idx),
+            : this.row(t, item, idx, props.subject),
         ),
       )
   }

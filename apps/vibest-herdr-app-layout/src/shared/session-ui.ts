@@ -1,7 +1,8 @@
 import type { AgentStatus } from "@vibest/schema/session"
-import { type AsyncContext, type Context, div, type Element } from "gpui-kit"
+import { type AsyncContext, type Context, type Element } from "gpui-kit"
 import { hc, notify, type PaneInfo, panes, run, setShared, shared, type SpaceInfo, spaces } from "herdr"
 
+import { readable } from "./controls.ts"
 import { resolveSelection, type Selected } from "./focus-target.ts"
 import { findNode, WORKSPACE } from "./layout-tree.ts"
 import { liveLayout } from "./live-layout.ts"
@@ -67,7 +68,9 @@ export const relativeTime = (at: number | null, now: number): string => {
 export const statusText = (t: Theme, status: AgentStatus): Element | null => {
   const label = STATUS_LABEL[status]
 
-  return label === null ? null : div().flex_none().text_size(META).text_color(t[STATUS_TONE[status]]).child(label)
+  return label === null
+    ? null
+    : readable("project-status", label).flex_none().text_size(META).text_color(t[STATUS_TONE[status]])
 }
 
 const RECENT_KEEP = 8

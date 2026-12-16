@@ -1,6 +1,8 @@
-import { h_flex, Input, Popover, v_flex } from "gpui-base"
+import { Checkbox, Input, Popover, v_flex } from "gpui-base"
 import { div, type Element, svg } from "gpui-kit"
 
+import { controlName } from "../../shared/control-name.ts"
+import { button, readable } from "../../shared/controls.ts"
 import { CHROME_ICON, HIT_BOX, icon, INLINE_ICON } from "../../shared/icon-button.ts"
 import { BODY, META } from "../../shared/text-size.ts"
 import type { Theme } from "../../shared/theme-colors.ts"
@@ -23,9 +25,8 @@ const menu = (t: Theme) =>
     .text_size(BODY)
     .on_mouse_down("left", (_, cx) => cx.stop_propagation())
 
-const item = (t: Theme, id: string) =>
-  h_flex()
-    .id(id)
+const item = (t: Theme, row: Element) =>
+  row
     .h(32)
     .px(CONTROL_INSET_X)
     .gap(INLINE_GAP)
@@ -39,13 +40,27 @@ const statusMenu = (t: Theme, state: IssueState, issue?: VibestIssue) => {
   const query = input.value().toLowerCase().trim()
 
   return menu(t)
-    .child(Input.new(input).h(HEADING_HEIGHT).text_size(META).text_color(t.foreground))
+    .id("issue-status-menu")
+    .role("menu")
+    .child(
+      Input.new(input)
+        .accessibility_label(issue ? controlName("Search statuses for", `I-${issue.number}`) : "Filter statuses")
+        .h(HEADING_HEIGHT)
+        .text_size(META)
+        .text_color(t.foreground),
+    )
     .children(
       ISSUE_ORDER.filter((s) => issueLabel(s).toLowerCase().includes(query)).map((status) => {
         const selected = issue ? issue.status === status : state.statuses.has(status)
 
-        return item(t, "issue-choice-" + status)
-          .on_click((_, cx) => {
+        const choice = Checkbox.new("issue-choice-" + status)
+          .h_flex()
+          .role(issue ? "menu_item_radio" : "menu_item_check_box")
+          .checked(selected)
+          .accessibility_label(controlName(issue ? `Set I-${issue.number} to` : "Filter by", issueLabel(status)))
+
+        return item(t, choice)
+          .on_change((_, cx) => {
             cx.stop_propagation()
 
             if (issue) {
@@ -71,9 +86,8 @@ const statusMenu = (t: Theme, state: IssueState, issue?: VibestIssue) => {
     )
 }
 
-const trigger = (t: Theme, id: string, tip: string) =>
-  h_flex()
-    .id(id)
+const trigger = (t: Theme, id: string, name: string, tip = name) =>
+  button(id, name)
     .size(HIT_BOX)
     .flex_none()
     .items_center()
@@ -82,28 +96,38 @@ const trigger = (t: Theme, id: string, tip: string) =>
     .rounded(RADIUS)
     .tooltip(tip)
     .hover((el) => el.bg(t.selected))
-    .on_click((_, cx) => cx.stop_propagation())
 
-const popover = (id: string, state: IssueState, button: Element, content: () => Element) =>
+const popover = (id: string, state: IssueState, trigger: Element, content: () => Element) =>
   Popover.new(id)
     .open(state.menu === id)
     .on_open_change((open, cx) => {
       if (open || state.menu === id) state.setMenu(open ? id : "", cx)
     })
-    .trigger(button)
+    .trigger(trigger)
     .when(state.menu === id, (el) => el.content(content()))
 
-export const sessionNote = (t: Theme, state: IssueState, id: string, button: Element, label: string, note: string) =>
-  popover("note-" + id, state, button, () =>
+const clickPopover = (id: string, state: IssueState, trigger: Element, content: () => Element) => {
+  const toggle = trigger
+    .on_mouse_down("left", (_, cx) => cx.stop_propagation())
+    .on_click((_, cx) => {
+      cx.stop_propagation()
+      state.setMenu(state.menu === id ? "" : id, cx)
+    })
+
+  return popover(id, state, toggle, content)
+}
+
+export const sessionNote = (t: Theme, state: IssueState, id: string, link: Element, label: string, note: string) =>
+  clickPopover("note-" + id, state, link, () =>
     menu(t)
       .w(264)
       .gap(INLINE_GAP)
-      .child(div().font_semibold().child(label))
-      .child(div().text_color(t.muted).child(note)),
+      .child(readable("session-title", label).font_semibold())
+      .child(readable("session-note", note).text_color(t.muted)),
   )
 
 export const statusFilter = (t: Theme, state: IssueState) =>
-  popover(
+  clickPopover(
     "filter-status",
     state,
     trigger(t, "issues-filter", "Filter by status")
@@ -119,20 +143,25 @@ export const statusFilter = (t: Theme, state: IssueState) =>
 const changeId = (issue: VibestIssue) => "change-status-" + issue.issueId
 
 export const issueStatus = (t: Theme, state: IssueState, issue: VibestIssue) =>
-  popover(
+  clickPopover(
     changeId(issue),
     state,
-    trigger(t, "issue-status-" + issue.issueId, "Change status: " + issueLabel(issue.status)).child(
-      statusIcon(t, issue.status),
-    ),
+    trigger(
+      t,
+      "issue-status-" + issue.issueId,
+      controlName("Change status for", `I-${issue.number}`),
+      "Change status: " + issueLabel(issue.status),
+    ).child(statusIcon(t, issue.status)),
     () => statusMenu(t, state, issue),
   )
 
 export const issueMenu = (t: Theme, state: IssueState, issue: VibestIssue, row: Element) =>
   popover("actions-" + issue.issueId, state, row, () =>
     menu(t)
+      .id("issue-actions")
+      .role("menu")
       .child(
-        item(t, "issue-actions-status")
+        item(t, button("issue-actions-status", "Status for", `I-${issue.number}`).role("menu_item"))
           .on_click((_, cx) => {
             cx.stop_propagation()
             state.setMenu(changeId(issue), cx)
@@ -142,7 +171,7 @@ export const issueMenu = (t: Theme, state: IssueState, issue: VibestIssue, row: 
           .child(svg(icon("chevron-right")).size(INLINE_ICON)),
       )
       .child(
-        item(t, "issue-actions-rename")
+        item(t, button("issue-actions-rename", "Rename", `I-${issue.number}`).role("menu_item"))
           .on_click((_, cx) => {
             cx.stop_propagation()
             state.startRename(issue, cx)

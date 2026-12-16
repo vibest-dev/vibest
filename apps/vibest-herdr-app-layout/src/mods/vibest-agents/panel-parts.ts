@@ -1,5 +1,6 @@
-import { div, type Element, svg } from "gpui-kit"
+import { type Element, svg } from "gpui-kit"
 
+import { readable } from "../../shared/controls.ts"
 import { CHROME_ICON } from "../../shared/icon-button.ts"
 import { BODY } from "../../shared/text-size.ts"
 import type { Theme } from "../../shared/theme-colors.ts"
@@ -14,6 +15,6 @@ export const statusIcon = (t: Theme, status: VibestIssueStatus): Element =>
     .text_color(t[issueTone(status)] ?? t.muted)
 
 export const paneText = (t: Theme, text: string): Element =>
-  div().p(PANEL_INSET).text_size(BODY).text_color(t.muted).child(text)
+  readable("panel-note", text).p(PANEL_INSET).text_size(BODY).text_color(t.muted)
 
 export const noProject = (t: Theme): Element => paneText(t, NO_PROJECT)

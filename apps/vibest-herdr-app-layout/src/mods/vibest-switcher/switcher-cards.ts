@@ -5,6 +5,7 @@ import type { ProjectGroup } from "../../shared/project-groups.ts"
 import { sessionKey, type SessionReply, shownStatus } from "../../shared/vibest-model.ts"
 
 export interface SwitcherCard {
+  readonly kind: "Project" | "Space"
   readonly key: string
   readonly label: string
   readonly machine: string
@@ -91,6 +92,7 @@ const count = (group: ProjectGroup, bucket: "working" | "blocked" | "idle"): num
   group.sessions.filter((s) => BUCKET[shownStatus(s)] === bucket).length
 
 export const switcherCard = (group: ProjectGroup, replies: readonly SessionReply[]): SwitcherCard => ({
+  kind: "Project",
   key: group.key,
   label: group.label,
   machine: [...new Set(group.members.map((m) => m.label ?? HERE))].join(", "),
@@ -105,6 +107,7 @@ const tabs = (space: SwitcherSpace, statuses: readonly string[]): number =>
   space.tabs.filter((tab) => tab.status !== null && statuses.includes(tab.status)).length
 
 export const spaceCard = (space: SwitcherSpace): SwitcherCard => ({
+  kind: "Space",
   key: space.id,
   label: space.name,
   machine: space.machine ?? HERE,

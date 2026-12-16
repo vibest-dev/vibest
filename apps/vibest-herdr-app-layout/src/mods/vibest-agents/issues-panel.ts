@@ -2,6 +2,8 @@ import { h_flex, Input, v_flex } from "gpui-base"
 import { type Context, div, type Element, svg } from "gpui-kit"
 
 import { chevron } from "../../shared/card.ts"
+import { controlName } from "../../shared/control-name.ts"
+import { button, readable } from "../../shared/controls.ts"
 import { CHROME_ICON, HIT_BOX, icon, iconButton, INLINE_ICON } from "../../shared/icon-button.ts"
 import type { ProjectMember, ProjectGroup } from "../../shared/project-groups.ts"
 import { peekSession, relativeTime } from "../../shared/session-ui.ts"
@@ -73,7 +75,12 @@ const open = (target: IssueTarget, ui: InspectorUi, cx: Context): void => {
   }
 }
 
-const chip = (t: Theme, id: string, { label, target, note }: IssueChip, ui: InspectorUi): Element => {
+const chip = (
+  t: Theme,
+  id: string,
+  { label, target, note, controlName: name }: IssueChip,
+  ui: InspectorUi,
+): Element => {
   const enabled = note !== undefined || target.type !== "session" || target.session?.address != null
 
   const mark =
@@ -87,8 +94,8 @@ const chip = (t: Theme, id: string, { label, target, note }: IssueChip, ui: Insp
           .size(INLINE_ICON)
           .flex_none()
 
-  const button = h_flex()
-    .id(id)
+  const link = button(id, name)
+    .disabled(!enabled)
     .h(HIT_BOX)
     .px(TAG_INSET_X)
     .gap(INLINE_GAP_TIGHT)
@@ -102,15 +109,15 @@ const chip = (t: Theme, id: string, { label, target, note }: IssueChip, ui: Insp
     .text_color(t.muted)
     .tooltip(label.value)
     .when(enabled, (el) => el.cursor_pointer().hover((s) => s.bg(t.selected).text_color(t.foreground)))
-    .on_click((_, cx) => {
-      cx.stop_propagation()
-
-      if (enabled && !note) open(target, ui, cx)
-    })
     .child(mark)
     .child(highlighted(t, label, ui.issues.match))
 
-  return note ? sessionNote(t, ui.issues, id, button, label.value, note) : button
+  if (note) return sessionNote(t, ui.issues, id, link, label.value, note)
+
+  return link.on_click((_, cx) => {
+    cx.stop_propagation()
+    open(target, ui, cx)
+  })
 }
 
 const issueCard = (t: Theme, row: IssueRow, ui: InspectorUi): Element => {
@@ -120,6 +127,9 @@ const issueCard = (t: Theme, row: IssueRow, ui: InspectorUi): Element => {
   const closed = isClosedIssue(issue.status)
   const editing = state.editing?.issueId === issue.issueId
 
+  const issueName = `I-${issue.number}`
+  const name = controlName(issueName, issue.title)
+
   const label = v_flex()
     .flex_1()
     .min_w(0)
@@ -127,11 +137,11 @@ const issueCard = (t: Theme, row: IssueRow, ui: InspectorUi): Element => {
     .text_size(BODY)
     .when(closed, (el) => el.text_color(t.muted))
     .child(
-      div()
+      (target ? div() : button("title", name).role("label").tab_stop(false))
         .when(closed, (el) => el.line_through())
         .child(highlighted(t, title, state.match)),
     )
-    .when(!!subtitle, (el) => el.child(div().text_size(META).text_color(t.muted).truncate().child(subtitle)))
+    .when(!!subtitle, (el) => el.child(readable("subtitle", subtitle).text_size(META).text_color(t.muted).truncate()))
 
   const links = h_flex()
     .min_w(0)
@@ -150,13 +160,29 @@ const issueCard = (t: Theme, row: IssueRow, ui: InspectorUi): Element => {
             .flex_1()
             .min_w(0)
             .on_mouse_down("left", (_, cx) => cx.stop_propagation())
-            .child(Input.new(state.rename).h(HEADING_HEIGHT).text_size(BODY).text_color(t.foreground))
+            .child(
+              Input.new(state.rename)
+                .accessibility_label(controlName("Rename", issueName))
+                .h(HEADING_HEIGHT)
+                .text_size(BODY)
+                .text_color(t.foreground),
+            )
         : label,
     )
     .when(!editing && !board && chips.length > 0, (el) => el.child(links))
 
-  const card = v_flex()
-    .id("issue-" + issue.issueId)
+  const id = "issue-" + issue.issueId
+
+  const rowControl =
+    target && !editing
+      ? button(id, name)
+          .flex_col()
+          .items_stretch()
+          .cursor_pointer()
+          .on_click((_, cx) => open(target, ui, cx))
+      : v_flex().id(id).role("group")
+
+  const card = rowControl
     .w_full()
     .min_w(0)
     .flex_none()
@@ -170,7 +196,6 @@ const issueCard = (t: Theme, row: IssueRow, ui: InspectorUi): Element => {
     .when(board, (el) => el.bg(t.background).border_1().border_color(t.border))
     .hover((el) => el.bg(board ? t.selected : t.hover))
     .tooltip("I-" + issue.number + " · " + issue.title + " · " + relativeTime(issue.updatedAt, ui.now))
-    .when(!!target && !editing, (el) => el.cursor_pointer().on_click((_, cx) => open(target!, ui, cx)))
     .child(body)
     .when(board && !editing && chips.length > 0, (el) => el.child(links))
 
@@ -180,8 +205,7 @@ const issueCard = (t: Theme, row: IssueRow, ui: InspectorUi): Element => {
 const heading = (t: Theme, g: IssueGroup, ui: InspectorUi): Element => {
   const board = ui.issueFilter.view === "board"
 
-  return h_flex()
-    .id("issues-" + g.key)
+  return button("issues-" + g.key, "Toggle", issueLabel(g.status))
     .flex_none()
     .h(CARD_ROW_HEIGHT)
     .px(CONTROL_INSET_X)
@@ -196,7 +220,7 @@ const heading = (t: Theme, g: IssueGroup, ui: InspectorUi): Element => {
     .when(!board, (el) => el.child(chevron(!g.folded).text_color(t.dim)))
     .child(statusIcon(t, g.status))
     .child(div().font_semibold().text_color(t.foreground).child(issueLabel(g.status)))
-    .child(div().text_size(META).text_color(t.dim).child(String(g.rows.length)))
+    .child(readable("count", String(g.rows.length)).text_size(META).text_color(t.dim))
     .when(board && !g.folded, (el) =>
       el.child(div().flex_1()).child(svg("mods/vibest-agents/eye.svg").size(CHROME_ICON).text_color(t.muted)),
     )
@@ -218,6 +242,7 @@ const list = (t: Theme, groups: readonly IssueGroup[], ui: InspectorUi, active?:
 
   return v_flex()
     .id("issues-list")
+    .role("list")
     .flex_1()
     .min_h(0)
     .gap(2)
@@ -232,6 +257,7 @@ const board = (t: Theme, groups: readonly IssueGroup[], ui: InspectorUi, active?
 
   return h_flex()
     .id("issues-board")
+    .role("group")
     .flex_1()
     .min_h(0)
     .min_w(0)
@@ -302,17 +328,27 @@ const toolbar = (t: Theme, ui: InspectorUi): Element => {
         .text_size(META)
         .text_color(t.muted)
         .on_mouse_down("left", (_, cx) => cx.stop_propagation())
-        .child(svg(icon("search")).size(INLINE_ICON).flex_none())
-        .child(Input.new(state.search).flex_1().min_w(0).h_full().text_size(BODY).text_color(t.foreground))
+        .child(
+          button("issues-search", "Search issues")
+            .size(INLINE_ICON)
+            .flex_none()
+            .on_click(() => state.search.focus())
+            .child(svg(icon("search")).size(INLINE_ICON)),
+        )
+        .child(
+          Input.new(state.search)
+            .accessibility_label("Search issues")
+            .flex_1()
+            .min_w(0)
+            .h_full()
+            .text_size(BODY)
+            .text_color(t.foreground),
+        )
         .when(state.search.value() !== "", (el) =>
           el
+            .child(readable("match-count", state.count ? state.match + 1 + " of " + state.count : "0 of 0").flex_none())
             .child(
-              div()
-                .flex_none()
-                .child(state.count ? state.match + 1 + " of " + state.count : "0 of 0"),
-            )
-            .child(
-              iconButton(t, "issues-clear", "x", (cx) => {
+              iconButton(t, "issues-clear", "x", "Clear issue search", (cx) => {
                 state.search.set_value("")
                 state.search.focus()
                 cx.notify()
@@ -327,6 +363,7 @@ const toolbar = (t: Theme, ui: InspectorUi): Element => {
         t,
         "issues-view",
         ui.issueFilter.view === "board" ? "mods/vibest-agents/view-list.svg" : "mods/vibest-agents/view-board.svg",
+        ui.issueFilter.view === "board" ? "Show issue list" : "Show issue board",
         (cx) => ui.toggleIssuesView(cx),
       ),
     )
@@ -358,25 +395,27 @@ export const issuesBody = (
     .gap(CARD_STACK_GAP)
     .text_size(BODY)
     .text_color(t.muted)
-    .when(!!bundle?.loadFailed, (el) => el.child(div().text_size(META).child(ISSUES_NOT_LOADED)))
+    .when(!!bundle?.loadFailed, (el) => el.child(readable("load-error", ISSUES_NOT_LOADED).text_size(META)))
 
   if (!issues.length) {
     if (bundle?.loadFailed) return body
 
-    if (!bundle?.loadedAt) return body.child("Loading issues…")
+    if (!bundle?.loadedAt) return body.child(readable("loading", "Loading issues…"))
 
     return body
       .items_center()
       .justify_center()
-      .child(div().font_semibold().text_color(t.foreground).child("Nothing to track yet"))
+      .child(readable("empty", "Nothing to track yet").font_semibold().text_color(t.foreground))
       .child(
-        div().px(CARD_INSET_X).text_center().child("Ask your agent to create an issue and track its progress here."),
+        readable("empty-help", "Ask your agent to create an issue and track its progress here.")
+          .px(CARD_INSET_X)
+          .text_center(),
       )
   }
 
   body.child(toolbar(t, ui))
 
-  if (!groups.some((g) => g.rows.length)) return body.child("No matching issues")
+  if (!groups.some((g) => g.rows.length)) return body.child(readable("no-hits", "No matching issues"))
 
   return body.child(ui.issueFilter.view === "board" ? board(t, groups, ui, active) : list(t, groups, ui, active))
 }

@@ -1,3 +1,4 @@
+import { controlName, sessionName, withControlNames } from "../../shared/control-name.ts"
 import {
   loudest,
   sessionKey,
@@ -21,6 +22,7 @@ export interface IssueText {
 }
 
 export interface IssueChip {
+  readonly controlName: string
   readonly label: IssueText
   readonly target: IssueTarget
   readonly note?: string
@@ -65,10 +67,19 @@ const issueRow = (issue: VibestIssue, links: IssueLinks, mark: (s: string) => Is
     const rel = artifactRelPath(ref)
 
     if (rel !== null) {
-      chips.push({ label: mark(links.headings.get(rel) || rel.split("/").pop() || rel), target: { type: "file", rel } })
+      chips.push({
+        controlName: controlName("Open artifact", rel),
+        label: mark(links.headings.get(rel) || rel.split("/").pop() || rel),
+        target: { type: "file", rel },
+      })
     } else {
       const number = githubPull.exec(ref)?.[1]
-      chips.push({ label: mark(number ? "#" + number : ref), target: { type: number ? "pr" : "url", url: ref } })
+      const label = number ? "#" + number : ref
+      chips.push({
+        controlName: controlName(number ? "Open pull request" : "Open link", label),
+        label: mark(label),
+        target: { type: number ? "pr" : "url", url: ref },
+      })
     }
   }
 
@@ -92,7 +103,13 @@ const issueRow = (issue: VibestIssue, links: IssueLinks, mark: (s: string) => Is
           ? "This session is archived."
           : "This session is stopped. Send it a message with vibest send to resume it."
 
-    chips.push({ label: mark(name ? state + " · " + name : "Session"), target: { type: "session", session }, note })
+    const subject = sessionName({ ...ref, title: name || ref.sessionId })
+    chips.push({
+      controlName: controlName(note ? "Session details" : "Open session", subject),
+      label: mark(name ? state + " · " + name : "Session"),
+      target: { type: "session", session },
+      note,
+    })
   }
 
   if (statuses.length) subtitle = statusLabel(loudest(statuses))
@@ -102,7 +119,13 @@ const issueRow = (issue: VibestIssue, links: IssueLinks, mark: (s: string) => Is
     chips.find((c) => c.target.type === "pr") ??
     chips.find((c) => c.target.type === "session" && c.target.session?.address)
 
-  return { issue, title, subtitle, chips, target: target?.target }
+  return {
+    issue,
+    title,
+    subtitle,
+    chips: withControlNames(chips, (chip) => controlName(chip.controlName, `for I-${issue.number}`)),
+    target: target?.target,
+  }
 }
 
 export interface IssueFilter {

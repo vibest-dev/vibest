@@ -239,7 +239,7 @@ export default class Topbar extends View {
 
         closeCurrentProjectTab(tab.projectKey, tab.key, groups, live.sessions, cx)
       },
-      menu: (tab: TopbarTab) => openTopbarTabContextMenu(tab),
+      menu: (tab: TopbarTab) => openTopbarTabContextMenu(tab, tab.controlName),
       add: () => this.openNewMenu(false),
     }
 
