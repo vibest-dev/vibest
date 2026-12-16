@@ -21,10 +21,7 @@ recreates the id of an empty `/new` that has no file yet. Every vibest session g
 cannot answer; the extension answers Pi's `project_trust` with yes, not remembered, for a folder inside vibest's `worktrees`, so Pi writes nothing to its `trust.json`, and leaves any other folder to Pi. Every session's prompt is passed with
 `--append-system-prompt`, after Pi's coding-assistant preamble, and no `--tools` list is passed, so the user's other
 extensions keep their prompt sections and tools. A user prompt is Pi's
-`input` event, except source `extension`, which is vibest's own deliveries. A prompt typed while Pi is idle is reported
-when it starts a run (`before_agent_start` for a user message), not at `input`: Pi checks its model and API key after
-`input`, and a prompt it refuses starts nothing, so it is not reported. The launch's own first prompt then stays
-unaccepted, and vibestd ends that execution as not started and tells the creator, with the terminal's last lines. Pi refuses `--provider` without
+`input` event, except source `extension`, which is vibest's own deliveries. Pi refuses `--provider` without
 `--model`, so a login chosen without a model is dropped and Pi starts on its own default (a known ceiling: pick that
 provider's default model when quota routing on Pi matters).
 

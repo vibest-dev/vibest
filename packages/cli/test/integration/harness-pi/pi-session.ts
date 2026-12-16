@@ -135,16 +135,6 @@ export const finishExecution = (
     yield* s.emit("agent_settled", { aborted: false }, tuiStart)
   })
 
-export const prompted = (
-  s: { readonly emit: (event: string, e?: FakeEvent, ctx?: FakeContext) => Effect.Effect<ReadonlyArray<FakeAnswer>> },
-  text: string,
-  ctx: FakeContext = {},
-) =>
-  Effect.gen(function* () {
-    yield* s.emit("input", { type: "input", text, source: "interactive" }, ctx)
-    yield* s.emit("before_agent_start", { type: "before_agent_start", messageType: "user", prompt: text }, ctx)
-  })
-
 export const idsOf = (message: SentMessage) => (message.details as { ids: ReadonlyArray<number> }).ids
 
 export const executionEnd = (mode: string, sessionId: string, notes: Array<string> = []) => ({

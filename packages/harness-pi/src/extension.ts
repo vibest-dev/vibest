@@ -165,8 +165,6 @@ const interruption = Effect.gen(function* () {
 
 type Interruption = Effect.Success<typeof interruption>
 
-type Typed = { readonly initial: number | undefined; readonly text: string }
-
 const session = (sessionId: string, processId: Ref.Ref<string | undefined>, interrupts: Interruption): Role =>
   Layer.effectDiscard(
     Effect.gen(function* () {
@@ -204,20 +202,21 @@ const session = (sessionId: string, processId: Ref.Ref<string | undefined>, inte
           yield* interrupts.settle(ctx)
         }),
       )
-
-      const report = (typed: Typed, ctx: ExtensionContext) =>
+      yield* pi.handle("input", (e, ctx) =>
         Effect.gen(function* () {
+          if (e.source === "extension" || e.text.trim() === "") return
+          const initial = yield* interrupts.initial
           const headers = yield* piHeaders(sessionId, ctx, yield* Ref.get(processId))
 
-          if (typed.initial !== undefined) {
-            const event = encodeJson({ type: "accepted", executionId: typed.initial })
+          if (initial !== undefined) {
+            const event = encodeJson({ type: "accepted", executionId: initial })
             yield* prompt(headers, event)
 
             return
           }
 
           yield* Ref.set(bound, undefined)
-          const event = encodeJson({ type: "input", text: typed.text })
+          const event = encodeJson({ type: "input", text: e.text })
           const exit = yield* prompt(headers, event)
           yield* interrupts.reported(exit)
           const accepted = Exit.isSuccess(exit) ? decodeAccepted(exit.value) : Option.none()
@@ -225,25 +224,6 @@ const session = (sessionId: string, processId: Ref.Ref<string | undefined>, inte
           if (Option.isSome(accepted)) yield* Ref.set(bound, accepted.value.executionId)
 
           yield* interrupts.settle(ctx)
-        })
-
-      const startsRun = yield* Ref.make<Typed | undefined>(undefined)
-
-      yield* pi.handle("input", (e, ctx) =>
-        Effect.gen(function* () {
-          if (e.source === "extension" || e.text.trim() === "") return
-          const typed = { initial: yield* interrupts.initial, text: e.text }
-
-          if (ctx.isIdle()) return yield* Ref.set(startsRun, typed)
-          yield* report(typed, ctx)
-        }),
-      )
-      yield* pi.handle("before_agent_start", (e, ctx) =>
-        Effect.gen(function* () {
-          if (e.messageType !== "user") return
-          const typed = yield* Ref.getAndSet(startsRun, undefined)
-
-          if (typed !== undefined) yield* report(typed, ctx)
         }),
       )
       yield* pi.handle("agent_settled", (e, ctx) =>
