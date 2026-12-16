@@ -98,8 +98,8 @@ const TAB_FRAME_WIDTH = 34
 
 export const FILE_TAB_MAX = 160
 
-export const tabWidth = (label: string, max = Number.POSITIVE_INFINITY): number =>
-  Math.min(TAB_FRAME_WIDTH + [...label].length * APPROX_CHAR_WIDTH, max)
+export const tabWidth = (label: string, closeSlot: number, max = Number.POSITIVE_INFINITY): number =>
+  Math.min(TAB_FRAME_WIDTH + [...label].length * APPROX_CHAR_WIDTH + closeSlot, max)
 
 export const labelsFit = (widths: readonly number[], room: number, gap: number): boolean =>
   widths.reduce((sum, width) => sum + width, 0) + gap * Math.max(widths.length - 1, 0) <= room
