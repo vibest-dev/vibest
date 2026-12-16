@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest"
 
 import type { PanelFile } from "./panel-file.ts"
+import { openItem, projectPanel } from "./panel-state.ts"
 import { CACHE, SIGNAL, type Slot, switchChoice, VIEW } from "./view-state-slots.ts"
 
 const roundTrip = <T>(slot: Slot<T>, value: T): T => slot.parse(slot.serialize(value))
@@ -14,12 +15,7 @@ describe("view state slots", () => {
 
   it("falls back to each setting's default when nothing is stored", () => {
     expect(VIEW.projectTabs.parse(null)).toEqual({ byProject: {} })
-    expect(VIEW.panelTabs.parse(null)).toEqual(["overview", "agents", "issues", "changes"])
-    expect(VIEW.panelFiles.parse("")).toEqual([])
-    expect(VIEW.inspectorTab.parse(null)).toBe("overview")
-    expect(VIEW.shownFile.parse(null)).toBeNull()
-    expect(VIEW.issuesView.parse(null)).toBe("board")
-    expect(VIEW.filesTreeOpen.parse(null)).toBe(true)
+    expect(VIEW.panels.parse(null)).toEqual({})
     expect(VIEW.projectMarks.parse("")).toEqual({})
     expect(VIEW.machineKinds.parse("")).toEqual({})
     expect(VIEW.machineIcons.parse(null)).toEqual({})
@@ -29,13 +25,6 @@ describe("view state slots", () => {
   })
 
   it("reads the values the mods stored before", () => {
-    expect(VIEW.issuesView.parse("list")).toBe("list")
-    expect(VIEW.issuesView.parse("other")).toBe("board")
-    expect(VIEW.filesTreeOpen.parse("0")).toBe(false)
-    expect(VIEW.filesTreeOpen.parse("1")).toBe(true)
-    expect(VIEW.inspectorTab.parse("notes")).toBe("notes")
-    expect(VIEW.inspectorTab.parse("files")).toBe("overview")
-    expect(VIEW.panelTabs.parse(`["issues","overview","issues"]`)).toEqual(["overview", "issues"])
     expect(VIEW.machineIcons.parse(`{"local":"laptop"}`)).toEqual({ local: "laptop" })
     expect(VIEW.foldedMachines.parse(`["mac-mini"]`)).toEqual(["mac-mini"])
     expect(VIEW.foldedMachines.parse("not json")).toEqual([])
@@ -43,18 +32,33 @@ describe("view state slots", () => {
   })
 
   it("stores each setting so that it reads back the same", () => {
-    const file: PanelFile = { path: "/r/a.ts", on: null }
+    const file: PanelFile = { path: "/r/a.md", on: null }
 
-    expect(roundTrip(VIEW.panelTabs, ["overview", "notes", "files"])).toEqual(["overview", "notes", "files"])
-    expect(roundTrip(VIEW.panelFiles, [file])).toEqual([file])
-    expect(roundTrip(VIEW.shownFile, file)).toEqual(file)
-    expect(VIEW.shownFile.serialize(null)).toBeNull()
-    expect(roundTrip(VIEW.inspectorTab, "issues")).toBe("issues")
-    expect(roundTrip(VIEW.issuesView, "list")).toBe("list")
-    expect(roundTrip(VIEW.filesTreeOpen, false)).toBe(false)
+    const a = {
+      ...openItem(projectPanel({}, "a"), file),
+      issuesView: "list",
+      flipped: ["done", "library:memory"],
+      filesTreeOpen: false,
+      mdSource: true,
+    } as const
+
+    const b = openItem(projectPanel({}, "b"), "library")
+    const panels = roundTrip(VIEW.panels, { a, b })
+    expect(projectPanel(panels, "a")).toEqual(a)
+    expect(projectPanel(panels, "b")).toEqual(b)
+    expect(projectPanel(panels, "c")).toEqual({
+      badges: { agents: 0, issues: 0 },
+      open: ["overview", "agents", "issues"],
+      active: "overview",
+      files: [],
+      preview: null,
+      issuesView: "board",
+      flipped: [],
+      filesTreeOpen: true,
+      mdSource: false,
+    })
     expect(roundTrip(VIEW.machineKinds, { local: "desktop" })).toEqual({ local: "desktop" })
     expect(roundTrip(VIEW.foldedMachines, ["mac-mini"])).toEqual(["mac-mini"])
-    expect(VIEW.filesTreeOpen.serialize(true)).toBe("1")
   })
 })
 

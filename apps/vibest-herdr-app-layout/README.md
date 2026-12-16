@@ -11,7 +11,9 @@ Vibest's own interface for [herdr-app](https://herdr.dev) 0.1.21. Not published 
 - **Tabs** at the top: the project's running conversations. When an agent stops, its tab closes. Stopping the open
   project's last conversation shows its start page.
 - **The middle**: the conversation's terminal, or the project start page where you pick a harness.
-- **The right panel**: Overview, Agents, Issues, Notes, Changes and Files.
+- **The right panel**: Overview, Agents and Issues. Use **+** to open Notes, Library, Files, Changes or a closed tab.
+  Click a file to open an italic tab marked **Preview**. Double-click the tab to keep it when you preview another file. Each project
+  remembers its tabs, selection, issue view and folds. In full screen, the first tab returns to the project chat.
 
 An environment that is connecting, needs a login or runs another vibest version shows under the project list with
 the state vibestd reports; an offline one is left out, and so is an offline machine under Spaces.
@@ -71,9 +73,10 @@ root (row, padding 0 4)
 └─ workspace (stack: one view shows)
    ├─ project-view (row)   a project's conversations
    │  ├─ workspace-main (column, at least 320 px)
+   │  │  ├─ chat-tabs      vibest-panel-tabs: only when the chat is the full-screen tab
    │  │  ├─ topbar         vibest-topbar: the project's tabs, the new-tab menu, panel toggles
    │  │  └─ main (stack)   terminals | start | project-home (vibest-start)
-   │  └─ right-panel (column, 480 px, 364 to 900 px)
+   │  └─ right-panel (column, 7/12 of the workspace by default, at least 364 px)
    │     ├─ right-tabs     vibest-panel-tabs
    │     └─ right-body (row)
    │        └─ right-stack changes (vibest-changes) | files (vibest-files) | agents (vibest-agents)
@@ -95,7 +98,8 @@ Closing a tab does not delete the session. To reopen a stopped local root conver
 `vibest ls --stopped` in an hc terminal in the project directory, then `vibest --resume <id>`. To read its latest
 reply without restarting it, use `vibest result <id>`. Opening a project with no running conversations shows its start page.
 
-The root and `project-view` rows draw a 4 px divider that shows the accent colour on hover. Only the two inner edges
+The panel tab bar has no line below it. The selected tab has a filled background. The project split, file toolbar
+and explorer use one theme-coloured hairline each. Only the two inner edges
 are draggable: the sidebar's edge facing the workspace and the right panel's edge facing it. The window's own edges are
 padding, not dividers. Dragging resizes within each node's `min` and `max`, and herdr-app remembers the width in
 `layouts/.state/vibest.json`. No mod calls `layout.set`, which would clear that memory. `vibest-context-menu`,
@@ -170,6 +174,13 @@ The Agents panel reads the shown project's issues, attention items and project i
 `project.current`) from vibestd's interface server, naming the project by its id, when the shown project changes,
 its tab opens, or its open attention count changes; `issue.updated` rows from the stream are applied to the issues read.
 The Issues tab lists only issues and its badge counts open issues. Overview and Agents still show attention items.
+
+Library lists the project folder returned by `project.current` on its own machine: notes, preferences, artifacts and
+memory. It shows the five most recently modified files above a tree sortable by name, size or modification time.
+Markdown previews omit YAML front matter. Source shows the original text. Library excludes session storage and scratch files.
+Files browses the workspace instead. The same viewer opens files from either source, with sibling menus in the
+breadcrumb and a Preview/Source switch for Markdown. The first time this layout loads, each project starts with the
+default tabs: the former shared panel selection did not record which project owned its open files.
 
 Notes asks `project.current` for the project folder and
 reads `<folder>/notes.md` through herdr, locally or using the hc machine alias for the project's environment.

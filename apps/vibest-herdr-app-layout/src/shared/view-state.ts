@@ -45,12 +45,7 @@ const kept = <T>(slot: Slot<T>): Kept<T> => {
 
 export const viewState = {
   projectTabs: kept(VIEW.projectTabs),
-  panelTabs: kept(VIEW.panelTabs),
-  panelFiles: kept(VIEW.panelFiles),
-  inspectorTab: kept(VIEW.inspectorTab),
-  shownFile: kept(VIEW.shownFile),
-  issuesView: kept(VIEW.issuesView),
-  filesTreeOpen: kept(VIEW.filesTreeOpen),
+  panels: kept(VIEW.panels),
   projectMarks: kept(VIEW.projectMarks),
   machineKinds: kept(VIEW.machineKinds),
   machineIcons: kept(VIEW.machineIcons),

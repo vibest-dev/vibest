@@ -2,7 +2,7 @@ import type { SpaceInfo } from "herdr"
 
 import { sessionName, withControlNames } from "../../shared/control-name.ts"
 import { type HarnessVisual, harnessVisual, harnessTitle } from "../../shared/harness-visual.ts"
-import { findNode, type LayoutNode, RIGHT_PANEL, RIGHT_STACK } from "../../shared/layout-tree.ts"
+import { findNode, type LayoutNode, panelMode, RIGHT_PANEL, RIGHT_STACK } from "../../shared/layout-tree.ts"
 import type { ProjectGroup } from "../../shared/project-groups.ts"
 import {
   entryTabKey,
@@ -100,7 +100,10 @@ export interface TopbarStateInput {
 export const topbarState = (input: TopbarStateInput): TopbarState => {
   const root = input.layout ?? undefined
   const panel = findNode(root, RIGHT_PANEL)
-  const shownPanel = panel && !panel.hidden ? (findNode(panel, RIGHT_STACK)?.active ?? null) : null
+
+  const shownPanel =
+    panelMode(root) === "chat" ? "chat" : panel && !panel.hidden ? (findNode(panel, RIGHT_STACK)?.active ?? null) : null
+
   const sidebarHidden = Boolean(findNode(root, "sidebar")?.hidden)
 
   if (input.activeProjectKey !== null) {

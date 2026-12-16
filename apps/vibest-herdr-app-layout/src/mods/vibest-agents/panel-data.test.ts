@@ -3,7 +3,7 @@ import { Issue } from "@vibest/schema/issue"
 import { ProjectFolder, projectNotesPath } from "@vibest/schema/project-folder"
 import { describe, expect, it } from "vitest"
 
-import type { ProjectGroup } from "../../shared/project-groups.ts"
+import { activeProjectMember, type ProjectGroup } from "../../shared/project-groups.ts"
 import { projectStatus } from "../../shared/project-status.ts"
 import { LOCAL, MINI, environmentOf, projectOf, type SessionFields, sessionOf } from "../../shared/vibest-mock.ts"
 import {
@@ -17,7 +17,6 @@ import type { VibestAttention, VibestIssue, VibestIssueStatus } from "../../shar
 import { emptyState } from "../../shared/watch-state.ts"
 import { type IssueLinks, type IssueFilter, IssueDetails, issueResults, artifactHeading } from "./issue-data.ts"
 import {
-  activeProjectMember,
   agentCards,
   artifactRelPath,
   focusCardTarget,
@@ -619,7 +618,7 @@ describe("a remote project's open panel", () => {
     loadFailed: false,
     attention: [],
     info: {
-      directory: remote.project.project.directory,
+      directory: "/remote/vibest/.vibest",
       preferences: "preferences.md",
       notes: "notes.md",
       memory: "memory",
@@ -712,11 +711,11 @@ describe("a remote project's open panel", () => {
   })
 
   it("opens an artifact on its machine with the project name in its breadcrumb", () => {
-    expect(artifactFile(bundle.info!.artifacts, "note.md", remote.machine, group.label)).toEqual({
+    expect(artifactFile(bundle.info!, "note.md", remote.machine, group.label)).toEqual({
       path: "/remote/vibest/.vibest/artifacts/note.md",
       on: "hc-mini",
-      artifactBreadcrumb: ["vibest", "artifacts", "note.md"],
+      project: { directory: bundle.info!.directory, label: "vibest" },
     })
-    expect(artifactFile("/local/artifacts", "note.md", null, group.label).on).toBeNull()
+    expect(artifactFile(bundle.info!, "note.md", null, group.label).on).toBeNull()
   })
 })

@@ -71,9 +71,14 @@ export const withFeedIssues = (
         updates.filter((issue) => issue.projectId === projectId && issue.environmentId === bundle.environmentId),
       )
 
-export const artifactFile = (artifacts: string, rel: string, machine: string | null, project: string): PanelFile => ({
-  artifactBreadcrumb: [project, "artifacts", ...rel.split("/")],
-  path: `${artifacts}/${rel}`,
+export const artifactFile = (
+  folder: Project.Folder,
+  rel: string,
+  machine: string | null,
+  label: string,
+): PanelFile => ({
+  project: { directory: folder.directory, label },
+  path: `${folder.artifacts}/${rel}`,
   on: machine,
 })
 
@@ -108,32 +113,6 @@ export const overviewUnknown = (member: ProjectMember | null, bundle: ProjectBun
   if (bundle?.loadFailed) return ISSUES_NOT_LOADED
 
   return bundle === null || bundle.loadedAt === 0 ? LOADING : ""
-}
-
-export const activeProjectMember = (
-  group: ProjectGroup | null | undefined,
-  selectedSession: VibestSession | null,
-  fallbackEnvironmentId?: string | null,
-): ProjectMember | null => {
-  if (!group || group.members.length === 0) return null
-
-  if (selectedSession) {
-    const matched = group.members.find(
-      (m) =>
-        m.environmentId === selectedSession.session.environmentId &&
-        m.project.project.projectId === selectedSession.session.projectId,
-    )
-
-    if (matched) return matched
-  }
-
-  if (fallbackEnvironmentId) {
-    const matched = group.members.find((m) => m.environmentId === fallbackEnvironmentId)
-
-    if (matched) return matched
-  }
-
-  return group.members[0] ?? null
 }
 
 export const ISSUE_ORDER: readonly VibestIssueStatus[] = [

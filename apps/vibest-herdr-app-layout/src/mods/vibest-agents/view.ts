@@ -1,8 +1,8 @@
 import { v_flex } from "gpui-base"
 import { div, type Element } from "gpui-kit"
 
-import type { PanelBadges } from "../../shared/panel-tabs.ts"
-import { groupAgents, type ProjectMember, mainSession, type ProjectGroup } from "../../shared/project-groups.ts"
+import type { PanelBadges } from "../../shared/panel-state.ts"
+import { groupAgents, type ProjectMember } from "../../shared/project-groups.ts"
 import type { Selected } from "../../shared/session-ui.ts"
 import { META } from "../../shared/text-size.ts"
 import type { Theme } from "../../shared/theme-colors.ts"
@@ -14,12 +14,6 @@ import { issuesBody } from "./issues-panel.ts"
 import { notesBody } from "./notes-panel.ts"
 import { overviewBody } from "./overview-panel.ts"
 import { openIssueCount, type ProjectBundle } from "./panel-data.ts"
-
-export const shownGroup = (groups: readonly ProjectGroup[], chosen: Selected | null): Selected | null => {
-  const [first] = groups
-
-  return chosen ?? (first ? { group: first, top: mainSession(first.tops) } : null)
-}
 
 const inspectorBody = (
   t: Theme,
@@ -37,6 +31,8 @@ const inspectorBody = (
       return agentsBody(t, shown, bundle, state, now, ui)
     case "issues":
       return issuesBody(t, shown?.group, member, bundle, ui)
+    case "library":
+      return ui.library.body(t, shown?.group.label, member, bundle, ui.flipped, ui.toggleGroup)
     case "notes":
       return notesBody(t, member, bundle)
   }

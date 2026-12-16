@@ -15,38 +15,41 @@ import { appHome, checking, exec, nextCommand, readTextFile } from "herdr"
 
 import { consumeFilesAction, openFileToolbarContextMenu, openFileTreeContextMenu } from "../../shared/context-menu.ts"
 import { button, readable } from "../../shared/controls.ts"
-import { fileBadge, tint } from "../../shared/file-badge.ts"
+import { fileGlyph } from "../../shared/file-badge.ts"
 import { editorState, isMarkdown, type Loaded, markdownView } from "../../shared/file-editor.ts"
 import {
   dirtyFolderMarks,
-  fileBreadcrumb,
   filterRepoFiles,
   isImageFile,
   isMutedTreeEntry,
+  relativeFilePath,
 } from "../../shared/file-meta.ts"
-import { fileName, type PanelFile, shownFile } from "../../shared/file-view.ts"
-import { CHROME_ICON, EMPTY_STATE_ICON, icon, INLINE_ICON } from "../../shared/icon-button.ts"
+import { fileName, type PanelFile } from "../../shared/file-view.ts"
+import { CHROME_ICON, EMPTY_STATE_ICON, icon, iconButton, INLINE_ICON } from "../../shared/icon-button.ts"
+import { markdownDocument } from "../../shared/markdown.ts"
 import { PANE_INSET, PANE_TEXT_X, PANE_TEXT_Y, ROW_X, ROW_Y } from "../../shared/metrics.ts"
 import { markPanelClosedNow, setPanelFocus } from "../../shared/panel-focus.ts"
+import { visibleFile } from "../../shared/panel-state.ts"
 import {
   closeActivePanelTab,
   FILE_CHILD,
   panelShows,
-  replaceFilesTab,
+  readPanel,
+  updatePanel,
   showPanelFile,
   showPanelTab,
 } from "../../shared/panel-tabs.ts"
-import { BODY, META, terminalFontSize } from "../../shared/text-size.ts"
+import { BODY, META, terminalFont, terminalFontSize } from "../../shared/text-size.ts"
 import { type Theme, themeColors } from "../../shared/theme-colors.ts"
-import { RADIUS, RADIUS_SMALL } from "../../shared/tokens.ts"
-import { viewState } from "../../shared/view-state.ts"
+import { panelDivider, RADIUS, RADIUS_SMALL } from "../../shared/tokens.ts"
+import { Breadcrumbs } from "./breadcrumbs.ts"
 import { Folder } from "./folder.ts"
 import { PER_FOLDER, REPO_FILES_LIMIT, TOTAL } from "./tree.ts"
 
 const REFRESH_MS = 10_000
-const TOOLBAR_H = 36
-const TREE_ROW_H = 26
-const TREE_INDENT = 14
+const TOOLBAR_H = 44
+const TREE_ROW_H = 29
+const TREE_INDENT = 16
 const FILTER_LIMIT = 80
 const CHANGED_LIMIT = 60
 const PREVIEW_DIR = "cache/vibest-file-preview"
@@ -68,14 +71,6 @@ const dirOf = (relPath: string): string => {
   return slash > 0 ? relPath.slice(0, slash) : ""
 }
 
-const relativeToRoot = (filePath: string, cwd: string | null): string | null => {
-  if (!cwd) return null
-
-  const root = cwd.length > 1 ? cwd.replace(/\/+$/, "") : cwd
-
-  return filePath.startsWith(`${root}/`) ? filePath.slice(root.length + 1) : null
-}
-
 const rootLabelOf = (cwd: string | null): string => {
   if (!cwd) return "Files"
 
@@ -94,54 +89,8 @@ const previewCachePath = (filePath: string): string => {
   return `${PREVIEW_DIR}/${safe}.${ext || "img"}`
 }
 
-const toolbarIconButton = (
-  t: Theme,
-  id: string,
-  iconPath: string,
-  tip: string,
-  options: {
-    readonly accent?: boolean
-    readonly onClick: (cx: Context) => void
-  },
-): Element => {
-  const accent = Boolean(options.accent)
-  const accentColor = t.accent ?? t.ansi4
-
-  return button(id, tip)
-    .size(26)
-    .flex_none()
-    .items_center()
-    .justify_center()
-    .rounded(RADIUS)
-    .cursor_pointer()
-    .tooltip(tip)
-    .when(accent, (el) =>
-      el
-        .bg(tint(accentColor, "1f"))
-        .text_color(accentColor)
-        .hover((s) => s.bg(tint(accentColor, "33"))),
-    )
-    .when(!accent, (el) => el.text_color(t.muted).hover((s) => s.bg(t.hover).text_color(t.foreground)))
-    .on_click((_e, cx) => options.onClick(cx))
-    .child(svg(iconPath).size(CHROME_ICON).flex_none())
-}
-
-const treeToolButton = (t: Theme, id: string, iconPath: string, tip: string, onClick: (cx: Context) => void): Element =>
-  button(id, tip)
-    .size(26)
-    .flex_none()
-    .items_center()
-    .justify_center()
-    .rounded(RADIUS)
-    .border(1)
-    .border_color(t.border)
-    .bg(t.hover)
-    .text_color(t.muted)
-    .hover((s) => s.bg(t.selected).text_color(t.foreground))
-    .cursor_pointer()
-    .tooltip(tip)
-    .on_click((_e, cx) => onClick(cx))
-    .child(svg(iconPath).size(INLINE_ICON).flex_none())
+const tool = (t: Theme, id: string, name: string, label: string, click: (cx: Context) => void, on = false): Element =>
+  iconButton(t, id, name, label, click, { on }).size(28).tooltip(label)
 
 export default class Files extends View {
   folder: Folder
@@ -150,7 +99,8 @@ export default class Files extends View {
   inputFocused = false
   editorFocused = false
   filter = ""
-  treeOpen = true
+  searching = false
+  crumbs = new Breadcrumbs()
   mdSource = false
   softWrap = true
   key = ""
@@ -162,7 +112,6 @@ export default class Files extends View {
     this.inputFocused = false
     this.editorFocused = false
     this.filter = ""
-    this.treeOpen = viewState.filesTreeOpen.get()
     this.mdSource = false
     this.softWrap = true
     this.key = ""
@@ -181,12 +130,9 @@ export default class Files extends View {
     })
     this.filterInput.on("change", (_e, changed) => {
       this.filter = this.filterInput.value()
-
-      if (this.filter.trim() !== "") this.folder.ensureAllFiles(changed)
-
       changed.notify()
     })
-    this.filterInput.on("submit", (_e, submitted) => {
+    this.filterInput.on("submit", () => {
       const cwd = this.folder.where.cwd
 
       if (!cwd || this.filter.trim() === "") return
@@ -197,7 +143,7 @@ export default class Files extends View {
 
       const root = cwd.length > 1 ? cwd.replace(/\/+$/, "") : cwd
 
-      this.open(`${root}/${first}`, this.folder.where.on, submitted)
+      showPanelFile({ path: `${root}/${first}`, on: this.folder.where.on })
     })
 
     if (checking()) return
@@ -241,20 +187,13 @@ export default class Files extends View {
   }
 
   setTreeOpen(open: boolean, cx: Context): void {
-    this.treeOpen = open
-    viewState.filesTreeOpen.set(open)
+    updatePanel({ filesTreeOpen: open })
     cx.notify()
-  }
-
-  open(path: string, on: string | null, cx: Context): void {
-    if (shownFile() === null) replaceFilesTab({ path, on })
-    else showPanelFile({ path, on })
-
-    this.folder.reveal(path, cx)
   }
 
   toggleMarkdownMode(file: PanelFile, cx: Context): void {
     this.mdSource = !this.mdSource
+    updatePanel({ mdSource: this.mdSource })
 
     if (this.mdSource && this.loaded.state === null && this.loaded.rawText !== null) {
       this.loaded.state = this.attachEditor(
@@ -280,6 +219,7 @@ export default class Files extends View {
     if (key === this.key || checking()) return
 
     this.key = key
+    this.crumbs.menu = null
     this.editorFocused = false
     this.loaded.state?.release()
 
@@ -342,7 +282,7 @@ export default class Files extends View {
           loaded.message = "Binary file · no text preview"
         } else if (isMarkdown(file.path)) {
           loaded.rawText = text
-          loaded.markdown = text
+          loaded.markdown = markdownDocument(text).body
           loaded.message = ""
 
           if (this.mdSource) {
@@ -370,8 +310,7 @@ export default class Files extends View {
     const folder = this.folder
     const isMd = file !== null && isMarkdown(file.path) && this.loaded.rawText !== null
     const hasEditor = this.loaded.state !== null && (!isMd || this.mdSource)
-    const segments = file !== null ? fileBreadcrumb(file.path, folder.where.cwd, file.artifactBreadcrumb) : []
-    const remoteMachine = file ? file.on : folder.where.on
+    const machine = file ? file.on : folder.where.on
 
     return h_flex()
       .id("files-toolbar")
@@ -379,144 +318,92 @@ export default class Files extends View {
       .w_full()
       .flex_none()
       .px(10)
-      .gap(6)
+      .gap(4)
       .items_center()
       .bg(t.background)
-      .border_b(1)
-      .border_color(t.border)
+      .map((el) => panelDivider(t, el))
       .child(
-        h_flex()
-          .flex_1()
-          .min_w(0)
-          .gap(4)
-          .items_center()
-          .overflow_hidden()
-          .when(file !== null, (el) =>
-            el.children(
-              segments.flatMap((seg, idx) => {
-                const items: Element[] = []
+        file
+          ? this.crumbs.view(t, file, folder.where.cwd)
+          : h_flex()
+              .flex_1()
+              .min_w(0)
+              .gap(6)
+              .items_center()
+              .child(svg(icon("folder")).size(CHROME_ICON).text_color(t.muted))
+              .child(div().truncate().font_medium().child(rootLabelOf(folder.where.cwd))),
+      )
+      .when(machine !== null, (el) =>
+        el.child(
+          div()
+            .max_w(80)
+            .truncate()
+            .text_size(META)
+            .text_color(t.muted)
+            .child(machine ?? ""),
+        ),
+      )
+      .when(isMd, (el) =>
+        el.child(
+          h_flex()
+            .flex_none()
+            .items_center()
+            .children(
+              ["Preview", "Source"].map((label) => {
+                const active = this.mdSource === (label === "Source")
 
-                if (idx > 0) {
-                  items.push(div().flex_none().text_size(META).text_color(t.dim).child("/"))
-                }
-
-                if (seg.isFile) {
-                  items.push(
-                    div()
-                      .flex_initial()
-                      .min_w(0)
-                      .truncate()
-                      .font_semibold()
-                      .text_size(BODY)
-                      .text_color(t.foreground)
-                      .tooltip(file?.path ?? "")
-                      .child(seg.label),
-                  )
-                } else {
-                  const canReveal = seg.relPath !== "" || idx === 0
-
-                  items.push(
-                    (canReveal ? button(`crumb-${seg.relPath}`, "Reveal folder", seg.relPath || seg.label) : div())
-                      .flex_none()
-                      .text_size(META)
-                      .text_color(t.muted)
-                      .when(canReveal, (node) =>
-                        node
-                          .cursor_pointer()
-                          .hover((s) => s.text_color(t.foreground))
-                          .on_click((_e, cx) => {
-                            this.setTreeOpen(true, cx)
-
-                            if (seg.relPath) folder.revealFolder(seg.relPath, cx)
-                          }),
-                      )
-                      .child(seg.label),
-                  )
-                }
-
-                return items
-              }),
-            ),
-          )
-          .when(file === null, (el) =>
-            el
-              .child(svg("mods/files/folder.svg").size(CHROME_ICON).flex_none().text_color(t.muted))
-              .child(
-                div()
-                  .flex_initial()
-                  .min_w(0)
-                  .truncate()
-                  .font_semibold()
+                return button("files-md-" + label, label)
+                  .selected(active)
+                  .h(26)
+                  .px(8)
+                  .rounded_full()
+                  .items_center()
                   .text_size(BODY)
-                  .text_color(t.foreground)
-                  .child(rootLabelOf(folder.where.cwd)),
-              ),
-          )
-          .when(remoteMachine !== null, (el) =>
-            el.child(
-              div()
-                .flex_none()
-                .px(6)
-                .py(1)
-                .rounded(RADIUS_SMALL)
-                .bg(t.hover)
-                .border(1)
-                .border_color(t.border)
-                .text_size(META)
-                .text_color(t.muted)
-                .child(remoteMachine ?? ""),
+                  .cursor_pointer()
+                  .when(active, (row) => row.bg(t.border))
+                  .when(!active, (row) => row.text_color(t.muted).hover((s) => s.bg(t.hover)))
+                  .on_click((_e, cx) => {
+                    if (file && !active) this.toggleMarkdownMode(file, cx)
+                  })
+                  .child(label)
+              }),
             ),
-          ),
+        ),
       )
       .child(
-        h_flex()
-          .flex_none()
-          .gap(4)
-          .items_center()
-          .when(file !== null, (el) =>
-            el.child(
-              toolbarIconButton(t, "files-more-actions", "mods/vibest-files/ellipsis.svg", "File actions", {
-                onClick: () => {
-                  if (!file) return
-
-                  openFileToolbarContextMenu({
-                    fullPath: file.path,
-                    relPath: relativeToRoot(file.path, folder.where.cwd),
-                    on: file.on,
-                    isMarkdown: isMd,
-                    mdSource: this.mdSource,
-                    hasEditor,
-                    softWrap: this.softWrap,
-                  })
-                },
+        file
+          ? tool(t, "files-more-actions", "mods/vibest-files/ellipsis.svg", "File actions", () =>
+              openFileToolbarContextMenu({
+                fullPath: file.path,
+                relPath: relativeFilePath(file, folder.where.cwd),
+                on: file.on,
+                isMarkdown: isMd,
+                mdSource: this.mdSource,
+                hasEditor,
+                softWrap: this.softWrap,
               }),
-            ),
-          )
-          .when(file === null, (el) =>
-            el.child(
-              toolbarIconButton(t, "files-show-changes", icon("git-compare"), "Show changes", {
-                onClick: () => showPanelTab("changes"),
-              }),
-            ),
-          )
-          .child(
-            toolbarIconButton(t, "files-toggle-tree", icon("sidebar"), treeVisible ? "Hide files" : "Show files", {
-              accent: treeVisible,
-              onClick: (cx) => this.setTreeOpen(!treeVisible, cx),
-            }),
-          ),
+            )
+          : tool(t, "files-show-changes", "git-compare", "Show changes", () => showPanelTab("changes")),
       )
-  }
-
-  indentGuides(depth: number, t: Theme): Element[] {
-    const guides: Element[] = []
-    const lineColor = tint(t.border, "99")
-
-    for (let i = 0; i < depth; i++) {
-      guides.push(div().w(TREE_INDENT).h_full().flex_none().pl(6).child(div().w(1).h_full().bg(lineColor)))
-    }
-
-    return guides
+      .child(
+        tool(t, "files-search", "search", "Search files", (cx) => {
+          this.setTreeOpen(true, cx)
+          this.searching = true
+          this.filterInput.focus()
+        }),
+      )
+      .when(file !== null, (el) =>
+        el.child(
+          tool(
+            t,
+            "files-toggle-tree",
+            "sidebar",
+            treeVisible ? "Hide files" : "Show files",
+            (cx) => this.setTreeOpen(!treeVisible, cx),
+            treeVisible,
+          ),
+        ),
+      )
   }
 
   rows(
@@ -544,44 +431,34 @@ export default class Files extends View {
 
       out.push(
         button(`file-${path}`, path)
+          .selected(on)
           .h(TREE_ROW_H)
           .flex_none()
-          .pl(ROW_X)
+          .pl(10 + depth * TREE_INDENT)
           .pr(ROW_X)
-          .gap(4)
+          .gap(8)
           .items_center()
           .rounded(RADIUS)
           .cursor_pointer()
-          .when(on, (el) => el.bg(t.selected).text_color(t.foreground))
+          .when(on, (el) => el.bg(t.border).text_color(t.foreground))
           .when(!on, (el) => el.text_color(muted ? t.dim : t.foreground).hover((s) => s.bg(t.hover)))
           .on_mouse_down("right", (_e, cx) => {
             cx.stop_propagation()
             openFileTreeContextMenu({ fullPath: full, relPath: path, on: folder.where.on, isDir: entry.dir })
           })
-          .on_click((_e, cx) => (entry.dir ? folder.toggle(path, cx) : this.open(full, folder.where.on, cx)))
-          .children(this.indentGuides(depth, t))
-          .when(entry.dir, (el) =>
-            el
-              .child(
-                h_flex()
-                  .size(CHROME_ICON)
-                  .flex_none()
-                  .items_center()
-                  .justify_center()
-                  .child(
-                    svg(`mods/files/chevron-${open ? "down" : "right"}.svg`)
-                      .size(INLINE_ICON)
-                      .text_color(t.dim),
-                  ),
-              )
-              .child(
-                svg("mods/files/folder.svg")
-                  .size(CHROME_ICON)
-                  .flex_none()
-                  .text_color(muted ? t.dim : t.muted),
-              ),
+          .on_click((event, cx) =>
+            entry.dir
+              ? folder.toggle(path, cx)
+              : showPanelFile({ path: full, on: folder.where.on }, event.click_count === 2),
           )
-          .when(!entry.dir, (el) => el.child(fileBadge(t, entry.name)))
+          .child(
+            entry.dir
+              ? svg(icon(open ? "chevron-down" : "folder"))
+                  .size(INLINE_ICON)
+                  .flex_none()
+                  .text_color(muted ? t.dim : t.muted)
+              : fileGlyph(t, entry.name),
+          )
           .child(div().flex_1().min_w(0).truncate().child(entry.name))
           .when(Boolean(mark), (el) =>
             el.child(
@@ -645,6 +522,7 @@ export default class Files extends View {
       const on = shown?.path === full && shown.on === folder.where.on
 
       return button(`filter-${relPath}`, relPath)
+        .selected(on)
         .h(TREE_ROW_H)
         .flex_none()
         .px(ROW_X)
@@ -653,14 +531,14 @@ export default class Files extends View {
         .rounded(RADIUS)
         .cursor_pointer()
         .tooltip(relPath)
-        .when(on, (el) => el.bg(t.selected).text_color(t.foreground))
+        .when(on, (el) => el.bg(t.border).text_color(t.foreground))
         .when(!on, (el) => el.text_color(t.foreground).hover((s) => s.bg(t.hover)))
         .on_mouse_down("right", (_e, cx) => {
           cx.stop_propagation()
           openFileTreeContextMenu({ fullPath: full, relPath, on: folder.where.on, isDir: false })
         })
-        .on_click((_e, cx) => this.open(full, folder.where.on, cx))
-        .child(fileBadge(t, relPath))
+        .on_click((event) => showPanelFile({ path: full, on: folder.where.on }, event.click_count === 2))
+        .child(fileGlyph(t, relPath))
         .child(div().flex_none().child(fileName(relPath)))
         .when(parent !== "", (el) =>
           el.child(div().flex_1().min_w(0).truncate().text_size(META).text_color(t.dim).child(parent)),
@@ -691,69 +569,52 @@ export default class Files extends View {
     return v_flex()
       .size_full()
       .min_h(0)
-      .border_l(1)
-      .border_color(t.border)
+      .map((el) => panelDivider(t, el, "left"))
       .child(
         h_flex()
-          .p(6)
+          .px(8)
+          .h(36)
           .gap(4)
           .flex_none()
           .items_center()
-          .border_b(1)
-          .border_color(t.border)
-          .child(
-            h_flex()
-              .flex_1()
-              .min_w(0)
-              .h(26)
-              .px(6)
-              .gap(4)
-              .items_center()
-              .rounded(RADIUS)
-              .bg(t.hover)
-              .border(1)
-              .border_color(t.border)
-              .on_mouse_down("left", (_e, clicked) => clicked.stop_propagation())
-              .child(
-                button("files-filter", "Filter files")
-                  .size(INLINE_ICON)
-                  .flex_none()
-                  .on_click(() => this.filterInput.focus())
-                  .child(svg(icon("search")).size(INLINE_ICON).text_color(t.dim)),
-              )
-              .child(Input.new(this.filterInput).flex_1().min_w(0).h_full().text_size(META).text_color(t.foreground))
-              .when(this.filter !== "", (el) =>
-                el.child(
-                  button("files-filter-clear", "Clear file filter")
-                    .size(16)
-                    .flex_none()
-                    .items_center()
-                    .justify_center()
-                    .rounded(RADIUS_SMALL)
-                    .text_color(t.dim)
-                    .hover((s) => s.bg(t.border).text_color(t.foreground))
-                    .cursor_pointer()
-                    .on_click((_e, cx) => {
-                      this.filterInput.set_value("")
-                      this.filter = ""
-                      this.filterInput.focus()
-                      cx.notify()
-                    })
-                    .child(svg(icon("x")).size(INLINE_ICON)),
+          .when(!this.searching, (el) =>
+            el.child(div().flex_1().min_w(0).truncate().text_size(META).text_color(t.muted).child("workspace")),
+          )
+          .when(this.searching, (el) =>
+            el.child(
+              h_flex()
+                .flex_1()
+                .min_w(0)
+                .h(28)
+                .pl(6)
+                .items_center()
+                .rounded(RADIUS)
+                .bg(t.hover)
+                .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+                .child(
+                  Input.new(this.filterInput)
+                    .accessibility_label("Search files")
+                    .flex_1()
+                    .min_w(0)
+                    .h_full()
+                    .text_size(META)
+                    .text_color(t.foreground),
+                )
+                .child(
+                  tool(t, "files-filter-clear", "x", "Close search", (cx) => {
+                    this.filterInput.set_value("")
+                    this.filter = ""
+                    this.searching = false
+                    cx.notify()
+                  }),
                 ),
-              ),
+            ),
           )
           .when(!filtering && folder.open.size > 0, (el) =>
-            el.child(
-              treeToolButton(t, "files-collapse-all", icon("minus"), "Collapse all folders", (cx) =>
-                folder.collapseAll(cx),
-              ),
-            ),
+            el.child(tool(t, "files-collapse-all", "minus", "Collapse all folders", (cx) => folder.collapseAll(cx))),
           )
           .child(
-            treeToolButton(t, "files-refresh", "mods/vibest-agents/refresh-cw.svg", "Refresh files", (cx) =>
-              folder.refresh(cx),
-            ),
+            tool(t, "files-refresh", "mods/vibest-agents/refresh-cw.svg", "Refresh files", (cx) => folder.refresh(cx)),
           ),
       )
       .child(
@@ -849,8 +710,8 @@ export default class Files extends View {
                   .rounded(RADIUS)
                   .cursor_pointer()
                   .hover((s) => s.bg(t.hover))
-                  .on_click((_e, cx) => this.open(item.full, folder.where.on, cx))
-                  .child(fileBadge(t, item.rel))
+                  .on_click(() => showPanelFile({ path: item.full, on: folder.where.on }))
+                  .child(fileGlyph(t, item.rel))
                   .child(div().flex_none().text_color(t.foreground).child(fileName(item.rel)))
                   .when(parent !== "", (el) =>
                     el.child(div().flex_1().min_w(0).truncate().text_size(META).text_color(t.dim).child(parent)),
@@ -908,8 +769,6 @@ export default class Files extends View {
             .p(8)
             .rounded(RADIUS)
             .bg(t.hover)
-            .border(1)
-            .border_color(t.border)
             .child(image(this.loaded.imagePath).max_w_full().max_h(480).rounded(RADIUS_SMALL)),
         )
         .child(
@@ -929,7 +788,12 @@ export default class Files extends View {
       return div()
         .size_full()
         .on_mouse_down("left", (_e, clicked) => clicked.stop_propagation())
-        .child(Editor.new(this.loaded.state).size_full())
+        .child(
+          Editor.new(this.loaded.state)
+            .font_family(terminalFont() || "JetBrains Mono")
+            .text_size(terminalFontSize())
+            .size_full(),
+        )
     }
 
     return div().size_full().px(PANE_TEXT_X).py(PANE_TEXT_Y).text_color(t.dim).child(this.loaded.message)
@@ -938,10 +802,16 @@ export default class Files extends View {
   render(cx: Context): Element {
     const folder = this.folder
 
-    if (!checking() && (folder.moved() || folder.stale(REFRESH_MS)) && panelShows(FILE_CHILD)) folder.refresh(cx)
+    if (!checking() && panelShows(FILE_CHILD)) {
+      if (folder.moved() || folder.stale(REFRESH_MS)) folder.refresh(cx)
+
+      if (this.filter.trim() !== "") folder.ensureAllFiles(cx)
+    }
 
     const t = themeColors()
-    const file = shownFile()
+    const panel = readPanel()
+    const file = visibleFile(panel)
+    this.mdSource = panel.mdSource
 
     this.follow(file, cx)
 
@@ -954,17 +824,14 @@ export default class Files extends View {
       else if (action === "files-toggle-wrap") this.toggleSoftWrap(cx)
     }
 
-    const treeVisible = this.treeOpen || file === null
+    const treeVisible = panel.filesTreeOpen || file === null
 
     return v_flex()
       .id("files")
       .size_full()
       .min_h(0)
-      .rounded(RADIUS)
       .overflow_hidden()
       .bg(t.background)
-      .border_1()
-      .border_color(t.border)
       .text_color(t.foreground)
       .text_size(BODY)
       .track_focus(this.handle)
@@ -991,7 +858,7 @@ export default class Files extends View {
             .flex_1()
             .min_h(0)
             .child(resizable_panel().child(this.viewer(file, t)))
-            .child(resizable_panel().size(236).size_range(176, 420).child(this.treePanel(t, file))),
+            .child(resizable_panel().size(211).size_range(176, 420).child(this.treePanel(t, file))),
         ),
       )
       .when(!treeVisible, (el) => el.child(div().flex_1().min_h(0).size_full().child(this.viewer(file, t))))

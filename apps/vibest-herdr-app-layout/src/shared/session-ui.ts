@@ -3,14 +3,23 @@ import { type AsyncContext, type Context, type Element } from "gpui-kit"
 import { hc, notify, type PaneInfo, panes, run, setShared, shared, type SpaceInfo, spaces } from "herdr"
 
 import { readable } from "./controls.ts"
-import { resolveSelection, type Selected } from "./focus-target.ts"
+import type { Selected } from "./focus-target.ts"
 import { findNode, MAIN, PROJECT_HOME, RIGHT_PANEL, WORKSPACE } from "./layout-tree.ts"
 import { liveLayout } from "./live-layout.ts"
 import { openMenu } from "./menu-overlay.ts"
 import { clearPanelFocus, isPanelFocused, markPanelClosedNow, recentlyClosedPanel } from "./panel-focus.ts"
-import { closeActivePanelTab, showPanelTab } from "./panel-tabs.ts"
+import { closeActivePanelTab, setPanelMode, updatePanel } from "./panel-tabs.ts"
 import { mainSession, type ProjectGroup } from "./project-groups.ts"
 import { closeStartPage, type MainChild, type ProjectPage, type StartPlace, type StartRequest } from "./project-page.ts"
+import {
+  memberKeyOf,
+  projectHomeKey,
+  projectPageKey,
+  selected,
+  startPlace,
+  startPlaces,
+  startRequest,
+} from "./project-selection.ts"
 import {
   isProjectSpace,
   tabSessionRef,
@@ -76,27 +85,7 @@ const PENDING_LAUNCH_MS = 30_000
 
 const sessionTab = (s: VibestSession): string => `${TAB_PREFIX}${s.session.sessionId}`
 
-export type { Selected, StartPlace }
-
-export const selected = (groups: readonly ProjectGroup[]): Selected | null => {
-  const key = projectPageKey()
-
-  if (key !== null) {
-    const group = groups.find((g) => g.key === key)
-
-    return group ? { group, top: null } : null
-  }
-
-  const f = activeFocus()
-  const tab = f?.tab
-
-  const drawn = new Set([
-    ...panes().flatMap((p) => (p.tab === tab && p.terminal ? [p.terminal] : [])),
-    ...(f?.pane ? [f.terminal, f.shown] : []).filter((t): t is string => Boolean(t)),
-  ])
-
-  return resolveSelection(groups, drawn)
-}
+export { projectHomeKey, projectPageKey, selected, type Selected, startPlace, type StartPlace, startRequest }
 
 export interface ProjectRef {
   readonly key: string
@@ -142,48 +131,23 @@ const recentProjects = (groups: readonly ProjectGroup[]): readonly string[] =>
 
 const START = SIGNAL.starting
 
-export const startRequest = (): StartRequest | null => {
-  const value = shared(START)
-
-  if (!value) return null
-
-  const request: StartRequest = JSON.parse(String(value))
-
-  return request
-}
-
-const syncStartRequest = (allSpaces: readonly SpaceInfo[]): StartRequest | null => {
-  const start = startRequest()
-
-  if (!start || start.originSpace === undefined) return start
-
-  const activeSpace = allSpaces.find((s) => s.active)
-
-  if (activeSpace && !allSpaces.some((s) => s.id === start.originSpace)) {
-    const next = { ...start, originSpace: activeSpace.id }
-    setStart(next)
-
-    return next
-  }
-
-  if (activeSpace && activeSpace.id !== start.originSpace && !isProjectSpace(activeSpace.id)) {
-    showTabs()
-
-    return null
-  }
-
-  return start
-}
-
-export const projectHomeKey = (): string | null =>
-  findNode(liveLayout(), MAIN)?.active === PROJECT_HOME ? (viewState.recentProjects.get()[0] ?? null) : null
-
-export const projectPageKey = (): string | null => startRequest()?.key ?? projectHomeKey()
+const activeTab = (allSpaces: readonly SpaceInfo[]): string | null =>
+  allSpaces.find((s) => s.active)?.tabs.find((t) => t.active)?.id ?? null
 
 export const syncProjectPage = (page: ProjectPage, allSpaces: readonly SpaceInfo[]) => {
-  const tab = allSpaces.find((s) => s.active)?.tabs.find((t) => t.active)?.id ?? null
+  const tab = activeTab(allSpaces)
+  let start = startRequest()
 
-  return page.sync(tab, syncStartRequest(allSpaces), projectHomeKey())
+  if (start && tab !== start.originTab && !allSpaces.some((s) => s.tabs.some((t) => t.id === start?.originTab))) {
+    start = { ...start, originTab: tab }
+    setStart(start)
+  }
+
+  const target = page.sync(tab, start, projectHomeKey())
+
+  if (start && !target) showTabs()
+
+  return target
 }
 
 export type ViewMode = "project" | "space"
@@ -211,9 +175,6 @@ export const followView = (): boolean => {
 export const followMain = (child: MainChild): void => {
   if (findNode(liveLayout(), MAIN)?.active !== child) run("layout.select", { stack: MAIN, child })
 }
-
-export const startPlace = (request: StartRequest): StartPlace | undefined =>
-  request.places.find((p) => p.environmentId === request.environmentId)
 
 const setStart = (request: StartRequest | null): void => setShared(START, request ? JSON.stringify(request) : null)
 
@@ -347,24 +308,6 @@ export const openTop = (group: ProjectGroup, top: VibestSession, cx: Context): v
   if (top.address) showMain(top.address, group, top, cx)
 }
 
-const startPlaces = (group: ProjectGroup): StartPlace[] =>
-  group.members.map(({ project, ...place }) => ({
-    ...place,
-    projectId: project.project.projectId,
-    directory: project.project.directory,
-  }))
-
-export const pagePlace = (groups: () => readonly ProjectGroup[]): StartPlace | undefined => {
-  const start = startRequest()
-
-  if (start) return startPlace(start)
-
-  const key = projectHomeKey()
-  const group = key === null ? undefined : groups().find((g) => g.key === key)
-
-  return group ? startPlaces(group)[0] : undefined
-}
-
 export const newTop = (group: ProjectGroup, fresh: boolean): void => {
   remember(group.key)
   showStart({
@@ -374,7 +317,7 @@ export const newTop = (group: ProjectGroup, fresh: boolean): void => {
     places: startPlaces(group),
     environmentId: group.members[0]!.environmentId,
     launched: null,
-    originSpace: spaces().find((s) => s.active)?.id ?? null,
+    originTab: activeTab(spaces()),
   })
 }
 
@@ -538,11 +481,12 @@ export const closeStartTab = (groups: readonly ProjectGroup[], cx: Context): voi
   closeStartPage(groups, startRequest(), {
     setStart,
     restore: (group) => openProject(group, cx),
-    overview: () => {
+    overview: (group) => {
       clearPanelFocus()
+      updatePanel({ active: "overview" }, memberKeyOf(group.members[0]!))
       run("layout.select", { stack: MAIN, child: PROJECT_HOME })
-      run("layout.show", { id: RIGHT_PANEL })
-      showPanelTab("overview")
+
+      if (findNode(liveLayout(), RIGHT_PANEL)?.hidden) setPanelMode("split")
     },
   })
 }

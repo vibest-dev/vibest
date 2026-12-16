@@ -1,0 +1,103 @@
+import { sameFile, type PanelFile } from "./file-view.ts"
+import { ALL_TABS, closeTab, openTabs, pinnedFirst, type PanelTab } from "./panel-tab-list.ts"
+
+export type IssuesView = "board" | "list"
+
+export type PanelItem = PanelTab | PanelFile
+
+export const isPanelTab = (item: PanelItem): item is PanelTab => ALL_TABS.some((tab) => tab === item)
+
+export interface PanelBadges {
+  readonly agents: number
+  readonly issues: number
+}
+
+export interface PanelState {
+  readonly badges: PanelBadges
+  readonly open: readonly PanelTab[]
+  readonly files: readonly PanelFile[]
+  readonly preview: PanelFile | null
+  readonly active: PanelItem
+  readonly issuesView: IssuesView
+  readonly flipped: readonly string[]
+  readonly filesTreeOpen: boolean
+  readonly mdSource: boolean
+}
+
+export type Panels = Readonly<Record<string, PanelState>>
+
+const initial: PanelState = {
+  badges: { agents: 0, issues: 0 },
+  open: openTabs([]),
+  files: [],
+  preview: null,
+  active: "overview",
+  issuesView: "board",
+  flipped: [],
+  filesTreeOpen: true,
+  mdSource: false,
+}
+
+export const projectPanel = (panels: Panels, key: string): PanelState => {
+  const saved = panels[key]
+
+  return saved ? { ...initial, ...saved, open: openTabs(saved.open) } : initial
+}
+
+export const patchPanel = (panels: Panels, key: string, patch: Partial<PanelState>) => ({
+  ...panels,
+  [key]: { ...projectPanel(panels, key), ...patch },
+})
+
+export const visibleFile = (state: PanelState): PanelFile | null => (isPanelTab(state.active) ? null : state.active)
+
+export const panelChild = (active: PanelItem): string =>
+  !isPanelTab(active) || active === "files" ? "files" : active === "changes" ? "changes" : "agents"
+
+export const openItem = (state: PanelState, item: PanelItem, keep = false): PanelState => {
+  if (isPanelTab(item))
+    return { ...state, active: item, open: state.open.includes(item) ? state.open : [...state.open, item] }
+  const { files, preview } = state
+  const existing = files.find((file) => sameFile(file, item))
+
+  if (existing)
+    return {
+      ...state,
+      active: item,
+      files: item.project ? files.map((file) => (file === existing ? item : file)) : files,
+      preview: keep && sameFile(item, preview) ? null : preview,
+    }
+
+  return {
+    ...state,
+    active: item,
+    open: state.active === "files" ? state.open.filter((tab) => tab !== "files") : state.open,
+    files: preview && !keep ? files.map((file) => (sameFile(file, preview) ? item : file)) : [...files, item],
+    preview: keep ? preview : item,
+  }
+}
+
+export const closeItem = (state: PanelState, item: PanelItem): PanelState => {
+  if (isPanelTab(item)) {
+    const { open, next } = closeTab(state.open, item)
+
+    return { ...state, open, active: item === state.active && next !== null ? next : state.active }
+  }
+
+  const at = state.files.findIndex((file) => sameFile(file, item))
+  const files = state.files.filter((file) => !sameFile(file, item))
+  const rest = { ...state, files, preview: sameFile(item, state.preview) ? null : state.preview }
+
+  if (!sameFile(item, visibleFile(state))) return rest
+  const next = files[Math.min(at, files.length - 1)]
+
+  return openItem(rest, next ?? (item.project ? "library" : "files"))
+}
+
+export const keepOnly = (state: PanelState, item: PanelItem): PanelState => ({
+  ...state,
+  active: item,
+  preview: null,
+  open: pinnedFirst(isPanelTab(item) ? [item] : []),
+  files: isPanelTab(item) ? [] : [item],
+})

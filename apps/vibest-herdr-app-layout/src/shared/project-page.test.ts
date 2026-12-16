@@ -6,7 +6,7 @@ import { projectGroups } from "./project-groups.ts"
 import { closeStartPage, ProjectPage, type StartRequest } from "./project-page.ts"
 import { LOCAL, mockState, projectOf, sessionOf } from "./vibest-mock.ts"
 
-it("leaves a closed start tab on docs Overview until Go to selects Grok in shop", () => {
+it.each(["New session", "Overview"])("Go to selects Grok in shop from docs %s", (from) => {
   const sessions = ["pi", "grok"].map((harness) =>
     sessionOf({ projectId: "shop", sessionId: harness, harness, address: harness }),
   )
@@ -27,22 +27,27 @@ it("leaves a closed start tab on docs Overview until Go to selects Grok in shop"
     places: [],
     environmentId: LOCAL,
     launched: null,
+    originTab: "pi",
   }
 
   let homeKey: string | null = null
 
   expect(page.sync("pi", start, homeKey)?.child).toBe("start")
-  closeStartPage(groups, start, {
-    setStart: (value) => {
-      start = value
-    },
-    restore: () => expect.unreachable(),
-    overview: () => {
-      homeKey = docs.key
-    },
-  })
-  expect(start).toBeNull()
-  expect(page.sync("pi", start, homeKey)).toEqual({ key: docs.key, child: PROJECT_HOME, start: null })
+
+  if (from === "Overview") {
+    closeStartPage(groups, start, {
+      setStart: (value) => {
+        start = value
+      },
+      restore: () => expect.unreachable(),
+      overview: (group) => {
+        homeKey = group.key
+      },
+    })
+    expect(start).toBeNull()
+    expect(page.sync("pi", start, homeKey)).toEqual({ key: docs.key, child: PROJECT_HOME, start: null })
+  }
+
   expect(page.sync("grok", start, homeKey)).toBeNull()
   expect(resolveSelection(groups, new Set(["grok"]))?.top).toBe(sessions[1])
 })

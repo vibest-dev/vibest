@@ -1,12 +1,14 @@
 import { describe, expect, it } from "vitest"
 
 import {
+  breadcrumbMenus,
   dirtyFolderMarks,
   fileBreadcrumb,
   fileVisual,
   filterRepoFiles,
   isImageFile,
   isMutedTreeEntry,
+  relativeFilePath,
 } from "./file-meta.ts"
 
 describe("fileVisual and isImageFile", () => {
@@ -43,6 +45,28 @@ describe("fileVisual and isImageFile", () => {
 })
 
 describe("fileBreadcrumb", () => {
+  it("names workspace and Library files relative to their own roots", () => {
+    const file = { path: "/private/tmp/shop/src/app.ts", on: "mini" }
+    const doc = { path: "/store/artifacts/spec.md", on: "mini", project: { label: "Demo", directory: "/store" } }
+
+    expect(relativeFilePath(file, "/private/tmp/shop/")).toBe("src/app.ts")
+    expect(relativeFilePath(doc, "/private/tmp/shop")).toBe("artifacts/spec.md")
+    expect(relativeFilePath(file, "/other")).toBeNull()
+  })
+
+  it("lists siblings within the project store instead of the workspace", () => {
+    const file = { path: "/store/artifacts/summary.md", on: "mini", project: { label: "Demo", directory: "/store" } }
+    expect(breadcrumbMenus(file, "/repo").map((c) => [c.label, c.directory])).toEqual([
+      ["Demo", "/store"],
+      ["artifacts", "/store/artifacts"],
+      ["summary.md", "/store/artifacts"],
+    ])
+    expect(breadcrumbMenus({ path: "/repo/src/main.ts", on: null }, "/repo").map((c) => c.directory)).toEqual([
+      "/repo",
+      "/repo/src",
+      "/repo/src",
+    ])
+  })
   it("builds root-relative clickable segments for files inside rootCwd", () => {
     expect(fileBreadcrumb("/Users/me/vibest/src/shared/index.ts", "/Users/me/vibest")).toEqual([
       { label: "vibest", relPath: "", isFile: false },
@@ -58,10 +82,18 @@ describe("fileBreadcrumb", () => {
   })
 
   it("shows the artifact's project label instead of its storage directory", () => {
-    const breadcrumb = ["vibest", "artifacts", "docs", "report.md"]
-    expect(
-      fileBreadcrumb("/projects/prj_1/artifacts/docs/report.md", "/projects", breadcrumb).map((part) => part.label),
-    ).toEqual(breadcrumb)
+    const file = {
+      path: "/projects/prj_1/artifacts/docs/report.md",
+      on: "mini",
+      project: { directory: "/projects/prj_1", label: "vibest" },
+    }
+
+    expect(breadcrumbMenus(file, "/projects").map((part) => part.label)).toEqual([
+      "vibest",
+      "artifacts",
+      "docs",
+      "report.md",
+    ])
   })
 
   it("handles files outside rootCwd or without rootCwd cleanly", () => {

@@ -26,6 +26,9 @@ export const CARD_ROW_HEIGHT = 36
 export const TAG_HEIGHT = 20
 export const COLUMN_WIDTH = 220
 
+export const panelDivider = (t: Theme, el: Box, edge: "bottom" | "left" = "bottom"): Box =>
+  (edge === "left" ? el.border_l(1) : el.border_b(1)).border_color(t.border)
+
 export const hoverFill = (t: Theme): Color => `${t.border}80`
 
 export const raisedSurface = (t: Theme, el: Box): Box =>

@@ -1,0 +1,93 @@
+import { checking, panes, shared } from "herdr"
+
+import { resolveSelection, type Selected } from "./focus-target.ts"
+import { findNode, MAIN, PROJECT_HOME } from "./layout-tree.ts"
+import { liveLayout } from "./live-layout.ts"
+import {
+  activeProjectMember,
+  mainSession,
+  projectGroups,
+  type ProjectGroup,
+  type ProjectMember,
+} from "./project-groups.ts"
+import type { StartPlace, StartRequest } from "./project-page.ts"
+import { activeFocus, focusedVibestSession } from "./project-tabs-store.ts"
+import type { VibestState } from "./vibest-model.ts"
+import { SharedVibestState } from "./vibest-source.ts"
+import { SIGNAL } from "./view-state-slots.ts"
+import { viewState } from "./view-state.ts"
+
+export const startRequest = (): StartRequest | null => {
+  const value = shared(SIGNAL.starting)
+
+  if (!value) return null
+
+  const request: StartRequest = JSON.parse(String(value))
+
+  return request
+}
+
+export const projectHomeKey = (): string | null =>
+  findNode(liveLayout(), MAIN)?.active === PROJECT_HOME ? (viewState.recentProjects.get()[0] ?? null) : null
+
+export const projectPageKey = (): string | null => startRequest()?.key ?? projectHomeKey()
+
+export const startPlace = (request: StartRequest): StartPlace | undefined =>
+  request.places.find((p) => p.environmentId === request.environmentId)
+
+export const startPlaces = (group: ProjectGroup): StartPlace[] =>
+  group.members.map(({ project, ...place }) => ({
+    ...place,
+    projectId: project.project.projectId,
+    directory: project.project.directory,
+  }))
+
+export const pagePlace = (groups: () => readonly ProjectGroup[]): StartPlace | undefined => {
+  const start = startRequest()
+
+  if (start) return startPlace(start)
+
+  const key = projectHomeKey()
+  const group = key === null ? undefined : groups().find((g) => g.key === key)
+
+  return group ? startPlaces(group)[0] : undefined
+}
+
+export const selected = (groups: readonly ProjectGroup[]): Selected | null => {
+  const key = projectPageKey()
+
+  if (key !== null) {
+    const group = groups.find((g) => g.key === key)
+
+    return group ? { group, top: null } : null
+  }
+
+  const f = activeFocus()
+  const tab = f?.tab
+
+  const drawn = new Set([
+    ...panes().flatMap((p) => (p.tab === tab && p.terminal ? [p.terminal] : [])),
+    ...(f?.pane ? [f.terminal, f.shown] : []).filter((t): t is string => Boolean(t)),
+  ])
+
+  return resolveSelection(groups, drawn)
+}
+
+const feed = new SharedVibestState()
+
+export const memberKeyOf = (member: ProjectMember): string =>
+  `${member.environmentId}:${member.project.project.projectId}`
+
+export const panelProject = (state: VibestState = feed.state) => {
+  const groups = projectGroups(state)
+  const first = groups[0]
+  const chosen = selected(groups) ?? (first ? { group: first, top: mainSession(first.tops) } : null)
+
+  const fallback =
+    pagePlace(() => groups)?.environmentId ??
+    (checking() ? null : focusedVibestSession(groups, state.sessions, panes())?.session.session.environmentId)
+
+  const member = activeProjectMember(chosen?.group, chosen?.top ?? null, fallback)
+
+  return { chosen, member, key: member ? memberKeyOf(member) : "", groups, sessions: state.sessions }
+}

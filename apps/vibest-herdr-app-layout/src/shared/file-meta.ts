@@ -1,3 +1,14 @@
+import { ProjectFolder } from "@vibest/schema/project-folder"
+
+import type { PanelFile } from "./panel-file.ts"
+
+export const libraryRoots: readonly string[] = [
+  ProjectFolder.notes,
+  ProjectFolder.preferences,
+  ProjectFolder.artifacts,
+  ProjectFolder.memory,
+]
+
 export type FileVisualKind = "badge" | "image" | "file"
 
 export type FileColorKey = "ansi1" | "ansi2" | "ansi3" | "ansi4" | "ansi5" | "ansi6" | "muted"
@@ -87,18 +98,23 @@ export interface BreadcrumbSegment {
 
 const trimTrailingSlash = (value: string): string => (value.length > 1 ? value.replace(/\/+$/, "") : value)
 
-export const fileBreadcrumb = (
-  filePath: string,
-  rootCwd: string | null | undefined,
-  breadcrumb?: readonly string[],
-): readonly BreadcrumbSegment[] => {
+export const relativeFilePath = (file: PanelFile, cwd: string | null | undefined): string | null => {
+  const directory = file.project?.directory ?? cwd
+
+  if (!directory) return null
+  const prefix = directory.endsWith("/") ? directory : directory + "/"
+
+  return file.path.startsWith(prefix) ? file.path.slice(prefix.length) : null
+}
+
+export const fileBreadcrumb = (filePath: string, rootCwd: string | null | undefined): readonly BreadcrumbSegment[] => {
   const cleanFile = trimTrailingSlash(filePath)
 
   if (!cleanFile) return []
 
   const cleanRoot = rootCwd ? trimTrailingSlash(rootCwd) : ""
 
-  if (!breadcrumb && cleanRoot && (cleanFile === cleanRoot || cleanFile.startsWith(`${cleanRoot}/`))) {
+  if (cleanRoot && (cleanFile === cleanRoot || cleanFile.startsWith(`${cleanRoot}/`))) {
     const rootLabel = cleanRoot.split("/").filter(Boolean).pop() ?? cleanRoot
     const rel = cleanFile === cleanRoot ? "" : cleanFile.slice(cleanRoot.length + 1)
     const parts = rel ? rel.split("/").filter(Boolean) : []
@@ -116,13 +132,30 @@ export const fileBreadcrumb = (
   }
 
   const parts = cleanFile.split("/").filter(Boolean)
-  const shown = breadcrumb ?? parts.slice(-3)
+  const shown = parts.slice(-3)
 
   return shown.map((label, i) => ({
     label,
     relPath: "",
     isFile: i === shown.length - 1,
   }))
+}
+
+export const breadcrumbMenus = (file: PanelFile, cwd: string | null) => {
+  const root = file.project?.directory ?? cwd
+  const parts = fileBreadcrumb(file.path, root)
+  const paths = file.path.split("/")
+
+  return parts.map(({ label, isFile }, i) => {
+    const path = paths.slice(0, paths.length - parts.length + i + 1).join("/")
+
+    return {
+      label: i === 0 && file.project ? file.project.label : label,
+      path,
+      isFile,
+      directory: isFile ? path.slice(0, path.lastIndexOf("/")) || "/" : path,
+    }
+  })
 }
 
 export interface FolderMarks {

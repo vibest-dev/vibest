@@ -15,7 +15,7 @@ export interface StartRequest {
   readonly environmentId: string
   readonly launched: SessionRef | null
   readonly attempt?: number
-  readonly originSpace?: string | null
+  readonly originTab: string | null
 }
 
 export type MainChild = "terminals" | "start" | typeof PROJECT_HOME
@@ -29,7 +29,7 @@ interface PageTarget {
 interface CloseActions {
   setStart(request: null): void
   restore(group: ProjectGroup): void
-  overview(): void
+  overview(group: ProjectGroup): void
 }
 
 export const closeStartPage = (
@@ -44,18 +44,21 @@ export const closeStartPage = (
   if (group.tops.length > 0) return actions.restore(group)
 
   actions.setStart(null)
-  actions.overview()
+  actions.overview(group)
 }
 
 export class ProjectPage {
   private originTab: string | null | undefined
 
   sync(tab: string | null, start: StartRequest | null, homeKey: string | null): PageTarget | null {
-    if (start || homeKey === null || this.originTab === undefined) this.originTab = tab
+    if (start) this.originTab = start.originTab
+    else if (homeKey === null || this.originTab === undefined) this.originTab = tab
+
+    if (this.originTab !== tab) return null
 
     if (start) return { key: start.key, start, child: "start" }
 
-    if (homeKey !== null && this.originTab === tab) return { key: homeKey, start: null, child: PROJECT_HOME }
+    if (homeKey !== null) return { key: homeKey, start: null, child: PROJECT_HOME }
 
     return null
   }

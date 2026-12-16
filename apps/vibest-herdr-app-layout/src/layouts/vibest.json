@@ -75,13 +75,21 @@
           "id": "project-view",
           "type": "row",
           "background": "chrome",
-          "gap": 4,
+          "gap": 0,
           "children": [
             {
               "id": "workspace-main",
               "type": "column",
               "background": "background",
               "children": [
+                {
+                  "id": "chat-tabs",
+                  "type": "block",
+                  "hidden": true,
+                  "size": { "px": 44 },
+                  "window_drag": true,
+                  "content": { "mod": "vibest-panel-tabs" }
+                },
                 {
                   "id": "topbar",
                   "type": "block",
@@ -142,29 +150,23 @@
                 }
               ],
               "resizable": false,
-              "min": 320,
-              "border": {
-                "width": 1,
-                "color": "border"
-              },
-              "radius": 8
+              "min": 320
             },
             {
               "id": "right-panel",
               "type": "column",
               "hidden": false,
               "size": {
-                "weight": 0.9
+                "weight": 1.4
               },
               "min": 364,
-              "max": 900,
               "background": "background",
               "children": [
                 {
                   "id": "right-tabs",
                   "type": "block",
                   "size": {
-                    "px": 34
+                    "px": 44
                   },
                   "content": {
                     "mod": "vibest-panel-tabs"
@@ -207,17 +209,12 @@
                   "resizable": false
                 }
               ],
-              "resizable": false,
-              "border": {
-                "width": 1,
-                "color": "border"
-              },
-              "radius": 8
+              "resizable": false
             }
           ],
           "divider": {
-            "width": 2,
-            "color": "#00000000",
+            "width": 1,
+            "color": "border",
             "hover": "muted"
           },
           "padding": [6, 0]

@@ -196,10 +196,7 @@ export const changesView = (t: Theme, ui: ChangesUi): Element => {
     .size_full()
     .min_h(0)
     .overflow_hidden()
-    .rounded(RADIUS)
     .bg(t.background)
-    .border_1()
-    .border_color(t.border)
     .text_color(t.foreground)
     .text_size(BODY)
     .child(

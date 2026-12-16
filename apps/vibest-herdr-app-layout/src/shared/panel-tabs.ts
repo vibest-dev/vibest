@@ -1,46 +1,30 @@
 import { run, setShared, shared } from "herdr"
 
-import { openFiles, type PanelFile, sameFile, setOpenFiles, setShownFile, shownFile } from "./file-view.ts"
-import { findNode, RIGHT_PANEL, RIGHT_STACK } from "./layout-tree.ts"
+import { findNode, type PanelMode, panelMode, panelVisibility, RIGHT_PANEL, RIGHT_STACK } from "./layout-tree.ts"
 import { liveLayout } from "./live-layout.ts"
-import { closeTab, type InspectorTab, type PanelTab } from "./panel-tab-list.ts"
+import type { PanelFile } from "./panel-file.ts"
+import {
+  closeItem,
+  keepOnly,
+  openItem,
+  type PanelItem,
+  type PanelState,
+  patchPanel,
+  projectPanel,
+} from "./panel-state.ts"
+import type { PanelTab } from "./panel-tab-list.ts"
+import { panelProject } from "./project-selection.ts"
 import { SIGNAL } from "./view-state-slots.ts"
 import { viewState } from "./view-state.ts"
 
 export type { InspectorTab, PanelTab } from "./panel-tab-list.ts"
 
-export interface PanelBadges {
-  readonly agents: number
-  readonly issues: number
-}
-
-const BADGES = SIGNAL.inspectorBadges
+export const readPanel = (key = panelProject().key): PanelState => projectPanel(viewState.panels.get(), key)
 
 export const issuesShownAt = (): number => Number(shared(SIGNAL.issuesShownAt) ?? 0)
 
-export const inspectorTab = (): InspectorTab => viewState.inspectorTab.get()
-
-export const shownPanelTab = (stackChild: string | undefined): PanelTab =>
-  stackChild === "files" || stackChild === "changes" ? stackChild : inspectorTab()
-
-export const openPanelTabs = (): readonly PanelTab[] => viewState.panelTabs.get()
-
-export const setOpenPanelTabs = (open: readonly PanelTab[]): void => {
-  viewState.panelTabs.set(open)
-}
-
-export const showPanelTab = (tab: PanelTab): void => {
-  const open = openPanelTabs()
-
-  if (!open.includes(tab)) setOpenPanelTabs([...open, tab])
-
-  if (tab === "files") setShownFile(null)
-
-  if (tab === "files" || tab === "changes") return run("layout.select", { stack: RIGHT_STACK, child: tab })
-
-  if (tab === "issues") setShared(SIGNAL.issuesShownAt, String(Date.now()))
-  viewState.inspectorTab.set(tab)
-  run("layout.select", { stack: RIGHT_STACK, child: "agents" })
+export const updatePanel = (patch: Partial<PanelState>, key = panelProject().key): void => {
+  viewState.panels.setIfChanged(patchPanel(viewState.panels.get(), key, patch))
 }
 
 export const FILE_CHILD = "files"
@@ -51,86 +35,31 @@ export const panelShows = (child: string): boolean => {
   return findNode(root, RIGHT_PANEL)?.hidden !== true && findNode(root, RIGHT_STACK)?.active === child
 }
 
-export const showPanelFile = (file: PanelFile): void => {
-  const open = openFiles()
+export const setPanelMode = (mode: PanelMode): void => {
+  const root = liveLayout()
 
-  const existing = open.find((f) => sameFile(f, file))
-
-  if (!existing) setOpenFiles([...open, file])
-  else if (file.artifactBreadcrumb) viewState.panelFiles.setIfChanged(open.map((f) => (f === existing ? file : f)))
-
-  setShownFile(file.artifactBreadcrumb ? { ...file, shownAt: Date.now() } : file)
-  run("layout.select", { stack: RIGHT_STACK, child: FILE_CHILD })
+  for (const [id, visible] of Object.entries(panelVisibility(mode))) {
+    if (Boolean(findNode(root, id)?.hidden) === visible) run(visible ? "layout.show" : "layout.hide", { id })
+  }
 }
 
-export const replaceFilesTab = (file: PanelFile): void => {
-  const rest = openPanelTabs().filter((tab) => tab !== "files")
+const showItem = (item: PanelItem, keep = false): void => {
+  if (item === "issues") setShared(SIGNAL.issuesShownAt, String(Date.now()))
+  updatePanel(openItem(readPanel(), item, keep))
 
-  if (rest.length > 0) setOpenPanelTabs(rest)
-
-  showPanelFile(file)
+  if (panelMode(liveLayout()) === "chat") setPanelMode("panel")
 }
 
-export const closePanelFile = (file: PanelFile, showing: boolean): void => {
-  const open = openFiles()
-  const at = open.findIndex((f) => sameFile(f, file))
-  const rest = open.filter((f) => !sameFile(f, file))
-
-  setOpenFiles(rest)
-
-  if (!showing) return
-
-  const next = rest[Math.min(Math.max(at, 0), rest.length - 1)]
-
-  if (next) return showPanelFile(next)
-
-  setShownFile(null)
-  showPanelTab("files")
-}
+export const showPanelTab = (tab: PanelTab): void => showItem(tab)
+export const showPanelFile = (file: PanelFile, keep = false): void => showItem(file, keep)
+export const closePanelItem = (item: PanelItem): void => updatePanel(closeItem(readPanel(), item))
+export const closeOtherPanelItems = (item: PanelItem): void => updatePanel(keepOnly(readPanel(), item))
 
 export const closeActivePanelTab = (): boolean => {
-  const root = liveLayout()
-  const panel = findNode(root, RIGHT_PANEL)
+  const panel = findNode(liveLayout(), RIGHT_PANEL)
 
-  if (!panel || panel.hidden === true) return false
-
-  const child = findNode(root, RIGHT_STACK)?.active
-  const file = shownFile()
-
-  if (child === FILE_CHILD && file !== null) {
-    closePanelFile(file, true)
-
-    return true
-  }
-
-  const open = openPanelTabs()
-
-  if (open.length > 1) {
-    const shown = shownPanelTab(child)
-    const { open: rest, next } = closeTab(open, shown)
-
-    setOpenPanelTabs(rest)
-
-    if (next !== null) showPanelTab(next)
-  }
+  if (!panel || panel.hidden) return false
+  closePanelItem(readPanel().active)
 
   return true
-}
-
-const noBadges: PanelBadges = { agents: 0, issues: 0 }
-
-export const panelBadges = (): PanelBadges => {
-  const raw = String(shared(BADGES) ?? "")
-
-  if (raw === "") return noBadges
-
-  const badges: PanelBadges = JSON.parse(raw)
-
-  return badges
-}
-
-export const publishBadges = (badges: PanelBadges): void => {
-  const raw = JSON.stringify(badges)
-
-  if (raw !== String(shared(BADGES) ?? "")) setShared(BADGES, raw)
 }

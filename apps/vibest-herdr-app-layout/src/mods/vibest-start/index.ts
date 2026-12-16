@@ -173,12 +173,14 @@ export default class Start extends View {
 
     return v_flex()
       .size_full()
+      .px(16)
       .items_center()
       .justify_center()
       .bg(t.background)
       .child(
         v_flex()
-          .w(WIDTH)
+          .w_full()
+          .max_w(WIDTH)
           .gap(8)
           .child(
             div()
