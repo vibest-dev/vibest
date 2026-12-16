@@ -146,7 +146,8 @@ export default class Start extends View {
       .bg(t.background)
       .child(
         v_flex()
-          .w(WIDTH)
+          .w_full()
+          .max_w(WIDTH)
           .gap(8)
           .child(
             div()

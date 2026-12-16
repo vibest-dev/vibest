@@ -12,7 +12,7 @@ Vibest's own interface for [herdr-app](https://herdr.dev) 0.1.21. Not published 
   project's last conversation shows its start page.
 - **The middle**: the conversation's terminal, or the project start page where you pick a harness.
 - **The right panel**: Overview, Agents and Issues. Use **+** to open Notes, Library, Files, Changes or a closed tab.
-  Click a file to preview it in italics. Double-click the tab to keep it when you preview another file. Each project
+  Click a file to open an italic tab marked **Preview**. Double-click the tab to keep it when you preview another file. Each project
   remembers its tabs, selection, issue view and folds. In full screen, the first tab returns to the project chat.
 
 An environment that is connecting, needs a login or runs another vibest version shows under the project list with
@@ -164,7 +164,8 @@ its tab opens, or its open attention count changes; `issue.updated` rows from th
 The Issues tab lists only issues and its badge counts open issues. Overview and Agents still show attention items.
 
 Library lists the project folder returned by `project.current` on its own machine: notes, preferences, artifacts and
-memory. It shows the five most recently modified files above a sortable tree, never session storage or scratch files.
+memory. It shows the five most recently modified files above a tree sortable by name, size or modification time.
+Markdown previews omit YAML front matter. Source shows the original text. Library excludes session storage and scratch files.
 Files browses the workspace instead. The same viewer opens files from either source, with sibling menus in the
 breadcrumb and a Preview/Source switch for Markdown. The first time this layout loads, each project starts with the
 default tabs: the former shared panel selection did not record which project owned its open files.

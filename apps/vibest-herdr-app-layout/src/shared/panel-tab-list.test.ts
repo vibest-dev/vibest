@@ -1,7 +1,16 @@
 import { expect, test } from "vitest"
 
 import type { PanelFile } from "./file-view.ts"
-import { activePanelTab, closeTab, panelTabWidth, ALL_TABS, tabClosable, moveTab, openTabs } from "./panel-tab-list.ts"
+import {
+  activePanelTab,
+  closeTab,
+  panelTabWidth,
+  ALL_TABS,
+  FILE_TAB_WIDTH,
+  tabClosable,
+  moveTab,
+  openTabs,
+} from "./panel-tab-list.ts"
 
 test("only some tabs are open until the user opens more", () => {
   expect(ALL_TABS.filter((tab) => !openTabs([]).includes(tab))).toEqual(["notes", "library", "files", "changes"])
@@ -61,9 +70,11 @@ test("activePanelTab returns -1 when no open built-in or file tab matches", () =
 })
 
 test("tabs share available space and scroll before losing their labels", () => {
-  expect(panelTabWidth(408, 3, 4)).toBeCloseTo(400 / 3)
-  expect(panelTabWidth(360, 7, 4)).toBe(112)
-  expect(panelTabWidth(800, 3, 4)).toBe(160)
+  expect(panelTabWidth(408, 3, 0, 4)).toBeCloseTo(400 / 3)
+  expect(panelTabWidth(360, 7, 0, 4)).toBe(120)
+  expect(panelTabWidth(800, 3, 0, 4)).toBe(160)
+  expect(panelTabWidth(408 + FILE_TAB_WIDTH + 4, 3, 1, 4)).toBeCloseTo(400 / 3)
+  expect(panelTabWidth(360, 4, 2, 4)).toBe(120)
   const open = ["overview", "agents", "issues"] as const
   expect(tabClosable("overview", open)).toBe(false)
   expect(tabClosable("agents", open)).toBe(true)

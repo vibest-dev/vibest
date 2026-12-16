@@ -8,6 +8,7 @@ import { isMarkdown } from "../../shared/file-editor.ts"
 import { libraryRoots } from "../../shared/file-meta.ts"
 import { fileName } from "../../shared/file-view.ts"
 import { icon, iconButton, INLINE_ICON } from "../../shared/icon-button.ts"
+import { markdownDocument } from "../../shared/markdown.ts"
 import { showPanelFile } from "../../shared/panel-tabs.ts"
 import type { ProjectMember } from "../../shared/project-groups.ts"
 import { BODY, META } from "../../shared/text-size.ts"
@@ -17,11 +18,14 @@ import {
   fileSize,
   folderKey,
   libraryEntries,
+  type LibraryColumn,
   type LibraryEntry,
+  type LibrarySort,
   libraryRows,
   listLibrary,
   modifiedDate,
   recentFiles,
+  sortBy,
 } from "./library-data.ts"
 import { LOADING, type ProjectBundle } from "./panel-data.ts"
 import { noProject, paneText } from "./panel-parts.ts"
@@ -39,8 +43,8 @@ const thumbnails = async (where: Location, entries: readonly LibraryEntry[]) => 
       const text = await readTextFile(where.directory + "/" + entry.path, { on: where.on }).catch((): null => null)
 
       if (text) {
-        const { shown, more } = Text.cap(text.trim().split("\n"), 6)
-        previews.set(entry.path, shown.join("\n") + (more ? "…" : ""))
+        const { title, body } = markdownDocument(text)
+        previews.set(entry.path, title || Text.cut(body.trim(), 120))
       }
     }),
   )
@@ -48,19 +52,19 @@ const thumbnails = async (where: Location, entries: readonly LibraryEntry[]) => 
   return previews
 }
 
-const metadata = (t: Theme, size: string, date: string): Element =>
+const metadata = (t: Theme, size: string | Element, date: string | Element): Element =>
   h_flex()
     .flex_none()
     .text_size(META)
     .text_color(t.muted)
     .child(div().w(76).child(size))
-    .child(div().w(68).text_right().child(date))
+    .child(div().w(80).text_right().child(date))
 
 export class Library {
   where?: Location
   entries: LibraryEntry[] = []
   previews = new Map<string, string>()
-  descending = false
+  sort: LibrarySort = { column: "name", descending: false }
   message = ""
 
   follow(directory: string | undefined, on: string | null | undefined, cx: AsyncContext): void {
@@ -78,7 +82,7 @@ export class Library {
     this.message = LOADING
     cx.spawn(async (task) => {
       try {
-        const r = await exec("sh", ["-c", listLibrary, "library", ...libraryRoots], { cwd: directory, on })
+        const r = await exec("sh", ["-c", listLibrary, "library", directory, ...libraryRoots], { on })
 
         if (r.code !== 0) throw new Error("Couldn't read the project folder")
         const entries = libraryEntries(r.stdout)
@@ -96,6 +100,23 @@ export class Library {
 
       task.notify()
     })
+  }
+
+  heading(column: LibraryColumn, label: string): Element {
+    const active = this.sort.column === column
+    const arrow = this.sort.descending ? " ↓" : " ↑"
+
+    return div()
+      .id("library-" + column)
+      .role("button")
+      .accessibility_label("Sort by " + column)
+      .when(column === "name", (el) => el.flex_1().min_w(0))
+      .cursor_pointer()
+      .on_click((_e, cx) => {
+        this.sort = sortBy(this.sort, column)
+        cx.notify()
+      })
+      .child(label + (active ? arrow : ""))
   }
 
   card(t: Theme, entry: LibraryEntry, open: (path: string) => void): Element {
@@ -158,7 +179,7 @@ export class Library {
       return paneText(t, member.machine === undefined || bundle?.loadFailed ? "Project folder unavailable" : LOADING)
     const project = { directory: where.directory, label: label ?? "Project" }
     const open = (path: string) => showPanelFile({ path: where.directory + "/" + path, on: where.on, project })
-    const rows = libraryRows(this.entries, flipped, this.descending)
+    const rows = libraryRows(this.entries, flipped, this.sort)
     const recent = recentFiles(this.entries)
 
     return v_flex()
@@ -210,24 +231,8 @@ export class Library {
                 .bg(t.hover)
                 .rounded(RADIUS)
                 .map((row) => panelDivider(t, row))
-                .child(
-                  h_flex()
-                    .id("library-name")
-                    .role("button")
-                    .accessibility_label("Sort by name")
-                    .flex_1()
-                    .min_w(0)
-                    .gap(6)
-                    .items_center()
-                    .cursor_pointer()
-                    .on_click((_e, cx) => {
-                      this.descending = !this.descending
-                      cx.notify()
-                    })
-                    .child("Name")
-                    .child(this.descending ? "↓" : "↑"),
-                )
-                .child(metadata(t, "Size", "Modified")),
+                .child(this.heading("name", "Name"))
+                .child(metadata(t, this.heading("size", "Size"), this.heading("modified", "Modified"))),
             )
             .children(
               rows.map((entry) => {

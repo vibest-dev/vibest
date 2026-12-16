@@ -15,6 +15,7 @@ import { isPanelTab, panelChild, type PanelItem, type PanelState, visibleFile } 
 import {
   activePanelTab,
   ALL_TABS,
+  FILE_TAB_WIDTH,
   tabClosable,
   panelTabWidth,
   moveTab,
@@ -94,7 +95,8 @@ export default class PanelTabs extends View {
 
   tab(t: Theme, state: PanelState, item: PanelItem, index: number, on: boolean, badge: number): Element {
     const builtIn = isPanelTab(item)
-    const label = builtIn ? PANEL_LABELS[item] : fileName(item.path)
+    const title = builtIn ? PANEL_LABELS[item] : fileName(item.path)
+    const label = badge > 0 ? title + " " + badge : title
     const id = builtIn ? `panel-tab-${item}` : `panel-file-${index}`
     const closable = !builtIn || tabClosable(item, state.open)
     const preview = !builtIn && sameFile(item, state.preview)
@@ -102,9 +104,9 @@ export default class PanelTabs extends View {
     return h_flex()
       .id(id)
       .role("tab")
-      .accessibility_label(label)
+      .accessibility_label(preview ? label + ", preview" : label)
       .h(TAB_HEIGHT)
-      .w(this.width)
+      .w(builtIn ? this.width : FILE_TAB_WIDTH)
       .flex_none()
       .pl(8)
       .pr(4)
@@ -114,7 +116,7 @@ export default class PanelTabs extends View {
       .map((el) => cardTab(t, el, on))
       .when(this.dragged === item, (el) => el.opacity(0.6))
       .cursor_pointer()
-      .tooltip(builtIn ? label : item.path)
+      .tooltip(builtIn ? label : item.path + (preview ? " · Double-click to keep" : ""))
       .on_hover((hovered, cx) => {
         if (hovered) this.hovered = id
         else if (this.hovered === id) this.hovered = null
@@ -149,7 +151,7 @@ export default class PanelTabs extends View {
           .when(preview, (el) => el.italic())
           .child(label),
       )
-      .when(badge > 0, (el) => el.child(div().flex_none().text_size(META).text_color(t.dim).child(String(badge))))
+      .when(preview, (el) => el.child(div().flex_none().text_size(META).text_color(t.muted).child("Preview")))
       .when(closable && (on || (this.hovered === id && this.dragged === null)), (el) =>
         el.child(
           iconButton(t, `${id}-x`, "x", () => closePanelItem(item))
@@ -177,7 +179,7 @@ export default class PanelTabs extends View {
 
     const state = readPanel(key)
     const { open, files, badges } = state
-    this.width = panelTabWidth(this.stripWidth, open.length + files.length + Number(full), GAP)
+    this.width = panelTabWidth(this.stripWidth, open.length + Number(full), files.length, GAP)
     const child = panelChild(state.active)
     const closed = ALL_TABS.filter((tab) => !open.includes(tab))
     const active = activePanelTab(open, files, isPanelTab(state.active) ? state.active : null, visibleFile(state))

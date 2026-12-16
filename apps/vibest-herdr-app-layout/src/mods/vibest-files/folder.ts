@@ -183,7 +183,7 @@ export class Folder {
     })
   }
 
-  revealFolder(relFolder: string, cx: Context): void {
+  revealFolder(relFolder: string, cx: Pick<Context, "spawn">): void {
     const where = this.where
 
     if (!where.cwd || !relFolder) return
@@ -199,11 +199,7 @@ export class Folder {
       if (!this.entries.has(folder) && !this.pending.has(folder)) missing.push(folder)
     }
 
-    if (missing.length === 0) {
-      cx.notify()
-
-      return
-    }
+    if (missing.length === 0) return
 
     for (const folder of missing) this.pending.add(folder)
 
@@ -223,11 +219,9 @@ export class Folder {
         spawned.notify()
       }
     })
-
-    cx.notify()
   }
 
-  reveal(filePath: string, cx: Context): void {
+  reveal(filePath: string, cx: Pick<Context, "spawn">): void {
     const cwd = this.where.cwd
 
     if (!cwd) return

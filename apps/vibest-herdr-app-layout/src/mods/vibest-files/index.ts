@@ -19,6 +19,7 @@ import { editorState, isMarkdown, type Loaded, markdownView } from "../../shared
 import { dirtyFolderMarks, filterRepoFiles, isImageFile, isMutedTreeEntry } from "../../shared/file-meta.ts"
 import { fileName, type PanelFile } from "../../shared/file-view.ts"
 import { CHROME_ICON, EMPTY_STATE_ICON, icon, iconButton, INLINE_ICON } from "../../shared/icon-button.ts"
+import { markdownDocument } from "../../shared/markdown.ts"
 import { PANE_INSET, PANE_TEXT_X, PANE_TEXT_Y, ROW_X, ROW_Y } from "../../shared/metrics.ts"
 import { markPanelClosedNow, setPanelFocus } from "../../shared/panel-focus.ts"
 import { visibleFile } from "../../shared/panel-state.ts"
@@ -31,7 +32,7 @@ import {
   showPanelFile,
   showPanelTab,
 } from "../../shared/panel-tabs.ts"
-import { BODY, META, terminalFontSize } from "../../shared/text-size.ts"
+import { BODY, META, terminalFont, terminalFontSize } from "../../shared/text-size.ts"
 import { type Theme, themeColors } from "../../shared/theme-colors.ts"
 import { panelDivider, RADIUS, RADIUS_SMALL } from "../../shared/tokens.ts"
 import { Breadcrumbs } from "./breadcrumbs.ts"
@@ -132,7 +133,7 @@ export default class Files extends View {
       this.filter = this.filterInput.value()
       changed.notify()
     })
-    this.filterInput.on("submit", (_e, submitted) => {
+    this.filterInput.on("submit", () => {
       const cwd = this.folder.where.cwd
 
       if (!cwd || this.filter.trim() === "") return
@@ -143,7 +144,7 @@ export default class Files extends View {
 
       const root = cwd.length > 1 ? cwd.replace(/\/+$/, "") : cwd
 
-      this.open(`${root}/${first}`, this.folder.where.on, submitted)
+      showPanelFile({ path: `${root}/${first}`, on: this.folder.where.on })
     })
 
     if (checking()) return
@@ -189,12 +190,6 @@ export default class Files extends View {
   setTreeOpen(open: boolean, cx: Context): void {
     updatePanel({ filesTreeOpen: open })
     cx.notify()
-  }
-
-  open(path: string, on: string | null, cx: Context, keep = false): void {
-    showPanelFile({ path, on }, keep)
-
-    this.folder.reveal(path, cx)
   }
 
   toggleMarkdownMode(file: PanelFile, cx: Context): void {
@@ -288,7 +283,7 @@ export default class Files extends View {
           loaded.message = "Binary file · no text preview"
         } else if (isMarkdown(file.path)) {
           loaded.rawText = text
-          loaded.markdown = text
+          loaded.markdown = markdownDocument(text).body
           loaded.message = ""
 
           if (this.mdSource) {
@@ -457,7 +452,9 @@ export default class Files extends View {
             openFileTreeContextMenu({ fullPath: full, relPath: path, on: folder.where.on, isDir: entry.dir })
           })
           .on_click((event, cx) =>
-            entry.dir ? folder.toggle(path, cx) : this.open(full, folder.where.on, cx, event.click_count === 2),
+            entry.dir
+              ? folder.toggle(path, cx)
+              : showPanelFile({ path: full, on: folder.where.on }, event.click_count === 2),
           )
           .child(
             entry.dir
@@ -544,7 +541,7 @@ export default class Files extends View {
           cx.stop_propagation()
           openFileTreeContextMenu({ fullPath: full, relPath, on: folder.where.on, isDir: false })
         })
-        .on_click((event, cx) => this.open(full, folder.where.on, cx, event.click_count === 2))
+        .on_click((event) => showPanelFile({ path: full, on: folder.where.on }, event.click_count === 2))
         .child(fileGlyph(t, relPath))
         .child(div().flex_none().child(fileName(relPath)))
         .when(parent !== "", (el) =>
@@ -710,7 +707,7 @@ export default class Files extends View {
                   .rounded(RADIUS)
                   .cursor_pointer()
                   .hover((s) => s.bg(t.hover))
-                  .on_click((_e, cx) => this.open(item.full, folder.where.on, cx))
+                  .on_click(() => showPanelFile({ path: item.full, on: folder.where.on }))
                   .child(fileGlyph(t, item.rel))
                   .child(div().flex_none().text_color(t.foreground).child(fileName(item.rel)))
                   .when(parent !== "", (el) =>
@@ -788,7 +785,12 @@ export default class Files extends View {
       return div()
         .size_full()
         .on_mouse_down("left", (_e, clicked) => clicked.stop_propagation())
-        .child(Editor.new(this.loaded.state).size_full())
+        .child(
+          Editor.new(this.loaded.state)
+            .font_family(terminalFont() || "JetBrains Mono")
+            .text_size(terminalFontSize())
+            .size_full(),
+        )
     }
 
     return div().size_full().px(PANE_TEXT_X).py(PANE_TEXT_Y).text_color(t.dim).child(this.loaded.message)

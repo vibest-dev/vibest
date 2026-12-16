@@ -1,6 +1,9 @@
 import { Text } from "@vibest/schema/text"
 
 export const listLibrary = `set -e
+[ -e "$1" ] || exit 0
+cd "$1"
+shift
 for path do
   if [ -e "$path" ]; then
     if [ "$(uname)" = Darwin ]; then
@@ -35,7 +38,23 @@ export const recentFiles = (entries: readonly LibraryEntry[]): LibraryEntry[] =>
 
 export const folderKey = (path: string) => `library:${path}`
 
-export const libraryRows = (entries: readonly LibraryEntry[], expanded: ReadonlySet<string>, descending: boolean) => {
+export type LibraryColumn = "name" | "size" | "modified"
+
+export interface LibrarySort {
+  readonly column: LibraryColumn
+  readonly descending: boolean
+}
+
+export const sortBy = (sort: LibrarySort, column: LibraryColumn): LibrarySort => ({
+  column,
+  descending: sort.column === column ? !sort.descending : column !== "name",
+})
+
+export const libraryRows = (
+  entries: readonly LibraryEntry[],
+  expanded: ReadonlySet<string>,
+  { column, descending }: LibrarySort,
+) => {
   const children = new Map<string, LibraryEntry[]>()
 
   for (const entry of entries) {
@@ -49,7 +68,12 @@ export const libraryRows = (entries: readonly LibraryEntry[], expanded: Readonly
 
   const visit = (path: string): void => {
     const list = children.get(path) ?? []
-    list.sort((a, b) => Number(b.dir) - Number(a.dir) || (descending ? -1 : 1) * a.path.localeCompare(b.path))
+    list.sort((a, b) => {
+      if (a.dir !== b.dir) return a.dir ? -1 : 1
+      const delta = column === "name" || (column === "size" && a.dir) ? 0 : a[column] - b[column]
+
+      return (descending ? -1 : 1) * (delta || a.path.localeCompare(b.path))
+    })
 
     for (const entry of list) {
       rows.push(entry)

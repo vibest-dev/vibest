@@ -92,7 +92,9 @@ export const activePanelTab = (
   return tabIndex >= 0 ? { index: tabIndex, key: `tab:${shown}` } : { index: -1, key: null }
 }
 
-export const panelTabWidth = (room: number, count: number, gap: number): number =>
-  Math.max(112, Math.min(160, (room - gap * (count - 1)) / count))
+export const FILE_TAB_WIDTH = 232
+
+export const panelTabWidth = (room: number, count: number, files: number, gap: number): number =>
+  Math.max(120, Math.min(160, (room - files * (FILE_TAB_WIDTH + gap) - gap * (count - 1)) / count))
 
 export const tabClosable = (tab: PanelTab, open: readonly PanelTab[]): boolean => open.length > 1 && tab !== PINNED_TAB
