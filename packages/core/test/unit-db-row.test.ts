@@ -63,6 +63,30 @@ it.effect("processesAt binds the live processes at that runtime and terminal", (
   }).pipe(Effect.provide(database(memorySqlOnly))),
 )
 
+it.effect("leftTerminals lists the terminal an exited, unarchived session left that no live process uses", () =>
+  Effect.gen(function* () {
+    const sessionStore = yield* SessionStore.Service
+    const project = yield* projectOf("r")
+
+    const exited = (id: string, terminal: { readonly id: string }) =>
+      sessionStore.insertSession(session(id, { terminal, exitedAt: 5, createdAt: 0 }), project)
+
+    yield* exited("ses_aaaaaaaaaaaaLeftSession001", { id: "pane-left" })
+    yield* exited("ses_bbbbbbbbbbbbReusedPane0001", { id: "pane-reused" })
+    yield* sessionStore.insertSession(
+      session("ses_ccccccccccccLiveSession001", { terminal: { id: "pane-reused" } }),
+      project,
+    )
+    yield* sessionStore.insertSession(
+      session("ses_ddddddddddddLiveSession002", { terminal: { id: "pane-live" } }),
+      project,
+    )
+    yield* exited("ses_eeeeeeeeeeeeArchivedSess01", { id: "pane-archived" })
+    yield* sessionStore.archive("ses_eeeeeeeeeeeeArchivedSess01")
+    assert.deepStrictEqual(yield* sessionStore.leftTerminals, [{ runtime: RUNTIME, target: { id: "pane-left" } }])
+  }).pipe(Effect.provide(database(memorySqlOnly))),
+)
+
 it.effect("reopening a Claude root session with Pi stores Pi as its choice", () =>
   Effect.gen(function* () {
     const sessionStore = yield* SessionStore.Service
