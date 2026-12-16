@@ -1,0 +1,287 @@
+{
+  "id": "root",
+  "type": "row",
+  "titlebar": "none",
+  "theme": {
+    "light": "vibest-light",
+    "dark": "vibest-dark"
+  },
+  "traffic_lights": [15, 19],
+  "preview": "layouts/vibest.svg",
+  "terminal_menu": "vibest-context-menu",
+  "terminal_padding": [4, 4],
+  "background": "chrome",
+  "children": [
+    {
+      "id": "sidebar",
+      "type": "column",
+      "size": {
+        "px": 256
+      },
+      "min": 208,
+      "max": 480,
+      "background": "chrome",
+      "resizable": false,
+      "children": [
+        {
+          "id": "sidebar-header",
+          "type": "block",
+          "size": {
+            "px": 41
+          },
+          "window_drag": true,
+          "content": {
+            "mod": "vibest-sidebar-header"
+          }
+        },
+        {
+          "id": "sidebar-lists",
+          "type": "block",
+          "content": {
+            "mod": "vibest-sidebar"
+          }
+        },
+        {
+          "id": "sidebar-footer",
+          "type": "block",
+          "size": {
+            "px": 32
+          },
+          "content": {
+            "mod": "vibest-sidebar-footer"
+          }
+        }
+      ]
+    },
+    {
+      "id": "workspace",
+      "type": "stack",
+      "active": "project-view",
+      "children": [
+        {
+          "id": "project-view",
+          "type": "row",
+          "background": "chrome",
+          "gap": 4,
+          "children": [
+            {
+              "id": "workspace-main",
+              "type": "column",
+              "background": "background",
+              "children": [
+                {
+                  "id": "topbar",
+                  "type": "block",
+                  "size": {
+                    "px": 34
+                  },
+                  "window_drag": true,
+                  "content": {
+                    "mod": "vibest-topbar"
+                  }
+                },
+                {
+                  "id": "main",
+                  "type": "stack",
+                  "active": "terminals",
+                  "children": [
+                    {
+                      "id": "terminals",
+                      "type": "block",
+                      "movable": false,
+                      "background": "background",
+                      "content": {
+                        "tab": "active",
+                        "pane": {
+                          "gap": 6,
+                          "background": "background",
+                          "border": {
+                            "width": 0,
+                            "color": "border"
+                          },
+                          "focus": {
+                            "width": 0,
+                            "color": "border"
+                          },
+                          "lone": true
+                        }
+                      }
+                    },
+                    {
+                      "id": "start",
+                      "type": "block",
+                      "background": "background",
+                      "content": {
+                        "mod": "vibest-start"
+                      }
+                    },
+                    {
+                      "id": "feed",
+                      "type": "block",
+                      "background": "background",
+                      "content": {
+                        "mod": "vibest-feed"
+                      }
+                    }
+                  ],
+                  "padding": [6, 6]
+                }
+              ],
+              "resizable": false,
+              "min": 320,
+              "border": {
+                "width": 1,
+                "color": "border"
+              },
+              "radius": 8
+            },
+            {
+              "id": "right-panel",
+              "type": "column",
+              "hidden": false,
+              "size": {
+                "px": 480
+              },
+              "min": 364,
+              "max": 900,
+              "background": "background",
+              "children": [
+                {
+                  "id": "right-tabs",
+                  "type": "block",
+                  "size": {
+                    "px": 34
+                  },
+                  "content": {
+                    "mod": "vibest-panel-tabs"
+                  },
+                  "window_drag": true
+                },
+                {
+                  "id": "right-body",
+                  "type": "row",
+                  "children": [
+                    {
+                      "id": "right-stack",
+                      "type": "stack",
+                      "active": "agents",
+                      "children": [
+                        {
+                          "id": "changes",
+                          "type": "block",
+                          "content": {
+                            "mod": "changes"
+                          }
+                        },
+                        {
+                          "id": "files",
+                          "type": "block",
+                          "content": {
+                            "mod": "vibest-files"
+                          }
+                        },
+                        {
+                          "id": "agents",
+                          "type": "block",
+                          "content": {
+                            "mod": "vibest-agents"
+                          }
+                        }
+                      ]
+                    }
+                  ],
+                  "resizable": false
+                }
+              ],
+              "resizable": false,
+              "border": {
+                "width": 1,
+                "color": "border"
+              },
+              "radius": 8
+            }
+          ],
+          "divider": {
+            "width": 2,
+            "color": "#00000000",
+            "hover": "muted"
+          },
+          "padding": [6, 0]
+        },
+        {
+          "id": "space-view",
+          "type": "column",
+          "resizable": false,
+          "background": "chrome",
+          "children": [
+            {
+              "id": "space-card",
+              "type": "column",
+              "resizable": false,
+              "background": "background",
+              "border": {
+                "width": 1,
+                "color": "border"
+              },
+              "radius": 8,
+              "children": [
+                {
+                  "id": "space-topbar",
+                  "type": "block",
+                  "size": {
+                    "px": 34
+                  },
+                  "window_drag": true,
+                  "content": {
+                    "mod": "vibest-space-tabs"
+                  }
+                },
+                {
+                  "id": "space-body",
+                  "type": "row",
+                  "padding": [6, 6],
+                  "children": [
+                    {
+                      "id": "space-terminals",
+                      "type": "block",
+                      "background": "background",
+                      "content": {
+                        "tab": "active",
+                        "pane": {
+                          "gap": 6,
+                          "corners": {
+                            "radii": [8, 8, 8, 8],
+                            "outside": "background"
+                          },
+                          "background": "background",
+                          "border": {
+                            "width": 0,
+                            "color": "border"
+                          },
+                          "focus": {
+                            "width": 1,
+                            "color": "border"
+                          },
+                          "lone": true,
+                          "focus_lone": false
+                        }
+                      }
+                    }
+                  ]
+                }
+              ]
+            }
+          ],
+          "padding": [6, 0]
+        }
+      ]
+    }
+  ],
+  "padding": [0, 6],
+  "gap": 4,
+  "divider": {
+    "width": 2,
+    "color": "#00000000",
+    "hover": "muted"
+  }
+}

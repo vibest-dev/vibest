@@ -157,4 +157,4 @@ to match vibest" and shows an Update mods button in its bottom-right corner. Cli
 downloads that release's archive and `SHA256SUMS`, checks the checksum, replaces every `vibest-*` mod, `vibest.*`
 layout and `vibest-*` theme in the herdr-app home whole, deletes the ones the archive no longer has and merges the
 archive's `keys.json` keeping the person's bindings; herdr-app reloads the mods. It never touches `settings.json` or
-anything not named vibest. While it runs the button shows progress; a failure shows one short line under it.
+anything not named vibest. While it runs the button shows progress; a failure shows one short line under it. A first install comes from herdr.dev (`herdr.dev/layouts/vibest-dev/vibest--herdr-app-layout`, the repository's `herdr-app-layout/` folder); a copy older than the installed vibest shows the same note and button.

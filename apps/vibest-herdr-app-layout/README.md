@@ -214,10 +214,12 @@ longer has and merges the archive's `keys.json` keeping your bindings; herdr-app
 `settings.json` or anything not named vibest. So copy a vibest mod under a name that does not start with `vibest`
 before customising it.
 
-First install, by hand: download `vibest-herdr-app-layout-<version>.tar.gz` for your `vibest --version` from the release
-(or build one with `bun pack.ts <version> <dir>`), check it against `SHA256SUMS`, unpack `mods`, `layouts` and `themes`
-into the herdr-app home (`$HERDR_APP_HOME`, default `~/.config/herdr-app`), and add the archive's `keys.json` bindings
-to the home's. Then:
+First install: ask your coding agent in herdr-app to add `herdr.dev/layouts/vibest-dev/vibest--herdr-app-layout`. That
+listing is the repository's `herdr-app-layout/` folder: the built files, `RECIPE.md` and `preview.png`, refreshed by
+`pnpm --filter vibest-herdr-app-layout folder` (a test fails when its Update mods script falls behind `src/`). It may be
+older than your vibest; then Update mods brings it to your version. Never add it again to update it. To install by
+hand instead, unpack the release archive (or `bun pack.ts <version> <dir>`) into the herdr-app home
+(`$HERDR_APP_HOME`, default `~/.config/herdr-app`) and merge its `keys.json` into the home's. Then:
 
 ```sh
 herdr-app do layout.switch --name vibest
