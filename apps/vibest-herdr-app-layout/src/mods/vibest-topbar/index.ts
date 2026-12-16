@@ -1,6 +1,6 @@
 import { ScrollHandle } from "gpui-base"
 import { type AsyncContext, type Context, type Element, View } from "gpui-kit"
-import { checking, nextCommand, panes, spaces, window } from "herdr"
+import { checking, nextCommand, notify, panes, spaces, window } from "herdr"
 
 import { openTopbarTabContextMenu, processContextAction } from "../../shared/context-menu.ts"
 import type { WatchedRoot } from "../../shared/focus-target.ts"
@@ -36,6 +36,7 @@ import {
   viewMode,
 } from "../../shared/session-ui.ts"
 import { themeColors } from "../../shared/theme-colors.ts"
+import { hiddenTerminalNote, sameSession } from "../../shared/vibest-model.ts"
 import { WatchOwner } from "../../shared/vibest-source.ts"
 import { activeTopbarTab, topbarState, type TopbarTab } from "./topbar-state.ts"
 import { type TopbarUi, topbarView } from "./view.ts"
@@ -215,7 +216,12 @@ export default class Topbar extends View {
       },
       hover: (key) => this.hover(key),
       select: (tab: TopbarTab, cx: Context) => {
-        if (tab.kind !== "start") focusProjectTab(tab.projectKey, tab.entry, groups, live.sessions, cx)
+        if (tab.kind === "start" || focusProjectTab(tab.projectKey, tab.entry, groups, live.sessions, cx)) return
+
+        const shown = live.sessions.find((s) => sameSession(s.session, tab.entry))
+        const note = shown ? hiddenTerminalNote(live, shown.session) : null
+
+        if (note) notify({ title: note, level: "warning" })
       },
       close: (tab: TopbarTab, cx: Context) => {
         if (tab.kind === "start") {
