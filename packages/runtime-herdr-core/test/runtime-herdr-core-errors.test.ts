@@ -170,12 +170,17 @@ describe("runtime-herdr-core errors, reconnects and doctor", () => {
   )
 
   it.effect(
-    "open sends no_parent when only near is passed, and parent + outlive_parent only when parent is passed",
+    "open sends no_parent when only near is passed, parent + outlive_parent only when parent is passed, and never keep",
     () =>
       Effect.gen(function* () {
         const seen: Array<{
           readonly socket: string
-          readonly params: { readonly parent?: string; readonly outlive_parent?: boolean; readonly no_parent?: boolean }
+          readonly params: {
+            readonly parent?: string
+            readonly outlive_parent?: boolean
+            readonly no_parent?: boolean
+            readonly keep?: boolean
+          }
         }> = []
 
         const clientFor = (socketPath: string): HcClient => ({
@@ -184,7 +189,12 @@ describe("runtime-herdr-core errors, reconnects and doctor", () => {
           subscribe: () => Stream.fail(down("events.subscribe")),
           call: ((
             method: string,
-            params: { readonly parent?: string; readonly outlive_parent?: boolean; readonly no_parent?: boolean },
+            params: {
+              readonly parent?: string
+              readonly outlive_parent?: boolean
+              readonly no_parent?: boolean
+              readonly keep?: boolean
+            },
           ) => {
             seen.push({ socket: socketPath, params })
 
@@ -237,6 +247,7 @@ describe("runtime-herdr-core errors, reconnects and doctor", () => {
         assert.strictEqual(seen[2]?.params.parent, "gone")
         assert.strictEqual(seen[3]?.params.no_parent, true)
         assert.isUndefined(seen[3]?.params.parent)
+        assert.isTrue(seen.every((s) => s.params.keep === undefined))
       }).pipe(Effect.scoped),
   )
 
