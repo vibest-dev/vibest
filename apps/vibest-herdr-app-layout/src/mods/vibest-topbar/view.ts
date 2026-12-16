@@ -3,7 +3,7 @@ import { type Context, div, type Element, svg } from "gpui-kit"
 import { run } from "herdr"
 
 import { button, tabItem } from "../../shared/controls.ts"
-import { CHROME_ICON, HIT_BOX, icon, iconButton, INLINE_ICON } from "../../shared/icon-button.ts"
+import { CHROME_ICON, harnessRowIcon, HIT_BOX, icon, iconButton, INLINE_ICON } from "../../shared/icon-button.ts"
 import { RIGHT_PANEL } from "../../shared/layout-tree.ts"
 import { machineIcon } from "../../shared/machine-icons.ts"
 import { EDGE } from "../../shared/metrics.ts"
@@ -91,20 +91,13 @@ const trailingSlot = (
   return div().size(HIT_BOX).flex_none()
 }
 
-const tabTooltip = (tab: TopbarTab): string => {
-  if (tab.kind === "session" && tab.label !== null) {
-    return `${tab.title} (${tab.label})`
-  }
-
-  return tab.title
-}
-
 const tabElement = (t: Theme, tab: TopbarTab, ui: TopbarUi): Element => {
   const active = tab.kind === "start" || tab.active
   const hovered = ui.hovered === tab.key
   const closable = tab.kind === "session" ? tab.closable : true
   const dot = tab.kind === "start" ? null : statusDot(t, tab.status)
 
+  const harness = tab.kind === "session" ? tab.harness : null
   const tabIcon = tab.kind === "session" && tab.label !== null ? machineIcon(tab.environmentId) : null
 
   return tabItem(`ws-tab-${tab.key}`, tab.controlName, active)
@@ -124,6 +117,7 @@ const tabElement = (t: Theme, tab: TopbarTab, ui: TopbarUi): Element => {
     })
     .on_click((_e, cx) => ui.select(tab, cx))
     .on_hover(ui.hover(tab.key))
+    .when(harness !== null, (el) => el.child(harnessRowIcon(harness.icon, active ? t.muted : t.dim)))
     .when(tabIcon !== null, (el) =>
       el.child(
         svg(tabIcon)
@@ -134,7 +128,7 @@ const tabElement = (t: Theme, tab: TopbarTab, ui: TopbarUi): Element => {
     )
     .child(div().flex_1().min_w(0).truncate().child(tab.title))
     .child(trailingSlot(t, tab, active, hovered, closable, dot, ui))
-    .map((el) => h_flex().id(`ws-tab-wrap-${tab.key}`).flex_none().tooltip(tabTooltip(tab)).child(el))
+    .map((el) => h_flex().id(`ws-tab-wrap-${tab.key}`).flex_none().tooltip(tab.controlName).child(el))
 }
 
 export const topbarView = (t: Theme, state: TopbarState, win: TopbarWindow, ui: TopbarUi): Element =>

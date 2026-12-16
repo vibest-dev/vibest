@@ -1,6 +1,7 @@
 import type { SpaceInfo } from "herdr"
 
 import { sessionName, withControlNames } from "../../shared/control-name.ts"
+import { type HarnessVisual, harnessVisual, harnessTitle } from "../../shared/harness-visual.ts"
 import { findNode, type LayoutNode, MAIN, PROJECT_HOME, RIGHT_PANEL, RIGHT_STACK } from "../../shared/layout-tree.ts"
 import type { ProjectGroup } from "../../shared/project-groups.ts"
 import {
@@ -47,6 +48,7 @@ export interface TopbarSessionTab extends SessionRef {
   readonly projectKey: string
   readonly label: string | null
   readonly title: string
+  readonly harness: HarnessVisual | null
   readonly status: string
   readonly active: boolean
   readonly closable: boolean
@@ -123,6 +125,7 @@ export const topbarState = (input: TopbarStateInput): TopbarState => {
         label: environmentPlace(input.state, entry.environmentId).label,
         sessionId: entry.sessionId,
         title: live?.session.title || entry.title || entry.sessionId,
+        harness: live ? harnessVisual(live.session.harness, []) : null,
         status: live?.status ?? "idle",
         active,
         closable: isClosableEntry(entry),
@@ -141,7 +144,9 @@ export const topbarState = (input: TopbarStateInput): TopbarState => {
 
     return {
       activeProjectKey: projectKey,
-      tabs: withControlNames(tabs, (tab) => (tab.kind === "session" ? sessionName(tab, tab.label) : tab.title)),
+      tabs: withControlNames(tabs, (tab) =>
+        tab.kind === "session" ? harnessTitle(sessionName(tab, tab.label), tab.harness) : tab.title,
+      ),
       canAdd: input.hasActiveGroup,
       shownPanel,
       sidebarHidden,

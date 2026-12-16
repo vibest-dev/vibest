@@ -15,6 +15,7 @@ import {
   tabSessionRef,
   local,
   moveCommand,
+  nativeTabTitle,
   opensByPeek,
   projectSpace,
   spaceUpkeep,
@@ -704,7 +705,7 @@ const keepSpaces = (groups: readonly ProjectGroup[], moving: Set<string>, cx: Co
             {
               terminal: s.address,
               projectId: s.session.projectId,
-              title: s.session.title,
+              title: nativeTabTitle(s, g.tops),
               projectLabel: g.label,
               session: s,
             },
