@@ -1,6 +1,5 @@
 import { focused, type PaneInfo, setShared, shared, spaces } from "herdr"
 
-import { pruneFeedSessions } from "./feed-view.ts"
 import {
   type FocusedVibestSession,
   type FocusInfo,
@@ -21,7 +20,7 @@ import {
   pruneProjectTabs,
   type SessionTabEntry,
 } from "./project-tabs.ts"
-import { runningInHc, sessionKey, type VibestSession } from "./vibest-model.ts"
+import { runningInHc, type VibestSession } from "./vibest-model.ts"
 import { SIGNAL } from "./view-state-slots.ts"
 import { viewState } from "./view-state.ts"
 
@@ -157,8 +156,6 @@ export const syncProjectTabs = (input: SyncProjectTabsInput): SyncedProjectTabs 
   const before = readProjectTabs()
 
   let next = pruneProjectTabs(before, { sessions: liveSessions, pendingEnvironments })
-
-  pruneFeedSessions(new Set(input.sessions.map((s) => sessionKey(s.session))), pendingEnvironments)
 
   const syncBefore = readSyncState()
   let syncNext = syncBefore

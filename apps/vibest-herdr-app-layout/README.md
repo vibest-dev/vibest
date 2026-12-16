@@ -8,9 +8,8 @@ Vibest's own interface for [herdr-app](https://herdr.dev) 0.1.18. Not published 
 - **Projects** on the left: vibest projects from every connected machine. The same repository on several machines
   shows as one project.
 - **Spaces** under them: plain herdr spaces for quick terminals.
-- **Tabs** at the top: the project's conversations. A conversation keeps its tab after its agent stops; selecting it
-  shows the agent's replies with a note that it stopped. Closing the last tab opens the project's start page.
-- **The middle**: the conversation's terminal, its replies, or the start page where you pick a harness.
+- **Tabs** at the top: the project's running conversations. When an agent stops, its tab closes.
+- **The middle**: the conversation's terminal, or the project start page where you pick a harness.
 - **The right panel**: Overview, Agents, Issues, Notes, Changes and Files.
 
 A machine that is not connected yet shows under the project list with a Connect action.
@@ -55,7 +54,7 @@ root (row, padding 0 4)
    ├─ project-view (row)   a project's conversations
    │  ├─ workspace-main (column, at least 320 px)
    │  │  ├─ topbar         vibest-topbar: the project's tabs, the new-tab menu, panel toggles
-   │  │  └─ main (stack)   terminals | start (vibest-start) | feed (vibest-feed, an ended session)
+   │  │  └─ main (stack)   terminals | start (vibest-start)
    │  └─ right-panel (column, 480 px, 364 to 900 px)
    │     ├─ right-tabs     vibest-panel-tabs
    │     └─ right-body (row)
@@ -66,7 +65,7 @@ root (row, padding 0 4)
 ```
 
 Projects and spaces are two views of the workspace, never mixed: `project-view` has the project's conversations as
-tabs (vibest sessions only: a plain terminal belongs to a space), the start page, an ended session's replies and the right panel;
+tabs (vibest sessions only: a plain terminal belongs to a space), the start page and the right panel;
 `space-view` has the space's own tabs and its terminals, and nothing of a project. They look the same (the same tab
 pills and cards), and share no top bar code. Which one shows follows
 the space herdr is in (`viewMode` in `src/shared/session-ui.ts`): the space that holds project conversations, or the
@@ -74,12 +73,9 @@ start page, shows `project-view`; any other space shows `space-view`, whatever r
 the view that shows switches the stack (`followView`); a view that does not show does not render, so the sidebar's
 Projects list also takes the queued project actions.
 
-A project tab lasts as long as its session, not its terminal (`project-tabs.ts`): vibest closes a session's terminal
-when its harness exits and keeps the session, so a stopped root conversation keeps its tab, which can be closed.
-Selecting a stopped tab shows `feed` with a note that the agent stopped; the shown stopped session is the herdr shared
-value `vibest.environment.stopped-shown` (`stoppedRef` in `session-ui.ts`). When the conversation being watched stops, the top bar
-follows it into its feed (`focus-target.ts`); once the session reports a new terminal, the tab moves into it. Closing
-the last tab opens `start`.
+Closing a tab does not delete the session. To reopen a stopped local root conversation, run
+`vibest ls --stopped` in an hc terminal in the project directory, then `vibest --resume <id>`. To read its latest
+reply without restarting it, use `vibest result <id>`. Opening a project with no running conversations shows its start page.
 
 The root and `project-view` rows draw a 4 px divider that shows the accent colour on hover. Only the two inner edges
 are draggable: the sidebar's edge facing the workspace and the right panel's edge facing it. The window's own edges are
@@ -100,7 +96,7 @@ padding, not dividers. Dragging resizes within each node's `min` and `max`, and 
 
 Types come from herdr-app 0.1.18's own `herdr.d.ts` and `gpui-kit.d.ts`, vendored unchanged in
 `types/herdr-app-0.1.18/`; `tsconfig.json` maps `herdr` to the first. The types of what vibestd sends and takes
-(event stream items, stored session events, issues, attention items, project info, harness choices, launch and send payloads) come from
+(event stream items, issues, attention items, project info, harness choices, launch payloads) come from
 `@vibest/protocol` and `@vibest/schema` as type-only imports in `src/shared/`; a mod takes them from there.
 
 The mods run in herdr-app's gpui-kit JavaScript: no Node, Effect or `setTimeout`, and a mod cannot import files from
@@ -122,15 +118,9 @@ On each `server.connected`, the owner reads that source's lists through vibestd 
 updates and replays them in order after the lists (`ListOrder` in `watch-state.ts`). Nothing polls.
 The vibestd home is `home` in `vibest.json` in the herdr-app home, or `~/.vibest`.
 
-Before reloading the mods together for protocol 63, save any unsent text: the composer lives in the running view.
-On reload the app rebuilds its view from vibestd. An empty daemon shows no projects or tabs. The app neither
-replays old launch requests nor sends messages from the old cache. Tab selections and local reply read marks
-used machine names, which cannot identify an environment unambiguously. The app leaves those values untouched
-and starts new caches under `vibest.environment.*`. This does not mark turns seen in vibestd or change stored sessions
-or replies. A stopped root conversation that had an open tab may no longer appear on the project page. To reopen
-an unarchived local root, use an ordinary local hc terminal in the project directory. Run `vibest ls --stopped` to find
-the full session ID, then `vibest --resume <id>`. To read the latest reply, if any, without restarting the session,
-use `vibest result <id>`.
+On reload the app rebuilds its view from vibestd; it does not replay old launch requests. An empty daemon shows
+no projects or tabs. Tab selections from before protocol 63 used machine names rather than environment IDs. The app
+leaves those values untouched and starts new caches under `vibest.environment.*`.
 
 Projects with an identity for every repository keep their marks and recent order. For a directory with no repository,
 or with any repository missing an identity, the key changes from a machine name and directory to an environment ID
@@ -144,9 +134,6 @@ within about 15 seconds. Every request carries the protocol number the mods were
 `vibestd.json`. A stream that cannot be followed leaves one of three fixed notes (`vibest-model.ts`): vibestd is not
 running or not reachable, it refused the mods' protocol, or it refused for another reason; what vibestd wrote in its
 answer is never shown. A machine's harness changes come as `harness.updated`.
-
-The reply feed reads the followed session's history once with `experimental.session.log` and adds the turn-end replies
-the stream brings after it (`vibest.environment.replies`), deduplicated by event id.
 
 Every call to vibestd goes through `src/shared/vibest-api.ts`: it names each call by its operation id, and a route
 table gives the method and path, which typecheck holds equal to that endpoint in `@vibest/protocol` (`DefinedEndpoint`).

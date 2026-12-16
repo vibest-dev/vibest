@@ -3,7 +3,6 @@ import { type AsyncContext, type Context, type Element, View } from "gpui-kit"
 import { checking, nextCommand, panes, spaces, window } from "herdr"
 
 import { openTopbarTabContextMenu, processContextAction } from "../../shared/context-menu.ts"
-import type { WatchedRoot } from "../../shared/focus-target.ts"
 import { findNode } from "../../shared/layout-tree.ts"
 import { lightsShown, liveLayout } from "../../shared/live-layout.ts"
 import { BAR_TOP, CARD_BORDER, EDGE, LIGHTS_INSET } from "../../shared/metrics.ts"
@@ -22,15 +21,12 @@ import {
   focusProjectTab,
   followMain,
   followPendingLaunch,
-  followStopped,
   followView,
-  followWatched,
   type MenuAnchor,
   openProjectNewMenu,
   openSpaceNewMenu,
   selectTabIndex,
   showTabs,
-  stoppedRef,
   switchRecentTab,
   syncStartRequest,
   viewMode,
@@ -65,7 +61,6 @@ export default class Topbar extends View {
   selectedKey: string | null = null
   selectedIndex = -1
   feed: WatchOwner
-  watched: WatchedRoot | null = null
   cx: AsyncContext
 
   init(_props: Record<string, never>, cx: AsyncContext): void {
@@ -74,7 +69,6 @@ export default class Topbar extends View {
     this.selectedKey = null
     this.selectedIndex = -1
     this.feed = new WatchOwner()
-    this.watched = null
     this.cx = cx
 
     if (checking()) return
@@ -116,23 +110,19 @@ export default class Topbar extends View {
     const groups = projectGroups(live)
     const allPanes = panes()
 
-    const stopped = stoppedRef()
-
     const synced = syncProjectTabs({
       groups,
       sessions: live.sessions,
       pendingEnvironments: this.feed.pendingEnvironments,
       panes: allPanes,
-      startActive: start !== null || stopped !== null,
+      startActive: start !== null,
     })
 
-    const activeGroup = activeProject(start?.key ?? stopped?.projectKey ?? null, synced, groups).group
+    const activeGroup = activeProject(start?.key ?? null, synced, groups).group
 
     if (activeGroup !== null) {
       const defaultEnvironmentId =
-        start?.environmentId ??
-        stopped?.environmentId ??
-        lastActiveProjectTab(synced.tabs, activeGroup.key)?.environmentId
+        start?.environmentId ?? lastActiveProjectTab(synced.tabs, activeGroup.key)?.environmentId
 
       openProjectNewMenu(activeGroup, defaultEnvironmentId, at)
     }
@@ -159,10 +149,6 @@ export default class Topbar extends View {
     const live = this.feed.state
     const groups = projectGroups(live)
 
-    if (!checking()) this.watched = followWatched(this.watched, groups, live.sessions)
-
-    const stopped = checking() ? null : followStopped(groups, this.cx)
-
     const synced = checking()
       ? { tabs: readProjectTabs(), focused: null }
       : syncProjectTabs({
@@ -170,20 +156,16 @@ export default class Topbar extends View {
           sessions: live.sessions,
           pendingEnvironments: this.feed.pendingEnvironments,
           panes: allPanes,
-          startActive: start !== null || stopped !== null,
+          startActive: start !== null,
         })
 
     if (!checking()) {
-      if (!followView()) followMain(start !== null ? "start" : stopped !== null ? "feed" : "terminals")
+      if (!followView()) followMain(start !== null ? "start" : "terminals")
       processContextAction(groups, live.sessions, this.cx)
       followPendingLaunch(groups, this.cx)
     }
 
-    const { key: activeProjectKey, group: activeGroup } = activeProject(
-      start?.key ?? stopped?.projectKey ?? null,
-      synced,
-      groups,
-    )
+    const { key: activeProjectKey, group: activeGroup } = activeProject(start?.key ?? null, synced, groups)
 
     const state = topbarState({
       layout: tree,

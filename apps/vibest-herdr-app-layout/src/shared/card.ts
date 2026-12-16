@@ -1,7 +1,7 @@
 import { h_flex } from "gpui-base"
 import { type Color, type Context, div, type Element, svg } from "gpui-kit"
 
-import { HIT_BOX, icon, INLINE_ICON } from "./icon-button.ts"
+import { icon, INLINE_ICON } from "./icon-button.ts"
 import { BODY, META } from "./text-size.ts"
 import type { Theme } from "./theme-colors.ts"
 import {
@@ -27,9 +27,6 @@ export const chevron = (shown: boolean): Box =>
   svg(icon(shown ? "chevron-down" : "chevron-right"))
     .size(INLINE_ICON)
     .flex_none()
-
-export const chevronButton = (shown: boolean): Element =>
-  h_flex().size(HIT_BOX).flex_none().items_center().justify_center().child(chevron(shown))
 
 export const sectionLabel = (text: string, color: Color): Box =>
   h_flex()

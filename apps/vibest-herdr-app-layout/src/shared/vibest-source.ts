@@ -8,7 +8,6 @@ import type { AsyncContext } from "gpui-kit"
 import { appHome, home, readTextFile, setShared, shared } from "herdr"
 
 import { refusalFrom, VibestdError } from "./refusal.ts"
-import { addTurnReply, FollowedReplies, type ReplyRun } from "./turn-replies.ts"
 import { type OperationId, type Payload, type RequestArgs, requestFor, type Success } from "./vibest-api.ts"
 import {
   auth,
@@ -17,18 +16,15 @@ import {
   HARNESSES,
   ISSUES,
   REPLIES,
-  RETRY_MS,
   type Server,
   STATE,
   VibestFeed,
 } from "./vibest-feed.ts"
 import {
   type HarnessList,
-  sameSession,
   type SessionRef,
   type IssueUpdate,
   type SessionReply,
-  type TurnReply,
   type VibestState,
 } from "./vibest-model.ts"
 import { SIGNAL } from "./view-state-slots.ts"
@@ -93,10 +89,6 @@ export const launch = async (
   const result = await call("session.launch", { payload, environmentId, projectId })
 
   return result === null ? null : { environmentId, sessionId: result.sessionId }
-}
-
-export const sendMessage = async ({ sessionId, environmentId }: SessionRef, text: string): Promise<void> => {
-  await call("session.send", { params: { sessionId }, payload: { text }, environmentId })
 }
 
 export const stopSession = async ({ sessionId, environmentId }: SessionRef): Promise<void> => {
@@ -321,64 +313,6 @@ export class WatchOwner {
     if (step === "take" && !this.owning) {
       this.owning = true
       this.feed.start(cx)
-    }
-  }
-}
-
-export class TurnReplies {
-  followed = new FollowedReplies()
-  live = new SharedVibestState()
-
-  get replies(): readonly TurnReply[] {
-    const ref = this.followed.following
-
-    return this.live.replies
-      .flatMap((each) => (ref && sameSession(each, ref) ? [each.reply] : []))
-      .reduce(addTurnReply, [...this.followed.replies])
-  }
-
-  get failed(): boolean {
-    return this.followed.failed
-  }
-
-  follow(ref: SessionRef | null, cx: AsyncContext): void {
-    const run = this.followed.follow(ref)
-
-    if (run !== null) this.start(run, cx)
-  }
-
-  start(run: ReplyRun, cx: AsyncContext): void {
-    if (!this.followed.isLive(run)) return
-
-    cx.spawn(async (task) => {
-      const read = await this.readLog(run, task).then(
-        () => true,
-        () => false,
-      )
-
-      if (read) return
-
-      if (this.followed.fail(run)) task.notify()
-
-      task.timer.after(RETRY_MS, (again) => this.start(run, again))
-    })
-  }
-
-  async readLog(run: ReplyRun, cx: AsyncContext): Promise<void> {
-    for (;;) {
-      const after = this.followed.seq
-
-      const page = await call("experimental.session.log", {
-        params: { sessionId: run.sessionId },
-        environmentId: run.environmentId,
-        query: { limit: "500", after: after > 0 ? String(after) : undefined },
-      })
-
-      if (page === null || !this.followed.isLive(run)) return
-
-      if (this.followed.take(run, page.data)) cx.notify()
-
-      if (page.cursor.next === undefined) return
     }
   }
 }
