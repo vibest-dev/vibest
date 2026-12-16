@@ -202,7 +202,7 @@ describe("topbarState", () => {
       activeProjectKey: "docs",
       hasActiveGroup: true,
       sessions: [],
-      start: { key: "docs" },
+      start: null,
     })
 
     expect(state).toMatchObject({ activeProjectKey: "docs", tabs: [], canAdd: true })

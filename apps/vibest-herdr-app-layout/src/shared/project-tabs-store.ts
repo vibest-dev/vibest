@@ -123,7 +123,7 @@ export interface SyncProjectTabsInput {
   readonly sessions: readonly VibestSession[]
   readonly pendingEnvironments: ReadonlySet<string> | null
   readonly panes: readonly PaneInfo[]
-  readonly startActive: boolean
+  readonly pageActive: boolean
 }
 
 export interface SyncedProjectTabs {
@@ -163,7 +163,7 @@ export const syncProjectTabs = (input: SyncProjectTabsInput): SyncedProjectTabs 
 
   const ownedFocus = liveFocus !== null && liveFocus.session.parent !== null
 
-  if (!input.startActive && liveFocus !== null && !ownedFocus) {
+  if (!input.pageActive && liveFocus !== null && !ownedFocus) {
     const projectKey = liveFocus.group.key
     const entry: ProjectTabEntry = sessionTabEntryFrom(liveFocus.session)
 

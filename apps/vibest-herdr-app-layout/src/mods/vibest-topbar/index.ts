@@ -7,6 +7,7 @@ import { findNode } from "../../shared/layout-tree.ts"
 import { lightsShown, liveLayout } from "../../shared/live-layout.ts"
 import { BAR_TOP, CARD_BORDER, EDGE, LIGHTS_INSET } from "../../shared/metrics.ts"
 import { type ProjectGroup, projectGroups } from "../../shared/project-groups.ts"
+import { ProjectPage } from "../../shared/project-page.ts"
 import { isProjectSpace, tabSessionRef } from "../../shared/project-space.ts"
 import {
   activeFocus,
@@ -29,7 +30,7 @@ import {
   openSpaceNewMenu,
   selectTabIndex,
   switchRecentTab,
-  syncStartRequest,
+  syncProjectPage,
   viewMode,
 } from "../../shared/session-ui.ts"
 import { themeColors } from "../../shared/theme-colors.ts"
@@ -50,7 +51,7 @@ interface ActiveProject {
 }
 
 const activeProject = (
-  startKey: string | null,
+  pageKey: string | null,
   synced: SyncedProjectTabs,
   groups: readonly ProjectGroup[],
 ): ActiveProject => {
@@ -58,7 +59,7 @@ const activeProject = (
 
   const tabFallbackProject = findProjectForSession(synced.tabs, tabSessionRef(focusedTab ?? "", groups))
 
-  const key = startKey ?? synced.focused?.group.key ?? tabFallbackProject
+  const key = pageKey ?? synced.focused?.group.key ?? tabFallbackProject
 
   return { key, group: key ? (groups.find((g) => g.key === key) ?? null) : null }
 }
@@ -68,6 +69,7 @@ export default class Topbar extends View {
   scroll: ScrollHandle
   selectedKey: string | null = null
   shown: ShownConversation | null = null
+  page: ProjectPage
   selectedIndex = -1
   feed: WatchOwner
   cx: AsyncContext
@@ -77,6 +79,7 @@ export default class Topbar extends View {
     this.scroll = ScrollHandle.new()
     this.selectedKey = null
     this.shown = null
+    this.page = new ProjectPage()
     this.selectedIndex = -1
     this.feed = new WatchOwner()
     this.cx = cx
@@ -115,7 +118,7 @@ export default class Topbar extends View {
     if (viewMode() === "space") return openSpaceNewMenu(at)
 
     const allSpaces = spaces()
-    const start = syncStartRequest(allSpaces)
+    const page = syncProjectPage(this.page, allSpaces)
     const live = this.feed.state
     const groups = projectGroups(live)
     const allPanes = panes()
@@ -125,14 +128,14 @@ export default class Topbar extends View {
       sessions: live.sessions,
       pendingEnvironments: this.feed.pendingEnvironments,
       panes: allPanes,
-      startActive: start !== null,
+      pageActive: page !== null,
     })
 
-    const activeGroup = activeProject(start?.key ?? null, synced, groups).group
+    const activeGroup = activeProject(page?.key ?? null, synced, groups).group
 
     if (activeGroup !== null) {
       const defaultEnvironmentId =
-        start?.environmentId ?? lastActiveProjectTab(synced.tabs, activeGroup.key)?.environmentId
+        page?.start?.environmentId ?? lastActiveProjectTab(synced.tabs, activeGroup.key)?.environmentId
 
       openProjectNewMenu(activeGroup, defaultEnvironmentId, at)
     }
@@ -154,17 +157,17 @@ export default class Topbar extends View {
   render(): Element {
     const tree = liveLayout()
     const allSpaces = spaces()
-    let start = checking() ? null : syncStartRequest(allSpaces)
+    let page = checking() ? null : syncProjectPage(this.page, allSpaces)
     const allPanes = panes()
     const live = this.feed.state
     const groups = projectGroups(live)
 
-    if (!checking() && start === null && live.note === "") {
+    if (!checking() && page === null && live.note === "") {
       const emptied = projectAfterLastTab(this.shown, groups, allSpaces)
 
       if (emptied) {
         newTop(emptied, emptied.tops.length > 0)
-        start = syncStartRequest(allSpaces)
+        page = syncProjectPage(this.page, allSpaces)
       }
     }
 
@@ -175,20 +178,20 @@ export default class Topbar extends View {
           sessions: live.sessions,
           pendingEnvironments: this.feed.pendingEnvironments,
           panes: allPanes,
-          startActive: start !== null,
+          pageActive: page !== null,
         })
 
     if (!checking()) {
-      if (!followView()) followMain(start !== null ? "start" : "terminals")
+      if (!followView()) followMain(page?.child ?? "terminals")
       processContextAction(groups, live.sessions, this.cx)
       followPendingLaunch(groups, this.cx)
     }
 
-    const { key: activeProjectKey, group: activeGroup } = activeProject(start?.key ?? null, synced, groups)
+    const { key: activeProjectKey, group: activeGroup } = activeProject(page?.key ?? null, synced, groups)
 
     const spaceId = allSpaces.find((s) => s.active)?.id
 
-    if (start || !spaceId || !isProjectSpace(spaceId)) this.shown = null
+    if (page || !spaceId || !isProjectSpace(spaceId)) this.shown = null
     else if (synced.focused)
       this.shown = { projectKey: synced.focused.group.key, session: synced.focused.session.session, spaceId }
     else if (this.shown?.spaceId !== spaceId) this.shown = null
@@ -200,7 +203,7 @@ export default class Topbar extends View {
       activeProjectKey,
       hasActiveGroup: activeGroup !== null,
       sessions: live.sessions,
-      start: start ? { key: start.key } : null,
+      start: page?.start ?? null,
     })
 
     const active = activeTopbarTab(state.tabs)

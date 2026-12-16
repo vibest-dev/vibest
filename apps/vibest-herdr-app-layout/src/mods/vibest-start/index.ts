@@ -10,7 +10,7 @@ import { harnessVisual } from "../../shared/harness-visual.ts"
 import { harnessRowIcon, INLINE_ICON } from "../../shared/icon-button.ts"
 import { machineIcon } from "../../shared/machine-icons.ts"
 import { projectGroups } from "../../shared/project-groups.ts"
-import { chooseEnvironment, startPlace, startRequest, startTop } from "../../shared/session-ui.ts"
+import { chooseEnvironment, projectHomeKey, startPlace, startRequest, startTop } from "../../shared/session-ui.ts"
 import { BODY, META, TITLE } from "../../shared/text-size.ts"
 import { type Theme, themeColors } from "../../shared/theme-colors.ts"
 import { RADIUS } from "../../shared/tokens.ts"
@@ -138,6 +138,9 @@ export default class Start extends View {
     const request = startRequest()
 
     if (this.home) {
+      const key = projectHomeKey()
+      const group = projectGroups(this.feed.state).find((g) => g.key === key)
+
       return v_flex()
         .size_full()
         .items_center()
@@ -148,7 +151,7 @@ export default class Start extends View {
             .text_size(TITLE)
             .font_semibold()
             .text_color(t.foreground)
-            .child(request?.label ?? ""),
+            .child(group?.label ?? ""),
         )
         .child(div().text_size(META).text_color(t.muted).child("No conversation is running."))
     }
