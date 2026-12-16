@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 
-const raw = import.meta.glob(["./theme-colors.ts", "../../types/herdr-app-0.1.18/herdr.d.ts"], {
+const raw = import.meta.glob(["./theme-colors.ts", "../../types/herdr-app-0.1.21/herdr.d.ts"], {
   query: "?raw",
   import: "default",
   eager: true,

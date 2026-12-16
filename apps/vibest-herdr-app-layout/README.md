@@ -1,6 +1,6 @@
 # vibest-herdr-app-layout
 
-Vibest's own interface for [herdr-app](https://herdr.dev) 0.1.18. Not published to npm: each vibest release carries it as
+Vibest's own interface for [herdr-app](https://herdr.dev) 0.1.21. Not published to npm: each vibest release carries it as
 `vibest-herdr-app-layout-<version>.tar.gz`, built from the same commit as its vibestd (see Build, test, install).
 
 ## What it shows
@@ -29,7 +29,7 @@ Source lives in `src/`, laid out like the herdr-app home it installs into (`~/.c
 | `src/keys.json`                                               | key bindings merged into the home's `keys.json` on install   |
 | `src/mods/<name>/`                                            | one mod: `mod.json`, `index.ts`, its other sources and tests |
 | `src/shared/`                                                 | code two or more mods use, with its tests                    |
-| `types/herdr-app-0.1.18/`                                     | herdr-app's own `herdr.d.ts` and `gpui-kit.d.ts`, unchanged  |
+| `types/herdr-app-0.1.21/`                                     | herdr-app's own `herdr.d.ts` and `gpui-kit.d.ts`, unchanged  |
 | `build.ts`, `pack.ts`                                         | the build (`src/` to `dist/`) and the release asset          |
 
 ## Look
@@ -41,6 +41,10 @@ fonts, sizes, theme, colors and appearance. The vibest themes are optional; pick
 ```json
 "theme": {"light": "vibest-light", "dark": "vibest-dark"}
 ```
+
+Settings > Look > Marks (`settings.json` `layouts.vibest.space_marks`, as in herdr's own layout) marks projects and
+spaces with a color dot (default) or a colored square with letters; a project's favicon shows in the letter style.
+The layout is titled Vibest in herdr-app's layout list.
 
 ## Layout
 
@@ -95,8 +99,8 @@ padding, not dividers. Dragging resizes within each node's `min` and `max`, and 
   linted; porting it to TypeScript is open work. In that mod, projects live in `projects.ts` and `projects-view.ts`,
   spaces in `spaces.js`, and `sidebar.ts` composes the two into the one scrolling list.
 
-Types come from herdr-app 0.1.18's own `herdr.d.ts` and `gpui-kit.d.ts`, vendored unchanged in
-`types/herdr-app-0.1.18/`; `tsconfig.json` maps `herdr` to the first. The types of what vibestd sends and takes
+Types come from herdr-app 0.1.21's own `herdr.d.ts` and `gpui-kit.d.ts`, vendored unchanged in
+`types/herdr-app-0.1.21/`; `tsconfig.json` maps `herdr` to the first. The types of what vibestd sends and takes
 (event stream items, issues, attention items, project info, harness choices, launch payloads) come from
 `@vibest/protocol` and `@vibest/schema` as type-only imports in `src/shared/`; a mod takes them from there.
 
