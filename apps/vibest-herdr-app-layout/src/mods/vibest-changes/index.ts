@@ -1,10 +1,10 @@
 import { type AsyncContext, type Context, type Element, View } from "gpui-kit"
-import { checking, exec, type FolderWatch, panes, readTextFile, watchFolder } from "herdr"
+import { checking, exec, focused, type FolderWatch, panes, readTextFile, spaces, watchFolder } from "herdr"
 
 import { panelShows } from "../../shared/panel-tabs.ts"
 import { projectGroups } from "../../shared/project-groups.ts"
 import { focusedVibestSession } from "../../shared/project-tabs-store.ts"
-import { selected } from "../../shared/session-ui.ts"
+import { selected, viewMode } from "../../shared/session-ui.ts"
 import { themeColors } from "../../shared/theme-colors.ts"
 import { SharedVibestState } from "../../shared/vibest-source.ts"
 import {
@@ -41,10 +41,11 @@ const git = async (cwd: string, on: string | null, args: readonly string[]): Pro
 }
 
 interface Place {
+  readonly project: string | null
   readonly key: string
   readonly root: string
   readonly on: string | null
-  readonly wanted: string | null
+  readonly wanted: string
   readonly owners: readonly OwnerSession[]
 }
 
@@ -69,7 +70,7 @@ export default class Changes extends View {
   cx: AsyncContext
   feed: SharedVibestState
   target: Target | null = null
-  picked: { readonly key: string; readonly path: string } | null = null
+  picks = new Map<string, string>()
   pickerOpen = false
   options: BranchOption[] = []
   shown: Shown | null = null
@@ -104,6 +105,8 @@ export default class Changes extends View {
   }
 
   locate(): Place | null {
+    if (viewMode() === "space") return this.folderPlace()
+
     const state = this.feed.state
     const groups = projectGroups(state)
     const chosen = selected(groups)
@@ -124,7 +127,7 @@ export default class Changes extends View {
     if (member === undefined || member.machine === undefined) return null
 
     const root = member.project.project.directory
-    const wanted = session?.session.directory ?? null
+    const wanted = session?.session.directory ?? root
 
     const owners = chosen.group.sessions
       .filter(
@@ -133,8 +136,11 @@ export default class Changes extends View {
       )
       .map((s) => ({ directory: s.session.directory, title: s.session.title }))
 
+    const project = JSON.stringify([member.environmentId, root, member.machine])
+
     return {
-      key: JSON.stringify([member.environmentId, root, member.machine, wanted]),
+      project,
+      key: JSON.stringify([project, wanted]),
       root,
       on: member.machine,
       wanted,
@@ -142,9 +148,21 @@ export default class Changes extends View {
     }
   }
 
+  folderPlace(): Place | null {
+    const f = focused()
+    const pane = f?.pane ? panes().find((p) => p.pane === f.pane) : null
+    const space = spaces().find((s) => s.active)
+    const cwd = pane?.cwd || f?.cwd || space?.folder || null
+    const on = space?.machine ?? null
+
+    if (cwd === null) return null
+
+    return { project: null, key: JSON.stringify([cwd, on]), root: cwd, on, wanted: cwd, owners: [] }
+  }
+
   follow(place: Place | null): void {
-    const picked = place !== null && this.picked?.key === place.key ? this.picked.path : null
-    const key = place === null ? "" : JSON.stringify([place.key, picked])
+    const picked = place?.project == null ? null : (this.picks.get(place.project) ?? null)
+    const key = place === null ? "" : picked === null ? place.key : JSON.stringify([place.project, picked])
 
     if (place !== null && key === this.target?.key) {
       const known = new Set(this.target.place.owners.map((o) => o.directory))
@@ -182,21 +200,27 @@ export default class Changes extends View {
       try {
         const { place, picked } = target
 
-        const options = branchOptions(
-          parseWorktrees(await git(place.root, place.on, ["worktree", "list", "--porcelain"])),
-          place.owners,
-        )
+        const options =
+          place.project === null
+            ? await this.folderBranch(place)
+            : branchOptions(
+                parseWorktrees(await git(place.root, place.on, ["worktree", "list", "--porcelain"])),
+                place.owners,
+              )
 
         const branch = shownBranch(options, place.wanted, picked)
 
-        if (branch === null) throw new Error("no worktree")
+        if (branch === null) {
+          if (this.target === target) {
+            this.error = "Not a git repository"
+            this.files = []
+            this.setLines([])
+          }
 
-        const merged = await exec("git", [...READ, "merge-base", BASE_BRANCH, "HEAD"], {
-          cwd: branch.path,
-          on: place.on,
-        })
+          return
+        }
 
-        const base = merged.code === 0 ? merged.stdout.trim() : "HEAD"
+        const base = place.project === null ? "HEAD" : await this.base(branch.path, place.on)
 
         const [names, stats, others] = await Promise.all([
           git(branch.path, place.on, ["diff", base, "--name-status", "-z", "--no-renames"]),
@@ -213,7 +237,7 @@ export default class Changes extends View {
 
         if (this.target !== target) return
 
-        this.options = options
+        this.options = place.project === null ? [] : options
         this.shown = { branch, base, on: place.on }
         this.files = changedFiles(names, stats, untracked, lineCounts(counted))
 
@@ -233,6 +257,23 @@ export default class Changes extends View {
         task.notify()
       }
     })
+  }
+
+  async folderBranch(place: Place): Promise<BranchOption[]> {
+    const top = await exec("git", ["rev-parse", "--show-toplevel"], { cwd: place.root, on: place.on })
+
+    if (top.code !== 0) return []
+
+    const path = top.stdout.trim()
+    const name = (await git(path, place.on, ["branch", "--show-current"])).trim()
+
+    return [{ path, name: name || "HEAD", title: null }]
+  }
+
+  async base(path: string, on: string | null): Promise<string> {
+    const merged = await exec("git", [...READ, "merge-base", BASE_BRANCH, "HEAD"], { cwd: path, on })
+
+    return merged.code === 0 ? merged.stdout.trim() : "HEAD"
   }
 
   async load(path: string, target: Target): Promise<void> {
@@ -292,7 +333,7 @@ export default class Changes extends View {
 
     this.pickerOpen = false
 
-    if (target !== null) this.picked = { key: target.place.key, path }
+    if (target?.place.project != null) this.picks.set(target.place.project, path)
 
     cx.notify()
   }
@@ -324,7 +365,8 @@ export default class Changes extends View {
     }
 
     return changesView(themeColors(), {
-      hasProject: this.target !== null,
+      located: this.target !== null,
+      scope: this.target?.place.project == null ? "folder" : "project",
       options: this.options,
       shown: this.shown?.branch ?? null,
       files: this.files,
