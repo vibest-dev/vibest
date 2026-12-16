@@ -276,7 +276,7 @@ export default class Files extends View {
   }
 
   follow(file: PanelFile | null, cx: Context): void {
-    const key = file ? `${file.on ?? ""}:${file.path}` : ""
+    const key = file ? `${file.on ?? ""}:${file.path}:${file.shownAt ?? ""}` : ""
 
     if (key === this.key || checking()) return
 
@@ -371,7 +371,7 @@ export default class Files extends View {
     const folder = this.folder
     const isMd = file !== null && isMarkdown(file.path) && this.loaded.rawText !== null
     const hasEditor = this.loaded.state !== null && (!isMd || this.mdSource)
-    const segments = file !== null ? fileBreadcrumb(file.path, folder.where.cwd) : []
+    const segments = file !== null ? fileBreadcrumb(file.path, folder.where.cwd, file.artifactBreadcrumb) : []
     const remoteMachine = file ? file.on : folder.where.on
 
     return h_flex()

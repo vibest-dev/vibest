@@ -171,6 +171,8 @@ describe("panel-data", () => {
       "Stopped · Reviewer",
       "Working · Builder",
     ])
+    expect(result.chips[2]?.note).toContain("vibest send")
+    expect(result.chips[3]?.note).toBeUndefined()
     expect(result.subtitle).toBe("Working")
     expect(result.target).toEqual({ type: "file", rel: "docs/report.md" })
     expect(row([pr]).target).toEqual({ type: "pr", url: pr })
@@ -660,13 +662,41 @@ describe("a remote project's open panel", () => {
     expect(details.reads([updated, second], filter)).toEqual(none)
     const row = issueResults([updated], details, filter).groups[0]!.rows[0]!
     expect(row.chips.map((chip) => chip.label.value)).toEqual(["Ready", "Archived · Reviewer"])
+    expect(row.chips[1]?.note).toBe("This session is archived.")
   })
 
-  it("opens an artifact on the machine the project is on", () => {
-    expect(artifactFile(bundle.info!.artifacts, "note.md", remote.machine)).toEqual({
+  it("refreshes visible headings and their search hits on reselect or focus, not redraw", () => {
+    const issues = [
+      { ...issue, artifacts: ["artifacts/note.md"] },
+      makeIssue(5, "done", { artifacts: ["artifacts/closed.md"] }),
+    ]
+
+    const details = new IssueDetails()
+    const visible = new Set(["note.md"])
+
+    details.show(1, true, false)
+    expect(details.reads(issues, filter).files).toEqual(visible)
+    details.headings.set("note.md", "Draft")
+    details.show(1, true, false)
+    expect(details.reads(issues, filter).files.size).toBe(0)
+    details.show(1, true, true)
+    expect(details.reads(issues, filter).files).toEqual(visible)
+    details.show(1, false, true)
+    details.show(1, true, true)
+    expect(details.reads(issues, filter).files).toEqual(visible)
+    details.show(2, true, true)
+    expect(details.reads(issues, filter).files).toEqual(visible)
+    details.headings.set("note.md", artifactHeading("# Ready"))
+    expect(issueResults(issues, details, { ...filter, query: "Draft" }).hits).toEqual([])
+    expect(issueResults(issues, details, { ...filter, query: "Ready" }).hits).toEqual([issues[0]])
+  })
+
+  it("opens an artifact on its machine with the project name in its breadcrumb", () => {
+    expect(artifactFile(bundle.info!.artifacts, "note.md", remote.machine, group.label)).toEqual({
       path: "/remote/vibest/.vibest/artifacts/note.md",
       on: "hc-mini",
+      artifactBreadcrumb: ["vibest", "artifacts", "note.md"],
     })
-    expect(artifactFile("/local/artifacts", "note.md", null).on).toBeNull()
+    expect(artifactFile("/local/artifacts", "note.md", null, group.label).on).toBeNull()
   })
 })

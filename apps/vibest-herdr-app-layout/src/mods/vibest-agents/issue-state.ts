@@ -3,15 +3,17 @@ import type { AsyncContext, Context } from "gpui-kit"
 import { notify, readTextFile } from "herdr"
 
 import { isMarkdown } from "../../shared/file-editor.ts"
+import { issuesShownAt } from "../../shared/panel-tabs.ts"
 import type { ProjectMember } from "../../shared/project-groups.ts"
 import type { VibestState } from "../../shared/vibest-model.ts"
 import { linkedSession, updateIssue, type VibestIssue, type VibestIssueStatus } from "../../shared/vibest-source.ts"
 import { artifactHeading, IssueDetails, type IssueFilter } from "./issue-data.ts"
-import { artifactFile, ISSUE_ORDER, type ProjectBundle } from "./panel-data.ts"
+import { ISSUE_ORDER, type ProjectBundle } from "./panel-data.ts"
 
 export class IssueState {
   readonly search = InputState.new({ placeholder: "Search issues" })
-  readonly statusSearch = InputState.new({ placeholder: "Filter statuses" })
+  readonly statusSearch = InputState.new({ placeholder: "Set status" })
+  readonly filterSearch = InputState.new({ placeholder: "Filter statuses" })
   readonly rename = InputState.new()
   readonly statuses = new Set<VibestIssueStatus>()
   readonly scroll = ScrollHandle.new()
@@ -28,7 +30,7 @@ export class IssueState {
   readonly searchFolds = new Set<string>()
 
   constructor(readonly cx: AsyncContext) {
-    for (const input of [this.search, this.rename, this.statusSearch]) {
+    for (const input of [this.search, this.rename, this.statusSearch, this.filterSearch]) {
       input.on("focus", (_, focused) => {
         this.inputFocused = true
         focused.notify()
@@ -54,6 +56,7 @@ export class IssueState {
       submitted.notify()
     })
     this.statusSearch.on("change", (_, changed) => changed.notify())
+    this.filterSearch.on("change", (_, changed) => changed.notify())
     this.rename.on("submit", (_, submitted) => {
       const title = this.rename.value().trim()
 
@@ -68,6 +71,7 @@ export class IssueState {
   close(): void {
     this.search.release()
     this.statusSearch.release()
+    this.filterSearch.release()
     this.rename.release()
     this.scroll.release()
 
@@ -77,6 +81,7 @@ export class IssueState {
   setMenu(id: string, cx: Context): void {
     this.menu = id
     this.statusSearch.set_value("")
+    this.filterSearch.set_value("")
     cx.notify()
   }
 
@@ -97,7 +102,14 @@ export class IssueState {
     })
   }
 
-  sync(member: ProjectMember, bundle: ProjectBundle, state: VibestState, canRead: boolean, filter: IssueFilter): void {
+  sync(
+    member: ProjectMember,
+    bundle: ProjectBundle,
+    state: VibestState,
+    canRead: boolean,
+    filter: IssueFilter,
+    focused: boolean,
+  ): void {
     if (this.memberKey !== bundle.memberKey) {
       this.memberKey = bundle.memberKey
       this.environmentId = bundle.environmentId
@@ -107,6 +119,7 @@ export class IssueState {
     }
 
     const details = this.details
+    details.show(issuesShownAt(), window.is_window_active(), focused)
     details.setSessions(state)
 
     if (!canRead) return
@@ -130,8 +143,7 @@ export class IssueState {
       this.cx.spawn(async (task) => {
         await Promise.all(
           docs.map(async (rel) => {
-            const file = artifactFile(folder, rel, on)
-            const text = await readTextFile(file.path, { on }).catch((): null => null)
+            const text = await readTextFile(`${folder}/${rel}`, { on }).catch((): null => null)
 
             if (text !== null) details.headings.set(rel, artifactHeading(text))
           }),

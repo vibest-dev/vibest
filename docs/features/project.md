@@ -56,8 +56,10 @@ repository that is no Project the CLI answers `ProjectNotFound` (P14).
 In herdr-app, Issues is open by default on a fresh layout. Search matches titles and chips; filter by status or switch
 between list and board. In review and Blocked come first. Done and Canceled start folded. Click a status icon to change
 it, or right-click a row to change status or rename the issue as the user. A row opens its first artifact file, otherwise
-its GitHub pull request, otherwise a linked live session. Each chip opens its own target; stopped sessions keep their
-titles but have no terminal to show. A session's activity does not change the issue status.
+its GitHub pull request, otherwise a linked live session. Each chip opens its own target. A stopped session's chip
+explains how to resume it without starting it. Artifact chips and search pick up changed headings when Issues regains
+focus or the issue changes. Reopening an artifact reloads its preview and shows the project name in the breadcrumb.
+A session's activity does not change the issue status.
 
 ## P11. Attention queue
 

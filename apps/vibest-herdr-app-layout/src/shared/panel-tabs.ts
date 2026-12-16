@@ -16,6 +16,8 @@ export interface PanelBadges {
 
 const BADGES = SIGNAL.inspectorBadges
 
+export const issuesShownAt = (): number => Number(shared(SIGNAL.issuesShownAt) ?? 0)
+
 export const inspectorTab = (): InspectorTab => viewState.inspectorTab.get()
 
 export const shownPanelTab = (stackChild: string | undefined): PanelTab =>
@@ -36,6 +38,7 @@ export const showPanelTab = (tab: PanelTab): void => {
 
   if (tab === "files" || tab === "changes") return run("layout.select", { stack: RIGHT_STACK, child: tab })
 
+  if (tab === "issues") setShared(SIGNAL.issuesShownAt, String(Date.now()))
   viewState.inspectorTab.set(tab)
   run("layout.select", { stack: RIGHT_STACK, child: "agents" })
 }
@@ -51,9 +54,12 @@ export const panelShows = (child: string): boolean => {
 export const showPanelFile = (file: PanelFile): void => {
   const open = openFiles()
 
-  if (!open.some((f) => sameFile(f, file))) setOpenFiles([...open, file])
+  const existing = open.find((f) => sameFile(f, file))
 
-  setShownFile(file)
+  if (!existing) setOpenFiles([...open, file])
+  else if (file.artifactBreadcrumb) viewState.panelFiles.setIfChanged(open.map((f) => (f === existing ? file : f)))
+
+  setShownFile(file.artifactBreadcrumb ? { ...file, shownAt: Date.now() } : file)
   run("layout.select", { stack: RIGHT_STACK, child: FILE_CHILD })
 }
 

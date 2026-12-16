@@ -33,7 +33,7 @@ import {
   type IssueTarget,
   type IssueText,
 } from "./issue-data.ts"
-import { issueMenu, issueStatus, statusFilter } from "./issue-menu.ts"
+import { issueMenu, issueStatus, sessionNote, statusFilter } from "./issue-menu.ts"
 import { isClosedIssue, ISSUES_NOT_LOADED, issueLabel, type ProjectBundle } from "./panel-data.ts"
 import { noProject, statusIcon } from "./panel-parts.ts"
 
@@ -73,8 +73,8 @@ const open = (target: IssueTarget, ui: InspectorUi, cx: Context): void => {
   }
 }
 
-const chip = (t: Theme, id: string, { label, target }: IssueChip, ui: InspectorUi): Element => {
-  const enabled = target.type !== "session" || target.session?.address != null
+const chip = (t: Theme, id: string, { label, target, note }: IssueChip, ui: InspectorUi): Element => {
+  const enabled = note !== undefined || target.type !== "session" || target.session?.address != null
 
   const mark =
     target.type === "session"
@@ -87,7 +87,7 @@ const chip = (t: Theme, id: string, { label, target }: IssueChip, ui: InspectorU
           .size(INLINE_ICON)
           .flex_none()
 
-  return h_flex()
+  const button = h_flex()
     .id(id)
     .h(HIT_BOX)
     .px(TAG_INSET_X)
@@ -105,10 +105,12 @@ const chip = (t: Theme, id: string, { label, target }: IssueChip, ui: InspectorU
     .on_click((_, cx) => {
       cx.stop_propagation()
 
-      if (enabled) open(target, ui, cx)
+      if (enabled && !note) open(target, ui, cx)
     })
     .child(mark)
     .child(highlighted(t, label, ui.issues.match))
+
+  return note ? sessionNote(t, ui.issues, id, button, label.value, note) : button
 }
 
 const issueCard = (t: Theme, row: IssueRow, ui: InspectorUi): Element => {

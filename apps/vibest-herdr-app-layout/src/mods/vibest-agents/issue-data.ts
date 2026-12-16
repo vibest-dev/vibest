@@ -23,6 +23,7 @@ export interface IssueText {
 export interface IssueChip {
   readonly label: IssueText
   readonly target: IssueTarget
+  readonly note?: string
 }
 
 export interface IssueRow {
@@ -83,7 +84,15 @@ const issueRow = (issue: VibestIssue, links: IssueLinks, mark: (s: string) => Is
     if (session) statuses.push(shownStatus(session))
     else if (past) subtitle = state
     const name = session?.session.title || past?.title
-    chips.push({ label: mark(name ? state + " · " + name : "Session"), target: { type: "session", session } })
+
+    const note =
+      session || !past
+        ? undefined
+        : past.state === "archived"
+          ? "This session is archived."
+          : "This session is stopped. Send it a message with vibest send to resume it."
+
+    chips.push({ label: mark(name ? state + " · " + name : "Session"), target: { type: "session", session }, note })
   }
 
   if (statuses.length) subtitle = statusLabel(loudest(statuses))
@@ -116,6 +125,19 @@ export class IssueDetails implements IssueLinks {
   readonly headings = new Map<string, string>()
   private readonly revisions = new Map<string, number>()
   private pastEvents: VibestState["pastSessionEvents"]
+
+  private readonly requestedHeadings = new Set<string>()
+  private shownAt = 0
+  private active = false
+  private focused = false
+
+  show(shownAt: number, active: boolean, focused: boolean): void {
+    if (this.shownAt !== shownAt || (active && !this.active) || (focused && !this.focused))
+      this.requestedHeadings.clear()
+    this.shownAt = shownAt
+    this.active = active
+    this.focused = focused
+  }
 
   setSessions(state: VibestState): void {
     this.live = new Map(state.sessions.map((s) => [sessionKey(s.session), s]))
@@ -154,9 +176,8 @@ export class IssueDetails implements IssueLinks {
       for (const ref of issue.artifacts) {
         const rel = artifactRelPath(ref)
 
-        if (!rel || (!changed && this.headings.has(rel))) continue
-
-        if (!this.headings.has(rel)) this.headings.set(rel, "")
+        if (!rel || (!changed && this.requestedHeadings.has(rel))) continue
+        this.requestedHeadings.add(rel)
         files.add(rel)
       }
     }

@@ -87,14 +87,18 @@ export interface BreadcrumbSegment {
 
 const trimTrailingSlash = (value: string): string => (value.length > 1 ? value.replace(/\/+$/, "") : value)
 
-export const fileBreadcrumb = (filePath: string, rootCwd: string | null | undefined): readonly BreadcrumbSegment[] => {
+export const fileBreadcrumb = (
+  filePath: string,
+  rootCwd: string | null | undefined,
+  breadcrumb?: readonly string[],
+): readonly BreadcrumbSegment[] => {
   const cleanFile = trimTrailingSlash(filePath)
 
   if (!cleanFile) return []
 
   const cleanRoot = rootCwd ? trimTrailingSlash(rootCwd) : ""
 
-  if (cleanRoot && (cleanFile === cleanRoot || cleanFile.startsWith(`${cleanRoot}/`))) {
+  if (!breadcrumb && cleanRoot && (cleanFile === cleanRoot || cleanFile.startsWith(`${cleanRoot}/`))) {
     const rootLabel = cleanRoot.split("/").filter(Boolean).pop() ?? cleanRoot
     const rel = cleanFile === cleanRoot ? "" : cleanFile.slice(cleanRoot.length + 1)
     const parts = rel ? rel.split("/").filter(Boolean) : []
@@ -112,7 +116,7 @@ export const fileBreadcrumb = (filePath: string, rootCwd: string | null | undefi
   }
 
   const parts = cleanFile.split("/").filter(Boolean)
-  const shown = parts.length > 3 ? parts.slice(-3) : parts
+  const shown = breadcrumb ?? parts.slice(-3)
 
   return shown.map((label, i) => ({
     label,

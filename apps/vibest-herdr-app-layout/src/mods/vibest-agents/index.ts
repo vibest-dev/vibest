@@ -2,7 +2,7 @@ import { type AsyncContext, type Context, type Element, type FocusHandle, type K
 import { checking, nextCommand, panes } from "herdr"
 
 import { markPanelClosedNow, setPanelFocus } from "../../shared/panel-focus.ts"
-import { closeActivePanelTab, inspectorTab, publishBadges, showPanelFile } from "../../shared/panel-tabs.ts"
+import { closeActivePanelTab, inspectorTab, panelShows, publishBadges, showPanelFile } from "../../shared/panel-tabs.ts"
 import { type ProjectMember, projectGroups } from "../../shared/project-groups.ts"
 import { focusedVibestSession } from "../../shared/project-tabs-store.ts"
 import { selected, startRequest, viewMode } from "../../shared/session-ui.ts"
@@ -156,8 +156,6 @@ export default class Agents extends View {
 
     this.tab = tab
 
-    if (opened && tab === "issues") this.issues.details.headings.clear()
-
     if (member !== null && !checking() && opened) this.refreshMember(member)
   }
 
@@ -196,12 +194,15 @@ export default class Agents extends View {
     const issueFilter = { query, flipped, view: this.issuesView, statuses: this.issues.statuses }
 
     if (!checking()) {
-      if (this.tab === "issues" && bundle && member) {
+      const focused = this.handle.is_focused() || this.issues.inputFocused
+      const showing = this.tab === "issues" && panelShows("agents")
+
+      if (showing && bundle && member) {
         const canRead = mayRead(state, this.feed.lease, member, this.startedAt, Date.now())
-        this.issues.sync(member, bundle, state, canRead, issueFilter)
+        this.issues.sync(member, bundle, state, canRead, issueFilter, focused)
       }
 
-      setPanelFocus("agents", this.handle.is_focused() || this.issues.inputFocused)
+      setPanelFocus("agents", focused)
       publishBadges(inspectorBadges(chosen, bundle))
     }
 
@@ -231,7 +232,8 @@ export default class Agents extends View {
       openArtifact: (rel) => {
         const folder = bundle?.info?.artifacts
 
-        if (folder && member && member.machine !== undefined) showPanelFile(artifactFile(folder, rel, member.machine))
+        if (folder && chosen && member && member.machine !== undefined)
+          showPanelFile(artifactFile(folder, rel, member.machine, chosen.group.label))
       },
     }
 

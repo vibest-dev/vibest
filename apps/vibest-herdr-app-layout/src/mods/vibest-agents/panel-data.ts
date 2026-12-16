@@ -71,7 +71,8 @@ export const withFeedIssues = (
         updates.filter((issue) => issue.projectId === projectId && issue.environmentId === bundle.environmentId),
       )
 
-export const artifactFile = (artifacts: string, rel: string, machine: string | null): PanelFile => ({
+export const artifactFile = (artifacts: string, rel: string, machine: string | null, project: string): PanelFile => ({
+  artifactBreadcrumb: [project, "artifacts", ...rel.split("/")],
   path: `${artifacts}/${rel}`,
   on: machine,
 })

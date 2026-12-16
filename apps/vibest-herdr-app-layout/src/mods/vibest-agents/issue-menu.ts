@@ -35,10 +35,11 @@ const item = (t: Theme, id: string) =>
     .hover((el) => el.bg(t.hover))
 
 const statusMenu = (t: Theme, state: IssueState, issue?: VibestIssue) => {
-  const query = state.statusSearch.value().toLowerCase().trim()
+  const input = issue ? state.statusSearch : state.filterSearch
+  const query = input.value().toLowerCase().trim()
 
   return menu(t)
-    .child(Input.new(state.statusSearch).h(HEADING_HEIGHT).text_size(META).text_color(t.foreground))
+    .child(Input.new(input).h(HEADING_HEIGHT).text_size(META).text_color(t.foreground))
     .children(
       ISSUE_ORDER.filter((s) => issueLabel(s).toLowerCase().includes(query)).map((status) => {
         const selected = issue ? issue.status === status : state.statuses.has(status)
@@ -91,6 +92,15 @@ const popover = (id: string, state: IssueState, button: Element, content: () => 
     })
     .trigger(button)
     .when(state.menu === id, (el) => el.content(content()))
+
+export const sessionNote = (t: Theme, state: IssueState, id: string, button: Element, label: string, note: string) =>
+  popover("note-" + id, state, button, () =>
+    menu(t)
+      .w(264)
+      .gap(INLINE_GAP)
+      .child(div().font_semibold().child(label))
+      .child(div().text_color(t.muted).child(note)),
+  )
 
 export const statusFilter = (t: Theme, state: IssueState) =>
   popover(
