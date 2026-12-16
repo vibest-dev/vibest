@@ -10,6 +10,11 @@ import { SharedVibestState, worktreeOwners } from "../../shared/vibest-source.ts
 import {
   type ChangedFile,
   changedFiles,
+  type FileGroup,
+  fileGroups,
+  type GroupKind,
+  keptSelection,
+  type Selection,
   diffRows,
   type DiffRow,
   displayColumns,
@@ -49,11 +54,14 @@ interface Watched {
   pending: FolderWatch | null
 }
 
-interface Shown {
-  readonly key: string
+interface Where {
   readonly path: string
-  readonly against: readonly string[]
   readonly on: string | null
+}
+
+interface Shown extends Where {
+  readonly key: string
+  readonly commits: readonly [string, string] | null
 }
 
 export default class Changes extends View {
@@ -65,8 +73,8 @@ export default class Changes extends View {
   history: { key: string; project: string; owners: readonly OwnerSession[] } | null = null
   lists: RepositoryBranches[] = []
   shown: Shown | null = null
-  files: ChangedFile[] = []
-  open: string | null = null
+  groups: FileGroup[] = []
+  open: Selection | null = null
   rows: DiffRow[] = []
   longest = 0
   gutterChars = 4
@@ -154,7 +162,7 @@ export default class Changes extends View {
     this.unwatch()
     this.lists = []
     this.shown = null
-    this.files = []
+    this.groups = []
     this.open = null
     this.setLines([])
     this.loading = false
@@ -193,37 +201,26 @@ export default class Changes extends View {
 
         if (branch === null) throw new Error("no worktree")
 
-        const against = await this.against(branch.path, place.on, branch.ref)
+        const where = { path: branch.path, on: place.on }
+        const commits = await this.commitRange(where, branch.ref ?? "HEAD")
+        const working = branch.ref === null
 
-        const [names, stats, others] = await Promise.all([
-          git(branch.path, place.on, ["diff", ...against, "--name-status", "-z", "--no-renames"]),
-          git(branch.path, place.on, ["diff", ...against, "--numstat", "-z", "--no-renames"]),
-          branch.ref === null ? git(branch.path, place.on, ["ls-files", "--others", "--exclude-standard", "-z"]) : "",
+        const [staged, unstaged, committed] = await Promise.all([
+          working ? this.changed(where, ["--cached"], false) : [],
+          working ? this.changed(where, [], true) : [],
+          commits === null ? [] : this.changed(where, commits.range, false),
         ])
-
-        const untracked = await Promise.all(
-          others
-            .split("\0")
-            .filter(Boolean)
-            .map(async (path) => {
-              const stat = await exec("git", [...READ, "diff", "--no-index", "--numstat", "--", "/dev/null", path], {
-                cwd: branch.path,
-                on: place.on,
-              })
-
-              return { path, stat: newFileStat(stat.stdout) }
-            }),
-        )
 
         if (this.target !== target) return
 
         this.lists = lists
-        this.shown = { key: branch.key, path: branch.path, against, on: place.on }
-        this.files = changedFiles(names, stats, untracked)
-
-        if (this.open !== null && !this.files.some((f) => f.path === this.open)) this.open = null
-
-        this.open ??= this.files[0]?.path ?? null
+        this.shown = { key: branch.key, ...where, commits: commits?.range ?? null }
+        this.groups = fileGroups(
+          staged,
+          unstaged,
+          commits === null ? null : { count: commits.count, base: BASE_BRANCH, files: committed },
+        )
+        this.open = keptSelection(this.groups, this.open)
 
         if (this.open === null) this.setLines([])
         else await this.load(this.open, target)
@@ -239,46 +236,72 @@ export default class Changes extends View {
     })
   }
 
-  async against(path: string, on: string | null, ref: string | null): Promise<readonly string[]> {
-    if (ref !== null) {
-      const base = await git(path, on, ["merge-base", BASE_BRANCH, ref]).catch(() => ref)
+  async commitRange(
+    { path, on }: Where,
+    tip: string,
+  ): Promise<{ readonly count: number; readonly range: readonly [string, string] } | null> {
+    const merged = await exec("git", [...READ, "merge-base", BASE_BRANCH, tip], { cwd: path, on })
 
-      return [base.trim(), ref]
-    }
+    if (merged.code !== 0) return null
 
-    const head = await exec("git", [...READ, "rev-parse", "--verify", "--quiet", "HEAD"], { cwd: path, on })
+    const base = merged.stdout.trim()
+    const count = Number(await git(path, on, ["rev-list", "--count", `${base}..${tip}`]))
 
-    if (head.code !== 0) return ["--cached"]
-
-    const merged = await exec("git", [...READ, "merge-base", BASE_BRANCH, "HEAD"], { cwd: path, on })
-
-    return [merged.code === 0 ? merged.stdout.trim() : "HEAD"]
+    return count > 0 ? { count, range: [base, tip] } : null
   }
 
-  async load(path: string, target: Target): Promise<void> {
+  async changed({ path, on }: Where, against: readonly string[], untracked: boolean): Promise<ChangedFile[]> {
+    const [names, stats, others] = await Promise.all([
+      git(path, on, ["diff", ...against, "--name-status", "-z", "--no-renames"]),
+      git(path, on, ["diff", ...against, "--numstat", "-z", "--no-renames"]),
+      untracked ? git(path, on, ["ls-files", "--others", "--exclude-standard", "-z"]) : "",
+    ])
+
+    const fresh = await Promise.all(
+      others
+        .split("\0")
+        .filter(Boolean)
+        .map(async (file) => {
+          const stat = await exec("git", [...READ, "diff", "--no-index", "--numstat", "--", "/dev/null", file], {
+            cwd: path,
+            on,
+          })
+
+          return { path: file, stat: newFileStat(stat.stdout) }
+        }),
+    )
+
+    return changedFiles(names, stats, fresh)
+  }
+
+  against(group: GroupKind): readonly string[] {
+    if (group === "staged") return ["--cached"]
+
+    return group === "commits" ? (this.shown?.commits ?? []) : []
+  }
+
+  async load(open: Selection, target: Target): Promise<void> {
     const shown = this.shown
-    const file = this.files.find((f) => f.path === path)
+    const file = this.groups.find((g) => g.kind === open.group)?.files.find((f) => f.path === open.path)
 
     if (shown === null || file === undefined) return
 
-    const where = shown.path
-
     const lines = file.fresh
-      ? newFileLines(await readTextFile(`${where}/${path}`, { on: shown.on }).catch((): null => null))
+      ? newFileLines(await readTextFile(`${shown.path}/${file.path}`, { on: shown.on }).catch((): null => null))
       : hunkLines(
-          await git(where, shown.on, [
+          await git(shown.path, shown.on, [
             "diff",
-            ...shown.against,
+            ...this.against(open.group),
             "--no-ext-diff",
             "--no-textconv",
             "--no-color",
             "--",
-            path,
+            file.path,
           ]),
           file.binary,
         )
 
-    if (this.target === target && this.open === path) this.setLines(shownLines(lines))
+    if (this.target === target && this.open === open) this.setLines(shownLines(lines))
   }
 
   watch(path: string, on: string | null): void {
@@ -342,16 +365,16 @@ export default class Changes extends View {
     cx.notify()
   }
 
-  pickFile(path: string, cx: Context): void {
+  pickFile(open: Selection, cx: Context): void {
     const target = this.target
 
-    if (target === null || this.open === path) return
+    if (target === null || (this.open?.group === open.group && this.open.path === open.path)) return
 
-    this.open = path
+    this.open = open
     this.setLines([])
     this.cx.spawn(async (task) => {
-      await this.load(path, target).catch(() => {
-        if (this.target === target && this.open === path)
+      await this.load(open, target).catch(() => {
+        if (this.target === target && this.open === open)
           this.setLines(["Cannot preview this diff (too large or unreadable)"])
       })
       task.notify()
@@ -378,7 +401,7 @@ export default class Changes extends View {
       hasProject: this.target !== null,
       options,
       shown: options.find((o) => o.key === this.shown?.key) ?? null,
-      files: this.files,
+      groups: this.groups,
       open: this.open,
       rows: this.rows,
       longest: this.longest,
@@ -391,7 +414,7 @@ export default class Changes extends View {
         cx.notify()
       },
       pickBranch: (key, cx) => this.pickBranch(key, cx),
-      pickFile: (path, cx) => this.pickFile(path, cx),
+      pickFile: (open, cx) => this.pickFile(open, cx),
     })
   }
 }

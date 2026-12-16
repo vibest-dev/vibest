@@ -203,6 +203,54 @@ export const changedFiles = (nameStatus: string, numstat: string, untracked: rea
   return files.sort((a, b) => a.path.localeCompare(b.path))
 }
 
+export type GroupKind = "staged" | "unstaged" | "commits"
+
+export interface FileGroup {
+  readonly kind: GroupKind
+  readonly title: string
+  readonly files: readonly ChangedFile[]
+}
+
+export interface Commits {
+  readonly count: number
+  readonly base: string
+  readonly files: readonly ChangedFile[]
+}
+
+export interface Selection {
+  readonly group: GroupKind
+  readonly path: string
+}
+
+export const fileGroups = (
+  staged: readonly ChangedFile[],
+  unstaged: readonly ChangedFile[],
+  commits: Commits | null,
+): FileGroup[] =>
+  [
+    { kind: "staged" as const, title: "Staged", files: staged },
+    { kind: "unstaged" as const, title: "Unstaged", files: unstaged },
+    ...(commits === null
+      ? []
+      : [
+          {
+            kind: "commits" as const,
+            title: `${commits.count} commit${commits.count === 1 ? "" : "s"} ahead of ${commits.base}`,
+            files: commits.files,
+          },
+        ]),
+  ].filter((group) => group.files.length > 0)
+
+export const keptSelection = (groups: readonly FileGroup[], previous: Selection | null): Selection | null => {
+  const holds = (group: FileGroup): boolean => group.files.some((f) => f.path === previous?.path)
+  const home = groups.find((g) => g.kind === previous?.group && holds(g)) ?? groups.find(holds)
+  const first = groups[0]
+
+  if (previous !== null && home !== undefined) return { group: home.kind, path: previous.path }
+
+  return first === undefined ? null : { group: first.kind, path: first.files[0]!.path }
+}
+
 export const countLines = (text: string): number => (text ? text.split("\n").length - Number(text.endsWith("\n")) : 0)
 
 const WIDE =

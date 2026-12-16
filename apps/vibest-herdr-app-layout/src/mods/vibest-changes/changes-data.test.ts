@@ -4,6 +4,8 @@ import {
   branchOptions,
   changedFiles,
   diffRows,
+  fileGroups,
+  keptSelection,
   newFileLines,
   newFileStat,
   nextTarget,
@@ -115,6 +117,41 @@ describe("changed files", () => {
       ["src/a.ts", "M", 3, 1, false],
       ["src/b.ts", "A", 5, 0, false],
     ])
+  })
+})
+
+describe("file groups", () => {
+  const files = (...paths: string[]) => changedFiles(paths.flatMap((p) => ["M", p]).join("\0") + "\0", "", [])
+
+  const groups = fileGroups(files("src/a.ts"), files("README.md", "src/a.ts"), {
+    count: 2,
+    base: "main",
+    files: files("src/a.ts", "src/b.ts"),
+  })
+
+  it("lists staged, unstaged and the branch's commits against its base, each file under every group it is in", () => {
+    expect(groups.map((g) => [g.kind, g.title, g.files.map((f) => f.path)])).toEqual([
+      ["staged", "Staged", ["src/a.ts"]],
+      ["unstaged", "Unstaged", ["README.md", "src/a.ts"]],
+      ["commits", "2 commits ahead of main", ["src/a.ts", "src/b.ts"]],
+    ])
+  })
+
+  it("leaves out empty groups and a branch with no commits of its own", () => {
+    expect(fileGroups([], files("a"), null).map((g) => g.kind)).toEqual(["unstaged"])
+    expect(fileGroups([], [], null)).toEqual([])
+    expect(fileGroups([], [], { count: 1, base: "main", files: files("a") })[0]!.title).toBe("1 commit ahead of main")
+  })
+
+  it("keeps the selected file across a refresh by path, in its group when it is still there", () => {
+    expect(keptSelection(groups, { group: "unstaged", path: "src/a.ts" })).toEqual({ group: "unstaged", path: "src/a.ts" })
+    expect(keptSelection(groups, { group: "unstaged", path: "src/b.ts" })).toEqual({ group: "commits", path: "src/b.ts" })
+  })
+
+  it("selects the first file when nothing was selected or the selected file has no changes left", () => {
+    expect(keptSelection(groups, null)).toEqual({ group: "staged", path: "src/a.ts" })
+    expect(keptSelection(groups, { group: "staged", path: "gone.ts" })).toEqual({ group: "staged", path: "src/a.ts" })
+    expect(keptSelection([], { group: "staged", path: "src/a.ts" })).toBe(null)
   })
 })
 
