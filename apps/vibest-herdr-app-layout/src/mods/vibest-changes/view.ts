@@ -1,0 +1,274 @@
+import { h_flex, Popover, Scrollbar, v_flex, v_virtual_list } from "gpui-base"
+import { type Color, type Context, div, type Element, svg } from "gpui-kit"
+
+import { HIT_BOX, icon, INLINE_ICON } from "../../shared/icon-button.ts"
+import { BODY, META, terminalFont, terminalFontSize } from "../../shared/text-size.ts"
+import type { Theme } from "../../shared/theme-colors.ts"
+import { CONTROL_INSET_X, INLINE_GAP, INLINE_GAP_TIGHT, PANEL_INSET, RADIUS } from "../../shared/tokens.ts"
+import type { BranchOption, ChangedFile, DiffRow } from "./changes-data.ts"
+
+const HEADER_H = 36
+const FILE_ROW_H = 26
+const PICKER_W = 320
+const PICKER_MAX_H = 360
+const HERDR_TERMINAL_FONT = "JetBrains Mono"
+
+export interface ChangesUi {
+  readonly hasProject: boolean
+  readonly options: readonly BranchOption[]
+  readonly shown: BranchOption | null
+  readonly files: readonly ChangedFile[]
+  readonly open: string | null
+  readonly rows: readonly DiffRow[]
+  readonly longest: number
+  readonly gutterChars: number
+  readonly loading: boolean
+  readonly error: string | null
+  readonly pickerOpen: boolean
+  readonly setPickerOpen: (open: boolean, cx: Context) => void
+  readonly pickBranch: (path: string, cx: Context) => void
+  readonly pickFile: (path: string, cx: Context) => void
+}
+
+const rowHeight = (size: number): number => Math.ceil(size * 1.8)
+
+const charWidth = (size: number): number => size * 0.64
+
+const statusColor = (t: Theme, status: ChangedFile["status"]): Color =>
+  ({ A: t.ansi2, D: t.ansi1, U: t.ansi1, M: t.blocked })[status]
+
+const branchLabel = (t: Theme, option: BranchOption): Element =>
+  v_flex()
+    .min_w(0)
+    .child(
+      div()
+        .truncate()
+        .text_size(BODY)
+        .text_color(t.foreground)
+        .child(option.title ?? option.name),
+    )
+    .when(option.title !== null, (el) =>
+      el.child(div().truncate().text_size(META).text_color(t.dim).child(option.name)),
+    )
+
+const picker = (t: Theme, ui: ChangesUi): Element => {
+  const shown = ui.shown
+
+  const trigger = h_flex()
+    .id("changes-branch")
+    .h(HIT_BOX)
+    .min_w(0)
+    .px(CONTROL_INSET_X)
+    .gap(INLINE_GAP_TIGHT)
+    .items_center()
+    .rounded(RADIUS)
+    .cursor_pointer()
+    .hover((s) => s.bg(t.hover))
+    .child(svg(icon("git-branch")).size(INLINE_ICON).flex_none().text_color(t.muted))
+    .child(
+      div()
+        .min_w(0)
+        .truncate()
+        .text_size(BODY)
+        .font_medium()
+        .child(shown === null ? "Branch" : (shown.title ?? shown.name)),
+    )
+    .when(shown?.title != null, (el) =>
+      el.child(div().min_w(0).truncate().text_size(META).text_color(t.dim).child(shown!.name)),
+    )
+    .child(svg(icon("chevron-down")).size(INLINE_ICON).flex_none().text_color(t.dim))
+
+  const list = v_flex()
+    .id("changes-branches")
+    .w(PICKER_W)
+    .max_h(PICKER_MAX_H)
+    .overflow_y_scroll()
+    .p(INLINE_GAP_TIGHT)
+    .gap(2)
+    .rounded(RADIUS)
+    .border_1()
+    .border_color(t.border)
+    .bg(t.popover)
+    .shadow_lg()
+    .children(
+      ui.options.map((option) =>
+        div()
+          .id(`changes-branch-${option.path}`)
+          .px(CONTROL_INSET_X)
+          .py(INLINE_GAP_TIGHT)
+          .rounded(RADIUS)
+          .cursor_pointer()
+          .when(option.path === shown?.path, (el) => el.bg(t.selected))
+          .hover((s) => s.bg(t.hover))
+          .on_click((_e, cx) => ui.pickBranch(option.path, cx))
+          .child(branchLabel(t, option)),
+      ),
+    )
+
+  return Popover.new("changes-branch-picker")
+    .anchor("top_left")
+    .open(ui.pickerOpen)
+    .on_open_change((open, cx) => ui.setPickerOpen(open, cx))
+    .trigger(trigger)
+    .content(list)
+}
+
+const emptyNote = (ui: ChangesUi): string => {
+  if (!ui.hasProject) return "Open a project to see its changes"
+
+  if (ui.error !== null) return ui.error
+
+  if (ui.loading || ui.shown === null) return "Loading changes…"
+
+  return "No changes on this branch"
+}
+
+const fileRow = (t: Theme, ui: ChangesUi, f: ChangedFile): Element => {
+  const parts = f.path.split("/")
+  const name = parts.pop() ?? f.path
+
+  return h_flex()
+    .id(`change-${f.path}`)
+    .h(FILE_ROW_H)
+    .flex_none()
+    .px(CONTROL_INSET_X)
+    .gap(INLINE_GAP)
+    .items_center()
+    .rounded(RADIUS)
+    .cursor_pointer()
+    .when(ui.open === f.path, (el) => el.bg(t.selected))
+    .hover((s) => s.bg(t.hover))
+    .on_click((_e, cx) => ui.pickFile(f.path, cx))
+    .child(div().w(INLINE_ICON).flex_none().text_size(META).text_color(statusColor(t, f.status)).child(f.status))
+    .child(
+      h_flex()
+        .flex_1()
+        .min_w(0)
+        .child(
+          div()
+            .text_color(t.dim)
+            .truncate()
+            .child(parts.length > 0 ? `${parts.join("/")}/` : ""),
+        )
+        .child(div().flex_none().max_w(260).truncate().child(name)),
+    )
+    .when(f.add > 0, (el) => el.child(div().text_size(META).text_color(t.ansi2).child(`+${f.add}`)))
+    .when(f.del > 0, (el) => el.child(div().text_size(META).text_color(t.ansi1).child(`−${f.del}`)))
+}
+
+const diffRow = (t: Theme, row: DiffRow, size: number, gutter: number): Element => {
+  const height = rowHeight(size)
+
+  if (row.kind === "@")
+    return div().w_full().px(12).h(height).flex_none().truncate().bg(t.raised).text_color(t.dim).child(row.text)
+
+  return h_flex()
+    .w_full()
+    .h(height)
+    .flex_none()
+    .gap(10)
+    .when(row.kind === "+", (el) => el.bg(`${t.ansi2}18`))
+    .when(row.kind === "-", (el) => el.bg(`${t.ansi1}18`))
+    .child(
+      div()
+        .w(gutter)
+        .flex_none()
+        .text_right()
+        .text_color(t.dim)
+        .child(row.number === undefined ? "" : String(row.number)),
+    )
+    .child(div().flex_1().min_w(0).truncate().child(row.text))
+}
+
+export const changesView = (t: Theme, ui: ChangesUi): Element => {
+  const size = terminalFontSize()
+  const gutter = Math.ceil(ui.gutterChars * charWidth(size)) + 2
+  const add = ui.files.reduce((n, f) => n + f.add, 0)
+  const del = ui.files.reduce((n, f) => n + f.del, 0)
+  const font = terminalFont() || HERDR_TERMINAL_FONT
+
+  return v_flex()
+    .id("changes")
+    .size_full()
+    .min_h(0)
+    .overflow_hidden()
+    .rounded(RADIUS)
+    .bg(t.background)
+    .border_1()
+    .border_color(t.border)
+    .text_color(t.foreground)
+    .text_size(BODY)
+    .child(
+      h_flex()
+        .h(HEADER_H)
+        .flex_none()
+        .px(PANEL_INSET)
+        .gap(INLINE_GAP)
+        .items_center()
+        .border_b(1)
+        .border_color(t.border)
+        .when(ui.hasProject, (el) => el.child(picker(t, ui)))
+        .child(div().flex_1())
+        .when(ui.files.length > 0, (el) =>
+          el
+            .child(div().text_size(META).text_color(t.dim).child(`${ui.files.length} files`))
+            .child(div().text_size(META).text_color(t.ansi2).child(`+${add}`))
+            .child(div().text_size(META).text_color(t.ansi1).child(`−${del}`)),
+        ),
+    )
+    .child(
+      div()
+        .flex_1()
+        .min_h(44)
+        .max_h(ui.files.length * FILE_ROW_H + 12)
+        .relative()
+        .border_b(1)
+        .border_color(t.border)
+        .child(
+          v_flex()
+            .id("changes-list")
+            .absolute()
+            .inset_0()
+            .overflow_y_scroll()
+            .p(PANEL_INSET)
+            .children(ui.files.map((f) => fileRow(t, ui, f)))
+            .when(ui.files.length === 0, (el) => el.child(div().p(INLINE_GAP).text_color(t.dim).child(emptyNote(ui)))),
+        )
+        .child(Scrollbar.vertical("changes-list").absolute().inset_0()),
+    )
+    .child(
+      div()
+        .flex_1()
+        .min_h(0)
+        .relative()
+        .font_family(font)
+        .text_size(size)
+        .child(
+          div()
+            .id("changes-diff-x")
+            .size_full()
+            .overflow_x_scrollbar()
+            .child(
+              div()
+                .w_full()
+                .min_w(Math.max(300, ui.longest * charWidth(size) + gutter + 20))
+                .h_full()
+                .child(
+                  v_virtual_list(
+                    "changes-diff",
+                    ui.rows.length,
+                    rowHeight(size),
+                    (i) => String(i),
+                    (range) => ui.rows.slice(range.start, range.end).map((row) => diffRow(t, row, size, gutter)),
+                  ).size_full(),
+                ),
+            ),
+        )
+        .child(Scrollbar.vertical("changes-diff").viewport_from_layout().absolute().inset_0())
+        .when(ui.open === null && ui.files.length > 0, (el) =>
+          el.child(
+            div().absolute().top(6).px(12).text_size(META).text_color(t.dim).child("Select a file to view its changes"),
+          ),
+        ),
+    )
+}
