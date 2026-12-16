@@ -53,7 +53,7 @@ export const IssueHandler = HttpApiBuilder.group(VibestApi, "server.issue", (han
 
           const scope = issueScope(yield* listScope(undefined), issue.projectId)
 
-          const away = yield* remote.list(scope, { stopped: true }, undefined, issue.sessions)
+          const away = yield* remote.list(scope, true, undefined, issue.sessions)
 
           const rows = [...(yield* listing.onIssue(scope, issue.projectId, issue.sessions)), ...away.sessions]
 
