@@ -38,7 +38,9 @@ import { cardTab, RADIUS_SMALL } from "../../shared/tokens.ts"
 
 const CLOSE = 16
 const TAB_HEIGHT = 28
-const TAB_WIDTH = 128
+const TAB_MIN = 56
+const FILE_TAB_MAX = 160
+const TAB_GAP = 8
 const GAP = 4
 
 const count = (tab: PanelTab, badges: PanelBadges): number => {
@@ -75,8 +77,9 @@ export default class PanelTabs extends View {
     return h_flex()
       .id(id)
       .h(TAB_HEIGHT)
-      .w(TAB_WIDTH)
-      .flex_none()
+      .flex_initial()
+      .min_w(TAB_MIN)
+      .max_w(FILE_TAB_MAX)
       .pl(8)
       .pr(4)
       .gap(4)
@@ -100,7 +103,7 @@ export default class PanelTabs extends View {
       })
       .on_click(() => showPanelFile(file))
       .child(fileBadge(t, file.path, true))
-      .child(div().flex_1().min_w(0).truncate().child(fileName(file.path)))
+      .child(div().flex_initial().min_w(0).truncate().child(fileName(file.path)))
       .child(
         on || this.hoveredFile === id
           ? div()
@@ -159,9 +162,7 @@ export default class PanelTabs extends View {
     cx.notify()
   }
 
-  closeSlot(t: Theme, tab: PanelTab, shown: PanelTab | null, closable: boolean): Element {
-    if (!closable) return div().size(CLOSE).flex_none()
-
+  closeSlot(t: Theme, tab: PanelTab, shown: PanelTab | null): Element {
     if (this.hovered !== tab || this.dragged !== null) return div().size(CLOSE).flex_none()
 
     return div()
@@ -191,8 +192,8 @@ export default class PanelTabs extends View {
     return h_flex()
       .id(`panel-tab-${tab}`)
       .h(TAB_HEIGHT)
-      .w(TAB_WIDTH)
-      .flex_none()
+      .flex_initial()
+      .min_w(TAB_MIN)
       .pl(8)
       .pr(4)
       .gap(4)
@@ -221,22 +222,18 @@ export default class PanelTabs extends View {
       .on_mouse_move((_e, cx) => this.dragOver(tab, cx))
       .on_mouse_up("left", (_e, cx) => this.drop(cx))
       .on_click(() => showPanelTab(tab))
-      .child(
-        svg(icon(PANEL_ICONS[tab]))
-          .size(INLINE_ICON)
-          .flex_none()
-          .text_color(on ? t.muted : t.dim),
-      )
-      .child(div().flex_1().min_w(0).truncate().child(PANEL_LABELS[tab]))
+      .child(svg(icon(PANEL_ICONS[tab])).size(INLINE_ICON).flex_none())
+      .child(div().flex_initial().min_w(0).truncate().child(PANEL_LABELS[tab]))
       .when(n > 0, (el) =>
         el.child(
           div()
+            .flex_none()
             .text_size(META)
             .text_color(urgent ? t.blocked : t.dim)
             .child(String(n)),
         ),
       )
-      .child(this.closeSlot(t, tab, shown, closable))
+      .when(closable, (el) => el.child(this.closeSlot(t, tab, shown)))
   }
 
   render(): Element {
@@ -297,7 +294,7 @@ export default class PanelTabs extends View {
           .flex_initial()
           .min_w(0)
           .h(TAB_HEIGHT)
-          .gap(4)
+          .gap(TAB_GAP)
           .items_center()
           .id("panel-tab-strip")
           .overflow_x_scroll()
@@ -334,9 +331,7 @@ export default class PanelTabs extends View {
           .flex_none()
           .gap(4)
           .items_center()
-          .child(
-            iconButton(t, "panel-right", "panel-right", () => run("layout.hide", { id: RIGHT_PANEL }), { on: true }),
-          ),
+          .child(iconButton(t, "panel-right", "panel-right", () => run("layout.hide", { id: RIGHT_PANEL }))),
       )
   }
 }
