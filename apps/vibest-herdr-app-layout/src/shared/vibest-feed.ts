@@ -25,7 +25,7 @@ import {
   withInventory,
 } from "./watch-state.ts"
 
-export const RETRY_MS = 3000
+const RETRY_MS = 3000
 
 export const STATE = "vibest.environment.state"
 

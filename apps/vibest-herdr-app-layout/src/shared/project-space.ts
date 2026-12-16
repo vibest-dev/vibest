@@ -12,6 +12,14 @@ export const isProjectSpace = (id: string): boolean => local(id).startsWith(TAB_
 
 export const isProjectTab = (tab: string | null | undefined): boolean => local(tab ?? "").startsWith(TAB_PREFIX)
 
+export const moveCommand = (
+  space: { readonly id: string; readonly folder: string; readonly tabs: readonly { readonly panes: number }[] },
+  terminal: string,
+) =>
+  !isProjectSpace(space.id) && space.tabs.length === 1 && space.tabs[0]?.panes === 1
+    ? (["tab.new", { space: space.id, folder: space.folder, focus: false }] as const)
+    : (["terminal.park", { terminal }] as const)
+
 export interface PeekedSession {
   readonly sessionId: string
   readonly projectId: string

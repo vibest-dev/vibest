@@ -11,6 +11,7 @@ import {
   parseWorktrees,
   repositoriesOf,
   shownBranch,
+  type Worktree,
 } from "./changes-data.ts"
 
 const PORCELAIN = [
@@ -47,8 +48,22 @@ describe("branch picker", () => {
     expect(options).toEqual([
       { path: "/repo", name: "main", title: "Vibest/repo" },
       { path: "/home/.vibest/worktrees/repo/ab12", name: "feat/cli", title: "Write the CLI" },
-      { path: "/home/.vibest/worktrees/repo/cd34", name: "detached 3333333", title: null },
+      { path: "/home/.vibest/worktrees/repo/cd34", name: "detached 3333333", title: "cd34" },
     ])
+  })
+
+  it("distinguishes detached worktrees at the same commit by session or folder", () => {
+    const paths = ["/trees/ab12/api", "/trees/cd34/api", "/trees/ef56/api"]
+    const owners = [{ directory: "/trees/ab12", title: "Review login" }]
+
+    const options = branchOptions(
+      paths.map((path): Worktree => ({ path, branch: null, head: "a112f16" })),
+      owners,
+      "api",
+    )
+
+    expect(options.map((option) => option.title)).toEqual(["Review login", "cd34/api", "ef56/api"])
+    expect(options.map((option) => option.name)).toEqual(Array(3).fill("api · detached a112f16"))
   })
 
   it("shows the person's pick, else the focused session's worktree, else the root checkout", () => {
@@ -132,6 +147,8 @@ describe("a project of several repositories", () => {
 
 describe("target", () => {
   const place = (wanted: string): Place => ({
+    projectId: "prj_a",
+    environmentId: "local",
     project: "p",
     key: JSON.stringify(["p", wanted]),
     repositories: [{ path: "/repo", label: null }],
