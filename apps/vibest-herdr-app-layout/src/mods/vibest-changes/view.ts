@@ -1,4 +1,4 @@
-import { Checkbox, h_flex, Popover, Scrollbar, v_flex, v_virtual_list } from "gpui-base"
+import { Checkbox, h_flex, Popover, type ScrollHandle, Scrollbar, v_flex, v_virtual_list } from "gpui-base"
 import { type Color, type Context, div, type Element, svg } from "gpui-kit"
 
 import { button, readable } from "../../shared/controls.ts"
@@ -23,6 +23,7 @@ export interface ChangesUi {
   readonly rows: readonly DiffRow[]
   readonly longest: number
   readonly gutterChars: number
+  readonly diffX: ScrollHandle
   readonly loading: boolean
   readonly error: string | null
   readonly pickerOpen: boolean
@@ -185,33 +186,87 @@ const fileRow = (t: Theme, ui: ChangesUi, group: FileGroup, f: ChangedFile): Ele
   return lineCounts(t, row, f.add, f.del)
 }
 
-const diffRow = (t: Theme, row: DiffRow, size: number, gutter: number): Element => {
+const GUTTER_GAP = 10
+
+const lineNumber = (t: Theme, value: number | undefined, width: number): Element =>
+  div()
+    .w(width)
+    .flex_none()
+    .text_right()
+    .text_color(t.dim)
+    .child(value === undefined ? "" : String(value))
+
+const tint = (t: Theme, kind: DiffRow["kind"]): Color | null =>
+  kind === "+" ? `${t.ansi2}18` : kind === "-" ? `${t.ansi1}18` : null
+
+const diffRow = (t: Theme, row: DiffRow, size: number, column: number, scrolled: number): Element => {
   const height = rowHeight(size)
+  const gutter = column * 2 + GUTTER_GAP * 2
+  const shade = tint(t, row.kind)
 
   if (row.kind === "@")
-    return readable("hunk", row.text).w_full().px(12).h(height).flex_none().truncate().bg(t.raised).text_color(t.dim)
+    return readable("hunk", row.text)
+      .w_full()
+      .pl(gutter)
+      .h(height)
+      .flex_none()
+      .truncate()
+      .bg(t.raised)
+      .text_color(t.dim)
 
-  return h_flex()
+  return div()
+    .relative()
     .w_full()
     .h(height)
     .flex_none()
-    .gap(10)
-    .when(row.kind === "+", (el) => el.bg(`${t.ansi2}18`))
-    .when(row.kind === "-", (el) => el.bg(`${t.ansi1}18`))
+    .when(shade !== null, (el) => el.bg(shade!))
+    .child(
+      readable("line", row.text, `${row.kind} ${row.text}`)
+        .size_full()
+        .pl(gutter)
+        .truncate(),
+    )
     .child(
       div()
-        .w(gutter)
-        .flex_none()
-        .text_right()
-        .text_color(t.dim)
-        .child(row.number === undefined ? "" : String(row.number)),
+        .absolute()
+        .top(0)
+        .left(scrolled)
+        .h_full()
+        .bg(t.background)
+        .child(
+          h_flex()
+            .h_full()
+            .gap(GUTTER_GAP)
+            .pr(GUTTER_GAP)
+            .when(shade !== null, (el) => el.bg(shade!))
+            .child(lineNumber(t, row.before, column))
+            .child(lineNumber(t, row.after, column)),
+        ),
     )
-    .child(readable("line", row.text, `${row.kind} ${row.text}`).flex_1().min_w(0).truncate())
 }
+
+const statusName = { A: "Added", M: "Modified", D: "Deleted", U: "Unmerged" } as const
+
+const fileHeader = (t: Theme, file: ChangedFile): Element =>
+  h_flex()
+    .h(FILE_ROW_H)
+    .flex_none()
+    .px(PANEL_INSET + CONTROL_INSET_X)
+    .gap(INLINE_GAP)
+    .items_center()
+    .border_b(1)
+    .border_color(t.border)
+    .text_size(META)
+    .tooltip(file.path)
+    .child(div().flex_none().text_color(statusColor(t, file.status)).child(statusName[file.status]))
+    .child(div().min_w(0).truncate().font_medium().text_color(t.foreground).child(file.path))
 
 export const changesView = (t: Theme, ui: ChangesUi): Element => {
   const size = terminalFontSize()
-  const gutter = Math.ceil(ui.gutterChars * charWidth(size)) + 2
+  const column = Math.ceil(ui.gutterChars * charWidth(size)) + 2
+  const gutter = column * 2 + GUTTER_GAP * 2
+  const openFile =
+    ui.groups.find((g) => g.kind === ui.open?.group)?.files.find((f) => f.path === ui.open?.path) ?? null
   const rows = ui.groups.reduce((n, g) => n + 1 + g.files.length, 0)
   const font = terminalFont() || HERDR_TERMINAL_FONT
 
@@ -259,6 +314,7 @@ export const changesView = (t: Theme, ui: ChangesUi): Element => {
         )
         .child(Scrollbar.vertical("changes-list").absolute().inset_0()),
     )
+    .when(openFile !== null, (el) => el.child(fileHeader(t, openFile!)))
     .child(
       div()
         .flex_1()
@@ -271,6 +327,7 @@ export const changesView = (t: Theme, ui: ChangesUi): Element => {
             .id("changes-diff-x")
             .size_full()
             .overflow_x_scrollbar()
+            .track_scroll(ui.diffX)
             .child(
               div()
                 .w_full()
@@ -282,7 +339,11 @@ export const changesView = (t: Theme, ui: ChangesUi): Element => {
                     ui.rows.length,
                     rowHeight(size),
                     (i) => String(i),
-                    (range) => ui.rows.slice(range.start, range.end).map((row) => diffRow(t, row, size, gutter)),
+                    (range) => {
+                      const scrolled = ui.diffX.offset().x
+
+                      return ui.rows.slice(range.start, range.end).map((row) => diffRow(t, row, size, column, scrolled))
+                    },
                   ).size_full(),
                 ),
             ),

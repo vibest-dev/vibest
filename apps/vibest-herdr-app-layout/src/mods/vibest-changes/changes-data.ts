@@ -32,7 +32,8 @@ export interface ChangedFile {
 
 export interface DiffRow {
   readonly kind: "@" | "+" | "-" | " " | ""
-  readonly number?: number
+  readonly before?: number
+  readonly after?: number
   readonly text: string
 }
 
@@ -278,15 +279,11 @@ export const diffRows = (lines: readonly string[]): DiffRow[] => {
 
     const text = untab(line.slice(1)) || " "
 
-    if (line.startsWith("-")) return { kind: "-", number: old++, text }
+    if (line.startsWith("-")) return { kind: "-", before: old++, text }
 
-    if (line.startsWith("+")) return { kind: "+", number: next++, text }
+    if (line.startsWith("+")) return { kind: "+", after: next++, text }
 
-    if (line.startsWith(" ")) {
-      old++
-
-      return { kind: " ", number: next++, text }
-    }
+    if (line.startsWith(" ")) return { kind: " ", before: old++, after: next++, text }
 
     return { kind: "", text: line }
   })

@@ -1,3 +1,4 @@
+import { ScrollHandle } from "gpui-base"
 import { type AsyncContext, type Context, type Element, View } from "gpui-kit"
 import { checking, exec, type FolderWatch, panes, readTextFile, watchFolder } from "herdr"
 
@@ -82,10 +83,12 @@ export default class Changes extends View {
   error: string | null = null
   at = 0
   watched: Watched | null = null
+  diffX: ScrollHandle
 
   init(_props: Record<string, never>, cx: AsyncContext): void {
     this.cx = cx
     this.feed = new SharedVibestState()
+    this.diffX = ScrollHandle.new()
 
     if (checking()) return
 
@@ -335,7 +338,7 @@ export default class Changes extends View {
   setLines(lines: readonly string[]): void {
     this.rows = diffRows(lines)
     this.longest = Math.max(0, ...this.rows.map((row) => displayColumns(row.text)))
-    this.gutterChars = Math.max(4, String(Math.max(0, ...this.rows.map((row) => row.number ?? 0))).length)
+    this.gutterChars = Math.max(3, String(Math.max(0, ...this.rows.map((row) => Math.max(row.before ?? 0, row.after ?? 0)))).length)
   }
 
   loadOwners(place: Place): void {
@@ -406,6 +409,7 @@ export default class Changes extends View {
       rows: this.rows,
       longest: this.longest,
       gutterChars: this.gutterChars,
+      diffX: this.diffX,
       loading: this.loading,
       error: this.error,
       pickerOpen: this.pickerOpen,

@@ -156,12 +156,12 @@ describe("file groups", () => {
 })
 
 describe("diff rows", () => {
-  it("numbers old and new lines from each hunk", () => {
+  it("numbers old and new lines in their own columns from each hunk", () => {
     expect(diffRows(["@@ -10,2 +10,2 @@", " same", "-gone", "+came"])).toEqual([
       { kind: "@", text: "@@ -10,2 +10,2 @@" },
-      { kind: " ", number: 10, text: "same" },
-      { kind: "-", number: 11, text: "gone" },
-      { kind: "+", number: 11, text: "came" },
+      { kind: " ", before: 10, after: 10, text: "same" },
+      { kind: "-", before: 11, text: "gone" },
+      { kind: "+", after: 11, text: "came" },
     ])
   })
 
