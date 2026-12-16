@@ -253,6 +253,7 @@ export default class PanelTabs extends View {
 
     const strip = this.viewport
     const total = widths.reduce((sum, width) => sum + width + GAP, -GAP)
+    const overflow = strip === null ? 0 : total - strip.width
 
     return h_flex()
       .id("panel-tab-space")
@@ -298,8 +299,8 @@ export default class PanelTabs extends View {
               .flex_initial()
               .min_w(0)
               .child(el)
-              .when(strip !== null && offset > 1, (row) => row.child(edgeFade(t, "left")))
-              .when(strip !== null && offset + strip.width < total - 1, (row) => row.child(edgeFade(t, "right"))),
+              .when(overflow > 1 && offset > 1, (row) => row.child(edgeFade(t, "left")))
+              .when(offset < overflow - 1, (row) => row.child(edgeFade(t, "right"))),
           ),
       )
   }
