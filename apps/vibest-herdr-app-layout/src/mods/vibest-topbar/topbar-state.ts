@@ -1,4 +1,7 @@
+import type { SpaceInfo } from "herdr"
+
 import { findNode, type LayoutNode, RIGHT_PANEL, RIGHT_STACK } from "../../shared/layout-tree.ts"
+import type { ProjectGroup } from "../../shared/project-groups.ts"
 import {
   entryTabKey,
   sessionTabKey,
@@ -7,7 +10,35 @@ import {
   type ProjectTabsState,
   type SessionTabEntry,
 } from "../../shared/project-tabs.ts"
-import { environmentPlace, type SessionRef, type VibestSession, type VibestState } from "../../shared/vibest-model.ts"
+import {
+  environmentPlace,
+  sameSession,
+  type SessionRef,
+  type VibestSession,
+  type VibestState,
+} from "../../shared/vibest-model.ts"
+
+export interface ShownConversation {
+  readonly projectKey: string
+  readonly spaceId: string
+  readonly session: SessionRef
+}
+
+export const projectAfterLastTab = (
+  shown: ShownConversation | null,
+  groups: readonly ProjectGroup[],
+  spaces: readonly Pick<SpaceInfo, "active" | "id">[],
+): ProjectGroup | null => {
+  if (shown === null) return null
+  const space = spaces.find((s) => s.id === shown.spaceId)
+
+  if (space && !space.active) return null
+  const group = groups.find((g) => g.key === shown.projectKey)
+
+  if (!group || group.tops.some((s) => !sameSession(s.session, shown.session))) return null
+
+  return group.tops.length === 0 || !space ? group : null
+}
 
 export interface TopbarSessionTab extends SessionRef {
   readonly kind: "session"

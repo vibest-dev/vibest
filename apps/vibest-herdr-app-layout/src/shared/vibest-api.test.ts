@@ -6,7 +6,7 @@ import { LOCAL, MINI } from "./vibest-mock.ts"
 
 describe("target", () => {
   it("fills the route's path parameters and leaves out an unset query value", () => {
-    expect(target("session.send", { params: { sessionId: "ses 1" } })).toBe("/api/session/ses%201/send")
+    expect(target("session.stop", { params: { sessionId: "ses 1" } })).toBe("/api/session/ses%201/stop")
     expect(target("issue.list", { query: { limit: "500", cursor: undefined } })).toBe("/api/issue?limit=500")
   })
 })
@@ -25,13 +25,12 @@ it("routes a root launch by project and environment and keeps the owner out of i
 
 it("uses the selected owner for the same bare session id, and no target for the local inventory", () => {
   for (const environmentId of [LOCAL, MINI]) {
-    const { path, init } = requestFor({}, "session.send", {
+    const { path, init } = requestFor({}, "session.stop", {
       environmentId,
       params: { sessionId: "ses_1" },
-      payload: { text: "hello" },
     })
 
-    expect(path).toBe("/api/session/ses_1/send")
+    expect(path).toBe("/api/session/ses_1/stop")
     expect(init.headers?.[ENVIRONMENT_ID_HEADER]).toBe(environmentId)
   }
 
