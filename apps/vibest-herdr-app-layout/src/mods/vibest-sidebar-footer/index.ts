@@ -2,7 +2,7 @@ import { h_flex } from "gpui-base"
 import { div, type Element, View } from "gpui-kit"
 import { run, updates } from "herdr"
 
-import { BUTTON, ICON, iconButton } from "../../shared/icon-button.ts"
+import { HIT_BOX, CHROME_ICON, iconButton } from "../../shared/icon-button.ts"
 import { themeColors } from "../../shared/theme-colors.ts"
 
 export default class SidebarFooter extends View {
@@ -12,7 +12,7 @@ export default class SidebarFooter extends View {
     return h_flex()
       .size_full()
       .bg(t.chrome)
-      .px(4 + (BUTTON - ICON) / 2)
+      .px(4 + (HIT_BOX - CHROME_ICON) / 2)
       .items_center()
       .child(
         div()

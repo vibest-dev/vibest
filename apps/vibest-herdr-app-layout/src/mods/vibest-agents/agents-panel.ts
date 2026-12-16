@@ -4,11 +4,11 @@ import { div, type Element, image, svg } from "gpui-kit"
 
 import { card, foldRow } from "../../shared/card.ts"
 import { harnessVisual } from "../../shared/harness-visual.ts"
-import { ICON } from "../../shared/icon-button.ts"
+import { CHROME_ICON } from "../../shared/icon-button.ts"
 import { showPanelTab } from "../../shared/panel-tabs.ts"
 import { groupAgents, type ProjectGroup } from "../../shared/project-groups.ts"
 import { relativeTime, type Selected, showSession, statusLabel } from "../../shared/session-ui.ts"
-import { SMALL, TEXT } from "../../shared/text-size.ts"
+import { BODY, META } from "../../shared/text-size.ts"
 import type { Theme } from "../../shared/theme-colors.ts"
 import {
   CARD_INSET_X,
@@ -43,18 +43,18 @@ const firstBranch = (branch: string): string => {
 }
 
 const statusText = (t: Theme, status: AgentStatus): Element =>
-  div().flex_none().text_size(SMALL()).text_color(t[STATUS_TONE[status]]).child(statusLabel(status))
+  div().flex_none().text_size(META).text_color(t[STATUS_TONE[status]]).child(statusLabel(status))
 
 const agentIcon = (t: Theme, harness: string): Element => {
   const visual = harnessVisual(harness, [])
 
   return visual.tint
-    ? svg(visual.icon).size(ICON).flex_none().text_color(t.muted)
-    : image(visual.icon).size(ICON).flex_none()
+    ? svg(visual.icon).size(CHROME_ICON).flex_none().text_color(t.muted)
+    : image(visual.icon).size(CHROME_ICON).flex_none()
 }
 
 const cardAttribute = (t: Theme, text: string): Element =>
-  div().flex_initial().min_w(0).truncate().text_size(SMALL()).text_color(t.dim).child(text)
+  div().flex_initial().min_w(0).truncate().text_size(META).text_color(t.dim).child(text)
 
 const issueTag = (t: Theme, issue: VibestIssue): Element =>
   h_flex()
@@ -66,7 +66,7 @@ const issueTag = (t: Theme, issue: VibestIssue): Element =>
     .items_center()
     .rounded(RADIUS_SMALL)
     .bg(t.hover)
-    .text_size(SMALL())
+    .text_size(META)
     .cursor_pointer()
     .hover((el) => el.bg(hoverFill(t)))
     .on_click((_e, cx) => {
@@ -101,7 +101,7 @@ const agentCard = (
             .flex_initial()
             .min_w(0)
             .truncate()
-            .text_size(TEXT())
+            .text_size(BODY)
             .font_medium()
             .text_color(quiet ? t.muted : t.foreground)
             .child(s.session.title),
@@ -109,9 +109,9 @@ const agentCard = (
         .when(item.role !== null, (el) => el.child(cardAttribute(t, item.role ?? "")))
         .child(div().flex_1())
         .child(statusText(t, item.asks.length > 0 ? "blocked" : shownStatus(s)))
-        .child(div().flex_none().text_size(SMALL()).text_color(t.dim).child(relativeTime(s.session.activeAt, now))),
+        .child(div().flex_none().text_size(META).text_color(t.dim).child(relativeTime(s.session.activeAt, now))),
     )
-    .children(item.asks.map((ask) => div().text_size(TEXT()).text_color(t.foreground).child(ask.summary)))
+    .children(item.asks.map((ask) => div().text_size(BODY).text_color(t.foreground).child(ask.summary)))
     .when(placed, (el) =>
       el.child(
         h_flex()
@@ -127,7 +127,7 @@ const agentCard = (
                 .px(TAG_INSET_X)
                 .rounded(RADIUS_SMALL)
                 .bg(t.hover)
-                .text_size(SMALL())
+                .text_size(META)
                 .text_color(t.muted)
                 .child(
                   group?.members.find((m) => m.environmentId === s.session.environmentId)?.label ??
@@ -164,7 +164,7 @@ export const agentsBody = (
     .when(rows.length === 0, (el) =>
       el.child(
         div()
-          .text_size(TEXT())
+          .text_size(BODY)
           .text_color(t.muted)
           .child(group ? "No agents under this conversation." : "No vibest projects yet."),
       ),
@@ -181,7 +181,7 @@ export const agentsBody = (
         div()
           .id(`offline-${m.environmentId}`)
           .px(CARD_INSET_X)
-          .text_size(SMALL())
+          .text_size(META)
           .text_color(t.dim)
           .truncate()
           .child(environmentNote(m)),

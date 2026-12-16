@@ -9,7 +9,7 @@ import { machineIcon } from "../../shared/machine-icons.ts"
 import { otherEnvironments, type ProjectGroup } from "../../shared/project-groups.ts"
 import { chosenMark, type MarkChoice } from "../../shared/project-mark.ts"
 import { openProject, openProjectNewMenu, relativeTime, type Selected, statusText } from "../../shared/session-ui.ts"
-import { SMALL, TEXT } from "../../shared/text-size.ts"
+import { BODY, META } from "../../shared/text-size.ts"
 import type { Theme } from "../../shared/theme-colors.ts"
 import { CLEAR, RADIUS, RADIUS_SMALL } from "../../shared/tokens.ts"
 import type { MachineLinkRow } from "./machine-links.ts"
@@ -77,7 +77,7 @@ export class ProjectsView {
       .flex_1()
       .min_w(0)
       .truncate()
-      .text_size(TEXT())
+      .text_size(BODY)
       .text_color(strong ? this.t.foreground : this.t.muted)
       .child(text)
   }
@@ -98,7 +98,7 @@ export class ProjectsView {
       .bg(mark.fill)
       .items_center()
       .justify_center()
-      .text_size(SMALL())
+      .text_size(META)
       .font_bold()
       .text_color(mark.color)
       .child(mark.text)
@@ -138,13 +138,13 @@ export class ProjectsView {
       return row.child(
         div()
           .flex_none()
-          .text_size(SMALL())
+          .text_size(META)
           .text_color(t.dim)
           .child(`⌃${index + 1}`),
       )
     }
 
-    const plus = iconButton(t, `new-${g.key}`, "plus", () => openProjectNewMenu(g), { size: MARK })
+    const plus = iconButton(t, `new-${g.key}`, "plus", () => openProjectNewMenu(g))
 
     if (elsewhere.length === 0 && status === null) return row.when(hovered, (el) => el.child(plus))
 
@@ -193,7 +193,7 @@ export class ProjectsView {
       .gap(8)
       .items_center()
       .flex_none()
-      .text_size(SMALL())
+      .text_size(META)
       .tooltip(
         row.login !== null
           ? `${row.name} needs a login: run ${row.login}`
@@ -249,7 +249,7 @@ export class ProjectsView {
       .items_end()
       .gap(4)
       .child(pill)
-      .when(step === "failed", (el) => el.child(div().text_size(SMALL()).text_color(this.t.blocked).child(error)))
+      .when(step === "failed", (el) => el.child(div().text_size(META).text_color(this.t.blocked).child(error)))
   }
 
   section(groups: readonly ProjectGroup[], links: readonly MachineLinkRow[], note: string) {
@@ -257,7 +257,7 @@ export class ProjectsView {
 
     const projectRows =
       groups.length === 0
-        ? [div().mx(4).px(8).pt(8).text_size(TEXT()).text_color(t.muted).child("No vibest projects yet.")]
+        ? [div().mx(4).px(8).pt(8).text_size(BODY).text_color(t.muted).child("No vibest projects yet.")]
         : groups.map((g, i) => this.group(g, i))
 
     return {
@@ -267,7 +267,7 @@ export class ProjectsView {
         .pr(8)
         .flex_none()
         .items_center()
-        .text_size(SMALL())
+        .text_size(META)
         .text_color(t.dim)
         .gap(8)
         .child(div().flex_none().child("Projects"))

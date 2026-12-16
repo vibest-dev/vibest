@@ -3,9 +3,9 @@ import { type AsyncContext, div, type Element, type FocusHandle, svg, View } fro
 import { closeOverlay, panes, props, terminals } from "herdr"
 
 import { executeContextAction } from "../../shared/context-menu.ts"
-import { icon, SMALL_ICON } from "../../shared/icon-button.ts"
+import { icon, INLINE_ICON } from "../../shared/icon-button.ts"
 import { isProjectTab } from "../../shared/project-space.ts"
-import { SMALL, TEXT } from "../../shared/text-size.ts"
+import { BODY, META } from "../../shared/text-size.ts"
 import { type Theme, themeColors } from "../../shared/theme-colors.ts"
 import { RADIUS } from "../../shared/tokens.ts"
 import {
@@ -109,14 +109,14 @@ export default class VibestContextMenu extends View {
       .when(Boolean(item.icon), (el) =>
         el.child(
           svg(icon(item.icon!))
-            .size(SMALL_ICON)
+            .size(INLINE_ICON)
             .flex_none()
             .text_color(active ? t.foreground : t.muted),
         ),
       )
       .child(div().flex_1().min_w(0).truncate().child(item.label))
       .when(Boolean(item.shortcut), (el) =>
-        el.child(div().flex_none().text_size(SMALL()).text_color(t.dim).child(item.shortcut!)),
+        el.child(div().flex_none().text_size(META).text_color(t.dim).child(item.shortcut!)),
       )
   }
 
@@ -130,7 +130,7 @@ export default class VibestContextMenu extends View {
       .h(contextMenuHeight(items))
       .bg(t.popover)
       .p(5)
-      .text_size(TEXT())
+      .text_size(BODY)
       .track_focus(this.handle)
       .on_key_down((e, cx) => {
         if (e.key === "escape") return this.close()

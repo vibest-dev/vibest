@@ -3,8 +3,8 @@ import { type Color, type Context, div, type Element, svg } from "gpui-kit"
 
 import { card, chevronButton, foldRow } from "../../shared/card.ts"
 import type { MenuPlace } from "../../shared/context-menu.ts"
-import { BUTTON, ICON, icon, iconButton, SMALL_ICON } from "../../shared/icon-button.ts"
-import { SMALL, TEXT } from "../../shared/text-size.ts"
+import { HIT_BOX, CHROME_ICON, icon, iconButton, INLINE_ICON } from "../../shared/icon-button.ts"
+import { BODY, META } from "../../shared/text-size.ts"
 import type { Theme } from "../../shared/theme-colors.ts"
 import {
   CARD_INSET_ACTION,
@@ -69,11 +69,11 @@ interface Card {
 }
 
 const attribute = (text: string, color: Color): Element =>
-  div().flex_none().text_size(SMALL()).text_color(color).child(text)
+  div().flex_none().text_size(META).text_color(color).child(text)
 
 const cardHeader = (t: Theme, item: Card, ui: FeedUi, action: Element): Element =>
   h_flex()
-    .h(BUTTON)
+    .h(HIT_BOX)
     .gap(INLINE_GAP)
     .items_center()
     .child(attribute(`#${item.number}`, t.dim))
@@ -83,7 +83,7 @@ const cardHeader = (t: Theme, item: Card, ui: FeedUi, action: Element): Element 
         .flex_1()
         .min_w(0)
         .truncate()
-        .text_size(TEXT())
+        .text_size(BODY)
         .text_color(t.muted)
         .child(item.shown ? "" : replyLine(item.reply.reply, item.query)),
     )
@@ -96,7 +96,7 @@ const cardHeader = (t: Theme, item: Card, ui: FeedUi, action: Element): Element 
 
 const cardBody = (t: Theme, item: Card, ui: FeedUi): Element =>
   div()
-    .text_size(TEXT())
+    .text_size(BODY)
     .text_color(item.unread ? t.foreground : t.muted)
     .child(
       TextView.markdown(`reply-text-${item.reply.id}`, item.reply.reply)
@@ -211,12 +211,12 @@ const searchBar = (t: Theme, state: FeedState, ui: FeedUi): Element =>
     .rounded(RADIUS)
     .bg(t.hover)
     .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
-    .child(svg(icon("search")).size(SMALL_ICON).flex_none().text_color(t.dim))
-    .child(Input.new(ui.search).flex_1().min_w(0).h_full().text_size(TEXT()).text_color(t.foreground))
+    .child(svg(icon("search")).size(INLINE_ICON).flex_none().text_color(t.dim))
+    .child(Input.new(ui.search).flex_1().min_w(0).h_full().text_size(BODY).text_color(t.foreground))
     .when(state.query !== "", (el) => el.child(iconButton(t, "feed-search-clear", "x", (cx) => ui.clearSearch(cx))))
 
 const note = (t: Theme, text: string): Element =>
-  div().px(CARD_INSET_X).py(CARD_INSET_Y).text_size(TEXT()).text_color(t.muted).child(text)
+  div().px(CARD_INSET_X).py(CARD_INSET_Y).text_size(BODY).text_color(t.muted).child(text)
 
 const quoteToken = (t: Theme, label: string, selected: boolean): Element =>
   h_flex()
@@ -225,9 +225,9 @@ const quoteToken = (t: Theme, label: string, selected: boolean): Element =>
     .items_center()
     .rounded(RADIUS_SMALL)
     .bg(selected ? hoverFill(t) : t.hover)
-    .text_size(SMALL())
+    .text_size(META)
     .text_color(t.muted)
-    .child(svg("mods/vibest-feed/quote.svg").size(SMALL_ICON).flex_none().text_color(t.dim))
+    .child(svg("mods/vibest-feed/quote.svg").size(INLINE_ICON).flex_none().text_color(t.dim))
     .child(label)
 
 const quoteChip = (t: Theme, quoted: string, index: number, ui: FeedUi): Element =>
@@ -238,10 +238,8 @@ const quoteChip = (t: Theme, quoted: string, index: number, ui: FeedUi): Element
     .items_center()
     .rounded(RADIUS_SMALL)
     .bg(t.hover)
-    .child(svg("mods/vibest-feed/quote.svg").size(SMALL_ICON).flex_none().text_color(t.dim))
-    .child(
-      div().flex_1().min_w(0).truncate().text_size(SMALL()).text_color(t.muted).child(quoted.replaceAll(/\s+/g, " ")),
-    )
+    .child(svg("mods/vibest-feed/quote.svg").size(INLINE_ICON).flex_none().text_color(t.dim))
+    .child(div().flex_1().min_w(0).truncate().text_size(META).text_color(t.muted).child(quoted.replaceAll(/\s+/g, " ")))
     .child(iconButton(t, `feed-quote-remove-${index}`, "x", (cx) => ui.removeQuote(index, cx)))
 
 const composer = (t: Theme, ui: FeedUi): Element => {
@@ -281,14 +279,14 @@ const composer = (t: Theme, ui: FeedUi): Element => {
             .child(
               h_flex()
                 .min_w(0)
-                .min_h(BUTTON)
+                .min_h(HIT_BOX)
                 .items_center()
                 .when(tall, (el) => el.w_full())
                 .when(!tall, (el) => el.flex_1())
                 .child(
                   Textarea.new(ui.input)
                     .w_full()
-                    .text_size(TEXT())
+                    .text_size(BODY)
                     .text_color(t.foreground)
                     .token((quoted) =>
                       quoteToken(t, quoted.token.label ?? quoted.token.text, quoted.selected).h(quoted.line_height),
@@ -298,7 +296,7 @@ const composer = (t: Theme, ui: FeedUi): Element => {
             .child(
               h_flex()
                 .id("feed-send")
-                .size(BUTTON)
+                .size(HIT_BOX)
                 .flex_none()
                 .items_center()
                 .justify_center()
@@ -312,13 +310,11 @@ const composer = (t: Theme, ui: FeedUi): Element => {
                     .hover((s) => s.opacity(0.85))
                     .on_click((_e, cx) => ui.send(cx)),
                 )
-                .child(svg("mods/vibest-feed/arrow-up.svg").size(ICON)),
+                .child(svg("mods/vibest-feed/arrow-up.svg").size(CHROME_ICON)),
             ),
         ),
     )
-    .when(ui.note !== "", (el) =>
-      el.child(div().px(CARD_INSET_X).text_size(SMALL()).text_color(t.blocked).child(ui.note)),
-    )
+    .when(ui.note !== "", (el) => el.child(div().px(CARD_INSET_X).text_size(META).text_color(t.blocked).child(ui.note)))
 }
 
 export const feedView = (t: Theme, state: FeedState, ui: FeedUi): Element => {
@@ -368,7 +364,7 @@ export const feedView = (t: Theme, state: FeedState, ui: FeedUi): Element => {
                   .flex()
                   .items_center()
                   .rounded(RADIUS)
-                  .text_size(SMALL())
+                  .text_size(META)
                   .text_color(t.muted)
                   .hover((s) => s.bg(t.hover).text_color(t.foreground))
                   .cursor_pointer()

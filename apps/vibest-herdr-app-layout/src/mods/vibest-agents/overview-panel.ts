@@ -5,7 +5,7 @@ import { card, sectionLabel } from "../../shared/card.ts"
 import { showPanelTab } from "../../shared/panel-tabs.ts"
 import { groupAgents, type ProjectMember, type ProjectGroup } from "../../shared/project-groups.ts"
 import { type Selected, showSession } from "../../shared/session-ui.ts"
-import { SMALL, TEXT } from "../../shared/text-size.ts"
+import { BODY, META } from "../../shared/text-size.ts"
 import type { Theme } from "../../shared/theme-colors.ts"
 import {
   CARD_INSET_X,
@@ -34,10 +34,8 @@ const focusCard = (t: Theme, item: FocusItem, group: ProjectGroup | undefined, f
     .on_click(() => {
       if (item.session === null || !showSession(item.session, group)) showPanelTab(fallback)
     })
-    .child(div().text_size(TEXT()).text_color(t.foreground).child(item.title))
-    .when(item.detail !== "", (el) =>
-      el.child(div().truncate().text_size(SMALL()).text_color(t.dim).child(item.detail)),
-    )
+    .child(div().text_size(BODY).text_color(t.foreground).child(item.title))
+    .when(item.detail !== "", (el) => el.child(div().truncate().text_size(META).text_color(t.dim).child(item.detail)))
 
 const focusSection = (
   t: Theme,
@@ -62,7 +60,7 @@ const workingRow = (t: Theme, item: FocusItem, group: ProjectGroup | undefined):
         .h(ROW_HEIGHT)
         .gap(INLINE_GAP)
         .items_center()
-        .text_size(TEXT())
+        .text_size(BODY)
         .text_color(t.muted)
         .hover((el) => el.text_color(t.foreground))
         .cursor_pointer()
@@ -73,7 +71,7 @@ const workingRow = (t: Theme, item: FocusItem, group: ProjectGroup | undefined):
         })
         .child(div().flex_1().min_w(0).truncate().child(item.title))
         .when(item.detail !== "", (el) =>
-          el.child(div().flex_none().text_size(SMALL()).text_color(t.dim).child(item.detail)),
+          el.child(div().flex_none().text_size(META).text_color(t.dim).child(item.detail)),
         ),
     )
 
@@ -102,7 +100,7 @@ export const overviewBody = (
     .overflow_y_scrollbar()
     .child(
       div()
-        .text_size(TEXT())
+        .text_size(BODY)
         .font_medium()
         .text_color(focus.needsYou.length > 0 ? t.foreground : t.muted)
         .child(focus.headline),

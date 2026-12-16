@@ -2,10 +2,10 @@ import { h_flex, v_flex } from "gpui-base"
 import { type AsyncContext, type Element, type FocusHandle, div, svg, View } from "gpui-kit"
 import { closeOverlay, props } from "herdr"
 
-import { icon, ICON } from "../../shared/icon-button.ts"
+import { icon, CHROME_ICON } from "../../shared/icon-button.ts"
 import { PANEL_ICONS, PANEL_LABELS, type PanelTab } from "../../shared/panel-tab-list.ts"
 import { showPanelTab } from "../../shared/panel-tabs.ts"
-import { TEXT } from "../../shared/text-size.ts"
+import { BODY } from "../../shared/text-size.ts"
 import { themeColors } from "../../shared/theme-colors.ts"
 import { RADIUS } from "../../shared/tokens.ts"
 
@@ -53,7 +53,7 @@ export default class PanelMenu extends View {
       .w_full()
       .bg(t.popover)
       .p(4)
-      .text_size(TEXT())
+      .text_size(BODY)
       .track_focus(this.handle)
       .on_key_down((e, cx) => {
         if (e.key === "escape") return this.close()
@@ -102,7 +102,7 @@ export default class PanelMenu extends View {
               cx.notify()
             })
             .on_click(() => this.choose(tab))
-            .child(svg(icon(PANEL_ICONS[tab])).size(ICON).flex_none().text_color(t.muted))
+            .child(svg(icon(PANEL_ICONS[tab])).size(CHROME_ICON).flex_none().text_color(t.muted))
             .child(div().flex_1().min_w(0).truncate().child(PANEL_LABELS[tab])),
         ),
       )

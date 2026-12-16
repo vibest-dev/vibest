@@ -4,7 +4,7 @@ import { type Context, div, type Element } from "gpui-kit"
 import { actionPill, card, sectionLabel } from "../../shared/card.ts"
 import type { ProjectGroup } from "../../shared/project-groups.ts"
 import { showSession } from "../../shared/session-ui.ts"
-import { SMALL, TEXT } from "../../shared/text-size.ts"
+import { BODY, META } from "../../shared/text-size.ts"
 import type { Theme } from "../../shared/theme-colors.ts"
 import {
   CARD_PART_GAP,
@@ -83,7 +83,7 @@ const mark = (t: Theme, round: boolean, on: boolean): Box =>
     .border(1)
     .border_color(on ? t.accent : t.input)
     .bg(on ? t.accent : t.background)
-    .text_size(SMALL())
+    .text_size(META)
     .text_color(t.accent_foreground)
     .child(on ? (round ? "•" : "✓") : "")
 
@@ -104,7 +104,7 @@ const drawnUi = (
   ui: InspectorUi,
 ): Element => {
   const at = (id: string): string => `att-${item.attentionId}-${id}`
-  const small = (text: string): Box => div().text_size(SMALL()).text_color(t.muted).child(text)
+  const small = (text: string): Box => div().text_size(META).text_color(t.muted).child(text)
   const grown = (el: Box, grow: boolean): Box => el.when(grow, (it) => it.flex_1().min_w(0))
 
   const put = (path: string | null, value: Json, cx: Context): void => {
@@ -143,7 +143,7 @@ const drawnUi = (
         return d.caption
           ? grown(small(d.text), d.grow)
           : grown(div(), d.grow)
-              .text_size(TEXT())
+              .text_size(BODY)
               .text_color(t.foreground)
               .child(
                 TextView.markdown(at(d.id), d.text)
@@ -180,7 +180,7 @@ const drawnUi = (
           .border(1)
           .border_color(t.input)
           .bg(t.background)
-          .text_size(TEXT())
+          .text_size(BODY)
           .text_color(t.foreground)
           .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
 
@@ -201,7 +201,7 @@ const drawnUi = (
           .child(
             pressable(h_flex().id(at(d.id)).gap(UI_GAP).items_center(), (cx) => put(d.path, !d.on, cx))
               .child(mark(t, false, d.on))
-              .child(div().text_size(TEXT()).child(d.label)),
+              .child(div().text_size(BODY).child(d.label)),
           )
           .when(d.error !== null && d.error !== "", (it) => it.child(small(d.error)))
 
@@ -219,7 +219,7 @@ const drawnUi = (
                 (cx) => put(d.path, chosen(d, each.value), cx),
               )
                 .child(mark(t, !d.many, each.on))
-                .child(div().flex_1().min_w(0).text_size(TEXT()).child(each.label))
+                .child(div().flex_1().min_w(0).text_size(BODY).child(each.label))
 
         return grown(v_flex(), d.grow)
           .gap(UI_GAP)
@@ -253,7 +253,7 @@ const attentionCard = (
 
   return card(t, v_flex().id(`attention-${item.attentionId}`).flex_none(), "raised")
     .gap(CARD_PART_GAP)
-    .child(div().text_size(TEXT()).text_color(t.foreground).child(item.summary))
+    .child(div().text_size(BODY).text_color(t.foreground).child(item.summary))
     .when(tree !== null, (el) => el.child(drawnUi(t, item, drawn, tree, ui)))
     .when(linkedIssue !== null || linkedSession !== null, (el) =>
       el.child(
@@ -271,7 +271,7 @@ const attentionCard = (
                 .bg(t.hover)
                 .border(1)
                 .border_color(t.border)
-                .text_size(SMALL())
+                .text_size(META)
                 .text_color(t.muted)
                 .child(`I-${linkedIssue!.number}`),
             ),
@@ -322,7 +322,7 @@ const attentionCard = (
               .border(1)
               .border_color(t.border)
               .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
-              .child(Input.new(ui.replyInput).h_full().text_size(SMALL()).text_color(t.foreground)),
+              .child(Input.new(ui.replyInput).h_full().text_size(META).text_color(t.foreground)),
           )
           .child(
             actionPill(

@@ -3,9 +3,10 @@ import { type Context, div, type Element, svg } from "gpui-kit"
 import type { Theme } from "./theme-colors.ts"
 import { RADIUS } from "./tokens.ts"
 
-export const BUTTON = 24
-export const ICON = 16
-export const SMALL_ICON = 14
+export const HIT_BOX = 24
+export const CHROME_ICON = 16
+export const INLINE_ICON = 14
+export const EMPTY_STATE_ICON = 20
 
 export const icon = (name: string): string => (name.endsWith(".svg") ? name : `mods/workspace-chrome/${name}.svg`)
 
@@ -14,11 +15,11 @@ export const iconButton = (
   id: string,
   name: string,
   action: (cx: Context) => void,
-  { size = BUTTON, on = false }: { readonly size?: number; readonly on?: boolean } = {},
+  { on = false }: { readonly on?: boolean } = {},
 ): Element =>
   div()
     .id(id)
-    .size(size)
+    .size(HIT_BOX)
     .flex_none()
     .flex()
     .items_center()
@@ -33,4 +34,4 @@ export const iconButton = (
       cx.stop_propagation()
       action(cx)
     })
-    .child(svg(icon(name)).size(ICON))
+    .child(svg(icon(name)).size(CHROME_ICON))

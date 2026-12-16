@@ -1,7 +1,7 @@
 import { h_flex, v_flex } from "gpui-base"
 import { type Context, div, type Element, type FocusHandle, type KeyEvent, type Modifiers } from "gpui-kit"
 
-import { SMALL, TEXT } from "../../shared/text-size.ts"
+import { BODY, META } from "../../shared/text-size.ts"
 import type { Theme } from "../../shared/theme-colors.ts"
 import { RADIUS } from "../../shared/tokens.ts"
 import type { SwitcherCard } from "./switcher-cards.ts"
@@ -31,7 +31,7 @@ const rowLeft = (width: number, pick: number): number => width / 2 - pick * (CAR
 const counts = (t: Theme, card: SwitcherCard): Element =>
   h_flex()
     .gap(10)
-    .text_size(SMALL())
+    .text_size(META)
     .when(card.blocked > 0, (el) => el.child(div().text_color(t.blocked).child(`${card.blocked} need you`)))
     .when(card.working > 0, (el) => el.child(div().text_color(t.working).child(`${card.working} working`)))
     .when(card.idle > 0, (el) => el.child(div().text_color(t.muted).child(`${card.idle} idle`)))
@@ -59,17 +59,17 @@ const cardView = (t: Theme, ui: SwitcherUi, card: SwitcherCard, index: number): 
     .child(
       div()
         .truncate()
-        .text_size(TEXT())
+        .text_size(BODY)
         .text_color(picked ? t.foreground : t.muted)
         .child(card.label),
     )
-    .child(div().truncate().text_size(SMALL()).text_color(t.dim).child(card.machine))
+    .child(div().truncate().text_size(META).text_color(t.dim).child(card.machine))
     .child(counts(t, card))
     .when(card.latest !== null, (el) =>
       el.child(
         div()
           .truncate()
-          .text_size(SMALL())
+          .text_size(META)
           .text_color(t.muted)
           .child(card.latest ?? ""),
       ),
@@ -80,7 +80,7 @@ const cardView = (t: Theme, ui: SwitcherUi, card: SwitcherCard, index: number): 
           .flex_1()
           .min_h(0)
           .overflow_hidden()
-          .text_size(SMALL())
+          .text_size(META)
           .text_color(t.dim)
           .child(card.reply ?? ""),
       ),

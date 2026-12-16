@@ -5,7 +5,7 @@ import { checking, openOverlay, run } from "herdr"
 import { openPanelTabContextMenu } from "../../shared/context-menu.ts"
 import { fileBadge } from "../../shared/file-badge.ts"
 import { fileName, openFiles, type PanelFile, sameFile, shownFile } from "../../shared/file-view.ts"
-import { icon, iconButton, SMALL_ICON } from "../../shared/icon-button.ts"
+import { icon, iconButton, INLINE_ICON } from "../../shared/icon-button.ts"
 import { findNode, RIGHT_PANEL, RIGHT_STACK } from "../../shared/layout-tree.ts"
 import { liveLayout } from "../../shared/live-layout.ts"
 import { BAR_TOP, CARD_BORDER, EDGE } from "../../shared/metrics.ts"
@@ -32,7 +32,7 @@ import {
   showPanelFile,
   showPanelTab,
 } from "../../shared/panel-tabs.ts"
-import { SMALL, TEXT } from "../../shared/text-size.ts"
+import { BODY, META } from "../../shared/text-size.ts"
 import { type Theme, themeColors } from "../../shared/theme-colors.ts"
 import { cardTab, RADIUS_SMALL } from "../../shared/tokens.ts"
 
@@ -81,7 +81,7 @@ export default class PanelTabs extends View {
       .pr(4)
       .gap(4)
       .items_center()
-      .text_size(TEXT())
+      .text_size(BODY)
       .map((el) => cardTab(t, el, on))
       .cursor_pointer()
       .tooltip(file.path)
@@ -120,7 +120,7 @@ export default class PanelTabs extends View {
                 closePanelFile(file, on)
                 cx.notify()
               })
-              .child(svg(icon("x")).size(SMALL_ICON))
+              .child(svg(icon("x")).size(INLINE_ICON))
           : div().size(CLOSE).flex_none(),
       )
   }
@@ -180,7 +180,7 @@ export default class PanelTabs extends View {
         cx.stop_propagation()
         this.closeOpen(tab, shown, cx)
       })
-      .child(svg(icon("x")).size(SMALL_ICON))
+      .child(svg(icon("x")).size(INLINE_ICON))
   }
 
   tab(t: Theme, tab: PanelTab, shown: PanelTab | null, badges: PanelBadges, closable: boolean): Element {
@@ -197,7 +197,7 @@ export default class PanelTabs extends View {
       .pr(4)
       .gap(4)
       .items_center()
-      .text_size(TEXT())
+      .text_size(BODY)
       .map((el) => cardTab(t, el, on))
       .when(this.dragged === tab, (el) => el.opacity(0.6))
       .cursor_pointer()
@@ -223,7 +223,7 @@ export default class PanelTabs extends View {
       .on_click(() => showPanelTab(tab))
       .child(
         svg(icon(PANEL_ICONS[tab]))
-          .size(SMALL_ICON)
+          .size(INLINE_ICON)
           .flex_none()
           .text_color(on ? t.muted : t.dim),
       )
@@ -231,7 +231,7 @@ export default class PanelTabs extends View {
       .when(n > 0, (el) =>
         el.child(
           div()
-            .text_size(SMALL())
+            .text_size(META)
             .text_color(urgent ? t.blocked : t.dim)
             .child(String(n)),
         ),
@@ -317,19 +317,14 @@ export default class PanelTabs extends View {
       )
       .when(closed.length > 0, (el) =>
         el.child(
-          iconButton(
-            t,
-            "panel-tab-add",
-            "plus",
-            () =>
-              openOverlay({
-                mod: "vibest-panel-menu",
-                kind: "popup",
-                width: 160,
-                height: 136,
-                props: { tabs: closed },
-              }),
-            { size: TAB_HEIGHT },
+          iconButton(t, "panel-tab-add", "plus", () =>
+            openOverlay({
+              mod: "vibest-panel-menu",
+              kind: "popup",
+              width: 160,
+              height: 136,
+              props: { tabs: closed },
+            }),
           ),
         ),
       )
@@ -340,10 +335,7 @@ export default class PanelTabs extends View {
           .gap(4)
           .items_center()
           .child(
-            iconButton(t, "panel-right", "panel-right", () => run("layout.hide", { id: RIGHT_PANEL }), {
-              size: TAB_HEIGHT,
-              on: true,
-            }),
+            iconButton(t, "panel-right", "panel-right", () => run("layout.hide", { id: RIGHT_PANEL }), { on: true }),
           ),
       )
   }

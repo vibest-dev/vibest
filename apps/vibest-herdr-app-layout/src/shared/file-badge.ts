@@ -2,8 +2,8 @@ import { h_flex } from "gpui-base"
 import { type Color, type Element, svg } from "gpui-kit"
 
 import { fileVisual } from "./file-meta.ts"
-import { SMALL_ICON } from "./icon-button.ts"
-import { SMALL } from "./text-size.ts"
+import { INLINE_ICON } from "./icon-button.ts"
+import { META } from "./text-size.ts"
 import type { Theme } from "./theme-colors.ts"
 import { RADIUS_SMALL } from "./tokens.ts"
 
@@ -24,7 +24,7 @@ export const fileBadge = (t: Theme, nameOrPath: string, compact = false): Elemen
       .rounded(RADIUS_SMALL)
       .bg(tint(color, "1f"))
       .text_color(color)
-      .text_size(SMALL())
+      .text_size(META)
       .font_bold()
       .child(visual.badge)
   }
@@ -40,7 +40,7 @@ export const fileBadge = (t: Theme, nameOrPath: string, compact = false): Elemen
       .rounded(RADIUS_SMALL)
       .bg(tint(color, "1f"))
       .text_color(color)
-      .text_size(SMALL())
+      .text_size(META)
       .font_bold()
       .child("IMG")
   }
@@ -51,10 +51,5 @@ export const fileBadge = (t: Theme, nameOrPath: string, compact = false): Elemen
     .flex_none()
     .items_center()
     .justify_center()
-    .child(
-      svg("mods/files/file.svg")
-        .size(compact ? SMALL_ICON : 14)
-        .flex_none()
-        .text_color(color),
-    )
+    .child(svg("mods/files/file.svg").size(INLINE_ICON).flex_none().text_color(color))
 }

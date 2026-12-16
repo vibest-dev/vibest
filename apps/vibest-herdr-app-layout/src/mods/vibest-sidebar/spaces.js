@@ -32,7 +32,7 @@ import {
 } from "../../shared/machine-icons.ts"
 import { isProjectSpace } from "../../shared/project-space.ts"
 import { selectSpace, showTabs, viewMode } from "../../shared/session-ui.ts"
-import { SMALL } from "../../shared/text-size.ts"
+import { META } from "../../shared/text-size.ts"
 import { CLEAR, RADIUS, RADIUS_SMALL } from "../../shared/tokens.ts"
 import { viewState } from "../../shared/view-state.ts"
 
@@ -440,7 +440,7 @@ export default class Spaces {
         .px(collapsed ? 0 : 8)
         .items_center()
         .when(collapsed, (el) => el.justify_center())
-        .text_size(SMALL())
+        .text_size(META)
         .text_color(t.dim)
         .child(collapsed ? "…" : "Loading…")
     if (!remote.length) {
@@ -479,7 +479,7 @@ export default class Spaces {
         .px(collapsed ? 0 : 8)
         .gap(8)
         .items_center()
-        .text_size(SMALL())
+        .text_size(META)
         .text_color(t.dim)
         .when(collapsed, (el) =>
           el
@@ -608,7 +608,7 @@ export default class Spaces {
           .px(8)
           .gap(4)
           .items_center()
-          .text_size(SMALL())
+          .text_size(META)
           .text_color(t.dim)
           .children(
             Object.keys(KIND_LABELS).map((kind) =>
@@ -657,7 +657,7 @@ export default class Spaces {
         .gap(8)
         .items_center()
         .rounded(RADIUS)
-        .text_size(SMALL())
+        .text_size(META)
         .text_color(t.dim)
         .hover((s) => s.bg(t.hover).text_color(t.foreground))
         .cursor_pointer()
@@ -693,7 +693,7 @@ export default class Spaces {
                 .pb(8)
                 .gap(4)
                 .flex_none()
-                .child(div().text_size(SMALL()).text_color(t.blocked).child("needs a login: run"))
+                .child(div().text_size(META).text_color(t.blocked).child("needs a login: run"))
                 .child(
                   h_flex()
                     .gap(4)
@@ -704,7 +704,7 @@ export default class Spaces {
                         .min_w(0)
                         .truncate()
                         .tooltip(login)
-                        .text_size(SMALL())
+                        .text_size(META)
                         .text_color(t.muted)
                         .child(login),
                     )
@@ -715,7 +715,7 @@ export default class Spaces {
                         .px(4)
                         .py(4)
                         .rounded(RADIUS_SMALL)
-                        .text_size(SMALL())
+                        .text_size(META)
                         .text_color(t.foreground)
                         .bg(t.raised)
                         .cursor_pointer()
@@ -759,7 +759,7 @@ export default class Spaces {
       .gap(4)
       .justify_end()
       .items_center()
-      .text_size(SMALL())
+      .text_size(META)
       .text_color(t.dim)
       .when(Boolean(where), (el) => el.child(div().min_w(0).truncate().child(where)))
       .when(g.ahead > 0, (el) => el.child(div().flex_none().text_color(t.ansi2).child(`\u2191${g.ahead}`)))
@@ -838,7 +838,7 @@ export default class Spaces {
                 .bg(fill)
                 .items_center()
                 .justify_center()
-                .text_size(SMALL())
+                .text_size(META)
                 .font_bold()
                 .text_color("#ffffff")
                 .child([...w.name][0]?.toUpperCase() ?? "?"),
@@ -897,7 +897,7 @@ export default class Spaces {
       .pr(8)
       .items_center()
       .justify_between()
-      .text_size(SMALL())
+      .text_size(META)
       .text_color(t.dim)
       .when(collapsed, (el) => el.pl(0).pr(0).justify_center())
       .when(!collapsed, (el) => el.child("Spaces"))

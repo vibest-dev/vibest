@@ -35,7 +35,7 @@ import {
   projectTabList,
   sessionTabKey,
 } from "./project-tabs.ts"
-import { SMALL } from "./text-size.ts"
+import { META } from "./text-size.ts"
 import type { Theme } from "./theme-colors.ts"
 import { sameSession, type SessionRef, type EnvironmentPlace, STATUS_TONE, type VibestSession } from "./vibest-model.ts"
 import { launch } from "./vibest-source.ts"
@@ -68,7 +68,7 @@ const LABEL: Record<AgentStatus, string | null> = {
 export const statusText = (t: Theme, status: AgentStatus): Element | null => {
   const label = LABEL[status]
 
-  return label === null ? null : div().flex_none().text_size(SMALL()).text_color(t[STATUS_TONE[status]]).child(label)
+  return label === null ? null : div().flex_none().text_size(META).text_color(t[STATUS_TONE[status]]).child(label)
 }
 
 export const statusLabel = (status: AgentStatus): string => LABEL[status] ?? "Idle"
