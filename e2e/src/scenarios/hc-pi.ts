@@ -17,7 +17,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "S88",
     title:
-      "herdr-core runtime: after herdr-core and vibestd both restart, no Pi that vibest started runs on outside vibest: no terminal the core brings back runs Pi, vibest records the exits and keeps the sessions, and a send to a subagent resumes it on its own conversation and its reply reaches the root session",
+      "herdr-core runtime: after herdr-core and vibestd both restart, no Pi that vibest started runs on outside vibest: no terminal the core brings back runs Pi, vibest records the exits and keeps the sessions, vibest closes the shell the core brings back for a kept session terminal (herdr-app keeps the terminals it adopts), and a send to a subagent resumes it on its own conversation and its reply reaches the root session",
     run: async (w) => {
       needs("pi", "hc")
       const model = delegatingModel("pi")
@@ -64,6 +64,20 @@ const checks: ReadonlyArray<Check> = [
         await reached("before", sub)
         const before = processes(w, sub).at(-1)!
 
+        const subTerminals = async () => {
+          const live = (await core.terminals()).filter((t) => t.state === "live")
+          const records = await Promise.all(live.map((t) => core.get(t.address)))
+
+          return records.filter((t) => t.state === "live" && t.labels["vibest.session"] === sub)
+        }
+
+        const [kept] = await subTerminals()
+        expect(kept !== undefined, `no terminal of ${sub}:\n${await core.screens()}`)
+        expect(
+          (await core.hc("keep", kept!.address)).code === 0,
+          "hc keep, as herdr-app does when it adopts a terminal",
+        )
+
         expect((await core.stop()).code === 0, "hc server stop")
         await w.stopServer()
         expect((await core.hc("server", "start")).code === 0, "hc server start")
@@ -87,6 +101,13 @@ const checks: ReadonlyArray<Check> = [
           throw new Error(`${e.message}: ${JSON.stringify(processes(w, sub))}\nterminals:\n${await core.screens()}`)
         })
         expect((await pis()).length === 0, `a Pi runs outside vibest:\n${await core.screens()}`)
+        await until(
+          `vibest closed the shell the core brought back in ${sub}'s tab`,
+          async () => (await subTerminals()).length === 0,
+          30_000,
+        ).catch(async (e: Error) => {
+          throw new Error(`${e.message}:\n${await core.screens()}`)
+        })
 
         const listed = (
           await w.json<{ data: Array<{ sessionId: string; state: string }> }>(["ls", "--stopped"], { cwd: repo })
