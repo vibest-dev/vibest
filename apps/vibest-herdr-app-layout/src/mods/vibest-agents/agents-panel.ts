@@ -7,7 +7,7 @@ import { harnessVisual } from "../../shared/harness-visual.ts"
 import { CHROME_ICON } from "../../shared/icon-button.ts"
 import { showPanelTab } from "../../shared/panel-tabs.ts"
 import { groupAgents, type ProjectGroup } from "../../shared/project-groups.ts"
-import { relativeTime, type Selected, showSession, statusLabel } from "../../shared/session-ui.ts"
+import { peekSession, relativeTime, type Selected, statusLabel } from "../../shared/session-ui.ts"
 import { BODY, META } from "../../shared/text-size.ts"
 import type { Theme } from "../../shared/theme-colors.ts"
 import {
@@ -90,7 +90,7 @@ const agentCard = (
     .gap(CARD_PART_GAP)
     .hover((el) => el.bg(t.hover))
     .cursor_pointer()
-    .on_click(() => showSession(s, group))
+    .on_click(() => peekSession(s))
     .child(
       h_flex()
         .gap(INLINE_GAP)

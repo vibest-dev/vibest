@@ -134,6 +134,15 @@ export const showSession = (s: VibestSession, project?: ProjectRef | null): bool
   return true
 }
 
+export const peekSession = (s: VibestSession): boolean => {
+  if (s.address === null) return false
+
+  clearPanelFocus()
+  run("terminal.peek", { terminal: s.address })
+
+  return true
+}
+
 const recentProjects = (groups: readonly ProjectGroup[]): readonly string[] =>
   viewState.recentProjects.get().filter((key) => groups.some((group) => group.key === key))
 

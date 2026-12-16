@@ -3,7 +3,7 @@ import { type Context, div, type Element } from "gpui-kit"
 
 import { actionPill, card, sectionLabel } from "../../shared/card.ts"
 import type { ProjectGroup } from "../../shared/project-groups.ts"
-import { showSession } from "../../shared/session-ui.ts"
+import { peekSession } from "../../shared/session-ui.ts"
 import { BODY, META } from "../../shared/text-size.ts"
 import type { Theme } from "../../shared/theme-colors.ts"
 import {
@@ -283,7 +283,7 @@ const attentionCard = (
                 `att-ses-${item.attentionId}`,
                 linkedSession!.label,
                 "terminal",
-                linkedSession!.session?.address ? () => showSession(linkedSession!.session!, group) : null,
+                linkedSession!.session?.address ? () => peekSession(linkedSession!.session!) : null,
               ),
             ),
           ),
