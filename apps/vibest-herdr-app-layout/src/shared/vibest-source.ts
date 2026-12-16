@@ -8,14 +8,7 @@ import type { AsyncContext } from "gpui-kit"
 import { appHome, home, readTextFile, setShared, shared } from "herdr"
 
 import { refusalFrom, VibestdError } from "./refusal.ts"
-import {
-  type OperationId,
-  type Payload,
-  type RequestArgs,
-  requestFor,
-  sessionPage,
-  type Success,
-} from "./vibest-api.ts"
+import { type OperationId, type Payload, type RequestArgs, requestFor, type Success } from "./vibest-api.ts"
 import {
   auth,
   CONNECTING,
@@ -136,8 +129,8 @@ export const updateIssue = async (
   await call("issue.update", { params: { issueId }, projectId, environmentId, payload })
 }
 
-export const environmentSessions = (environmentId: string, stopped: boolean) =>
-  everyPage((cursor) => call("session.list", sessionPage(environmentId, cursor, stopped)))
+export const linkedSession = async ({ sessionId, environmentId }: SessionRef) =>
+  (await call("session.get", { params: { sessionId }, environmentId }))?.session
 
 export const worktreeOwners = async (projectId: string, environmentId: string) => {
   const page = await call("worktree.list", { projectId, environmentId })
@@ -173,7 +166,9 @@ const LIMIT = "500"
 const lists = async (environmentId: string, local: boolean): Promise<Lists> => {
   const [projects, sessions, statuses, harnesses, ping] = await Promise.all([
     everyPage((cursor) => call("project.list", { query: { limit: LIMIT, cursor }, environmentId })),
-    environmentSessions(environmentId, false),
+    everyPage((cursor) =>
+      call("session.list", { query: { allProjects: "true", limit: LIMIT, cursor }, environmentId }),
+    ),
     call("session.status", { environmentId }),
     call("harness.list", { environmentId }),
     local ? call("server.ping") : undefined,

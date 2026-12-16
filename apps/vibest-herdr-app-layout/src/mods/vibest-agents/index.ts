@@ -156,6 +156,8 @@ export default class Agents extends View {
 
     this.tab = tab
 
+    if (opened && tab === "issues") this.issues.details.headings.clear()
+
     if (member !== null && !checking() && opened) this.refreshMember(member)
   }
 
@@ -196,7 +198,7 @@ export default class Agents extends View {
     if (!checking()) {
       if (this.tab === "issues" && bundle && member) {
         const canRead = mayRead(state, this.feed.lease, member, this.startedAt, Date.now())
-        this.issues.sync(member, bundle, state.sessions, canRead, issueFilter)
+        this.issues.sync(member, bundle, state, canRead, issueFilter)
       }
 
       setPanelFocus("agents", this.handle.is_focused() || this.issues.inputFocused)

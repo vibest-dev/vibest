@@ -71,6 +71,7 @@ export interface SessionReply extends SessionRef {
 }
 
 export interface VibestState {
+  readonly pastSessionEvents?: Readonly<Record<string, string>>
   readonly projects: readonly VibestProject[]
   readonly sessions: readonly VibestSession[]
   readonly localEnvironmentId: string | null

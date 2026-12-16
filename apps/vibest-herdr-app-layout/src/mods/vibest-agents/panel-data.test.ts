@@ -202,8 +202,20 @@ describe("panel-data", () => {
 
     expect(done.folded).toBe(false)
     flipped.add(done.key)
-    expect(issueResults(issues, links, search).groups[0]?.folded).toBe(true)
+    const collapsed = issueResults(issues, links, search)
+    expect(collapsed.groups[0]?.folded).toBe(true)
+    expect(collapsed.hits).toEqual([])
     expect(issueResults(issues, links, filter).groups[0]?.folded).toBe(true)
+  })
+
+  it.each(["list", "board"] as const)("numbers only visible matches in %s search", (view) => {
+    const issues = [makeIssue(1, "todo"), makeIssue(2, "done", { title: "Issue Issue" }), makeIssue(3, "canceled")]
+    const search = { ...filter, view, query: "issue", flipped: new Set([view === "board" ? "column-done" : "done"]) }
+    const { groups, hits } = issueResults(issues, links, search)
+
+    expect(hits.map((hit) => hit.number)).toEqual([1, 3])
+    expect(groups.find((g) => g.status === "done")?.rows).toHaveLength(1)
+    expect(groups.find((g) => g.status === "canceled")?.rows[0]?.title.matches[0]?.index).toBe(1)
   })
 
   it("reads a project, on this machine or another, only from a live watch that lists it there", () => {
@@ -613,22 +625,39 @@ describe("a remote project's open panel", () => {
     ).toEqual([issue])
   })
 
-  it("refreshes linked details on issue updates and new project snapshots, not on redraw", () => {
+  it("limits reads to changed issues and the past session that changed, including while Issues was closed", () => {
     const stopped = makeSession({ environmentId: MINI, title: "Reviewer", state: "stopped", address: null }).session
+    const key = sessionKey(stopped)
+    const other = makeSession({ environmentId: MINI, sessionId: "ses_2", state: "stopped", address: null }).session
     const linked = { ...issue, sessions: [stopped], artifacts: ["artifacts/note.md"] }
+    const second = makeIssue(5, "todo", { sessions: [other], artifacts: ["artifacts/other.md"] })
+    const issues = [linked, second]
     const details = new IssueDetails()
-    const reads = { environments: new Set([MINI]), files: new Set(["note.md"]) }
+    const single = new Map([[key, stopped]])
+    const none = { sessions: new Map(), files: new Set() }
+    const state = emptyState("")
 
-    expect(details.reads([linked], bundle.loadedAt, filter)).toEqual(reads)
-    details.past.set(sessionKey(stopped), stopped)
+    details.setSessions(state)
+    expect(details.reads(issues, filter)).toEqual({
+      sessions: new Map([
+        [key, stopped],
+        [sessionKey(other), other],
+      ]),
+      files: new Set(["note.md", "other.md"]),
+    })
+    details.past.set(key, stopped)
     details.headings.set("note.md", "Draft")
-    expect(details.reads([linked], bundle.loadedAt, filter)).toEqual({ environments: new Set(), files: new Set() })
+    details.setSessions({ ...state, sessions: [makeSession({ environmentId: MINI, sessionId: "ses_3" })] })
+    expect(details.reads(issues, filter)).toEqual(none)
 
     const updated = { ...linked, updatedAt: linked.updatedAt + 1 }
-    expect(details.reads([updated], bundle.loadedAt, filter)).toEqual(reads)
+    expect(details.reads([updated, second], filter)).toEqual({ sessions: single, files: new Set(["note.md"]) })
     details.headings.set("note.md", "Ready")
-    expect(details.reads([updated], bundle.loadedAt + 1, filter)).toEqual(reads)
-    details.past.set(sessionKey(stopped), { title: stopped.title, state: "archived" })
+    details.setSessions({ ...state, pastSessionEvents: { [key]: "evt_archive" } })
+    expect(details.reads([updated, second], filter)).toEqual({ sessions: single, files: new Set() })
+    details.past.set(key, { title: stopped.title, state: "archived" })
+    details.setSessions({ ...state, pastSessionEvents: { [key]: "evt_archive", "other:ses_1": "evt_other" } })
+    expect(details.reads([updated, second], filter)).toEqual(none)
     const row = issueResults([updated], details, filter).groups[0]!.rows[0]!
     expect(row.chips.map((chip) => chip.label.value)).toEqual(["Ready", "Archived · Reviewer"])
   })

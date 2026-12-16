@@ -27,6 +27,7 @@ const ROUTES = routes({
   "project.current": ["GET", "/api/project/current"],
   "project.list": ["GET", "/api/project"],
   "server.ping": ["GET", "/api/server/ping"],
+  "session.get": ["GET", "/api/session/:sessionId"],
   "session.launch": ["POST", "/api/session/launch"],
   "session.list": ["GET", "/api/session"],
   "session.status": ["GET", "/api/session/status"],
@@ -64,12 +65,6 @@ interface Target {
 export type RequestArgs<Id extends OperationId> = Args<Request<Id>, Target>
 
 type QueryValues = Readonly<Record<string, string | number | boolean | undefined>>
-
-export const sessionPage = (environmentId: string, cursor: string | undefined, stopped: boolean) =>
-  ({
-    environmentId,
-    query: { allProjects: "true", stopped: stopped ? "true" : undefined, limit: "500", cursor },
-  }) as const
 
 const queryText = (query: QueryValues): string => {
   const pairs = Object.entries(query)

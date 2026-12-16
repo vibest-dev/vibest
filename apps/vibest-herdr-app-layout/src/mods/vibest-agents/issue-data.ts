@@ -1,4 +1,12 @@
-import { loudest, sessionKey, shownStatus, statusLabel, type VibestSession } from "../../shared/vibest-model.ts"
+import {
+  loudest,
+  sessionKey,
+  shownStatus,
+  statusLabel,
+  type SessionRef,
+  type VibestSession,
+  type VibestState,
+} from "../../shared/vibest-model.ts"
 import type { VibestIssue, VibestIssueStatus } from "../../shared/vibest-source.ts"
 import { artifactRelPath, isClosedIssue, ISSUE_ORDER, type IssuesView } from "./panel-data.ts"
 
@@ -106,10 +114,23 @@ export class IssueDetails implements IssueLinks {
   live = new Map<string, VibestSession>()
   readonly past = new Map<string, PastSession | null>()
   readonly headings = new Map<string, string>()
-  private readonly revisions = new Map<string, { loadedAt: number; updatedAt: number }>()
+  private readonly revisions = new Map<string, number>()
+  private pastEvents: VibestState["pastSessionEvents"]
 
-  reads(issues: readonly VibestIssue[], loadedAt: number, filter: IssueFilter) {
-    const environments = new Set<string>()
+  setSessions(state: VibestState): void {
+    this.live = new Map(state.sessions.map((s) => [sessionKey(s.session), s]))
+
+    if (state.pastSessionEvents === this.pastEvents) return
+
+    for (const [key, event] of Object.entries(state.pastSessionEvents ?? {})) {
+      if (this.pastEvents?.[key] !== event) this.past.delete(key)
+    }
+
+    this.pastEvents = state.pastSessionEvents
+  }
+
+  reads(issues: readonly VibestIssue[], filter: IssueFilter) {
+    const sessions = new Map<string, SessionRef>()
     const files = new Set<string>()
 
     for (const issue of issues) {
@@ -118,9 +139,8 @@ export class IssueDetails implements IssueLinks {
       if (!filter.query.trim() && issueFold(issue.status, false, filter).folded) continue
       const { issueId, updatedAt } = issue
       const seen = this.revisions.get(issueId)
-      const changed = seen?.updatedAt !== updatedAt || seen.loadedAt !== loadedAt
-
-      if (changed) this.revisions.set(issueId, { loadedAt, updatedAt })
+      const changed = seen !== undefined && seen !== updatedAt
+      this.revisions.set(issueId, updatedAt)
 
       for (const ref of issue.sessions) {
         const key = sessionKey(ref)
@@ -128,19 +148,20 @@ export class IssueDetails implements IssueLinks {
         if (this.live.has(key) || (!changed && this.past.has(key))) continue
 
         if (!this.past.has(key)) this.past.set(key, null)
-        environments.add(ref.environmentId)
+        sessions.set(key, ref)
       }
-
-      if (!changed) continue
 
       for (const ref of issue.artifacts) {
         const rel = artifactRelPath(ref)
 
-        if (rel) files.add(rel)
+        if (!rel || (!changed && this.headings.has(rel))) continue
+
+        if (!this.headings.has(rel)) this.headings.set(rel, "")
+        files.add(rel)
       }
     }
 
-    return { environments, files }
+    return { sessions, files }
   }
 }
 
@@ -152,6 +173,7 @@ export const issueResults = (issues: readonly VibestIssue[], links: IssueLinks, 
   for (const status of ISSUE_ORDER) {
     if (filter.statuses.size && !filter.statuses.has(status)) continue
     const rows: IssueRow[] = []
+    const startOfGroup = hits.length
 
     for (const issue of issues.filter((item) => item.status === status).sort((a, b) => a.number - b.number)) {
       const before = hits.length
@@ -175,7 +197,10 @@ export const issueResults = (issues: readonly VibestIssue[], links: IssueLinks, 
     }
 
     if (rows.length === 0 && filter.view === "list") continue
-    groups.push({ status, rows, ...issueFold(status, rows.length === 0, filter) })
+    const fold = issueFold(status, rows.length === 0, filter)
+
+    if (fold.folded) hits.length = startOfGroup
+    groups.push({ status, rows, ...fold })
   }
 
   return { groups, hits }

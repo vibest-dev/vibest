@@ -4,13 +4,8 @@ import { notify, readTextFile } from "herdr"
 
 import { isMarkdown } from "../../shared/file-editor.ts"
 import type { ProjectMember } from "../../shared/project-groups.ts"
-import { sessionKey, type VibestSession } from "../../shared/vibest-model.ts"
-import {
-  environmentSessions,
-  updateIssue,
-  type VibestIssue,
-  type VibestIssueStatus,
-} from "../../shared/vibest-source.ts"
+import type { VibestState } from "../../shared/vibest-model.ts"
+import { linkedSession, updateIssue, type VibestIssue, type VibestIssueStatus } from "../../shared/vibest-source.ts"
 import { artifactHeading, IssueDetails, type IssueFilter } from "./issue-data.ts"
 import { artifactFile, ISSUE_ORDER, type ProjectBundle } from "./panel-data.ts"
 
@@ -102,13 +97,7 @@ export class IssueState {
     })
   }
 
-  sync(
-    member: ProjectMember,
-    bundle: ProjectBundle,
-    sessions: readonly VibestSession[],
-    canRead: boolean,
-    filter: IssueFilter,
-  ): void {
+  sync(member: ProjectMember, bundle: ProjectBundle, state: VibestState, canRead: boolean, filter: IssueFilter): void {
     if (this.memberKey !== bundle.memberKey) {
       this.memberKey = bundle.memberKey
       this.environmentId = bundle.environmentId
@@ -118,21 +107,17 @@ export class IssueState {
     }
 
     const details = this.details
-    details.live = new Map(sessions.map((s) => [sessionKey(s.session), s]))
+    details.setSessions(state)
 
     if (!canRead) return
-    const { environments, files } = details.reads(bundle.issues, bundle.loadedAt, filter)
+    const { sessions, files } = details.reads(bundle.issues, filter)
 
-    for (const owner of environments) {
+    for (const [key, ref] of sessions) {
       this.cx.spawn(async (task) => {
-        const list = await environmentSessions(owner, true).catch((): never[] => [])
+        const session = await linkedSession(ref).catch((): undefined => undefined)
 
-        for (const s of list) {
-          const key = sessionKey(s)
-
-          if (details.past.has(key)) details.past.set(key, { title: s.title, state: s.state })
-        }
-
+        if (!session) return
+        details.past.set(key, { title: session.title, state: session.state })
         task.notify()
       })
     }

@@ -253,6 +253,18 @@ describe("events after the lists", () => {
     }
   })
 
+  it("publishes the affected session key for updates no longer in the live list", () => {
+    const stopped = { ...SESSION("Reviewer", MINI), state: "stopped" }
+    const client = ready().deliver(event("session.updated", JSON.stringify({ session: stopped }), MINI))
+    client.deliver(event("session.removed", '{"sessionId":"s1","projectId":"p1"}'))
+    client.deliver(event("session.updated", JSON.stringify({ session: { ...SESSION(), sessionId: "s2" } })))
+
+    expect(viewOf(published(client.state).view, "").pastSessionEvents).toEqual({
+      [MINI + ":s1"]: "evt_1",
+      [LOCAL + ":s1"]: "evt_1",
+    })
+  })
+
   it("drops a removed project with its sessions", () => {
     const removed = ready().deliver(event("project.removed", '{"projectId":"p1"}')).state
 
