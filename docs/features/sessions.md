@@ -29,6 +29,8 @@ starts it there.
 ## S76. A new worktree and a new pane
 
 Neither `--worktree` nor `--split`: the session gets its own worktree, and its pane opens the usual way (a new terminal on hc, a new window on Rex).
+In the herdr-app Changes picker, a detached worktree is identified by its session title (including stopped and archived
+sessions) or, when it has no session, its folder. The short commit remains visible.
 
 ## S77. `--split` alone
 

@@ -11,7 +11,6 @@ export const CLEAR = "#00000000"
 export const PANEL_INSET = 6
 export const CARD_INSET_X = 12
 export const CARD_INSET_Y = 6
-export const CARD_INSET_ACTION = 4
 export const CONTROL_INSET_X = 8
 export const TAG_INSET_X = 6
 

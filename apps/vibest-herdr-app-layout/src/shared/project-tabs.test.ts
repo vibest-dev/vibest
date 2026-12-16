@@ -6,7 +6,6 @@ import {
   EMPTY_PROJECT_TABS,
   entryTabKey,
   findProjectForSession,
-  isClosableEntry,
   lastActiveProjectTab,
   parseProjectTabs,
   previousProjectTab,
@@ -170,7 +169,7 @@ describe("project-tabs", () => {
     expect(parseProjectTabs(serializeProjectTabs(state))).toEqual(state)
   })
 
-  it("keeps a stopped root conversation's tab, closable, and gives none to a stopped one it never had", () => {
+  it("drops the tab of a stopped session", () => {
     const state = activateProjectTab(EMPTY_PROJECT_TABS, "proj-a", session("s1", "First"))
 
     const pruned = pruneProjectTabs(state, {
@@ -184,31 +183,11 @@ describe("project-tabs", () => {
           running: false,
           parentId: null,
         },
-        {
-          projectKey: "proj-a",
-          environmentId: LOCAL,
-          sessionId: "s2",
-          title: "Old",
-          isTop: true,
-          running: false,
-          parentId: null,
-        },
       ],
       pendingEnvironments: new Set(),
     })
 
-    const stopped = { ...session("s1", "First"), running: false }
-
-    expect(projectTabList(pruned, "proj-a").entries).toEqual([stopped])
-    expect(isClosableEntry(stopped)).toBe(true)
-    expect(isClosableEntry(session("s1"))).toBe(false)
-    expect(
-      projectTabList(
-        closeProjectTab(pruned, "proj-a", sessionTabKey({ environmentId: LOCAL, sessionId: "s1" })).next,
-        "proj-a",
-      ).entries,
-    ).toEqual([])
-    expect(parseProjectTabs(serializeProjectTabs(pruned))).toEqual(pruned)
+    expect(projectTabList(pruned, "proj-a").entries).toEqual([])
   })
 
   it("drops a stopped sub-agent's tab, which has nothing to show", () => {

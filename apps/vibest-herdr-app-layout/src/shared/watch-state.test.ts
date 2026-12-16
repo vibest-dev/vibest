@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest"
 
-import { watchRoot } from "./focus-target.ts"
 import { harnessesConnected } from "./harness-list.ts"
 import { projectGroups } from "./project-groups.ts"
 import { DEVBOX, LOCAL, MINI, environmentOf, sessionOf } from "./vibest-mock.ts"
@@ -201,10 +200,8 @@ describe("events after the lists", () => {
     expect(client.state.sessions.map((s) => s.address)).toEqual(["t1r", null])
     client.deliver(event("project.updated", JSON.stringify({ project: PROJECT() }), MINI))
     const remote = projectGroups(client.state).find((group) => group.members[0]?.environmentId === MINI)!
-    const watched = { projectKey: remote.key, environmentId: MINI, sessionId: peer.sessionId }
 
     expect(remote.tops).toEqual([client.state.sessions[1]])
-    expect(watchRoot(watched, client.state.sessions, new Set(["t1r"]), null)).toEqual({ watched, exited: null })
     client.deliver(event("session.removed", '{"sessionId":"s1","projectId":"p1"}', MINI))
     expect(client.state.sessions.map((s) => s.session.environmentId)).toEqual([LOCAL])
   })

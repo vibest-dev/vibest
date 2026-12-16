@@ -20,7 +20,6 @@ const ROUTES = routes({
   "attention.resolve": ["POST", "/api/attention/resolve"],
   "experimental.attention.ui": ["GET", "/api/experimental/attention/:attentionId/ui"],
   "event.subscribe": ["GET", "/api/event"],
-  "experimental.session.log": ["GET", "/api/experimental/session/:sessionId/log"],
   "harness.list": ["GET", "/api/harness"],
   "issue.list": ["GET", "/api/issue"],
   "environment.add": ["POST", "/api/environment"],
@@ -32,9 +31,9 @@ const ROUTES = routes({
   "server.ping": ["GET", "/api/server/ping"],
   "session.launch": ["POST", "/api/session/launch"],
   "session.list": ["GET", "/api/session"],
-  "session.send": ["POST", "/api/session/:sessionId/send"],
   "session.status": ["GET", "/api/session/status"],
   "session.stop": ["POST", "/api/session/:sessionId/stop"],
+  "worktree.list": ["GET", "/api/worktree"],
 })
 
 export type OperationId = keyof typeof ROUTES

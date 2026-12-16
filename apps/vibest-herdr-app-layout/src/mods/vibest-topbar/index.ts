@@ -3,12 +3,11 @@ import { type AsyncContext, type Context, type Element, View } from "gpui-kit"
 import { checking, nextCommand, notify, panes, spaces, window } from "herdr"
 
 import { openTopbarTabContextMenu, processContextAction } from "../../shared/context-menu.ts"
-import type { WatchedRoot } from "../../shared/focus-target.ts"
 import { findNode } from "../../shared/layout-tree.ts"
 import { lightsShown, liveLayout } from "../../shared/live-layout.ts"
 import { BAR_TOP, CARD_BORDER, EDGE, LIGHTS_INSET } from "../../shared/metrics.ts"
 import { type ProjectGroup, projectGroups } from "../../shared/project-groups.ts"
-import { tabSessionRef } from "../../shared/project-space.ts"
+import { isProjectSpace, tabSessionRef } from "../../shared/project-space.ts"
 import {
   activeFocus,
   readProjectTabs,
@@ -22,15 +21,13 @@ import {
   focusProjectTab,
   followMain,
   followPendingLaunch,
-  followStopped,
   followView,
-  followWatched,
   type MenuAnchor,
+  newTop,
   openProjectNewMenu,
   openSpaceNewMenu,
   selectTabIndex,
   showTabs,
-  stoppedRef,
   switchRecentTab,
   syncStartRequest,
   viewMode,
@@ -38,7 +35,13 @@ import {
 import { themeColors } from "../../shared/theme-colors.ts"
 import { hiddenTerminalNote, sameSession } from "../../shared/vibest-model.ts"
 import { WatchOwner } from "../../shared/vibest-source.ts"
-import { activeTopbarTab, topbarState, type TopbarTab } from "./topbar-state.ts"
+import {
+  activeTopbarTab,
+  projectAfterLastTab,
+  type ShownConversation,
+  topbarState,
+  type TopbarTab,
+} from "./topbar-state.ts"
 import { type TopbarUi, topbarView } from "./view.ts"
 
 interface ActiveProject {
@@ -64,18 +67,18 @@ export default class Topbar extends View {
   hovered: string | null = null
   scroll: ScrollHandle
   selectedKey: string | null = null
+  shown: ShownConversation | null = null
   selectedIndex = -1
   feed: WatchOwner
-  watched: WatchedRoot | null = null
   cx: AsyncContext
 
   init(_props: Record<string, never>, cx: AsyncContext): void {
     this.hovered = null
     this.scroll = ScrollHandle.new()
     this.selectedKey = null
+    this.shown = null
     this.selectedIndex = -1
     this.feed = new WatchOwner()
-    this.watched = null
     this.cx = cx
 
     if (checking()) return
@@ -117,23 +120,19 @@ export default class Topbar extends View {
     const groups = projectGroups(live)
     const allPanes = panes()
 
-    const stopped = stoppedRef()
-
     const synced = syncProjectTabs({
       groups,
       sessions: live.sessions,
       pendingEnvironments: this.feed.pendingEnvironments,
       panes: allPanes,
-      startActive: start !== null || stopped !== null,
+      startActive: start !== null,
     })
 
-    const activeGroup = activeProject(start?.key ?? stopped?.projectKey ?? null, synced, groups).group
+    const activeGroup = activeProject(start?.key ?? null, synced, groups).group
 
     if (activeGroup !== null) {
       const defaultEnvironmentId =
-        start?.environmentId ??
-        stopped?.environmentId ??
-        lastActiveProjectTab(synced.tabs, activeGroup.key)?.environmentId
+        start?.environmentId ?? lastActiveProjectTab(synced.tabs, activeGroup.key)?.environmentId
 
       openProjectNewMenu(activeGroup, defaultEnvironmentId, at)
     }
@@ -155,14 +154,19 @@ export default class Topbar extends View {
   render(): Element {
     const tree = liveLayout()
     const allSpaces = spaces()
-    const start = checking() ? null : syncStartRequest(allSpaces)
+    let start = checking() ? null : syncStartRequest(allSpaces)
     const allPanes = panes()
     const live = this.feed.state
     const groups = projectGroups(live)
 
-    if (!checking()) this.watched = followWatched(this.watched, groups, live.sessions)
+    if (!checking() && start === null && live.note === "") {
+      const emptied = projectAfterLastTab(this.shown, groups, allSpaces)
 
-    const stopped = checking() ? null : followStopped(groups, this.cx)
+      if (emptied) {
+        newTop(emptied, emptied.tops.length > 0)
+        start = syncStartRequest(allSpaces)
+      }
+    }
 
     const synced = checking()
       ? { tabs: readProjectTabs(), focused: null }
@@ -171,20 +175,23 @@ export default class Topbar extends View {
           sessions: live.sessions,
           pendingEnvironments: this.feed.pendingEnvironments,
           panes: allPanes,
-          startActive: start !== null || stopped !== null,
+          startActive: start !== null,
         })
 
     if (!checking()) {
-      if (!followView()) followMain(start !== null ? "start" : stopped !== null ? "feed" : "terminals")
+      if (!followView()) followMain(start !== null ? "start" : "terminals")
       processContextAction(groups, live.sessions, this.cx)
       followPendingLaunch(groups, this.cx)
     }
 
-    const { key: activeProjectKey, group: activeGroup } = activeProject(
-      start?.key ?? stopped?.projectKey ?? null,
-      synced,
-      groups,
-    )
+    const { key: activeProjectKey, group: activeGroup } = activeProject(start?.key ?? null, synced, groups)
+
+    const spaceId = allSpaces.find((s) => s.active)?.id
+
+    if (start || !spaceId || !isProjectSpace(spaceId)) this.shown = null
+    else if (synced.focused)
+      this.shown = { projectKey: synced.focused.group.key, session: synced.focused.session.session, spaceId }
+    else if (this.shown?.spaceId !== spaceId) this.shown = null
 
     const state = topbarState({
       layout: tree,
