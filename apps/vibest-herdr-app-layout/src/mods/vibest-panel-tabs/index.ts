@@ -162,19 +162,19 @@ export default class PanelTabs extends View {
     cx.notify()
   }
 
-  closeSlot(t: Theme, tab: PanelTab, shown: PanelTab | null): Element {
-    if (this.hovered !== tab || this.dragged !== null) return div().size(CLOSE).flex_none()
-
+  closeButton(t: Theme, tab: PanelTab, shown: PanelTab | null): Element {
     return div()
       .id(`panel-tab-x-${tab}`)
+      .absolute()
+      .right(4)
       .size(CLOSE)
-      .flex_none()
       .flex()
       .items_center()
       .justify_center()
       .rounded(RADIUS_SMALL)
+      .bg(tab === shown ? t.border : t.hover)
       .text_color(t.dim)
-      .hover((s) => s.bg(t.border).text_color(t.foreground))
+      .hover((s) => s.text_color(t.foreground))
       .cursor_pointer()
       .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
       .on_click((_e, cx) => {
@@ -194,8 +194,9 @@ export default class PanelTabs extends View {
       .h(TAB_HEIGHT)
       .flex_initial()
       .min_w(TAB_MIN)
-      .pl(8)
-      .pr(4)
+      .when(on, (el) => el.flex_none())
+      .relative()
+      .px(8)
       .gap(4)
       .items_center()
       .text_size(BODY)
@@ -233,7 +234,9 @@ export default class PanelTabs extends View {
             .child(String(n)),
         ),
       )
-      .when(closable, (el) => el.child(this.closeSlot(t, tab, shown)))
+      .when(closable && this.hovered === tab && this.dragged === null, (el) =>
+        el.child(this.closeButton(t, tab, shown)),
+      )
   }
 
   render(): Element {
