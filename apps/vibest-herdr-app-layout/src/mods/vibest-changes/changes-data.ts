@@ -64,19 +64,23 @@ export const branchOptions = (
 ): BranchOption[] =>
   worktrees.map((w) => {
     const branch = w.branch ?? `detached ${w.head.slice(0, 7)}`
+    const folder = trimmed(w.path).split("/")
+    const leaf = folder.at(-1)
+    const detachedTitle = leaf === repository ? folder.slice(-2).join("/") : leaf
 
     return {
       path: w.path,
       name: repository === null ? branch : `${repository} · ${branch}`,
-      title: owners.find((s) => owns(s.directory, w.path))?.title ?? null,
+      title:
+        owners.find((s) => owns(s.directory, w.path))?.title || (w.branch === null ? detachedTitle || w.path : null),
     }
   })
 
-export const shownBranch = (
-  options: readonly BranchOption[],
+export const shownBranch = <T extends { readonly path: string }>(
+  options: readonly T[],
   wanted: string | null,
   picked: string | null,
-): BranchOption | null =>
+): T | null =>
   options.find((o) => o.path === picked) ??
   options.find((o) => wanted !== null && owns(wanted, o.path)) ??
   options[0] ??
@@ -91,6 +95,8 @@ export const repositoriesOf = (paths: readonly string[]): Repository[] =>
   paths.map((path) => ({ path, label: paths.length > 1 ? (trimmed(path).split("/").at(-1) ?? path) : null }))
 
 export interface Place {
+  readonly projectId: string
+  readonly environmentId: string
   readonly project: string
   readonly key: string
   readonly repositories: readonly Repository[]

@@ -47,7 +47,7 @@ const GAP = 4
 const count = (tab: PanelTab, badges: PanelBadges): number => {
   if (tab === "agents") return badges.agents
 
-  return tab === "issues" ? badges.attention || badges.issues : 0
+  return tab === "issues" ? badges.issues : 0
 }
 
 export default class PanelTabs extends View {
@@ -198,7 +198,6 @@ export default class PanelTabs extends View {
     const on = tab === shown
     const labelled = on || !compact
     const n = count(tab, badges)
-    const urgent = tab === "issues" && badges.attention > 0
 
     return h_flex()
       .id(`panel-tab-${tab}`)
@@ -234,15 +233,7 @@ export default class PanelTabs extends View {
       .when(!labelled, (el) => el.tooltip(PANEL_LABELS[tab]))
       .child(svg(icon(PANEL_ICONS[tab])).size(INLINE_ICON).flex_none())
       .when(labelled, (el) => el.child(div().child(PANEL_LABELS[tab])))
-      .when(n > 0, (el) =>
-        el.child(
-          div()
-            .flex_none()
-            .text_size(META)
-            .text_color(urgent ? t.blocked : t.dim)
-            .child(String(n)),
-        ),
-      )
+      .when(n > 0, (el) => el.child(div().flex_none().text_size(META).text_color(t.dim).child(String(n))))
       .when(closable && labelled, (el) =>
         el.child(
           on || (this.hovered === tab && this.dragged === null)
