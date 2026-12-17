@@ -168,6 +168,7 @@ export const make = Effect.gen(function* () {
     const definition = yield* definitionIn(agents, session.agent)
 
     return {
+      agent: definition.id,
       system: definition.system,
       id: session.id,
       checkout,

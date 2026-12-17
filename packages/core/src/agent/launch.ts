@@ -120,6 +120,7 @@ export const sessionCommand = Effect.fn("sessionCommand")(function* <E, R>(input
   const promptText = (yield* Secret.Service).redact(
     input.systemPrompt ??
       systemPrompt({
+        agent: definition.id,
         system: definition.system,
         id: saved.sessionId,
         checkout: true,

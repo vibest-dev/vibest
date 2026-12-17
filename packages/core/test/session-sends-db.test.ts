@@ -184,6 +184,7 @@ describe("sends from sessions", () => {
           assert.deepStrictEqual(creator, { id: A, label: `agent ${session(A).name}`, remote: undefined })
 
           const prompt = systemPrompt({
+            agent: "general",
             system: "",
             id: B,
             projectDir: "/w",

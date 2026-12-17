@@ -2,15 +2,17 @@ import { assert, describe, it } from "@effect/vitest"
 import { services } from "@vibest/cli/vibestd/platform.bun"
 import { testIdentity } from "@vibest/core/fakes/db"
 import { tempDirectory } from "@vibest/core/fakes/directory"
-import { ownIssues, projectText, systemPrompt } from "@vibest/core/session/system-prompt"
+import { demoteHeadings, ownIssues, projectText, systemPrompt } from "@vibest/core/session/system-prompt"
+import { coordinator, general } from "@vibest/plugin-builtins/agent"
 import { Session } from "@vibest/schema/session"
 import { Deferred, Effect, Fiber, FileSystem, Path } from "effect"
 
 const promptOf = (dir: string, text: { preferences: string; memory: string }) =>
-  systemPrompt({ system: "You are an agent.\n", id: "a", projectDir: dir, ...text })
+  systemPrompt({ agent: "general", system: "You are an agent.\n", id: "a", projectDir: dir, ...text })
 
 const facts = (extra: Partial<Parameters<typeof systemPrompt>[0]>) =>
   systemPrompt({
+    agent: "general",
     system: "BODY\n",
     id: "a",
     projectDir: "/p",
@@ -20,20 +22,58 @@ const facts = (extra: Partial<Parameters<typeof systemPrompt>[0]>) =>
   })
 
 describe("systemPrompt: one <vibest> block holds the intro, the definition body, the facts, preferences and memory", () => {
-  it("wraps everything vibest adds in one <vibest> tag, in order", () => {
+  it("wraps everything vibest adds in one <vibest> tag, one ## section per source, in order", () => {
     const prompt = facts({ preferences: "PREFS", memory: "MEMORY" })
     assert.isTrue(
       prompt.startsWith(
-        "<vibest>\nYou are running inside vibest, which runs coding agents in terminal panes and carries messages between them.\n\nBODY\n\n### You\n",
+        "<vibest>\nYou are running inside vibest, which runs coding agents in terminal panes and carries messages between them.\n\n## Role: general\n\nBODY\n\n## Session\n\n### You\n",
       ),
     )
     assert.isTrue(prompt.endsWith("MEMORY\n</vibest>"))
-    assert.notMatch(prompt, /^#{1,2} /m)
-    const order = ["BODY", "### You", "### Where you work", "### Messages", "How vibest works", "PREFS", "MEMORY"]
+
+    const order = [
+      "## Role",
+      "## Session",
+      "### You",
+      "### Where you work",
+      "### Messages",
+      "How vibest works",
+      "## User preferences",
+      "## Project memory",
+    ]
+
     assert.deepStrictEqual(
       order.map((part) => prompt.indexOf(part)),
       order.map((part) => prompt.indexOf(part)).toSorted((a, b) => a - b),
     )
+  })
+
+  it("an agent with no prompt has no Role section", () => {
+    assert.notInclude(facts({ system: "  \n" }), "## Role")
+  })
+
+  it("renders the built-in coordinator and general as Role, Session, User preferences and Project memory, with no heading inside a section above ###", () => {
+    for (const definition of [coordinator, general]) {
+      const prompt = facts({ agent: definition.id, system: definition.system, preferences: "PREFS", memory: "MEMORY" })
+      const headings = prompt.split("\n").filter((line) => /^#{1,6} /.test(line))
+      assert.deepStrictEqual(
+        headings.filter((line) => !line.startsWith("###")),
+        [`## Role: ${definition.id}`, "## Session", "## User preferences", "## Project memory"],
+      )
+    }
+  })
+
+  it("demotes an agent body's headings so the shallowest is ###, keeps relative depth, caps at ###### and leaves fenced code alone", () => {
+    const body = ["# Top", "text", "## Sub", "```sh", "# a shell comment", "```", "##### Deep", "###### Deepest"].join(
+      "\n",
+    )
+
+    assert.strictEqual(
+      demoteHeadings(body),
+      ["### Top", "text", "#### Sub", "```sh", "# a shell comment", "```", "###### Deep", "###### Deepest"].join("\n"),
+    )
+    assert.strictEqual(demoteHeadings("#### Already deep\n##### Below"), "### Already deep\n#### Below")
+    assert.strictEqual(demoteHeadings("no headings\n#hashtag"), "no headings\n#hashtag")
   })
 
   it("a session the user opened has no one to send its report to and works in the user's checkout", () => {
@@ -159,9 +199,9 @@ describe("projectText: preferences.md and the curated memory/MEMORY.md index inj
         assert.strictEqual(yield* fs.readFileString(path.join(dir, "memory/MEMORY.md")), `\n${curated}\n\n`)
 
         const prompt = promptOf(dir, text)
-        assert.include(prompt, "\n### User preferences\n\nThis is a snapshot from when your process started;")
+        assert.include(prompt, "\n## User preferences\n\nThis is a snapshot from when your process started;")
         assert.include(prompt, "Prefer short diffs.")
-        assert.include(prompt, "\n### Project memory\n\n")
+        assert.include(prompt, "\n## Project memory\n\n")
         assert.include(prompt, "memory/MEMORY.md")
         assert.include(prompt, curated)
         assert.notInclude(prompt, "# Project instructions")
@@ -333,7 +373,7 @@ describe("projectText: preferences.md and the curated memory/MEMORY.md index inj
       }).pipe(Effect.provide(services)),
   )
 
-  it.effect("omits ### Project memory when memory/ has no .md files and no MEMORY.md, or when MEMORY.md is blank", () =>
+  it.effect("omits ## Project memory when memory/ has no .md files and no MEMORY.md, or when MEMORY.md is blank", () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem
       const path = yield* Path.Path
