@@ -1,0 +1,156 @@
+import type { exec } from "herdr"
+import { describe, expect, it } from "vitest"
+
+import { parseWorktrees, type Place } from "../../shared/worktrees.ts"
+import { GitHub } from "./github.ts"
+import { focusedTree, pullLinks, pullLists, pullQuery, type PullRepository } from "./prs-data.ts"
+
+const trees = `worktree /repo
+HEAD 1111111
+branch refs/heads/main
+
+worktree /sessions/42
+HEAD 2222222
+branch refs/heads/fix/cart
+`
+const worktrees = parseWorktrees(trees)
+const repo = { name: "Shop/web", worktrees, branch: "fix/cart" }
+const owners = [{ directory: "/sessions/42/", title: "Fix cart totals" }]
+const pull = {
+  number: 12,
+  title: "Include discounts",
+  author: { login: "sam" },
+  headRefName: repo.branch,
+  baseRefName: "main",
+  state: "OPEN",
+  isDraft: true,
+  mergeable: "CONFLICTING",
+  reviewDecision: "CHANGES_REQUESTED",
+  additions: 13,
+  deletions: 5,
+  updatedAt: "2026-02-03T12:23:00Z",
+  commits: { nodes: [{ commit: { statusCheckRollup: { state: "FAILURE" } } }] },
+}
+const listing = {
+  open: { totalCount: 1, nodes: [pull] },
+  merged: { nodes: [{ ...pull, number: 8, state: "MERGED", headRefName: "feature", commits: { nodes: [] } }] },
+  current: { nodes: [pull] },
+}
+const json = JSON.stringify({ data: { repo0: listing } })
+
+describe("project pull requests", () => {
+  it("uses the focused worktree, including a repository below the session directory", () => {
+    expect(focusedTree(worktrees, "/sessions/42").branch).toBe(repo.branch)
+    expect(
+      focusedTree(
+        [
+          { ...worktrees[0], path: "/repo/web" },
+          { ...worktrees[1], path: "/sessions/42/web" },
+        ],
+        "/sessions/42",
+      ).branch,
+    ).toBe(repo.branch)
+    expect(focusedTree(worktrees, "/repo").branch).toBe("main")
+  })
+
+  it("matches the head, its session, the single checks rollup and only issue URLs in this repo", () => {
+    const [list] = pullLists(json, [repo], owners)
+    const links = pullLinks([
+      { number: 34, artifacts: ["https://github.com/shop/Web/pull/12/files", "artifacts/plan.md"] },
+      { number: 45, artifacts: ["https://github.com/shop/api/pull/12"] },
+    ])
+
+    expect(list.current).toEqual(list.open[0])
+    expect(list.current).toMatchObject({
+      url: "https://github.com/Shop/web/pull/12",
+      session: "Fix cart totals",
+      checks: "FAILURE",
+      isDraft: true,
+      mergeable: "CONFLICTING",
+      reviewDecision: "CHANGES_REQUESTED",
+    })
+    expect(links.get(list.current.key)).toBe(34)
+    expect(list.merged[0].checks).toBeNull()
+    expect(list.merged[0].session).toBeUndefined()
+  })
+
+  it.each(["CLOSED", "MERGED"])("keeps a %s branch card outside the open list", (state) => {
+    const data = {
+      repo0: {
+        ...listing,
+        open: { nodes: Array.of<typeof pull>(), totalCount: 0 },
+        current: { nodes: [{ ...pull, state }] },
+      },
+    }
+    const [list] = pullLists(JSON.stringify({ data }), [repo], owners)
+
+    expect(list.open).toEqual([])
+    expect(list.current.state).toBe(state)
+  })
+
+  it("does not identify a detached head as a branch", () => {
+    const detached: PullRepository = { ...repo, branch: null }
+    const data = { repo0: { open: listing.open, merged: listing.merged } }
+
+    expect(pullQuery([detached])).not.toContain("headRefName:")
+    expect(pullLists(JSON.stringify({ data }), [detached], owners)[0].current).toBeNull()
+  })
+
+  it("groups repositories with a single query and keeps branch names inside a string", () => {
+    const other = { ...repo, name: "Shop/api", branch: 'test"branch' }
+    const query = pullQuery([repo, other])
+
+    expect(query).toContain(JSON.stringify(other.branch))
+    expect(query.match(/statusCheckRollup/g)).toHaveLength(1)
+    expect(query).not.toContain("contexts")
+    expect(
+      pullLists(JSON.stringify({ data: { repo0: listing, repo1: listing } }), [repo, other], owners).map(
+        (list) => list.name,
+      ),
+    ).toEqual(["Shop/web", "Shop/api"])
+  })
+})
+
+const place: Place = {
+  key: "42",
+  project: "shop",
+  projectId: "p",
+  environmentId: "e",
+  on: "mini",
+  wanted: "/sessions/42",
+  owners,
+  repositories: [{ path: "/repo", label: null }],
+}
+const ok = (stdout: string) => ({ code: 0, stdout, stderr: "" })
+
+it("runs gh on the worktree machine, resolves the remote once, then runs one query per refresh", async () => {
+  const calls: string[] = []
+  const run: typeof exec = async (command, args, opts) => {
+    expect(opts.on).toBe("mini")
+    expect(opts.timeout).toBeGreaterThan(0)
+    expect(opts.timeout).toBeLessThanOrEqual(15_000)
+    if (command === "git") return ok(trees)
+    expect(opts.cwd).toBe("/sessions/42")
+    calls.push([command, ...args.slice(0, 2)].join(" "))
+
+    return ok(
+      args[0] === "repo" ? JSON.stringify({ nameWithOwner: repo.name, url: "https://github.com/Shop/web" }) : json,
+    )
+  }
+  const github = new GitHub(run)
+
+  await github.list(place)
+  await github.list(place)
+  expect(calls).toEqual(["gh repo view", "gh api graphql", "gh api graphql"])
+})
+
+it.each([
+  [127, "", "Install the GitHub CLI on mini"],
+  [4, "gh auth login", "Run gh auth login on mini"],
+  [1, "no git remotes found", "Not a GitHub repository"],
+  [1, "error connecting to api.github.com", "Offline"],
+] as const)("reports gh status %i %s without showing process output", async (code, stderr, message) => {
+  const github = new GitHub(async (command) => (command === "git" ? ok(trees) : { code, stderr, stdout: "" }))
+
+  await expect(github.list(place)).rejects.toThrow(message)
+})
