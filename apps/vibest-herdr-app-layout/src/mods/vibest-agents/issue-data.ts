@@ -1,4 +1,5 @@
 import { controlName, sessionName, withControlNames } from "../../shared/control-name.ts"
+import { githubPull } from "../../shared/github-pull.ts"
 import {
   loudest,
   sessionKey,
@@ -57,8 +58,6 @@ export const artifactHeading = (text: string): string =>
     ?.replace(/[ \t]+#+[ \t]*$/, "")
     .trim() ?? ""
 
-const githubPull = /^https?:\/\/github\.com\/[^/]+\/[^/]+\/pull\/(\d+)(?:[/?#]|$)/i
-
 const issueRow = (issue: VibestIssue, links: IssueLinks, mark: (s: string) => IssueText): IssueRow => {
   const title = mark(issue.title)
   const chips: IssueChip[] = []
@@ -73,7 +72,7 @@ const issueRow = (issue: VibestIssue, links: IssueLinks, mark: (s: string) => Is
         target: { type: "file", rel },
       })
     } else {
-      const number = githubPull.exec(ref)?.[1]
+      const number = githubPull(ref)?.number
       const label = number ? "#" + number : ref
       chips.push({
         controlName: controlName(number ? "Open pull request" : "Open link", label),

@@ -1,10 +1,6 @@
 import { Text } from "@vibest/schema/text"
 
-export interface Worktree {
-  readonly path: string
-  readonly branch: string | null
-  readonly head: string
-}
+import { type OwnerSession, ownsWorktree, type Place, trimmed, type Worktree } from "../../shared/worktrees.ts"
 
 export interface BranchOption {
   readonly key: string
@@ -12,11 +8,6 @@ export interface BranchOption {
   readonly ref: string | null
   readonly name: string
   readonly title: string | null
-}
-
-export interface OwnerSession {
-  readonly directory: string
-  readonly title: string
 }
 
 export type FileStatus = "A" | "M" | "D" | "U"
@@ -37,29 +28,6 @@ export interface DiffRow {
   readonly text: string
 }
 
-const trimmed = (path: string): string => (path.length > 1 ? path.replace(/\/+$/, "") : path)
-
-export const samePath = (a: string, b: string): boolean => trimmed(a) === trimmed(b)
-
-const parentOf = (path: string): string => trimmed(path).replace(/\/[^/]*$/, "") || "/"
-
-const owns = (directory: string, worktree: string): boolean =>
-  samePath(directory, worktree) || samePath(directory, parentOf(worktree))
-
-export const parseWorktrees = (porcelain: string): Worktree[] =>
-  porcelain.split("\n\n").flatMap((block) => {
-    const lines = block.split("\n").filter(Boolean)
-
-    const field = (name: string): string | null =>
-      lines.find((line) => line.startsWith(`${name} `))?.slice(name.length + 1) ?? null
-
-    const path = field("worktree")
-
-    if (path === null || lines.some((line) => line === "bare" || line.startsWith("prunable"))) return []
-
-    return [{ path, branch: field("branch")?.replace(/^refs\/heads\//, "") ?? null, head: field("HEAD") ?? "" }]
-  })
-
 export const branchOptions = (
   worktrees: readonly Worktree[],
   owners: readonly OwnerSession[],
@@ -77,7 +45,8 @@ export const branchOptions = (
       ref: null,
       name: repository === null ? branch : `${repository} · ${branch}`,
       title:
-        owners.find((s) => owns(s.directory, w.path))?.title || (w.branch === null ? detachedTitle || w.path : null),
+        owners.find((s) => ownsWorktree(s.directory, w.path))?.title ||
+        (w.branch === null ? detachedTitle || w.path : null),
     }
   })
 
@@ -111,28 +80,9 @@ export const shownBranch = <T extends { readonly key: string; readonly path: str
   picked: string | null,
 ): T | null =>
   options.find((o) => o.key === picked) ??
-  options.find((o) => wanted !== null && owns(wanted, o.path)) ??
+  options.find((o) => wanted !== null && ownsWorktree(wanted, o.path)) ??
   options[0] ??
   null
-
-export interface Repository {
-  readonly path: string
-  readonly label: string | null
-}
-
-export const repositoriesOf = (paths: readonly string[]): Repository[] =>
-  paths.map((path) => ({ path, label: paths.length > 1 ? (trimmed(path).split("/").at(-1) ?? path) : null }))
-
-export interface Place {
-  readonly projectId: string
-  readonly environmentId: string
-  readonly project: string
-  readonly key: string
-  readonly repositories: readonly Repository[]
-  readonly on: string | null
-  readonly wanted: string
-  readonly owners: readonly OwnerSession[]
-}
 
 export interface Target {
   readonly key: string

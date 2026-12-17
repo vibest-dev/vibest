@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest"
 
+import { type Place, parseWorktrees, repositoriesOf, type Worktree } from "../../shared/worktrees.ts"
 import {
   branchOptions,
   changedFiles,
@@ -10,12 +11,8 @@ import {
   newFileLines,
   newFileStat,
   nextTarget,
-  type Place,
-  parseWorktrees,
-  repositoriesOf,
   repositoryOptions,
   shownBranch,
-  type Worktree,
 } from "./changes-data.ts"
 
 const PORCELAIN = [
