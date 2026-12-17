@@ -679,7 +679,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "S20",
     title:
-      "ids: vibest run answers a session id, result takes it and read a unique prefix (read prints the terminal, at most N lines with --lines, and refuses an unknown id), and the system prompt is $TMPDIR/vibest-<uid>/<id>/system-prompt.md",
+      "ids: vibest run answers a session id, result takes it and read a unique prefix (read prints the terminal, at most N lines with --lines, and refuses an unknown id), and the model's system prompt names the session with no system-prompt.md in its launch dir",
     run: async (w) => {
       needs("pi", "herdr")
       const model = heldModel()
@@ -726,8 +726,12 @@ const checks: ReadonlyArray<Check> = [
           malformed.code === 1 && malformed.stderr.startsWith("InvalidRequest:"),
           `${malformed.code}: ${malformed.stderr}`,
         )
+        expect(
+          (model.systemOf("ids") ?? "").includes(`You are session ${sub}.`),
+          "the system prompt does not name the session",
+        )
         const prompt = path.join(w.root, "tmp", `vibest-${process.getuid!()}`, sub, "system-prompt.md")
-        expect(await Bun.file(prompt).exists(), `no ${prompt}`)
+        expect(!(await Bun.file(prompt).exists()), `${prompt} was written`)
         const bare = await w.vibest(["result", "ses_"], { cwd: repo })
         expect(bare.code === 1 && bare.stderr.startsWith("InvalidRequest:"), `ses_: ${bare.code} ${bare.stderr}`)
       } finally {
