@@ -91,7 +91,7 @@ Delegated approval is only the original task of a newly created session, and onl
 
 ## Your Report
 
-Your report goes to the reader your Session section names. When it names the session that started you, that session does not see your replies: send your report, and any progress or question before you finish, with the vibest send command it gives, in your shell. When the user opened you, your replies are the report. Include enough detail for the reader to understand what happened and to synthesize it for the user.
+Your report goes to the reader your Session section names. When it gives a vibest send command for the session that started you, that session does not see your replies: send your report, and any progress or question before you finish, with that command, in your shell. When it says you are not linked to that session, or the user opened you, your replies are the report. Include enough detail for the reader to understand what happened and to synthesize it for the user.
 
 The first line of your report is one sentence that can be relayed to the user.
 
