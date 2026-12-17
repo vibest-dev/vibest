@@ -4,11 +4,14 @@ import { ownsWorktree, type OwnerSession, type Place, type Worktree } from "../.
 
 type Checks = "SUCCESS" | "FAILURE" | "ERROR" | "PENDING" | "EXPECTED"
 
+export const BRANCH_FIELDS =
+  "number,title,author,headRefName,baseRefName,state,isDraft,mergeable,reviewDecision,additions,deletions,updatedAt"
+
 interface Pull {
   readonly number: number
   readonly title: string
   readonly author: { readonly login: string } | null
-  readonly headRepository: { readonly nameWithOwner: string } | null
+  readonly headRepository?: { readonly nameWithOwner: string } | null
   readonly headRefName: string
   readonly baseRefName: string
   readonly state: "OPEN" | "MERGED" | "CLOSED"
@@ -18,79 +21,42 @@ interface Pull {
   readonly additions: number
   readonly deletions: number
   readonly updatedAt: string
-  readonly commits: { nodes: { commit: { statusCheckRollup: { state: Checks } | null } }[] }
+  readonly commits?: { nodes: { commit: { statusCheckRollup: { state: Checks } | null } }[] }
 }
 
 interface Listing {
   readonly open: { nodes: Pull[]; totalCount: number }
   readonly merged: { nodes: (Pull & { mergedAt: string })[] }
-  readonly current?: { nodes: Pull[] }
-}
-
-interface BranchHead {
-  readonly repository: string | undefined
-  readonly ref: string
-}
-
-export const trackedHeads = (refs: string, remotes: string) => {
-  const names = new Map<string, string>()
-
-  for (const line of remotes.split("\n")) {
-    const [remote, url, use] = line.split(/\s+/)
-    const name = /^(?:(?:https?|ssh|git):\/\/)?(?:[^@/]+@)?github\.com(?::\d+)?[:/]([^/]+\/[^/]+?)\/?$/i.exec(url)?.[1]
-
-    if (name) names.set(remote + use, name.replace(/\.git$/i, ""))
-  }
-
-  const heads = new Map<string, BranchHead>()
-
-  for (const line of refs.split("\n")) {
-    const [branch, upstream, tracked, push, destination] = line.split("\t")
-    const prefix = `refs/remotes/${push}/`
-
-    if (push && destination?.startsWith(prefix)) {
-      heads.set(branch, { repository: names.get(push + "(push)"), ref: destination.slice(prefix.length) })
-    } else if (upstream && upstream !== "." && tracked) {
-      heads.set(branch, { repository: names.get(upstream + "(fetch)"), ref: tracked.replace(/^refs\/heads\//, "") })
-    }
-  }
-
-  return heads
+  readonly checks?: Pick<Pull, "commits">
 }
 
 export interface PullRepository {
   readonly name: string
   readonly worktrees: readonly Worktree[]
-  readonly branch: string | null
-  readonly tracked: ReadonlyMap<string, BranchHead>
+  readonly focused: Worktree
+  readonly current: Pull | null
 }
-
-const headOf = (repo: PullRepository, branch: string): BranchHead =>
-  repo.tracked.get(branch) ?? { repository: repo.name, ref: branch }
 
 export const focusedTree = (trees: readonly Worktree[], wanted: string) =>
   trees.find((tree) => ownsWorktree(wanted, tree.path)) ?? trees[0]
 
-const rowFragment = `fragment Row on PullRequest {
-  number title author { login } headRepository { nameWithOwner } headRefName baseRefName state isDraft mergeable reviewDecision
+const rowFragment = `fragment Rollup on PullRequest {
   commits(last: 1) { nodes { commit { statusCheckRollup { state } } } }
-  additions deletions updatedAt
+}
+fragment Row on PullRequest {
+  number title author { login } headRepository { nameWithOwner } headRefName baseRefName state isDraft mergeable reviewDecision
+  additions deletions updatedAt ...Rollup
 }`
 
 export const pullQuery = (repos: readonly PullRepository[]): string => {
-  const fields = repos.map((repository, index) => {
-    const { name, branch } = repository
+  const fields = repos.map(({ name, current }, index) => {
     const [owner, repo] = name.split("/")
-
-    const current =
-      branch === null
-        ? ""
-        : `current: pullRequests(first: 100, states: [OPEN, MERGED, CLOSED], headRefName: ${JSON.stringify(headOf(repository, branch).ref)}, orderBy: {field: CREATED_AT, direction: DESC}) { nodes { ...Row } }`
+    const checks = current ? `checks: pullRequest(number: ${current.number}) { ...Rollup }` : ""
 
     return `repo${index}: repository(owner: ${JSON.stringify(owner)}, name: ${JSON.stringify(repo)}) {
       open: pullRequests(first: 100, states: OPEN, orderBy: {field: UPDATED_AT, direction: DESC}) { totalCount nodes { ...Row } }
       merged: pullRequests(first: 100, states: MERGED, orderBy: {field: UPDATED_AT, direction: DESC}) { nodes { mergedAt ...Row } }
-      ${current}
+      ${checks}
     }`
   })
 
@@ -116,42 +82,33 @@ export const pullLists = (json: string, repos: readonly PullRepository[], owners
 
   if (reply.errors?.length) throw new Error("GitHub could not list pull requests")
 
-  return repos.map((repository, index) => {
-    const { name, branch, worktrees } = repository
-    const { open, merged, current } = reply.data[`repo${index}`]
-
-    const matches = (pull: Pull, local: string | null) => {
-      if (!pull.headRepository || local === null) return false
-      const head = headOf(repository, local)
-
-      return (
-        head.repository?.toLowerCase() === pull.headRepository.nameWithOwner.toLowerCase() &&
-        head.ref === pull.headRefName
-      )
-    }
-
-    const onBranch = (pull: Pull) => matches(pull, branch)
+  return repos.map(({ name, worktrees, focused, current }, index) => {
+    const { open, merged, checks } = reply.data[`repo${index}`]
 
     const row = (pull: Pull) => {
-      const { commits, ...fields } = pull
-      const tree = worktrees.find((tree) => matches(pull, tree.branch))
+      const { commits, headRepository, ...fields } = pull
+
+      const tree =
+        pull.number === current?.number
+          ? focused
+          : headRepository?.nameWithOwner.toLowerCase() === name.toLowerCase()
+            ? worktrees.find((tree) => tree.path !== focused.path && tree.branch === pull.headRefName)
+            : undefined
 
       return {
         ...fields,
         url: `https://github.com/${name}/pull/${pull.number}`,
         key: `${name.toLowerCase()}#${pull.number}`,
-        checks: commits.nodes[0]?.commit.statusCheckRollup?.state ?? null,
+        checks: commits?.nodes[0]?.commit.statusCheckRollup?.state ?? null,
         worktree: tree?.path,
         session: tree && owners.find((owner) => ownsWorktree(owner.directory, tree.path))?.title,
       }
     }
 
-    const match = open.nodes.find(onBranch) ?? current?.nodes.find(onBranch)
-
     return {
       name,
-      branch,
-      current: match ? row(match) : null,
+      branch: focused.branch,
+      current: current ? row({ ...current, ...checks }) : null,
       open: open.nodes.map(row),
       total: open.totalCount,
       merged: merged.nodes

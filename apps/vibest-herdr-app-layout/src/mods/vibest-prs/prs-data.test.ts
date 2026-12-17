@@ -3,15 +3,7 @@ import { describe, expect, it } from "vitest"
 
 import { parseWorktrees, type Place } from "../../shared/worktrees.ts"
 import { GitHub } from "./github.ts"
-import {
-  focusedTree,
-  pullLinks,
-  pullLists,
-  pullQuery,
-  type PullRepository,
-  RetainedOwners,
-  trackedHeads,
-} from "./prs-data.ts"
+import { focusedTree, pullLinks, pullLists, pullQuery, type PullRepository, RetainedOwners } from "./prs-data.ts"
 
 const trees = `worktree /repo
 HEAD 1111111
@@ -23,7 +15,7 @@ branch refs/heads/fix/cart
 `
 
 const worktrees = parseWorktrees(trees)
-const repo = { name: "Shop/web", worktrees, branch: "fix/cart", tracked: trackedHeads("", "") }
+const branch = "fix/cart"
 const owners = [{ directory: "/sessions/42/", title: "Fix cart totals" }]
 
 const pull = {
@@ -31,7 +23,7 @@ const pull = {
   title: "Include discounts",
   author: { login: "sam" },
   headRepository: { nameWithOwner: "shop/Web" },
-  headRefName: repo.branch,
+  headRefName: branch,
   baseRefName: "main",
   state: "OPEN",
   isDraft: true,
@@ -41,7 +33,9 @@ const pull = {
   deletions: 5,
   updatedAt: "2026-02-03T12:23:00Z",
   commits: { nodes: [{ commit: { statusCheckRollup: { state: "FAILURE" } } }] },
-}
+} satisfies PullRepository["current"]
+
+const repo: PullRepository = { name: "Shop/web", worktrees, focused: worktrees[1], current: pull }
 
 const listing = {
   open: { totalCount: 1, nodes: [pull] },
@@ -57,14 +51,14 @@ const listing = {
       },
     ],
   },
-  current: { nodes: [pull] },
+  checks: { commits: pull.commits },
 }
 
 const json = JSON.stringify({ data: { repo0: listing } })
 
 describe("project pull requests", () => {
   it("uses the focused worktree, including a repository below the session directory", () => {
-    expect(focusedTree(worktrees, "/sessions/42").branch).toBe(repo.branch)
+    expect(focusedTree(worktrees, "/sessions/42").branch).toBe(branch)
     expect(
       focusedTree(
         [
@@ -73,7 +67,7 @@ describe("project pull requests", () => {
         ],
         "/sessions/42",
       ).branch,
-    ).toBe(repo.branch)
+    ).toBe(branch)
     expect(focusedTree(worktrees, "/repo").branch).toBe("main")
   })
 
@@ -101,8 +95,8 @@ describe("project pull requests", () => {
 
   it("keeps fork PRs in the list without claiming the local main branch or its session", () => {
     const fork = { ...pull, headRepository: { nameWithOwner: "sam/web" }, headRefName: "main" }
-    const data = { repo0: { ...listing, open: { nodes: [fork], totalCount: 1 }, current: { nodes: [fork] } } }
-    const main = { ...repo, branch: "main" }
+    const data = { repo0: { ...listing, open: { nodes: [fork], totalCount: 1 } } }
+    const main: PullRepository = { ...repo, focused: worktrees[0], current: null }
     const [list] = pullLists(JSON.stringify({ data }), [main], [{ directory: "/repo", title: "Local" }])
 
     expect(list.current).toBeNull()
@@ -110,27 +104,13 @@ describe("project pull requests", () => {
     expect(list.open[0].session).toBeUndefined()
   })
 
-  it("matches a fork head by its push destination even when the upstream is the base", () => {
-    const tracked = trackedHeads(
-      "fix/cart\tupstream\trefs/heads/main\torigin\trefs/remotes/origin/cart-review",
-      "upstream\thttps://github.com/Shop/web.git (fetch)\norigin\tgit@github.com:sam/web.git (push)",
-    )
+  it("uses repository and ref only for other worktrees", () => {
+    const fork = { ...pull, number: 30, headRepository: { nameWithOwner: "sam/web" } }
+    const data = { repo0: { ...listing, open: { nodes: [fork, pull], totalCount: 2 } } }
+    const main: PullRepository = { ...repo, focused: worktrees[0], current: null }
+    const [list] = pullLists(JSON.stringify({ data }), [main], owners)
 
-    const fork = { ...pull, headRepository: { nameWithOwner: "sam/web" }, headRefName: "cart-review" }
-    const data = { repo0: { ...listing, open: { nodes: [fork], totalCount: 1 }, current: { nodes: [fork] } } }
-    const [list] = pullLists(JSON.stringify({ data }), [{ ...repo, tracked }], owners)
-
-    expect(pullQuery([{ ...repo, tracked }])).toContain('headRefName: "cart-review"')
-    expect(list.current).toMatchObject({ headRefName: "cart-review", session: "Fix cart totals" })
-  })
-
-  it("finds the local merged head behind a newer fork with the same branch name", () => {
-    const fork = { ...pull, headRepository: { nameWithOwner: "sam/web" } }
-    const current = { nodes: [fork, { ...pull, state: "MERGED", number: 10 }] }
-    const data = { repo0: { ...listing, open: { nodes: [fork], totalCount: 1 }, current } }
-    const [list] = pullLists(JSON.stringify({ data }), [repo], owners)
-
-    expect(list.current).toMatchObject({ number: 10, session: "Fix cart totals" })
+    expect(list.open.map((row) => row.session)).toEqual([undefined, "Fix cart totals"])
   })
 
   it("orders recent merges by merge time rather than later comments and keeps ten", () => {
@@ -146,34 +126,33 @@ describe("project pull requests", () => {
     expect(list.merged.map((row) => row.number)).toEqual([11, 10, 9, 8, 7, 6, 5, 4, 3, 2])
   })
 
-  it.each(["CLOSED", "MERGED"])("keeps a %s branch card outside the open list", (state) => {
+  it.each(["CLOSED", "MERGED"] as const)("keeps a %s branch card outside the open list", (state) => {
     const data = {
       repo0: {
         ...listing,
         open: { nodes: Array.of<typeof pull>(), totalCount: 0 },
-        current: { nodes: [{ ...pull, state }] },
       },
     }
 
-    const [list] = pullLists(JSON.stringify({ data }), [repo], owners)
+    const [list] = pullLists(JSON.stringify({ data }), [{ ...repo, current: { ...repo.current, state } }], owners)
 
     expect(list.open).toEqual([])
     expect(list.current.state).toBe(state)
   })
 
   it("does not identify a detached head as a branch", () => {
-    const detached: PullRepository = { ...repo, branch: null }
+    const detached: PullRepository = { ...repo, focused: { ...repo.focused, branch: null }, current: null }
     const data = { repo0: { open: listing.open, merged: listing.merged } }
 
-    expect(pullQuery([detached])).not.toContain("headRefName:")
+    expect(pullQuery([detached])).not.toContain("checks: pullRequest(")
     expect(pullLists(JSON.stringify({ data }), [detached], owners)[0].current).toBeNull()
   })
 
-  it("groups repositories with a single query and keeps branch names inside a string", () => {
-    const other = { ...repo, name: "Shop/api", branch: 'test"branch' }
+  it("groups repositories and reads branch checks by the PR number resolved by gh", () => {
+    const other = { ...repo, name: "Shop/api" }
     const query = pullQuery([repo, other])
 
-    expect(query).toContain(JSON.stringify(other.branch))
+    expect(query).toContain("checks: pullRequest(number: 12)")
     expect(query.match(/statusCheckRollup/g)).toHaveLength(1)
     expect(query).not.toContain("contexts")
     expect(
@@ -228,6 +207,8 @@ it("runs gh on the worktree machine, resolves the remote once, then runs one que
     expect(opts.cwd).toBe("/sessions/42")
     calls.push([command, ...args.slice(0, 2)].join(" "))
 
+    if (args[0] === "pr") return ok(JSON.stringify(repo.current))
+
     return ok(
       args[0] === "repo" ? JSON.stringify({ nameWithOwner: repo.name, url: "https://github.com/Shop/web" }) : json,
     )
@@ -237,23 +218,33 @@ it("runs gh on the worktree machine, resolves the remote once, then runs one que
 
   await github.list(place)
   await github.list(place)
-  expect(calls).toEqual(["gh repo view", "gh api graphql", "gh api graphql"])
+  expect(calls).toEqual(["gh repo view", "gh pr view", "gh api graphql", "gh pr view", "gh api graphql"])
 })
 
-it("shows the tracked origin fork in This branch and on its open row while querying the default upstream", async () => {
-  const fork = { ...pull, headRepository: { nameWithOwner: "sam/web" } }
-  const data = { repo0: { ...listing, open: { nodes: [fork], totalCount: 1 }, current: { nodes: [fork] } } }
+it("lets gh resolve a checked-out fork PR and matches the worktree chip by number, not the local branch", async () => {
+  const fork = { ...pull, headRepository: { nameWithOwner: "sam/web" }, headRefName: "sam-cart" }
+  const unrelated = { ...pull, number: 99 }
+  const data = { repo0: { ...listing, open: { nodes: [unrelated, fork], totalCount: 2 } } }
 
-  const github = new GitHub(async (command, args) => {
+  const github = new GitHub(async (command, args, opts) => {
     if (command === "git") {
-      if (args[0] === "worktree") return ok(trees)
+      expect(args).toEqual(["worktree", "list", "--porcelain"])
 
-      if (args[0] === "for-each-ref") return ok("fix/cart\torigin\trefs/heads/fix/cart\t\t\n")
-
-      return ok("origin\thttps://github.com/sam/web.git (fetch)\norigin\thttps://github.com/sam/web.git (push)")
+      return ok(trees)
     }
 
     if (args[0] === "repo") return ok(JSON.stringify({ nameWithOwner: repo.name, url: "https://github.com/Shop/web" }))
+
+    if (args[0] === "pr") {
+      expect(opts.cwd).toBe("/sessions/42")
+      expect(args.slice(0, 3)).toEqual(["pr", "view", "--json"])
+      expect(args[3]).not.toContain("statusCheckRollup")
+
+      const view: PullRepository["current"] = { ...fork, commits: undefined }
+
+      return ok(JSON.stringify(view))
+    }
+
     expect(args.at(-1)).toContain('repository(owner: "Shop", name: "web")')
 
     return ok(JSON.stringify({ data }))
@@ -261,8 +252,31 @@ it("shows the tracked origin fork in This branch and on its open row while query
 
   const [list] = await github.list(place)
 
-  expect(list.current).toEqual(list.open[0])
-  expect(list.open[0]).toMatchObject({ url: "https://github.com/Shop/web/pull/12", session: "Fix cart totals" })
+  expect(list.current).toEqual(list.open[1])
+  expect(list.open[1]).toMatchObject({
+    url: "https://github.com/Shop/web/pull/12",
+    session: "Fix cart totals",
+    checks: "FAILURE",
+  })
+  expect(list.open[0].session).toBeUndefined()
+})
+
+it("keeps the list when gh finds no PR for the focused branch", async () => {
+  const github = new GitHub(async (command, args) => {
+    if (command === "git") return ok(trees)
+
+    if (args[0] === "repo") return ok(JSON.stringify({ nameWithOwner: repo.name, url: "https://github.com/Shop/web" }))
+
+    if (args[0] === "pr") return { code: 1, stdout: "", stderr: 'no pull requests found for branch "fix/cart"' }
+
+    return ok(json)
+  })
+
+  const [list] = await github.list(place)
+
+  expect(list.current).toBeNull()
+  expect(list.open[0].number).toBe(12)
+  expect(list.open[0].session).toBeUndefined()
 })
 
 it.each([

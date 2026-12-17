@@ -1,7 +1,7 @@
 import type { exec } from "herdr"
 
 import { parseWorktrees, type Place } from "../../shared/worktrees.ts"
-import { focusedTree, pullLists, pullQuery, type PullRepository, trackedHeads } from "./prs-data.ts"
+import { BRANCH_FIELDS, focusedTree, pullLists, pullQuery, type PullRepository } from "./prs-data.ts"
 
 export class GitHubNotice extends Error {}
 
@@ -33,6 +33,8 @@ export class GitHub {
       const result = await execute("gh", args, cwd)
 
       if (result.code === 0) return result.stdout
+
+      if (args[0] === "pr" && /no pull requests found/i.test(result.stderr)) return null
 
       if (result.code === 127) throw new GitHubNotice(`Install the GitHub CLI on ${machine}`)
 
@@ -72,21 +74,12 @@ export class GitHub {
         this.names.set(path, name)
       }
 
-      const refs = await execute(
-        "git",
-        [
-          "for-each-ref",
-          "--format=%(refname:strip=2)%09%(upstream:remotename)%09%(upstream:remoteref)%09%(push:remotename)%09%(push)",
-          "refs/heads",
-        ],
-        tree.path,
-      )
+      const view = tree.branch === null ? null : await gh(tree.path, ["pr", "view", "--json", BRANCH_FIELDS])
+      const current: PullRepository["current"] = view ? JSON.parse(view) : null
 
-      const remotes = await execute("git", ["remote", "-v"], tree.path)
-
-      if (refs.code !== 0 || remotes.code !== 0) throw new GitHubNotice("Cannot read Git tracking branches")
+      if (current && !Number.isSafeInteger(current.number)) throw new GitHubNotice("Unable to read pull request number")
       cwd = tree.path
-      repos.push({ name, worktrees, branch: tree.branch, tracked: trackedHeads(refs.stdout, remotes.stdout) })
+      repos.push({ name, worktrees, focused: tree, current })
     }
 
     if (!repos.length) throw new GitHubNotice("Not a GitHub repository")
