@@ -82,15 +82,14 @@ const edgeFade = (t: Theme, side: "left" | "right") => {
 }
 
 const tabBody = (t: Theme, size: ReturnType<typeof panelTabSize>, selected: boolean) => {
-  const { min, max, compact } = size
+  const { width, compact } = size
 
   return h_flex()
     .h(TAB_HEIGHT)
-    .min_w(min)
-    .max_w(max)
+    .w(width)
     .flex_none()
     .pl(compact ? 2 : 6)
-    .pr(2)
+    .pr(compact ? 2 : (HIT_BOX - CLOSE_SLOT) / 2)
     .gap(3)
     .items_center()
     .text_size(BODY)
@@ -109,7 +108,6 @@ export default class PanelTabs extends View {
   scroll: ScrollHandle
   selection = ""
   stripWidth = Number.POSITIVE_INFINITY
-  widths: number[] = []
   watch?: WatchOwner
   page = new ProjectPage()
 
@@ -250,13 +248,13 @@ export default class PanelTabs extends View {
           .when(preview, (el) => el.italic())
           .child(title),
       )
-      .when(preview && size.previewMark, (el) =>
+      .when(preview && !size.compact, (el) =>
         el.child(div().flex_none().text_size(META).text_color(t.muted).child("Preview")),
       )
       .when(closable && !size.compact, (el) =>
         el.child(
           h_flex()
-            .w(CLOSE_SLOT)
+            .min_w(CLOSE_SLOT)
             .h(HIT_BOX)
             .relative()
             .flex_none()
@@ -319,21 +317,7 @@ export default class PanelTabs extends View {
           .id("panel-tab-strip")
           .overflow_x_scroll()
           .track_scroll(this.scroll)
-          .children(
-            tabs.map((tab, index) =>
-              h_flex()
-                .id(`panel-tab-slot-${index}`)
-                .flex_none()
-                .on_size_change((size, cx) => {
-                  const width = size.width / Number(settings().zoom ?? 1)
-
-                  if (this.widths[index] === width) return
-                  this.widths[index] = width
-                  cx.notify()
-                })
-                .child(tab),
-            ),
-          )
+          .children(tabs.map((tab, index) => h_flex().id(`panel-tab-slot-${index}`).flex_none().child(tab)))
           .map((el) =>
             Tabs.new("panel-tab-list")
               .h_flex()
@@ -372,8 +356,7 @@ export default class PanelTabs extends View {
     const selectedIndex = chat ? 0 : Math.max(0, active.index + Number(full))
     const selectedKey = chat ? "chat" : active.key
     const count = Number(full) + open.length + files.length
-    const widths = Array.from({ length: count }, (_, i) => this.widths[i] ?? 0)
-    const selection = [key, selectedKey, selectedIndex, this.stripWidth, ...widths].join(":")
+    const selection = [key, selectedKey, selectedIndex, this.stripWidth, count].join(":")
     const reveal = selection !== this.selection ? selectedIndex : null
 
     if (reveal !== null) {
@@ -381,7 +364,7 @@ export default class PanelTabs extends View {
       this.scroll.scroll_to_item(reveal)
     }
 
-    const view = panelTabStrip(this.stripWidth, widths, this.scroll.offset().x, reveal, this.pointer)
+    const view = panelTabStrip(this.stripWidth, count, this.scroll.offset().x, reveal, this.pointer)
     this.hover(view.hovered, cx)
 
     if (!checking()) {

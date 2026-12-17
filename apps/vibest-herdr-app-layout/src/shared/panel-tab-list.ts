@@ -92,14 +92,11 @@ export const activePanelTab = (
   return tabIndex >= 0 ? { index: tabIndex, key: `tab:${shown}` } : { index: -1, key: null }
 }
 
-const MIN_TAB_WIDTH = 88
-const MAX_TAB_WIDTH = 192
+const TAB_WIDTH = 140
 
 export const panelTabSize = (room: number) => ({
-  min: Math.min(room, MIN_TAB_WIDTH),
-  max: Math.min(room, MAX_TAB_WIDTH),
-  compact: room < MIN_TAB_WIDTH,
-  previewMark: room >= 144,
+  width: Math.min(room, TAB_WIDTH),
+  compact: room < TAB_WIDTH,
 })
 
 export const panelTabControls = (badge: number, hovered: boolean) => ({
@@ -111,36 +108,29 @@ export const PANEL_TAB_GAP = 4
 
 export const panelTabStrip = (
   room: number,
-  widths: readonly number[],
+  count: number,
   offset: number,
   reveal: number | null,
   pointer: number | null,
 ) => {
-  const total = widths.reduce((sum, width) => sum + width + PANEL_TAB_GAP, -PANEL_TAB_GAP)
-  const overflow = Math.max(0, total - room)
+  const { width } = panelTabSize(room)
+  const stride = width + PANEL_TAB_GAP
+  const overflow = Math.max(0, count * stride - PANEL_TAB_GAP - room)
   let left = Math.max(0, Math.min(offset, overflow))
 
   if (reveal !== null) {
-    const start = widths.slice(0, reveal).reduce((sum, width) => sum + width + PANEL_TAB_GAP, 0)
+    const start = reveal * stride
 
-    left = Math.min(start, Math.max(left, start + widths[reveal] - room))
+    left = Math.min(start, Math.max(left, start + width - room))
   }
 
   let hovered = -1
 
   if (pointer !== null && pointer >= 0 && pointer < room) {
-    let x = pointer + left
+    const x = pointer + left
+    const index = Math.floor(x / stride)
 
-    for (const [index, width] of widths.entries()) {
-      if (x < width) {
-        hovered = index
-        break
-      }
-
-      x -= width + PANEL_TAB_GAP
-
-      if (x < 0) break
-    }
+    if (index < count && x % stride < width) hovered = index
   }
 
   return { left, fadeLeft: left > 1, fadeRight: left < overflow - 1, hovered }
