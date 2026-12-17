@@ -249,11 +249,11 @@ AgentDefinition    Harness    Subscription    Environment
 - **Conversations.** The entry session has one active conversation per Project; `vibest --fresh` starts another and
   keeps the earlier ones (their harness session ids) so they can be resumed. Knowledge belongs to the Project, so
   every conversation and every subagent sees the same preferences and memory index.
-- **Project folder** (`projects/<project id>/`, named in each session's `<vibest>` block): `preferences.md` (how the user likes work done), `notes.md`
+- **Project folder** (`projects/<project id>/`, named in each session's Session section): `preferences.md` (how the user likes work done), `notes.md`
   (the single living status brief of the Project, not added to the system prompt), `memory/`, and `artifacts/` (reserved strictly for human-facing deliverables: agreed `pipeline` plans, UI mockups/playgrounds, diagrams, acceptance reports, explicit user-requested reports), read and written by every Agent of the Project with its own file tools. `preferences.md` is added to every agent's system prompt (16,000 characters).
   `memory/MEMORY.md` is the curated memory index loaded into every session's system prompt (capped at 100 lines and 8,000 bytes on a line boundary, with a truncation warning to compact under 70 lines; when `MEMORY.md` is missing and `memory/` holds `.md` topic files, vibest bootstraps `MEMORY.md` once newest-first up to 70 lines and 5,600 bytes). Topic files `memory/<name>.md` are not enumerated into the prompt; they are read and searched on demand with file tools. A subagent's `## Remember` section is a proposal: saving or updating a memory maintains both `memory/<name>.md` and its one-line entry in `memory/MEMORY.md`, updating or removing stale entries instead of only appending.
 - **Issues and attention** live in the database as project facts, not in the folder. An issue (`vibest issue`, I-1, I-2, …) is one piece of work with a status, the sessions on it and its artifacts. The attention queue (`vibest attention`) holds what needs the user: every open is its own item, an item may carry a ui its agent wrote (A2UI Express, compiled in a Bun Worker that ends after each call), the user's answer (`vibest attention resolve <id> <message>`) reaches it as a user message, and an item resolves by itself when the user messages that session, when its issue closes or when its session is archived. So the four places split: issues say what is being done, `notes.md` says where the project stands, `artifacts/` holds what a person reads, attention says what waits on a person.
-- **Project scratchpad** (named in each session's `<vibest>` block, `<os.tmpdir()>/vibest-<uid>/<project-id>/scratchpad`, `0700` parent): temporary folder in OS temp scoped at the project level (mirroring the project folder) and granted in harness directory permissions alongside the project folder. Holds all temporary agent-to-agent handoffs, `--file` task briefs, review notes, repro scripts, and scratch files, plus the files vibestd writes for the project's sessions: inbox backlogs and oversized tool output (MCP results, CodeMode values and logs, binary media; an automation writes to the project of the session that created it, and a call with no session to `~/.vibest/tool-output`), both kept 7 days. `vibest archive` leaves the scratchpad intact in OS temp so parent agents and users can still inspect it after archiving (cleaned naturally by OS reboot).
+- **Project scratchpad** (named in each session's Session section, `<os.tmpdir()>/vibest-<uid>/<project-id>/scratchpad`, `0700` parent): temporary folder in OS temp scoped at the project level (mirroring the project folder) and granted in harness directory permissions alongside the project folder. Holds all temporary agent-to-agent handoffs, `--file` task briefs, review notes, repro scripts, and scratch files, plus the files vibestd writes for the project's sessions: inbox backlogs and oversized tool output (MCP results, CodeMode values and logs, binary media; an automation writes to the project of the session that created it, and a call with no session to `~/.vibest/tool-output`), both kept 7 days. `vibest archive` leaves the scratchpad intact in OS temp so parent agents and users can still inspect it after archiving (cleaned naturally by OS reboot).
 - **Naming: session and harness session.** "Session" means only the vibest session (`ses_`), the one people and
   agents address. The harness's own conversation is always a **harness session** (a **carrier** in prose), never a
   bare session, in code, docs, help, skills and prompts. A carrier is the set of a session's process rows that share
@@ -1380,13 +1380,14 @@ that must be the user's own with mode 0700 and no symlink, checked with one `lst
 nothing can be swapped between two checks. Archive removes the session's directory once its processes have exited;
 the system cleans the rest.
 
-Everything vibest adds to the system prompt sits in one `<vibest>` block: a one-line intro, the agent definition's
-prompt, then `### You` (its id, the session that started it with the exact `vibest send` command for its report,
-the active issues it is linked to as `Issue: I-<n>`, its links), `### Where you work` (its directory, the project
-folder, scratchpad and codemode paths), `### Messages` (what each message wrapper means), a pointer to the `core`
-skill, and last the `preferences.md` snapshot and the `MEMORY.md` index. Lists that change
-(the project's issues, attention items, agents, MCP servers) and how-to prose live in the `core` and `mcp` skills and
-the commands they name. Every harness but agy gets the current prompt again on each start.
+Everything vibest adds to the system prompt sits in one `<vibest>` block: a one-line intro, then one `##` section
+per source. `## Role: <agent id>` holds the agent definition's prompt, its headings shifted so the shallowest is `###`.
+`## Session` holds `### You` (its id, the session that started it with the exact `vibest send` command for its report,
+the active issues it is linked to as `Issue: I-<n>`, its links), `### Where you work` (its directory, the project folder,
+scratchpad and codemode paths), `### Messages` (what each message wrapper means) and a pointer to the `core` skill.
+`## User preferences` and `## Project memory` hold the `preferences.md` snapshot and the `MEMORY.md` index. Lists that
+change (the project's issues, attention items, agents, MCP servers) and how-to prose live in the `core` and `mcp` skills
+and the commands they name. Every harness but agy gets the current prompt again on each start.
 
 `vibest project create` (`core/project/create.ts`) checks everything before it writes anything, and on failure or
 interruption removes only what it created. Each copy is independent (`--no-hardlinks`, no alternates), on the

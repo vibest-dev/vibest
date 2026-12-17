@@ -265,7 +265,7 @@ issues the session is on, the messages it received and sent, each execution's re
 previous harness and who handed it over, and a request to run git status and git diff; the oldest entries are cut first
 with a note when it is long. The record keeps who set the first task and each attached file's path, and it is
 history: not the user speaking now and not approval. A harness that takes its instructions in the first prompt
-receives those instructions and its `<vibest>` block in that handoff input, once. A stopped session only has its choice
+receives its `<vibest>` block, those instructions included, in that handoff input, once. A stopped session only has its choice
 switched; its next input starts the new harness. A
 second handoff while one runs is refused ("a handoff is in progress"); a root session is refused (`vibest --resume <id>
 --harness <h>` switches it, recorded the same way); a handoff stays on the session's owning environment ([M20](environments.md#m20-a-handoff-stays-in-the-owning-environment)). A

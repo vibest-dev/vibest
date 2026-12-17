@@ -13,7 +13,7 @@ const USER = { type: "user" } as const
 
 describe.concurrent("vibest run --issue", () => {
   test(
-    "links the new session to the issue and names the issue in its <vibest> block; an unknown issue starts nothing",
+    "links the new session to the issue and names the issue in its Session section; an unknown issue starts nothing",
     Effect.gen(function* () {
       const herdr = yield* FakeRuntime
       const sessions = yield* Session.Service
