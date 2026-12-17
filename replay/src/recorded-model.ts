@@ -500,7 +500,15 @@ export const recordedPi = async (dir: string, url: string) => {
   await piShadow(
     dir,
     "first-run",
-    { glm: { baseUrl: url, api: "anthropic-messages", models: ["glm-5.4"], maxTokens: 16_000 } },
+    {
+      glm: {
+        baseUrl: url,
+        api: "anthropic-messages",
+        models: ["glm-5.4"],
+        maxTokens: 16_000,
+        apiKey: '!printf %s "${VIBEST_SESSION_ID:-fake}"',
+      },
+    },
     { provider: "glm", model: "glm-5.4" },
   )
   const settings = path.join(dir, "settings.json")

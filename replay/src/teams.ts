@@ -5,7 +5,7 @@ import type { Check } from "@vibest/e2e/check"
 import { isolatedCore } from "@vibest/e2e/scenarios/hc"
 import { project } from "@vibest/e2e/scenarios/inbox"
 import { binary, checkout, entryIdInLs, expect, needs, row, rows, SESSIONS, until, type World } from "@vibest/e2e/world"
-import { claudeShadow, FAKE_ANTHROPIC_KEY } from "@vibest/e2e/world/shadow"
+import { claudeShadow } from "@vibest/e2e/world/shadow"
 
 import { recordedModel, recordedPi } from "./recorded-model.ts"
 import type { ExpectedExit } from "./terminal-notice.ts"
@@ -165,6 +165,7 @@ const team = async (
     claudeSettings,
     JSON.stringify({
       ...firstRun,
+      apiKeyHelper: 'printf %s "$VIBEST_SESSION_ID"',
       permissions: {
         ...firstRun.permissions,
         defaultMode: "acceptEdits",
@@ -181,7 +182,7 @@ const team = async (
         glm: {
           name: "GLM",
           package: "@opencode/ai/providers/anthropic-compatible",
-          settings: { baseURL: `${model.url}/v1`, apiKey: FAKE_ANTHROPIC_KEY },
+          settings: { baseURL: `${model.url}/v1`, apiKey: "{env:VIBEST_SESSION_ID}" },
           models: { "glm-5.4": { name: "GLM 5.4" } },
         },
       },
@@ -197,7 +198,6 @@ const team = async (
     ...FIXED_GIT,
     CLAUDE_CONFIG_DIR: claude,
     ANTHROPIC_BASE_URL: model.url,
-    ANTHROPIC_API_KEY: FAKE_ANTHROPIC_KEY,
     ANTHROPIC_MODEL: "glm-5.4",
     ANTHROPIC_SMALL_FAST_MODEL: "glm-5.4",
     CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1",
