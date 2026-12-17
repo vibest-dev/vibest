@@ -1380,9 +1380,11 @@ that must be the user's own with mode 0700 and no symlink, checked with one `lst
 nothing can be swapped between two checks. Archive removes the session's directory once its processes have exited;
 the system cleans the rest.
 
-The session facts carry a snapshot of the project board: the open issues the session is linked to (`Issue: I-<n>`),
-the active issues (todo, in_progress, blocked, in_review; at most
-15 lines) and the count of open attention items. Every harness but agy gets the current prompt again on each start.
+The session facts say only who the session is and where it works: its id, the session that started it with the
+exact `vibest send` command for its report, its directory, its links, the project folder, scratchpad and codemode
+paths, the active issues it is linked to (`Your issue: I-<n>`) and what each message wrapper means. Lists that change
+(the project's issues, attention items, agents, MCP servers) and how-to prose live in the `core` and `mcp` skills and
+the commands they name. Every harness but agy gets the current prompt again on each start.
 
 `vibest project create` (`core/project/create.ts`) checks everything before it writes anything, and on failure or
 interruption removes only what it created. Each copy is independent (`--no-hardlinks`, no alternates), on the
