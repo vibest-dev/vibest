@@ -726,10 +726,7 @@ const checks: ReadonlyArray<Check> = [
           malformed.code === 1 && malformed.stderr.startsWith("InvalidRequest:"),
           `${malformed.code}: ${malformed.stderr}`,
         )
-        expect(
-          (model.systemOf("ids") ?? "").includes(`You are session ${sub}.`),
-          "the system prompt does not name the session",
-        )
+        expect((model.systemOf("ids") ?? "").includes(`Session: ${sub}`), "the system prompt does not name the session")
         const prompt = path.join(w.root, "tmp", `vibest-${process.getuid!()}`, sub, "system-prompt.md")
         expect(!(await Bun.file(prompt).exists()), `${prompt} was written`)
         const bare = await w.vibest(["result", "ses_"], { cwd: repo })

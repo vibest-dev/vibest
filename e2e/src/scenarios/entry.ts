@@ -130,7 +130,7 @@ const checks: ReadonlyArray<Check> = [
         await execution(w, socket, pane, ask("launch"), "done-launch")
         const info = await w.api<{ directory: string }>("/api/project/current")
         const system = model.systemOf("launch") ?? ""
-        expect(system.includes(`You are session ${entry.id}.`), `the model's system prompt does not name ${entry.id}`)
+        expect(system.includes(`Session: ${entry.id}`), `the model's system prompt does not name ${entry.id}`)
         expect(system.includes(info.directory), `the model's system prompt does not name ${info.directory}`)
         const file = path.join(w.root, "tmp", `vibest-${process.getuid!()}`, entry.id, "system-prompt.md")
         expect(!(await Bun.file(file).exists()), `${file} was written`)

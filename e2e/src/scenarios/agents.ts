@@ -188,7 +188,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "S60",
     title:
-      "a file in ~/.vibest/agents defines an agent on its own: vibest agent ls shows it without restarting vibestd, vibest run --agent starts it with that file's prompt and not a builtin's, every new session's facts list it, and removing the file removes it",
+      "a file in ~/.vibest/agents defines an agent on its own: vibest agent ls shows it without restarting vibestd, vibest run --agent starts it with that file's prompt and not a builtin's, and removing the file removes it",
     run: async (w) => {
       needs("pi", "herdr")
       const { model } = await withEntry(w, "file")
@@ -211,7 +211,6 @@ const checks: ReadonlyArray<Check> = [
         expect((await entry(w, id))?.agent === "reviewer", `the session's agent: ${JSON.stringify(await entry(w, id))}`)
         const system = model.systemOf("reviewer") ?? ""
         expect(ownPrompt(system, "REVIEWER-MARK"), "the prompt is not the file's own text")
-        expect(system.includes("reviewer (reviews a change for real bugs)"), "the session facts do not list reviewer")
         await fs.rm(file)
         await listed(w, "reviewer gone", (l) => l.data.every((a) => a.agentId !== "reviewer"))
         await registersWhatIsOnDisk(w)
@@ -439,7 +438,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "S75",
     title:
-      "an agent file's mcpServers scopes Session facts and vibestd MCP routing while Claude Code inline objects and unconfigured names produce non-blocking warnings",
+      "an agent file's mcpServers scopes vibestd MCP routing while Claude Code inline objects and unconfigured names produce non-blocking warnings",
     run: async (w) => {
       needs("pi", "herdr")
       const { model } = await withEntry(w, "mcpscope")
@@ -529,10 +528,7 @@ rl.on("line", (line) => {
         const id = await runId(w, { harness: "pi", flags: ["--agent", "scoped"], prompt: ask("mcpscope") })
         await resultOf(w, id, "mcpscope")
         const system = model.systemOf("mcpscope") ?? ""
-        expect(
-          system.includes("SCOPED-MCP-MARK") && system.includes("alpha (local)") && !system.includes("beta (local)"),
-          `scoped session facts: ${system}`,
-        )
+        expect(system.includes("SCOPED-MCP-MARK"), `the scoped agent's prompt: ${system}`)
 
         const sessionEnv = { VIBEST_SESSION_ID: id }
 

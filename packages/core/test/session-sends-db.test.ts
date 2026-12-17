@@ -184,17 +184,16 @@ describe("sends from sessions", () => {
           assert.deepStrictEqual(creator, { id: A, label: `agent ${session(A).name}`, remote: undefined })
 
           const prompt = systemPrompt({
+            agent: "general",
             system: "",
             id: B,
             projectDir: "/w",
             preferences: "",
             memory: "",
             creator,
-            agents: [],
           })
 
-          assert.include(prompt, `send ${A} --`)
-          assert.include(prompt, "nearest session above it that is still running")
+          assert.include(prompt, `vibest send ${A} -- '<message>'`)
         }),
       ),
   )

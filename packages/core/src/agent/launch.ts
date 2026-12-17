@@ -10,14 +10,7 @@ import { Harnesses } from "../harness/registry.ts"
 import type { AgentsDomain } from "../plugin/domains.ts"
 import { type Runtime, type Terminal } from "../runtime/registry.ts"
 import { Secret } from "../secret/secret.ts"
-import {
-  configuredMcpServers,
-  launchRoot,
-  LaunchDirUnsafe,
-  projectText,
-  systemPrompt,
-  withTask,
-} from "../session/system-prompt.ts"
+import { launchRoot, LaunchDirUnsafe, projectText, systemPrompt, withTask } from "../session/system-prompt.ts"
 import { Agents, agentNotFound } from "./registry.ts"
 
 export { launchLine, type Launch }
@@ -120,9 +113,6 @@ export const sessionCommand = Effect.fn("sessionCommand")(function* <E, R>(input
 
   const text = input.systemPrompt === undefined ? yield* projectText(layout.project(input.projectId)) : undefined
 
-  const mcpServers =
-    input.systemPrompt === undefined ? yield* configuredMcpServers(layout.mcpConfig, definition.mcpServers) : []
-
   const saved = yield* input.session
   const scratchpadDir = layout.scratchpadDir(saved.projectId)
   const codemodeDir = layout.codemodeFolder(saved.projectId, saved.sessionId)
@@ -130,14 +120,13 @@ export const sessionCommand = Effect.fn("sessionCommand")(function* <E, R>(input
   const promptText = (yield* Secret.Service).redact(
     input.systemPrompt ??
       systemPrompt({
+        agent: definition.id,
         system: definition.system,
         id: saved.sessionId,
         checkout: true,
         projectDir: layout.project(saved.projectId),
         scratchpadDir,
         codemodeDir,
-        agents: (yield* Agents.Service).all,
-        mcpServers,
         preferences: text?.preferences ?? "",
         memory: text?.memory ?? "",
       }),
