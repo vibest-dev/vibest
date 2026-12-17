@@ -215,30 +215,36 @@ describe("herdr event stream", () => {
 })
 
 describe("run", () => {
-  it.effect("types the launch with its whole env, so a detached OpenCode gets OPENCODE_CONFIG_CONTENT (I-473)", () =>
-    Effect.gen(function* () {
-      const { runtime, calls } = yield* scriptedRuntime((method) => {
-        if (method === "pane.get")
-          return Effect.succeed({ pane: { pane_id: "w1:p1", tab_id: "t1", workspace_id: "w1" } })
+  it.effect(
+    "types the harness's launchEnv, so a detached OpenCode gets OPENCODE_CONFIG_CONTENT, and no caller env (I-473)",
+    () =>
+      Effect.gen(function* () {
+        const { runtime, calls } = yield* scriptedRuntime((method) => {
+          if (method === "pane.get")
+            return Effect.succeed({ pane: { pane_id: "w1:p1", tab_id: "t1", workspace_id: "w1" } })
 
-        if (method === "pane.process_info")
-          return Effect.succeed({
-            type: "pane_process_info",
-            process_info: { foreground_processes: [{ name: "zsh" }] },
-          })
+          if (method === "pane.process_info")
+            return Effect.succeed({
+              type: "pane_process_info",
+              process_info: { foreground_processes: [{ name: "zsh" }] },
+            })
 
-        return Effect.succeed({})
-      })
+          return Effect.succeed({})
+        })
 
-      const config = '{"plugin":["vibest"]}'
-      yield* runtime.run!(TerminalRuntime.terminalOf("s", "w1:p1"), {
-        argv: ["opencode"],
-        env: { OPENCODE_CONFIG_CONTENT: config },
-      })
+        const config = '{"plugin":["vibest"]}'
+        const launchEnv = { OPENCODE_CONFIG_CONTENT: config }
 
-      const typed = calls.find((c) => c.method === "pane.send_text")?.params as { text: string } | undefined
-      assert.include(typed?.text, shellQuote(`OPENCODE_CONFIG_CONTENT=${config}`))
-    }).pipe(Effect.provide(BunServices.layer), Effect.scoped),
+        yield* runtime.run!(TerminalRuntime.terminalOf("s", "w1:p1"), {
+          argv: ["opencode"],
+          env: { ...launchEnv, API_KEY: "s3cret" },
+          launchEnv,
+        })
+
+        const typed = calls.find((c) => c.method === "pane.send_text")?.params as { text: string } | undefined
+        assert.include(typed?.text, shellQuote(`OPENCODE_CONFIG_CONTENT=${config}`))
+        assert.notInclude(typed?.text, "s3cret")
+      }).pipe(Effect.provide(BunServices.layer), Effect.scoped),
   )
 })
 

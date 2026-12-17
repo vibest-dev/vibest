@@ -1295,7 +1295,7 @@ prompt from the entry session or from vibest's own delivery is ignored). Of the 
 - `server.stop` (the CLI, naming the instance from Ping): accepted, not exited; a client sends it once and
   watches Ping. `vibest upgrade` and `vibest server restart` replace vibestd with it: the old vibestd never starts the
   new one; the CLI starts it once the old one has stopped answering.
-- A restart in place types the entry session's harness command into its shell with the launch's environment as an env prefix, so the shell does not keep them.
+- A restart in place types the entry session's harness command into its shell with the identity variables and the harness's `launchEnv` as an env prefix, so the shell does not keep them.
   `Session.Ready` is the integration saying the harness takes input, with the harness's own `pid` (or, with `conversation`, the
   conversation id a harness made for the session, the last report wins); vibestd hands over a
   first or restarted execution only after it, and answers with the session's current process id, which the

@@ -298,13 +298,20 @@ describe("runtime-herdr-core against a fake core", () => {
   )
 
   live(
-    "run types the launch with its whole env, so a detached OpenCode gets OPENCODE_CONFIG_CONTENT (I-473)",
+    "run types the harness's launchEnv, so a detached OpenCode gets OPENCODE_CONFIG_CONTENT, and no caller env (I-473)",
     Effect.gen(function* () {
       const core = yield* fakeCore
       yield* core.follow
       const config = '{"plugin":["vibest"]}'
-      yield* core.runtime.run!(core.terminal, { argv: ["opencode"], env: { OPENCODE_CONFIG_CONTENT: config } })
-      assert.include((yield* Ref.get(core.sent)).join("\n"), shellQuote(`OPENCODE_CONFIG_CONTENT=${config}`))
+      const launchEnv = { OPENCODE_CONFIG_CONTENT: config }
+      yield* core.runtime.run!(core.terminal, {
+        argv: ["opencode"],
+        env: { ...launchEnv, API_KEY: "s3cret" },
+        launchEnv,
+      })
+      const typed = (yield* Ref.get(core.sent)).join("\n")
+      assert.include(typed, shellQuote(`OPENCODE_CONFIG_CONTENT=${config}`))
+      assert.notInclude(typed, "s3cret")
     }),
   )
 

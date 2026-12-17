@@ -78,6 +78,36 @@ describe("launchLine", () => {
   )
 
   it.effect(
+    "launch.sh sets the harness's launchEnv but never writes a caller env value or PATH to disk (I-473, S1)",
+    () =>
+      Effect.gen(function* () {
+        const { dir, script } = yield* argvScript
+        const fs = yield* FileSystem.FileSystem
+        const launchEnv = { OPENCODE_CONFIG_CONTENT: '{"plugin":["vibest"]}' }
+
+        const launch = {
+          harness: "opencode",
+          argv: [script, "do the task"],
+          prompt: "do the task",
+          env: {
+            ...launchEnv,
+            API_KEY: "s3cret",
+            PATH: "/vibestd/bin",
+            VIBEST_SESSION_ID: "abcd1234-abcd-4abc-8abc-abcd1234abce",
+            VIBEST_HOME: dir,
+          },
+          launchEnv,
+        }
+
+        const line = yield* typedLine(launch)
+        const saved = yield* fs.readFileString(line.replace(/^sh /, "").replace(/^'|'$/g, ""))
+        assert.include(saved, "OPENCODE_CONFIG_CONTENT=")
+        assert.notInclude(saved, "s3cret")
+        assert.notInclude(saved, "PATH=")
+      }).pipe(Effect.provide(services)),
+  )
+
+  it.effect(
     "a long launch is typed as a short line, since a tty drops input past 1024 bytes before the shell reads it",
     () =>
       Effect.gen(function* () {
