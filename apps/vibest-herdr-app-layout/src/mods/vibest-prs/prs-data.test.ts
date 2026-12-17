@@ -3,7 +3,15 @@ import { describe, expect, it } from "vitest"
 
 import { parseWorktrees, type Place } from "../../shared/worktrees.ts"
 import { GitHub } from "./github.ts"
-import { focusedTree, pullLinks, pullLists, pullQuery, type PullRepository, RetainedOwners } from "./prs-data.ts"
+import {
+  focusedTree,
+  pullLinks,
+  pullLists,
+  pullQuery,
+  type PullRepository,
+  RetainedOwners,
+  trackedHeads,
+} from "./prs-data.ts"
 
 const trees = `worktree /repo
 HEAD 1111111
@@ -15,7 +23,7 @@ branch refs/heads/fix/cart
 `
 
 const worktrees = parseWorktrees(trees)
-const repo = { name: "Shop/web", worktrees, branch: "fix/cart" }
+const repo = { name: "Shop/web", worktrees, branch: "fix/cart", tracked: trackedHeads("", "") }
 const owners = [{ directory: "/sessions/42/", title: "Fix cart totals" }]
 
 const pull = {
@@ -100,6 +108,20 @@ describe("project pull requests", () => {
     expect(list.current).toBeNull()
     expect(list.open[0].number).toBe(fork.number)
     expect(list.open[0].session).toBeUndefined()
+  })
+
+  it("matches a fork head by its push destination even when the upstream is the base", () => {
+    const tracked = trackedHeads(
+      "fix/cart\tupstream\trefs/heads/main\torigin\trefs/remotes/origin/cart-review",
+      "upstream\thttps://github.com/Shop/web.git (fetch)\norigin\tgit@github.com:sam/web.git (push)",
+    )
+
+    const fork = { ...pull, headRepository: { nameWithOwner: "sam/web" }, headRefName: "cart-review" }
+    const data = { repo0: { ...listing, open: { nodes: [fork], totalCount: 1 }, current: { nodes: [fork] } } }
+    const [list] = pullLists(JSON.stringify({ data }), [{ ...repo, tracked }], owners)
+
+    expect(pullQuery([{ ...repo, tracked }])).toContain('headRefName: "cart-review"')
+    expect(list.current).toMatchObject({ headRefName: "cart-review", session: "Fix cart totals" })
   })
 
   it("finds the local merged head behind a newer fork with the same branch name", () => {
@@ -216,6 +238,31 @@ it("runs gh on the worktree machine, resolves the remote once, then runs one que
   await github.list(place)
   await github.list(place)
   expect(calls).toEqual(["gh repo view", "gh api graphql", "gh api graphql"])
+})
+
+it("shows the tracked origin fork in This branch and on its open row while querying the default upstream", async () => {
+  const fork = { ...pull, headRepository: { nameWithOwner: "sam/web" } }
+  const data = { repo0: { ...listing, open: { nodes: [fork], totalCount: 1 }, current: { nodes: [fork] } } }
+
+  const github = new GitHub(async (command, args) => {
+    if (command === "git") {
+      if (args[0] === "worktree") return ok(trees)
+
+      if (args[0] === "for-each-ref") return ok("fix/cart\torigin\trefs/heads/fix/cart\t\t\n")
+
+      return ok("origin\thttps://github.com/sam/web.git (fetch)\norigin\thttps://github.com/sam/web.git (push)")
+    }
+
+    if (args[0] === "repo") return ok(JSON.stringify({ nameWithOwner: repo.name, url: "https://github.com/Shop/web" }))
+    expect(args.at(-1)).toContain('repository(owner: "Shop", name: "web")')
+
+    return ok(JSON.stringify({ data }))
+  })
+
+  const [list] = await github.list(place)
+
+  expect(list.current).toEqual(list.open[0])
+  expect(list.open[0]).toMatchObject({ url: "https://github.com/Shop/web/pull/12", session: "Fix cart totals" })
 })
 
 it.each([

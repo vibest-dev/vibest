@@ -1,7 +1,7 @@
 import type { exec } from "herdr"
 
 import { parseWorktrees, type Place } from "../../shared/worktrees.ts"
-import { focusedTree, pullLists, pullQuery, type PullRepository } from "./prs-data.ts"
+import { focusedTree, pullLists, pullQuery, type PullRepository, trackedHeads } from "./prs-data.ts"
 
 export class GitHubNotice extends Error {}
 
@@ -72,8 +72,21 @@ export class GitHub {
         this.names.set(path, name)
       }
 
+      const refs = await execute(
+        "git",
+        [
+          "for-each-ref",
+          "--format=%(refname:strip=2)%09%(upstream:remotename)%09%(upstream:remoteref)%09%(push:remotename)%09%(push)",
+          "refs/heads",
+        ],
+        tree.path,
+      )
+
+      const remotes = await execute("git", ["remote", "-v"], tree.path)
+
+      if (refs.code !== 0 || remotes.code !== 0) throw new GitHubNotice("Cannot read Git tracking branches")
       cwd = tree.path
-      repos.push({ name, worktrees, branch: tree.branch })
+      repos.push({ name, worktrees, branch: tree.branch, tracked: trackedHeads(refs.stdout, remotes.stdout) })
     }
 
     if (!repos.length) throw new GitHubNotice("Not a GitHub repository")

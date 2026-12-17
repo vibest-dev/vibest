@@ -27,11 +27,46 @@ interface Listing {
   readonly current?: { nodes: Pull[] }
 }
 
+interface BranchHead {
+  readonly repository: string | undefined
+  readonly ref: string
+}
+
+export const trackedHeads = (refs: string, remotes: string) => {
+  const names = new Map<string, string>()
+
+  for (const line of remotes.split("\n")) {
+    const [remote, url, use] = line.split(/\s+/)
+    const name = /^(?:(?:https?|ssh|git):\/\/)?(?:[^@/]+@)?github\.com(?::\d+)?[:/]([^/]+\/[^/]+?)\/?$/i.exec(url)?.[1]
+
+    if (name) names.set(remote + use, name.replace(/\.git$/i, ""))
+  }
+
+  const heads = new Map<string, BranchHead>()
+
+  for (const line of refs.split("\n")) {
+    const [branch, upstream, tracked, push, destination] = line.split("\t")
+    const prefix = `refs/remotes/${push}/`
+
+    if (push && destination?.startsWith(prefix)) {
+      heads.set(branch, { repository: names.get(push + "(push)"), ref: destination.slice(prefix.length) })
+    } else if (upstream && upstream !== "." && tracked) {
+      heads.set(branch, { repository: names.get(upstream + "(fetch)"), ref: tracked.replace(/^refs\/heads\//, "") })
+    }
+  }
+
+  return heads
+}
+
 export interface PullRepository {
   readonly name: string
   readonly worktrees: readonly Worktree[]
   readonly branch: string | null
+  readonly tracked: ReadonlyMap<string, BranchHead>
 }
+
+const headOf = (repo: PullRepository, branch: string): BranchHead =>
+  repo.tracked.get(branch) ?? { repository: repo.name, ref: branch }
 
 export const focusedTree = (trees: readonly Worktree[], wanted: string) =>
   trees.find((tree) => ownsWorktree(wanted, tree.path)) ?? trees[0]
@@ -43,13 +78,14 @@ const rowFragment = `fragment Row on PullRequest {
 }`
 
 export const pullQuery = (repos: readonly PullRepository[]): string => {
-  const fields = repos.map(({ name, branch }, index) => {
+  const fields = repos.map((repository, index) => {
+    const { name, branch } = repository
     const [owner, repo] = name.split("/")
 
     const current =
       branch === null
         ? ""
-        : `current: pullRequests(first: 100, states: [OPEN, MERGED, CLOSED], headRefName: ${JSON.stringify(branch)}, orderBy: {field: CREATED_AT, direction: DESC}) { nodes { ...Row } }`
+        : `current: pullRequests(first: 100, states: [OPEN, MERGED, CLOSED], headRefName: ${JSON.stringify(headOf(repository, branch).ref)}, orderBy: {field: CREATED_AT, direction: DESC}) { nodes { ...Row } }`
 
     return `repo${index}: repository(owner: ${JSON.stringify(owner)}, name: ${JSON.stringify(repo)}) {
       open: pullRequests(first: 100, states: OPEN, orderBy: {field: UPDATED_AT, direction: DESC}) { totalCount nodes { ...Row } }
@@ -80,15 +116,25 @@ export const pullLists = (json: string, repos: readonly PullRepository[], owners
 
   if (reply.errors?.length) throw new Error("GitHub could not list pull requests")
 
-  return repos.map(({ name, branch, worktrees }, index) => {
+  return repos.map((repository, index) => {
+    const { name, branch, worktrees } = repository
     const { open, merged, current } = reply.data[`repo${index}`]
 
-    const localHead = (pull: Pull) => pull.headRepository?.nameWithOwner.toLowerCase() === name.toLowerCase()
-    const onBranch = (pull: Pull) => localHead(pull) && pull.headRefName === branch
+    const matches = (pull: Pull, local: string | null) => {
+      if (!pull.headRepository || local === null) return false
+      const head = headOf(repository, local)
+
+      return (
+        head.repository?.toLowerCase() === pull.headRepository.nameWithOwner.toLowerCase() &&
+        head.ref === pull.headRefName
+      )
+    }
+
+    const onBranch = (pull: Pull) => matches(pull, branch)
 
     const row = (pull: Pull) => {
       const { commits, ...fields } = pull
-      const tree = localHead(pull) ? worktrees.find((tree) => tree.branch === pull.headRefName) : undefined
+      const tree = worktrees.find((tree) => matches(pull, tree.branch))
 
       return {
         ...fields,
