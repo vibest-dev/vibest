@@ -5,8 +5,6 @@ import { focusedTree, pullLists, pullQuery, type PullRepository } from "./prs-da
 
 export class GitHubNotice extends Error {}
 
-export const NOT_GITHUB = "Not a GitHub repository"
-
 export class GitHub {
   readonly names = new Map<string, string>()
 
@@ -15,6 +13,7 @@ export class GitHub {
   async list(place: Place) {
     const expires = Date.now() + 15_000
     const machine = place.on ?? "this machine"
+
     const execute = async (command: string, args: string[], cwd: string) => {
       const timeout = expires - Date.now()
 
@@ -29,11 +28,14 @@ export class GitHub {
         throw new GitHubNotice("Offline")
       }
     }
+
     const gh = async (cwd: string, args: string[]) => {
       const result = await execute("gh", args, cwd)
 
       if (result.code === 0) return result.stdout
+
       if (result.code === 127) throw new GitHubNotice(`Install the GitHub CLI on ${machine}`)
+
       if (/no git remotes|none of the git remotes|not a github repository|no github remotes/i.test(result.stderr))
         return null
 
@@ -74,7 +76,7 @@ export class GitHub {
       repos.push({ name, worktrees, branch: tree.branch })
     }
 
-    if (!repos.length) throw new GitHubNotice(NOT_GITHUB)
+    if (!repos.length) throw new GitHubNotice("Not a GitHub repository")
     const data = await gh(cwd, ["api", "graphql", "--hostname", "github.com", "-f", `query=${pullQuery(repos)}`])
 
     return pullLists(data, repos, place.owners)

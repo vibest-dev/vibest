@@ -22,7 +22,7 @@ interface Pull {
 
 interface Listing {
   readonly open: { nodes: Pull[]; totalCount: number }
-  readonly merged: { nodes: Pull[] }
+  readonly merged: { nodes: (Pull & { mergedAt: string })[] }
   readonly current?: { nodes: Pull[] }
 }
 
@@ -44,14 +44,15 @@ const rowFragment = `fragment Row on PullRequest {
 export const pullQuery = (repos: readonly PullRepository[]): string => {
   const fields = repos.map(({ name, branch }, index) => {
     const [owner, repo] = name.split("/")
+
     const current =
       branch === null
         ? ""
-        : `current: pullRequests(first: 1, headRefName: ${JSON.stringify(branch)}, orderBy: {field: CREATED_AT, direction: DESC}) { nodes { ...Row } }`
+        : `current: pullRequests(first: 1, states: [OPEN, MERGED, CLOSED], headRefName: ${JSON.stringify(branch)}, orderBy: {field: CREATED_AT, direction: DESC}) { nodes { ...Row } }`
 
     return `repo${index}: repository(owner: ${JSON.stringify(owner)}, name: ${JSON.stringify(repo)}) {
       open: pullRequests(first: 100, states: OPEN, orderBy: {field: UPDATED_AT, direction: DESC}) { totalCount nodes { ...Row } }
-      merged: pullRequests(first: 10, states: MERGED, orderBy: {field: UPDATED_AT, direction: DESC}) { nodes { ...Row } }
+      merged: pullRequests(first: 100, states: MERGED, orderBy: {field: UPDATED_AT, direction: DESC}) { nodes { mergedAt ...Row } }
       ${current}
     }`
   })
@@ -80,6 +81,7 @@ export const pullLists = (json: string, repos: readonly PullRepository[], owners
 
   return repos.map(({ name, branch, worktrees }, index) => {
     const { open, merged, current } = reply.data[`repo${index}`]
+
     const row = (pull: Pull) => {
       const { commits, ...fields } = pull
       const tree = worktrees.find((tree) => tree.branch === pull.headRefName)
@@ -92,6 +94,7 @@ export const pullLists = (json: string, repos: readonly PullRepository[], owners
         session: tree && owners.find((owner) => ownsWorktree(owner.directory, tree.path))?.title,
       }
     }
+
     const match = open.nodes.find((pull) => pull.headRefName === branch) ?? current?.nodes[0]
 
     return {
@@ -100,10 +103,14 @@ export const pullLists = (json: string, repos: readonly PullRepository[], owners
       current: match ? row(match) : null,
       open: open.nodes.map(row),
       total: open.totalCount,
-      merged: merged.nodes.map(row),
+      merged: merged.nodes
+        .sort((a, b) => Date.parse(b.mergedAt) - Date.parse(a.mergedAt))
+        .slice(0, 10)
+        .map(row),
     }
   })
 }
 
 export type PullList = ReturnType<typeof pullLists>[number]
+
 export type PullRow = PullList["open"][number]

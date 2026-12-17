@@ -13,9 +13,11 @@ worktree /sessions/42
 HEAD 2222222
 branch refs/heads/fix/cart
 `
+
 const worktrees = parseWorktrees(trees)
 const repo = { name: "Shop/web", worktrees, branch: "fix/cart" }
 const owners = [{ directory: "/sessions/42/", title: "Fix cart totals" }]
+
 const pull = {
   number: 12,
   title: "Include discounts",
@@ -31,11 +33,24 @@ const pull = {
   updatedAt: "2026-02-03T12:23:00Z",
   commits: { nodes: [{ commit: { statusCheckRollup: { state: "FAILURE" } } }] },
 }
+
 const listing = {
   open: { totalCount: 1, nodes: [pull] },
-  merged: { nodes: [{ ...pull, number: 8, state: "MERGED", headRefName: "feature", commits: { nodes: [] } }] },
+  merged: {
+    nodes: [
+      {
+        ...pull,
+        number: 8,
+        state: "MERGED",
+        mergedAt: "2026-02-01T12:00:00Z",
+        headRefName: "feature",
+        commits: { nodes: [] as const },
+      },
+    ],
+  },
   current: { nodes: [pull] },
 }
+
 const json = JSON.stringify({ data: { repo0: listing } })
 
 describe("project pull requests", () => {
@@ -55,6 +70,7 @@ describe("project pull requests", () => {
 
   it("matches the head, its session, the single checks rollup and only issue URLs in this repo", () => {
     const [list] = pullLists(json, [repo], owners)
+
     const links = pullLinks([
       { number: 34, artifacts: ["https://github.com/shop/Web/pull/12/files", "artifacts/plan.md"] },
       { number: 45, artifacts: ["https://github.com/shop/api/pull/12"] },
@@ -74,6 +90,19 @@ describe("project pull requests", () => {
     expect(list.merged[0].session).toBeUndefined()
   })
 
+  it("orders recent merges by merge time rather than later comments and keeps ten", () => {
+    const nodes = Array.from({ length: 11 }, (_, i) => ({
+      ...listing.merged.nodes[0],
+      number: i + 1,
+      mergedAt: new Date(i * 1000).toISOString(),
+    }))
+
+    const data = { repo0: { ...listing, merged: { nodes } } }
+    const [list] = pullLists(JSON.stringify({ data }), [repo], owners)
+
+    expect(list.merged.map((row) => row.number)).toEqual([11, 10, 9, 8, 7, 6, 5, 4, 3, 2])
+  })
+
   it.each(["CLOSED", "MERGED"])("keeps a %s branch card outside the open list", (state) => {
     const data = {
       repo0: {
@@ -82,6 +111,7 @@ describe("project pull requests", () => {
         current: { nodes: [{ ...pull, state }] },
       },
     }
+
     const [list] = pullLists(JSON.stringify({ data }), [repo], owners)
 
     expect(list.open).toEqual([])
@@ -121,14 +151,17 @@ const place: Place = {
   owners,
   repositories: [{ path: "/repo", label: null }],
 }
+
 const ok = (stdout: string) => ({ code: 0, stdout, stderr: "" })
 
 it("runs gh on the worktree machine, resolves the remote once, then runs one query per refresh", async () => {
   const calls: string[] = []
+
   const run: typeof exec = async (command, args, opts) => {
     expect(opts.on).toBe("mini")
     expect(opts.timeout).toBeGreaterThan(0)
     expect(opts.timeout).toBeLessThanOrEqual(15_000)
+
     if (command === "git") return ok(trees)
     expect(opts.cwd).toBe("/sessions/42")
     calls.push([command, ...args.slice(0, 2)].join(" "))
@@ -137,6 +170,7 @@ it("runs gh on the worktree machine, resolves the remote once, then runs one que
       args[0] === "repo" ? JSON.stringify({ nameWithOwner: repo.name, url: "https://github.com/Shop/web" }) : json,
     )
   }
+
   const github = new GitHub(run)
 
   await github.list(place)
