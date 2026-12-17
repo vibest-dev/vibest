@@ -1,13 +1,12 @@
 import { ScrollHandle } from "gpui-base"
 import { type AsyncContext, type Context, type Element, View } from "gpui-kit"
-import { checking, exec, type FolderWatch, panes, readTextFile, watchFolder } from "herdr"
+import { checking, exec, type FolderWatch, readTextFile, watchFolder } from "herdr"
 
 import { panelShows } from "../../shared/panel-tabs.ts"
-import { projectGroups } from "../../shared/project-groups.ts"
-import { focusedVibestSession } from "../../shared/project-tabs-store.ts"
-import { selected } from "../../shared/session-ui.ts"
 import { themeColors } from "../../shared/theme-colors.ts"
 import { SharedVibestState, worktreeOwners } from "../../shared/vibest-source.ts"
+import { worktreePlace } from "../../shared/worktree-place.ts"
+import { type OwnerSession, parseWorktrees, type Place } from "../../shared/worktrees.ts"
 import {
   type ChangedFile,
   changedFiles,
@@ -25,10 +24,6 @@ import {
   newFileLines,
   newFileStat,
   nextTarget,
-  type OwnerSession,
-  parseWorktrees,
-  type Place,
-  repositoriesOf,
   type RepositoryBranches,
   repositoryOptions,
   shownBranch,
@@ -105,50 +100,6 @@ export default class Changes extends View {
 
   due(): boolean {
     return this.at === 0 || Date.now() - this.at > REFRESH_MS
-  }
-
-  locate(): Place | null {
-    const state = this.feed.state
-    const groups = projectGroups(state)
-    const chosen = selected(groups)
-
-    if (chosen === null) return null
-
-    const focus = focusedVibestSession(groups, state.sessions, panes())
-    const session = focus?.group.key === chosen.group.key ? focus.session : chosen.top
-
-    const member =
-      chosen.group.members.find(
-        (m) =>
-          session !== null &&
-          m.environmentId === session.session.environmentId &&
-          m.project.project.projectId === session.session.projectId,
-      ) ?? chosen.group.members[0]
-
-    if (member === undefined || member.machine === undefined) return null
-
-    const { directory: root, repositories } = member.project.project
-    const wanted = session?.session.directory ?? root
-
-    const owners = chosen.group.sessions
-      .filter(
-        (s) =>
-          s.session.environmentId === member.environmentId && s.session.projectId === member.project.project.projectId,
-      )
-      .map((s) => ({ directory: s.session.directory, title: s.session.title }))
-
-    const project = JSON.stringify([member.environmentId, root, member.machine])
-
-    return {
-      projectId: member.project.project.projectId,
-      environmentId: member.environmentId,
-      project,
-      key: JSON.stringify([project, wanted]),
-      repositories: repositoriesOf(repositories.map((r) => r.path)),
-      on: member.machine,
-      wanted,
-      owners,
-    }
   }
 
   follow(place: Place | null): void {
@@ -400,7 +351,7 @@ export default class Changes extends View {
 
   render(): Element {
     if (!checking()) {
-      this.follow(this.locate())
+      this.follow(worktreePlace(this.feed.state))
 
       if (this.target !== null && panelShows(CHILD) && this.due()) this.refresh()
     }

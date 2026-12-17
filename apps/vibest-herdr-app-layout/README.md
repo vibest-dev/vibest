@@ -11,7 +11,7 @@ Vibest's own interface for [herdr-app](https://herdr.dev) 0.1.21. Not published 
 - **Tabs** at the top: the project's running conversations. When an agent stops, its tab closes. Stopping the open
   project's last conversation shows its start page.
 - **The middle**: the conversation's terminal, or the project start page where you pick a harness.
-- **The right panel**: Overview, Agents and Issues. Use **+** to open Notes, Library, Files, Changes or a closed tab.
+- **The right panel**: Overview, Agents and Issues. Use **+** to open Notes, Library, Files, Changes, PRs or a closed tab.
   Tabs have the same width. Hover to close a tab or see its full name or file path. The strip scrolls to keep the selected tab in view.
   Click a file to open an italic tab marked **Preview**. Double-click the tab to keep it when you preview another file. Each project
   remembers its tabs, selection, issue view and folds. In full screen, the first tab returns to the project chat.
@@ -19,7 +19,8 @@ Vibest's own interface for [herdr-app](https://herdr.dev) 0.1.21. Not published 
 An environment that is connecting, needs a login or runs another vibest version shows under the project list with
 the state vibestd reports; an offline one is left out, and so is an offline machine under Spaces.
 
-All data comes from vibest. The interface never shows vibest's raw error text.
+**PRs** reads GitHub pull requests with the project machine’s GitHub CLI (`gh`) while the tab is visible. Click a row to
+open it on GitHub. The layout never asks for a token or changes a pull request.
 
 ## Keyboard shortcuts (macOS)
 
@@ -80,7 +81,7 @@ root (row, padding 0 4)
    │  └─ right-panel (column, 7/12 of the workspace by default, at least 364 px)
    │     ├─ right-tabs     vibest-panel-tabs
    │     └─ right-body (row)
-   │        └─ right-stack changes (vibest-changes) | files (vibest-files) | agents (vibest-agents)
+   │        └─ right-stack changes (vibest-changes) | prs (vibest-prs) | files (vibest-files) | agents (vibest-agents)
    └─ space-view (column)  a herdr space
       ├─ space-topbar      vibest-space-tabs: the space's tabs, window buttons
       └─ space-body        space-terminals: the shown tab's terminals
@@ -130,7 +131,7 @@ external, and copies `layouts/`, `themes/` and each `mod.json` beside them.
 
 ## vibest data
 
-All live state comes from one connection to vibestd's event stream (`GET /api/event`), owned through a lease by whichever
+Live vibest state comes from one connection to vibestd's event stream (`GET /api/event`), owned through a lease by whichever
 top bar holds it (`WatchOwner` in `src/shared/vibest-source.ts`), which publishes it as the herdr shared values
 `vibest.environment.state` (projects, sessions, environments), `vibest.environment.harnesses` (each environment's harnesses), `vibest.environment.issues`
 (the latest issue rows) and `vibest.environment.replies` (recent turn-end replies). The other mods read those values.

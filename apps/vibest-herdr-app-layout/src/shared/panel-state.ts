@@ -1,5 +1,5 @@
 import { sameFile, type PanelFile } from "./file-view.ts"
-import { ALL_TABS, closeTab, openTabs, pinnedFirst, type PanelTab } from "./panel-tab-list.ts"
+import { ALL_TABS, closeTab, openTabs, pinnedFirst, type InspectorTab, type PanelTab } from "./panel-tab-list.ts"
 
 export type IssuesView = "board" | "list"
 
@@ -51,8 +51,11 @@ export const patchPanel = (panels: Panels, key: string, patch: Partial<PanelStat
 
 export const visibleFile = (state: PanelState): PanelFile | null => (isPanelTab(state.active) ? null : state.active)
 
+export const isInspectorTab = (item: PanelItem): item is InspectorTab =>
+  isPanelTab(item) && item !== "files" && item !== "changes" && item !== "prs"
+
 export const panelChild = (active: PanelItem): string =>
-  !isPanelTab(active) || active === "files" ? "files" : active === "changes" ? "changes" : "agents"
+  isInspectorTab(active) ? "agents" : isPanelTab(active) ? active : "files"
 
 export const openItem = (state: PanelState, item: PanelItem, keep = false): PanelState => {
   if (isPanelTab(item))

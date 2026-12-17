@@ -2,11 +2,20 @@ import { sameFile, type PanelFile } from "./file-view.ts"
 
 export type InspectorTab = "overview" | "agents" | "issues" | "notes" | "library"
 
-export type PanelTab = InspectorTab | "files" | "changes"
+export type PanelTab = InspectorTab | "files" | "changes" | "prs"
 
 export const PINNED_TAB: PanelTab = "overview"
 
-export const ALL_TABS: readonly PanelTab[] = ["overview", "agents", "issues", "notes", "library", "files", "changes"]
+export const ALL_TABS: readonly PanelTab[] = [
+  "overview",
+  "agents",
+  "issues",
+  "notes",
+  "library",
+  "files",
+  "changes",
+  "prs",
+]
 
 export const PANEL_LABELS = {
   overview: "Overview",
@@ -16,6 +25,7 @@ export const PANEL_LABELS = {
   library: "Library",
   files: "Files",
   changes: "Changes",
+  prs: "PRs",
 } as const satisfies Record<PanelTab, string>
 
 export const PANEL_ICONS = {
@@ -26,6 +36,7 @@ export const PANEL_ICONS = {
   library: "files",
   files: "folder",
   changes: "git-compare",
+  prs: "mods/vibest-agents/pull-request.svg",
 } as const satisfies Record<PanelTab, string>
 
 const DEFAULT_OPEN: readonly PanelTab[] = ["overview", "agents", "issues"]

@@ -195,6 +195,13 @@
                           }
                         },
                         {
+                          "id": "prs",
+                          "type": "block",
+                          "content": {
+                            "mod": "vibest-prs"
+                          }
+                        },
+                        {
                           "id": "files",
                           "type": "block",
                           "content": {
