@@ -54,7 +54,6 @@ describe("launchLine", () => {
       const line = yield* launchLine(launch)
       assert.strictEqual(line[0], "env")
       assert.ok(line.includes("VIBEST_PROCESS_ID=4"))
-      assert.isFalse("systemPromptFile" in launch)
       assert.deepStrictEqual(yield* argvOf(line), launch.argv)
     }).pipe(Effect.provide(services)),
   )

@@ -2,13 +2,7 @@ import { assert, describe, it } from "@effect/vitest"
 import { services } from "@vibest/cli/vibestd/platform.bun"
 import { testIdentity } from "@vibest/core/fakes/db"
 import { tempDirectory } from "@vibest/core/fakes/directory"
-import {
-  boardOf,
-  configuredMcpServers,
-  projectText,
-  promptRevision,
-  systemPrompt,
-} from "@vibest/core/session/system-prompt"
+import { boardOf, configuredMcpServers, projectText, systemPrompt } from "@vibest/core/session/system-prompt"
 import { Session } from "@vibest/schema/session"
 import { Deferred, Effect, Fiber, FileSystem, Path } from "effect"
 
@@ -509,16 +503,5 @@ describe("session facts show the project board", () => {
     assert.notInclude(prompt, "Issue:")
     assert.notInclude(prompt, "Active project issues")
     assert.notInclude(prompt, "Open attention items")
-  })
-
-  it("the prompt revision ignores the board, preferences and memory but changes with the instructions", () => {
-    const base = { system: "BODY\n", id: "a", projectDir: "/p", preferences: "", memory: "", agents: [] }
-    const revision = promptRevision(base)
-
-    assert.strictEqual(
-      promptRevision({ ...base, preferences: "p", memory: "m", board: boardOf(owner, [issue(1, "todo", [owner])], 3) }),
-      revision,
-    )
-    assert.notStrictEqual(promptRevision({ ...base, system: "NEW BODY\n" }), revision)
   })
 })

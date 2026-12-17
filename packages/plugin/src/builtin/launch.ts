@@ -5,7 +5,7 @@ import type { Launch } from "./runtime.ts"
 
 export type { Launch } from "./runtime.ts"
 
-export class SystemPromptDirUnsafe extends Data.TaggedError("SystemPromptDirUnsafe")<{ readonly message: string }> {}
+export class LaunchDirUnsafe extends Data.TaggedError("LaunchDirUnsafe")<{ readonly message: string }> {}
 
 export interface LinkInfo {
   readonly symlink: boolean
@@ -24,7 +24,7 @@ export const UserPlatform = Context.Reference<{
 export const privateTmp = Effect.fn("privateTmp")(function* (tmpdir: string, fallbackParent: string) {
   const fs = yield* FileSystem.FileSystem
   const path = yield* Path.Path
-  const unsafe = (message: string) => new SystemPromptDirUnsafe({ message })
+  const unsafe = (message: string) => new LaunchDirUnsafe({ message })
 
   const user = yield* UserPlatform
 
@@ -47,7 +47,7 @@ export const privateTmp = Effect.fn("privateTmp")(function* (tmpdir: string, fal
   return dir
 })
 
-export const systemPromptRoot = Effect.gen(function* () {
+export const launchRoot = Effect.gen(function* () {
   return yield* privateTmp(
     Option.getOrElse(yield* Config.option(Config.String("TMPDIR")), () => ""),
     "/tmp",
@@ -63,36 +63,26 @@ const writeAtomic = Effect.fn("writeAtomic")(function* (file: string, content: s
   yield* fs.rename(tmp, file)
 })
 
-const promptFile = (id: string, name: string) =>
+const launchFile = (id: string, name: string) =>
   Effect.gen(function* () {
     const path = yield* Path.Path
 
-    return inside(path, yield* systemPromptRoot, id, name)
-  })
-
-export const systemPromptFile = (id: string) => promptFile(id, "system-prompt.md")
-
-export const writeSystemPrompt = (id: string, text: string) =>
-  Effect.gen(function* () {
-    const file = yield* systemPromptFile(id)
-    yield* writeAtomic(file, text)
-
-    return file
+    return inside(path, yield* launchRoot, id, name)
   })
 
 const writeFirstInput = (id: string, text: string) =>
   Effect.gen(function* () {
-    const file = yield* promptFile(id, "first-input.md")
+    const file = yield* launchFile(id, "first-input.md")
     yield* writeAtomic(file, text)
 
     return file
   })
 
-export const removeSystemPrompt = (id: string) =>
+export const removeLaunchFiles = (id: string) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem
     const path = yield* Path.Path
-    yield* fs.remove(inside(path, yield* systemPromptRoot, id), { recursive: true, force: true })
+    yield* fs.remove(inside(path, yield* launchRoot, id), { recursive: true, force: true })
   }).pipe(Effect.ignore)
 
 export const SHELL_HANDOFF: ReadonlyArray<string> = ["sh", "-c", '"$@"; exec "${SHELL:-/bin/sh}"', "sh"]
@@ -140,7 +130,7 @@ export const typedLine = Effect.fn("typedLine")(function* (launch: Launch) {
   const id = launch.env.VIBEST_SESSION_ID
 
   if (id === undefined) return line
-  const script = yield* promptFile(id, "launch.sh")
+  const script = yield* launchFile(id, "launch.sh")
   yield* writeAtomic(script, `exec ${line}\n`)
 
   return shellLine(["sh", script])

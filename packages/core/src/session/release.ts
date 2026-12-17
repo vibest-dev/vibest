@@ -12,7 +12,7 @@ import { agentState, formatTerminal, type Runtime, type Terminal } from "../runt
 import { gitState, mainCheckout, removeWorktree } from "../worktree.ts"
 import { Git } from "../worktree/git.ts"
 import { SessionStore } from "./store.ts"
-import { removeSystemPrompt } from "./system-prompt.ts"
+import { removeLaunchFiles } from "./system-prompt.ts"
 
 type ProcessState = ArchiveOutcome["processes"]
 
@@ -323,7 +323,7 @@ export const make = Effect.gen(function* () {
       }
 
       if ((tree !== "kept" || keptForAnother || !managedWorktree) && processState === "exited") {
-        yield* removeSystemPrompt(id)
+        yield* removeLaunchFiles(id)
       }
 
       const branches = multiGit
