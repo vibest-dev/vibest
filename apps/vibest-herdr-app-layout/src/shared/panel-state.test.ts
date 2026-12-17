@@ -8,6 +8,13 @@ const a: PanelFile = { path: "/repo/a.md", on: null }
 const b: PanelFile = { path: "/repo/b.md", on: null }
 const c = { path: "/repo/b.md", on: "mini" }
 
+test("PRs opens its own stack child and closes back to Changes", () => {
+  const panel = openItem(openItem(initial, "changes"), "prs")
+
+  expect(panelChild(panel.active)).toBe("prs")
+  expect(panelChild(closeItem(panel, "prs").active)).toBe("changes")
+})
+
 test("returning to a file tab restores its project's last inspector counts", () => {
   const first = patchPanel({ a: openItem(initial, a) }, "a", { badges: { agents: 2, issues: 5 } })
   const both = patchPanel(first, "b", { badges: { agents: 3, issues: 1 } })

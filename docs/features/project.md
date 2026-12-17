@@ -67,6 +67,18 @@ explains how to resume it without starting it. Artifact chips and search pick up
 focus or the issue changes. Reopening an artifact reloads its preview and shows the project name in the breadcrumb.
 A session's activity does not change the issue status.
 
+## P16. Project pull requests in herdr-app
+
+Open **+ → PRs** to see the focused session’s branch, even if its pull request has merged or closed. Each repository
+shows up to 100 open pull requests by last update and a collapsed **Recently merged** list of ten. A row shows the
+branches, checks, review, conflicts, line counts and age. Matching worktrees and issue artifact URLs add session and
+issue chips. Click the row to open GitHub.
+
+The tab runs read-only GitHub CLI commands on the project’s machine. It refreshes on project or session changes,
+when the focused turn ends, on demand and every minute while visible. Showing a stale tab refreshes it. Offline, the
+last list stays visible with its age. A non-GitHub repository, missing CLI, missing login and an empty list each have
+their own message. There are no GitHub write actions.
+
 ## P11. Attention queue
 
 An agent asks the user with `vibest attention open <summary>`, optionally with a ui it wrote as A2UI Express

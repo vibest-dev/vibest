@@ -2,7 +2,7 @@ import { type AsyncContext, type Context, type Element, type FocusHandle, type K
 import { checking, nextCommand } from "herdr"
 
 import { markPanelClosedNow, setPanelFocus } from "../../shared/panel-focus.ts"
-import { isPanelTab } from "../../shared/panel-state.ts"
+import { isInspectorTab } from "../../shared/panel-state.ts"
 import { closeActivePanelTab, panelShows, readPanel, updatePanel, showPanelFile } from "../../shared/panel-tabs.ts"
 import type { ProjectMember } from "../../shared/project-groups.ts"
 import { memberKeyOf, panelProject } from "../../shared/project-selection.ts"
@@ -150,7 +150,7 @@ export default class Agents extends View {
     const panel = readPanel(nextKey)
     const tab = panel.active
     const previousKey = this.activeMember ? memberKeyOf(this.activeMember) : null
-    const inspector = isPanelTab(tab) && tab !== "files" && tab !== "changes" ? tab : this.tab
+    const inspector = isInspectorTab(tab) ? tab : this.tab
     const opened = this.tab !== inspector
     this.tab = inspector
 
