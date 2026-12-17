@@ -27,7 +27,7 @@ export const PI: HarnessDefinition = {
   launchArgs: (i) => [
     ...opt("--session-id", i.harnessSessionId),
     "--append-system-prompt",
-    i.systemPromptFile,
+    i.systemPrompt,
     "-e",
     `${i.pluginDir}/extension.mjs`,
     ...providerModel(i.provider, i.model),
@@ -51,8 +51,8 @@ export const CLAUDE: HarnessDefinition = {
   checkProvider: noProvider("claude"),
   launchArgs: (i) => [
     ...(i.harnessSessionId === null ? [] : [i.resume ? "--resume" : "--session-id", i.harnessSessionId]),
-    "--append-system-prompt-file",
-    i.systemPromptFile,
+    "--append-system-prompt",
+    i.systemPrompt,
     "--plugin-dir",
     i.pluginDir,
     ...opt("--model", i.model),

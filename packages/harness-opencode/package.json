@@ -16,6 +16,7 @@
   "type": "module",
   "scripts": {
     "typecheck": "tsrs --noEmit --fast",
+    "test": "bun ./node_modules/vitest/vitest.mjs run --config @vibest/vitest/config packages/harness-opencode",
     "lint": "cd ../.. && oxlint packages/harness-opencode"
   },
   "dependencies": {
@@ -25,8 +26,11 @@
     "effect": "catalog:"
   },
   "devDependencies": {
+    "@effect/vitest": "catalog:",
     "@types/bun": "catalog:",
     "@vibest/harness-build": "workspace:*",
-    "@vibest/typescript": "workspace:*"
+    "@vibest/typescript": "workspace:*",
+    "@vibest/vitest": "workspace:*",
+    "vitest": "catalog:"
   }
 }

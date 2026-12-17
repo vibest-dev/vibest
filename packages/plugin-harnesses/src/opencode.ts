@@ -21,11 +21,11 @@ const pluginOptions = (i: Harness.LaunchInput) => ({
   ...(i.harnessSessionId !== null && { session: openCodeSession(i.harnessSessionId) }),
   ...(namedModel(i) !== undefined && { model: namedModel(i) }),
   ...(i.resume && { resume: true }),
+  system: i.systemPrompt,
 })
 
 const config = (i: Harness.LaunchInput) => ({
   plugins: [{ package: i.pluginDir, options: pluginOptions(i) }],
-  instructions: [i.systemPromptFile],
   skills: [`${i.pluginDir}/skills`],
   ...(namedModel(i) !== undefined && { model: namedModel(i) }),
 })

@@ -221,6 +221,22 @@ describe("HarnessAdapter", () => {
     assert.isUndefined(agyModels(["Fetching available models...", "Error: Please sign in to view available models."]))
   })
 
+  it("claude and pi get vibest's system prompt as text after --append-system-prompt, new or resumed", () => {
+    for (const harness of [claude, pi])
+      for (const resume of [false, true]) {
+        const args = harness.launchArgs({ ...input, resume })
+        const at = args.indexOf("--append-system-prompt")
+        assert.deepStrictEqual(args.slice(at, at + 2), ["--append-system-prompt", input.systemPrompt])
+        assert.notInclude(args, "--append-system-prompt-file")
+      }
+  })
+
+  it("opencode gets vibest's system prompt as its plugin's system option, and no instructions file", () => {
+    const config = JSON.parse(opencode.launchEnv!(input).OPENCODE_CONFIG_CONTENT!)
+    assert.strictEqual(config.plugins[0].options.system, input.systemPrompt)
+    assert.notProperty(config, "instructions")
+  })
+
   it("grok gets vibest's system prompt as its own appended rules on every start, so no first prompt has to carry it", () => {
     assert.isFalse(grok.systemPromptInPrompt)
 

@@ -26,6 +26,7 @@ import {
 } from "effect"
 
 import type { Context, ExecutionEvent, Message, ModelRef, PromptEvent, ToolEvent } from "./opencode.ts"
+import { appendSystem } from "./system.ts"
 import { VERSION } from "./version.ts"
 
 const HARNESS = "opencode"
@@ -396,9 +397,13 @@ export default {
     const sessionId = process.env.VIBEST_SESSION_ID
 
     if (!sessionId) return undefined
+    const system = await appendSystem(ctx)
     const scope = Effect.runSync(Scope.make())
     await Effect.runPromise(Layer.buildWithScope(integration(ctx, sessionId).pipe(Layer.provide(services)), scope))
 
-    return () => Effect.runPromise(Scope.close(scope, Exit.void))
+    return async () => {
+      await Effect.runPromise(Scope.close(scope, Exit.void))
+      await system?.dispose()
+    }
   },
 }
