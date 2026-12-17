@@ -52,9 +52,15 @@ describe("systemPrompt: one <vibest> block holds the intro, the definition body,
     assert.notInclude(facts({ system: "  \n" }), "## Role")
   })
 
-  it("renders the built-in coordinator and general as Role, Session, User preferences and Project memory, with no heading inside a section above ###", () => {
+  it("renders the built-in coordinator and general as Role, Session, User preferences and Project memory, with no heading inside a section above ###, also from headed preferences and memory", () => {
     for (const definition of [coordinator, general]) {
-      const prompt = facts({ agent: definition.id, system: definition.system, preferences: "PREFS", memory: "MEMORY" })
+      const prompt = facts({
+        agent: definition.id,
+        system: definition.system,
+        preferences: "# Working preferences\n\n## Communication\n\n- Reply in Chinese.",
+        memory: "# Project Memory Index\n\n- [a](a.md) — hook",
+      })
+
       const headings = prompt.split("\n").filter((line) => /^#{1,6} /.test(line))
       assert.deepStrictEqual(
         headings.filter((line) => !line.startsWith("###")),

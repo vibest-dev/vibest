@@ -319,12 +319,12 @@ export function systemPrompt(r: SystemPromptInput) {
     `## Session\n\n${session(r)}`,
     ...(r.preferences
       ? [
-          `## User preferences\n\nThis is a snapshot from when your process started; ${ProjectFolder.preferences} in the project folder is the current version.\n\n${r.preferences}`,
+          `## User preferences\n\nThis is a snapshot from when your process started; ${ProjectFolder.preferences} in the project folder is the current version.\n\n${demoteHeadings(r.preferences)}`,
         ]
       : []),
     ...(r.memory
       ? [
-          `## Project memory\n\nThis index (${ProjectFolder.memory}/${ProjectFolder.memoryIndex}) is a snapshot from when your process started; topic files in ${ProjectFolder.memory}/ are read and searched on demand with your file tools.\n\n${r.memory}`,
+          `## Project memory\n\nThis index (${ProjectFolder.memory}/${ProjectFolder.memoryIndex}) is a snapshot from when your process started; topic files in ${ProjectFolder.memory}/ are read and searched on demand with your file tools.\n\n${demoteHeadings(r.memory)}`,
         ]
       : []),
   ]
