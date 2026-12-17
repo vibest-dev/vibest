@@ -93,7 +93,7 @@ test(
       (yield* runtime.callsTo("send")).slice(before.sends),
     ).join("\n\n")
 
-    assert.strictEqual(times(joined, "## Session facts"), 1)
+    assert.strictEqual(times(joined, "### Where you work"), 1)
     assert.strictEqual(times(joined, "failed-start-marker"), 1)
     assert.include(joined, "<vibest-message>\n<message>\n")
   }),
@@ -157,7 +157,7 @@ test(
     )
     assert.strictEqual(times(joined, "waiting-task-marker"), 1)
     assert.strictEqual(times(joined, "files/plan.md"), 1)
-    assert.strictEqual(times(joined, "## Session facts"), 1)
+    assert.strictEqual(times(joined, "### Where you work"), 1)
     assert.include(joined, "Ship the waiting plan")
     assert.notInclude(joined, "handed over to you")
   }),
@@ -210,7 +210,7 @@ test(
     const input = inputs.find((text) => text.includes("handed over to you") || text.includes("handed back to you"))!
     assert.include(input, "handed over to you")
     assert.notInclude(input, "handed back to you")
-    assert.include(input, "## Session facts")
+    assert.include(input, "### Where you work")
   }),
   { hooked: ["pi", "grok"] },
 )
@@ -271,7 +271,7 @@ test(
     ).find((text) => text.includes("handed over to you") || text.includes("queued messages were written"))
 
     assert.isString(first)
-    assert.include(first!, "## Session facts")
+    assert.include(first!, "### Where you work")
     assert.include(first!, "handed over to you")
     assert.notInclude(first!, "queued messages were written")
     assert.notInclude(first!, "waiting-one")

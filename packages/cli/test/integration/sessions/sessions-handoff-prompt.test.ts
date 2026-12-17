@@ -65,15 +65,15 @@ test(
     const fresh = freshInputs.filter((text) => text.includes("handed over to you"))
     assert.strictEqual(fresh.length, 1)
     const input = fresh[0]!
-    assert.include(input, "## Session facts")
-    assert.include(input, `You are session ${id}.`)
+    assert.include(input, "### Where you work")
+    assert.include(input, `- Session: ${id}\n`)
     assert.include(input, "<vibest-message>\n<message>\n")
     assert.include(input, `recorded from session ${parent}`)
     assert.include(input, "files/plan.md")
     assert.include(input, "not the user speaking now")
     assert.notInclude(input, "attachment: ")
     assert.strictEqual(input.split("Implement the attached plan.").length - 1, 1)
-    assert.strictEqual(input.split("## Session facts").length - 1, 1)
+    assert.strictEqual(input.split("### Where you work").length - 1, 1)
 
     yield* TestClock.adjust("1 second")
     yield* sessions.handoff(id, { harness: "pi" }, { type: "user" })
@@ -93,7 +93,7 @@ test(
 
     const back = backInputs.filter((text) => text.includes("handed back to you"))
     assert.strictEqual(back.length, 1)
-    assert.notInclude(back[0]!, "## Session facts")
+    assert.notInclude(back[0]!, "### Where you work")
     assert.notInclude(back[0]!, "First task:")
     assert.include(back[0]!, "not the user speaking now")
   }),

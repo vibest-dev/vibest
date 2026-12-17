@@ -301,7 +301,7 @@ const fullIntegration = (runtime: Runtime): Check => ({
                 .filter((part) => part.role === "system")
                 .map(text)
                 .join("\n")
-                .includes(`You are session ${id}.`),
+                .includes(`Session: ${id}`),
             ),
           `${task}: vibest's system prompt did not reach the model`,
         )

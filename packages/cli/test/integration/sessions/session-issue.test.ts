@@ -13,7 +13,7 @@ const USER = { type: "user" } as const
 
 describe.concurrent("vibest run --issue", () => {
   test(
-    "links the new session to the issue and names the issue in its session facts; an unknown issue starts nothing",
+    "links the new session to the issue and names the issue in its <vibest> block; an unknown issue starts nothing",
     Effect.gen(function* () {
       const herdr = yield* FakeRuntime
       const sessions = yield* Session.Service
@@ -31,7 +31,7 @@ describe.concurrent("vibest run --issue", () => {
       const opens = yield* until(herdr.callsTo("open"), (calls) => calls.some((c) => c.env?.VIBEST_SESSION_ID === id))
       const argv = opens.find((c) => c.env?.VIBEST_SESSION_ID === id)!.argv
       const prompt = argv[argv.indexOf("--append-system-prompt") + 1]!
-      assert.include(prompt, "- Your issue: I-1 (Ship the board).")
+      assert.include(prompt, "- Issue: I-1 (Ship the board)\n")
       assert.notInclude(prompt, "Other work")
 
       const refused = yield* Effect.flip(sessions.run({ ...(yield* runInput(repo)), issue: "I-9" }))
