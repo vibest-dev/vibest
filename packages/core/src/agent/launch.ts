@@ -177,7 +177,6 @@ export const sessionCommand = Effect.fn("sessionCommand")(function* <E, R>(input
     harness: input.harness,
     argv: PluginHarness.harnessArgv(adapter, launchInput, message),
     ...(message !== undefined && { prompt: message }),
-    system: promptText,
     env: PluginHarness.harnessEnv(adapter, launchInput),
   }
 })

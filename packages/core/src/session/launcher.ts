@@ -248,7 +248,6 @@ export const make = Effect.gen(function* () {
       harness: adapter.id,
       argv: PluginHarness.harnessArgv(adapter, launchInput, first),
       ...(first !== undefined && { prompt: first }),
-      system,
       env: PluginHarness.harnessEnv(adapter, launchInput, caller),
     } satisfies Launch
 
