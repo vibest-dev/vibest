@@ -6,6 +6,7 @@ import path from "node:path"
 import { recordedModel } from "../src/recorded-model.ts"
 
 const SESSION = "ses_0123456789abcdefghijABCDEF"
+const TOOLS = [{ description: "run a command", input_schema: { type: "object" }, name: "bash" }]
 
 const dirs: Array<string> = []
 
@@ -26,7 +27,7 @@ const oneTurn = async (content = "hi") => {
         {
           request: {
             path: "/v1/messages",
-            body: { messages: [{ content, role: "user" }], model: "glm-5.4" },
+            body: { messages: [{ content, role: "user" }], model: "glm-5.4", tools: TOOLS },
           },
           response: {
             status: 200,
@@ -41,14 +42,15 @@ const oneTurn = async (content = "hi") => {
   return dir
 }
 
-const request = (url: string, content: string) =>
+const request = (
+  url: string,
+  content: string,
+  { key = SESSION as string | null, system = "", tools = TOOLS as ReadonlyArray<unknown> } = {},
+) =>
   fetch(`${url}/v1/messages`, {
     method: "POST",
-    body: JSON.stringify({
-      model: "glm-5.4",
-      system: `<vibest>\n## Session\n\n### You\n- Session: ${SESSION}\n</vibest>`,
-      messages: [{ role: "user", content }],
-    }),
+    headers: key === null ? {} : { "x-api-key": key },
+    body: JSON.stringify({ model: "glm-5.4", system, messages: [{ role: "user", content }], tools }),
   })
 
 const replayOneTurn = async (inboxAfterwards: ReadonlyArray<string>) => {
@@ -212,4 +214,39 @@ test("a replay fails when the last message was delivered twice and the copy stil
   } finally {
     model.stop()
   }
+})
+
+test("the session comes from the request's key, not from the prompt", async () => {
+  const other = "ses_0123456789abCDEFGHIJKLMNOP"
+  const prompt = `<vibest>\nYou are session ${other}.\n- Session: ${other}\n</vibest>`
+
+  const heldAs = async (options: Parameters<typeof request>[2]) => {
+    const seen: Array<ReadonlySet<string>> = []
+
+    const model = await recordedModel(
+      "one",
+      () => ({}),
+      (held) => {
+        seen.push(held)
+
+        return { atRest: true, busy: [], ended: new Set<string>() }
+      },
+      await oneTurn(),
+    )
+
+    try {
+      const response = await request(model.url, "hi", options)
+
+      if (response.status === 200) await model.finish()
+      else await expect(model.missed).rejects.toThrow("no recorded side request matches")
+
+      return [...new Set(seen.flatMap((s) => [...s]))]
+    } finally {
+      model.stop()
+    }
+  }
+
+  expect(await heldAs({ key: SESSION, system: prompt })).toEqual([SESSION])
+  expect(await heldAs({ key: null, system: prompt })).toEqual([])
+  expect(await heldAs({ key: SESSION, system: prompt, tools: [] })).toEqual([])
 })
