@@ -34,9 +34,11 @@ These examples use local sessions. `vibest environment ls` shows this environmen
 | Ask the user             | `vibest attention open '<summary>'`                                                            |
 | Harnesses and models     | `vibest harness ls`, `vibest harness models <harness>`                                         |
 | Agents you can start     | `vibest agent ls` (then `vibest run --agent <id>`)                                             |
-| MCP and automations      | `vibest mcp ls` (the servers you may use), `vibest mcp …`, `vibest automation …`               |
+| MCP and automations      | `vibest mcp ls`, `vibest mcp …`, `vibest automation …`                                         |
 | Skills                   | `vibest skill ls`, `vibest skill get <name>`                                                   |
 | Anything else            | `vibest api`, `vibest api <group>`, `vibest api --search '<words>'`                            |
+
+`vibest mcp ls` lists the configured MCP servers you can see with their status; a disabled one is listed but cannot be called.
 
 Every command has `--help` with its full flags. Anything the commands above do not cover goes through `vibest api`, which reaches every vibestd operation: start with `vibest api` (its groups), `vibest api <group>` or `vibest api --search '<words>'`, then `vibest api <operation> --help` for its fields and an example. It takes each field as a flag in kebab case (`--session-id`), a repeated flag for a list and `--data '<json>'` for nested values, and prints vibestd's answer as JSON.
 
