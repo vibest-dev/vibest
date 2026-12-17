@@ -110,6 +110,45 @@ describe("runtime-herdr-core errors, reconnects and doctor", () => {
     }).pipe(Effect.scoped),
   )
 
+  it.effect(
+    "open runs the harness's launchEnv in the login shell's argv; caller env and PATH go only through terminal.run env (I-473)",
+    () =>
+      Effect.gen(function* () {
+        const runs: Array<{ readonly argv: ReadonlyArray<string>; readonly env: Readonly<Record<string, string>> }> = []
+
+        const client: HcClient = {
+          socketPath: HOME,
+          hello: Effect.succeed(hello),
+          subscribe: () => Stream.fail(down("events.subscribe")),
+          call: ((method: string, params: { argv: ReadonlyArray<string>; env: Record<string, string> }) => {
+            if (method === "terminal.run") runs.push(params)
+
+            return Effect.succeed({ address: "t2" })
+          }) as HcClient["call"],
+        }
+
+        const runtime = yield* make({ socket: HOME }).pipe(
+          Effect.provideService(HcConnector, { connect: () => Effect.succeed(client) }),
+          Effect.provide(platform),
+        )
+
+        const launchEnv = { OPENCODE_CONFIG_CONTENT: '{"plugin":["vibest"]}' }
+        const env = { ...launchEnv, API_KEY: "s3cret", PATH: "/vibestd/bin" }
+        yield* runtime.open({
+          directory: "/w",
+          cwd: "/w",
+          launch: { argv: ["opencode"], env, launchEnv },
+          label: "main",
+        })
+
+        const argv = runs[0]?.argv.join(" ") ?? ""
+        assert.include(argv, "OPENCODE_CONFIG_CONTENT=")
+        assert.notInclude(argv, "s3cret")
+        assert.notInclude(argv, "PATH=")
+        assert.deepStrictEqual(runs[0]?.env, env)
+      }).pipe(Effect.scoped),
+  )
+
   it.effect("open falls back to the home core with no_parent when near points to an unreachable socket", () =>
     Effect.gen(function* () {
       const seen: Array<{ readonly socket: string; readonly params: { readonly no_parent?: boolean } }> = []

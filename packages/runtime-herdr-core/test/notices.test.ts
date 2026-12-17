@@ -3,6 +3,7 @@ import { assert, describe, it } from "@effect/vitest"
 import { Hc, SocketConnector } from "@vibest/herdr-core-sdk"
 import * as HcBun from "@vibest/herdr-core-sdk/bun"
 import type * as VibestPlugin from "@vibest/plugin/builtin"
+import { shellQuote } from "@vibest/schema/layout"
 import {
   Cause,
   Deferred,
@@ -97,6 +98,7 @@ const fakeCore = Effect.gen(function* () {
   const foreground = yield* Ref.make<Foreground>(shell)
   const labels = yield* Ref.make<Record<string, string>>({ "vibest.runtime": "hc" })
   const calls = yield* Ref.make<ReadonlyArray<string>>([])
+  const sent = yield* Ref.make<ReadonlyArray<string>>([])
   const reads = yield* Ref.make<ReadonlyArray<number>>([])
   const subscribers = yield* Queue.unbounded<Subscriber>()
 
@@ -128,8 +130,11 @@ const fakeCore = Effect.gen(function* () {
         })
         yield* Deferred.await(closed)
       } else if (request.method === "terminal.get") yield* reply(yield* terminalJson)
-      else if (request.method === "terminal.send") yield* reply('{"started":null,"status":null,"turn":0}')
-      else if (request.method === "terminal.read") {
+      else if (request.method === "terminal.send") {
+        const params = (JSON.parse(text) as { params: { text: string } }).params
+        yield* Ref.update(sent, (all) => [...all, params.text])
+        yield* reply('{"started":null,"status":null,"turn":0}')
+      } else if (request.method === "terminal.read") {
         const lines = (JSON.parse(text) as { params: { lines: number } }).params.lines
         yield* Ref.update(reads, (all) => [...all, lines])
         const rows = Array.from({ length: 120 + lines }, (_, i) => `row ${i + 1}`).join("\n")
@@ -177,6 +182,7 @@ const fakeCore = Effect.gen(function* () {
     foreground,
     labels,
     calls,
+    sent,
     reads,
     connect,
     socketPath,
@@ -288,6 +294,24 @@ describe("runtime-herdr-core against a fake core", () => {
       const beyond = yield* core.runtime.read(core.terminal, 200)
       assert.strictEqual(beyond.split("\n")[0], "row 1")
       assert.deepStrictEqual(yield* Ref.get(core.reads), [0, 80])
+    }),
+  )
+
+  live(
+    "run types the harness's launchEnv, so a detached OpenCode gets OPENCODE_CONFIG_CONTENT, and no caller env (I-473)",
+    Effect.gen(function* () {
+      const core = yield* fakeCore
+      yield* core.follow
+      const config = '{"plugin":["vibest"]}'
+      const launchEnv = { OPENCODE_CONFIG_CONTENT: config }
+      yield* core.runtime.run!(core.terminal, {
+        argv: ["opencode"],
+        env: { ...launchEnv, API_KEY: "s3cret" },
+        launchEnv,
+      })
+      const typed = (yield* Ref.get(core.sent)).join("\n")
+      assert.include(typed, shellQuote(`OPENCODE_CONFIG_CONTENT=${config}`))
+      assert.notInclude(typed, "s3cret")
     }),
   )
 

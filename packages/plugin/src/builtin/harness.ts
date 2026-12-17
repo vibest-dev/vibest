@@ -129,7 +129,11 @@ export const harnessEnv = (
   definition: HarnessDefinition,
   input: LaunchInput,
   caller?: Readonly<Record<string, string>>,
-) => ({ ...definition.launchEnv?.(input), ...caller, ...input.env })
+) => {
+  const launchEnv = definition.launchEnv?.(input) ?? {}
+
+  return { launchEnv, env: { ...launchEnv, ...caller, ...input.env } }
+}
 
 export const hookPrompt: NonNullable<HarnessDefinition["prompt"]> = (event) => {
   if (event.type === "accepted") {
