@@ -99,8 +99,8 @@ export const claude: Harness.HarnessDefinition = {
 
     return [
       ...(i.harnessSessionId === null ? [] : [i.resume ? "--resume" : "--session-id", i.harnessSessionId]),
-      "--append-system-prompt-file",
-      i.systemPromptFile,
+      "--append-system-prompt",
+      i.systemPrompt,
       "--settings",
       JSON.stringify({ permissions: { additionalDirectories: dirs } }),
       "--allowedTools",

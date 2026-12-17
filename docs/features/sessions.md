@@ -92,7 +92,7 @@ last valid rules stay in force.
 ## S20. Ids and read
 
 `vibest run` returns the owning `environmentId` and a bare `sessionId` (`ses_` and 26 characters, newest first
-when sorted). herdr names the agent `s-` followed by that ID. The session's system prompt is a file of its own.
+when sorted). herdr names the agent `s-` followed by that ID. The session's system prompt reaches its harness as launch text, not as a file the harness reads.
 `vibest result` and `vibest read` take a full ID or unique prefix in the selected environment
 (`--environment-id <uuid>`, local by default). `vibest read` prints at most N terminal lines with `--lines N`
 and refuses an unknown ID.

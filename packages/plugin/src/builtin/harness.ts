@@ -7,7 +7,6 @@ export interface LaunchInput {
   readonly worktreeDir: string
   readonly projectDir: string
   readonly scratchpadDir?: string | undefined
-  readonly systemPromptFile: string
   readonly systemPrompt: string
   readonly provider: string | null
   readonly model: string | null

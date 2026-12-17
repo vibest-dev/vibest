@@ -9,7 +9,7 @@ import { Harnesses } from "../src/harness/registry.ts"
 import { Session } from "../src/session.ts"
 import { executionEndFrom } from "../src/session/replies.ts"
 import { SessionStore } from "../src/session/store.ts"
-import { systemPromptRoot } from "../src/session/system-prompt.ts"
+import { launchRoot } from "../src/session/system-prompt.ts"
 
 export class GaveUp extends Schema.TaggedError<GaveUp>()("GaveUp", { helper: Schema.String }) {}
 
@@ -158,9 +158,9 @@ export const processEnds = (sessionId: string) =>
     Effect.map((rows) => rows.map((r) => r.data.reason).filter((reason) => reason !== "superseded")),
   )
 
-export const systemPromptFile = (id: string) =>
+export const launchDir = (id: string) =>
   Effect.gen(function* () {
     const path = yield* Path.Path
 
-    return path.join(yield* systemPromptRoot, id, "system-prompt.md")
+    return path.join(yield* launchRoot, id)
   })

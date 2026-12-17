@@ -152,7 +152,7 @@ OpenCode's own config or credential files and never signs in.
 ## H19. An OpenCode session runs on vibest's plugin
 
 `vibest run --harness opencode -- <task>` starts `opencode --standalone --auto --session ses_<id>` with the task as `--prompt`. vibest's
-OpenCode plugin, the system prompt (as an instruction file), vibest's skills and a chosen `<provider>/<model>` reach OpenCode only
+OpenCode plugin, the system prompt (the plugin's `systemBase64` option, base64 so OpenCode expands no `{env:…}` or `{file:…}` in it; the plugin appends it to the system prompt of every model request), vibest's skills and a chosen `<provider>/<model>` reach OpenCode only
 through `OPENCODE_CONFIG_CONTENT` for that launch; a caller's `--env` (for example `OPENCODE_CONFIG` naming the user's own provider
 file) is merged by OpenCode itself. The plugin reports each prompt and each execution's end to vibestd: an execution completes with
 the text of OpenCode's last reply, fails naming OpenCode's error (`provider.rate-limit: …` counts as a usage limit), and is

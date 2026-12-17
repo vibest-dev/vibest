@@ -6,15 +6,7 @@ import { liveness } from "@vibest/cli/vibestd/processes.bun"
 import { archived, executionStateOf, exitedAt } from "@vibest/core/database/rows"
 import { tempDirectory, projectOf } from "@vibest/core/fakes/directory"
 import { FakeProcesses } from "@vibest/core/fakes/fake-processes"
-import {
-  eventsOf,
-  processEnds,
-  settled,
-  until,
-  untilVirtual,
-  writeEnd,
-  systemPromptFile,
-} from "@vibest/core/fakes/observe"
+import { eventsOf, processEnds, settled, until, untilVirtual, writeEnd, launchDir } from "@vibest/core/fakes/observe"
 import { makeRepository } from "@vibest/core/fakes/repository"
 import {
   cwdHolders,
@@ -62,7 +54,7 @@ const workingSession = Effect.gen(function* () {
 
   if (worktree === undefined) return yield* Effect.die(`session ${id} has no worktree path`)
 
-  return { id, repo, pane, sessions, sessionStore, herdr, worktree, rules: yield* systemPromptFile(id) }
+  return { id, repo, pane, sessions, sessionStore, herdr, worktree, launchFiles: yield* launchDir(id) }
 })
 
 const idleSession = Effect.gen(function* () {
@@ -151,12 +143,12 @@ describe.concurrent("vibest archive: process proof", () => {
       assert.deepInclude(gone, { processes: "exited", pane: "closed", worktree: "removed" })
       assert.isNotNull(exitedAt((yield* b.sessionStore.getSession(b.id))!))
       assert.isFalse(yield* fs.exists(b.worktree))
-      assert.isFalse(yield* fs.exists(b.rules))
+      assert.isFalse(yield* fs.exists(b.launchFiles))
     }),
   )
 
   test(
-    "worktree already gone: its rules file is removed once its processes are proven exited, and the report stays",
+    "worktree already gone: its launch files are removed once its processes are proven exited, and the report stays",
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem
 
@@ -166,7 +158,7 @@ describe.concurrent("vibest archive: process proof", () => {
           yield* writeEnd(w.id, "pi", { reply: `result of ${w.id}` })
           yield* w.herdr.endExecution(w.id)
           yield* w.sessions.check(w.id)
-          yield* fs.writeFileString(w.rules, `rules of ${w.id}`)
+          yield* fs.makeDirectory(w.launchFiles, { recursive: true })
         })
 
       const reportedExecutionEndEvent = (id: string) =>
@@ -184,30 +176,31 @@ describe.concurrent("vibest archive: process proof", () => {
         "closed by hand: its harness exited with it, so archive has no terminal left to close",
       )
       assert.strictEqual(yield* reportedExecutionEndEvent(a.id), `result of ${a.id}`)
-      assert.isFalse(yield* fs.exists(a.rules))
+      assert.isFalse(yield* fs.exists(a.launchFiles))
 
       const b = yield* workingSession
       yield* worktreeDeletedOutsideVibest(b)
       yield* settled
       assert.deepInclude(yield* b.sessions.archive(b.id), { processes: "exited", pane: "closed", worktree: "gone" })
       assert.strictEqual(yield* reportedExecutionEndEvent(b.id), `result of ${b.id}`)
-      assert.isFalse(yield* fs.exists(b.rules))
+      assert.isFalse(yield* fs.exists(b.launchFiles))
     }),
   )
 
   test(
-    "a process still in the worktree: the archive finishes with the worktree and rules kept, Send refused; once it exits, vibest archive again removes them",
+    "a process still in the worktree: the archive finishes with the worktree and launch files kept, Send refused; once it exits, vibest archive again removes them",
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem
       const fake = yield* FakeProcesses
-      const { id, sessions, sessionStore, herdr, worktree, rules } = yield* idleSession
+      const { id, sessions, sessionStore, herdr, worktree, launchFiles } = yield* idleSession
+      yield* fs.makeDirectory(launchFiles, { recursive: true })
       yield* fake.setCwdUsers([4242])
       const out = (yield* removeAdvancingClock(sessions, id))!
       assert.deepInclude(out, { processes: "exited", pane: "closed", worktree: "kept" })
       assert.include(out.reasons.join("\n"), "process 4242 has its working directory in it")
       assert.isNotNull(exitedAt((yield* sessionStore.getSession(id))!))
       assert.isTrue(yield* fs.exists(worktree))
-      assert.isTrue(yield* fs.exists(rules))
+      assert.isTrue(yield* fs.exists(launchFiles))
       assert.strictEqual(
         (yield* Effect.flip(sessions.send(id, "come back"))).message,
         `${id} was archived; run a new session`,
@@ -217,7 +210,7 @@ describe.concurrent("vibest archive: process proof", () => {
 
       yield* fake.setCwdUsers([])
       assert.deepInclude(yield* sessions.archive(id), { processes: "exited", worktree: "removed", reasons: [] })
-      assert.isFalse(yield* fs.exists(rules))
+      assert.isFalse(yield* fs.exists(launchFiles))
     }),
   )
 

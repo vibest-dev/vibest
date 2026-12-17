@@ -1,27 +1,11 @@
-import {
-  privateTmp,
-  removeSystemPrompt,
-  systemPromptFile,
-  systemPromptRoot,
-  SystemPromptDirUnsafe,
-  UserPlatform,
-  writeSystemPrompt,
-} from "@vibest/plugin/builtin/launch"
+import { launchRoot, LaunchDirUnsafe, privateTmp, removeLaunchFiles, UserPlatform } from "@vibest/plugin/builtin/launch"
 import { Mcp } from "@vibest/schema/mcp"
 import { ProjectFolder } from "@vibest/schema/project-folder"
 import type { Session } from "@vibest/schema/session"
 import { Text } from "@vibest/schema/text"
-import { Effect, FileSystem, Hash, Option, Path, Random, Schema } from "effect"
+import { Effect, FileSystem, Option, Path, Random, Schema } from "effect"
 
-export {
-  privateTmp,
-  removeSystemPrompt,
-  systemPromptFile,
-  systemPromptRoot,
-  SystemPromptDirUnsafe,
-  UserPlatform,
-  writeSystemPrompt,
-}
+export { launchRoot, LaunchDirUnsafe, privateTmp, removeLaunchFiles, UserPlatform }
 
 export const withTask = (system: string, task: string) => `${system}\n\n# Task\n\n${task}`
 
@@ -370,9 +354,6 @@ const facts = (r: SystemPromptInput) =>
   ]
     .map((fact) => `- ${fact}`)
     .join("\n")
-
-export const promptRevision = (r: SystemPromptInput) =>
-  String(Hash.string(systemPrompt({ ...r, board: undefined, preferences: "", memory: "" })))
 
 export function systemPrompt(r: SystemPromptInput) {
   return `${r.system}

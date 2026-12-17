@@ -105,7 +105,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "S10-launch",
     title:
-      "`vibest` from a plain terminal in a subdirectory opens a root session in this run's herdr session at the repository root (the parent workspace), and its system prompt (appended to Pi's own) is $TMPDIR/vibest/<id>/system-prompt.md naming the project folder",
+      "`vibest` from a plain terminal in a subdirectory opens a root session in this run's herdr session at the repository root (the parent workspace), and its system prompt, appended to Pi's own as --append-system-prompt text, reaches the model naming the session and the project folder, with no system-prompt.md in its launch dir",
     run: async (w) => {
       needs("pi", "herdr")
       const model = heldModel()
@@ -127,14 +127,13 @@ const checks: ReadonlyArray<Check> = [
         expect(entry.directory === root, `root session directory ${entry.directory}, not ${root}`)
         const terminal = (JSON.parse(entry.runtime ?? "{}") as { id?: string }).id ?? ""
         expect(terminal.startsWith(`${w.herdrSession}/`), `root session terminal ${terminal}`)
-        const file = path.join(w.root, "tmp", `vibest-${process.getuid!()}`, entry.id, "system-prompt.md")
-        await until(
-          "Pi lists the system prompt file in its loaded context",
-          async () => (await screen(socket, pane)).replace(/\s+/g, "").includes(file),
-          30_000,
-        ).catch(async (e: Error) => fail(`${e.message}: ${file}; screen:\n${await screen(socket, pane)}`))
+        await execution(w, socket, pane, ask("launch"), "done-launch")
         const info = await w.api<{ directory: string }>("/api/project/current")
-        expect((await Bun.file(file).text()).includes(info.directory), `${file} does not name ${info.directory}`)
+        const system = model.systemOf("launch") ?? ""
+        expect(system.includes(`You are session ${entry.id}.`), `the model's system prompt does not name ${entry.id}`)
+        expect(system.includes(info.directory), `the model's system prompt does not name ${info.directory}`)
+        const file = path.join(w.root, "tmp", `vibest-${process.getuid!()}`, entry.id, "system-prompt.md")
+        expect(!(await Bun.file(file).exists()), `${file} was written`)
       } finally {
         model.stop()
       }

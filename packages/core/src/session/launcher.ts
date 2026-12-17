@@ -47,11 +47,9 @@ import {
   boardOf,
   configuredMcpServers,
   projectText,
-  promptRevision,
   type SystemPromptInput,
   systemPrompt,
   withTask,
-  writeSystemPrompt,
 } from "./system-prompt.ts"
 import { Typed } from "./typed.ts"
 
@@ -204,19 +202,6 @@ export const make = Effect.gen(function* () {
   const systemPromptOf = (session: SessionRow) =>
     Effect.map(promptInputOf(session), (input) => secrets.redact(systemPrompt(input)))
 
-  const revisionFile = (promptFile: string) => path.join(path.dirname(promptFile), "system-prompt.revision")
-
-  const promptChanged = Effect.fn("Launcher.promptChanged")(function* (promptFile: string, revision: string) {
-    const file = revisionFile(promptFile)
-    const previous = yield* fs.readFileString(file).pipe(Effect.orElseSucceed(() => undefined))
-    yield* fs.writeFileString(file, revision).pipe(Effect.ignore)
-
-    return previous !== revision
-  })
-
-  const promptChangedNotice = (promptFile: string) =>
-    `Your system prompt changed since this conversation began (for example after vibest upgrade). Read ${promptFile} before you continue: it holds your current instructions and session facts.`
-
   const launchOf = Effect.fn("Launcher.launchOf")(function* (
     session: SessionRow,
     first?: string,
@@ -244,16 +229,11 @@ export const make = Effect.gen(function* () {
     yield* fs.makeDirectory(layout.scratchRoot, { recursive: true, mode: 0o700 }).pipe(Effect.ignore)
     yield* fs.makeDirectory(scratchpadDir, { recursive: true, mode: 0o700 }).pipe(Effect.ignore)
     yield* fs.makeDirectory(input.codemodeDir, { recursive: true }).pipe(Effect.ignore)
-    const systemPromptFile = yield* writeSystemPrompt(session.id, system)
-
-    if ((yield* promptChanged(systemPromptFile, promptRevision(input))) && resumeThis && adapter.systemPromptInPrompt)
-      yield* inboxStore.insertNoticeTo(session.id, promptChangedNotice(systemPromptFile))
 
     const launchInput = {
       worktreeDir: worktree,
       projectDir: layout.project(session.projectId),
       scratchpadDir,
-      systemPromptFile,
       systemPrompt: system,
       provider: session.process?.provider ?? null,
       model: session.process?.model ?? null,
@@ -268,7 +248,6 @@ export const make = Effect.gen(function* () {
       harness: adapter.id,
       argv: PluginHarness.harnessArgv(adapter, launchInput, first),
       ...(first !== undefined && { prompt: first }),
-      system,
       env: PluginHarness.harnessEnv(adapter, launchInput, caller),
     } satisfies Launch
 

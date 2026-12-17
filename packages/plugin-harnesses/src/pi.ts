@@ -67,7 +67,7 @@ export const pi: Harness.HarnessDefinition = {
   launchArgs: (i) => [
     ...opt("--session-id", i.harnessSessionId),
     "--append-system-prompt",
-    i.systemPromptFile,
+    i.systemPrompt,
     "-e",
     `${i.pluginDir}/extension.mjs`,
     ...providerModel(i.provider, i.model),
