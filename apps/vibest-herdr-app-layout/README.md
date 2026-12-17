@@ -12,7 +12,7 @@ Vibest's own interface for [herdr-app](https://herdr.dev) 0.1.21. Not published 
   project's last conversation shows its start page.
 - **The middle**: the conversation's terminal, or the project start page where you pick a harness.
 - **The right panel**: Overview, Agents and Issues. Use **+** to open Notes, Library, Files, Changes, PRs or a closed tab.
-  Tabs fit their contents. Hover to close a tab or see the full path of a file. The strip scrolls to keep the selected tab in view.
+  Tabs have the same width. Hover to close a tab or see its full name or file path. The strip scrolls to keep the selected tab in view.
   Click a file to open an italic tab marked **Preview**. Double-click the tab to keep it when you preview another file. Each project
   remembers its tabs, selection, issue view and folds. In full screen, the first tab returns to the project chat.
 
