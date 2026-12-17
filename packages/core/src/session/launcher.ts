@@ -12,7 +12,6 @@ import { ChildProcessSpawner } from "effect/process"
 
 import { definitionIn, withProcess, type Launch } from "../agent/launch.ts"
 import { Agents } from "../agent/registry.ts"
-import { AttentionStore } from "../attention/store.ts"
 import { Bus } from "../bus.ts"
 import {
   type SessionRow,
@@ -43,14 +42,7 @@ import { Executions, notStartedMessage, Pickup } from "./executions.ts"
 import { SessionLocks, terminalLock } from "./locks.ts"
 import { isUsageLimitError } from "./replies.ts"
 import { processKey, SessionStore } from "./store.ts"
-import {
-  boardOf,
-  configuredMcpServers,
-  projectText,
-  type SystemPromptInput,
-  systemPrompt,
-  withTask,
-} from "./system-prompt.ts"
+import { ownIssues, projectText, type SystemPromptInput, systemPrompt, withTask } from "./system-prompt.ts"
 import { Typed } from "./typed.ts"
 
 export * as Launcher from "./launcher.ts"
@@ -94,7 +86,6 @@ export const make = Effect.gen(function* () {
   const self = yield* Identity.Service
   const issueStore = yield* IssueStore.Service
   const secrets = yield* Secret.Service
-  const attentionStore = yield* AttentionStore.Service
 
   const provided = <A, E>(
     effect: Effect.Effect<
@@ -156,11 +147,8 @@ export const make = Effect.gen(function* () {
     [SECRETS_KEY_ENV]: "",
   })
 
-  const boardFor = Effect.fn("Launcher.boardFor")(function* (session: SessionRow) {
-    const issues = yield* issueStore.list(session.projectId)
-    const attention = yield* attentionStore.list(session.projectId, false)
-
-    return boardOf({ environmentId: self.id, sessionId: session.id }, issues, attention.length)
+  const issuesOf = Effect.fn("Launcher.issuesOf")(function* (session: SessionRow) {
+    return ownIssues({ environmentId: self.id, sessionId: session.id }, yield* issueStore.list(session.projectId))
   })
 
   const promptInputOf = Effect.fn("Launcher.promptInputOf")(function* (session: SessionRow) {
@@ -192,9 +180,7 @@ export const make = Effect.gen(function* () {
       projectDir: layout.project(session.projectId),
       scratchpadDir: layout.scratchpadDir(session.projectId),
       codemodeDir: layout.codemodeFolder(session.projectId, session.id),
-      agents: agents.all,
-      mcpServers: yield* configuredMcpServers(layout.mcpConfig, definition.mcpServers),
-      board: yield* boardFor(session),
+      issues: yield* issuesOf(session),
       ...(yield* projectText(layout.project(session.projectId))),
     } satisfies SystemPromptInput
   }, provided)
@@ -575,7 +561,6 @@ export const node = LayerNode.make({
     Bus.node,
     Secret.node,
     Agents.node,
-    AttentionStore.node,
     ProjectStore.node,
     SessionStore.node,
     InboxStore.node,

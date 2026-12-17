@@ -31,8 +31,8 @@ describe.concurrent("vibest run --issue", () => {
       const opens = yield* until(herdr.callsTo("open"), (calls) => calls.some((c) => c.env?.VIBEST_SESSION_ID === id))
       const argv = opens.find((c) => c.env?.VIBEST_SESSION_ID === id)!.argv
       const prompt = argv[argv.indexOf("--append-system-prompt") + 1]!
-      assert.include(prompt, "- Issue: I-1 (Ship the board). Keep its status current with `vibest issue update 1")
-      assert.include(prompt, "  - I-2 [blocked] Other work")
+      assert.include(prompt, "- Your issue: I-1 (Ship the board).")
+      assert.notInclude(prompt, "Other work")
 
       const refused = yield* Effect.flip(sessions.run({ ...(yield* runInput(repo)), issue: "I-9" }))
       assert.strictEqual(refused._tag, "IssueNotFound")

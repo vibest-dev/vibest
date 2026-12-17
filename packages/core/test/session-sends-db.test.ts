@@ -190,11 +190,9 @@ describe("sends from sessions", () => {
             preferences: "",
             memory: "",
             creator,
-            agents: [],
           })
 
-          assert.include(prompt, `send ${A} --`)
-          assert.include(prompt, "nearest session above it that is still running")
+          assert.include(prompt, `vibest send ${A} -- '<message>'`)
         }),
       ),
   )
