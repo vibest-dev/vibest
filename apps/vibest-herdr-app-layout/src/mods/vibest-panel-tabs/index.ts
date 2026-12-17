@@ -242,7 +242,7 @@ export default class PanelTabs extends View {
       )
       .child(
         div()
-          .flex_initial()
+          .flex_1()
           .min_w(0)
           .truncate()
           .when(preview, (el) => el.italic())
