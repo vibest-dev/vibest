@@ -12,6 +12,7 @@ interface Pull {
   readonly title: string
   readonly author: { readonly login: string } | null
   readonly headRepository?: { readonly nameWithOwner: string } | null
+  readonly headRefOid?: string
   readonly headRefName: string
   readonly baseRefName: string
   readonly state: "OPEN" | "MERGED" | "CLOSED"
@@ -44,7 +45,7 @@ const rowFragment = `fragment Rollup on PullRequest {
   commits(last: 1) { nodes { commit { statusCheckRollup { state } } } }
 }
 fragment Row on PullRequest {
-  number title author { login } headRepository { nameWithOwner } headRefName baseRefName state isDraft mergeable reviewDecision
+  number title author { login } headRepository { nameWithOwner } headRefOid headRefName baseRefName state isDraft mergeable reviewDecision
   additions deletions updatedAt ...Rollup
 }`
 
@@ -85,15 +86,21 @@ export const pullLists = (json: string, repos: readonly PullRepository[], owners
   return repos.map(({ name, worktrees, focused, current }, index) => {
     const { open, merged, checks } = reply.data[`repo${index}`]
 
-    const row = (pull: Pull) => {
-      const { commits, headRepository, ...fields } = pull
+    const others = worktrees.filter((tree) => tree.path !== focused.path)
+    const heads = new Set([...open.nodes, ...merged.nodes].map((pull) => pull.headRefOid))
 
-      const tree =
-        pull.number === current?.number
-          ? focused
-          : headRepository?.nameWithOwner.toLowerCase() === name.toLowerCase()
-            ? worktrees.find((tree) => tree.path !== focused.path && tree.branch === pull.headRefName)
-            : undefined
+    const worktree = (pull: Pull) => {
+      if (pull.number === current?.number) return focused
+      const exact = others.find((tree) => tree.head === pull.headRefOid)
+
+      if (exact || pull.headRepository?.nameWithOwner.toLowerCase() !== name.toLowerCase()) return exact
+
+      return others.find((tree) => tree.branch === pull.headRefName && !heads.has(tree.head))
+    }
+
+    const row = (pull: Pull) => {
+      const { commits, ...fields } = pull
+      const tree = worktree(pull)
 
       return {
         ...fields,

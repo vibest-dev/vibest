@@ -24,6 +24,7 @@ const pull = {
   author: { login: "sam" },
   headRepository: { nameWithOwner: "shop/Web" },
   headRefName: branch,
+  headRefOid: "3333333",
   baseRefName: "main",
   state: "OPEN",
   isDraft: true,
@@ -104,13 +105,20 @@ describe("project pull requests", () => {
     expect(list.open[0].session).toBeUndefined()
   })
 
-  it("uses repository and ref only for other worktrees", () => {
-    const fork = { ...pull, number: 30, headRepository: { nameWithOwner: "sam/web" } }
+  it("gives the other worktree chip to the matching fork commit, not the same-name base PR", () => {
+    const fork = { ...pull, number: 30, headRepository: { nameWithOwner: "sam/web" }, headRefOid: "2222222" }
     const data = { repo0: { ...listing, open: { nodes: [fork, pull], totalCount: 2 } } }
     const main: PullRepository = { ...repo, focused: worktrees[0], current: null }
     const [list] = pullLists(JSON.stringify({ data }), [main], owners)
 
-    expect(list.open.map((row) => row.session)).toEqual([undefined, "Fix cart totals"])
+    expect(list.open.map((row) => row.session)).toEqual(["Fix cart totals", undefined])
+  })
+
+  it("falls back to the base branch if no PR has the worktree commit", () => {
+    const main: PullRepository = { ...repo, focused: worktrees[0], current: null }
+    const [list] = pullLists(json, [main], owners)
+
+    expect(list.open[0].session).toBe("Fix cart totals")
   })
 
   it("orders recent merges by merge time rather than later comments and keeps ten", () => {
@@ -153,6 +161,7 @@ describe("project pull requests", () => {
     const query = pullQuery([repo, other])
 
     expect(query).toContain("checks: pullRequest(number: 12)")
+    expect(query).toContain("headRefOid")
     expect(query.match(/statusCheckRollup/g)).toHaveLength(1)
     expect(query).not.toContain("contexts")
     expect(
