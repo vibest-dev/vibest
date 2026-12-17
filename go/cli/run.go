@@ -34,7 +34,7 @@ func runCommand() *Command {
 			{ID: "from", Long: "from", Help: "Allow this session to send messages to the new session. Repeat for each session. " + sessionRefHelp, ValueName: "json", Action: Append},
 			{ID: "to", Long: "to", Help: "Allow the new session to send messages to this session. Repeat for each session. " + sessionRefHelp, ValueName: "json", Action: Append},
 			{ID: "with", Long: "with", Help: "Allow bidirectional messages between this session and the new session. Repeat for each session. " + sessionRefHelp, ValueName: "json", Action: Append},
-			{ID: "issue", Long: "issue", Help: "Link the new session to a project issue here (1, I-1 or an iss_ id prefix). A local session sees the issue in its session facts. A session in another environment is linked here but does not receive the issue. Without this flag the new session is on no issue", ValueName: "issue"},
+			{ID: "issue", Long: "issue", Help: "Link the new session to a project issue here (1, I-1 or an iss_ id prefix). A local session sees the issue in its `<vibest>` block. A session in another environment is linked here but does not receive the issue. Without this flag the new session is on no issue", ValueName: "issue"},
 			{ID: "runtime_session", Long: "runtime-session", Help: "The runtime's session to use, instead of the one this terminal is in. Bare vibest refuses it inside a runtime's terminal", ValueName: "runtime-session"},
 		},
 		Run:     runRun,

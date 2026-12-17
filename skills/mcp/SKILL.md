@@ -32,7 +32,7 @@ vibest mcp exec [--server <s1> ...] [--input '<json>'] [--timeout-ms <ms>] '<js 
 vibest mcp exec [--server <s1> ...] [--input '<json>'] --code-file <file name>
 ```
 
-- `--code-file` names a file in your codemode folder (its path is in your session facts), never a path; vibestd reads it. Write longer code there once and run it by name.
+- `--code-file` names a file in your codemode folder (its path is in your `<vibest>` block), never a path; vibestd reads it. Write longer code there once and run it by name.
 
 - Runs async ES2023 JavaScript in the Psychoscript sandbox (top-level `await` and `return` supported; no `fetch`, `fs`, `process`, or `eval`).
 - Globals available inside the script:
@@ -64,7 +64,7 @@ An automation is a deferred `vibest send` (`--send-to`) or a deferred `vibest ru
 - With no target, each run sends to the session that created the automation (you). A `--send-to` target must be a session of the same project. A `--run-agent` target starts each run as a child of the session that created the automation, so that session must still exist: once it is archived, the automation pauses at its next run.
 - `--run-agent <agent>` starts one new session of that agent per run, as `vibest run` does: it waits in `vibest ls` when no slot is free, and a run never starts it twice. A run whose start is refused pauses the automation, and `vibest automation get <id>` shows the reason in `lastOutput`.
 - **0-token CodeMode gate (`--code-file <file name>`)**:
-  - Write the code into a file of your codemode folder (its path is in your session facts) and name the file; vibestd reads it at create or update and keeps the code, so `vibest automation get <id>` shows it as `action.code`.
+  - Write the code into a file of your codemode folder (its path is in your `<vibest>` block) and name the file; vibestd reads it at create or update and keeps the code, so `vibest automation get <id>` shows it as `action.code`.
   - Receives `input = { state, now, runs, args, event? }` (plus `tools.*`); `args` is the `--code-args` value.
   - Return nothing / `null` (or `{ state }` without `send`) to stay silent and spend **0 LLM tokens**.
   - Return `{ state?, done?, send: { prompt, target? } }` (`target`: `{ type: "send", sessionId }` or `{ type: "run", agent }`) to wake the target session with a message (set `done: true` to mark the automation finished).
