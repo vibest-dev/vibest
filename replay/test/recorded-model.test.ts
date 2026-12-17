@@ -46,7 +46,7 @@ const request = (url: string, content: string) =>
     method: "POST",
     body: JSON.stringify({
       model: "glm-5.4",
-      system: `You are session ${SESSION}.`,
+      system: `<vibest>\n## Session\n\n### You\n- Session: ${SESSION}\n</vibest>`,
       messages: [{ role: "user", content }],
     }),
   })

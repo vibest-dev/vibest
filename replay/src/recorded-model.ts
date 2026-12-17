@@ -406,9 +406,7 @@ export const recordedModel = async (
       const raw = await req.text()
       const url = new URL(req.url)
 
-      const session = url.pathname.endsWith("/messages")
-        ? /You are session (ses_[0-9A-Za-z]{26})\./.exec(raw)?.[1]
-        : undefined
+      const session = url.pathname.endsWith("/messages") ? /- Session: (ses_[0-9A-Za-z]{26})/.exec(raw)?.[1] : undefined
 
       let normalized
 
