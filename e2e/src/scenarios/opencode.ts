@@ -306,6 +306,7 @@ const fullIntegration = (runtime: Runtime): Check => ({
           `${task}: vibest's system prompt did not reach the model`,
         )
       }
+
       await o.send(id, "oc-hold")
       await until("the held request", () => o.model.requests.some((m) => text(m.at(-1)).includes("oc-hold")), 60_000)
       await w.ok(["interrupt", id], { cwd: o.repo, env: o.cliEnv, timeoutMs: 60_000 })

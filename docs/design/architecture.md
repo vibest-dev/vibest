@@ -754,8 +754,8 @@ Copied from omac `db.ts`, on the four tables of `schema.md`:
   same transaction. A migration changes the tables directly and never rebuilds them from the log. The
   conversation is the Project's entry session row. An Agent's status is live from the runtime (memory only); its
   task is its `task` inbox row. Facts are never deleted.
-- Files keep one writer each and are written to a temporary file and renamed (omac write model): system prompt
-  files by vibestd (the entry session's by `vibest`); never the user's harness configuration.
+- Files keep one writer each and are written to a temporary file and renamed (omac write model): launch files
+  (`first-input.md`, `launch.sh`) by vibestd (the entry session's by `vibest`); never the user's harness configuration.
 - Not stored: worktree branches and dirty state (asked from git), herdr panes and states (asked from herdr).
 - Events reach the reactions through one in-memory Bus (`core/bus.ts`): the Bus itself appends facts (`Bus.publish` inside `Bus.transaction`), applies each through the projector its domain registered
   (`bus.project`, from `project/`, `session/` and `remote/` `projector.ts`) and publishes a committed transaction's facts
@@ -1075,7 +1075,7 @@ typed without clearing the box first. `Ctrl+A Ctrl+K` follows the tracked open e
 
 **OpenCode: a server plugin.** `@vibest/harness-opencode` is an OpenCode 2.4.5 plugin (`server.mjs`, `{ id, setup(ctx) }`)
 that every launch names in `OPENCODE_CONFIG_CONTENT` with the session's OpenCode id, the system prompt as its
-`system` option (the plugin pushes it as one fixed text part onto every request's system on OpenCode's `context` hook),
+`systemBase64` option, base64 so OpenCode's `{env:…}`/`{file:…}` substitution never touches it (the plugin pushes it as one fixed text part onto every request's system on OpenCode's `context` hook),
 the plugin's `skills/` and the chosen model; OpenCode merges it over the user's own config, so vibest
 writes nothing under the user's OpenCode folders. vibest gives the session its id (`--session ses_<uuid>`) and resumes it
 with the same flag; `--standalone --auto` keeps the process out of OpenCode's background service and its approval
@@ -1105,8 +1105,9 @@ It draws a delivered message through Pi's message renderer and does not change h
 messages. Only the root TUI session participates; child modes do not. See the
 [Pi integration](../../packages/harness-pi/README.md) for the adapter.
 
-**Arguments and models.** herdr refuses launch arguments with newlines, so Pi and Claude read the system prompt from
-a file, grok takes it as its launch's `--rules`, and agy gets it in front of its first prompt. A harness lists its models from the user's home, not the
+**Arguments and models.** Pi and Claude take the system prompt as `--append-system-prompt` text and grok as
+`--rules`; herdr refuses launch arguments with newlines, so a runtime that types the launch writes it into `launch.sh`
+(see runtime-port.md). agy gets it in front of its first prompt. A harness lists its models from the user's home, not the
 caller's directory (a worktree may be gone since). With a request the listing keeps stdin open, since a server may
 exit at EOF before it answers, and stops at the first output that holds a list. A model's provider null is the
 harness's default provider; `default` marks what it runs with no model given, as its own settings decide.
@@ -1369,10 +1370,11 @@ npm in its prefix. Its own entries:
   worktrees/<repository>/<name>/   isolated Workspaces (omac naming, `.worktreeinclude` copied)
 ```
 
-The system prompt each harness gets is not kept anywhere. It is generated again from the session's row and the
+The system prompt each harness gets is not stored by vibest. It is generated again from the session's row and the
 Project's files on every harness start (new, resume, restart, handoff to another harness) and handed over as text:
-Claude and Pi with `--append-system-prompt`, grok with `--rules`, OpenCode as its plugin's `system` option, agy in its
-first message. A launch's own files (`first-input.md`, `launch.sh`) go in `$TMPDIR/vibest-<uid>/<session id>/`
+Claude and Pi with `--append-system-prompt`, grok with `--rules`, OpenCode as its plugin's base64 `systemBase64`
+option, agy in its first message; no harness reads it from a file. A launch's own files (`first-input.md`, which holds
+agy's prompt with its first task, and `launch.sh`, which a typed launch quotes it in) go in `$TMPDIR/vibest-<uid>/<session id>/`
 (`/tmp` without TMPDIR), the same private root as the project scratchpads and the agy and grok hook files, a directory
 that must be the user's own with mode 0700 and no symlink, checked with one `lstat` that does not follow a link, so
 nothing can be swapped between two checks. Archive removes the session's directory once its processes have exited;
