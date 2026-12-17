@@ -6,10 +6,10 @@ import { liveLayout } from "../../shared/live-layout.ts"
 import { panelShows } from "../../shared/panel-tabs.ts"
 import { relativeTime } from "../../shared/session-ui.ts"
 import { themeColors } from "../../shared/theme-colors.ts"
-import { projectIssues, SharedVibestState } from "../../shared/vibest-source.ts"
+import { projectIssues, SharedVibestState, worktreeOwners } from "../../shared/vibest-source.ts"
 import { worktreePlace } from "../../shared/worktree-place.ts"
 import { GitHub, GitHubNotice } from "./github.ts"
-import { pullLinks, type PullList } from "./prs-data.ts"
+import { pullLinks, type PullList, RetainedOwners } from "./prs-data.ts"
 import { pullsView } from "./view.ts"
 
 const REFRESH = 60_000
@@ -18,6 +18,7 @@ const visible = () => !checking() && panelShows("prs") && findNode(liveLayout(),
 class ProjectPulls {
   github = new GitHub(exec)
   lists: PullList[] = []
+  retained = new RetainedOwners()
   links = new Map<string, number>()
   expanded = new Set<string>()
   loading = false
@@ -79,6 +80,9 @@ export default class PullRequests extends View {
     this.cx.spawn(async (task) => {
       try {
         project.lists = await project.github.list(place)
+        this.cx.spawn(async (history) => {
+          if (await project.retained.load(place, project.lists, worktreeOwners).catch(() => false)) history.notify()
+        })
         project.loadedFocus = focus
         project.updated = Date.now()
         project.notice = ""
@@ -118,6 +122,7 @@ export default class PullRequests extends View {
       now,
       lists: project?.lists ?? [],
       showCurrent: project?.loadedFocus === project?.focus,
+      session: (pull) => project.retained.title(pull),
       links: project?.links ?? new Map(),
       expanded: project?.expanded ?? new Set(),
       notice: project ? project.message(now) : "Select a project to see pull requests",

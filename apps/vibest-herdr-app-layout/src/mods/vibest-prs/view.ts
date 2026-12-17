@@ -24,6 +24,7 @@ interface PullUi {
   readonly now: number
   readonly showCurrent: boolean
   readonly lists: readonly PullList[]
+  readonly session: (pull: PullRow) => string | undefined
   readonly links: ReadonlyMap<string, number>
   readonly expanded: ReadonlySet<string>
   readonly notice: string
@@ -57,6 +58,7 @@ const chip = (t: Theme, label: string): Element =>
 const row = (t: Theme, ui: PullUi, pull: PullRow, current = false): Element => {
   const state = status(t, pull)
   const ci = checks(t, pull.checks)
+  const session = ui.session(pull)
   const issue = ui.links.get(pull.key)
   const title = `#${pull.number} ${pull.title}`
   const refs = `${pull.headRefName} → ${pull.baseRefName}`
@@ -112,7 +114,7 @@ const row = (t: Theme, ui: PullUi, pull: PullRow, current = false): Element => {
         .when(!!pull.reviewDecision, (el) => el.child(div().child(review[pull.reviewDecision])))
         .when(pull.mergeable === "CONFLICTING", (el) => el.child(div().text_color(t.ansi1).child("Conflicts")))
         .when(!!pull.author, (el) => el.child(div().child(`@${pull.author.login}`)))
-        .when(!!pull.session, (el) => el.child(chip(t, pull.session)))
+        .when(!!session, (el) => el.child(chip(t, session)))
         .when(!!issue, (el) => el.child(chip(t, `I-${issue}`))),
     )
 }

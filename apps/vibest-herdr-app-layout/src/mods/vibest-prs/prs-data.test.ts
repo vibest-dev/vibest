@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest"
 
 import { parseWorktrees, type Place } from "../../shared/worktrees.ts"
 import { GitHub } from "./github.ts"
-import { focusedTree, pullLinks, pullLists, pullQuery, type PullRepository } from "./prs-data.ts"
+import { focusedTree, pullLinks, pullLists, pullQuery, type PullRepository, RetainedOwners } from "./prs-data.ts"
 
 const trees = `worktree /repo
 HEAD 1111111
@@ -22,6 +22,7 @@ const pull = {
   number: 12,
   title: "Include discounts",
   author: { login: "sam" },
+  headRepository: { nameWithOwner: "shop/Web" },
   headRefName: repo.branch,
   baseRefName: "main",
   state: "OPEN",
@@ -90,6 +91,26 @@ describe("project pull requests", () => {
     expect(list.merged[0].session).toBeUndefined()
   })
 
+  it("keeps fork PRs in the list without claiming the local main branch or its session", () => {
+    const fork = { ...pull, headRepository: { nameWithOwner: "sam/web" }, headRefName: "main" }
+    const data = { repo0: { ...listing, open: { nodes: [fork], totalCount: 1 }, current: { nodes: [fork] } } }
+    const main = { ...repo, branch: "main" }
+    const [list] = pullLists(JSON.stringify({ data }), [main], [{ directory: "/repo", title: "Local" }])
+
+    expect(list.current).toBeNull()
+    expect(list.open[0].number).toBe(fork.number)
+    expect(list.open[0].session).toBeUndefined()
+  })
+
+  it("finds the local merged head behind a newer fork with the same branch name", () => {
+    const fork = { ...pull, headRepository: { nameWithOwner: "sam/web" } }
+    const current = { nodes: [fork, { ...pull, state: "MERGED", number: 10 }] }
+    const data = { repo0: { ...listing, open: { nodes: [fork], totalCount: 1 }, current } }
+    const [list] = pullLists(JSON.stringify({ data }), [repo], owners)
+
+    expect(list.current).toMatchObject({ number: 10, session: "Fix cart totals" })
+  })
+
   it("orders recent merges by merge time rather than later comments and keeps ten", () => {
     const nodes = Array.from({ length: 11 }, (_, i) => ({
       ...listing.merged.nodes[0],
@@ -151,6 +172,25 @@ const place: Place = {
   owners,
   repositories: [{ path: "/repo", label: null }],
 }
+
+it("retains a stopped session chip without repeatedly scanning worktrees and prefers a live owner", async () => {
+  const retained = new RetainedOwners()
+  const lists = pullLists(json, [repo], [])
+  const calls: string[] = []
+
+  const read = async (projectId: string, environmentId: string) => {
+    calls.push(projectId + ":" + environmentId)
+
+    return owners
+  }
+
+  await retained.load(place, lists, read)
+  await retained.load(place, lists, read)
+  expect(calls).toEqual(["p:e"])
+  expect(retained.title(lists[0].open[0])).toBe("Fix cart totals")
+  expect(retained.title(lists[0].current)).toBe("Fix cart totals")
+  expect(retained.title({ ...lists[0].current, session: "Live" })).toBe("Live")
+})
 
 const ok = (stdout: string) => ({ code: 0, stdout, stderr: "" })
 
