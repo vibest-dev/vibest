@@ -28,6 +28,7 @@ describe("systemPrompt: one <vibest> block holds the intro, the definition body,
       ),
     )
     assert.isTrue(prompt.endsWith("MEMORY\n</vibest>"))
+    assert.notMatch(prompt, /^#{1,2} /m)
     const order = ["BODY", "### You", "### Where you work", "### Messages", "How vibest works", "PREFS", "MEMORY"]
     assert.deepStrictEqual(
       order.map((part) => prompt.indexOf(part)),
@@ -158,9 +159,9 @@ describe("projectText: preferences.md and the curated memory/MEMORY.md index inj
         assert.strictEqual(yield* fs.readFileString(path.join(dir, "memory/MEMORY.md")), `\n${curated}\n\n`)
 
         const prompt = promptOf(dir, text)
-        assert.include(prompt, "# User preferences\n\nThis is a snapshot from when your process started;")
+        assert.include(prompt, "\n### User preferences\n\nThis is a snapshot from when your process started;")
         assert.include(prompt, "Prefer short diffs.")
-        assert.include(prompt, "# Project memory\n\n")
+        assert.include(prompt, "\n### Project memory\n\n")
         assert.include(prompt, "memory/MEMORY.md")
         assert.include(prompt, curated)
         assert.notInclude(prompt, "# Project instructions")
@@ -332,7 +333,7 @@ describe("projectText: preferences.md and the curated memory/MEMORY.md index inj
       }).pipe(Effect.provide(services)),
   )
 
-  it.effect("omits # Project memory when memory/ has no .md files and no MEMORY.md, or when MEMORY.md is blank", () =>
+  it.effect("omits ### Project memory when memory/ has no .md files and no MEMORY.md, or when MEMORY.md is blank", () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem
       const path = yield* Path.Path

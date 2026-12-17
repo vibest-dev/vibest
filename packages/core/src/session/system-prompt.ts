@@ -286,12 +286,12 @@ export function systemPrompt(r: SystemPromptInput) {
     `\n${facts(r)}`,
     ...(r.preferences
       ? [
-          `\n# User preferences\n\nThis is a snapshot from when your process started; ${ProjectFolder.preferences} in the project folder is the current version.\n\n${r.preferences}`,
+          `\n### User preferences\n\nThis is a snapshot from when your process started; ${ProjectFolder.preferences} in the project folder is the current version.\n\n${r.preferences}`,
         ]
       : []),
     ...(r.memory
       ? [
-          `\n# Project memory\n\nThis index (${ProjectFolder.memory}/${ProjectFolder.memoryIndex}) is a snapshot from when your process started; topic files in ${ProjectFolder.memory}/ are read and searched on demand with your file tools.\n\n${r.memory}`,
+          `\n### Project memory\n\nThis index (${ProjectFolder.memory}/${ProjectFolder.memoryIndex}) is a snapshot from when your process started; topic files in ${ProjectFolder.memory}/ are read and searched on demand with your file tools.\n\n${r.memory}`,
         ]
       : []),
     "</vibest>",
