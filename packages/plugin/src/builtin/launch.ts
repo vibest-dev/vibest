@@ -92,15 +92,6 @@ export const isShellHandoff = (launch: Launch) =>
   launch.argv.length === SHELL_HANDOFF.length &&
   launch.argv.every((arg, i) => arg === SHELL_HANDOFF[i])
 
-const IDENTITY_ENV = ["VIBEST_SESSION_ID", "VIBEST_PROCESS_ID", "VIBEST_HOME", "VIBEST_CLI_PATH"] as const
-
-const identityArgs = (env: Readonly<Record<string, string>>) =>
-  IDENTITY_ENV.flatMap((key) => {
-    const value = env[key]
-
-    return value === undefined ? [] : [`${key}=${value}`]
-  })
-
 const TERMINAL_RESUME_TOKEN = "OSC7577_TOKEN"
 
 const MESSAGE_FROM_FILE = 'm=$(cat -- "$0") || exit 1; exec "$@" "$m"'
@@ -118,7 +109,7 @@ export const launchLine = Effect.fn("launchLine")(function* (launch: Launch) {
       ? [...launch.argv]
       : messageFromFile(launch.argv.slice(0, -1), yield* writeFirstInput(id, launch.prompt))
 
-  const prefix = identityArgs(launch.env)
+  const prefix = Object.entries(launch.env).map(([key, value]) => `${key}=${value}`)
 
   return prefix.length === 0 ? argv : ["env", "-u", TERMINAL_RESUME_TOKEN, ...prefix, ...argv]
 })
