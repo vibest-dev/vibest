@@ -8,6 +8,7 @@ export interface LaunchInput {
   readonly projectDir: string
   readonly scratchpadDir?: string | undefined
   readonly systemPromptFile: string
+  readonly systemPrompt: string
   readonly provider: string | null
   readonly model: string | null
   readonly harnessSessionId: string | null

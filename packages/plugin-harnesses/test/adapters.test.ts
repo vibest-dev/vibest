@@ -32,6 +32,7 @@ const launchInput: Parameters<Harness.HarnessDefinition["launchArgs"]>[0] = {
   worktreeDir: "/h/.vibest/worktrees/abcd1234-abcd-4abc-8abc-abcd1234abcd",
   projectDir: "/h/.vibest/projects/0f5a8b2c-1d3e-4f60-8a7b-9c0d1e2f3a4b",
   systemPromptFile: "/tmp/vibest/abcd1234-abcd-4abc-8abc-abcd1234abcd/system-prompt.md",
+  systemPrompt: "You are a vibest agent.\nFollow the rules.",
   provider: null,
   model: null,
   harnessSessionId: "uuid-1",
@@ -218,6 +219,18 @@ describe("HarnessAdapter", () => {
       { model: "gemini-3.8-flash-high", name: "Gemini 3.8 Flash (High)", default: false },
     ])
     assert.isUndefined(agyModels(["Fetching available models...", "Error: Please sign in to view available models."]))
+  })
+
+  it("grok gets vibest's system prompt as its own appended rules on every start, so no first prompt has to carry it", () => {
+    assert.isFalse(grok.systemPromptInPrompt)
+
+    for (const resume of [false, true]) {
+      const args = grok.launchArgs({ ...input, resume })
+      assert.deepStrictEqual(args.slice(args.indexOf("--rules"), args.indexOf("--rules") + 2), [
+        "--rules",
+        input.systemPrompt,
+      ])
+    }
   })
 
   it("grok starts with its own session id, resumes with -r, never both, and loads vibest's plugin outside its background service", () => {
