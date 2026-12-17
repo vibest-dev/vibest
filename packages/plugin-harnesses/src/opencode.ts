@@ -1,4 +1,5 @@
 import { Harness } from "@vibest/plugin/builtin"
+import { Base64 } from "effect/encoding"
 
 const MODEL_LINE = /^([^\s/]+)\/(\S+)$/
 
@@ -21,7 +22,7 @@ const pluginOptions = (i: Harness.LaunchInput) => ({
   ...(i.harnessSessionId !== null && { session: openCodeSession(i.harnessSessionId) }),
   ...(namedModel(i) !== undefined && { model: namedModel(i) }),
   ...(i.resume && { resume: true }),
-  system: i.systemPrompt,
+  systemBase64: Base64.encode(i.systemPrompt),
 })
 
 const config = (i: Harness.LaunchInput) => ({

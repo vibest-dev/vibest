@@ -230,9 +230,13 @@ describe("HarnessAdapter", () => {
       }
   })
 
-  it("opencode gets vibest's system prompt as its plugin's system option, and no instructions file", () => {
-    const config = JSON.parse(opencode.launchEnv!(input).OPENCODE_CONFIG_CONTENT!)
-    assert.strictEqual(config.plugins[0].options.system, input.systemPrompt)
+  it("opencode gets vibest's system prompt base64-encoded in its plugin's options, so OpenCode expands no {env:} or {file:} in it", () => {
+    const systemPrompt = "Facts: {env:HOME} and {file:/etc/hosts} stay literal."
+    const content = opencode.launchEnv!({ ...input, systemPrompt }).OPENCODE_CONFIG_CONTENT!
+    assert.notInclude(content, "{env:")
+    assert.notInclude(content, "{file:")
+    const config = JSON.parse(content)
+    assert.strictEqual(Buffer.from(config.plugins[0].options.systemBase64, "base64").toString("utf8"), systemPrompt)
     assert.notProperty(config, "instructions")
   })
 

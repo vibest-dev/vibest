@@ -49,7 +49,7 @@ export interface Context {
     readonly session?: string
     readonly model?: string
     readonly resume?: boolean
-    readonly system?: string
+    readonly systemBase64?: string
   }
   readonly location: { readonly directory: string }
   readonly session: {
