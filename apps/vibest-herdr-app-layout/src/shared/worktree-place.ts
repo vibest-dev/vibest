@@ -1,7 +1,7 @@
 import { panes } from "herdr"
 
-import { projectGroups } from "./project-groups.ts"
-import { selected } from "./project-selection.ts"
+import { activeProjectMember, projectGroups } from "./project-groups.ts"
+import { pagePlace, selected } from "./project-selection.ts"
 import { focusedVibestSession } from "./project-tabs-store.ts"
 import type { VibestState } from "./vibest-model.ts"
 import { repositoriesOf } from "./worktrees.ts"
@@ -12,18 +12,17 @@ export const worktreePlace = (state: VibestState) => {
 
   if (chosen === null) return null
 
-  const focus = focusedVibestSession(groups, state.sessions, panes())
+  const page = pagePlace(() => groups)
+  const focus = page ? null : focusedVibestSession(groups, state.sessions, panes())
   const session = focus?.group.key === chosen.group.key ? focus.session : chosen.top
 
-  const member =
-    chosen.group.members.find(
-      (m) =>
-        session !== null &&
-        m.environmentId === session.session.environmentId &&
-        m.project.project.projectId === session.session.projectId,
-    ) ?? chosen.group.members[0]
+  const member = page
+    ? chosen.group.members.find(
+        (m) => m.environmentId === page.environmentId && m.project.project.projectId === page.projectId,
+      )
+    : activeProjectMember(chosen.group, session)
 
-  if (member === undefined || member.machine === undefined) return null
+  if (!member || member.machine === undefined) return null
 
   const { directory: root, repositories } = member.project.project
   const wanted = session?.session.directory ?? root
