@@ -78,6 +78,13 @@ describe("project space", () => {
     expect(nativeTabTitle(pi, [pi])).toBe("Vibest/shop")
   })
 
+  it("names a tab only from sessions on its own machine, so screens that see different peers agree", () => {
+    const pi = sessionOf({ title: "Vibest/shop", harness: "pi" })
+    const peer = sessionOf({ title: "Vibest/shop", harness: "grok", sessionId: "ses_2", environmentId: MINI })
+
+    expect(nativeTabTitle(pi, [pi, peer])).toBe("Vibest/shop")
+  })
+
   it("keeps a shell in a plain space before moving its last pane into a project", () => {
     const source = { id: "sp1", folder: "/home/me", tabs: [{ panes: 1 }] }
 

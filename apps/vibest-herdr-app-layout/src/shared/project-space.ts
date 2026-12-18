@@ -46,7 +46,15 @@ export interface UpkeepPane {
 
 export const nativeTabTitle = (s: VibestSession, tops: readonly VibestSession[]): string => {
   const { title, harness } = s.session
-  const shared = s.parent === null && tops.some((top) => top.session.title === title && top.session.harness !== harness)
+
+  const shared =
+    s.parent === null &&
+    tops.some(
+      (top) =>
+        top.session.environmentId === s.session.environmentId &&
+        top.session.title === title &&
+        top.session.harness !== harness,
+    )
 
   return shared ? harnessTitle(title, harnessVisual(harness, [])) : title
 }
