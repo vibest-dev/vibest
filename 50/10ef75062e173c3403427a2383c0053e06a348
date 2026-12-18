@@ -1,0 +1,25 @@
+apps/vibest-herdr-app-layout/src/shared/watch-state.test.ts
+  s_47466ee1d58135::t_cf869b3bc71785 423-441
+apps/vibest-herdr-app-layout/src/shared/watch-state.ts
+  s_47466ee1d58135::t_3a5e5e4069aa6f 412-414,417
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.9",
+  "base_commit_sha": "5010ef75062e173c3403427a2383c0053e06a348",
+  "prompts": {},
+  "sessions": {
+    "s_47466ee1d58135": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "cd3ac7c2-be26-448d-8845-846db417ec95",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  },
+  "trace_turns": {
+    "t_3a5e5e4069aa6f": 10,
+    "t_cf869b3bc71785": 10
+  }
+}
