@@ -1,0 +1,26 @@
+apps/vibest-herdr-app-layout/src/mods/vibest-agents/overview-panel.ts
+  s_47466ee1d58135::t_7f2023affceb60 68-81,83-88
+  s_47466ee1d58135::t_5f9bc9a84a8491 27,129
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.9",
+  "base_commit_sha": "3f2c6df07ea7ff2958b5cd5f33945fd55dfe7d89",
+  "prompts": {},
+  "sessions": {
+    "s_47466ee1d58135": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "cd3ac7c2-be26-448d-8845-846db417ec95",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  },
+  "trace_turns": {
+    "t_5f9bc9a84a8491": 46,
+    "t_7f2023affceb60": 46,
+    "t_beec1fab9b07d5": 46,
+    "t_cb78aa374b4e12": 46
+  }
+}
