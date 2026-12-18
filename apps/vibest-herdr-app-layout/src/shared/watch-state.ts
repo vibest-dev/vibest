@@ -409,9 +409,12 @@ export const leading = (sessions: readonly VibestSession[]): VibestSession[] => 
   )
 }
 
+const offline = (state: VibestState, s: VibestSession): boolean =>
+  state.environments.some((e) => e.environmentId === s.session.environmentId && e.status !== "connected")
+
 export const watchState = <S extends VibestState>(state: S): S => ({
   ...state,
-  sessions: leading(state.sessions),
+  sessions: leading(state.sessions).map((s) => (s.address !== null && offline(state, s) ? { ...s, address: null } : s)),
 })
 
 export const published = (state: WatchedState): Published => {
