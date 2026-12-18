@@ -24,6 +24,7 @@ import {
   focusCardTarget,
   type FocusItem,
   focusOf,
+  openIssueCount,
   overviewUnknown,
   projectRows,
   type ProjectBundle,
@@ -64,33 +65,27 @@ const focusSection = (t: Theme, title: string, color: Color, items: readonly Foc
     .child(sectionLabel(title, color))
     .children(items.map((item) => focusCard(t, item)))
 
-const workingRow = (t: Theme, item: FocusItem): Element =>
-  div()
+const jump = (t: Theme, tab: "agents" | "issues", label: string): Element =>
+  button(`overview-${tab}`, "Show", label)
+    .h(ROW_HEIGHT)
+    .items_center()
+    .text_size(META)
+    .text_color(t.dim)
+    .hover((el) => el.text_color(t.foreground))
+    .cursor_pointer()
+    .on_click(() => showPanelTab(tab))
+    .child(label)
+
+const elsewhere = (t: Theme, working: number, openIssues: number): Element =>
+  h_flex()
+    .flex_none()
     .px(CARD_INSET_X)
-    .child(
-      (item.session?.address
-        ? button(`focus-working-${item.id}`, "Open session", sessionName(item.session.session)).on_click((_e, cx) => {
-            cx.stop_propagation()
-            peekSession(item.session!)
-          })
-        : h_flex().id(`focus-working-${item.id}`).role("group")
-      )
-        .h(ROW_HEIGHT)
-        .gap(INLINE_GAP)
-        .items_center()
-        .text_size(BODY)
-        .text_color(t.muted)
-        .hover((el) => el.text_color(t.foreground))
-        .cursor_pointer()
-        .child(
-          (item.session?.address ? div().child(item.title) : readable("title", item.title))
-            .flex_1()
-            .min_w(0)
-            .truncate(),
-        )
-        .when(item.detail !== "", (el) =>
-          el.child(div().flex_none().text_size(META).text_color(t.dim).child(item.detail)),
-        ),
+    .gap(INLINE_GAP)
+    .items_center()
+    .when(working > 0, (el) => el.child(jump(t, "agents", `${working} working`)))
+    .when(working > 0 && openIssues > 0, (el) => el.child(div().text_size(META).text_color(t.dim).child("·")))
+    .when(openIssues > 0, (el) =>
+      el.child(jump(t, "issues", openIssues === 1 ? "1 open issue" : `${openIssues} open issues`)),
     )
 
 export const overviewBody = (
@@ -131,12 +126,5 @@ export const overviewBody = (
     )
     .when(focus.needsYou.length > 0, (el) => el.child(focusSection(t, "Waiting for you", t.blocked, focus.needsYou)))
     .when(focus.toReview.length > 0, (el) => el.child(focusSection(t, "Ready to review", t.done, focus.toReview)))
-    .when(focus.working.length > 0, (el) =>
-      el.child(
-        v_flex()
-          .flex_none()
-          .child(sectionLabel("Working", t.dim))
-          .children(focus.working.map((item) => workingRow(t, item))),
-      ),
-    )
+    .child(elsewhere(t, focus.working.length, openIssueCount(issues)))
 }
