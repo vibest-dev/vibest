@@ -10,6 +10,9 @@ export * as Harnesses from "./registry.ts"
 
 export const pulls = (definition: HarnessDefinition | undefined) => definition?.delivery === "pull"
 
+export const steersMidTurn = (definition: HarnessDefinition | undefined) =>
+  pulls(definition) || definition?.typedSteer === true
+
 export const unprovided = (id: string, loaded: ReadonlyArray<HarnessDefinition>) =>
   new HarnessUnavailable({
     harness: id,

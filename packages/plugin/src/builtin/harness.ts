@@ -72,6 +72,7 @@ export interface HarnessDefinition {
   readonly interrupt: "integration" | { readonly keys: ReadonlyArray<string> }
   readonly delivery: "typed" | "pull"
   readonly promptStartsTurn?: boolean
+  readonly typedSteer?: boolean
   readonly clearKeys?: ReadonlyArray<string>
   readonly promptArgs: ReadonlyArray<string>
   readonly startup?: Effect.Effect<(pane: StartupPane) => Effect.Effect<void>>

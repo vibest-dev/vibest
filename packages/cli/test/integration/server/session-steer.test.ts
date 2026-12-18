@@ -6,6 +6,7 @@ import { untilVirtual, writeEnd } from "@vibest/core/fakes/observe"
 import { makeRepository } from "@vibest/core/fakes/repository"
 import { FakeRuntime } from "@vibest/plugin/fakes/fake-runtime"
 import { Effect, Fiber } from "effect"
+import { SqlClient } from "effect/sql"
 
 const steer = (repo: string, id: string) =>
   Effect.flatMap(
@@ -38,7 +39,34 @@ test(
 )
 
 test(
-  "a steer to a working session of a harness that cannot take it mid-turn interrupts the execution first",
+  "a steer to a working session of a typed harness that takes typed text mid-turn is typed into the open execution, interrupting nothing",
+  Effect.gen(function* () {
+    const herdr = yield* FakeRuntime
+    const repo = yield* makeRepository
+    const { id, sessionStore, inboxStore } = yield* runWorking(repo, "grok")
+    const execution = yield* sessionStore.openExecution(id)
+    assert.isDefined(execution)
+    const before = (yield* herdr.callsTo("send")).length
+
+    yield* steer(repo, id)
+    yield* untilVirtual(inboxStore.inboxWithStatus(id, "delivered"), (rows) => rows.length > 0)
+
+    const sent = (yield* herdr.callsTo("send")).slice(before)
+    assert.deepStrictEqual(
+      sent.map((c) => c.keys ?? c.text),
+      ["Steer: arrived while you worked.\n\na steer"],
+    )
+    const sql = yield* SqlClient.SqlClient
+    assert.deepStrictEqual(
+      yield* sql`SELECT text, status, recipient_execution_id AS execution FROM inbox WHERE recipient_session_id = ${id} AND delivery = 'steer'`,
+      [{ text: "a steer", status: "delivered", execution }],
+    )
+    assert.strictEqual(yield* sessionStore.openExecution(id), execution)
+  }),
+)
+
+test(
+  "a steer to a working session of a typed harness that cannot take typed text mid-turn (agy) interrupts the execution first",
   Effect.gen(function* () {
     const herdr = yield* FakeRuntime
     const repo = yield* makeRepository

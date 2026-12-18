@@ -98,6 +98,7 @@ export const AGY: HarnessDefinition = {
 
 export const GROK: HarnessDefinition = {
   delivery: "typed",
+  typedSteer: true,
   id: "grok",
   binary: "grok",
   ownHarnessSessionId: true,
