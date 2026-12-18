@@ -168,7 +168,6 @@ export interface AgentCard {
   readonly role: string | null
   readonly startedBy: string | null
   readonly issues: readonly VibestIssue[]
-  readonly asks: readonly VibestAttention[]
 }
 
 export interface AgentCards {
@@ -185,7 +184,7 @@ const URGENCY = {
   unknown: 0,
 } as const satisfies Record<AgentStatus, number>
 
-const urgency = (card: AgentCard): number => (card.asks.length > 0 ? 2 : URGENCY[shownStatus(card.session)])
+const urgency = (card: AgentCard): number => URGENCY[shownStatus(card.session)]
 
 const byUrgencyThenRecent = (a: AgentCard, b: AgentCard): number =>
   urgency(b) - urgency(a) || (b.session.session.activeAt ?? 0) - (a.session.session.activeAt ?? 0)
@@ -193,11 +192,7 @@ const byUrgencyThenRecent = (a: AgentCard, b: AgentCard): number =>
 export const projectRows = (group: ProjectGroup | undefined): AgentRow[] =>
   (group?.sessions ?? []).map((session) => ({ session, depth: 0 }))
 
-export const agentCards = (
-  rows: readonly AgentRow[],
-  issues: readonly VibestIssue[],
-  attention: readonly VibestAttention[],
-): AgentCards => {
+export const agentCards = (rows: readonly AgentRow[], issues: readonly VibestIssue[]): AgentCards => {
   const names = new Map(rows.map((row) => [sessionKey(row.session.session), row.session.session.title]))
 
   const cards = rows.map(({ session }): AgentCard => ({
@@ -211,12 +206,9 @@ export const agentCards = (
         ? null
         : session.session.agent,
     issues: issues.filter((issue) => issue.sessions.some((ref) => sameSession(ref, session.session))),
-    asks: attention.filter(
-      (item) => item.resolvedAt === null && item.sessionId !== null && sameSession(item, session.session),
-    ),
   }))
 
-  const active = cards.filter((card) => card.asks.length > 0 || isBusy(shownStatus(card.session)))
+  const active = cards.filter((card) => isBusy(shownStatus(card.session)))
   const finished = cards.filter((card) => !active.includes(card))
 
   return { active: active.sort(byUrgencyThenRecent), finished: finished.sort(byUrgencyThenRecent) }
@@ -277,20 +269,23 @@ export const focusOf = (
 ): Focus => {
   const all = [...cards.active, ...cards.finished]
 
+  const open = attention.filter((ask) => ask.resolvedAt === null)
+
   const status = projectStatus(
     all.map((card) => card.session),
-    attention.filter((ask) => ask.resolvedAt === null).length,
+    open.length,
   )
 
+  const asks = (card: AgentCard, ask: VibestAttention): boolean =>
+    ask.sessionId !== null && sameSession(ask, card.session.session)
+
   const quiet = (card: AgentCard, kind: "working" | "stuck"): boolean =>
-    focusOfStatus[shownStatus(card.session)] === kind && card.asks.length === 0
+    focusOfStatus[shownStatus(card.session)] === kind && !open.some((ask) => asks(card, ask))
 
-  const asked = attention.flatMap((ask): FocusItem[] => {
-    const session = all.find((card) => card.asks.includes(ask))?.session ?? null
+  const asked = open.map((ask): FocusItem => {
+    const session = all.find((card) => asks(card, ask))?.session ?? null
 
-    return ask.resolvedAt === null
-      ? [{ kind: "attention", id: ask.attentionId, title: ask.summary, detail: session?.session.title ?? "", session }]
-      : []
+    return { kind: "attention", id: ask.attentionId, title: ask.summary, detail: session?.session.title ?? "", session }
   })
 
   const stuck = all.flatMap((card) =>

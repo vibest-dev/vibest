@@ -106,7 +106,7 @@ export const overviewBody = (
   const group = shown?.group
   const issues = bundle?.issues ?? []
   const attention = bundle?.attention ?? []
-  const cards = agentCards(projectRows(group), issues, attention)
+  const cards = agentCards(projectRows(group), issues)
   const focus = focusOf(cards, issues, attention)
 
   return v_flex()
