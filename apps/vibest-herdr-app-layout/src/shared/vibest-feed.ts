@@ -4,8 +4,9 @@ import { AUTHORIZATION_HEADER, bearer, PROTOCOL_HEADER } from "@vibest/schema/he
 import { PROTOCOL } from "@vibest/schema/version"
 import type { AsyncContext } from "gpui-kit"
 
+import { requestText } from "./raw-http.ts"
 import { SseResponse } from "./sse.ts"
-import { target, type Success } from "./vibest-api.ts"
+import { requestFor, type Success } from "./vibest-api.ts"
 import { NOT_CONNECTED, refusalNote, type WatchedState } from "./vibest-model.ts"
 import { VIEW } from "./view-state-slots.ts"
 import {
@@ -160,11 +161,9 @@ export class VibestFeed {
 
     const socket = await this.host.connect(d.port)
     const sse = new SseResponse()
-    const headers = Object.entries(auth(d)).map(([k, v]) => `${k}: ${v}\r\n`)
+    const { path, init } = requestFor(auth(d), "event.subscribe")
 
-    await socket.write(
-      `GET ${target("event.subscribe")} HTTP/1.0\r\naccept: text/event-stream\r\n${headers.join("")}\r\n`,
-    )
+    await socket.write(requestText(path, { ...init, headers: { ...init.headers, accept: "text/event-stream" } }))
 
     const order = new ListOrder()
 
