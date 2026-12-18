@@ -24,18 +24,20 @@ arrive through the wake line (S86).
 
 `vibest send --steer` is delivered at the session's next step without stopping it; a harness that cannot take it
 mid-turn is interrupted first. Claude Code, Pi and OpenCode take it between tool calls under the line `Steer: arrived
-while you worked.`, the model's next request carries it, and its row is delivered into that execution. Several steers
+while you worked.`, the model's next request carries it, and its row is delivered into that execution. grok gets it
+typed under the same line with a plain Enter while it works (it runs with `GROK_FOLLOW_UP_BEHAVIOR=steer`), hands it to
+the model at its next tool or model step, and answers it in the same execution; its row is delivered into that execution
+when the typing succeeds, and the execution's reply is the one that answers the steer. Several steers
 waiting together go in one batch, in the order they were sent. A plain send made meanwhile still waits for the execution to end (S2),
-and a session that makes no further tool call gets the steer when the execution ends, first. A typed harness (agy,
-grok) has its running execution ended interrupted, as with `vibest interrupt`, and the steer is the next input, before
+and a session that makes no further tool call gets the steer when the execution ends, first. agy, a typed harness that cannot take typed text mid-turn, has its running execution ended interrupted, as with `vibest interrupt`, and the steer is the next input, before
 any message queued earlier, batched as in S2 and S70; that needs the right to interrupt the session as well as to send
-to it. To a pull harness a steer needs only the right to send. A routed steer must reach the owner live. A queued return to the sender’s origin cannot steer ([M2](environments.md#m2-messages-survive-a-lost-connection)).
+to it. To a pull harness or grok a steer needs only the right to send. A routed steer must reach the owner live. A queued return to the sender’s origin cannot steer ([M2](environments.md#m2-messages-survive-a-lost-connection)).
 On an idle session it is a plain send, a session waiting for a free slot keeps its place, and on a session with no live
 process it is plain pending input, which starts or resumes the session.
 
 ## S85. A steer reaches a working session between tool calls
 
-A steer sent to a Claude Code, Pi or OpenCode session while it runs a tool call is in the model's next request of the
+A steer sent to a Claude Code, Pi, OpenCode or grok session while it runs a tool call is in the model's next request of the
 same execution, and its row is delivered into that execution; nothing is interrupted. A plain send made at the same time
 is delivered after the execution ends, in the next execution.
 
@@ -51,7 +53,7 @@ steers first. Any other prompt takes nothing.
 A harness that takes messages typed into its input box (agy, grok) gets nothing cleared before a message. That is
 not a promise that an unsent draft stays unsent. On herdr-core the message waits behind the draft only for the core's
 own hold after the person's last key; a draft left longer is submitted together with the message. On herdr and Rex,
-which have no hold, the message is typed after the draft and submitted with it at once. The harness's clear keys follow the tracked open execution after an observed stop: `Typed.prompt` for a typed handoff, or `openFirst` for the launch's first message in argv. `session.interrupt`, a steered `session.send`, `session.stop`, and `session.archive` call that interrupt. The stop is observed when that execution completed, failed, or was interrupted through its end hook within the stop wait; the terminal status is not read. The keys remove the prompt the harness drew back, and can erase a draft the person typed while that execution was running. An unobserved stop sends no keys. Check `S80` types the draft through an
+which have no hold, the message is typed after the draft and submitted with it at once. The harness's clear keys follow the tracked open execution after an observed stop: `Typed.prompt` for a typed handoff, or `openFirst` for the launch's first message in argv. `session.interrupt`, a steered `session.send` to agy, `session.stop`, and `session.archive` call that interrupt; a steer to a busy grok is typed with Enter and interrupts nothing. The stop is observed when that execution completed, failed, or was interrupted through its end hook within the stop wait; the terminal status is not read. The keys remove the prompt the harness drew back, and can erase a draft the person typed while that execution was running. An unobserved stop sends no keys. Check `S80` types the draft through an
 attached herdr-core client into a typed harness definition running a real Pi, and reads the screen and what the model
 received: the draft is still on screen, or it went out with the message.
 
@@ -74,7 +76,7 @@ when its end hook comes seconds after the idle report, with no lost execution an
 ## S54. A first task is delivered once
 
 A session's original message is the one recorded with the session when it is created. It belongs to one execution, and
-no other message is delivered into that execution, except a steer: Claude Code, Pi and OpenCode take one into it at
+no other message is delivered into that execution, except a steer: Claude Code, Pi, OpenCode and grok take one into it at
 their next tool call (S74). It is marked delivered only when a handoff report names its id. Launch arguments alone never
 do. Any other message that arrives while that execution is still open stays out of it.
 
