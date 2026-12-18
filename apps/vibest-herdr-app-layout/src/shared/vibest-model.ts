@@ -50,6 +50,11 @@ export const shownStatus = (s: VibestSession): AgentStatus =>
 
 export const runningInHc = (s: VibestSession): boolean => s.session.terminal?.runtime === "hc"
 
+export const runningAgents = (sessions: readonly VibestSession[], parent: SessionRef): VibestSession[] =>
+  sessions
+    .filter((s) => s.session.environmentId === parent.environmentId && s.session.parentSessionId === parent.sessionId)
+    .flatMap((s) => [...runningAgents(sessions, s.session), ...(runningInHc(s) ? [s] : [])])
+
 export type VibestEnvironment = typeof Environment.Info.Encoded
 
 export const loginCommand = (environmentId: string): string => `vibest environment login ${environmentId}`

@@ -1,7 +1,15 @@
 import { describe, expect, it } from "vitest"
 
 import { environmentOf, LOCAL, MINI, mockState, sessionOf } from "./vibest-mock.ts"
-import { cannotWatch, hiddenTerminalNote, MODS_OUTDATED, NOT_CONNECTED, REFUSED, refusalNote } from "./vibest-model.ts"
+import {
+  cannotWatch,
+  hiddenTerminalNote,
+  MODS_OUTDATED,
+  NOT_CONNECTED,
+  REFUSED,
+  refusalNote,
+  runningAgents,
+} from "./vibest-model.ts"
 
 describe("watch notes", () => {
   it("tells the person to update the mods when vibest refuses their protocol", () => {
@@ -16,6 +24,23 @@ describe("watch notes", () => {
   it("counts every failed connection as not watching, and waiting or live as watching", () => {
     expect([NOT_CONNECTED, MODS_OUTDATED, REFUSED].map(cannotWatch)).toEqual([true, true, true])
     expect(["", "Connecting…", "Reconnecting to vibest…"].map(cannotWatch)).toEqual([false, false, false])
+  })
+})
+
+describe("runningAgents", () => {
+  it("lists the running agents a session started, deepest first, on its own machine only", () => {
+    const hc = { runtime: "hc" as const, target: { address: "t1" } }
+    const root = sessionOf({ sessionId: "root", terminal: hc })
+    const idle = sessionOf({ sessionId: "idle", parentSessionId: "root" })
+    const grand = sessionOf({ sessionId: "grand", parentSessionId: "idle", terminal: hc })
+    const child = sessionOf({ sessionId: "child", parentSessionId: "root", terminal: hc })
+    const elsewhere = sessionOf({ sessionId: "away", parentSessionId: "root", environmentId: MINI, terminal: hc })
+
+    expect(runningAgents([root, idle, grand, child, elsewhere], root.session).map((s) => s.session.sessionId)).toEqual([
+      "grand",
+      "child",
+    ])
+    expect(runningAgents([root], root.session)).toEqual([])
   })
 })
 
