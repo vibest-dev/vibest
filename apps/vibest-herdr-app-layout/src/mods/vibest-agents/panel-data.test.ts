@@ -388,7 +388,7 @@ describe("agentCards", () => {
     updatedAt: 1,
   })
 
-  it("puts the agents that need the person first, then those working, and sets the finished ones apart", () => {
+  it("orders agents by their own status, the stuck first, and sets the finished ones apart", () => {
     const rows = [
       {
         session: makeSession({
@@ -427,42 +427,14 @@ describe("agentCards", () => {
       },
     ]
 
-    const attention: VibestAttention[] = [
-      {
-        environmentId: LOCAL,
-        attentionId: Attention.ID.make("att_000000000001AttentionAtten"),
-        projectId: "prj_1",
-        sessionId: "c",
-        issueId: null,
-        summary: "Which branch?",
-        ui: null,
-        createdAt: 1,
-        updatedAt: 1,
-        resolvedAt: null,
-      },
-      {
-        environmentId: LOCAL,
-        attentionId: Attention.ID.make("att_000000000002AttentionAtten"),
-        projectId: "prj_1",
-        sessionId: "a",
-        issueId: null,
-        summary: "Answered already",
-        ui: null,
-        createdAt: 1,
-        updatedAt: 1,
-        resolvedAt: 2,
-      },
-    ]
+    const cards = agentCards(rows, [issue(2, ["a"]), issue(1, ["b"]), issue(3, ["a"])])
 
-    const cards = agentCards(rows, [issue(2, ["a"]), issue(1, ["b"]), issue(3, ["a"])], attention)
-
-    expect(cards.active.map((card) => card.session.session.sessionId)).toEqual(["c", "d", "b"])
-    expect(cards.finished.map((card) => card.session.session.sessionId)).toEqual(["a"])
-    expect(cards.active[0]).toMatchObject({ startedBy: "Helper B", issues: [], role: "coordinator" })
-    expect(cards.active[0]?.asks.map((ask) => ask.summary)).toEqual(["Which branch?"])
-    expect(cards.active[2]?.issues.map((each) => each.number)).toEqual([1])
-    expect(cards.finished[0]).toMatchObject({ startedBy: null, asks: [], role: "helper" })
-    expect(cards.finished[0]?.issues.map((each) => each.number)).toEqual([2, 3])
+    expect(cards.active.map((card) => card.session.session.sessionId)).toEqual(["d", "b"])
+    expect(cards.finished.map((card) => card.session.session.sessionId)).toEqual(["c", "a"])
+    expect(cards.finished[0]).toMatchObject({ startedBy: "Helper B", issues: [], role: "coordinator" })
+    expect(cards.active[1]?.issues.map((each) => each.number)).toEqual([1])
+    expect(cards.finished[1]).toMatchObject({ startedBy: null, role: "helper" })
+    expect(cards.finished[1]?.issues.map((each) => each.number)).toEqual([2, 3])
   })
 })
 
@@ -530,7 +502,7 @@ describe("focusOf", () => {
     const rows = [row("w", "Asker", "working"), row("b", "Stuck", "blocked"), row("d", "Finisher", "idle")]
 
     const focus = focusOf(
-      agentCards([...rows, row("i", "Old", "idle"), row("r", "Runner", "working")], issues, attention),
+      agentCards([...rows, row("i", "Old", "idle"), row("r", "Runner", "working")], issues),
       issues,
       attention,
     )
@@ -549,7 +521,7 @@ describe("focusOf", () => {
 
   it("opens Issues for a review issue without a live terminal", () => {
     const review = issue(3, "in_review", [])
-    const focus = focusOf(agentCards([], [review], []), [review], [])
+    const focus = focusOf(agentCards([], [review]), [review], [])
 
     expect(focusCardTarget(focus.toReview[0]!)).toBe("issues")
   })
@@ -575,7 +547,7 @@ describe("focusOf", () => {
     }
 
     const overview = (sessions: VibestSession[], attention: VibestAttention[]) =>
-      focusOf(agentCards(projectRows({ ...group, sessions }), [], attention), [], attention)
+      focusOf(agentCards(projectRows({ ...group, sessions }), []), [], attention)
 
     const waiting = [root("blocked"), sub("idle")]
     const asked = [root("done"), sub("done")]
@@ -598,10 +570,10 @@ describe("focusOf", () => {
   })
 
   it("says so when nothing needs the person", () => {
-    const quiet = focusOf(agentCards([row("r", "Runner", "working"), row("i", "Old", "idle")], [], []), [], [])
+    const quiet = focusOf(agentCards([row("r", "Runner", "working"), row("i", "Old", "idle")], []), [], [])
 
     expect(quiet.headline).toBe("Nothing needs you. 1 working")
-    expect(focusOf(agentCards([row("i", "Old", "idle")], [], []), [], []).headline).toBe("Nothing needs you")
+    expect(focusOf(agentCards([row("i", "Old", "idle")], []), [], []).headline).toBe("Nothing needs you")
   })
 })
 

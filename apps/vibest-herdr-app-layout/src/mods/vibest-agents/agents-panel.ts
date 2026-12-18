@@ -109,10 +109,9 @@ const agentCard = (
         )
         .when(item.role !== null, (el) => el.child(cardAttribute(t, item.role ?? "")))
         .child(div().flex_1())
-        .child(statusText(t, item.asks.length > 0 ? "blocked" : shownStatus(s)))
+        .child(statusText(t, shownStatus(s)))
         .child(div().flex_none().text_size(META).text_color(t.dim).child(relativeTime(s.session.activeAt, now))),
     )
-    .children(item.asks.map((ask) => readable(ask.attentionId, ask.summary).text_size(BODY).text_color(t.foreground)))
     .when(placed, (el) =>
       el.child(
         h_flex()
@@ -147,7 +146,7 @@ export const agentsBody = (
 ): Element => {
   const group = shown?.group
   const rows = shown ? groupAgents(shown.group, shown.top) : []
-  const cards = agentCards(rows, bundle?.issues ?? [], bundle?.attention ?? [])
+  const cards = agentCards(rows, bundle?.issues ?? [])
   const offline = projectOfflineEnvironments(group, state.environments)
   const folding = cards.active.length > 0 && cards.finished.length > 1
   const finishedShown = !folding || ui.flipped.has(FINISHED)

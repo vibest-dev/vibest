@@ -83,7 +83,7 @@ withdrew itself, or one its archive resolved, is not told.
 The local interface lists a Project's items, reads their ui, resolves them and replies (`attention.list`, `experimental.attention.ui`,
 `attention.resolve` with a message) by naming the Project's id; without an id `attention.list` lists every Project's items. From a repository that is no Project every attention command answers
 `ProjectNotFound` and records nothing (P14).
-In herdr-app, Overview and Agents show attention items. The Issues tab lists only issues and its badge counts open issues.
+In herdr-app, Overview shows attention items; an Agents card shows only its agent's own status. The Issues tab lists only issues and its badge counts open issues.
 
 ## S14. Several repositories
 
