@@ -2,7 +2,7 @@ import type { Socket } from "net"
 
 import { expect, it } from "vitest"
 
-import { exchange, requestText, responseOf } from "./raw-http.ts"
+import { httpClient, requestText, responseOf } from "./http-client.ts"
 
 const bytes = (text: string) => new TextEncoder().encode(text)
 
@@ -37,6 +37,23 @@ it("reads a response split over several reads until the peer closes, then closes
     close: () => void (closed = true),
   }
 
-  expect(await exchange(socket, "/", { method: "GET", headers: {} })).toEqual({ status: 200, text: '{"ok":true}' })
+  expect(await httpClient(async () => socket).send("/")).toEqual({ status: 200, text: '{"ok":true}' })
   expect(closed).toBe(true)
+})
+
+it("opens a stream: writes the request and hands over the socket unread", async () => {
+  const written: string[] = []
+  let closed = false
+
+  const socket: Socket = {
+    write: async (text) => void written.push(text),
+    read: async () => null,
+    close: () => void (closed = true),
+  }
+
+  expect(await httpClient(async () => socket).open("/api/event", { headers: { accept: "text/event-stream" } })).toBe(
+    socket,
+  )
+  expect(written).toEqual(["GET /api/event HTTP/1.0\r\nconnection: close\r\naccept: text/event-stream\r\n\r\n"])
+  expect(closed).toBe(false)
 })

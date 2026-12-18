@@ -63,13 +63,14 @@ const stream = (...events: string[]) =>
 
 it("uses the inventory owner when a peer connects first and there are no local projects", async () => {
   const reads: [string, boolean][] = []
+  const written: string[] = []
   const frames = [stream(connected(MINI), connected(LOCAL))]
   const peer = { ...environmentOf(MINI, "local", "connected"), here: [{ runtime: "hc", visible: true, as: "mini-hc" }] }
 
   const host: FeedHost = {
     server: async () => ({ url: "http://test", port: 1000, token: "t" }),
     connect: async () => ({
-      write: async () => undefined,
+      write: async (text) => void written.push(text),
       read: async () => frames.shift() ?? new Promise(() => undefined),
       close: () => undefined,
     }),
@@ -94,6 +95,9 @@ it("uses the inventory owner when a peer connects first and there are no local p
   ])
   expect(feed.state.localEnvironmentId).toBe(LOCAL)
   expect(feed.state.environments).toEqual([peer])
+  expect(written).toEqual([
+    "GET /api/event HTTP/1.0\r\nconnection: close\r\nauthorization: Bearer t\r\nvibest-protocol: 68\r\naccept: text/event-stream\r\n\r\n",
+  ])
 })
 
 it("starts against an empty daemon without consuming machine-keyed actions, tabs or cached sessions", async () => {
