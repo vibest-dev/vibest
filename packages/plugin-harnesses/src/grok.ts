@@ -65,6 +65,7 @@ export const grok: Harness.HarnessDefinition = {
   id: "grok",
   binary: "grok",
   delivery: "typed",
+  typedSteer: true,
   ownHarnessSessionId: true,
   systemPromptInPrompt: false,
   interrupt: { keys: ["ctrl+c"] },
@@ -82,6 +83,7 @@ export const grok: Harness.HarnessDefinition = {
     i.pluginDir,
     ...opt("--model", i.model),
   ],
+  launchEnv: () => ({ GROK_FOLLOW_UP_BEHAVIOR: "steer" }),
   models: { args: () => ["models"], answer: grokModels },
   harnessSessionIdOf: (event) => text(event.sessionId),
   prompt: (event) =>
