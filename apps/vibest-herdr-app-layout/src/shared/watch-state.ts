@@ -35,8 +35,6 @@ type WireStatus = typeof Session.Status.Encoded
 
 type WireIssue = WatchedState["issues"][number]
 
-type WireTerminal = WireSession["terminal"]
-
 type Handlers = { readonly [T in Type]?: (state: WatchedState, event: EventOf[T], now: number) => WatchedState }
 
 export interface Failure {
@@ -85,9 +83,6 @@ const project = (p: WireProject, environmentId: string, now: number): VibestProj
   changedAt: now,
 })
 
-const herdrAddress = (t: WireTerminal): string | null =>
-  t?.runtime === "hc" && t.environmentId === undefined ? (t.target.address ?? null) : null
-
 const branchOf = (git: WireStatus["git"]): string =>
   (git?.type === "known" ? git.branch : "")
     .split("\n")
@@ -108,7 +103,7 @@ const session = (
   session: s,
   local: s.environmentId === localEnvironmentId,
   parent: s.parentSessionId,
-  address: herdrAddress(s.terminal),
+  address: null,
   status: before?.status ?? UNOBSERVED.status,
   branch: before?.branch ?? UNOBSERVED.branch,
 })
@@ -409,12 +404,11 @@ export const leading = (sessions: readonly VibestSession[]): VibestSession[] => 
   )
 }
 
-const offline = (state: VibestState, s: VibestSession): boolean =>
-  state.environments.some((e) => e.environmentId === s.session.environmentId && e.status !== "connected")
+export const watchState = <S extends VibestState>(state: S): S => ({ ...state, sessions: leading(state.sessions) })
 
-export const watchState = <S extends VibestState>(state: S): S => ({
+export const placed = <S extends VibestState>(state: S, live: ReadonlyMap<string, string>): S => ({
   ...state,
-  sessions: leading(state.sessions).map((s) => (s.address !== null && offline(state, s) ? { ...s, address: null } : s)),
+  sessions: state.sessions.map((s) => (runningInHc(s) ? { ...s, address: live.get(s.session.sessionId) ?? null } : s)),
 })
 
 export const published = (state: WatchedState): Published => {

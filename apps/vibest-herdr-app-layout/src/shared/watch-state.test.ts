@@ -17,6 +17,7 @@ import {
   type Lists,
   listsRead,
   leading,
+  placed,
   published,
   repliesOf,
   RECENT_REPLIES,
@@ -119,7 +120,6 @@ describe("the lists read after server.connected", () => {
       session: { sessionId: "s1" },
       status: "working",
       branch: "main",
-      address: "t1r",
     })
     expect(client.state.harnesses).toEqual([
       { environmentId: LOCAL, harnesses: [{ id: "pi", availability: "available" }] },
@@ -184,20 +184,10 @@ describe("the lists read after server.connected", () => {
 })
 
 describe("events after the lists", () => {
-  it("only uses hc addresses projected for this computer and never guesses a machine from an owner", () => {
+  it("keeps a peer's session in its own project and drops it by id and machine", () => {
     const peer = SESSION("remote", MINI)
     const client = ready().deliver(event("session.updated", JSON.stringify({ session: peer }), MINI))
-    expect(client.state.sessions.map((s) => s.address)).toEqual(["t1r", "hc-mini/t1r"])
-    client.deliver(
-      event(
-        "session.updated",
-        JSON.stringify({
-          session: { ...peer, terminal: { runtime: "hc", environmentId: MINI, target: { address: "t1r" } } },
-        }),
-        MINI,
-      ),
-    )
-    expect(client.state.sessions.map((s) => s.address)).toEqual(["t1r", null])
+
     client.deliver(event("project.updated", JSON.stringify({ project: PROJECT() }), MINI))
     const remote = projectGroups(client.state).find((group) => group.members[0]?.environmentId === MINI)!
 
@@ -420,23 +410,30 @@ describe("leading", () => {
     ).toEqual(shown.sessions.map((s) => [s.session.sessionId, s.parent]))
     expect(projectGroups(shown).flatMap((g) => g.tops.map((s) => s.session.sessionId))).toEqual(["child", "kept"])
   })
+})
 
-  it("gives a session on an environment that is not connected no address, so opening its project picks one it can show", () => {
-    const base = ready().state
+describe("placed", () => {
+  it("addresses each session by the live terminal labelled with it, whatever its environment last reported", () => {
+    const hc = (sessionId: string, environmentId = LOCAL) =>
+      sessionOf({ sessionId, projectId: "p1", environmentId, address: "stale/t0" })
 
     const sessions = [
-      sessionOf({ sessionId: "here", projectId: "p1", address: "t1" }),
-      sessionOf({ sessionId: "away", projectId: "p1", environmentId: DEVBOX, address: "devbox/t2" }),
-      sessionOf({ sessionId: "mini", projectId: "p1", environmentId: MINI, address: "mini/t3" }),
+      hc("here"),
+      hc("unplaced", MINI),
+      hc("gone"),
+      { ...sessionOf({ sessionId: "acp", projectId: "p1" }), address: "t9" },
     ]
 
-    const environments = [environmentOf(DEVBOX, "devbox", "unreachable"), environmentOf(MINI, "mac-mini", "connected")]
-    const shown = watchState({ ...base, environments, sessions })
-
-    expect(shown.sessions.map((s) => [s.session.sessionId, s.address])).toEqual([
+    const live = new Map([
       ["here", "t1"],
-      ["away", null],
-      ["mini", "mini/t3"],
+      ["unplaced", "mini/t3"],
+    ])
+
+    expect(placed({ ...ready().state, sessions }, live).sessions.map((s) => [s.session.sessionId, s.address])).toEqual([
+      ["here", "t1"],
+      ["unplaced", "mini/t3"],
+      ["gone", null],
+      ["acp", "t9"],
     ])
   })
 })

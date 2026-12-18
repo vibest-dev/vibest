@@ -5,7 +5,7 @@ import type { Issue } from "@vibest/schema/issue"
 import type { Project } from "@vibest/schema/project"
 import { projectNotesPath } from "@vibest/schema/project-folder"
 import type { AsyncContext } from "gpui-kit"
-import { appHome, home, readTextFile, setShared, shared } from "herdr"
+import { appHome, home, readTextFile, setShared, shared, terminals } from "herdr"
 
 import { httpClient } from "./http-client.ts"
 import { refusalFrom, VibestdError } from "./refusal.ts"
@@ -35,6 +35,7 @@ import {
   issuesOf,
   type Lists,
   pendingEnvironments,
+  placed,
   repliesOf,
   viewOf,
   watchState,
@@ -185,6 +186,9 @@ const lists = async (environmentId: string, local: boolean): Promise<Lists> => {
 
 const LEASE = SIGNAL.watchLease
 
+const sessionTerminals = (): ReadonlyMap<string, string> =>
+  new Map(terminals().flatMap((t) => (t.labels?.["vibest.session"] ? [[t.labels["vibest.session"], t.address]] : [])))
+
 const host: FeedHost = {
   server,
   connect: (port) => net.connect("127.0.0.1", port),
@@ -218,7 +222,7 @@ export class SharedVibestState {
       this.value = viewOf(raw, CONNECTING)
     }
 
-    return this.value
+    return placed(this.value, sessionTerminals())
   }
 
   get harnesses(): readonly HarnessList[] {
@@ -266,7 +270,7 @@ export class WatchOwner {
   owning = false
 
   get state(): VibestState {
-    return watchState(this.owning ? this.feed.state : this.seen.state)
+    return watchState(this.owning ? placed(this.feed.state, sessionTerminals()) : this.seen.state)
   }
 
   get pendingEnvironments(): ReadonlySet<string> | null {
