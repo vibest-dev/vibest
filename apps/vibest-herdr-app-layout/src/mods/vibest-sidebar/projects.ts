@@ -12,7 +12,7 @@ import {
   writeTextFile,
 } from "herdr"
 
-import { processContextAction } from "../../shared/context-menu.ts"
+import { confirmStop, processContextAction } from "../../shared/context-menu.ts"
 import { type ProjectGroup, projectGroups } from "../../shared/project-groups.ts"
 import { FAVICONS, type MarkChoice } from "../../shared/project-mark.ts"
 import {
@@ -192,6 +192,8 @@ export class Projects implements ProjectsUi {
 
       return
     }
+
+    if (name === "confirm-stop") return confirmStop(this.cx)
 
     if (name === "recent") return switchRecentTab(groups, state.sessions, cx)
 
