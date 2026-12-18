@@ -4,6 +4,7 @@ import path from "node:path"
 import type { Check } from "../check.ts"
 import {
   ask,
+  creatorIn,
   entryRunMessage,
   heldModel,
   nextEntryRun,
@@ -98,12 +99,12 @@ const childRunModel = (child: string, flags: string) => {
     fetch: async (req) => {
       const { messages = [] } = (await req.json()) as { messages?: Array<Message> }
       const system = text(messages.find((m) => m.role === "system" || m.role === "developer"))
-      const vibest = /run `([^`]+) send ses_[0-9A-Za-z]{26} -- '<message>'`/.exec(system)?.[1]
+      const reports = creatorIn(system) !== undefined
       const last = messages.at(-1)
 
       const answer =
-        vibest !== undefined && last?.role === "user" && text(last).includes("run-child")
-          ? toolCall("call-run", "bash", { command: `${vibest} run --harness pi ${flags} -- '${ask(child)}'` })
+        reports && last?.role === "user" && text(last).includes("run-child")
+          ? toolCall("call-run", "bash", { command: `vibest run --harness pi ${flags} -- '${ask(child)}'` })
           : reply(text(last).includes(`done-${child}`) ? `done-${child}\nstatus: completed` : "ok")
 
       return new Response(answer, { headers: sseHeaders })
