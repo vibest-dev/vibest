@@ -196,3 +196,66 @@ it("does not apply the lists a read of a dropped connection answers after the ne
 
   expect(feed.state.sessions.map((s) => s.session.title)).toEqual(["new"])
 })
+
+it("reads a peer's lists again while a session's terminal there is not yet placed here, until it is", async () => {
+  const timers: Array<(cx: FakeContext) => void> = []
+  const frames = [stream(connected(MINI), connected(LOCAL))]
+
+  const peer = {
+    ...environmentOf(MINI, "mac-mini", "connected"),
+    here: [{ runtime: "hc", visible: true, as: "mac-mini" }],
+  }
+
+  const away = { runtime: "hc", environmentId: MINI, target: { address: "t1" } } as const
+  const placed = { runtime: "hc", target: { address: "mac-mini/t1" } } as const
+  const answers = [away, away, placed]
+
+  let reads = 0
+
+  const host: FeedHost = {
+    server: async () => ({ url: "http://test", port: 1000, token: "t" }),
+    connect: async () => ({
+      write: async () => undefined,
+      read: async () => frames.shift() ?? new Promise(() => undefined),
+      close: () => undefined,
+    }),
+    inventory: async () => ({ environmentId: LOCAL, data: [peer], cursor: {} }),
+    read: () => "",
+    write: () => undefined,
+    lists: async (environmentId) => {
+      if (environmentId !== MINI) return { projects: [], sessions: [], statuses: [], harnesses: [] }
+
+      const terminal = answers[Math.min(reads++, answers.length - 1)]!
+
+      return {
+        projects: [],
+        sessions: [sessionOf({ sessionId: "m1", environmentId: MINI, terminal }).session],
+        statuses: [],
+        harnesses: [],
+      }
+    },
+  }
+
+  const cx: FakeContext = {
+    spawn: (task) => void task(cx),
+    timer: { after: (_ms, again) => void timers.push(again) },
+    notify: () => undefined,
+  }
+
+  const feed = new VibestFeed(host, () => undefined)
+  const address = () => feed.state.sessions.find((s) => s.session.sessionId === "m1")?.session.terminal
+
+  feed.start(cx as never)
+  await expect.poll(() => address()).toEqual(away)
+
+  for (const expected of [away, placed]) {
+    await expect.poll(() => timers.length).toBe(1)
+    timers.shift()!(cx)
+    await expect.poll(() => address()).toEqual(expected)
+  }
+
+  feed.stop()
+
+  expect(reads).toBe(3)
+  expect(timers).toEqual([])
+})

@@ -20,12 +20,15 @@ import {
   NOTHING_PUBLISHED,
   published,
   RECONNECTING,
+  unplaced,
   repliesOf,
   viewOf,
   withInventory,
 } from "./watch-state.ts"
 
 const RETRY_MS = 3000
+
+const REREADS = 10
 
 export const STATE = "vibest.environment.state"
 
@@ -123,7 +126,7 @@ export class VibestFeed {
     cx.notify()
   }
 
-  read(cx: AsyncContext, run: number, order: ListOrder, read: ListRead): void {
+  read(cx: AsyncContext, run: number, order: ListOrder, read: ListRead, rereads = REREADS): void {
     if (run !== this.run || order !== this.order || !order.current(read)) return
 
     cx.spawn(async (task) => {
@@ -142,14 +145,22 @@ export class VibestFeed {
       if (run !== this.run || order !== this.order || !order.current(read)) return
 
       if (lists === null) {
-        task.timer.after(RETRY_MS, (again) => this.read(again, run, order, read))
+        task.timer.after(RETRY_MS, (again) => this.read(again, run, order, read, rereads))
 
         return
       }
 
       const held = order.settle(read)
 
-      if (held !== null) this.set(task, listsRead(this.state, read, lists, held, Date.now()), run)
+      if (held === null) return
+
+      this.set(task, listsRead(this.state, read, lists, held, Date.now()), run)
+
+      if (rereads > 0 && unplaced(this.state, id))
+        task.timer.after(RETRY_MS, (again) => {
+          if (run === this.run && order === this.order && !order.held.has(id))
+            this.read(again, run, order, order.reread(id), rereads - 1)
+        })
     })
   }
 

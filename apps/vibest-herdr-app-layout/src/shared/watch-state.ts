@@ -333,12 +333,7 @@ export class ListOrder {
 
     if (!where) throw new Error("Missing event source environment ID")
 
-    if (event.type === "server.connected") {
-      this.count += 1
-      this.held.set(where, { id: this.count, events: [] })
-
-      return { apply: [], read: { environmentId: where, id: this.count } }
-    }
+    if (event.type === "server.connected") return { apply: [], read: this.reread(where) }
 
     if (event.type === "environment.removed" || event.type === "environment.updated") {
       if (event.type === "environment.removed") this.held.delete(event.data.environmentId)
@@ -356,6 +351,13 @@ export class ListOrder {
     return { apply: [], read: null }
   }
 
+  reread(environmentId: string): ListRead {
+    this.count += 1
+    this.held.set(environmentId, { id: this.count, events: [] })
+
+    return { environmentId, id: this.count }
+  }
+
   current(read: ListRead): boolean {
     return this.held.get(read.environmentId)?.id === read.id
   }
@@ -369,6 +371,17 @@ export class ListOrder {
 
     return held.events
   }
+}
+
+export const unplaced = (state: VibestState, environmentId: string): boolean => {
+  const here = state.environments.find((e) => e.environmentId === environmentId)?.here ?? []
+
+  return state.sessions.some(
+    ({ session: { environmentId: where, terminal } }) =>
+      where === environmentId &&
+      terminal?.environmentId !== undefined &&
+      here.some((h) => h.runtime === terminal.runtime && h.visible),
+  )
 }
 
 export const listsRead = (state: WatchedState, read: ListRead, lists: Lists, held: readonly Item[], now: number) =>
