@@ -2,7 +2,7 @@ import type { DefinedEndpoint } from "@vibest/protocol/api"
 import { ENVIRONMENT_ID_HEADER, PROJECT_HEADER } from "@vibest/schema/headers"
 import type { Schema } from "effect"
 
-import type { RawRequest } from "./raw-http.ts"
+import type { HttpRequest } from "./http-client.ts"
 
 type Operation<Id> = Extract<DefinedEndpoint, { readonly identifier: Id }>
 
@@ -98,7 +98,7 @@ export const requestFor = <Id extends OperationId>(
 
   const method = ROUTES[id][0]
 
-  const init: RawRequest =
+  const init: HttpRequest =
     request?.payload === undefined
       ? { method, headers }
       : { method, headers: { ...headers, "content-type": "application/json" }, body: JSON.stringify(request.payload) }

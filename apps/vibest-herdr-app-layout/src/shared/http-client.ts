@@ -1,13 +1,13 @@
 import { Buffer } from "buffer"
 import type { Socket } from "net"
 
-export interface RawRequest {
+export interface HttpRequest {
   readonly method?: string
   readonly headers?: Readonly<Record<string, string>>
   readonly body?: string
 }
 
-export interface RawResponse {
+export interface HttpResponse {
   readonly status: number
   readonly text: string
 }
@@ -33,7 +33,7 @@ const joined = (parts: readonly Uint8Array[]): Uint8Array => {
 
 const utf8 = (bytes: Uint8Array): string => Buffer.from(bytes.slice()).toString("utf8")
 
-export const requestText = (path: string, { method = "GET", headers = {}, body }: RawRequest): string => {
+export const requestText = (path: string, { method = "GET", headers = {}, body }: HttpRequest): string => {
   const lines = Object.entries(headers).map(([k, v]) => `${k}: ${v}\r\n`)
   const length = body === undefined ? "" : `content-length: ${Buffer.from(body).length}\r\n`
 
@@ -54,7 +54,7 @@ const unchunked = (bytes: Uint8Array): Uint8Array => {
   }
 }
 
-export const responseOf = (bytes: Uint8Array): RawResponse => {
+export const responseOf = (bytes: Uint8Array): HttpResponse => {
   const end = indexOf(bytes, HEAD_END)
 
   if (end < 0) throw new Error("vibestd closed the connection before it answered")
@@ -66,16 +66,37 @@ export const responseOf = (bytes: Uint8Array): RawResponse => {
   return { status: Number(head.split(" ")[1]) || -1, text: utf8(chunked ? unchunked(body) : body) }
 }
 
-export const exchange = async (socket: Socket, path: string, request: RawRequest): Promise<RawResponse> => {
-  const read: Uint8Array[] = []
+export interface HttpClient {
+  readonly send: (path: string, request?: HttpRequest) => Promise<HttpResponse>
+  readonly open: (path: string, request?: HttpRequest) => Promise<Socket>
+}
 
-  try {
-    await socket.write(requestText(path, request))
+export const httpClient = (connect: () => Promise<Socket>): HttpClient => {
+  const open = async (path: string, request: HttpRequest = {}): Promise<Socket> => {
+    const socket = await connect()
 
-    for (let bytes = await socket.read(); bytes !== null; bytes = await socket.read()) read.push(bytes)
-  } finally {
-    socket.close()
+    try {
+      await socket.write(requestText(path, request))
+    } catch (error) {
+      socket.close()
+      throw error
+    }
+
+    return socket
   }
 
-  return responseOf(joined(read))
+  const send = async (path: string, request: HttpRequest = {}): Promise<HttpResponse> => {
+    const socket = await open(path, request)
+    const read: Uint8Array[] = []
+
+    try {
+      for (let bytes = await socket.read(); bytes !== null; bytes = await socket.read()) read.push(bytes)
+    } finally {
+      socket.close()
+    }
+
+    return responseOf(joined(read))
+  }
+
+  return { send, open }
 }

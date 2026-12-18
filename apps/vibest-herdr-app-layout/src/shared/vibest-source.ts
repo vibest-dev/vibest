@@ -7,7 +7,7 @@ import { projectNotesPath } from "@vibest/schema/project-folder"
 import type { AsyncContext } from "gpui-kit"
 import { appHome, home, readTextFile, setShared, shared } from "herdr"
 
-import { exchange } from "./raw-http.ts"
+import { httpClient } from "./http-client.ts"
 import { refusalFrom, VibestdError } from "./refusal.ts"
 import { type OperationId, type Payload, type RequestArgs, requestFor, type Success } from "./vibest-api.ts"
 import {
@@ -71,7 +71,7 @@ const call = async <Id extends OperationId>(id: Id, ...args: RequestArgs<Id>): P
 
   if (!d) throw new Error("vibestd is not running")
   const { path, init } = requestFor(auth(d), id, ...args)
-  const { status, text } = await exchange(await net.connect("127.0.0.1", d.port), path, init)
+  const { status, text } = await httpClient(() => net.connect("127.0.0.1", d.port)).send(path, init)
 
   if (status < 200 || status > 299)
     throw refusalFrom(status, text.startsWith("{") ? JSON.parse(text) : text === "" ? null : { message: text })
