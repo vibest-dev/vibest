@@ -1,6 +1,6 @@
 {
   "name": "@vibest/plugin",
-  "version": "0.0.4-beta.3",
+  "version": "0.0.4-beta.4",
   "description": "Authoring API for vibest plugins (experimental). vibestd provides this module to plugins at runtime.",
   "license": "Apache-2.0",
   "repository": {
