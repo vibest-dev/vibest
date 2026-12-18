@@ -420,4 +420,23 @@ describe("leading", () => {
     ).toEqual(shown.sessions.map((s) => [s.session.sessionId, s.parent]))
     expect(projectGroups(shown).flatMap((g) => g.tops.map((s) => s.session.sessionId))).toEqual(["child", "kept"])
   })
+
+  it("gives a session on an environment that is not connected no address, so opening its project picks one it can show", () => {
+    const base = ready().state
+
+    const sessions = [
+      sessionOf({ sessionId: "here", projectId: "p1", address: "t1" }),
+      sessionOf({ sessionId: "away", projectId: "p1", environmentId: DEVBOX, address: "devbox/t2" }),
+      sessionOf({ sessionId: "mini", projectId: "p1", environmentId: MINI, address: "mini/t3" }),
+    ]
+
+    const environments = [environmentOf(DEVBOX, "devbox", "unreachable"), environmentOf(MINI, "mac-mini", "connected")]
+    const shown = watchState({ ...base, environments, sessions })
+
+    expect(shown.sessions.map((s) => [s.session.sessionId, s.address])).toEqual([
+      ["here", "t1"],
+      ["away", null],
+      ["mini", "mini/t3"],
+    ])
+  })
 })
