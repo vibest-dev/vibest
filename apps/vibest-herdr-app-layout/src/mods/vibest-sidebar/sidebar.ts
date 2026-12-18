@@ -86,7 +86,7 @@ export class SidebarView {
       .bg(t.chrome)
       .gap(4)
       .pb(BOTTOM)
-      .overflow_y_scrollbar()
+      .overflow_y_scroll()
       .track_scroll(scroll)
       .on_size_change((_size, cx) => {
         if (revealIndex >= 0) {
