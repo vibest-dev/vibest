@@ -126,3 +126,15 @@ project scratchpad (`<scratchpad>/<sessionId>/`); another client that asks witho
 the hash of its content, so asking again for the same answer reuses it, and it is kept 7 days; an agent's file has its
 secrets redacted, as its answers do. `--full` prints the whole answer on stdout instead. Other clients of the HTTP API
 (herdr-app) send no `prefer` and always get the whole answer.
+
+## D18. Web UI sign-in
+
+`vibest web` (the `web.open` operation) prints a link to vibestd's web UI on its TCP listener,
+`http://127.0.0.1:<port>/web/enter?ticket=…&next=…`; `vibest web <path> [--to <session>]` opens a file of the
+project's folder for review instead of Home. The ticket is good for one sign-in within 60 seconds. Opening the link in a
+browser on this machine sets the `vibest_web` cookie (HttpOnly, SameSite=Strict, `Path=/`, valid until vibestd stops)
+and redirects to `next`; the bearer token never reaches the browser. With that cookie and `Host: 127.0.0.1:<port>`,
+`GET /web/*` serves the page (assets under `/web/assets/` cached as immutable, every other path the `no-cache` page
+shell), and the page's own `/api` calls are the user, as a bearer call is, when they also send `vibest-protocol`,
+`Sec-Fetch-Site: same-origin` and no foreign `Origin`. A wrong `Host` or `Origin` is 403, a page without the cookie 401. Every `/web` answer carries `Content-Security-Policy: default-src 'self'` (with inline styles, `data:` images
+and no framing), `X-Content-Type-Options: nosniff` and `Referrer-Policy: no-referrer`.

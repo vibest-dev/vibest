@@ -29,6 +29,7 @@ import * as Serve from "@vibest/server/serve"
 import * as Server from "@vibest/server/server"
 import * as TcpListener from "@vibest/server/tcp-listener"
 import { UpdateCheck } from "@vibest/server/update-check"
+import { WebAssets } from "@vibest/server/web-assets"
 import { LayerNode } from "@vibest/util/layer-node"
 import { Cause, Console, Duration, Effect, Exit, FileSystem, Layer, Option, type Runtime, Schema } from "effect"
 
@@ -44,6 +45,7 @@ import { httpServer, services } from "./platform.bun.ts"
 import * as PluginLoaderBun from "./plugin-loader.bun.ts"
 import { processes } from "./processes.bun.ts"
 import { sqlite } from "./sqlite.bun.ts"
+import { webFiles } from "./web-files.ts"
 
 const dropEnv = (names: ReadonlyArray<string>) => {
   for (const name of names) delete process.env[name]
@@ -121,6 +123,7 @@ export const replacements: LayerNode.Replacements = [
       }),
     ),
   ),
+  WebAssets.node.replace(WebAssets.filesNode(webFiles)),
   Identity.hostFactsNode.replace(
     Layer.succeed(Identity.HostFacts, { name: os.hostname(), id: hostId, pid: process.pid }),
   ),

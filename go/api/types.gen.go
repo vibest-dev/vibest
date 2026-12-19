@@ -116,6 +116,7 @@ var EndpointSessionInterrupt = Endpoint{ID: "session.interrupt", Method: "POST",
 var EndpointSessionRead = Endpoint{ID: "session.read", Method: "GET", Path: "/api/session/{sessionId}/read", SSE: false, JSON: true}
 var EndpointSessionSend = Endpoint{ID: "session.send", Method: "POST", Path: "/api/session/{sessionId}/send", SSE: false, JSON: true}
 var EndpointSessionStop = Endpoint{ID: "session.stop", Method: "POST", Path: "/api/session/{sessionId}/stop", SSE: false, JSON: true}
+var EndpointWebOpen = Endpoint{ID: "web.open", Method: "POST", Path: "/api/web", SSE: false, JSON: true}
 var EndpointWorktreeList = Endpoint{ID: "worktree.list", Method: "GET", Path: "/api/worktree", SSE: false, JSON: true}
 
 var AllEndpoints = []Endpoint{
@@ -225,6 +226,7 @@ var AllEndpoints = []Endpoint{
 	EndpointSessionRead,
 	EndpointSessionSend,
 	EndpointSessionStop,
+	EndpointWebOpen,
 	EndpointWorktreeList,
 }
 
@@ -318,6 +320,7 @@ var RouteSessionInterrupt = Route[SessionInterruptResponse]{EndpointSessionInter
 var RouteSessionRead = Route[SessionReadResponse]{EndpointSessionRead}
 var RouteSessionSend = Route[SessionSendResponse]{EndpointSessionSend}
 var RouteSessionStop = Route[SessionStopResponse]{EndpointSessionStop}
+var RouteWebOpen = Route[WebOpenResponse]{EndpointWebOpen}
 var RouteWorktreeList = Route[WorktreeListResponse]{EndpointWorktreeList}
 
 func (r Route[T]) Decode(data []byte) error {
@@ -503,6 +506,8 @@ func DecodeAnswer(id string, data []byte) (bool, error) {
 		return true, RouteSessionSend.Decode(data)
 	case "session.stop":
 		return true, RouteSessionStop.Decode(data)
+	case "web.open":
+		return true, RouteWebOpen.Decode(data)
 	case "worktree.list":
 		return true, RouteWorktreeList.Decode(data)
 	}
@@ -7336,6 +7341,30 @@ func (v *UsagePage) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
+type WebOpenInput struct {
+	Next string `json:"next"`
+}
+
+func (v WebOpenInput) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *WebOpenInput) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type WebOpened struct {
+	Url string `json:"url"`
+}
+
+func (v WebOpened) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *WebOpened) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
 type WorktreePageDataItemWorktreesItemRepositoriesItemStatus string
 
 const WorktreePageDataItemWorktreesItemRepositoriesItemStatusClean WorktreePageDataItemWorktreesItemRepositoriesItemStatus = "clean"
@@ -10477,5 +10506,9 @@ type SessionSendRequest = SessionSendInput
 type SessionSendResponse = SessionAck
 
 type SessionStopResponse = SessionAck
+
+type WebOpenRequest = WebOpenInput
+
+type WebOpenResponse = WebOpened
 
 type WorktreeListResponse = WorktreePage

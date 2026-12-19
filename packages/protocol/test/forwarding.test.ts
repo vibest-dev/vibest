@@ -28,6 +28,7 @@ describe("forwarding to another environment", () => {
       "session.attach": "process",
       "session.claim": "process",
       "session.run": "process",
+      "web.open": "process",
     })
 
     for (const method of Object.keys(ACCESS).filter((method) => !HERE.has(method))) {

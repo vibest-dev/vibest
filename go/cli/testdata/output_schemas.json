@@ -903,6 +903,33 @@
         ],
         "additionalProperties": false
       },
+      "WebOpened": {
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string",
+            "description": "A one-time link, valid for 60 seconds, that signs a browser in and opens next"
+          }
+        },
+        "required": [
+          "url"
+        ],
+        "additionalProperties": false
+      },
+      "WebOpenInput": {
+        "type": "object",
+        "properties": {
+          "next": {
+            "type": "string",
+            "pattern": "^\\/web\\/",
+            "description": "The web UI page to open after signing in, such as /web/ (Home)"
+          }
+        },
+        "required": [
+          "next"
+        ],
+        "additionalProperties": false
+      },
       "HeapSnapshotUnwritableEncoded": {
         "type": "object",
         "properties": {
@@ -11592,6 +11619,12 @@
         "type": "http",
         "scheme": "bearer",
         "description": "Bearer token vibestd wrote at its start; required on the TCP listener, not used on the Unix socket (401 Unauthorized, WWW-Authenticate: Bearer)"
+      },
+      "cookie": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "vibest_web",
+        "description": "TCP only: the web UI's sign-in, set by GET /web/enter with a one-time ticket from web.open (HttpOnly, SameSite=Strict, valid until vibestd stops)"
       }
     }
   },
@@ -15686,6 +15719,9 @@
     },
     "debug.heapDump": {
       "$ref": "#/components/schemas/DebugHeapDump"
+    },
+    "web.open": {
+      "$ref": "#/components/schemas/WebOpened"
     },
     "server.ping": {
       "$ref": "#/components/schemas/ServerInfo"
