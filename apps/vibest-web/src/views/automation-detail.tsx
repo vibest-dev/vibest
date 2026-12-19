@@ -145,8 +145,8 @@ export function AutomationDetailView({
                 <AlertDialogDescription>It stops running and leaves the list.</AlertDialogDescription>
               </AlertDialogHeader>
               <AlertDialogFooter>
-                <AlertDialogClose render={<Button variant="ghost" />}>Cancel</AlertDialogClose>
-                <Button disabled={remove.isPending} onClick={() => remove.mutate()} variant="destructive">
+                <AlertDialogClose render={<Button size="sm" variant="ghost" />}>Cancel</AlertDialogClose>
+                <Button disabled={remove.isPending} onClick={() => remove.mutate()} size="sm" variant="destructive">
                   Remove
                 </Button>
               </AlertDialogFooter>
