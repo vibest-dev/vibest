@@ -39,6 +39,8 @@ func returnedHelp(spec *Command, name string) string {
 	op := operationNamed(name)
 	text := ""
 	switch {
+	case op.Binary:
+		text = "the bytes " + op.ID + " answers, written to stdout unchanged"
 	case op.Returns == "":
 		text = "nothing; exit status 0 means it was done (" + op.ID + " answers no body)"
 	case op.Stream:

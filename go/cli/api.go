@@ -440,6 +440,10 @@ func apiRun(op *Operation, m *Matches) int {
 	if err != nil {
 		return exitText(rawErrorLine(err))
 	}
+	if op.Binary {
+		_, _ = os.Stdout.Write(data)
+		return 0
+	}
 	if len(data) > 0 {
 		printAnswer(data)
 	}
