@@ -10,9 +10,6 @@ export const issueKey = (environmentId: string, issueId: string) => ["issue", en
 
 export const sessionKey = (environmentId: string, sessionId: string) => ["session", environmentId, sessionId] as const
 
-export const automationKey = (environmentId: string, automationId: string) =>
-  ["automation", environmentId, automationId] as const
-
 export const issuesKey = (environmentId: string, projectId: string) => ["issues", environmentId, projectId] as const
 
 export const invalidateFor =

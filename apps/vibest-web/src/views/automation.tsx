@@ -1,3 +1,4 @@
+import { Link } from "@tanstack/react-router"
 import type { Automation } from "@vibest/schema/automation"
 import { relativeTime } from "@vibest/state/vibest-model"
 import { Button, Inline, Page, Stack, Text, Tile } from "@vibest/ui"
@@ -40,7 +41,17 @@ function AutomationTile({ item, project, now }: { item: VibestAutomation; projec
     <Tile>
       <Inline gap="sm" justify="between" wrap>
         <Inline gap="sm">
-          <Text truncate weight="medium">
+          <Text
+            render={
+              <Link
+                params={{ automationId: item.automationId }}
+                search={{ env: item.environmentId }}
+                to="/automation/$automationId"
+              />
+            }
+            truncate
+            weight="medium"
+          >
             {item.name}
           </Text>
           {project === null ? null : (

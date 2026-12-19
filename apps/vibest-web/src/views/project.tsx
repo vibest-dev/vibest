@@ -327,7 +327,12 @@ export function ProjectView({
       {tab === "agents" ? <AgentsTab place={found} /> : null}
       {tab === "issues" ? <IssuesTab place={found} /> : null}
       {tab === "overview" ? (
-        <Overview data={data} jumps={<Jumps place={found} />} {...(focusId !== undefined && { focusId })} />
+        <Overview
+          data={data}
+          jumps={<Jumps place={found} />}
+          member={found.member}
+          {...(focusId !== undefined && { focusId })}
+        />
       ) : null}
     </Page>
   )

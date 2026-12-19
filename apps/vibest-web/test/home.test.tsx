@@ -7,6 +7,7 @@ import { latestReply } from "../src/views/project.tsx"
 import {
   ASK,
   ask,
+  ASKER,
   AUTOMATION,
   automation,
   connected,
@@ -23,7 +24,7 @@ import {
   sessions,
   statuses,
 } from "./fixtures.ts"
-import { type Call, mount, type MountOptions } from "./harness.tsx"
+import { type Call, mount, type MountOptions, NO_CONTENT } from "./harness.tsx"
 
 const mounted: Array<ReturnType<typeof mount>> = []
 
@@ -591,5 +592,86 @@ describe("Agent page", () => {
     await userEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Archive" }))
     await waitFor(() => expect(app.calls.some((c) => c.route === `POST /api/session/${RUNNER}/archive`)).toBe(true))
     await waitFor(() => expect(app.router.state.location.pathname).toBe(`/p/${PROJECT}/agents`))
+  })
+})
+
+describe("Automation detail", () => {
+  const withAutomation = () => {
+    const answers = recorded()
+
+    answers.set("GET /api/automation", {
+      data: [{ ...automation, lastRunAt: 1, lastOutput: "2 PRs green", state: { seen: 2 } }],
+      cursor: {},
+    })
+    answers.set(`POST /api/automation/${AUTOMATION}/run-now`, automation)
+    answers.set(`DELETE /api/automation/${AUTOMATION}`, NO_CONTENT)
+
+    return answers
+  }
+
+  it("opens from the list and shows trigger, target, prompt, runs, last output and state", async () => {
+    const app = open("/automation", withAutomation())
+
+    await waitForConnection(app)
+    app.push(connected(1))
+    await userEvent.click(await screen.findByRole("link", { name: "PR gate" }))
+
+    expect(await screen.findByText("every 5m")).toBeDefined()
+    expect(screen.getByText("No target: the result is kept")).toBeDefined()
+    expect(screen.getByText("Check the PR")).toBeDefined()
+    expect(screen.getByText("2 PRs green")).toBeDefined()
+    expect(screen.getByText(/"seen": 2/)).toBeDefined()
+  })
+
+  it("pauses, runs now and removes", async () => {
+    const app = open(`/automation/${AUTOMATION}`, withAutomation())
+
+    await waitForConnection(app)
+    app.push(connected(1))
+    await userEvent.click(await screen.findByRole("button", { name: "Pause" }))
+    await waitFor(() =>
+      expect(app.calls.some((c) => c.route === `POST /api/automation/${AUTOMATION}/pause`)).toBe(true),
+    )
+
+    await userEvent.click(screen.getByRole("button", { name: "Run now" }))
+    await waitFor(() =>
+      expect(app.calls.some((c) => c.route === `POST /api/automation/${AUTOMATION}/run-now`)).toBe(true),
+    )
+
+    await userEvent.click(screen.getByRole("button", { name: "Remove" }))
+    await userEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Remove" }))
+    await waitFor(() => expect(app.calls.some((c) => c.route === `DELETE /api/automation/${AUTOMATION}`)).toBe(true))
+    await waitFor(() => expect(app.router.state.location.pathname).toBe("/automation"))
+  })
+})
+
+describe("Attention links", () => {
+  it("links a request to its asking agent and its issue", async () => {
+    const answers = recorded()
+
+    answers.set("GET /api/attention", { data: [{ ...ask, issueId: issues[1]!.issueId }], cursor: {} })
+
+    const app = open("/attention", answers)
+
+    await waitForConnection(app)
+    app.push(connected(1))
+
+    expect((await screen.findByRole("link", { name: "From Spec writer" })).getAttribute("href")).toBe(
+      `/p/${PROJECT}/agents/${ASKER}`,
+    )
+    expect(screen.getByRole("link", { name: "Open the issue" }).getAttribute("href")).toBe(
+      `/p/${PROJECT}/issues/${issues[1]!.issueId}`,
+    )
+  })
+
+  it("opens a review item on the Overview as its issue", async () => {
+    const app = open(`/p/${PROJECT}`)
+
+    await waitForConnection(app)
+    app.push(connected(1))
+
+    expect((await screen.findByRole("link", { name: /I-2 Web UI spec/ })).getAttribute("href")).toBe(
+      `/p/${PROJECT}/issues/${issues[1]!.issueId}`,
+    )
   })
 })

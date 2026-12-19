@@ -272,15 +272,6 @@ export const promiseApi = (
           client["server.session"]["session.archive"]({ params: { sessionId }, payload: {} }),
         ).pipe(Effect.asVoid, on(target(environmentId))),
       ),
-    automation: (automationId: string, environmentId: string): Promise<VibestAutomation> =>
-      read(
-        Effect.flatMap(VibestClient, (client) =>
-          client["server.automation"]["automation.get"]({ params: { automationId } }),
-        ).pipe(
-          Effect.map((item) => ({ ...item, environmentId })),
-          on(target(environmentId)),
-        ),
-      ),
     runAutomation: ({ automationId, environmentId }: AutomationRequest): Promise<void> =>
       run(
         Effect.flatMap(VibestClient, (client) =>

@@ -19,6 +19,8 @@ export interface Call {
 const bodyOf = (body: HttpBody.HttpBody) =>
   Predicate.isTagged(body, "Uint8Array") ? JSON.parse(new TextDecoder().decode(body.body)) : null
 
+export const NO_CONTENT = {}
+
 export interface MountOptions {
   readonly hangs?: (call: Call) => boolean
   readonly readTimeout?: Duration.Input
@@ -51,6 +53,9 @@ export const mount = (path: string, answers = recorded(), options: MountOptions 
 
       const environment = request.headers["vibest-environment-id"]
       const answer = answers.get(`${route}@${environment}`) ?? answers.get(route)
+
+      if (answer === NO_CONTENT)
+        return Effect.succeed(HttpClientResponse.fromWeb(request, new Response(null, { status: 200 })))
 
       return Effect.succeed(
         HttpClientResponse.fromWeb(

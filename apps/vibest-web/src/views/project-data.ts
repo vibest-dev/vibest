@@ -56,6 +56,15 @@ export const projectLink = (member: ProjectMember) => ({
   search: member.label === null ? {} : { env: member.environmentId },
 })
 
+export const useAt = () => {
+  const local = useLive((s) => s.localEnvironmentId)
+
+  return (projectId: string, environmentId: string) => ({
+    params: { project: projectId },
+    search: environmentId === local ? {} : { env: environmentId },
+  })
+}
+
 export interface ProjectData {
   readonly loading: boolean
   readonly attention: readonly VibestAttention[]
