@@ -55,6 +55,7 @@ import { HeapDump } from "@vibest/server/heap-dump"
 import { services } from "@vibest/server/services"
 import { Stop } from "@vibest/server/stop"
 import { UpdateCheck } from "@vibest/server/update-check"
+import { WebLogin } from "@vibest/server/web-login"
 import { LayerNode } from "@vibest/util/layer-node"
 import {
   Clock,
@@ -379,6 +380,7 @@ export const sessionLayer = (replacements: LayerNode.Replacements = [], plugins 
       App.node,
       UpdateCheck.node,
       HeapDump.node,
+      WebLogin.node,
       plugins.host,
       Agents.node,
       readyOnStart,

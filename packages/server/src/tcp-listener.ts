@@ -31,6 +31,9 @@ import { schemaErrorLayer } from "./middleware/schema-error.ts"
 import * as AnswerSpill from "./middleware/spill.ts"
 import { Requests } from "./requests.ts"
 import { errorResponseLogger, handlerDeps, handlersCore } from "./server.ts"
+import { WebAssets } from "./web-assets.ts"
+import { sameToken, WebLogin } from "./web-login.ts"
+import { Web } from "./web.ts"
 
 const TCP_KEPT = HEADERS.filter((header) => header.tcp && header.name !== AUTHORIZATION_HEADER).map(
   (header) => header.name,
@@ -48,22 +51,6 @@ export type Endpoint = typeof Endpoint.Type
 export class Service extends Context.Service<Service, Endpoint>()("vibest/TcpListener") {}
 
 const Callers = Data.taggedEnum<CallerIdentity>()
-
-const textEncoder = new TextEncoder()
-
-const tokenMatches = (expected: Uint8Array, candidate: string | undefined): boolean => {
-  if (candidate === undefined) return false
-  const actual = textEncoder.encode(candidate)
-
-  if (actual.length !== expected.length) return false
-  let diff = 0
-
-  for (let i = 0; i < expected.length; i++) {
-    diff |= (expected[i] ?? 0) ^ (actual[i] ?? 0)
-  }
-
-  return diff === 0
-}
 
 export const ProtocolMiddlewareLive = Layer.effect(
   ProtocolMiddleware,
@@ -107,9 +94,12 @@ const listener = Layer.unwrap(
   Effect.gen(function* () {
     const listen = yield* ListenerLayer
     const random = yield* SecureRandom.SecureRandom
+    const webLogin = yield* WebLogin.Service
+    const assets = yield* WebAssets.Service
     const token = Hex.encode(yield* random.randomBytes(32))
-    const expectedToken = textEncoder.encode(token)
     let closing = false
+    let host = ""
+    let cookie = ""
 
     const authLayer = HttpRouter.middleware(
       (effect) =>
@@ -121,22 +111,45 @@ const listener = Layer.unwrap(
               status: 503,
             })
 
-          if (Option.isSome(Headers.get(request.headers, "origin")))
-            return HttpServerResponse.jsonUnsafe(
-              new Forbidden({
-                method: `${request.method} ${request.url}`,
-                message: "a request from a browser page (it sent Origin) is refused",
-              }),
-              { status: 403 },
+          const read = (name: string) => Option.getOrUndefined(Headers.get(request.headers, name))
+          const url = new URL(`http://127.0.0.1${request.url}`)
+
+          const admitted = Web.admission({
+            method: request.method,
+            path: url.pathname,
+            host,
+            read,
+            bearer: sameToken(token, bearerToken(read(AUTHORIZATION_HEADER))),
+            cookie: webLogin.admits(request.cookies[cookie]),
+          })
+
+          if (admitted.type === "refused") {
+            const answer =
+              admitted.status === 403
+                ? HttpServerResponse.jsonUnsafe(
+                    new Forbidden({ method: `${request.method} ${request.url}`, message: admitted.message }),
+                    { status: 403 },
+                  )
+                : HttpServerResponse.jsonUnsafe(new Unauthorized({ message: admitted.message }), {
+                    status: 401,
+                    headers: { "www-authenticate": "Bearer" },
+                  })
+
+            return Web.isPage(request.method, url.pathname) ? Web.secured(answer) : answer
+          }
+
+          if (admitted.type === "page")
+            return yield* Web.page(
+              {
+                method: request.method,
+                path: url.pathname,
+                query: HttpServerRequest.searchParamsFromURL(url),
+                read,
+                cookie,
+              },
+              webLogin,
+              assets,
             )
-
-          const provided = bearerToken(Option.getOrUndefined(Headers.get(request.headers, AUTHORIZATION_HEADER)))
-
-          if (!tokenMatches(expectedToken, provided))
-            return HttpServerResponse.jsonUnsafe(new Unauthorized({ message: "invalid bearer token" }), {
-              status: 401,
-              headers: { "www-authenticate": "Bearer" },
-            })
 
           const kept: Array<readonly [string, string]> = []
 
@@ -186,6 +199,9 @@ const listener = Layer.unwrap(
         )
 
         const port = server.address.port
+        host = `127.0.0.1:${port}`
+        cookie = Web.cookieName(port)
+        yield* webLogin.listen(`http://${host}`)
 
         return {
           url: `http://127.0.0.1:${port}`,
@@ -219,5 +235,5 @@ export const layer = listener.pipe(
 export const node = LayerNode.make({
   service: Service,
   layer: listener,
-  deps: [...handlerDeps, listenerLayer, PlatformNode.secureRandom],
+  deps: [...handlerDeps, listenerLayer, WebAssets.node, PlatformNode.secureRandom],
 })

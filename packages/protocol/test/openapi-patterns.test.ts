@@ -701,7 +701,7 @@ describe("naming rules R1 to R12", () => {
     )
   })
 
-  it("R12: create when vibest makes it, add when it registers what exists elsewhere, set for PUT by name, open only for attention, never info", () => {
+  it("R12: create when vibest makes it, add when it registers what exists elsewhere, set for PUT by name, open only for attention and the web UI, never info", () => {
     refuse(
       pick(
         operations,
@@ -709,7 +709,7 @@ describe("naming rules R1 to R12", () => {
           const [group = "", action = ""] = id.split(".")
 
           return (
-            (action === "open" && group !== "attention") ||
+            (action === "open" && group !== "attention" && group !== "web") ||
             (action === "add" && !ADD_GROUPS.has(group)) ||
             (action === "set" && method !== "put") ||
             action === "info"

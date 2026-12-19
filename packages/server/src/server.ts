@@ -46,6 +46,7 @@ import { SecretHandler } from "./handlers/secret.ts"
 import { ServerHandler, ServerHandlers } from "./handlers/server.ts"
 import { SessionHandler } from "./handlers/session.ts"
 import { UsageHandler } from "./handlers/usage.ts"
+import { WebHandler } from "./handlers/web.ts"
 import { WorktreeHandler } from "./handlers/worktree.ts"
 import { HeapDump } from "./heap-dump.ts"
 import * as Listing from "./listing.ts"
@@ -57,6 +58,7 @@ import { Requests } from "./requests.ts"
 import { services } from "./services.ts"
 import { Stop } from "./stop.ts"
 import { UpdateCheck } from "./update-check.ts"
+import { WebLogin } from "./web-login.ts"
 
 export * as Server from "./server.ts"
 
@@ -85,6 +87,7 @@ export const handlersCore = Layer.mergeAll(
   RemoteHandler,
   EventHandler,
   DebugHandler,
+  WebHandler,
 ).pipe(Layer.provide(routingLayer.pipe(Layer.provideMerge(CallerChecks.layer))))
 
 export const handlers = handlersCore.pipe(
@@ -138,6 +141,7 @@ export const handlerDeps = [
   Stop.shutdownNode,
   UpdateCheck.node,
   HeapDump.node,
+  WebLogin.node,
   App.node,
   Identity.node,
   PlatformNode.childProcessSpawner,
