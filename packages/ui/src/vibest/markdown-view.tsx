@@ -2,14 +2,24 @@ import { cn } from "@vibest/ui/lib/utils"
 import MarkdownIt from "markdown-it"
 import * as React from "react"
 
-const markdown = new MarkdownIt({ html: false, linkify: true }).disable("image")
+const makeRender = (): ((source: string) => string) => {
+  const markdown = new MarkdownIt({ html: false, linkify: true }).disable("image")
 
-markdown.core.ruler.push("source_line", (state) => {
-  for (const token of state.tokens)
-    if (token.block && token.map && token.nesting !== -1) token.attrSet("data-source-line", String(token.map[0] + 1))
-})
+  markdown.core.ruler.push("source_line", (state) => {
+    for (const token of state.tokens)
+      if (token.block && token.map && token.nesting !== -1) token.attrSet("data-source-line", String(token.map[0] + 1))
+  })
 
-export const renderMarkdown = (source: string): string => markdown.render(source)
+  return (source) => markdown.render(source)
+}
+
+interface MarkdownCache {
+  render?: (source: string) => string
+}
+
+const markdown: MarkdownCache = {}
+
+export const renderMarkdown = (source: string): string => (markdown.render ??= makeRender())(source)
 
 const proseStyles = [
   "text-sm leading-relaxed text-muted-foreground [overflow-wrap:anywhere]",

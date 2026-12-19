@@ -1,23 +1,23 @@
 import type { Project } from "@vibest/schema/project"
 import { ProjectFolder } from "@vibest/schema/project-folder"
-import type { AgentStatus } from "@vibest/schema/session"
-import type { AgentRow, ProjectMember, ProjectGroup } from "@vibest/state/project-groups"
-import { projectStatus } from "@vibest/state/project-status"
 import {
-  type Activity,
-  isBusy,
-  sameSession,
-  sessionKey,
+  type FocusItem,
+  type VibestAttention,
+  type VibestIssue,
+  type VibestIssueStatus,
+  mergeIssues,
+} from "@vibest/state/project-focus"
+import type { ProjectMember, ProjectGroup } from "@vibest/state/project-groups"
+import {
   type IssueUpdate,
   loginCommand,
   type VibestEnvironment,
   type VibestSession,
   type VibestState,
-  shownStatus,
 } from "@vibest/state/vibest-model"
 
 import type { PanelFile } from "../../shared/panel-file.ts"
-import type { ProjectSnapshot, VibestAttention, VibestIssue, VibestIssueStatus } from "../../shared/vibest-source.ts"
+import type { ProjectSnapshot } from "../../shared/vibest-source.ts"
 import { leaseRenewedSince, type WatchLease } from "../../shared/watch-lease.ts"
 
 export type { InspectorTab } from "../../shared/panel-tabs.ts"
@@ -47,16 +47,9 @@ export const loadedBundle = (bundle: ProjectBundle, snap: ProjectSnapshot, now: 
 })
 
 export const withIssueUpdates = (bundle: ProjectBundle, updates: readonly VibestIssue[]): ProjectBundle => {
-  const newer = updates.filter((update) =>
-    bundle.issues.every((own) => own.issueId !== update.issueId || own.updatedAt < update.updatedAt),
-  )
+  const issues = mergeIssues(bundle.issues, updates)
 
-  return newer.length === 0
-    ? bundle
-    : {
-        ...bundle,
-        issues: [...bundle.issues.filter((own) => !newer.some((update) => update.issueId === own.issueId)), ...newer],
-      }
+  return issues === bundle.issues ? bundle : { ...bundle, issues }
 }
 
 export const withFeedIssues = (
@@ -163,161 +156,8 @@ export const artifactRelPath = (ref: string): string | null => {
   return rel === "" ? null : rel
 }
 
-export interface AgentCard {
-  readonly session: VibestSession
-  readonly role: string | null
-  readonly startedBy: string | null
-  readonly issues: readonly VibestIssue[]
-}
-
-export interface AgentCards {
-  readonly active: readonly AgentCard[]
-  readonly finished: readonly AgentCard[]
-}
-
-const URGENCY = {
-  idle: 0,
-  working: 1,
-  blocked: 2,
-  done: 0,
-  error: 2,
-  unknown: 0,
-} as const satisfies Record<AgentStatus, number>
-
-const urgency = (card: AgentCard): number => URGENCY[shownStatus(card.session)]
-
-const byUrgencyThenRecent = (a: AgentCard, b: AgentCard): number =>
-  urgency(b) - urgency(a) || (b.session.session.activeAt ?? 0) - (a.session.session.activeAt ?? 0)
-
-export const projectRows = (group: ProjectGroup | undefined): AgentRow[] =>
-  (group?.sessions ?? []).map((session) => ({ session, depth: 0 }))
-
-export const agentCards = (rows: readonly AgentRow[], issues: readonly VibestIssue[]): AgentCards => {
-  const names = new Map(rows.map((row) => [sessionKey(row.session.session), row.session.session.title]))
-
-  const cards = rows.map(({ session }): AgentCard => ({
-    session,
-    startedBy:
-      session.parent === null
-        ? null
-        : (names.get(sessionKey({ environmentId: session.session.environmentId, sessionId: session.parent })) ?? null),
-    role:
-      session.session.agent === "" || session.session.agent.toLowerCase() === session.session.title.toLowerCase()
-        ? null
-        : session.session.agent,
-    issues: issues.filter((issue) => issue.sessions.some((ref) => sameSession(ref, session.session))),
-  }))
-
-  const active = cards.filter((card) => isBusy(shownStatus(card.session)))
-  const finished = cards.filter((card) => !active.includes(card))
-
-  return { active: active.sort(byUrgencyThenRecent), finished: finished.sort(byUrgencyThenRecent) }
-}
-
-export interface FocusItem {
-  readonly id: string
-  readonly title: string
-  readonly detail: string
-  readonly session: VibestSession | null
-  readonly kind: "session" | "issue" | "attention"
-}
-
 export const focusCardTarget = (item: FocusItem): VibestSession | "issues" | null =>
   item.session?.address ? item.session : item.kind === "issue" ? "issues" : null
-
-export interface Focus {
-  readonly status: Activity
-  readonly needsYou: readonly FocusItem[]
-  readonly toReview: readonly FocusItem[]
-  readonly working: readonly FocusItem[]
-  readonly headline: string
-}
-
-const issueRef = (card: AgentCard): string => card.issues.map((issue) => `I-${issue.number}`).join(" ")
-
-export const waitsForYou = (status: Activity): boolean => status === "blocked" || status === "error"
-
-const headlineOf = (status: Activity, needsYou: number, toReview: number, working: number): string => {
-  if (waitsForYou(status)) return `${needsYou} waiting for you`
-
-  if (toReview > 0) return `Nothing is waiting for you. ${toReview} to review`
-
-  return working > 0 ? `Nothing needs you. ${working} working` : "Nothing needs you"
-}
-
-const agentItem = (card: AgentCard, title: string): FocusItem => ({
-  id: sessionKey(card.session.session),
-  kind: "session",
-  title,
-  detail: issueRef(card),
-  session: card.session,
-})
-
-const focusOfStatus: Record<AgentStatus, "working" | "stuck" | null> = {
-  idle: null,
-  working: "working",
-  blocked: "stuck",
-  done: null,
-  error: "stuck",
-  unknown: null,
-}
-
-export const focusOf = (
-  cards: AgentCards,
-  issues: readonly VibestIssue[],
-  attention: readonly VibestAttention[],
-): Focus => {
-  const all = [...cards.active, ...cards.finished]
-
-  const open = attention.filter((ask) => ask.resolvedAt === null)
-
-  const status = projectStatus(
-    all.map((card) => card.session),
-    open.length,
-  )
-
-  const asks = (card: AgentCard, ask: VibestAttention): boolean =>
-    ask.sessionId !== null && sameSession(ask, card.session.session)
-
-  const quiet = (card: AgentCard, kind: "working" | "stuck"): boolean =>
-    focusOfStatus[shownStatus(card.session)] === kind && !open.some((ask) => asks(card, ask))
-
-  const asked = open.map((ask): FocusItem => {
-    const session = all.find((card) => asks(card, ask))?.session ?? null
-
-    return { kind: "attention", id: ask.attentionId, title: ask.summary, detail: session?.session.title ?? "", session }
-  })
-
-  const stuck = all.flatMap((card) =>
-    quiet(card, "stuck") ? [agentItem(card, `${card.session.session.title} is waiting for you`)] : [],
-  )
-
-  const inReview = issues.flatMap((issue): FocusItem[] =>
-    issue.status === "in_review"
-      ? [
-          {
-            id: issue.issueId,
-            title: `I-${issue.number} ${issue.title}`,
-            detail: "In review",
-            kind: "issue",
-            session: all.find((card) => card.issues.includes(issue))?.session ?? null,
-          },
-        ]
-      : [],
-  )
-
-  const working = all.flatMap((card) => (quiet(card, "working") ? [agentItem(card, card.session.session.title)] : []))
-  const needsYou = [...asked, ...stuck]
-  const toReview = inReview
-
-  return {
-    status,
-    needsYou,
-    toReview,
-    working,
-    headline: headlineOf(status, needsYou.length, toReview.length, working.length),
-  }
-}
 
 export const environmentNote = (m: VibestEnvironment): string =>
   m.status === "needs_login"

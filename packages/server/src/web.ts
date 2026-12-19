@@ -145,7 +145,10 @@ export const page = Effect.fn("Web.page")(function* (
 
   if (path.startsWith("/assets/")) {
     const asset = path.slice(1)
-    const body = yield* assets.read(asset)
+    const brotli = /(^|[\s,])br(;|,|$)/.test(request.read("accept-encoding") ?? "")
+    const packed = brotli ? yield* assets.read(`${asset}.br`) : Option.none()
+    const body = Option.isSome(packed) ? packed : yield* assets.read(asset)
+    const encoding = Option.isSome(packed) ? { "content-encoding": "br" } : {}
 
     return secured(
       Option.match(body, {
@@ -153,7 +156,7 @@ export const page = Effect.fn("Web.page")(function* (
         onSome: (bytes) =>
           HttpServerResponse.uint8Array(bytes, {
             contentType: contentType(asset),
-            headers: { "cache-control": IMMUTABLE },
+            headers: { "cache-control": IMMUTABLE, vary: "accept-encoding", ...encoding },
           }),
       }),
     )

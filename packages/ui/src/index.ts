@@ -64,13 +64,19 @@ export * from "./components/toolbar.tsx"
 
 export * from "./components/tooltip.tsx"
 
+export * from "./vibest/app-bar.tsx"
+
 export * from "./vibest/composer.tsx"
 
 export * from "./vibest/layout.tsx"
 
+export * from "./vibest/list.tsx"
+
 export * from "./vibest/markdown-view.tsx"
 
 export * from "./vibest/message.tsx"
+
+export * from "./vibest/reply-box.tsx"
 
 export * from "./vibest/text.tsx"
 

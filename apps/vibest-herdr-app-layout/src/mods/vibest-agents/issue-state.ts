@@ -1,3 +1,4 @@
+import type { VibestIssue, VibestIssueStatus } from "@vibest/state/project-focus"
 import type { ProjectMember } from "@vibest/state/project-groups"
 import type { VibestState } from "@vibest/state/vibest-model"
 import { InputState, ScrollHandle } from "gpui-base"
@@ -6,7 +7,7 @@ import { notify, readTextFile } from "herdr"
 
 import { isMarkdown } from "../../shared/file-editor.ts"
 import { issuesShownAt } from "../../shared/panel-tabs.ts"
-import { linkedSession, updateIssue, type VibestIssue, type VibestIssueStatus } from "../../shared/vibest-source.ts"
+import { linkedSession, updateIssue } from "../../shared/vibest-source.ts"
 import { artifactHeading, IssueDetails, type IssueFilter } from "./issue-data.ts"
 import { ISSUE_ORDER, type ProjectBundle } from "./panel-data.ts"
 

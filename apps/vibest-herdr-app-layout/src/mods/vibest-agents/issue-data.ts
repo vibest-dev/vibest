@@ -1,3 +1,4 @@
+import type { VibestIssue, VibestIssueStatus } from "@vibest/state/project-focus"
 import {
   loudest,
   sessionKey,
@@ -9,7 +10,6 @@ import {
 } from "@vibest/state/vibest-model"
 
 import { controlName, sessionName, withControlNames } from "../../shared/control-name.ts"
-import type { VibestIssue, VibestIssueStatus } from "../../shared/vibest-source.ts"
 import { artifactRelPath, isClosedIssue, ISSUE_ORDER, type IssuesView } from "./panel-data.ts"
 
 export type IssueTarget =

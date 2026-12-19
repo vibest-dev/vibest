@@ -1,0 +1,132 @@
+import type { Attention } from "@vibest/schema/attention"
+import { EventStream } from "@vibest/schema/event-stream"
+import type { Issue } from "@vibest/schema/issue"
+import type { Project } from "@vibest/schema/project"
+import type { Session } from "@vibest/schema/session"
+import { LOCAL, sessionOf } from "@vibest/state/fakes/vibest-mock"
+import { Schema } from "effect"
+
+export { LOCAL }
+
+export const PROJECT = "prj_000000000001TestTestTestTe"
+
+export const ASKER = "ses_000000000001TestTestTestTe"
+
+export const STUCK = "ses_000000000002TestTestTestTe"
+
+export const RUNNER = "ses_000000000003TestTestTestTe"
+
+export const FINISHER = "ses_000000000004TestTestTestTe"
+
+export const ASK = "att_000000000001TestTestTestTe"
+
+export const REVIEW = "iss_000000000002TestTestTestTe"
+
+export const project: typeof Project.Info.Encoded = {
+  projectId: PROJECT,
+  directory: "/work/vibest",
+  archivedAt: null,
+  repositories: [{ path: "/work/vibest", identity: "github.com/acme/vibest" }],
+}
+
+const session = (sessionId: string, title: string, activeAt: number) =>
+  sessionOf({
+    sessionId,
+    projectId: PROJECT,
+    environmentId: LOCAL,
+    title,
+    harness: "pi",
+    directory: "/work/vibest",
+    state: "running",
+    createdAt: 1,
+    activeAt,
+  }).session
+
+export const sessions = [
+  session(ASKER, "Spec writer", 40),
+  session(STUCK, "Stuck helper", 30),
+  session(RUNNER, "Runner", 20),
+  session(FINISHER, "Finisher", 10),
+]
+
+const status = (sessionId: string, value: typeof Session.Status.Encoded.status): typeof Session.Status.Encoded => ({
+  environmentId: LOCAL,
+  sessionId,
+  status: value,
+  git: null,
+})
+
+export const statuses = {
+  [ASKER]: status(ASKER, "working"),
+  [STUCK]: status(STUCK, "blocked"),
+  [RUNNER]: status(RUNNER, "working"),
+  [FINISHER]: status(FINISHER, "idle"),
+}
+
+export const issue = (
+  number: number,
+  title: string,
+  state: Issue.Status,
+  linked: string,
+): typeof Issue.Info.Encoded => ({
+  issueId: `iss_${String(number).padStart(12, "0")}TestTestTestTe`,
+  projectId: PROJECT,
+  number,
+  title,
+  status: state,
+  sessions: [{ environmentId: LOCAL, sessionId: linked }],
+  artifacts: [],
+  createdAt: 1,
+  updatedAt: 1,
+})
+
+export const issues = [issue(1, "Live state", "in_progress", RUNNER), issue(2, "Web UI spec", "in_review", FINISHER)]
+
+export const ask: typeof Attention.Info.Encoded = {
+  attentionId: ASK,
+  projectId: PROJECT,
+  sessionId: ASKER,
+  issueId: null,
+  summary: "Approve the web UI spec?",
+  ui: null,
+  createdAt: 5,
+  updatedAt: 5,
+  resolvedAt: null,
+}
+
+const page = <T>(data: readonly T[]) => ({ data, cursor: {} })
+
+export const recorded = () =>
+  new Map<string, object>(
+    Object.entries({
+      "GET /api/environment": { environmentId: LOCAL, ...page([]) },
+      "GET /api/project": page([project]),
+      "GET /api/session": { ...page(sessions), environments: [] },
+      "GET /api/session/status": statuses,
+      "GET /api/harness": page([]),
+      "GET /api/server/ping": { version: "test" },
+      "GET /api/attention": page([ask]),
+      "GET /api/issue": page(issues),
+      "POST /api/attention/resolve": page([{ ...ask, resolvedAt: 9 }]),
+    }),
+  )
+
+const decode = Schema.decodeUnknownSync(EventStream.Item)
+
+export const connected = (n: number) =>
+  decode({
+    eventId: `evt_${String(n).padStart(12, "0")}TestTestTestTe`,
+    createdAt: n,
+    environmentId: LOCAL,
+    type: "server.connected",
+    data: { stream: `s${n}` },
+  })
+
+export const issueUpdated = (n: number, next: typeof Issue.Info.Encoded) =>
+  decode({
+    eventId: `evt_${String(n).padStart(12, "0")}TestTestTestTe`,
+    createdAt: n,
+    environmentId: LOCAL,
+    type: "issue.updated",
+    data: { issue: next },
+  })

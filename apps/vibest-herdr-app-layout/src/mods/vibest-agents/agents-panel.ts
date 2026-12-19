@@ -1,4 +1,5 @@
 import type { AgentStatus } from "@vibest/schema/session"
+import { type AgentCard, agentCards, type VibestIssue } from "@vibest/state/project-focus"
 import { groupAgents, type ProjectGroup } from "@vibest/state/project-groups"
 import { sessionKey, shownStatus, statusLabel, STATUS_TONE, type VibestState } from "@vibest/state/vibest-model"
 import { h_flex, v_flex } from "gpui-base"
@@ -25,15 +26,8 @@ import {
   TAG_HEIGHT,
   TAG_INSET_X,
 } from "../../shared/tokens.ts"
-import type { VibestIssue } from "../../shared/vibest-source.ts"
 import type { InspectorUi } from "./inspector-types.ts"
-import {
-  type AgentCard,
-  agentCards,
-  environmentNote,
-  type ProjectBundle,
-  projectOfflineEnvironments,
-} from "./panel-data.ts"
+import { environmentNote, type ProjectBundle, projectOfflineEnvironments } from "./panel-data.ts"
 import { statusIcon } from "./panel-parts.ts"
 
 const FINISHED = "agents-finished"

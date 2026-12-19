@@ -1,3 +1,4 @@
+import { agentCards, type FocusItem, focusOf, projectRows, waitsForYou } from "@vibest/state/project-focus"
 import type { ProjectMember } from "@vibest/state/project-groups"
 import { h_flex, v_flex } from "gpui-base"
 import { type Color, div, type Element, svg } from "gpui-kit"
@@ -19,17 +20,7 @@ import {
   ROW_HEIGHT,
   SECTION_GAP,
 } from "../../shared/tokens.ts"
-import {
-  agentCards,
-  focusCardTarget,
-  type FocusItem,
-  focusOf,
-  openIssueCount,
-  overviewUnknown,
-  projectRows,
-  type ProjectBundle,
-  waitsForYou,
-} from "./panel-data.ts"
+import { focusCardTarget, openIssueCount, overviewUnknown, type ProjectBundle } from "./panel-data.ts"
 import { paneText } from "./panel-parts.ts"
 
 const focusCard = (t: Theme, item: FocusItem): Element => {

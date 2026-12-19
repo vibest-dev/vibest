@@ -1,0 +1,10 @@
+{
+  "extends": "@vibest/typescript/base.json",
+  "compilerOptions": {
+    "lib": ["ESNext", "DOM", "DOM.Iterable"],
+    "jsx": "react-jsx",
+    "types": ["vite/client"],
+    "exactOptionalPropertyTypes": false
+  },
+  "include": ["src", "test", "*.ts"]
+}
