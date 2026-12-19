@@ -8,6 +8,7 @@ import {
   type VibestAttention,
   type VibestIssue,
   type VibestIssueStatus,
+  openIssueCount,
 } from "@vibest/state/project-focus"
 import { activeProjectMember, type ProjectGroup } from "@vibest/state/project-groups"
 import {
@@ -25,7 +26,6 @@ import {
   artifactRelPath,
   focusCardTarget,
   environmentNote,
-  openIssueCount,
   projectOfflineEnvironments,
   artifactFile,
   failedBundle,

@@ -1,3 +1,4 @@
+import { isClosedIssue, ISSUE_ORDER } from "@vibest/state/project-focus"
 import type { VibestIssue, VibestIssueStatus } from "@vibest/state/project-focus"
 import {
   loudest,
@@ -10,7 +11,7 @@ import {
 } from "@vibest/state/vibest-model"
 
 import { controlName, sessionName, withControlNames } from "../../shared/control-name.ts"
-import { artifactRelPath, isClosedIssue, ISSUE_ORDER, type IssuesView } from "./panel-data.ts"
+import { artifactRelPath, type IssuesView } from "./panel-data.ts"
 
 export type IssueTarget =
   | { readonly type: "file"; readonly rel: string }

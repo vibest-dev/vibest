@@ -1,7 +1,14 @@
 import type { AgentStatus } from "@vibest/schema/session"
-import { type AgentCard, agentCards, type VibestIssue } from "@vibest/state/project-focus"
+import { type AgentCard, agentCards, type VibestIssue, firstBranch } from "@vibest/state/project-focus"
 import { groupAgents, type ProjectGroup } from "@vibest/state/project-groups"
-import { sessionKey, shownStatus, statusLabel, STATUS_TONE, type VibestState } from "@vibest/state/vibest-model"
+import {
+  relativeTime,
+  sessionKey,
+  shownStatus,
+  statusLabel,
+  STATUS_TONE,
+  type VibestState,
+} from "@vibest/state/vibest-model"
 import { h_flex, v_flex } from "gpui-base"
 import { div, type Element, image, svg } from "gpui-kit"
 
@@ -11,7 +18,7 @@ import { button, readable } from "../../shared/controls.ts"
 import { harnessVisual } from "../../shared/harness-visual.ts"
 import { CHROME_ICON } from "../../shared/icon-button.ts"
 import { showPanelTab } from "../../shared/panel-tabs.ts"
-import { peekSession, relativeTime, type Selected } from "../../shared/session-ui.ts"
+import { peekSession, type Selected } from "../../shared/session-ui.ts"
 import { BODY, META } from "../../shared/text-size.ts"
 import type { Theme } from "../../shared/theme-colors.ts"
 import {
@@ -31,12 +38,6 @@ import { environmentNote, type ProjectBundle, projectOfflineEnvironments } from 
 import { statusIcon } from "./panel-parts.ts"
 
 const FINISHED = "agents-finished"
-
-const firstBranch = (branch: string): string => {
-  const [first = "", ...rest] = branch.split(",").map((b) => b.trim())
-
-  return rest.length > 0 ? `${first} +${rest.length}` : first
-}
 
 const statusText = (t: Theme, status: AgentStatus): Element =>
   readable("status", statusLabel(status)).flex_none().text_size(META).text_color(t[STATUS_TONE[status]])

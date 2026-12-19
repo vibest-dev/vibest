@@ -1,7 +1,7 @@
+import type { MarkChoice } from "@vibest/state/project-mark"
 import type { MachineKinds } from "@vibest/state/watch-state"
 
 import type { Panels } from "./panel-state.ts"
-import type { MarkChoice } from "./project-mark.ts"
 import { parseProjectTabs, type ProjectTabsState, serializeProjectTabs } from "./project-tabs.ts"
 
 export type Stored = string | readonly string[] | null

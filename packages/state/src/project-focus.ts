@@ -175,3 +175,36 @@ export const focusOf = (
     headline: headlineOf(status, needsYou.length, toReview.length, working.length),
   }
 }
+
+export const ISSUE_ORDER: readonly VibestIssueStatus[] = [
+  "in_review",
+  "blocked",
+  "in_progress",
+  "todo",
+  "backlog",
+  "done",
+  "canceled",
+]
+
+const ISSUE_LABELS: Readonly<Record<VibestIssueStatus, string>> = {
+  backlog: "Backlog",
+  todo: "Todo",
+  in_progress: "In progress",
+  in_review: "In review",
+  blocked: "Blocked",
+  done: "Done",
+  canceled: "Canceled",
+}
+
+export const issueLabel = (status: VibestIssueStatus): string => ISSUE_LABELS[status]
+
+export const isClosedIssue = (status: VibestIssueStatus): boolean => status === "done" || status === "canceled"
+
+export const openIssueCount = (issues: readonly VibestIssue[]): number =>
+  issues.filter((issue) => !isClosedIssue(issue.status)).length
+
+export const firstBranch = (branch: string): string => {
+  const [first = "", ...rest] = branch.split(",").map((b) => b.trim())
+
+  return rest.length > 0 ? `${first} +${rest.length}` : first
+}

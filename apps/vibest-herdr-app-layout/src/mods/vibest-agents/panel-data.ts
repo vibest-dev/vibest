@@ -108,36 +108,9 @@ export const overviewUnknown = (member: ProjectMember | null, bundle: ProjectBun
   return bundle === null || bundle.loadedAt === 0 ? LOADING : ""
 }
 
-export const ISSUE_ORDER: readonly VibestIssueStatus[] = [
-  "in_review",
-  "blocked",
-  "in_progress",
-  "todo",
-  "backlog",
-  "done",
-  "canceled",
-]
-
-const ISSUE_LABELS: Readonly<Record<VibestIssueStatus, string>> = {
-  backlog: "Backlog",
-  todo: "Todo",
-  in_progress: "In progress",
-  in_review: "In review",
-  blocked: "Blocked",
-  done: "Done",
-  canceled: "Canceled",
-}
-
 export const issueTone = (status: VibestIssueStatus): `issue_${VibestIssueStatus}` => `issue_${status}`
 
-export const issueLabel = (status: VibestIssueStatus): string => ISSUE_LABELS[status]
-
-export const isClosedIssue = (status: VibestIssueStatus): boolean => status === "done" || status === "canceled"
-
 export type { IssuesView } from "../../shared/view-state-slots.ts"
-
-export const openIssueCount = (issues: readonly VibestIssue[]): number =>
-  issues.filter((issue) => !isClosedIssue(issue.status)).length
 
 export const isHttpUrl = (ref: string): boolean => /^https?:\/\//i.test(ref.trim())
 
