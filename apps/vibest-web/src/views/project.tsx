@@ -24,6 +24,7 @@ import {
   Stack,
   Text,
   Tile,
+  TileLink,
 } from "@vibest/ui"
 import {
   BotIcon,
@@ -73,7 +74,7 @@ const ISSUE_ICON = {
   canceled: { icon: CircleXIcon, tone: "muted" },
 } as const satisfies Record<VibestIssueStatus, { icon: typeof CircleIcon; tone: string }>
 
-function IssueIcon({ status }: { status: VibestIssueStatus }) {
+export function IssueIcon({ status }: { status: VibestIssueStatus }) {
   return <Glyph icon={ISSUE_ICON[status].icon} label={issueLabel(status)} tone={ISSUE_ICON[status].tone} />
 }
 
@@ -99,9 +100,17 @@ function AgentTile({ card, member, now }: { card: AgentCard; member: ProjectMemb
       <Inline gap="sm" justify="between">
         <Inline gap="sm">
           <Glyph icon={BotIcon} label={s.session.harness} />
-          <Text truncate weight="medium">
+          <TileLink
+            render={
+              <Link
+                params={{ ...projectLink(member).params, session: s.session.sessionId }}
+                search={projectLink(member).search}
+                to="/p/$project/agents/$session"
+              />
+            }
+          >
             {s.session.title}
-          </Text>
+          </TileLink>
           {card.role === null ? null : (
             <Text size="xs" tone="muted">
               {card.role}

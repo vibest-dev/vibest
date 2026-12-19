@@ -3,6 +3,7 @@ import { EventStream } from "@vibest/schema/event-stream"
 import type { Issue } from "@vibest/schema/issue"
 import type { Project } from "@vibest/schema/project"
 import type { Session } from "@vibest/schema/session"
+import type { Transcript } from "@vibest/schema/transcript"
 import { LOCAL, sessionOf } from "@vibest/state/fakes/vibest-mock"
 import { Schema } from "effect"
 
@@ -145,6 +146,64 @@ export const connected = (n: number) =>
     type: "server.connected",
     data: { stream: `s${n}` },
   })
+
+export const transcriptChanged = (n: number, sessionId: string) =>
+  decode({
+    eventId: `evt_${String(n).padStart(12, "0")}TestTestTestTe`,
+    createdAt: n,
+    environmentId: LOCAL,
+    type: "session.transcript.changed",
+    data: { sessionId },
+  })
+
+type Part = typeof Transcript.Part.Encoded
+
+type Message = typeof Transcript.Message.Encoded
+
+export const say = (id: string, role: Message["role"], ...parts: Part[]): Message => ({
+  id,
+  role,
+  metadata: { harness: "pi" },
+  parts,
+})
+
+export const text = (value: string): Part => ({ type: "text", text: value })
+
+export const tool = (ref: string, toolName: string, title: string, output: string | null = null): Part => ({
+  type: "dynamic-tool",
+  toolName,
+  toolCallId: ref,
+  input: { path: title },
+  state: "output-available",
+  output,
+  callProviderMetadata: { vibest: { ref, size: 10, title } },
+})
+
+export const thought = (ref: string): Part => ({
+  type: "reasoning",
+  text: "",
+  providerMetadata: { vibest: { ref, size: 10 } },
+})
+
+export const edited = (path: string, added: number, removed: number): Part => ({
+  type: "data-vibest-edit",
+  data: { path, added, removed },
+})
+
+export const notice = (value: string): Part => ({
+  type: "data-vibest-notice",
+  data: { kind: "compacted", text: value },
+})
+
+export const transcriptPage = (
+  messages: readonly Message[],
+  cursor: { before?: string; after?: string },
+  replaced = false,
+): typeof Transcript.Page.Encoded => ({
+  messages,
+  cursor: { before: cursor.before ?? null, after: cursor.after ?? null },
+  replaced,
+})
 
 export const issueUpdated = (n: number, next: typeof Issue.Info.Encoded) =>
   decode({

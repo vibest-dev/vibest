@@ -1,0 +1,292 @@
+import { useMutation, useQuery } from "@tanstack/react-query"
+import type { Session } from "@vibest/schema/session"
+import type { Transcript as Schema } from "@vibest/schema/transcript"
+import { firstBranch } from "@vibest/state/project-focus"
+import { shownStatus } from "@vibest/state/vibest-model"
+import {
+  ChatFold,
+  ChatLine,
+  ChatMarkdown,
+  ChatTurn,
+  ChatView,
+  Chip,
+  CodeBlock,
+  Composer,
+  Glyph,
+  Message,
+  Stack,
+  Text,
+  toastManager,
+} from "@vibest/ui"
+import type { Schema as EffectSchema } from "effect"
+import { Predicate } from "effect"
+import { BotIcon, BrainIcon, FilePenIcon, InfoIcon, WrenchIcon } from "lucide-react"
+import { useLayoutEffect, useRef, useState } from "react"
+import type * as React from "react"
+
+import { useApp } from "../app.tsx"
+import { NotFound, StatusWord } from "./common.tsx"
+import { useGroup, useProjectData } from "./project-data.ts"
+import { IssueIcon } from "./project.tsx"
+import { useTranscript } from "./transcript.ts"
+
+type Part = Schema.Part
+
+interface Where {
+  readonly sessionId: string
+  readonly environmentId: string
+}
+
+const TOOL_STATE = {
+  "input-available": { label: "running", tone: "info" },
+  "output-available": { label: "done", tone: "muted" },
+  "output-error": { label: "failed", tone: "destructive" },
+} as const
+
+const shown = (value: EffectSchema.Json) => (Predicate.isString(value) ? value : JSON.stringify(value, null, 2))
+
+function PartContent({ where, partRef }: { where: Where; partRef: string }) {
+  const { api } = useApp()
+
+  const read = useQuery({
+    queryKey: ["transcript-part", where.environmentId, where.sessionId, partRef],
+    queryFn: () => api.part(where.sessionId, where.environmentId, partRef),
+  })
+
+  if (read.isPending) return <Text tone="muted">Loading…</Text>
+
+  if (read.isError) return <Text tone="destructive">Couldn't read this part.</Text>
+
+  const part = read.data
+
+  if (part.type === "reasoning") return <CodeBlock>{part.text}</CodeBlock>
+
+  if (part.type !== "dynamic-tool") return null
+
+  return (
+    <Stack gap="xs">
+      <CodeBlock>{shown(part.input)}</CodeBlock>
+      {part.state === "output-available" ? <CodeBlock>{shown(part.output)}</CodeBlock> : null}
+      {part.state === "output-error" ? <CodeBlock>{part.errorText}</CodeBlock> : null}
+    </Stack>
+  )
+}
+
+function PartView({ part, role, where }: { part: Part; role: "user" | "assistant"; where: Where }) {
+  switch (part.type) {
+    case "text":
+      return role === "user" ? <Message from="me">{part.text}</Message> : <ChatMarkdown source={part.text} />
+    case "reasoning":
+      return (
+        <ChatFold
+          label={
+            <>
+              <Glyph icon={BrainIcon} />
+              <Text tone="muted">Reasoning</Text>
+            </>
+          }
+        >
+          <PartContent partRef={part.providerMetadata.vibest.ref} where={where} />
+        </ChatFold>
+      )
+    case "dynamic-tool": {
+      const { title, ref } = part.callProviderMetadata.vibest
+      const state = TOOL_STATE[part.state]
+
+      return (
+        <ChatFold
+          label={
+            <>
+              <Glyph icon={WrenchIcon} />
+              <Text weight="medium">{part.toolName}</Text>
+              {title === "" ? null : (
+                <Text mono size="xs" tone="muted" truncate>
+                  {title}
+                </Text>
+              )}
+              <Text size="xs" tone={state.tone}>
+                {state.label}
+              </Text>
+            </>
+          }
+        >
+          <PartContent partRef={ref} where={where} />
+        </ChatFold>
+      )
+    }
+
+    case "data-vibest-edit":
+      return (
+        <ChatLine data-kind="edit">
+          <Glyph icon={FilePenIcon} />
+          <Text mono size="xs" truncate>
+            {part.data.path}
+          </Text>
+          <Text size="xs" tone="success">
+            +{part.data.added}
+          </Text>
+          <Text size="xs" tone="destructive">
+            −{part.data.removed}
+          </Text>
+        </ChatLine>
+      )
+    case "data-vibest-notice":
+      return (
+        <ChatLine data-kind="notice">
+          <Glyph icon={InfoIcon} />
+          <Text size="xs" tone="muted">
+            {part.data.text}
+          </Text>
+        </ChatLine>
+      )
+  }
+}
+
+function MessageView({ message, where }: { message: Schema.Message; where: Where }) {
+  return (
+    <ChatTurn role={message.role}>
+      {message.parts.map((part, i) => (
+        <PartView key={i} part={part} role={message.role} where={where} />
+      ))}
+    </ChatTurn>
+  )
+}
+
+function useConversation(where: Where, title: string) {
+  const { api } = useApp()
+  const { transcript, failed, loadOlder, echo } = useTranscript(where.sessionId, where.environmentId)
+  const [text, setText] = useState("")
+  const [delivery, setDelivery] = useState<Session.Delivery>("queue")
+  const scroller = useRef<HTMLDivElement>(null)
+  const atBottom = useRef(true)
+  const seen = useRef<{ first: string | null; height: number }>({ first: null, height: 0 })
+
+  const send = useMutation({
+    mutationFn: (message: string) => api.send({ ...where, text: message, delivery }),
+    onMutate: (message) => {
+      echo(message)
+      setText("")
+    },
+    onError: (error) => toastManager.add({ title: "Couldn't send", description: String(error), type: "error" }),
+  })
+
+  useLayoutEffect(() => {
+    const el = scroller.current
+
+    if (el === null || transcript === null) return
+
+    const first = transcript.messages[0]?.id ?? null
+
+    if (seen.current.first !== null && first !== seen.current.first)
+      el.scrollTop += el.scrollHeight - seen.current.height
+    else if (atBottom.current) el.scrollTop = el.scrollHeight
+
+    seen.current = { first, height: el.scrollHeight }
+  }, [transcript])
+
+  const onScroll = () => {
+    const el = scroller.current!
+
+    atBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40
+    seen.current.height = el.scrollHeight
+
+    if (el.scrollTop < 200) loadOlder()
+  }
+
+  return {
+    onScroll,
+    scroller,
+    footer: (
+      <Composer
+        delivery={delivery}
+        disabled={send.isPending}
+        onDeliveryChange={setDelivery}
+        onSend={() => send.mutate(text.trim())}
+        onValueChange={setText}
+        placeholder={`Message ${title}…`}
+        value={text}
+      />
+    ),
+    body: (
+      <>
+        {failed ? <Text tone="destructive">Couldn't read the conversation.</Text> : null}
+        {transcript === null ? (
+          failed ? null : (
+            <Text tone="muted">Loading…</Text>
+          )
+        ) : transcript.messages.length + transcript.echoes.length === 0 ? (
+          <Text tone="muted">No messages yet.</Text>
+        ) : null}
+        {transcript?.messages.map((message) => (
+          <MessageView key={message.id} message={message} where={where} />
+        ))}
+        {transcript?.echoes.map((message, i) => (
+          <ChatTurn key={i} role="user">
+            <Message from="me" meta="Sent">
+              {message}
+            </Message>
+          </ChatTurn>
+        ))}
+      </>
+    ),
+  }
+}
+
+function Conversation({ where, title, header }: { where: Where; title: string; header: React.ReactNode }) {
+  const chat = useConversation(where, title)
+
+  return (
+    <ChatView footer={chat.footer} header={header} onScroll={chat.onScroll} scrollRef={chat.scroller}>
+      {chat.body}
+    </ChatView>
+  )
+}
+
+export function AgentView({
+  projectId,
+  sessionId,
+  environmentId,
+}: {
+  projectId: string
+  sessionId: string
+  environmentId?: string
+}) {
+  const found = useGroup(projectId, environmentId)
+  const { cards } = useProjectData(found?.group ?? null)
+  const card = [...cards.active, ...cards.finished].find((c) => c.session.session.sessionId === sessionId)
+
+  if (!card) return found ? <NotFound description="This agent is not in this project." /> : null
+
+  const s = card.session
+  const branch = firstBranch(s.branch)
+
+  const header = (
+    <>
+      <Glyph icon={BotIcon} label={s.session.harness} />
+      <Text truncate weight="medium">
+        {s.session.title}
+      </Text>
+      <StatusWord status={shownStatus(s)} />
+      {card.issues.map((issue) => (
+        <Chip key={issue.issueId}>
+          <IssueIcon status={issue.status} />
+          I-{issue.number}
+        </Chip>
+      ))}
+      {branch === "" ? null : (
+        <Text mono size="xs" tone="muted" truncate>
+          {branch}
+        </Text>
+      )}
+    </>
+  )
+
+  return (
+    <Conversation
+      header={header}
+      key={sessionId}
+      title={s.session.title}
+      where={{ sessionId, environmentId: s.session.environmentId }}
+    />
+  )
+}

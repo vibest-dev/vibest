@@ -14,6 +14,7 @@ import { Route as AttentionRouteImport } from './routes/attention'
 import { Route as AutomationRouteImport } from './routes/automation'
 import { Route as PProjectIndexRouteImport } from './routes/p.$project.index'
 import { Route as PProjectTabRouteImport } from './routes/p.$project.$tab'
+import { Route as PProjectAgentsSessionRouteImport } from './routes/p.$project.agents.$session'
 import { Route as PProjectAttentionAttentionIdRouteImport } from './routes/p.$project.attention.$attentionId'
 
 const IndexRoute = IndexRouteImport.update({
@@ -41,6 +42,11 @@ const PProjectTabRoute = PProjectTabRouteImport.update({
   path: '/p/$project/$tab',
   getParentRoute: () => rootRouteImport,
 } as any)
+const PProjectAgentsSessionRoute = PProjectAgentsSessionRouteImport.update({
+  id: '/p/$project/agents/$session',
+  path: '/p/$project/agents/$session',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const PProjectAttentionAttentionIdRoute =
   PProjectAttentionAttentionIdRouteImport.update({
     id: '/p/$project/attention/$attentionId',
@@ -54,6 +60,7 @@ export interface FileRoutesByFullPath {
   '/automation': typeof AutomationRoute
   '/p/$project/$tab': typeof PProjectTabRoute
   '/p/$project/': typeof PProjectIndexRoute
+  '/p/$project/agents/$session': typeof PProjectAgentsSessionRoute
   '/p/$project/attention/$attentionId': typeof PProjectAttentionAttentionIdRoute
 }
 export interface FileRoutesByTo {
@@ -62,6 +69,7 @@ export interface FileRoutesByTo {
   '/automation': typeof AutomationRoute
   '/p/$project/$tab': typeof PProjectTabRoute
   '/p/$project': typeof PProjectIndexRoute
+  '/p/$project/agents/$session': typeof PProjectAgentsSessionRoute
   '/p/$project/attention/$attentionId': typeof PProjectAttentionAttentionIdRoute
 }
 export interface FileRoutesById {
@@ -71,6 +79,7 @@ export interface FileRoutesById {
   '/automation': typeof AutomationRoute
   '/p/$project/$tab': typeof PProjectTabRoute
   '/p/$project/': typeof PProjectIndexRoute
+  '/p/$project/agents/$session': typeof PProjectAgentsSessionRoute
   '/p/$project/attention/$attentionId': typeof PProjectAttentionAttentionIdRoute
 }
 export interface FileRouteTypes {
@@ -81,6 +90,7 @@ export interface FileRouteTypes {
     | '/automation'
     | '/p/$project/$tab'
     | '/p/$project/'
+    | '/p/$project/agents/$session'
     | '/p/$project/attention/$attentionId'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -89,6 +99,7 @@ export interface FileRouteTypes {
     | '/automation'
     | '/p/$project/$tab'
     | '/p/$project'
+    | '/p/$project/agents/$session'
     | '/p/$project/attention/$attentionId'
   id:
     | '__root__'
@@ -97,6 +108,7 @@ export interface FileRouteTypes {
     | '/automation'
     | '/p/$project/$tab'
     | '/p/$project/'
+    | '/p/$project/agents/$session'
     | '/p/$project/attention/$attentionId'
   fileRoutesById: FileRoutesById
 }
@@ -106,6 +118,7 @@ export interface RootRouteChildren {
   AutomationRoute: typeof AutomationRoute
   PProjectTabRoute: typeof PProjectTabRoute
   PProjectIndexRoute: typeof PProjectIndexRoute
+  PProjectAgentsSessionRoute: typeof PProjectAgentsSessionRoute
   PProjectAttentionAttentionIdRoute: typeof PProjectAttentionAttentionIdRoute
 }
 
@@ -146,6 +159,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof PProjectTabRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/p/$project/agents/$session': {
+      id: '/p/$project/agents/$session'
+      path: '/p/$project/agents/$session'
+      fullPath: '/p/$project/agents/$session'
+      preLoaderRoute: typeof PProjectAgentsSessionRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/p/$project/attention/$attentionId': {
       id: '/p/$project/attention/$attentionId'
       path: '/p/$project/attention/$attentionId'
@@ -162,6 +182,7 @@ const rootRouteChildren: RootRouteChildren = {
   AutomationRoute: AutomationRoute,
   PProjectTabRoute: PProjectTabRoute,
   PProjectIndexRoute: PProjectIndexRoute,
+  PProjectAgentsSessionRoute: PProjectAgentsSessionRoute,
   PProjectAttentionAttentionIdRoute: PProjectAttentionAttentionIdRoute,
 }
 export const routeTree = rootRouteImport

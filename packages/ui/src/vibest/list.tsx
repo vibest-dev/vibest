@@ -21,7 +21,7 @@ export function ListRow({ className, render, ...props }: useRender.ComponentProp
 export function Tile({ className, render, ...props }: useRender.ComponentProps<"div">): React.ReactElement {
   const defaultProps = {
     className: cn(
-      "flex min-w-0 flex-col gap-2 rounded-xl border bg-card px-3.5 py-3 text-sm [a&]:hover:bg-accent",
+      "relative flex min-w-0 flex-col gap-2 rounded-xl border bg-card px-3.5 py-3 text-sm [a&]:hover:bg-accent has-data-[slot=tile-link]:hover:bg-accent",
       className,
     ),
     "data-slot": "tile",
@@ -30,10 +30,19 @@ export function Tile({ className, render, ...props }: useRender.ComponentProps<"
   return useRender({ defaultTagName: "div", render, props: mergeProps<"div">(defaultProps, props) })
 }
 
+export function TileLink({ className, render, ...props }: useRender.ComponentProps<"a">): React.ReactElement {
+  const defaultProps = {
+    className: cn("min-w-0 truncate font-medium text-sm after:absolute after:inset-0 after:rounded-xl", className),
+    "data-slot": "tile-link",
+  }
+
+  return useRender({ defaultTagName: "a", render, props: mergeProps<"a">(defaultProps, props) })
+}
+
 export function Chip({ className, render, ...props }: useRender.ComponentProps<"span">): React.ReactElement {
   const defaultProps = {
     className: cn(
-      "inline-flex h-6 shrink-0 items-center gap-1 rounded-md bg-muted px-1.5 text-muted-foreground text-xs [a&]:hover:bg-accent [&_svg]:size-3.5",
+      "relative inline-flex h-6 shrink-0 items-center gap-1 rounded-md bg-muted px-1.5 text-muted-foreground text-xs [a&]:hover:bg-accent [&_svg]:size-3.5",
       className,
     ),
     "data-slot": "chip",

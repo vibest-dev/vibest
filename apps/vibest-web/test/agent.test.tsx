@@ -1,0 +1,179 @@
+import { fireEvent, screen, waitFor, within } from "@testing-library/react"
+import userEvent from "@testing-library/user-event"
+import { afterEach, describe, expect, it } from "vitest"
+
+import {
+  connected,
+  edited,
+  notice,
+  PROJECT,
+  recorded,
+  RUNNER,
+  say,
+  text,
+  thought,
+  tool,
+  transcriptChanged,
+  transcriptPage,
+} from "./fixtures.ts"
+import { mount } from "./harness.tsx"
+
+const TRANSCRIPT = `GET /api/experimental/session/${RUNNER}/transcript`
+
+const SEND = `POST /api/session/${RUNNER}/send`
+
+const last = transcriptPage(
+  [
+    say("m3", "user", text("Rebase onto main")),
+    say(
+      "m4",
+      "assistant",
+      thought("r1"),
+      tool("t1", "read", "src/live.ts"),
+      edited("src/live.ts", 3, 1),
+      notice("Context compacted"),
+      text("Rebased **cleanly**."),
+    ),
+  ],
+  { before: "b1", after: "a1" },
+)
+
+type Answers = ReadonlyArray<readonly [string, object]>
+
+const answers = (more: Answers) => {
+  const map = recorded()
+
+  map.set(TRANSCRIPT, last)
+  map.set(SEND, { sessionId: RUNNER })
+
+  for (const [key, value] of more) map.set(key, value)
+
+  return map
+}
+
+const mounted: Array<ReturnType<typeof mount>> = []
+
+const open = async (more: Answers = [], path = `/p/${PROJECT}/agents/${RUNNER}`) => {
+  const app = mount(path, answers(more))
+
+  mounted.push(app)
+  await waitFor(() => expect(app.connections.length).toBe(1))
+  app.push(connected(1))
+
+  return app
+}
+
+afterEach(async () => {
+  for (const app of mounted.splice(0)) await app.done()
+})
+
+const transcriptReads = (app: ReturnType<typeof mount>) =>
+  app.calls.filter((c) => c.route === TRANSCRIPT).map((c) => c.search)
+
+const messageTexts = () =>
+  [...document.querySelectorAll<HTMLElement>("[data-slot=chat-turn]")].map((m) => m.textContent?.trim())
+
+describe("Agent view", () => {
+  it("opens from the agent tile and shows the header and the last page as chat", async () => {
+    const app = await open([], `/p/${PROJECT}/agents`)
+
+    await userEvent.click(await screen.findByRole("link", { name: "Runner" }))
+
+    await screen.findByText("Rebase onto main")
+    const header = document.querySelector("[data-slot=chat-view] header") as HTMLElement
+
+    expect(within(header).getByText("Runner")).toBeDefined()
+    expect(within(header).getByText("Working")).toBeDefined()
+    expect(within(header).getByText("I-1")).toBeDefined()
+    expect(screen.getByText("cleanly").tagName).toBe("STRONG")
+    expect(screen.getByText("Reasoning")).toBeDefined()
+    expect(screen.getByText("src/live.ts", { selector: "[data-slot=chat-fold] *" })).toBeDefined()
+    expect(screen.getByText("done")).toBeDefined()
+    expect(document.querySelector("[data-kind=edit]")?.textContent).toBe("src/live.ts+3−1")
+    expect(screen.getByText("Context compacted")).toBeDefined()
+    expect(transcriptReads(app)).toEqual([""])
+  })
+
+  it("loads older pages with before when scrolled up", async () => {
+    const app = await open([
+      [`${TRANSCRIPT}?before=b1`, transcriptPage([say("m1", "user", text("Start the spec"))], {})],
+    ])
+
+    await screen.findByText("Rebase onto main")
+    fireEvent.scroll(document.querySelector("[data-slot=chat-scroll]")!)
+
+    await screen.findByText("Start the spec")
+    expect(messageTexts()[0]).toBe("Start the spec")
+    expect(transcriptReads(app)).toEqual(["", "?before=b1"])
+
+    fireEvent.scroll(document.querySelector("[data-slot=chat-scroll]")!)
+    expect(transcriptReads(app)).toEqual(["", "?before=b1"])
+  })
+
+  it("reads with after on session.transcript.changed and merges the repeated last message", async () => {
+    const app = await open([
+      [
+        `${TRANSCRIPT}?after=a1`,
+        transcriptPage([say("m4", "assistant", text("Rebased and pushed.")), say("m5", "user", text("Thanks"))], {
+          before: "b1",
+          after: "a2",
+        }),
+      ],
+    ])
+
+    await screen.findByText("Rebase onto main")
+    app.push(transcriptChanged(2, RUNNER))
+
+    await screen.findByText("Thanks")
+    expect(messageTexts()).toEqual(["Rebase onto main", "Rebased and pushed.", "Thanks"])
+    expect(transcriptReads(app)).toEqual(["", "?after=a1"])
+  })
+
+  it("starts over when the after page says the transcript was replaced", async () => {
+    const app = await open([
+      [`${TRANSCRIPT}?after=a1`, transcriptPage([say("n1", "user", text("Fresh start"))], { after: "x1" }, true)],
+    ])
+
+    await screen.findByText("Rebase onto main")
+    app.push(transcriptChanged(2, RUNNER))
+
+    await screen.findByText("Fresh start")
+    expect(messageTexts()).toEqual(["Fresh start"])
+  })
+
+  it("fetches a tool's content with part when it is expanded", async () => {
+    const app = await open([
+      [
+        `${TRANSCRIPT}?part=t1`,
+        {
+          part: tool("t1", "read", "src/live.ts", "export class LiveStore {}"),
+        },
+      ],
+    ])
+
+    await screen.findByText("Rebase onto main")
+    expect(transcriptReads(app)).toEqual([""])
+    await userEvent.click(screen.getByRole("button", { name: /read/ }))
+
+    await screen.findByText("export class LiveStore {}")
+    expect(transcriptReads(app)).toEqual(["", "?part=t1"])
+  })
+
+  it("sends from the composer through session.send and echoes the message until the transcript has it", async () => {
+    const app = await open([
+      [`${TRANSCRIPT}?after=a1`, transcriptPage([say("m5", "user", text("Also run the tests"))], { after: "a2" })],
+    ])
+
+    await screen.findByText("Rebase onto main")
+    await userEvent.type(screen.getByLabelText("Message"), "Also run the tests")
+    await userEvent.click(screen.getByRole("button", { name: "Send" }))
+
+    await waitFor(() => expect(app.calls.filter((c) => c.route === SEND)).toHaveLength(1))
+    expect(app.calls.find((c) => c.route === SEND)!.body).toEqual({ text: "Also run the tests", delivery: "queue" })
+    expect(screen.getByText("Sent").closest("[data-slot=chat-turn]")?.textContent).toContain("Also run the tests")
+
+    app.push(transcriptChanged(2, RUNNER))
+    await waitFor(() => expect(screen.queryByText("Sent")).toBeNull())
+    expect(screen.getAllByText("Also run the tests")).toHaveLength(1)
+  })
+})

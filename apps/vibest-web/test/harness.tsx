@@ -2,7 +2,7 @@ import { createMemoryHistory } from "@tanstack/react-router"
 import { render } from "@testing-library/react"
 import type { EventStream } from "@vibest/schema/event-stream"
 import { Cause, Effect, Layer, ManagedRuntime, Predicate, Queue, Stream } from "effect"
-import { type HttpBody, HttpClient, HttpClientResponse } from "effect/http"
+import { type HttpBody, HttpClient, HttpClientResponse, UrlParams } from "effect/http"
 
 import { type AppServices, clientLayer, LiveEvents, promiseApi, SignedOut } from "../src/api.ts"
 import { App, createAppRouter, newQueryClient } from "../src/app.tsx"
@@ -12,6 +12,7 @@ import { recorded } from "./fixtures.ts"
 
 export interface Call {
   readonly route: string
+  readonly search: string
   readonly headers: Readonly<Record<string, string>>
   readonly body: unknown
 }
@@ -26,10 +27,14 @@ export const mount = (path: string, answers = recorded()) => {
 
   const http = HttpClient.make((request) =>
     Effect.sync(() => {
-      const route = `${request.method} ${new URL(request.url, "http://127.0.0.1").pathname}`
+      const url = new URL(request.url, "http://127.0.0.1")
+      const query = UrlParams.toString(request.urlParams)
+      const route = `${request.method} ${url.pathname}`
 
-      calls.push({ route, headers: request.headers, body: bodyOf(request.body) })
-      const answer = answers.get(route)
+      url.search = query
+
+      calls.push({ route, search: url.search, headers: request.headers, body: bodyOf(request.body) })
+      const answer = answers.get(route + url.search) ?? answers.get(route)
 
       return HttpClientResponse.fromWeb(
         request,

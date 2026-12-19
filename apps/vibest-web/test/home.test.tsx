@@ -264,7 +264,7 @@ describe("Project tabs", () => {
     await screen.findByText("Stuck helper")
     const tiles = [...document.querySelectorAll<HTMLElement>("main [data-slot=tile]")]
 
-    expect(tiles.map((el) => el.querySelector("[data-slot=text]")?.textContent)).toEqual([
+    expect(tiles.map((el) => el.querySelector("[data-slot=tile-link]")?.textContent)).toEqual([
       "Stuck helper",
       "Spec writer",
       "Runner",
