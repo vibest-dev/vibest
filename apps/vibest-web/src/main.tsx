@@ -18,4 +18,6 @@ applyStoredTheme()
 
 void live.start()
 
+if ("serviceWorker" in navigator) void navigator.serviceWorker.register("/sw.js")
+
 if (root) createRoot(root).render(<App queryClient={queryClient} router={createAppRouter()} services={{ api, live }} />)
