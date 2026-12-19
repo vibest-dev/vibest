@@ -1,3 +1,4 @@
+import { openIssueCount } from "@vibest/state/project-focus"
 import { groupAgents, type ProjectMember } from "@vibest/state/project-groups"
 import type { VibestState } from "@vibest/state/vibest-model"
 import { v_flex } from "gpui-base"
@@ -13,7 +14,7 @@ import type { InspectorUi } from "./inspector-types.ts"
 import { issuesBody } from "./issues-panel.ts"
 import { notesBody } from "./notes-panel.ts"
 import { overviewBody } from "./overview-panel.ts"
-import { openIssueCount, type ProjectBundle } from "./panel-data.ts"
+import { type ProjectBundle } from "./panel-data.ts"
 
 const inspectorBody = (
   t: Theme,

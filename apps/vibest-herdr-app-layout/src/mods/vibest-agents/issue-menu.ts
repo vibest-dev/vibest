@@ -1,3 +1,5 @@
+import { ISSUE_ORDER, issueLabel } from "@vibest/state/project-focus"
+import type { VibestIssue } from "@vibest/state/project-focus"
 import { Checkbox, Input, Popover, v_flex } from "gpui-base"
 import { div, type Element, svg } from "gpui-kit"
 
@@ -7,9 +9,7 @@ import { CHROME_ICON, HIT_BOX, icon, INLINE_ICON } from "../../shared/icon-butto
 import { BODY, META } from "../../shared/text-size.ts"
 import type { Theme } from "../../shared/theme-colors.ts"
 import { CONTROL_INSET_X, HEADING_HEIGHT, INLINE_GAP, PANEL_INSET, RADIUS } from "../../shared/tokens.ts"
-import type { VibestIssue } from "../../shared/vibest-source.ts"
 import type { IssueState } from "./issue-state.ts"
-import { ISSUE_ORDER, issueLabel } from "./panel-data.ts"
 import { statusIcon } from "./panel-parts.ts"
 
 const menu = (t: Theme) =>

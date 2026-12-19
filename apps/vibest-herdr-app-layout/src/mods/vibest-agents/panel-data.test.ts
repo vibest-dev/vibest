@@ -2,8 +2,15 @@ import { Attention } from "@vibest/schema/attention"
 import { Issue } from "@vibest/schema/issue"
 import { ProjectFolder, projectNotesPath } from "@vibest/schema/project-folder"
 import { LOCAL, MINI, environmentOf, projectOf, type SessionFields, sessionOf } from "@vibest/state/fakes/vibest-mock"
+import {
+  agentCards,
+  focusOf,
+  type VibestAttention,
+  type VibestIssue,
+  type VibestIssueStatus,
+  openIssueCount,
+} from "@vibest/state/project-focus"
 import { activeProjectMember, type ProjectGroup } from "@vibest/state/project-groups"
-import { projectStatus } from "@vibest/state/project-status"
 import {
   MODS_OUTDATED,
   REFUSED,
@@ -14,15 +21,11 @@ import {
 import { emptyState } from "@vibest/state/watch-state"
 import { describe, expect, it } from "vitest"
 
-import type { VibestAttention, VibestIssue, VibestIssueStatus } from "../../shared/vibest-source.ts"
 import { type IssueLinks, type IssueFilter, IssueDetails, issueResults, artifactHeading } from "./issue-data.ts"
 import {
-  agentCards,
   artifactRelPath,
   focusCardTarget,
-  focusOf,
   environmentNote,
-  openIssueCount,
   projectOfflineEnvironments,
   artifactFile,
   failedBundle,
@@ -31,7 +34,6 @@ import {
   withFeedIssues,
   overviewUnknown,
   type ProjectBundle,
-  projectRows,
 } from "./panel-data.ts"
 
 const makeSession = (overrides: SessionFields = {}): VibestSession =>
@@ -375,69 +377,6 @@ describe("reloading a project's issues", () => {
   })
 })
 
-describe("agentCards", () => {
-  const issue = (number: number, sessions: readonly string[]): VibestIssue => ({
-    issueId: Issue.ID.make(`iss_${String(number).padStart(12, "0")}IssueIssueIssu`),
-    projectId: "prj_1",
-    number,
-    title: `Issue ${number}`,
-    status: "in_progress",
-    sessions: sessions.map((sessionId) => ({ sessionId, environmentId: LOCAL })),
-    artifacts: [],
-    createdAt: 1,
-    updatedAt: 1,
-  })
-
-  it("orders agents by their own status, the stuck first, and sets the finished ones apart", () => {
-    const rows = [
-      {
-        session: makeSession({
-          sessionId: "a",
-          title: "Helper A",
-          agent: "helper",
-          parentSessionId: "top",
-          status: "idle",
-          activeAt: 5,
-        }),
-        depth: 0,
-      },
-      {
-        session: makeSession({
-          sessionId: "b",
-          title: "Helper B",
-          parentSessionId: "top",
-          status: "working",
-          activeAt: 9,
-        }),
-        depth: 0,
-      },
-      {
-        session: makeSession({ sessionId: "c", title: "Reviewer", parentSessionId: "b", status: "idle", activeAt: 7 }),
-        depth: 1,
-      },
-      {
-        session: makeSession({
-          sessionId: "d",
-          title: "Helper D",
-          parentSessionId: "top",
-          status: "blocked",
-          activeAt: 1,
-        }),
-        depth: 0,
-      },
-    ]
-
-    const cards = agentCards(rows, [issue(2, ["a"]), issue(1, ["b"]), issue(3, ["a"])])
-
-    expect(cards.active.map((card) => card.session.session.sessionId)).toEqual(["d", "b"])
-    expect(cards.finished.map((card) => card.session.session.sessionId)).toEqual(["c", "a"])
-    expect(cards.finished[0]).toMatchObject({ startedBy: "Helper B", issues: [], role: "coordinator" })
-    expect(cards.active[1]?.issues.map((each) => each.number)).toEqual([1])
-    expect(cards.finished[1]).toMatchObject({ startedBy: null, role: "helper" })
-    expect(cards.finished[1]?.issues.map((each) => each.number)).toEqual([2, 3])
-  })
-})
-
 it("keeps empty columns and folds them and closed issues until shown", () => {
   const issues = [makeIssue(3, "done"), makeIssue(1, "done"), makeIssue(2, "todo")]
   const { groups } = issueResults(issues, links, { ...filter, view: "board" })
@@ -463,117 +402,14 @@ it("keeps empty columns and folds them and closed issues until shown", () => {
   expect(shown.groups.filter((g) => !g.folded).map((g) => g.status)).toEqual(["done"])
 })
 
-describe("focusOf", () => {
-  const issue = (number: number, status: VibestIssueStatus, sessions: readonly string[]): VibestIssue => ({
-    issueId: Issue.ID.make(`iss_${String(number).padStart(12, "0")}IssueIssueIssu`),
-    projectId: "prj_1",
-    number,
-    title: `Issue ${number}`,
-    status,
-    sessions: sessions.map((sessionId) => ({ sessionId, environmentId: LOCAL })),
-    artifacts: [],
-    createdAt: 1,
-    updatedAt: 1,
-  })
+describe("focusCardTarget", () => {
+  it("opens a live session's terminal, and Issues for a review issue without one", () => {
+    const live = makeSession({ sessionId: "w", parentSessionId: "top", status: "blocked" })
+    const review = makeIssue(3, "in_review")
+    const focus = focusOf(agentCards([{ session: live, depth: 0 }], [review]), [review], [])
 
-  const row = (id: string, name: string, status: VibestSession["status"]) => ({
-    session: makeSession({ sessionId: id, title: name, parentSessionId: "top", status }),
-    depth: 0,
-  })
-
-  it("says first what waits for the person, then what is ready to review, then what is working", () => {
-    const issues = [issue(1, "in_progress", ["w"]), issue(2, "in_review", ["d"]), issue(3, "done", ["i"])]
-
-    const attention: VibestAttention[] = [
-      {
-        environmentId: LOCAL,
-        attentionId: Attention.ID.make("att_000000000001AttentionAtten"),
-        projectId: "prj_1",
-        sessionId: "w",
-        issueId: null,
-        summary: "Which branch?",
-        ui: null,
-        createdAt: 1,
-        updatedAt: 1,
-        resolvedAt: null,
-      },
-    ]
-
-    const rows = [row("w", "Asker", "working"), row("b", "Stuck", "blocked"), row("d", "Finisher", "idle")]
-
-    const focus = focusOf(
-      agentCards([...rows, row("i", "Old", "idle"), row("r", "Runner", "working")], issues),
-      issues,
-      attention,
-    )
-
-    expect(focus.needsYou.map((item) => [item.title, item.detail])).toEqual([
-      ["Which branch?", "Asker"],
-      ["Stuck is waiting for you", ""],
-    ])
-    expect(focus.toReview.map((item) => [item.title, item.detail, item.session?.session.sessionId])).toEqual([
-      ["I-2 Issue 2", "In review", "d"],
-    ])
-    expect(focusCardTarget(focus.needsYou[0]!)).toBe(rows[0]!.session)
-    expect(focus.working.map((item) => item.title)).toEqual(["Runner"])
-    expect(focus.headline).toBe("2 waiting for you")
-  })
-
-  it("opens Issues for a review issue without a live terminal", () => {
-    const review = issue(3, "in_review", [])
-    const focus = focusOf(agentCards([], [review]), [review], [])
-
+    expect(focusCardTarget(focus.needsYou[0]!)).toBe(live)
     expect(focusCardTarget(focus.toReview[0]!)).toBe("issues")
-  })
-
-  it("agrees with the project status the sidebar row shows", () => {
-    const root = (status: VibestSession["status"]) =>
-      makeSession({ sessionId: "root", title: "Root", parentSessionId: null, status })
-
-    const sub = (status: VibestSession["status"]) =>
-      makeSession({ sessionId: "sub", title: "Sub", parentSessionId: "root", status })
-
-    const open: VibestAttention = {
-      environmentId: LOCAL,
-      attentionId: Attention.ID.make("att_000000000001AttentionAtten"),
-      projectId: "prj_1",
-      sessionId: null,
-      issueId: null,
-      summary: "Pick one",
-      ui: null,
-      createdAt: 1,
-      updatedAt: 1,
-      resolvedAt: null,
-    }
-
-    const overview = (sessions: VibestSession[], attention: VibestAttention[]) =>
-      focusOf(agentCards(projectRows({ ...group, sessions }), []), [], attention)
-
-    const waiting = [root("blocked"), sub("idle")]
-    const asked = [root("done"), sub("done")]
-    const working = [root("done"), sub("working")]
-
-    expect(projectStatus(waiting, 0)).toBe("blocked")
-    expect(overview(waiting, []).needsYou.map((item) => item.title)).toEqual(["Root is waiting for you"])
-    expect(projectStatus(asked, 1)).toBe("blocked")
-    const [request] = overview(asked, [open]).needsYou
-
-    expect(request!.title).toBe("Pick one")
-    expect(focusCardTarget(request!)).toBeNull()
-    expect(projectStatus(working, 0)).toBe("working")
-    expect(overview(working, []).headline).toBe("Nothing needs you. 1 working")
-
-    for (const sessions of [waiting, asked, working, [root("error")], [sub("working")], [root("idle")]]) {
-      expect(overview(sessions, []).status).toBe(projectStatus(sessions, 0))
-      expect(overview(sessions, [open]).status).toBe(projectStatus(sessions, 1))
-    }
-  })
-
-  it("says so when nothing needs the person", () => {
-    const quiet = focusOf(agentCards([row("r", "Runner", "working"), row("i", "Old", "idle")], []), [], [])
-
-    expect(quiet.headline).toBe("Nothing needs you. 1 working")
-    expect(focusOf(agentCards([row("i", "Old", "idle")], []), [], []).headline).toBe("Nothing needs you")
   })
 })
 

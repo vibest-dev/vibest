@@ -55,20 +55,6 @@ import { launch } from "./vibest-source.ts"
 import { SIGNAL } from "./view-state-slots.ts"
 import { viewState } from "./view-state.ts"
 
-export const relativeTime = (at: number | null, now: number): string => {
-  if (at === null) return ""
-
-  const minutes = Math.floor(Math.max(0, now - at) / 60_000)
-
-  if (minutes < 1) return "now"
-
-  if (minutes < 60) return `${minutes}m`
-
-  const hours = Math.floor(minutes / 60)
-
-  return hours < 24 ? `${hours}h` : `${Math.floor(hours / 24)}d`
-}
-
 export const statusText = (t: Theme, status: AgentStatus): Element | null => {
   const label = STATUS_LABEL[status]
 

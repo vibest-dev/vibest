@@ -4,6 +4,7 @@
 // its first terminal is in now, only where unusual: branch, ahead/behind. Agent state lives in the agents list, not here. Click to
 // switch, right-click for its menu, drag to reorder.
 
+import { projectMark } from "@vibest/state/project-mark"
 import { v_flex, h_flex } from "gpui-base"
 import { div, svg } from "gpui-kit"
 import {
@@ -35,7 +36,6 @@ import {
 import { lettersOn } from "../../shared/mark-style.ts"
 import { markDot, markTile } from "../../shared/mark-tile.ts"
 import { openMenu } from "../../shared/menu-overlay.ts"
-import { projectMark } from "../../shared/project-mark.ts"
 import { isProjectSpace } from "../../shared/project-space.ts"
 import { selectSpace, showTabs, viewMode } from "../../shared/session-ui.ts"
 import { BODY, META, SECTION } from "../../shared/text-size.ts"
