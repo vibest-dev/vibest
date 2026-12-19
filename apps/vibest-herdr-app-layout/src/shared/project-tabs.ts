@@ -1,4 +1,4 @@
-import { sameSession, sessionKey, type SessionRef } from "./vibest-model.ts"
+import { sameSession, sessionKey, type SessionRef } from "@vibest/state/vibest-model"
 
 export const PROJECT_TABS_MAX = 12
 

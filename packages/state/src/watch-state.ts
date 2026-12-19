@@ -19,9 +19,10 @@ import {
   type VibestState,
   type WatchedState,
 } from "./vibest-model.ts"
-import type { MachineKinds } from "./view-state-slots.ts"
 
 export type Item = typeof EventStream.Item.Encoded
+
+export type MachineKinds = Readonly<Record<string, EnvironmentKind>>
 
 type Type = Item["type"]
 
@@ -211,6 +212,7 @@ const gone = (s: WireSession): boolean => s.state === "stopped" || s.state === "
 
 export const applyLists = (state: WatchedState, where: string, lists: Lists, now: number): WatchedState => {
   const kept = withoutEnvironment(state, where)
+  const peer = lists.peer
   const before = (s: WireSession) => state.sessions.find(matching(s))
 
   const sessions = lists.sessions
@@ -221,8 +223,8 @@ export const applyLists = (state: WatchedState, where: string, lists: Lists, now
     ...harnessesConnected(kept, where, lists.harnesses),
     projects: lists.projects.reduce((all, p) => upsertProject(all, project(p, where, now)), kept.projects),
     sessions: lists.statuses.reduce(withStatus, sessions),
-    ...(lists.peer && {
-      environments: state.environments.map((e) => (e.environmentId === where ? { ...e, here: lists.peer.here } : e)),
+    ...(peer && {
+      environments: state.environments.map((e) => (e.environmentId === where ? { ...e, here: peer.here } : e)),
     }),
     ...(where === state.localEnvironmentId && { localKind: lists.localKind ?? null, note: "" }),
   }

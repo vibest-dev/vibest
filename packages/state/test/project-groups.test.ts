@@ -1,16 +1,6 @@
 import { describe, expect, it } from "vitest"
 
 import {
-  agentTree,
-  extraLinks,
-  groupAgents,
-  groupKey,
-  mainSession,
-  otherEnvironments,
-  projectGroups,
-} from "./project-groups.ts"
-import { projectStatus } from "./project-status.ts"
-import {
   DEVBOX,
   LOCAL,
   MINI,
@@ -19,8 +9,18 @@ import {
   type ProjectFields,
   type SessionFields,
   sessionOf,
-} from "./vibest-mock.ts"
-import { loudest, type VibestProject, type VibestSession } from "./vibest-model.ts"
+} from "../fakes/vibest-mock.ts"
+import {
+  agentTree,
+  extraLinks,
+  groupAgents,
+  groupKey,
+  mainSession,
+  otherEnvironments,
+  projectGroups,
+} from "../src/project-groups.ts"
+import { projectStatus } from "../src/project-status.ts"
+import { loudest, type VibestProject, type VibestSession } from "../src/vibest-model.ts"
 
 const NOW = 1_800_000_000_000
 

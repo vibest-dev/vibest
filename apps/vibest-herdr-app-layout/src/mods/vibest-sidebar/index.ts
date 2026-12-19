@@ -1,10 +1,10 @@
+import { MODS_OUTDATED } from "@vibest/state/vibest-model"
 import { ScrollHandle } from "gpui-base"
 import { type AsyncContext, type Context, div, type Element, View } from "gpui-kit"
 import { checking, nextCommand } from "herdr"
 
 import { switcherClosed } from "../../shared/switcher-signal.ts"
 import { themeColors } from "../../shared/theme-colors.ts"
-import { MODS_OUTDATED } from "../../shared/vibest-model.ts"
 import { ProjectsView } from "./projects-view.ts"
 import { Projects } from "./projects.ts"
 import { followSwitch, listRevealIndex, revealed, SidebarView, sidebarCommand } from "./sidebar.ts"

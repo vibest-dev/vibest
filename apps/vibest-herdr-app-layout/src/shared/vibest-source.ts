@@ -4,6 +4,23 @@ import type { Attention } from "@vibest/schema/attention"
 import type { Issue } from "@vibest/schema/issue"
 import type { Project } from "@vibest/schema/project"
 import { projectNotesPath } from "@vibest/schema/project-folder"
+import {
+  type HarnessList,
+  type SessionRef,
+  type IssueUpdate,
+  type SessionReply,
+  type VibestState,
+} from "@vibest/state/vibest-model"
+import {
+  harnessListsOf,
+  issuesOf,
+  type Lists,
+  pendingEnvironments,
+  placed,
+  repliesOf,
+  viewOf,
+  watchState,
+} from "@vibest/state/watch-state"
 import type { AsyncContext } from "gpui-kit"
 import { appHome, home, readTextFile, setShared, shared, terminals } from "herdr"
 
@@ -21,25 +38,8 @@ import {
   STATE,
   VibestFeed,
 } from "./vibest-feed.ts"
-import {
-  type HarnessList,
-  type SessionRef,
-  type IssueUpdate,
-  type SessionReply,
-  type VibestState,
-} from "./vibest-model.ts"
 import { SIGNAL } from "./view-state-slots.ts"
 import { LEASE_MS, leaseStep, parseLease, type WatchLease } from "./watch-lease.ts"
-import {
-  harnessListsOf,
-  issuesOf,
-  type Lists,
-  pendingEnvironments,
-  placed,
-  repliesOf,
-  viewOf,
-  watchState,
-} from "./watch-state.ts"
 
 interface FeedConfig {
   readonly home?: string

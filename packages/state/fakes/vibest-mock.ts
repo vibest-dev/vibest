@@ -1,4 +1,9 @@
-import { type VibestEnvironment, type VibestProject, type VibestSession, type VibestState } from "./vibest-model.ts"
+import {
+  type VibestEnvironment,
+  type VibestProject,
+  type VibestSession,
+  type VibestState,
+} from "../src/vibest-model.ts"
 
 export const LOCAL = "00000000-0000-4000-8000-000000000001"
 export const MINI = "00000000-0000-4000-8000-000000000002"
