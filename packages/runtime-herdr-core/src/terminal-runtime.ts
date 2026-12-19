@@ -488,7 +488,10 @@ export const make = (options: {
                     [LABEL.runtime]: KIND,
                     ...(project !== undefined && { [LABEL.project]: project }),
                     ...(session !== undefined && { [LABEL.session]: session }),
-                    ...(project !== undefined && session !== undefined && sessionPlace(project, session)),
+                    ...(parent === undefined &&
+                      project !== undefined &&
+                      session !== undefined &&
+                      sessionPlace(project, session)),
                   },
                   no_notify: true,
                   ...(parent !== undefined ? { parent, outlive_parent: true } : { no_parent: true }),
