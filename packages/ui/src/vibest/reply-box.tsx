@@ -32,7 +32,7 @@ export function ReplyBox({
 
   return (
     <form
-      className="flex w-full gap-2"
+      className="flex w-full flex-wrap gap-2"
       data-slot="reply-box"
       onSubmit={(event) => {
         event.preventDefault()
@@ -47,7 +47,7 @@ export function ReplyBox({
         <>
           <Input
             aria-label="Reply"
-            className="grow"
+            className="min-w-48 flex-1"
             disabled={disabled}
             onChange={(event) => setText(event.target.value)}
             placeholder={placeholder}

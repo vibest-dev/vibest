@@ -95,7 +95,7 @@ function AgentTile({ card, member, now }: { card: AgentCard; member: ProjectMemb
 
   return (
     <Tile>
-      <Inline gap="sm" justify="between">
+      <Inline gap="sm" justify="between" wrap>
         <Inline gap="sm">
           <Text truncate weight="medium">
             {s.session.title}
@@ -180,7 +180,9 @@ function IssueRows({ issues }: { issues: readonly VibestIssue[] }) {
       {issues.map((issue) => (
         <ListRow key={issue.issueId}>
           <IssueIcon status={issue.status} />
-          <Text tone="muted">I-{issue.number}</Text>
+          <Text nowrap tone="muted">
+            I-{issue.number}
+          </Text>
           <Text truncate>{issue.title}</Text>
         </ListRow>
       ))}

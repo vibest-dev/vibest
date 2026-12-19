@@ -5,7 +5,7 @@ import type * as React from "react"
 export function TopBar({ children }: { children: React.ReactNode }): React.ReactElement {
   return (
     <header
-      className="sticky top-0 z-10 flex h-14 shrink-0 items-center gap-4 rounded-t-[inherit] border-b bg-background px-4"
+      className="flex h-[calc(--spacing(14)+env(safe-area-inset-top))] shrink-0 items-center gap-4 overflow-x-auto rounded-t-[inherit] border-b bg-background ps-[max(--spacing(4),env(safe-area-inset-left))] pe-[max(--spacing(4),env(safe-area-inset-right))] pt-[env(safe-area-inset-top)] [scrollbar-width:none]"
       data-slot="top-bar"
     >
       {children}
@@ -13,11 +13,22 @@ export function TopBar({ children }: { children: React.ReactNode }): React.React
   )
 }
 
+export function MainScroll({ children }: { children: React.ReactNode }): React.ReactElement {
+  return (
+    <div
+      className="min-h-0 flex-1 overflow-y-auto overscroll-contain pb-[env(safe-area-inset-bottom)]"
+      data-slot="main-scroll"
+    >
+      {children}
+    </div>
+  )
+}
+
 export function Logo({ name, render, ...props }: useRender.ComponentProps<"a"> & { name: string }): React.ReactElement {
   const defaultProps = {
     "aria-label": name,
     className:
-      "flex size-7 shrink-0 items-center justify-center rounded-md bg-primary font-semibold text-primary-foreground text-sm",
+      "relative flex size-7 shrink-0 items-center justify-center rounded-md bg-primary font-semibold text-primary-foreground text-sm pointer-coarse:after:absolute pointer-coarse:after:-inset-2",
     "data-slot": "logo",
     children: name.slice(0, 1),
   }

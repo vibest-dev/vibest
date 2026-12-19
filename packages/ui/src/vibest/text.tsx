@@ -19,8 +19,17 @@ const textVariants = cva("", {
     mono: { true: "font-mono", false: "" },
     truncate: { true: "min-w-0 truncate", false: "" },
     wrap: { true: "whitespace-pre-wrap break-words", false: "" },
+    nowrap: { true: "shrink-0 whitespace-nowrap", false: "" },
   },
-  defaultVariants: { size: "sm", tone: "default", weight: "normal", mono: false, truncate: false, wrap: false },
+  defaultVariants: {
+    size: "sm",
+    tone: "default",
+    weight: "normal",
+    mono: false,
+    truncate: false,
+    wrap: false,
+    nowrap: false,
+  },
 })
 
 export type TextProps = useRender.ComponentProps<"span"> & VariantProps<typeof textVariants>
@@ -32,12 +41,13 @@ export function Text({
   mono,
   truncate,
   wrap,
+  nowrap,
   className,
   render,
   ...props
 }: TextProps): React.ReactElement {
   const defaultProps = {
-    className: cn(textVariants({ size, tone, weight, mono, truncate, wrap }), className),
+    className: cn(textVariants({ size, tone, weight, mono, truncate, wrap, nowrap }), className),
     "data-slot": "text",
   }
 

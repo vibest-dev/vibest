@@ -92,6 +92,9 @@ describe("Home and Overview", () => {
 
     expect(document.querySelector("[data-slot=sidebar]")?.getAttribute("data-collapsible")).toBe("offcanvas")
     expect(document.querySelector("[data-slot=sidebar-container]")?.hasAttribute("inert")).toBe(true)
+    expect(document.querySelector("[data-slot=sidebar-wrapper]")?.className).toMatch(/\bh-svh\b.*\boverflow-hidden\b/)
+    expect(document.querySelector("[data-slot=main-scroll] > [data-slot=page]")).not.toBeNull()
+    expect(document.querySelector("[data-slot=main-scroll]")?.contains(bar)).toBe(false)
     expect(within(bar).getByRole("link", { name: "vibest" }).getAttribute("href")).toBe("/")
     await userEvent.click(within(bar).getByRole("button", { name: "Toggle Sidebar" }))
     expect(document.querySelector("[data-slot=sidebar]")?.getAttribute("data-state")).toBe("expanded")

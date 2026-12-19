@@ -1,5 +1,17 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react"
-import { Chip, ColorDot, Fold, Glyph, List, ListRow, Logo, Tile, TopBar } from "@vibest/ui"
+import {
+  applyStoredTheme,
+  Chip,
+  ColorDot,
+  Fold,
+  Glyph,
+  List,
+  ListRow,
+  Logo,
+  MainScroll,
+  Tile,
+  TopBar,
+} from "@vibest/ui"
 import { CircleCheckIcon } from "lucide-react"
 import { afterEach, describe, expect, it } from "vitest"
 
@@ -23,7 +35,30 @@ describe("List, Tile, Chip, Fold and TopBar", () => {
     expect(screen.getByText("card").getAttribute("data-slot")).toBe("tile")
     expect(screen.getByRole("link", { name: "I-490" }).getAttribute("data-slot")).toBe("chip")
     expect(screen.getByRole("banner").getAttribute("data-slot")).toBe("top-bar")
-    expect(screen.getByRole("banner").className).toContain("sticky top-0")
+    expect(screen.getByRole("banner").className).toContain("overflow-x-auto")
+  })
+
+  it("MainScroll is the one region that scrolls, so the top bar beside it stays put", () => {
+    render(
+      <>
+        <TopBar>bar</TopBar>
+        <MainScroll>long page</MainScroll>
+      </>,
+    )
+
+    const region = screen.getByText("long page")
+
+    expect(region.getAttribute("data-slot")).toBe("main-scroll")
+    expect(region.className).toContain("overflow-y-auto")
+    expect(region.contains(screen.getByRole("banner"))).toBe(false)
+  })
+
+  it("applyStoredTheme sets the saved theme without the toggle on screen, as on a phone with the drawer closed", () => {
+    localStorage.setItem("vibest-theme", "dark")
+    applyStoredTheme()
+    expect(document.documentElement.classList.contains("dark")).toBe(true)
+    localStorage.removeItem("vibest-theme")
+    document.documentElement.classList.remove("dark")
   })
 
   it("Logo links where it is told to and is named", () => {
