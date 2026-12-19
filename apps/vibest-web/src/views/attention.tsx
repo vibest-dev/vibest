@@ -15,7 +15,7 @@ export function AttentionView() {
 
   if (open.length === 0)
     return (
-      <Page width="narrow">
+      <Page>
         <EmptyState
           description="Requests agents send you, in any project, show up here."
           icon={InboxIcon}
@@ -27,7 +27,7 @@ export function AttentionView() {
   const projects = [...new Map(open.map((item) => [item.group.key, item.group])).values()]
 
   return (
-    <Page width="narrow">
+    <Page>
       {projects.map((group) => (
         <Stack gap="sm" key={group.key}>
           <SectionLabel tone="warning">{group.label}</SectionLabel>

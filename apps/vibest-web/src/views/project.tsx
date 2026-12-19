@@ -239,7 +239,7 @@ export function ProjectTabs({ projectId, environmentId }: { projectId: string; e
   const link = projectLink(found.member)
 
   return (
-    <SegmentedControl aria-label="Project sections" render={<nav />}>
+    <SegmentedControl aria-label="Project sections" render={<nav />} size="sm">
       <SegmentedControlItem render={<Link activeOptions={{ exact: true }} to="/p/$project" {...link} />}>
         <MonitorIcon />
         Overview
@@ -310,7 +310,7 @@ export function ProjectView({
   if (!found) return note === "" ? <NotFound /> : null
 
   return (
-    <Page width="narrow">
+    <Page>
       {tab === "agents" ? <AgentsTab place={found} /> : null}
       {tab === "issues" ? <IssuesTab place={found} /> : null}
       {tab === "overview" ? (
