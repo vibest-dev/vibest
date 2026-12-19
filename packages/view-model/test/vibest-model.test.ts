@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 
-import { environmentOf, LOCAL, MINI, mockState, sessionOf } from "./vibest-mock.ts"
+import { environmentOf, LOCAL, MINI, mockState, sessionOf } from "../fakes/vibest-mock.ts"
 import {
   cannotWatch,
   hiddenTerminalNote,
@@ -9,7 +9,7 @@ import {
   REFUSED,
   refusalNote,
   runningAgents,
-} from "./vibest-model.ts"
+} from "../src/vibest-model.ts"
 
 describe("watch notes", () => {
   it("tells the person to update the mods when vibest refuses their protocol", () => {

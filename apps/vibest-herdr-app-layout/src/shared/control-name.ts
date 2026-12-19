@@ -1,5 +1,5 @@
-import type { ProjectGroup } from "./project-groups.ts"
-import type { EnvironmentPlace } from "./vibest-model.ts"
+import type { ProjectGroup } from "@vibest/view-model/project-groups"
+import type { EnvironmentPlace } from "@vibest/view-model/vibest-model"
 
 export const controlName = (action: string, target?: string, environment?: string | null): string => {
   const name = target ? `${action.replace(/…$/u, "")} ${target}` : action

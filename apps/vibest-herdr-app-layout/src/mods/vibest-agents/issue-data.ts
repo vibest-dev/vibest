@@ -1,4 +1,3 @@
-import { controlName, sessionName, withControlNames } from "../../shared/control-name.ts"
 import {
   loudest,
   sessionKey,
@@ -7,7 +6,9 @@ import {
   type SessionRef,
   type VibestSession,
   type VibestState,
-} from "../../shared/vibest-model.ts"
+} from "@vibest/view-model/vibest-model"
+
+import { controlName, sessionName, withControlNames } from "../../shared/control-name.ts"
 import type { VibestIssue, VibestIssueStatus } from "../../shared/vibest-source.ts"
 import { artifactRelPath, isClosedIssue, ISSUE_ORDER, type IssuesView } from "./panel-data.ts"
 

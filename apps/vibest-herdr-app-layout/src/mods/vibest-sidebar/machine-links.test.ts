@@ -1,6 +1,6 @@
+import { environmentOf } from "@vibest/view-model/fakes/vibest-mock"
 import { describe, expect, it } from "vitest"
 
-import { environmentOf } from "../../shared/vibest-mock.ts"
 import { machineLinkRows } from "./machine-links.ts"
 
 describe("machineLinkRows", () => {

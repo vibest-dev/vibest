@@ -1,10 +1,10 @@
 import type { HarnessInfo } from "@vibest/schema/session"
 import { describe, expect, it } from "vitest"
 
-import { harnessChanged, harnessesConnected, harnessProblem, harnessView } from "./harness-list.ts"
-import { environmentOf, LOCAL, MINI, DEVBOX } from "./vibest-mock.ts"
-import { MODS_OUTDATED, NOT_CONNECTED, REFUSED, type WatchedState } from "./vibest-model.ts"
-import { emptyState } from "./watch-state.ts"
+import { environmentOf, LOCAL, MINI, DEVBOX } from "../fakes/vibest-mock.ts"
+import { harnessChanged, harnessesConnected, harnessProblem, harnessView } from "../src/harness-list.ts"
+import { MODS_OUTDATED, NOT_CONNECTED, REFUSED, type WatchedState } from "../src/vibest-model.ts"
+import { emptyState } from "../src/watch-state.ts"
 
 const info = (id: string, status: HarnessInfo["status"]): HarnessInfo => ({
   harnessId: id,

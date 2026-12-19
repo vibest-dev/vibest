@@ -2,13 +2,7 @@ import type { Socket } from "net"
 
 import { AUTHORIZATION_HEADER, bearer, PROTOCOL_HEADER } from "@vibest/schema/headers"
 import { PROTOCOL } from "@vibest/schema/version"
-import type { AsyncContext } from "gpui-kit"
-
-import { httpClient } from "./http-client.ts"
-import { SseResponse } from "./sse.ts"
-import { requestFor, type Success } from "./vibest-api.ts"
-import { NOT_CONNECTED, refusalNote, type WatchedState } from "./vibest-model.ts"
-import { VIEW } from "./view-state-slots.ts"
+import { NOT_CONNECTED, refusalNote, type WatchedState } from "@vibest/view-model/vibest-model"
 import {
   applyEvent,
   firstDelivery,
@@ -24,7 +18,13 @@ import {
   repliesOf,
   viewOf,
   withInventory,
-} from "./watch-state.ts"
+} from "@vibest/view-model/watch-state"
+import type { AsyncContext } from "gpui-kit"
+
+import { httpClient } from "./http-client.ts"
+import { SseResponse } from "./sse.ts"
+import { requestFor, type Success } from "./vibest-api.ts"
+import { VIEW } from "./view-state-slots.ts"
 
 const RETRY_MS = 3000
 

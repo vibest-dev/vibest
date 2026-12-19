@@ -1,10 +1,10 @@
+import { type SessionFields, sessionOf } from "@vibest/view-model/fakes/vibest-mock"
+import type { ProjectGroup } from "@vibest/view-model/project-groups"
+import type { VibestSession } from "@vibest/view-model/vibest-model"
 import type { PaneInfo, SpaceInfo } from "herdr"
 import { describe, expect, it } from "vitest"
 
 import { type FocusInfo, resolveActiveFocus, resolveFocusedVibestSession } from "./focus-target.ts"
-import type { ProjectGroup } from "./project-groups.ts"
-import { type SessionFields, sessionOf } from "./vibest-mock.ts"
-import type { VibestSession } from "./vibest-model.ts"
 
 const makeSession = (overrides: SessionFields = {}): VibestSession =>
   sessionOf({

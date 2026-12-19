@@ -1,4 +1,4 @@
-import type { EnvironmentKind } from "@vibest/schema/environment"
+import type { MachineKinds } from "@vibest/view-model/watch-state"
 
 import type { Panels } from "./panel-state.ts"
 import type { MarkChoice } from "./project-mark.ts"
@@ -13,8 +13,6 @@ export interface Slot<T> {
 }
 
 export type { IssuesView } from "./panel-state.ts"
-
-export type MachineKinds = Readonly<Record<string, EnvironmentKind>>
 
 export type ProjectMarks = Readonly<Record<string, MarkChoice>>
 

@@ -1,8 +1,9 @@
+import type { ProjectGroup } from "@vibest/view-model/project-groups"
+import type { EnvironmentPlace, SessionRef } from "@vibest/view-model/vibest-model"
+
 import type { PanelFile } from "./file-view.ts"
 import type { PanelTab } from "./panel-tab-list.ts"
-import type { ProjectGroup } from "./project-groups.ts"
 import type { StartPlace } from "./session-ui.ts"
-import type { EnvironmentPlace, SessionRef } from "./vibest-model.ts"
 
 export interface ContextPlace extends EnvironmentPlace {
   readonly projectId: string

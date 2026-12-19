@@ -1,7 +1,6 @@
+import type { ProjectGroup } from "@vibest/view-model/project-groups"
+import { sessionKey, type VibestSession } from "@vibest/view-model/vibest-model"
 import type { focused, PaneInfo, SpaceInfo } from "herdr"
-
-import type { ProjectGroup } from "./project-groups.ts"
-import { sessionKey, type VibestSession } from "./vibest-model.ts"
 
 export type FocusInfo = NonNullable<ReturnType<typeof focused>>
 

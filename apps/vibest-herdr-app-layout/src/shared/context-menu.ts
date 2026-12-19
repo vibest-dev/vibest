@@ -1,3 +1,5 @@
+import type { ProjectGroup } from "@vibest/view-model/project-groups"
+import { runningAgents, sameSession, type SessionRef, type VibestSession } from "@vibest/view-model/vibest-model"
 import type { AsyncContext } from "gpui-kit"
 import { exec, notify, openOverlay, run, setShared, shared, spaces, window } from "herdr"
 
@@ -26,11 +28,9 @@ import {
   showPanelFile,
   showPanelTab,
 } from "./panel-tabs.ts"
-import type { ProjectGroup } from "./project-groups.ts"
 import { readProjectTabs } from "./project-tabs-store.ts"
 import { entryTabKey, isClosableEntry, projectTabList } from "./project-tabs.ts"
 import { closeCurrentProjectTab, closeStartTab, openProjectNewMenu, requestNewAgent, showTabs } from "./session-ui.ts"
-import { runningAgents, sameSession, type SessionRef, type VibestSession } from "./vibest-model.ts"
 import { stopSession } from "./vibest-source.ts"
 import { SIGNAL } from "./view-state-slots.ts"
 

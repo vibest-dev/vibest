@@ -1,8 +1,8 @@
 import { ENVIRONMENT_ID_HEADER, PROJECT_HEADER } from "@vibest/schema/headers"
+import { LOCAL, MINI } from "@vibest/view-model/fakes/vibest-mock"
 import { describe, expect, it } from "vitest"
 
 import { requestFor, target } from "./vibest-api.ts"
-import { LOCAL, MINI } from "./vibest-mock.ts"
 
 describe("target", () => {
   it("fills the route's path parameters and leaves out an unset query value", () => {

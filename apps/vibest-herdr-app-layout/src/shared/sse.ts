@@ -1,6 +1,6 @@
 import { Buffer } from "buffer"
 
-import type { WatchFrame } from "./watch-state.ts"
+import type { WatchFrame } from "@vibest/view-model/watch-state"
 
 const HEAD_END = [13, 10, 13, 10]
 const BLOCK_END = [10, 10]

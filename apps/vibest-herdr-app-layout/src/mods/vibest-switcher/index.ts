@@ -1,3 +1,4 @@
+import { projectGroups } from "@vibest/view-model/project-groups"
 import {
   type AsyncContext,
   type Context,
@@ -9,7 +10,6 @@ import {
 } from "gpui-kit"
 import { checking, closeOverlay, props, spaces } from "herdr"
 
-import { projectGroups } from "../../shared/project-groups.ts"
 import { isProjectSpace } from "../../shared/project-space.ts"
 import { currentPlace } from "../../shared/session-ui.ts"
 import { switcherClosed, switcherSteps } from "../../shared/switcher-signal.ts"

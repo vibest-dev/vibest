@@ -1,7 +1,7 @@
+import { LOCAL, MINI, mockState } from "@vibest/view-model/fakes/vibest-mock"
+import { projectGroups } from "@vibest/view-model/project-groups"
 import { describe, expect, it } from "vitest"
 
-import { projectGroups } from "../../shared/project-groups.ts"
-import { LOCAL, MINI, mockState } from "../../shared/vibest-mock.ts"
 import { firstPick, releaseAction, spaceCard, stepPick, switcherCards, switchOrder } from "./switcher-cards.ts"
 
 const NOW = 1_800_000_000_000

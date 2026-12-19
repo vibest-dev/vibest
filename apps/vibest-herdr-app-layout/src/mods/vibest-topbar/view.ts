@@ -1,3 +1,4 @@
+import { isAgentStatus, SHOWS_MARK, STATUS_TONE } from "@vibest/view-model/vibest-model"
 import { h_flex, type ScrollHandle, Tabs } from "gpui-base"
 import { type Context, div, type Element, svg } from "gpui-kit"
 import { run } from "herdr"
@@ -10,7 +11,6 @@ import { EDGE } from "../../shared/metrics.ts"
 import { BODY } from "../../shared/text-size.ts"
 import type { Theme } from "../../shared/theme-colors.ts"
 import { cardTab, RADIUS_SMALL } from "../../shared/tokens.ts"
-import { isAgentStatus, SHOWS_MARK, STATUS_TONE } from "../../shared/vibest-model.ts"
 import type { TopbarState, TopbarTab } from "./topbar-state.ts"
 
 export interface TopbarWindow {

@@ -1,6 +1,8 @@
+import { LOCAL, mockState, type SessionFields, sessionOf } from "@vibest/view-model/fakes/vibest-mock"
+import { projectGroups } from "@vibest/view-model/project-groups"
+import type { VibestSession } from "@vibest/view-model/vibest-model"
 import { describe, expect, it } from "vitest"
 
-import { projectGroups } from "../../shared/project-groups.ts"
 import {
   activateProjectTab,
   EMPTY_PROJECT_TABS,
@@ -8,8 +10,6 @@ import {
   pruneProjectTabs,
   sessionTabKey,
 } from "../../shared/project-tabs.ts"
-import { LOCAL, mockState, type SessionFields, sessionOf } from "../../shared/vibest-mock.ts"
-import type { VibestSession } from "../../shared/vibest-model.ts"
 import { activeTopbarTab, projectAfterLastTab, topbarState } from "./topbar-state.ts"
 
 const makeSession = (overrides: SessionFields = {}): VibestSession =>

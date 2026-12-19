@@ -21,7 +21,8 @@
   },
   "dependencies": {
     "@vibest/protocol": "workspace:*",
-    "@vibest/schema": "workspace:*"
+    "@vibest/schema": "workspace:*",
+    "@vibest/view-model": "workspace:*"
   },
   "devDependencies": {
     "@types/bun": "catalog:",

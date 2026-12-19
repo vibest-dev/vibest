@@ -1,3 +1,4 @@
+import { harnessView } from "@vibest/view-model/harness-list"
 import { Checkbox, h_flex, v_flex } from "gpui-base"
 import { type AsyncContext, type Context, div, type Element, type FocusHandle, svg, View } from "gpui-kit"
 import { checking, closeOverlay, knownAgents, openOverlay, panes, props, run, setShared, shared, spaces } from "herdr"
@@ -5,7 +6,6 @@ import { checking, closeOverlay, knownAgents, openOverlay, panes, props, run, se
 import { executeContextAction } from "../../shared/context-menu.ts"
 import { environmentName } from "../../shared/control-name.ts"
 import { button } from "../../shared/controls.ts"
-import { harnessView } from "../../shared/harness-list.ts"
 import { harnessRowIcon, INLINE_ICON } from "../../shared/icon-button.ts"
 import { machineIcon } from "../../shared/machine-icons.ts"
 import { replacedMenu } from "../../shared/menu-overlay.ts"

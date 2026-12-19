@@ -1,10 +1,10 @@
+import type { ProjectMember } from "@vibest/view-model/project-groups"
 import { type AsyncContext, type Context, type Element, type FocusHandle, type KeyEvent, View } from "gpui-kit"
 import { checking, nextCommand } from "herdr"
 
 import { markPanelClosedNow, setPanelFocus } from "../../shared/panel-focus.ts"
 import { isPanelTab } from "../../shared/panel-state.ts"
 import { closeActivePanelTab, panelShows, readPanel, updatePanel, showPanelFile } from "../../shared/panel-tabs.ts"
-import type { ProjectMember } from "../../shared/project-groups.ts"
 import { memberKeyOf, panelProject } from "../../shared/project-selection.ts"
 import { themeColors } from "../../shared/theme-colors.ts"
 import { projectSnapshot, SharedVibestState } from "../../shared/vibest-source.ts"

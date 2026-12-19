@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 
-import { turnReplyOf } from "./turn-replies.ts"
+import { turnReplyOf } from "../src/turn-replies.ts"
 
 const durable = { aggregateId: "ses_1", seq: 1, version: 1 }
 

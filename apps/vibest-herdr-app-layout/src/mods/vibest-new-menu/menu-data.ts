@@ -1,9 +1,9 @@
+import { harnessProblem } from "@vibest/view-model/harness-list"
+import type { VibestHarness } from "@vibest/view-model/vibest-model"
 import type { Program } from "herdr"
 
 import { withControlNames } from "../../shared/control-name.ts"
-import { harnessProblem } from "../../shared/harness-list.ts"
 import { harnessVisual } from "../../shared/harness-visual.ts"
-import type { VibestHarness } from "../../shared/vibest-model.ts"
 
 export type KnownAgent = Program & {
   readonly run: readonly string[]

@@ -1,4 +1,6 @@
 import type { AgentStatus } from "@vibest/schema/session"
+import { groupAgents, type ProjectGroup } from "@vibest/view-model/project-groups"
+import { sessionKey, shownStatus, statusLabel, STATUS_TONE, type VibestState } from "@vibest/view-model/vibest-model"
 import { h_flex, v_flex } from "gpui-base"
 import { div, type Element, image, svg } from "gpui-kit"
 
@@ -8,7 +10,6 @@ import { button, readable } from "../../shared/controls.ts"
 import { harnessVisual } from "../../shared/harness-visual.ts"
 import { CHROME_ICON } from "../../shared/icon-button.ts"
 import { showPanelTab } from "../../shared/panel-tabs.ts"
-import { groupAgents, type ProjectGroup } from "../../shared/project-groups.ts"
 import { peekSession, relativeTime, type Selected } from "../../shared/session-ui.ts"
 import { BODY, META } from "../../shared/text-size.ts"
 import type { Theme } from "../../shared/theme-colors.ts"
@@ -24,7 +25,6 @@ import {
   TAG_HEIGHT,
   TAG_INSET_X,
 } from "../../shared/tokens.ts"
-import { sessionKey, shownStatus, statusLabel, STATUS_TONE, type VibestState } from "../../shared/vibest-model.ts"
 import type { VibestIssue } from "../../shared/vibest-source.ts"
 import type { InspectorUi } from "./inspector-types.ts"
 import {

@@ -1,18 +1,18 @@
-import { checking, panes, shared } from "herdr"
-
-import { resolveSelection, type Selected } from "./focus-target.ts"
-import { findNode, MAIN, PROJECT_HOME } from "./layout-tree.ts"
-import { liveLayout } from "./live-layout.ts"
 import {
   activeProjectMember,
   mainSession,
   projectGroups,
   type ProjectGroup,
   type ProjectMember,
-} from "./project-groups.ts"
+} from "@vibest/view-model/project-groups"
+import type { VibestState } from "@vibest/view-model/vibest-model"
+import { checking, panes, shared } from "herdr"
+
+import { resolveSelection, type Selected } from "./focus-target.ts"
+import { findNode, MAIN, PROJECT_HOME } from "./layout-tree.ts"
+import { liveLayout } from "./live-layout.ts"
 import type { StartPlace, StartRequest } from "./project-page.ts"
 import { activeFocus, focusedVibestSession } from "./project-tabs-store.ts"
-import type { VibestState } from "./vibest-model.ts"
 import { SharedVibestState } from "./vibest-source.ts"
 import { SIGNAL } from "./view-state-slots.ts"
 import { viewState } from "./view-state.ts"
