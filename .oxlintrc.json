@@ -26,6 +26,7 @@
     "vibest/sql-boundary": "error",
     "vibest/no-module-let": "error",
     "vibest/no-src-tests": "error",
+    "vibest/no-view-style": "error",
     "vibest/no-live-platform-in-tests": "error",
     "vibest/no-silent-cut": "error",
     "vibest/no-effect-run": "error",
@@ -181,6 +182,24 @@
         "anti-slop/no-runtime-typeof": ["error", { "allowInTypeGuards": true }],
         "unicorn/prefer-node-protocol": "off",
         "vibest/node-import-style": "off"
+      }
+    },
+    {
+      "files": ["packages/ui/src/**"],
+      "rules": {
+        "vibest/event-reads": "off"
+      }
+    },
+    {
+      "files": ["packages/ui/src/components/**", "packages/ui/src/hooks/**", "packages/ui/src/lib/**"],
+      "rules": {
+        "vibest/no-comments": "off",
+        "anti-slop/require-readable-spacing": "off",
+        "anti-slop/no-runtime-typeof": "off",
+        "anti-slop/no-known-value-widening": "off",
+        "anti-slop/no-unsafe-dictionary-type": "off",
+        "anti-slop/no-conditional-empty-object-spread": "off",
+        "typescript/consistent-type-assertions": "off"
       }
     },
     {

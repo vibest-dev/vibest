@@ -3,7 +3,7 @@
   "info": {
     "title": "vibest HttpApi",
     "version": "68",
-    "description": "On TCP, an Origin header is refused with 403 Forbidden, and a closing listener answers 503 ServerStopping. An unknown environment is 404 EnvironmentNotFound. A local generation preflight that refuses the peer is EnvironmentIncompatible; a peer that refuses the protocol answers 409 ProtocolRejected. A forwarded call returns the peer's status and body without rewriting session IDs; prefer is not forwarded, and a Prefer: return=minimal spill is written on the caller. No HTTP answer is EnvironmentUnavailable.",
+    "description": "On TCP, an Origin header is refused with 403 Forbidden, except from the web UI's own page: a call that carries its sign-in cookie, Host and Origin (when sent) 127.0.0.1:<port>, Sec-Fetch-Site: same-origin and vibest-protocol is the user, as a bearer call is. A closing listener answers 503 ServerStopping. An unknown environment is 404 EnvironmentNotFound. A local generation preflight that refuses the peer is EnvironmentIncompatible; a peer that refuses the protocol answers 409 ProtocolRejected. A forwarded call returns the peer's status and body without rewriting session IDs; prefer is not forwarded, and a Prefer: return=minimal spill is written on the caller. No HTTP answer is EnvironmentUnavailable.",
     "x-vibest-generation": 37
   },
   "paths": {
@@ -101,6 +101,9 @@
           {},
           {
             "bearer": []
+          },
+          {
+            "cookie": []
           }
         ],
         "responses": {
@@ -343,6 +346,9 @@
           {},
           {
             "bearer": []
+          },
+          {
+            "cookie": []
           }
         ],
         "responses": {
@@ -549,6 +555,9 @@
           {},
           {
             "bearer": []
+          },
+          {
+            "cookie": []
           }
         ],
         "responses": {
@@ -767,6 +776,9 @@
           {},
           {
             "bearer": []
+          },
+          {
+            "cookie": []
           }
         ],
         "responses": {
@@ -1021,6 +1033,9 @@
           {},
           {
             "bearer": []
+          },
+          {
+            "cookie": []
           }
         ],
         "responses": {
@@ -1231,6 +1246,9 @@
           {},
           {
             "bearer": []
+          },
+          {
+            "cookie": []
           }
         ],
         "responses": {
@@ -1454,6 +1472,9 @@
           {},
           {
             "bearer": []
+          },
+          {
+            "cookie": []
           }
         ],
         "responses": {
@@ -1680,6 +1701,9 @@
           {},
           {
             "bearer": []
+          },
+          {
+            "cookie": []
           }
         ],
         "responses": {
@@ -1869,6 +1893,9 @@
           {},
           {
             "bearer": []
+          },
+          {
+            "cookie": []
           }
         ],
         "responses": {
@@ -2514,6 +2541,9 @@
           {},
           {
             "bearer": []
+          },
+          {
+            "cookie": []
           }
         ],
         "responses": {
@@ -2754,6 +2784,9 @@
           {},
           {
             "bearer": []
+          },
+          {
+            "cookie": []
           }
         ],
         "responses": {
@@ -2995,6 +3028,9 @@
           {},
           {
             "bearer": []
+          },
+          {
+            "cookie": []
           }
         ],
         "responses": {
@@ -3211,6 +3247,9 @@
           {},
           {
             "bearer": []
+          },
+          {
+            "cookie": []
           }
         ],
         "responses": {
@@ -3431,6 +3470,9 @@
           {},
           {
             "bearer": []
+          },
+          {
+            "cookie": []
           }
         ],
         "responses": {
@@ -3746,6 +3788,9 @@
           {},
           {
             "bearer": []
+          },
+          {
+            "cookie": []
           }
         ],
         "responses": {
@@ -3980,6 +4025,9 @@
           {},
           {
             "bearer": []
+          },
+          {
+            "cookie": []
           }
         ],
         "responses": {
@@ -4195,6 +4243,9 @@
           {},
           {
             "bearer": []
+          },
+          {
+            "cookie": []
           }
         ],
         "responses": {
@@ -4463,6 +4514,9 @@
           {},
           {
             "bearer": []
+          },
+          {
+            "cookie": []
           }
         ],
         "responses": {
@@ -4750,6 +4804,9 @@
           {},
           {
             "bearer": []
+          },
+          {
+            "cookie": []
           }
         ],
         "responses": {
@@ -5007,6 +5064,9 @@
           {},
           {
             "bearer": []
+          },
+          {
+            "cookie": []
           }
         ],
         "responses": {
@@ -5265,6 +5325,9 @@
           {},
           {
             "bearer": []
+          },
+          {
+            "cookie": []
           }
         ],
         "responses": {
@@ -5570,6 +5633,9 @@
           {},
           {
             "bearer": []
+          },
+          {
+            "cookie": []
           }
         ],
         "responses": {
@@ -5936,6 +6002,9 @@
           {},
           {
             "bearer": []
+          },
+          {
+            "cookie": []
           }
         ],
         "responses": {
@@ -6182,6 +6251,9 @@
           {},
           {
             "bearer": []
+          },
+          {
+            "cookie": []
           }
         ],
         "responses": {
@@ -6455,6 +6527,9 @@
           {},
           {
             "bearer": []
+          },
+          {
+            "cookie": []
           }
         ],
         "responses": {
@@ -6643,6 +6718,9 @@
           {},
           {
             "bearer": []
+          },
+          {
+            "cookie": []
           }
         ],
         "responses": {
@@ -7000,6 +7078,9 @@
           {},
           {
             "bearer": []
+          },
+          {
+            "cookie": []
           }
         ],
         "responses": {
@@ -7175,6 +7256,9 @@
           {},
           {
             "bearer": []
+          },
+          {
+            "cookie": []
           }
         ],
         "responses": {
@@ -7442,6 +7526,9 @@
           {},
           {
             "bearer": []
+          },
+          {
+            "cookie": []
           }
         ],
         "responses": {
@@ -7620,6 +7707,9 @@
           {},
           {
             "bearer": []
+          },
+          {
+            "cookie": []
           }
         ],
         "responses": {
@@ -7818,6 +7908,9 @@
           {},
           {
             "bearer": []
+          },
+          {
+            "cookie": []
           }
         ],
         "responses": {
@@ -8003,6 +8096,9 @@
           {},
           {
             "bearer": []
+          },
+          {
+            "cookie": []
           }
         ],
         "responses": {
@@ -8218,6 +8314,9 @@
           {},
           {
             "bearer": []
+          },
+          {
+            "cookie": []
           }
         ],
         "responses": {
@@ -8437,6 +8536,9 @@
           {},
           {
             "bearer": []
+          },
+          {
+            "cookie": []
           }
         ],
         "responses": {
@@ -8649,6 +8751,9 @@
           {},
           {
             "bearer": []
+          },
+          {
+            "cookie": []
           }
         ],
         "responses": {
@@ -8807,6 +8912,9 @@
           {},
           {
             "bearer": []
+          },
+          {
+            "cookie": []
           }
         ],
         "responses": {
@@ -8997,6 +9105,9 @@
           {},
           {
             "bearer": []
+          },
+          {
+            "cookie": []
           }
         ],
         "responses": {
@@ -9217,6 +9328,9 @@
           {},
           {
             "bearer": []
+          },
+          {
+            "cookie": []
           }
         ],
         "responses": {
@@ -9448,6 +9562,9 @@
           {},
           {
             "bearer": []
+          },
+          {
+            "cookie": []
           }
         ],
         "responses": {
@@ -9691,6 +9808,9 @@
           {},
           {
             "bearer": []
+          },
+          {
+            "cookie": []
           }
         ],
         "responses": {
@@ -9893,6 +10013,9 @@
           {},
           {
             "bearer": []
+          },
+          {
+            "cookie": []
           }
         ],
         "responses": {
@@ -10101,6 +10224,9 @@
           {},
           {
             "bearer": []
+          },
+          {
+            "cookie": []
           }
         ],
         "responses": {
@@ -10292,6 +10418,9 @@
           {},
           {
             "bearer": []
+          },
+          {
+            "cookie": []
           }
         ],
         "responses": {
@@ -10473,6 +10602,9 @@
           {},
           {
             "bearer": []
+          },
+          {
+            "cookie": []
           }
         ],
         "responses": {
@@ -10676,6 +10808,9 @@
           {},
           {
             "bearer": []
+          },
+          {
+            "cookie": []
           }
         ],
         "responses": {
@@ -10885,6 +11020,9 @@
           {},
           {
             "bearer": []
+          },
+          {
+            "cookie": []
           }
         ],
         "responses": {
@@ -11091,6 +11229,9 @@
           {},
           {
             "bearer": []
+          },
+          {
+            "cookie": []
           }
         ],
         "responses": {
@@ -11288,6 +11429,9 @@
           {},
           {
             "bearer": []
+          },
+          {
+            "cookie": []
           }
         ],
         "responses": {
@@ -11487,6 +11631,9 @@
           {},
           {
             "bearer": []
+          },
+          {
+            "cookie": []
           }
         ],
         "responses": {
@@ -11693,6 +11840,9 @@
           {},
           {
             "bearer": []
+          },
+          {
+            "cookie": []
           }
         ],
         "responses": {
@@ -11904,6 +12054,9 @@
           {},
           {
             "bearer": []
+          },
+          {
+            "cookie": []
           }
         ],
         "responses": {
@@ -12121,6 +12274,9 @@
           {},
           {
             "bearer": []
+          },
+          {
+            "cookie": []
           }
         ],
         "responses": {
@@ -12357,6 +12513,9 @@
           {},
           {
             "bearer": []
+          },
+          {
+            "cookie": []
           }
         ],
         "responses": {
@@ -12573,6 +12732,9 @@
           {},
           {
             "bearer": []
+          },
+          {
+            "cookie": []
           }
         ],
         "responses": {
@@ -12789,6 +12951,9 @@
           {},
           {
             "bearer": []
+          },
+          {
+            "cookie": []
           }
         ],
         "responses": {
@@ -13025,6 +13190,9 @@
           {},
           {
             "bearer": []
+          },
+          {
+            "cookie": []
           }
         ],
         "responses": {
@@ -13244,6 +13412,9 @@
           {},
           {
             "bearer": []
+          },
+          {
+            "cookie": []
           }
         ],
         "responses": {
@@ -13447,6 +13618,9 @@
           {},
           {
             "bearer": []
+          },
+          {
+            "cookie": []
           }
         ],
         "responses": {
@@ -13711,6 +13885,9 @@
           {},
           {
             "bearer": []
+          },
+          {
+            "cookie": []
           }
         ],
         "responses": {
@@ -13945,6 +14122,9 @@
           {},
           {
             "bearer": []
+          },
+          {
+            "cookie": []
           }
         ],
         "responses": {
@@ -14165,6 +14345,9 @@
           {},
           {
             "bearer": []
+          },
+          {
+            "cookie": []
           }
         ],
         "responses": {
@@ -14381,6 +14564,9 @@
           {},
           {
             "bearer": []
+          },
+          {
+            "cookie": []
           }
         ],
         "responses": {
@@ -14598,6 +14784,9 @@
           {},
           {
             "bearer": []
+          },
+          {
+            "cookie": []
           }
         ],
         "responses": {
@@ -14819,6 +15008,9 @@
           {},
           {
             "bearer": []
+          },
+          {
+            "cookie": []
           }
         ],
         "responses": {
@@ -15047,6 +15239,9 @@
           {},
           {
             "bearer": []
+          },
+          {
+            "cookie": []
           }
         ],
         "responses": {
@@ -15267,6 +15462,9 @@
           {},
           {
             "bearer": []
+          },
+          {
+            "cookie": []
           }
         ],
         "responses": {
@@ -15472,6 +15670,9 @@
           {},
           {
             "bearer": []
+          },
+          {
+            "cookie": []
           }
         ],
         "responses": {
@@ -15692,6 +15893,9 @@
           {},
           {
             "bearer": []
+          },
+          {
+            "cookie": []
           }
         ],
         "responses": {
@@ -15920,6 +16124,9 @@
           {},
           {
             "bearer": []
+          },
+          {
+            "cookie": []
           }
         ],
         "responses": {
@@ -16124,6 +16331,9 @@
           {},
           {
             "bearer": []
+          },
+          {
+            "cookie": []
           }
         ],
         "responses": {
@@ -16320,6 +16530,9 @@
           {},
           {
             "bearer": []
+          },
+          {
+            "cookie": []
           }
         ],
         "responses": {
@@ -16522,6 +16735,9 @@
           {},
           {
             "bearer": []
+          },
+          {
+            "cookie": []
           }
         ],
         "responses": {
@@ -16727,6 +16943,9 @@
           {},
           {
             "bearer": []
+          },
+          {
+            "cookie": []
           }
         ],
         "responses": {
@@ -16925,6 +17144,9 @@
           {},
           {
             "bearer": []
+          },
+          {
+            "cookie": []
           }
         ],
         "responses": {
@@ -17124,6 +17346,9 @@
           {},
           {
             "bearer": []
+          },
+          {
+            "cookie": []
           }
         ],
         "responses": {
@@ -17338,6 +17563,9 @@
           {},
           {
             "bearer": []
+          },
+          {
+            "cookie": []
           }
         ],
         "responses": {
@@ -17544,6 +17772,9 @@
           {},
           {
             "bearer": []
+          },
+          {
+            "cookie": []
           }
         ],
         "responses": {
@@ -17750,6 +17981,9 @@
           {},
           {
             "bearer": []
+          },
+          {
+            "cookie": []
           }
         ],
         "responses": {
@@ -17952,6 +18186,9 @@
           {},
           {
             "bearer": []
+          },
+          {
+            "cookie": []
           }
         ],
         "responses": {
@@ -18168,6 +18405,9 @@
           {},
           {
             "bearer": []
+          },
+          {
+            "cookie": []
           }
         ],
         "responses": {
@@ -18384,6 +18624,9 @@
           {},
           {
             "bearer": []
+          },
+          {
+            "cookie": []
           }
         ],
         "responses": {
@@ -18631,6 +18874,9 @@
           {},
           {
             "bearer": []
+          },
+          {
+            "cookie": []
           }
         ],
         "responses": {
@@ -18906,6 +19152,9 @@
           {},
           {
             "bearer": []
+          },
+          {
+            "cookie": []
           }
         ],
         "responses": {
@@ -19144,6 +19393,9 @@
           {},
           {
             "bearer": []
+          },
+          {
+            "cookie": []
           }
         ],
         "responses": {
@@ -19424,6 +19676,9 @@
           {},
           {
             "bearer": []
+          },
+          {
+            "cookie": []
           }
         ],
         "responses": {
@@ -19666,6 +19921,9 @@
           {},
           {
             "bearer": []
+          },
+          {
+            "cookie": []
           }
         ],
         "responses": {
@@ -19948,6 +20206,9 @@
           {},
           {
             "bearer": []
+          },
+          {
+            "cookie": []
           }
         ],
         "responses": {
@@ -20190,6 +20451,9 @@
           {},
           {
             "bearer": []
+          },
+          {
+            "cookie": []
           }
         ],
         "responses": {
@@ -20417,6 +20681,9 @@
           {},
           {
             "bearer": []
+          },
+          {
+            "cookie": []
           }
         ],
         "responses": {
@@ -20675,6 +20942,9 @@
           {},
           {
             "bearer": []
+          },
+          {
+            "cookie": []
           }
         ],
         "responses": {
@@ -20856,6 +21126,9 @@
           {},
           {
             "bearer": []
+          },
+          {
+            "cookie": []
           }
         ],
         "responses": {
@@ -21022,6 +21295,9 @@
           {},
           {
             "bearer": []
+          },
+          {
+            "cookie": []
           }
         ],
         "responses": {
@@ -21249,6 +21525,9 @@
           {},
           {
             "bearer": []
+          },
+          {
+            "cookie": []
           }
         ],
         "responses": {
@@ -21575,6 +21854,9 @@
           {},
           {
             "bearer": []
+          },
+          {
+            "cookie": []
           }
         ],
         "responses": {
@@ -21745,6 +22027,9 @@
           {},
           {
             "bearer": []
+          },
+          {
+            "cookie": []
           }
         ],
         "responses": {
@@ -21916,6 +22201,9 @@
           {},
           {
             "bearer": []
+          },
+          {
+            "cookie": []
           }
         ],
         "responses": {
@@ -22094,6 +22382,9 @@
           {},
           {
             "bearer": []
+          },
+          {
+            "cookie": []
           }
         ],
         "responses": {
@@ -22338,6 +22629,9 @@
           {},
           {
             "bearer": []
+          },
+          {
+            "cookie": []
           }
         ],
         "responses": {
@@ -22678,6 +22972,9 @@
           {},
           {
             "bearer": []
+          },
+          {
+            "cookie": []
           }
         ],
         "responses": {
@@ -22849,6 +23146,9 @@
           {},
           {
             "bearer": []
+          },
+          {
+            "cookie": []
           }
         ],
         "responses": {
@@ -23044,6 +23344,9 @@
           {},
           {
             "bearer": []
+          },
+          {
+            "cookie": []
           }
         ],
         "responses": {
@@ -23338,6 +23641,9 @@
           {},
           {
             "bearer": []
+          },
+          {
+            "cookie": []
           }
         ],
         "responses": {
@@ -26672,6 +26978,9 @@
           {},
           {
             "bearer": []
+          },
+          {
+            "cookie": []
           }
         ],
         "responses": {
@@ -26917,6 +27226,9 @@
           {},
           {
             "bearer": []
+          },
+          {
+            "cookie": []
           }
         ],
         "responses": {
@@ -27197,6 +27509,9 @@
           {},
           {
             "bearer": []
+          },
+          {
+            "cookie": []
           }
         ],
         "responses": {
@@ -27435,6 +27750,9 @@
           {},
           {
             "bearer": []
+          },
+          {
+            "cookie": []
           }
         ],
         "responses": {
@@ -27682,6 +28000,9 @@
           {},
           {
             "bearer": []
+          },
+          {
+            "cookie": []
           }
         ],
         "responses": {
@@ -27930,6 +28251,9 @@
           {},
           {
             "bearer": []
+          },
+          {
+            "cookie": []
           }
         ],
         "responses": {
@@ -28230,6 +28554,9 @@
           {},
           {
             "bearer": []
+          },
+          {
+            "cookie": []
           }
         ],
         "responses": {
@@ -28345,6 +28672,179 @@
         ]
       }
     },
+    "/api/web": {
+      "post": {
+        "tags": [
+          "web"
+        ],
+        "operationId": "web.open",
+        "parameters": [
+          {
+            "name": "vibest-protocol",
+            "in": "header",
+            "required": true,
+            "description": "The PROTOCOL of the caller's vibest install; another is refused with ProtocolRejected. An environment sends vibest-generation and via instead",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "vibest-session-id",
+            "in": "header",
+            "required": false,
+            "description": "The calling session's id (optional parameter process); without it the caller is the user",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "vibest-harness",
+            "in": "header",
+            "required": false,
+            "description": "The calling harness (optional parameter session: its harness session)",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "vibest-app",
+            "in": "header",
+            "required": false,
+            "description": "The app the user acts through (optional parameter session)",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "vibest-directory",
+            "in": "header",
+            "required": false,
+            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "prefer",
+            "in": "header",
+            "required": false,
+            "description": "return=minimal (RFC 7240), optional: a buffered JSON 200 over 20 KiB may be the Spilled schema instead of the success schema; otherwise the success schema comes back whole. Event streams and errors are unchanged",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "security": [
+          {},
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "WebOpened",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebOpened"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "InvalidRequest",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequestEncoded"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden | InvalidCaller",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/ForbiddenEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/InvalidCallerEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "SessionNotFound | EndpointNotFound",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/SessionNotFoundEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/EndpointNotFoundEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "ProtocolRejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProtocolRejectedEncoded"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "UnsupportedMediaType",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnsupportedMediaTypeEncoded"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unknown",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnknownEncoded"
+                }
+              }
+            }
+          }
+        },
+        "description": "A one-time link to this vibestd's web UI on 127.0.0.1: opening it in a browser on this machine signs that browser in as the user and shows next. Only the user's own callers (the CLI outside a session, herdr-app) may ask; an agent that wants the person to look at something opens an attention item",
+        "summary": "Open the web UI in a browser",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WebOpenInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "x-vibest-access": "user",
+        "x-vibest-here": "process"
+      }
+    },
     "/api/server/ping": {
       "get": {
         "tags": [
@@ -28356,6 +28856,9 @@
           {},
           {
             "bearer": []
+          },
+          {
+            "cookie": []
           }
         ],
         "responses": {
@@ -28482,6 +28985,9 @@
           {},
           {
             "bearer": []
+          },
+          {
+            "cookie": []
           }
         ],
         "responses": {
@@ -28663,6 +29169,9 @@
           {},
           {
             "bearer": []
+          },
+          {
+            "cookie": []
           }
         ],
         "responses": {
@@ -28798,6 +29307,9 @@
           {},
           {
             "bearer": []
+          },
+          {
+            "cookie": []
           }
         ],
         "responses": {
@@ -29767,34 +30279,6 @@
         ],
         "additionalProperties": false
       },
-      "NotInRepositoryEncoded": {
-        "type": "object",
-        "properties": {
-          "_tag": {
-            "type": "string",
-            "enum": [
-              "NotInRepository"
-            ]
-          },
-          "message": {
-            "type": "string"
-          },
-          "action": {
-            "type": "string"
-          },
-          "actionBy": {
-            "$ref": "#/components/schemas/Error.ActionBy"
-          },
-          "path": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "_tag",
-          "path"
-        ],
-        "additionalProperties": false
-      },
       "SessionNotFoundEncoded": {
         "type": "object",
         "properties": {
@@ -29821,6 +30305,60 @@
           "_tag",
           "message",
           "sessionId"
+        ],
+        "additionalProperties": false
+      },
+      "WebOpened": {
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string",
+            "description": "A one-time link, valid for 60 seconds, that signs a browser in and opens next"
+          }
+        },
+        "required": [
+          "url"
+        ],
+        "additionalProperties": false
+      },
+      "WebOpenInput": {
+        "type": "object",
+        "properties": {
+          "next": {
+            "type": "string",
+            "description": "The web UI page to open after signing in: a path that starts with / but not // or /api, such as / (Home)"
+          }
+        },
+        "required": [
+          "next"
+        ],
+        "additionalProperties": false
+      },
+      "NotInRepositoryEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "NotInRepository"
+            ]
+          },
+          "message": {
+            "type": "string"
+          },
+          "action": {
+            "type": "string"
+          },
+          "actionBy": {
+            "$ref": "#/components/schemas/Error.ActionBy"
+          },
+          "path": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "_tag",
+          "path"
         ],
         "additionalProperties": false
       },
@@ -40954,6 +41492,12 @@
         "type": "http",
         "scheme": "bearer",
         "description": "Bearer token vibestd wrote at its start; required on the TCP listener, not used on the Unix socket (401 Unauthorized, WWW-Authenticate: Bearer)"
+      },
+      "cookie": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "vibest_web_<port>",
+        "description": "TCP only: the web UI's sign-in, set by GET /auth/enter with a one-time ticket from web.open (HttpOnly, SameSite=Strict, valid until vibestd stops)"
       }
     }
   },
@@ -41058,6 +41602,10 @@
     {
       "name": "vcs",
       "description": "Git state of a location: branches, review base, uncommitted changes and diffs"
+    },
+    {
+      "name": "web",
+      "description": "The browser interface vibestd serves on its TCP listener: a signed-in link to one of its pages"
     },
     {
       "name": "server",

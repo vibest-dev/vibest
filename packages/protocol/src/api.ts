@@ -26,6 +26,7 @@ import { ServerGroup, type ServerEndpoint } from "./groups/server.ts"
 import { SessionGroup, type SessionEndpoint } from "./groups/session.ts"
 import { UsageGroup, type UsageEndpoint } from "./groups/usage.ts"
 import { VcsGroup, type VcsEndpoint } from "./groups/vcs.ts"
+import { WebGroup, type WebEndpoint } from "./groups/web.ts"
 import { WorktreeGroup, type WorktreeEndpoint } from "./groups/worktree.ts"
 import { DefectMiddleware, RemoteCallsMiddleware, SchemaErrorMiddleware } from "./middleware.ts"
 import { withContract } from "./openapi.ts"
@@ -56,6 +57,7 @@ const api = HttpApi.make("server")
   .add(DebugGroup.middleware(RemoteCallsMiddleware).middleware(DefectMiddleware))
   .add(FsGroup.middleware(RemoteCallsMiddleware).middleware(DefectMiddleware))
   .add(VcsGroup.middleware(RemoteCallsMiddleware).middleware(DefectMiddleware))
+  .add(WebGroup.middleware(RemoteCallsMiddleware).middleware(DefectMiddleware))
   .annotateMerge(
     OpenApi.annotations({
       title: "vibest HttpApi",
@@ -97,4 +99,5 @@ export type DefinedEndpoint =
   | SessionEndpoint
   | UsageEndpoint
   | VcsEndpoint
+  | WebEndpoint
   | WorktreeEndpoint

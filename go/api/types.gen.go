@@ -122,6 +122,7 @@ var EndpointVcsGet = Endpoint{ID: "vcs.get", Method: "GET", Path: "/api/vcs", SS
 var EndpointVcsBase = Endpoint{ID: "vcs.base", Method: "GET", Path: "/api/vcs/base", SSE: false, JSON: true}
 var EndpointVcsDiff = Endpoint{ID: "vcs.diff", Method: "GET", Path: "/api/vcs/diff", SSE: false, JSON: true}
 var EndpointVcsStatus = Endpoint{ID: "vcs.status", Method: "GET", Path: "/api/vcs/status", SSE: false, JSON: true}
+var EndpointWebOpen = Endpoint{ID: "web.open", Method: "POST", Path: "/api/web", SSE: false, JSON: true}
 var EndpointWorktreeList = Endpoint{ID: "worktree.list", Method: "GET", Path: "/api/worktree", SSE: false, JSON: true}
 
 var AllEndpoints = []Endpoint{
@@ -237,6 +238,7 @@ var AllEndpoints = []Endpoint{
 	EndpointVcsBase,
 	EndpointVcsDiff,
 	EndpointVcsStatus,
+	EndpointWebOpen,
 	EndpointWorktreeList,
 }
 
@@ -335,6 +337,7 @@ var RouteVcsGet = Route[VcsGetResponse]{EndpointVcsGet}
 var RouteVcsBase = Route[VcsBaseResponse]{EndpointVcsBase}
 var RouteVcsDiff = Route[VcsDiffResponse]{EndpointVcsDiff}
 var RouteVcsStatus = Route[VcsStatusResponse]{EndpointVcsStatus}
+var RouteWebOpen = Route[WebOpenResponse]{EndpointWebOpen}
 var RouteWorktreeList = Route[WorktreeListResponse]{EndpointWorktreeList}
 
 func (r Route[T]) Decode(data []byte) error {
@@ -530,6 +533,8 @@ func DecodeAnswer(id string, data []byte) (bool, error) {
 		return true, RouteVcsDiff.Decode(data)
 	case "vcs.status":
 		return true, RouteVcsStatus.Decode(data)
+	case "web.open":
+		return true, RouteWebOpen.Decode(data)
 	case "worktree.list":
 		return true, RouteWorktreeList.Decode(data)
 	}
@@ -7657,6 +7662,30 @@ func (v *VcsStatusPage) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
+type WebOpenInput struct {
+	Next string `json:"next"`
+}
+
+func (v WebOpenInput) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *WebOpenInput) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type WebOpened struct {
+	Url string `json:"url"`
+}
+
+func (v WebOpened) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *WebOpened) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
 type WorktreePageDataItemWorktreesItemRepositoriesItemStatus string
 
 const WorktreePageDataItemWorktreesItemRepositoriesItemStatusClean WorktreePageDataItemWorktreesItemRepositoriesItemStatus = "clean"
@@ -10939,5 +10968,9 @@ func (v *VcsStatusQuery) UnmarshalJSON(data []byte) error {
 }
 
 type VcsStatusResponse = VcsStatusPage
+
+type WebOpenRequest = WebOpenInput
+
+type WebOpenResponse = WebOpened
 
 type WorktreeListResponse = WorktreePage
