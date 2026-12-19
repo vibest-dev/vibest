@@ -15,6 +15,7 @@ import { Route as AutomationRouteImport } from './routes/automation'
 import { Route as PProjectIndexRouteImport } from './routes/p.$project.index'
 import { Route as PProjectTabRouteImport } from './routes/p.$project.$tab'
 import { Route as PProjectAttentionAttentionIdRouteImport } from './routes/p.$project.attention.$attentionId'
+import { Route as PProjectIssuesIssueIdRouteImport } from './routes/p.$project.issues.$issueId'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -47,6 +48,11 @@ const PProjectAttentionAttentionIdRoute =
     path: '/p/$project/attention/$attentionId',
     getParentRoute: () => rootRouteImport,
   } as any)
+const PProjectIssuesIssueIdRoute = PProjectIssuesIssueIdRouteImport.update({
+  id: '/p/$project/issues/$issueId',
+  path: '/p/$project/issues/$issueId',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -55,6 +61,7 @@ export interface FileRoutesByFullPath {
   '/p/$project/$tab': typeof PProjectTabRoute
   '/p/$project/': typeof PProjectIndexRoute
   '/p/$project/attention/$attentionId': typeof PProjectAttentionAttentionIdRoute
+  '/p/$project/issues/$issueId': typeof PProjectIssuesIssueIdRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -63,6 +70,7 @@ export interface FileRoutesByTo {
   '/p/$project/$tab': typeof PProjectTabRoute
   '/p/$project': typeof PProjectIndexRoute
   '/p/$project/attention/$attentionId': typeof PProjectAttentionAttentionIdRoute
+  '/p/$project/issues/$issueId': typeof PProjectIssuesIssueIdRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -72,6 +80,7 @@ export interface FileRoutesById {
   '/p/$project/$tab': typeof PProjectTabRoute
   '/p/$project/': typeof PProjectIndexRoute
   '/p/$project/attention/$attentionId': typeof PProjectAttentionAttentionIdRoute
+  '/p/$project/issues/$issueId': typeof PProjectIssuesIssueIdRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -82,6 +91,7 @@ export interface FileRouteTypes {
     | '/p/$project/$tab'
     | '/p/$project/'
     | '/p/$project/attention/$attentionId'
+    | '/p/$project/issues/$issueId'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -90,6 +100,7 @@ export interface FileRouteTypes {
     | '/p/$project/$tab'
     | '/p/$project'
     | '/p/$project/attention/$attentionId'
+    | '/p/$project/issues/$issueId'
   id:
     | '__root__'
     | '/'
@@ -98,6 +109,7 @@ export interface FileRouteTypes {
     | '/p/$project/$tab'
     | '/p/$project/'
     | '/p/$project/attention/$attentionId'
+    | '/p/$project/issues/$issueId'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -107,6 +119,7 @@ export interface RootRouteChildren {
   PProjectTabRoute: typeof PProjectTabRoute
   PProjectIndexRoute: typeof PProjectIndexRoute
   PProjectAttentionAttentionIdRoute: typeof PProjectAttentionAttentionIdRoute
+  PProjectIssuesIssueIdRoute: typeof PProjectIssuesIssueIdRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -153,6 +166,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof PProjectAttentionAttentionIdRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/p/$project/issues/$issueId': {
+      id: '/p/$project/issues/$issueId'
+      path: '/p/$project/issues/$issueId'
+      fullPath: '/p/$project/issues/$issueId'
+      preLoaderRoute: typeof PProjectIssuesIssueIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -163,6 +183,7 @@ const rootRouteChildren: RootRouteChildren = {
   PProjectTabRoute: PProjectTabRoute,
   PProjectIndexRoute: PProjectIndexRoute,
   PProjectAttentionAttentionIdRoute: PProjectAttentionAttentionIdRoute,
+  PProjectIssuesIssueIdRoute: PProjectIssuesIssueIdRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

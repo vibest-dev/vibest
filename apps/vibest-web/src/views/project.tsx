@@ -72,7 +72,7 @@ const ISSUE_ICON = {
   canceled: { icon: CircleXIcon, tone: "muted" },
 } as const satisfies Record<VibestIssueStatus, { icon: typeof CircleIcon; tone: string }>
 
-function IssueIcon({ status }: { status: VibestIssueStatus }) {
+export function IssueIcon({ status }: { status: VibestIssueStatus }) {
   return <Glyph icon={ISSUE_ICON[status].icon} label={issueLabel(status)} tone={ISSUE_ICON[status].tone} />
 }
 
@@ -82,7 +82,7 @@ const tabLink = (member: ProjectMember, tab: "agents" | "issues") => {
   return <Link params={{ ...link.params, tab }} search={link.search} to="/p/$project/$tab" />
 }
 
-function AgentTile({ card, member, now }: { card: AgentCard; member: ProjectMember; now: number }) {
+export function AgentTile({ card, member, now }: { card: AgentCard; member: ProjectMember; now: number }) {
   const s = card.session
 
   const reply = useLive((state) =>
@@ -119,7 +119,7 @@ function AgentTile({ card, member, now }: { card: AgentCard; member: ProjectMemb
       {placed ? (
         <Inline gap="sm" wrap>
           {card.issues.map((issue) => (
-            <Chip key={issue.issueId} render={tabLink(member, "issues")}>
+            <Chip key={issue.issueId} render={issueLink(member, issue.issueId)}>
               <IssueIcon status={issue.status} />
               I-{issue.number}
             </Chip>
@@ -174,11 +174,17 @@ function AgentsTab({ place }: { place: ProjectPlace }) {
   )
 }
 
-function IssueRows({ issues }: { issues: readonly VibestIssue[] }) {
+export const issueLink = (member: ProjectMember, issueId: string) => {
+  const link = projectLink(member)
+
+  return <Link params={{ ...link.params, issueId }} search={link.search} to="/p/$project/issues/$issueId" />
+}
+
+function IssueRows({ issues, member }: { issues: readonly VibestIssue[]; member: ProjectMember }) {
   return (
     <List>
       {issues.map((issue) => (
-        <ListRow key={issue.issueId}>
+        <ListRow key={issue.issueId} render={issueLink(member, issue.issueId)}>
           <IssueIcon status={issue.status} />
           <Text nowrap tone="muted">
             I-{issue.number}
@@ -196,6 +202,7 @@ const byStatus = (issues: readonly VibestIssue[], closed: boolean) =>
     .filter((section) => section.issues.length > 0)
 
 function IssuesTab({ place }: { place: ProjectPlace }) {
+  const { member } = place
   const { issues, loading } = useProjectData(place)
 
   if (loading) return <Text tone="muted">Loading…</Text>
@@ -218,12 +225,12 @@ function IssuesTab({ place }: { place: ProjectPlace }) {
               {issueLabel(status)} {issues.length}
             </Text>
           </Inline>
-          <IssueRows issues={issues} />
+          <IssueRows issues={issues} member={member} />
         </Stack>
       ))}
       {closedCount > 0 ? (
         <Fold label={`${closedCount} closed`}>
-          <IssueRows issues={closed.flatMap((section) => section.issues)} />
+          <IssueRows issues={closed.flatMap((section) => section.issues)} member={member} />
         </Fold>
       ) : null}
     </Stack>

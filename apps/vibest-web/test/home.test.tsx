@@ -12,6 +12,7 @@ import {
   connected,
   FINISHER,
   issue,
+  issues,
   issueUpdated,
   LOCAL,
   PEER,
@@ -310,7 +311,7 @@ describe("Project tabs", () => {
     expect(within(tiles[2]!).getByText("Working")).toBeDefined()
     expect(within(tiles[2]!).getByText("pi")).toBeDefined()
     expect((await within(tiles[2]!).findByRole("link", { name: "In progress I-1" })).getAttribute("href")).toBe(
-      `/p/${PROJECT}/issues`,
+      `/p/${PROJECT}/issues/${issues[0]!.issueId}`,
     )
   })
 
@@ -483,5 +484,51 @@ describe("Machines in the sidebar", () => {
     await userEvent.click(remoteRow)
     await screen.findByRole("link", { name: "1 open issue" })
     expect(screen.getByRole("link", { name: "Issues 1" })).toBeDefined()
+  })
+})
+
+describe("Issue detail", () => {
+  const withIssue = () => {
+    const answers = recorded()
+    const review = issues[1]!
+
+    answers.set(`GET /api/issue/${review.issueId}`, {
+      issue: { ...review, artifacts: ["artifacts/web-ui.md", "https://example.com/pr/1"] },
+      sessions: [],
+    })
+    answers.set(`PATCH /api/issue/${review.issueId}`, { ...review, status: "done" })
+
+    return { answers, review }
+  }
+
+  it("opens from the Issues list and shows status, the agents on it and its artifacts", async () => {
+    const { answers } = withIssue()
+    const app = open(`/p/${PROJECT}/issues`, answers)
+
+    await waitForConnection(app)
+    app.push(connected(1))
+    await userEvent.click(await screen.findByRole("link", { name: /Web UI spec/ }))
+
+    expect(await screen.findByRole("combobox", { name: "Status" })).toBeDefined()
+    expect(screen.getByRole("combobox", { name: "Status" }).textContent).toContain("In review")
+    expect(screen.getByText("Finisher")).toBeDefined()
+    expect(screen.getByText("artifacts/web-ui.md")).toBeDefined()
+    expect(screen.getByRole("link", { name: "https://example.com/pr/1" }).getAttribute("href")).toBe(
+      "https://example.com/pr/1",
+    )
+  })
+
+  it("changes the status", async () => {
+    const { answers, review } = withIssue()
+    const app = open(`/p/${PROJECT}/issues/${review.issueId}`, answers)
+
+    await waitForConnection(app)
+    app.push(connected(1))
+    await userEvent.click(await screen.findByRole("combobox", { name: "Status" }))
+    await userEvent.click(await screen.findByRole("option", { name: "Done" }))
+
+    await waitFor(() =>
+      expect(app.calls.find((c) => c.route === `PATCH /api/issue/${review.issueId}`)?.body).toEqual({ status: "done" }),
+    )
   })
 })
