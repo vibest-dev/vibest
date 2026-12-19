@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from "@testing-library/react"
+import { cleanup, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
@@ -7,11 +7,13 @@ import { latestReply } from "../src/views/project.tsx"
 import {
   ASK,
   ask,
+  ASKER,
   AUTOMATION,
   automation,
   connected,
   FINISHER,
   issue,
+  issues,
   issueUpdated,
   LOCAL,
   PEER,
@@ -20,9 +22,10 @@ import {
   recorded,
   RUNNER,
   sessions,
+  sessionUpdated,
   statuses,
 } from "./fixtures.ts"
-import { type Call, mount, type MountOptions } from "./harness.tsx"
+import { type Call, mount, type MountOptions, NO_CONTENT } from "./harness.tsx"
 
 const mounted: Array<ReturnType<typeof mount>> = []
 
@@ -310,7 +313,7 @@ describe("Project tabs", () => {
     expect(within(tiles[2]!).getByText("Working")).toBeDefined()
     expect(within(tiles[2]!).getByText("pi")).toBeDefined()
     expect((await within(tiles[2]!).findByRole("link", { name: "In progress I-1" })).getAttribute("href")).toBe(
-      `/p/${PROJECT}/issues`,
+      `/p/${PROJECT}/issues/${issues[0]!.issueId}`,
     )
   })
 
@@ -447,5 +450,483 @@ describe("Scrolling", () => {
     app.router.history.back()
     await screen.findByText("Approve the web UI spec?")
     await waitFor(() => expect(panel.scrollTop).toBe(400))
+  })
+})
+
+describe("Machines in the sidebar", () => {
+  const onTwo = () => {
+    const answers = withPeer()
+
+    answers.set(`GET /api/session@${PEER}`, { data: [], cursor: {}, environments: [] })
+    answers.set(`GET /api/session/status@${PEER}`, {})
+    answers.set(`GET /api/attention@${PEER}`, { data: [], cursor: {} })
+    answers.set(`GET /api/issue@${PEER}`, { data: [issue(7, "Only on m1", "todo", RUNNER)], cursor: {} })
+
+    return answers
+  }
+
+  it("lists projects under each machine, this computer first, and a project on both shows where else it is", async () => {
+    const app = open("/", onTwo())
+
+    await waitForConnection(app)
+    app.push(connected(1))
+    app.push(connected(2, PEER))
+
+    const remote = await screen.findByText("m1")
+    const groups = [...document.querySelectorAll<HTMLElement>("[data-sidebar=group]")]
+    const labels = groups.map((g) => g.querySelector("[data-sidebar=group-label]")?.textContent ?? "")
+
+    expect(labels.filter((l) => l !== "")).toEqual(["This computer", "m1"])
+    const remoteGroup = remote.closest("[data-sidebar=group]") as HTMLElement
+    const remoteRow = within(remoteGroup).getByRole("link", { name: "vibest" })
+
+    expect(remoteRow.getAttribute("href")).toBe(`/p/${PROJECT}?env=${PEER}`)
+    expect(within(remoteGroup).getByLabelText("Also on This computer")).toBeDefined()
+
+    await userEvent.click(remoteRow)
+    await screen.findByRole("link", { name: "1 open issue" })
+    expect(screen.getByRole("link", { name: "Issues 1" })).toBeDefined()
+  })
+})
+
+describe("Issue detail", () => {
+  const withIssue = () => {
+    const answers = recorded()
+    const review = issues[1]!
+
+    answers.set(`GET /api/issue/${review.issueId}`, {
+      issue: { ...review, artifacts: ["artifacts/web-ui.md", "https://example.com/pr/1"] },
+      sessions: [],
+    })
+    answers.set(`PATCH /api/issue/${review.issueId}`, { ...review, status: "done" })
+
+    return { answers, review }
+  }
+
+  it("opens from the Issues list and shows status, the agents on it and its artifacts", async () => {
+    const { answers } = withIssue()
+    const app = open(`/p/${PROJECT}/issues`, answers)
+
+    await waitForConnection(app)
+    app.push(connected(1))
+    await userEvent.click(await screen.findByRole("link", { name: /Web UI spec/ }))
+
+    expect(await screen.findByRole("combobox", { name: "Status" })).toBeDefined()
+    expect(screen.getByRole("combobox", { name: "Status" }).textContent).toContain("In review")
+    expect(screen.getByText("Finisher")).toBeDefined()
+    expect(screen.getByText("artifacts/web-ui.md")).toBeDefined()
+    expect(screen.getByRole("link", { name: "https://example.com/pr/1" }).getAttribute("href")).toBe(
+      "https://example.com/pr/1",
+    )
+  })
+
+  it("changes the status", async () => {
+    const { answers, review } = withIssue()
+    const app = open(`/p/${PROJECT}/issues/${review.issueId}`, answers)
+
+    await waitForConnection(app)
+    app.push(connected(1))
+    await userEvent.click(await screen.findByRole("combobox", { name: "Status" }))
+    await userEvent.click(await screen.findByRole("option", { name: "Done" }))
+
+    await waitFor(() =>
+      expect(app.calls.find((c) => c.route === `PATCH /api/issue/${review.issueId}`)?.body).toEqual({ status: "done" }),
+    )
+  })
+})
+
+describe("Agent page", () => {
+  const withAgent = () => {
+    const answers = recorded()
+    const runner = sessions.find((s) => s.sessionId === RUNNER)!
+
+    answers.set(`GET /api/session/${RUNNER}`, {
+      session: { ...runner, task: "Rebase **feat/live** onto main" },
+      reply: { executionId: 1, outcome: "completed", text: "Rebased and pushed feat/live", failure: null, endedAt: 15 },
+    })
+    answers.set(`POST /api/session/${RUNNER}/send`, { sessionId: RUNNER })
+    answers.set(`POST /api/session/${RUNNER}/stop`, { sessionId: RUNNER })
+    answers.set(`POST /api/session/${RUNNER}/archive`, {
+      sessionId: RUNNER,
+      processes: "exited",
+      pane: "closed",
+      workspace: "none",
+      worktree: "removed",
+      path: "/work/vibest",
+      branches: [],
+      reasons: [],
+    })
+
+    return answers
+  }
+
+  it("opens from an agent tile and shows its status, issue and latest reply", async () => {
+    const app = open(`/p/${PROJECT}/agents`, withAgent())
+
+    await waitForConnection(app)
+    app.push(connected(1))
+    await userEvent.click(await screen.findByRole("link", { name: "Runner" }))
+
+    expect(await screen.findByText("Rebased and pushed feat/live")).toBeDefined()
+    expect(screen.getByText("Working")).toBeDefined()
+    expect(screen.getByRole("link", { name: "In progress I-1" })).toBeDefined()
+  })
+
+  it("sends a message, stops and archives the agent", async () => {
+    const app = open(`/p/${PROJECT}/agents/${RUNNER}`, withAgent())
+
+    await waitForConnection(app)
+    app.push(connected(1))
+    await userEvent.type(await screen.findByRole("textbox", { name: "Message" }), "Also run the tests")
+    await userEvent.click(screen.getByRole("button", { name: "Send" }))
+    await waitFor(() =>
+      expect(app.calls.find((c) => c.route === `POST /api/session/${RUNNER}/send`)?.body).toEqual({
+        text: "Also run the tests",
+        delivery: "queue",
+      }),
+    )
+
+    await userEvent.click(screen.getByRole("button", { name: "Stop" }))
+    await waitFor(() => expect(app.calls.some((c) => c.route === `POST /api/session/${RUNNER}/stop`)).toBe(true))
+
+    await userEvent.click(screen.getByRole("button", { name: "Archive" }))
+    await userEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Archive" }))
+    await waitFor(() => expect(app.calls.some((c) => c.route === `POST /api/session/${RUNNER}/archive`)).toBe(true))
+    await waitFor(() => expect(app.router.state.location.pathname).toBe(`/p/${PROJECT}/agents`))
+  })
+})
+
+describe("Automation detail", () => {
+  const withAutomation = () => {
+    const answers = recorded()
+
+    answers.set("GET /api/automation", {
+      data: [{ ...automation, lastRunAt: 1, lastOutput: "2 PRs green", state: { seen: 2 } }],
+      cursor: {},
+    })
+    answers.set(`POST /api/automation/${AUTOMATION}/run-now`, automation)
+    answers.set(`DELETE /api/automation/${AUTOMATION}`, NO_CONTENT)
+
+    return answers
+  }
+
+  it("opens from the list and shows trigger, target, prompt, runs, last output and state", async () => {
+    const app = open("/automation", withAutomation())
+
+    await waitForConnection(app)
+    app.push(connected(1))
+    await userEvent.click(await screen.findByRole("link", { name: "PR gate" }))
+
+    expect(await screen.findByText("every 5m")).toBeDefined()
+    expect(screen.getByText("No target: the result is kept")).toBeDefined()
+    expect(screen.getByText("Check the PR")).toBeDefined()
+    expect(screen.getByText("2 PRs green")).toBeDefined()
+    expect(screen.getByText(/"seen": 2/)).toBeDefined()
+  })
+
+  it("pauses, runs now and removes", async () => {
+    const app = open(`/automation/${AUTOMATION}`, withAutomation())
+
+    await waitForConnection(app)
+    app.push(connected(1))
+    await userEvent.click(await screen.findByRole("button", { name: "Pause" }))
+    await waitFor(() =>
+      expect(app.calls.some((c) => c.route === `POST /api/automation/${AUTOMATION}/pause`)).toBe(true),
+    )
+
+    await userEvent.click(screen.getByRole("button", { name: "Run now" }))
+    await waitFor(() =>
+      expect(app.calls.some((c) => c.route === `POST /api/automation/${AUTOMATION}/run-now`)).toBe(true),
+    )
+
+    await userEvent.click(screen.getByRole("button", { name: "Remove" }))
+    await userEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Remove" }))
+    await waitFor(() => expect(app.calls.some((c) => c.route === `DELETE /api/automation/${AUTOMATION}`)).toBe(true))
+    await waitFor(() => expect(app.router.state.location.pathname).toBe("/automation"))
+  })
+})
+
+describe("Attention links", () => {
+  it("links a request to its asking agent and its issue", async () => {
+    const answers = recorded()
+
+    answers.set("GET /api/attention", { data: [{ ...ask, issueId: issues[1]!.issueId }], cursor: {} })
+
+    const app = open("/attention", answers)
+
+    await waitForConnection(app)
+    app.push(connected(1))
+
+    expect((await screen.findByRole("link", { name: "From Spec writer" })).getAttribute("href")).toBe(
+      `/p/${PROJECT}/agents/${ASKER}`,
+    )
+    expect(screen.getByRole("link", { name: "Open the issue" }).getAttribute("href")).toBe(
+      `/p/${PROJECT}/issues/${issues[1]!.issueId}`,
+    )
+  })
+
+  it("opens a review item on the Overview as its issue", async () => {
+    const app = open(`/p/${PROJECT}`)
+
+    await waitForConnection(app)
+    app.push(connected(1))
+
+    expect((await screen.findByRole("link", { name: /I-2 Web UI spec/ })).getAttribute("href")).toBe(
+      `/p/${PROJECT}/issues/${issues[1]!.issueId}`,
+    )
+  })
+})
+
+const PEER_RUNNER = "ses_000000000009TestTestTestTe"
+
+const onTwoMachines = () => {
+  const answers = withPeer()
+  const peerRunner = { ...sessions[2]!, sessionId: PEER_RUNNER, environmentId: PEER, title: "Peer runner" }
+
+  answers.set(`GET /api/session@${PEER}`, { data: [peerRunner], cursor: {}, environments: [] })
+  answers.set(`GET /api/session/status@${PEER}`, {
+    [PEER_RUNNER]: { environmentId: PEER, sessionId: PEER_RUNNER, status: "working", git: null },
+  })
+  answers.set(`GET /api/attention@${PEER}`, {
+    data: [{ ...ask, attentionId: "att_000000000009TestTestTestTe", sessionId: PEER_RUNNER, summary: "Peer ask?" }],
+    cursor: {},
+  })
+  answers.set("GET /api/issue", {
+    data: [
+      { ...issues[0]!, sessions: [...issues[0]!.sessions, { environmentId: PEER, sessionId: PEER_RUNNER }] },
+      issues[1],
+    ],
+    cursor: {},
+  })
+
+  return answers
+}
+
+describe("Review fixes", () => {
+  it("keeps the agent page working after Stop removes the agent from the live list", async () => {
+    const answers = recorded()
+    const runner = sessions.find((s) => s.sessionId === RUNNER)!
+
+    answers.set(`GET /api/session/${RUNNER}`, {
+      session: runner,
+      reply: { executionId: 1, outcome: "completed", text: "Rebased", failure: null, endedAt: 15 },
+    })
+    answers.set(`POST /api/session/${RUNNER}/stop`, { sessionId: RUNNER })
+
+    const app = open(`/p/${PROJECT}/agents/${RUNNER}`, answers)
+
+    await waitForConnection(app)
+    app.push(connected(1))
+    await screen.findByText("Rebased")
+    answers.set(`GET /api/session/${RUNNER}`, {
+      session: { ...runner, state: "stopped" },
+      reply: { executionId: 1, outcome: "completed", text: "Rebased", failure: null, endedAt: 15 },
+    })
+    await userEvent.click(screen.getByRole("button", { name: "Stop" }))
+    await waitFor(() => expect(app.calls.some((c) => c.route === `POST /api/session/${RUNNER}/stop`)).toBe(true))
+    app.push(sessionUpdated(2, { ...runner, state: "stopped" }))
+
+    expect(await screen.findByText("Stopped")).toBeDefined()
+    expect(screen.queryByText("Not found")).toBeNull()
+    expect(screen.getByRole("textbox", { name: "Message" })).toBeDefined()
+    expect(screen.getByRole("button", { name: "Archive" })).toBeDefined()
+  })
+
+  it("lists a stopped agent of the issue from issue.get", async () => {
+    const answers = recorded()
+    const review = issues[1]!
+    const old = { ...sessions[3]!, sessionId: "ses_000000000008TestTestTestTe", title: "Old worker", state: "stopped" }
+
+    answers.set(`GET /api/issue/${review.issueId}`, { issue: review, sessions: [old] })
+
+    const app = open(`/p/${PROJECT}/issues/${review.issueId}`, answers)
+
+    await waitForConnection(app)
+    app.push(connected(1))
+
+    expect(await screen.findByRole("link", { name: "Old worker" })).toBeDefined()
+    expect(screen.getByRole("link", { name: "Finisher" })).toBeDefined()
+  })
+
+  it("links an issue chip to the issue's machine and the agent to its own", async () => {
+    const app = open(`/p/${PROJECT}/agents`, onTwoMachines())
+
+    await waitForConnection(app)
+    app.push(connected(1))
+    app.push(connected(2, PEER))
+
+    const title = await screen.findByRole("link", { name: "Peer runner" })
+    const tile = title.closest("[data-slot=tile]") as HTMLElement
+
+    expect(title.getAttribute("href")).toBe(`/p/${PROJECT}/agents/${PEER_RUNNER}?env=${PEER}`)
+    expect(within(tile).getByRole("link", { name: "In progress I-1" }).getAttribute("href")).toBe(
+      `/p/${PROJECT}/issues/${issues[0]!.issueId}`,
+    )
+  })
+
+  it("counts only the viewed machine's requests and agents on the Overview", async () => {
+    const app = open(`/p/${PROJECT}`, onTwoMachines())
+
+    await waitForConnection(app)
+    app.push(connected(1))
+    app.push(connected(2, PEER))
+
+    await screen.findByText("Approve the web UI spec?")
+    await waitFor(() => expect(app.calls.some((c) => c.route === "GET /api/session" && onPeer(c))).toBe(true))
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    expect(screen.queryByText("Peer ask?")).toBeNull()
+    expect(screen.getByText("2 waiting for you")).toBeDefined()
+    expect(screen.getByText(/^1 working$/)).toBeDefined()
+  })
+
+  it("keeps the Automation title and sidebar selection on the list and its detail", async () => {
+    for (const path of ["/automation", `/automation/${AUTOMATION}`]) {
+      const app = open(path)
+
+      await waitForConnection(app)
+      app.push(connected(1))
+      await screen.findByText("PR gate")
+      expect(within(screen.getByRole("banner")).getByText("Automation")).toBeDefined()
+      expect(screen.getByRole("link", { name: "Automation" }).getAttribute("data-active")).toBe("true")
+      await app.done()
+      cleanup()
+    }
+  })
+
+  it("does not offer Run now on a done automation", async () => {
+    const answers = recorded()
+
+    answers.set("GET /api/automation", { data: [{ ...automation, status: "done" }], cursor: {} })
+
+    const app = open(`/automation/${AUTOMATION}`, answers)
+
+    await waitForConnection(app)
+    app.push(connected(1))
+    await screen.findByText("PR gate")
+    expect(screen.queryByRole("button", { name: "Run now" })).toBeNull()
+    expect(screen.queryByRole("button", { name: "Pause" })).toBeNull()
+  })
+})
+
+describe("Archived agents", () => {
+  const archivedReply = { executionId: 1, outcome: "completed", text: "Done here", failure: null, endedAt: 15 }
+
+  it("shows an archived agent read-only, by its real state", async () => {
+    const answers = recorded()
+
+    const gone = {
+      ...sessions[3]!,
+      sessionId: "ses_000000000007TestTestTestTe",
+      title: "Old helper",
+      state: "archived",
+    }
+
+    answers.set(`GET /api/session/${gone.sessionId}`, { session: gone, reply: archivedReply })
+
+    const app = open(`/p/${PROJECT}/agents/${gone.sessionId}`, answers)
+
+    await waitForConnection(app)
+    app.push(connected(1))
+
+    expect(await screen.findByText("Archived")).toBeDefined()
+    expect(screen.getByText("Done here")).toBeDefined()
+    expect(screen.queryByRole("textbox", { name: "Message" })).toBeNull()
+    expect(screen.queryByRole("button", { name: "Stop" })).toBeNull()
+    expect(screen.queryByRole("button", { name: "Archive" })).toBeNull()
+  })
+
+  it("labels archived agents on the issue detail", async () => {
+    const answers = recorded()
+    const review = issues[1]!
+
+    const gone = {
+      ...sessions[3]!,
+      sessionId: "ses_000000000007TestTestTestTe",
+      title: "Old helper",
+      state: "archived",
+    }
+
+    answers.set(`GET /api/issue/${review.issueId}`, { issue: review, sessions: [gone] })
+
+    const app = open(`/p/${PROJECT}/issues/${review.issueId}`, answers)
+
+    await waitForConnection(app)
+    app.push(connected(1))
+
+    const tile = (await screen.findByRole("link", { name: "Old helper" })).closest("[data-slot=tile]") as HTMLElement
+
+    expect(within(tile).getByText("Archived")).toBeDefined()
+  })
+
+  it("reloads the agent after Archive, so Back shows it archived", async () => {
+    const answers = recorded()
+    const runner = sessions.find((s) => s.sessionId === RUNNER)!
+
+    answers.set(`GET /api/session/${RUNNER}`, { session: runner, reply: archivedReply })
+    answers.set(`POST /api/session/${RUNNER}/archive`, {
+      sessionId: RUNNER,
+      processes: "exited",
+      pane: "closed",
+      workspace: "none",
+      worktree: "removed",
+      path: "/work/vibest",
+      branches: [],
+      reasons: [],
+    })
+
+    const app = open(`/p/${PROJECT}/agents/${RUNNER}`, answers)
+
+    await waitForConnection(app)
+    app.push(connected(1))
+    await screen.findByText("Done here")
+    answers.set(`GET /api/session/${RUNNER}`, { session: { ...runner, state: "archived" }, reply: archivedReply })
+    await userEvent.click(screen.getByRole("button", { name: "Archive" }))
+    await userEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Archive" }))
+    await waitFor(() => expect(app.router.state.location.pathname).toBe(`/p/${PROJECT}/agents`))
+    app.push(sessionUpdated(2, { ...runner, state: "archived" }))
+
+    app.router.history.back()
+
+    expect(await screen.findByText("Archived")).toBeDefined()
+    expect(screen.queryByRole("textbox", { name: "Message" })).toBeNull()
+  })
+})
+
+describe("Issue after its agent is archived", () => {
+  it("shows the agent as Archived when the issue opens again", async () => {
+    const answers = recorded()
+    const runner = sessions.find((s) => s.sessionId === RUNNER)!
+    const issue = issues[0]!
+
+    answers.set(`GET /api/issue/${issue.issueId}`, { issue, sessions: [runner] })
+    answers.set(`GET /api/session/${RUNNER}`, { session: runner, reply: null })
+    answers.set(`POST /api/session/${RUNNER}/archive`, {
+      sessionId: RUNNER,
+      processes: "exited",
+      pane: "closed",
+      workspace: "none",
+      worktree: "removed",
+      path: "/work/vibest",
+      branches: [],
+      reasons: [],
+    })
+
+    const app = open(`/p/${PROJECT}/issues/${issue.issueId}`, answers)
+
+    await waitForConnection(app)
+    app.push(connected(1))
+    await userEvent.click(await screen.findByRole("link", { name: runner.title }))
+    await userEvent.click(await screen.findByRole("button", { name: "Archive" }))
+    answers.set(`GET /api/issue/${issue.issueId}`, { issue, sessions: [{ ...runner, state: "archived" }] })
+    await userEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Archive" }))
+    await waitFor(() => expect(app.router.state.location.pathname).toBe(`/p/${PROJECT}/agents`))
+    app.push(sessionUpdated(2, { ...runner, state: "archived" }))
+    void app.router.navigate({ to: `/p/${PROJECT}/issues/${issue.issueId}` })
+
+    await waitFor(() => {
+      const tile = screen.getByRole("link", { name: runner.title }).closest("[data-slot=tile]") as HTMLElement
+
+      expect(within(tile).getByText("Archived")).toBeDefined()
+    })
   })
 })

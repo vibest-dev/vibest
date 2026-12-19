@@ -11,8 +11,10 @@ import { DefectMiddleware, RemoteCallsMiddleware, SchemaErrorMiddleware } from "
 import type { Automation } from "@vibest/schema/automation"
 import type { EventStream } from "@vibest/schema/event-stream"
 import { ENVIRONMENT_ID_HEADER, PROJECT_HEADER, PROTOCOL_HEADER } from "@vibest/schema/headers"
+import type { Issue } from "@vibest/schema/issue"
+import type { Delivery, Session } from "@vibest/schema/session"
 import { PROTOCOL } from "@vibest/schema/version"
-import type { VibestAttention, VibestIssue } from "@vibest/state/project-focus"
+import type { VibestAttention, VibestIssue, VibestIssueStatus } from "@vibest/state/project-focus"
 import type { VibestEnvironment } from "@vibest/state/vibest-model"
 import type { Lists } from "@vibest/state/watch-state"
 import { Context, type Duration, Effect, Layer, ManagedRuntime, Stream } from "effect"
@@ -123,6 +125,32 @@ export interface PauseRequest {
   readonly paused: boolean
 }
 
+export interface IssueStatusRequest {
+  readonly issueId: string
+  readonly projectId: string
+  readonly environmentId: string
+  readonly status: VibestIssueStatus
+}
+
+export interface SessionRequest {
+  readonly sessionId: string
+  readonly environmentId: string
+}
+
+export interface SendRequest extends SessionRequest {
+  readonly text: string
+  readonly delivery: Delivery
+}
+
+export interface AutomationRequest {
+  readonly automationId: string
+  readonly environmentId: string
+}
+
+export type IssueDetail = typeof Issue.Result.Encoded
+
+export type SessionDetail = typeof Session.Result.Encoded
+
 export type VibestAutomation = typeof Automation.Info.Encoded & { readonly environmentId: string }
 
 export type AppServices = VibestClient | LiveEvents
@@ -206,6 +234,54 @@ export const promiseApi = (
           paused
             ? client["server.automation"]["automation.pause"]({ params: { automationId } })
             : client["server.automation"]["automation.resume"]({ params: { automationId } }),
+        ).pipe(Effect.asVoid, on(target(environmentId))),
+      ),
+    issue: (issueId: string, projectId: string, environmentId: string): Promise<IssueDetail> =>
+      read(
+        Effect.flatMap(VibestClient, (client) =>
+          client["server.issue"]["issue.get"]({ params: { issueId }, headers: {} }),
+        ).pipe(on(target(environmentId, projectId))),
+      ),
+    setIssueStatus: ({ issueId, projectId, environmentId, status }: IssueStatusRequest): Promise<void> =>
+      run(
+        Effect.flatMap(VibestClient, (client) =>
+          client["server.issue"]["issue.update"]({ params: { issueId }, headers: {}, payload: { status } }),
+        ).pipe(Effect.asVoid, on(target(environmentId, projectId))),
+      ),
+    session: (sessionId: string, environmentId: string): Promise<SessionDetail> =>
+      read(
+        Effect.flatMap(VibestClient, (client) =>
+          client["server.session"]["session.get"]({ params: { sessionId } }),
+        ).pipe(on(target(environmentId))),
+      ),
+    sendToSession: ({ sessionId, environmentId, text, delivery }: SendRequest): Promise<void> =>
+      run(
+        Effect.flatMap(VibestClient, (client) =>
+          client["server.session"]["session.send"]({ params: { sessionId }, headers: {}, payload: { text, delivery } }),
+        ).pipe(Effect.asVoid, on(target(environmentId))),
+      ),
+    stopSession: ({ sessionId, environmentId }: SessionRequest): Promise<void> =>
+      run(
+        Effect.flatMap(VibestClient, (client) =>
+          client["server.session"]["session.stop"]({ params: { sessionId } }),
+        ).pipe(Effect.asVoid, on(target(environmentId))),
+      ),
+    archiveSession: ({ sessionId, environmentId }: SessionRequest): Promise<void> =>
+      run(
+        Effect.flatMap(VibestClient, (client) =>
+          client["server.session"]["session.archive"]({ params: { sessionId }, payload: {} }),
+        ).pipe(Effect.asVoid, on(target(environmentId))),
+      ),
+    runAutomation: ({ automationId, environmentId }: AutomationRequest): Promise<void> =>
+      run(
+        Effect.flatMap(VibestClient, (client) =>
+          client["server.automation"]["automation.runNow"]({ params: { automationId } }),
+        ).pipe(Effect.asVoid, on(target(environmentId))),
+      ),
+    removeAutomation: ({ automationId, environmentId }: AutomationRequest): Promise<void> =>
+      run(
+        Effect.flatMap(VibestClient, (client) =>
+          client["server.automation"]["automation.remove"]({ params: { automationId } }),
         ).pipe(Effect.asVoid, on(target(environmentId))),
       ),
     resolveAttention: ({ attentionId, projectId, environmentId, message }: ResolveRequest): Promise<void> =>
