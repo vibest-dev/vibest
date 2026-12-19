@@ -1,5 +1,5 @@
 import type { Context } from "gpui-kit"
-import { focused, panes, spaces, watchFolder } from "herdr"
+import { exec, focused, panes, spaces, watchFolder } from "herdr"
 
 import { libraryRoots, treeRoot, type TreeRoot } from "../../shared/file-meta.ts"
 import type { PanelFile } from "../../shared/panel-file.ts"
@@ -8,7 +8,8 @@ import { FILE_CHILD, panelShows, readPanel } from "../../shared/panel-tabs.ts"
 import { projectGroups } from "../../shared/project-groups.ts"
 import { pagePlace } from "../../shared/project-selection.ts"
 import { SharedVibestState } from "../../shared/vibest-source.ts"
-import { directory, type Entry, gitMarks, PER_FOLDER, repoFiles, TOTAL } from "./tree.ts"
+import { fileIndex } from "./file-index.ts"
+import { directory, type Entry, gitMarks, PER_FOLDER, TOTAL } from "./tree.ts"
 
 type Where = TreeRoot
 
@@ -66,6 +67,10 @@ export class Folder {
     const cwd = pane?.cwd || f?.cwd || space?.folder || null
 
     return { key: JSON.stringify([cwd, on, space?.id]), cwd, on }
+  }
+
+  private index(where: Where & { readonly cwd: string }) {
+    return fileIndex(exec, where.cwd, where.on, where.project ? libraryRoots : undefined)
   }
 
   stale(ms: number): boolean {
@@ -157,7 +162,7 @@ export class Folder {
         this.marksMore = more
 
         if (reloadIndex) {
-          const { files, more: filesMore } = await repoFiles(where.cwd, where.on)
+          const { files, more: filesMore } = await this.index(where)
 
           if (!this.current(where)) return
           this.allFiles = files
@@ -184,7 +189,7 @@ export class Folder {
     this.allFilesLoading = true
     cx.spawn(async (spawned) => {
       try {
-        const { files, more } = await repoFiles(where.cwd, where.on)
+        const { files, more } = await this.index(where)
 
         if (!this.current(where)) return
         this.allFiles = files

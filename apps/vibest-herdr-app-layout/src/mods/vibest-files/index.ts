@@ -43,8 +43,9 @@ import { BODY, META, terminalFont, terminalFontSize } from "../../shared/text-si
 import { type Theme, themeColors } from "../../shared/theme-colors.ts"
 import { panelDivider, RADIUS, RADIUS_SMALL } from "../../shared/tokens.ts"
 import { Breadcrumbs } from "./breadcrumbs.ts"
+import { REPO_FILES_LIMIT } from "./file-index.ts"
 import { Folder } from "./folder.ts"
-import { PER_FOLDER, REPO_FILES_LIMIT, TOTAL } from "./tree.ts"
+import { PER_FOLDER, TOTAL } from "./tree.ts"
 
 const REFRESH_MS = 10_000
 const TOOLBAR_H = 44
