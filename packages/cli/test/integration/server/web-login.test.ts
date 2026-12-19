@@ -102,6 +102,52 @@ describe("the web UI on the TCP listener", () => {
     }).pipe(Effect.provide(servedWithTcp())),
   )
 
+  it.live("/openapi.json answers the schema to a bearer or web UI caller and refuses anyone else", () =>
+    Effect.gen(function* () {
+      const info = yield* TcpListener.Service
+      const host = `127.0.0.1:${info.port}`
+      const protocol = { [PROTOCOL_HEADER]: String(PROTOCOL) }
+
+      const schema = yield* httpRequest(info.port, "GET", "/openapi.json", {
+        [AUTHORIZATION_HEADER]: bearer(info.token),
+      })
+
+      assert.strictEqual(schema.status, 200, schema.body)
+      const doc = JSON.parse(schema.body) as { readonly openapi: string; readonly paths: object }
+      assert.match(doc.openapi, /^3\./)
+      assert.property(doc.paths, "/api/web")
+
+      const opened = yield* httpRequest(
+        info.port,
+        "POST",
+        "/api/web",
+        { [AUTHORIZATION_HEADER]: bearer(info.token), ...protocol },
+        JSON.stringify({ next: "/" }),
+      )
+
+      const enter = (JSON.parse(opened.body) as { readonly url: string }).url.slice(info.url.length)
+      const entered = yield* httpRequest(info.port, "GET", enter, { host, "sec-fetch-site": "none" })
+      const cookie = (entered.headers["set-cookie"]?.[0] ?? "").split(";")[0]!
+
+      const fromPage = yield* httpRequest(info.port, "GET", "/openapi.json", {
+        host,
+        cookie,
+        origin: info.url,
+        "sec-fetch-site": "same-origin",
+        ...protocol,
+      })
+
+      assert.strictEqual(fromPage.status, 200, fromPage.body)
+      assert.strictEqual((yield* httpRequest(info.port, "GET", "/openapi.json", {})).status, 401)
+
+      const wrongToken = yield* httpRequest(info.port, "GET", "/openapi.json", {
+        [AUTHORIZATION_HEADER]: bearer("nope"),
+      })
+
+      assert.strictEqual(wrongToken.status, 401)
+    }).pipe(Effect.provide(servedWithTcp())),
+  )
+
   it.live("over the socket, only the user's CLI may ask for web.open, not an agent session", () =>
     Effect.scoped(
       Effect.gen(function* () {

@@ -169,7 +169,7 @@ const listener = Layer.unwrap(
       { global: true },
     )
 
-    const apiRoutes = HttpApiBuilder.layer(VibestApi).pipe(
+    const apiRoutes = HttpApiBuilder.layer(VibestApi, { openapiPath: "/openapi.json" }).pipe(
       Layer.provide(handlersCore),
       Layer.provide(CallerGuardsLive),
       Layer.provide(CallerMiddlewareLive),

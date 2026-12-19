@@ -143,7 +143,7 @@ other server on `127.0.0.1`; that is accepted, because a local process of the sa
 token, so the cookie gives it nothing more.
 
 The web UI is served at the root, as OpenCode does: `/api/*` and `/openapi.json` stay the API (an unknown `/api` path
-is 404, never the page). With that cookie and `Host: 127.0.0.1:<port>`, every other `GET` serves the page (hashed
+is 404, never the page; `/openapi.json` is the schema, admitted like any API call). With that cookie and `Host: 127.0.0.1:<port>`, every other `GET` serves the page (hashed
 assets under `/assets/` cached as immutable, every other path the `no-cache` page shell), and the page's own `/api` calls are the user, as a bearer
 call is, when they also send `vibest-protocol`, `Sec-Fetch-Site: same-origin` and no foreign `Origin`. A wrong
 `Host` or `Origin` is 403, a page without the cookie 401. Every page answer, refusals included, carries
