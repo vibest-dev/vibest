@@ -7,14 +7,28 @@ const decoder = new TextDecoder()
 
 const SSE_DATA = "data: "
 
+const TEXTUAL = /^text\/|json/i
+
 const redactLine = (line: string, redact: (text: string) => string) =>
   line.startsWith(SSE_DATA) ? `${SSE_DATA}${redact(line.slice(SSE_DATA.length))}` : redact(line)
+
+const redactLines = (text: string, redact: (text: string) => string) =>
+  text
+    .split("\n")
+    .map((line) => redactLine(line, redact))
+    .join("\n")
 
 export const redactResponse = (
   response: HttpServerResponse.HttpServerResponse,
   redact: (text: string) => string,
 ): HttpServerResponse.HttpServerResponse => {
   const body = response.body
+
+  if (
+    !(Predicate.isTagged(body, "Uint8Array") || Predicate.isTagged(body, "Stream")) ||
+    !TEXTUAL.test(body.contentType)
+  )
+    return response
 
   if (Predicate.isTagged(body, "Uint8Array")) {
     const text = body.text ?? decoder.decode(body.body)
@@ -25,21 +39,26 @@ export const redactResponse = (
       : HttpServerResponse.setBody(response, HttpBody.text(redacted, body.contentType))
   }
 
-  if (Predicate.isTagged(body, "Stream"))
-    return HttpServerResponse.setBody(
-      response,
-      HttpBody.stream(
-        body.stream.pipe(
-          Stream.decodeText,
-          Stream.splitLines,
-          Stream.map((line) => `${redactLine(line, redact)}\n`),
-          Stream.encodeText,
-        ),
-        body.contentType,
-      ),
-    )
+  return HttpServerResponse.setBody(
+    response,
+    HttpBody.stream(
+      body.stream.pipe(
+        Stream.decodeText,
+        Stream.mapAccum(
+          () => "",
+          (rest: string, chunk: string) => {
+            const text = rest + chunk
+            const end = text.lastIndexOf("\n") + 1
 
-  return response
+            return [text.slice(end), end === 0 ? [] : [redactLines(text.slice(0, end), redact)]] as const
+          },
+          { onHalt: (rest) => (rest === "" ? [] : [redactLines(rest, redact)]) },
+        ),
+        Stream.encodeText,
+      ),
+      body.contentType,
+    ),
+  )
 }
 
 export const redactResponseLayer = HttpRouter.middleware(
