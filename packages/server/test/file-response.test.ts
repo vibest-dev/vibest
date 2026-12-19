@@ -12,7 +12,7 @@ const file = {
 const ETAG = 'W/"a-1000"'
 
 const request = (headers: Record<string, string>) =>
-  HttpServerRequest.fromWeb(new Request("http://localhost/api/fs/read/notes.md", { headers }))
+  HttpServerRequest.fromWeb(new Request("http://localhost/api/fs/read?path=notes.md", { headers }))
 
 const answer = (headers: Record<string, string> = {}) => FileResponse.serve(request(headers), file)
 

@@ -27102,7 +27102,7 @@
         "x-vibest-here": "process"
       }
     },
-    "/api/fs/read/*": {
+    "/api/fs/read": {
       "get": {
         "tags": [
           "fs"
@@ -27147,6 +27147,15 @@
               ]
             },
             "required": false
+          },
+          {
+            "name": "path",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "description": "The file's path relative to the location, such as artifacts/plan.md"
+            },
+            "required": true
           },
           {
             "name": "vibest-protocol",
@@ -27324,7 +27333,7 @@
             }
           }
         },
-        "description": "The file's bytes, the path after /api/fs/read/ relative to the location. ETag, Last-Modified, one Range (206, 416) and If-None-Match (304) work as in HTTP; a path outside the location is Forbidden.",
+        "description": "The file's bytes, unchanged. ETag, Last-Modified, one Range (206, 416) and If-None-Match (304) work as in HTTP; a path outside the location is Forbidden.",
         "summary": "Read a file of a session's worktree, a project's repository or a project folder",
         "x-vibest-access": "agent",
         "x-vibest-header-sets": [
@@ -27416,9 +27425,18 @@
               "type": "string",
               "allOf": [
                 {
-                  "description": "At most this many entries (default and at most 1000)"
+                  "description": "At most this many items (default 50, at most 500)"
                 }
               ]
+            },
+            "required": false
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "description": "Continue after the previous page: its cursor.next"
             },
             "required": false
           },
@@ -27526,11 +27544,18 @@
             }
           },
           "400": {
-            "description": "InvalidRequest",
+            "description": "InvalidCursor | InvalidRequest",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/InvalidRequestEncoded"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/InvalidCursorEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/InvalidRequestEncoded"
+                    }
+                  ]
                 }
               }
             }
@@ -27603,7 +27628,7 @@
             }
           }
         },
-        "description": "Entries whose path contains the query, sorted by path, with size and modifiedAt.",
+        "description": "Entries whose path contains the query, sorted by path, with size and modifiedAt; page on with cursor.next. Symlinks that leave the location are left out.",
         "summary": "Find files and folders in a session's worktree, a project's repository or a project folder",
         "x-vibest-access": "agent",
         "x-vibest-header-sets": [
@@ -30728,6 +30753,34 @@
         ],
         "additionalProperties": false
       },
+      "InvalidCursorEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "InvalidCursor"
+            ]
+          },
+          "message": {
+            "type": "string"
+          },
+          "action": {
+            "type": "string"
+          },
+          "actionBy": {
+            "$ref": "#/components/schemas/Error.ActionBy"
+          },
+          "cursor": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "_tag",
+          "cursor"
+        ],
+        "additionalProperties": false
+      },
       "FileFindPage": {
         "type": "object",
         "properties": {
@@ -33386,34 +33439,6 @@
         },
         "required": [
           "data",
-          "cursor"
-        ],
-        "additionalProperties": false
-      },
-      "InvalidCursorEncoded": {
-        "type": "object",
-        "properties": {
-          "_tag": {
-            "type": "string",
-            "enum": [
-              "InvalidCursor"
-            ]
-          },
-          "message": {
-            "type": "string"
-          },
-          "action": {
-            "type": "string"
-          },
-          "actionBy": {
-            "$ref": "#/components/schemas/Error.ActionBy"
-          },
-          "cursor": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "_tag",
           "cursor"
         ],
         "additionalProperties": false

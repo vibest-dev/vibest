@@ -49,7 +49,7 @@ var EndpointExperimentalServerRequests = Endpoint{ID: "experimental.server.reque
 var EndpointExperimentalSessionLog = Endpoint{ID: "experimental.session.log", Method: "GET", Path: "/api/experimental/session/{sessionId}/log", SSE: false, JSON: true}
 var EndpointExperimentalUsageList = Endpoint{ID: "experimental.usage.list", Method: "GET", Path: "/api/experimental/usage", SSE: false, JSON: true}
 var EndpointFsFind = Endpoint{ID: "fs.find", Method: "GET", Path: "/api/fs/find", SSE: false, JSON: true}
-var EndpointFsRead = Endpoint{ID: "fs.read", Method: "GET", Path: "/api/fs/read/*", SSE: false, JSON: false}
+var EndpointFsRead = Endpoint{ID: "fs.read", Method: "GET", Path: "/api/fs/read", SSE: false, JSON: false}
 var EndpointHarnessList = Endpoint{ID: "harness.list", Method: "GET", Path: "/api/harness", SSE: false, JSON: true}
 var EndpointHarnessGet = Endpoint{ID: "harness.get", Method: "GET", Path: "/api/harness/{harness}", SSE: false, JSON: true}
 var EndpointHarnessModels = Endpoint{ID: "harness.models", Method: "GET", Path: "/api/harness/{harness}/model", SSE: false, JSON: true}
@@ -10168,6 +10168,7 @@ type FsFindQuery struct {
 	Query           *string          `json:"query,omitzero"`
 	Type            *FsFindQueryType `json:"type,omitzero"`
 	Limit           *string          `json:"limit,omitzero"`
+	Cursor          *string          `json:"cursor,omitzero"`
 }
 
 func (v FsFindQuery) MarshalJSON() ([]byte, error) {
@@ -10184,6 +10185,7 @@ type FsReadQuery struct {
 	LocationSession *string `json:"location[session],omitzero"`
 	LocationProject *string `json:"location[project],omitzero"`
 	LocationFolder  *string `json:"location[folder],omitzero"`
+	Path            string  `json:"path"`
 }
 
 func (v FsReadQuery) MarshalJSON() ([]byte, error) {

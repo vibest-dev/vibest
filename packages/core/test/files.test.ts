@@ -96,28 +96,52 @@ describe("Files", () => {
     }).pipe(Effect.provide(files)),
   )
 
-  it.effect("an empty query lists every entry by path with size and modifiedAt; query, type and limit narrow it", () =>
+  it.effect(
+    "an empty query lists every entry by path with size and modifiedAt, without symlinks that leave; query and type narrow it",
+    () =>
+      Effect.gen(function* () {
+        const service = yield* Files.Service
+        const find = (input: Parameters<Files.Interface["find"]>[1]) => service.find(ROOT, input, { limit: 50 })
+
+        const all = yield* find({})
+        assert.deepStrictEqual(
+          all.data.map((entry) => entry.path),
+          ["artifacts", "artifacts/a.md", "artifacts/b.md", "notes.md"],
+        )
+        assert.isUndefined(all.next)
+        assert.deepStrictEqual(all.data[2], { path: "artifacts/b.md", type: "file", size: 3, modifiedAt: 3000 })
+
+        const artifacts = yield* find({ query: "ARTIFACTS/", type: "file" })
+        assert.deepStrictEqual(
+          artifacts.data.map((entry) => entry.path),
+          ["artifacts/a.md", "artifacts/b.md"],
+        )
+
+        const folders = yield* find({ type: "directory" })
+        assert.deepStrictEqual(
+          folders.data.map((entry) => entry.path),
+          ["artifacts"],
+        )
+      }).pipe(Effect.provide(files)),
+  )
+
+  it.effect("pages continue after the last path until every entry is listed", () =>
     Effect.gen(function* () {
       const service = yield* Files.Service
 
-      const all = yield* service.find(ROOT, {})
+      const first = yield* service.find(ROOT, {}, { limit: 3 })
       assert.deepStrictEqual(
-        all.map((entry) => entry.path),
-        ["artifacts", "artifacts/a.md", "artifacts/b.md", "leak", "notes.md"],
+        first.data.map((entry) => entry.path),
+        ["artifacts", "artifacts/a.md", "artifacts/b.md"],
       )
-      assert.deepStrictEqual(all[2], { path: "artifacts/b.md", type: "file", size: 3, modifiedAt: 3000 })
+      assert.deepStrictEqual(first.next, ["artifacts/b.md"])
 
-      const artifacts = yield* service.find(ROOT, { query: "ARTIFACTS/", type: "file", limit: 1 })
+      const second = yield* service.find(ROOT, {}, { limit: 3, after: first.next })
       assert.deepStrictEqual(
-        artifacts.map((entry) => entry.path),
-        ["artifacts/a.md"],
+        second.data.map((entry) => entry.path),
+        ["notes.md"],
       )
-
-      const folders = yield* service.find(ROOT, { type: "directory" })
-      assert.deepStrictEqual(
-        folders.map((entry) => entry.path),
-        ["artifacts", "leak"],
-      )
+      assert.isUndefined(second.next)
     }).pipe(Effect.provide(files)),
   )
 })

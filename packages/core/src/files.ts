@@ -1,5 +1,6 @@
 import { Forbidden } from "@vibest/schema/error"
-import { FIND_LIMIT, FileNotFound, Files as FilesSchema } from "@vibest/schema/files"
+import { FileNotFound, Files as FilesSchema } from "@vibest/schema/files"
+import { type PageRequest, type Paged, pageOf } from "@vibest/schema/page"
 import { LayerNode } from "@vibest/util/layer-node"
 import { Context, Effect, FileSystem, Layer, Option, Path, type PlatformError, Stream } from "effect"
 
@@ -15,7 +16,11 @@ export interface Opened {
 
 export interface Interface {
   readonly read: (directory: string, file: string) => Effect.Effect<Opened, FileNotFound | Forbidden>
-  readonly find: (directory: string, input: FilesSchema.Find) => Effect.Effect<ReadonlyArray<FilesSchema.Entry>>
+  readonly find: (
+    directory: string,
+    input: FilesSchema.Find,
+    page: PageRequest,
+  ) => Effect.Effect<Paged<FilesSchema.Entry>>
 }
 
 const ENTRY_TYPES: Partial<Record<FileSystem.File.Type, FilesSchema.Entry["type"]>> = {
@@ -65,9 +70,10 @@ export const layer = Layer.effect(
           stream: (offset, length) => fs.stream(resolved, { offset, bytesToRead: length }),
         }
       }),
-      find: Effect.fn("Files.find")(function* (directory, input) {
+      find: Effect.fn("Files.find")(function* (directory, input, page) {
         const query = input.query?.toLowerCase() ?? ""
-        const limit = Math.min(input.limit ?? FIND_LIMIT, FIND_LIMIT)
+        const after = page.after === undefined ? undefined : String(page.after[0])
+        const root = yield* fs.realPath(directory).pipe(Effect.orElseSucceed(() => directory))
 
         const names = yield* fs
           .readDirectory(directory, { recursive: true })
@@ -75,14 +81,17 @@ export const layer = Layer.effect(
 
         const candidates = names
           .map((name) => name.split(path.sep).join("/"))
-          .filter((name) => name.toLowerCase().includes(query))
+          .filter((name) => name.toLowerCase().includes(query) && (after === undefined || name > after))
           .toSorted()
 
         const found: Array<FilesSchema.Entry> = []
 
         for (const name of candidates) {
-          if (found.length >= limit) break
-          const info = yield* fs.stat(path.join(directory, name)).pipe(Effect.option)
+          if (found.length > page.limit) break
+          const resolved = yield* fs.realPath(path.join(directory, name)).pipe(Effect.option)
+
+          if (Option.isNone(resolved) || !inside(root, resolved.value)) continue
+          const info = yield* fs.stat(resolved.value).pipe(Effect.option)
 
           if (Option.isNone(info)) continue
           const type = ENTRY_TYPES[info.value.type]
@@ -96,7 +105,7 @@ export const layer = Layer.effect(
           })
         }
 
-        return found
+        return pageOf(found, page.limit, (entry) => [entry.path])
       }),
     })
   }),
