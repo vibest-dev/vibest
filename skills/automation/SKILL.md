@@ -5,6 +5,8 @@ description: Create and manage scheduled or event-driven background automations 
 
 # Automations (`vibest automation`)
 
+CodeMode, MCP tools and MCP events are the `mcp` skill (`vibest skill get mcp`).
+
 Create scheduled or event-driven background automations:
 
 ```sh
