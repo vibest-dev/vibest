@@ -30,7 +30,7 @@ import { useApp, useLive } from "../app.tsx"
 import { sessionKey } from "../queries.ts"
 import { NotFound, StatusWord } from "./common.tsx"
 import { cardOf, projectLink, rememberProject, useGroup, useProjectData } from "./project-data.ts"
-import { IssueIcon, issueLink, latestReply } from "./project.tsx"
+import { IssueIcon, issueLink, latestReply, stateWord } from "./project.tsx"
 
 const failed = (title: string) => (error: Error) => {
   toastManager.add({ title, description: error.message, type: "error" })
@@ -58,6 +58,8 @@ export function AgentHeader({ card, member, issuesOn }: HeaderProps) {
   const s = card.session
   const branch = firstBranch(s.branch)
   const status = shownStatus(s)
+  const word = stateWord(s.session.state)
+  const archived = s.session.state === "archived"
 
   const stop = useMutation({
     mutationFn: () => api.stopSession(ids),
@@ -70,6 +72,8 @@ export function AgentHeader({ card, member, issuesOn }: HeaderProps) {
     onSuccess: () => {
       const link = projectLink(member)
 
+      void queryClient.invalidateQueries({ queryKey: sessionKey(ids.environmentId, ids.sessionId) })
+
       void navigate({ to: "/p/$project/$tab", params: { ...link.params, tab: "agents" }, search: link.search })
     },
     onError: failed("Couldn't archive the agent"),
@@ -81,12 +85,13 @@ export function AgentHeader({ card, member, issuesOn }: HeaderProps) {
         <Text size="lg" weight="semibold">
           {s.session.title}
         </Text>
-        <StatusWord status={status} />
-        {s.session.state === "stopped" ? (
+        {word === null ? (
+          <StatusWord status={status} />
+        ) : (
           <Text size="xs" tone="muted">
-            Stopped
+            {word}
           </Text>
-        ) : null}
+        )}
         <Text size="xs" tone="muted">
           {relativeTime(s.session.activeAt, Date.now())}
         </Text>
@@ -118,33 +123,35 @@ export function AgentHeader({ card, member, issuesOn }: HeaderProps) {
         )}
         {s.local ? null : <Chip>{member.label ?? s.session.environmentId}</Chip>}
       </Inline>
-      <Inline gap="sm" wrap>
-        <Button
-          disabled={stop.isPending || status !== "working"}
-          onClick={() => stop.mutate()}
-          size="sm"
-          variant="outline"
-        >
-          Stop
-        </Button>
-        <AlertDialog>
-          <AlertDialogTrigger render={<Button size="sm" variant="outline" />}>Archive</AlertDialogTrigger>
-          <AlertDialogPopup>
-            <AlertDialogHeader>
-              <AlertDialogTitle>Archive {s.session.title}?</AlertDialogTitle>
-              <AlertDialogDescription>
-                The agent is interrupted, its terminal closes and it leaves the list.
-              </AlertDialogDescription>
-            </AlertDialogHeader>
-            <AlertDialogFooter>
-              <AlertDialogClose render={<Button size="sm" variant="ghost" />}>Cancel</AlertDialogClose>
-              <Button disabled={archive.isPending} onClick={() => archive.mutate()} size="sm" variant="destructive">
-                Archive
-              </Button>
-            </AlertDialogFooter>
-          </AlertDialogPopup>
-        </AlertDialog>
-      </Inline>
+      {archived ? null : (
+        <Inline gap="sm" wrap>
+          <Button
+            disabled={stop.isPending || status !== "working"}
+            onClick={() => stop.mutate()}
+            size="sm"
+            variant="outline"
+          >
+            Stop
+          </Button>
+          <AlertDialog>
+            <AlertDialogTrigger render={<Button size="sm" variant="outline" />}>Archive</AlertDialogTrigger>
+            <AlertDialogPopup>
+              <AlertDialogHeader>
+                <AlertDialogTitle>Archive {s.session.title}?</AlertDialogTitle>
+                <AlertDialogDescription>
+                  The agent is interrupted, its terminal closes and it leaves the list.
+                </AlertDialogDescription>
+              </AlertDialogHeader>
+              <AlertDialogFooter>
+                <AlertDialogClose render={<Button size="sm" variant="ghost" />}>Cancel</AlertDialogClose>
+                <Button disabled={archive.isPending} onClick={() => archive.mutate()} size="sm" variant="destructive">
+                  Archive
+                </Button>
+              </AlertDialogFooter>
+            </AlertDialogPopup>
+          </AlertDialog>
+        </Inline>
+      )}
     </Stack>
   )
 }
@@ -255,7 +262,7 @@ export function AgentView({
       <Stack gap="lg">
         <AgentHeader card={card} issuesOn={found.member} member={member} />
         <AgentSummary card={card} member={member} />
-        <AgentComposer card={card} member={member} />
+        {card.session.session.state === "archived" ? null : <AgentComposer card={card} member={member} />}
       </Stack>
     </Page>
   )

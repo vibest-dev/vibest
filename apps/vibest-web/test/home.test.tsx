@@ -807,3 +807,87 @@ describe("Review fixes", () => {
     expect(screen.queryByRole("button", { name: "Pause" })).toBeNull()
   })
 })
+
+describe("Archived agents", () => {
+  const archivedReply = { executionId: 1, outcome: "completed", text: "Done here", failure: null, endedAt: 15 }
+
+  it("shows an archived agent read-only, by its real state", async () => {
+    const answers = recorded()
+
+    const gone = {
+      ...sessions[3]!,
+      sessionId: "ses_000000000007TestTestTestTe",
+      title: "Old helper",
+      state: "archived",
+    }
+
+    answers.set(`GET /api/session/${gone.sessionId}`, { session: gone, reply: archivedReply })
+
+    const app = open(`/p/${PROJECT}/agents/${gone.sessionId}`, answers)
+
+    await waitForConnection(app)
+    app.push(connected(1))
+
+    expect(await screen.findByText("Archived")).toBeDefined()
+    expect(screen.getByText("Done here")).toBeDefined()
+    expect(screen.queryByRole("textbox", { name: "Message" })).toBeNull()
+    expect(screen.queryByRole("button", { name: "Stop" })).toBeNull()
+    expect(screen.queryByRole("button", { name: "Archive" })).toBeNull()
+  })
+
+  it("labels archived agents on the issue detail", async () => {
+    const answers = recorded()
+    const review = issues[1]!
+
+    const gone = {
+      ...sessions[3]!,
+      sessionId: "ses_000000000007TestTestTestTe",
+      title: "Old helper",
+      state: "archived",
+    }
+
+    answers.set(`GET /api/issue/${review.issueId}`, { issue: review, sessions: [gone] })
+
+    const app = open(`/p/${PROJECT}/issues/${review.issueId}`, answers)
+
+    await waitForConnection(app)
+    app.push(connected(1))
+
+    const tile = (await screen.findByRole("link", { name: "Old helper" })).closest("[data-slot=tile]") as HTMLElement
+
+    expect(within(tile).getByText("Archived")).toBeDefined()
+  })
+
+  it("reloads the agent after Archive, so Back shows it archived", async () => {
+    const answers = recorded()
+    const runner = sessions.find((s) => s.sessionId === RUNNER)!
+
+    answers.set(`GET /api/session/${RUNNER}`, { session: runner, reply: archivedReply })
+    answers.set(`POST /api/session/${RUNNER}/archive`, {
+      sessionId: RUNNER,
+      processes: "exited",
+      pane: "closed",
+      workspace: "none",
+      worktree: "removed",
+      path: "/work/vibest",
+      branches: [],
+      reasons: [],
+    })
+
+    const app = open(`/p/${PROJECT}/agents/${RUNNER}`, answers)
+
+    await waitForConnection(app)
+    app.push(connected(1))
+    await screen.findByText("Done here")
+    answers.set(`GET /api/session/${RUNNER}`, { session: { ...runner, state: "archived" }, reply: archivedReply })
+    await userEvent.click(screen.getByRole("button", { name: "Archive" }))
+    await userEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Archive" }))
+    await waitFor(() => expect(app.router.state.location.pathname).toBe(`/p/${PROJECT}/agents`))
+    app.push(sessionUpdated(2, { ...runner, state: "archived" }))
+
+    app.router.history.back()
+
+    expect(await screen.findByText("Archived")).toBeDefined()
+    expect(screen.queryByRole("textbox", { name: "Message" })).toBeNull()
+  })
+})

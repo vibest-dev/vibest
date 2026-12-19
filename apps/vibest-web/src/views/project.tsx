@@ -82,6 +82,13 @@ const tabLink = (member: ProjectMember, tab: "agents" | "issues") => {
   return <Link params={{ ...link.params, tab }} search={link.search} to="/p/$project/$tab" />
 }
 
+const STATE_WORD: Partial<Record<VibestSession["session"]["state"], string>> = {
+  stopped: "Stopped",
+  archived: "Archived",
+}
+
+export const stateWord = (state: VibestSession["session"]["state"]): string | null => STATE_WORD[state] ?? null
+
 export function AgentTile({
   card,
   member,
@@ -120,7 +127,7 @@ export function AgentTile({
           )}
         </Inline>
         <Inline gap="sm">
-          <StatusWord status={shownStatus(s)} />
+          {stateWord(s.session.state) ?? <StatusWord status={shownStatus(s)} />}
           <Text size="xs" tone="muted">
             {relativeTime(s.session.activeAt, now)}
           </Text>
