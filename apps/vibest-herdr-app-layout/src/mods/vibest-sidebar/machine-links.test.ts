@@ -1,4 +1,4 @@
-import { environmentOf } from "@vibest/view-model/fakes/vibest-mock"
+import { environmentOf } from "@vibest/state/fakes/vibest-mock"
 import { describe, expect, it } from "vitest"
 
 import { machineLinkRows } from "./machine-links.ts"

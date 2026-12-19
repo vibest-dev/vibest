@@ -1,11 +1,11 @@
-import type { ProjectGroup } from "@vibest/view-model/project-groups"
+import type { ProjectGroup } from "@vibest/state/project-groups"
 import {
   environmentPlace,
   sameSession,
   type SessionRef,
   type VibestSession,
   type VibestState,
-} from "@vibest/view-model/vibest-model"
+} from "@vibest/state/vibest-model"
 import type { SpaceInfo } from "herdr"
 
 import { sessionName, withControlNames } from "../../shared/control-name.ts"

@@ -1,4 +1,4 @@
-import type { ProjectMember } from "@vibest/view-model/project-groups"
+import type { ProjectMember } from "@vibest/state/project-groups"
 import { type AsyncContext, type Context, type Element, type FocusHandle, type KeyEvent, View } from "gpui-kit"
 import { checking, nextCommand } from "herdr"
 

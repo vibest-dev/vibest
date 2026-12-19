@@ -1,6 +1,6 @@
-import { LOCAL, mockState, type SessionFields, sessionOf } from "@vibest/view-model/fakes/vibest-mock"
-import { projectGroups } from "@vibest/view-model/project-groups"
-import type { VibestSession } from "@vibest/view-model/vibest-model"
+import { LOCAL, mockState, type SessionFields, sessionOf } from "@vibest/state/fakes/vibest-mock"
+import { projectGroups } from "@vibest/state/project-groups"
+import type { VibestSession } from "@vibest/state/vibest-model"
 import { describe, expect, it } from "vitest"
 
 import {

@@ -1,4 +1,4 @@
-import { projectGroups } from "@vibest/view-model/project-groups"
+import { projectGroups } from "@vibest/state/project-groups"
 import {
   type AsyncContext,
   type Context,

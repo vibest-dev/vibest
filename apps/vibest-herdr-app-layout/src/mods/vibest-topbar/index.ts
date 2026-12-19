@@ -1,5 +1,5 @@
-import { type ProjectGroup, projectGroups } from "@vibest/view-model/project-groups"
-import { hiddenTerminalNote, sameSession } from "@vibest/view-model/vibest-model"
+import { type ProjectGroup, projectGroups } from "@vibest/state/project-groups"
+import { hiddenTerminalNote, sameSession } from "@vibest/state/vibest-model"
 import { ScrollHandle } from "gpui-base"
 import { type AsyncContext, type Context, type Element, View } from "gpui-kit"
 import { checking, nextCommand, notify, panes, spaces, window } from "herdr"

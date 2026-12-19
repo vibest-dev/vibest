@@ -1,5 +1,5 @@
-import { LOCAL, mockState, projectOf, sessionOf } from "@vibest/view-model/fakes/vibest-mock"
-import { projectGroups } from "@vibest/view-model/project-groups"
+import { LOCAL, mockState, projectOf, sessionOf } from "@vibest/state/fakes/vibest-mock"
+import { projectGroups } from "@vibest/state/project-groups"
 import { expect, it } from "vitest"
 
 import { resolveSelection } from "./focus-target.ts"

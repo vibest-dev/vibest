@@ -267,9 +267,9 @@ importers:
       '@vibest/schema':
         specifier: workspace:*
         version: link:../../packages/schema
-      '@vibest/view-model':
+      '@vibest/state':
         specifier: workspace:*
-        version: link:../../packages/view-model
+        version: link:../../packages/state
     devDependencies:
       '@types/bun':
         specifier: 'catalog:'
@@ -1217,6 +1217,22 @@ importers:
         specifier: 'catalog:'
         version: 5.1.2(@types/node@26.6.11)(vite@8.3.4(@types/node@26.6.11)(jiti@2.7.0)(yaml@2.9.0))
 
+  packages/state:
+    dependencies:
+      '@vibest/schema':
+        specifier: workspace:*
+        version: link:../schema
+    devDependencies:
+      '@vibest/typescript':
+        specifier: workspace:*
+        version: link:../../tools/typescript
+      '@vibest/vitest':
+        specifier: workspace:*
+        version: link:../../tools/vitest
+      vitest:
+        specifier: 'catalog:'
+        version: 5.1.2(@types/node@26.6.11)(vite@8.3.4(@types/node@26.6.11)(jiti@2.7.0)(yaml@2.9.1))
+
   packages/util:
     dependencies:
       effect:
@@ -1238,22 +1254,6 @@ importers:
       vitest:
         specifier: 'catalog:'
         version: 5.1.2(@types/node@26.6.11)(vite@8.3.4(@types/node@26.6.11)(jiti@2.7.0)(yaml@2.9.0))
-
-  packages/view-model:
-    dependencies:
-      '@vibest/schema':
-        specifier: workspace:*
-        version: link:../schema
-    devDependencies:
-      '@vibest/typescript':
-        specifier: workspace:*
-        version: link:../../tools/typescript
-      '@vibest/vitest':
-        specifier: workspace:*
-        version: link:../../tools/vitest
-      vitest:
-        specifier: 'catalog:'
-        version: 5.1.2(@types/node@26.6.11)(vite@8.3.4(@types/node@26.6.11)(jiti@2.7.0)(yaml@2.9.1))
 
   replay:
     dependencies:

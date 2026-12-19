@@ -1,5 +1,5 @@
 import type { EnvironmentKind } from "@vibest/schema/environment"
-import type { MachineKinds } from "@vibest/view-model/watch-state"
+import type { MachineKinds } from "@vibest/state/watch-state"
 
 import { icon } from "./icon-button.ts"
 import { viewState } from "./view-state.ts"

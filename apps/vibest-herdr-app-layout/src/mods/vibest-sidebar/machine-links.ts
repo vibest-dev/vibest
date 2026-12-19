@@ -1,4 +1,4 @@
-import { loginCommand, type VibestEnvironment } from "@vibest/view-model/vibest-model"
+import { loginCommand, type VibestEnvironment } from "@vibest/state/vibest-model"
 
 type Shown = Exclude<VibestEnvironment["status"], "connected" | "unreachable">
 

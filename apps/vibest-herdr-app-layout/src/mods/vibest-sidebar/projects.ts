@@ -1,4 +1,4 @@
-import { type ProjectGroup, projectGroups } from "@vibest/view-model/project-groups"
+import { type ProjectGroup, projectGroups } from "@vibest/state/project-groups"
 import { type AsyncContext, type Context } from "gpui-kit"
 import {
   appHome,

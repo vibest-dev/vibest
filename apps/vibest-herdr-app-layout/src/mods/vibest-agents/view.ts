@@ -1,5 +1,5 @@
-import { groupAgents, type ProjectMember } from "@vibest/view-model/project-groups"
-import type { VibestState } from "@vibest/view-model/vibest-model"
+import { groupAgents, type ProjectMember } from "@vibest/state/project-groups"
+import type { VibestState } from "@vibest/state/vibest-model"
 import { v_flex } from "gpui-base"
 import { div, type Element } from "gpui-kit"
 

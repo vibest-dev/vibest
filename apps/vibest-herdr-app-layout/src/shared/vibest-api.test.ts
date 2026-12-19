@@ -1,5 +1,5 @@
 import { ENVIRONMENT_ID_HEADER, PROJECT_HEADER } from "@vibest/schema/headers"
-import { LOCAL, MINI } from "@vibest/view-model/fakes/vibest-mock"
+import { LOCAL, MINI } from "@vibest/state/fakes/vibest-mock"
 import { describe, expect, it } from "vitest"
 
 import { requestFor, target } from "./vibest-api.ts"

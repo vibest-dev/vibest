@@ -1,4 +1,4 @@
-import { MODS_OUTDATED } from "@vibest/view-model/vibest-model"
+import { MODS_OUTDATED } from "@vibest/state/vibest-model"
 import { ScrollHandle } from "gpui-base"
 import { type AsyncContext, type Context, div, type Element, View } from "gpui-kit"
 import { checking, nextCommand } from "herdr"

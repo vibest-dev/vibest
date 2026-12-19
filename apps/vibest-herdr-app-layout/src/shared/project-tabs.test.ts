@@ -1,5 +1,5 @@
-import { LOCAL, MINI, environmentOf } from "@vibest/view-model/fakes/vibest-mock"
-import { applyEvent, emptyState, pendingEnvironments, withInventory } from "@vibest/view-model/watch-state"
+import { LOCAL, MINI, environmentOf } from "@vibest/state/fakes/vibest-mock"
+import { applyEvent, emptyState, pendingEnvironments, withInventory } from "@vibest/state/watch-state"
 import { describe, expect, it } from "vitest"
 
 import {

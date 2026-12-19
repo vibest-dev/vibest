@@ -1,4 +1,4 @@
-import { isAgentStatus, SHOWS_MARK, STATUS_TONE } from "@vibest/view-model/vibest-model"
+import { isAgentStatus, SHOWS_MARK, STATUS_TONE } from "@vibest/state/vibest-model"
 import { h_flex, type ScrollHandle, Tabs } from "gpui-base"
 import { type Context, div, type Element, svg } from "gpui-kit"
 import { run } from "herdr"

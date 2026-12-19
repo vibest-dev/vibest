@@ -1,5 +1,5 @@
-import type { ProjectGroup } from "@vibest/view-model/project-groups"
-import type { SessionRef, VibestSession } from "@vibest/view-model/vibest-model"
+import type { ProjectGroup } from "@vibest/state/project-groups"
+import type { SessionRef, VibestSession } from "@vibest/state/vibest-model"
 
 import { harnessTitle, harnessVisual } from "./harness-visual.ts"
 

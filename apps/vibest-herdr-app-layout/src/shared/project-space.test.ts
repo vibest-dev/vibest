@@ -1,5 +1,5 @@
-import { mockState, LOCAL, MINI, sessionOf } from "@vibest/view-model/fakes/vibest-mock"
-import { projectGroups } from "@vibest/view-model/project-groups"
+import { mockState, LOCAL, MINI, sessionOf } from "@vibest/state/fakes/vibest-mock"
+import { projectGroups } from "@vibest/state/project-groups"
 import { describe, expect, it } from "vitest"
 
 import {

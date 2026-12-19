@@ -1,5 +1,5 @@
 import type { ActionBy } from "@vibest/schema/guided-error"
-import type { Failure } from "@vibest/view-model/watch-state"
+import type { Failure } from "@vibest/state/watch-state"
 
 export interface RefusalReason {
   readonly type?: string

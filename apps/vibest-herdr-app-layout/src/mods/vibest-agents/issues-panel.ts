@@ -1,5 +1,5 @@
-import type { ProjectMember, ProjectGroup } from "@vibest/view-model/project-groups"
-import { shownStatus, STATUS_TONE } from "@vibest/view-model/vibest-model"
+import type { ProjectMember, ProjectGroup } from "@vibest/state/project-groups"
+import { shownStatus, STATUS_TONE } from "@vibest/state/vibest-model"
 import { h_flex, Input, v_flex } from "gpui-base"
 import { type Context, div, type Element, svg } from "gpui-kit"
 

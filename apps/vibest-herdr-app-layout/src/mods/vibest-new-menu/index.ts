@@ -1,4 +1,4 @@
-import { harnessView } from "@vibest/view-model/harness-list"
+import { harnessView } from "@vibest/state/harness-list"
 import { Checkbox, h_flex, v_flex } from "gpui-base"
 import { type AsyncContext, type Context, div, type Element, type FocusHandle, svg, View } from "gpui-kit"
 import { checking, closeOverlay, knownAgents, openOverlay, panes, props, run, setShared, shared, spaces } from "herdr"

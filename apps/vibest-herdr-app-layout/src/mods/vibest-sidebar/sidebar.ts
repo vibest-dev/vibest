@@ -1,4 +1,4 @@
-import type { ProjectGroup } from "@vibest/view-model/project-groups"
+import type { ProjectGroup } from "@vibest/state/project-groups"
 import { type ScrollHandle, v_flex } from "gpui-base"
 import { type Context, type Element } from "gpui-kit"
 import { spaces } from "herdr"

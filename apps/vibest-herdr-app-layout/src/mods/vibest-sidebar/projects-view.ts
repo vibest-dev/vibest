@@ -1,5 +1,5 @@
-import { otherEnvironments, type ProjectGroup, type ProjectMember } from "@vibest/view-model/project-groups"
-import { projectStatus } from "@vibest/view-model/project-status"
+import { otherEnvironments, type ProjectGroup, type ProjectMember } from "@vibest/state/project-groups"
+import { projectStatus } from "@vibest/state/project-status"
 import { h_flex, v_flex } from "gpui-base"
 import { type Context, div, type Element, image, svg } from "gpui-kit"
 import { home } from "herdr"

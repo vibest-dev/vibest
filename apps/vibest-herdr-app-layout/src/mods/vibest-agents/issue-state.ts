@@ -1,5 +1,5 @@
-import type { ProjectMember } from "@vibest/view-model/project-groups"
-import type { VibestState } from "@vibest/view-model/vibest-model"
+import type { ProjectMember } from "@vibest/state/project-groups"
+import type { VibestState } from "@vibest/state/vibest-model"
 import { InputState, ScrollHandle } from "gpui-base"
 import type { AsyncContext, Context } from "gpui-kit"
 import { notify, readTextFile } from "herdr"

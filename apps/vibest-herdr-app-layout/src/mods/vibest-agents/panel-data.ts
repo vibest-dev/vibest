@@ -1,8 +1,8 @@
 import type { Project } from "@vibest/schema/project"
 import { ProjectFolder } from "@vibest/schema/project-folder"
 import type { AgentStatus } from "@vibest/schema/session"
-import type { AgentRow, ProjectMember, ProjectGroup } from "@vibest/view-model/project-groups"
-import { projectStatus } from "@vibest/view-model/project-status"
+import type { AgentRow, ProjectMember, ProjectGroup } from "@vibest/state/project-groups"
+import { projectStatus } from "@vibest/state/project-status"
 import {
   type Activity,
   isBusy,
@@ -14,7 +14,7 @@ import {
   type VibestSession,
   type VibestState,
   shownStatus,
-} from "@vibest/view-model/vibest-model"
+} from "@vibest/state/vibest-model"
 
 import type { PanelFile } from "../../shared/panel-file.ts"
 import type { ProjectSnapshot, VibestAttention, VibestIssue, VibestIssueStatus } from "../../shared/vibest-source.ts"

@@ -1,5 +1,5 @@
-import type { ProjectGroup } from "@vibest/view-model/project-groups"
-import { runningInHc, type VibestSession } from "@vibest/view-model/vibest-model"
+import type { ProjectGroup } from "@vibest/state/project-groups"
+import { runningInHc, type VibestSession } from "@vibest/state/vibest-model"
 import { focused, type PaneInfo, setShared, shared, spaces } from "herdr"
 
 import {

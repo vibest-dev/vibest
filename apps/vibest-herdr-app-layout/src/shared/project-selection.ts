@@ -4,8 +4,8 @@ import {
   projectGroups,
   type ProjectGroup,
   type ProjectMember,
-} from "@vibest/view-model/project-groups"
-import type { VibestState } from "@vibest/view-model/vibest-model"
+} from "@vibest/state/project-groups"
+import type { VibestState } from "@vibest/state/vibest-model"
 import { checking, panes, shared } from "herdr"
 
 import { resolveSelection, type Selected } from "./focus-target.ts"

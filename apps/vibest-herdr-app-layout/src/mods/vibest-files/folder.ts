@@ -1,4 +1,4 @@
-import { projectGroups } from "@vibest/view-model/project-groups"
+import { projectGroups } from "@vibest/state/project-groups"
 import type { Context } from "gpui-kit"
 import { exec, focused, panes, spaces, watchFolder } from "herdr"
 

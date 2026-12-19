@@ -1,5 +1,5 @@
-import type { ProjectGroup } from "@vibest/view-model/project-groups"
-import type { EnvironmentPlace, SessionRef } from "@vibest/view-model/vibest-model"
+import type { ProjectGroup } from "@vibest/state/project-groups"
+import type { EnvironmentPlace, SessionRef } from "@vibest/state/vibest-model"
 
 import { PROJECT_HOME } from "./layout-tree.ts"
 

@@ -1,6 +1,6 @@
-import { type SessionFields, sessionOf } from "@vibest/view-model/fakes/vibest-mock"
-import type { ProjectGroup } from "@vibest/view-model/project-groups"
-import type { VibestSession } from "@vibest/view-model/vibest-model"
+import { type SessionFields, sessionOf } from "@vibest/state/fakes/vibest-mock"
+import type { ProjectGroup } from "@vibest/state/project-groups"
+import type { VibestSession } from "@vibest/state/vibest-model"
 import type { PaneInfo, SpaceInfo } from "herdr"
 import { describe, expect, it } from "vitest"
 

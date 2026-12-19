@@ -1,7 +1,7 @@
 import type { Socket } from "net"
 
-import { LOCAL, MINI, environmentOf, sessionOf } from "@vibest/view-model/fakes/vibest-mock"
-import { type Lists, viewOf } from "@vibest/view-model/watch-state"
+import { LOCAL, MINI, environmentOf, sessionOf } from "@vibest/state/fakes/vibest-mock"
+import { type Lists, viewOf } from "@vibest/state/watch-state"
 import { expect, it } from "vitest"
 
 import { VibestFeed, type FeedHost, STATE } from "./vibest-feed.ts"

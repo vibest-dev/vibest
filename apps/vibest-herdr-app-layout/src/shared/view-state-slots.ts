@@ -1,4 +1,4 @@
-import type { MachineKinds } from "@vibest/view-model/watch-state"
+import type { MachineKinds } from "@vibest/state/watch-state"
 
 import type { Panels } from "./panel-state.ts"
 import type { MarkChoice } from "./project-mark.ts"

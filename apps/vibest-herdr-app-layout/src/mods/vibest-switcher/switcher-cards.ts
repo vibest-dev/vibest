@@ -1,7 +1,7 @@
 import type { AgentStatus } from "@vibest/schema/session"
 import { Text } from "@vibest/schema/text"
-import type { ProjectGroup } from "@vibest/view-model/project-groups"
-import { sessionKey, type SessionReply, shownStatus } from "@vibest/view-model/vibest-model"
+import type { ProjectGroup } from "@vibest/state/project-groups"
+import { sessionKey, type SessionReply, shownStatus } from "@vibest/state/vibest-model"
 
 export interface SwitcherCard {
   readonly kind: "Project" | "Space"

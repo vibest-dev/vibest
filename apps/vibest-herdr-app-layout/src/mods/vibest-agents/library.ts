@@ -1,5 +1,5 @@
 import { Text } from "@vibest/schema/text"
-import type { ProjectMember } from "@vibest/view-model/project-groups"
+import type { ProjectMember } from "@vibest/state/project-groups"
 import { h_flex, v_flex } from "gpui-base"
 import { type AsyncContext, type Context, div, type Element, svg } from "gpui-kit"
 import { exec, readTextFile } from "herdr"

@@ -1,5 +1,5 @@
-import { LOCAL, MINI, mockState } from "@vibest/view-model/fakes/vibest-mock"
-import { projectGroups } from "@vibest/view-model/project-groups"
+import { LOCAL, MINI, mockState } from "@vibest/state/fakes/vibest-mock"
+import { projectGroups } from "@vibest/state/project-groups"
 import { describe, expect, it } from "vitest"
 
 import { firstPick, releaseAction, spaceCard, stepPick, switcherCards, switchOrder } from "./switcher-cards.ts"

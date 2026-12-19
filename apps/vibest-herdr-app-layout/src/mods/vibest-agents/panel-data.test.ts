@@ -1,24 +1,17 @@
 import { Attention } from "@vibest/schema/attention"
 import { Issue } from "@vibest/schema/issue"
 import { ProjectFolder, projectNotesPath } from "@vibest/schema/project-folder"
-import {
-  LOCAL,
-  MINI,
-  environmentOf,
-  projectOf,
-  type SessionFields,
-  sessionOf,
-} from "@vibest/view-model/fakes/vibest-mock"
-import { activeProjectMember, type ProjectGroup } from "@vibest/view-model/project-groups"
-import { projectStatus } from "@vibest/view-model/project-status"
+import { LOCAL, MINI, environmentOf, projectOf, type SessionFields, sessionOf } from "@vibest/state/fakes/vibest-mock"
+import { activeProjectMember, type ProjectGroup } from "@vibest/state/project-groups"
+import { projectStatus } from "@vibest/state/project-status"
 import {
   MODS_OUTDATED,
   REFUSED,
   sessionKey,
   type VibestEnvironment,
   type VibestSession,
-} from "@vibest/view-model/vibest-model"
-import { emptyState } from "@vibest/view-model/watch-state"
+} from "@vibest/state/vibest-model"
+import { emptyState } from "@vibest/state/watch-state"
 import { describe, expect, it } from "vitest"
 
 import type { VibestAttention, VibestIssue, VibestIssueStatus } from "../../shared/vibest-source.ts"

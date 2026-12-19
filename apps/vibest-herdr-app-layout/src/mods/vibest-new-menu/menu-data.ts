@@ -1,5 +1,5 @@
-import { harnessProblem } from "@vibest/view-model/harness-list"
-import type { VibestHarness } from "@vibest/view-model/vibest-model"
+import { harnessProblem } from "@vibest/state/harness-list"
+import type { VibestHarness } from "@vibest/state/vibest-model"
 import type { Program } from "herdr"
 
 import { withControlNames } from "../../shared/control-name.ts"

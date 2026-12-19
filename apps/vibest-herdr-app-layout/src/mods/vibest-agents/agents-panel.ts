@@ -1,6 +1,6 @@
 import type { AgentStatus } from "@vibest/schema/session"
-import { groupAgents, type ProjectGroup } from "@vibest/view-model/project-groups"
-import { sessionKey, shownStatus, statusLabel, STATUS_TONE, type VibestState } from "@vibest/view-model/vibest-model"
+import { groupAgents, type ProjectGroup } from "@vibest/state/project-groups"
+import { sessionKey, shownStatus, statusLabel, STATUS_TONE, type VibestState } from "@vibest/state/vibest-model"
 import { h_flex, v_flex } from "gpui-base"
 import { div, type Element, image, svg } from "gpui-kit"
 

@@ -1,6 +1,6 @@
-import { LOCAL, MINI, projectOf, type SessionFields, sessionOf } from "@vibest/view-model/fakes/vibest-mock"
-import type { ProjectGroup } from "@vibest/view-model/project-groups"
-import type { VibestProject, VibestSession } from "@vibest/view-model/vibest-model"
+import { LOCAL, MINI, projectOf, type SessionFields, sessionOf } from "@vibest/state/fakes/vibest-mock"
+import type { ProjectGroup } from "@vibest/state/project-groups"
+import type { VibestProject, VibestSession } from "@vibest/state/vibest-model"
 import { describe, expect, it } from "vitest"
 
 import { projectCard } from "./project-card.ts"

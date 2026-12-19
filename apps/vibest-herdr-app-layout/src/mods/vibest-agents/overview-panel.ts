@@ -1,4 +1,4 @@
-import type { ProjectMember } from "@vibest/view-model/project-groups"
+import type { ProjectMember } from "@vibest/state/project-groups"
 import { h_flex, v_flex } from "gpui-base"
 import { type Color, div, type Element, svg } from "gpui-kit"
 

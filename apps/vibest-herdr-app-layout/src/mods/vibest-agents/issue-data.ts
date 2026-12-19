@@ -6,7 +6,7 @@ import {
   type SessionRef,
   type VibestSession,
   type VibestState,
-} from "@vibest/view-model/vibest-model"
+} from "@vibest/state/vibest-model"
 
 import { controlName, sessionName, withControlNames } from "../../shared/control-name.ts"
 import type { VibestIssue, VibestIssueStatus } from "../../shared/vibest-source.ts"

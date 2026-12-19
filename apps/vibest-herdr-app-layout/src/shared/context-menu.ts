@@ -1,5 +1,5 @@
-import type { ProjectGroup } from "@vibest/view-model/project-groups"
-import { runningAgents, sameSession, type SessionRef, type VibestSession } from "@vibest/view-model/vibest-model"
+import type { ProjectGroup } from "@vibest/state/project-groups"
+import { runningAgents, sameSession, type SessionRef, type VibestSession } from "@vibest/state/vibest-model"
 import type { AsyncContext } from "gpui-kit"
 import { exec, notify, openOverlay, run, setShared, shared, spaces, window } from "herdr"
 

@@ -1,4 +1,4 @@
-import { projectGroups } from "@vibest/view-model/project-groups"
+import { projectGroups } from "@vibest/state/project-groups"
 import { ScrollHandle } from "gpui-base"
 import { type AsyncContext, type Context, type Element, View } from "gpui-kit"
 import { checking, exec, type FolderWatch, panes, readTextFile, watchFolder } from "herdr"

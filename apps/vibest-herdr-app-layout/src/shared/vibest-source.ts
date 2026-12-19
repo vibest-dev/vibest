@@ -10,7 +10,7 @@ import {
   type IssueUpdate,
   type SessionReply,
   type VibestState,
-} from "@vibest/view-model/vibest-model"
+} from "@vibest/state/vibest-model"
 import {
   harnessListsOf,
   issuesOf,
@@ -20,7 +20,7 @@ import {
   repliesOf,
   viewOf,
   watchState,
-} from "@vibest/view-model/watch-state"
+} from "@vibest/state/watch-state"
 import type { AsyncContext } from "gpui-kit"
 import { appHome, home, readTextFile, setShared, shared, terminals } from "herdr"
 

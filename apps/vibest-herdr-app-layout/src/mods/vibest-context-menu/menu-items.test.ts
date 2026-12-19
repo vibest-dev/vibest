@@ -1,5 +1,5 @@
-import { LOCAL, MINI, projectOf } from "@vibest/view-model/fakes/vibest-mock"
-import type { ProjectGroup } from "@vibest/view-model/project-groups"
+import { LOCAL, MINI, projectOf } from "@vibest/state/fakes/vibest-mock"
+import type { ProjectGroup } from "@vibest/state/project-groups"
 import { describe, expect, it } from "vitest"
 
 import type { PanelFile } from "../../shared/panel-file.ts"
