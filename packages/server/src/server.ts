@@ -47,6 +47,7 @@ import { SecretHandler } from "./handlers/secret.ts"
 import { ServerHandler, ServerHandlers } from "./handlers/server.ts"
 import { SessionHandler } from "./handlers/session.ts"
 import { UsageHandler } from "./handlers/usage.ts"
+import { VcsHandler } from "./handlers/vcs.ts"
 import { WorktreeHandler } from "./handlers/worktree.ts"
 import { HeapDump } from "./heap-dump.ts"
 import * as Listing from "./listing.ts"
@@ -87,6 +88,7 @@ export const handlersCore = Layer.mergeAll(
   EventHandler,
   DebugHandler,
   FsHandler,
+  VcsHandler,
 ).pipe(Layer.provide(routingLayer.pipe(Layer.provideMerge(CallerChecks.layer))))
 
 export const handlers = handlersCore.pipe(

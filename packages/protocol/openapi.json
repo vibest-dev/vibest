@@ -27302,6 +27302,1049 @@
         ]
       }
     },
+    "/api/vcs": {
+      "get": {
+        "tags": [
+          "vcs"
+        ],
+        "operationId": "vcs.get",
+        "parameters": [
+          {
+            "name": "location[session]",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "allOf": [
+                {
+                  "description": "A session's id: its worktree"
+                }
+              ]
+            },
+            "required": false
+          },
+          {
+            "name": "location[project]",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "allOf": [
+                {
+                  "description": "A project's id: its repository"
+                }
+              ]
+            },
+            "required": false
+          },
+          {
+            "name": "location[folder]",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "allOf": [
+                {
+                  "description": "A project's id: its vibest folder (notes.md, artifacts/, …)"
+                }
+              ]
+            },
+            "required": false
+          },
+          {
+            "name": "vibest-protocol",
+            "in": "header",
+            "required": false,
+            "description": "The PROTOCOL of the caller's vibest install; another is refused with ProtocolRejected. An environment sends vibest-generation and via instead",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "vibest-session-id",
+            "in": "header",
+            "required": false,
+            "description": "The calling session's id (optional parameter process); without it the caller is the user",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "vibest-harness",
+            "in": "header",
+            "required": false,
+            "description": "The calling harness (optional parameter session: its harness session)",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "vibest-app",
+            "in": "header",
+            "required": false,
+            "description": "The app the user acts through (optional parameter session)",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "vibest-directory",
+            "in": "header",
+            "required": false,
+            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "vibest-environment-id",
+            "in": "header",
+            "required": false,
+            "description": "The UUID of the destination environment; omit for a local call",
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+            }
+          },
+          {
+            "name": "vibest-generation",
+            "in": "header",
+            "required": false,
+            "description": "The GENERATION of the calling environment's vibestd, sent with via; another is refused with ProtocolRejected",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "via",
+            "in": "header",
+            "required": false,
+            "description": "1.1 <environmentId>: the environment a call between environments comes from",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "prefer",
+            "in": "header",
+            "required": false,
+            "description": "return=minimal (RFC 7240), optional: a buffered JSON 200 over 20 KiB may be the Spilled schema instead of the success schema; otherwise the success schema comes back whole. Event streams and errors are unchanged",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "security": [
+          {},
+          {
+            "bearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "VcsInfo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VcsInfo"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "InvalidRequest",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequestEncoded"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden | InvalidCaller",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/ForbiddenEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/InvalidCallerEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "LocationNotFound | SessionNotFound | EndpointNotFound",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/LocationNotFoundEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/SessionNotFoundEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/EndpointNotFoundEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "ProtocolRejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProtocolRejectedEncoded"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "UnsupportedMediaType",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnsupportedMediaTypeEncoded"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "NotInRepository",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotInRepositoryEncoded"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unknown",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnknownEncoded"
+                }
+              }
+            }
+          }
+        },
+        "summary": "The current and default branch of a location's git repository",
+        "x-vibest-access": "agent",
+        "x-vibest-header-sets": [
+          [
+            "vibest-protocol"
+          ],
+          [
+            "vibest-generation",
+            "via"
+          ]
+        ]
+      }
+    },
+    "/api/vcs/base": {
+      "get": {
+        "tags": [
+          "vcs"
+        ],
+        "operationId": "vcs.base",
+        "parameters": [
+          {
+            "name": "location[session]",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "allOf": [
+                {
+                  "description": "A session's id: its worktree"
+                }
+              ]
+            },
+            "required": false
+          },
+          {
+            "name": "location[project]",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "allOf": [
+                {
+                  "description": "A project's id: its repository"
+                }
+              ]
+            },
+            "required": false
+          },
+          {
+            "name": "location[folder]",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "allOf": [
+                {
+                  "description": "A project's id: its vibest folder (notes.md, artifacts/, …)"
+                }
+              ]
+            },
+            "required": false
+          },
+          {
+            "name": "vibest-protocol",
+            "in": "header",
+            "required": false,
+            "description": "The PROTOCOL of the caller's vibest install; another is refused with ProtocolRejected. An environment sends vibest-generation and via instead",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "vibest-session-id",
+            "in": "header",
+            "required": false,
+            "description": "The calling session's id (optional parameter process); without it the caller is the user",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "vibest-harness",
+            "in": "header",
+            "required": false,
+            "description": "The calling harness (optional parameter session: its harness session)",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "vibest-app",
+            "in": "header",
+            "required": false,
+            "description": "The app the user acts through (optional parameter session)",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "vibest-directory",
+            "in": "header",
+            "required": false,
+            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "vibest-environment-id",
+            "in": "header",
+            "required": false,
+            "description": "The UUID of the destination environment; omit for a local call",
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+            }
+          },
+          {
+            "name": "vibest-generation",
+            "in": "header",
+            "required": false,
+            "description": "The GENERATION of the calling environment's vibestd, sent with via; another is refused with ProtocolRejected",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "via",
+            "in": "header",
+            "required": false,
+            "description": "1.1 <environmentId>: the environment a call between environments comes from",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "prefer",
+            "in": "header",
+            "required": false,
+            "description": "return=minimal (RFC 7240), optional: a buffered JSON 200 over 20 KiB may be the Spilled schema instead of the success schema; otherwise the success schema comes back whole. Event streams and errors are unchanged",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "security": [
+          {},
+          {
+            "bearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "VcsBaseAnswer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VcsBaseAnswer"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "InvalidRequest",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequestEncoded"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden | InvalidCaller",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/ForbiddenEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/InvalidCallerEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "LocationNotFound | SessionNotFound | EndpointNotFound",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/LocationNotFoundEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/SessionNotFoundEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/EndpointNotFoundEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "ProtocolRejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProtocolRejectedEncoded"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "UnsupportedMediaType",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnsupportedMediaTypeEncoded"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "NotInRepository",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotInRepositoryEncoded"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unknown",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnknownEncoded"
+                }
+              }
+            }
+          }
+        },
+        "description": "From the branch's creation in the reflog, or the default branch when on it; null when neither tells, so the caller asks for a base.",
+        "summary": "The branch a location's current branch was created from, to review it against",
+        "x-vibest-access": "agent",
+        "x-vibest-header-sets": [
+          [
+            "vibest-protocol"
+          ],
+          [
+            "vibest-generation",
+            "via"
+          ]
+        ]
+      }
+    },
+    "/api/vcs/status": {
+      "get": {
+        "tags": [
+          "vcs"
+        ],
+        "operationId": "vcs.status",
+        "parameters": [
+          {
+            "name": "location[session]",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "allOf": [
+                {
+                  "description": "A session's id: its worktree"
+                }
+              ]
+            },
+            "required": false
+          },
+          {
+            "name": "location[project]",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "allOf": [
+                {
+                  "description": "A project's id: its repository"
+                }
+              ]
+            },
+            "required": false
+          },
+          {
+            "name": "location[folder]",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "allOf": [
+                {
+                  "description": "A project's id: its vibest folder (notes.md, artifacts/, …)"
+                }
+              ]
+            },
+            "required": false
+          },
+          {
+            "name": "vibest-protocol",
+            "in": "header",
+            "required": false,
+            "description": "The PROTOCOL of the caller's vibest install; another is refused with ProtocolRejected. An environment sends vibest-generation and via instead",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "vibest-session-id",
+            "in": "header",
+            "required": false,
+            "description": "The calling session's id (optional parameter process); without it the caller is the user",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "vibest-harness",
+            "in": "header",
+            "required": false,
+            "description": "The calling harness (optional parameter session: its harness session)",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "vibest-app",
+            "in": "header",
+            "required": false,
+            "description": "The app the user acts through (optional parameter session)",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "vibest-directory",
+            "in": "header",
+            "required": false,
+            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "vibest-environment-id",
+            "in": "header",
+            "required": false,
+            "description": "The UUID of the destination environment; omit for a local call",
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+            }
+          },
+          {
+            "name": "vibest-generation",
+            "in": "header",
+            "required": false,
+            "description": "The GENERATION of the calling environment's vibestd, sent with via; another is refused with ProtocolRejected",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "via",
+            "in": "header",
+            "required": false,
+            "description": "1.1 <environmentId>: the environment a call between environments comes from",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "prefer",
+            "in": "header",
+            "required": false,
+            "description": "return=minimal (RFC 7240), optional: a buffered JSON 200 over 20 KiB may be the Spilled schema instead of the success schema; otherwise the success schema comes back whole. Event streams and errors are unchanged",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "security": [
+          {},
+          {
+            "bearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "VcsStatusPage",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VcsStatusPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "InvalidRequest",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequestEncoded"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden | InvalidCaller",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/ForbiddenEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/InvalidCallerEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "LocationNotFound | SessionNotFound | EndpointNotFound",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/LocationNotFoundEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/SessionNotFoundEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/EndpointNotFoundEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "ProtocolRejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProtocolRejectedEncoded"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "UnsupportedMediaType",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnsupportedMediaTypeEncoded"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "NotInRepository",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotInRepositoryEncoded"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unknown",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnknownEncoded"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Uncommitted changes of a location, with line counts",
+        "x-vibest-access": "agent",
+        "x-vibest-header-sets": [
+          [
+            "vibest-protocol"
+          ],
+          [
+            "vibest-generation",
+            "via"
+          ]
+        ]
+      }
+    },
+    "/api/vcs/diff": {
+      "get": {
+        "tags": [
+          "vcs"
+        ],
+        "operationId": "vcs.diff",
+        "parameters": [
+          {
+            "name": "location[session]",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "allOf": [
+                {
+                  "description": "A session's id: its worktree"
+                }
+              ]
+            },
+            "required": false
+          },
+          {
+            "name": "location[project]",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "allOf": [
+                {
+                  "description": "A project's id: its repository"
+                }
+              ]
+            },
+            "required": false
+          },
+          {
+            "name": "location[folder]",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "allOf": [
+                {
+                  "description": "A project's id: its vibest folder (notes.md, artifacts/, …)"
+                }
+              ]
+            },
+            "required": false
+          },
+          {
+            "name": "mode",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "working",
+                "branch",
+                "committed"
+              ],
+              "description": "working: HEAD to the working copy; branch: the merge-base with the base to the working copy; committed: the merge-base to HEAD"
+            },
+            "required": true
+          },
+          {
+            "name": "base",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "allOf": [
+                {
+                  "description": "The ref to compare against in branch and committed modes (default: the default branch)"
+                }
+              ]
+            },
+            "required": false
+          },
+          {
+            "name": "context",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "allOf": [
+                {
+                  "description": "Unchanged lines around each change (default 3)"
+                }
+              ]
+            },
+            "required": false
+          },
+          {
+            "name": "untracked",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "files",
+                "folders"
+              ],
+              "description": "List untracked files one by one, or each untracked folder as one dir/ entry"
+            },
+            "required": false
+          },
+          {
+            "name": "vibest-protocol",
+            "in": "header",
+            "required": false,
+            "description": "The PROTOCOL of the caller's vibest install; another is refused with ProtocolRejected. An environment sends vibest-generation and via instead",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "vibest-session-id",
+            "in": "header",
+            "required": false,
+            "description": "The calling session's id (optional parameter process); without it the caller is the user",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "vibest-harness",
+            "in": "header",
+            "required": false,
+            "description": "The calling harness (optional parameter session: its harness session)",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "vibest-app",
+            "in": "header",
+            "required": false,
+            "description": "The app the user acts through (optional parameter session)",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "vibest-directory",
+            "in": "header",
+            "required": false,
+            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "vibest-environment-id",
+            "in": "header",
+            "required": false,
+            "description": "The UUID of the destination environment; omit for a local call",
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+            }
+          },
+          {
+            "name": "vibest-generation",
+            "in": "header",
+            "required": false,
+            "description": "The GENERATION of the calling environment's vibestd, sent with via; another is refused with ProtocolRejected",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "via",
+            "in": "header",
+            "required": false,
+            "description": "1.1 <environmentId>: the environment a call between environments comes from",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "prefer",
+            "in": "header",
+            "required": false,
+            "description": "return=minimal (RFC 7240), optional: a buffered JSON 200 over 20 KiB may be the Spilled schema instead of the success schema; otherwise the success schema comes back whole. Event streams and errors are unchanged",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "security": [
+          {},
+          {
+            "bearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "VcsDiffPage",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VcsDiffPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "InvalidRequest",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequestEncoded"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden | InvalidCaller",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/ForbiddenEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/InvalidCallerEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "LocationNotFound | SessionNotFound | EndpointNotFound",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/LocationNotFoundEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/SessionNotFoundEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/EndpointNotFoundEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "ProtocolRejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProtocolRejectedEncoded"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "UnsupportedMediaType",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnsupportedMediaTypeEncoded"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "NotInRepository",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotInRepositoryEncoded"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unknown",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnknownEncoded"
+                }
+              }
+            }
+          }
+        },
+        "description": "working: HEAD to the working copy; branch: the merge-base with base (default: the default branch) to the working copy; committed: that merge-base to HEAD. Untracked files are included in working and branch.",
+        "summary": "The changes of a location as one patch per file",
+        "x-vibest-access": "agent",
+        "x-vibest-header-sets": [
+          [
+            "vibest-protocol"
+          ],
+          [
+            "vibest-generation",
+            "via"
+          ]
+        ]
+      }
+    },
     "/api/server/ping": {
       "get": {
         "tags": [
@@ -28724,6 +29767,34 @@
         ],
         "additionalProperties": false
       },
+      "NotInRepositoryEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "NotInRepository"
+            ]
+          },
+          "message": {
+            "type": "string"
+          },
+          "action": {
+            "type": "string"
+          },
+          "actionBy": {
+            "$ref": "#/components/schemas/Error.ActionBy"
+          },
+          "path": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "_tag",
+          "path"
+        ],
+        "additionalProperties": false
+      },
       "SessionNotFoundEncoded": {
         "type": "object",
         "properties": {
@@ -28797,13 +29868,13 @@
         ],
         "additionalProperties": false
       },
-      "FileFindPage": {
+      "VcsDiffPage": {
         "type": "object",
         "properties": {
           "data": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/FileEntry"
+              "$ref": "#/components/schemas/VcsFileDiff"
             }
           },
           "cursor": {
@@ -28892,6 +29963,255 @@
             "additionalProperties": false
           }
         ]
+      },
+      "VcsFileDiff": {
+        "type": "object",
+        "properties": {
+          "file": {
+            "type": "string"
+          },
+          "patch": {
+            "type": "string"
+          },
+          "additions": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "Infinity",
+                  "-Infinity",
+                  "NaN"
+                ]
+              }
+            ]
+          },
+          "deletions": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "Infinity",
+                  "-Infinity",
+                  "NaN"
+                ]
+              }
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "added",
+              "deleted",
+              "modified"
+            ]
+          }
+        },
+        "required": [
+          "file",
+          "patch",
+          "additions",
+          "deletions",
+          "status"
+        ],
+        "additionalProperties": false
+      },
+      "VcsStatusPage": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VcsFileStatus"
+            }
+          },
+          "cursor": {
+            "$ref": "#/components/schemas/PageCursor"
+          },
+          "location": {
+            "$ref": "#/components/schemas/LocationInfo"
+          }
+        },
+        "required": [
+          "data",
+          "cursor",
+          "location"
+        ],
+        "additionalProperties": false
+      },
+      "VcsFileStatus": {
+        "type": "object",
+        "properties": {
+          "file": {
+            "type": "string"
+          },
+          "additions": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "Infinity",
+                  "-Infinity",
+                  "NaN"
+                ]
+              }
+            ]
+          },
+          "deletions": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "Infinity",
+                  "-Infinity",
+                  "NaN"
+                ]
+              }
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "added",
+              "deleted",
+              "modified"
+            ]
+          }
+        },
+        "required": [
+          "file",
+          "additions",
+          "deletions",
+          "status"
+        ],
+        "additionalProperties": false
+      },
+      "VcsBaseAnswer": {
+        "type": "object",
+        "properties": {
+          "location": {
+            "$ref": "#/components/schemas/LocationInfo"
+          },
+          "base": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/VcsBase"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "location",
+          "base"
+        ],
+        "additionalProperties": false
+      },
+      "VcsBase": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "ref": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "reflog",
+              "default"
+            ]
+          }
+        },
+        "required": [
+          "name",
+          "ref",
+          "source"
+        ],
+        "additionalProperties": false
+      },
+      "VcsInfo": {
+        "type": "object",
+        "properties": {
+          "location": {
+            "$ref": "#/components/schemas/LocationInfo"
+          },
+          "provider": {
+            "type": "string",
+            "enum": [
+              "git"
+            ]
+          },
+          "branch": {
+            "type": "object",
+            "properties": {
+              "current": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "default": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "location",
+          "provider",
+          "branch"
+        ],
+        "additionalProperties": false
+      },
+      "FileFindPage": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FileEntry"
+            }
+          },
+          "cursor": {
+            "$ref": "#/components/schemas/PageCursor"
+          },
+          "location": {
+            "$ref": "#/components/schemas/LocationInfo"
+          }
+        },
+        "required": [
+          "data",
+          "cursor",
+          "location"
+        ],
+        "additionalProperties": false
       },
       "FileEntry": {
         "type": "object",
@@ -38727,34 +40047,6 @@
         },
         "additionalProperties": false
       },
-      "NotInRepositoryEncoded": {
-        "type": "object",
-        "properties": {
-          "_tag": {
-            "type": "string",
-            "enum": [
-              "NotInRepository"
-            ]
-          },
-          "message": {
-            "type": "string"
-          },
-          "action": {
-            "type": "string"
-          },
-          "actionBy": {
-            "$ref": "#/components/schemas/Error.ActionBy"
-          },
-          "path": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "_tag",
-          "path"
-        ],
-        "additionalProperties": false
-      },
       "SessionRunInput": {
         "type": "object",
         "properties": {
@@ -39762,6 +41054,10 @@
     {
       "name": "fs",
       "description": "Files of a location: a session's worktree, a project's repository or a project folder"
+    },
+    {
+      "name": "vcs",
+      "description": "Git state of a location: branches, review base, uncommitted changes and diffs"
     },
     {
       "name": "server",

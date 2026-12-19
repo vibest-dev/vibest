@@ -161,6 +161,10 @@ describe("vibest.sock access and endpoint coverage", () => {
         ["debug.heapDump", c["server.debug"]["debug.heapDump"]({ payload: {} })],
         ["fs.read", c["server.fs"]["fs.read"]({ query: {} })],
         ["fs.find", c["server.fs"]["fs.find"]({ query: {} })],
+        ["vcs.get", c["server.vcs"]["vcs.get"]({ query: {} })],
+        ["vcs.base", c["server.vcs"]["vcs.base"]({ query: {} })],
+        ["vcs.status", c["server.vcs"]["vcs.status"]({ query: {} })],
+        ["vcs.diff", c["server.vcs"]["vcs.diff"]({ query: { mode: "branch" } })],
         ["hook.ready", c["server.hook"]["hook.ready"]({ params: { harness: "pi" }, payload: {} })],
         ["experimental.agent.outdated", c["server.agent"]["experimental.agent.outdated"]({})],
         [

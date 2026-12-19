@@ -118,6 +118,10 @@ var EndpointSessionInterrupt = Endpoint{ID: "session.interrupt", Method: "POST",
 var EndpointSessionRead = Endpoint{ID: "session.read", Method: "GET", Path: "/api/session/{sessionId}/read", SSE: false, JSON: true}
 var EndpointSessionSend = Endpoint{ID: "session.send", Method: "POST", Path: "/api/session/{sessionId}/send", SSE: false, JSON: true}
 var EndpointSessionStop = Endpoint{ID: "session.stop", Method: "POST", Path: "/api/session/{sessionId}/stop", SSE: false, JSON: true}
+var EndpointVcsGet = Endpoint{ID: "vcs.get", Method: "GET", Path: "/api/vcs", SSE: false, JSON: true}
+var EndpointVcsBase = Endpoint{ID: "vcs.base", Method: "GET", Path: "/api/vcs/base", SSE: false, JSON: true}
+var EndpointVcsDiff = Endpoint{ID: "vcs.diff", Method: "GET", Path: "/api/vcs/diff", SSE: false, JSON: true}
+var EndpointVcsStatus = Endpoint{ID: "vcs.status", Method: "GET", Path: "/api/vcs/status", SSE: false, JSON: true}
 var EndpointWorktreeList = Endpoint{ID: "worktree.list", Method: "GET", Path: "/api/worktree", SSE: false, JSON: true}
 
 var AllEndpoints = []Endpoint{
@@ -229,6 +233,10 @@ var AllEndpoints = []Endpoint{
 	EndpointSessionRead,
 	EndpointSessionSend,
 	EndpointSessionStop,
+	EndpointVcsGet,
+	EndpointVcsBase,
+	EndpointVcsDiff,
+	EndpointVcsStatus,
 	EndpointWorktreeList,
 }
 
@@ -323,6 +331,10 @@ var RouteSessionInterrupt = Route[SessionInterruptResponse]{EndpointSessionInter
 var RouteSessionRead = Route[SessionReadResponse]{EndpointSessionRead}
 var RouteSessionSend = Route[SessionSendResponse]{EndpointSessionSend}
 var RouteSessionStop = Route[SessionStopResponse]{EndpointSessionStop}
+var RouteVcsGet = Route[VcsGetResponse]{EndpointVcsGet}
+var RouteVcsBase = Route[VcsBaseResponse]{EndpointVcsBase}
+var RouteVcsDiff = Route[VcsDiffResponse]{EndpointVcsDiff}
+var RouteVcsStatus = Route[VcsStatusResponse]{EndpointVcsStatus}
 var RouteWorktreeList = Route[WorktreeListResponse]{EndpointWorktreeList}
 
 func (r Route[T]) Decode(data []byte) error {
@@ -510,6 +522,14 @@ func DecodeAnswer(id string, data []byte) (bool, error) {
 		return true, RouteSessionSend.Decode(data)
 	case "session.stop":
 		return true, RouteSessionStop.Decode(data)
+	case "vcs.get":
+		return true, RouteVcsGet.Decode(data)
+	case "vcs.base":
+		return true, RouteVcsBase.Decode(data)
+	case "vcs.diff":
+		return true, RouteVcsDiff.Decode(data)
+	case "vcs.status":
+		return true, RouteVcsStatus.Decode(data)
 	case "worktree.list":
 		return true, RouteWorktreeList.Decode(data)
 	}
@@ -7483,6 +7503,160 @@ func (v *UsagePage) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
+type VcsBaseSource string
+
+const VcsBaseSourceReflog VcsBaseSource = "reflog"
+const VcsBaseSourceDefault VcsBaseSource = "default"
+
+func (v VcsBaseSource) serdeEnum() serdeEnum {
+	return serdeEnum{name: "VcsBaseSource", variants: []string{"reflog", "default"}}
+}
+
+func (v *VcsBaseSource) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type VcsBase struct {
+	Name   string        `json:"name"`
+	Ref    string        `json:"ref"`
+	Source VcsBaseSource `json:"source"`
+}
+
+func (v VcsBase) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *VcsBase) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type VcsBaseAnswer struct {
+	Location LocationInfo `json:"location"`
+	Base     *VcsBase     `json:"base" vibest:"nullable"`
+}
+
+func (v VcsBaseAnswer) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *VcsBaseAnswer) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type VcsDiffPage struct {
+	Data     []VcsFileDiff `json:"data"`
+	Cursor   PageCursor    `json:"cursor"`
+	Location LocationInfo  `json:"location"`
+}
+
+func (v VcsDiffPage) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *VcsDiffPage) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type VcsFileDiffStatus string
+
+const VcsFileDiffStatusAdded VcsFileDiffStatus = "added"
+const VcsFileDiffStatusDeleted VcsFileDiffStatus = "deleted"
+const VcsFileDiffStatusModified VcsFileDiffStatus = "modified"
+
+func (v VcsFileDiffStatus) serdeEnum() serdeEnum {
+	return serdeEnum{name: "VcsFileDiffStatus", variants: []string{"added", "deleted", "modified"}}
+}
+
+func (v *VcsFileDiffStatus) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type VcsFileDiff struct {
+	File      string            `json:"file"`
+	Patch     string            `json:"patch"`
+	Additions Float             `json:"additions"`
+	Deletions Float             `json:"deletions"`
+	Status    VcsFileDiffStatus `json:"status"`
+}
+
+func (v VcsFileDiff) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *VcsFileDiff) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type VcsFileStatusStatus string
+
+const VcsFileStatusStatusAdded VcsFileStatusStatus = "added"
+const VcsFileStatusStatusDeleted VcsFileStatusStatus = "deleted"
+const VcsFileStatusStatusModified VcsFileStatusStatus = "modified"
+
+func (v VcsFileStatusStatus) serdeEnum() serdeEnum {
+	return serdeEnum{name: "VcsFileStatusStatus", variants: []string{"added", "deleted", "modified"}}
+}
+
+func (v *VcsFileStatusStatus) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type VcsFileStatus struct {
+	File      string              `json:"file"`
+	Additions Float               `json:"additions"`
+	Deletions Float               `json:"deletions"`
+	Status    VcsFileStatusStatus `json:"status"`
+}
+
+func (v VcsFileStatus) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *VcsFileStatus) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type VcsInfoBranch struct {
+	Current *string `json:"current,omitzero"`
+	Default *string `json:"default,omitzero"`
+}
+
+func (v VcsInfoBranch) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *VcsInfoBranch) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type VcsInfo struct {
+	Location LocationInfo  `json:"location"`
+	Provider string        `json:"provider"`
+	Branch   VcsInfoBranch `json:"branch"`
+}
+
+func (v VcsInfo) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *VcsInfo) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type VcsStatusPage struct {
+	Data     []VcsFileStatus `json:"data"`
+	Cursor   PageCursor      `json:"cursor"`
+	Location LocationInfo    `json:"location"`
+}
+
+func (v VcsStatusPage) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *VcsStatusPage) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
 type WorktreePageDataItemWorktreesItemRepositoriesItemStatus string
 
 const WorktreePageDataItemWorktreesItemRepositoriesItemStatusClean WorktreePageDataItemWorktreesItemRepositoriesItemStatus = "clean"
@@ -10670,5 +10844,100 @@ type SessionSendRequest = SessionSendInput
 type SessionSendResponse = SessionAck
 
 type SessionStopResponse = SessionAck
+
+type VcsGetQuery struct {
+	LocationSession *string `json:"location[session],omitzero"`
+	LocationProject *string `json:"location[project],omitzero"`
+	LocationFolder  *string `json:"location[folder],omitzero"`
+}
+
+func (v VcsGetQuery) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *VcsGetQuery) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type VcsGetResponse = VcsInfo
+
+type VcsBaseQuery struct {
+	LocationSession *string `json:"location[session],omitzero"`
+	LocationProject *string `json:"location[project],omitzero"`
+	LocationFolder  *string `json:"location[folder],omitzero"`
+}
+
+func (v VcsBaseQuery) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *VcsBaseQuery) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type VcsBaseResponse = VcsBaseAnswer
+
+type VcsDiffQueryMode string
+
+const VcsDiffQueryModeWorking VcsDiffQueryMode = "working"
+const VcsDiffQueryModeBranch VcsDiffQueryMode = "branch"
+const VcsDiffQueryModeCommitted VcsDiffQueryMode = "committed"
+
+func (v VcsDiffQueryMode) serdeEnum() serdeEnum {
+	return serdeEnum{name: "VcsDiffQueryMode", variants: []string{"working", "branch", "committed"}}
+}
+
+func (v *VcsDiffQueryMode) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type VcsDiffQueryUntracked string
+
+const VcsDiffQueryUntrackedFiles VcsDiffQueryUntracked = "files"
+const VcsDiffQueryUntrackedFolders VcsDiffQueryUntracked = "folders"
+
+func (v VcsDiffQueryUntracked) serdeEnum() serdeEnum {
+	return serdeEnum{name: "VcsDiffQueryUntracked", variants: []string{"files", "folders"}}
+}
+
+func (v *VcsDiffQueryUntracked) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type VcsDiffQuery struct {
+	LocationSession *string                `json:"location[session],omitzero"`
+	LocationProject *string                `json:"location[project],omitzero"`
+	LocationFolder  *string                `json:"location[folder],omitzero"`
+	Mode            VcsDiffQueryMode       `json:"mode"`
+	Base            *string                `json:"base,omitzero"`
+	Context         *string                `json:"context,omitzero"`
+	Untracked       *VcsDiffQueryUntracked `json:"untracked,omitzero"`
+}
+
+func (v VcsDiffQuery) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *VcsDiffQuery) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type VcsDiffResponse = VcsDiffPage
+
+type VcsStatusQuery struct {
+	LocationSession *string `json:"location[session],omitzero"`
+	LocationProject *string `json:"location[project],omitzero"`
+	LocationFolder  *string `json:"location[folder],omitzero"`
+}
+
+func (v VcsStatusQuery) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *VcsStatusQuery) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type VcsStatusResponse = VcsStatusPage
 
 type WorktreeListResponse = WorktreePage
