@@ -43,7 +43,7 @@ import { sessionKey } from "../queries.ts"
 import { NotFound, StatusWord } from "./common.tsx"
 import { cardOf, projectLink, rememberProject, useGroup, useProjectData } from "./project-data.ts"
 import { IssueIcon, issueLink, latestReply, stateWord } from "./project.tsx"
-import { useTranscript } from "./transcript.ts"
+import { type Transcript as Loaded, useTranscript } from "./transcript.ts"
 
 const failed = (title: string) => (error: Error) => {
   toastManager.add({ title, description: error.message, type: "error" })
@@ -329,8 +329,12 @@ function MessageView({ message, where }: { message: Schema.Message; where: Where
   )
 }
 
-const isUnsupported = (message: Schema.Message) =>
-  message.parts.some((part) => part.type === "data-vibest-notice" && part.data.kind === "unsupported")
+const noReader = (loaded: Loaded | null) =>
+  loaded !== null &&
+  loaded.before === null &&
+  loaded.after === null &&
+  loaded.messages.length === 1 &&
+  loaded.messages[0]?.id === "unsupported"
 
 function useConversation(where: Where, title: string, readOnly: boolean, summary: React.ReactNode) {
   const { api } = useApp()
@@ -340,7 +344,7 @@ function useConversation(where: Where, title: string, readOnly: boolean, summary
   const scroller = useRef<HTMLDivElement>(null)
   const atBottom = useRef(true)
   const seen = useRef<{ first: string | null; height: number }>({ first: null, height: 0 })
-  const unsupported = transcript?.messages.some(isUnsupported) ?? false
+  const unsupported = noReader(transcript)
 
   const send = useMutation({
     mutationFn: (message: string) => api.sendToSession({ ...where, text: message, delivery }),

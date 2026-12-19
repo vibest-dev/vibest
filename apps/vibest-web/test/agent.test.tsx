@@ -297,4 +297,29 @@ describe("Agent view", () => {
 
     expect(screen.queryByText("Sent")).toBeNull()
   })
+
+  it("keeps the chat when one step of a normal conversation is an unsupported notice", async () => {
+    await open([
+      [
+        TRANSCRIPT,
+        transcriptPage(
+          [
+            say("m1", "user", text("Open the docs")),
+            say(
+              "m2",
+              "assistant",
+              { type: "data-vibest-notice", data: { kind: "unsupported", text: "BROWSER_ACTION is not shown yet" } },
+              text("Opened the docs."),
+            ),
+          ],
+          { after: "a1" },
+        ),
+      ],
+    ])
+
+    expect(await screen.findByText("Opened the docs.")).toBeDefined()
+    expect(screen.getByText("BROWSER_ACTION is not shown yet")).toBeDefined()
+    expect(screen.getByText("Open the docs")).toBeDefined()
+    expect(screen.queryByText("Latest reply")).toBeNull()
+  })
 })
