@@ -288,8 +288,8 @@ compaction or a record vibest does not know. vibestd reads the transcript file o
 for a session on another environment is forwarded there. The first page is the last 50 messages; `before` reads older
 ones, `after` reads what was written since a page, its last message again included, since a tool's result lands in the
 message that called it. A partial last line is left out until it ends. A new harness session id (Claude's `/clear`)
-starts a new transcript: `after` then answers its latest page with `replaced: true`. Pages carry no reasoning text or
-tool output; `part=<ref>` answers one part's full content. Each hook report (a prompt, a tool call, a turn end) emits
+starts a new transcript: `after` then answers its latest page with `replaced: true`. Pages carry no reasoning text,
+tool output or error text (a failed tool call says only `failed`); `part=<ref>` answers one part's full content. Each hook report (a prompt, a tool call, a turn end) emits
 `session.transcript.changed` on the event stream. Claude and agy are read; another harness answers one
 `unsupported` notice. Each read decodes the whole file.
 

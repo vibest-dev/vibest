@@ -194,7 +194,7 @@ export const summary = (part: Part): Part => {
         case "output-available":
           return { ...part, input, output: null }
         case "output-error":
-          return { ...part, input, errorText: cut(part.errorText) }
+          return { ...part, input, errorText: "failed" }
       }
     }
   }

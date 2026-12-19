@@ -109,7 +109,7 @@ describe("transcript decoders", () => {
     assert.lengthOf(await validated(messages), messages.length)
   })
 
-  it("a summary keeps a part's ref and size but not its reasoning text or tool output", () => {
+  it("a summary keeps a part's ref and size but not its reasoning text, tool output or error text", () => {
     const call = T.toolCall({ ref: "k:9", toolCallId: "t", toolName: "Bash", title: "ls", input: { command: "ls" } })
     const done = T.toolResult(call, { output: "a\nb" })
 
@@ -121,6 +121,10 @@ describe("transcript decoders", () => {
       state: "output-available",
       output: null,
       callProviderMetadata: { vibest: { ref: "k:9", size: 19, title: "ls" } },
+    })
+    assert.deepInclude(T.summary(T.toolResult(call, { error: "permission denied: /etc/secret" })), {
+      state: "output-error",
+      errorText: "failed",
     })
     assert.deepStrictEqual(T.summary(T.reasoning("k:1", "why")), {
       type: "reasoning",
