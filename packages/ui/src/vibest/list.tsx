@@ -11,7 +11,10 @@ export function List({ className, ...props }: React.ComponentProps<"div">): Reac
 
 export function ListRow({ className, render, ...props }: useRender.ComponentProps<"div">): React.ReactElement {
   const defaultProps = {
-    className: cn("flex min-h-11 items-center gap-3 rounded-lg px-2 py-1.5 text-sm [a&]:hover:bg-accent", className),
+    className: cn(
+      "relative flex min-h-8 items-center gap-2 rounded-lg px-2 py-1 text-sm [a&]:hover:bg-accent [a&]:pointer-coarse:after:absolute [a&]:pointer-coarse:after:size-full [a&]:pointer-coarse:after:min-h-11",
+      className,
+    ),
     "data-slot": "list-row",
   }
 
@@ -21,7 +24,7 @@ export function ListRow({ className, render, ...props }: useRender.ComponentProp
 export function Tile({ className, render, ...props }: useRender.ComponentProps<"div">): React.ReactElement {
   const defaultProps = {
     className: cn(
-      "relative flex min-w-0 flex-col gap-2 rounded-xl border bg-card px-3.5 py-3 text-sm [a&]:hover:bg-accent has-data-[slot=tile-link]:hover:bg-accent",
+      "flex min-w-0 flex-col gap-1 rounded-xl border bg-card px-3 py-2 text-sm [a&]:hover:bg-accent",
       className,
     ),
     "data-slot": "tile",
@@ -30,19 +33,10 @@ export function Tile({ className, render, ...props }: useRender.ComponentProps<"
   return useRender({ defaultTagName: "div", render, props: mergeProps<"div">(defaultProps, props) })
 }
 
-export function TileLink({ className, render, ...props }: useRender.ComponentProps<"a">): React.ReactElement {
-  const defaultProps = {
-    className: cn("min-w-0 truncate font-medium text-sm after:absolute after:inset-0 after:rounded-xl", className),
-    "data-slot": "tile-link",
-  }
-
-  return useRender({ defaultTagName: "a", render, props: mergeProps<"a">(defaultProps, props) })
-}
-
 export function Chip({ className, render, ...props }: useRender.ComponentProps<"span">): React.ReactElement {
   const defaultProps = {
     className: cn(
-      "relative inline-flex h-6 shrink-0 items-center gap-1 rounded-md bg-muted px-1.5 text-muted-foreground text-xs [a&]:hover:bg-accent [&_svg]:size-3.5",
+      "relative inline-flex h-5.5 shrink-0 items-center gap-1 rounded-sm bg-muted px-1 text-muted-foreground text-sm sm:h-4.5 sm:text-xs [&_svg]:size-3.5 sm:[&_svg]:size-3 [a&]:hover:bg-accent [a&]:pointer-coarse:after:absolute [a&]:pointer-coarse:after:size-full [a&]:pointer-coarse:after:min-h-11 [a&]:pointer-coarse:after:min-w-11",
       className,
     ),
     "data-slot": "chip",
@@ -54,7 +48,7 @@ export function Chip({ className, render, ...props }: useRender.ComponentProps<"
 export function Fold({ label, children }: { label: React.ReactNode; children: React.ReactNode }): React.ReactElement {
   return (
     <Collapsible className="flex flex-col gap-2" data-slot="fold">
-      <CollapsibleTrigger className="flex h-10 w-full items-center justify-between rounded-xl bg-muted px-3.5 text-muted-foreground text-sm hover:text-foreground data-panel-open:[&_svg]:rotate-90">
+      <CollapsibleTrigger className="flex h-9 w-full items-center justify-between rounded-xl bg-muted px-3 text-muted-foreground text-sm hover:text-foreground data-panel-open:[&_svg]:rotate-90">
         {label}
         <ChevronRightIcon className="size-4 transition-transform" />
       </CollapsibleTrigger>

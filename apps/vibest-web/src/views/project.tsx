@@ -24,7 +24,6 @@ import {
   Stack,
   Text,
   Tile,
-  TileLink,
 } from "@vibest/ui"
 import {
   CircleAlertIcon,
@@ -83,7 +82,24 @@ const tabLink = (member: ProjectMember, tab: "agents" | "issues") => {
   return <Link params={{ ...link.params, tab }} search={link.search} to="/p/$project/$tab" />
 }
 
-function AgentTile({ card, member, now }: { card: AgentCard; member: ProjectMember; now: number }) {
+const STATE_WORD: Partial<Record<VibestSession["session"]["state"], string>> = {
+  stopped: "Stopped",
+  archived: "Archived",
+}
+
+export const stateWord = (state: VibestSession["session"]["state"]): string | null => STATE_WORD[state] ?? null
+
+export function AgentTile({
+  card,
+  member,
+  issuesOn,
+  now,
+}: {
+  card: AgentCard
+  member: ProjectMember
+  issuesOn: ProjectMember
+  now: number
+}) {
   const s = card.session
 
   const reply = useLive((state) =>
@@ -98,17 +114,9 @@ function AgentTile({ card, member, now }: { card: AgentCard; member: ProjectMemb
     <Tile>
       <Inline gap="sm" justify="between" wrap>
         <Inline gap="sm">
-          <TileLink
-            render={
-              <Link
-                params={{ ...projectLink(member).params, session: s.session.sessionId }}
-                search={projectLink(member).search}
-                to="/p/$project/agents/$session"
-              />
-            }
-          >
+          <Text render={agentLink(member, s.session.sessionId)} truncate weight="medium">
             {s.session.title}
-          </TileLink>
+          </Text>
           <Text size="xs" tone="muted">
             {s.session.harness}
           </Text>
@@ -119,7 +127,7 @@ function AgentTile({ card, member, now }: { card: AgentCard; member: ProjectMemb
           )}
         </Inline>
         <Inline gap="sm">
-          <StatusWord status={shownStatus(s)} />
+          {stateWord(s.session.state) ?? <StatusWord status={shownStatus(s)} />}
           <Text size="xs" tone="muted">
             {relativeTime(s.session.activeAt, now)}
           </Text>
@@ -128,7 +136,7 @@ function AgentTile({ card, member, now }: { card: AgentCard; member: ProjectMemb
       {placed ? (
         <Inline gap="sm" wrap>
           {card.issues.map((issue) => (
-            <Chip key={issue.issueId} render={tabLink(member, "issues")}>
+            <Chip key={issue.issueId} render={issueLink(issuesOn, issue.issueId)}>
               <IssueIcon status={issue.status} />
               I-{issue.number}
             </Chip>
@@ -164,7 +172,15 @@ function AgentsTab({ place }: { place: ProjectPlace }) {
     group.members.find((m) => m.environmentId === card.session.session.environmentId) ?? group.members[0]!
 
   const tiles = (list: readonly AgentCard[]) =>
-    list.map((card) => <AgentTile card={card} key={card.session.session.sessionId} member={memberOf(card)} now={now} />)
+    list.map((card) => (
+      <AgentTile
+        card={card}
+        issuesOn={place.member}
+        key={card.session.session.sessionId}
+        member={memberOf(card)}
+        now={now}
+      />
+    ))
 
   if (cards.active.length + cards.finished.length === 0)
     return <EmptyState description="Agents started in this project show up here." icon={UsersIcon} title="No agents" />
@@ -183,16 +199,29 @@ function AgentsTab({ place }: { place: ProjectPlace }) {
   )
 }
 
-function IssueRows({ issues }: { issues: readonly VibestIssue[] }) {
+export const agentLink = (member: ProjectMember, sessionId: string) => {
+  const link = projectLink(member)
+
+  return <Link params={{ ...link.params, sessionId }} search={link.search} to="/p/$project/agents/$sessionId" />
+}
+
+export const issueLink = (member: ProjectMember, issueId: string) => {
+  const link = projectLink(member)
+
+  return <Link params={{ ...link.params, issueId }} search={link.search} to="/p/$project/issues/$issueId" />
+}
+
+function IssueRows({ issues, member }: { issues: readonly VibestIssue[]; member: ProjectMember }) {
   return (
     <List>
       {issues.map((issue) => (
-        <ListRow key={issue.issueId}>
+        <ListRow key={issue.issueId} render={issueLink(member, issue.issueId)}>
           <IssueIcon status={issue.status} />
           <Text nowrap tone="muted">
             I-{issue.number}
           </Text>
           <Text truncate>{issue.title}</Text>
+          {member.label === null ? null : <Chip>{member.label}</Chip>}
         </ListRow>
       ))}
     </List>
@@ -205,6 +234,7 @@ const byStatus = (issues: readonly VibestIssue[], closed: boolean) =>
     .filter((section) => section.issues.length > 0)
 
 function IssuesTab({ place }: { place: ProjectPlace }) {
+  const { member } = place
   const { issues, loading } = useProjectData(place)
 
   if (loading) return <Text tone="muted">Loading…</Text>
@@ -227,12 +257,12 @@ function IssuesTab({ place }: { place: ProjectPlace }) {
               {issueLabel(status)} {issues.length}
             </Text>
           </Inline>
-          <IssueRows issues={issues} />
+          <IssueRows issues={issues} member={member} />
         </Stack>
       ))}
       {closedCount > 0 ? (
         <Fold label={`${closedCount} closed`}>
-          <IssueRows issues={closed.flatMap((section) => section.issues)} />
+          <IssueRows issues={closed.flatMap((section) => section.issues)} member={member} />
         </Fold>
       ) : null}
     </Stack>
@@ -248,7 +278,7 @@ export function ProjectTabs({ projectId, environmentId }: { projectId: string; e
   const link = projectLink(found.member)
 
   return (
-    <SegmentedControl aria-label="Project sections" render={<nav />}>
+    <SegmentedControl aria-label="Project sections" render={<nav />} size="sm">
       <SegmentedControlItem render={<Link activeOptions={{ exact: true }} to="/p/$project" {...link} />}>
         <MonitorIcon />
         Overview
@@ -319,11 +349,16 @@ export function ProjectView({
   if (!found) return note === "" ? <NotFound /> : null
 
   return (
-    <Page width="narrow">
+    <Page>
       {tab === "agents" ? <AgentsTab place={found} /> : null}
       {tab === "issues" ? <IssuesTab place={found} /> : null}
       {tab === "overview" ? (
-        <Overview data={data} jumps={<Jumps place={found} />} {...(focusId !== undefined && { focusId })} />
+        <Overview
+          data={data}
+          jumps={<Jumps place={found} />}
+          member={found.member}
+          {...(focusId !== undefined && { focusId })}
+        />
       ) : null}
     </Page>
   )

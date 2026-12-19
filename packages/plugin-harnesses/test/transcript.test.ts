@@ -118,7 +118,7 @@ describe("transcript decoders", () => {
       type: "dynamic-tool",
       toolName: "Bash",
       toolCallId: "t",
-      input: { command: "ls" },
+      input: null,
       state: "output-available",
       output: null,
       callProviderMetadata: { vibest: { ref: "k:9", size: 19, title: "ls" } },
@@ -134,5 +134,23 @@ describe("transcript decoders", () => {
     })
     assert.isDefined(assignable)
     assert.isDefined(assignableToAny)
+  })
+
+  it("a summary of a pending edit keeps its name, path and status but not the text it replaces", () => {
+    const pending = (messages: ReadonlyArray<T.Message>) =>
+      messages
+        .flatMap((m) => m.parts.map(T.summary))
+        .filter((p) => p.type === "dynamic-tool")
+        .at(-1)
+
+    const claude = pending(claudeTranscript(fixture("claude-transcript.jsonl").lines.slice(0, 8)))
+    const agy = pending(agyTranscript(fixture("agy-transcript.jsonl").lines.slice(0, 6)))
+
+    assert.deepInclude(claude, { toolName: "Edit", state: "input-available", input: { path: "/work/repo/src/sum.ts" } })
+    assert.deepInclude(agy, {
+      toolName: "replace_file_content",
+      state: "input-available",
+      input: { path: "/work/repo/src/sum.ts" },
+    })
   })
 })

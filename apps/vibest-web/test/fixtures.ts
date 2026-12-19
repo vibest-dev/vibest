@@ -236,3 +236,12 @@ export const issueUpdated = (n: number, next: typeof Issue.Info.Encoded) =>
     type: "issue.updated",
     data: { issue: next },
   })
+
+export const sessionUpdated = (n: number, next: (typeof sessions)[number]) =>
+  decode({
+    eventId: `evt_${String(n).padStart(12, "0")}TestTestTestTe`,
+    createdAt: n,
+    environmentId: next.environmentId,
+    type: "session.updated",
+    data: { session: next },
+  })

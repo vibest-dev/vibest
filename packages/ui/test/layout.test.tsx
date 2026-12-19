@@ -15,7 +15,7 @@ describe("layout", () => {
 
   it("Page, Stack, Inline and Split mark their slot and keep their children in order", () => {
     const { container } = render(
-      <Page width="narrow">
+      <Page>
         <Stack gap="sm">
           <Inline justify="between" wrap>
             <span>a</span>

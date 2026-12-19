@@ -46,6 +46,7 @@ export function ReplyBox({
       {onReply === undefined ? null : (
         <>
           <Input
+            size="sm"
             aria-label="Reply"
             className="min-w-48 flex-1"
             disabled={disabled}
@@ -53,13 +54,13 @@ export function ReplyBox({
             placeholder={placeholder}
             value={text}
           />
-          <Button disabled={disabled || reply === ""} type="submit">
+          <Button disabled={disabled || reply === ""} size="sm" type="submit">
             Reply
           </Button>
         </>
       )}
       <AlertDialog>
-        <AlertDialogTrigger disabled={disabled} render={<Button variant="outline" />}>
+        <AlertDialogTrigger disabled={disabled} render={<Button size="sm" variant="outline" />}>
           Dismiss
         </AlertDialogTrigger>
         <AlertDialogPopup>

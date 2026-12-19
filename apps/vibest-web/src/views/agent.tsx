@@ -1,9 +1,19 @@
-import { useMutation, useQuery } from "@tanstack/react-query"
-import type { Session } from "@vibest/schema/session"
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import { useNavigate } from "@tanstack/react-router"
 import type { Transcript as Schema } from "@vibest/schema/transcript"
-import { firstBranch } from "@vibest/state/project-focus"
-import { shownStatus } from "@vibest/state/vibest-model"
+import { type AgentCard, firstBranch } from "@vibest/state/project-focus"
+import type { ProjectMember } from "@vibest/state/project-groups"
+import { relativeTime, shownStatus } from "@vibest/state/vibest-model"
 import {
+  AlertDialog,
+  AlertDialogClose,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogPopup,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+  Button,
   ChatFold,
   ChatLine,
   ChatMarkdown,
@@ -12,7 +22,9 @@ import {
   Chip,
   CodeBlock,
   Composer,
+  type Delivery,
   Glyph,
+  Inline,
   Message,
   Stack,
   Text,
@@ -21,14 +33,139 @@ import {
 import type { Schema as EffectSchema } from "effect"
 import { Predicate } from "effect"
 import { BrainIcon, FilePenIcon, InfoIcon, WrenchIcon } from "lucide-react"
-import { useLayoutEffect, useRef, useState } from "react"
+import { useEffect, useLayoutEffect, useRef, useState } from "react"
 import type * as React from "react"
 
-import { useApp } from "../app.tsx"
+import { useApp, useLive } from "../app.tsx"
+import { sessionKey } from "../queries.ts"
 import { NotFound, StatusWord } from "./common.tsx"
-import { useGroup, useProjectData } from "./project-data.ts"
-import { IssueIcon } from "./project.tsx"
+import { cardOf, projectLink, rememberProject, useGroup, useProjectData } from "./project-data.ts"
+import { IssueIcon, issueLink, stateWord } from "./project.tsx"
 import { useTranscript } from "./transcript.ts"
+
+const failed = (title: string) => (error: Error) => {
+  toastManager.add({ title, description: error.message, type: "error" })
+}
+
+interface AgentProps {
+  readonly card: AgentCard
+  readonly member: ProjectMember
+}
+
+interface HeaderProps extends AgentProps {
+  readonly issuesOn: ProjectMember
+}
+
+const idsOf = ({ card }: AgentProps) => ({
+  sessionId: card.session.session.sessionId,
+  environmentId: card.session.session.environmentId,
+})
+
+export function AgentHeader({ card, member, issuesOn }: HeaderProps) {
+  const { api } = useApp()
+  const queryClient = useQueryClient()
+  const navigate = useNavigate()
+  const ids = idsOf({ card, member })
+  const s = card.session
+  const branch = firstBranch(s.branch)
+  const status = shownStatus(s)
+  const word = stateWord(s.session.state)
+  const archived = s.session.state === "archived"
+
+  const stop = useMutation({
+    mutationFn: () => api.stopSession(ids),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: sessionKey(ids.environmentId, ids.sessionId) }),
+    onError: failed("Couldn't stop the agent"),
+  })
+
+  const archive = useMutation({
+    mutationFn: () => api.archiveSession(ids),
+    onSuccess: () => {
+      const link = projectLink(member)
+
+      void queryClient.invalidateQueries({ queryKey: sessionKey(ids.environmentId, ids.sessionId) })
+
+      void navigate({ to: "/p/$project/$tab", params: { ...link.params, tab: "agents" }, search: link.search })
+    },
+    onError: failed("Couldn't archive the agent"),
+  })
+
+  return (
+    <Stack gap="sm">
+      <Inline gap="sm" wrap>
+        <Text size="lg" weight="semibold">
+          {s.session.title}
+        </Text>
+        {word === null ? (
+          <StatusWord status={status} />
+        ) : (
+          <Text size="xs" tone="muted">
+            {word}
+          </Text>
+        )}
+        <Text size="xs" tone="muted">
+          {relativeTime(s.session.activeAt, Date.now())}
+        </Text>
+      </Inline>
+      <Inline gap="sm" wrap>
+        <Text size="xs" tone="muted">
+          {s.session.harness}
+        </Text>
+        {card.role === null ? null : (
+          <Text size="xs" tone="muted">
+            {card.role}
+          </Text>
+        )}
+        {card.issues.map((issue) => (
+          <Chip key={issue.issueId} render={issueLink(issuesOn, issue.issueId)}>
+            <IssueIcon status={issue.status} />
+            I-{issue.number}
+          </Chip>
+        ))}
+        {branch === "" ? null : (
+          <Text mono size="xs" tone="muted" truncate>
+            {branch}
+          </Text>
+        )}
+        {card.startedBy === null ? null : (
+          <Text size="xs" tone="muted">
+            from {card.startedBy}
+          </Text>
+        )}
+        {s.local ? null : <Chip>{member.label ?? s.session.environmentId}</Chip>}
+      </Inline>
+      {archived ? null : (
+        <Inline gap="sm" wrap>
+          <Button
+            disabled={stop.isPending || status !== "working"}
+            onClick={() => stop.mutate()}
+            size="sm"
+            variant="outline"
+          >
+            Stop
+          </Button>
+          <AlertDialog>
+            <AlertDialogTrigger render={<Button size="sm" variant="outline" />}>Archive</AlertDialogTrigger>
+            <AlertDialogPopup>
+              <AlertDialogHeader>
+                <AlertDialogTitle>Archive {s.session.title}?</AlertDialogTitle>
+                <AlertDialogDescription>
+                  The agent is interrupted, its terminal closes and it leaves the list.
+                </AlertDialogDescription>
+              </AlertDialogHeader>
+              <AlertDialogFooter>
+                <AlertDialogClose render={<Button size="sm" variant="ghost" />}>Cancel</AlertDialogClose>
+                <Button disabled={archive.isPending} onClick={() => archive.mutate()} size="sm" variant="destructive">
+                  Archive
+                </Button>
+              </AlertDialogFooter>
+            </AlertDialogPopup>
+          </AlertDialog>
+        </Inline>
+      )}
+    </Stack>
+  )
+}
 
 type Part = Schema.Part
 
@@ -152,17 +289,17 @@ function MessageView({ message, where }: { message: Schema.Message; where: Where
   )
 }
 
-function useConversation(where: Where, title: string) {
+function useConversation(where: Where, title: string, readOnly: boolean) {
   const { api } = useApp()
-  const { transcript, failed, loadOlder, echo, unecho } = useTranscript(where.sessionId, where.environmentId)
+  const { transcript, failed: unread, loadOlder, echo, unecho } = useTranscript(where.sessionId, where.environmentId)
   const [text, setText] = useState("")
-  const [delivery, setDelivery] = useState<Session.Delivery>("queue")
+  const [delivery, setDelivery] = useState<Delivery>("queue")
   const scroller = useRef<HTMLDivElement>(null)
   const atBottom = useRef(true)
   const seen = useRef<{ first: string | null; height: number }>({ first: null, height: 0 })
 
   const send = useMutation({
-    mutationFn: (message: string) => api.send({ ...where, text: message, delivery }),
+    mutationFn: (message: string) => api.sendToSession({ ...where, text: message, delivery }),
     onMutate: (message) => {
       echo(message)
       setText("")
@@ -170,7 +307,7 @@ function useConversation(where: Where, title: string) {
     onError: (error, message) => {
       unecho(message)
       setText(message)
-      toastManager.add({ title: "Couldn't send", description: String(error), type: "error" })
+      failed("Couldn't send the message")(error)
     },
   })
 
@@ -200,22 +337,22 @@ function useConversation(where: Where, title: string) {
   return {
     onScroll,
     scroller,
-    footer: (
+    footer: readOnly ? null : (
       <Composer
         delivery={delivery}
         disabled={send.isPending}
         onDeliveryChange={setDelivery}
         onSend={() => send.mutate(text.trim())}
         onValueChange={setText}
-        placeholder={`Message ${title}…`}
+        placeholder={`Message ${title}`}
         value={text}
       />
     ),
     body: (
       <>
-        {failed ? <Text tone="destructive">Couldn't read the conversation.</Text> : null}
+        {unread ? <Text tone="destructive">Couldn't read the conversation.</Text> : null}
         {transcript === null ? (
-          failed ? null : (
+          unread ? null : (
             <Text tone="muted">Loading…</Text>
           )
         ) : transcript.messages.length + transcript.echoes.length === 0 ? (
@@ -236,8 +373,18 @@ function useConversation(where: Where, title: string) {
   }
 }
 
-function Conversation({ where, title, header }: { where: Where; title: string; header: React.ReactNode }) {
-  const chat = useConversation(where, title)
+function Conversation({
+  where,
+  title,
+  header,
+  readOnly,
+}: {
+  where: Where
+  title: string
+  header: React.ReactNode
+  readOnly: boolean
+}) {
+  const chat = useConversation(where, title, readOnly)
 
   return (
     <ChatView footer={chat.footer} header={header} onScroll={chat.onScroll} scrollRef={chat.scroller}>
@@ -255,44 +402,44 @@ export function AgentView({
   sessionId: string
   environmentId?: string
 }) {
+  const { api } = useApp()
   const found = useGroup(projectId, environmentId)
-  const { cards } = useProjectData(found)
-  const card = [...cards.active, ...cards.finished].find((c) => c.session.session.sessionId === sessionId)
+  const note = useLive((s) => s.note)
+  const local = useLive((s) => s.localEnvironmentId)
+  const { cards, issues } = useProjectData(found)
+  const where = found?.member.environmentId ?? ""
+  const listed = [...cards.active, ...cards.finished].find((c) => c.session.session.sessionId === sessionId)
 
-  if (!card) return found ? <NotFound description="This agent is not in this project." /> : null
+  const detail = useQuery({
+    queryKey: sessionKey(where, sessionId),
+    queryFn: () => api.session(sessionId, where),
+    enabled: found !== null,
+    staleTime: 0,
+    refetchOnMount: "always",
+  })
 
-  const s = card.session
-  const branch = firstBranch(s.branch)
+  const card = listed ?? (detail.data ? cardOf(detail.data.session, where === local, issues) : undefined)
 
-  const header = (
-    <>
-      <Text truncate weight="medium">
-        {s.session.title}
-      </Text>
-      <Text size="xs" tone="muted">
-        {s.session.harness}
-      </Text>
-      <StatusWord status={shownStatus(s)} />
-      {card.issues.map((issue) => (
-        <Chip key={issue.issueId}>
-          <IssueIcon status={issue.status} />
-          I-{issue.number}
-        </Chip>
-      ))}
-      {branch === "" ? null : (
-        <Text mono size="xs" tone="muted" truncate>
-          {branch}
-        </Text>
-      )}
-    </>
-  )
+  useEffect(() => {
+    if (found) rememberProject(projectId)
+  }, [found, projectId])
+
+  if (!found) return note === "" ? <NotFound /> : null
+
+  if (!card)
+    return detail.isPending ? null : (
+      <NotFound description="This agent isn't listed on this machine, or it was archived." />
+    )
+
+  const member = found.group.members.find((m) => m.environmentId === card.session.session.environmentId) ?? found.member
 
   return (
     <Conversation
-      header={header}
+      header={<AgentHeader card={card} issuesOn={found.member} member={member} />}
       key={sessionId}
-      title={s.session.title}
-      where={{ sessionId, environmentId: s.session.environmentId }}
+      readOnly={card.session.session.state === "archived"}
+      title={card.session.session.title}
+      where={idsOf({ card, member })}
     />
   )
 }

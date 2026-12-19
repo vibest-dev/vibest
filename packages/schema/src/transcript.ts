@@ -165,20 +165,12 @@ export const titleOf = (input: Schema.Json, keys: ReadonlyArray<string>) => {
 
 export const lineCount = (text: string) => (text === "" ? 0 : text.replace(/\n$/, "").split("\n").length)
 
+const PATH_KEYS = ["file_path", "notebook_path", "path", "TargetFile", "Path", "AbsolutePath", "File"]
+
 const summaryInput = (input: Schema.Json): Schema.Json => {
-  if (Predicate.isString(input)) return cut(input)
+  const path = field(input, PATH_KEYS)
 
-  if (!isJsonObject(input)) return null
-
-  return Object.fromEntries(
-    Object.entries(input).flatMap(([key, value]): Array<[string, Schema.Json]> =>
-      Predicate.isString(value)
-        ? [[key, cut(value)]]
-        : Predicate.isNumber(value) || Predicate.isBoolean(value)
-          ? [[key, value]]
-          : [],
-    ),
-  )
+  return path === undefined ? null : { path: cut(path) }
 }
 
 export const summary = (part: Part): Part => {

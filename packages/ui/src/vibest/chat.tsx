@@ -19,14 +19,14 @@ export function ChatView({
   onScroll: () => void
 }): React.ReactElement {
   return (
-    <div className="flex h-[calc(100svh-3.5rem)] flex-col md:h-[calc(100svh-4.5rem)]" data-slot="chat-view">
+    <div className="flex h-full flex-col" data-slot="chat-view">
       <header className="border-b">
-        <div className="mx-auto flex min-w-0 max-w-3xl flex-wrap items-center gap-2 px-8 py-3">{header}</div>
+        <div className="mx-auto w-full max-w-4xl p-4">{header}</div>
       </header>
       <div className="min-h-0 flex-1 overflow-y-auto" data-slot="chat-scroll" onScroll={onScroll} ref={scrollRef}>
-        <div className="mx-auto flex max-w-3xl flex-col gap-4 px-8 py-6">{children}</div>
+        <div className="mx-auto flex w-full max-w-4xl flex-col gap-3 p-4">{children}</div>
       </div>
-      <div className="mx-auto w-full max-w-3xl px-8 pb-6">{footer}</div>
+      {footer ? <div className="mx-auto w-full max-w-4xl px-4 pb-4">{footer}</div> : null}
     </div>
   )
 }
@@ -51,7 +51,7 @@ export function ChatMarkdown({ source }: { source: string }): React.ReactElement
 
 export function ChatLine({ children, ...props }: React.ComponentProps<"div">): React.ReactElement {
   return (
-    <div className="flex min-h-8 min-w-0 items-center gap-2 px-2" data-slot="chat-line" {...props}>
+    <div className="flex min-h-8 min-w-0 items-center gap-1.5 px-1.5 sm:min-h-7" data-slot="chat-line" {...props}>
       {children}
     </div>
   )
@@ -66,11 +66,14 @@ export function ChatFold({
 }): React.ReactElement {
   return (
     <Collapsible className="flex flex-col gap-1" data-slot="chat-fold">
-      <CollapsibleTrigger className="flex min-h-8 w-full min-w-0 items-center gap-2 rounded-lg px-2 text-start text-sm hover:bg-accent data-panel-open:[&>[data-chevron]]:rotate-90">
+      <CollapsibleTrigger className="flex min-h-8 w-full min-w-0 items-center gap-1.5 rounded-md px-1.5 text-start text-sm hover:bg-accent sm:min-h-7 data-panel-open:[&>[data-chevron]]:rotate-90">
         {label}
-        <ChevronRightIcon className="ms-auto size-4 shrink-0 text-muted-foreground transition-transform" data-chevron />
+        <ChevronRightIcon
+          className="ms-auto size-4 shrink-0 sm:size-3.5 text-muted-foreground transition-transform"
+          data-chevron
+        />
       </CollapsibleTrigger>
-      <CollapsiblePanel className="flex flex-col gap-1 ps-8">{children}</CollapsiblePanel>
+      <CollapsiblePanel className="flex flex-col gap-1 ps-7">{children}</CollapsiblePanel>
     </Collapsible>
   )
 }
