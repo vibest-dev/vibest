@@ -196,6 +196,7 @@ function IssueRows({ issues, member }: { issues: readonly VibestIssue[]; member:
             I-{issue.number}
           </Text>
           <Text truncate>{issue.title}</Text>
+          {member.label === null ? null : <Chip>{member.label}</Chip>}
         </ListRow>
       ))}
     </List>

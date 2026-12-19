@@ -32,10 +32,10 @@ import { useAutomations, useGroups, usePause } from "./project-data.ts"
 
 const STATUS_TONE = { active: "info", paused: "warning", done: "muted" } as const
 
-const targetText = (target: typeof Automation.Target.Encoded | undefined): string => {
+const targetText = (target: typeof Automation.Target.Encoded | undefined, title: (id: string) => string): string => {
   if (target === undefined) return "No target: the result is kept"
 
-  return target.type === "send" ? `Sends to ${target.sessionId}` : `Starts a ${target.agent} agent`
+  return target.type === "send" ? `Sends to ${title(target.sessionId)}` : `Starts a ${target.agent} agent`
 }
 
 function Fact({ label, children }: { label: string; children: React.ReactNode }) {
@@ -97,6 +97,12 @@ export function AutomationDetailView({
 
   const now = Date.now()
 
+  const titleOf = (sessionId: string) =>
+    groups
+      .flatMap((g) => g.sessions)
+      .find((s) => s.session.sessionId === sessionId && s.session.environmentId === item.environmentId)?.session
+      .title ?? sessionId
+
   const project = groups.find((g) =>
     g.members.some((m) => m.environmentId === item.environmentId && m.project.project.projectId === item.projectId),
   )?.label
@@ -150,7 +156,7 @@ export function AutomationDetailView({
       </Stack>
       <List>
         <Fact label="Trigger">{triggerText(item.trigger)}</Fact>
-        <Fact label="Target">{item.invalidTarget ?? targetText(item.target)}</Fact>
+        <Fact label="Target">{item.invalidTarget ?? targetText(item.target, titleOf)}</Fact>
         <Fact label="Runs">
           {item.runCount}
           {item.failures > 0 ? `, ${item.failures} failed` : ""}

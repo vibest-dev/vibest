@@ -105,6 +105,8 @@ export function AgentView({
       ? live.reply.reply
       : (fromGet ?? latestReply(s.session, undefined))
 
+  const task = detail.data?.session.task ?? s.session.task
+
   const branch = firstBranch(s.branch)
   const status = shownStatus(s)
 
@@ -176,10 +178,10 @@ export function AgentView({
             </AlertDialog>
           </Inline>
         </Stack>
-        {s.session.task === null || s.session.task.trim() === "" ? null : (
+        {task === null || task.trim() === "" ? null : (
           <Stack gap="sm">
             <SectionLabel tone="muted">Task</SectionLabel>
-            <MarkdownView source={s.session.task} />
+            <MarkdownView source={task} />
           </Stack>
         )}
         <Stack gap="sm">
