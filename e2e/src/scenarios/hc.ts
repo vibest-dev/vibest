@@ -113,7 +113,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "S33",
     title:
-      "herdr-core runtime: a Pi root session started with --runtime hc runs `vibest run`, the subagent starts in hc as its child (no notes, outlives it), results and a send go both ways; the root session terminal (the person's own) carries vibest.project=<project> and vibest.session=<root session id>, with no herdr.space/tab labels; each subagent terminal carries herdr.space=vibest-<project> and herdr.tab=vibest-<its session id>; readable project and task names",
+      "herdr-core runtime: a Pi root session started with --runtime hc runs `vibest run`, the subagent starts in hc as its child (no notes, outlives it), results and a send go both ways; the root session terminal (the person's own) carries vibest.project=<project> and vibest.session=<root session id>, with no herdr.space/tab labels; each subagent terminal carries no herdr.space/tab labels, so herdr shows it under its parent as a helper, not in a tab of its own; readable project and task names",
     run: async (w) => {
       needs("pi", "hc")
       const model = delegatingModel("pi", { heldMs: 3_000 })
@@ -230,8 +230,8 @@ const checks: ReadonlyArray<Check> = [
             subTerminal.notify === false &&
             subTerminal.labels["vibest.session"] === sub &&
             subTerminal.labels["vibest.project"] === projectId &&
-            subTerminal.labels["herdr.space"] === `vibest-${projectId}` &&
-            subTerminal.labels["herdr.tab"] === `vibest-${sub}`,
+            subTerminal.labels["herdr.space"] === undefined &&
+            subTerminal.labels["herdr.tab"] === undefined,
           `the subagent's terminal: ${JSON.stringify(subTerminal)}; entryId ${entryTerminal.address}`,
         )
 

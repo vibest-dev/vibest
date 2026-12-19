@@ -29,9 +29,13 @@ const execing = { argv: [] as Array<string>, cwd: "/tmp", name: "sh", pid: 101 }
 
 type Foreground = typeof shell
 
-const recordedTerminal = (foreground: Foreground, labels: Readonly<Record<string, string>>) =>
+const recordedTerminal = (
+  foreground: Foreground,
+  labels: Readonly<Record<string, string>>,
+  place: { readonly address?: string; readonly parent?: string; readonly state?: string } = {},
+) =>
   JSON.stringify({
-    address: "t1",
+    address: place.address ?? "t1",
     argv: ["/bin/zsh"],
     cols: 200,
     created_ms: 1793929163810,
@@ -45,7 +49,7 @@ const recordedTerminal = (foreground: Foreground, labels: Readonly<Record<string
     labels,
     name: "probe1",
     notify: false,
-    parent: null,
+    parent: place.parent ?? null,
     pid: 100,
     reason: null,
     reported: false,
@@ -53,7 +57,7 @@ const recordedTerminal = (foreground: Foreground, labels: Readonly<Record<string
     rows: 120,
     screen: "exact",
     signal: null,
-    state: "live",
+    state: place.state ?? "live",
     status: null,
     status_ms: null,
     template: null,
@@ -82,6 +86,9 @@ const labelledEvent = (seq: number, record: string) =>
     params: { data: { labels: {}, record: JSON.parse(record) }, seq, terminal: "t1", type: "labels" },
   })
 
+const finishedEvent = (seq: number) =>
+  JSON.stringify({ jsonrpc: "2.0", method: "event", params: { data: {}, seq, terminal: "t1", type: "finished" } })
+
 const MISSED = JSON.stringify({ jsonrpc: "2.0", method: "missed", params: {} })
 
 const Request = Schema.decodeUnknownEffect(
@@ -100,6 +107,8 @@ const fakeCore = Effect.gen(function* () {
   const calls = yield* Ref.make<ReadonlyArray<string>>([])
   const sent = yield* Ref.make<ReadonlyArray<string>>([])
   const reads = yield* Ref.make<ReadonlyArray<number>>([])
+  const listed = yield* Ref.make<ReadonlyArray<string>>([])
+  const placed = yield* Ref.make<ReadonlyArray<string>>([])
   const subscribers = yield* Queue.unbounded<Subscriber>()
 
   const serve = (socket: Socket.Socket) =>
@@ -139,10 +148,14 @@ const fakeCore = Effect.gen(function* () {
         yield* Ref.update(reads, (all) => [...all, lines])
         const rows = Array.from({ length: 120 + lines }, (_, i) => `row ${i + 1}`).join("\n")
         yield* reply(JSON.stringify({ complete: true, how: "screen", text: rows }))
+      } else if (request.method === "terminal.list") {
+        yield* reply(`{"hidden_finished":0,"machines":[],"terminals":[${(yield* Ref.get(listed)).join(",")}]}`)
       } else if (request.method === "terminal.label") {
-        const params = (JSON.parse(text) as { params?: { labels?: Record<string, string> } }).params
+        const params = (JSON.parse(text) as { params?: { terminal?: string; labels?: Record<string, string> } }).params
 
-        if (params?.labels !== undefined) yield* Ref.update(labels, (cur) => ({ ...cur, ...params.labels }))
+        if (params?.terminal !== undefined && params.terminal !== "t1")
+          yield* Ref.update(placed, (all) => [...all, JSON.stringify(params)])
+        else if (params?.labels !== undefined) yield* Ref.update(labels, (cur) => ({ ...cur, ...params.labels }))
         yield* reply(yield* terminalJson)
       }
 
@@ -184,6 +197,8 @@ const fakeCore = Effect.gen(function* () {
     calls,
     sent,
     reads,
+    listed,
+    placed,
     connect,
     socketPath,
     subscriber: Queue.take(subscribers),
@@ -329,6 +344,46 @@ describe("runtime-herdr-core against a fake core", () => {
       yield* Fiber.join(running)
       assert.strictEqual(yield* sentCount(core.calls), 1)
       assert.deepStrictEqual(yield* core.next, { type: "exited", terminal: core.terminal })
+    }),
+  )
+
+  live(
+    "a subagent whose parent terminal is gone gets its own herdr space and tab, at subscribe and when the parent finishes",
+    Effect.gen(function* () {
+      const core = yield* fakeCore
+
+      const sub = (address: string, parent: string, session: string, extra: Record<string, string> = {}) =>
+        recordedTerminal(
+          shell,
+          { [LABEL.runtime]: "hc", [LABEL.project]: "prj_a", [LABEL.session]: session, ...extra },
+          { address, parent },
+        )
+
+      const parent = (state: string) => recordedTerminal(shell, { [LABEL.runtime]: "hc" }, { state })
+
+      const placedAs = (terminal: string, session: string) =>
+        JSON.stringify({ terminal, labels: { "herdr.space": "vibest-prj_a", "herdr.tab": `vibest-${session}` } })
+
+      const placedCount = (count: number) =>
+        Effect.gen(function* () {
+          while ((yield* Ref.get(core.placed)).length < count) yield* Effect.sleep("20 millis")
+        }).pipe(Effect.timeout("3 seconds"))
+
+      yield* Ref.set(core.listed, [
+        parent("live"),
+        sub("t2", "t1", "ses_kept"),
+        sub("t3", "t9", "ses_orphan"),
+        sub("t4", "t9", "ses_placed", { "herdr.space": "vibest-prj_a" }),
+        sub("rohan/t5", "t9", "ses_remote"),
+      ])
+      const events = yield* core.follow
+      yield* placedCount(1)
+      assert.deepStrictEqual(yield* Ref.get(core.placed), [placedAs("t3", "ses_orphan")])
+
+      yield* Ref.set(core.listed, [parent("finished"), sub("t2", "t1", "ses_kept")])
+      yield* events.push(finishedEvent(1))
+      yield* placedCount(2)
+      assert.deepStrictEqual((yield* Ref.get(core.placed)).slice(1), [placedAs("t2", "ses_kept")])
     }),
   )
 })
