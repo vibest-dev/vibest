@@ -182,7 +182,10 @@ export const layer = Layer.effect(
           if (tail.value.end <= after.end)
             return { messages: [], cursor: { before: null, after: query.after ?? null }, replaced: false }
 
-          if (tail.value.messages.length <= query.limit) return pageOf(tail.value, tail.value.messages, null, false)
+          const anchored = tail.value.messages[0]?.id === refAt(file.key, after.start)
+
+          if (anchored && tail.value.messages.length <= query.limit)
+            return pageOf(tail.value, tail.value.messages, null, false)
         }
 
         const whole = yield* decodeFrom(file, reader, 0)

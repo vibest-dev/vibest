@@ -1,3 +1,6 @@
+import fs from "node:fs"
+import path from "node:path"
+
 import { assert, describe, it } from "@effect/vitest"
 import { PI } from "@vibest/core/fakes/harnesses"
 import { Harnesses } from "@vibest/core/harness/registry"
@@ -76,6 +79,13 @@ const transcript = Transcript.layer.pipe(
   ),
 )
 
+const fixture = fs.readFileSync(path.join(import.meta.dirname, "fixtures/claude-transcript.jsonl"), "utf8").split("\n")
+
+const through = (line: number) => `${fixture.slice(0, line).join("\n")}\n`
+
+const texts = (page: T.Page) =>
+  page.messages.flatMap((m) => m.parts.flatMap((p) => (p.type === "text" ? [p.text] : [])))
+
 const toolOf = (message: T.Message | undefined) => message?.parts.find((part) => part.type === "dynamic-tool")
 
 describe("Claude transcript paging", () => {
@@ -122,6 +132,25 @@ describe("Claude transcript paging", () => {
 
         const ref = toolOf(done)?.callProviderMetadata.vibest.ref
         assert.deepInclude((yield* service.part("ses_a", ref!)).part, { state: "output-available", output: "1 passed" })
+      }).pipe(Effect.provide(transcript)),
+  )
+
+  it.effect(
+    "a rewind past the last page's last message answers a fresh latest page, marked replaced, without the rewound messages",
+    () =>
+      Effect.gen(function* () {
+        const service = yield* Transcript.Service
+        file.text = through(17)
+
+        const first = yield* service.page("ses_a", { limit: 50 })
+        assert.include(texts(first), "Actually, stop")
+
+        file.text = through(19)
+        const after = yield* service.page("ses_a", { after: first.cursor.after!, limit: 50 })
+        assert.isTrue(after.replaced)
+        assert.notInclude(texts(after), "Actually, stop")
+        assert.include(texts(after), "Run it again")
+        assert.deepStrictEqual(after.messages[0]!.id, first.messages[0]!.id)
       }).pipe(Effect.provide(transcript)),
   )
 })
