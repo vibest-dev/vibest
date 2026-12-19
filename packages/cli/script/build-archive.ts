@@ -37,7 +37,7 @@ try {
     },
   )
 
-  if (tar.exitCode !== 0) process.exit(tar.exitCode)
+  if (tar.exitCode !== 0) process.exit(tar.exitCode ?? 1)
 } finally {
   fs.rmSync(stage, { recursive: true, force: true })
 }
