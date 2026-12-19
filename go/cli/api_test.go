@@ -45,6 +45,13 @@ func TestApiWritesABinaryAnswerToStdoutUnchanged(t *testing.T) {
 	}
 }
 
+func TestApiSendsALocationFlagAsItsBracketedQueryKey(t *testing.T) {
+	called := callEndpoint(t, []string{"api", "vcs.get", "--location[project]", "prj_1"}, nil, ok200(fullPing()), ok200(`{"location":{"type":"project","projectId":"prj_1","directory":"/r"},"provider":"git","branch":{}}`))
+	if route := called.requests[len(called.requests)-1].Route; called.out.Code != 0 || route != "/api/vcs?location[project]=prj_1" {
+		t.Fatalf("%+v %q", called.out, route)
+	}
+}
+
 func TestApiRepeatsArrayFlagsAndMergesDataUnderFlags(t *testing.T) {
 	got := apiCase(t, "api", "issue.create", "--title", "Ship", "--artifacts", "a", "--artifacts", "b", "--data", `{"title":"old","sessions":[`+firstRef+`,`+secondRef+`]}`)
 	if got.code != 0 {
