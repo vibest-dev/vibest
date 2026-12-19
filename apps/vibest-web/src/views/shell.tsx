@@ -1,21 +1,22 @@
-import { Link, Outlet, useLocation, useMatches } from "@tanstack/react-router"
-import type { ProjectGroup } from "@vibest/state/project-groups"
-import type { VibestEnvironment } from "@vibest/state/vibest-model"
+import { Link, Outlet, useMatches } from "@tanstack/react-router"
+import { otherEnvironments, type ProjectGroup } from "@vibest/state/project-groups"
+import { projectMark } from "@vibest/state/project-mark"
+import { projectStatus } from "@vibest/state/project-status"
+import { STATUS_LABEL, type VibestEnvironment } from "@vibest/state/vibest-model"
 import {
-  Breadcrumb,
-  BreadcrumbItem,
-  BreadcrumbLink,
-  BreadcrumbList,
-  BreadcrumbPage,
-  BreadcrumbSeparator,
-  Brand,
+  ColorDot,
+  Glyph,
+  Inline,
   ListRow,
+  Popover,
+  PopoverPopup,
+  PopoverTrigger,
   Sidebar,
   SidebarContent,
   SidebarFooter,
   SidebarGroup,
+  SidebarGroupAction,
   SidebarGroupLabel,
-  SidebarHeader,
   SidebarInset,
   SidebarMenu,
   SidebarMenuBadge,
@@ -30,24 +31,40 @@ import {
   TopBar,
   useSidebar,
 } from "@vibest/ui"
-import { FolderIcon, HouseIcon } from "lucide-react"
-import { Fragment, useEffect } from "react"
+import { MonitorIcon, PlusIcon } from "lucide-react"
 
 import { useLive } from "../app.tsx"
-import { projectLink, useGroups, useProjectData } from "./project-data.ts"
+import { StatusWord } from "./common.tsx"
+import { projectLink, useGroups } from "./project-data.ts"
+import { ProjectTabs } from "./project.tsx"
 
 function ProjectItem({ group, current }: { group: ProjectGroup; current: string | undefined }) {
-  const { focus } = useProjectData(group)
   const first = group.members[0]!
   const active = group.members.some((m) => m.project.project.projectId === current)
+  const status = projectStatus(group.sessions, 0)
+  const elsewhere = otherEnvironments(group)
+  const { setOpenMobile } = useSidebar()
 
   return (
     <SidebarMenuItem>
-      <SidebarMenuButton isActive={active} render={<Link to="/p/$project" {...projectLink(first)} />}>
-        <FolderIcon />
+      <SidebarMenuButton
+        isActive={active}
+        onClick={() => setOpenMobile(false)}
+        render={<Link to="/p/$project" {...projectLink(first)} />}
+      >
+        <ColorDot color={projectMark(group.label).color} />
         {group.label}
       </SidebarMenuButton>
-      {focus.needsYou.length > 0 ? <SidebarMenuBadge>{focus.needsYou.length}</SidebarMenuBadge> : null}
+      {elsewhere.length > 0 || STATUS_LABEL[status] !== null ? (
+        <SidebarMenuBadge>
+          <Inline gap="xs">
+            {elsewhere.length > 0 ? (
+              <Glyph icon={MonitorIcon} label={`Also on ${elsewhere.map((m) => m.label).join(", ")}`} />
+            ) : null}
+            {STATUS_LABEL[status] === null ? null : <StatusWord status={status} />}
+          </Inline>
+        </SidebarMenuBadge>
+      ) : null}
     </SidebarMenuItem>
   )
 }
@@ -81,45 +98,19 @@ function Machines() {
   )
 }
 
-function Crumbs() {
-  const leaf = useMatches().at(-1)
-  const groups = useGroups()
-  const params: { project?: string; tab?: string } = leaf?.params ?? {}
-  const group = groups.find((g) => g.members.some((m) => m.project.project.projectId === params.project))
-
-  const trail = [
-    "Home",
-    ...(group ? [group.label] : []),
-    ...(params.tab === "agents" ? ["Agents"] : group && leaf?.routeId === "/p/$project/" ? ["Overview"] : []),
-  ]
-
+function AddProject() {
   return (
-    <Breadcrumb>
-      <BreadcrumbList>
-        {trail.map((label, i) => (
-          <Fragment key={label}>
-            {i > 0 ? <BreadcrumbSeparator /> : null}
-            <BreadcrumbItem>
-              {i === 0 && trail.length > 1 ? (
-                <BreadcrumbLink render={<Link to="/" />}>{label}</BreadcrumbLink>
-              ) : (
-                <BreadcrumbPage>{label}</BreadcrumbPage>
-              )}
-            </BreadcrumbItem>
-          </Fragment>
-        ))}
-      </BreadcrumbList>
-    </Breadcrumb>
+    <Popover>
+      <PopoverTrigger render={<SidebarGroupAction aria-label="Add project" title="Add project" />}>
+        <PlusIcon />
+      </PopoverTrigger>
+      <PopoverPopup>
+        <Text>
+          Add a project from a terminal: <Text mono>vibest project add &lt;folder&gt;</Text>
+        </Text>
+      </PopoverPopup>
+    </Popover>
   )
-}
-
-function CloseDrawerOnNavigate() {
-  const pathname = useLocation({ select: (l) => l.pathname })
-  const { setOpenMobile } = useSidebar()
-
-  useEffect(() => setOpenMobile(false), [pathname, setOpenMobile])
-
-  return null
 }
 
 export function Shell() {
@@ -127,29 +118,17 @@ export function Shell() {
   const note = useLive((s) => s.note)
   const leaf = useMatches().at(-1)
   const params: { project?: string } = leaf?.params ?? {}
+  const search: { env?: string } = leaf?.search ?? {}
   const current = params.project
 
   return (
     <ToastProvider>
       <SidebarProvider>
-        <CloseDrawerOnNavigate />
         <Sidebar variant="inset">
-          <SidebarHeader>
-            <Brand name="vibest" render={<Link to="/" />} subtitle="Web" />
-          </SidebarHeader>
           <SidebarContent>
             <SidebarGroup>
-              <SidebarMenu>
-                <SidebarMenuItem>
-                  <SidebarMenuButton isActive={leaf?.routeId === "/"} render={<Link to="/" />}>
-                    <HouseIcon />
-                    Home
-                  </SidebarMenuButton>
-                </SidebarMenuItem>
-              </SidebarMenu>
-            </SidebarGroup>
-            <SidebarGroup>
               <SidebarGroupLabel>Projects</SidebarGroupLabel>
+              <AddProject />
               <SidebarMenu>
                 {groups.map((group) => (
                   <ProjectItem current={current} group={group} key={group.key} />
@@ -165,7 +144,9 @@ export function Shell() {
         <SidebarInset>
           <TopBar>
             <SidebarTrigger />
-            <Crumbs />
+            {current === undefined ? null : (
+              <ProjectTabs projectId={current} {...(search.env !== undefined && { environmentId: search.env })} />
+            )}
             {note ? <Text tone="muted">{note}</Text> : null}
           </TopBar>
           <Outlet />

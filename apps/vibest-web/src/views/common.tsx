@@ -1,11 +1,11 @@
 import { Link } from "@tanstack/react-router"
-import type { FocusItem, VibestAttention } from "@vibest/state/project-focus"
-import { shownStatus, STATUS_TONE, statusLabel, type VibestSession } from "@vibest/state/vibest-model"
+import { type AgentStatus } from "@vibest/schema/session"
+import { type FocusItem, type VibestAttention, waitsForYou } from "@vibest/state/project-focus"
+import { STATUS_TONE, statusLabel } from "@vibest/state/vibest-model"
 import {
   Alert,
   AlertDescription,
   AlertTitle,
-  Badge,
   Button,
   Empty,
   EmptyContent,
@@ -13,34 +13,29 @@ import {
   EmptyHeader,
   EmptyMedia,
   EmptyTitle,
-  List,
-  ListRow,
+  Inline,
   ReplyBox,
   SectionLabel,
   Stack,
-  StatusDot,
   Text,
+  Tile,
 } from "@vibest/ui"
-import { CircleAlertIcon, InboxIcon } from "lucide-react"
+import { CircleAlertIcon, CircleCheckIcon, InboxIcon } from "lucide-react"
 import type * as React from "react"
 
 import type { ProjectData } from "./project-data.ts"
 import { useResolve } from "./project-data.ts"
 
-const BADGE = {
-  idle: "outline",
-  working: "info",
-  blocked: "warning",
-  done: "success",
-  unknown: "outline",
-} as const
+const TONE = { idle: "muted", working: "info", blocked: "warning", done: "success", unknown: "muted" } as const
 
-const DOT = { idle: "muted", working: "info", blocked: "warning", done: "success", unknown: "muted" } as const
+export const statusTone = (status: AgentStatus) => (status === "error" ? "destructive" : TONE[STATUS_TONE[status]])
 
-export function StatusBadge({ session }: { session: VibestSession }) {
-  const status = shownStatus(session)
-
-  return <Badge variant={BADGE[STATUS_TONE[status]]}>{statusLabel(status)}</Badge>
+export function StatusWord({ status }: { status: AgentStatus }) {
+  return (
+    <Text size="xs" tone={statusTone(status)}>
+      {statusLabel(status)}
+    </Text>
+  )
 }
 
 export function EmptyState({
@@ -109,24 +104,23 @@ function AttentionCard({ ask, item }: { ask: VibestAttention; item: FocusItem })
   )
 }
 
-function SessionRow({ item }: { item: FocusItem }) {
-  const session = item.session
-
+function FocusTile({ item }: { item: FocusItem }) {
   return (
-    <ListRow>
-      <StatusDot tone={session ? DOT[STATUS_TONE[shownStatus(session)]] : "muted"} />
-      <Text truncate>{item.title}</Text>
-      {session ? <Text tone="muted">{session.session.harness}</Text> : null}
-      {item.detail ? <Text tone="muted">{item.detail}</Text> : null}
-      {session ? <StatusBadge session={session} /> : null}
-    </ListRow>
+    <Tile>
+      <Text>{item.title}</Text>
+      {item.detail ? (
+        <Text size="xs" tone="muted" truncate>
+          {item.detail}
+        </Text>
+      ) : null}
+    </Tile>
   )
 }
 
 const focusedFirst = (items: readonly FocusItem[], focusId: string | undefined): readonly FocusItem[] =>
   focusId === undefined ? items : [...items.filter((i) => i.id === focusId), ...items.filter((i) => i.id !== focusId)]
 
-export function FocusSections({ data, focusId }: { data: ProjectData; focusId?: string }) {
+export function Overview({ data, focusId, jumps }: { data: ProjectData; focusId?: string; jumps: React.ReactNode }) {
   const { focus, attention } = data
 
   if (data.loading) return <Text tone="muted">Loading…</Text>
@@ -134,31 +128,32 @@ export function FocusSections({ data, focusId }: { data: ProjectData; focusId?: 
   if (focusId !== undefined && !attention.some((a) => a.attentionId === focusId && a.resolvedAt === null))
     return <NotFound description="This request was answered or dismissed, or it doesn't exist." />
 
-  if (focus.needsYou.length + focus.toReview.length + focus.working.length === 0) return null
-
   return (
-    <Stack gap="sm">
-      {focus.needsYou.length > 0 ? <SectionLabel tone="warning">Waiting for you</SectionLabel> : null}
-      {focusedFirst(focus.needsYou, focusId).map((item) => {
-        const ask = item.kind === "attention" ? attention.find((a) => a.attentionId === item.id) : undefined
+    <Stack gap="lg">
+      {waitsForYou(focus.status) ? (
+        <Text weight="medium">{focus.headline}</Text>
+      ) : (
+        <EmptyState icon={CircleCheckIcon} title={focus.headline} />
+      )}
+      {focus.needsYou.length > 0 ? (
+        <Stack gap="sm">
+          <SectionLabel tone="warning">Waiting for you</SectionLabel>
+          {focusedFirst(focus.needsYou, focusId).map((item) => {
+            const ask = item.kind === "attention" ? attention.find((a) => a.attentionId === item.id) : undefined
 
-        return ask ? <AttentionCard ask={ask} item={item} key={item.id} /> : <SessionRow item={item} key={item.id} />
-      })}
-      {focus.toReview.length > 0 ? <SectionLabel tone="success">Ready to review</SectionLabel> : null}
-      <List>
-        {focus.toReview.map((item) => (
-          <ListRow key={item.id}>
-            <Text truncate>{item.title}</Text>
-            <Badge variant="warning">In review</Badge>
-          </ListRow>
-        ))}
-      </List>
-      {focus.working.length > 0 ? <SectionLabel tone="info">Working</SectionLabel> : null}
-      <List>
-        {focus.working.map((item) => (
-          <SessionRow item={item} key={item.id} />
-        ))}
-      </List>
+            return ask ? <AttentionCard ask={ask} item={item} key={item.id} /> : <FocusTile item={item} key={item.id} />
+          })}
+        </Stack>
+      ) : null}
+      {focus.toReview.length > 0 ? (
+        <Stack gap="sm">
+          <SectionLabel tone="success">Ready to review</SectionLabel>
+          {focus.toReview.map((item) => (
+            <FocusTile item={item} key={item.id} />
+          ))}
+        </Stack>
+      ) : null}
+      <Inline gap="sm">{jumps}</Inline>
     </Stack>
   )
 }

@@ -1,31 +1,34 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react"
-import { Brand, Fold, Grid, List, ListRow, TopBar } from "@vibest/ui"
+import { Chip, ColorDot, Fold, Glyph, List, ListRow, Tile, TopBar } from "@vibest/ui"
+import { CircleCheckIcon } from "lucide-react"
 import { afterEach, describe, expect, it } from "vitest"
 
 afterEach(cleanup)
 
-describe("List, Grid, Fold, TopBar and Brand", () => {
-  it("renders rows as the element they are given and marks each part by slot", () => {
+describe("List, Tile, Chip, Fold and TopBar", () => {
+  it("renders rows, tiles and chips as the element they are given and marks each part by slot", () => {
     render(
       <TopBar>
         <List>
           <ListRow>plain</ListRow>
           <ListRow render={<a href="/p/1" />}>linked</ListRow>
         </List>
-        <Grid>cards</Grid>
+        <Tile>card</Tile>
+        <Chip render={<a href="/p/1/issues" />}>I-490</Chip>
       </TopBar>,
     )
 
     expect(screen.getByText("plain").getAttribute("data-slot")).toBe("list-row")
     expect(screen.getByRole("link", { name: "linked" }).getAttribute("data-slot")).toBe("list-row")
-    expect(screen.getByText("cards").getAttribute("data-slot")).toBe("grid")
+    expect(screen.getByText("card").getAttribute("data-slot")).toBe("tile")
+    expect(screen.getByRole("link", { name: "I-490" }).getAttribute("data-slot")).toBe("chip")
     expect(screen.getByRole("banner").getAttribute("data-slot")).toBe("top-bar")
   })
 
   it("Fold shows its content once opened", () => {
-    render(<Fold label="Finished (2)">two cards</Fold>)
+    render(<Fold label="6 finished">two cards</Fold>)
 
-    const trigger = screen.getByRole("button", { name: "Finished (2)" })
+    const trigger = screen.getByRole("button", { name: "6 finished" })
 
     expect(trigger.getAttribute("aria-expanded")).toBe("false")
     fireEvent.click(trigger)
@@ -33,10 +36,16 @@ describe("List, Grid, Fold, TopBar and Brand", () => {
     expect(screen.getByText("two cards")).toBeDefined()
   })
 
-  it("Brand links where it is told to, with its name", () => {
-    render(<Brand name="vibest" render={<a href="/" />} subtitle="Web" />)
+  it("ColorDot paints its colour and Glyph names its icon only when labelled", () => {
+    const { container } = render(
+      <>
+        <ColorDot color="#22a99a" />
+        <Glyph icon={CircleCheckIcon} label="Done" tone="success" />
+        <Glyph icon={CircleCheckIcon} />
+      </>,
+    )
 
-    expect(screen.getByRole("link").getAttribute("href")).toBe("/")
-    expect(screen.getByText("vibest")).toBeDefined()
+    expect(container.querySelector<HTMLElement>("[data-slot=color-dot]")?.style.background).toBe("#22a99a")
+    expect(screen.getAllByRole("img", { name: "Done" })).toHaveLength(1)
   })
 })

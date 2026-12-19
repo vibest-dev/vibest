@@ -1,38 +1,23 @@
-import { Link } from "@tanstack/react-router"
-import type { ProjectGroup } from "@vibest/state/project-groups"
-import { Card, CardDescription, CardHeader, CardPanel, CardTitle, Page, PageHeader } from "@vibest/ui"
+import { Navigate } from "@tanstack/react-router"
+import { Page } from "@vibest/ui"
 import { FolderIcon } from "lucide-react"
 
-import { EmptyState, FocusSections } from "./common.tsx"
-import { projectLink, useGroups, useProjectData } from "./project-data.ts"
-
-function ProjectCard({ group }: { group: ProjectGroup }) {
-  const data = useProjectData(group)
-
-  return (
-    <Card>
-      <CardHeader>
-        <CardTitle render={<Link to="/p/$project" {...projectLink(group.members[0]!)} />}>{group.label}</CardTitle>
-        <CardDescription>{data.loading ? "Loading…" : data.focus.headline}</CardDescription>
-      </CardHeader>
-      <CardPanel>
-        <FocusSections data={data} />
-      </CardPanel>
-    </Card>
-  )
-}
+import { useLive } from "../app.tsx"
+import { EmptyState } from "./common.tsx"
+import { homeProject, projectLink, useGroups } from "./project-data.ts"
 
 export function HomeView() {
   const groups = useGroups()
+  const note = useLive((s) => s.note)
+  const member = homeProject(groups)
+
+  if (member) return <Navigate replace to="/p/$project" {...projectLink(member)} />
+
+  if (note !== "") return null
 
   return (
-    <Page>
-      <PageHeader description="What needs you across your projects." title="Home" />
-      {groups.length === 0 ? (
-        <EmptyState description="Projects added with vibest show up here." icon={FolderIcon} title="No projects yet" />
-      ) : (
-        groups.map((group) => <ProjectCard group={group} key={group.key} />)
-      )}
+    <Page width="narrow">
+      <EmptyState description="Projects added with vibest show up here." icon={FolderIcon} title="No projects yet" />
     </Page>
   )
 }

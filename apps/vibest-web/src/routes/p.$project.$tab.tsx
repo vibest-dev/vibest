@@ -8,7 +8,7 @@ function Tab() {
   const { project, tab } = Route.useParams()
   const { env } = Route.useSearch()
 
-  if (tab !== "agents") return <NotFound />
+  if (tab !== "agents" && tab !== "issues") return <NotFound />
 
   return <ProjectView projectId={project} tab={tab} {...(env !== undefined && { environmentId: env })} />
 }

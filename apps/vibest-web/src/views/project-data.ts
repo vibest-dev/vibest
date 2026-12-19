@@ -57,12 +57,26 @@ export interface ProjectData {
   readonly focus: Focus
 }
 
-export const useProjectData = (group: ProjectGroup): ProjectData => {
+const LAST_PROJECT = "vibest.lastProject"
+
+export const rememberProject = (projectId: string): void => localStorage.setItem(LAST_PROJECT, projectId)
+
+export const homeProject = (groups: readonly ProjectGroup[]): ProjectMember | undefined => {
+  const last = localStorage.getItem(LAST_PROJECT)
+  const members = groups.flatMap((g) => g.members)
+
+  return members.find((m) => m.project.project.projectId === last) ?? groups[0]?.members[0]
+}
+
+const NO_MEMBERS: readonly ProjectMember[] = []
+
+export const useProjectData = (group: ProjectGroup | null): ProjectData => {
+  const members = group?.members ?? NO_MEMBERS
   const { api } = useApp()
   const updates = useLive((s) => s.issues)
 
   const asks = useQueries({
-    queries: group.members.map((m) => ({
+    queries: members.map((m) => ({
       queryKey: attentionKey(m.environmentId, m.project.project.projectId),
       queryFn: () => api.attention(m.project.project.projectId, m.environmentId),
     })),
@@ -70,7 +84,7 @@ export const useProjectData = (group: ProjectGroup): ProjectData => {
   })
 
   const listed = useQueries({
-    queries: group.members.map((m) => ({
+    queries: members.map((m) => ({
       queryKey: issuesKey(m.environmentId, m.project.project.projectId),
       queryFn: () => api.issues(m.project.project.projectId, m.environmentId),
     })),
@@ -82,17 +96,17 @@ export const useProjectData = (group: ProjectGroup): ProjectData => {
   return useMemo(() => {
     const attention = asks.lists.flat()
 
-    const issues = group.members.flatMap((m, i) =>
+    const issues = members.flatMap((m, i) =>
       mergeIssues(
         listed.lists[i] ?? [],
         updates.filter((u) => u.environmentId === m.environmentId && u.projectId === m.project.project.projectId),
       ),
     )
 
-    const cards = agentCards(projectRows(group), issues)
+    const cards = agentCards(projectRows(group ?? undefined), issues)
 
     return { loading, attention, issues, cards, focus: focusOf(cards, issues, attention) }
-  }, [group, updates, loading, asks.lists, listed.lists])
+  }, [group, members, updates, loading, asks.lists, listed.lists])
 }
 
 export const useResolve = () => {

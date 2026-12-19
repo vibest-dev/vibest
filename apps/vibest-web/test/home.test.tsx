@@ -4,7 +4,20 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 
 import { EXPIRED } from "../src/live.ts"
 import { latestReply } from "../src/views/project.tsx"
-import { ASK, ask, connected, issue, issueUpdated, LOCAL, PROJECT, recorded, RUNNER, sessions } from "./fixtures.ts"
+import {
+  ASK,
+  ask,
+  connected,
+  FINISHER,
+  issue,
+  issueUpdated,
+  LOCAL,
+  PROJECT,
+  recorded,
+  RUNNER,
+  sessions,
+  statuses,
+} from "./fixtures.ts"
 import { mount } from "./harness.tsx"
 
 const mounted: Array<ReturnType<typeof mount>> = []
@@ -25,28 +38,44 @@ const waitForConnection = async (app: ReturnType<typeof mount>, count = 1) =>
   waitFor(() => expect(app.connections.length).toBe(count))
 
 const sectionOf = (text: string): string => {
-  const sections = ["Waiting for you", "Ready to review", "Working"]
+  const sections = ["Waiting for you", "Ready to review"]
   const page = document.body.textContent ?? ""
   const at = page.indexOf(text)
 
   return sections.filter((label) => page.indexOf(label) !== -1 && page.indexOf(label) < at).at(-1) ?? "none"
 }
 
-describe("Home", () => {
-  it("puts asks and stuck sessions under Waiting for you, in-review issues under Ready to review, running sessions under Working", async () => {
+describe("Home and Overview", () => {
+  it("opens the project at / and shows asks and stuck sessions under Waiting for you, in-review issues under Ready to review", async () => {
     const app = open("/")
 
     await waitForConnection(app)
     app.push(connected(1))
 
     await screen.findByText("Approve the web UI spec?")
-    await screen.findByText("Runner")
     expect(sectionOf("Approve the web UI spec?")).toBe("Waiting for you")
     expect(sectionOf("Stuck helper is waiting for you")).toBe("Waiting for you")
     expect(sectionOf("I-2 Web UI spec")).toBe("Ready to review")
-    expect(sectionOf("Runner")).toBe("Working")
-    expect(screen.getAllByText("2 waiting for you").length).toBeGreaterThan(0)
-    expect(screen.queryByText("Spec writer", { selector: "[data-slot=text]" })).toBeNull()
+    expect(screen.getAllByText("2 waiting for you")).toHaveLength(1)
+    expect(screen.queryByText("Runner")).toBeNull()
+    expect(screen.getByRole("link", { name: "2 open issues" }).getAttribute("href")).toBe(`/p/${PROJECT}/issues`)
+    expect(screen.getByRole("link", { name: /Overview/ }).getAttribute("aria-current")).toBe("page")
+    expect(screen.getByRole("link", { name: "Agents 4" })).toBeDefined()
+    expect(screen.getByRole("link", { name: "Issues 2" })).toBeDefined()
+  })
+
+  it("lists each project in the sidebar with its status and no brand block", async () => {
+    const app = open("/")
+
+    await waitForConnection(app)
+    app.push(connected(1))
+
+    const row = (await screen.findByRole("link", { name: "vibest" })).closest("li") as HTMLElement
+
+    expect(row.querySelector("[data-slot=color-dot]")).not.toBeNull()
+    expect(within(row).getByText("Needs you")).toBeDefined()
+    expect(screen.getByRole("button", { name: "Add project" })).toBeDefined()
+    expect(screen.queryByText("Web")).toBeNull()
   })
 
   it("answers an ask through attention.resolve with the reply, for that project and machine", async () => {
@@ -74,7 +103,7 @@ describe("Home", () => {
 
     await waitForConnection(app)
     app.push(connected(1))
-    await screen.findByText("Runner")
+    await screen.findByText("Approve the web UI spec?")
     expect(screen.queryByText("I-1 Live state")).toBeNull()
 
     app.push(issueUpdated(2, { ...issue(1, "Live state", "in_review", RUNNER), updatedAt: 2 }))
@@ -88,7 +117,7 @@ describe("Home", () => {
 
     await waitForConnection(app)
     app.push(connected(1))
-    await screen.findByText("Runner")
+    await screen.findByText("Approve the web UI spec?")
 
     const reads = (route: string) => app.calls.filter((c) => c.route === route).length
     const before = { projects: reads("GET /api/project"), attention: reads("GET /api/attention") }
@@ -188,28 +217,59 @@ describe("Home", () => {
   })
 })
 
-describe("Project", () => {
-  it("shows the same sections on Overview", async () => {
-    const app = open(`/p/${PROJECT}`)
-
-    await waitForConnection(app)
-    app.push(connected(1))
-
-    await screen.findByText("Approve the web UI spec?")
-    expect(sectionOf("I-2 Web UI spec")).toBe("Ready to review")
-  })
-
-  it("lists agents with the busy ones first and folds the finished ones", async () => {
+describe("Project tabs", () => {
+  it("lists agents as cards with status, time and issue chips, busy ones first", async () => {
     const app = open(`/p/${PROJECT}/agents`)
 
     await waitForConnection(app)
     app.push(connected(1))
 
     await screen.findByText("Stuck helper")
-    const titles = [...document.querySelectorAll("[data-slot=card-title]")].map((el) => el.textContent)
+    const tiles = [...document.querySelectorAll<HTMLElement>("main [data-slot=tile]")]
 
-    expect(titles).toEqual(["Stuck helper", "Spec writer", "Runner"])
-    expect(screen.getByText("Finished (1)")).toBeDefined()
+    expect(tiles.map((el) => el.querySelector("[data-slot=text]")?.textContent)).toEqual([
+      "Stuck helper",
+      "Spec writer",
+      "Runner",
+      "Finisher",
+    ])
+    expect(within(tiles[2]!).getByText("Working")).toBeDefined()
+    expect((await within(tiles[2]!).findByRole("link", { name: "In progress I-1" })).getAttribute("href")).toBe(
+      `/p/${PROJECT}/issues`,
+    )
+  })
+
+  it("folds finished agents into one row when more than one finished", async () => {
+    const answers = recorded()
+    const later = { ...sessions[3]!, sessionId: "ses_000000000005TestTestTestTe", title: "Second finisher" }
+
+    answers.set("GET /api/session", { data: [...sessions, later], cursor: {}, environments: [] })
+    answers.set("GET /api/session/status", {
+      ...statuses,
+      [later.sessionId]: { ...statuses[FINISHER], sessionId: later.sessionId },
+    })
+    const app = open(`/p/${PROJECT}/agents`, answers)
+
+    await waitForConnection(app)
+    app.push(connected(1))
+
+    const fold = await screen.findByRole("button", { name: "2 finished" })
+
+    expect(fold.getAttribute("aria-expanded")).toBe("false")
+    await userEvent.click(fold)
+    expect(await screen.findByText("Second finisher")).toBeDefined()
+  })
+
+  it("groups open issues by status on the Issues tab", async () => {
+    const app = open(`/p/${PROJECT}/issues`)
+
+    await waitForConnection(app)
+    app.push(connected(1))
+
+    await screen.findByText("Live state")
+    expect(screen.getByText("In review 1")).toBeDefined()
+    expect(screen.getByText("In progress 1")).toBeDefined()
+    expect(screen.getByRole("link", { name: /Issues/ }).getAttribute("aria-current")).toBe("page")
   })
 
   it("shows a session's last summary after a reload, and a live reply only when it is newer", async () => {
@@ -218,7 +278,7 @@ describe("Project", () => {
     await waitForConnection(app)
     app.push(connected(1))
 
-    expect(await screen.findByText("“Rebased onto main”")).toBeDefined()
+    expect(await screen.findByText("Rebased onto main")).toBeDefined()
 
     const runner = sessions.find((s) => s.sessionId === RUNNER)!
 
