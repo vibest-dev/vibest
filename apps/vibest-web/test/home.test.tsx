@@ -1,6 +1,6 @@
 import { screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
-import { afterEach, describe, expect, it } from "vitest"
+import { afterEach, describe, expect, it, vi } from "vitest"
 
 import { EXPIRED } from "../src/live.ts"
 import { latestReply } from "../src/views/project.tsx"
@@ -129,6 +129,52 @@ describe("Home", () => {
     open("/")
 
     expect(await screen.findByRole("button", { name: "Toggle Sidebar" })).toBeDefined()
+  })
+
+  it("closes the narrow-layout sidebar drawer after choosing a link", async () => {
+    const narrow = vi
+      .spyOn(window, "matchMedia")
+      .mockImplementation(
+        (query) =>
+          Object.assign(new EventTarget(), { matches: query.includes("max-width"), media: query }) as MediaQueryList,
+      )
+
+    const app = open("/")
+
+    await waitForConnection(app)
+    app.push(connected(1))
+
+    await userEvent.click(await screen.findByRole("button", { name: "Toggle Sidebar" }))
+
+    const drawer = await screen.findByRole("dialog")
+
+    const link = within(drawer)
+      .getAllByRole("link")
+      .find((a) => a.getAttribute("href")?.includes(PROJECT))
+
+    await userEvent.click(link as HTMLElement)
+
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
+    narrow.mockRestore()
+  })
+
+  it("says Nothing needs you once for a quiet project", async () => {
+    const quiet = recorded()
+
+    quiet.set("GET /api/session", { data: [], cursor: {}, environments: [] })
+    quiet.set("GET /api/attention", { data: [], cursor: {} })
+    quiet.set("GET /api/issue", { data: [], cursor: {} })
+
+    for (const path of ["/", `/p/${PROJECT}`]) {
+      const app = open(path, quiet)
+
+      await waitForConnection(app)
+      app.push(connected(1))
+      await screen.findByText("Nothing needs you")
+      expect(screen.getAllByText(/Nothing needs you/).length).toBe(1)
+      await app.done()
+      mounted.splice(0)
+    }
   })
 
   it("says the session expired on a 401 and stops", async () => {

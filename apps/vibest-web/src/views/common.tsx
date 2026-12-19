@@ -134,8 +134,7 @@ export function FocusSections({ data, focusId }: { data: ProjectData; focusId?: 
   if (focusId !== undefined && !attention.some((a) => a.attentionId === focusId && a.resolvedAt === null))
     return <NotFound description="This request was answered or dismissed, or it doesn't exist." />
 
-  if (focus.needsYou.length + focus.toReview.length + focus.working.length === 0)
-    return <Text tone="muted">Nothing needs you.</Text>
+  if (focus.needsYou.length + focus.toReview.length + focus.working.length === 0) return null
 
   return (
     <Stack gap="sm">

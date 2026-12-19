@@ -1,4 +1,4 @@
-import { Link, Outlet, useMatches } from "@tanstack/react-router"
+import { Link, Outlet, useLocation, useMatches } from "@tanstack/react-router"
 import type { ProjectGroup } from "@vibest/state/project-groups"
 import type { VibestEnvironment } from "@vibest/state/vibest-model"
 import {
@@ -28,9 +28,10 @@ import {
   ThemeToggle,
   ToastProvider,
   TopBar,
+  useSidebar,
 } from "@vibest/ui"
 import { FolderIcon, HouseIcon } from "lucide-react"
-import { Fragment } from "react"
+import { Fragment, useEffect } from "react"
 
 import { useLive } from "../app.tsx"
 import { projectLink, useGroups, useProjectData } from "./project-data.ts"
@@ -112,6 +113,15 @@ function Crumbs() {
   )
 }
 
+function CloseDrawerOnNavigate() {
+  const pathname = useLocation({ select: (l) => l.pathname })
+  const { setOpenMobile } = useSidebar()
+
+  useEffect(() => setOpenMobile(false), [pathname, setOpenMobile])
+
+  return null
+}
+
 export function Shell() {
   const groups = useGroups()
   const note = useLive((s) => s.note)
@@ -122,6 +132,7 @@ export function Shell() {
   return (
     <ToastProvider>
       <SidebarProvider>
+        <CloseDrawerOnNavigate />
         <Sidebar variant="inset">
           <SidebarHeader>
             <Brand name="vibest" render={<Link to="/" />} subtitle="Web" />
