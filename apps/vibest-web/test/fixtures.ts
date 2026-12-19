@@ -99,6 +99,20 @@ export const ask: typeof Attention.Info.Encoded = {
 
 const page = <T>(data: readonly T[]) => ({ data, cursor: {} })
 
+export const PEER = "981fde06-f4b0-4c6f-be1b-ee0aa9d668cc"
+
+export const peer = {
+  name: "m1",
+  environmentId: PEER,
+  target: { type: "ssh", destination: "m1" },
+  status: "connected",
+  kind: "laptop",
+  version: "test",
+  runtimes: [],
+  here: [],
+  notes: [],
+}
+
 export const AUTOMATION = "aut_000000000001TestTestTestTe"
 
 export const automation = {
@@ -137,11 +151,11 @@ export const recorded = () =>
 
 const decode = Schema.decodeUnknownSync(EventStream.Item)
 
-export const connected = (n: number) =>
+export const connected = (n: number, environmentId = LOCAL) =>
   decode({
     eventId: `evt_${String(n).padStart(12, "0")}TestTestTestTe`,
     createdAt: n,
-    environmentId: LOCAL,
+    environmentId,
     type: "server.connected",
     data: { stream: `s${n}` },
   })

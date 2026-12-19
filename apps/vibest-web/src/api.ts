@@ -15,7 +15,7 @@ import { PROTOCOL } from "@vibest/schema/version"
 import type { VibestAttention, VibestIssue } from "@vibest/state/project-focus"
 import type { VibestEnvironment } from "@vibest/state/vibest-model"
 import type { Lists } from "@vibest/state/watch-state"
-import { Context, Effect, Layer, ManagedRuntime, Stream } from "effect"
+import { Context, type Duration, Effect, Layer, ManagedRuntime, Stream } from "effect"
 import { FetchHttpClient, HttpClient, HttpClientRequest } from "effect/http"
 import { HttpApi, HttpApiClient } from "effect/http-api"
 
@@ -127,14 +127,20 @@ export type VibestAutomation = typeof Automation.Info.Encoded & { readonly envir
 
 export type AppServices = VibestClient | LiveEvents
 
-export const promiseApi = (runtime: ManagedRuntime.ManagedRuntime<AppServices, never>) => {
+export const READ_TIMEOUT: Duration.Input = "10 seconds"
+
+export const promiseApi = (
+  runtime: ManagedRuntime.ManagedRuntime<AppServices, never>,
+  readTimeout: Duration.Input = READ_TIMEOUT,
+) => {
   const run = <A, E>(effect: Effect.Effect<A, E, VibestClient>) => runtime.runPromise(effect)
+  const read = <A, E>(effect: Effect.Effect<A, E, VibestClient>) => run(Effect.timeout(effect, readTimeout))
 
   return {
     inventory: (): Promise<Inventory> =>
-      run(Effect.flatMap(VibestClient, (client) => client["server.environment"]["environment.list"]())),
+      read(Effect.flatMap(VibestClient, (client) => client["server.environment"]["environment.list"]())),
     lists: (environmentId: string, local: boolean): Promise<Lists> =>
-      run(
+      read(
         Effect.gen(function* () {
           const client = yield* VibestClient
           const query = { limit: LIMIT }
@@ -154,7 +160,7 @@ export const promiseApi = (runtime: ManagedRuntime.ManagedRuntime<AppServices, n
                 ? Effect.map(client["server.server"]["server.ping"](), (info) => info.kind ?? null)
                 : Effect.succeed(undefined),
             ],
-            { concurrency: "unbounded" },
+            { concurrency: local ? "unbounded" : 1 },
           )
 
           return {
@@ -167,7 +173,7 @@ export const promiseApi = (runtime: ManagedRuntime.ManagedRuntime<AppServices, n
         }).pipe(on(target(environmentId))),
       ),
     attention: (projectId: string, environmentId: string): Promise<readonly VibestAttention[]> =>
-      run(
+      read(
         Effect.flatMap(VibestClient, (client) =>
           everyPage((cursor) =>
             client["server.attention"]["attention.list"]({ headers: {}, query: { limit: LIMIT, cursor } }),
@@ -178,13 +184,13 @@ export const promiseApi = (runtime: ManagedRuntime.ManagedRuntime<AppServices, n
         ),
       ),
     issues: (projectId: string, environmentId: string): Promise<readonly VibestIssue[]> =>
-      run(
+      read(
         Effect.flatMap(VibestClient, (client) =>
           everyPage((cursor) => client["server.issue"]["issue.list"]({ headers: {}, query: { limit: LIMIT, cursor } })),
         ).pipe(on(target(environmentId, projectId))),
       ),
     automations: (environmentId: string): Promise<readonly VibestAutomation[]> =>
-      run(
+      read(
         Effect.flatMap(VibestClient, (client) =>
           everyPage((cursor) =>
             client["server.automation"]["automation.list"]({ headers: {}, query: { limit: LIMIT, cursor } }),
