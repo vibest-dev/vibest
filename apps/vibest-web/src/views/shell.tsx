@@ -149,9 +149,11 @@ function GlobalEntries({ routeId }: { routeId: string | undefined }) {
 }
 
 function Handle() {
+  const { setOpenMobile } = useSidebar()
+
   return (
     <Inline gap="xs">
-      <Logo name="vibest" render={<Link to="/" />} />
+      <Logo name="vibest" onClick={() => setOpenMobile(false)} render={<Link to="/" />} />
       <SidebarTrigger />
     </Inline>
   )

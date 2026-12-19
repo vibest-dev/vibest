@@ -8,6 +8,7 @@ import {
   ASK,
   ask,
   AUTOMATION,
+  automation,
   connected,
   FINISHER,
   issue,
@@ -105,6 +106,22 @@ describe("Home and Overview", () => {
     expect(within(item).getByText("From Spec writer")).toBeDefined()
     expect(within(item).getByRole("button", { name: "Dismiss" })).toBeDefined()
     expect(screen.getByText("1 open request")).toBeDefined()
+  })
+
+  it("reads automations again each time the Automation page opens", async () => {
+    const answers = recorded()
+    const app = open("/automation", answers)
+
+    await waitForConnection(app)
+    app.push(connected(1))
+    await screen.findByText("PR gate")
+
+    answers.set("GET /api/automation", { data: [{ ...automation, name: "Nightly check" }], cursor: {} })
+    await userEvent.click(screen.getByRole("link", { name: "Attention" }))
+    await screen.findByText("1 open request")
+    await userEvent.click(screen.getByRole("link", { name: "Automation" }))
+
+    expect(await screen.findByText("Nightly check")).toBeDefined()
   })
 
   it("lists automations and pauses one", async () => {
@@ -229,6 +246,11 @@ describe("Home and Overview", () => {
     await userEvent.click(link as HTMLElement)
 
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
+
+    await userEvent.click(screen.getByRole("button", { name: "Toggle Sidebar" }))
+    await userEvent.click((await screen.findByRole("dialog")).querySelector("[data-slot=logo]") as HTMLElement)
+
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
     narrow.mockRestore()
   })
 
@@ -279,6 +301,7 @@ describe("Project tabs", () => {
       "Finisher",
     ])
     expect(within(tiles[2]!).getByText("Working")).toBeDefined()
+    expect(within(tiles[2]!).getByText("pi")).toBeDefined()
     expect((await within(tiles[2]!).findByRole("link", { name: "In progress I-1" })).getAttribute("href")).toBe(
       `/p/${PROJECT}/issues`,
     )
