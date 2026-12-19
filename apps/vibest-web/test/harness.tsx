@@ -49,7 +49,8 @@ export const mount = (path: string, answers = recorded(), options: MountOptions 
         )
       }
 
-      const answer = answers.get(route)
+      const environment = request.headers["vibest-environment-id"]
+      const answer = answers.get(`${route}@${environment}`) ?? answers.get(route)
 
       return Effect.succeed(
         HttpClientResponse.fromWeb(

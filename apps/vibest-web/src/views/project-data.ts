@@ -10,6 +10,7 @@ import {
   type VibestIssue,
 } from "@vibest/state/project-focus"
 import { type ProjectGroup, type ProjectMember, projectGroups } from "@vibest/state/project-groups"
+import type { VibestEnvironment } from "@vibest/state/vibest-model"
 import { watchState } from "@vibest/state/watch-state"
 import { toastManager } from "@vibest/ui"
 import { Schema } from "effect"
@@ -61,6 +62,61 @@ export interface ProjectData {
   readonly issues: readonly VibestIssue[]
   readonly cards: AgentCards
   readonly focus: Focus
+}
+
+export const HERE = "This computer"
+
+const ENVIRONMENT_STATE: Readonly<Record<VibestEnvironment["status"], string | null>> = {
+  connected: null,
+  connecting: "connecting",
+  needs_login: "needs login",
+  needs_upgrade: "other version",
+  unreachable: "unreachable",
+}
+
+export interface MachineSection {
+  readonly environmentId: string
+  readonly name: string
+  readonly local: boolean
+  readonly state: string | null
+  readonly places: readonly ProjectPlace[]
+}
+
+export const machineSections = (
+  groups: readonly ProjectGroup[],
+  localEnvironmentId: string | null,
+  environments: readonly VibestEnvironment[],
+): readonly MachineSection[] => {
+  const placesOn = (environmentId: string): readonly ProjectPlace[] =>
+    groups.flatMap((group) =>
+      group.members.filter((m) => m.environmentId === environmentId).map((member) => ({ group, member })),
+    )
+
+  if (localEnvironmentId === null) return []
+
+  return [
+    { environmentId: localEnvironmentId, name: HERE, local: true, state: null, places: placesOn(localEnvironmentId) },
+    ...[...environments]
+      .sort((a, b) => a.name.localeCompare(b.name))
+      .map((e) => ({
+        environmentId: e.environmentId,
+        name: e.name,
+        local: false,
+        state: ENVIRONMENT_STATE[e.status],
+        places: placesOn(e.environmentId),
+      })),
+  ]
+}
+
+export const useMachineSections = (): readonly MachineSection[] => {
+  const groups = useGroups()
+  const localEnvironmentId = useLive((s) => s.localEnvironmentId)
+  const environments = useLive((s) => s.environments)
+
+  return useMemo(
+    () => machineSections(groups, localEnvironmentId, environments),
+    [groups, localEnvironmentId, environments],
+  )
 }
 
 const LAST_PROJECT = "vibest.lastProject"

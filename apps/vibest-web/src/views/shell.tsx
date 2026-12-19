@@ -1,13 +1,11 @@
 import { Link, Outlet, useMatches } from "@tanstack/react-router"
-import { otherEnvironments, type ProjectGroup } from "@vibest/state/project-groups"
 import { projectMark } from "@vibest/state/project-mark"
 import { projectStatus } from "@vibest/state/project-status"
-import { STATUS_LABEL, type VibestEnvironment } from "@vibest/state/vibest-model"
+import { STATUS_LABEL } from "@vibest/state/vibest-model"
 import {
   ColorDot,
   Glyph,
   Inline,
-  ListRow,
   Logo,
   MainScroll,
   Popover,
@@ -38,22 +36,37 @@ import { InboxIcon, MonitorIcon, PlusIcon, TimerIcon } from "lucide-react"
 
 import { useLive } from "../app.tsx"
 import { StatusWord } from "./common.tsx"
-import { projectLink, useGroups, useOpenAttention } from "./project-data.ts"
+import {
+  HERE,
+  type MachineSection,
+  type ProjectPlace,
+  projectLink,
+  useMachineSections,
+  useOpenAttention,
+} from "./project-data.ts"
 import { ProjectTabs } from "./project.tsx"
 
-function ProjectItem({ group, current }: { group: ProjectGroup; current: string | undefined }) {
-  const first = group.members[0]!
-  const active = group.members.some((m) => m.project.project.projectId === current)
-  const status = projectStatus(group.sessions, 0)
-  const elsewhere = otherEnvironments(group)
+function ProjectItem({ place, current }: { place: ProjectPlace; current: Current }) {
+  const { group, member } = place
   const { setOpenMobile } = useSidebar()
+  const projectId = member.project.project.projectId
+  const viewedEnv = member.label === null ? null : member.environmentId
+
+  const active = current.project === projectId && (current.env ?? null) === viewedEnv
+
+  const status = projectStatus(
+    group.sessions.filter((s) => s.session.environmentId === member.environmentId),
+    0,
+  )
+
+  const elsewhere = group.members.filter((m) => m !== member).map((m) => m.label ?? HERE)
 
   return (
     <SidebarMenuItem>
       <SidebarMenuButton
         isActive={active}
         onClick={() => setOpenMobile(false)}
-        render={<Link to="/p/$project" {...projectLink(first)} />}
+        render={<Link to="/p/$project" {...projectLink(member)} />}
       >
         <ColorDot color={projectMark(group.label).color} />
         <span>{group.label}</span>
@@ -61,9 +74,7 @@ function ProjectItem({ group, current }: { group: ProjectGroup; current: string 
       {elsewhere.length > 0 || STATUS_LABEL[status] !== null ? (
         <SidebarMenuBadge>
           <Inline gap="xs">
-            {elsewhere.length > 0 ? (
-              <Glyph icon={MonitorIcon} label={`Also on ${elsewhere.map((m) => m.label).join(", ")}`} />
-            ) : null}
+            {elsewhere.length > 0 ? <Glyph icon={MonitorIcon} label={`Also on ${elsewhere.join(", ")}`} /> : null}
             {STATUS_LABEL[status] === null ? null : <StatusWord status={status} />}
           </Inline>
         </SidebarMenuBadge>
@@ -72,33 +83,50 @@ function ProjectItem({ group, current }: { group: ProjectGroup; current: string 
   )
 }
 
-const ENVIRONMENT_STATE: Record<VibestEnvironment["status"], string | null> = {
-  connected: null,
-  connecting: "connecting",
-  needs_login: "needs login",
-  needs_upgrade: "other version",
-  unreachable: "unreachable",
+interface Current {
+  readonly project: string | undefined
+  readonly env: string | undefined
 }
 
-const environmentState = (e: VibestEnvironment): string | null => ENVIRONMENT_STATE[e.status]
-
-function Machines() {
-  const environments = useLive((s) => s.environments)
-
-  if (environments.length === 0) return null
-
+function MachineProjects({ section, current }: { section: MachineSection; current: Current }) {
   return (
-    <>
-      <SidebarGroupLabel>Machines</SidebarGroupLabel>
-      {environments.map((e) => (
-        <ListRow key={e.environmentId}>
-          <StatusDot tone={e.status === "connected" ? "success" : "warning"} />
-          <Text truncate>{e.name}</Text>
-          {environmentState(e) ? <Text tone="muted">{environmentState(e)}</Text> : null}
-        </ListRow>
+    <SidebarMenu>
+      {section.places.map((place) => (
+        <ProjectItem current={current} key={place.group.key} place={place} />
       ))}
-    </>
+    </SidebarMenu>
   )
+}
+
+function Projects({ current }: { current: Current }) {
+  const sections = useMachineSections()
+
+  if (sections.length === 1)
+    return (
+      <SidebarGroup>
+        <SidebarGroupLabel>Projects</SidebarGroupLabel>
+        <AddProject />
+        <MachineProjects current={current} section={sections[0]!} />
+      </SidebarGroup>
+    )
+
+  return sections.map((section) => (
+    <SidebarGroup key={section.environmentId}>
+      <SidebarGroupLabel>
+        <Inline gap="sm">
+          <StatusDot tone={section.state === null ? "success" : "warning"} />
+          <span>{section.name}</span>
+          {section.state === null ? null : (
+            <Text size="xs" tone="muted">
+              {section.state}
+            </Text>
+          )}
+        </Inline>
+      </SidebarGroupLabel>
+      {section.local ? <AddProject /> : null}
+      <MachineProjects current={current} section={section} />
+    </SidebarGroup>
+  ))
 }
 
 function AddProject() {
@@ -174,7 +202,6 @@ const PAGE_TITLE = new Map([
 ])
 
 export function Shell() {
-  const groups = useGroups()
   const note = useLive((s) => s.note)
   const leaf = useMatches().at(-1)
   const params: { project?: string } = leaf?.params ?? {}
@@ -192,18 +219,9 @@ export function Shell() {
             <SidebarGroup>
               <GlobalEntries routeId={leaf?.routeId} />
             </SidebarGroup>
-            <SidebarGroup>
-              <SidebarGroupLabel>Projects</SidebarGroupLabel>
-              <AddProject />
-              <SidebarMenu>
-                {groups.map((group) => (
-                  <ProjectItem current={current} group={group} key={group.key} />
-                ))}
-              </SidebarMenu>
-            </SidebarGroup>
+            <Projects current={{ project: current, env: search.env }} />
           </SidebarContent>
           <SidebarFooter>
-            <Machines />
             <ThemeToggle />
           </SidebarFooter>
         </Sidebar>
