@@ -108,6 +108,7 @@ export const EphemeralDefinitions = Event.inventory(
   SessionChanged,
   ProjectChanged,
   HarnessChanged,
+  Session.Event.TranscriptChanged,
   McpEvent.StatusChanged,
   McpEvent.ToolsChanged,
   McpEvent.ResourcesChanged,

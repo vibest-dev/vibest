@@ -50,6 +50,7 @@ const Identity = Schema.Struct({
   agent: SessionRow.fields.agent,
   directory: Schema.String,
   harness: Schema.String,
+  harnessSessionId: Schema.NullOr(Schema.String),
   parentSessionId: SessionRow.fields.parentSessionId,
 })
 
@@ -300,6 +301,7 @@ export const sessionReads = (sql: SqlClient.SqlClient, local: Environment.Id) =>
   sessionIdentity: Effect.fn("SessionStore.sessionIdentity")((id: string) =>
     sql<typeof Identity.Encoded>`SELECT a.id, a.project_id, a.agent, a.directory,
           coalesce(p.harness, '') AS harness,
+          p.harness_session_id,
           a.parent_session_id
         FROM session a
         LEFT JOIN process p ON p.session_id = a.id AND p.id = a.process_id

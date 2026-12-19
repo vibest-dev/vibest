@@ -47,6 +47,7 @@ import { SessionLive } from "@vibest/core/session/live"
 import { SessionLocks } from "@vibest/core/session/locks"
 import { Reconcile } from "@vibest/core/session/reconcile"
 import { SessionStore } from "@vibest/core/session/store"
+import { Transcript } from "@vibest/core/session/transcript"
 import { Typed } from "@vibest/core/session/typed"
 import { Update } from "@vibest/core/session/update"
 import { ToolOutput } from "@vibest/core/tool-output"
@@ -76,6 +77,7 @@ export const services = LayerNode.group([
   Location.node,
   Files.node,
   Vcs.node,
+  Transcript.node,
   Inbox.node,
   Subscriptions.node,
   Plugins.node,

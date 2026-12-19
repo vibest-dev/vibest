@@ -1,0 +1,206 @@
+import { Predicate, Schema } from "effect"
+
+import { GuidedError } from "./error.ts"
+import { Text } from "./text.ts"
+
+export * as Transcript from "./transcript.ts"
+
+const Ref = Schema.Struct({ ref: Schema.String, size: Schema.Int })
+
+const ToolRef = Schema.Struct({ ref: Schema.String, size: Schema.Int, title: Schema.String })
+
+export const TextPart = Schema.Struct({ type: Schema.Literal("text"), text: Schema.String })
+
+export const ReasoningPart = Schema.Struct({
+  type: Schema.Literal("reasoning"),
+  text: Schema.String,
+  providerMetadata: Schema.Struct({ vibest: Ref }),
+})
+
+const tool = {
+  type: Schema.Literal("dynamic-tool"),
+  toolName: Schema.String,
+  toolCallId: Schema.String,
+  input: Schema.Json,
+  callProviderMetadata: Schema.Struct({ vibest: ToolRef }),
+}
+
+export const ToolPart = Schema.Union([
+  Schema.Struct({ ...tool, state: Schema.Literal("input-available") }),
+  Schema.Struct({ ...tool, state: Schema.Literal("output-available"), output: Schema.Json }),
+  Schema.Struct({ ...tool, state: Schema.Literal("output-error"), errorText: Schema.String }),
+])
+
+export type ToolPart = typeof ToolPart.Type
+
+export const Edit = Schema.Struct({ path: Schema.String, added: Schema.Int, removed: Schema.Int })
+
+export const EditPart = Schema.Struct({ type: Schema.Literal("data-vibest-edit"), data: Edit })
+
+export const NoticeKind = Schema.Literals(["compacted", "cleared", "unsupported"])
+
+export const Notice = Schema.Struct({ kind: NoticeKind, text: Schema.String })
+
+export const NoticePart = Schema.Struct({ type: Schema.Literal("data-vibest-notice"), data: Notice })
+
+export const Part = Schema.Union([TextPart, ReasoningPart, ToolPart, EditPart, NoticePart]).annotate({
+  identifier: "SessionTranscriptPart",
+})
+
+export type Part = typeof Part.Type
+
+export const Metadata = Schema.Struct({ harness: Schema.String, time: Schema.optionalKey(Schema.Number) })
+
+export type Metadata = typeof Metadata.Type
+
+export type DataParts = {
+  readonly "vibest-edit": typeof Edit.Type
+  readonly "vibest-notice": typeof Notice.Type
+}
+
+export const Message = Schema.Struct({
+  id: Schema.String,
+  role: Schema.Literals(["user", "assistant"]),
+  metadata: Metadata,
+  parts: Schema.mutable(Schema.Array(Part)),
+}).annotate({ identifier: "VibestUIMessage" })
+
+export type Message = typeof Message.Type
+
+export const Page = Schema.Struct({
+  messages: Schema.Array(Message),
+  cursor: Schema.Struct({
+    before: Schema.NullOr(Schema.String),
+    after: Schema.NullOr(Schema.String),
+  }),
+  replaced: Schema.Boolean,
+}).annotate({ identifier: "SessionTranscript" })
+
+export type Page = typeof Page.Type
+
+export const PartContent = Schema.Struct({ part: Part }).annotate({ identifier: "SessionTranscriptPartContent" })
+
+export type PartContent = typeof PartContent.Type
+
+export const Answer = Schema.Union([Page, PartContent]).annotate({ identifier: "SessionTranscriptAnswer" })
+
+export class PartNotFound extends GuidedError<PartNotFound>()(
+  "TranscriptPartNotFound",
+  { part: Schema.String },
+  404,
+  (e) => ({
+    message: `no part ${e.part} in this session's transcript`,
+    action: "Read the transcript again and expand a part it lists; nothing was read.",
+  }),
+) {}
+
+export interface Line {
+  readonly ref: string
+  readonly text: string
+}
+
+export type Decode = (lines: ReadonlyArray<Line>) => ReadonlyArray<Message>
+
+const SUMMARY_TEXT = 200
+
+const cut = (text: string) => Text.cut(text, SUMMARY_TEXT)
+
+const lengthOf = (value: Schema.Json) => (Predicate.isString(value) ? value.length : JSON.stringify(value).length)
+
+export const reasoning = (ref: string, text: string): Part => ({
+  type: "reasoning",
+  text,
+  providerMetadata: { vibest: { ref, size: text.length } },
+})
+
+export interface ToolCall {
+  readonly ref: string
+  readonly toolCallId: string
+  readonly toolName: string
+  readonly title: string
+  readonly input: Schema.Json
+}
+
+export const toolCall = (call: ToolCall): ToolPart => ({
+  type: "dynamic-tool",
+  toolName: call.toolName,
+  toolCallId: call.toolCallId,
+  input: call.input,
+  state: "input-available",
+  callProviderMetadata: { vibest: { ref: call.ref, size: lengthOf(call.input), title: call.title } },
+})
+
+export const toolResult = (
+  part: ToolPart,
+  result: { readonly output: Schema.Json } | { readonly error: string },
+): ToolPart => {
+  const { type, toolName, toolCallId, input, callProviderMetadata } = part
+  const base = { type, toolName, toolCallId, input }
+  const size = lengthOf(input) + ("output" in result ? lengthOf(result.output) : result.error.length)
+  const vibest = { ...callProviderMetadata.vibest, size }
+
+  return "output" in result
+    ? { ...base, state: "output-available", output: result.output, callProviderMetadata: { vibest } }
+    : { ...base, state: "output-error", errorText: result.error, callProviderMetadata: { vibest } }
+}
+
+export const notice = (kind: typeof NoticeKind.Type, text: string): Part => ({
+  type: "data-vibest-notice",
+  data: { kind, text },
+})
+
+const isJsonObject = Schema.is(Schema.Record(Schema.String, Schema.Json))
+
+export const field = (input: Schema.Json | undefined, keys: ReadonlyArray<string>) => {
+  const record = isJsonObject(input) ? input : {}
+
+  return keys.map((key) => record[key]).find(Predicate.isString)
+}
+
+export const titleOf = (input: Schema.Json, keys: ReadonlyArray<string>) => {
+  const value = keys.map((key) => field(input, [key])).find((v) => v !== undefined && v !== "")
+
+  return value === undefined ? "" : cut(Text.firstLine(value, ""))
+}
+
+export const lineCount = (text: string) => (text === "" ? 0 : text.replace(/\n$/, "").split("\n").length)
+
+const PATH_KEYS = ["file_path", "notebook_path", "path", "TargetFile", "Path", "AbsolutePath", "File"]
+
+const summaryInput = (input: Schema.Json): Schema.Json => {
+  const path = field(input, PATH_KEYS)
+
+  return path === undefined ? null : { path: cut(path) }
+}
+
+export const summary = (part: Part): Part => {
+  switch (part.type) {
+    case "reasoning":
+      return { ...part, text: "" }
+    case "dynamic-tool": {
+      const input = summaryInput(part.input)
+
+      switch (part.state) {
+        case "input-available":
+          return { ...part, input }
+        case "output-available":
+          return { ...part, input, output: null }
+        case "output-error":
+          return { ...part, input, errorText: "failed" }
+      }
+    }
+  }
+
+  return part
+}
+
+export const refOf = (part: Part) => {
+  switch (part.type) {
+    case "reasoning":
+      return part.providerMetadata.vibest.ref
+    case "dynamic-tool":
+      return part.callProviderMetadata.vibest.ref
+  }
+
+  return undefined
+}

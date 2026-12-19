@@ -23,6 +23,7 @@ import { Environment } from "@vibest/schema/environment"
 import { AUTHORIZATION_HEADER, bearer, ENVIRONMENT_ID_HEADER, PROTOCOL_HEADER } from "@vibest/schema/headers"
 import { Project } from "@vibest/schema/project"
 import { Session } from "@vibest/schema/session"
+import { Transcript } from "@vibest/schema/transcript"
 import * as TcpListener from "@vibest/server/tcp-listener"
 import { Deferred, Effect, FileSystem, type Layer, Schema, type Scope } from "effect"
 import { SqlClient } from "effect/sql"
@@ -365,6 +366,22 @@ test("tcp", "an invalid bearer token prevents local and peer writes", ({ a, b, r
       assert.strictEqual(result.status, 401)
       assert.deepStrictEqual(result.owners, [])
     }
+  }),
+)
+
+test("unix", "the session transcript of a peer's session is read on that peer", ({ b, request }) =>
+  Effect.gen(function* () {
+    const { entryId } = yield* entryOn(b)
+    const path = `/api/experimental/session/${entryId}/transcript`
+
+    const here = yield* request(path)
+    assert.strictEqual(here.status, 404, JSON.stringify(here.body))
+
+    const there = yield* request(path, b.id)
+    assert.strictEqual(there.status, 200, JSON.stringify(there.body))
+    assert.deepStrictEqual(Schema.decodeUnknownSync(Transcript.Page)(there.body).messages[0]!.parts, [
+      Transcript.notice("unsupported", "vibest cannot read pi transcripts yet"),
+    ])
   }),
 )
 
