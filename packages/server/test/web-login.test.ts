@@ -20,8 +20,8 @@ describe("the web login", () => {
       const web = yield* WebLogin.Service
       yield* web.listen("http://127.0.0.1:4100")
 
-      const url = yield* web.open("/web/p/prj_1/files/artifacts/x.md")
-      assert.match(url, /^http:\/\/127\.0\.0\.1:4100\/web\/enter\?ticket=[0-9a-f]{64}&next=%2Fweb%2Fp%2Fprj_1/)
+      const url = yield* web.open("/p/prj_1/files/artifacts/x.md")
+      assert.match(url, /^http:\/\/127\.0\.0\.1:4100\/auth\/enter\?ticket=[0-9a-f]{64}&next=%2Fp%2Fprj_1/)
 
       const cookie = yield* web.enter(ticketOf(url))
       assert.isTrue(Option.isSome(cookie))
@@ -37,8 +37,8 @@ describe("the web login", () => {
       const web = yield* WebLogin.Service
       yield* web.listen("http://127.0.0.1:4100")
 
-      const late = yield* web.open("/web/")
-      const inTime = yield* web.open("/web/")
+      const late = yield* web.open("/")
+      const inTime = yield* web.open("/")
       yield* TestClock.adjust(WebLogin.TICKET_MS - 1)
       assert.isTrue(Option.isSome(yield* web.enter(ticketOf(inTime))))
       yield* TestClock.adjust(1)

@@ -20,12 +20,12 @@ describe("the web UI on the TCP listener", () => {
         "POST",
         "/api/web",
         { [AUTHORIZATION_HEADER]: bearer(info.token), ...protocol },
-        JSON.stringify({ next: "/web/p/prj_1" }),
+        JSON.stringify({ next: "/p/prj_1" }),
       )
 
       assert.strictEqual(opened.status, 200, opened.body)
       const url = (JSON.parse(opened.body) as { readonly url: string }).url
-      assert.isTrue(url.startsWith(`${info.url}/web/enter?ticket=`), url)
+      assert.isTrue(url.startsWith(`${info.url}/auth/enter?ticket=`), url)
       const enter = url.slice(info.url.length)
 
       const head = yield* httpRequest(info.port, "HEAD", enter, { host })
@@ -35,26 +35,26 @@ describe("the web UI on the TCP listener", () => {
 
       const entered = yield* httpRequest(info.port, "GET", enter, { host, "sec-fetch-site": "none" })
       assert.strictEqual(entered.status, 303, entered.body)
-      assert.strictEqual(entered.headers.location, "/web/p/prj_1")
+      assert.strictEqual(entered.headers.location, "/p/prj_1")
       const setCookie = entered.headers["set-cookie"]?.[0] ?? ""
       assert.match(setCookie, new RegExp(`^vibest_web_${info.port}=[0-9a-f]{64}; Path=/; HttpOnly; SameSite=Strict$`))
       const cookie = setCookie.split(";")[0]!
 
       assert.strictEqual((yield* httpRequest(info.port, "GET", enter, { host })).status, 403)
 
-      const shell = yield* httpRequest(info.port, "GET", "/web/p/prj_1", { host, cookie })
+      const shell = yield* httpRequest(info.port, "GET", "/p/prj_1", { host, cookie })
       assert.strictEqual(shell.status, 200)
       assert.strictEqual(shell.headers["cache-control"], "no-cache")
       assert.match(String(shell.headers["content-security-policy"]), /frame-ancestors 'none'/)
 
-      const asset = yield* httpRequest(info.port, "GET", "/web/assets/app-1a2b.js", { host, cookie })
+      const asset = yield* httpRequest(info.port, "GET", "/assets/app-1a2b.js", { host, cookie })
       assert.strictEqual(asset.status, 200)
       assert.strictEqual(asset.headers["cache-control"], "public, max-age=31536000, immutable")
-      assert.strictEqual((yield* httpRequest(info.port, "GET", "/web/assets/none.js", { host, cookie })).status, 404)
+      assert.strictEqual((yield* httpRequest(info.port, "GET", "/assets/none.js", { host, cookie })).status, 404)
 
-      const signedOut = yield* httpRequest(info.port, "GET", "/web/", { host })
+      const signedOut = yield* httpRequest(info.port, "GET", "/", { host })
       assert.strictEqual(signedOut.status, 401)
-      const wrongHost = yield* httpRequest(info.port, "GET", "/web/", { host: "evil.example", cookie })
+      const wrongHost = yield* httpRequest(info.port, "GET", "/", { host: "evil.example", cookie })
       assert.strictEqual(wrongHost.status, 403)
 
       for (const refused of [signedOut, wrongHost]) {
@@ -64,7 +64,15 @@ describe("the web UI on the TCP listener", () => {
       }
 
       const otherPort = cookie.replace(`vibest_web_${info.port}=`, "vibest_web_1=")
-      assert.strictEqual((yield* httpRequest(info.port, "GET", "/web/", { host, cookie: otherPort })).status, 401)
+      assert.strictEqual((yield* httpRequest(info.port, "GET", "/", { host, cookie: otherPort })).status, 401)
+
+      const unknownApi = yield* httpRequest(info.port, "GET", "/api/nosuch", {
+        [AUTHORIZATION_HEADER]: bearer(info.token),
+        ...protocol,
+      })
+
+      assert.strictEqual(unknownApi.status, 404)
+      assert.notInclude(unknownApi.body, "<!doctype html>")
 
       const fromPage = { host, cookie, origin: info.url, "sec-fetch-site": "same-origin", ...protocol }
       const listed = yield* httpRequest(info.port, "GET", "/api/session", fromPage)
@@ -101,11 +109,11 @@ describe("the web UI on the TCP listener", () => {
         const repo = yield* makeRepository
         const raw = yield* client
 
-        const user = yield* (yield* asCli(raw, repo))["server.web"]["web.open"]({ payload: { next: "/web/" } })
-        assert.isTrue(user.url.startsWith(`${info.url}/web/enter?ticket=`), user.url)
+        const user = yield* (yield* asCli(raw, repo))["server.web"]["web.open"]({ payload: { next: "/" } })
+        assert.isTrue(user.url.startsWith(`${info.url}/auth/enter?ticket=`), user.url)
 
         const agent = yield* (yield* asEntry(raw, repo))["server.web"]
-          ["web.open"]({ payload: { next: "/web/" } })
+          ["web.open"]({ payload: { next: "/" } })
           .pipe(Effect.exit)
 
         assert.isTrue(Exit.isFailure(agent))

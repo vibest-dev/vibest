@@ -13,6 +13,7 @@ const admit = (
   facts: { bearer?: boolean; cookie?: boolean } = {},
 ) =>
   Web.admission({
+    method: "GET",
     path,
     host,
     read: (name) => headers[name],
@@ -48,13 +49,24 @@ describe("who the TCP listener admits", () => {
       })
   })
 
-  it("pages need the cookie and this Host; /web/enter needs only the Host", () => {
+  it("every GET outside /api and /openapi.json is a page; the API keeps its own rules", () => {
+    assert.isTrue(Web.isPage("GET", "/"))
+    assert.isTrue(Web.isPage("HEAD", "/p/prj_1/agents/ses_1"))
+    assert.isTrue(Web.isPage("GET", "/apis"))
+    assert.isFalse(Web.isPage("GET", "/api"))
+    assert.isFalse(Web.isPage("GET", "/api/nosuch"))
+    assert.isFalse(Web.isPage("GET", "/openapi.json"))
+    assert.isFalse(Web.isPage("POST", "/p/prj_1"))
+    assert.deepInclude(admit("/api/nosuch", { host }, { cookie: true }), { status: 403 })
+  })
+
+  it("pages need the cookie and this Host; /auth/enter needs only the Host", () => {
     const navigation = { host, "sec-fetch-site": "none" }
-    assert.strictEqual(admit("/web/", navigation, { cookie: true }).type, "page")
-    assert.strictEqual(admit("/web/enter", navigation).type, "page")
-    assert.deepInclude(admit("/web/", navigation), { status: 401 })
-    assert.deepInclude(admit("/web/", { host: "evil.example:4100" }, { cookie: true }), { status: 403 })
-    assert.deepInclude(admit("/web/", { host, origin: "http://evil.example" }, { cookie: true }), { status: 403 })
+    assert.strictEqual(admit("/", navigation, { cookie: true }).type, "page")
+    assert.strictEqual(admit("/auth/enter", navigation).type, "page")
+    assert.deepInclude(admit("/", navigation), { status: 401 })
+    assert.deepInclude(admit("/", { host: "evil.example:4100" }, { cookie: true }), { status: 403 })
+    assert.deepInclude(admit("/", { host, origin: "http://evil.example" }, { cookie: true }), { status: 403 })
   })
 })
 
@@ -84,25 +96,23 @@ const serve = (
     ),
   ).pipe(Effect.provide(WebAssets.testLayer({ "index.html": "<!doctype html>", "assets/app-1a2b.js": "export {}" })))
 
-describe("the pages vibestd serves under /web", () => {
-  it.effect("/web/enter sets the cookie and redirects to next once the ticket is good", () =>
+describe("the pages vibestd serves at the root", () => {
+  it.effect("/auth/enter sets the cookie and redirects to next once the ticket is good", () =>
     Effect.gen(function* () {
-      const entered = yield* serve("/web/enter", { ticket: "t1", next: "/web/p/prj_1" })
+      const entered = yield* serve("/auth/enter", { ticket: "t1", next: "/p/prj_1" })
       assert.strictEqual(entered.status, 303)
-      assert.strictEqual(entered.headers.location, "/web/p/prj_1")
+      assert.strictEqual(entered.headers.location, "/p/prj_1")
       const cookie = entered.cookies.cookies["vibest_web_4100"]
       assert.strictEqual(cookie?.value, "c00k1e")
       assert.deepInclude(cookie?.options, { httpOnly: true, sameSite: "strict", path: "/" })
 
-      assert.strictEqual(
-        (yield* serve("/web/enter", { ticket: "t1", next: "https://evil.example" })).headers.location,
-        "/web/",
-      )
-      assert.strictEqual((yield* serve("/web/enter", { ticket: "t2", next: "/web/" })).status, 403)
+      for (const next of ["https://evil.example", "//evil.example", "/\\evil.example", "/api/session"])
+        assert.strictEqual((yield* serve("/auth/enter", { ticket: "t1", next })).headers.location, "/")
+      assert.strictEqual((yield* serve("/auth/enter", { ticket: "t2", next: "/" })).status, 403)
     }),
   )
 
-  it.effect("/web/enter refuses HEAD, other methods and cross-site requests without spending the ticket", () =>
+  it.effect("/auth/enter refuses HEAD, other methods and cross-site requests without spending the ticket", () =>
     Effect.gen(function* () {
       const spent: Array<string> = []
 
@@ -111,7 +121,7 @@ describe("the pages vibestd serves under /web", () => {
         enter: (ticket: string) => Effect.sync(() => (spent.push(ticket), Option.some("c"))),
       }
 
-      const enter = { ticket: "t1", next: "/web/" }
+      const enter = { ticket: "t1", next: "/" }
 
       for (const refused of [
         { method: "HEAD" },
@@ -119,7 +129,7 @@ describe("the pages vibestd serves under /web", () => {
         { headers: { "sec-fetch-site": "cross-site" } },
         { headers: { "sec-fetch-site": "same-site" } },
       ]) {
-        const answer = yield* serve("/web/enter", enter, { ...refused, login })
+        const answer = yield* serve("/auth/enter", enter, { ...refused, login })
         assert.strictEqual(answer.status, 403)
         assert.strictEqual(answer.headers["x-content-type-options"], "nosniff")
       }
@@ -128,7 +138,7 @@ describe("the pages vibestd serves under /web", () => {
 
       for (const site of [undefined, "none", "same-origin"])
         assert.strictEqual(
-          (yield* serve("/web/enter", enter, { headers: site === undefined ? {} : { "sec-fetch-site": site }, login }))
+          (yield* serve("/auth/enter", enter, { headers: site === undefined ? {} : { "sec-fetch-site": site }, login }))
             .status,
           303,
         )
@@ -139,17 +149,17 @@ describe("the pages vibestd serves under /web", () => {
 
   it.effect("assets are immutable, the page shell is no-cache, an unknown asset is 404; all carry the CSP", () =>
     Effect.gen(function* () {
-      const asset = yield* serve("/web/assets/app-1a2b.js")
+      const asset = yield* serve("/assets/app-1a2b.js")
       assert.strictEqual(asset.status, 200)
       assert.strictEqual(asset.headers["cache-control"], "public, max-age=31536000, immutable")
       assert.match(asset.headers["content-type"] ?? "", /^text\/javascript/)
 
-      const shell = yield* serve("/web/p/prj_1/agents/ses_1")
+      const shell = yield* serve("/p/prj_1/agents/ses_1")
       assert.strictEqual(shell.status, 200)
       assert.strictEqual(shell.headers["cache-control"], "no-cache")
       assert.match(shell.headers["content-type"] ?? "", /^text\/html/)
 
-      const missing = yield* serve("/web/assets/gone.js")
+      const missing = yield* serve("/assets/gone.js")
       assert.strictEqual(missing.status, 404)
 
       for (const response of [asset, shell, missing]) {

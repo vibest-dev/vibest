@@ -51,7 +51,7 @@ export const make = Effect.gen(function* () {
       const ticket = yield* token
       tickets.set(ticket, now + TICKET_MS)
 
-      return `${yield* Deferred.await(origin)}/web/enter?${UrlParams.toString(UrlParams.fromInput({ ticket, next }))}`
+      return `${yield* Deferred.await(origin)}/auth/enter?${UrlParams.toString(UrlParams.fromInput({ ticket, next }))}`
     }),
     enter: Effect.fn("WebLogin.enter")(function* (ticket: string) {
       const expires = tickets.get(ticket)

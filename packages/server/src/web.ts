@@ -1,4 +1,5 @@
 import { PROTOCOL_HEADER } from "@vibest/schema/headers"
+import { nextPattern } from "@vibest/schema/web"
 import { Effect, Option, Predicate } from "effect"
 import { HttpServerResponse } from "effect/http"
 
@@ -43,9 +44,14 @@ export type Admission =
 
 const refused = (status: 401 | 403, message: string): Admission => ({ type: "refused", status, message })
 
-export const isPage = (path: string) => path === "/web" || path.startsWith("/web/")
+export const ENTER = "/auth/enter"
+
+const isApi = (path: string) => path === "/api" || path.startsWith("/api/") || path === "/openapi.json"
+
+export const isPage = (method: string, path: string) => (method === "GET" || method === "HEAD") && !isApi(path)
 
 export const admission = (request: {
+  readonly method: string
   readonly path: string
   readonly host: string
   readonly read: (name: string) => string | undefined
@@ -56,10 +62,10 @@ export const admission = (request: {
   const origin = read("origin")
   const ours = read("host") === host && (origin === undefined || origin === `http://${host}`)
 
-  if (isPage(path)) {
+  if (isPage(request.method, path)) {
     if (!ours) return refused(403, `open the web UI at http://${host}`)
 
-    if (path === "/web/enter" || request.cookie) return { type: "page" }
+    if (path === ENTER || request.cookie) return { type: "page" }
 
     return refused(401, "not signed in: open the web UI again from herdr-app or with vibest web")
   }
@@ -115,7 +121,7 @@ export const page = Effect.fn("Web.page")(function* (
 ) {
   const { path, query } = request
 
-  if (path === "/web/enter") {
+  if (path === ENTER) {
     if (!navigation(request))
       return secured(text("Open this link in the browser's address bar, as a plain GET navigation.", 403))
     const cookie = yield* login.enter(param(query, "ticket"))
@@ -127,7 +133,7 @@ export const page = Effect.fn("Web.page")(function* (
     const next = param(query, "next")
 
     return secured(
-      HttpServerResponse.redirect(next.startsWith("/web/") ? next : "/web/", { status: 303 }).pipe(
+      HttpServerResponse.redirect(nextPattern.test(next) ? next : "/", { status: 303 }).pipe(
         HttpServerResponse.setCookieUnsafe(request.cookie, cookie.value, {
           httpOnly: true,
           sameSite: "strict",
@@ -137,8 +143,8 @@ export const page = Effect.fn("Web.page")(function* (
     )
   }
 
-  if (path.startsWith("/web/assets/")) {
-    const asset = path.slice("/web/".length)
+  if (path.startsWith("/assets/")) {
+    const asset = path.slice(1)
     const body = yield* assets.read(asset)
 
     return secured(

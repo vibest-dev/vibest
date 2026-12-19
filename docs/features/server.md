@@ -130,21 +130,22 @@ secrets redacted, as its answers do. `--full` prints the whole answer on stdout 
 ## D18. Web UI sign-in
 
 `vibest web` (the `web.open` operation) prints a link to vibestd's web UI on its TCP listener,
-`http://127.0.0.1:<port>/web/enter?ticket=…&next=…`; `vibest web <path> [--to <session>]` opens a file of the
+`http://127.0.0.1:<port>/auth/enter?ticket=…&next=…`; `vibest web <path> [--to <session>]` opens a file of the
 project's folder for review instead of Home. Only the user's own callers may ask for it (the CLI outside a session,
 herdr-app over TCP); an agent session is refused with `Forbidden`, since the link signs a browser in as the user, and
 opens an attention item instead to show the person something. The ticket is good for one sign-in within 60 seconds,
 and only a plain `GET` navigation spends it (`Sec-Fetch-Site` absent, `none` or `same-origin`); `HEAD`, another
 method or a cross-site request is refused and leaves the ticket valid. The sign-in sets the cookie
-`vibest_web_<port>` (HttpOnly, SameSite=Strict, `Path=/`, valid until vibestd stops) and redirects to `next`; the
-bearer token never reaches the browser. The cookie is named after the listener's port because browsers do not keep
+`vibest_web_<port>` (HttpOnly, SameSite=Strict, `Path=/`, valid until vibestd stops) and redirects to `next`
+(a path that starts with `/`, not `//` or `/api`; anything else goes to `/`); the bearer token never reaches the browser. The cookie is named after the listener's port because browsers do not keep
 cookies apart by port: two vibestd homes on one machine each keep their own sign-in. The browser also sends it to any
 other server on `127.0.0.1`; that is accepted, because a local process of the same user can already read the bearer
 token, so the cookie gives it nothing more.
 
-With that cookie and `Host: 127.0.0.1:<port>`, `GET /web/*` serves the page (assets under `/web/assets/` cached as
-immutable, every other path the `no-cache` page shell), and the page's own `/api` calls are the user, as a bearer
+The web UI is served at the root, as OpenCode does: `/api/*` and `/openapi.json` stay the API (an unknown `/api` path
+is 404, never the page). With that cookie and `Host: 127.0.0.1:<port>`, every other `GET` serves the page (hashed
+assets under `/assets/` cached as immutable, every other path the `no-cache` page shell), and the page's own `/api` calls are the user, as a bearer
 call is, when they also send `vibest-protocol`, `Sec-Fetch-Site: same-origin` and no foreign `Origin`. A wrong
-`Host` or `Origin` is 403, a page without the cookie 401. Every `/web` answer, refusals included, carries
+`Host` or `Origin` is 403, a page without the cookie 401. Every page answer, refusals included, carries
 `Content-Security-Policy: default-src 'self'` (with inline styles, `data:` images and no framing),
 `X-Content-Type-Options: nosniff` and `Referrer-Policy: no-referrer`.

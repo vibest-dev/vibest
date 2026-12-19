@@ -115,6 +115,7 @@ const listener = Layer.unwrap(
           const url = new URL(`http://127.0.0.1${request.url}`)
 
           const admitted = Web.admission({
+            method: request.method,
             path: url.pathname,
             host,
             read,
@@ -134,7 +135,7 @@ const listener = Layer.unwrap(
                     headers: { "www-authenticate": "Bearer" },
                   })
 
-            return Web.isPage(url.pathname) ? Web.secured(answer) : answer
+            return Web.isPage(request.method, url.pathname) ? Web.secured(answer) : answer
           }
 
           if (admitted.type === "page")

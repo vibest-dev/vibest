@@ -26,7 +26,7 @@ func webOpen(m *Matches) int {
 	if path == nil && to != nil {
 		return invalidInput(m, "--to needs a path: the document its comments are about")
 	}
-	next := "/web/"
+	next := "/"
 	if path != nil {
 		caller, ok := callerOf(m)
 		if !ok {
@@ -39,7 +39,7 @@ func webOpen(m *Matches) int {
 		if project == "" {
 			return exitText("vibest web <path> opens a file of a project's folder: run it inside the project")
 		}
-		next = "/web/p/" + url.PathEscape(project) + "/files/" + escapedPath(*path)
+		next = "/p/" + url.PathEscape(project) + "/files/" + escapedPath(*path)
 		if to != nil {
 			next += "?to=" + url.QueryEscape(*to)
 		}

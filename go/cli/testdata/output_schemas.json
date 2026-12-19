@@ -921,8 +921,7 @@
         "properties": {
           "next": {
             "type": "string",
-            "pattern": "^\\/web\\/",
-            "description": "The web UI page to open after signing in, such as /web/ (Home)"
+            "description": "The web UI page to open after signing in: a path that starts with / but not // or /api, such as / (Home)"
           }
         },
         "required": [
@@ -11624,7 +11623,7 @@
         "type": "apiKey",
         "in": "cookie",
         "name": "vibest_web_<port>",
-        "description": "TCP only: the web UI's sign-in, set by GET /web/enter with a one-time ticket from web.open (HttpOnly, SameSite=Strict, valid until vibestd stops)"
+        "description": "TCP only: the web UI's sign-in, set by GET /auth/enter with a one-time ticket from web.open (HttpOnly, SameSite=Strict, valid until vibestd stops)"
       }
     }
   },

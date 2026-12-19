@@ -27,6 +27,6 @@ export const WebGroup = endpoints
   .annotateMerge(
     OpenApi.annotations({
       title: "web",
-      description: "The browser interface vibestd serves under /web: a signed-in link to one of its pages",
+      description: "The browser interface vibestd serves on its TCP listener: a signed-in link to one of its pages",
     }),
   )

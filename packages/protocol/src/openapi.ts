@@ -152,7 +152,7 @@ export const withContract =
       in: "cookie",
       name: "vibest_web_<port>",
       description:
-        "TCP only: the web UI's sign-in, set by GET /web/enter with a one-time ticket from web.open (HttpOnly, SameSite=Strict, valid until vibestd stops)",
+        "TCP only: the web UI's sign-in, set by GET /auth/enter with a one-time ticket from web.open (HttpOnly, SameSite=Strict, valid until vibestd stops)",
     }
 
     return {

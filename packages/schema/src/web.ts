@@ -2,9 +2,12 @@ import { Schema } from "effect"
 
 export * as Web from "./web.ts"
 
+export const nextPattern = /^\/(?![/\\]|api(\/|$))/
+
 export const OpenInput = Schema.Struct({
-  next: Schema.String.check(Schema.isStartingWith("/web/")).annotate({
-    description: "The web UI page to open after signing in, such as /web/ (Home)",
+  next: Schema.String.check(Schema.isPattern(nextPattern)).annotate({
+    description:
+      "The web UI page to open after signing in: a path that starts with / but not // or /api, such as / (Home)",
   }),
 }).annotate({ identifier: "WebOpenInput" })
 
