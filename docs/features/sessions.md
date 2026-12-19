@@ -291,7 +291,7 @@ message that called it; it reads the file from that last message's line on. More
 message no longer on the active branch (a Claude rewind), answers the latest page with `replaced: true`, and the view
 starts over from it. A partial last line is left out until it ends. A new harness session id (Claude's `/clear`)
 starts a new transcript: `after` then answers its latest page with `replaced: true`. Pages carry no reasoning text,
-tool output or error text (a failed tool call says only `failed`); `part=<ref>` answers one part's full content. Each accepted hook report (a prompt, a tool call, a turn end) emits
+tool input beyond its path, tool output or error text (a failed tool call says only `failed`); `part=<ref>` answers one part's full content. Each accepted hook report (a prompt, a tool call, a turn end) emits
 `session.transcript.changed` on the event stream. Claude and agy are read; another harness answers one
 `unsupported` notice. The first page and `before` decode the whole file; `after` and `part` read from their byte
 offset on.
