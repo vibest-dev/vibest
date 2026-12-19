@@ -3,7 +3,9 @@ import { cva, type VariantProps } from "class-variance-authority"
 import type * as React from "react"
 
 export function Page({ className, ...props }: React.ComponentProps<"div">): React.ReactElement {
-  return <div className={cn("flex w-full flex-col gap-4 p-4", className)} data-slot="page" {...props} />
+  return (
+    <div className={cn("mx-auto flex w-full max-w-4xl flex-col gap-4 p-4", className)} data-slot="page" {...props} />
+  )
 }
 
 export function PageHeader({
@@ -64,7 +66,7 @@ export function Inline({
 
 export function Split({ main, aside }: { main: React.ReactNode; aside: React.ReactNode }): React.ReactElement {
   return (
-    <div className="grid w-full gap-4 p-4 lg:grid-cols-[minmax(0,1fr)_340px]" data-slot="split">
+    <div className="mx-auto grid w-full max-w-6xl gap-4 p-4 lg:grid-cols-[minmax(0,1fr)_340px]" data-slot="split">
       <div className="flex min-w-0 flex-col gap-3">{main}</div>
       <aside className="flex min-w-0 flex-col gap-3 lg:sticky lg:top-4 lg:max-h-[calc(100svh-6rem)] lg:self-start lg:overflow-y-auto">
         {aside}
