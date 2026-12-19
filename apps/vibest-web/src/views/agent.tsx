@@ -20,7 +20,7 @@ import {
 } from "@vibest/ui"
 import type { Schema as EffectSchema } from "effect"
 import { Predicate } from "effect"
-import { BotIcon, BrainIcon, FilePenIcon, InfoIcon, WrenchIcon } from "lucide-react"
+import { BrainIcon, FilePenIcon, InfoIcon, WrenchIcon } from "lucide-react"
 import { useLayoutEffect, useRef, useState } from "react"
 import type * as React from "react"
 
@@ -262,9 +262,11 @@ export function AgentView({
 
   const header = (
     <>
-      <Glyph icon={BotIcon} label={s.session.harness} />
       <Text truncate weight="medium">
         {s.session.title}
+      </Text>
+      <Text size="xs" tone="muted">
+        {s.session.harness}
       </Text>
       <StatusWord status={shownStatus(s)} />
       {card.issues.map((issue) => (

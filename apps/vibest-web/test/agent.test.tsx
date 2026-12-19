@@ -84,6 +84,7 @@ describe("Agent view", () => {
 
     expect(within(header).getByText("Runner")).toBeDefined()
     expect(within(header).getByText("Working")).toBeDefined()
+    expect(within(header).getByText("pi")).toBeDefined()
     expect(within(header).getByText("I-1")).toBeDefined()
     expect(screen.getByText("cleanly").tagName).toBe("STRONG")
     expect(screen.getByText("Reasoning")).toBeDefined()
