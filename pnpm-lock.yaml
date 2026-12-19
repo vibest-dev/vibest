@@ -202,8 +202,8 @@ catalogs:
       specifier: 2.4.4
       version: 2.4.4
     '@types/bun':
-      specifier: 1.4.5
-      version: 1.4.5
+      specifier: 1.5.0
+      version: 1.5.0
     vitest:
       specifier: 5.1.2
       version: 5.1.2
@@ -254,7 +254,7 @@ importers:
     devDependencies:
       '@types/bun':
         specifier: 'catalog:'
-        version: 1.4.5
+        version: 1.5.0
       '@vibest/typescript':
         specifier: workspace:*
         version: link:../tools/typescript
@@ -273,7 +273,7 @@ importers:
     devDependencies:
       '@types/bun':
         specifier: 'catalog:'
-        version: 1.4.5
+        version: 1.5.0
       '@vibest/typescript':
         specifier: workspace:*
         version: link:../../tools/typescript
@@ -349,7 +349,7 @@ importers:
     devDependencies:
       '@types/bun':
         specifier: 'catalog:'
-        version: 1.4.5
+        version: 1.5.0
       '@vibest/client':
         specifier: workspace:*
         version: link:../packages/client
@@ -380,7 +380,7 @@ importers:
         version: 4.1.7(effect@4.1.7)(vitest@5.1.2(@types/node@26.6.11)(happy-dom@21.0.4)(vite@8.3.4(@types/node@26.6.11)(jiti@2.7.0)(yaml@2.9.0)))
       '@types/bun':
         specifier: 'catalog:'
-        version: 1.4.5
+        version: 1.5.0
       '@vibest/skills':
         specifier: workspace:*
         version: link:../../skills
@@ -416,7 +416,7 @@ importers:
         version: 2.4.4
       '@types/bun':
         specifier: 'catalog:'
-        version: 1.4.5
+        version: 1.5.0
       '@vibest/a2ui':
         specifier: workspace:*
         version: link:../a2ui
@@ -519,7 +519,7 @@ importers:
         version: 4.1.7(effect@4.1.7)(vitest@5.1.2(@types/node@26.6.11)(happy-dom@21.0.4)(vite@8.3.4(@types/node@26.6.11)(jiti@2.7.0)(yaml@2.9.0)))
       '@types/bun':
         specifier: 'catalog:'
-        version: 1.4.5
+        version: 1.5.0
       '@vibest/typescript':
         specifier: workspace:*
         version: link:../../tools/typescript
@@ -556,7 +556,7 @@ importers:
         version: 4.1.7(effect@4.1.7)(vitest@5.1.2(@types/node@26.6.11)(happy-dom@21.0.4)(vite@8.3.4(@types/node@26.6.11)(jiti@2.7.0)(yaml@2.9.0)))
       '@types/bun':
         specifier: 'catalog:'
-        version: 1.4.5
+        version: 1.5.0
       '@vibest/typescript':
         specifier: workspace:*
         version: link:../../tools/typescript
@@ -599,7 +599,7 @@ importers:
         version: 4.1.7(effect@4.1.7)(vitest@5.1.2(@types/node@26.6.11)(happy-dom@21.0.4)(vite@8.3.4(@types/node@26.6.11)(jiti@2.7.0)(yaml@2.9.0)))
       '@types/bun':
         specifier: 'catalog:'
-        version: 1.4.5
+        version: 1.5.0
       '@vibest/client':
         specifier: workspace:*
         version: link:../client
@@ -623,7 +623,7 @@ importers:
     devDependencies:
       '@types/bun':
         specifier: 'catalog:'
-        version: 1.4.5
+        version: 1.5.0
       '@vibest/harness-build':
         specifier: workspace:*
         version: link:../../tools/harness-build
@@ -650,7 +650,7 @@ importers:
         version: 4.1.7(effect@4.1.7)(vitest@5.1.2(@types/node@26.6.11)(happy-dom@21.0.4)(vite@8.3.4(@types/node@26.6.11)(jiti@2.7.0)(yaml@2.9.0)))
       '@types/bun':
         specifier: 'catalog:'
-        version: 1.4.5
+        version: 1.5.0
       '@vibest/harness-build':
         specifier: workspace:*
         version: link:../../tools/harness-build
@@ -677,7 +677,7 @@ importers:
     devDependencies:
       '@types/bun':
         specifier: 'catalog:'
-        version: 1.4.5
+        version: 1.5.0
       '@vibest/harness-build':
         specifier: workspace:*
         version: link:../../tools/harness-build
@@ -717,7 +717,7 @@ importers:
         version: 4.1.7(effect@4.1.7)(vitest@5.1.2(@types/node@26.6.11)(happy-dom@21.0.4)(vite@8.3.4(@types/node@26.6.11)(jiti@2.7.0)(yaml@2.9.1)))
       '@types/bun':
         specifier: 'catalog:'
-        version: 1.4.5
+        version: 1.5.0
       '@vibest/harness-build':
         specifier: workspace:*
         version: link:../../tools/harness-build
@@ -760,7 +760,7 @@ importers:
         version: 4.1.7(effect@4.1.7)(vitest@5.1.2(@types/node@26.6.11)(happy-dom@21.0.4)(vite@8.3.4(@types/node@26.6.11)(jiti@2.7.0)(yaml@2.9.0)))
       '@types/bun':
         specifier: 'catalog:'
-        version: 1.4.5
+        version: 1.5.0
       '@vibest/harness-build':
         specifier: workspace:*
         version: link:../../tools/harness-build
@@ -788,7 +788,7 @@ importers:
         version: 4.1.7(effect@4.1.7)(vitest@5.1.2(@types/node@26.6.11)(happy-dom@21.0.4)(vite@8.3.4(@types/node@26.6.11)(jiti@2.7.0)(yaml@2.9.0)))
       '@types/bun':
         specifier: 'catalog:'
-        version: 1.4.5
+        version: 1.5.0
       '@vibest/typescript':
         specifier: workspace:*
         version: link:../../tools/typescript
@@ -813,7 +813,7 @@ importers:
         version: 4.1.7(effect@4.1.7)(vitest@5.1.2(@types/node@26.6.11)(happy-dom@21.0.4)(vite@8.3.4(@types/node@26.6.11)(jiti@2.7.0)(yaml@2.9.0)))
       '@types/bun':
         specifier: 'catalog:'
-        version: 1.4.5
+        version: 1.5.0
       '@vibest/typescript':
         specifier: workspace:*
         version: link:../../tools/typescript
@@ -853,7 +853,7 @@ importers:
         version: 4.1.7(effect@4.1.7)
       '@types/bun':
         specifier: 'catalog:'
-        version: 1.4.5
+        version: 1.5.0
       '@vibest/typescript':
         specifier: workspace:*
         version: link:../../tools/typescript
@@ -872,7 +872,7 @@ importers:
     devDependencies:
       '@types/bun':
         specifier: 'catalog:'
-        version: 1.4.5
+        version: 1.5.0
       '@vibest/library':
         specifier: workspace:*
         version: link:../../tools/library
@@ -949,7 +949,7 @@ importers:
         version: 4.1.7(effect@4.1.7)(vitest@5.1.2(@types/node@26.6.11)(happy-dom@21.0.4)(vite@8.3.4(@types/node@26.6.11)(jiti@2.7.0)(yaml@2.9.0)))
       '@types/bun':
         specifier: 'catalog:'
-        version: 1.4.5
+        version: 1.5.0
       '@vibest/core':
         specifier: workspace:*
         version: link:../core
@@ -1018,7 +1018,7 @@ importers:
         version: 4.1.7(effect@4.1.7)(vitest@5.1.2(@types/node@26.6.11)(happy-dom@21.0.4)(vite@8.3.4(@types/node@26.6.11)(jiti@2.7.0)(yaml@2.9.0)))
       '@types/bun':
         specifier: 'catalog:'
-        version: 1.4.5
+        version: 1.5.0
       '@vibest/typescript':
         specifier: workspace:*
         version: link:../../tools/typescript
@@ -1055,7 +1055,7 @@ importers:
         version: 4.1.7(effect@4.1.7)(vitest@5.1.2(@types/node@26.6.11)(happy-dom@21.0.4)(vite@8.3.4(@types/node@26.6.11)(jiti@2.7.0)(yaml@2.9.1)))
       '@types/bun':
         specifier: 'catalog:'
-        version: 1.4.5
+        version: 1.5.0
       '@vibest/typescript':
         specifier: workspace:*
         version: link:../../tools/typescript
@@ -1089,7 +1089,7 @@ importers:
         version: 4.1.7(effect@4.1.7)(vitest@5.1.2(@types/node@26.6.11)(happy-dom@21.0.4)(vite@8.3.4(@types/node@26.6.11)(jiti@2.7.0)(yaml@2.9.0)))
       '@types/bun':
         specifier: 'catalog:'
-        version: 1.4.5
+        version: 1.5.0
       '@vibest/typescript':
         specifier: workspace:*
         version: link:../../tools/typescript
@@ -1120,7 +1120,7 @@ importers:
         version: 4.1.7(effect@4.1.7)(vitest@5.1.2(@types/node@26.6.11)(happy-dom@21.0.4)(vite@8.3.4(@types/node@26.6.11)(jiti@2.7.0)(yaml@2.9.0)))
       '@types/bun':
         specifier: 'catalog:'
-        version: 1.4.5
+        version: 1.5.0
       '@types/ws':
         specifier: ^8.18.2
         version: 8.18.2
@@ -1191,7 +1191,7 @@ importers:
         version: 4.1.7(effect@4.1.7)(vitest@5.1.2(@types/node@26.6.11)(happy-dom@21.0.4)(vite@8.3.4(@types/node@26.6.11)(jiti@2.7.0)(yaml@2.9.0)))
       '@types/bun':
         specifier: 'catalog:'
-        version: 1.4.5
+        version: 1.5.0
       '@vibest/codemode':
         specifier: workspace:*
         version: link:../codemode
@@ -1314,7 +1314,7 @@ importers:
         version: 4.1.7(effect@4.1.7)(vitest@5.1.2(@types/node@26.6.11)(happy-dom@21.0.4)(vite@8.3.4(@types/node@26.6.11)(jiti@2.7.0)(yaml@2.9.0)))
       '@types/bun':
         specifier: 'catalog:'
-        version: 1.4.5
+        version: 1.5.0
       '@vibest/typescript':
         specifier: workspace:*
         version: link:../../tools/typescript
@@ -1345,7 +1345,7 @@ importers:
     devDependencies:
       '@types/bun':
         specifier: 'catalog:'
-        version: 1.4.5
+        version: 1.5.0
       '@vibest/typescript':
         specifier: workspace:*
         version: link:../tools/typescript
@@ -1366,7 +1366,7 @@ importers:
     devDependencies:
       '@types/bun':
         specifier: 'catalog:'
-        version: 1.4.5
+        version: 1.5.0
       '@vibest/cli':
         specifier: workspace:*
         version: link:../../packages/cli
@@ -1417,7 +1417,7 @@ importers:
     devDependencies:
       '@types/bun':
         specifier: 'catalog:'
-        version: 1.4.5
+        version: 1.5.0
       '@vibest/typescript':
         specifier: workspace:*
         version: link:../typescript
@@ -1467,7 +1467,7 @@ importers:
     devDependencies:
       '@types/bun':
         specifier: 'catalog:'
-        version: 1.4.5
+        version: 1.5.0
       '@vibest/typescript':
         specifier: workspace:*
         version: link:../typescript
@@ -2669,8 +2669,8 @@ packages:
   '@types/aria-query@5.0.4':
     resolution: {integrity: sha512-rfT93uj5s0PRL7EzccGMs3brplhcrghnDoV26NqKhCAS1hVo+WdNsPvE/yb6ilfr5hi2MEk6d5EWJTKdxg8jVw==}
 
-  '@types/bun@1.4.5':
-    resolution: {integrity: sha512-DpgwNI9z0L1S0gtb45QLCWgwCUcMLnsHYMJHQvpNj7erGiCGBvpggltAIeARrtobNMKMuy0UP7i56tKKgwFs/Q==}
+  '@types/bun@1.5.0':
+    resolution: {integrity: sha512-0M9ZFP/obsQnRCvch2JAtu4i4NOCs3Joij6C/vIeAnAql2Af90NZbgrFIOY/5KCZPQ0ModYyEfF6iCD95zsawQ==}
 
   '@types/chai@5.2.3':
     resolution: {integrity: sha512-Mw558oeA9fFbv65/y4mHtXDs9bPnFMZAL/jxdPFUpOHHIXX91mcgEHbS5Lahr+pwZFR8A7GQleRWeI6cGFC2UA==}
@@ -2964,8 +2964,8 @@ packages:
     engines: {node: ^22.18.0 || ^24.11.0 || >=26.0.0}
     hasBin: true
 
-  bun-types@1.4.5:
-    resolution: {integrity: sha512-ECHn+9dhL3wv0G6u0+7dQvrnaimXiRDxxerYBmhTaLyJEEuvTPWk2Fye3XIf5Y++JIIiHKfQw4Z7V5D8KuiXbg==}
+  bun-types@1.5.0:
+    resolution: {integrity: sha512-HRxf3tNMrtEtkN0nxmBQYyMGxXufB67mFDxuDqxjvBsPsl7w1sdegPZbB7m8I57YhK+wMCNQt3yaKI4NFATr6w==}
 
   cac@7.1.0:
     resolution: {integrity: sha512-LMDU/U2yA4IPIY8KT0NsNPWEYZvAMkbgyspxJ6btJaYV+WMDOHAZCmB0lsTObiHaRS1V/ztKAl7+TSkTqXyeoA==}
@@ -5331,9 +5331,9 @@ snapshots:
 
   '@types/aria-query@5.0.4': {}
 
-  '@types/bun@1.4.5':
+  '@types/bun@1.5.0':
     dependencies:
-      bun-types: 1.4.5
+      bun-types: 1.5.0
 
   '@types/chai@5.2.3':
     dependencies:
@@ -5549,7 +5549,7 @@ snapshots:
       verkit: 0.4.1
       yaml: 2.9.1
 
-  bun-types@1.4.5:
+  bun-types@1.5.0:
     dependencies:
       '@types/node': 26.6.11
       undici-types: 8.9.0
