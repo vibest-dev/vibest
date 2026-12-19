@@ -246,7 +246,29 @@ export const make = Effect.gen(function* () {
       )
     })
 
-  return { awaitReady, prompt, openFirst, clearAfterInterrupt, hand }
+  const steer = Effect.fn("Typed.steer")(function* (h: Runtime, session: SessionRow, terminal: Terminal) {
+    const execution = yield* sessionStore.openExecution(session.id)
+
+    if (execution === undefined || !(yield* sessionStore.executionTaken(session.id))) return
+    const steers = (yield* inboxStore.pendingInbox(session.id)).filter((r) => r.delivery === "steer")
+
+    const claimed = yield* inboxStore.claim(
+      session.id,
+      steers.map((r) => r.id),
+      execution,
+    )
+
+    const rows = steers.filter((r) => claimed.includes(r.id))
+
+    if (rows.length === 0) return
+
+    yield* h.send(terminal, { text: yield* inbox.render(session, rows, "turn") }).pipe(
+      Effect.andThen(inboxStore.setInboxStatus(session.id, claimed, "delivered", "delivering", execution)),
+      Effect.catchTag("RuntimeError", (e) => inbox.undelivered(session, rows, e.message)),
+    )
+  })
+
+  return { awaitReady, prompt, openFirst, clearAfterInterrupt, hand, steer }
 })
 
 export type Interface = Effect.Success<typeof make>

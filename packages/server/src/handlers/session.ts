@@ -5,7 +5,7 @@ import { Route } from "@vibest/core/dispatch/route"
 import { Edges } from "@vibest/core/environment/edges"
 import { Environments } from "@vibest/core/environment/environments"
 import { Remote } from "@vibest/core/environment/remote"
-import { Harnesses, pulls } from "@vibest/core/harness/registry"
+import { Harnesses, steersMidTurn } from "@vibest/core/harness/registry"
 import { Identity } from "@vibest/core/identity"
 import { RemoteStore, type RemoteScope } from "@vibest/core/remote/store"
 import { Runtimes } from "@vibest/core/runtime/registry"
@@ -397,7 +397,11 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
                 const session = Option.isSome(target) ? yield* sessionStore.getSession(target.value) : undefined
                 const running = session === undefined ? undefined : yield* sessionStore.openExecution(session.id)
 
-                if (session === undefined || running === undefined || pulls(harnesses.find(harnessIdOf(session))))
+                if (
+                  session === undefined ||
+                  running === undefined ||
+                  steersMidTurn(harnesses.find(harnessIdOf(session)))
+                )
                   return yield* deliver(id, "steer")
                 const steered = yield* managed("session.interrupt", id)
                 const queued = yield* deliver(steered, "steer")

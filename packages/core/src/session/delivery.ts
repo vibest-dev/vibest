@@ -16,6 +16,7 @@ import {
   executionStateOf,
   archived,
 } from "../database/rows.ts"
+import { Harnesses } from "../harness/registry.ts"
 import { Inbox } from "../inbox.ts"
 import { InboxStore } from "../inbox/store.ts"
 import { errorMessage } from "../plugin.ts"
@@ -56,6 +57,7 @@ export const make = Effect.gen(function* () {
   const locks = yield* SessionLocks.Service
   const { interruptAgent } = yield* Executions.Service
   const typed = yield* Typed.Service
+  const harnesses = yield* Harnesses.Service
   const exits = yield* Exits.Service
   const { notice, taskInput } = yield* Launcher.Service
   const { send, admit } = yield* Sends.Service
@@ -103,15 +105,21 @@ export const make = Effect.gen(function* () {
 
     if (
       (localRoot && exitedAt(session) === null && inbox.pulls(harnessIdOf(session))) ||
-      executionStateOf(session) === "open" ||
       session.status === "blocked" ||
       session.process === null ||
       session.process.placedAt === null ||
       exitedAt(session) !== null
     )
       return
-    const h = yield* runtimes.route(runtimeOf(session))
     const terminal = terminalOf(session)?.target
+
+    if (executionStateOf(session) === "open") {
+      if (terminal === undefined || harnesses.find(harnessIdOf(session))?.typedSteer !== true) return
+
+      return yield* typed.steer(yield* runtimes.route(runtimeOf(session)), session, terminal)
+    }
+
+    const h = yield* runtimes.route(runtimeOf(session))
     const seen = terminal === undefined ? ("absent" as const) : yield* agentState(h, terminal)
     const state = stateOf(seen) === "unknown" ? undefined : stateOf(seen)
 
@@ -267,6 +275,7 @@ export const node = LayerNode.make({
     InboxStore.node,
     Executions.node,
     Exits.node,
+    Harnesses.node,
     Inbox.node,
     Launcher.node,
     Runtimes.node,

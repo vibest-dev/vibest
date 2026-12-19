@@ -279,6 +279,15 @@ describe("HarnessAdapter", () => {
       ])
   })
 
+  it("grok starts with follow-ups as steers, so a message typed mid-turn reaches that turn instead of queueing a new one", () => {
+    assert.isTrue(grok.typedSteer)
+
+    for (const resume of [false, true])
+      assert.deepStrictEqual(Harness.harnessEnv(grok, { ...input, resume }).launchEnv, {
+        GROK_FOLLOW_UP_BEHAVIOR: "steer",
+      })
+  })
+
   it("grok's execution ends at its own Stop, StopFailure or StopCancelled; a subagent's or a session-end Stop is none", () => {
     const end = run(grok.executionEnd!)
     const stop = { hook_event_name: "Stop", sessionId: "s1", reason: "end_turn", lastAssistantMessage: "done" }
