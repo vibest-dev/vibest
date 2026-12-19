@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { useNavigate } from "@tanstack/react-router"
+import type { Transcript as Schema } from "@vibest/schema/transcript"
 import { type AgentCard, firstBranch } from "@vibest/state/project-focus"
 import type { ProjectMember } from "@vibest/state/project-groups"
 import { relativeTime, shownStatus } from "@vibest/state/vibest-model"
@@ -13,24 +14,36 @@ import {
   AlertDialogTitle,
   AlertDialogTrigger,
   Button,
+  ChatFold,
+  ChatLine,
+  ChatMarkdown,
+  ChatTurn,
+  ChatView,
   Chip,
+  CodeBlock,
   Composer,
   type Delivery,
+  Glyph,
   Inline,
   MarkdownView,
-  Page,
+  Message,
   SectionLabel,
   Stack,
   Text,
   toastManager,
 } from "@vibest/ui"
-import { useEffect, useState } from "react"
+import type { Schema as EffectSchema } from "effect"
+import { Predicate } from "effect"
+import { BrainIcon, FilePenIcon, InfoIcon, WrenchIcon } from "lucide-react"
+import { useEffect, useLayoutEffect, useRef, useState } from "react"
+import type * as React from "react"
 
 import { useApp, useLive } from "../app.tsx"
 import { sessionKey } from "../queries.ts"
 import { NotFound, StatusWord } from "./common.tsx"
 import { cardOf, projectLink, rememberProject, useGroup, useProjectData } from "./project-data.ts"
 import { IssueIcon, issueLink, latestReply, stateWord } from "./project.tsx"
+import { type Transcript as Loaded, useTranscript } from "./transcript.ts"
 
 const failed = (title: string) => (error: Error) => {
   toastManager.add({ title, description: error.message, type: "error" })
@@ -156,7 +169,7 @@ export function AgentHeader({ card, member, issuesOn }: HeaderProps) {
   )
 }
 
-export function AgentSummary({ card, member }: AgentProps) {
+function AgentSummary({ card, member }: AgentProps) {
   const { api } = useApp()
   const ids = idsOf({ card, member })
   const s = card.session.session
@@ -194,28 +207,241 @@ export function AgentSummary({ card, member }: AgentProps) {
   )
 }
 
-export function AgentComposer({ card, member }: AgentProps) {
-  const { api } = useApp()
-  const ids = idsOf({ card, member })
-  const [text, setText] = useState("")
-  const [delivery, setDelivery] = useState<Delivery>("queue")
+type Part = Schema.Part
 
-  const send = useMutation({
-    mutationFn: () => api.sendToSession({ ...ids, text, delivery }),
-    onSuccess: () => setText(""),
-    onError: failed("Couldn't send the message"),
+interface Where {
+  readonly sessionId: string
+  readonly environmentId: string
+}
+
+const TOOL_STATE = {
+  "input-available": { label: "running", tone: "info" },
+  "output-available": { label: "done", tone: "muted" },
+  "output-error": { label: "failed", tone: "destructive" },
+} as const
+
+const shown = (value: EffectSchema.Json) => (Predicate.isString(value) ? value : JSON.stringify(value, null, 2))
+
+function PartContent({ where, partRef, version }: { where: Where; partRef: string; version: string }) {
+  const { api } = useApp()
+
+  const read = useQuery({
+    queryKey: ["transcript-part", where.environmentId, where.sessionId, partRef, version],
+    queryFn: () => api.part(where.sessionId, where.environmentId, partRef),
   })
 
+  if (read.isPending) return <Text tone="muted">Loading…</Text>
+
+  if (read.isError) return <Text tone="destructive">Couldn't read this part.</Text>
+
+  const part = read.data
+
+  if (part.type === "reasoning") return <CodeBlock>{part.text}</CodeBlock>
+
+  if (part.type !== "dynamic-tool") return null
+
   return (
-    <Composer
-      delivery={delivery}
-      disabled={send.isPending}
-      onDeliveryChange={setDelivery}
-      onSend={() => send.mutate()}
-      onValueChange={setText}
-      placeholder={`Message ${card.session.session.title}`}
-      value={text}
-    />
+    <Stack gap="xs">
+      <CodeBlock>{shown(part.input)}</CodeBlock>
+      {part.state === "output-available" ? <CodeBlock>{shown(part.output)}</CodeBlock> : null}
+      {part.state === "output-error" ? <CodeBlock>{part.errorText}</CodeBlock> : null}
+    </Stack>
+  )
+}
+
+function PartView({ part, role, where }: { part: Part; role: "user" | "assistant"; where: Where }) {
+  switch (part.type) {
+    case "text":
+      return role === "user" ? <Message from="me">{part.text}</Message> : <ChatMarkdown source={part.text} />
+    case "reasoning":
+      return (
+        <ChatFold
+          label={
+            <>
+              <Glyph icon={BrainIcon} />
+              <Text tone="muted">Reasoning</Text>
+            </>
+          }
+        >
+          <PartContent partRef={part.providerMetadata.vibest.ref} version="" where={where} />
+        </ChatFold>
+      )
+    case "dynamic-tool": {
+      const { title, ref } = part.callProviderMetadata.vibest
+      const state = TOOL_STATE[part.state]
+
+      return (
+        <ChatFold
+          label={
+            <>
+              <Glyph icon={WrenchIcon} />
+              <Text weight="medium">{part.toolName}</Text>
+              {title === "" ? null : (
+                <Text mono size="xs" tone="muted" truncate>
+                  {title}
+                </Text>
+              )}
+              <Text size="xs" tone={state.tone}>
+                {state.label}
+              </Text>
+            </>
+          }
+        >
+          <PartContent partRef={ref} version={part.state} where={where} />
+        </ChatFold>
+      )
+    }
+
+    case "data-vibest-edit":
+      return (
+        <ChatLine data-kind="edit">
+          <Glyph icon={FilePenIcon} />
+          <Text mono size="xs" truncate>
+            {part.data.path}
+          </Text>
+          <Text size="xs" tone="success">
+            +{part.data.added}
+          </Text>
+          <Text size="xs" tone="destructive">
+            −{part.data.removed}
+          </Text>
+        </ChatLine>
+      )
+    case "data-vibest-notice":
+      return (
+        <ChatLine data-kind="notice">
+          <Glyph icon={InfoIcon} />
+          <Text size="xs" tone="muted">
+            {part.data.text}
+          </Text>
+        </ChatLine>
+      )
+  }
+}
+
+function MessageView({ message, where }: { message: Schema.Message; where: Where }) {
+  return (
+    <ChatTurn role={message.role}>
+      {message.parts.map((part, i) => (
+        <PartView key={i} part={part} role={message.role} where={where} />
+      ))}
+    </ChatTurn>
+  )
+}
+
+const noReader = (loaded: Loaded | null) =>
+  loaded !== null &&
+  loaded.before === null &&
+  loaded.after === null &&
+  loaded.messages.length === 1 &&
+  loaded.messages[0]?.id === "unsupported"
+
+function useConversation(where: Where, title: string, readOnly: boolean, summary: React.ReactNode) {
+  const { api } = useApp()
+  const { transcript, failed: unread, loadOlder, echo, unecho } = useTranscript(where.sessionId, where.environmentId)
+  const [text, setText] = useState("")
+  const [delivery, setDelivery] = useState<Delivery>("queue")
+  const scroller = useRef<HTMLDivElement>(null)
+  const atBottom = useRef(true)
+  const seen = useRef<{ first: string | null; height: number }>({ first: null, height: 0 })
+  const unsupported = noReader(transcript)
+
+  const send = useMutation({
+    mutationFn: (message: string) => api.sendToSession({ ...where, text: message, delivery }),
+    onMutate: (message) => {
+      if (!unsupported) echo(message)
+      setText("")
+    },
+    onError: (error, message) => {
+      unecho(message)
+      setText(message)
+      failed("Couldn't send the message")(error)
+    },
+  })
+
+  useLayoutEffect(() => {
+    const el = scroller.current
+
+    if (el === null || transcript === null) return
+
+    const first = transcript.messages[0]?.id ?? null
+
+    if (seen.current.first !== null && first !== seen.current.first)
+      el.scrollTop += el.scrollHeight - seen.current.height
+    else if (atBottom.current) el.scrollTop = el.scrollHeight
+
+    seen.current = { first, height: el.scrollHeight }
+  }, [transcript])
+
+  const onScroll = () => {
+    const el = scroller.current!
+
+    atBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40
+    seen.current.height = el.scrollHeight
+
+    if (el.scrollTop < 200) loadOlder()
+  }
+
+  return {
+    onScroll,
+    scroller,
+    footer: readOnly ? null : (
+      <Composer
+        delivery={delivery}
+        disabled={send.isPending}
+        onDeliveryChange={setDelivery}
+        onSend={() => send.mutate(text.trim())}
+        onValueChange={setText}
+        placeholder={`Message ${title}`}
+        value={text}
+      />
+    ),
+    body: unsupported ? (
+      summary
+    ) : (
+      <>
+        {unread ? <Text tone="destructive">Couldn't read the conversation.</Text> : null}
+        {transcript === null ? (
+          unread ? null : (
+            <Text tone="muted">Loading…</Text>
+          )
+        ) : transcript.messages.length + transcript.echoes.length === 0 ? (
+          <Text tone="muted">No messages yet.</Text>
+        ) : null}
+        {transcript?.messages.map((message) => (
+          <MessageView key={message.id} message={message} where={where} />
+        ))}
+        {transcript?.echoes.map((message, i) => (
+          <ChatTurn key={i} role="user">
+            <Message from="me" meta="Sent">
+              {message}
+            </Message>
+          </ChatTurn>
+        ))}
+      </>
+    ),
+  }
+}
+
+function Conversation({
+  where,
+  title,
+  header,
+  summary,
+  readOnly,
+}: {
+  where: Where
+  title: string
+  header: React.ReactNode
+  summary: React.ReactNode
+  readOnly: boolean
+}) {
+  const chat = useConversation(where, title, readOnly, summary)
+
+  return (
+    <ChatView footer={chat.footer} header={header} onScroll={chat.onScroll} scrollRef={chat.scroller}>
+      {chat.body}
+    </ChatView>
   )
 }
 
@@ -260,12 +486,13 @@ export function AgentView({
   const member = found.group.members.find((m) => m.environmentId === card.session.session.environmentId) ?? found.member
 
   return (
-    <Page>
-      <Stack gap="lg">
-        <AgentHeader card={card} issuesOn={found.member} member={member} />
-        <AgentSummary card={card} member={member} />
-        {card.session.session.state === "archived" ? null : <AgentComposer card={card} member={member} />}
-      </Stack>
-    </Page>
+    <Conversation
+      header={<AgentHeader card={card} issuesOn={found.member} member={member} />}
+      key={sessionId}
+      readOnly={card.session.session.state === "archived"}
+      summary={<AgentSummary card={card} member={member} />}
+      title={card.session.session.title}
+      where={idsOf({ card, member })}
+    />
   )
 }

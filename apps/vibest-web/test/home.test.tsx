@@ -21,9 +21,12 @@ import {
   PROJECT,
   recorded,
   RUNNER,
+  say,
   sessions,
   sessionUpdated,
   statuses,
+  text,
+  transcriptPage,
 } from "./fixtures.ts"
 import { type Call, mount, type MountOptions, NO_CONTENT } from "./harness.tsx"
 
@@ -535,6 +538,12 @@ describe("Issue detail", () => {
   })
 })
 
+const replied = (answers: Map<string, object>, sessionId: string, reply: string) =>
+  answers.set(
+    `GET /api/experimental/session/${sessionId}/transcript`,
+    transcriptPage([say("m1", "assistant", text(reply))], {}),
+  )
+
 describe("Agent page", () => {
   const withAgent = () => {
     const answers = recorded()
@@ -544,6 +553,7 @@ describe("Agent page", () => {
       session: { ...runner, task: "Rebase **feat/live** onto main" },
       reply: { executionId: 1, outcome: "completed", text: "Rebased and pushed feat/live", failure: null, endedAt: 15 },
     })
+    replied(answers, RUNNER, "Rebased and pushed feat/live")
     answers.set(`POST /api/session/${RUNNER}/send`, { sessionId: RUNNER })
     answers.set(`POST /api/session/${RUNNER}/stop`, { sessionId: RUNNER })
     answers.set(`POST /api/session/${RUNNER}/archive`, {
@@ -560,7 +570,7 @@ describe("Agent page", () => {
     return answers
   }
 
-  it("opens from an agent tile and shows its status, issue and latest reply", async () => {
+  it("opens from an agent tile and shows its status, issue and conversation", async () => {
     const app = open(`/p/${PROJECT}/agents`, withAgent())
 
     await waitForConnection(app)
@@ -711,6 +721,7 @@ describe("Review fixes", () => {
       session: runner,
       reply: { executionId: 1, outcome: "completed", text: "Rebased", failure: null, endedAt: 15 },
     })
+    replied(answers, RUNNER, "Rebased")
     answers.set(`POST /api/session/${RUNNER}/stop`, { sessionId: RUNNER })
 
     const app = open(`/p/${PROJECT}/agents/${RUNNER}`, answers)
@@ -822,6 +833,7 @@ describe("Archived agents", () => {
     }
 
     answers.set(`GET /api/session/${gone.sessionId}`, { session: gone, reply: archivedReply })
+    replied(answers, gone.sessionId, "Done here")
 
     const app = open(`/p/${PROJECT}/agents/${gone.sessionId}`, answers)
 
@@ -863,6 +875,7 @@ describe("Archived agents", () => {
     const runner = sessions.find((s) => s.sessionId === RUNNER)!
 
     answers.set(`GET /api/session/${RUNNER}`, { session: runner, reply: archivedReply })
+    replied(answers, RUNNER, "Done here")
     answers.set(`POST /api/session/${RUNNER}/archive`, {
       sessionId: RUNNER,
       processes: "exited",

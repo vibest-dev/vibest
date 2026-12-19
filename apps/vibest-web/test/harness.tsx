@@ -2,7 +2,7 @@ import { createMemoryHistory } from "@tanstack/react-router"
 import { render } from "@testing-library/react"
 import type { EventStream } from "@vibest/schema/event-stream"
 import { Cause, type Duration, Effect, Layer, ManagedRuntime, Predicate, Queue, Stream } from "effect"
-import { type HttpBody, HttpClient, HttpClientResponse } from "effect/http"
+import { type HttpBody, HttpClient, HttpClientResponse, UrlParams } from "effect/http"
 
 import { type AppServices, clientLayer, LiveEvents, promiseApi, SignedOut } from "../src/api.ts"
 import { App, createAppRouter, newQueryClient } from "../src/app.tsx"
@@ -12,6 +12,7 @@ import { recorded } from "./fixtures.ts"
 
 export interface Call {
   readonly route: string
+  readonly search: string
   readonly headers: Readonly<Record<string, string>>
   readonly body: unknown
 }
@@ -34,8 +35,12 @@ export const mount = (path: string, answers = recorded(), options: MountOptions 
 
   const http = HttpClient.make((request) =>
     Effect.suspend(() => {
-      const route = `${request.method} ${new URL(request.url, "http://127.0.0.1").pathname}`
-      const call = { route, headers: request.headers, body: bodyOf(request.body) }
+      const url = new URL(request.url, "http://127.0.0.1")
+      const route = `${request.method} ${url.pathname}`
+
+      url.search = UrlParams.toString(request.urlParams)
+
+      const call = { route, search: url.search, headers: request.headers, body: bodyOf(request.body) }
 
       calls.push(call)
 
@@ -52,7 +57,7 @@ export const mount = (path: string, answers = recorded(), options: MountOptions 
       }
 
       const environment = request.headers["vibest-environment-id"]
-      const answer = answers.get(`${route}@${environment}`) ?? answers.get(route)
+      const answer = answers.get(route + url.search) ?? answers.get(`${route}@${environment}`) ?? answers.get(route)
 
       if (answer === NO_CONTENT)
         return Effect.succeed(HttpClientResponse.fromWeb(request, new Response(null, { status: 200 })))

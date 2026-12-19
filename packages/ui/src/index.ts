@@ -66,6 +66,8 @@ export * from "./components/tooltip.tsx"
 
 export * from "./vibest/app-bar.tsx"
 
+export * from "./vibest/chat.tsx"
+
 export * from "./vibest/composer.tsx"
 
 export * from "./vibest/layout.tsx"

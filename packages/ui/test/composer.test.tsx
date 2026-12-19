@@ -88,4 +88,12 @@ describe("Composer", () => {
     expect(screen.getByRole("textbox", { name: "Message" }).hasAttribute("disabled")).toBe(true)
     expect(screen.getByRole("button", { name: "Send" }).hasAttribute("disabled")).toBe(true)
   })
+
+  it("caps the draft height so a long draft scrolls inside the box", () => {
+    render(<Harness onDelivery={vi.fn()} onSend={vi.fn()} />)
+
+    const control = screen.getByRole("textbox", { name: "Message" }).closest("[data-slot=textarea-control]")
+
+    expect(control?.className).toContain("[&_textarea]:max-h-32")
+  })
 })

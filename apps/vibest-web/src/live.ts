@@ -23,6 +23,7 @@ const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 export class LiveStore {
   state: WatchedState = emptyState(CONNECTING)
   readonly listeners = new Set<() => void>()
+  readonly hearers = new Set<(item: EventStream.Item) => void>()
   readonly abort = new AbortController()
   order = new ListOrder()
   pending: EventStream.Item[] | null = null
@@ -42,6 +43,12 @@ export class LiveStore {
   }
 
   getSnapshot = (): WatchedState => this.state
+
+  hear = (hearer: (item: EventStream.Item) => void): (() => void) => {
+    this.hearers.add(hearer)
+
+    return () => this.hearers.delete(hearer)
+  }
 
   set(state: WatchedState): void {
     if (state === this.state) return
@@ -109,6 +116,8 @@ export class LiveStore {
     if (read !== null) void this.read(this.order, read)
 
     this.onEvent(item)
+
+    for (const hearer of this.hearers) hearer(item)
   }
 
   async read(order: ListOrder, read: ListRead): Promise<void> {

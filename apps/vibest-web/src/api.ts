@@ -13,6 +13,7 @@ import type { EventStream } from "@vibest/schema/event-stream"
 import { ENVIRONMENT_ID_HEADER, PROJECT_HEADER, PROTOCOL_HEADER } from "@vibest/schema/headers"
 import type { Issue } from "@vibest/schema/issue"
 import type { Delivery, Session } from "@vibest/schema/session"
+import type { Transcript } from "@vibest/schema/transcript"
 import { PROTOCOL } from "@vibest/schema/version"
 import type { VibestAttention, VibestIssue, VibestIssueStatus } from "@vibest/state/project-focus"
 import type { VibestEnvironment } from "@vibest/state/vibest-model"
@@ -150,6 +151,8 @@ export interface AutomationRequest {
 export type IssueDetail = typeof Issue.Result.Encoded
 
 export type SessionDetail = typeof Session.Result.Encoded
+
+export type TranscriptQuery = { readonly before: string } | { readonly after: string } | Record<string, never>
 
 export type VibestAutomation = typeof Automation.Info.Encoded & { readonly environmentId: string }
 
@@ -292,6 +295,28 @@ export const promiseApi = (
             payload: message === undefined ? { attentionId } : { attentionId, message },
           }),
         ).pipe(Effect.asVoid, on(target(environmentId, projectId))),
+      ),
+    transcript: (sessionId: string, environmentId: string, query: TranscriptQuery = {}): Promise<Transcript.Page> =>
+      run(
+        Effect.flatMap(VibestClient, (client) =>
+          client["server.session"]["experimental.session.transcript"]({ params: { sessionId }, query }),
+        ).pipe(
+          Effect.flatMap((answer) =>
+            "messages" in answer ? Effect.succeed(answer) : Effect.fail(new Error("expected a transcript page")),
+          ),
+          on(target(environmentId)),
+        ),
+      ),
+    part: (sessionId: string, environmentId: string, ref: string): Promise<Transcript.Part> =>
+      run(
+        Effect.flatMap(VibestClient, (client) =>
+          client["server.session"]["experimental.session.transcript"]({ params: { sessionId }, query: { part: ref } }),
+        ).pipe(
+          Effect.flatMap((answer) =>
+            "part" in answer ? Effect.succeed(answer.part) : Effect.fail(new Error("expected a transcript part")),
+          ),
+          on(target(environmentId)),
+        ),
       ),
     follow: (each: (item: EventStream.Item) => void, signal: AbortSignal): Promise<void> =>
       runtime.runPromise(
