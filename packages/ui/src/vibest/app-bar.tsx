@@ -17,6 +17,7 @@ export function MainScroll({ children }: { children: React.ReactNode }): React.R
   return (
     <div
       className="min-h-0 flex-1 overflow-y-auto overscroll-contain pb-[env(safe-area-inset-bottom)]"
+      data-scroll-restoration-id="main"
       data-slot="main-scroll"
     >
       {children}

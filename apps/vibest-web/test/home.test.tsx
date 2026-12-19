@@ -427,3 +427,25 @@ describe("Several machines", () => {
     expect(app.calls.some((c) => c.route === "GET /api/issue" && onPeer(c))).toBe(false)
   })
 })
+
+describe("Scrolling", () => {
+  it("opens a new page at the top of the main panel and Back restores where it was", async () => {
+    const app = open("/")
+
+    await waitForConnection(app)
+    app.push(connected(1))
+    await screen.findByText("Approve the web UI spec?")
+
+    const panel = document.querySelector<HTMLElement>("[data-slot=main-scroll]")!
+
+    panel.scrollTop = 400
+    panel.dispatchEvent(new Event("scroll", { bubbles: true }))
+    await userEvent.click(screen.getByRole("link", { name: /Issues/ }))
+    await screen.findByText("Web UI spec")
+    await waitFor(() => expect(panel.scrollTop).toBe(0))
+
+    app.router.history.back()
+    await screen.findByText("Approve the web UI spec?")
+    await waitFor(() => expect(panel.scrollTop).toBe(400))
+  })
+})

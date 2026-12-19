@@ -95,6 +95,7 @@ export const mount = (path: string, answers = recorded(), options: MountOptions 
   return {
     view,
     calls,
+    router,
     hanging,
     status,
     live,
