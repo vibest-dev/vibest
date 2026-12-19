@@ -5,7 +5,15 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 
 afterEach(cleanup)
 
-const Harness = ({ onSend, onDelivery }: { onSend: () => void; onDelivery: (delivery: Delivery) => void }) => {
+const Harness = ({
+  onSend,
+  onDelivery,
+  disabled = false,
+}: {
+  onSend: () => void
+  onDelivery: (delivery: Delivery) => void
+  disabled?: boolean
+}) => {
   const [value, setValue] = React.useState("")
   const [delivery, setDelivery] = React.useState<Delivery>("queue")
 
@@ -18,6 +26,7 @@ const Harness = ({ onSend, onDelivery }: { onSend: () => void; onDelivery: (deli
       }}
       onSend={onSend}
       onValueChange={setValue}
+      disabled={disabled}
       placeholder="Message Coordinator…"
       value={value}
     />
@@ -66,5 +75,17 @@ describe("Composer", () => {
     fireEvent.click(steer)
     expect(onDelivery).toHaveBeenCalledWith("steer")
     expect(steer.getAttribute("aria-pressed")).toBe("true")
+  })
+
+  it("disabled turns off the message box, Send and the Queue/Steer switch", () => {
+    const onDelivery = vi.fn()
+    render(<Harness disabled onDelivery={onDelivery} onSend={vi.fn()} />)
+
+    fireEvent.click(screen.getByRole("button", { name: "Steer" }))
+
+    expect(onDelivery).not.toHaveBeenCalled()
+    expect(screen.getByRole("button", { name: "Queue" }).getAttribute("aria-pressed")).toBe("true")
+    expect(screen.getByRole("textbox", { name: "Message" }).hasAttribute("disabled")).toBe(true)
+    expect(screen.getByRole("button", { name: "Send" }).hasAttribute("disabled")).toBe(true)
   })
 })

@@ -82,6 +82,7 @@ import {
   SidebarMenuButton,
   SidebarMenuItem,
   SidebarProvider,
+  SidebarTrigger,
   Spinner,
   Split,
   Stack,
@@ -194,10 +195,7 @@ export function Gallery(): React.ReactElement {
         <SidebarProvider>
           <Sidebar variant="inset">
             <SidebarHeader>
-              <Inline justify="between">
-                <Text weight="semibold">@vibest/ui</Text>
-                <ThemeToggle />
-              </Inline>
+              <Text weight="semibold">@vibest/ui</Text>
             </SidebarHeader>
             <SidebarContent>
               <SidebarGroup>
@@ -215,7 +213,13 @@ export function Gallery(): React.ReactElement {
           <SidebarInset>
             <Page>
               <PageHeader
-                actions={<Badge variant="outline">private</Badge>}
+                actions={
+                  <>
+                    <Badge variant="outline">private</Badge>
+                    <ThemeToggle />
+                    <SidebarTrigger />
+                  </>
+                }
                 description="coss ui as the shadcn CLI wrote it, plus the vibest additions."
                 title="Components"
               />

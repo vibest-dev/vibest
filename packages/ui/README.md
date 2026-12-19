@@ -8,6 +8,8 @@ The web UI's components: [coss ui](https://coss.com/ui) (React on Base UI, Tailw
 - `src/index.ts`: the only entry views import.
 - `gallery`: the components page, `pnpm --filter @vibest/ui gallery`.
 
+`AnnotatedMarkdown` and `DiffView` are not here yet: they arrive with the Document and Changes views that use them.
+
 ## Adding or updating a coss component
 
 ```sh
@@ -23,7 +25,7 @@ The tokens came from `@coss/style`. Our changes to the files the CLI wrote:
 
 ## Rule for views
 
-Views compose this package and hold no styles. `vibest/no-view-style` refuses `className` and `style` in `apps/vibest-web/src`, and imports of `@base-ui/react`, `tailwind-merge`, `class-variance-authority` and `@vibest/ui/` subpaths. A view that needs a new look gets a component or a variant here.
+Views compose this package and hold no styles. `vibest/no-view-style` refuses `className` and `style` in `apps/vibest-web/src`, and imports of `@base-ui/react`, `tailwind-merge`, `class-variance-authority` and `@vibest/ui/` subpaths; only `src/main.tsx` imports `@vibest/ui/styles.css`. A view that needs a new look gets a component or a variant here.
 
 ## Dark mode
 

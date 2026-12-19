@@ -22,9 +22,13 @@ describe("no-view-style", () => {
       `export const A = () => <div style={{ padding: 4 }} />\n`,
     ])
       expect(oxlintFindings(source, view)).toEqual(found)
+
+    expect(oxlintFindings(`import "@vibest/ui/styles.css"\n`, view)).toEqual(found)
+    expect(oxlintFindings(`import "@vibest/ui/lib/utils"\n`, "apps/vibest-web/src/main.tsx")).toEqual(found)
   })
 
-  it("allows the @vibest/ui entry, other props and code outside app views", () => {
+  it("allows the @vibest/ui entry, the stylesheet in main.tsx, other props and code outside app views", () => {
+    expect(oxlintFindings(`import "@vibest/ui/styles.css"\n`, "apps/vibest-web/src/main.tsx")).toEqual([])
     expect(
       oxlintFindings(
         `import { Button, Stack } from "@vibest/ui"\nexport const A = () => <Stack gap="sm"><Button variant="outline">Go</Button></Stack>\n`,

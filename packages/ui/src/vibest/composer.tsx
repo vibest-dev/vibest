@@ -64,6 +64,7 @@ export function Composer({
       <div className="flex items-center gap-2">
         <ToggleGroup
           aria-label="Delivery"
+          disabled={disabled}
           onValueChange={(next) => {
             const [picked] = next
 
