@@ -1,11 +1,11 @@
+import type { ProjectMember } from "@vibest/state/project-groups"
+import type { VibestState } from "@vibest/state/vibest-model"
 import { InputState, ScrollHandle } from "gpui-base"
 import type { AsyncContext, Context } from "gpui-kit"
 import { notify, readTextFile } from "herdr"
 
 import { isMarkdown } from "../../shared/file-editor.ts"
 import { issuesShownAt } from "../../shared/panel-tabs.ts"
-import type { ProjectMember } from "../../shared/project-groups.ts"
-import type { VibestState } from "../../shared/vibest-model.ts"
 import { linkedSession, updateIssue, type VibestIssue, type VibestIssueStatus } from "../../shared/vibest-source.ts"
 import { artifactHeading, IssueDetails, type IssueFilter } from "./issue-data.ts"
 import { ISSUE_ORDER, type ProjectBundle } from "./panel-data.ts"

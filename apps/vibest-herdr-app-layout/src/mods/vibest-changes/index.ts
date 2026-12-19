@@ -1,9 +1,9 @@
+import { projectGroups } from "@vibest/state/project-groups"
 import { ScrollHandle } from "gpui-base"
 import { type AsyncContext, type Context, type Element, View } from "gpui-kit"
 import { checking, exec, type FolderWatch, panes, readTextFile, watchFolder } from "herdr"
 
 import { panelShows } from "../../shared/panel-tabs.ts"
-import { projectGroups } from "../../shared/project-groups.ts"
 import { focusedVibestSession } from "../../shared/project-tabs-store.ts"
 import { selected } from "../../shared/session-ui.ts"
 import { themeColors } from "../../shared/theme-colors.ts"

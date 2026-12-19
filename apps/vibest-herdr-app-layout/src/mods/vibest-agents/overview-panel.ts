@@ -1,3 +1,4 @@
+import type { ProjectMember } from "@vibest/state/project-groups"
 import { h_flex, v_flex } from "gpui-base"
 import { type Color, div, type Element, svg } from "gpui-kit"
 
@@ -6,7 +7,6 @@ import { controlName, sessionName } from "../../shared/control-name.ts"
 import { button, readable } from "../../shared/controls.ts"
 import { EMPTY_STATE_ICON, icon } from "../../shared/icon-button.ts"
 import { showPanelTab } from "../../shared/panel-tabs.ts"
-import type { ProjectMember } from "../../shared/project-groups.ts"
 import { peekSession, type Selected } from "../../shared/session-ui.ts"
 import { BODY, META } from "../../shared/text-size.ts"
 import type { Theme } from "../../shared/theme-colors.ts"
