@@ -15,17 +15,28 @@ export interface Transcript {
 const userTexts = (messages: readonly Message[]) =>
   messages.filter((m) => m.role === "user").flatMap((m) => m.parts.flatMap((p) => (p.type === "text" ? [p.text] : [])))
 
+const BATCH_SEPARATOR = "\n\n"
+
+const matchesAt = (blocks: ReadonlyArray<string | null>, wanted: readonly string[], at: number) =>
+  wanted.every((block, i) => blocks[at + i] === block)
+
 const withoutEchoed = (echoes: readonly string[], arrived: readonly Message[]) => {
-  const texts = userTexts(arrived)
+  const prompts = userTexts(arrived).map((text): Array<string | null> => text.split(BATCH_SEPARATOR))
 
   return echoes.filter((echo) => {
-    const at = texts.findIndex((text) => text.includes(echo))
+    const wanted = echo.split(BATCH_SEPARATOR)
 
-    if (at === -1) return true
+    for (const blocks of prompts) {
+      const at = blocks.findIndex((_, i) => matchesAt(blocks, wanted, i))
 
-    texts[at] = texts[at]!.replace(echo, "")
+      if (at !== -1) {
+        blocks.fill(null, at, at + wanted.length)
 
-    return false
+        return false
+      }
+    }
+
+    return true
   })
 }
 

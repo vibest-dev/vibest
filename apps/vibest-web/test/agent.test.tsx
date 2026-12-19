@@ -223,6 +223,37 @@ describe("Agent view", () => {
     await waitFor(() => expect(screen.queryByText("Sent")).toBeNull())
   })
 
+  it("matches echoes only as whole messages of a batched prompt, in any order", async () => {
+    await open([
+      [
+        `${TRANSCRIPT}?after=a1`,
+        transcriptPage([say("m5", "user", text("run tests before you push"))], { after: "a2" }),
+      ],
+      [
+        `${TRANSCRIPT}?after=a2`,
+        transcriptPage([say("m6", "user", text("run tests before you push\n\npush"))], { after: "a3" }),
+      ],
+    ])
+    const app = mounted.at(-1)!
+
+    await screen.findByText("Rebase onto main")
+
+    for (const message of ["push", "run tests before you push"]) {
+      await userEvent.type(screen.getByLabelText("Message"), message)
+      await userEvent.click(screen.getByRole("button", { name: "Send" }))
+      await waitFor(() => expect(screen.getByLabelText<HTMLTextAreaElement>("Message").value).toBe(""))
+    }
+
+    await waitFor(() => expect(screen.getAllByText("Sent")).toHaveLength(2))
+    app.push(transcriptChanged(2, RUNNER))
+    await waitFor(() => expect(transcriptReads(app)).toContain("?after=a1"))
+    await waitFor(() => expect(screen.getAllByText("Sent")).toHaveLength(1))
+    expect(screen.getByText("Sent").closest("[data-slot=chat-turn]")?.textContent).toBe("Sentpush")
+
+    app.push(transcriptChanged(3, RUNNER))
+    await waitFor(() => expect(screen.queryByText("Sent")).toBeNull())
+  })
+
   it("removes the echo and gives the draft back when the send is refused", async () => {
     const map = answers([])
 
