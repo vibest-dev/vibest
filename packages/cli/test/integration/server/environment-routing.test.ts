@@ -24,7 +24,7 @@ import { AUTHORIZATION_HEADER, bearer, ENVIRONMENT_ID_HEADER, PROTOCOL_HEADER } 
 import { Project } from "@vibest/schema/project"
 import { Session } from "@vibest/schema/session"
 import * as TcpListener from "@vibest/server/tcp-listener"
-import { Deferred, Effect, type Layer, Schema, type Scope } from "effect"
+import { Deferred, Effect, FileSystem, type Layer, Schema, type Scope } from "effect"
 import { SqlClient } from "effect/sql"
 
 import { httpRequest, servedWithTcp } from "./http-fixture.ts"
@@ -111,7 +111,7 @@ const fixture = (transport: Transport) =>
         return { ...response, owners }
       })
 
-    return { a, b, net, add, api, list, request, register }
+    return { a, b, net, add, api, list, request, register, tcp }
   })
 
 type Fixture = Effect.Success<ReturnType<typeof fixture>>
@@ -308,6 +308,51 @@ for (const transport of ["unix", "tcp"] as const)
         }),
       )
   })
+
+test("tcp", "fs.read on a peer keeps the bytes, ranges and validators, stored values included", ({ b, tcp }) =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem
+    const folder = b.layout.project(b.project)
+    yield* fs.makeDirectory(folder, { recursive: true })
+    yield* fs.writeFileString(`${folder}/notes.md`, "one\r\ntwo")
+    yield* fs.writeFileString(`${folder}/.env`, "KEY=peer-value-12345")
+    yield* b.cli(
+      b.raw["server.secret"]["secret.set"]({ params: { secret: "peer-key" }, payload: { value: "peer-value-12345" } }),
+    )
+    const path = `/api/fs/read?path=notes.md&location%5Bfolder%5D=${b.project}`
+
+    const read = (headers: Record<string, string>) =>
+      httpRequest(tcp!.port, "GET", path, {
+        [AUTHORIZATION_HEADER]: bearer(tcp!.token),
+        ...cliHeaders(),
+        [ENVIRONMENT_ID_HEADER]: b.id,
+        ...headers,
+      })
+
+    const whole = yield* read({})
+    assert.strictEqual(whole.status, 200, whole.body)
+    assert.strictEqual(whole.body, "one\r\ntwo")
+    const etag = String(whole.headers.etag)
+    assert.match(etag, /^W\//)
+    assert.isDefined(whole.headers["last-modified"])
+
+    const range = yield* read({ range: "bytes=5-7" })
+    assert.strictEqual(range.status, 206, range.body)
+    assert.strictEqual(range.body, "two")
+    assert.strictEqual(range.headers["content-range"], "bytes 5-7/8")
+    assert.strictEqual(range.headers["accept-ranges"], "bytes")
+
+    assert.strictEqual((yield* read({ "if-none-match": etag })).status, 304)
+
+    const env = yield* httpRequest(tcp!.port, "GET", `/api/fs/read?path=.env&location%5Bfolder%5D=${b.project}`, {
+      [AUTHORIZATION_HEADER]: bearer(tcp!.token),
+      ...cliHeaders(),
+      [ENVIRONMENT_ID_HEADER]: b.id,
+    })
+
+    assert.strictEqual(env.body, "KEY=peer-value-12345")
+  }),
+)
 
 test("tcp", "an invalid bearer token prevents local and peer writes", ({ a, b, register }) =>
   Effect.gen(function* () {

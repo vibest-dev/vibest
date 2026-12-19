@@ -59,6 +59,7 @@ type Operation struct {
 	Summary     string
 	About       string
 	Stream      bool
+	Binary      bool
 	HasBody     bool
 	Project     bool
 	Environment bool

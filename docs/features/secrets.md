@@ -52,7 +52,9 @@ streamed events) has each stored value (user secrets, keys, OAuth tokens; 8 char
 placeholder; so do `vibestd.log` and the text of messages, run prompts, automation prompts and plugin sends before they
 are recorded. The user's own commands in a terminal see what they asked for. Working means an MCP server that echoes its
 token gives an agent's `vibest mcp call` and `vibest mcp exec` the placeholder, `vibestd.log` holds no value, and a
-message the user sends with a stored value is recorded with the placeholder.
+message the user sends with a stored value is recorded with the placeholder. `fs.*` and `vcs.*` (`fs.read`, `vcs.diff`, …)
+show the person their own files as they are, unredacted, also from a peer, so only the user's own callers (the CLI
+outside a session, TCP and the web UI) may call them; an agent session is refused and reads files in its own shell.
 
 ## SEC7. The key stays with vibestd
 

@@ -11,6 +11,7 @@ import { Edges } from "@vibest/core/environment/edges"
 import { Environments } from "@vibest/core/environment/environments"
 import { Inbound } from "@vibest/core/environment/inbound"
 import { Remote } from "@vibest/core/environment/remote"
+import { Files } from "@vibest/core/files"
 import { Harness } from "@vibest/core/harness"
 import { Integration } from "@vibest/core/harness/integration"
 import { Harnesses } from "@vibest/core/harness/registry"
@@ -20,6 +21,7 @@ import { Inbox } from "@vibest/core/inbox"
 import { InboxStore } from "@vibest/core/inbox/store"
 import { Integrations } from "@vibest/core/integration/integration"
 import { IssueStore } from "@vibest/core/issue/store"
+import { Location } from "@vibest/core/location"
 import { Mcp } from "@vibest/core/mcp"
 import { Plugins } from "@vibest/core/plugin"
 import * as PluginHost from "@vibest/core/plugin/host"
@@ -48,6 +50,7 @@ import { SessionStore } from "@vibest/core/session/store"
 import { Typed } from "@vibest/core/session/typed"
 import { Update } from "@vibest/core/session/update"
 import { ToolOutput } from "@vibest/core/tool-output"
+import { Vcs } from "@vibest/core/vcs"
 import { Git } from "@vibest/core/worktree/git"
 import { LayerNode } from "@vibest/util/layer-node"
 
@@ -70,6 +73,9 @@ export const services = LayerNode.group([
   RemoteStore.node,
   Harness.node,
   Project.node,
+  Location.node,
+  Files.node,
+  Vcs.node,
   Inbox.node,
   Subscriptions.node,
   Plugins.node,
