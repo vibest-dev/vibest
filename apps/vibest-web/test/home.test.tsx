@@ -89,9 +89,11 @@ describe("Home and Overview", () => {
     const bar = screen.getByRole("banner")
 
     expect(document.querySelector("[data-slot=sidebar]")?.getAttribute("data-collapsible")).toBe("offcanvas")
+    expect(document.querySelector("[data-slot=sidebar-container]")?.hasAttribute("inert")).toBe(true)
     expect(within(bar).getByRole("link", { name: "vibest" }).getAttribute("href")).toBe("/")
     await userEvent.click(within(bar).getByRole("button", { name: "Toggle Sidebar" }))
     expect(document.querySelector("[data-slot=sidebar]")?.getAttribute("data-state")).toBe("expanded")
+    expect(document.querySelector("[data-slot=sidebar-container]")?.hasAttribute("inert")).toBe(false)
     expect(within(bar).queryByRole("link", { name: "vibest" })).toBeNull()
   })
 
