@@ -12,7 +12,7 @@ import type { Automation } from "@vibest/schema/automation"
 import type { EventStream } from "@vibest/schema/event-stream"
 import { ENVIRONMENT_ID_HEADER, PROJECT_HEADER, PROTOCOL_HEADER } from "@vibest/schema/headers"
 import type { Issue } from "@vibest/schema/issue"
-import type { Session } from "@vibest/schema/session"
+import type { Delivery, Session } from "@vibest/schema/session"
 import { PROTOCOL } from "@vibest/schema/version"
 import type { VibestAttention, VibestIssue, VibestIssueStatus } from "@vibest/state/project-focus"
 import type { VibestEnvironment } from "@vibest/state/vibest-model"
@@ -139,6 +139,7 @@ export interface SessionRequest {
 
 export interface SendRequest extends SessionRequest {
   readonly text: string
+  readonly delivery: Delivery
 }
 
 export interface AutomationRequest {
@@ -253,10 +254,10 @@ export const promiseApi = (
           client["server.session"]["session.get"]({ params: { sessionId } }),
         ).pipe(on(target(environmentId))),
       ),
-    sendToSession: ({ sessionId, environmentId, text }: SendRequest): Promise<void> =>
+    sendToSession: ({ sessionId, environmentId, text, delivery }: SendRequest): Promise<void> =>
       run(
         Effect.flatMap(VibestClient, (client) =>
-          client["server.session"]["session.send"]({ params: { sessionId }, headers: {}, payload: { text } }),
+          client["server.session"]["session.send"]({ params: { sessionId }, headers: {}, payload: { text, delivery } }),
         ).pipe(Effect.asVoid, on(target(environmentId))),
       ),
     stopSession: ({ sessionId, environmentId }: SessionRequest): Promise<void> =>

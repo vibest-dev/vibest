@@ -532,3 +532,64 @@ describe("Issue detail", () => {
     )
   })
 })
+
+describe("Agent page", () => {
+  const withAgent = () => {
+    const answers = recorded()
+    const runner = sessions.find((s) => s.sessionId === RUNNER)!
+
+    answers.set(`GET /api/session/${RUNNER}`, {
+      session: { ...runner, task: "Rebase **feat/live** onto main" },
+      reply: { executionId: 1, outcome: "completed", text: "Rebased and pushed feat/live", failure: null, endedAt: 15 },
+    })
+    answers.set(`POST /api/session/${RUNNER}/send`, { sessionId: RUNNER })
+    answers.set(`POST /api/session/${RUNNER}/stop`, { sessionId: RUNNER })
+    answers.set(`POST /api/session/${RUNNER}/archive`, {
+      sessionId: RUNNER,
+      processes: "exited",
+      pane: "closed",
+      workspace: "none",
+      worktree: "removed",
+      path: "/work/vibest",
+      branches: [],
+      reasons: [],
+    })
+
+    return answers
+  }
+
+  it("opens from an agent tile and shows its status, issue and latest reply", async () => {
+    const app = open(`/p/${PROJECT}/agents`, withAgent())
+
+    await waitForConnection(app)
+    app.push(connected(1))
+    await userEvent.click(await screen.findByRole("link", { name: "Runner" }))
+
+    expect(await screen.findByText("Rebased and pushed feat/live")).toBeDefined()
+    expect(screen.getByText("Working")).toBeDefined()
+    expect(screen.getByRole("link", { name: "In progress I-1" })).toBeDefined()
+  })
+
+  it("sends a message, stops and archives the agent", async () => {
+    const app = open(`/p/${PROJECT}/agents/${RUNNER}`, withAgent())
+
+    await waitForConnection(app)
+    app.push(connected(1))
+    await userEvent.type(await screen.findByRole("textbox", { name: "Message" }), "Also run the tests")
+    await userEvent.click(screen.getByRole("button", { name: "Send" }))
+    await waitFor(() =>
+      expect(app.calls.find((c) => c.route === `POST /api/session/${RUNNER}/send`)?.body).toEqual({
+        text: "Also run the tests",
+        delivery: "queue",
+      }),
+    )
+
+    await userEvent.click(screen.getByRole("button", { name: "Stop" }))
+    await waitFor(() => expect(app.calls.some((c) => c.route === `POST /api/session/${RUNNER}/stop`)).toBe(true))
+
+    await userEvent.click(screen.getByRole("button", { name: "Archive" }))
+    await userEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Archive" }))
+    await waitFor(() => expect(app.calls.some((c) => c.route === `POST /api/session/${RUNNER}/archive`)).toBe(true))
+    await waitFor(() => expect(app.router.state.location.pathname).toBe(`/p/${PROJECT}/agents`))
+  })
+})

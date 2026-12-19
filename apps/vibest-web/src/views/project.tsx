@@ -97,7 +97,7 @@ export function AgentTile({ card, member, now }: { card: AgentCard; member: Proj
     <Tile>
       <Inline gap="sm" justify="between" wrap>
         <Inline gap="sm">
-          <Text truncate weight="medium">
+          <Text render={agentLink(member, s.session.sessionId)} truncate weight="medium">
             {s.session.title}
           </Text>
           <Text size="xs" tone="muted">
@@ -172,6 +172,12 @@ function AgentsTab({ place }: { place: ProjectPlace }) {
       )}
     </Stack>
   )
+}
+
+export const agentLink = (member: ProjectMember, sessionId: string) => {
+  const link = projectLink(member)
+
+  return <Link params={{ ...link.params, sessionId }} search={link.search} to="/p/$project/agents/$sessionId" />
 }
 
 export const issueLink = (member: ProjectMember, issueId: string) => {

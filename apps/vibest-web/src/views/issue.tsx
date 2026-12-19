@@ -78,7 +78,7 @@ export function IssueView({
   const now = Date.now()
 
   return (
-    <Page width="narrow">
+    <Page>
       <Stack gap="lg">
         <Stack gap="sm">
           <Inline gap="sm">
