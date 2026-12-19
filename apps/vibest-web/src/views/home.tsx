@@ -16,7 +16,7 @@ export function HomeView() {
   if (note !== "") return null
 
   return (
-    <Page width="narrow">
+    <Page>
       <EmptyState description="Projects added with vibest show up here." icon={FolderIcon} title="No projects yet" />
     </Page>
   )

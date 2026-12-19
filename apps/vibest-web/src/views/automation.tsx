@@ -92,7 +92,7 @@ export function AutomationView() {
 
   if (automations.length === 0)
     return (
-      <Page width="narrow">
+      <Page>
         <EmptyState
           description="Scheduled and event automations agents create show up here."
           icon={TimerIcon}
@@ -102,7 +102,7 @@ export function AutomationView() {
     )
 
   return (
-    <Page width="narrow">
+    <Page>
       <Stack gap="sm">
         {automations.map((item) => (
           <AutomationTile item={item} key={item.automationId} now={now} project={projectOf(item)} />

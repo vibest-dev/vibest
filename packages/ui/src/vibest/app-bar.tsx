@@ -5,7 +5,7 @@ import type * as React from "react"
 export function TopBar({ children }: { children: React.ReactNode }): React.ReactElement {
   return (
     <header
-      className="flex h-[calc(--spacing(14)+env(safe-area-inset-top))] shrink-0 items-center gap-4 overflow-x-auto rounded-t-[inherit] border-b bg-background ps-[max(--spacing(4),env(safe-area-inset-left))] pe-[max(--spacing(4),env(safe-area-inset-right))] pt-[env(safe-area-inset-top)] [scrollbar-width:none]"
+      className="flex h-[calc(--spacing(12)+env(safe-area-inset-top))] shrink-0 items-center gap-3 overflow-x-auto rounded-t-[inherit] border-b bg-background ps-[max(--spacing(3),env(safe-area-inset-left))] pe-[max(--spacing(3),env(safe-area-inset-right))] pt-[env(safe-area-inset-top)] [scrollbar-width:none]"
       data-slot="top-bar"
     >
       {children}
