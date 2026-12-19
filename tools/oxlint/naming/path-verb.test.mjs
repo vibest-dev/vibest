@@ -9,6 +9,7 @@ export const b = "/api/session/:sessionId/get"
 export const c = "/api/project"
 export const d = "/api/session/:sessionId/send"
 export const e = "list"
+export const f = "/api/fs/find"
 `
 
     expect(oxlintFindings(source, "packages/protocol/src/groups/a.ts")).toEqual([

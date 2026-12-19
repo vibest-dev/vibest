@@ -35,6 +35,8 @@ import { WebAssets } from "./web-assets.ts"
 import { sameToken, WebLogin } from "./web-login.ts"
 import { Web } from "./web.ts"
 
+const KEPT_STANDARD = ["content-type", "accept", "range", "if-range", "if-none-match"]
+
 const TCP_KEPT = HEADERS.filter((header) => header.tcp && header.name !== AUTHORIZATION_HEADER).map(
   (header) => header.name,
 )
@@ -153,7 +155,7 @@ const listener = Layer.unwrap(
 
           const kept: Array<readonly [string, string]> = []
 
-          for (const name of [...TCP_KEPT, "content-type", "accept"]) {
+          for (const name of [...TCP_KEPT, ...KEPT_STANDARD]) {
             const val = Option.getOrUndefined(Headers.get(request.headers, name))
 
             if (val !== undefined) kept.push([name, val])

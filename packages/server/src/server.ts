@@ -31,6 +31,7 @@ import { CredentialHandler } from "./handlers/credential.ts"
 import { DebugHandler } from "./handlers/debug.ts"
 import { EnvironmentHandler } from "./handlers/environment.ts"
 import { EventHandler } from "./handlers/event.ts"
+import { FsHandler } from "./handlers/fs.ts"
 import { GenerateHandler } from "./handlers/generate.ts"
 import { HarnessHandler } from "./handlers/harness.ts"
 import { HookHandler } from "./handlers/hook.ts"
@@ -46,6 +47,7 @@ import { SecretHandler } from "./handlers/secret.ts"
 import { ServerHandler, ServerHandlers } from "./handlers/server.ts"
 import { SessionHandler } from "./handlers/session.ts"
 import { UsageHandler } from "./handlers/usage.ts"
+import { VcsHandler } from "./handlers/vcs.ts"
 import { WebHandler } from "./handlers/web.ts"
 import { WorktreeHandler } from "./handlers/worktree.ts"
 import { HeapDump } from "./heap-dump.ts"
@@ -87,6 +89,8 @@ export const handlersCore = Layer.mergeAll(
   RemoteHandler,
   EventHandler,
   DebugHandler,
+  FsHandler,
+  VcsHandler,
   WebHandler,
 ).pipe(Layer.provide(routingLayer.pipe(Layer.provideMerge(CallerChecks.layer))))
 

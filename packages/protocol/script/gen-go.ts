@@ -922,6 +922,7 @@ const renderOperation = (root: Json, routePath: string, method: string, operatio
       ? []
       : [`About: ${JSON.stringify(text(member(operation, "description")))}`]),
     ...(member(success, "text/event-stream") === undefined ? [] : ["Stream: true"]),
+    ...(member(success, "application/octet-stream") === undefined ? [] : ["Binary: true"]),
     ...(member(operation, "requestBody") === undefined ? [] : ["HasBody: true"]),
     ...(hasHeader(parameters, PROJECT_HEADER) ? ["Project: true"] : []),
     ...(environmentEligible(operation, parameters, names) ? ["Environment: true"] : []),

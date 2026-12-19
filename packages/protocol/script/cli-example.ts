@@ -84,6 +84,8 @@ const exampleValue = (root: Json, schema: Json | undefined, name: string, depth:
   return placeholder(name)
 }
 
+const SHOWN_OPTIONAL = new Set(["location[project]"])
+
 export const commandExample = (
   root: Json,
   id: string,
@@ -94,7 +96,7 @@ export const commandExample = (
   const data: { [key: string]: Json } = {}
 
   for (const field of fields) {
-    if (!field.required) continue
+    if (!field.required && !SHOWN_OPTIONAL.has(field.name)) continue
 
     if (field.kind === "JSON") {
       data[field.name] = exampleValue(root, field.schema, field.name, 0)

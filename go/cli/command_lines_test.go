@@ -35,18 +35,19 @@ var commandLineSources = []string{"skills", "docs/features", "docs/testing", "do
 
 func TestTheCommandLineCheckTellsRealLinesFromBrokenOnes(t *testing.T) {
 	for line, broken := range map[string]bool{
-		"vibest issue nosuch":                       true,
-		"vibest ls --nosuch":                        true,
-		"vibest run --harness pi two words":         true,
-		"vibest mcp get fs --events --skills":       true,
-		"vibest ls --stopped":                       false,
-		"vibest send <id> -- 'hi'":                  false,
-		"vibest run --agent":                        false,
-		"vibest send":                               false,
-		"vibest api <group>":                        false,
-		"vibest mcp exec [--server <s1> ...]":       false,
-		"vibest mcp exec [--nosuch <s1> ...]":       true,
-		"vibest attention open '<s>' --ui <file|->": false,
+		"vibest issue nosuch":                                        true,
+		"vibest ls --nosuch":                                         true,
+		"vibest run --harness pi two words":                          true,
+		"vibest mcp get fs --events --skills":                        true,
+		"vibest ls --stopped":                                        false,
+		"vibest send <id> -- 'hi'":                                   false,
+		"vibest run --agent":                                         false,
+		"vibest send":                                                false,
+		"vibest api <group>":                                         false,
+		"vibest mcp exec [--server <s1> ...]":                        false,
+		"vibest mcp exec [--nosuch <s1> ...]":                        true,
+		"vibest api vcs.get --location[project] <location[project]>": false,
+		"vibest attention open '<s>' --ui <file|->":                  false,
 	} {
 		if got := commandLineProblem(line, false); (got != "") != broken {
 			t.Errorf("%s: got %q", line, got)
@@ -384,13 +385,21 @@ func parseFailure(err error) string {
 	return message
 }
 
+func unbracketed(word string) string {
+	word = strings.TrimLeft(word, "[")
+	for strings.HasSuffix(word, "]") && strings.Count(word, "]") > strings.Count(word, "[") {
+		word = strings.TrimSuffix(word, "]")
+	}
+	return word
+}
+
 func flagsProblem(command *cobra.Command, words []string) string {
 	for _, word := range words {
-		if isPlaceholder(strings.Trim(word, "[]")) {
+		if isPlaceholder(unbracketed(word)) {
 			continue
 		}
-		for _, part := range strings.Split(strings.Trim(word, "[]"), "|") {
-			part = strings.Trim(part, "[]")
+		for _, part := range strings.Split(unbracketed(word), "|") {
+			part = unbracketed(part)
 			if !strings.HasPrefix(part, "-") || part == "-" || part == "--" {
 				continue
 			}
