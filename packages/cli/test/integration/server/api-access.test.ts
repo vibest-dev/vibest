@@ -159,6 +159,8 @@ describe("vibest.sock access and endpoint coverage", () => {
         ["session.archive", c["server.session"]["session.archive"]({ params: { sessionId: id }, payload: {} })],
         ["server.stop", c["server.server"]["server.stop"]({ payload: { instance: "x" } })],
         ["debug.heapDump", c["server.debug"]["debug.heapDump"]({ payload: {} })],
+        ["fs.read", c["server.fs"]["fs.read"]({ query: {} })],
+        ["fs.find", c["server.fs"]["fs.find"]({ query: {} })],
         ["hook.ready", c["server.hook"]["hook.ready"]({ params: { harness: "pi" }, payload: {} })],
         ["experimental.agent.outdated", c["server.agent"]["experimental.agent.outdated"]({})],
         [

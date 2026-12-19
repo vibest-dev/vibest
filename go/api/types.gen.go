@@ -48,6 +48,8 @@ var EndpointExperimentalServerConcurrency = Endpoint{ID: "experimental.server.co
 var EndpointExperimentalServerRequests = Endpoint{ID: "experimental.server.requests", Method: "GET", Path: "/api/experimental/server/requests", SSE: false, JSON: true}
 var EndpointExperimentalSessionLog = Endpoint{ID: "experimental.session.log", Method: "GET", Path: "/api/experimental/session/{sessionId}/log", SSE: false, JSON: true}
 var EndpointExperimentalUsageList = Endpoint{ID: "experimental.usage.list", Method: "GET", Path: "/api/experimental/usage", SSE: false, JSON: true}
+var EndpointFsFind = Endpoint{ID: "fs.find", Method: "GET", Path: "/api/fs/find", SSE: false, JSON: true}
+var EndpointFsRead = Endpoint{ID: "fs.read", Method: "GET", Path: "/api/fs/read/*", SSE: false, JSON: false}
 var EndpointHarnessList = Endpoint{ID: "harness.list", Method: "GET", Path: "/api/harness", SSE: false, JSON: true}
 var EndpointHarnessGet = Endpoint{ID: "harness.get", Method: "GET", Path: "/api/harness/{harness}", SSE: false, JSON: true}
 var EndpointHarnessModels = Endpoint{ID: "harness.models", Method: "GET", Path: "/api/harness/{harness}/model", SSE: false, JSON: true}
@@ -157,6 +159,8 @@ var AllEndpoints = []Endpoint{
 	EndpointExperimentalServerRequests,
 	EndpointExperimentalSessionLog,
 	EndpointExperimentalUsageList,
+	EndpointFsFind,
+	EndpointFsRead,
 	EndpointHarnessList,
 	EndpointHarnessGet,
 	EndpointHarnessModels,
@@ -262,6 +266,7 @@ var RouteExperimentalServerConcurrency = Route[ExperimentalServerConcurrencyResp
 var RouteExperimentalServerRequests = Route[ExperimentalServerRequestsResponse]{EndpointExperimentalServerRequests}
 var RouteExperimentalSessionLog = Route[ExperimentalSessionLogResponse]{EndpointExperimentalSessionLog}
 var RouteExperimentalUsageList = Route[ExperimentalUsageListResponse]{EndpointExperimentalUsageList}
+var RouteFsFind = Route[FsFindResponse]{EndpointFsFind}
 var RouteHarnessList = Route[HarnessListResponse]{EndpointHarnessList}
 var RouteHarnessGet = Route[HarnessGetResponse]{EndpointHarnessGet}
 var RouteHarnessModels = Route[HarnessModelsResponse]{EndpointHarnessModels}
@@ -391,6 +396,8 @@ func DecodeAnswer(id string, data []byte) (bool, error) {
 		return true, RouteExperimentalSessionLog.Decode(data)
 	case "experimental.usage.list":
 		return true, RouteExperimentalUsageList.Decode(data)
+	case "fs.find":
+		return true, RouteFsFind.Decode(data)
 	case "harness.list":
 		return true, RouteHarnessList.Decode(data)
 	case "harness.get":
@@ -2407,6 +2414,64 @@ func (v ExecutionAllocationFailedEncoded) MarshalJSON() ([]byte, error) {
 }
 
 func (v *ExecutionAllocationFailedEncoded) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type FileEntryType string
+
+const FileEntryTypeFile FileEntryType = "file"
+const FileEntryTypeDirectory FileEntryType = "directory"
+
+func (v FileEntryType) serdeEnum() serdeEnum {
+	return serdeEnum{name: "FileEntryType", variants: []string{"file", "directory"}}
+}
+
+func (v *FileEntryType) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type FileEntry struct {
+	Path       string        `json:"path"`
+	Type       FileEntryType `json:"type"`
+	Size       Float         `json:"size"`
+	ModifiedAt Float         `json:"modifiedAt"`
+}
+
+func (v FileEntry) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *FileEntry) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type FileFindPage struct {
+	Data     []FileEntry  `json:"data"`
+	Cursor   PageCursor   `json:"cursor"`
+	Location LocationInfo `json:"location"`
+}
+
+func (v FileFindPage) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *FileFindPage) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type FileNotFoundEncoded struct {
+	Tag      string         `json:"_tag"`
+	Message  *string        `json:"message,omitzero"`
+	Action   *string        `json:"action,omitzero"`
+	ActionBy *ErrorActionBy `json:"actionBy,omitzero"`
+	Path     string         `json:"path"`
+}
+
+func (v FileNotFoundEncoded) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *FileNotFoundEncoded) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
@@ -4520,6 +4585,88 @@ func (v IssueUpdateInput) MarshalJSON() ([]byte, error) {
 }
 
 func (v *IssueUpdateInput) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type LocationInfoSession struct {
+	SessionId string `json:"sessionId"`
+	Directory string `json:"directory"`
+}
+
+func (v LocationInfoSession) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *LocationInfoSession) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type LocationInfoProject struct {
+	ProjectId string `json:"projectId"`
+	Directory string `json:"directory"`
+}
+
+func (v LocationInfoProject) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *LocationInfoProject) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type LocationInfoFolder struct {
+	ProjectId string `json:"projectId"`
+	Directory string `json:"directory"`
+}
+
+func (v LocationInfoFolder) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *LocationInfoFolder) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type LocationInfo struct {
+	Session *LocationInfoSession
+	Project *LocationInfoProject
+	Folder  *LocationInfoFolder
+}
+
+func (v LocationInfo) MarshalJSON() ([]byte, error) {
+	switch {
+	case v.Session != nil:
+		return marshalTagged("type", "session", v.Session)
+	case v.Project != nil:
+		return marshalTagged("type", "project", v.Project)
+	case v.Folder != nil:
+		return marshalTagged("type", "folder", v.Folder)
+	}
+	return nil, emptyEnum("LocationInfo")
+}
+
+func (v LocationInfo) serdeEnum() serdeEnum {
+	return serdeEnum{name: "LocationInfo", tag: "type", variants: []string{"session", "project", "folder"}}
+}
+
+func (v *LocationInfo) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type LocationNotFoundEncoded struct {
+	Tag       string         `json:"_tag"`
+	Message   *string        `json:"message,omitzero"`
+	Action    *string        `json:"action,omitzero"`
+	ActionBy  *ErrorActionBy `json:"actionBy,omitzero"`
+	SessionId *string        `json:"sessionId,omitzero"`
+	ProjectId *string        `json:"projectId,omitzero"`
+}
+
+func (v LocationNotFoundEncoded) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *LocationNotFoundEncoded) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
@@ -9797,6 +9944,52 @@ func (v *ExperimentalSessionLogQuery) UnmarshalJSON(data []byte) error {
 type ExperimentalSessionLogResponse = SessionLog
 
 type ExperimentalUsageListResponse = UsagePage
+
+type FsFindQueryType string
+
+const FsFindQueryTypeFile FsFindQueryType = "file"
+const FsFindQueryTypeDirectory FsFindQueryType = "directory"
+
+func (v FsFindQueryType) serdeEnum() serdeEnum {
+	return serdeEnum{name: "FsFindQueryType", variants: []string{"file", "directory"}}
+}
+
+func (v *FsFindQueryType) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type FsFindQuery struct {
+	LocationSession *string          `json:"location[session],omitzero"`
+	LocationProject *string          `json:"location[project],omitzero"`
+	LocationFolder  *string          `json:"location[folder],omitzero"`
+	Query           *string          `json:"query,omitzero"`
+	Type            *FsFindQueryType `json:"type,omitzero"`
+	Limit           *string          `json:"limit,omitzero"`
+}
+
+func (v FsFindQuery) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *FsFindQuery) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type FsFindResponse = FileFindPage
+
+type FsReadQuery struct {
+	LocationSession *string `json:"location[session],omitzero"`
+	LocationProject *string `json:"location[project],omitzero"`
+	LocationFolder  *string `json:"location[folder],omitzero"`
+}
+
+func (v FsReadQuery) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *FsReadQuery) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
 
 type HarnessListResponse = HarnessPage
 

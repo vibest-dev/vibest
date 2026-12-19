@@ -15,7 +15,7 @@ const endpointNameFor = (path: string) =>
   path.startsWith("/api/experimental/") ? EXPERIMENTAL_ENDPOINT_NAME : ENDPOINT_NAME
 
 const GROUP_NAME = /^server\.[a-z]+$/
-const PATH_SEGMENT = /^(:[a-zA-Z]+|[a-z][a-z0-9]*(-[a-z0-9]+)*)$/
+const PATH_SEGMENT = /^(:[a-zA-Z]+|\*|[a-z][a-z0-9]*(-[a-z0-9]+)*)$/
 const VERSION_SEGMENT = /^v[0-9]+$/
 
 const HTTP_STATUS = /^[1-5][0-9]{2}$/
