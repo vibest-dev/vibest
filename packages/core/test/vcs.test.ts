@@ -37,7 +37,7 @@ const repository = (facts: Facts = {}) => {
 
   const answers = new Map<string, FakeSpawner.Process>(
     Object.entries({
-      "rev-parse --is-inside-work-tree": { stdout: "true\n" },
+      "rev-parse --show-prefix": { stdout: "\n" },
       "symbolic-ref --quiet --short HEAD": { stdout: `${branch}\n` },
       "symbolic-ref --quiet refs/remotes/origin/HEAD": { stdout: "refs/remotes/origin/main\n" },
       "rev-parse --verify --quiet HEAD": { stdout: "f00d\n" },
@@ -64,6 +64,8 @@ const repository = (facts: Facts = {}) => {
   const { layer } = FakeSpawner.make((call) => {
     const line = call.args.slice(3).join(" ")
 
+    if (call.cwd === `${REPO}/sub` && line === "rev-parse --show-prefix") return { stdout: "sub/\n" }
+
     if (call.cwd !== REPO) return { exitCode: 128, stderr: "not a git repository" }
 
     return answers.get(line) ?? { exitCode: 1 }
@@ -76,14 +78,20 @@ const run = <A, E>(facts: Facts, use: (vcs: Vcs.Interface) => Effect.Effect<A, E
   Effect.flatMap(Vcs.Service, use).pipe(Effect.provide(repository(facts)))
 
 describe("Vcs", () => {
-  it.effect("info names the current and default branch; a folder outside git is NotInRepository", () =>
-    Effect.gen(function* () {
-      assert.deepStrictEqual(yield* run({}, (vcs) => vcs.info(REPO)), {
-        provider: "git",
-        branch: { current: "feat/x", default: "main" },
-      })
-      assert.strictEqual((yield* Effect.flip(run({}, (vcs) => vcs.info("/folder"))))._tag, "NotInRepository")
-    }),
+  it.effect(
+    "info names the current and default branch; a folder outside git or below the worktree root is NotInRepository",
+    () =>
+      Effect.gen(function* () {
+        assert.deepStrictEqual(yield* run({}, (vcs) => vcs.info(REPO)), {
+          provider: "git",
+          branch: { current: "feat/x", default: "main" },
+        })
+        assert.strictEqual((yield* Effect.flip(run({}, (vcs) => vcs.info("/folder"))))._tag, "NotInRepository")
+        assert.strictEqual(
+          (yield* Effect.flip(run({}, (vcs) => vcs.diff(`${REPO}/sub`, "working", {}))))._tag,
+          "NotInRepository",
+        )
+      }),
   )
 
   it.effect("base: the branch it was created from, the default branch when on it, else null", () =>
@@ -141,7 +149,14 @@ describe("Vcs", () => {
         )
 
         const folders = yield* run({}, (vcs) => vcs.diff(REPO, "branch", { untracked: "folders" }))
-        assert.deepStrictEqual(folders[0], { file: "docs/", patch: "", additions: 0, deletions: 0, status: "added" })
+        assert.deepStrictEqual(folders[0], {
+          file: "docs/",
+          patch: "",
+          additions: 0,
+          deletions: 0,
+          status: "added",
+          more: true,
+        })
       }),
   )
 })

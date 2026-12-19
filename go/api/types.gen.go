@@ -7582,6 +7582,7 @@ type VcsFileDiff struct {
 	Additions Float             `json:"additions"`
 	Deletions Float             `json:"deletions"`
 	Status    VcsFileDiffStatus `json:"status"`
+	More      *bool             `json:"more,omitzero"`
 }
 
 func (v VcsFileDiff) MarshalJSON() ([]byte, error) {

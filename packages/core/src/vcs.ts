@@ -111,9 +111,9 @@ export const layer = Layer.effect(
       git(cwd, args, ok).pipe(Effect.orDie)
 
     const repository = (directory: string) =>
-      git(directory, ["rev-parse", "--is-inside-work-tree"]).pipe(
+      git(directory, ["rev-parse", "--show-prefix"]).pipe(
+        Effect.flatMap((prefix) => (prefix.trim() === "" ? Effect.void : Effect.fail(prefix))),
         Effect.mapError(() => new NotInRepository({ path: directory })),
-        Effect.asVoid,
       )
 
     const hasHead = (directory: string) =>
@@ -274,6 +274,7 @@ export const layer = Layer.effect(
             patch,
             ...countPatch(patch),
             status: "added" as const,
+            ...(item.file.endsWith("/") && { more: true as const }),
           })),
         )
 

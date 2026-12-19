@@ -43,6 +43,9 @@ export const FileDiff = Schema.Struct({
   additions: Schema.Number,
   deletions: Schema.Number,
   status: ChangeStatus,
+  more: Schema.optional(Schema.Literal(true)).annotateKey({
+    description: "An untracked folder listed as one entry (untracked=folders); list it to see its files",
+  }),
 }).annotate({ identifier: "VcsFileDiff" })
 
 export type FileDiff = typeof FileDiff.Type

@@ -30573,6 +30573,24 @@
               "deleted",
               "modified"
             ]
+          },
+          "more": {
+            "anyOf": [
+              {
+                "type": "boolean",
+                "enum": [
+                  true
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "allOf": [
+              {
+                "description": "An untracked folder listed as one entry (untracked=folders); list it to see its files"
+              }
+            ]
           }
         },
         "required": [
