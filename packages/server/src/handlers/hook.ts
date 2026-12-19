@@ -1,3 +1,4 @@
+import { Bus } from "@vibest/core/bus"
 import { type HookCaller, Integration } from "@vibest/core/harness/integration"
 import { Harnesses, unprovided } from "@vibest/core/harness/registry"
 import { guardInputOf } from "@vibest/core/session/replies"
@@ -17,6 +18,9 @@ export const HookHandler = HttpApiBuilder.group(VibestApi, "server.hook", (handl
     const sessionStore = yield* SessionStore.Service
     const harnesses = yield* Harnesses.Service
     const integration = yield* Integration.Service
+    const bus = yield* Bus.Service
+
+    const transcriptChanged = (sessionId: Session.Id) => bus.publish(Session.Event.TranscriptChanged, { sessionId })
 
     const checkedHarness = (method: string, harness: string) =>
       Effect.gen(function* () {
@@ -48,6 +52,7 @@ export const HookHandler = HttpApiBuilder.group(VibestApi, "server.hook", (handl
 
         if (!Schema.is(Session.Id)(id)) return HttpServerResponse.empty({ status: 204 })
         yield* noteOpen(sessionStore, read, id)
+        yield* transcriptChanged(id)
         const body = yield* request.text.pipe(Effect.orElseSucceed(() => ""))
         const answer = yield* report({ id, harness, process: processOf(read) }, body)
 
@@ -85,6 +90,7 @@ export const HookHandler = HttpApiBuilder.group(VibestApi, "server.hook", (handl
       .handleRaw("hook.guard", ({ params: { harness }, request }) =>
         Effect.gen(function* () {
           const { row, adapter } = yield* checkedHarness("hook.guard", harness)
+          yield* transcriptChanged(row.id)
           const body = yield* request.text.pipe(Effect.orElseSucceed(() => ""))
 
           const formatGuard = (reason: string | undefined) =>

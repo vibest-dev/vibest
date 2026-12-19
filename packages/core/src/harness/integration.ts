@@ -1,6 +1,5 @@
 import { type SessionId, sessionLabel } from "@vibest/schema/id"
 import { Layout } from "@vibest/schema/layout"
-import { Session as SessionSchema } from "@vibest/schema/session"
 import { LayerNode } from "@vibest/util/layer-node"
 import { Clock, Context, Effect, Layer, Option, Path } from "effect"
 
@@ -37,8 +36,6 @@ const make = Effect.gen(function* () {
   const subscriptions = yield* Subscriptions.Service
   const layout = yield* Layout
   const path = yield* Path.Path
-
-  const transcriptChanged = (sessionId: SessionId) => bus.publish(SessionSchema.Event.TranscriptChanged, { sessionId })
 
   const noteConversation = (definition: HarnessDefinition, who: HookCaller, raw: string) =>
     Effect.gen(function* () {
@@ -100,7 +97,6 @@ const make = Effect.gen(function* () {
     const definition = harnesses.find(who.harness)
 
     if (definition === undefined) return
-    yield* transcriptChanged(who.id)
     const end = yield* executionEndOf(definition, raw, yield* Clock.currentTimeMillis)
 
     if (!end) return yield* noteConversation(definition, who, raw)
@@ -120,7 +116,6 @@ const make = Effect.gen(function* () {
     const definition = harnesses.find(who.harness)
 
     if (definition === undefined) return
-    yield* transcriptChanged(who.id)
     yield* noteConversation(definition, who, raw)
     const prompt = promptOf(definition, raw)
 
@@ -183,7 +178,6 @@ const make = Effect.gen(function* () {
       const row = yield* sessionStore.sessionIdentity(sessionId)
 
       if (row === undefined) return `no session ${sessionId}; the tool call is refused.`
-      yield* transcriptChanged(row.id)
 
       return yield* Guard.check(
         {
