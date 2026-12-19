@@ -65,10 +65,24 @@ const signIn = (valid: string): WebLogin.Interface => ({
   admits: () => true,
 })
 
-const serve = (path: string, query: Record<string, string> = {}) =>
-  Effect.flatMap(WebAssets.Service, (assets) => Web.page(path, query, signIn("t1"), assets)).pipe(
-    Effect.provide(WebAssets.testLayer({ "index.html": "<!doctype html>", "assets/app-1a2b.js": "export {}" })),
-  )
+const serve = (
+  path: string,
+  query: Record<string, string> = {},
+  request: { method?: string; headers?: Record<string, string>; login?: WebLogin.Interface } = {},
+) =>
+  Effect.flatMap(WebAssets.Service, (assets) =>
+    Web.page(
+      {
+        method: request.method ?? "GET",
+        path,
+        query,
+        read: (name) => request.headers?.[name],
+        cookie: Web.cookieName(4100),
+      },
+      request.login ?? signIn("t1"),
+      assets,
+    ),
+  ).pipe(Effect.provide(WebAssets.testLayer({ "index.html": "<!doctype html>", "assets/app-1a2b.js": "export {}" })))
 
 describe("the pages vibestd serves under /web", () => {
   it.effect("/web/enter sets the cookie and redirects to next once the ticket is good", () =>
@@ -76,7 +90,7 @@ describe("the pages vibestd serves under /web", () => {
       const entered = yield* serve("/web/enter", { ticket: "t1", next: "/web/p/prj_1" })
       assert.strictEqual(entered.status, 303)
       assert.strictEqual(entered.headers.location, "/web/p/prj_1")
-      const cookie = entered.cookies.cookies[Web.COOKIE]
+      const cookie = entered.cookies.cookies["vibest_web_4100"]
       assert.strictEqual(cookie?.value, "c00k1e")
       assert.deepInclude(cookie?.options, { httpOnly: true, sameSite: "strict", path: "/" })
 
@@ -85,6 +99,41 @@ describe("the pages vibestd serves under /web", () => {
         "/web/",
       )
       assert.strictEqual((yield* serve("/web/enter", { ticket: "t2", next: "/web/" })).status, 403)
+    }),
+  )
+
+  it.effect("/web/enter refuses HEAD, other methods and cross-site requests without spending the ticket", () =>
+    Effect.gen(function* () {
+      const spent: Array<string> = []
+
+      const login = {
+        ...signIn("t1"),
+        enter: (ticket: string) => Effect.sync(() => (spent.push(ticket), Option.some("c"))),
+      }
+
+      const enter = { ticket: "t1", next: "/web/" }
+
+      for (const refused of [
+        { method: "HEAD" },
+        { method: "POST" },
+        { headers: { "sec-fetch-site": "cross-site" } },
+        { headers: { "sec-fetch-site": "same-site" } },
+      ]) {
+        const answer = yield* serve("/web/enter", enter, { ...refused, login })
+        assert.strictEqual(answer.status, 403)
+        assert.strictEqual(answer.headers["x-content-type-options"], "nosniff")
+      }
+
+      assert.deepStrictEqual(spent, [])
+
+      for (const site of [undefined, "none", "same-origin"])
+        assert.strictEqual(
+          (yield* serve("/web/enter", enter, { headers: site === undefined ? {} : { "sec-fetch-site": site }, login }))
+            .status,
+          303,
+        )
+
+      assert.deepStrictEqual(spent, ["t1", "t1", "t1"])
     }),
   )
 

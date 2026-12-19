@@ -99,6 +99,7 @@ const listener = Layer.unwrap(
     const token = Hex.encode(yield* random.randomBytes(32))
     let closing = false
     let host = ""
+    let cookie = ""
 
     const authLayer = HttpRouter.middleware(
       (effect) =>
@@ -118,22 +119,36 @@ const listener = Layer.unwrap(
             host,
             read,
             bearer: sameToken(token, bearerToken(read(AUTHORIZATION_HEADER))),
-            cookie: webLogin.admits(request.cookies[Web.COOKIE]),
+            cookie: webLogin.admits(request.cookies[cookie]),
           })
 
-          if (admitted.type === "refused")
-            return admitted.status === 403
-              ? HttpServerResponse.jsonUnsafe(
-                  new Forbidden({ method: `${request.method} ${request.url}`, message: admitted.message }),
-                  { status: 403 },
-                )
-              : HttpServerResponse.jsonUnsafe(new Unauthorized({ message: admitted.message }), {
-                  status: 401,
-                  headers: { "www-authenticate": "Bearer" },
-                })
+          if (admitted.type === "refused") {
+            const answer =
+              admitted.status === 403
+                ? HttpServerResponse.jsonUnsafe(
+                    new Forbidden({ method: `${request.method} ${request.url}`, message: admitted.message }),
+                    { status: 403 },
+                  )
+                : HttpServerResponse.jsonUnsafe(new Unauthorized({ message: admitted.message }), {
+                    status: 401,
+                    headers: { "www-authenticate": "Bearer" },
+                  })
+
+            return Web.isPage(url.pathname) ? Web.secured(answer) : answer
+          }
 
           if (admitted.type === "page")
-            return yield* Web.page(url.pathname, HttpServerRequest.searchParamsFromURL(url), webLogin, assets)
+            return yield* Web.page(
+              {
+                method: request.method,
+                path: url.pathname,
+                query: HttpServerRequest.searchParamsFromURL(url),
+                read,
+                cookie,
+              },
+              webLogin,
+              assets,
+            )
 
           const kept: Array<readonly [string, string]> = []
 
@@ -184,6 +199,7 @@ const listener = Layer.unwrap(
 
         const port = server.address.port
         host = `127.0.0.1:${port}`
+        cookie = Web.cookieName(port)
         yield* webLogin.listen(`http://${host}`)
 
         return {

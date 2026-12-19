@@ -10,7 +10,7 @@ import (
 func webCommand() *Command {
 	return &Command{
 		Name:  "web",
-		About: "Print a one-time link, valid for 60 seconds, that opens vibest's web UI in a browser on this machine and signs that browser in (the web.open operation). With no path it opens Home; with a file of this project's folder, such as artifacts/design.md, it opens that document for review. Example: vibest web artifacts/design.md --to ses_0123456789abABCDEFGHIJKLMN",
+		About: "Print a one-time link, valid for 60 seconds, that opens vibest's web UI in a browser on this machine and signs that browser in (the web.open operation). With no path it opens Home; with a file of this project's folder, such as artifacts/design.md, it opens that document for review. Only the user may run it; an agent session is refused and opens an attention item instead. Example: vibest web artifacts/design.md --to ses_0123456789abABCDEFGHIJKLMN",
 		Args: []*Arg{
 			{ID: "path", Help: "A file in this project's folder, such as artifacts/design.md. Default: Home", ValueName: "path"},
 			{ID: "to", Long: "to", Help: "With a path: the session (ses_…) the document's comments go to", ValueName: "session"},

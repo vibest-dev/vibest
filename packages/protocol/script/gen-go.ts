@@ -746,7 +746,7 @@ const renderEndpoint = (root: Json, routePath: string, method: string, operation
   return `\t{${parts.join(", ")}},`
 }
 
-const CLI_CALLERS: ReadonlyArray<string> = ["open", "session", "agent", "owner", "cli", "self"]
+const CLI_CALLERS: ReadonlyArray<string> = ["open", "session", "agent", "owner", "user", "cli", "self"]
 
 const RESERVED_FLAGS: ReadonlyArray<string> = ["data", "help", "full"]
 

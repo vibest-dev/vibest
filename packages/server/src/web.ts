@@ -7,7 +7,7 @@ import type { WebLogin } from "./web-login.ts"
 
 export * as Web from "./web.ts"
 
-export const COOKIE = "vibest_web"
+export const cookieName = (port: number) => `vibest_web_${port}`
 
 const SECURITY = {
   "content-security-policy":
@@ -82,7 +82,7 @@ export const admission = (request: {
   return refused(401, "invalid bearer token")
 }
 
-const secured = HttpServerResponse.setHeaders(SECURITY)
+export const secured = HttpServerResponse.setHeaders(SECURITY)
 
 const text = (body: string, status: number) => HttpServerResponse.text(body, { status })
 
@@ -94,13 +94,30 @@ const param = (query: Query, name: string) => {
   return Predicate.isString(value) ? value : (value?.[0] ?? "")
 }
 
+export interface PageRequest {
+  readonly method: string
+  readonly path: string
+  readonly query: Query
+  readonly read: (name: string) => string | undefined
+  readonly cookie: string
+}
+
+const navigation = (request: PageRequest) => {
+  const site = request.read("sec-fetch-site")
+
+  return request.method === "GET" && (site === undefined || site === "none" || site === "same-origin")
+}
+
 export const page = Effect.fn("Web.page")(function* (
-  path: string,
-  query: Query,
+  request: PageRequest,
   login: WebLogin.Interface,
   assets: WebAssets.Interface,
 ) {
+  const { path, query } = request
+
   if (path === "/web/enter") {
+    if (!navigation(request))
+      return secured(text("Open this link in the browser's address bar, as a plain GET navigation.", 403))
     const cookie = yield* login.enter(param(query, "ticket"))
 
     if (Option.isNone(cookie))
@@ -111,7 +128,11 @@ export const page = Effect.fn("Web.page")(function* (
 
     return secured(
       HttpServerResponse.redirect(next.startsWith("/web/") ? next : "/web/", { status: 303 }).pipe(
-        HttpServerResponse.setCookieUnsafe(COOKIE, cookie.value, { httpOnly: true, sameSite: "strict", path: "/" }),
+        HttpServerResponse.setCookieUnsafe(request.cookie, cookie.value, {
+          httpOnly: true,
+          sameSite: "strict",
+          path: "/",
+        }),
       ),
     )
   }

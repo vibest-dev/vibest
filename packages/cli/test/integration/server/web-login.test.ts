@@ -1,8 +1,10 @@
 import { assert, describe, it } from "@effect/vitest"
+import { asCli, asEntry, client, failureTag } from "@vibest/cli/fakes/rpc-helpers"
+import { makeRepository } from "@vibest/core/fakes/repository"
 import { AUTHORIZATION_HEADER, bearer, PROTOCOL_HEADER } from "@vibest/schema/headers"
 import { PROTOCOL } from "@vibest/schema/version"
 import * as TcpListener from "@vibest/server/tcp-listener"
-import { Effect } from "effect"
+import { Effect, Exit } from "effect"
 
 import { httpRequest, servedWithTcp } from "./http-fixture.ts"
 
@@ -26,11 +28,16 @@ describe("the web UI on the TCP listener", () => {
       assert.isTrue(url.startsWith(`${info.url}/web/enter?ticket=`), url)
       const enter = url.slice(info.url.length)
 
+      const head = yield* httpRequest(info.port, "HEAD", enter, { host })
+      assert.strictEqual(head.status, 403)
+      const crossSite = yield* httpRequest(info.port, "GET", enter, { host, "sec-fetch-site": "cross-site" })
+      assert.strictEqual(crossSite.status, 403)
+
       const entered = yield* httpRequest(info.port, "GET", enter, { host, "sec-fetch-site": "none" })
       assert.strictEqual(entered.status, 303, entered.body)
       assert.strictEqual(entered.headers.location, "/web/p/prj_1")
       const setCookie = entered.headers["set-cookie"]?.[0] ?? ""
-      assert.match(setCookie, /^vibest_web=[0-9a-f]{64}; Path=\/; HttpOnly; SameSite=Strict$/)
+      assert.match(setCookie, new RegExp(`^vibest_web_${info.port}=[0-9a-f]{64}; Path=/; HttpOnly; SameSite=Strict$`))
       const cookie = setCookie.split(";")[0]!
 
       assert.strictEqual((yield* httpRequest(info.port, "GET", enter, { host })).status, 403)
@@ -45,19 +52,30 @@ describe("the web UI on the TCP listener", () => {
       assert.strictEqual(asset.headers["cache-control"], "public, max-age=31536000, immutable")
       assert.strictEqual((yield* httpRequest(info.port, "GET", "/web/assets/none.js", { host, cookie })).status, 404)
 
-      assert.strictEqual((yield* httpRequest(info.port, "GET", "/web/", { host })).status, 401)
-      assert.strictEqual((yield* httpRequest(info.port, "GET", "/web/", { host: "evil.example", cookie })).status, 403)
+      const signedOut = yield* httpRequest(info.port, "GET", "/web/", { host })
+      assert.strictEqual(signedOut.status, 401)
+      const wrongHost = yield* httpRequest(info.port, "GET", "/web/", { host: "evil.example", cookie })
+      assert.strictEqual(wrongHost.status, 403)
+
+      for (const refused of [signedOut, wrongHost]) {
+        assert.match(String(refused.headers["content-security-policy"]), /^default-src 'self'/)
+        assert.strictEqual(refused.headers["x-content-type-options"], "nosniff")
+        assert.strictEqual(refused.headers["referrer-policy"], "no-referrer")
+      }
+
+      const otherPort = cookie.replace(`vibest_web_${info.port}=`, "vibest_web_1=")
+      assert.strictEqual((yield* httpRequest(info.port, "GET", "/web/", { host, cookie: otherPort })).status, 401)
 
       const fromPage = { host, cookie, origin: info.url, "sec-fetch-site": "same-origin", ...protocol }
       const listed = yield* httpRequest(info.port, "GET", "/api/session", fromPage)
       assert.strictEqual(listed.status, 200, listed.body)
 
-      const crossSite = yield* httpRequest(info.port, "GET", "/api/session", {
+      const crossSiteCall = yield* httpRequest(info.port, "GET", "/api/session", {
         ...fromPage,
         "sec-fetch-site": "cross-site",
       })
 
-      assert.strictEqual(crossSite.status, 403)
+      assert.strictEqual(crossSiteCall.status, 403)
 
       const noProtocol = yield* httpRequest(info.port, "GET", "/api/session", {
         host,
@@ -74,5 +92,25 @@ describe("the web UI on the TCP listener", () => {
 
       assert.strictEqual(foreign.status, 403)
     }).pipe(Effect.provide(servedWithTcp())),
+  )
+
+  it.live("over the socket, only the user's CLI may ask for web.open, not an agent session", () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const info = yield* TcpListener.Service
+        const repo = yield* makeRepository
+        const raw = yield* client
+
+        const user = yield* (yield* asCli(raw, repo))["server.web"]["web.open"]({ payload: { next: "/web/" } })
+        assert.isTrue(user.url.startsWith(`${info.url}/web/enter?ticket=`), user.url)
+
+        const agent = yield* (yield* asEntry(raw, repo))["server.web"]
+          ["web.open"]({ payload: { next: "/web/" } })
+          .pipe(Effect.exit)
+
+        assert.isTrue(Exit.isFailure(agent))
+        assert.strictEqual(failureTag(agent), "Forbidden")
+      }),
+    ).pipe(Effect.provide(servedWithTcp())),
   )
 })
