@@ -26,6 +26,7 @@ import { noModuleLet } from "./source/no-module-let.mjs"
 import { noRestrictedDisable } from "./source/no-restricted-disable.mjs"
 import { noSilentCut } from "./source/no-silent-cut.mjs"
 import { noSrcTests } from "./source/no-src-tests.mjs"
+import { noViewStyle } from "./source/no-view-style.mjs"
 
 export default {
   meta: { name: "vibest" },
@@ -40,6 +41,7 @@ export default {
     "sql-boundary": sqlBoundary,
     "no-module-let": noModuleLet,
     "no-src-tests": noSrcTests,
+    "no-view-style": noViewStyle,
     "no-live-platform-in-tests": noLivePlatformInTests,
     "no-silent-cut": noSilentCut,
     "no-effect-run": noEffectRun,

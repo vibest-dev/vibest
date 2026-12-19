@@ -1,3 +1,4 @@
+import { type ProjectGroup, projectGroups } from "@vibest/state/project-groups"
 import { type AsyncContext, type Context } from "gpui-kit"
 import {
   appHome,
@@ -13,7 +14,6 @@ import {
 } from "herdr"
 
 import { confirmStop, processContextAction } from "../../shared/context-menu.ts"
-import { type ProjectGroup, projectGroups } from "../../shared/project-groups.ts"
 import { FAVICONS, type MarkChoice } from "../../shared/project-mark.ts"
 import {
   closeActiveTab,

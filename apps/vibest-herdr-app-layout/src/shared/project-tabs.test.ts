@@ -1,3 +1,5 @@
+import { LOCAL, MINI, environmentOf } from "@vibest/state/fakes/vibest-mock"
+import { applyEvent, emptyState, pendingEnvironments, withInventory } from "@vibest/state/watch-state"
 import { describe, expect, it } from "vitest"
 
 import {
@@ -16,8 +18,6 @@ import {
   type SessionTabEntry,
   sessionTabKey,
 } from "./project-tabs.ts"
-import { LOCAL, MINI, environmentOf } from "./vibest-mock.ts"
-import { applyEvent, emptyState, pendingEnvironments, withInventory } from "./watch-state.ts"
 
 const session = (id: string, title = id, environmentId = LOCAL, topLevel = true): SessionTabEntry => ({
   kind: "session",

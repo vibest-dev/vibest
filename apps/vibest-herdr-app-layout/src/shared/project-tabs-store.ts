@@ -1,3 +1,5 @@
+import type { ProjectGroup } from "@vibest/state/project-groups"
+import { runningInHc, type VibestSession } from "@vibest/state/vibest-model"
 import { focused, type PaneInfo, setShared, shared, spaces } from "herdr"
 
 import {
@@ -6,7 +8,6 @@ import {
   resolveActiveFocus,
   resolveFocusedVibestSession,
 } from "./focus-target.ts"
-import type { ProjectGroup } from "./project-groups.ts"
 import {
   activateProjectTab,
   closeProjectTab,
@@ -20,7 +21,6 @@ import {
   pruneProjectTabs,
   type SessionTabEntry,
 } from "./project-tabs.ts"
-import { runningInHc, type VibestSession } from "./vibest-model.ts"
 import { SIGNAL } from "./view-state-slots.ts"
 import { viewState } from "./view-state.ts"
 

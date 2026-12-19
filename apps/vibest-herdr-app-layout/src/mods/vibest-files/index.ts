@@ -43,8 +43,9 @@ import { BODY, META, terminalFont, terminalFontSize } from "../../shared/text-si
 import { type Theme, themeColors } from "../../shared/theme-colors.ts"
 import { panelDivider, RADIUS, RADIUS_SMALL } from "../../shared/tokens.ts"
 import { Breadcrumbs } from "./breadcrumbs.ts"
+import { REPO_FILES_LIMIT } from "./file-index.ts"
 import { Folder } from "./folder.ts"
-import { PER_FOLDER, REPO_FILES_LIMIT, TOTAL } from "./tree.ts"
+import { PER_FOLDER, TOTAL } from "./tree.ts"
 
 const REFRESH_MS = 10_000
 const TOOLBAR_H = 44
@@ -143,7 +144,7 @@ export default class Files extends View {
 
       const root = cwd.length > 1 ? cwd.replace(/\/+$/, "") : cwd
 
-      showPanelFile({ path: `${root}/${first}`, on: this.folder.where.on })
+      showPanelFile(this.folder.file(`${root}/${first}`))
     })
 
     if (checking()) return
@@ -444,12 +445,10 @@ export default class Files extends View {
           .when(!on, (el) => el.text_color(muted ? t.dim : t.foreground).hover((s) => s.bg(t.hover)))
           .on_mouse_down("right", (_e, cx) => {
             cx.stop_propagation()
-            openFileTreeContextMenu({ fullPath: full, relPath: path, on: folder.where.on, isDir: entry.dir })
+            openFileTreeContextMenu({ file: folder.file(full), relPath: path, isDir: entry.dir })
           })
           .on_click((event, cx) =>
-            entry.dir
-              ? folder.toggle(path, cx)
-              : showPanelFile({ path: full, on: folder.where.on }, event.click_count === 2),
+            entry.dir ? folder.toggle(path, cx) : showPanelFile(folder.file(full), event.click_count === 2),
           )
           .child(
             entry.dir
@@ -535,9 +534,9 @@ export default class Files extends View {
         .when(!on, (el) => el.text_color(t.foreground).hover((s) => s.bg(t.hover)))
         .on_mouse_down("right", (_e, cx) => {
           cx.stop_propagation()
-          openFileTreeContextMenu({ fullPath: full, relPath, on: folder.where.on, isDir: false })
+          openFileTreeContextMenu({ file: folder.file(full), relPath, isDir: false })
         })
-        .on_click((event) => showPanelFile({ path: full, on: folder.where.on }, event.click_count === 2))
+        .on_click((event) => showPanelFile(folder.file(full), event.click_count === 2))
         .child(fileGlyph(t, relPath))
         .child(div().flex_none().child(fileName(relPath)))
         .when(parent !== "", (el) =>
@@ -714,7 +713,7 @@ export default class Files extends View {
                   .rounded(RADIUS)
                   .cursor_pointer()
                   .hover((s) => s.bg(t.hover))
-                  .on_click(() => showPanelFile({ path: item.full, on: folder.where.on }))
+                  .on_click(() => showPanelFile(folder.file(item.full)))
                   .child(fileGlyph(t, item.rel))
                   .child(div().min_w(0).truncate().text_color(t.foreground).child(fileName(item.rel)))
                   .when(parent !== "", (el) =>

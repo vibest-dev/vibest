@@ -1,3 +1,5 @@
+import { type ProjectGroup, projectGroups } from "@vibest/state/project-groups"
+import { hiddenTerminalNote, sameSession } from "@vibest/state/vibest-model"
 import { ScrollHandle } from "gpui-base"
 import { type AsyncContext, type Context, type Element, View } from "gpui-kit"
 import { checking, nextCommand, notify, panes, spaces, window } from "herdr"
@@ -6,7 +8,6 @@ import { openTopbarTabContextMenu, processContextAction } from "../../shared/con
 import { findNode } from "../../shared/layout-tree.ts"
 import { lightsShown, liveLayout } from "../../shared/live-layout.ts"
 import { BAR_TOP, CARD_BORDER, EDGE, LIGHTS_INSET } from "../../shared/metrics.ts"
-import { type ProjectGroup, projectGroups } from "../../shared/project-groups.ts"
 import { ProjectPage } from "../../shared/project-page.ts"
 import { isProjectSpace, tabSessionRef } from "../../shared/project-space.ts"
 import {
@@ -34,7 +35,6 @@ import {
   viewMode,
 } from "../../shared/session-ui.ts"
 import { themeColors } from "../../shared/theme-colors.ts"
-import { hiddenTerminalNote, sameSession } from "../../shared/vibest-model.ts"
 import { WatchOwner } from "../../shared/vibest-source.ts"
 import {
   activeTopbarTab,
