@@ -1,8 +1,8 @@
+import { LOCAL, MINI, projectOf, type SessionFields, sessionOf } from "@vibest/state/fakes/vibest-mock"
+import type { ProjectGroup } from "@vibest/state/project-groups"
+import type { VibestProject, VibestSession } from "@vibest/state/vibest-model"
 import { describe, expect, it } from "vitest"
 
-import type { ProjectGroup } from "../../shared/project-groups.ts"
-import { LOCAL, MINI, projectOf, type SessionFields, sessionOf } from "../../shared/vibest-mock.ts"
-import type { VibestProject, VibestSession } from "../../shared/vibest-model.ts"
 import { projectCard } from "./project-card.ts"
 
 const project = (environmentId: string, directory: string): VibestProject =>

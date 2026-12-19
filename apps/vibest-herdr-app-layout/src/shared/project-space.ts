@@ -1,6 +1,7 @@
+import type { ProjectGroup } from "@vibest/state/project-groups"
+import type { SessionRef, VibestSession } from "@vibest/state/vibest-model"
+
 import { harnessTitle, harnessVisual } from "./harness-visual.ts"
-import type { ProjectGroup } from "./project-groups.ts"
-import type { SessionRef, VibestSession } from "./vibest-model.ts"
 
 export const TAB_PREFIX = "vibest-"
 export const LEGACY_SPACE = "vibest-projects"

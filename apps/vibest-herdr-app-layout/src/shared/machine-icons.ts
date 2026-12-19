@@ -1,7 +1,7 @@
 import type { EnvironmentKind } from "@vibest/schema/environment"
+import type { MachineKinds } from "@vibest/state/watch-state"
 
 import { icon } from "./icon-button.ts"
-import type { MachineKinds } from "./view-state-slots.ts"
 import { viewState } from "./view-state.ts"
 
 const LOCAL = "local"

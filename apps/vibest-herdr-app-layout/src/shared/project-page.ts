@@ -1,6 +1,7 @@
+import type { ProjectGroup } from "@vibest/state/project-groups"
+import type { EnvironmentPlace, SessionRef } from "@vibest/state/vibest-model"
+
 import { PROJECT_HOME } from "./layout-tree.ts"
-import type { ProjectGroup } from "./project-groups.ts"
-import type { EnvironmentPlace, SessionRef } from "./vibest-model.ts"
 
 export interface StartPlace extends EnvironmentPlace {
   readonly projectId: string

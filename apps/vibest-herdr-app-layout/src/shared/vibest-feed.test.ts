@@ -1,11 +1,11 @@
 import type { Socket } from "net"
 
+import { LOCAL, MINI, environmentOf, sessionOf } from "@vibest/state/fakes/vibest-mock"
+import { type Lists, viewOf } from "@vibest/state/watch-state"
 import { expect, it } from "vitest"
 
 import { VibestFeed, type FeedHost, STATE } from "./vibest-feed.ts"
-import { LOCAL, MINI, environmentOf, sessionOf } from "./vibest-mock.ts"
 import { VIEW } from "./view-state-slots.ts"
-import { type Lists, viewOf } from "./watch-state.ts"
 
 interface FakeContext {
   readonly spawn: (task: (cx: FakeContext) => Promise<void>) => void

@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest"
 
-import { harnessesConnected } from "./harness-list.ts"
-import { projectGroups } from "./project-groups.ts"
-import { DEVBOX, LOCAL, MINI, environmentOf, sessionOf } from "./vibest-mock.ts"
-import { environmentPlace, type WatchedState } from "./vibest-model.ts"
+import { DEVBOX, LOCAL, MINI, environmentOf, sessionOf } from "../fakes/vibest-mock.ts"
+import { harnessesConnected } from "../src/harness-list.ts"
+import { projectGroups } from "../src/project-groups.ts"
+import { environmentPlace, type WatchedState } from "../src/vibest-model.ts"
 import {
   applyEvent,
   emptyState,
@@ -24,7 +24,7 @@ import {
   viewOf,
   watchState,
   withInventory,
-} from "./watch-state.ts"
+} from "../src/watch-state.ts"
 
 const NOW = 7
 

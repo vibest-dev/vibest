@@ -1,8 +1,8 @@
 import type { AgentStatus } from "@vibest/schema/session"
+import type { ProjectGroup } from "@vibest/state/project-groups"
+import { shownStatus } from "@vibest/state/vibest-model"
 
 import { shortFolder } from "../../shared/pane-name.ts"
-import type { ProjectGroup } from "../../shared/project-groups.ts"
-import { shownStatus } from "../../shared/vibest-model.ts"
 
 export interface CardPlace {
   readonly machine: string

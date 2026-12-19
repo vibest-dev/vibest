@@ -1,10 +1,10 @@
+import { LOCAL, mockState, projectOf, sessionOf } from "@vibest/state/fakes/vibest-mock"
+import { projectGroups } from "@vibest/state/project-groups"
 import { expect, it } from "vitest"
 
 import { resolveSelection } from "./focus-target.ts"
 import { PROJECT_HOME } from "./layout-tree.ts"
-import { projectGroups } from "./project-groups.ts"
 import { closeStartPage, ProjectPage, type StartRequest } from "./project-page.ts"
-import { LOCAL, mockState, projectOf, sessionOf } from "./vibest-mock.ts"
 
 it.each(["New session", "Overview"])("Go to selects Grok in shop from docs %s", (from) => {
   const sessions = ["pi", "grok"].map((harness) =>
