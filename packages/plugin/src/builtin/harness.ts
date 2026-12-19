@@ -1,4 +1,5 @@
 import type { SubscriptionAccount, SubscriptionLimit } from "@vibest/schema/subscription"
+import type { Transcript } from "@vibest/schema/transcript"
 import { Effect, Predicate, type Schema, type Types } from "effect"
 
 import type { Transform } from "./registration.ts"
@@ -63,6 +64,17 @@ export interface HarnessVersion {
   readonly update?: ReadonlyArray<string>
 }
 
+export interface TranscriptSource {
+  readonly userHome: string
+  readonly directory: string
+  readonly harnessSessionId: string
+}
+
+export interface TranscriptReader {
+  readonly path: (source: TranscriptSource) => string
+  readonly decode: Transcript.Decode
+}
+
 export interface HarnessDefinition {
   readonly id: string
   readonly binary: string
@@ -102,6 +114,7 @@ export interface HarnessDefinition {
     | { readonly text?: string }
     | undefined
   readonly harnessSessionIdOf?: (event: HarnessEvent) => string | undefined
+  readonly transcript?: TranscriptReader
 }
 
 export interface HarnessEditor {

@@ -1,0 +1,10 @@
+{"step_index":0,"created_at":"2026-12-19T10:00:00Z","source":"SYSTEM","type":"SYSTEM_MESSAGE","status":"DONE","content":"You are agy."}
+{"step_index":0,"created_at":"2026-12-19T10:00:00Z","source":"USER_EXPLICIT","type":"USER_INPUT","status":"DONE","content":"Fix the failing test"}
+{"step_index":0,"created_at":"2026-12-19T10:00:00Z","source":"MODEL","type":"PLANNER_RESPONSE","status":"DONE","thinking":"Run the tests first.","content":"I'll run the tests.","model":"m","input_tokens":1,"output_tokens":1,"cache_read_tokens":0,"tool_calls":[{"name":"run_command","args":{"CommandLine":"pnpm test","WaitMsBeforeAsync":0,"toolSummary":"run tests"}},{"name":"view_file","args":{"AbsolutePath":"/work/repo/missing.ts"}}]}
+{"step_index":0,"created_at":"2026-12-19T10:00:00Z","source":"MODEL","type":"GENERIC","status":"DONE","content":"1 failed"}
+{"step_index":0,"created_at":"2026-12-19T10:00:00Z","source":"MODEL","type":"GENERIC","status":"ERROR","content":"","error":"file not found"}
+{"step_index":0,"created_at":"2026-12-19T10:00:00Z","source":"MODEL","type":"PLANNER_RESPONSE","status":"DONE","model":"m","input_tokens":1,"output_tokens":1,"cache_read_tokens":0,"tool_calls":[{"name":"replace_file_content","args":{"TargetFile":"/work/repo/src/sum.ts","TargetContent":"return a - b","ReplacementContent":"return a + b"}}]}
+{"step_index":0,"created_at":"2026-12-19T10:00:00Z","source":"MODEL","type":"GENERIC","status":"DONE","content":"edited"}
+{"step_index":0,"created_at":"2026-12-19T10:00:00Z","source":"MODEL","type":"PLANNER_RESPONSE","status":"DONE","content":"Fixed.","model":"m","input_tokens":1,"output_tokens":1,"cache_read_tokens":0}
+{"step_index":0,"created_at":"2026-12-19T10:00:00Z","source":"SYSTEM","type":"ERROR_MESSAGE","status":"DONE","error":"quota exceeded"}
+{"step_index":0,"created_at":"2026-12-19T10:00:00Z","source":"MODEL","type":"BROWSER_ACTION","status":"DONE"}

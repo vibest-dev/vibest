@@ -1,0 +1,157 @@
+import { assert, describe, it } from "@effect/vitest"
+import { PI } from "@vibest/core/fakes/harnesses"
+import { Harnesses } from "@vibest/core/harness/registry"
+import type { LoadedHarness } from "@vibest/core/plugin/domains"
+import { SessionStore } from "@vibest/core/session/store"
+import { Transcript } from "@vibest/core/session/transcript"
+import { Environment } from "@vibest/schema/environment"
+import { Harness } from "@vibest/schema/harness"
+import { Transcript as T } from "@vibest/schema/transcript"
+import { ConfigProvider, Effect, FileSystem, Layer } from "effect"
+
+const files = new Map<string, string>()
+const noop = FileSystem.makeNoop({})
+const state = { conversation: "c1" as string | null, harness: "fake" }
+
+const decode: T.Decode = (lines) =>
+  lines.map((line) =>
+    line.text.startsWith("think ")
+      ? {
+          id: line.ref,
+          role: "assistant",
+          metadata: { harness: "fake" },
+          parts: [T.reasoning(line.ref, line.text.slice(6))],
+        }
+      : line.text.startsWith("edit ")
+        ? {
+            id: line.ref,
+            role: "assistant",
+            metadata: { harness: "fake" },
+            parts: [{ type: "data-vibest-edit", data: { path: line.text.slice(5), added: 1, removed: 0 } }],
+          }
+        : { id: line.ref, role: "user", metadata: { harness: "fake" }, parts: [{ type: "text", text: line.text }] },
+  )
+
+const definition: LoadedHarness = {
+  ...PI,
+  id: Harness.Id.make("fake"),
+  transcript: { path: (s) => `${s.userHome}/t/${s.directory}/${s.harnessSessionId}.jsonl`, decode },
+}
+
+const transcript = Transcript.layer.pipe(
+  Layer.provide(
+    Layer.mergeAll(
+      FileSystem.layerNoop({
+        readFile: (path) => {
+          const text = files.get(path)
+
+          return text === undefined ? noop.readFile(path) : Effect.succeed(new TextEncoder().encode(text))
+        },
+      }),
+      Layer.mock(SessionStore.Service, {
+        environmentId: Environment.Id.make("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"),
+        sessionIdentity: (id: string) =>
+          Effect.succeed(
+            id === "ses_a"
+              ? {
+                  id: "ses_a",
+                  projectId: "prj_a",
+                  agent: "general",
+                  directory: "/work",
+                  harness: state.harness,
+                  harnessSessionId: state.conversation,
+                  parentSessionId: null,
+                }
+              : undefined,
+          ) as never,
+      }),
+      Layer.mock(Harnesses.Service, { all: [definition], find: (id) => (id === "fake" ? definition : undefined) }),
+      ConfigProvider.layer(ConfigProvider.fromUnknown({ HOME: "/home/u" })),
+    ),
+  ),
+)
+
+const FILE = "/home/u/t//work/c1.jsonl"
+
+const page = (query: Partial<Transcript.PageQuery> = {}) =>
+  Effect.flatMap(Transcript.Service, (s) => s.page("ses_a", { limit: 2, ...query }))
+
+const texts = (p: T.Page) =>
+  p.messages.map((m) => m.parts.map((part) => ("text" in part ? part.text : part.type)).join())
+
+describe("Transcript", () => {
+  it.effect(
+    "pages from the end, before reads older messages, after reads what was written since with the last message again, a partial last line is left out",
+    () =>
+      Effect.gen(function* () {
+        files.set(FILE, "one\nthink why\nthree\npart")
+        state.conversation = "c1"
+        state.harness = "fake"
+
+        const first = yield* page()
+        assert.deepStrictEqual(texts(first), ["", "three"])
+        assert.strictEqual(first.messages[0]!.parts[0]!.type, "reasoning")
+        assert.deepStrictEqual(first.cursor, { before: "c1:4", after: "c1:20" })
+        assert.isFalse(first.replaced)
+
+        const older = yield* page({ before: first.cursor.before! })
+        assert.deepStrictEqual(texts(older), ["one"])
+        assert.isNull(older.cursor.before)
+
+        assert.deepStrictEqual((yield* page({ after: first.cursor.after! })).messages, [])
+
+        files.set(FILE, "one\nthink why\nthree\nfour\nfive\n")
+        const newer = yield* page({ after: first.cursor.after! })
+        assert.deepStrictEqual(texts(newer), ["three", "four", "five"])
+        assert.strictEqual(newer.cursor.after, "c1:30")
+      }).pipe(Effect.provide(transcript)),
+  )
+
+  it.effect("a new harness session id replaces the transcript: after answers its latest page, marked replaced", () =>
+    Effect.gen(function* () {
+      files.set(FILE, "old\n")
+      files.set("/home/u/t//work/c2.jsonl", "new one\nnew two\nnew three\n")
+      state.conversation = "c1"
+      state.harness = "fake"
+      const before = yield* page()
+      state.conversation = "c2"
+
+      const after = yield* page({ after: before.cursor.after! })
+      assert.isTrue(after.replaced)
+      assert.deepStrictEqual(texts(after), ["new two", "new three"])
+    }).pipe(Effect.provide(transcript)),
+  )
+
+  it.effect("part=<ref> answers that part's full content; an edit's path is relative to the session's directory", () =>
+    Effect.gen(function* () {
+      files.set(FILE, "think the whole reason\nedit /work/src/a.ts\n")
+      state.conversation = "c1"
+      state.harness = "fake"
+      const service = yield* Transcript.Service
+
+      const listed = yield* page()
+      assert.deepStrictEqual(listed.messages[1]!.parts[0], {
+        type: "data-vibest-edit",
+        data: { path: "src/a.ts", added: 1, removed: 0 },
+      })
+      assert.deepStrictEqual((yield* service.part("ses_a", "c1:0")).part, T.reasoning("c1:0", "the whole reason"))
+      assert.strictEqual((yield* Effect.flip(service.part("ses_a", "c1:999")))._tag, "TranscriptPartNotFound")
+      assert.strictEqual((yield* Effect.flip(page({ before: "nonsense" })))._tag, "InvalidCursor")
+    }).pipe(Effect.provide(transcript)),
+  )
+
+  it.effect("no transcript yet is an empty page; a harness without a reader says so in a notice", () =>
+    Effect.gen(function* () {
+      files.clear()
+      state.conversation = "c1"
+      state.harness = "fake"
+      assert.deepStrictEqual(yield* page(), { messages: [], cursor: { before: null, after: null }, replaced: false })
+
+      state.harness = "other"
+      const unsupported = yield* page()
+      assert.deepStrictEqual(unsupported.messages[0]!.parts, [
+        T.notice("unsupported", "vibest cannot read other transcripts yet"),
+      ])
+    }).pipe(Effect.provide(transcript)),
+  )
+})

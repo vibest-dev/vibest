@@ -28,6 +28,7 @@
 {"status":404,"body":{"_tag":"ProjectNotFound","message":"<directory> is a repository no project of this environment holds","action":"Add it (`vibest project add <directory>`) or work in a project's folder; reading never adds a project.","actionBy":"caller","projectId":"<projectId>","directory":"<directory>"}}
 {"status":404,"body":{"_tag":"SecretNotFound","message":"<message>","action":"Run `vibest secret ls` for the names; if <secret> should exist, ask the user to set it.","actionBy":"caller","secret":"<secret>"}}
 {"status":404,"body":{"_tag":"SessionNotFound","message":"<message>","action":"Run `vibest ls --stopped` and use a listed session id.","actionBy":"caller","sessionId":"<sessionId>"}}
+{"status":404,"body":{"_tag":"TranscriptPartNotFound","message":"no part <part> in this session's transcript","action":"Read the transcript again and expand a part it lists; nothing was read.","actionBy":"caller","part":"<part>"}}
 {"status":409,"body":{"_tag":"AmbiguousAttention","message":"<prefix> matches <matches>","action":"Retry with more characters of the attention id.","actionBy":"caller","prefix":"<prefix>","matches":["<matches>"]}}
 {"status":409,"body":{"_tag":"AmbiguousIssue","message":"<prefix> matches <matches>","action":"Retry with more characters of the issue id.","actionBy":"caller","prefix":"<prefix>","matches":["<matches>"]}}
 {"status":409,"body":{"_tag":"AmbiguousSession","message":"<prefix> matches <matches>","action":"Retry with more characters of the session id.","actionBy":"caller","prefix":"<prefix>","matches":["<matches>"]}}

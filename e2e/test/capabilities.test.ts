@@ -58,6 +58,10 @@ const provenElsewhere: ReadonlyArray<readonly [string, string]> = [
   ["AUTO12", "packages/cli/test/integration/server/automation.test.ts"],
   ["D9", "the npm leg of pnpm verify (U18-npm)"],
   ["H9", "agent tier"],
+  [
+    "S89",
+    "packages/core/test/transcript.test.ts, packages/plugin-harnesses/test/transcript.test.ts, the transcript tests in environment-routing.test.ts and event-stream.test.ts",
+  ],
   ["H10", "agent tier"],
   ["H11", "agent tier"],
   ["H12", "agent tier"],

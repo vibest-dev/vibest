@@ -154,7 +154,7 @@ const make = Effect.gen(function* () {
       const statusIds = new Set<string>()
       const harnessIds = new Set<string>()
       const issues = new Map<string, { readonly projectId: string; readonly issueId: string }>()
-      const runtimes: Array<EventStream.Change> = []
+      const passed: Array<EventStream.Change> = []
 
       for (const event of events) {
         if (event.type === "project.issue.created" || event.type === "project.issue.updated")
@@ -166,9 +166,11 @@ const make = Effect.gen(function* () {
           for (const id of yield* sessionsAt(event.data.runtime, event.data.terminal)) sessionIds.add(id)
         else if (event.type === "terminal.state")
           for (const id of yield* sessionsAt(event.data.runtime, event.data.terminal)) statusIds.add(id)
+        else if (event.type === "session.transcript.changed")
+          passed.push(change({ type: event.type, data: event.data }))
         else if (event.type === "runtime.changed") {
           const { environmentId: _, ...status } = event.data
-          runtimes.push(change({ type: "runtime.status", data: status }))
+          passed.push(change({ type: "runtime.status", data: status }))
 
           if (status.status === "online")
             for (const info of yield* listed(ListScope.All(), false))
@@ -184,7 +186,7 @@ const make = Effect.gen(function* () {
         ...(yield* Effect.forEach(projectIds, watchProject)).flat(),
         ...(yield* Effect.forEach(harnessIds, watchHarness)).flat(),
         ...(yield* Effect.forEach(issues.values(), watchIssue)).flat(),
-        ...runtimes,
+        ...passed,
       ]
     })
 

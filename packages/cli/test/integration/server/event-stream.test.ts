@@ -5,7 +5,8 @@ import { assert, describe } from "@effect/vitest"
 import { authed } from "@vibest/cli/fakes/fakes"
 import { asCli, client, test as rpcTest } from "@vibest/cli/fakes/rpc-helpers"
 import { type TestServices } from "@vibest/cli/fakes/session"
-import { cliHeaders } from "@vibest/client/client"
+import { cliHeaders, protocolHeaders } from "@vibest/client/client"
+import { withHeaders } from "@vibest/client/unix-http"
 import { Bus, ProjectChanged, SessionChanged } from "@vibest/core/bus"
 import { projectOf, tempDirectory } from "@vibest/core/fakes/directory"
 import { FakeGit } from "@vibest/core/fakes/fake-git"
@@ -211,6 +212,30 @@ describe("the event stream", () => {
       yield* sessionStore.setStatus(entryId, "working")
       const first = yield* Queue.take(events).pipe(Effect.timeout("20 seconds"), Effect.orDie)
       assert.strictEqual(first.type, "session.status")
+    }),
+  )
+
+  test(
+    "a hook report says the session's transcript changed",
+    Effect.gen(function* () {
+      const { repo, entryId } = yield* withEntry
+      const events = yield* Queue.unbounded<WatchEvent>()
+      const raw = yield* client
+      const c = yield* asCli(raw, repo)
+      yield* c["server.event"]["event.subscribe"]({ query: { types: ["session.transcript.changed"] } }).pipe(
+        Effect.flatMap((stream) => stream.pipe(Stream.runForEach((event) => Queue.offer(events, event)))),
+        Effect.forkScoped,
+      )
+      assert.strictEqual((yield* Queue.take(events)).type, "server.connected")
+      yield* withHeaders(
+        raw["server.hook"]["hook.prompt"]({
+          params: { harness: "pi" },
+          payload: JSON.stringify({ type: "input", text: "typed in the terminal" }),
+        }),
+        { ...protocolHeaders(), "vibest-session-id": entryId },
+      )
+      const changed = yield* Queue.take(events).pipe(Effect.timeout("20 seconds"), Effect.orDie)
+      assert.deepInclude(changed, { type: "session.transcript.changed", data: { sessionId: entryId } })
     }),
   )
 
