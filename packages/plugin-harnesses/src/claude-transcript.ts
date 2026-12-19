@@ -35,6 +35,7 @@ const ClaudeRecord = Schema.Struct({
   isCompactSummary: Schema.optional(Schema.Boolean),
   timestamp: Schema.optional(Schema.String),
   message: Schema.optional(Schema.Struct({ content: Schema.Union([Schema.String, Schema.Array(Block)]) })),
+  toolUseResult: Schema.optional(Schema.Json),
 })
 
 type ClaudeRecord = typeof ClaudeRecord.Type
@@ -49,35 +50,79 @@ const TITLE_KEYS = ["description", "command", "file_path", "path", "pattern", "u
 
 const PATH_KEYS = ["file_path"]
 
-const claudeEdit: EditOf = (toolName, input) => {
-  const path = T.field(input, PATH_KEYS)
+const EDIT_TOOLS = new Set(["Write", "Edit", "MultiEdit"])
 
-  if (path === undefined) return undefined
+const Patch = Schema.Struct({
+  type: Schema.optional(Schema.String),
+  content: Schema.optional(Schema.String),
+  structuredPatch: Schema.Array(Schema.Struct({ lines: Schema.Array(Schema.String) })),
+})
 
+const decodePatch = Schema.decodeUnknownOption(Patch)
+
+const linesOf = (text: string) => (text === "" ? [] : text.replace(/\n$/, "").split("\n"))
+
+const lineDiff = (before: string, after: string) => {
+  const a = linesOf(before)
+  const b = linesOf(after)
+  let previous = Array.from({ length: b.length + 1 }, () => 0)
+
+  for (const line of a) {
+    const row = [0]
+
+    b.forEach((other, j) => row.push(line === other ? previous[j]! + 1 : Math.max(previous[j + 1]!, row[j]!)))
+    previous = row
+  }
+
+  const same = previous[b.length]!
+
+  return { added: b.length - same, removed: a.length - same }
+}
+
+const patchCounts = (detail: Schema.Json | undefined) =>
+  Option.match(decodePatch(detail), {
+    onNone: () => undefined,
+    onSome: (patch) => {
+      if (patch.type === "create" && patch.structuredPatch.length === 0)
+        return { added: T.lineCount(patch.content ?? ""), removed: 0 }
+
+      const lines = patch.structuredPatch.flatMap((hunk) => hunk.lines)
+
+      return {
+        added: lines.filter((line) => line.startsWith("+")).length,
+        removed: lines.filter((line) => line.startsWith("-")).length,
+      }
+    },
+  })
+
+const snippetCounts = (toolName: string, input: Schema.Json) => {
   switch (toolName) {
     case "Write":
-      return { path, added: T.lineCount(T.field(input, ["content"]) ?? ""), removed: 0 }
+      return { added: T.lineCount(T.field(input, ["content"]) ?? ""), removed: 0 }
     case "Edit":
-      return {
-        path,
-        added: T.lineCount(T.field(input, ["new_string"]) ?? ""),
-        removed: T.lineCount(T.field(input, ["old_string"]) ?? ""),
-      }
+      return lineDiff(T.field(input, ["old_string"]) ?? "", T.field(input, ["new_string"]) ?? "")
     case "MultiEdit": {
       const edits = Predicate.isObject(input) && "edits" in input && Array.isArray(input.edits) ? input.edits : []
 
-      return edits.reduce<typeof T.Edit.Type>(
-        (sum, one) => ({
-          path,
-          added: sum.added + T.lineCount(T.field(one, ["new_string"]) ?? ""),
-          removed: sum.removed + T.lineCount(T.field(one, ["old_string"]) ?? ""),
-        }),
-        { path, added: 0, removed: 0 },
+      return edits.reduce<{ added: number; removed: number }>(
+        (sum, one) => {
+          const counts = lineDiff(T.field(one, ["old_string"]) ?? "", T.field(one, ["new_string"]) ?? "")
+
+          return { added: sum.added + counts.added, removed: sum.removed + counts.removed }
+        },
+        { added: 0, removed: 0 },
       )
     }
   }
 
   return undefined
+}
+
+const claudeEdit: EditOf = (toolName, input, detail) => {
+  const path = T.field(input, PATH_KEYS)
+  const counts = path === undefined ? undefined : (patchCounts(detail) ?? snippetCounts(toolName, input))
+
+  return path === undefined || counts === undefined || !EDIT_TOOLS.has(toolName) ? undefined : { path, ...counts }
 }
 
 const outputOf = (content: Schema.Json | undefined): string =>
@@ -137,14 +182,21 @@ export const claudeTranscript: T.Decode = (lines) => {
     transcript.add(ref, at, T.notice("unsupported", `a Claude ${block.type} block`))
   }
 
-  const userBlocks = (ref: string, at: string | undefined, blocks: ReadonlyArray<Block>) => {
+  const userBlocks = (
+    ref: string,
+    at: string | undefined,
+    blocks: ReadonlyArray<Block>,
+    detail: Schema.Json | undefined,
+  ) => {
     const results = blocks.filter((block) => block.type === "tool_result")
+    const own = results.length === 1 ? detail : undefined
 
     for (const result of results)
       if (result.tool_use_id !== undefined)
         transcript.resolve(
           result.tool_use_id,
           result.is_error === true ? { error: outputOf(result.content) } : { output: outputOf(result.content) },
+          own,
         )
 
     if (results.length > 0) return
@@ -182,7 +234,7 @@ export const claudeTranscript: T.Decode = (lines) => {
     if (record.type === "user" && content !== undefined && record.isMeta !== true && record.isCompactSummary !== true) {
       if (Predicate.isString(content)) return transcript.user(line.ref, at, [{ type: "text", text: content }])
 
-      return userBlocks(line.ref, at, content)
+      return userBlocks(line.ref, at, content, record.toolUseResult)
     }
 
     if (record.type === "assistant" && Array.isArray(content))

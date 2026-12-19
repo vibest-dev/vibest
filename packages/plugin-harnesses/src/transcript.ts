@@ -1,7 +1,11 @@
 import { Transcript as T } from "@vibest/schema/transcript"
 import type { Schema } from "effect"
 
-export type EditOf = (toolName: string, input: Schema.Json) => typeof T.Edit.Type | undefined
+export type EditOf = (
+  toolName: string,
+  input: Schema.Json,
+  detail: Schema.Json | undefined,
+) => typeof T.Edit.Type | undefined
 
 const timeOf = (iso: string | undefined) => {
   const time = iso === undefined ? Number.NaN : Date.parse(iso)
@@ -30,14 +34,18 @@ export const transcriptBuilder = (harness: string, editOf: EditOf) => {
     assistant.parts.push(part)
   }
 
-  const resolve = (toolCallId: string, result: { readonly output: Schema.Json } | { readonly error: string }) => {
+  const resolve = (
+    toolCallId: string,
+    result: { readonly output: Schema.Json } | { readonly error: string },
+    detail?: Schema.Json,
+  ) => {
     const at = tools.get(toolCallId)
     const call = at?.parts[at.index]
 
     if (at === undefined || call?.type !== "dynamic-tool") return
 
     tools.delete(toolCallId)
-    const edit = "output" in result ? editOf(call.toolName, call.input) : undefined
+    const edit = "output" in result ? editOf(call.toolName, call.input, detail) : undefined
     at.parts[at.index] = edit === undefined ? T.toolResult(call, result) : { type: "data-vibest-edit", data: edit }
   }
 

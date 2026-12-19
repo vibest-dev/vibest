@@ -54,7 +54,7 @@ const assignable: UIMessage<T.Metadata, T.DataParts, never> = {} as T.Message
 const assignableToAny: UIMessage = {} as T.Message
 
 describe("transcript decoders", () => {
-  it("Claude: the active branch after a rewind, a tool and its result as one part, an edit as path and counts, compaction and unknown lines as notices", async () => {
+  it("Claude: the active branch after a rewind, a tool and its result as one part, an edit as path and the lines it changed (Claude's own patch, else a line diff), compaction and unknown lines as notices", async () => {
     const { lines } = fixture("claude-transcript.jsonl")
     const messages = claudeTranscript(lines)
 
@@ -67,6 +67,7 @@ describe("transcript decoders", () => {
           "text:I'll run the tests.",
           "tool:Bash:output-available:1 failed:Run the tests",
           "edit:/work/repo/src/sum.ts:+1-1",
+          "edit:/work/repo/README.md:+2-1",
           "tool:Read:output-error:File does not exist.:/work/repo/missing.ts",
           "text:Fixed.",
           "notice:unsupported:a Claude server_tool_use block",
