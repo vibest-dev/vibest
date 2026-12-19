@@ -28854,7 +28854,7 @@
             }
           }
         },
-        "description": "A one-time link to this vibestd's web UI on 127.0.0.1: opening it in a browser on this machine signs that browser in as the user and shows next. Only the user's own callers (the CLI outside a session, herdr-app) may ask; an agent that wants the person to look at something opens an attention item",
+        "description": "A one-time link to this vibestd's web UI on 127.0.0.1: opening it in a browser on this machine signs that browser in as the user and shows next",
         "summary": "Open the web UI in a browser",
         "requestBody": {
           "content": {
@@ -28866,7 +28866,7 @@
           },
           "required": true
         },
-        "x-vibest-access": "user",
+        "x-vibest-access": "agent",
         "x-vibest-here": "process"
       }
     },
