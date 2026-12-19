@@ -240,6 +240,8 @@ export function AgentView({
     queryKey: sessionKey(where, sessionId),
     queryFn: () => api.session(sessionId, where),
     enabled: found !== null,
+    staleTime: 0,
+    refetchOnMount: "always",
   })
 
   const card = listed ?? (detail.data ? cardOf(detail.data.session, where === local, issues) : undefined)

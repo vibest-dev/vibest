@@ -49,6 +49,8 @@ export function IssueView({
     queryKey: issueKey(where, issueId),
     queryFn: () => api.issue(issueId, projectId, where),
     enabled: found !== null,
+    staleTime: 0,
+    refetchOnMount: "always",
   })
 
   const status = useMutation({

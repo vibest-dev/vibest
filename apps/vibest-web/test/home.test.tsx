@@ -891,3 +891,42 @@ describe("Archived agents", () => {
     expect(screen.queryByRole("textbox", { name: "Message" })).toBeNull()
   })
 })
+
+describe("Issue after its agent is archived", () => {
+  it("shows the agent as Archived when the issue opens again", async () => {
+    const answers = recorded()
+    const runner = sessions.find((s) => s.sessionId === RUNNER)!
+    const issue = issues[0]!
+
+    answers.set(`GET /api/issue/${issue.issueId}`, { issue, sessions: [runner] })
+    answers.set(`GET /api/session/${RUNNER}`, { session: runner, reply: null })
+    answers.set(`POST /api/session/${RUNNER}/archive`, {
+      sessionId: RUNNER,
+      processes: "exited",
+      pane: "closed",
+      workspace: "none",
+      worktree: "removed",
+      path: "/work/vibest",
+      branches: [],
+      reasons: [],
+    })
+
+    const app = open(`/p/${PROJECT}/issues/${issue.issueId}`, answers)
+
+    await waitForConnection(app)
+    app.push(connected(1))
+    await userEvent.click(await screen.findByRole("link", { name: runner.title }))
+    await userEvent.click(await screen.findByRole("button", { name: "Archive" }))
+    answers.set(`GET /api/issue/${issue.issueId}`, { issue, sessions: [{ ...runner, state: "archived" }] })
+    await userEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Archive" }))
+    await waitFor(() => expect(app.router.state.location.pathname).toBe(`/p/${PROJECT}/agents`))
+    app.push(sessionUpdated(2, { ...runner, state: "archived" }))
+    void app.router.navigate({ to: `/p/${PROJECT}/issues/${issue.issueId}` })
+
+    await waitFor(() => {
+      const tile = screen.getByRole("link", { name: runner.title }).closest("[data-slot=tile]") as HTMLElement
+
+      expect(within(tile).getByText("Archived")).toBeDefined()
+    })
+  })
+})
