@@ -10,12 +10,12 @@ import * as CallerChecks from "./caller.ts"
 
 export const VcsHandler = HttpApiBuilder.group(VibestApi, "server.vcs", (handlers) =>
   Effect.gen(function* () {
-    const { inOwnProject } = yield* CallerChecks.Service
+    const { userOnly } = yield* CallerChecks.Service
     const location = yield* Location.Service
     const vcs = yield* Vcs.Service
 
     const at = (method: "vcs.get" | "vcs.base" | "vcs.status" | "vcs.diff", query: LocationSchema.Query) =>
-      location.resolve(LocationSchema.refOf(query)).pipe(Effect.tap((where) => inOwnProject(method, where.projectId)))
+      userOnly(method).pipe(Effect.andThen(location.resolve(LocationSchema.refOf(query))))
 
     return handlers
       .handle("vcs.get", ({ query }) =>

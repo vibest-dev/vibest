@@ -11,12 +11,12 @@ import * as CallerChecks from "./caller.ts"
 
 export const FsHandler = HttpApiBuilder.group(VibestApi, "server.fs", (handlers) =>
   Effect.gen(function* () {
-    const { inOwnProject } = yield* CallerChecks.Service
+    const { userOnly } = yield* CallerChecks.Service
     const location = yield* Location.Service
     const files = yield* Files.Service
 
     const at = (method: "fs.read" | "fs.find", query: LocationSchema.Query) =>
-      location.resolve(LocationSchema.refOf(query)).pipe(Effect.tap((where) => inOwnProject(method, where.projectId)))
+      userOnly(method).pipe(Effect.andThen(location.resolve(LocationSchema.refOf(query))))
 
     return handlers
       .handleRaw("fs.read", ({ request, query }) =>

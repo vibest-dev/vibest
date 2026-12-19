@@ -27335,7 +27335,7 @@
         },
         "description": "The file's bytes, unchanged. ETag, Last-Modified, one Range (206, 416) and If-None-Match (304) work as in HTTP; a path outside the location is Forbidden.",
         "summary": "Read a file of a session's worktree, a project's repository or a project folder",
-        "x-vibest-access": "agent",
+        "x-vibest-access": "user",
         "x-vibest-header-sets": [
           [
             "vibest-protocol"
@@ -27630,7 +27630,7 @@
         },
         "description": "Entries whose path contains the query, sorted by path, with size and modifiedAt; page on with cursor.next. Symlinks that leave the location are left out.",
         "summary": "Find files and folders in a session's worktree, a project's repository or a project folder",
-        "x-vibest-access": "agent",
+        "x-vibest-access": "user",
         "x-vibest-header-sets": [
           [
             "vibest-protocol"
@@ -27880,7 +27880,7 @@
           }
         },
         "summary": "The current and default branch of a location's git repository",
-        "x-vibest-access": "agent",
+        "x-vibest-access": "user",
         "x-vibest-header-sets": [
           [
             "vibest-protocol"
@@ -28131,7 +28131,7 @@
         },
         "description": "From the branch's creation in the reflog, or the default branch when on it; null when neither tells, so the caller asks for a base.",
         "summary": "The branch a location's current branch was created from, to review it against",
-        "x-vibest-access": "agent",
+        "x-vibest-access": "user",
         "x-vibest-header-sets": [
           [
             "vibest-protocol"
@@ -28381,7 +28381,7 @@
           }
         },
         "summary": "Uncommitted changes of a location, with line counts",
-        "x-vibest-access": "agent",
+        "x-vibest-access": "user",
         "x-vibest-header-sets": [
           [
             "vibest-protocol"
@@ -28685,7 +28685,7 @@
         },
         "description": "working: HEAD to the working copy; branch: the merge-base with base (default: the default branch) to the working copy; committed: that merge-base to HEAD. Untracked files are included in working and branch.",
         "summary": "The changes of a location as one patch per file",
-        "x-vibest-access": "agent",
+        "x-vibest-access": "user",
         "x-vibest-header-sets": [
           [
             "vibest-protocol"

@@ -20,7 +20,7 @@ const endpoints = HttpApiGroup.make("server.fs")
       success: Files.Content,
       error: [Forbidden, LocationNotFound, FileNotFound],
     }).pipe(
-      described("Read a file of a session's worktree, a project's repository or a project folder", "agent", {
+      described("Read a file of a session's worktree, a project's repository or a project folder", "user", {
         description:
           "The file's bytes, unchanged. ETag, Last-Modified, one Range (206, 416) and If-None-Match (304) work as in HTTP; a path outside the location is Forbidden.",
       }),
@@ -32,7 +32,7 @@ const endpoints = HttpApiGroup.make("server.fs")
       success: Page("FileFindPage", Files.Entry, { location: Location.Info }),
       error: [Forbidden, LocationNotFound, InvalidCursor],
     }).pipe(
-      described("Find files and folders in a session's worktree, a project's repository or a project folder", "agent", {
+      described("Find files and folders in a session's worktree, a project's repository or a project folder", "user", {
         description:
           "Entries whose path contains the query, sorted by path, with size and modifiedAt; page on with cursor.next. Symlinks that leave the location are left out.",
       }),
