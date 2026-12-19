@@ -1,8 +1,8 @@
+import type { ProjectMark } from "@vibest/state/project-mark"
 import { h_flex } from "gpui-base"
 import { div, type Element } from "gpui-kit"
 
 import { INLINE_ICON } from "./icon-button.ts"
-import type { ProjectMark } from "./project-mark.ts"
 import { META } from "./text-size.ts"
 import { RADIUS_SMALL } from "./tokens.ts"
 

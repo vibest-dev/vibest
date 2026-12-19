@@ -21,6 +21,7 @@
     "packages/protocol/fixtures/**",
     "replay/recordings/**",
     "skills/a2ui/SKILL.md",
-    "apps/website/src/routeTree.gen.ts"
+    "apps/website/src/routeTree.gen.ts",
+    "apps/vibest-web/src/routeTree.gen.ts"
   ]
 }

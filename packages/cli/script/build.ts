@@ -2,6 +2,7 @@ import fs from "node:fs"
 import os from "node:os"
 import path from "node:path"
 import util from "node:util"
+import zlib from "node:zlib"
 
 import type { BunPlugin } from "bun"
 
@@ -27,7 +28,22 @@ const buildWeb = (): string => {
 
   if (built.exitCode !== 0) process.exit(built.exitCode)
 
-  return path.join(webApp, "dist")
+  const dist = path.join(webApp, "dist")
+
+  checkBrotli(dist)
+
+  return dist
+}
+
+export const checkBrotli = (dist: string): void => {
+  for (const rel of fs.readdirSync(dist, { recursive: true, encoding: "utf8" })) {
+    if (!rel.endsWith(".br")) continue
+
+    const identity = fs.readFileSync(path.join(dist, rel.slice(0, -3)))
+
+    if (!zlib.brotliDecompressSync(fs.readFileSync(path.join(dist, rel))).equals(identity))
+      throw new Error(`build: ${rel} does not decompress to ${rel.slice(0, -3)}`)
+  }
 }
 
 export const buildGoEntrypoint = (outfile: string, target?: PlatformTarget): number => {

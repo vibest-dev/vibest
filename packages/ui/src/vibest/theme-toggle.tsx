@@ -14,6 +14,10 @@ const initialTheme = (): Theme => {
   return matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"
 }
 
+export const applyStoredTheme = (): void => {
+  document.documentElement.classList.toggle("dark", initialTheme() === "dark")
+}
+
 export function ThemeToggle(): React.ReactElement {
   const [theme, setTheme] = React.useState(initialTheme)
 

@@ -94,7 +94,15 @@ const serve = (
       request.login ?? signIn("t1"),
       assets,
     ),
-  ).pipe(Effect.provide(WebAssets.testLayer({ "index.html": "<!doctype html>", "assets/app-1a2b.js": "export {}" })))
+  ).pipe(
+    Effect.provide(
+      WebAssets.testLayer({
+        "index.html": "<!doctype html>",
+        "assets/app-1a2b.js": "export {}",
+        "assets/app-1a2b.js.br": "brotli",
+      }),
+    ),
+  )
 
 describe("the pages vibestd serves at the root", () => {
   it.effect("/auth/enter sets the cookie and redirects to next once the ticket is good", () =>
@@ -161,6 +169,12 @@ describe("the pages vibestd serves at the root", () => {
 
       const missing = yield* serve("/assets/gone.js")
       assert.strictEqual(missing.status, 404)
+
+      assert.strictEqual(asset.headers["content-encoding"], undefined)
+      const packed = yield* serve("/assets/app-1a2b.js", {}, { headers: { "accept-encoding": "gzip, deflate, br" } })
+      assert.strictEqual(packed.headers["content-encoding"], "br")
+      assert.strictEqual(packed.headers.vary, "accept-encoding")
+      assert.match(packed.headers["content-type"] ?? "", /^text\/javascript/)
 
       for (const response of [asset, shell, missing]) {
         assert.match(response.headers["content-security-policy"] ?? "", /^default-src 'self'/)

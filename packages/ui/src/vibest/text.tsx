@@ -19,8 +19,17 @@ const textVariants = cva("", {
     mono: { true: "font-mono", false: "" },
     truncate: { true: "min-w-0 truncate", false: "" },
     wrap: { true: "whitespace-pre-wrap break-words", false: "" },
+    nowrap: { true: "shrink-0 whitespace-nowrap", false: "" },
   },
-  defaultVariants: { size: "sm", tone: "default", weight: "normal", mono: false, truncate: false, wrap: false },
+  defaultVariants: {
+    size: "sm",
+    tone: "default",
+    weight: "normal",
+    mono: false,
+    truncate: false,
+    wrap: false,
+    nowrap: false,
+  },
 })
 
 export type TextProps = useRender.ComponentProps<"span"> & VariantProps<typeof textVariants>
@@ -32,12 +41,13 @@ export function Text({
   mono,
   truncate,
   wrap,
+  nowrap,
   className,
   render,
   ...props
 }: TextProps): React.ReactElement {
   const defaultProps = {
-    className: cn(textVariants({ size, tone, weight, mono, truncate, wrap }), className),
+    className: cn(textVariants({ size, tone, weight, mono, truncate, wrap, nowrap }), className),
     "data-slot": "text",
   }
 
@@ -92,5 +102,34 @@ export function SectionLabel({ tone, children }: { tone: Tone; children: React.R
       <StatusDot tone={tone} />
       {children}
     </h2>
+  )
+}
+
+export function ColorDot({ color }: { color: string }): React.ReactElement {
+  return (
+    <span
+      aria-hidden
+      className="inline-block size-2.5 shrink-0 rounded-[3px]"
+      data-slot="color-dot"
+      style={{ background: color }}
+    />
+  )
+}
+
+export function Glyph({
+  icon: Icon,
+  tone,
+  label,
+}: {
+  icon: React.ComponentType<{ className?: string; "aria-label"?: string; "aria-hidden"?: boolean; role?: string }>
+  tone?: VariantProps<typeof textVariants>["tone"]
+  label?: string
+}): React.ReactElement {
+  const className = cn("size-4 shrink-0", textVariants({ tone: tone ?? "muted" }))
+
+  return label === undefined ? (
+    <Icon aria-hidden className={className} />
+  ) : (
+    <Icon aria-label={label} className={className} role="img" />
   )
 }

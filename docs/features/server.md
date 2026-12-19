@@ -129,11 +129,11 @@ secrets redacted, as its answers do. `--full` prints the whole answer on stdout 
 
 ## D18. Web UI sign-in
 
-`vibest web` (the `web.open` operation) prints a link to vibestd's web UI on its TCP listener,
-`http://127.0.0.1:<port>/auth/enter?ticket=…&next=…`; `vibest web <path> [--to <session>]` opens a file of the
-project's folder for review instead of Home. Only the user's own callers may ask for it (the CLI outside a session,
-herdr-app over TCP); an agent session is refused with `Forbidden`, since the link signs a browser in as the user, and
-opens an attention item instead to show the person something. The ticket is good for one sign-in within 60 seconds,
+`vibest web` (the `web.open` operation) opens vibestd's web UI at Home, where every project is listed, in the
+default browser (`open` on macOS, `xdg-open` on Linux) and prints its link,
+`http://127.0.0.1:<port>/auth/enter?ticket=…&next=…`; `--no-open` only prints it. The link signs the browser in as
+the person. Agent sessions may ask for it too: the project scope is not a boundary against processes of the same
+user, which can already read the bearer token, so an agent may open the UI for the person. The ticket is good for one sign-in within 60 seconds,
 and only a plain `GET` navigation spends it (`Sec-Fetch-Site` absent, `none` or `same-origin`); `HEAD`, another
 method or a cross-site request is refused and leaves the ticket valid. The sign-in sets the cookie
 `vibest_web_<port>` (HttpOnly, SameSite=Strict, `Path=/`, valid until vibestd stops) and redirects to `next`
