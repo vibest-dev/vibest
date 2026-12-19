@@ -19,11 +19,11 @@ const withoutEchoed = (echoes: readonly string[], arrived: readonly Message[]) =
   const texts = userTexts(arrived)
 
   return echoes.filter((echo) => {
-    const at = texts.indexOf(echo)
+    const at = texts.findIndex((text) => text.includes(echo))
 
     if (at === -1) return true
 
-    texts.splice(at, 1)
+    texts[at] = texts[at]!.replace(echo, "")
 
     return false
   })
@@ -119,5 +119,15 @@ export const useTranscript = (sessionId: string, environmentId: string) => {
     })
   }, [live, readNewer, environmentId, sessionId])
 
-  return { transcript, failed, loadOlder, echo }
+  const unecho = useCallback((text: string) => {
+    const known = current.current
+
+    if (known === null) return
+
+    const at = known.echoes.lastIndexOf(text)
+
+    if (at !== -1) commit({ ...known, echoes: known.echoes.toSpliced(at, 1) })
+  }, [])
+
+  return { transcript, failed, loadOlder, echo, unecho }
 }

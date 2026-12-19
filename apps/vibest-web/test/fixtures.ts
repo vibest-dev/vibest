@@ -179,6 +179,15 @@ export const tool = (ref: string, toolName: string, title: string, output: strin
   callProviderMetadata: { vibest: { ref, size: 10, title } },
 })
 
+export const runningTool = (ref: string, toolName: string, title: string): Part => ({
+  type: "dynamic-tool",
+  toolName,
+  toolCallId: ref,
+  input: { path: title },
+  state: "input-available",
+  callProviderMetadata: { vibest: { ref, size: 10, title } },
+})
+
 export const thought = (ref: string): Part => ({
   type: "reasoning",
   text: "",

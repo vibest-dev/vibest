@@ -45,11 +45,11 @@ const TOOL_STATE = {
 
 const shown = (value: EffectSchema.Json) => (Predicate.isString(value) ? value : JSON.stringify(value, null, 2))
 
-function PartContent({ where, partRef }: { where: Where; partRef: string }) {
+function PartContent({ where, partRef, version }: { where: Where; partRef: string; version: string }) {
   const { api } = useApp()
 
   const read = useQuery({
-    queryKey: ["transcript-part", where.environmentId, where.sessionId, partRef],
+    queryKey: ["transcript-part", where.environmentId, where.sessionId, partRef, version],
     queryFn: () => api.part(where.sessionId, where.environmentId, partRef),
   })
 
@@ -86,7 +86,7 @@ function PartView({ part, role, where }: { part: Part; role: "user" | "assistant
             </>
           }
         >
-          <PartContent partRef={part.providerMetadata.vibest.ref} where={where} />
+          <PartContent partRef={part.providerMetadata.vibest.ref} version="" where={where} />
         </ChatFold>
       )
     case "dynamic-tool": {
@@ -110,7 +110,7 @@ function PartView({ part, role, where }: { part: Part; role: "user" | "assistant
             </>
           }
         >
-          <PartContent partRef={ref} where={where} />
+          <PartContent partRef={ref} version={part.state} where={where} />
         </ChatFold>
       )
     }
@@ -154,7 +154,7 @@ function MessageView({ message, where }: { message: Schema.Message; where: Where
 
 function useConversation(where: Where, title: string) {
   const { api } = useApp()
-  const { transcript, failed, loadOlder, echo } = useTranscript(where.sessionId, where.environmentId)
+  const { transcript, failed, loadOlder, echo, unecho } = useTranscript(where.sessionId, where.environmentId)
   const [text, setText] = useState("")
   const [delivery, setDelivery] = useState<Session.Delivery>("queue")
   const scroller = useRef<HTMLDivElement>(null)
@@ -167,7 +167,11 @@ function useConversation(where: Where, title: string) {
       echo(message)
       setText("")
     },
-    onError: (error) => toastManager.add({ title: "Couldn't send", description: String(error), type: "error" }),
+    onError: (error, message) => {
+      unecho(message)
+      setText(message)
+      toastManager.add({ title: "Couldn't send", description: String(error), type: "error" })
+    },
   })
 
   useLayoutEffect(() => {

@@ -9,6 +9,7 @@ import {
   PROJECT,
   recorded,
   RUNNER,
+  runningTool,
   say,
   text,
   thought,
@@ -53,8 +54,8 @@ const answers = (more: Answers) => {
 
 const mounted: Array<ReturnType<typeof mount>> = []
 
-const open = async (more: Answers = [], path = `/p/${PROJECT}/agents/${RUNNER}`) => {
-  const app = mount(path, answers(more))
+const open = async (more: Answers = [], path = `/p/${PROJECT}/agents/${RUNNER}`, map = answers(more)) => {
+  const app = mount(path, map)
 
   mounted.push(app)
   await waitFor(() => expect(app.connections.length).toBe(1))
@@ -176,5 +177,63 @@ describe("Agent view", () => {
     app.push(transcriptChanged(2, RUNNER))
     await waitFor(() => expect(screen.queryByText("Sent")).toBeNull())
     expect(screen.getAllByText("Also run the tests")).toHaveLength(1)
+  })
+
+  it("reads a tool's content again once the tool finishes", async () => {
+    const running = say("m6", "assistant", runningTool("t9", "bash", "pnpm check"))
+    const map = answers([])
+
+    map.set(TRANSCRIPT, transcriptPage([running], { after: "a1" }))
+    map.set(`${TRANSCRIPT}?part=t9`, { part: runningTool("t9", "bash", "pnpm check") })
+    map.set(
+      `${TRANSCRIPT}?after=a1`,
+      transcriptPage([say("m6", "assistant", tool("t9", "bash", "pnpm check"))], { after: "a2" }),
+    )
+    const app = await open([], undefined, map)
+
+    await userEvent.click(await screen.findByRole("button", { name: /running/ }))
+    await waitFor(() => expect(transcriptReads(app)).toContain("?part=t9"))
+
+    map.set(`${TRANSCRIPT}?part=t9`, { part: tool("t9", "bash", "pnpm check", "126 successful") })
+    app.push(transcriptChanged(2, RUNNER))
+
+    await screen.findByText("126 successful")
+    expect(transcriptReads(app).filter((search) => search === "?part=t9")).toHaveLength(2)
+  })
+
+  it("drops the echoes of queued sends the harness delivered as one prompt", async () => {
+    await open([
+      [
+        `${TRANSCRIPT}?after=a1`,
+        transcriptPage([say("m5", "user", text("Run the tests\n\nThen push"))], { after: "a2" }),
+      ],
+    ])
+    const app = mounted.at(-1)!
+
+    await screen.findByText("Rebase onto main")
+
+    for (const message of ["Run the tests", "Then push"]) {
+      await userEvent.type(screen.getByLabelText("Message"), message)
+      await userEvent.click(screen.getByRole("button", { name: "Send" }))
+      await waitFor(() => expect(app.calls.filter((c) => c.route === SEND).length).toBeGreaterThan(0))
+    }
+
+    await waitFor(() => expect(screen.getAllByText("Sent")).toHaveLength(2))
+    app.push(transcriptChanged(2, RUNNER))
+    await waitFor(() => expect(screen.queryByText("Sent")).toBeNull())
+  })
+
+  it("removes the echo and gives the draft back when the send is refused", async () => {
+    const map = answers([])
+
+    map.delete(SEND)
+    await open([], undefined, map)
+
+    await screen.findByText("Rebase onto main")
+    await userEvent.type(screen.getByLabelText("Message"), "Also run the tests")
+    await userEvent.click(screen.getByRole("button", { name: "Send" }))
+
+    await waitFor(() => expect(screen.getByLabelText<HTMLTextAreaElement>("Message").value).toBe("Also run the tests"))
+    expect(screen.queryByText("Sent")).toBeNull()
   })
 })
