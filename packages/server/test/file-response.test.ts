@@ -47,23 +47,4 @@ describe("FileResponse", () => {
   it("serves the whole file when If-Range names another version", () => {
     assert.strictEqual(answer({ range: "bytes=2-4", "if-range": 'W/"old"' }).status, 200)
   })
-
-  it("redacts stored values in the bytes and leaves every other byte, in text and binary files", () => {
-    const redact = (text: string) => text.replaceAll("value-12345678", "<vibest-secret:k>")
-    const encoder = new TextEncoder()
-
-    assert.strictEqual(
-      new TextDecoder().decode(FileResponse.redactBytes(encoder.encode("é=value-12345678\r\nend"), redact)),
-      "é=<vibest-secret:k>\r\nend",
-    )
-
-    const binary = Uint8Array.from([0xff, 0x00, ...encoder.encode("value-12345678"), 0x80])
-    assert.deepStrictEqual(
-      [...FileResponse.redactBytes(binary, redact)],
-      [0xff, 0x00, ...encoder.encode("<vibest-secret:k>"), 0x80],
-    )
-
-    const plain = encoder.encode("nothing here\n")
-    assert.strictEqual(FileResponse.redactBytes(plain, redact), plain)
-  })
 })

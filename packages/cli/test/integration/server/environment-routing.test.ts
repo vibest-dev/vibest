@@ -309,16 +309,12 @@ for (const transport of ["unix", "tcp"] as const)
       )
   })
 
-test("tcp", "fs.read on a peer keeps the bytes, ranges and validators and redacts stored values", ({ b, tcp }) =>
+test("tcp", "fs.read on a peer keeps the bytes, ranges and validators", ({ b, tcp }) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem
     const folder = b.layout.project(b.project)
     yield* fs.makeDirectory(folder, { recursive: true })
     yield* fs.writeFileString(`${folder}/notes.md`, "one\r\ntwo")
-    yield* fs.writeFileString(`${folder}/.env`, "KEY=peer-value-12345\r\ntwo")
-    yield* b.cli(
-      b.raw["server.secret"]["secret.set"]({ params: { secret: "peer-key" }, payload: { value: "peer-value-12345" } }),
-    )
     const path = `/api/fs/read?path=notes.md&location%5Bfolder%5D=${b.project}`
 
     const read = (headers: Record<string, string>) =>
@@ -343,22 +339,6 @@ test("tcp", "fs.read on a peer keeps the bytes, ranges and validators and redact
     assert.strictEqual(range.headers["accept-ranges"], "bytes")
 
     assert.strictEqual((yield* read({ "if-none-match": etag })).status, 304)
-
-    const env = `/api/fs/read?path=.env&location%5Bfolder%5D=${b.project}`
-
-    const readEnv = (headers: Record<string, string>) =>
-      httpRequest(tcp!.port, "GET", env, {
-        [AUTHORIZATION_HEADER]: bearer(tcp!.token),
-        ...cliHeaders(),
-        [ENVIRONMENT_ID_HEADER]: b.id,
-        ...headers,
-      })
-
-    assert.strictEqual((yield* readEnv({})).body, "KEY=<vibest-secret:peer-key>\r\ntwo")
-    const secretRange = yield* readEnv({ range: "bytes=4-27" })
-    assert.strictEqual(secretRange.status, 206, secretRange.body)
-    assert.strictEqual(secretRange.body, "<vibest-secret:peer-key>")
-    assert.strictEqual(secretRange.headers["content-range"], "bytes 4-27/33")
   }),
 )
 

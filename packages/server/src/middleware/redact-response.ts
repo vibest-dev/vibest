@@ -18,9 +18,6 @@ const redactLines = (text: string, redact: (text: string) => string) =>
     .map((line) => redactLine(line, redact))
     .join("\n")
 
-export const redactsFor = (headers: HttpServerRequest.HttpServerRequest["headers"]) =>
-  headers[SESSION_HEADER] !== undefined || headers[VIA_HEADER] !== undefined
-
 export const redactResponse = (
   response: HttpServerResponse.HttpServerResponse,
   redact: (text: string) => string,
@@ -72,7 +69,8 @@ export const redactResponseLayer = HttpRouter.middleware(
       Effect.gen(function* () {
         const request = yield* HttpServerRequest.HttpServerRequest
 
-        if (!redactsFor(request.headers)) return yield* effect
+        if (request.headers[SESSION_HEADER] === undefined && request.headers[VIA_HEADER] === undefined)
+          return yield* effect
 
         return yield* effect.pipe(
           Effect.map((response) => redactResponse(response, secrets.redactJson)),
