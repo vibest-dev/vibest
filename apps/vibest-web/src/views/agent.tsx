@@ -256,7 +256,7 @@ export function AgentView({
   environmentId?: string
 }) {
   const found = useGroup(projectId, environmentId)
-  const { cards } = useProjectData(found?.group ?? null)
+  const { cards } = useProjectData(found)
   const card = [...cards.active, ...cards.finished].find((c) => c.session.session.sessionId === sessionId)
 
   if (!card) return found ? <NotFound description="This agent is not in this project." /> : null

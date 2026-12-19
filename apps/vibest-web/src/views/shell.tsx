@@ -9,6 +9,7 @@ import {
   Inline,
   ListRow,
   Logo,
+  MainScroll,
   Popover,
   PopoverPopup,
   PopoverTrigger,
@@ -217,7 +218,9 @@ export function Shell() {
             )}
             {note ? <Text tone="muted">{note}</Text> : null}
           </TopBar>
-          <Outlet />
+          <MainScroll>
+            <Outlet />
+          </MainScroll>
         </SidebarInset>
       </SidebarProvider>
     </ToastProvider>

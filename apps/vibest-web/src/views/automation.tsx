@@ -38,7 +38,7 @@ function AutomationTile({ item, project, now }: { item: VibestAutomation; projec
 
   return (
     <Tile>
-      <Inline gap="sm" justify="between">
+      <Inline gap="sm" justify="between" wrap>
         <Inline gap="sm">
           <Text truncate weight="medium">
             {item.name}

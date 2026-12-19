@@ -14,18 +14,20 @@ import {
   issue,
   issueUpdated,
   LOCAL,
+  PEER,
+  peer,
   PROJECT,
   recorded,
   RUNNER,
   sessions,
   statuses,
 } from "./fixtures.ts"
-import { mount } from "./harness.tsx"
+import { type Call, mount, type MountOptions } from "./harness.tsx"
 
 const mounted: Array<ReturnType<typeof mount>> = []
 
-const open = (path: string, answers?: Map<string, object>) => {
-  const app = mount(path, answers)
+const open = (path: string, answers?: Map<string, object>, options?: MountOptions) => {
+  const app = mount(path, answers, options)
 
   mounted.push(app)
 
@@ -90,6 +92,9 @@ describe("Home and Overview", () => {
 
     expect(document.querySelector("[data-slot=sidebar]")?.getAttribute("data-collapsible")).toBe("offcanvas")
     expect(document.querySelector("[data-slot=sidebar-container]")?.hasAttribute("inert")).toBe(true)
+    expect(document.querySelector("[data-slot=sidebar-wrapper]")?.className).toMatch(/\bh-svh\b.*\boverflow-hidden\b/)
+    expect(document.querySelector("[data-slot=main-scroll] > [data-slot=page]")).not.toBeNull()
+    expect(document.querySelector("[data-slot=main-scroll]")?.contains(bar)).toBe(false)
     expect(within(bar).getByRole("link", { name: "vibest" }).getAttribute("href")).toBe("/")
     await userEvent.click(within(bar).getByRole("button", { name: "Toggle Sidebar" }))
     expect(document.querySelector("[data-slot=sidebar]")?.getAttribute("data-state")).toBe("expanded")
@@ -381,5 +386,66 @@ describe("Project tabs", () => {
     app.push(connected(1))
 
     await screen.findByText("Not found")
+  })
+})
+
+const onPeer = (call: Call) => call.headers["vibest-environment-id"] === PEER
+
+const withPeer = () => {
+  const answers = recorded()
+
+  answers.set("GET /api/environment", { environmentId: LOCAL, data: [peer], cursor: {} })
+
+  return answers
+}
+
+describe("Several machines", () => {
+  it("holds one request at a time for a machine that stops answering and gives it back, so other tabs still connect", async () => {
+    const app = open("/", withPeer(), { hangs: onPeer, readTimeout: "30 millis" })
+
+    await waitForConnection(app)
+    app.push(connected(1))
+    app.push(connected(2, PEER))
+
+    await screen.findByText("Approve the web UI spec?")
+    await waitFor(() => expect(app.hanging.ended).toBeGreaterThanOrEqual(2))
+    expect(app.hanging.most).toBe(1)
+  })
+
+  it("counts and lists the viewed machine's issues only, not another machine's copy of the project", async () => {
+    const app = open("/", withPeer())
+
+    await waitForConnection(app)
+    app.push(connected(1))
+    app.push(connected(2, PEER))
+
+    await waitFor(() => expect(app.calls.some((c) => c.route === "GET /api/attention" && onPeer(c))).toBe(true))
+    await screen.findByRole("link", { name: "2 open issues" })
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    expect(screen.getByRole("link", { name: "2 open issues" })).toBeDefined()
+    expect(screen.getByRole("link", { name: "Issues 2" })).toBeDefined()
+    expect(app.calls.some((c) => c.route === "GET /api/issue" && onPeer(c))).toBe(false)
+  })
+})
+
+describe("Scrolling", () => {
+  it("opens a new page at the top of the main panel and Back restores where it was", async () => {
+    const app = open("/")
+
+    await waitForConnection(app)
+    app.push(connected(1))
+    await screen.findByText("Approve the web UI spec?")
+
+    const panel = document.querySelector<HTMLElement>("[data-slot=main-scroll]")!
+
+    panel.scrollTop = 400
+    panel.dispatchEvent(new Event("scroll", { bubbles: true }))
+    await userEvent.click(screen.getByRole("link", { name: /Issues/ }))
+    await screen.findByText("Web UI spec")
+    await waitFor(() => expect(panel.scrollTop).toBe(0))
+
+    app.router.history.back()
+    await screen.findByText("Approve the web UI spec?")
+    await waitFor(() => expect(panel.scrollTop).toBe(400))
   })
 })

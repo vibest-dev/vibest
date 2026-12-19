@@ -1,10 +1,10 @@
 import { assert, describe, it } from "@effect/vitest"
-import { asCli, asEntry, client, failureTag } from "@vibest/cli/fakes/rpc-helpers"
+import { asCli, asEntry, client } from "@vibest/cli/fakes/rpc-helpers"
 import { makeRepository } from "@vibest/core/fakes/repository"
 import { AUTHORIZATION_HEADER, bearer, PROTOCOL_HEADER } from "@vibest/schema/headers"
 import { PROTOCOL } from "@vibest/schema/version"
 import * as TcpListener from "@vibest/server/tcp-listener"
-import { Effect, Exit } from "effect"
+import { Effect } from "effect"
 
 import { httpRequest, servedWithTcp } from "./http-fixture.ts"
 
@@ -148,7 +148,7 @@ describe("the web UI on the TCP listener", () => {
     }).pipe(Effect.provide(servedWithTcp())),
   )
 
-  it.live("over the socket, only the user's CLI may ask for web.open, not an agent session", () =>
+  it.live("over the socket, the user's CLI and an agent session may both ask for web.open", () =>
     Effect.scoped(
       Effect.gen(function* () {
         const info = yield* TcpListener.Service
@@ -158,12 +158,8 @@ describe("the web UI on the TCP listener", () => {
         const user = yield* (yield* asCli(raw, repo))["server.web"]["web.open"]({ payload: { next: "/" } })
         assert.isTrue(user.url.startsWith(`${info.url}/auth/enter?ticket=`), user.url)
 
-        const agent = yield* (yield* asEntry(raw, repo))["server.web"]
-          ["web.open"]({ payload: { next: "/" } })
-          .pipe(Effect.exit)
-
-        assert.isTrue(Exit.isFailure(agent))
-        assert.strictEqual(failureTag(agent), "Forbidden")
+        const agent = yield* (yield* asEntry(raw, repo))["server.web"]["web.open"]({ payload: { next: "/" } })
+        assert.isTrue(agent.url.startsWith(`${info.url}/auth/enter?ticket=`), agent.url)
       }),
     ).pipe(Effect.provide(servedWithTcp())),
   )

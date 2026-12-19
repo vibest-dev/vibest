@@ -1,4 +1,5 @@
 import "@vibest/ui/styles.css"
+import { applyStoredTheme } from "@vibest/ui"
 import { ManagedRuntime } from "effect"
 import { createRoot } from "react-dom/client"
 
@@ -12,6 +13,8 @@ const api = promiseApi(runtime)
 const queryClient = newQueryClient()
 const live = new LiveStore(api, invalidateFor(queryClient))
 const root = document.getElementById("app")
+
+applyStoredTheme()
 
 void live.start()
 

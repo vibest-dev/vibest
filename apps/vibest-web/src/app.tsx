@@ -28,8 +28,16 @@ export const useLive = <T,>(select: (state: WatchedState) => T): T => {
   return useSyncExternalStore(live.subscribe, () => select(live.getSnapshot()))
 }
 
+const MAIN_SCROLL = "[data-scroll-restoration-id=main]"
+
 export const createAppRouter = (history?: RouterHistory) =>
-  createRouter({ routeTree, defaultPreload: "intent", scrollRestoration: true, ...(history && { history }) })
+  createRouter({
+    routeTree,
+    defaultPreload: "intent",
+    scrollRestoration: true,
+    scrollToTopSelectors: [MAIN_SCROLL],
+    ...(history && { history }),
+  })
 
 declare module "@tanstack/react-router" {
   interface Register {

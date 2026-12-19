@@ -9,7 +9,7 @@ import {
   type VibestIssue,
   type VibestIssueStatus,
 } from "@vibest/state/project-focus"
-import type { ProjectGroup, ProjectMember } from "@vibest/state/project-groups"
+import type { ProjectMember } from "@vibest/state/project-groups"
 import { relativeTime, type SessionReply, shownStatus, type VibestSession } from "@vibest/state/vibest-model"
 import {
   Chip,
@@ -42,7 +42,7 @@ import { useEffect } from "react"
 
 import { useLive } from "../app.tsx"
 import { EmptyState, NotFound, Overview, StatusWord } from "./common.tsx"
-import { projectLink, rememberProject, useGroup, useProjectData } from "./project-data.ts"
+import { type ProjectPlace, projectLink, rememberProject, useGroup, useProjectData } from "./project-data.ts"
 
 export type ProjectTab = "overview" | "agents" | "issues"
 
@@ -96,7 +96,7 @@ function AgentTile({ card, member, now }: { card: AgentCard; member: ProjectMemb
 
   return (
     <Tile>
-      <Inline gap="sm" justify="between">
+      <Inline gap="sm" justify="between" wrap>
         <Inline gap="sm">
           <TileLink
             render={
@@ -155,8 +155,9 @@ function AgentTile({ card, member, now }: { card: AgentCard; member: ProjectMemb
   )
 }
 
-function AgentsTab({ group }: { group: ProjectGroup }) {
-  const { cards } = useProjectData(group)
+function AgentsTab({ place }: { place: ProjectPlace }) {
+  const { group } = place
+  const { cards } = useProjectData(place)
   const now = Date.now()
 
   const memberOf = (card: AgentCard) =>
@@ -188,7 +189,9 @@ function IssueRows({ issues }: { issues: readonly VibestIssue[] }) {
       {issues.map((issue) => (
         <ListRow key={issue.issueId}>
           <IssueIcon status={issue.status} />
-          <Text tone="muted">I-{issue.number}</Text>
+          <Text nowrap tone="muted">
+            I-{issue.number}
+          </Text>
           <Text truncate>{issue.title}</Text>
         </ListRow>
       ))}
@@ -201,8 +204,8 @@ const byStatus = (issues: readonly VibestIssue[], closed: boolean) =>
     .map((status) => ({ status, issues: issues.filter((i) => i.status === status) }))
     .filter((section) => section.issues.length > 0)
 
-function IssuesTab({ group }: { group: ProjectGroup }) {
-  const { issues, loading } = useProjectData(group)
+function IssuesTab({ place }: { place: ProjectPlace }) {
+  const { issues, loading } = useProjectData(place)
 
   if (loading) return <Text tone="muted">Loading…</Text>
 
@@ -238,7 +241,7 @@ function IssuesTab({ group }: { group: ProjectGroup }) {
 
 export function ProjectTabs({ projectId, environmentId }: { projectId: string; environmentId?: string }) {
   const found = useGroup(projectId, environmentId)
-  const data = useProjectData(found?.group ?? null)
+  const data = useProjectData(found)
 
   if (!found) return null
 
@@ -268,8 +271,9 @@ export function ProjectTabs({ projectId, environmentId }: { projectId: string; e
   )
 }
 
-function Jumps({ group, member }: { group: ProjectGroup; member: ProjectMember }) {
-  const { focus, issues } = useProjectData(group)
+function Jumps({ place }: { place: ProjectPlace }) {
+  const { member } = place
+  const { focus, issues } = useProjectData(place)
   const open = openIssueCount(issues)
 
   return (
@@ -306,7 +310,7 @@ export function ProjectView({
 }) {
   const found = useGroup(projectId, environmentId)
   const note = useLive((s) => s.note)
-  const data = useProjectData(found?.group ?? null)
+  const data = useProjectData(found)
 
   useEffect(() => {
     if (found) rememberProject(projectId)
@@ -314,18 +318,12 @@ export function ProjectView({
 
   if (!found) return note === "" ? <NotFound /> : null
 
-  const { group, member } = found
-
   return (
     <Page width="narrow">
-      {tab === "agents" ? <AgentsTab group={group} /> : null}
-      {tab === "issues" ? <IssuesTab group={group} /> : null}
+      {tab === "agents" ? <AgentsTab place={found} /> : null}
+      {tab === "issues" ? <IssuesTab place={found} /> : null}
       {tab === "overview" ? (
-        <Overview
-          data={data}
-          jumps={<Jumps group={group} member={member} />}
-          {...(focusId !== undefined && { focusId })}
-        />
+        <Overview data={data} jumps={<Jumps place={found} />} {...(focusId !== undefined && { focusId })} />
       ) : null}
     </Page>
   )
