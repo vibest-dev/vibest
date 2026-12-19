@@ -1,9 +1,8 @@
 import net from "net"
 
-import type { Attention } from "@vibest/schema/attention"
-import type { Issue } from "@vibest/schema/issue"
 import type { Project } from "@vibest/schema/project"
 import { projectNotesPath } from "@vibest/schema/project-folder"
+import type { VibestAttention, VibestIssue, VibestIssueStatus } from "@vibest/state/project-focus"
 import {
   type HarnessList,
   type SessionRef,
@@ -58,12 +57,6 @@ const server = async (): Promise<Server | null> => {
 
   return text === null || text.trim() === "" ? null : (JSON.parse(text).http ?? null)
 }
-
-export type VibestIssueStatus = Issue.Status
-
-export type VibestIssue = typeof Issue.Info.Encoded
-
-export type VibestAttention = typeof Attention.Info.Encoded & { readonly environmentId: string }
 
 export { VibestdError }
 

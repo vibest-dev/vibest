@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 
-import { chosenMark, chosenText, projectMark } from "./project-mark.ts"
+import { chosenMark, chosenText, projectMark } from "../src/project-mark.ts"
 
 describe("projectMark", () => {
   it("takes two letters from the name: first and last of one word, or the initials of the first and last word", () => {

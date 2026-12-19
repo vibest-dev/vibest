@@ -246,6 +246,7 @@ export function Sidebar({
           className,
         )}
         data-slot="sidebar-container"
+        inert={state === "collapsed" && collapsible === "offcanvas"}
         {...props}
       >
         <div
@@ -340,7 +341,7 @@ export function SidebarInput({ className, ...props }: React.ComponentProps<typeo
 export function SidebarHeader({ className, ...props }: React.ComponentProps<"div">): React.ReactElement {
   return (
     <div
-      className={cn("flex flex-col gap-2 p-2", className)}
+      className={cn("flex h-14 shrink-0 items-center gap-2 px-4", className)}
       data-sidebar="header"
       data-slot="sidebar-header"
       {...props}

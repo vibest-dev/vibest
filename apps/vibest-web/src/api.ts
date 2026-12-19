@@ -1,0 +1,224 @@
+import { AttentionGroup } from "@vibest/protocol/groups/attention"
+import { AutomationGroup } from "@vibest/protocol/groups/automation"
+import { EnvironmentGroup } from "@vibest/protocol/groups/environment"
+import { EventGroup } from "@vibest/protocol/groups/event"
+import { HarnessGroup } from "@vibest/protocol/groups/harness"
+import { IssueGroup } from "@vibest/protocol/groups/issue"
+import { ProjectGroup } from "@vibest/protocol/groups/project"
+import { ServerGroup } from "@vibest/protocol/groups/server"
+import { SessionGroup } from "@vibest/protocol/groups/session"
+import { DefectMiddleware, RemoteCallsMiddleware, SchemaErrorMiddleware } from "@vibest/protocol/middleware"
+import type { Automation } from "@vibest/schema/automation"
+import type { EventStream } from "@vibest/schema/event-stream"
+import { ENVIRONMENT_ID_HEADER, PROJECT_HEADER, PROTOCOL_HEADER } from "@vibest/schema/headers"
+import { PROTOCOL } from "@vibest/schema/version"
+import type { VibestAttention, VibestIssue } from "@vibest/state/project-focus"
+import type { VibestEnvironment } from "@vibest/state/vibest-model"
+import type { Lists } from "@vibest/state/watch-state"
+import { Context, Effect, Layer, ManagedRuntime, Stream } from "effect"
+import { FetchHttpClient, HttpClient, HttpClientRequest } from "effect/http"
+import { HttpApi, HttpApiClient } from "effect/http-api"
+
+export const WebApi = HttpApi.make("server")
+  .add(ProjectGroup.middleware(RemoteCallsMiddleware).middleware(DefectMiddleware))
+  .add(SessionGroup.middleware(RemoteCallsMiddleware).middleware(DefectMiddleware))
+  .add(HarnessGroup.middleware(RemoteCallsMiddleware).middleware(DefectMiddleware))
+  .add(IssueGroup.middleware(RemoteCallsMiddleware).middleware(DefectMiddleware))
+  .add(AttentionGroup.middleware(RemoteCallsMiddleware).middleware(DefectMiddleware))
+  .add(AutomationGroup.middleware(RemoteCallsMiddleware).middleware(DefectMiddleware))
+  .add(EnvironmentGroup.middleware(RemoteCallsMiddleware).middleware(DefectMiddleware))
+  .add(EventGroup.middleware(RemoteCallsMiddleware).middleware(DefectMiddleware))
+  .middleware(SchemaErrorMiddleware)
+  .add(ServerGroup)
+
+const makeClient = HttpApiClient.make(WebApi)
+
+export type Client = Effect.Success<typeof makeClient>
+
+export class VibestClient extends Context.Service<VibestClient, Client>()("vibest/web/VibestClient") {}
+
+export class LiveEvents extends Context.Service<
+  LiveEvents,
+  { readonly subscribe: Stream.Stream<EventStream.Item, unknown> }
+>()("vibest/web/LiveEvents") {}
+
+export class SignedOut extends Context.Service<SignedOut, { readonly expired: () => void }>()("vibest/web/SignedOut") {}
+
+const Target = Context.Reference<Readonly<Record<string, string>>>("vibest/web/Target", { defaultValue: () => ({}) })
+
+const target = (environmentId: string, projectId?: string) => ({
+  [ENVIRONMENT_ID_HEADER]: environmentId,
+  ...(projectId !== undefined && { [PROJECT_HEADER]: projectId }),
+})
+
+const on =
+  (headers: Readonly<Record<string, string>>) =>
+  <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+    Effect.provideService(effect, Target, headers)
+
+export const httpClient = (client: HttpClient.HttpClient, signedOut: SignedOut["Service"]) =>
+  client.pipe(
+    HttpClient.mapRequestEffect((request) =>
+      Effect.map(Target, (headers) =>
+        HttpClientRequest.setHeaders(request, { ...headers, [PROTOCOL_HEADER]: String(PROTOCOL) }),
+      ),
+    ),
+    HttpClient.tap((response) => Effect.sync(() => (response.status === 401 ? signedOut.expired() : undefined))),
+  )
+
+export const clientLayer = Layer.effect(
+  VibestClient,
+  Effect.gen(function* () {
+    const http = httpClient(yield* HttpClient.HttpClient, yield* SignedOut)
+
+    return yield* HttpApiClient.makeWith(WebApi, { httpClient: http })
+  }),
+)
+
+export const liveEventsLayer = Layer.effect(
+  LiveEvents,
+  Effect.map(VibestClient, (client) => ({
+    subscribe: Stream.unwrap(client["server.event"]["event.subscribe"]({ query: {} })),
+  })),
+)
+
+export const browserLayer = (signedOut: SignedOut["Service"]) => {
+  const client = clientLayer.pipe(Layer.provide([FetchHttpClient.layer, Layer.succeed(SignedOut, signedOut)]))
+
+  return Layer.merge(client, liveEventsLayer.pipe(Layer.provide(client)))
+}
+
+const LIMIT = 500
+
+interface Page<T> {
+  readonly data: readonly T[]
+  readonly cursor: { readonly next?: string | undefined }
+}
+
+const everyPage = <T, E, R>(
+  page: (cursor?: string) => Effect.Effect<Page<T>, E, R>,
+  cursor?: string,
+): Effect.Effect<readonly T[], E, R> =>
+  Effect.flatMap(page(cursor), (current) =>
+    current.cursor.next === undefined
+      ? Effect.succeed(current.data)
+      : Effect.map(everyPage(page, current.cursor.next), (rest) => [...current.data, ...rest]),
+  )
+
+export interface Inventory {
+  readonly environmentId: string
+  readonly data: readonly VibestEnvironment[]
+}
+
+export interface ResolveRequest {
+  readonly attentionId: string
+  readonly projectId: string
+  readonly environmentId: string
+  readonly message?: string
+}
+
+export interface PauseRequest {
+  readonly automationId: string
+  readonly environmentId: string
+  readonly paused: boolean
+}
+
+export type VibestAutomation = typeof Automation.Info.Encoded & { readonly environmentId: string }
+
+export type AppServices = VibestClient | LiveEvents
+
+export const promiseApi = (runtime: ManagedRuntime.ManagedRuntime<AppServices, never>) => {
+  const run = <A, E>(effect: Effect.Effect<A, E, VibestClient>) => runtime.runPromise(effect)
+
+  return {
+    inventory: (): Promise<Inventory> =>
+      run(Effect.flatMap(VibestClient, (client) => client["server.environment"]["environment.list"]())),
+    lists: (environmentId: string, local: boolean): Promise<Lists> =>
+      run(
+        Effect.gen(function* () {
+          const client = yield* VibestClient
+          const query = { limit: LIMIT }
+
+          const [projects, sessions, statuses, harnesses, ping] = yield* Effect.all(
+            [
+              everyPage((cursor) => client["server.project"]["project.list"]({ query: { ...query, cursor } })),
+              everyPage((cursor) =>
+                client["server.session"]["session.list"]({
+                  headers: {},
+                  query: { ...query, allProjects: true, cursor },
+                }),
+              ),
+              client["server.session"]["session.status"]({ headers: {} }),
+              client["server.harness"]["harness.list"](),
+              local
+                ? Effect.map(client["server.server"]["server.ping"](), (info) => info.kind ?? null)
+                : Effect.succeed(undefined),
+            ],
+            { concurrency: "unbounded" },
+          )
+
+          return {
+            projects,
+            sessions,
+            statuses: Object.values(statuses),
+            harnesses: harnesses.data,
+            ...(ping !== undefined && { localKind: ping }),
+          }
+        }).pipe(on(target(environmentId))),
+      ),
+    attention: (projectId: string, environmentId: string): Promise<readonly VibestAttention[]> =>
+      run(
+        Effect.flatMap(VibestClient, (client) =>
+          everyPage((cursor) =>
+            client["server.attention"]["attention.list"]({ headers: {}, query: { limit: LIMIT, cursor } }),
+          ),
+        ).pipe(
+          Effect.map((items) => items.map((item) => ({ ...item, environmentId }))),
+          on(target(environmentId, projectId)),
+        ),
+      ),
+    issues: (projectId: string, environmentId: string): Promise<readonly VibestIssue[]> =>
+      run(
+        Effect.flatMap(VibestClient, (client) =>
+          everyPage((cursor) => client["server.issue"]["issue.list"]({ headers: {}, query: { limit: LIMIT, cursor } })),
+        ).pipe(on(target(environmentId, projectId))),
+      ),
+    automations: (environmentId: string): Promise<readonly VibestAutomation[]> =>
+      run(
+        Effect.flatMap(VibestClient, (client) =>
+          everyPage((cursor) =>
+            client["server.automation"]["automation.list"]({ headers: {}, query: { limit: LIMIT, cursor } }),
+          ),
+        ).pipe(
+          Effect.map((items) => items.map((item) => ({ ...item, environmentId }))),
+          on(target(environmentId)),
+        ),
+      ),
+    pauseAutomation: ({ automationId, environmentId, paused }: PauseRequest): Promise<void> =>
+      run(
+        Effect.flatMap(VibestClient, (client) =>
+          paused
+            ? client["server.automation"]["automation.pause"]({ params: { automationId } })
+            : client["server.automation"]["automation.resume"]({ params: { automationId } }),
+        ).pipe(Effect.asVoid, on(target(environmentId))),
+      ),
+    resolveAttention: ({ attentionId, projectId, environmentId, message }: ResolveRequest): Promise<void> =>
+      run(
+        Effect.flatMap(VibestClient, (client) =>
+          client["server.attention"]["attention.resolve"]({
+            headers: {},
+            payload: message === undefined ? { attentionId } : { attentionId, message },
+          }),
+        ).pipe(Effect.asVoid, on(target(environmentId, projectId))),
+      ),
+    follow: (each: (item: EventStream.Item) => void, signal: AbortSignal): Promise<void> =>
+      runtime.runPromise(
+        Effect.flatMap(LiveEvents, (live) =>
+          Stream.runForEach(live.subscribe, (item) => Effect.sync(() => each(item))),
+        ),
+        { signal },
+      ),
+  }
+}
+
+export type Api = ReturnType<typeof promiseApi>
