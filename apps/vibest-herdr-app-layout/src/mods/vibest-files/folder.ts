@@ -1,23 +1,23 @@
 import type { Context } from "gpui-kit"
 import { focused, panes, spaces, watchFolder } from "herdr"
 
-import { FILE_CHILD, panelShows } from "../../shared/panel-tabs.ts"
+import { libraryRoots, treeRoot, type TreeRoot } from "../../shared/file-meta.ts"
+import type { PanelFile } from "../../shared/panel-file.ts"
+import { visibleFile } from "../../shared/panel-state.ts"
+import { FILE_CHILD, panelShows, readPanel } from "../../shared/panel-tabs.ts"
 import { projectGroups } from "../../shared/project-groups.ts"
 import { pagePlace } from "../../shared/project-selection.ts"
 import { SharedVibestState } from "../../shared/vibest-source.ts"
 import { directory, type Entry, gitMarks, PER_FOLDER, repoFiles, TOTAL } from "./tree.ts"
 
-interface Where {
-  readonly key: string
-  readonly cwd: string | null
-  readonly on: string | null
-}
+type Where = TreeRoot
 
 const WATCH_MS = 2000
 
 export class Folder {
   private feed = new SharedVibestState()
   where: Where = { key: "", cwd: null, on: null }
+  repo: Where = this.where
   saved = new Map<string, Set<string>>()
   entries = new Map<string, Entry[]>()
   open = new Set<string>()
@@ -35,6 +35,16 @@ export class Folder {
   at = 0
 
   locate(): Where {
+    return treeRoot(visibleFile(readPanel()), () => this.locateRepo())
+  }
+
+  file(path: string): PanelFile {
+    const { on, project } = this.where
+
+    return project ? { path, on, project } : { path, on }
+  }
+
+  private locateRepo(): Where {
     const place = pagePlace(() => projectGroups(this.feed.state))
 
     if (place) {
@@ -50,7 +60,7 @@ export class Folder {
     const f = focused()
     const pane = f?.pane ? panes().find((p) => p.pane === f.pane) : null
 
-    if (pane?.mod) return this.where
+    if (pane?.mod) return this.repo
     const space = spaces().find((s) => s.active)
     const on = space?.machine ?? null
     const cwd = pane?.cwd || f?.cwd || space?.folder || null
@@ -71,7 +81,8 @@ export class Folder {
   }
 
   async loadFolder(path: string, where: Where): Promise<void> {
-    const entries = await directory(path ? `${where.cwd}/${path}` : where.cwd, where.on)
+    const listed = await directory(path ? `${where.cwd}/${path}` : where.cwd, where.on)
+    const entries = where.project && !path ? listed.filter((e) => libraryRoots.includes(e.name)) : listed
 
     if (!this.current(where) || (path && !this.open.has(path))) return
     const used = [...this.entries].filter(([p]) => p !== path).reduce((n, [, e]) => n + e.length, 0)
@@ -107,6 +118,8 @@ export class Folder {
     if (next.key !== this.where.key) {
       if (this.where.key) this.saved.set(this.where.key, this.open)
       this.where = next
+
+      if (!next.project) this.repo = next
       this.entries = new Map()
       this.open = new Set(this.saved.get(next.key))
       this.pending = new Set()

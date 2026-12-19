@@ -143,7 +143,7 @@ export default class Files extends View {
 
       const root = cwd.length > 1 ? cwd.replace(/\/+$/, "") : cwd
 
-      showPanelFile({ path: `${root}/${first}`, on: this.folder.where.on })
+      showPanelFile(this.folder.file(`${root}/${first}`))
     })
 
     if (checking()) return
@@ -447,9 +447,7 @@ export default class Files extends View {
             openFileTreeContextMenu({ fullPath: full, relPath: path, on: folder.where.on, isDir: entry.dir })
           })
           .on_click((event, cx) =>
-            entry.dir
-              ? folder.toggle(path, cx)
-              : showPanelFile({ path: full, on: folder.where.on }, event.click_count === 2),
+            entry.dir ? folder.toggle(path, cx) : showPanelFile(folder.file(full), event.click_count === 2),
           )
           .child(
             entry.dir
@@ -537,7 +535,7 @@ export default class Files extends View {
           cx.stop_propagation()
           openFileTreeContextMenu({ fullPath: full, relPath, on: folder.where.on, isDir: false })
         })
-        .on_click((event) => showPanelFile({ path: full, on: folder.where.on }, event.click_count === 2))
+        .on_click((event) => showPanelFile(folder.file(full), event.click_count === 2))
         .child(fileGlyph(t, relPath))
         .child(div().flex_none().child(fileName(relPath)))
         .when(parent !== "", (el) =>
@@ -714,7 +712,7 @@ export default class Files extends View {
                   .rounded(RADIUS)
                   .cursor_pointer()
                   .hover((s) => s.bg(t.hover))
-                  .on_click(() => showPanelFile({ path: item.full, on: folder.where.on }))
+                  .on_click(() => showPanelFile(folder.file(item.full)))
                   .child(fileGlyph(t, item.rel))
                   .child(div().min_w(0).truncate().text_color(t.foreground).child(fileName(item.rel)))
                   .when(parent !== "", (el) =>

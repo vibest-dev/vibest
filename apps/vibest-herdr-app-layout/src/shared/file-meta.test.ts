@@ -9,6 +9,7 @@ import {
   isImageFile,
   isMutedTreeEntry,
   relativeFilePath,
+  treeRoot,
 } from "./file-meta.ts"
 
 describe("fileVisual and isImageFile", () => {
@@ -41,6 +42,23 @@ describe("fileVisual and isImageFile", () => {
     expect(isImageFile("/tmp/a.svg")).toBe(true)
     expect(isImageFile("/tmp/a.ts")).toBe(false)
     expect(isImageFile("/tmp/png")).toBe(false)
+  })
+})
+
+describe("treeRoot", () => {
+  const repo = { key: "repo", cwd: "/repo", on: "mini" }
+
+  it("roots a project-folder file at its project folder", () => {
+    const project = { label: "Demo", directory: "/store" }
+    const root = treeRoot({ path: "/store/notes.md", on: "mini", project }, () => repo)
+
+    expect(root).toMatchObject({ cwd: "/store", on: "mini", project })
+    expect(root.key).not.toBe(repo.key)
+  })
+
+  it("keeps the repository root for repository files and no file", () => {
+    expect(treeRoot({ path: "/repo/src/main.ts", on: "mini" }, () => repo)).toBe(repo)
+    expect(treeRoot(null, () => repo)).toBe(repo)
   })
 })
 
