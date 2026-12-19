@@ -134,9 +134,11 @@ export function AutomationDetailView({
               {item.status === "active" ? "Pause" : "Resume"}
             </Button>
           )}
-          <Button disabled={runNow.isPending} onClick={() => runNow.mutate()} size="sm" variant="outline">
-            Run now
-          </Button>
+          {item.status === "done" ? null : (
+            <Button disabled={runNow.isPending} onClick={() => runNow.mutate()} size="sm" variant="outline">
+              Run now
+            </Button>
+          )}
           <AlertDialog>
             <AlertDialogTrigger render={<Button size="sm" variant="outline" />}>Remove</AlertDialogTrigger>
             <AlertDialogPopup>

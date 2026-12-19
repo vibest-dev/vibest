@@ -82,7 +82,17 @@ const tabLink = (member: ProjectMember, tab: "agents" | "issues") => {
   return <Link params={{ ...link.params, tab }} search={link.search} to="/p/$project/$tab" />
 }
 
-export function AgentTile({ card, member, now }: { card: AgentCard; member: ProjectMember; now: number }) {
+export function AgentTile({
+  card,
+  member,
+  issuesOn,
+  now,
+}: {
+  card: AgentCard
+  member: ProjectMember
+  issuesOn: ProjectMember
+  now: number
+}) {
   const s = card.session
 
   const reply = useLive((state) =>
@@ -119,7 +129,7 @@ export function AgentTile({ card, member, now }: { card: AgentCard; member: Proj
       {placed ? (
         <Inline gap="sm" wrap>
           {card.issues.map((issue) => (
-            <Chip key={issue.issueId} render={issueLink(member, issue.issueId)}>
+            <Chip key={issue.issueId} render={issueLink(issuesOn, issue.issueId)}>
               <IssueIcon status={issue.status} />
               I-{issue.number}
             </Chip>
@@ -155,7 +165,15 @@ function AgentsTab({ place }: { place: ProjectPlace }) {
     group.members.find((m) => m.environmentId === card.session.session.environmentId) ?? group.members[0]!
 
   const tiles = (list: readonly AgentCard[]) =>
-    list.map((card) => <AgentTile card={card} key={card.session.session.sessionId} member={memberOf(card)} now={now} />)
+    list.map((card) => (
+      <AgentTile
+        card={card}
+        issuesOn={place.member}
+        key={card.session.session.sessionId}
+        member={memberOf(card)}
+        now={now}
+      />
+    ))
 
   if (cards.active.length + cards.finished.length === 0)
     return <EmptyState description="Agents started in this project show up here." icon={UsersIcon} title="No agents" />

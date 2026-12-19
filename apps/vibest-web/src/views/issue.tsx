@@ -20,7 +20,7 @@ import { useEffect } from "react"
 import { useApp, useLive } from "../app.tsx"
 import { issueKey, issuesKey } from "../queries.ts"
 import { NotFound } from "./common.tsx"
-import { rememberProject, useGroup, useProjectData } from "./project-data.ts"
+import { cardOf, rememberProject, useGroup, useProjectData } from "./project-data.ts"
 import { AgentTile, IssueIcon } from "./project.tsx"
 
 const STATUS_ITEMS = ISSUE_ORDER.map((value) => ({ value, label: issueLabel(value) }))
@@ -40,6 +40,7 @@ export function IssueView({
   const queryClient = useQueryClient()
   const found = useGroup(projectId, environmentId)
   const note = useLive((s) => s.note)
+  const local = useLive((s) => s.localEnvironmentId)
   const { cards } = useProjectData(found)
   const where = found?.member.environmentId ?? ""
   const updated = useLive((s) => s.issues.find((i) => i.environmentId === where && i.issueId === issueId))
@@ -74,7 +75,21 @@ export function IssueView({
 
   const listed = detail.data.issue
   const issue = updated && updated.updatedAt > listed.updatedAt ? updated : listed
-  const linked = [...cards.active, ...cards.finished].filter((card) => card.issues.some((i) => i.issueId === issueId))
+
+  const listedCards = [...cards.active, ...cards.finished].filter((card) =>
+    card.issues.some((i) => i.issueId === issueId),
+  )
+
+  const stopped = detail.data.sessions
+    .filter(
+      (s) =>
+        !listedCards.some(
+          (c) => c.session.session.sessionId === s.sessionId && c.session.session.environmentId === s.environmentId,
+        ),
+    )
+    .map((s) => cardOf(s, s.environmentId === local, [issue]))
+
+  const linked = [...listedCards, ...stopped]
   const now = Date.now()
 
   return (
@@ -117,6 +132,7 @@ export function IssueView({
             <AgentTile
               card={card}
               key={card.session.session.sessionId}
+              issuesOn={found.member}
               member={
                 found.group.members.find((m) => m.environmentId === card.session.session.environmentId) ?? found.member
               }

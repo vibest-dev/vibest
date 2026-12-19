@@ -29,7 +29,7 @@ import { useEffect, useState } from "react"
 import { useApp, useLive } from "../app.tsx"
 import { sessionKey } from "../queries.ts"
 import { NotFound, StatusWord } from "./common.tsx"
-import { projectLink, rememberProject, useGroup, useProjectData } from "./project-data.ts"
+import { cardOf, projectLink, rememberProject, useGroup, useProjectData } from "./project-data.ts"
 import { IssueIcon, issueLink, latestReply } from "./project.tsx"
 
 const failed = (title: string) => (error: Error) => {
@@ -41,12 +41,16 @@ interface AgentProps {
   readonly member: ProjectMember
 }
 
+interface HeaderProps extends AgentProps {
+  readonly issuesOn: ProjectMember
+}
+
 const idsOf = ({ card }: AgentProps) => ({
   sessionId: card.session.session.sessionId,
   environmentId: card.session.session.environmentId,
 })
 
-export function AgentHeader({ card, member }: AgentProps) {
+export function AgentHeader({ card, member, issuesOn }: HeaderProps) {
   const { api } = useApp()
   const queryClient = useQueryClient()
   const navigate = useNavigate()
@@ -78,6 +82,11 @@ export function AgentHeader({ card, member }: AgentProps) {
           {s.session.title}
         </Text>
         <StatusWord status={status} />
+        {s.session.state === "stopped" ? (
+          <Text size="xs" tone="muted">
+            Stopped
+          </Text>
+        ) : null}
         <Text size="xs" tone="muted">
           {relativeTime(s.session.activeAt, Date.now())}
         </Text>
@@ -92,7 +101,7 @@ export function AgentHeader({ card, member }: AgentProps) {
           </Text>
         )}
         {card.issues.map((issue) => (
-          <Chip key={issue.issueId} render={issueLink(member, issue.issueId)}>
+          <Chip key={issue.issueId} render={issueLink(issuesOn, issue.issueId)}>
             <IssueIcon status={issue.status} />
             I-{issue.number}
           </Chip>
@@ -212,10 +221,21 @@ export function AgentView({
   sessionId: string
   environmentId?: string
 }) {
+  const { api } = useApp()
   const found = useGroup(projectId, environmentId)
   const note = useLive((s) => s.note)
-  const { cards } = useProjectData(found)
-  const card = [...cards.active, ...cards.finished].find((c) => c.session.session.sessionId === sessionId)
+  const local = useLive((s) => s.localEnvironmentId)
+  const { cards, issues } = useProjectData(found)
+  const where = found?.member.environmentId ?? ""
+  const listed = [...cards.active, ...cards.finished].find((c) => c.session.session.sessionId === sessionId)
+
+  const detail = useQuery({
+    queryKey: sessionKey(where, sessionId),
+    queryFn: () => api.session(sessionId, where),
+    enabled: found !== null,
+  })
+
+  const card = listed ?? (detail.data ? cardOf(detail.data.session, where === local, issues) : undefined)
 
   useEffect(() => {
     if (found) rememberProject(projectId)
@@ -223,14 +243,17 @@ export function AgentView({
 
   if (!found) return note === "" ? <NotFound /> : null
 
-  if (!card) return <NotFound description="This agent isn't listed on this machine, or it was archived." />
+  if (!card)
+    return detail.isPending ? null : (
+      <NotFound description="This agent isn't listed on this machine, or it was archived." />
+    )
 
   const member = found.group.members.find((m) => m.environmentId === card.session.session.environmentId) ?? found.member
 
   return (
     <Page>
       <Stack gap="lg">
-        <AgentHeader card={card} member={member} />
+        <AgentHeader card={card} issuesOn={found.member} member={member} />
         <AgentSummary card={card} member={member} />
         <AgentComposer card={card} member={member} />
       </Stack>

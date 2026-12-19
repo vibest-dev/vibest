@@ -152,7 +152,7 @@ function GlobalEntries({ routeId }: { routeId: string | undefined }) {
     <SidebarMenu>
       <SidebarMenuItem>
         <SidebarMenuButton
-          isActive={routeId === "/automation"}
+          isActive={routeId?.startsWith("/automation/") === true}
           onClick={() => setOpenMobile(false)}
           render={<Link to="/automation" />}
           tooltip="Automation"
@@ -198,7 +198,8 @@ function TopBarHandle() {
 
 const PAGE_TITLE = new Map([
   ["/attention", "Attention"],
-  ["/automation", "Automation"],
+  ["/automation/", "Automation"],
+  ["/automation/$automationId", "Automation"],
 ])
 
 export function Shell() {

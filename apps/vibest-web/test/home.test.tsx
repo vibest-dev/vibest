@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from "@testing-library/react"
+import { cleanup, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
@@ -22,6 +22,7 @@ import {
   recorded,
   RUNNER,
   sessions,
+  sessionUpdated,
   statuses,
 } from "./fixtures.ts"
 import { type Call, mount, type MountOptions, NO_CONTENT } from "./harness.tsx"
@@ -673,5 +674,136 @@ describe("Attention links", () => {
     expect((await screen.findByRole("link", { name: /I-2 Web UI spec/ })).getAttribute("href")).toBe(
       `/p/${PROJECT}/issues/${issues[1]!.issueId}`,
     )
+  })
+})
+
+const PEER_RUNNER = "ses_000000000009TestTestTestTe"
+
+const onTwoMachines = () => {
+  const answers = withPeer()
+  const peerRunner = { ...sessions[2]!, sessionId: PEER_RUNNER, environmentId: PEER, title: "Peer runner" }
+
+  answers.set(`GET /api/session@${PEER}`, { data: [peerRunner], cursor: {}, environments: [] })
+  answers.set(`GET /api/session/status@${PEER}`, {
+    [PEER_RUNNER]: { environmentId: PEER, sessionId: PEER_RUNNER, status: "working", git: null },
+  })
+  answers.set(`GET /api/attention@${PEER}`, {
+    data: [{ ...ask, attentionId: "att_000000000009TestTestTestTe", sessionId: PEER_RUNNER, summary: "Peer ask?" }],
+    cursor: {},
+  })
+  answers.set("GET /api/issue", {
+    data: [
+      { ...issues[0]!, sessions: [...issues[0]!.sessions, { environmentId: PEER, sessionId: PEER_RUNNER }] },
+      issues[1],
+    ],
+    cursor: {},
+  })
+
+  return answers
+}
+
+describe("Review fixes", () => {
+  it("keeps the agent page working after Stop removes the agent from the live list", async () => {
+    const answers = recorded()
+    const runner = sessions.find((s) => s.sessionId === RUNNER)!
+
+    answers.set(`GET /api/session/${RUNNER}`, {
+      session: runner,
+      reply: { executionId: 1, outcome: "completed", text: "Rebased", failure: null, endedAt: 15 },
+    })
+    answers.set(`POST /api/session/${RUNNER}/stop`, { sessionId: RUNNER })
+
+    const app = open(`/p/${PROJECT}/agents/${RUNNER}`, answers)
+
+    await waitForConnection(app)
+    app.push(connected(1))
+    await screen.findByText("Rebased")
+    answers.set(`GET /api/session/${RUNNER}`, {
+      session: { ...runner, state: "stopped" },
+      reply: { executionId: 1, outcome: "completed", text: "Rebased", failure: null, endedAt: 15 },
+    })
+    await userEvent.click(screen.getByRole("button", { name: "Stop" }))
+    await waitFor(() => expect(app.calls.some((c) => c.route === `POST /api/session/${RUNNER}/stop`)).toBe(true))
+    app.push(sessionUpdated(2, { ...runner, state: "stopped" }))
+
+    expect(await screen.findByText("Stopped")).toBeDefined()
+    expect(screen.queryByText("Not found")).toBeNull()
+    expect(screen.getByRole("textbox", { name: "Message" })).toBeDefined()
+    expect(screen.getByRole("button", { name: "Archive" })).toBeDefined()
+  })
+
+  it("lists a stopped agent of the issue from issue.get", async () => {
+    const answers = recorded()
+    const review = issues[1]!
+    const old = { ...sessions[3]!, sessionId: "ses_000000000008TestTestTestTe", title: "Old worker", state: "stopped" }
+
+    answers.set(`GET /api/issue/${review.issueId}`, { issue: review, sessions: [old] })
+
+    const app = open(`/p/${PROJECT}/issues/${review.issueId}`, answers)
+
+    await waitForConnection(app)
+    app.push(connected(1))
+
+    expect(await screen.findByRole("link", { name: "Old worker" })).toBeDefined()
+    expect(screen.getByRole("link", { name: "Finisher" })).toBeDefined()
+  })
+
+  it("links an issue chip to the issue's machine and the agent to its own", async () => {
+    const app = open(`/p/${PROJECT}/agents`, onTwoMachines())
+
+    await waitForConnection(app)
+    app.push(connected(1))
+    app.push(connected(2, PEER))
+
+    const title = await screen.findByRole("link", { name: "Peer runner" })
+    const tile = title.closest("[data-slot=tile]") as HTMLElement
+
+    expect(title.getAttribute("href")).toBe(`/p/${PROJECT}/agents/${PEER_RUNNER}?env=${PEER}`)
+    expect(within(tile).getByRole("link", { name: "In progress I-1" }).getAttribute("href")).toBe(
+      `/p/${PROJECT}/issues/${issues[0]!.issueId}`,
+    )
+  })
+
+  it("counts only the viewed machine's requests and agents on the Overview", async () => {
+    const app = open(`/p/${PROJECT}`, onTwoMachines())
+
+    await waitForConnection(app)
+    app.push(connected(1))
+    app.push(connected(2, PEER))
+
+    await screen.findByText("Approve the web UI spec?")
+    await waitFor(() => expect(app.calls.some((c) => c.route === "GET /api/session" && onPeer(c))).toBe(true))
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    expect(screen.queryByText("Peer ask?")).toBeNull()
+    expect(screen.getByText("2 waiting for you")).toBeDefined()
+    expect(screen.getByText(/^1 working$/)).toBeDefined()
+  })
+
+  it("keeps the Automation title and sidebar selection on the list and its detail", async () => {
+    for (const path of ["/automation", `/automation/${AUTOMATION}`]) {
+      const app = open(path)
+
+      await waitForConnection(app)
+      app.push(connected(1))
+      await screen.findByText("PR gate")
+      expect(within(screen.getByRole("banner")).getByText("Automation")).toBeDefined()
+      expect(screen.getByRole("link", { name: "Automation" }).getAttribute("data-active")).toBe("true")
+      await app.done()
+      cleanup()
+    }
+  })
+
+  it("does not offer Run now on a done automation", async () => {
+    const answers = recorded()
+
+    answers.set("GET /api/automation", { data: [{ ...automation, status: "done" }], cursor: {} })
+
+    const app = open(`/automation/${AUTOMATION}`, answers)
+
+    await waitForConnection(app)
+    app.push(connected(1))
+    await screen.findByText("PR gate")
+    expect(screen.queryByRole("button", { name: "Run now" })).toBeNull()
+    expect(screen.queryByRole("button", { name: "Pause" })).toBeNull()
   })
 })

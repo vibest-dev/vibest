@@ -1,5 +1,6 @@
 import { useMutation, useQueries, useQueryClient } from "@tanstack/react-query"
 import {
+  type AgentCard,
   agentCards,
   type AgentCards,
   type Focus,
@@ -10,7 +11,7 @@ import {
   type VibestIssue,
 } from "@vibest/state/project-focus"
 import { type ProjectGroup, type ProjectMember, projectGroups } from "@vibest/state/project-groups"
-import type { VibestEnvironment } from "@vibest/state/vibest-model"
+import type { VibestEnvironment, VibestSession } from "@vibest/state/vibest-model"
 import { watchState } from "@vibest/state/watch-state"
 import { toastManager } from "@vibest/ui"
 import { Schema } from "effect"
@@ -139,17 +140,14 @@ export const homeProject = (groups: readonly ProjectGroup[]): ProjectMember | un
   return members.find((m) => m.project.project.projectId === last) ?? groups[0]?.members[0]
 }
 
-const NO_MEMBERS: readonly ProjectMember[] = []
-
 export const useProjectData = (place: ProjectPlace | null): ProjectData => {
   const group = place?.group ?? null
-  const members = group?.members ?? NO_MEMBERS
   const viewed = place?.member ?? null
   const { api } = useApp()
   const updates = useLive((s) => s.issues)
 
   const asks = useQueries({
-    queries: members.map((m) => ({
+    queries: (viewed === null ? [] : [viewed]).map((m) => ({
       queryKey: attentionKey(m.environmentId, m.project.project.projectId),
       queryFn: () => api.attention(m.project.project.projectId, m.environmentId),
     })),
@@ -180,9 +178,26 @@ export const useProjectData = (place: ProjectPlace | null): ProjectData => {
           )
 
     const cards = agentCards(projectRows(group ?? undefined), issues)
+    const here = (card: AgentCard) => card.session.session.environmentId === viewed?.environmentId
+    const local = { active: cards.active.filter(here), finished: cards.finished.filter(here) }
 
-    return { loading, attention, issues, cards, focus: focusOf(cards, issues, attention) }
+    return { loading, attention, issues, cards, focus: focusOf(local, issues, attention) }
   }, [group, viewed, updates, loading, asks.lists, listed.list])
+}
+
+export const cardOf = (
+  session: VibestSession["session"],
+  local: boolean,
+  issues: readonly VibestIssue[],
+): AgentCard => {
+  const row = {
+    session: { session, local, parent: session.parentSessionId, address: null, status: "unknown" as const, branch: "" },
+    depth: 0,
+  }
+
+  const { active, finished } = agentCards([row], issues)
+
+  return [...active, ...finished][0]!
 }
 
 export interface OpenAsk {
