@@ -3,7 +3,7 @@ import { EventStream } from "@vibest/schema/event-stream"
 import type { Issue } from "@vibest/schema/issue"
 import type { Project } from "@vibest/schema/project"
 import type { Session } from "@vibest/schema/session"
-import type { Transcript } from "@vibest/schema/transcript"
+import { Transcript } from "@vibest/schema/transcript"
 import { LOCAL, sessionOf } from "@vibest/state/fakes/vibest-mock"
 import { Schema } from "effect"
 
@@ -244,4 +244,27 @@ export const sessionUpdated = (n: number, next: (typeof sessions)[number]) =>
     environmentId: next.environmentId,
     type: "session.updated",
     data: { session: next },
+  })
+
+export const unsupportedPage = (harness: string): typeof Transcript.Page.Encoded => ({
+  messages: [
+    {
+      id: "unsupported",
+      role: "assistant",
+      metadata: { harness },
+      parts: [Transcript.notice("unsupported", `vibest cannot read ${harness} transcripts yet`)],
+    },
+  ],
+  cursor: { before: null, after: null },
+  replaced: false,
+})
+
+export const turnEnded = (n: number, sessionId: string, reply: string) =>
+  decode({
+    eventId: `evt_${String(n).padStart(12, "0")}TestTestTestTe`,
+    createdAt: n,
+    environmentId: LOCAL,
+    type: "session.execution.completed",
+    durable: { aggregateId: sessionId, seq: n, version: 1 },
+    data: { sessionId, executionId: n, reply },
   })

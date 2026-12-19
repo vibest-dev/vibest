@@ -11,11 +11,14 @@ import {
   RUNNER,
   runningTool,
   say,
+  sessions,
   text,
   thought,
   tool,
   transcriptChanged,
   transcriptPage,
+  turnEnded,
+  unsupportedPage,
 } from "./fixtures.ts"
 import { mount } from "./harness.tsx"
 
@@ -265,6 +268,33 @@ describe("Agent view", () => {
     await userEvent.click(screen.getByRole("button", { name: "Send" }))
 
     await waitFor(() => expect(screen.getByLabelText<HTMLTextAreaElement>("Message").value).toBe("Also run the tests"))
+    expect(screen.queryByText("Sent")).toBeNull()
+  })
+
+  it("shows the task and the latest reply, with newer live replies, when the harness has no transcript yet", async () => {
+    const app = await open([
+      [TRANSCRIPT, unsupportedPage("pi")],
+      [
+        `GET /api/session/${RUNNER}`,
+        {
+          session: { ...sessions.find((s) => s.sessionId === RUNNER)!, task: "Rebase **feat/live** onto main" },
+          reply: { executionId: 1, outcome: "completed", text: "Rebased feat/live", failure: null, endedAt: 1 },
+        },
+      ],
+    ])
+
+    expect(await screen.findByText("Rebased feat/live")).toBeDefined()
+    expect(screen.getByText("feat/live", { selector: "strong" })).toBeDefined()
+    expect(screen.queryByText("vibest cannot read pi transcripts yet")).toBeNull()
+
+    app.push(turnEnded(5, RUNNER, "Pushed feat/live"))
+
+    expect(await screen.findByText("Pushed feat/live")).toBeDefined()
+
+    await userEvent.type(screen.getByRole("textbox", { name: "Message" }), "Open the PR")
+    await userEvent.click(screen.getByRole("button", { name: "Send" }))
+    await waitFor(() => expect(app.calls.some((c) => c.route === SEND)).toBe(true))
+
     expect(screen.queryByText("Sent")).toBeNull()
   })
 })

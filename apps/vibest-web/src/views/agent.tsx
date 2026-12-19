@@ -25,7 +25,9 @@ import {
   type Delivery,
   Glyph,
   Inline,
+  MarkdownView,
   Message,
+  SectionLabel,
   Stack,
   Text,
   toastManager,
@@ -40,7 +42,7 @@ import { useApp, useLive } from "../app.tsx"
 import { sessionKey } from "../queries.ts"
 import { NotFound, StatusWord } from "./common.tsx"
 import { cardOf, projectLink, rememberProject, useGroup, useProjectData } from "./project-data.ts"
-import { IssueIcon, issueLink, stateWord } from "./project.tsx"
+import { IssueIcon, issueLink, latestReply, stateWord } from "./project.tsx"
 import { useTranscript } from "./transcript.ts"
 
 const failed = (title: string) => (error: Error) => {
@@ -167,6 +169,44 @@ export function AgentHeader({ card, member, issuesOn }: HeaderProps) {
   )
 }
 
+function AgentSummary({ card, member }: AgentProps) {
+  const { api } = useApp()
+  const ids = idsOf({ card, member })
+  const s = card.session.session
+
+  const live = useLive((state) =>
+    state.replies.findLast((r) => r.sessionId === ids.sessionId && r.environmentId === ids.environmentId),
+  )
+
+  const detail = useQuery({
+    queryKey: sessionKey(ids.environmentId, ids.sessionId),
+    queryFn: () => api.session(ids.sessionId, ids.environmentId),
+  })
+
+  const snapshot = detail.data?.reply
+  const fromGet = snapshot !== undefined && snapshot !== null && snapshot.text !== null ? snapshot.text : null
+
+  const reply =
+    live && (snapshot?.endedAt ?? 0) < live.reply.created ? live.reply.reply : (fromGet ?? latestReply(s, undefined))
+
+  const task = detail.data?.session.task ?? s.task
+
+  return (
+    <>
+      {task === null || task.trim() === "" ? null : (
+        <Stack gap="sm">
+          <SectionLabel tone="muted">Task</SectionLabel>
+          <MarkdownView source={task} />
+        </Stack>
+      )}
+      <Stack gap="sm">
+        <SectionLabel tone="info">Latest reply</SectionLabel>
+        {reply === null ? <Text tone="muted">No reply yet.</Text> : <MarkdownView source={reply} />}
+      </Stack>
+    </>
+  )
+}
+
 type Part = Schema.Part
 
 interface Where {
@@ -289,7 +329,10 @@ function MessageView({ message, where }: { message: Schema.Message; where: Where
   )
 }
 
-function useConversation(where: Where, title: string, readOnly: boolean) {
+const isUnsupported = (message: Schema.Message) =>
+  message.parts.some((part) => part.type === "data-vibest-notice" && part.data.kind === "unsupported")
+
+function useConversation(where: Where, title: string, readOnly: boolean, summary: React.ReactNode) {
   const { api } = useApp()
   const { transcript, failed: unread, loadOlder, echo, unecho } = useTranscript(where.sessionId, where.environmentId)
   const [text, setText] = useState("")
@@ -297,11 +340,12 @@ function useConversation(where: Where, title: string, readOnly: boolean) {
   const scroller = useRef<HTMLDivElement>(null)
   const atBottom = useRef(true)
   const seen = useRef<{ first: string | null; height: number }>({ first: null, height: 0 })
+  const unsupported = transcript?.messages.some(isUnsupported) ?? false
 
   const send = useMutation({
     mutationFn: (message: string) => api.sendToSession({ ...where, text: message, delivery }),
     onMutate: (message) => {
-      echo(message)
+      if (!unsupported) echo(message)
       setText("")
     },
     onError: (error, message) => {
@@ -348,7 +392,9 @@ function useConversation(where: Where, title: string, readOnly: boolean) {
         value={text}
       />
     ),
-    body: (
+    body: unsupported ? (
+      summary
+    ) : (
       <>
         {unread ? <Text tone="destructive">Couldn't read the conversation.</Text> : null}
         {transcript === null ? (
@@ -377,14 +423,16 @@ function Conversation({
   where,
   title,
   header,
+  summary,
   readOnly,
 }: {
   where: Where
   title: string
   header: React.ReactNode
+  summary: React.ReactNode
   readOnly: boolean
 }) {
-  const chat = useConversation(where, title, readOnly)
+  const chat = useConversation(where, title, readOnly, summary)
 
   return (
     <ChatView footer={chat.footer} header={header} onScroll={chat.onScroll} scrollRef={chat.scroller}>
@@ -438,6 +486,7 @@ export function AgentView({
       header={<AgentHeader card={card} issuesOn={found.member} member={member} />}
       key={sessionId}
       readOnly={card.session.session.state === "archived"}
+      summary={<AgentSummary card={card} member={member} />}
       title={card.session.session.title}
       where={idsOf({ card, member })}
     />

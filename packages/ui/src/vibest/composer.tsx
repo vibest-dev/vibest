@@ -49,7 +49,7 @@ export function Composer({
     >
       <Textarea
         aria-label="Message"
-        className="border-none shadow-none before:hidden dark:bg-transparent"
+        className="border-none shadow-none before:hidden dark:bg-transparent [&_textarea]:max-h-32"
         disabled={disabled}
         onChange={(event) => onValueChange(event.target.value)}
         onKeyDown={(event) => {
