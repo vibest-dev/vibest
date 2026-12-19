@@ -21,7 +21,7 @@ export function ReplyBox({
   disabled = false,
 }: {
   placeholder: string
-  onReply: (text: string) => void
+  onReply?: (text: string) => void
   onDismiss: () => void
   dismissTitle: string
   dismissDescription: React.ReactNode
@@ -37,23 +37,27 @@ export function ReplyBox({
       onSubmit={(event) => {
         event.preventDefault()
 
-        if (reply === "" || disabled) return
+        if (reply === "" || disabled || onReply === undefined) return
 
         onReply(reply)
         setText("")
       }}
     >
-      <Input
-        aria-label="Reply"
-        className="grow"
-        disabled={disabled}
-        onChange={(event) => setText(event.target.value)}
-        placeholder={placeholder}
-        value={text}
-      />
-      <Button disabled={disabled || reply === ""} type="submit">
-        Reply
-      </Button>
+      {onReply === undefined ? null : (
+        <>
+          <Input
+            aria-label="Reply"
+            className="grow"
+            disabled={disabled}
+            onChange={(event) => setText(event.target.value)}
+            placeholder={placeholder}
+            value={text}
+          />
+          <Button disabled={disabled || reply === ""} type="submit">
+            Reply
+          </Button>
+        </>
+      )}
       <AlertDialog>
         <AlertDialogTrigger disabled={disabled} render={<Button variant="outline" />}>
           Dismiss

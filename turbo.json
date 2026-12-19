@@ -15,7 +15,7 @@
       "outputs": ["dist/**"]
     },
     "@vibest/cli#build": {
-      "dependsOn": ["^build", "go#build"],
+      "dependsOn": ["^build", "go#build", "@vibest/web#build"],
       "inputs": [
         "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/NOTICE",

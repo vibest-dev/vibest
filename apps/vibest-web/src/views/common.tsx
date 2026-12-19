@@ -68,9 +68,13 @@ export function EmptyState({
   )
 }
 
-export function NotFound() {
+export function NotFound({
+  description = "This page doesn't exist, or its project is not listed.",
+}: {
+  description?: string
+}) {
   return (
-    <EmptyState description="This page doesn't exist, or its project is not listed." icon={InboxIcon} title="Not found">
+    <EmptyState description={description} icon={InboxIcon} title="Not found">
       <Button render={<Link to="/" />} variant="outline">
         Back to Home
       </Button>
@@ -90,10 +94,14 @@ function AttentionCard({ ask, item }: { ask: VibestAttention; item: FocusItem })
         {item.session ? <Text tone="muted">From {from}</Text> : null}
         <ReplyBox
           disabled={resolve.isPending}
-          dismissDescription={`“${ask.summary}” from ${from}. The agent keeps waiting until someone answers it.`}
+          dismissDescription={
+            ask.sessionId === null
+              ? `“${ask.summary}” is resolved without an answer.`
+              : `“${ask.summary}” is resolved without an answer, and ${from} is told it was dismissed.`
+          }
           dismissTitle="Dismiss this request?"
           onDismiss={() => resolve.mutate({ item: ask })}
-          onReply={(message) => resolve.mutate({ item: ask, message })}
+          {...(ask.sessionId !== null && { onReply: (message: string) => resolve.mutate({ item: ask, message }) })}
           placeholder={`Reply to ${from}…`}
         />
       </AlertDescription>
@@ -122,6 +130,9 @@ export function FocusSections({ data, focusId }: { data: ProjectData; focusId?: 
   const { focus, attention } = data
 
   if (data.loading) return <Text tone="muted">Loading…</Text>
+
+  if (focusId !== undefined && !attention.some((a) => a.attentionId === focusId && a.resolvedAt === null))
+    return <NotFound description="This request was answered or dismissed, or it doesn't exist." />
 
   if (focus.needsYou.length + focus.toReview.length + focus.working.length === 0)
     return <Text tone="muted">Nothing needs you.</Text>

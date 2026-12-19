@@ -22,6 +22,7 @@ import {
   SidebarMenuButton,
   SidebarMenuItem,
   SidebarProvider,
+  SidebarTrigger,
   StatusDot,
   Text,
   ThemeToggle,
@@ -152,6 +153,7 @@ export function Shell() {
         </Sidebar>
         <SidebarInset>
           <TopBar>
+            <SidebarTrigger />
             <Crumbs />
             {note ? <Text tone="muted">{note}</Text> : null}
           </TopBar>

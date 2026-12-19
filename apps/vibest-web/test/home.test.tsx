@@ -3,7 +3,8 @@ import userEvent from "@testing-library/user-event"
 import { afterEach, describe, expect, it } from "vitest"
 
 import { EXPIRED } from "../src/live.ts"
-import { ASK, connected, issue, issueUpdated, LOCAL, PROJECT, RUNNER } from "./fixtures.ts"
+import { latestReply } from "../src/views/project.tsx"
+import { ASK, ask, connected, issue, issueUpdated, LOCAL, PROJECT, recorded, RUNNER, sessions } from "./fixtures.ts"
 import { mount } from "./harness.tsx"
 
 const mounted: Array<ReturnType<typeof mount>> = []
@@ -102,6 +103,34 @@ describe("Home", () => {
     await waitFor(() => expect(screen.queryByText("Reconnecting to vibest…")).toBeNull())
   })
 
+  it("offers only Dismiss for an item no session asked", async () => {
+    const answers = recorded()
+
+    const personal = {
+      ...ask,
+      attentionId: "att_000000000009TestTestTestTe",
+      sessionId: null,
+      summary: "Renew the domain",
+    }
+
+    answers.set("GET /api/attention", { data: [personal], cursor: {} })
+    const app = open("/", answers)
+
+    await waitForConnection(app)
+    app.push(connected(1))
+
+    const item = (await screen.findByText("Renew the domain")).closest("[data-slot=alert]") as HTMLElement
+
+    expect(within(item).queryByLabelText("Reply")).toBeNull()
+    expect(within(item).getByRole("button", { name: "Dismiss" })).toBeDefined()
+  })
+
+  it("can open the sidebar from the top bar", async () => {
+    open("/")
+
+    expect(await screen.findByRole("button", { name: "Toggle Sidebar" })).toBeDefined()
+  })
+
   it("says the session expired on a 401 and stops", async () => {
     const app = open("/")
 
@@ -135,6 +164,38 @@ describe("Project", () => {
 
     expect(titles).toEqual(["Stuck helper", "Spec writer", "Runner"])
     expect(screen.getByText("Finished (1)")).toBeDefined()
+  })
+
+  it("shows a session's last summary after a reload, and a live reply only when it is newer", async () => {
+    const app = open(`/p/${PROJECT}/agents`)
+
+    await waitForConnection(app)
+    app.push(connected(1))
+
+    expect(await screen.findByText("“Rebased onto main”")).toBeDefined()
+
+    const runner = sessions.find((s) => s.sessionId === RUNNER)!
+
+    const live = (created: number) => ({
+      environmentId: LOCAL,
+      sessionId: RUNNER,
+      reply: { id: "evt_x", created, reply: "Tests pass" },
+    })
+
+    expect(latestReply(runner, live(10))).toBe("Rebased onto main")
+    expect(latestReply(runner, live(20))).toBe("Tests pass")
+    expect(latestReply({ ...runner, execution: null }, undefined)).toBeNull()
+  })
+
+  it("shows not found with a way home for a request that is no longer open", async () => {
+    const app = open(`/p/${PROJECT}/attention/att_000000000009TestTestTestTe`)
+
+    await waitForConnection(app)
+    app.push(connected(1))
+
+    await screen.findByText("This request was answered or dismissed, or it doesn't exist.")
+    expect(screen.getByRole("link", { name: "Back to Home" })).toBeDefined()
+    expect(screen.queryByText("Approve the web UI spec?")).toBeNull()
   })
 
   it("shows not found for an unknown project", async () => {

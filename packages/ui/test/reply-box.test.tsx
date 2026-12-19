@@ -44,4 +44,12 @@ describe("ReplyBox", () => {
     fireEvent.click(confirm)
     expect(onDismiss).toHaveBeenCalledTimes(1)
   })
+
+  it("without onReply offers only Dismiss", () => {
+    render(<ReplyBox dismissDescription="d" dismissTitle="t" onDismiss={vi.fn()} placeholder="p" />)
+
+    expect(screen.queryByRole("textbox", { name: "Reply" })).toBeNull()
+    expect(screen.queryByRole("button", { name: "Reply" })).toBeNull()
+    expect(screen.getByRole("button", { name: "Dismiss" })).toBeDefined()
+  })
 })

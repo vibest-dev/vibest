@@ -45,7 +45,10 @@ const session = (sessionId: string, title: string, activeAt: number) =>
 export const sessions = [
   session(ASKER, "Spec writer", 40),
   session(STUCK, "Stuck helper", 30),
-  session(RUNNER, "Runner", 20),
+  {
+    ...session(RUNNER, "Runner", 20),
+    execution: { executionId: 1, outcome: "completed" as const, summary: "Rebased onto main", endedAt: 15 },
+  },
   session(FINISHER, "Finisher", 10),
 ]
 

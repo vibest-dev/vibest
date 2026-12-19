@@ -1,6 +1,7 @@
 import { Link } from "@tanstack/react-router"
 import type { AgentCard } from "@vibest/state/project-focus"
 import type { ProjectGroup, ProjectMember } from "@vibest/state/project-groups"
+import type { SessionReply, VibestSession } from "@vibest/state/vibest-model"
 import {
   Card,
   CardAction,
@@ -33,12 +34,23 @@ const snippet = (text: string): string => {
   return line.length > SNIPPET ? `${line.slice(0, SNIPPET - 1)}…` : line
 }
 
+export const latestReply = (session: VibestSession["session"], live: SessionReply | undefined): string | null => {
+  const last = session.execution
+  const fromSnapshot = last !== null && last.summary.trim() !== "" ? last : null
+
+  if (live && (fromSnapshot === null || live.reply.created > (fromSnapshot.endedAt ?? 0))) return live.reply.reply
+
+  return fromSnapshot?.summary ?? null
+}
+
 function AgentCardView({ card, member }: { card: AgentCard; member: ProjectMember }) {
   const s = card.session
 
   const reply = useLive((state) =>
     state.replies.findLast((r) => r.sessionId === s.session.sessionId && r.environmentId === s.session.environmentId),
   )
+
+  const latest = latestReply(s.session, reply)
 
   const meta = [
     s.session.harness,
@@ -57,7 +69,7 @@ function AgentCardView({ card, member }: { card: AgentCard; member: ProjectMembe
         </CardAction>
       </CardHeader>
       <CardPanel>
-        <Text tone="muted">{reply ? `“${snippet(reply.reply.reply)}”` : "No reply yet"}</Text>
+        <Text tone="muted">{latest === null ? "No reply yet" : `“${snippet(latest)}”`}</Text>
       </CardPanel>
     </Card>
   )

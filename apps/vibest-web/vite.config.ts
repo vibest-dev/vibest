@@ -1,3 +1,5 @@
+import fs from "node:fs"
+import path from "node:path"
 import zlib from "node:zlib"
 
 import tailwindcss from "@tailwindcss/vite"
@@ -8,13 +10,13 @@ import { defineConfig, type Plugin } from "vite"
 const brotli = (): Plugin => ({
   name: "vibest-brotli",
   apply: "build",
-  generateBundle(_, bundle) {
-    for (const [name, file] of Object.entries(bundle)) {
+  writeBundle(options, bundle) {
+    for (const name of Object.keys(bundle)) {
       if (!/\.(js|css)$/.test(name)) continue
 
-      const source = file.type === "chunk" ? file.code : file.source
+      const file = path.join(options.dir!, name)
 
-      this.emitFile({ type: "asset", fileName: `${name}.br`, source: zlib.brotliCompressSync(source) })
+      fs.writeFileSync(`${file}.br`, zlib.brotliCompressSync(fs.readFileSync(file)))
     }
   },
 })
