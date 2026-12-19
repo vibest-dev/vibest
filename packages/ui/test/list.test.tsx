@@ -23,6 +23,7 @@ describe("List, Tile, Chip, Fold and TopBar", () => {
     expect(screen.getByText("card").getAttribute("data-slot")).toBe("tile")
     expect(screen.getByRole("link", { name: "I-490" }).getAttribute("data-slot")).toBe("chip")
     expect(screen.getByRole("banner").getAttribute("data-slot")).toBe("top-bar")
+    expect(screen.getByRole("banner").className).toContain("sticky top-0")
   })
 
   it("Logo links where it is told to and is named", () => {

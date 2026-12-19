@@ -27,7 +27,6 @@ import {
   TileLink,
 } from "@vibest/ui"
 import {
-  BotIcon,
   CircleAlertIcon,
   CircleCheckIcon,
   CircleDashedIcon,
@@ -99,7 +98,6 @@ function AgentTile({ card, member, now }: { card: AgentCard; member: ProjectMemb
     <Tile>
       <Inline gap="sm" justify="between">
         <Inline gap="sm">
-          <Glyph icon={BotIcon} label={s.session.harness} />
           <TileLink
             render={
               <Link
@@ -111,6 +109,9 @@ function AgentTile({ card, member, now }: { card: AgentCard; member: ProjectMemb
           >
             {s.session.title}
           </TileLink>
+          <Text size="xs" tone="muted">
+            {s.session.harness}
+          </Text>
           {card.role === null ? null : (
             <Text size="xs" tone="muted">
               {card.role}
