@@ -1,7 +1,7 @@
 import { Transcript as T } from "@vibest/schema/transcript"
 import { Option, Predicate, Schema } from "effect"
 
-import { transcriptBuilder, type EditOf } from "./transcript.ts"
+import { lineDiff, transcriptBuilder, type EditOf } from "./transcript.ts"
 
 const Block = Schema.Struct({
   type: Schema.String,
@@ -59,25 +59,6 @@ const Patch = Schema.Struct({
 })
 
 const decodePatch = Schema.decodeUnknownOption(Patch)
-
-const linesOf = (text: string) => (text === "" ? [] : text.replace(/\n$/, "").split("\n"))
-
-const lineDiff = (before: string, after: string) => {
-  const a = linesOf(before)
-  const b = linesOf(after)
-  let previous = Array.from({ length: b.length + 1 }, () => 0)
-
-  for (const line of a) {
-    const row = [0]
-
-    b.forEach((other, j) => row.push(line === other ? previous[j]! + 1 : Math.max(previous[j + 1]!, row[j]!)))
-    previous = row
-  }
-
-  const same = previous[b.length]!
-
-  return { added: b.length - same, removed: a.length - same }
-}
 
 const patchCounts = (detail: Schema.Json | undefined) =>
   Option.match(decodePatch(detail), {

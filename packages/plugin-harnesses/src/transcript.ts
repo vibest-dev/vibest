@@ -51,3 +51,22 @@ export const transcriptBuilder = (harness: string, editOf: EditOf) => {
 
   return { user, add, resolve, messages }
 }
+
+const linesOf = (text: string) => (text === "" ? [] : text.replace(/\n$/, "").split("\n"))
+
+export const lineDiff = (before: string, after: string) => {
+  const a = linesOf(before)
+  const b = linesOf(after)
+  let previous = Array.from({ length: b.length + 1 }, () => 0)
+
+  for (const line of a) {
+    const row = [0]
+
+    b.forEach((other, j) => row.push(line === other ? previous[j]! + 1 : Math.max(previous[j + 1]!, row[j]!)))
+    previous = row
+  }
+
+  const same = previous[b.length]!
+
+  return { added: b.length - same, removed: a.length - same }
+}

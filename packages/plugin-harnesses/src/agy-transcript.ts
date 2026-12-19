@@ -1,7 +1,7 @@
 import { Transcript as T } from "@vibest/schema/transcript"
 import { Option, Predicate, Schema } from "effect"
 
-import { transcriptBuilder, type EditOf } from "./transcript.ts"
+import { lineDiff, transcriptBuilder, type EditOf } from "./transcript.ts"
 
 const Step = Schema.Struct({
   type: Schema.String,
@@ -34,6 +34,9 @@ const PATH_KEYS = ["TargetFile", "Path", "AbsolutePath", "File"]
 
 const lines = (input: Schema.Json, keys: ReadonlyArray<string>) => T.lineCount(T.field(input, keys) ?? "")
 
+const replaced = (input: Schema.Json, target: ReadonlyArray<string>, replacement: ReadonlyArray<string>) =>
+  lineDiff(T.field(input, target) ?? "", T.field(input, replacement) ?? "")
+
 const agyEdit: EditOf = (toolName, input) => {
   const path = T.field(input, PATH_KEYS)
 
@@ -45,11 +48,7 @@ const agyEdit: EditOf = (toolName, input) => {
       return { path, added: lines(input, ["Content", "CodeContent"]), removed: 0 }
     case "edit_file":
     case "replace_file_content":
-      return {
-        path,
-        added: lines(input, ["Replacement", "ReplacementContent"]),
-        removed: lines(input, ["Target", "TargetContent"]),
-      }
+      return { path, ...replaced(input, ["Target", "TargetContent"], ["Replacement", "ReplacementContent"]) }
     case "multi_replace_file_content": {
       const chunks =
         Predicate.isObject(input) && "ReplacementChunks" in input && Array.isArray(input.ReplacementChunks)
@@ -57,11 +56,11 @@ const agyEdit: EditOf = (toolName, input) => {
           : []
 
       return chunks.reduce<typeof T.Edit.Type>(
-        (sum, chunk) => ({
-          path,
-          added: sum.added + lines(chunk, ["ReplacementContent", "Replacement"]),
-          removed: sum.removed + lines(chunk, ["TargetContent", "Target"]),
-        }),
+        (sum, chunk) => {
+          const counts = replaced(chunk, ["TargetContent", "Target"], ["ReplacementContent", "Replacement"])
+
+          return { path, added: sum.added + counts.added, removed: sum.removed + counts.removed }
+        },
         { path, added: 0, removed: 0 },
       )
     }
