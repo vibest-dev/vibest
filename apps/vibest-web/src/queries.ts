@@ -4,6 +4,8 @@ import type { EventStream } from "@vibest/schema/event-stream"
 export const attentionKey = (environmentId: string, projectId: string) =>
   ["attention", environmentId, projectId] as const
 
+export const automationsKey = (environmentId: string) => ["automations", environmentId] as const
+
 export const issuesKey = (environmentId: string, projectId: string) => ["issues", environmentId, projectId] as const
 
 export const invalidateFor =
@@ -13,6 +15,7 @@ export const invalidateFor =
       case "server.connected":
         void client.invalidateQueries({ queryKey: ["attention", item.environmentId] })
         void client.invalidateQueries({ queryKey: ["issues", item.environmentId] })
+        void client.invalidateQueries({ queryKey: automationsKey(item.environmentId) })
 
         return
       case "project.updated":

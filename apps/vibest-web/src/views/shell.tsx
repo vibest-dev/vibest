@@ -8,6 +8,7 @@ import {
   Glyph,
   Inline,
   ListRow,
+  Logo,
   Popover,
   PopoverPopup,
   PopoverTrigger,
@@ -17,6 +18,7 @@ import {
   SidebarGroup,
   SidebarGroupAction,
   SidebarGroupLabel,
+  SidebarHeader,
   SidebarInset,
   SidebarMenu,
   SidebarMenuBadge,
@@ -31,11 +33,11 @@ import {
   TopBar,
   useSidebar,
 } from "@vibest/ui"
-import { MonitorIcon, PlusIcon } from "lucide-react"
+import { InboxIcon, MonitorIcon, PlusIcon, TimerIcon } from "lucide-react"
 
 import { useLive } from "../app.tsx"
 import { StatusWord } from "./common.tsx"
-import { projectLink, useGroups } from "./project-data.ts"
+import { projectLink, useGroups, useOpenAttention } from "./project-data.ts"
 import { ProjectTabs } from "./project.tsx"
 
 function ProjectItem({ group, current }: { group: ProjectGroup; current: string | undefined }) {
@@ -53,7 +55,7 @@ function ProjectItem({ group, current }: { group: ProjectGroup; current: string 
         render={<Link to="/p/$project" {...projectLink(first)} />}
       >
         <ColorDot color={projectMark(group.label).color} />
-        {group.label}
+        <span>{group.label}</span>
       </SidebarMenuButton>
       {elsewhere.length > 0 || STATUS_LABEL[status] !== null ? (
         <SidebarMenuBadge>
@@ -113,6 +115,50 @@ function AddProject() {
   )
 }
 
+function GlobalEntries({ routeId }: { routeId: string | undefined }) {
+  const { open } = useOpenAttention()
+  const { setOpenMobile } = useSidebar()
+
+  return (
+    <SidebarMenu>
+      <SidebarMenuItem>
+        <SidebarMenuButton
+          isActive={routeId === "/automation"}
+          onClick={() => setOpenMobile(false)}
+          render={<Link to="/automation" />}
+          tooltip="Automation"
+        >
+          <TimerIcon />
+          <span>Automation</span>
+        </SidebarMenuButton>
+      </SidebarMenuItem>
+      <SidebarMenuItem>
+        <SidebarMenuButton
+          isActive={routeId === "/attention"}
+          onClick={() => setOpenMobile(false)}
+          render={<Link to="/attention" />}
+          tooltip="Attention"
+        >
+          <InboxIcon />
+          <span>Attention</span>
+        </SidebarMenuButton>
+        {open.length > 0 ? <SidebarMenuBadge>{open.length}</SidebarMenuBadge> : null}
+      </SidebarMenuItem>
+    </SidebarMenu>
+  )
+}
+
+function MobileTrigger() {
+  const { isMobile } = useSidebar()
+
+  return isMobile ? <SidebarTrigger /> : null
+}
+
+const PAGE_TITLE = new Map([
+  ["/attention", "Attention"],
+  ["/automation", "Automation"],
+])
+
 export function Shell() {
   const groups = useGroups()
   const note = useLive((s) => s.note)
@@ -124,8 +170,17 @@ export function Shell() {
   return (
     <ToastProvider>
       <SidebarProvider>
-        <Sidebar variant="inset">
+        <Sidebar collapsible="icon" variant="inset">
+          <SidebarHeader>
+            <Inline gap="xs">
+              <Logo name="vibest" render={<Link to="/" />} />
+              <SidebarTrigger />
+            </Inline>
+          </SidebarHeader>
           <SidebarContent>
+            <SidebarGroup>
+              <GlobalEntries routeId={leaf?.routeId} />
+            </SidebarGroup>
             <SidebarGroup>
               <SidebarGroupLabel>Projects</SidebarGroupLabel>
               <AddProject />
@@ -143,7 +198,10 @@ export function Shell() {
         </Sidebar>
         <SidebarInset>
           <TopBar>
-            <SidebarTrigger />
+            <MobileTrigger />
+            {PAGE_TITLE.has(leaf?.routeId ?? "") ? (
+              <Text weight="medium">{PAGE_TITLE.get(leaf?.routeId ?? "")}</Text>
+            ) : null}
             {current === undefined ? null : (
               <ProjectTabs projectId={current} {...(search.env !== undefined && { environmentId: search.env })} />
             )}

@@ -1,5 +1,5 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react"
-import { Chip, ColorDot, Fold, Glyph, List, ListRow, Tile, TopBar } from "@vibest/ui"
+import { Chip, ColorDot, Fold, Glyph, List, ListRow, Logo, Tile, TopBar } from "@vibest/ui"
 import { CircleCheckIcon } from "lucide-react"
 import { afterEach, describe, expect, it } from "vitest"
 
@@ -23,6 +23,12 @@ describe("List, Tile, Chip, Fold and TopBar", () => {
     expect(screen.getByText("card").getAttribute("data-slot")).toBe("tile")
     expect(screen.getByRole("link", { name: "I-490" }).getAttribute("data-slot")).toBe("chip")
     expect(screen.getByRole("banner").getAttribute("data-slot")).toBe("top-bar")
+  })
+
+  it("Logo links where it is told to and is named", () => {
+    render(<Logo name="vibest" render={<a href="/" />} />)
+
+    expect(screen.getByRole("link", { name: "vibest" }).getAttribute("href")).toBe("/")
   })
 
   it("Fold shows its content once opened", () => {

@@ -1,3 +1,5 @@
+import { mergeProps } from "@base-ui/react/merge-props"
+import { useRender } from "@base-ui/react/use-render"
 import type * as React from "react"
 
 export function TopBar({ children }: { children: React.ReactNode }): React.ReactElement {
@@ -6,4 +8,16 @@ export function TopBar({ children }: { children: React.ReactNode }): React.React
       {children}
     </header>
   )
+}
+
+export function Logo({ name, render, ...props }: useRender.ComponentProps<"a"> & { name: string }): React.ReactElement {
+  const defaultProps = {
+    "aria-label": name,
+    className:
+      "flex size-7 shrink-0 items-center justify-center rounded-md bg-primary font-semibold text-primary-foreground text-sm",
+    "data-slot": "logo",
+    children: name.slice(0, 1),
+  }
+
+  return useRender({ defaultTagName: "a", render, props: mergeProps<"a">(defaultProps, props) })
 }

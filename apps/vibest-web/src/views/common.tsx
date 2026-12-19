@@ -77,16 +77,16 @@ export function NotFound({
   )
 }
 
-function AttentionCard({ ask, item }: { ask: VibestAttention; item: FocusItem }) {
+export function AttentionCard({ ask, asker }: { ask: VibestAttention; asker: string | null }) {
   const resolve = useResolve()
-  const from = item.session?.session.title ?? "the agent"
+  const from = asker ?? "the agent"
 
   return (
     <Alert variant="warning">
       <CircleAlertIcon />
       <AlertTitle>{ask.summary}</AlertTitle>
       <AlertDescription>
-        {item.session ? <Text tone="muted">From {from}</Text> : null}
+        {asker === null ? null : <Text tone="muted">From {from}</Text>}
         <ReplyBox
           disabled={resolve.isPending}
           dismissDescription={
@@ -141,7 +141,11 @@ export function Overview({ data, focusId, jumps }: { data: ProjectData; focusId?
           {focusedFirst(focus.needsYou, focusId).map((item) => {
             const ask = item.kind === "attention" ? attention.find((a) => a.attentionId === item.id) : undefined
 
-            return ask ? <AttentionCard ask={ask} item={item} key={item.id} /> : <FocusTile item={item} key={item.id} />
+            return ask ? (
+              <AttentionCard ask={ask} asker={item.session?.session.title ?? null} key={item.id} />
+            ) : (
+              <FocusTile item={item} key={item.id} />
+            )
           })}
         </Stack>
       ) : null}

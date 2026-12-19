@@ -15,8 +15,9 @@ import { toastManager } from "@vibest/ui"
 import { Schema } from "effect"
 import { useMemo } from "react"
 
+import type { VibestAutomation } from "../api.ts"
 import { useApp, useLive } from "../app.tsx"
-import { attentionKey, issuesKey } from "../queries.ts"
+import { attentionKey, automationsKey, issuesKey } from "../queries.ts"
 
 export const projectSearch = Schema.toStandardSchemaV1(Schema.Struct({ env: Schema.optional(Schema.String) }))
 
@@ -107,6 +108,62 @@ export const useProjectData = (group: ProjectGroup | null): ProjectData => {
 
     return { loading, attention, issues, cards, focus: focusOf(cards, issues, attention) }
   }, [group, members, updates, loading, asks.lists, listed.lists])
+}
+
+export interface OpenAsk {
+  readonly ask: VibestAttention
+  readonly group: ProjectGroup
+}
+
+export const useOpenAttention = (): { readonly loading: boolean; readonly open: readonly OpenAsk[] } => {
+  const { api } = useApp()
+  const groups = useGroups()
+  const members = groups.flatMap((group) => group.members.map((member) => ({ group, member })))
+
+  return useQueries({
+    queries: members.map(({ member: m }) => ({
+      queryKey: attentionKey(m.environmentId, m.project.project.projectId),
+      queryFn: () => api.attention(m.project.project.projectId, m.environmentId),
+    })),
+    combine: (results) => ({
+      loading: results.some((r) => r.isPending),
+      open: results.flatMap((r, i) =>
+        (r.data ?? []).filter((ask) => ask.resolvedAt === null).map((ask) => ({ ask, group: members[i]!.group })),
+      ),
+    }),
+  })
+}
+
+export const useAutomations = (): { readonly loading: boolean; readonly automations: readonly VibestAutomation[] } => {
+  const { api } = useApp()
+  const environments = [...new Set(useGroups().flatMap((g) => g.members.map((m) => m.environmentId)))]
+
+  return useQueries({
+    queries: environments.map((environmentId) => ({
+      queryKey: automationsKey(environmentId),
+      queryFn: () => api.automations(environmentId),
+    })),
+    combine: (results) => ({
+      loading: results.some((r) => r.isPending),
+      automations: results.flatMap((r) => r.data ?? []),
+    }),
+  })
+}
+
+export const usePause = () => {
+  const { api } = useApp()
+  const queryClient = useQueryClient()
+
+  return useMutation({
+    mutationFn: (item: { automationId: string; environmentId: string; paused: boolean }) => api.pauseAutomation(item),
+    onSuccess: (_, item) => {
+      toastManager.add({ title: item.paused ? "Automation paused" : "Automation resumed", type: "success" })
+      void queryClient.invalidateQueries({ queryKey: automationsKey(item.environmentId) })
+    },
+    onError: (error) => {
+      toastManager.add({ title: "Couldn't change the automation", description: String(error), type: "error" })
+    },
+  })
 }
 
 export const useResolve = () => {

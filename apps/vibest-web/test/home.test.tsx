@@ -7,6 +7,7 @@ import { latestReply } from "../src/views/project.tsx"
 import {
   ASK,
   ask,
+  AUTOMATION,
   connected,
   FINISHER,
   issue,
@@ -70,12 +71,48 @@ describe("Home and Overview", () => {
     await waitForConnection(app)
     app.push(connected(1))
 
-    const row = (await screen.findByRole("link", { name: "vibest" })).closest("li") as HTMLElement
+    await screen.findByText("Needs you")
+    const rows = [...document.querySelectorAll<HTMLElement>("[data-sidebar=menu-item]")]
+    const row = rows.find((li) => li.querySelector("[data-slot=color-dot]"))!
 
-    expect(row.querySelector("[data-slot=color-dot]")).not.toBeNull()
+    expect(row.textContent).toContain("vibest")
     expect(within(row).getByText("Needs you")).toBeDefined()
+    expect(rows.map((li) => li.textContent).slice(0, 2)).toEqual(["Automation", "Attention1"])
     expect(screen.getByRole("button", { name: "Add project" })).toBeDefined()
-    expect(screen.queryByText("Web")).toBeNull()
+
+    const header = document.querySelector("[data-sidebar=header]") as HTMLElement
+
+    expect(within(header).getByRole("link", { name: "vibest" }).getAttribute("href")).toBe("/")
+    expect(within(header).getByRole("button", { name: "Toggle Sidebar" })).toBeDefined()
+  })
+
+  it("lists every open request on Attention, with reply and dismiss", async () => {
+    const app = open("/attention")
+
+    await waitForConnection(app)
+    app.push(connected(1))
+
+    const item = (await screen.findByText("Approve the web UI spec?")).closest("[data-slot=alert]") as HTMLElement
+
+    expect(within(item).getByText("From Spec writer")).toBeDefined()
+    expect(within(item).getByRole("button", { name: "Dismiss" })).toBeDefined()
+    expect(screen.getByText("1 open request")).toBeDefined()
+  })
+
+  it("lists automations and pauses one", async () => {
+    const app = open("/automation")
+
+    await waitForConnection(app)
+    app.push(connected(1))
+
+    const tile = (await screen.findByText("PR gate")).closest("[data-slot=tile]") as HTMLElement
+
+    expect(within(tile).getByText("active")).toBeDefined()
+    expect(within(tile).getByText(/every 5m · 3 runs · last fired · next in/)).toBeDefined()
+    await userEvent.click(within(tile).getByRole("button", { name: "Pause" }))
+    await waitFor(() =>
+      expect(app.calls.filter((c) => c.route === `POST /api/automation/${AUTOMATION}/pause`)).toHaveLength(1),
+    )
   })
 
   it("answers an ask through attention.resolve with the reply, for that project and machine", async () => {

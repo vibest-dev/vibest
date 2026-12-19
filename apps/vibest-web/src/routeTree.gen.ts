@@ -10,6 +10,8 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as AttentionRouteImport } from './routes/attention'
+import { Route as AutomationRouteImport } from './routes/automation'
 import { Route as PProjectIndexRouteImport } from './routes/p.$project.index'
 import { Route as PProjectTabRouteImport } from './routes/p.$project.$tab'
 import { Route as PProjectAttentionAttentionIdRouteImport } from './routes/p.$project.attention.$attentionId'
@@ -17,6 +19,16 @@ import { Route as PProjectAttentionAttentionIdRouteImport } from './routes/p.$pr
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AttentionRoute = AttentionRouteImport.update({
+  id: '/attention',
+  path: '/attention',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AutomationRoute = AutomationRouteImport.update({
+  id: '/automation',
+  path: '/automation',
   getParentRoute: () => rootRouteImport,
 } as any)
 const PProjectIndexRoute = PProjectIndexRouteImport.update({
@@ -38,12 +50,16 @@ const PProjectAttentionAttentionIdRoute =
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/attention': typeof AttentionRoute
+  '/automation': typeof AutomationRoute
   '/p/$project/$tab': typeof PProjectTabRoute
   '/p/$project/': typeof PProjectIndexRoute
   '/p/$project/attention/$attentionId': typeof PProjectAttentionAttentionIdRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/attention': typeof AttentionRoute
+  '/automation': typeof AutomationRoute
   '/p/$project/$tab': typeof PProjectTabRoute
   '/p/$project': typeof PProjectIndexRoute
   '/p/$project/attention/$attentionId': typeof PProjectAttentionAttentionIdRoute
@@ -51,6 +67,8 @@ export interface FileRoutesByTo {
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/attention': typeof AttentionRoute
+  '/automation': typeof AutomationRoute
   '/p/$project/$tab': typeof PProjectTabRoute
   '/p/$project/': typeof PProjectIndexRoute
   '/p/$project/attention/$attentionId': typeof PProjectAttentionAttentionIdRoute
@@ -59,18 +77,24 @@ export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
+    | '/attention'
+    | '/automation'
     | '/p/$project/$tab'
     | '/p/$project/'
     | '/p/$project/attention/$attentionId'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
+    | '/attention'
+    | '/automation'
     | '/p/$project/$tab'
     | '/p/$project'
     | '/p/$project/attention/$attentionId'
   id:
     | '__root__'
     | '/'
+    | '/attention'
+    | '/automation'
     | '/p/$project/$tab'
     | '/p/$project/'
     | '/p/$project/attention/$attentionId'
@@ -78,6 +102,8 @@ export interface FileRouteTypes {
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  AttentionRoute: typeof AttentionRoute
+  AutomationRoute: typeof AutomationRoute
   PProjectTabRoute: typeof PProjectTabRoute
   PProjectIndexRoute: typeof PProjectIndexRoute
   PProjectAttentionAttentionIdRoute: typeof PProjectAttentionAttentionIdRoute
@@ -90,6 +116,20 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof IndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/attention': {
+      id: '/attention'
+      path: '/attention'
+      fullPath: '/attention'
+      preLoaderRoute: typeof AttentionRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/automation': {
+      id: '/automation'
+      path: '/automation'
+      fullPath: '/automation'
+      preLoaderRoute: typeof AutomationRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/p/$project/': {
@@ -118,6 +158,8 @@ declare module '@tanstack/react-router' {
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  AttentionRoute: AttentionRoute,
+  AutomationRoute: AutomationRoute,
   PProjectTabRoute: PProjectTabRoute,
   PProjectIndexRoute: PProjectIndexRoute,
   PProjectAttentionAttentionIdRoute: PProjectAttentionAttentionIdRoute,

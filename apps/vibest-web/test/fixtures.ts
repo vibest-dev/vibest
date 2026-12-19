@@ -99,6 +99,25 @@ export const ask: typeof Attention.Info.Encoded = {
 
 const page = <T>(data: readonly T[]) => ({ data, cursor: {} })
 
+export const AUTOMATION = "aut_000000000001TestTestTestTe"
+
+export const automation = {
+  automationId: AUTOMATION,
+  name: "PR gate",
+  projectId: PROJECT,
+  actor: { type: "user" },
+  trigger: { type: "every", every: "5m" },
+  timeZone: "UTC",
+  action: { type: "prompt", prompt: "Check the PR" },
+  status: "active",
+  nextDueAt: 4_000_000_000_000,
+  runCount: 3,
+  failures: 0,
+  lastOutcome: "fired",
+  createdAt: 1,
+  updatedAt: 1,
+}
+
 export const recorded = () =>
   new Map<string, object>(
     Object.entries({
@@ -111,6 +130,8 @@ export const recorded = () =>
       "GET /api/attention": page([ask]),
       "GET /api/issue": page(issues),
       "POST /api/attention/resolve": page([{ ...ask, resolvedAt: 9 }]),
+      "GET /api/automation": page([automation]),
+      [`POST /api/automation/${AUTOMATION}/pause`]: { ...automation, status: "paused" },
     }),
   )
 

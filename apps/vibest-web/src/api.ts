@@ -1,4 +1,5 @@
 import { AttentionGroup } from "@vibest/protocol/groups/attention"
+import { AutomationGroup } from "@vibest/protocol/groups/automation"
 import { EnvironmentGroup } from "@vibest/protocol/groups/environment"
 import { EventGroup } from "@vibest/protocol/groups/event"
 import { HarnessGroup } from "@vibest/protocol/groups/harness"
@@ -7,6 +8,7 @@ import { ProjectGroup } from "@vibest/protocol/groups/project"
 import { ServerGroup } from "@vibest/protocol/groups/server"
 import { SessionGroup } from "@vibest/protocol/groups/session"
 import { DefectMiddleware, RemoteCallsMiddleware, SchemaErrorMiddleware } from "@vibest/protocol/middleware"
+import type { Automation } from "@vibest/schema/automation"
 import type { EventStream } from "@vibest/schema/event-stream"
 import { ENVIRONMENT_ID_HEADER, PROJECT_HEADER, PROTOCOL_HEADER } from "@vibest/schema/headers"
 import { PROTOCOL } from "@vibest/schema/version"
@@ -23,6 +25,7 @@ export const WebApi = HttpApi.make("server")
   .add(HarnessGroup.middleware(RemoteCallsMiddleware).middleware(DefectMiddleware))
   .add(IssueGroup.middleware(RemoteCallsMiddleware).middleware(DefectMiddleware))
   .add(AttentionGroup.middleware(RemoteCallsMiddleware).middleware(DefectMiddleware))
+  .add(AutomationGroup.middleware(RemoteCallsMiddleware).middleware(DefectMiddleware))
   .add(EnvironmentGroup.middleware(RemoteCallsMiddleware).middleware(DefectMiddleware))
   .add(EventGroup.middleware(RemoteCallsMiddleware).middleware(DefectMiddleware))
   .middleware(SchemaErrorMiddleware)
@@ -114,6 +117,14 @@ export interface ResolveRequest {
   readonly message?: string
 }
 
+export interface PauseRequest {
+  readonly automationId: string
+  readonly environmentId: string
+  readonly paused: boolean
+}
+
+export type VibestAutomation = typeof Automation.Info.Encoded & { readonly environmentId: string }
+
 export type AppServices = VibestClient | LiveEvents
 
 export const promiseApi = (runtime: ManagedRuntime.ManagedRuntime<AppServices, never>) => {
@@ -171,6 +182,25 @@ export const promiseApi = (runtime: ManagedRuntime.ManagedRuntime<AppServices, n
         Effect.flatMap(VibestClient, (client) =>
           everyPage((cursor) => client["server.issue"]["issue.list"]({ headers: {}, query: { limit: LIMIT, cursor } })),
         ).pipe(on(target(environmentId, projectId))),
+      ),
+    automations: (environmentId: string): Promise<readonly VibestAutomation[]> =>
+      run(
+        Effect.flatMap(VibestClient, (client) =>
+          everyPage((cursor) =>
+            client["server.automation"]["automation.list"]({ headers: {}, query: { limit: LIMIT, cursor } }),
+          ),
+        ).pipe(
+          Effect.map((items) => items.map((item) => ({ ...item, environmentId }))),
+          on(target(environmentId)),
+        ),
+      ),
+    pauseAutomation: ({ automationId, environmentId, paused }: PauseRequest): Promise<void> =>
+      run(
+        Effect.flatMap(VibestClient, (client) =>
+          paused
+            ? client["server.automation"]["automation.pause"]({ params: { automationId } })
+            : client["server.automation"]["automation.resume"]({ params: { automationId } }),
+        ).pipe(Effect.asVoid, on(target(environmentId))),
       ),
     resolveAttention: ({ attentionId, projectId, environmentId, message }: ResolveRequest): Promise<void> =>
       run(
