@@ -1,5 +1,5 @@
 import type { Files } from "@vibest/core/files"
-import { Stream } from "effect"
+import { Effect, Result, Stream } from "effect"
 import { type HttpServerRequest, HttpServerResponse } from "effect/http"
 
 export * as FileResponse from "./file-response.ts"
@@ -22,6 +22,50 @@ export const parseRange = (header: string | undefined, size: number): Range => {
 
   return start > end || start >= size ? "unsatisfiable" : { start, end: Math.min(end, size - 1) }
 }
+
+const utf8 = new TextDecoder("utf-8", { fatal: true })
+
+const encoder = new TextEncoder()
+
+const BYTE_CHUNK = 0x8000
+
+const asBytes = (text: string) => Uint8Array.from(text, (char) => char.charCodeAt(0))
+
+const asByteText = (bytes: Uint8Array) =>
+  Array.from({ length: Math.ceil(bytes.length / BYTE_CHUNK) }, (_, index) =>
+    String.fromCharCode(...bytes.subarray(index * BYTE_CHUNK, (index + 1) * BYTE_CHUNK)),
+  ).join("")
+
+export const redactBytes = (bytes: Uint8Array, redact: (text: string) => string): Uint8Array => {
+  const text = Result.try(() => utf8.decode(bytes))
+
+  if (Result.isSuccess(text)) {
+    const redacted = redact(text.success)
+
+    const bom = bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf ? String.fromCharCode(0xfeff) : ""
+
+    return redacted === text.success ? bytes : encoder.encode(bom + redacted)
+  }
+
+  const raw = asByteText(bytes)
+  const redacted = redact(raw)
+
+  return redacted === raw ? bytes : asBytes(redacted)
+}
+
+export const redacted = (file: Files.Opened, redact: (text: string) => string) =>
+  Stream.mkUint8Array(file.stream(0, file.size)).pipe(
+    Effect.orDie,
+    Effect.map((bytes): Files.Opened => {
+      const shown = redactBytes(bytes, redact)
+
+      return {
+        size: shown.length,
+        modifiedAt: file.modifiedAt,
+        stream: (offset, length) => Stream.make(shown.subarray(offset, offset + length)),
+      }
+    }),
+  )
 
 const bare = (etag: string) => etag.trim().replace(/^w\//i, "")
 
