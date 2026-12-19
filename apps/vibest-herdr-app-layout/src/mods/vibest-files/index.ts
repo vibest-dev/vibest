@@ -444,7 +444,7 @@ export default class Files extends View {
           .when(!on, (el) => el.text_color(muted ? t.dim : t.foreground).hover((s) => s.bg(t.hover)))
           .on_mouse_down("right", (_e, cx) => {
             cx.stop_propagation()
-            openFileTreeContextMenu({ fullPath: full, relPath: path, on: folder.where.on, isDir: entry.dir })
+            openFileTreeContextMenu({ file: folder.file(full), relPath: path, isDir: entry.dir })
           })
           .on_click((event, cx) =>
             entry.dir ? folder.toggle(path, cx) : showPanelFile(folder.file(full), event.click_count === 2),
@@ -533,7 +533,7 @@ export default class Files extends View {
         .when(!on, (el) => el.text_color(t.foreground).hover((s) => s.bg(t.hover)))
         .on_mouse_down("right", (_e, cx) => {
           cx.stop_propagation()
-          openFileTreeContextMenu({ fullPath: full, relPath, on: folder.where.on, isDir: false })
+          openFileTreeContextMenu({ file: folder.file(full), relPath, isDir: false })
         })
         .on_click((event) => showPanelFile(folder.file(full), event.click_count === 2))
         .child(fileGlyph(t, relPath))
