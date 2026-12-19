@@ -943,3 +943,43 @@ describe("Issue after its agent is archived", () => {
     })
   })
 })
+
+describe("Installed on a phone", () => {
+  const asInstalledPhone = (installed: boolean) =>
+    vi.spyOn(window, "matchMedia").mockImplementation(
+      (query) =>
+        Object.assign(new EventTarget(), {
+          matches: query.includes("max-width") || (installed && query.includes("display-mode: standalone")),
+          media: query,
+        }) as MediaQueryList,
+    )
+
+  it("shows a bottom tab bar with Projects, Attention and its count, and Automation", async () => {
+    const media = asInstalledPhone(true)
+    const app = open("/")
+
+    await waitForConnection(app)
+    app.push(connected(1))
+
+    const tabs = await screen.findByRole("navigation", { name: "Sections" })
+
+    expect(within(tabs).getByRole("link", { name: "Projects" }).getAttribute("aria-current")).toBe("page")
+    await waitFor(() => expect(within(tabs).getByRole("link", { name: "Attention (1)" })).toBeDefined())
+    await userEvent.click(within(tabs).getByRole("link", { name: "Automation" }))
+    await waitFor(() => expect(app.router.state.location.pathname).toBe("/automation"))
+    expect(within(tabs).getByRole("link", { name: "Automation" }).getAttribute("aria-current")).toBe("page")
+    expect(screen.getByRole("button", { name: "Toggle Sidebar" })).toBeDefined()
+    media.mockRestore()
+  })
+
+  it("has no tab bar in a phone browser tab or on the desktop", async () => {
+    const media = asInstalledPhone(false)
+    const app = open("/")
+
+    await waitForConnection(app)
+    app.push(connected(1))
+    await screen.findByRole("button", { name: "Toggle Sidebar" })
+    expect(screen.queryByRole("navigation", { name: "Sections" })).toBeNull()
+    media.mockRestore()
+  })
+})
