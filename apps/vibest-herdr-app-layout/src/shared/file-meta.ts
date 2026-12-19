@@ -9,6 +9,23 @@ export const libraryRoots: readonly string[] = [
   ProjectFolder.memory,
 ]
 
+export interface TreeRoot {
+  readonly key: string
+  readonly cwd: string | null
+  readonly on: string | null
+  readonly project?: PanelFile["project"]
+}
+
+export const treeRoot = (file: PanelFile | null, repo: () => TreeRoot): TreeRoot =>
+  file?.project
+    ? {
+        key: JSON.stringify(["project", file.project.directory, file.on]),
+        cwd: file.project.directory,
+        on: file.on,
+        project: file.project,
+      }
+    : repo()
+
 export type FileVisualKind = "badge" | "image" | "file"
 
 export type FileColorKey = "ansi1" | "ansi2" | "ansi3" | "ansi4" | "ansi5" | "ansi6" | "muted"

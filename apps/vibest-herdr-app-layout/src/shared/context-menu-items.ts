@@ -336,15 +336,15 @@ export const panelTabContextItems = (input: PanelTabContextInput): ContextMenuIt
 }
 
 export interface FileTreeContextInput {
-  readonly fullPath: string
+  readonly file: PanelFile
   readonly relPath: string
-  readonly on: string | null
   readonly isDir: boolean
   readonly isMac: boolean
 }
 
 export const fileTreeContextItems = (input: FileTreeContextInput): ContextMenuItem[] => {
-  const { fullPath, relPath, on, isDir, isMac } = input
+  const { file, relPath, isDir, isMac } = input
+  const { path: fullPath, on } = file
   const items: ContextMenuItem[] = []
 
   if (!isDir) {
@@ -354,7 +354,7 @@ export const fileTreeContextItems = (input: FileTreeContextInput): ContextMenuIt
         id: "file-tree-open",
         label: "Open",
         icon: "file-text",
-        action: { kind: "open-file", file: { path: fullPath, on } },
+        action: { kind: "open-file", file },
       },
       { kind: "separator" },
     )
