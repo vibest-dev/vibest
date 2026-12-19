@@ -65,7 +65,7 @@ describe("Home and Overview", () => {
     expect(screen.getByRole("link", { name: "Issues 2" })).toBeDefined()
   })
 
-  it("lists each project in the sidebar with its status and no brand block", async () => {
+  it("lists each project in the sidebar with its status, and collapsing hides it while the logo and toggle stay", async () => {
     const app = open("/")
 
     await waitForConnection(app)
@@ -83,7 +83,15 @@ describe("Home and Overview", () => {
     const header = document.querySelector("[data-sidebar=header]") as HTMLElement
 
     expect(within(header).getByRole("link", { name: "vibest" }).getAttribute("href")).toBe("/")
-    expect(within(header).getByRole("button", { name: "Toggle Sidebar" })).toBeDefined()
+    await userEvent.click(within(header).getByRole("button", { name: "Toggle Sidebar" }))
+
+    const bar = screen.getByRole("banner")
+
+    expect(document.querySelector("[data-slot=sidebar]")?.getAttribute("data-collapsible")).toBe("offcanvas")
+    expect(within(bar).getByRole("link", { name: "vibest" }).getAttribute("href")).toBe("/")
+    await userEvent.click(within(bar).getByRole("button", { name: "Toggle Sidebar" }))
+    expect(document.querySelector("[data-slot=sidebar]")?.getAttribute("data-state")).toBe("expanded")
+    expect(within(bar).queryByRole("link", { name: "vibest" })).toBeNull()
   })
 
   it("lists every open request on Attention, with reply and dismiss", async () => {

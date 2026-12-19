@@ -148,10 +148,21 @@ function GlobalEntries({ routeId }: { routeId: string | undefined }) {
   )
 }
 
-function MobileTrigger() {
-  const { isMobile } = useSidebar()
+function Handle() {
+  return (
+    <Inline gap="xs">
+      <Logo name="vibest" render={<Link to="/" />} />
+      <SidebarTrigger />
+    </Inline>
+  )
+}
 
-  return isMobile ? <SidebarTrigger /> : null
+function TopBarHandle() {
+  const { isMobile, state } = useSidebar()
+
+  if (isMobile) return <SidebarTrigger />
+
+  return state === "collapsed" ? <Handle /> : null
 }
 
 const PAGE_TITLE = new Map([
@@ -170,12 +181,9 @@ export function Shell() {
   return (
     <ToastProvider>
       <SidebarProvider>
-        <Sidebar collapsible="icon" variant="inset">
+        <Sidebar variant="inset">
           <SidebarHeader>
-            <Inline gap="xs">
-              <Logo name="vibest" render={<Link to="/" />} />
-              <SidebarTrigger />
-            </Inline>
+            <Handle />
           </SidebarHeader>
           <SidebarContent>
             <SidebarGroup>
@@ -198,7 +206,7 @@ export function Shell() {
         </Sidebar>
         <SidebarInset>
           <TopBar>
-            <MobileTrigger />
+            <TopBarHandle />
             {PAGE_TITLE.has(leaf?.routeId ?? "") ? (
               <Text weight="medium">{PAGE_TITLE.get(leaf?.routeId ?? "")}</Text>
             ) : null}
