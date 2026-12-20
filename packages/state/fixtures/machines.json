@@ -467,7 +467,13 @@
             "binary": "pi",
             "status": {
               "type": "outdated",
-              "message": "pi needs an update"
+              "message": "pi needs an update",
+              "update": [
+                "vibest",
+                "harness",
+                "upgrade",
+                "pi"
+              ]
             },
             "listing": {
               "type": "pending"

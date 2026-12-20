@@ -264,7 +264,13 @@
             "binary": "claude",
             "status": {
               "type": "setup",
-              "message": "claude needs a sign-in"
+              "message": "claude needs a sign-in",
+              "setup": [
+                "vibest",
+                "harness",
+                "setup",
+                "claude"
+              ]
             },
             "listing": {
               "type": "pending"
@@ -477,7 +483,13 @@
             "binary": "claude",
             "status": {
               "type": "setup",
-              "message": "claude needs a sign-in"
+              "message": "claude needs a sign-in",
+              "setup": [
+                "vibest",
+                "harness",
+                "setup",
+                "claude"
+              ]
             },
             "listing": {
               "type": "pending"

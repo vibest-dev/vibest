@@ -272,7 +272,11 @@ const harness = (harnessId: string, status: WireHarnessStatus) =>
 
 const AVAILABLE: WireHarnessStatus = { type: "available" }
 
-const SETUP: WireHarnessStatus = { type: "setup", message: "claude needs a sign-in" }
+const SETUP: WireHarnessStatus = {
+  type: "setup",
+  message: "claude needs a sign-in",
+  setup: ["vibest", "harness", "setup", "claude"],
+}
 
 type Body = Item extends infer Each
   ? Each extends Item
@@ -388,7 +392,13 @@ const machines = (): Fixture => {
         projects: [project(2, "/Volumes/SSD/vibest", ["github.com/acme/vibest"]), project(6, "/srv/tool", ["h/tool"])],
         sessions: [entry(4, 2, 40, MINI), helper(5, 2, 4, "Loopback WebSocket for Watch", 2, MINI)],
         statuses: [status(4, "idle", "main", MINI), status(5, "working", "feat/loopback", MINI)],
-        harnesses: [harness("pi", { type: "outdated", message: "pi needs an update" })],
+        harnesses: [
+          harness("pi", {
+            type: "outdated",
+            message: "pi needs an update",
+            update: ["vibest", "harness", "upgrade", "pi"],
+          }),
+        ],
       }),
     ],
     issues: {},

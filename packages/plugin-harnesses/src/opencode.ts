@@ -39,7 +39,8 @@ export const opencode: Harness.HarnessDefinition = {
   interrupt: "integration",
   delivery: "pull",
   promptArgs: ["--prompt"],
-  version: { min: "2.4.5", update: ["opencode", "upgrade"] },
+  version: { min: "2.4.5" },
+  selfUpdate: { args: ["upgrade", "--method", "curl"], paths: ["/.opencode/bin/"] },
   checkProvider: () => undefined,
   launchArgs: (i) => [
     "--standalone",

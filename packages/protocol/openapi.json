@@ -31505,6 +31505,9 @@
           },
           "listing": {
             "$ref": "#/components/schemas/Harness.Listing"
+          },
+          "upgrade": {
+            "$ref": "#/components/schemas/Harness.UpgradePlan"
           }
         },
         "required": [
@@ -31514,6 +31517,104 @@
           "listing"
         ],
         "additionalProperties": false
+      },
+      "Harness.UpgradePlan": {
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "run"
+                ]
+              },
+              "method": {
+                "$ref": "#/components/schemas/Harness.UpgradeMethod"
+              },
+              "path": {
+                "type": "string",
+                "description": "The file vibestd runs, after links"
+              },
+              "argv": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "Program first; run as given"
+              },
+              "env": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "name": {
+                      "type": "string"
+                    },
+                    "value": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "name",
+                    "value"
+                  ],
+                  "additionalProperties": false
+                },
+                "description": "Added to the client's environment for this run"
+              },
+              "cwd": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "method",
+              "path",
+              "argv",
+              "env",
+              "cwd"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "unknown"
+                ]
+              },
+              "path": {
+                "type": "string",
+                "description": "The file vibestd runs, after links"
+              },
+              "fix": {
+                "type": "string",
+                "description": "What to print: a command to run, or what to do"
+              }
+            },
+            "required": [
+              "type",
+              "path",
+              "fix"
+            ],
+            "additionalProperties": false
+          }
+        ],
+        "description": "How vibest harness upgrade upgrades it; absent when the harness is missing"
+      },
+      "Harness.UpgradeMethod": {
+        "type": "string",
+        "enum": [
+          "mise",
+          "bun",
+          "pnpm",
+          "npm",
+          "brew",
+          "self"
+        ]
       },
       "Harness.Listing": {
         "anyOf": [
@@ -31650,12 +31751,14 @@
                 "type": "array",
                 "items": {
                   "type": "string"
-                }
+                },
+                "description": "The vibest command that fixes this; a client may run it in a terminal"
               }
             },
             "required": [
               "type",
-              "message"
+              "message",
+              "update"
             ],
             "additionalProperties": false
           },
@@ -31670,11 +31773,19 @@
               },
               "message": {
                 "type": "string"
+              },
+              "setup": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "The vibest command that fixes this; a client may run it in a terminal"
               }
             },
             "required": [
               "type",
-              "message"
+              "message",
+              "setup"
             ],
             "additionalProperties": false
           },

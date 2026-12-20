@@ -61,7 +61,11 @@ export interface Setup {
 
 export interface HarnessVersion {
   readonly min: string
-  readonly update?: ReadonlyArray<string>
+}
+
+export interface SelfUpdate {
+  readonly args: ReadonlyArray<string>
+  readonly paths: ReadonlyArray<string>
 }
 
 export interface TranscriptSource {
@@ -93,6 +97,7 @@ export interface HarnessDefinition {
   readonly models: ModelLister
   readonly setup?: Setup
   readonly version?: HarnessVersion
+  readonly selfUpdate?: SelfUpdate
   readonly subscription?: (userHome: string, binary: string) => Effect.Effect<ReadonlyArray<SubscriptionRead>>
   readonly guardAnswer?: (reason: string | undefined) => Schema.Json
   readonly guardCall?: (event: HarnessEvent) => HarnessEvent | undefined
