@@ -12,6 +12,7 @@ import { Predicate, type Schema as EffectSchema } from "effect"
 import { useNavigation } from "expo-router"
 import { type ReactNode, useEffect, useState } from "react"
 import { KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, TextInput, View } from "react-native"
+import { initialWindowMetrics } from "react-native-safe-area-context"
 
 import { Icon } from "../icon.tsx"
 import { IOS } from "../platform.ts"
@@ -23,6 +24,8 @@ const TOOL_STATE = {
   "output-available": "done",
   "output-error": "failed",
 } as const
+
+const BOTTOM = Math.max(initialWindowMetrics?.insets.bottom ?? 0, 12)
 
 const shown = (value: EffectSchema.Json) => (Predicate.isString(value) ? value : JSON.stringify(value, null, 2))
 
@@ -288,7 +291,7 @@ export function AgentScreen({
   return (
     <KeyboardAvoidingView
       behavior={Platform.OS === "ios" ? "padding" : undefined}
-      keyboardVerticalOffset={0}
+      keyboardVerticalOffset={8 - BOTTOM}
       style={[styles.fill, { backgroundColor: theme.background }]}
     >
       <LegendList
@@ -389,7 +392,7 @@ const styles = StyleSheet.create({
     borderTopWidth: StyleSheet.hairlineWidth,
     paddingHorizontal: 12,
     paddingTop: 8,
-    paddingBottom: 12,
+    paddingBottom: BOTTOM,
     gap: 8,
   },
   compose: { flexDirection: "row", alignItems: "flex-end", gap: 8 },
