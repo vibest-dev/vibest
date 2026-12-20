@@ -22,6 +22,7 @@
   },
   "devDependencies": {
     "@types/react": "19.3.4",
+    "@vibest/a2ui": "workspace:*",
     "@vibest/typescript": "workspace:*",
     "@vibest/vitest": "workspace:*",
     "vitest": "catalog:"

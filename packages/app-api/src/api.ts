@@ -8,6 +8,7 @@ import { ProjectGroup } from "@vibest/protocol/groups/project"
 import { ServerGroup } from "@vibest/protocol/groups/server"
 import { SessionGroup } from "@vibest/protocol/groups/session"
 import { DefectMiddleware, RemoteCallsMiddleware, SchemaErrorMiddleware } from "@vibest/protocol/middleware"
+import type { Attention } from "@vibest/schema/attention"
 import type { Automation } from "@vibest/schema/automation"
 import type { EventStream } from "@vibest/schema/event-stream"
 import { ENVIRONMENT_ID_HEADER, PROJECT_HEADER, PROTOCOL_HEADER } from "@vibest/schema/headers"
@@ -229,6 +230,12 @@ export const promiseApi = (
             ...(ping !== undefined && { localKind: ping }),
           }
         }).pipe(on(target(environmentId))),
+      ),
+    attentionUi: ({ attentionId, projectId, environmentId }: VibestAttention): Promise<Attention.Messages> =>
+      read(
+        Effect.flatMap(VibestClient, (client) =>
+          client["server.attention"]["experimental.attention.ui"]({ params: { attentionId }, headers: {} }),
+        ).pipe(on(target(environmentId, projectId))),
       ),
     attention: (projectId: string, environmentId: string): Promise<readonly VibestAttention[]> =>
       read(

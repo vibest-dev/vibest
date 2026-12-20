@@ -137,7 +137,7 @@ export const useTranscript = (sessionId: string, environmentId: string) => {
 
     const at = known.echoes.lastIndexOf(text)
 
-    if (at !== -1) commit({ ...known, echoes: known.echoes.toSpliced(at, 1) })
+    if (at !== -1) commit({ ...known, echoes: known.echoes.filter((_, i) => i !== at) })
   }, [])
 
   return { transcript, failed, loadOlder, echo, unecho }
