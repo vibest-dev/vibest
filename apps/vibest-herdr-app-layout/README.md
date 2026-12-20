@@ -86,7 +86,8 @@ root (row, padding 0 4)
    ├─ space-view (column)  a herdr space
    │  ├─ space-topbar      vibest-space-tabs: the space's tabs, window buttons
    │  └─ space-body        space-terminals: the shown tab's terminals
-   └─ hub-view (column)    vibest-hub: the Attention or Automation page, across every project
+   └─ hub-view (column)    vibest-hub: the Attention or Automation page, across every project; Attention lists items
+                           by project and draws the chosen item's context and its A2UI form, which answers it
 ```
 
 Projects and spaces are two views of the workspace, never mixed (the sidebar's Attention and Automation rows open a

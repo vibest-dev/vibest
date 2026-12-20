@@ -97,6 +97,30 @@ export const archiveProject = async (projectId: string, environmentId: string, f
 export const addProject = async (directory: string): Promise<string | null> =>
   (await call("project.add", { payload: { directory } }))?.projectId ?? null
 
+export const replyAttention = async (
+  projectId: string,
+  environmentId: string,
+  attentionId: string,
+  message: string,
+): Promise<void> => {
+  await call("attention.resolve", { payload: { attentionId, message }, projectId, environmentId })
+}
+
+export const resolveAttention = async (
+  projectId: string,
+  environmentId: string,
+  attentionId: string,
+): Promise<void> => {
+  await call("attention.resolve", { payload: { attentionId }, projectId, environmentId })
+}
+
+export const attentionUi = async (
+  projectId: string,
+  environmentId: string,
+  attentionId: string,
+): Promise<Success<"experimental.attention.ui"> | null> =>
+  call("experimental.attention.ui", { params: { attentionId }, projectId, environmentId })
+
 export interface ProjectSnapshot {
   readonly issues: VibestIssue[]
   readonly attention: VibestAttention[]
@@ -123,6 +147,9 @@ export const updateIssue = async (
 ): Promise<void> => {
   await call("issue.update", { params: { issueId }, projectId, environmentId, payload })
 }
+
+export const sessionResult = async ({ sessionId, environmentId }: SessionRef) =>
+  call("session.get", { params: { sessionId }, environmentId })
 
 export const linkedSession = async ({ sessionId, environmentId }: SessionRef) =>
   (await call("session.get", { params: { sessionId }, environmentId }))?.session
