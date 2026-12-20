@@ -468,27 +468,29 @@ describe("Machines in the sidebar", () => {
     return answers
   }
 
-  it("lists projects under each machine, this computer first, and a project on both shows where else it is", async () => {
+  it("lists every project once under Projects, with no section per machine", async () => {
     const app = open("/", onTwo())
 
     await waitForConnection(app)
     app.push(connected(1))
     app.push(connected(2, PEER))
 
-    const remote = await screen.findByText("m1")
-    const groups = [...document.querySelectorAll<HTMLElement>("[data-sidebar=group]")]
-    const labels = groups.map((g) => g.querySelector("[data-sidebar=group-label]")?.textContent ?? "")
+    await waitFor(() =>
+      expect(app.calls.some((c) => c.route === "GET /api/project" && c.headers["vibest-environment-id"] === PEER)).toBe(
+        true,
+      ),
+    )
+    const sidebar = document.querySelector("[data-slot=sidebar]") as HTMLElement
+    const labels = [...sidebar.querySelectorAll("[data-sidebar=group-label]")].map((l) => l.textContent)
 
-    expect(labels.filter((l) => l !== "")).toEqual(["This computer", "m1"])
-    const remoteGroup = remote.closest("[data-sidebar=group]") as HTMLElement
-    const remoteRow = within(remoteGroup).getByRole("link", { name: "vibest" })
+    expect(labels).toEqual(["Projects"])
+    expect(within(sidebar).queryByText("m1")).toBeNull()
+    expect(within(sidebar).queryByText("This computer")).toBeNull()
+    const list = sidebar.querySelector("[data-sidebar=content]") as HTMLElement
+    const rows = within(list).getAllByRole("link", { name: "vibest" })
 
-    expect(remoteRow.getAttribute("href")).toBe(`/p/${PROJECT}?env=${PEER}`)
-    expect(within(remoteGroup).getByLabelText("Also on This computer")).toBeDefined()
-
-    await userEvent.click(remoteRow)
-    await screen.findByRole("link", { name: "1 open issue" })
-    expect(screen.getByRole("link", { name: "Issues 1" })).toBeDefined()
+    expect(rows).toHaveLength(1)
+    expect(rows[0]!.getAttribute("href")).toBe(`/p/${PROJECT}`)
   })
 })
 

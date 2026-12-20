@@ -1,10 +1,10 @@
 import { Link, Outlet, useMatches } from "@tanstack/react-router"
+import type { ProjectGroup } from "@vibest/state/project-groups"
 import { projectMark } from "@vibest/state/project-mark"
 import { projectStatus } from "@vibest/state/project-status"
 import { STATUS_LABEL } from "@vibest/state/vibest-model"
 import {
   ColorDot,
-  Glyph,
   Inline,
   Logo,
   MainScroll,
@@ -25,41 +25,30 @@ import {
   SidebarMenuItem,
   SidebarProvider,
   SidebarTrigger,
-  StatusDot,
   Text,
   ThemeToggle,
   ToastProvider,
   TopBar,
   useSidebar,
 } from "@vibest/ui"
-import { InboxIcon, MonitorIcon, PlusIcon, TimerIcon } from "lucide-react"
+import { InboxIcon, PlusIcon, TimerIcon } from "lucide-react"
 
 import { useLive } from "../app.tsx"
 import { StatusWord } from "./common.tsx"
-import {
-  HERE,
-  type MachineSection,
-  type ProjectPlace,
-  projectLink,
-  useMachineSections,
-  useOpenAttention,
-} from "./project-data.ts"
+import { projectLink, useGroups, useOpenAttention } from "./project-data.ts"
 import { ProjectTabs } from "./project.tsx"
 
-function ProjectItem({ place, current }: { place: ProjectPlace; current: Current }) {
-  const { group, member } = place
+function ProjectItem({ group, current }: { group: ProjectGroup; current: Current }) {
   const { setOpenMobile } = useSidebar()
-  const projectId = member.project.project.projectId
-  const viewedEnv = member.label === null ? null : member.environmentId
+  const member = group.members[0]!
 
-  const active = current.project === projectId && (current.env ?? null) === viewedEnv
-
-  const status = projectStatus(
-    group.sessions.filter((s) => s.session.environmentId === member.environmentId),
-    0,
+  const active = group.members.some(
+    (m) =>
+      current.project === m.project.project.projectId &&
+      (current.env ?? null) === (m.label === null ? null : m.environmentId),
   )
 
-  const elsewhere = group.members.filter((m) => m !== member).map((m) => m.label ?? HERE)
+  const status = projectStatus(group.sessions, 0)
 
   return (
     <SidebarMenuItem>
@@ -71,14 +60,11 @@ function ProjectItem({ place, current }: { place: ProjectPlace; current: Current
         <ColorDot color={projectMark(group.label).color} />
         <span>{group.label}</span>
       </SidebarMenuButton>
-      {elsewhere.length > 0 || STATUS_LABEL[status] !== null ? (
+      {STATUS_LABEL[status] === null ? null : (
         <SidebarMenuBadge>
-          <Inline gap="xs">
-            {elsewhere.length > 0 ? <Glyph icon={MonitorIcon} label={`Also on ${elsewhere.join(", ")}`} /> : null}
-            {STATUS_LABEL[status] === null ? null : <StatusWord status={status} />}
-          </Inline>
+          <StatusWord status={status} />
         </SidebarMenuBadge>
-      ) : null}
+      )}
     </SidebarMenuItem>
   )
 }
@@ -88,45 +74,20 @@ interface Current {
   readonly env: string | undefined
 }
 
-function MachineProjects({ section, current }: { section: MachineSection; current: Current }) {
-  return (
-    <SidebarMenu>
-      {section.places.map((place) => (
-        <ProjectItem current={current} key={place.group.key} place={place} />
-      ))}
-    </SidebarMenu>
-  )
-}
-
 function Projects({ current }: { current: Current }) {
-  const sections = useMachineSections()
+  const groups = useGroups()
 
-  if (sections.length === 1)
-    return (
-      <SidebarGroup>
-        <SidebarGroupLabel>Projects</SidebarGroupLabel>
-        <AddProject />
-        <MachineProjects current={current} section={sections[0]!} />
-      </SidebarGroup>
-    )
-
-  return sections.map((section) => (
-    <SidebarGroup key={section.environmentId}>
-      <SidebarGroupLabel>
-        <Inline gap="sm">
-          <StatusDot tone={section.state === null ? "success" : "warning"} />
-          <span>{section.name}</span>
-          {section.state === null ? null : (
-            <Text size="xs" tone="muted">
-              {section.state}
-            </Text>
-          )}
-        </Inline>
-      </SidebarGroupLabel>
-      {section.local ? <AddProject /> : null}
-      <MachineProjects current={current} section={section} />
+  return (
+    <SidebarGroup>
+      <SidebarGroupLabel>Projects</SidebarGroupLabel>
+      <AddProject />
+      <SidebarMenu>
+        {groups.map((group) => (
+          <ProjectItem current={current} group={group} key={group.key} />
+        ))}
+      </SidebarMenu>
     </SidebarGroup>
-  ))
+  )
 }
 
 function AddProject() {
