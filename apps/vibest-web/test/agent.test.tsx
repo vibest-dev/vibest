@@ -12,6 +12,7 @@ import {
   runningTool,
   say,
   sessions,
+  statuses,
   text,
   thought,
   tool,
@@ -326,5 +327,30 @@ describe("Agent view", () => {
     expect(screen.getByText("BROWSER_ACTION is not shown yet")).toBeDefined()
     expect(screen.getByText("Open the docs")).toBeDefined()
     expect(screen.queryByText("Latest reply")).toBeNull()
+  })
+
+  it("wraps the header's branch, counts and buttons at phone width instead of painting over each other", async () => {
+    const branch = "feat/web-chat-additions-with-a-long-branch-name"
+
+    window.innerWidth = 375
+    window.dispatchEvent(new Event("resize"))
+    await open([
+      [
+        "GET /api/session/status",
+        {
+          ...statuses,
+          [RUNNER]: { ...statuses[RUNNER], git: { type: "known", branch, pushed: true, saved: true, why: "" } },
+        },
+      ],
+    ])
+
+    const name = await screen.findByText(branch)
+    const meta = name.closest("[data-slot=agent-header-meta]") as HTMLElement
+
+    expect(meta.className).toContain("flex-wrap")
+    expect(name.className).toContain("truncate")
+    expect(name.className).not.toContain("whitespace-nowrap")
+    expect(within(meta).getByText("In loaded messages")).toBeDefined()
+    expect(within(meta).getByRole("button", { name: "Stop" })).toBeDefined()
   })
 })

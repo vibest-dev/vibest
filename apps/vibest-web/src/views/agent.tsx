@@ -123,11 +123,11 @@ export function AgentHeader({ card, member, issuesOn, edits }: HeaderProps) {
             </Text>
           )}
         </Inline>
-        <Inline gap="sm">
+        <Inline data-slot="agent-header-meta" gap="sm" wrap>
           {branch === "" ? null : (
             <Inline gap="xs">
               <Glyph icon={GitBranchIcon} />
-              <Text mono nowrap size="xs" tone="muted">
+              <Text mono size="xs" tone="muted" truncate>
                 {branch}
               </Text>
             </Inline>
