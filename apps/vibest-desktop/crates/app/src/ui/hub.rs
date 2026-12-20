@@ -449,7 +449,7 @@ pub fn automation(desktop: &Desktop, cx: &mut Context<Desktop>) -> AnyElement {
                 .map(|a| automation_row(a, environment_id, &desktop.groups, now))
         })
         .collect();
-    rows.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
+    rows.sort_by_key(|row| row.name.to_lowercase());
     let body = match rows.is_empty() {
         true => quiet("No automations yet. Agents create them with vibest automation.", p),
         false => {

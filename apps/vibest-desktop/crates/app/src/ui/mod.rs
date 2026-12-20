@@ -148,7 +148,7 @@ impl Desktop {
             .automations
             .values()
             .flatten()
-            .filter(|a| serde_json::to_value(&a.status).is_ok_and(|s| s == "active"))
+            .filter(|a| serde_json::to_value(a.status).is_ok_and(|s| s == "active"))
             .count();
         self.project = self.current().map(|(group, _)| project_data(&self.snapshot, group));
     }
