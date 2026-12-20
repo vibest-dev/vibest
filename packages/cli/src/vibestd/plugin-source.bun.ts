@@ -131,14 +131,9 @@ const buildFailure = (logs: ReadonlyArray<BuildMessage | ResolveMessage>) =>
 
 const BUNDLER_TO_ESM = "var __toESM = (mod, isNodeMode, target) => {"
 
-export const unwrapEsModulesFromBundlerPrologue = (code: string) => {
+const unwrapEsModulesFromBundlerPrologue = (code: string) => {
   const body = code.indexOf("\n// ")
   const prologue = body === -1 ? code : code.slice(0, body)
-
-  if (!prologue.includes(BUNDLER_TO_ESM) && code.includes("__toESM("))
-    throw new Error(
-      `Bun's CommonJS build no longer declares ${BUNDLER_TO_ESM}; plugin default imports would take the whole module. Update unwrapEsModulesFromBundlerPrologue for this Bun version`,
-    )
 
   const patched = prologue.replace(
     BUNDLER_TO_ESM,
@@ -148,8 +143,29 @@ export const unwrapEsModulesFromBundlerPrologue = (code: string) => {
   return body === -1 ? patched : patched + code.slice(body)
 }
 
+const buildCommonJs = (file: string) =>
+  Bun.build({ entrypoints: [file], format: "cjs", target: "bun", external: ["*"], throw: false })
+
+const checkBundlerToEsm = async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "vibest-plugin-to-esm-"))
+
+  try {
+    const fixture = path.join(dir, "default-import.mts")
+    fs.writeFileSync(fixture, 'import value from "dependency"\nexport default value\n')
+    const built = await buildCommonJs(fixture)
+    const code = built.success ? await built.outputs[0]?.text() : undefined
+
+    if (code?.includes(BUNDLER_TO_ESM) !== true)
+      throw new Error(
+        `Bun's CommonJS build of a default import no longer declares ${BUNDLER_TO_ESM}; plugin default imports would take the whole module. Update unwrapEsModulesFromBundlerPrologue for this Bun version`,
+      )
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true })
+  }
+}
+
 const compile = async (file: string, importer: (specifier: string) => Promise<object>) => {
-  const built = await Bun.build({ entrypoints: [file], format: "cjs", target: "bun", external: ["*"], throw: false })
+  const built = await buildCommonJs(file)
   const output = built.outputs[0]
 
   if (!built.success || output === undefined) throw new Error(buildFailure(built.logs))
@@ -172,6 +188,7 @@ const refused = (id: string) =>
   )
 
 export const evaluate = async (entry: string, provided: ReadonlyMap<string, object>): Promise<object> => {
+  await checkBundlerToEsm()
   const nativeRequire = module.createRequire(entry)
   const packages = new Set([...provided.keys()].map(packageName))
   const compiled = new Map<string, Function>()

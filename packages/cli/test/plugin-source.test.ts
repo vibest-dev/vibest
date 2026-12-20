@@ -5,7 +5,6 @@ import path from "node:path"
 import { assert, it } from "@effect/vitest"
 
 import { makePluginLoader } from "../src/vibestd/plugin-loader.bun.ts"
-import { unwrapEsModulesFromBundlerPrologue } from "../src/vibestd/plugin-source.bun.ts"
 
 const write = async (file: string, text: string) => {
   await fs.mkdir(path.dirname(file), { recursive: true })
@@ -264,9 +263,20 @@ it("an .mts plugin unwraps default exports from ESM dependencies", async () => {
   await fs.rm(dir, { recursive: true })
 })
 
-it("a CommonJS build that calls __toESM without the declaration vibestd patches fails loudly; one without __toESM is left alone", () => {
-  const renamed = 'var __toESM = (m, nodeMode, t) => m;\n// main.ts\nvar dep = __toESM(require("dep"));\n'
-  assert.throws(() => unwrapEsModulesFromBundlerPrologue(renamed), /no longer declares/)
-  const plain = "// main.ts\nmodule.exports = 1;\n"
-  assert.strictEqual(unwrapEsModulesFromBundlerPrologue(plain), plain)
+it("a prebundled CommonJS plugin with its own __toESM helper loads unchanged", async () => {
+  const dir = await folder()
+  const entry = path.join(dir, "prebundled.js")
+  await write(
+    entry,
+    `"use strict";
+var __toESM = (mod, isNodeMode, target) => (target = mod != null ? { ...mod } : {}, isNodeMode || !mod || !mod.__esModule ? { ...target, default: mod } : target);
+var import_node_path = __toESM(require("node:path"));
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.default = import_node_path.default.basename("/plugins/prebundled.js");
+`,
+  )
+
+  const loaded = Object.fromEntries(Object.entries(await makePluginLoader().load(entry, false)))
+  assert.strictEqual(loaded.default, "prebundled.js")
+  await fs.rm(dir, { recursive: true })
 })
