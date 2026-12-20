@@ -71,12 +71,13 @@ A session's activity does not change the issue status.
 
 A project whose repository is on GitHub has a **PRs** tab under **+**; other projects never show it. The list groups
 pull requests into Open, Draft, Merged and Closed, skipping empty groups, each folded until opened, with its count
-beside it. GitHub returns the newest 100 pull requests of each kind, so a cut-off group shows a count such as "100 of
-640" and a search or filter says only the newest were searched. A row shows the pull request icon in its state colour, the title (struck through once merged or closed), the
+beside it. Per repository, GitHub returns the newest 100 open pull requests (Open and Draft share that page), 100 merged
+and 100 closed. A cut-off Merged or Closed group shows a count such as "100 of 640", a cut-off Open or Draft group
+shows "n+", and a search or filter says only the newest were searched. A row shows the pull request icon in its state colour, the title (struck through once merged or closed), the
 number, `+added -deleted` and its age. Search matches the title or number; **Filter** narrows by status, blockers
 (failing checks, merge conflicts, changes requested) and agent (the session whose worktree has the head branch).
 
-Click a row to open the pull request in a preview panel tab; double-click the tab, or the row, to keep it. The tab shows the
+Click a row to open the pull request in a preview panel tab; double-click the tab to keep it. The tab shows the
 state, number, Copy link, Open on GitHub and Refresh; the title; the author and head → base branches, each copyable; and
 Description, Changes (hover for the changed files with per-file counts), Commits, Checks and Reviews.
 
