@@ -47,7 +47,11 @@ const validated = (messages: ReadonlyArray<T.Message>) =>
   validateUIMessages<UIMessage<T.Metadata, T.DataParts, never>>({
     messages,
     metadataSchema: standard(T.Metadata),
-    dataSchemas: { "vibest-edit": standard(T.Edit), "vibest-notice": standard(T.Notice) },
+    dataSchemas: {
+      "vibest-edit": standard(T.Edit),
+      "vibest-session": standard(T.Launch),
+      "vibest-notice": standard(T.Notice),
+    },
   })
 
 const assignable: UIMessage<T.Metadata, T.DataParts, never> = {} as T.Message
@@ -154,7 +158,7 @@ describe("transcript decoders", () => {
     })
   })
 
-  it("a vibest run whose output printed a session ack adds a session part after its tool part; --help and failed calls do not", () => {
+  it("a vibest run whose output printed a session ack adds a session part after its tool part; --help and failed calls do not", async () => {
     const record = (i: number, value: Schema.Json) => ({ ref: `k:${i}`, text: JSON.stringify(value) })
     const ack = { sessionId: "ses_1", environmentId: null }
 
@@ -205,5 +209,6 @@ describe("transcript decoders", () => {
     assert.deepStrictEqual(launches(claude), [{ sessionId: "ses_1", environmentId: null, title: "Review it" }])
     assert.deepStrictEqual(kinds(agy), ["dynamic-tool", "data-vibest-session"])
     assert.deepStrictEqual(launches(agy), [{ sessionId: "ses_2", environmentId: "env_2", title: "Agy" }])
+    assert.lengthOf(await validated([...claude, ...agy]), claude.length + agy.length)
   })
 })

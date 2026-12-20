@@ -380,6 +380,7 @@ function Launched({ launch, where, delegation }: { launch: Schema.Launch; where:
     queryKey: sessionKey(environmentId, launch.sessionId),
     queryFn: () => api.session(launch.sessionId, environmentId),
     enabled: listed === undefined,
+    staleTime: 0,
   })
 
   const session = fetched.data?.session

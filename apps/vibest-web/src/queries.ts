@@ -28,6 +28,11 @@ export const invalidateFor =
         return
       case "session.updated":
         void client.invalidateQueries({ queryKey: attentionKey(item.environmentId, item.data.session.projectId) })
+        void client.invalidateQueries({ queryKey: sessionKey(item.environmentId, item.data.session.sessionId) })
+
+        return
+      case "session.removed":
+        void client.invalidateQueries({ queryKey: sessionKey(item.environmentId, item.data.sessionId) })
 
         return
       default:

@@ -4,7 +4,17 @@ import { claudeTranscript } from "@vibest/plugin-harnesses/claude-transcript"
 import { Transcript as T } from "@vibest/schema/transcript"
 import { afterEach, describe, expect, it } from "vitest"
 
-import { connected, FINISHER, recorded, RUNNER, sessions, STUCK, transcriptPage } from "./fixtures.ts"
+import {
+  connected,
+  FINISHER,
+  PROJECT,
+  recorded,
+  RUNNER,
+  sessions,
+  sessionUpdated,
+  STUCK,
+  transcriptPage,
+} from "./fixtures.ts"
 import { mount } from "./harness.tsx"
 
 const TRANSCRIPT = `GET /api/experimental/session/${RUNNER}/transcript`
@@ -62,7 +72,11 @@ const card = () =>
     return found!
   })
 
-const open = async (messages: readonly T.Message[], extra: ReadonlyArray<readonly [string, object]> = []) => {
+const open = async (
+  messages: readonly T.Message[],
+  extra: ReadonlyArray<readonly [string, object]> = [],
+  path = `/p/${PROJECT}/agents/${RUNNER}`,
+) => {
   const answers = recorded()
 
   for (const [route, answer] of extra) answers.set(route, answer)
@@ -75,13 +89,13 @@ const open = async (messages: readonly T.Message[], extra: ReadonlyArray<readonl
     ),
   )
 
-  const app = mount(`/p/prj_000000000001TestTestTestTe/agents/${RUNNER}`, answers)
+  const app = mount(path, answers)
 
   mounted.push(app)
   await waitFor(() => expect(app.connections.length).toBe(1))
   app.push(connected(1))
 
-  return app
+  return { app, answers }
 }
 
 describe("Delegated runs", () => {
@@ -178,5 +192,26 @@ describe("Delegated runs", () => {
     await waitFor(() => expect(found.textContent).toContain("Queued"))
     expect(found.textContent).not.toContain("Done")
     expect(found.textContent).not.toContain("Old reply")
+  })
+
+  it("a helper archived after its page was visited shows Archived, not the cached detail from that visit", async () => {
+    const finisher = sessions.find((s) => s.sessionId === FINISHER)!
+    const archived = { ...finisher, state: "archived" as const, archivedAt: 9 }
+    const DETAIL = `GET /api/session/${FINISHER}`
+
+    const { app, answers } = await open(
+      claudeTranscript(lines(chained([...claudeCall("t1", 'vibest run --title "Finish" -- go', ack(FINISHER))]))),
+      [[DETAIL, { session: finisher, reply: null }]],
+      `/p/${PROJECT}/agents/${FINISHER}`,
+    )
+
+    await waitFor(() => expect(app.calls.some((call) => call.route === DETAIL)).toBe(true))
+    void app.router.navigate({ to: "/p/$project/agents/$sessionId", params: { project: PROJECT, sessionId: RUNNER } })
+    await card()
+
+    answers.set(DETAIL, { session: archived, reply: null })
+    app.push(sessionUpdated(2, archived))
+
+    await waitFor(() => expect(document.querySelector("[data-slot=task-card]")?.textContent).toContain("Archived"))
   })
 })
