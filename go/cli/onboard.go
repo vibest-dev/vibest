@@ -164,22 +164,23 @@ func chooseHarness(client *api.Client, ui Ui, env OnboardEnv, saveWithoutAsking 
 	return picked, nil
 }
 
-func chooseAgent(client *api.Client, ui Ui, env OnboardEnv) (string, error) {
+func chooseAgent(client *api.Client, ui Ui, preferred string) (string, error) {
 	var page api.AgentListResponse
 	if err := client.GetJSON(api.EndpointAgentList.Path, &page); err != nil {
 		return "", err
 	}
+	order := []string{preferred, "general", "coordinator"}
+	for _, row := range page.Data {
+		order = append(order, row.AgentId)
+	}
 	var rows []api.AgentPageDataItem
-	for _, first := range []string{"general", "coordinator"} {
+	listed := map[string]bool{}
+	for _, id := range order {
 		for _, row := range page.Data {
-			if row.AgentId == first {
+			if row.AgentId == id && !listed[id] {
+				listed[id] = true
 				rows = append(rows, row)
 			}
-		}
-	}
-	for _, row := range page.Data {
-		if row.AgentId != "coordinator" && row.AgentId != "general" {
-			rows = append(rows, row)
 		}
 	}
 	if len(rows) == 0 {
@@ -189,15 +190,18 @@ func chooseAgent(client *api.Client, ui Ui, env OnboardEnv) (string, error) {
 	for i, row := range rows {
 		labels[i] = row.AgentId + " — " + row.Description
 	}
-	index, ok := ui.AskChoice("Which agent should a new session run as?", labels)
+	index, ok := ui.AskChoice("Which agent should the new session run as?", labels)
 	if !ok {
 		return "", errors.New(launchFailed("no agent chosen; pass --agent"))
 	}
-	picked := rows[index].AgentId
-	if err := saveDefaults(env.Home, api.ConfigDefaults{DefaultAgent: &picked}, ui); err != nil {
-		return "", err
+	return rows[index].AgentId, nil
+}
+
+func preferredAgent(home string) string {
+	if saved, ok := setting(savedDefaults(home).DefaultAgent); ok {
+		return saved
 	}
-	return picked, nil
+	return "general"
 }
 
 func runOnboardWith(client *api.Client, ui Ui, env OnboardEnv) error {
@@ -218,9 +222,14 @@ func runOnboardWith(client *api.Client, ui Ui, env OnboardEnv) error {
 	if err != nil {
 		return err
 	}
-	defaultAgent, err := chooseAgent(client, ui, env)
+	defaultAgent, err := chooseAgent(client, ui, preferredAgent(env.Home))
 	if err != nil {
 		return err
+	}
+	if defaultAgent != "" {
+		if err := saveDefaults(env.Home, api.ConfigDefaults{DefaultAgent: &defaultAgent}, ui); err != nil {
+			return err
+		}
 	}
 	coding := harness
 	if coding == "" {
