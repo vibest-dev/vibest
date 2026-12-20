@@ -126,8 +126,8 @@ refuses nothing.
 
 Every session runs as an agent definition: an id, a description and a system prompt, optionally with a harness, provider, model and MCP servers;
 guard rules come from plugins, not from the definition. The agent of a new session is the one `--agent` names, else it is chosen once, by the `agent.hook("experimental.choose.before")` hooks on the
-environment that starts it. The event starts with `defaultAgent` from `vibest.json`, and the builtin `vibest.agent` sets
-`general` when it is unset, so bare `vibest` and `vibest run` start `defaultAgent`, else `general`, unless `--agent` names
+environment that starts it. For a root session the event starts with `defaultAgent` from `vibest.json`, and the builtin `vibest.agent` sets
+`general` when it is unset, so bare `vibest` starts `defaultAgent`, else `general`, and `vibest run` always starts `general`, unless `--agent` names
 another registered id; `coordinator` runs only when chosen. Bare `vibest` starting a new session on an interactive terminal
 first offers the agent definitions as a picker (S69); a run on another environment sends the chosen id, which is looked up there. An
 id that is not registered is refused with the registered ids listed (or, for an invalid file, its error), before any

@@ -8,10 +8,10 @@ release. Each release lists what broke, who is affected and how to migrate under
 ### Breaking changes
 
 - **Bare `vibest` no longer starts `coordinator` by default** (users of bare `vibest`; plugin authors relying on the
-  built-in `vibest.agent` choice): a new session runs as `general` unless `--agent` or the new `vibest.json` key
-  `defaultAgent` names another, for a root session and a `vibest run` alike. Bare `vibest` starting a new session on an
+  built-in `vibest.agent` choice): a new root session runs as `general` unless `--agent` or the new `vibest.json` key
+  `defaultAgent` names another; `vibest run` without `--agent` always starts `general`. Bare `vibest` starting a new session on an
   interactive terminal shows an agent picker with `defaultAgent`, else `general`, preselected; `vibest onboard` offers the
-  choice and saves it as `defaultAgent`. The `experimental.choose.before` event now starts with `defaultAgent`, and the
+  choice and saves it as `defaultAgent`. For a root session the `experimental.choose.before` event now starts with `defaultAgent`, and the
   built-in hook sets `general` only when it is unset. Migrate: set `"defaultAgent": "coordinator"` (or pick it in
   `vibest onboard`), pick `coordinator` in the picker, or pass `--agent coordinator` to keep the old behaviour.
 

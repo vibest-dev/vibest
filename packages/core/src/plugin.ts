@@ -459,7 +459,11 @@ export const makeHost = (options: { readonly timeout?: Duration.Input } = {}) =>
 
     const agent = Effect.fn("Plugins.agent")(function* (input: Omit<VibestPlugin.AgentChooseBefore, "agent">) {
       const entries = yield* admit("agent.experimental.choose.before")
-      const event: VibestPlugin.AgentChooseBefore = { ...input, agent: (yield* configured).defaultAgent }
+
+      const event: VibestPlugin.AgentChooseBefore = {
+        ...input,
+        agent: input.parentSessionId === undefined ? (yield* configured).defaultAgent : undefined,
+      }
 
       const choose = (draft: VibestPlugin.AgentChooseBefore) => {
         event.agent = draft.agent

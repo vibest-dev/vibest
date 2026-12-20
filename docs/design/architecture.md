@@ -833,7 +833,7 @@ starting it, not its life.
 | `tool.hook("experimental.execute.before")` | read-only event `{ session, tool, input, cwd }`; refuses with `ToolRefused`                                | before a harness runs a tool call (`Integration.guard`)                                       |
 
 `agent.hook("experimental.choose.before")` carries only what every environment knows when it starts a session: `directory`, `parentSessionId`, `prompt`,
-`files` and `issues`; it is not asked when the caller named an agent, which is final. The event's `agent` starts as `defaultAgent` from `vibest.json`, and the builtin `vibest.agent` sets `general` when it is unset. When no callback leaves an `agent`, the start fails with "no plugin chose an agent; name one with
+`files` and `issues`; it is not asked when the caller named an agent, which is final. For a root session the event's `agent` starts as `defaultAgent` from `vibest.json` (a child's starts unset), and the builtin `vibest.agent` sets `general` when it is unset. When no callback leaves an `agent`, the start fails with "no plugin chose an agent; name one with
 --agent". The chosen agent's definition applies as in [§9](#9-harness-choice).
 `session.start.before` reads `agent` without changing it. Every `session.start.before` event carries the Project, the caller and the current Subscriptions. `session.start.before` also carries `files`, the absolute paths of the copies of the files attached with `vibest run --file`; it is read only. A callback returns
 nothing and changes the event by assigning to its fields (OpenCode's shared mutated event). Each callback gets its own
@@ -964,7 +964,7 @@ export default Plugin.define({
 
 `vibest.json` is one JSON document, comments and trailing commas included. Its keys are `plugins`,
 `concurrency` (a list of `{ "max" }` rules), `defaultRuntime` (the CLI's runtime for a `vibest` from a plain terminal,
-runtime-port §4), `defaultHarness` (read by core at each new start, [§9](#9-harness-choice)), `defaultAgent` (the agent a new session starts from in `experimental.choose.before`; default `general`), `providers` and `codemode`. A key vibest does
+runtime-port §4), `defaultHarness` (read by core at each new start, [§9](#9-harness-choice)), `defaultAgent` (the agent a new root session starts from in `experimental.choose.before`; default `general`), `providers` and `codemode`. A key vibest does
 not know is named by `vibest doctor` and ignored. A provider field OpenCode defines and vibest does not read is named the same way, without its value, and the rest of that provider still applies. A section that does not decode is named from the file as it is now,
 and the other sections still apply. `plugins` and `concurrency` keep the last value that decoded. `codemode` keeps the
 last allowlist that decoded. `providers` fails that call (`InvalidRequest`) and does not apply the bad value.

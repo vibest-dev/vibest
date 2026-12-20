@@ -478,8 +478,8 @@ A caller that names an agent is final and this hook is not asked.
 | `prompt`          | `string`              | read       | its task                              | `AgentChoice.prompt`          |
 | `agent`           | `string \| undefined` | write      | the agent id to use                   | `AgentChoice.agent`           |
 
-`agent` starts as `defaultAgent` from `vibest.json` (unset when there is none). The built-in `vibest.agent` hook runs
-before a user hook and sets `general` when `agent` is unset, for a root and a child session alike. A user hook sees that
+For a root session `agent` starts as `defaultAgent` from `vibest.json` (unset when there is none); for a child session it
+starts unset. The built-in `vibest.agent` hook runs before a user hook and sets `general` when `agent` is unset. A user hook sees that
 choice. Leave `agent` unchanged to keep it, or set it to replace it. Clear it and the start is refused (`no plugin chose
 an agent; name one with --agent`). The choice is not listed in the
 session's routing changes. **Refuse** with `SessionRefused`; a crash or timeout fails the start like `start.before`.

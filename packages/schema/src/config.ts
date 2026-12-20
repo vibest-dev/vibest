@@ -136,7 +136,7 @@ export const Info = Schema.Struct({
   ),
   defaultAgent: Schema.optional(
     Setting.annotate({
-      description: "The agent definition a new session runs as when none is given (default general)",
+      description: "The agent definition a new root session runs as when none is given (default general)",
     }),
   ),
   providers: Schema.optional(ConfigProvider.Info.annotate({ description: "Model providers, keyed by provider id" })),

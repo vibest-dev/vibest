@@ -89,10 +89,10 @@ describe("session.agent.choose", () => {
     }),
   )
 
-  it.effect("defaultAgent replaces general for an entry and a spawned session alike", () =>
+  it.effect("defaultAgent replaces general for an entry, and a spawned session stays general", () =>
     Effect.gen(function* () {
       assert.strictEqual((yield* started(facts(), { defaultAgent: "coordinator" })).agent, "coordinator")
-      assert.strictEqual((yield* started(facts("ses_parent"), { defaultAgent: "coordinator" })).agent, "coordinator")
+      assert.strictEqual((yield* started(facts("ses_parent"), { defaultAgent: "coordinator" })).agent, "general")
     }),
   )
 
