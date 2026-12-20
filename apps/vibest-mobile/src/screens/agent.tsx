@@ -11,10 +11,11 @@ import { relativeTime, shownStatus, statusLabel } from "@vibest/state/vibest-mod
 import { Predicate, type Schema as EffectSchema } from "effect"
 import { useNavigation } from "expo-router"
 import { type ReactNode, useEffect, useState } from "react"
-import { KeyboardAvoidingView, Platform, Pressable, StyleSheet, View } from "react-native"
+import { KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, TextInput, View } from "react-native"
 
+import { Icon } from "../icon.tsx"
 import { useTheme } from "../theme.ts"
-import { Body, Button, Card, Field, Ghost, Muted, Row, Screen, Segment, StaleBanner, Status } from "../ui.tsx"
+import { Body, Ghost, Muted, Note, Row, Screen, Section, Segment, StaleBanner, Status, tap } from "../ui.tsx"
 
 const TOOL_STATE = {
   "input-available": "running",
@@ -67,15 +68,26 @@ function Fold({ label, children }: { label: string; children: ReactNode }) {
 
   return (
     <View>
-      <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={() => setOpen(!open)}>
-        <Muted>
-          {open ? "▾ " : "▸ "}
-          {label}
-        </Muted>
+      <Pressable
+        accessibilityLabel={label}
+        accessibilityRole="button"
+        accessibilityState={{ expanded: open }}
+        hitSlop={6}
+        onPress={() => setOpen(!open)}
+        style={styles.fold}
+      >
+        <Icon
+          color={theme.mutedForeground}
+          name={
+            open
+              ? { ios: "chevron.down", android: "expand_more", web: "expand_more" }
+              : { ios: "chevron.right", android: "chevron_right", web: "chevron_right" }
+          }
+          size={12}
+        />
+        <Muted>{label}</Muted>
       </Pressable>
-      {open ? (
-        <View style={{ paddingLeft: 8, borderLeftWidth: 1, borderLeftColor: theme.border }}>{children}</View>
-      ) : null}
+      {open ? <View style={[styles.foldBody, { backgroundColor: theme.card }]}>{children}</View> : null}
     </View>
   )
 }
@@ -93,13 +105,7 @@ function PartView({
 }) {
   switch (part.type) {
     case "text":
-      return role === "user" ? (
-        <Card>
-          <Body>{part.text}</Body>
-        </Card>
-      ) : (
-        <Body>{part.text}</Body>
-      )
+      return role === "user" ? <Bubble>{part.text}</Bubble> : <Body>{part.text}</Body>
     case "reasoning":
       return (
         <Fold label="Reasoning">
@@ -130,6 +136,19 @@ function PartView({
     case "data-vibest-notice":
       return <Muted>{part.data.text}</Muted>
   }
+}
+
+function Bubble({ children, note }: { children: string; note?: string }) {
+  const theme = useTheme()
+
+  return (
+    <View style={styles.mine}>
+      <View style={[styles.bubble, { backgroundColor: theme.tint }]}>
+        <Text style={[styles.bubbleText, { color: theme.onTint }]}>{children}</Text>
+      </View>
+      {note === undefined ? null : <Muted>{note}</Muted>}
+    </View>
+  )
 }
 
 type Line =
@@ -211,9 +230,9 @@ export function AgentScreen({
     return (
       <Screen>
         <StaleBanner />
-        <Muted>
+        <Note>
           {detail.isPending && found ? "Loading…" : "This agent isn't listed on this machine, or it was archived."}
-        </Muted>
+        </Note>
       </Screen>
     )
   }
@@ -249,17 +268,19 @@ export function AgentScreen({
       {unsupported ? (
         <>
           {task === null || task.trim() === "" ? null : (
-            <Card>
-              <Muted>Task</Muted>
-              <Body>{task}</Body>
-            </Card>
+            <Section title="Task">
+              <View style={styles.block}>
+                <Body>{task}</Body>
+              </View>
+            </Section>
           )}
-          <Muted>Latest reply</Muted>
-          {reply === null ? <Muted>No reply yet.</Muted> : <Body>{reply}</Body>}
+          <Section title="Latest reply">
+            <View style={styles.block}>{reply === null ? <Muted>No reply yet.</Muted> : <Body>{reply}</Body>}</View>
+          </Section>
         </>
       ) : null}
       {transcript === null && !failed ? <Muted>Loading…</Muted> : null}
-      {transcript !== null && !unsupported && rows.length === 0 ? <Muted>No messages yet.</Muted> : null}
+      {transcript !== null && !unsupported && rows.length === 0 ? <Note>No messages yet.</Note> : null}
     </View>
   )
 
@@ -283,10 +304,9 @@ export function AgentScreen({
         recycleItems={false}
         renderItem={({ item }) =>
           item.kind === "echo" ? (
-            <Card>
-              <Body>{item.text}</Body>
-              <Muted>{status === "working" && delivery === "queue" ? "Queued until the agent is free" : "Sent"}</Muted>
-            </Card>
+            <Bubble note={status === "working" && delivery === "queue" ? "Queued until the agent is free" : "Sent"}>
+              {item.text}
+            </Bubble>
           ) : (
             <View style={styles.message}>
               {item.message.parts.map((part, i) => (
@@ -304,7 +324,7 @@ export function AgentScreen({
         style={styles.fill}
       />
       {archived ? null : (
-        <View style={[styles.composer, { borderTopColor: theme.border, backgroundColor: theme.card }]}>
+        <View style={[styles.composer, { borderTopColor: theme.separator, backgroundColor: theme.bar }]}>
           <Segment
             onChange={(id) => setDelivery(id === "steer" ? "steer" : "queue")}
             options={[
@@ -313,10 +333,38 @@ export function AgentScreen({
             ]}
             value={delivery}
           />
-          <Field label={`Message ${s.session.title}`} multiline onChange={setText} value={text} />
-          <Button disabled={send.isPending || text.trim() === ""} onPress={() => send.mutate(text.trim())}>
-            Send
-          </Button>
+          <View style={styles.compose}>
+            <TextInput
+              accessibilityLabel={`Message ${s.session.title}`}
+              multiline
+              onChangeText={setText}
+              placeholder={delivery === "steer" ? "Steer the current turn" : "Message"}
+              placeholderTextColor={theme.faint}
+              style={[styles.input, { backgroundColor: theme.fill, color: theme.foreground }]}
+              value={text}
+            />
+            <Pressable
+              accessibilityLabel="Send"
+              accessibilityRole="button"
+              accessibilityState={{ disabled: send.isPending || text.trim() === "" }}
+              disabled={send.isPending || text.trim() === ""}
+              hitSlop={6}
+              onPress={() => {
+                tap()
+                send.mutate(text.trim())
+              }}
+              style={[
+                styles.send,
+                { backgroundColor: theme.tint, opacity: send.isPending || text.trim() === "" ? 0.35 : 1 },
+              ]}
+            >
+              <Icon
+                color={theme.onTint}
+                name={{ ios: "arrow.up", android: "arrow_upward", web: "arrow_upward" }}
+                size={16}
+              />
+            </Pressable>
+          </View>
         </View>
       )}
     </KeyboardAvoidingView>
@@ -325,8 +373,32 @@ export function AgentScreen({
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },
-  header: { gap: 8, paddingBottom: 8 },
+  header: { gap: 12, paddingBottom: 8 },
   list: { padding: 16, gap: 12 },
-  message: { gap: 6, paddingVertical: 6 },
-  composer: { borderTopWidth: 1, padding: 12, gap: 8 },
+  message: { gap: 8, paddingVertical: 6 },
+  block: { paddingHorizontal: 16, paddingVertical: 11 },
+  fold: { flexDirection: "row", alignItems: "center", gap: 6, minHeight: 28 },
+  foldBody: { borderRadius: 12, padding: 12, marginTop: 4, gap: 8 },
+  mine: { alignItems: "flex-end", gap: 4 },
+  bubble: { maxWidth: "85%", borderRadius: 18, paddingHorizontal: 14, paddingVertical: 9 },
+  bubbleText: { fontSize: 17, lineHeight: 22 },
+  composer: {
+    borderTopWidth: StyleSheet.hairlineWidth,
+    paddingHorizontal: 12,
+    paddingTop: 8,
+    paddingBottom: 12,
+    gap: 8,
+  },
+  compose: { flexDirection: "row", alignItems: "flex-end", gap: 8 },
+  input: {
+    flex: 1,
+    fontSize: 17,
+    minHeight: 36,
+    maxHeight: 140,
+    borderRadius: 18,
+    paddingHorizontal: 14,
+    paddingTop: 8,
+    paddingBottom: 8,
+  },
+  send: { width: 36, height: 36, borderRadius: 18, alignItems: "center", justifyContent: "center" },
 })

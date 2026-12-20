@@ -13,6 +13,10 @@ export default defineConfig({
       "expo-secure-store": path.join(import.meta.dirname, "test/secure-store.ts"),
       "expo-router": path.join(import.meta.dirname, "test/expo-router.tsx"),
       "@legendapp/list/react-native": path.join(import.meta.dirname, "test/legend-list.tsx"),
+      "expo-symbols": path.join(import.meta.dirname, "test/native.tsx"),
+      "expo-haptics": path.join(import.meta.dirname, "test/native.tsx"),
+      "@expo/ui/swift-ui/modifiers": path.join(import.meta.dirname, "test/native.tsx"),
+      "@expo/ui/swift-ui": path.join(import.meta.dirname, "test/native.tsx"),
     },
   },
   test: {

@@ -15,7 +15,7 @@ import { useNavigation, useRouter } from "expo-router"
 import { useEffect, useState } from "react"
 
 import { agentHref, issueHref } from "../routes.ts"
-import { Body, Card, Muted, Row, Screen, Segment, StaleBanner, Status, Title } from "../ui.tsx"
+import { ListRow, Muted, Note, Screen, Section, Segment, StaleBanner, Status } from "../ui.tsx"
 import { INBOX_TONE } from "./projects.tsx"
 
 const SNIPPET = 160
@@ -49,39 +49,39 @@ function Overview({
 }) {
   const data = useProjectData(place)
 
-  if (data.loading) return <Muted>Loading…</Muted>
+  if (data.loading) return <Note>Loading…</Note>
+
+  const open = openIssueCount(data.issues)
+
+  const counts = [
+    ...(data.focus.working.length > 0 ? [`${data.focus.working.length} working`] : []),
+    ...(open > 0 ? [open === 1 ? "1 open issue" : `${open} open issues`] : []),
+  ].join(" · ")
 
   return (
     <>
-      {waitsForYou(data.focus.status) ? <Body>{data.focus.headline}</Body> : <Muted>{data.focus.headline}</Muted>}
-      {data.focus.needsYou.map((item) => (
-        <Card
-          key={item.id}
-          label={item.title}
-          onPress={() => {
-            if (item.kind === "issue") onIssue(item.id)
-            else if (item.session) onAgent(item.session)
-          }}
-        >
-          <Body>{item.title}</Body>
-          {item.detail === "" ? null : <Muted>{item.detail}</Muted>}
-        </Card>
-      ))}
-      {data.focus.toReview.map((item) => (
-        <Card key={item.id} label={item.title} onPress={() => onIssue(item.id)}>
-          <Body>{item.title}</Body>
-          {item.detail === "" ? null : <Muted>{item.detail}</Muted>}
-        </Card>
-      ))}
-      <Muted>
-        {data.focus.working.length > 0 ? `${data.focus.working.length} working` : ""}
-        {data.focus.working.length > 0 && openIssueCount(data.issues) > 0 ? " · " : ""}
-        {openIssueCount(data.issues) > 0
-          ? openIssueCount(data.issues) === 1
-            ? "1 open issue"
-            : `${openIssueCount(data.issues)} open issues`
-          : ""}
-      </Muted>
+      <Section footer={counts === "" ? undefined : counts} title={data.focus.headline}>
+        {data.focus.needsYou.map((item) => (
+          <ListRow
+            chevron
+            key={item.id}
+            onPress={() => {
+              if (item.kind === "issue") onIssue(item.id)
+              else if (item.session) onAgent(item.session)
+            }}
+            subtitle={item.detail}
+            title={item.title}
+            tone={waitsForYou(data.focus.status) ? "warning" : undefined}
+          />
+        ))}
+      </Section>
+      {data.focus.toReview.length === 0 ? null : (
+        <Section title="To review">
+          {data.focus.toReview.map((item) => (
+            <ListRow chevron key={item.id} onPress={() => onIssue(item.id)} subtitle={item.detail} title={item.title} />
+          ))}
+        </Section>
+      )}
     </>
   )
 }
@@ -100,41 +100,45 @@ function Agents({ place, onAgent }: { place: ProjectPlace; onAgent: (session: Vi
         (b.card.session.session.activeAt ?? 0) - (a.card.session.session.activeAt ?? 0),
     )
 
-  if (list.length === 0) return <Muted>Agents started in this project show up here.</Muted>
+  if (list.length === 0) return <Note>Agents started in this project show up here.</Note>
 
   return (
-    <>
+    <Section>
       {list.map(({ card, inbox }) => {
         const s = card.session
         const reply = latestReply(s.session)
         const branch = firstBranch(s.branch)
 
+        const facts = [
+          s.session.harness,
+          ...(card.role === null ? [] : [card.role]),
+          relativeTime(s.session.activeAt, now),
+          ...(branch === "" ? [] : [branch]),
+        ].join(" · ")
+
         return (
-          <Card key={s.session.sessionId} label={s.session.title} onPress={() => onAgent(s)}>
-            <Row>
-              <Body>{s.session.title}</Body>
-              <Status tone={INBOX_TONE[inbox]}>{INBOX_LABEL[inbox]}</Status>
-            </Row>
-            <Muted>
-              {s.session.harness}
-              {card.role === null ? "" : ` · ${card.role}`}
-              {` · ${relativeTime(s.session.activeAt, now)}`}
-            </Muted>
-            {branch === "" ? null : <Muted>{branch}</Muted>}
+          <ListRow
+            chevron
+            key={s.session.sessionId}
+            onPress={() => onAgent(s)}
+            subtitle={facts}
+            title={s.session.title}
+            trailing={<Status tone={INBOX_TONE[inbox]}>{INBOX_LABEL[inbox]}</Status>}
+          >
             {reply === null ? null : <Muted>{snippet(reply)}</Muted>}
-          </Card>
+          </ListRow>
         )
       })}
-    </>
+    </Section>
   )
 }
 
 function Issues({ place, onIssue }: { place: ProjectPlace; onIssue: (issueId: string) => void }) {
   const { issues, loading } = useProjectData(place)
 
-  if (loading) return <Muted>Loading…</Muted>
+  if (loading) return <Note>Loading…</Note>
 
-  if (issues.length === 0) return <Muted>Issues filed in this project show up here.</Muted>
+  if (issues.length === 0) return <Note>Issues filed in this project show up here.</Note>
 
   const sections = ISSUE_ORDER.map((status) => ({
     status,
@@ -146,31 +150,24 @@ function Issues({ place, onIssue }: { place: ProjectPlace; onIssue: (issueId: st
 
   const rows = (list: readonly VibestIssue[]) =>
     list.map((issue) => (
-      <Card key={issue.issueId} label={issue.title} onPress={() => onIssue(issue.issueId)}>
-        <Row>
-          <Muted>I-{issue.number}</Muted>
-          <Body>{issue.title}</Body>
-        </Row>
-        <Muted>{issueLabel(issue.status)}</Muted>
-      </Card>
+      <ListRow
+        chevron
+        key={issue.issueId}
+        label={issue.title}
+        onPress={() => onIssue(issue.issueId)}
+        subtitle={issueLabel(issue.status)}
+        title={`I-${issue.number}  ${issue.title}`}
+      />
     ))
 
   return (
     <>
       {open.map((section) => (
-        <Card key={section.status}>
-          <Muted>
-            {issueLabel(section.status)} {section.issues.length}
-          </Muted>
+        <Section key={section.status} title={`${issueLabel(section.status)} · ${section.issues.length}`}>
           {rows(section.issues)}
-        </Card>
+        </Section>
       ))}
-      {closed.length === 0 ? null : (
-        <Card>
-          <Muted>{closed.length} closed</Muted>
-          {rows(closed)}
-        </Card>
-      )}
+      {closed.length === 0 ? null : <Section title={`${closed.length} closed`}>{rows(closed)}</Section>}
     </>
   )
 }
@@ -190,7 +187,7 @@ export function ProjectScreen({ projectId, environmentId }: { projectId: string;
     return (
       <Screen>
         <StaleBanner />
-        <Title>Not found</Title>
+        <Note>Not found</Note>
       </Screen>
     )
   }

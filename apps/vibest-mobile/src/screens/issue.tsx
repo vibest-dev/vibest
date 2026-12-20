@@ -8,7 +8,7 @@ import { useNavigation, useRouter } from "expo-router"
 import { useEffect } from "react"
 
 import { agentHref } from "../routes.ts"
-import { Body, Card, Ghost, Muted, Row, Screen, StaleBanner, Status, Title } from "../ui.tsx"
+import { ListRow, Note, Screen, Section, StaleBanner, Status, tap, Title } from "../ui.tsx"
 
 export function IssueScreen({
   projectId,
@@ -54,7 +54,7 @@ export function IssueScreen({
     return (
       <Screen>
         <StaleBanner />
-        <Title>Not found</Title>
+        <Note>Not found</Note>
       </Screen>
     )
   }
@@ -62,7 +62,7 @@ export function IssueScreen({
   if (detail.isPending) {
     return (
       <Screen>
-        <Muted>Loading…</Muted>
+        <Note>Loading…</Note>
       </Screen>
     )
   }
@@ -70,8 +70,7 @@ export function IssueScreen({
   if (detail.isError || detail.data === undefined) {
     return (
       <Screen>
-        <Title>Not found</Title>
-        <Muted>This issue doesn't exist on this machine.</Muted>
+        <Note>This issue doesn't exist on this machine.</Note>
       </Screen>
     )
   }
@@ -98,43 +97,44 @@ export function IssueScreen({
     <Screen>
       <StaleBanner />
       <Title>{issue.title}</Title>
-      <Muted>{issueLabel(issue.status)}</Muted>
-      <Row>
+      <Section title="Status">
         {ISSUE_ORDER.map((each) => (
-          <Ghost disabled={status.isPending || each === issue.status} key={each} onPress={() => status.mutate(each)}>
-            {issueLabel(each)}
-          </Ghost>
+          <ListRow
+            checked={each === issue.status}
+            disabled={status.isPending || each === issue.status}
+            key={each}
+            onPress={() => {
+              tap()
+              status.mutate(each)
+            }}
+            title={issueLabel(each)}
+          />
         ))}
-      </Row>
-      <Muted>Agents</Muted>
-      {linked.length === 0 ? <Muted>No agent works on this issue.</Muted> : null}
-      {linked.map((card) => (
-        <Card
-          key={card.session.session.sessionId}
-          label={card.session.session.title}
-          onPress={() =>
-            router.push(
-              agentHref(
-                card.session.session.environmentId,
-                card.session.session.projectId,
-                card.session.session.sessionId,
-              ),
-            )
-          }
-        >
-          <Row>
-            <Body>{card.session.session.title}</Body>
-            <Status tone={shownStatus(card.session)}>{statusLabel(shownStatus(card.session))}</Status>
-          </Row>
-        </Card>
-      ))}
-      <Muted>Artifacts</Muted>
-      {issue.artifacts.length === 0 ? <Muted>No artifacts yet.</Muted> : null}
-      {issue.artifacts.map((artifact) => (
-        <Card key={artifact}>
-          <Body>{artifact}</Body>
-        </Card>
-      ))}
+      </Section>
+      <Section footer={linked.length === 0 ? "No agent works on this issue." : undefined} title="Agents">
+        {linked.map((card) => (
+          <ListRow
+            chevron
+            key={card.session.session.sessionId}
+            onPress={() =>
+              router.push(
+                agentHref(
+                  card.session.session.environmentId,
+                  card.session.session.projectId,
+                  card.session.session.sessionId,
+                ),
+              )
+            }
+            title={card.session.session.title}
+            trailing={<Status tone={shownStatus(card.session)}>{statusLabel(shownStatus(card.session))}</Status>}
+          />
+        ))}
+      </Section>
+      <Section footer={issue.artifacts.length === 0 ? "No artifacts yet." : undefined} title="Artifacts">
+        {issue.artifacts.map((artifact) => (
+          <ListRow key={artifact} title={artifact} />
+        ))}
+      </Section>
     </Screen>
   )
 }

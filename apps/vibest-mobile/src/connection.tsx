@@ -11,7 +11,7 @@ import { Alert } from "react-native"
 
 import { Connect } from "./connect.tsx"
 import type { CredentialStore } from "./credentials.ts"
-import { Muted, Screen } from "./ui.tsx"
+import { Note, Screen } from "./ui.tsx"
 
 const DisconnectContext = createContext<() => void>(() => undefined)
 
@@ -87,7 +87,7 @@ export function Connection({ store, children }: { store: CredentialStore; childr
   if (credentials === undefined) {
     return (
       <Screen>
-        <Muted>Loading…</Muted>
+        <Note>Loading…</Note>
       </Screen>
     )
   }

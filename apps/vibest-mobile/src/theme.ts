@@ -1,52 +1,83 @@
 import { createContext, createElement, useContext, type ReactNode } from "react"
-import { useColorScheme } from "react-native"
+import * as Native from "react-native"
+import { type ColorValue, Platform, useColorScheme } from "react-native"
 
 export interface Theme {
   readonly dark: boolean
-  readonly background: string
-  readonly foreground: string
-  readonly muted: string
-  readonly mutedForeground: string
-  readonly border: string
-  readonly card: string
-  readonly primary: string
-  readonly primaryForeground: string
-  readonly warning: string
-  readonly success: string
-  readonly info: string
-  readonly destructive: string
+  readonly background: ColorValue
+  readonly card: ColorValue
+  readonly foreground: ColorValue
+  readonly mutedForeground: ColorValue
+  readonly faint: ColorValue
+  readonly separator: ColorValue
+  readonly fill: ColorValue
+  readonly pressed: ColorValue
+  readonly bar: ColorValue
+  readonly tint: ColorValue
+  readonly onTint: ColorValue
+  readonly warning: ColorValue
+  readonly success: ColorValue
+  readonly info: ColorValue
+  readonly destructive: ColorValue
 }
+
+const system = (name: string): ColorValue => Native.PlatformColor(name)
+
+const ios = (dark: boolean): Theme => ({
+  dark,
+  background: system("systemGroupedBackground"),
+  card: system("secondarySystemGroupedBackground"),
+  foreground: system("label"),
+  mutedForeground: system("secondaryLabel"),
+  faint: system("tertiaryLabel"),
+  separator: system("separator"),
+  fill: system("tertiarySystemFill"),
+  pressed: system("systemFill"),
+  bar: system("systemBackground"),
+  tint: system("systemBlue"),
+  onTint: "#ffffff",
+  warning: system("systemOrange"),
+  success: system("systemGreen"),
+  info: system("systemBlue"),
+  destructive: system("systemRed"),
+})
 
 const light: Theme = {
   dark: false,
-  background: "#ffffff",
-  foreground: "#262626",
-  muted: "#f5f5f5",
-  mutedForeground: "#737373",
-  border: "rgba(0,0,0,0.08)",
+  background: "#f2f2f7",
   card: "#ffffff",
-  primary: "#262626",
-  primaryForeground: "#fafafa",
-  warning: "#d97706",
-  success: "#047857",
-  info: "#1d4ed8",
-  destructive: "#b91c1c",
+  foreground: "#1c1b1f",
+  mutedForeground: "#5f5e66",
+  faint: "#8e8d94",
+  separator: "rgba(60,60,67,0.18)",
+  fill: "rgba(118,118,128,0.12)",
+  pressed: "rgba(118,118,128,0.2)",
+  bar: "#ffffff",
+  tint: "#3a5bd9",
+  onTint: "#ffffff",
+  warning: "#c25e00",
+  success: "#1b7f3b",
+  info: "#3a5bd9",
+  destructive: "#c62828",
 }
 
 const dark: Theme = {
   dark: true,
-  background: "#0a0a0a",
-  foreground: "#f5f5f5",
-  muted: "#171717",
-  mutedForeground: "#a3a3a3",
-  border: "rgba(255,255,255,0.08)",
-  card: "#111111",
-  primary: "#f5f5f5",
-  primaryForeground: "#262626",
-  warning: "#fbbf24",
-  success: "#34d399",
-  info: "#60a5fa",
-  destructive: "#f87171",
+  background: "#000000",
+  card: "#1c1c1e",
+  foreground: "#f2f2f7",
+  mutedForeground: "#aeaeb2",
+  faint: "#76767c",
+  separator: "rgba(84,84,88,0.6)",
+  fill: "rgba(118,118,128,0.24)",
+  pressed: "rgba(118,118,128,0.36)",
+  bar: "#121212",
+  tint: "#8ea4ff",
+  onTint: "#0b1033",
+  warning: "#ffb454",
+  success: "#5fd47f",
+  info: "#8ea4ff",
+  destructive: "#ff6b6b",
 }
 
 const ThemeContext = createContext<Theme>(light)
@@ -54,7 +85,8 @@ const ThemeContext = createContext<Theme>(light)
 export const useTheme = (): Theme => useContext(ThemeContext)
 
 export function ThemeProvider({ children }: { children: ReactNode }) {
-  const scheme = useColorScheme()
+  const scheme = useColorScheme() === "dark"
+  const value = Platform.OS === "ios" ? ios(scheme) : scheme ? dark : light
 
-  return createElement(ThemeContext.Provider, { value: scheme === "dark" ? dark : light }, children)
+  return createElement(ThemeContext.Provider, { value }, children)
 }

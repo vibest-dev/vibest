@@ -7,9 +7,10 @@ import type { Automation } from "@vibest/schema/automation"
 import { relativeTime } from "@vibest/state/vibest-model"
 import { useNavigation, useRouter } from "expo-router"
 import { useEffect } from "react"
+import { StyleSheet, View } from "react-native"
 
 import { automationHref } from "../routes.ts"
-import { Body, Button, Card, Ghost, Muted, Row, Screen, StaleBanner, Status, Title } from "../ui.tsx"
+import { Body, Ghost, ListRow, Note, Screen, Section, StaleBanner, Status, success } from "../ui.tsx"
 
 const since = (span: string) => (span === "now" ? "just now" : `${span} ago`)
 
@@ -55,28 +56,31 @@ function AutomationCard({
   ]
 
   return (
-    <Card label={item.name} onPress={onOpen}>
-      <Row>
-        <Body>{item.name}</Body>
-        <Status tone={AUTOMATION_TONE[item.status]}>{item.status}</Status>
-      </Row>
-      {project === null ? null : <Muted>{project}</Muted>}
-      <Muted>{facts.join(" · ")}</Muted>
-      {item.status === "done" ? null : (
-        <Ghost
-          disabled={pause.isPending}
-          onPress={() =>
-            pause.mutate({
-              automationId: item.automationId,
-              environmentId: item.environmentId,
-              paused: item.status === "active",
-            })
-          }
-        >
-          {item.status === "active" ? "Pause" : "Resume"}
-        </Ghost>
-      )}
-    </Card>
+    <ListRow
+      chevron
+      onPress={onOpen}
+      subtitle={[...(project === null ? [] : [project]), facts.join(" · ")].join("\n")}
+      title={item.name}
+      trailing={
+        <View style={styles.trailing}>
+          <Status tone={AUTOMATION_TONE[item.status]}>{item.status}</Status>
+          {item.status === "done" ? null : (
+            <Ghost
+              disabled={pause.isPending}
+              onPress={() =>
+                pause.mutate({
+                  automationId: item.automationId,
+                  environmentId: item.environmentId,
+                  paused: item.status === "active",
+                })
+              }
+            >
+              {item.status === "active" ? "Pause" : "Resume"}
+            </Ghost>
+          )}
+        </View>
+      }
+    />
   )
 }
 
@@ -94,19 +98,21 @@ export function AutomationList() {
   return (
     <Screen>
       <StaleBanner />
-      {loading ? <Muted>Loading…</Muted> : null}
+      {loading ? <Note>Loading…</Note> : null}
       {!loading && automations.length === 0 ? (
-        <Muted>Scheduled and event automations agents create show up here.</Muted>
+        <Note>Scheduled and event automations agents create show up here.</Note>
       ) : null}
-      {automations.map((item) => (
-        <AutomationCard
-          item={item}
-          key={`${item.environmentId}:${item.automationId}`}
-          now={now}
-          onOpen={() => router.push(automationHref(item.environmentId, item.automationId))}
-          project={projectOf(item)}
-        />
-      ))}
+      <Section>
+        {automations.map((item) => (
+          <AutomationCard
+            item={item}
+            key={`${item.environmentId}:${item.automationId}`}
+            now={now}
+            onOpen={() => router.push(automationHref(item.environmentId, item.automationId))}
+            project={projectOf(item)}
+          />
+        ))}
+      </Section>
     </Screen>
   )
 }
@@ -129,6 +135,7 @@ export function AutomationDetail({ automationId, environmentId }: { automationId
   const runNow = useMutation({
     mutationFn: () => api.runAutomation({ automationId, environmentId }),
     onSuccess: () => {
+      success()
       void queryClient.invalidateQueries({ queryKey: automationsKey(environmentId) })
     },
   })
@@ -136,7 +143,7 @@ export function AutomationDetail({ automationId, environmentId }: { automationId
   if (loading) {
     return (
       <Screen>
-        <Muted>Loading…</Muted>
+        <Note>Loading…</Note>
       </Screen>
     )
   }
@@ -144,8 +151,7 @@ export function AutomationDetail({ automationId, environmentId }: { automationId
   if (!item) {
     return (
       <Screen>
-        <Title>Not found</Title>
-        <Muted>This automation does not exist, or it was removed.</Muted>
+        <Note>This automation does not exist, or it was removed.</Note>
         <Ghost onPress={() => router.back()}>Back</Ghost>
       </Screen>
     )
@@ -174,59 +180,49 @@ export function AutomationDetail({ automationId, environmentId }: { automationId
   return (
     <Screen>
       <StaleBanner />
-      <Status tone={AUTOMATION_TONE[item.status]}>{item.status}</Status>
-      {project === undefined ? null : <Muted>{project}</Muted>}
-      <Row>
-        {item.status === "done" ? null : (
-          <Ghost
-            disabled={pause.isPending}
-            onPress={() => pause.mutate({ automationId, environmentId, paused: item.status === "active" })}
-          >
-            {item.status === "active" ? "Pause" : "Resume"}
-          </Ghost>
-        )}
-        {item.status === "done" ? null : (
-          <Button disabled={runNow.isPending} onPress={() => runNow.mutate()}>
-            Run now
-          </Button>
-        )}
-      </Row>
-      <Card>
-        <Muted>Trigger</Muted>
-        <Body>{triggerText(item.trigger)}</Body>
-        <Muted>Target</Muted>
-        <Body>{target}</Body>
-        <Muted>Runs</Muted>
-        <Body>
-          {item.runCount}
-          {item.failures > 0 ? `, ${item.failures} failed` : ""}
-        </Body>
+      <Section footer={project}>
+        <ListRow detail={item.status} title="Status" />
+        <ListRow detail={triggerText(item.trigger)} title="Trigger" />
+        <ListRow subtitle={target} title="Target" />
+        <ListRow detail={`${item.runCount}${item.failures > 0 ? `, ${item.failures} failed` : ""}`} title="Runs" />
         {item.lastRunAt === undefined ? null : (
-          <>
-            <Muted>Last run</Muted>
-            <Body>
-              {since(relativeTime(item.lastRunAt, now))}
-              {item.lastOutcome === undefined ? "" : `, ${item.lastOutcome}`}
-            </Body>
-          </>
+          <ListRow
+            detail={`${since(relativeTime(item.lastRunAt, now))}${item.lastOutcome === undefined ? "" : `, ${item.lastOutcome}`}`}
+            title="Last run"
+          />
         )}
         {item.nextDueAt === undefined || item.status !== "active" ? null : (
-          <>
-            <Muted>Next run</Muted>
-            <Body>{until(relativeTime(now, item.nextDueAt))}</Body>
-          </>
+          <ListRow detail={until(relativeTime(now, item.nextDueAt))} title="Next run" />
         )}
-      </Card>
-      <Card>
-        <Muted>{item.action.type === "prompt" ? "Prompt" : "Code"}</Muted>
-        <Body>{item.action.type === "prompt" ? item.action.prompt : item.action.code}</Body>
-      </Card>
+      </Section>
+      {item.status === "done" ? null : (
+        <Section>
+          <ListRow disabled={runNow.isPending} onPress={() => runNow.mutate()} title="Run now" tone="tint" />
+          <ListRow
+            disabled={pause.isPending}
+            onPress={() => pause.mutate({ automationId, environmentId, paused: item.status === "active" })}
+            title={item.status === "active" ? "Pause" : "Resume"}
+            tone="tint"
+          />
+        </Section>
+      )}
+      <Section title={item.action.type === "prompt" ? "Prompt" : "Code"}>
+        <View style={styles.block}>
+          <Body>{item.action.type === "prompt" ? item.action.prompt : item.action.code}</Body>
+        </View>
+      </Section>
       {item.lastOutput === undefined ? null : (
-        <Card>
-          <Muted>Last output</Muted>
-          <Body>{item.lastOutput}</Body>
-        </Card>
+        <Section title="Last output">
+          <View style={styles.block}>
+            <Body>{item.lastOutput}</Body>
+          </View>
+        </Section>
       )}
     </Screen>
   )
 }
+
+const styles = StyleSheet.create({
+  trailing: { alignItems: "flex-end" },
+  block: { paddingHorizontal: 16, paddingVertical: 11 },
+})

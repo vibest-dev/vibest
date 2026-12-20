@@ -3,10 +3,10 @@ import { type QuickReply, quickReplies } from "@vibest/app-api/attention"
 import { useApp } from "@vibest/app-api/context"
 import { type OpenAsk, useOpenAttention, useResolve } from "@vibest/app-api/project-data"
 import { useState } from "react"
-import { Pressable, Text } from "react-native"
+import { Pressable, StyleSheet, Text, View } from "react-native"
 
 import { useTheme } from "../theme.ts"
-import { Body, Button, Card, Field, Ghost, Muted, Row, Screen, StaleBanner } from "../ui.tsx"
+import { Body, Button, Field, Ghost, Note, Row, Screen, Section, StaleBanner, success, tap } from "../ui.tsx"
 
 const askerOf = ({ ask, group }: OpenAsk): string | null =>
   group.sessions.find((s) => s.session.sessionId === ask.sessionId && s.session.environmentId === ask.environmentId)
@@ -25,19 +25,21 @@ function ReplyChoice({ reply, disabled, onSend }: { reply: QuickReply; disabled:
       accessibilityRole="button"
       delayLongPress={HOLD_MS}
       disabled={disabled}
-      onLongPress={onSend}
-      onPress={() => setHint(true)}
-      style={{
-        borderWidth: 1,
-        borderRadius: 10,
-        paddingVertical: 8,
-        paddingHorizontal: 12,
-        borderColor: theme.border,
-        opacity: disabled ? 0.5 : 1,
+      onLongPress={() => {
+        success()
+        onSend()
       }}
+      onPress={() => {
+        tap()
+        setHint(true)
+      }}
+      style={({ pressed }) => [
+        styles.choice,
+        { backgroundColor: pressed ? theme.pressed : theme.fill, opacity: disabled ? 0.4 : 1 },
+      ]}
     >
-      <Text style={{ fontSize: 15, color: theme.foreground }}>{reply.label}</Text>
-      {hint ? <Text style={{ fontSize: 12, color: theme.mutedForeground }}>Hold to send</Text> : null}
+      <Text style={[styles.choiceText, { color: theme.tint }]}>{reply.label}</Text>
+      {hint ? <Text style={[styles.hint, { color: theme.mutedForeground }]}>Hold to send</Text> : null}
     </Pressable>
   )
 }
@@ -59,36 +61,41 @@ function AskCard({ item }: { item: OpenAsk }) {
   const send = (message: string) => resolve.mutate({ item: item.ask, message })
 
   return (
-    <Card>
-      <Body>{item.ask.summary}</Body>
-      <Muted>
-        {item.group.label}
-        {asker === null ? "" : ` · From ${asker}`}
-      </Muted>
-      {answerable && choices.length > 0 ? (
-        <Row>
-          {choices.map((choice) => (
-            <ReplyChoice
-              disabled={resolve.isPending}
-              key={choice.label}
-              onSend={() => send(choice.message)}
-              reply={choice}
-            />
-          ))}
-        </Row>
-      ) : null}
-      {answerable ? <Field label={`Reply to ${asker ?? "the agent"}`} onChange={setReply} value={reply} /> : null}
-      <Row>
-        {answerable ? (
-          <Button disabled={resolve.isPending || reply.trim() === ""} onPress={() => send(reply.trim())}>
-            Reply
-          </Button>
+    <Section
+      footer={answerable && choices.length > 0 ? "Press and hold a choice to send it." : undefined}
+      title={asker === null ? item.group.label : `${item.group.label} · ${asker}`}
+    >
+      <View style={styles.block}>
+        <Body>{item.ask.summary}</Body>
+        {answerable && choices.length > 0 ? (
+          <View style={styles.choices}>
+            {choices.map((choice) => (
+              <ReplyChoice
+                disabled={resolve.isPending}
+                key={choice.label}
+                onSend={() => send(choice.message)}
+                reply={choice}
+              />
+            ))}
+          </View>
         ) : null}
+      </View>
+      {answerable ? (
+        <Field label={`Reply to ${asker ?? "the agent"}`} onChange={setReply} placeholder="Reply" value={reply} />
+      ) : null}
+      <Row>
         <Ghost disabled={resolve.isPending} onPress={() => resolve.mutate({ item: item.ask })}>
           Dismiss
         </Ghost>
+        {answerable ? (
+          <View style={styles.reply}>
+            <Button disabled={resolve.isPending || reply.trim() === ""} onPress={() => send(reply.trim())}>
+              Reply
+            </Button>
+          </View>
+        ) : null}
       </Row>
-    </Card>
+    </Section>
   )
 }
 
@@ -98,11 +105,20 @@ export function AttentionScreen() {
   return (
     <Screen>
       <StaleBanner />
-      {loading ? <Muted>Loading…</Muted> : null}
-      {!loading && open.length === 0 ? <Muted>Requests agents send you, in any project, show up here.</Muted> : null}
+      {loading ? <Note>Loading…</Note> : null}
+      {!loading && open.length === 0 ? <Note>Requests agents send you, in any project, show up here.</Note> : null}
       {open.map((item) => (
         <AskCard item={item} key={item.ask.attentionId} />
       ))}
     </Screen>
   )
 }
+
+const styles = StyleSheet.create({
+  block: { paddingHorizontal: 16, paddingVertical: 12, gap: 12 },
+  choices: { gap: 8 },
+  choice: { borderRadius: 12, minHeight: 44, paddingHorizontal: 14, paddingVertical: 10, justifyContent: "center" },
+  choiceText: { fontSize: 17, fontWeight: "500" },
+  hint: { fontSize: 13, marginTop: 2 },
+  reply: { paddingVertical: 8, paddingRight: 12 },
+})
