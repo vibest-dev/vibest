@@ -1,7 +1,8 @@
 import type { Plugin as PublicPlugin } from "@vibest/plugin"
 import type { Plugin as EffectPlugin } from "@vibest/plugin/builtin"
 import { toBuiltin } from "@vibest/plugin/public/adapter"
-import { diagnose, type PluginEntry } from "@vibest/schema/config-file"
+import { Config } from "@vibest/schema/config"
+import type { ConfigPlugin } from "@vibest/schema/config/plugin"
 import { messageOf } from "@vibest/schema/error"
 import { Layout } from "@vibest/schema/layout"
 import { LayerNode } from "@vibest/util/layer-node"
@@ -145,7 +146,7 @@ export const openSources = Effect.fnUntraced(function* (timeout: Duration.Input)
   const layout = yield* Layout
   const loader = yield* PluginLoader
   const imported = new Map<string, Imported>()
-  let lastPlugins: ReadonlyArray<PluginEntry> = []
+  let lastPlugins: ReadonlyArray<ConfigPlugin.Entry> = []
   let lastConcurrency: Schema.Json | undefined
   let diagnosedProblems: ReadonlyArray<string> = []
   let loggedProblems = ""
@@ -352,7 +353,7 @@ export const openSources = Effect.fnUntraced(function* (timeout: Duration.Input)
       return
     }
 
-    const found = diagnose(parsed.success)
+    const found = Config.diagnose(parsed.success)
 
     if (!found.pluginsInvalid) lastPlugins = found.plugins
 

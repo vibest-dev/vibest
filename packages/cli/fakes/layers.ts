@@ -9,7 +9,7 @@ import { Projectors } from "@vibest/core/reactor"
 import { Processes } from "@vibest/core/runtime/processes"
 import { Git } from "@vibest/core/worktree/git"
 import { FakeRuntime, type FakeRuntimeOptions } from "@vibest/plugin/fakes/fake-runtime"
-import { parseConfigText } from "@vibest/schema/config-file"
+import { Config } from "@vibest/schema/config"
 import { LayerNode } from "@vibest/util/layer-node"
 import { Effect, Layer, Stream } from "effect"
 import { SqlClient } from "effect/sql"
@@ -62,7 +62,7 @@ export const base: LayerNode.Replacements = [
   pluginLoaderNode.replace(
     Layer.succeed(PluginLoader, {
       prepare: Effect.void,
-      parseJsonc: (text) => parseConfigText(text),
+      parseJsonc: (text) => Config.parse(text),
       graph: () => ({ files: [], unresolved: [] }),
       load: () => Promise.reject(new Error("the test plugin loader loads no module")),
       builtin: () => false,

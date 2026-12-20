@@ -17,7 +17,7 @@ import { Mcp } from "@vibest/mcp/index"
 import { McpOAuthCallback } from "@vibest/mcp/oauth-callback"
 import * as McpOAuthCallbackNode from "@vibest/mcp/oauth-callback.node"
 import { pre } from "@vibest/plugin-builtins"
-import { diagnose, parseConfigText } from "@vibest/schema/config-file"
+import { Config } from "@vibest/schema/config"
 import { Rendered, renderError } from "@vibest/schema/guided-error"
 import { EmbeddedAssets, Layout, VibestCommand } from "@vibest/schema/layout"
 import { VibestApiTools } from "@vibest/server/codemode/vibest-api-tools"
@@ -92,7 +92,7 @@ export const replacements: LayerNode.Replacements = [
           const layout = yield* Layout
 
           return files.readFileString(layout.config).pipe(
-            Effect.flatMap((text) => Effect.try(() => diagnose(parseConfigText(text)).defaultHarness)),
+            Effect.flatMap((text) => Effect.try(() => Config.diagnose(Config.parse(text)).defaultHarness)),
             Effect.orElseSucceed(() => undefined),
           )
         }),

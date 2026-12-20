@@ -5,7 +5,7 @@ import { PluginLoader } from "@vibest/core/plugin"
 import * as VibestPlugin from "@vibest/plugin"
 import * as VibestPluginBuiltin from "@vibest/plugin/builtin"
 import * as VibestPluginHost from "@vibest/plugin/host"
-import { parseConfigText } from "@vibest/schema/config-file"
+import { Config } from "@vibest/schema/config"
 import * as effect from "effect"
 import { Effect, Layer, Predicate, Queue, Stream } from "effect"
 import * as ChildProcess from "effect/process/ChildProcess"
@@ -61,7 +61,7 @@ export const makePluginLoader = (): PluginLoader["Service"] => {
         },
       })
     }),
-    parseJsonc: (text) => parseConfigText(text),
+    parseJsonc: (text) => Config.parse(text),
     graph: (entry) => graph(entry, isTestBuiltin(entry) ? builtinPackages : publicPackages),
     builtin: isTestBuiltin,
     rejections: Stream.callback<unknown>((queue) =>

@@ -1,7 +1,7 @@
 import { assert, describe, it } from "@effect/vitest"
 import { Schema } from "effect"
 
-import { ConfigFile, diagnose, parseConfigText } from "../src/config-file.ts"
+import { Config } from "../src/config.ts"
 
 const commented = `// mine
 {
@@ -11,12 +11,12 @@ const commented = `// mine
 }
 `
 
-describe("ConfigFile", () => {
+describe("Config", () => {
   it("reads comments and trailing commas, and keeps a key vibest no longer knows while naming it", () => {
-    const raw = parseConfigText(commented)
-    const found = diagnose(raw)
+    const raw = Config.parse(commented)
+    const found = Config.diagnose(raw)
 
-    assert.deepStrictEqual(Schema.decodeUnknownSync(ConfigFile)(raw), {
+    assert.deepStrictEqual(Schema.decodeUnknownSync(Config.Info)(raw), {
       defaultRuntime: "rex",
       defaultHarness: "pi",
     })
@@ -26,7 +26,7 @@ describe("ConfigFile", () => {
   })
 
   it("keeps a valid section when another section is bad, and does not apply a broken codemode allowlist", () => {
-    const found = diagnose({
+    const found = Config.diagnose({
       plugins: ["./plugin.ts", { package: "vibest.idle-stop", options: { idleMinutes: 1 } }, 4],
       concurrency: [{ max: 2 }, { harness: "pi", max: 1 }],
       codemode: { vibest: "all" },
@@ -50,7 +50,7 @@ describe("ConfigFile", () => {
   })
 
   it("does not turn one bad section into an empty plugins list or a cleared concurrency limit", () => {
-    const found = diagnose({ plugins: { package: "./x" }, concurrency: { max: 4 }, defaultHarness: "" })
+    const found = Config.diagnose({ plugins: { package: "./x" }, concurrency: { max: 4 }, defaultHarness: "" })
 
     assert.strictEqual(found.pluginsInvalid, true)
     assert.deepStrictEqual(found.plugins, [])
@@ -61,17 +61,17 @@ describe("ConfigFile", () => {
   })
 
   it("keeps the path to the bad field in a decode problem", () => {
-    const found = diagnose({ providers: { local: { name: 3 } } })
+    const found = Config.diagnose({ providers: { local: { name: 3 } } })
 
     assert.include(found.problems, 'vibest.json providers: Expected string at ["local"]["name"]')
   })
 
   it("rejects an unclosed comment", () => {
-    assert.throws(() => parseConfigText("{ /* never"), /unclosed comment/)
+    assert.throws(() => Config.parse("{ /* never"), /unclosed comment/)
   })
 
   it("accepts a path, a builtin id and a removal, and rejects an npm package", () => {
-    const found = diagnose({
+    const found = Config.diagnose({
       plugins: [
         "./plugins/x.ts",
         "vibest.idle-stop",
@@ -135,8 +135,8 @@ describe("ConfigFile", () => {
       },
     }
 
-    const found = diagnose(raw)
-    const decoded = Schema.decodeUnknownSync(ConfigFile)(raw)
+    const found = Config.diagnose(raw)
+    const decoded = Schema.decodeUnknownSync(Config.Info)(raw)
 
     assert.deepStrictEqual(decoded.providers, found.providers)
     assert.strictEqual(found.providersProblem, undefined)
@@ -187,7 +187,7 @@ describe("ConfigFile", () => {
   })
 
   it("reports an unknown field inside a provider and keeps the fields it knows", () => {
-    const found = diagnose({ providers: { test: { name: "Local", header: "x" } } })
+    const found = Config.diagnose({ providers: { test: { name: "Local", header: "x" } } })
 
     assert.strictEqual(found.providers?.test?.name, "Local")
     assert.strictEqual(found.providersProblem, undefined)

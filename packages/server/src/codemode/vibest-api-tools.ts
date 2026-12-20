@@ -5,7 +5,7 @@ import { PlatformNode } from "@vibest/core/effect/platform"
 import { CODEMODE } from "@vibest/protocol/access"
 import { VibestApi } from "@vibest/protocol/api"
 import { Output } from "@vibest/protocol/output"
-import { diagnose, parseConfigText } from "@vibest/schema/config-file"
+import { Config } from "@vibest/schema/config"
 import { PROTOCOL_HEADER } from "@vibest/schema/headers"
 import { Json } from "@vibest/schema/json"
 import { Layout } from "@vibest/schema/layout"
@@ -165,7 +165,7 @@ const readConfiguredAllowlist = (
         retain: true,
       }
 
-    const parsed = yield* Effect.try(() => parseConfigText(read.text)).pipe(Effect.result)
+    const parsed = yield* Effect.try(() => Config.parse(read.text)).pipe(Effect.result)
 
     if (Result.isFailure(parsed))
       return {
@@ -176,7 +176,7 @@ const readConfiguredAllowlist = (
         retain: true,
       }
 
-    const found = diagnose(parsed.success)
+    const found = Config.diagnose(parsed.success)
 
     if (found.codemodeProblem !== undefined)
       return { operations: new Set<string>(), problems: [found.codemodeProblem], retain: true }

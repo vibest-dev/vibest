@@ -1,4 +1,4 @@
-import { diagnose, parseConfigText } from "@vibest/schema/config-file"
+import { Config } from "@vibest/schema/config"
 import { InvalidRequest, messageOf } from "@vibest/schema/error"
 import { Layout } from "@vibest/schema/layout"
 import { ConfigProvider, type Integration } from "@vibest/schema/provider"
@@ -82,9 +82,9 @@ export const make = Effect.gen(function* () {
           new InvalidRequest({ message: `vibest.json could not be read (${read.message})`, field: "providers" }),
         )
 
-      return Effect.try(() => parseConfigText(read.text)).pipe(
+      return Effect.try(() => Config.parse(read.text)).pipe(
         Effect.flatMap((raw) => {
-          const found = diagnose(raw)
+          const found = Config.diagnose(raw)
 
           return found.providersProblem === undefined
             ? Effect.succeed(found.providers ?? {})

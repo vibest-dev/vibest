@@ -1,10 +1,11 @@
-import { Predicate, Result, Schema, SchemaGetter, Struct } from "effect"
+import { Predicate, Result, Schema, Struct } from "effect"
 
-import { ConfigProvider } from "./provider.ts"
+import { ConfigCodemode } from "./config/codemode.ts"
+import { ConfigPlugin } from "./config/plugin.ts"
+import { ConfigProvider } from "./config/provider.ts"
+import { isJsonObject } from "./json.ts"
 
-const KNOWN = new Set(["plugins", "concurrency", "defaultHarness", "defaultRuntime", "providers", "codemode"])
-
-const isRecord = (value: Schema.Json): value is Schema.JsonObject => Predicate.isObject(value) && !Array.isArray(value)
+export * as Config from "./config.ts"
 
 const isWhitespace = (ch: string) => ch === " " || ch === "\t" || ch === "\n" || ch === "\r" || ch === "\f"
 
@@ -105,7 +106,7 @@ const stripJsonc = (input: string): string | undefined => {
   return out.join("")
 }
 
-export const parseConfigText = (text: string): Schema.Json => {
+export const parse = (text: string): Schema.Json => {
   const stripped = stripJsonc(text)
 
   if (stripped === undefined) throw new Error("unclosed comment")
@@ -113,185 +114,38 @@ export const parseConfigText = (text: string): Schema.Json => {
   return Schema.decodeUnknownSync(Schema.Json)(JSON.parse(stripped))
 }
 
-export const isPluginPath = (target: string) =>
-  target.startsWith("/") || target.startsWith("./") || target.startsWith("../") || target.startsWith("file://")
-
-const pluginTargetIssue = (target: string): string | undefined => {
-  if (target.startsWith("-")) return target.length > 1 ? undefined : '"-" removes nothing'
-
-  if (isPluginPath(target) || target.startsWith("vibest.")) return undefined
-
-  return `${JSON.stringify(target)} is not a path (./, ../, /, file://) or a builtin id (vibest.); npm plugins are not loaded`
-}
-
-export const PluginTarget = Schema.String.check(Schema.makeFilter(pluginTargetIssue))
-
-export const PluginObject = Schema.Struct({
-  plugin: PluginTarget,
-  options: Schema.optional(Schema.Record(Schema.String, Schema.Json)),
-})
-
-export const PluginEntry = Schema.Union([PluginTarget, PluginObject])
-
-export type PluginEntry = typeof PluginEntry.Type
-
-export const ConcurrencyRule = Schema.Struct({
-  max: Schema.Int.check(Schema.isGreaterThanOrEqualTo(1)),
-})
-
-export const CodemodeConfig = Schema.Struct({
-  vibest: Schema.optional(Schema.Union([Schema.Literal(false), Schema.Array(Schema.Json)])),
-})
-
-export type CodemodeConfig = typeof CodemodeConfig.Type
-
-const modelSchema = ConfigProvider.Info.fields.models.from.schema.value
-
-const compatibilitySchema = modelSchema.fields.compatibility.from.schema
-
-const appliedCompatibility = compatibilitySchema.mapFields(Struct.pick(["mediaInput"]))
-
-const namedSettings = new Set(Object.keys(ConfigProvider.Settings.schema.fields))
-
-const passthroughSettings = (records: typeof ConfigProvider.Settings.records) =>
-  Schema.Record(Schema.String, Schema.Json).pipe(
-    Schema.decodeTo(Schema.StructWithRest(Schema.Struct({}), records), {
-      decode: SchemaGetter.transform((input) => {
-        const kept: { [key: string]: Schema.Json } = {}
-
-        for (const [key, value] of Object.entries(input)) {
-          if (namedSettings.has(key) || value === undefined) continue
-
-          kept[key] = value
-        }
-
-        return kept
-      }),
-      encode: SchemaGetter.transform((settings) => {
-        const kept: { [key: string]: Schema.Json } = {}
-
-        for (const [key, value] of Object.entries(settings)) {
-          if (value !== undefined) kept[key] = value
-        }
-
-        return kept
-      }),
-    }),
-  )
-
-const appliedModel = modelSchema.mapFields((fields) => ({
-  ...Struct.pick(fields, ["modelID", "type", "package", "headers", "body", "disabled"]),
-  settings: Schema.optional(passthroughSettings(modelSchema.fields.settings.from.schema.records)),
-  compatibility: Schema.optional(appliedCompatibility),
-}))
-
-const appliedProvider = ConfigProvider.Info.mapFields((fields) => ({
-  ...Struct.pick(fields, ["canonical", "name", "env", "package", "headers", "body"]),
-  settings: Schema.optional(passthroughSettings(ConfigProvider.Settings.records)),
-  models: Schema.optional(Schema.Record(Schema.String, appliedModel)),
-}))
-
-export const ProvidersConfig = Schema.Record(Schema.String, appliedProvider)
-
-export type ProvidersConfig = typeof ProvidersConfig.Type
-
-const providerFields = new Set(Object.keys(ConfigProvider.Info.fields))
-
-const appliedProviderFields = new Set(Object.keys(appliedProvider.fields))
-
-const modelFields = new Set(Object.keys(modelSchema.fields))
-
-const appliedModelFields = new Set(Object.keys(appliedModel.fields))
-
-const compatibilityFields = new Set(Object.keys(compatibilitySchema.fields))
-
-const appliedCompatibilityFields = new Set(Object.keys(appliedCompatibility.fields))
-
-const fieldProblem = (label: string, key: string, upstream: ReadonlySet<string>) =>
-  `vibest.json ${label} key "${key}" is ${upstream.has(key) ? "ignored" : "unknown and ignored"}`
-
-const note = (
-  label: string,
-  key: string,
-  upstream: ReadonlySet<string>,
-  applied: ReadonlySet<string>,
-  problems: Array<string>,
-) => {
-  if (applied.has(key)) return false
-
-  problems.push(fieldProblem(label, key, upstream))
-
-  return true
-}
-
-const noteSettings = (value: Schema.Json, label: string, problems: Array<string>) => {
-  if (!isRecord(value)) return
-
-  for (const key of Object.keys(value))
-    if (namedSettings.has(key)) problems.push(fieldProblem(label, key, namedSettings))
-}
-
-const noteProviders = (value: Schema.JsonObject, problems: Array<string>) => {
-  for (const [id, provider] of Object.entries(value)) {
-    if (!isRecord(provider)) continue
-
-    const label = `providers.${id}`
-
-    for (const key of Object.keys(provider)) {
-      if (note(label, key, providerFields, appliedProviderFields, problems)) continue
-
-      if (key === "settings") noteSettings(provider.settings ?? null, `${label}.settings`, problems)
-      else if (key === "models") {
-        const modelsValue = provider.models
-
-        if (modelsValue === undefined || !isRecord(modelsValue)) continue
-
-        for (const [modelId, model] of Object.entries(modelsValue)) {
-          if (model === undefined || !isRecord(model)) continue
-
-          const modelLabel = `${label}.models.${modelId}`
-
-          for (const modelKey of Object.keys(model)) {
-            if (note(modelLabel, modelKey, modelFields, appliedModelFields, problems)) continue
-
-            if (modelKey === "settings") noteSettings(model.settings ?? null, `${modelLabel}.settings`, problems)
-            else if (modelKey === "compatibility") {
-              const compatibility = model.compatibility
-
-              if (compatibility === undefined || !isRecord(compatibility)) continue
-
-              for (const compatKey of Object.keys(compatibility))
-                note(
-                  `${modelLabel}.compatibility`,
-                  compatKey,
-                  compatibilityFields,
-                  appliedCompatibilityFields,
-                  problems,
-                )
-            }
-          }
-        }
-      }
-    }
-  }
-}
-
 const Setting = Schema.NonEmptyString
 
-export const ConfigFile = Schema.Struct({
-  plugins: Schema.optional(Schema.Array(PluginEntry)),
-  concurrency: Schema.optional(Schema.Array(Schema.Json)),
-  defaultHarness: Schema.optional(Setting),
-  defaultRuntime: Schema.optional(Setting),
-  providers: Schema.optional(ProvidersConfig),
-  codemode: Schema.optional(CodemodeConfig),
+export const Info = Schema.Struct({
+  plugins: Schema.optional(
+    Schema.Array(ConfigPlugin.Entry).annotate({
+      description: "Plugins to load: paths (./, ../, /, file://), opt-in builtin ids (vibest.), or -<id> to remove one",
+    }),
+  ),
+  concurrency: Schema.optional(
+    Schema.Array(Schema.Json).annotate({
+      description: 'Limits on how many sessions run at once, such as [{ "max": 4 }]',
+    }),
+  ),
+  defaultHarness: Schema.optional(
+    Setting.annotate({ description: "The harness a new session uses when none is given" }),
+  ),
+  defaultRuntime: Schema.optional(
+    Setting.annotate({ description: "The terminal runtime used when none is given and none is detected" }),
+  ),
+  providers: Schema.optional(ConfigProvider.Info.annotate({ description: "Model providers, keyed by provider id" })),
+  codemode: Schema.optional(
+    ConfigCodemode.Info.annotate({ description: "CodeMode settings: vibest lists the vibest operations it offers" }),
+  ),
 })
 
-export type ConfigFile = typeof ConfigFile.Type
+export type Info = typeof Info.Type
 
-export const ConfigDefaults = ConfigFile.mapFields(Struct.pick(["defaultHarness", "defaultRuntime"])).annotate({
+export const Defaults = Info.mapFields(Struct.pick(["defaultHarness", "defaultRuntime"])).annotate({
   identifier: "ConfigDefaults",
 })
+
+const KNOWN = new Set(Object.keys(Info.fields))
 
 const oneLine = (message: string) => message.replaceAll(/\s*\n\s*/g, " ")
 
@@ -307,21 +161,21 @@ const success = <A>(schema: Schema.Decoder<A>, value: Schema.Json): A | undefine
   return Result.isSuccess(result) ? result.success : undefined
 }
 
-export interface DiagnosedConfig {
-  readonly plugins: ReadonlyArray<PluginEntry>
+export interface Diagnosed {
+  readonly plugins: ReadonlyArray<ConfigPlugin.Entry>
   readonly pluginsInvalid: boolean
   readonly concurrency: Schema.Json | undefined
   readonly concurrencyInvalid: boolean
   readonly defaultHarness: string | undefined
   readonly defaultRuntime: string | undefined
-  readonly providers: ProvidersConfig | undefined
+  readonly providers: ConfigProvider.Info | undefined
   readonly providersProblem: string | undefined
-  readonly codemode: CodemodeConfig | undefined
+  readonly codemode: ConfigCodemode.Info | undefined
   readonly codemodeProblem: string | undefined
   readonly problems: ReadonlyArray<string>
 }
 
-const EMPTY: DiagnosedConfig = {
+const EMPTY: Diagnosed = {
   plugins: [],
   pluginsInvalid: false,
   concurrency: undefined,
@@ -336,7 +190,7 @@ const EMPTY: DiagnosedConfig = {
 }
 
 interface ReadEntry {
-  readonly entry: PluginEntry | undefined
+  readonly entry: ConfigPlugin.Entry | undefined
   readonly problems: ReadonlyArray<string>
 }
 
@@ -344,14 +198,14 @@ const entryOf = (value: Schema.Json, index: number): ReadEntry => {
   const label = `plugins[${index}]`
 
   if (Predicate.isString(value)) {
-    const problem = failure(PluginTarget, value)
+    const problem = failure(ConfigPlugin.Target, value)
 
     return problem === undefined
       ? { entry: value, problems: [] }
       : { entry: undefined, problems: [`vibest.json ${label}: ${problem}`] }
   }
 
-  if (!isRecord(value))
+  if (!isJsonObject(value))
     return {
       entry: undefined,
       problems: [`vibest.json ${label}: expected a string or { "plugin", "options" }`],
@@ -370,7 +224,7 @@ const entryOf = (value: Schema.Json, index: number): ReadEntry => {
     problems.push(`vibest.json ${label} key "${key}" is unknown and ignored`)
   }
 
-  const decoded = Schema.decodeUnknownResult(PluginObject)(
+  const decoded = Schema.decodeUnknownResult(ConfigPlugin.WithOptions)(
     value.options === undefined
       ? { plugin: value.plugin ?? null }
       : { plugin: value.plugin ?? null, options: value.options },
@@ -404,8 +258,8 @@ const settingOf = (
 const RENAMED_RUNTIME =
   'vibest.json key "runtime" is ignored; run vibest in the runtime\'s terminal, pass --runtime, or set "defaultRuntime" with vibest onboard'
 
-export const diagnose = (raw: Schema.Json): DiagnosedConfig => {
-  if (!isRecord(raw))
+export const diagnose = (raw: Schema.Json): Diagnosed => {
+  if (!isJsonObject(raw))
     return {
       ...EMPTY,
       pluginsInvalid: true,
@@ -416,7 +270,7 @@ export const diagnose = (raw: Schema.Json): DiagnosedConfig => {
     }
 
   const problems: Array<string> = []
-  const plugins: Array<PluginEntry> = []
+  const plugins: Array<ConfigPlugin.Entry> = []
   let pluginsInvalid = false
   let concurrency: Schema.Json | undefined
   let concurrencyInvalid = false
@@ -453,15 +307,15 @@ export const diagnose = (raw: Schema.Json): DiagnosedConfig => {
     } else concurrency = raw.concurrency
   }
 
-  let providers: ProvidersConfig | undefined
+  let providers: ConfigProvider.Info | undefined
   let providersProblem: string | undefined
 
   if (raw.providers !== undefined) {
-    if (!isRecord(raw.providers)) providersProblem = "vibest.json providers: expected an object; it is not applied"
+    if (!isJsonObject(raw.providers)) providersProblem = "vibest.json providers: expected an object; it is not applied"
     else {
-      noteProviders(raw.providers, problems)
+      ConfigProvider.notes(raw.providers, problems)
 
-      const decoded = Schema.decodeUnknownResult(ProvidersConfig)(raw.providers)
+      const decoded = Schema.decodeUnknownResult(ConfigProvider.Info)(raw.providers)
 
       if (Result.isFailure(decoded)) providersProblem = `vibest.json providers: ${oneLine(decoded.failure.message)}`
       else providers = decoded.success
@@ -470,11 +324,11 @@ export const diagnose = (raw: Schema.Json): DiagnosedConfig => {
     if (providersProblem !== undefined) problems.push(providersProblem)
   }
 
-  let codemode: CodemodeConfig | undefined
+  let codemode: ConfigCodemode.Info | undefined
   let codemodeProblem: string | undefined
 
   if (raw.codemode !== undefined) {
-    if (!isRecord(raw.codemode))
+    if (!isJsonObject(raw.codemode))
       codemodeProblem = "vibest.json codemode: expected an object; the allowlist is not applied"
     else {
       for (const key of Object.keys(raw.codemode)) {
@@ -483,7 +337,7 @@ export const diagnose = (raw: Schema.Json): DiagnosedConfig => {
         problems.push(`vibest.json codemode key "${key}" is unknown and ignored`)
       }
 
-      const decoded = Schema.decodeUnknownResult(CodemodeConfig)({ vibest: raw.codemode.vibest })
+      const decoded = Schema.decodeUnknownResult(ConfigCodemode.Info)({ vibest: raw.codemode.vibest })
 
       if (Result.isFailure(decoded))
         codemodeProblem = `vibest.json codemode: ${oneLine(decoded.failure.message)}; the allowlist is not applied`
