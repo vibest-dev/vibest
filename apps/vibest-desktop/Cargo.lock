@@ -1060,7 +1060,14 @@ dependencies = [
 name = "vibest-desktop"
 version = "0.0.0"
 dependencies = [
+ "bytes",
+ "http-body-util",
+ "hyper",
+ "hyper-util",
  "serde_json",
+ "tokio",
+ "vibest-api",
+ "vibest-state",
 ]
 
 [[package]]

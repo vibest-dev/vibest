@@ -1,0 +1,150 @@
+//! An [`Api`] answered from memory: view and live tests script it, and fixture mode (`--fixture`) plays a state fixture
+//! (packages/state/fixtures/*.json) through it with no vibestd.
+
+use std::cell::RefCell;
+use std::collections::{HashMap, VecDeque};
+use std::rc::Rc;
+
+use serde_json::Value;
+use vibest_api::types::{AttentionInfo, Event, IssueInfo};
+use vibest_state::watch::Lists;
+
+use crate::api::{Api, Error, EventSource, Inventory};
+use crate::live::ProjectKey;
+
+/// What one `subscribe` answers.
+#[derive(Clone, Debug)]
+pub enum Stream {
+    /// These events, then the stream ends (`open: false`) or stays open.
+    Events { events: Vec<Event>, open: bool },
+    /// vibestd refuses the call with this tag.
+    Refused {
+        tag: String,
+        message: String,
+        action: Option<String>,
+    },
+}
+
+#[derive(Default)]
+pub struct FakeData {
+    /// One per `subscribe`; none left means vibest is not running.
+    pub streams: VecDeque<Stream>,
+    pub inventory: Option<Inventory>,
+    pub lists: HashMap<String, Lists>,
+    pub issues: HashMap<ProjectKey, Vec<IssueInfo>>,
+    pub attention: HashMap<ProjectKey, Vec<AttentionInfo>>,
+    /// Every call, as `"lists <environment>"`, `"attention <environment> <project>"` and so on.
+    pub calls: Vec<String>,
+}
+
+#[derive(Clone, Default)]
+pub struct FakeApi(pub Rc<RefCell<FakeData>>);
+
+pub struct FakeEvents {
+    events: VecDeque<Event>,
+    open: bool,
+}
+
+impl EventSource for FakeEvents {
+    async fn next(&mut self) -> Option<Result<Event, Error>> {
+        match self.events.pop_front() {
+            Some(event) => Some(Ok(event)),
+            None if self.open => std::future::pending().await,
+            None => None,
+        }
+    }
+}
+
+fn not_running() -> Error {
+    Error::Connect(std::io::ErrorKind::NotFound.into())
+}
+
+impl FakeApi {
+    fn call(&self, call: String) {
+        self.0.borrow_mut().calls.push(call);
+    }
+
+    /// The inventory, lists, issues and attention of a state fixture, and its events on one stream that stays open.
+    pub fn from_state_fixture(fixture: &Value) -> Result<Self, serde_json::Error> {
+        let mut data = FakeData::default();
+        let mut events = vec![];
+        for step in fixture["steps"].as_array().into_iter().flatten() {
+            if let Some(inventory) = step.get("inventory") {
+                data.inventory = Some(Inventory {
+                    local: serde_json::from_value(inventory["environmentId"].clone())?,
+                    environments: serde_json::from_value(inventory["data"].clone())?,
+                });
+            } else if let Some(event) = step.get("event") {
+                events.push(serde_json::from_value(event.clone())?);
+            } else if let Some(lists) = step.get("lists") {
+                let environment_id: String = serde_json::from_value(lists["environmentId"].clone())?;
+                data.lists
+                    .insert(environment_id, serde_json::from_value(lists.clone())?);
+            }
+        }
+        for (key, into) in [("issues", true), ("attention", false)] {
+            for (environment_id, list) in fixture[key].as_object().into_iter().flatten() {
+                for item in list.as_array().into_iter().flatten() {
+                    let project_id: String = serde_json::from_value(item["projectId"].clone())?;
+                    let at = (environment_id.clone(), project_id);
+                    if into {
+                        data.issues
+                            .entry(at)
+                            .or_default()
+                            .push(serde_json::from_value(item.clone())?);
+                    } else {
+                        data.attention
+                            .entry(at)
+                            .or_default()
+                            .push(serde_json::from_value(item.clone())?);
+                    }
+                }
+            }
+        }
+        data.streams.push_back(Stream::Events { events, open: true });
+        Ok(Self(Rc::new(RefCell::new(data))))
+    }
+}
+
+impl Api for FakeApi {
+    type Events = FakeEvents;
+
+    async fn subscribe(&self) -> Result<FakeEvents, Error> {
+        self.call("subscribe".into());
+        match self.0.borrow_mut().streams.pop_front() {
+            Some(Stream::Events { events, open }) => Ok(FakeEvents {
+                events: events.into(),
+                open,
+            }),
+            Some(Stream::Refused { tag, message, action }) => Err(Error::Api {
+                status: 409,
+                tag,
+                message,
+                action,
+            }),
+            None => Err(not_running()),
+        }
+    }
+
+    async fn inventory(&self) -> Result<Inventory, Error> {
+        self.call("inventory".into());
+        self.0.borrow().inventory.clone().ok_or_else(not_running)
+    }
+
+    async fn lists(&self, environment_id: &str, _local: bool) -> Result<Lists, Error> {
+        self.call(format!("lists {environment_id}"));
+        Ok(self.0.borrow().lists.get(environment_id).cloned().unwrap_or_default())
+    }
+
+    async fn issues(&self, environment_id: &str, project_id: &str) -> Result<Vec<IssueInfo>, Error> {
+        self.call(format!("issues {environment_id} {project_id}"));
+        let key = (environment_id.to_string(), project_id.to_string());
+        Ok(self.0.borrow().issues.get(&key).cloned().unwrap_or_default())
+    }
+
+    async fn attention(&self, environment_id: &str, project_id: &str) -> Result<Vec<AttentionInfo>, Error> {
+        self.call(format!("attention {environment_id} {project_id}"));
+        let key = (environment_id.to_string(), project_id.to_string());
+        Ok(self.0.borrow().attention.get(&key).cloned().unwrap_or_default())
+    }
+}
