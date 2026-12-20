@@ -6,6 +6,8 @@ import {
   type Focus,
   focusOf,
   mergeIssues,
+  type OpenAsk,
+  openAttention,
   projectRows,
   type VibestAttention,
   type VibestIssue,
@@ -149,11 +151,6 @@ export const cardOf = (
   return [...active, ...finished][0]!
 }
 
-export interface OpenAsk {
-  readonly ask: VibestAttention
-  readonly group: ProjectGroup
-}
-
 export const useOpenAttention = (): { readonly loading: boolean; readonly open: readonly OpenAsk[] } => {
   const { api } = useApp()
   const groups = useGroups()
@@ -164,12 +161,15 @@ export const useOpenAttention = (): { readonly loading: boolean; readonly open: 
       queryKey: attentionKey(m.environmentId, m.project.project.projectId),
       queryFn: () => api.attention(m.project.project.projectId, m.environmentId),
     })),
-    combine: (results) => ({
-      loading: results.some((r) => r.isPending),
-      open: results.flatMap((r, i) =>
-        (r.data ?? []).filter((ask) => ask.resolvedAt === null).map((ask) => ({ ask, group: members[i]!.group })),
-      ),
-    }),
+    combine: (results) => {
+      const key = (m: ProjectMember) => `${m.environmentId}:${m.project.project.projectId}`
+      const lists = new Map(members.map(({ member }, i) => [key(member), results[i]?.data]))
+
+      return {
+        loading: results.some((r) => r.isPending),
+        open: openAttention(groups, (member) => lists.get(key(member))),
+      }
+    },
   })
 }
 

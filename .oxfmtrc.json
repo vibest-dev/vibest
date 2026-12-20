@@ -19,6 +19,8 @@
     "packages/protocol/openapi.json",
     "go/cli/testdata/output_schemas.json",
     "packages/protocol/fixtures/**",
+    "packages/state/fixtures/**",
+    "packages/ui/tokens.json",
     "replay/recordings/**",
     "skills/a2ui/SKILL.md",
     "apps/website/src/routeTree.gen.ts",

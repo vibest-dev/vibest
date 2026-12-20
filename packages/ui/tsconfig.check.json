@@ -1,0 +1,4 @@
+{
+  "extends": "@vibest/typescript/bun.json",
+  "include": ["script", "test/tokens.test.ts"]
+}

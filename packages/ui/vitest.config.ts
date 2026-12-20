@@ -5,5 +5,5 @@ import { defineConfig } from "vitest/config"
 export default defineConfig({
   ...base,
   plugins: [react()],
-  test: { ...base.test, environment: "happy-dom", include: ["packages/ui/test/**/*.test.tsx"] },
+  test: { ...base.test, environment: "happy-dom", include: ["packages/ui/test/**/*.test.{ts,tsx}"] },
 })
