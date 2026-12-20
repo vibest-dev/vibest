@@ -93,9 +93,7 @@ export default class Start extends View {
   pickHarness(id: string, cx: Context): void {
     this.menu = null
     this.picked = id
-
-    if (firstPrompt(this.input.value()) === "") this.send(cx)
-    else cx.notify()
+    cx.notify()
   }
 
   harnesses(): readonly VibestHarness[] {
@@ -126,7 +124,7 @@ export default class Start extends View {
       )
 
       if (started) this.input.set_value("")
-      else this.note = `Couldn't start ${harness.id}`
+      else this.note = `Couldn't start ${harnessVisual(harness.id, this.known).label}`
 
       this.starting = null
       task.notify()
