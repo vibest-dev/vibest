@@ -172,7 +172,6 @@ export default class Hub extends View {
         notify({ title: `Couldn't ${STEP_VERB.get(step)} ${automation.name}`, level: "error" })
       })
       this.busy.delete(key)
-      this.hub.refresh(task, this.watch.state)
       task.notify()
     })
   }
@@ -231,7 +230,6 @@ export default class Hub extends View {
         () => notify({ title: `Couldn't answer ${oneLine(item.summary)}`, level: "error" }),
       )
       this.busy.delete(key)
-      this.hub.refresh(task, this.watch.state)
       task.notify()
     })
   }
@@ -375,7 +373,6 @@ export default class Hub extends View {
         notify({ title: `Couldn't resolve ${oneLine(item.summary)}`, level: "error" })
       })
       this.busy.delete(key)
-      this.hub.refresh(task, this.watch.state)
       task.notify()
     })
   }
@@ -707,11 +704,7 @@ export default class Hub extends View {
     const copy = PAGE_COPY.get(page)!
     const state = this.watch.state
 
-    if (!checking()) {
-      followView()
-
-      if (this.hub.data === null) this.hub.refresh(this.cx, state)
-    }
+    if (!checking()) followView()
 
     const heading = div()
       .flex_1()

@@ -138,15 +138,16 @@ external, and copies `layouts/`, `themes/` and each `mod.json` beside them.
 Live vibest state comes from one connection to vibestd's event stream (`GET /api/event`), owned through a lease by whichever
 top bar holds it (`WatchOwner` in `src/shared/vibest-source.ts`), which publishes it as the herdr shared values
 `vibest.environment.state` (projects, sessions, environments), `vibest.environment.harnesses` (each environment's harnesses), `vibest.environment.issues`
-(the latest issue rows) and `vibest.environment.replies` (recent turn-end replies). The other mods read those values.
+(the latest issue rows), `vibest.environment.replies` (recent turn-end replies) and `vibest.hub` (every environment's open
+attention items and automations). The other mods read those values.
 Before applying events, the owner reads `environment.list`: the top-level `environmentId` identifies the local daemon,
 even with no projects, and `data` lists only peers. Each event carries its source `environmentId`. Sessions are keyed by
 `(environmentId, sessionId)`; environment names are display labels and need not be unique.
 On each `server.connected`, the owner reads that source's lists through vibestd (`project.list`, `session.list`,
-`session.status`, `harness.list` and, locally, `server.ping`). While a read is in flight, the owner buffers the source's
-updates and replays them in order after the lists (`ListOrder` in `watch-state.ts`). Nothing else polls: the
-Attention and Automation counts and pages reread every environment's attention and automation lists every 10 s, only
-while the sidebar or a hub page shows and the window is visible.
+`session.status`, `harness.list`, `attention.list`, `automation.list` and, locally, `server.ping`). While a read is in
+flight, the owner buffers the source's updates and replays them in order after the lists (`ListOrder` in
+`watch-state.ts`); `attention.updated`, `automation.updated` and `automation.removed` rows keep the Attention and
+Automation counts and pages current (`hubEvent` in `hub-data.ts`). Nothing polls.
 The vibestd home is `home` in `vibest.json` in the herdr-app home, or `~/.vibest`.
 
 On reload the app rebuilds its view from vibestd; it does not replay old launch requests. An empty daemon shows

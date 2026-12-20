@@ -22,9 +22,10 @@ import {
 import type { AsyncContext } from "gpui-kit"
 
 import { httpClient } from "./http-client.ts"
+import { type HubData, hubEvent, type HubLists, hubListed, NO_HUB } from "./hub-data.ts"
 import { SseResponse } from "./sse.ts"
 import { requestFor, type Success } from "./vibest-api.ts"
-import { VIEW } from "./view-state-slots.ts"
+import { CACHE, VIEW } from "./view-state-slots.ts"
 
 const RETRY_MS = 3000
 
@@ -50,7 +51,7 @@ export interface FeedHost {
   readonly read: (key: string) => string
   readonly write: (key: string, value: string) => void
   readonly inventory: () => Promise<Success<"environment.list">>
-  readonly lists: (environmentId: string, local: boolean) => Promise<Lists>
+  readonly lists: (environmentId: string, local: boolean) => Promise<Lists & HubLists>
 }
 
 export const auth = (d: Server) => ({
@@ -66,9 +67,17 @@ const sharedWatched = (host: FeedHost): WatchedState => ({
   note: CONNECTING,
 })
 
+const sharedHub = (host: FeedHost): HubData => {
+  const raw = host.read(CACHE.hub)
+
+  return raw === "" ? NO_HUB : JSON.parse(raw)
+}
+
 export class VibestFeed {
   state: WatchedState
   written = NOTHING_PUBLISHED
+  hub: HubData
+  hubWritten = ""
   run = 0
   order: ListOrder | null = null
 
@@ -77,12 +86,15 @@ export class VibestFeed {
     readonly delivered: () => void,
   ) {
     this.state = sharedWatched(host)
+    this.hub = sharedHub(host)
   }
 
   start(cx: AsyncContext): void {
     this.run += 1
     this.state = sharedWatched(this.host)
     this.written = NOTHING_PUBLISHED
+    this.hub = sharedHub(this.host)
+    this.hubWritten = ""
     this.set(cx, this.state, this.run)
     this.follow(cx, this.run)
   }
@@ -100,10 +112,11 @@ export class VibestFeed {
     })
   }
 
-  set(cx: AsyncContext, state: WatchedState, run: number): void {
+  set(cx: AsyncContext, state: WatchedState, run: number, hub = this.hub): void {
     if (run !== this.run) return
 
     const next = published(state)
+    const hubText = JSON.stringify(hub)
     const first = firstDelivery(this.state, state)
 
     if (next.view !== this.written.view) this.host.write(STATE, next.view)
@@ -116,8 +129,12 @@ export class VibestFeed {
 
     if (next.replies !== this.written.replies) this.host.write(REPLIES, next.replies)
 
+    if (hubText !== this.hubWritten) this.host.write(CACHE.hub, hubText)
+
     this.state = state
     this.written = next
+    this.hub = hub
+    this.hubWritten = hubText
 
     if (first) this.delivered()
 
@@ -150,7 +167,13 @@ export class VibestFeed {
 
       const held = order.settle(read)
 
-      if (held !== null) this.set(task, listsRead(this.state, read, lists, held, Date.now()), run)
+      if (held !== null)
+        this.set(
+          task,
+          listsRead(this.state, read, lists, held, Date.now()),
+          run,
+          held.reduce(hubEvent, hubListed(this.hub, id, lists)),
+        )
     })
   }
 
@@ -196,6 +219,7 @@ export class VibestFeed {
 
         const now = Date.now()
         let state = this.state
+        let hub = this.hub
 
         for (const frame of frames) {
           if (frame.error) return this.set(cx, { ...state, note: RECONNECTING }, run)
@@ -204,12 +228,13 @@ export class VibestFeed {
             const { apply, read } = order.arrive(item)
 
             state = apply.reduce((next, event) => applyEvent(next, event, now), state)
+            hub = apply.reduce(hubEvent, hub)
 
             if (read !== null) this.read(cx, run, order, read)
           }
         }
 
-        if (state !== this.state) this.set(cx, state, run)
+        if (state !== this.state || hub !== this.hub) this.set(cx, state, run, hub)
       }
     } finally {
       if (this.order === order) this.order = null
