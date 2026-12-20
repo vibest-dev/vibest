@@ -29,7 +29,7 @@ var Groups = []Group{
 	{Name: "session", About: "Agent sessions: start, list, read, message, interrupt, stop, hand off, archive, link"},
 	{Name: "worktree", About: "Git worktrees of the projects' sessions"},
 	{Name: "agent", About: "Agent definitions, and agents whose definition changed since they started"},
-	{Name: "harness", About: "Coding agent harnesses (claude, pi, agy, grok): which can start, their models, their setup"},
+	{Name: "harness", About: "Harnesses, the coding CLIs (claude, pi, agy, grok): which can start, their models, their setup"},
 	{Name: "runtime", About: "Terminal runtimes (herdr, Rex) and their doctor checks"},
 	{Name: "plugin", About: "Loaded vibest plugins"},
 	{Name: "mcp", About: "MCP servers: add, connect, list and call tools, read resources and skills, list events"},

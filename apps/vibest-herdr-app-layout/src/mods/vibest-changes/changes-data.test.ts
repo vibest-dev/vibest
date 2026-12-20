@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest"
 
 import { changedFiles } from "../../shared/changed-files.ts"
 import { compareBase } from "../../shared/git-refs.ts"
+import { type Place, parseWorktrees, repositoriesOf, type Worktree } from "../../shared/worktrees.ts"
 import {
   branchOptions,
   diffRows,
@@ -9,12 +10,8 @@ import {
   keptSelection,
   newFileLines,
   nextTarget,
-  type Place,
-  parseWorktrees,
-  repositoriesOf,
   repositoryOptions,
   shownBranch,
-  type Worktree,
 } from "./changes-data.ts"
 
 const PORCELAIN = [

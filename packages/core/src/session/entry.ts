@@ -23,7 +23,7 @@ import { Agents, agentNotFound } from "../agent/registry.ts"
 import { Bus } from "../bus.ts"
 import { archived, harnessIdOf, pidOf, placedTerminal, type SessionRow } from "../database/rows.ts"
 import { PlatformNode } from "../effect/platform.ts"
-import { Harness, harnessList } from "../harness.ts"
+import { Harness, harnessList, startable } from "../harness.ts"
 import { Harnesses } from "../harness/registry.ts"
 import { Identity } from "../identity.ts"
 import { terminalPresence } from "../inbox.ts"
@@ -76,7 +76,8 @@ const ROOT_FIRST_INPUT =
   "The user has opened this conversation and has not given a task yet. Wait for the user's instructions."
 
 const firstStart = new SessionLaunchFailed({
-  message: "no harness was chosen: pass --harness, for example `vibest --harness claude`",
+  message:
+    "no harness was chosen: pass --harness, for example `vibest --harness claude`, or run `vibest onboard` to save a default harness",
 })
 
 const make = Effect.gen(function* () {
@@ -195,7 +196,7 @@ const make = Effect.gen(function* () {
   }) =>
     Effect.gen(function* () {
       const facts = { directory: input.root, parentSessionId: undefined, prompt: "", files: [] }
-      const agent = input.agent ?? (yield* plugins.agent(facts))
+      const agent = input.agent ?? (yield* plugins.agent(facts, true))
 
       const stored = input.current?.process
 
@@ -220,8 +221,11 @@ const make = Effect.gen(function* () {
                 model: stored.model ?? undefined,
               },
             }
-          : { type: "new" },
+          : { type: "new", entry: true },
       )
+
+      if (!stored && decision.harness !== undefined && harnesses.find(decision.harness) !== undefined)
+        yield* withHarness(startable(decision.harness, decision.provider ?? null))
 
       return { ...decision, agent }
     })
@@ -336,7 +340,11 @@ const make = Effect.gen(function* () {
       provider: input.provider,
       model: input.model,
       runtime: input.runtime,
-    })
+    }).pipe(
+      Effect.catchTag("HarnessUnavailable", (error) =>
+        Effect.fail(new SessionLaunchFailed({ message: error.message })),
+      ),
+    )
 
     const { agent } = decision
 

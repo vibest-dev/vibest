@@ -400,7 +400,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "S69",
     title:
-      "plain terminal: bare vibest --detach outside any runtime terminal starts the root session on herdr-core from defaultRuntime in a commented vibest.json, on defaultHarness Pi chosen as the default",
+      "plain terminal: bare vibest --detach outside any runtime terminal starts the root session on herdr-core from defaultVibestRuntime in a commented vibest.json, on defaultVibestHarness Pi chosen as the default",
     run: async (w) => {
       needs("pi", "hc", "git")
       const model = heldModel()
@@ -416,11 +416,11 @@ const checks: ReadonlyArray<Check> = [
       try {
         await fs.writeFile(
           config,
-          `// S69\n${JSON.stringify({ ...kept, defaultRuntime: "hc", defaultHarness: "pi" }, null, 2)}\n`,
+          `// S69\n${JSON.stringify({ ...kept, defaultVibestRuntime: "hc", defaultVibestHarness: "pi" }, null, 2)}\n`,
         )
         const repo = await project(w, "s69")
         const env = { PI_CODING_AGENT_DIR: piAgentDir }
-        const plain = await w.run(repo, [binary, "--detach"], { env, timeoutMs: 60_000 })
+        const plain = await w.run(repo, [binary, "--detach", "--agent", "coordinator"], { env, timeoutMs: 60_000 })
         expect(
           plain.code === 0 && /session \S+ is starting in herdr-core/.test(plain.stdout),
           `vibest exited ${plain.code}: ${plain.stdout}${plain.stderr}`,

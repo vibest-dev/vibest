@@ -8246,8 +8246,9 @@ func (v *WrongInstanceEncoded) UnmarshalJSON(data []byte) error {
 }
 
 type ConfigDefaults struct {
-	DefaultHarness *string `json:"defaultHarness,omitzero"`
-	DefaultRuntime *string `json:"defaultRuntime,omitzero"`
+	DefaultVibestHarness *string `json:"defaultVibestHarness,omitzero"`
+	DefaultVibestRuntime *string `json:"defaultVibestRuntime,omitzero"`
+	DefaultVibestAgent   *string `json:"defaultVibestAgent,omitzero"`
 }
 
 func (v ConfigDefaults) MarshalJSON() ([]byte, error) {

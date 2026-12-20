@@ -4,6 +4,7 @@ import { assert, describe, it } from "@effect/vitest"
 import { test } from "@vibest/cli/fakes/sessions-helpers"
 import { database, session } from "@vibest/core/fakes/db"
 import { projectOf } from "@vibest/core/fakes/directory"
+import { AGY, CLAUDE, GROK, PI } from "@vibest/core/fakes/harnesses"
 import { makeRepository } from "@vibest/core/fakes/repository"
 import { memorySqlOnly } from "@vibest/core/fakes/sqlite"
 import { Harness } from "@vibest/core/harness"
@@ -237,6 +238,35 @@ describe.concurrent("Launcher project near-terminal", () => {
       assert.include(started?.argv ?? [], "pi")
       assert.include(started?.env ?? [], `PATH=${yield* (yield* Harness.Service).path}`)
     }),
+  )
+
+  test(
+    "SessionLaunch.launch of a new session on a harness that cannot start fails with that harness's status, before any terminal opens",
+    Effect.gen(function* () {
+      const entry = yield* SessionLaunch.Service
+      const fake = yield* FakeRuntime
+      const repo = yield* makeRepository
+      const projectId = yield* projectOf(repo)
+
+      const error = yield* Effect.flip(
+        entry.launch({
+          projectId,
+          root: repo,
+          sessionId: undefined,
+          harnessSession: "new",
+          harness: "claude",
+          provider: undefined,
+          model: undefined,
+          focus: false,
+          runtime: "herdr",
+          agent: "coordinator",
+        }),
+      )
+
+      assert.include(error.message, "claude 1.0.0 is too old")
+      assert.lengthOf(yield* fake.callsTo("open"), 0)
+    }),
+    { versions: { claude: "1.0.0" }, harnesses: [PI, { ...CLAUDE, version: { min: "2.0.0" } }, AGY, GROK] },
   )
 
   test(
