@@ -11,10 +11,10 @@ import { SharedVibestState } from "../../shared/vibest-source.ts"
 import { type ModsUpdate, updateMods } from "./update-mods.ts"
 
 const MODS_BUTTON = new Map<ModsUpdate["step"], string>([
-  ["idle", "Update mods"],
-  ["running", "Updating mods…"],
-  ["done", "Mods updated"],
-  ["failed", "Update mods"],
+  ["idle", "Update layout"],
+  ["running", "Updating layout…"],
+  ["done", "Layout updated"],
+  ["failed", "Update layout"],
 ])
 
 export default class SidebarFooter extends View {
