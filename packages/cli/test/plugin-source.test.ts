@@ -5,6 +5,7 @@ import path from "node:path"
 import { assert, it } from "@effect/vitest"
 
 import { makePluginLoader } from "../src/vibestd/plugin-loader.bun.ts"
+import { BUNDLER_TO_ESM, buildCommonJs } from "../src/vibestd/plugin-source.bun.ts"
 
 const write = async (file: string, text: string) => {
   await fs.mkdir(path.dirname(file), { recursive: true })
@@ -194,5 +195,100 @@ it("a local file imported by a computed path brings its own static imports", asy
   })
 
   assert.strictEqual((await loaded.pick("greet")).greeting, "hello world")
+  await fs.rm(dir, { recursive: true })
+})
+
+it("a type:module plugin unwraps default exports from ESM dependencies, local files, and CJS __esModule packages", async () => {
+  const { dir, loaded } = await fixture({
+    "package.json": JSON.stringify({ name: "esm-plugin", type: "module" }),
+    "index.ts": `import local, { named as localNamed } from "./helper.ts"
+import config from "./config.json"
+import esm, { named as esmNamed } from "esm-dep"
+import unmarked from "esm-unmarked"
+import cjsPlain from "cjs-plain"
+import cjsEsm, { named as cjsEsmNamed } from "cjs-esm"
+export default { local, localNamed, config, esm, esmNamed, unmarked, cjsPlain, cjsEsm, cjsEsmNamed }
+`,
+    "helper.ts": 'export default "from-helper"\nexport const named = 42\n',
+    "config.json": '{"a":1}\n',
+    "node_modules/esm-dep/package.json": JSON.stringify({
+      name: "esm-dep",
+      type: "module",
+      exports: "./index.js",
+    }),
+    "node_modules/esm-dep/index.js": 'export default "from-esm"\nexport const named = 1\n',
+    "node_modules/esm-unmarked/package.json": JSON.stringify({
+      name: "esm-unmarked",
+      exports: "./index.js",
+    }),
+    "node_modules/esm-unmarked/index.js": 'export default "packaged"\n',
+    "node_modules/cjs-plain/package.json": JSON.stringify({
+      name: "cjs-plain",
+      exports: "./index.js",
+    }),
+    "node_modules/cjs-plain/index.js": "module.exports = { ok: true }\n",
+    "node_modules/cjs-esm/package.json": JSON.stringify({
+      name: "cjs-esm",
+      exports: "./index.js",
+    }),
+    "node_modules/cjs-esm/index.js":
+      'Object.defineProperty(exports, "__esModule", { value: true }); exports.default = "from-cjs-esm"; exports.named = 3;\n',
+  })
+
+  assert.deepStrictEqual(loaded.default, {
+    local: "from-helper",
+    localNamed: 42,
+    config: { a: 1 },
+    esm: "from-esm",
+    esmNamed: 1,
+    unmarked: "packaged",
+    cjsPlain: { ok: true },
+    cjsEsm: "from-cjs-esm",
+    cjsEsmNamed: 3,
+  })
+  await fs.rm(dir, { recursive: true })
+})
+
+it("an .mts plugin unwraps default exports from ESM dependencies", async () => {
+  const dir = await folder()
+  const entry = path.join(dir, "main.mts")
+  await write(
+    path.join(dir, "node_modules", "esm-dep", "package.json"),
+    JSON.stringify({ name: "esm-dep", exports: "./index.js" }),
+  )
+  await write(path.join(dir, "node_modules", "esm-dep", "index.js"), 'export default "from-mts"\n')
+  await write(entry, 'import dep from "esm-dep"\nexport default dep\n')
+
+  const loaded = Object.fromEntries(Object.entries(await makePluginLoader().load(entry, false)))
+  assert.strictEqual(loaded.default, "from-mts")
+  await fs.rm(dir, { recursive: true })
+})
+
+it("a prebundled CommonJS plugin with its own __toESM helper loads unchanged", async () => {
+  const dir = await folder()
+  const entry = path.join(dir, "prebundled.js")
+  await write(
+    entry,
+    `"use strict";
+var __toESM = (mod, isNodeMode, target) => (target = mod != null ? { ...mod } : {}, isNodeMode || !mod || !mod.__esModule ? { ...target, default: mod } : target);
+var import_node_path = __toESM(require("node:path"));
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.default = import_node_path.default.basename("/plugins/prebundled.js");
+`,
+  )
+
+  const loaded = Object.fromEntries(Object.entries(await makePluginLoader().load(entry, false)))
+  assert.strictEqual(loaded.default, "prebundled.js")
+  await fs.rm(dir, { recursive: true })
+})
+
+it("Bun's CommonJS build of a default import still declares the __toESM that vibestd patches", async () => {
+  const dir = await folder()
+  const fixture = path.join(dir, "default-import.mts")
+  await write(fixture, 'import value from "dependency"\nexport default value\n')
+
+  const built = await buildCommonJs(fixture)
+  assert.isTrue(built.success)
+  assert.include(await built.outputs[0]!.text(), BUNDLER_TO_ESM)
   await fs.rm(dir, { recursive: true })
 })
