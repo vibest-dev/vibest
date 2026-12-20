@@ -175,7 +175,7 @@ describe("panel-data", () => {
     expect(result.chips.map((chip) => chip.controlName)).toEqual([
       "Open pull request #123 for I-1",
       "Open artifact docs/report.md for I-1",
-      "Session details Reviewer for I-1",
+      "Session details Reviewer for I-1. This session is stopped. Send it a message with vibest send to resume it.",
       "Open session Builder for I-1",
     ])
     expect(result.chips[2]?.note).toContain("vibest send")

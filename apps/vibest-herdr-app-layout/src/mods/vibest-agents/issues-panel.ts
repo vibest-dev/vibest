@@ -108,12 +108,10 @@ const chip = (
     .border_color(t.border)
     .text_size(META)
     .text_color(t.muted)
-    .tooltip(label.value)
+    .tooltip(note ? label.value + " · " + note : label.value)
     .when(enabled, (el) => el.cursor_pointer().hover((s) => s.bg(t.selected).text_color(t.foreground)))
     .child(mark)
     .child(highlighted(t, label, ui.issues.match))
-
-  if (note) return link.tooltip(label.value + " · " + note)
 
   return link.on_click((_, cx) => {
     cx.stop_propagation()
