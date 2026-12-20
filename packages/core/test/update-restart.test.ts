@@ -9,6 +9,7 @@ import { RemoteStore } from "@vibest/core/remote/store"
 import { Drain } from "@vibest/core/runtime/drain"
 import { Processes } from "@vibest/core/runtime/processes"
 import { SessionLocks } from "@vibest/core/session/locks"
+import { noticeEnvelope } from "@vibest/core/session/replies"
 import { SessionStore } from "@vibest/core/session/store"
 import { Update } from "@vibest/core/session/update"
 import { Environment } from "@vibest/schema/environment"
@@ -81,7 +82,7 @@ describe("Update.restart", () => {
           text: string
         }>`SELECT recipient_session_id AS recipient, text FROM inbox`
 
-        assert.deepStrictEqual(sent, [{ recipient: ROOT, text: Update.continueText("9.9.9") }])
+        assert.deepStrictEqual(sent, [{ recipient: ROOT, text: noticeEnvelope(Update.continueText("9.9.9")) }])
       }).pipe(Effect.provide(layer)),
   )
 })
