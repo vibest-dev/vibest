@@ -7,7 +7,8 @@ import { normalized } from "../shared.mjs"
 
 const RULES = ".agents/rules/effect.md"
 const CORE = "@vibest/core"
-const ITEMS = "[A-Z][A-Za-z0-9]*(/[A-Z][A-Za-z0-9]*)*"
+const ITEMS = "[A-Z][A-Za-z0-9]*(/[A-Z][A-Za-z0-9]*)?"
+const KEYED = new Set(["Service", "Reference"])
 const names = new Map()
 
 const packageOf = (dir) => {
@@ -42,7 +43,7 @@ const keyOf = (node) => {
   )
     return first
 
-  if (callee.type === "MemberExpression" && !callee.computed && callee.property.name === "Reference") return first
+  if (callee.type === "MemberExpression" && !callee.computed && KEYED.has(callee.property.name)) return first
 
   return undefined
 }
