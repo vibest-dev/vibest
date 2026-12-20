@@ -359,7 +359,7 @@ export default Plugin.define({ id: ${JSON.stringify(id)}, effect: (ctx) => ${eff
     )
     await until(
       `plugin ${id} active on B`,
-      async () => /\n {2}✓ active: .*/.exec(await okB(["doctor"]))?.[0].includes(id) === true,
+      async () => /\nPlugins: .*/.exec((await onB(["doctor"])).stdout)?.[0].includes(`${id} (yours)`) === true,
       60_000,
     )
   }

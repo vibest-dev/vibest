@@ -12,12 +12,12 @@ capability below says what it is and when it counts as working.
 
 ## G1. Listing plugins
 
-`vibest doctor` lists as active a plugin from the plugins folder, one folder named in `vibest.json`, one named there by a
+`vibest doctor` names on its `Plugins:` line, marked `(yours)`, a plugin from the plugins folder, one folder named in `vibest.json`, one named there by a
 `file://` URL whose path has an escaped space, and one single file named there.
 
 ## G2. Reloading an edited plugin
 
-Editing a plugin file reloads it without a server restart: `vibest doctor` lists the new version active, and vibestd is the
+Editing a plugin file reloads it without a server restart: `vibest doctor` names the new version, and vibestd is the
 same process. A plugin whose teardown fails
 is logged as an error with its plugin id and cause, and its edited revision still runs.
 
@@ -97,7 +97,7 @@ is listed as failed with
 `"-<id>"` in `vibest.json` removes the builtin plugin with that exact id (for example `"-vibest.runtime-choice"`); `"-*"` and
 `"-prefix.*"` never match builtins. The removal counts from the config text as soon as vibestd starts. While user plugins
 are still importing, a start is refused with `PluginsNotActive`, naming the plugins still loading, and does not run on
-a partial set. Once they are active, `vibest doctor` no longer lists the builtin active, and deleting the line brings it back
+a partial set. Once they are active, `vibest doctor` counts one built-in plugin fewer, and deleting the line brings it back
 without restarting vibestd.
 
 ## G16. Moving a plugin keeps it running
@@ -129,7 +129,7 @@ session it started in another environment does not count as sending: it is not a
 ## G19. A config file created after vibestd started
 
 Creating `vibest.json` after vibestd is already running loads the plugin file it names, outside the plugins folder,
-without a restart: `vibest doctor` lists that plugin as active, and vibestd is the same process. Editing that file
+without a restart: `vibest doctor` names that plugin as yours, and vibestd is the same process. Editing that file
 reloads it the same way, and `vibest doctor` lists the new plugin.
 
 ## G20. Stopping idle subagents

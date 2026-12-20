@@ -141,9 +141,9 @@ const checks: ReadonlyArray<Check> = [
       )
 
       const shown = async (id: string) => {
-        const doctor = await w.ok(["doctor"], { timeoutMs: 120_000 })
-        const active = doctor.split("\n").find((line) => line.includes("active:"))
-        expect(active?.includes(id) === true, `vibest doctor did not list ${id} active:\n${doctor}`)
+        const doctor = (await w.vibest(["doctor"], { timeoutMs: 120_000 })).stdout
+        const plugins = doctor.split("\n").find((line) => line.startsWith("Plugins: "))
+        expect(plugins?.includes(`${id} (yours)`) === true, `vibest doctor did not list ${id}:\n${doctor}`)
         expect((await w.serverPid()) === pid, "vibestd restarted")
       }
 
@@ -203,7 +203,7 @@ export default Plugin.define({
         const pid = await w.serverPid()
         await w.ok(["project", "add"], { cwd: w.repository })
         await until("vibest doctor names the rejection and the failed fiber", async () => {
-          const lines = (await w.ok(["doctor"], { timeoutMs: 120_000 })).split("\n")
+          const lines = (await w.vibest(["doctor"], { timeoutMs: 120_000 })).stdout.split("\n")
 
           return (
             lines.some((line) => line.includes("failure-notifier") && line.includes("unhandled rejection")) &&

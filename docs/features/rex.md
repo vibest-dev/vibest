@@ -8,8 +8,8 @@ when it counts as working.
 `vibest` typed in a Rex block, without `--runtime`, starts the root session in that block. A session it starts with
 `vibest run` opens in a new window of the same Rex session; its multiline `vibest send` reaches the root session as one
 message with its lines intact, and a message sent to it is its next execution. `vibest run --split` opens beside that
-session, a split in the same window. `vibest read` reads the session's block, `vibest doctor` names the Rex
-server and its API revision, and `vibest archive` closes the session's block.
+session, a split in the same window. `vibest read` reads the session's block, `vibest doctor` shows the Rex
+runtime (`vibest doctor --verbose` names its server and API revision), and `vibest archive` closes the session's block.
 
 ## RX2. Starting in Rex from outside, stopping, resuming and restarting
 

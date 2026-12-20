@@ -462,9 +462,15 @@ export class World {
   }
 
   async activePlugins(options: Parameters<World["vibest"]>[1] = {}): Promise<ReadonlyArray<string>> {
-    const doctor = await this.ok(["doctor"], { timeoutMs: 120_000, ...options })
+    const listed = await this.vibest(["api", "plugin.list"], { timeoutMs: 120_000, ...options })
 
-    return /\nPlugins\n {2}✓ active: (.*)/.exec(doctor)?.[1]?.split(", ") ?? []
+    try {
+      return (JSON.parse(listed.stdout) as { data: ReadonlyArray<{ pluginId: string; status: string }> }).data
+        .filter((plugin) => plugin.status === "active")
+        .map((plugin) => plugin.pluginId)
+    } catch {
+      return []
+    }
   }
 
   private async sh(cwd: string, argv: ReadonlyArray<string>) {

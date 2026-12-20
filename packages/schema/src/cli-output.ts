@@ -30,7 +30,53 @@ const Running = Schema.Struct({
 
 export const ServerStatus = Schema.Union([Stopped, Running])
 
+const DoctorIssue = Schema.Struct({
+  subject: Schema.String,
+  message: Schema.String,
+  fix: Schema.String,
+})
+
+export const Doctor = Schema.Struct({
+  ok: Schema.Boolean.annotate({ description: "No issues; vibest doctor exits 1 otherwise" }),
+  version: Schema.String,
+  vibestd: Schema.Struct({
+    state: Schema.Literals(["running", "started", "incompatible", "not running"]),
+    version: Schema.optionalKey(Schema.String),
+    pid: Schema.optionalKey(Schema.Number),
+  }),
+  defaults: Schema.Struct({
+    agent: Schema.NullOr(Schema.String),
+    harness: Schema.NullOr(Schema.String),
+    runtime: Schema.NullOr(Schema.String),
+  }).annotate({ description: "defaultVibestAgent, defaultVibestHarness and defaultVibestRuntime; null when unset" }),
+  harnesses: Schema.Array(
+    Schema.Struct({
+      id: Schema.String,
+      state: Schema.Literals(["ready", "failed", "outdated", "missing", "setup", "plugin"]),
+      models: Schema.optionalKey(Schema.Number),
+      defaultModel: Schema.optionalKey(Schema.String),
+      fix: Schema.optionalKey(Schema.String),
+    }),
+  ),
+  runtimes: Schema.Array(
+    Schema.Struct({
+      id: Schema.String,
+      version: Schema.optionalKey(Schema.String),
+      state: Schema.String,
+      optional: Schema.Boolean.annotate({
+        description: "Not running while another runtime works, so not an issue",
+      }),
+      fix: Schema.optionalKey(Schema.String),
+      hooks: Schema.optionalKey(Schema.Array(Schema.Struct({ harness: Schema.String, state: Schema.String }))),
+    }),
+  ),
+  agents: Schema.Array(Schema.String),
+  plugins: Schema.Struct({ yours: Schema.Array(Schema.String), builtin: Schema.Number }),
+  issues: Schema.Array(DoctorIssue),
+})
+
 export const CLI_OUTPUTS = {
+  Doctor,
   ProjectCloned: Cloned,
   SkillList: Schema.Struct({
     data: Schema.Array(Schema.Struct({ name: Schema.String, description: Schema.String })),
