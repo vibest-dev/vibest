@@ -1,6 +1,6 @@
 import type { VibestAttention } from "@vibest/state/project-focus"
 import type { ProjectGroup } from "@vibest/state/project-groups"
-import type { VibestProject, VibestSession } from "@vibest/state/vibest-model"
+import type { IssueUpdate, VibestProject, VibestSession } from "@vibest/state/vibest-model"
 import { describe, expect, it } from "vitest"
 
 import type { HubAutomation } from "../../shared/hub-data.ts"
@@ -8,8 +8,11 @@ import { followedTop, type StartRequest } from "../../shared/project-page.ts"
 import {
   actionText,
   attentionTarget,
+  chosenAttention,
   durationText,
   groupAttention,
+  issueUpdate,
+  lastReplyId,
   nextRun,
   triggerLabel,
   oneLine,
@@ -161,4 +164,66 @@ it("oneLine folds a multi-line summary into one line", () => {
   expect(oneLine('Neither can take this.\n\nAutomation "PR review"  failed\n')).toBe(
     'Neither can take this. Automation "PR review" failed',
   )
+})
+
+describe("chosenAttention", () => {
+  it("keeps the selected item when a newer one arrives", () => {
+    expect(chosenAttention(["env:new", "env:a", "env:b"], "env:b")).toBe("env:b")
+  })
+
+  it("falls back to the first item once the selected one leaves the list", () => {
+    expect(chosenAttention(["env:a", "env:c"], "env:b")).toBe("env:a")
+  })
+
+  it("picks the first item when nothing is selected", () => {
+    expect(chosenAttention(["env:a", "env:b"], null)).toBe("env:a")
+  })
+})
+
+describe("lastReplyId", () => {
+  const reply = (sessionId: string, id: string) => ({
+    environmentId: "env_local",
+    sessionId,
+    reply: { id, created: 0, reply: `Reply ${id}` },
+  })
+
+  const ref = { environmentId: "env_local", sessionId: "ses_1" }
+
+  it("changes when the same session replies again", () => {
+    const before = [reply("ses_1", "r1"), reply("ses_2", "r2")]
+
+    expect(lastReplyId(before, ref)).toBe("r1")
+    expect(lastReplyId([...before, reply("ses_1", "r3")], ref)).toBe("r3")
+  })
+
+  it("is null before the session replied", () => {
+    expect(lastReplyId([reply("ses_2", "r2")], ref)).toBeNull()
+  })
+})
+
+describe("issueUpdate", () => {
+  const update = (issueId: string, status: "todo" | "in_progress", environmentId = "env_local"): IssueUpdate => ({
+    issueId,
+    projectId: "prj_1",
+    number: 7,
+    title: "Fix it",
+    status,
+    sessions: [],
+    artifacts: [],
+    createdAt: 0,
+    updatedAt: 0,
+    environmentId,
+  })
+
+  it("returns the feed's copy of the item's issue", () => {
+    const item = { ...ask("att_1", "prj_1"), issueId: "iss_1" }
+
+    expect(issueUpdate([update("iss_2", "todo"), update("iss_1", "in_progress")], item)?.status).toBe("in_progress")
+  })
+
+  it("ignores the same issue id on another environment", () => {
+    const item = { ...ask("att_1", "prj_1"), issueId: "iss_1" }
+
+    expect(issueUpdate([update("iss_1", "in_progress", "env_other")], item)).toBeNull()
+  })
 })
