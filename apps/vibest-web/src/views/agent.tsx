@@ -35,7 +35,8 @@ import {
   Text,
   toastManager,
 } from "@vibest/ui"
-import { Option, Predicate, Schema as EffectSchema } from "effect"
+import type { Schema as EffectSchema } from "effect"
+import { Predicate } from "effect"
 import {
   ArchiveIcon,
   BrainIcon,
@@ -306,61 +307,6 @@ function PartContent({ where, partRef, version }: { where: Where; partRef: strin
   )
 }
 
-function ToolView({ part, where }: { part: Schema.ToolPart; where: Where }) {
-  const { title, ref } = part.callProviderMetadata.vibest
-  const state = TOOL_STATE[part.state]
-
-  return (
-    <ChatFold
-      label={
-        <>
-          <Glyph icon={WrenchIcon} />
-          <Text weight="medium">{part.toolName}</Text>
-          {title === "" ? null : (
-            <Text mono size="xs" tone="muted" truncate>
-              {title}
-            </Text>
-          )}
-          <Text size="xs" tone={state.tone}>
-            {state.label}
-          </Text>
-        </>
-      }
-    >
-      <PartContent partRef={ref} version={part.state} where={where} />
-    </ChatFold>
-  )
-}
-
-const RUN = /^\s*vibest\s+run\b/
-
-const RUN_TITLE = /--title\s+(?:"([^"]+)"|'([^']+)')/
-
-const runCommand = (part: Part): string | null => {
-  if (part.type !== "dynamic-tool" || part.state !== "output-available") return null
-
-  const command = Predicate.isObject(part.input) && "command" in part.input ? part.input.command : undefined
-
-  return Predicate.isString(command) && RUN.test(command) ? command : null
-}
-
-const Ack = EffectSchema.Struct({
-  sessionId: EffectSchema.String,
-  environmentId: EffectSchema.optional(EffectSchema.NullOr(EffectSchema.String)),
-})
-
-const decodeAck = EffectSchema.decodeUnknownOption(Ack)
-
-const decodeAckLine = EffectSchema.decodeUnknownOption(EffectSchema.fromJsonString(Ack))
-
-const ackOf = (output: EffectSchema.Json) =>
-  Predicate.isString(output)
-    ? output
-        .split("\n")
-        .map((line) => Option.getOrUndefined(decodeAckLine(line.trim())))
-        .findLast(Predicate.isNotUndefined)
-    : Option.getOrUndefined(decodeAck(output))
-
 const OUTCOME = {
   completed: "Done",
   failed: "Failed",
@@ -422,45 +368,19 @@ function Helper({ title, child, delegation }: { title: string; child: VibestSess
   )
 }
 
-function DelegatedRun({
-  part,
-  command,
-  where,
-  delegation,
-}: {
-  part: Schema.ToolPart
-  command: string
-  where: Where
-  delegation: Delegation
-}) {
+function Launched({ launch, where, delegation }: { launch: Schema.Launch; where: Where; delegation: Delegation }) {
   const { api } = useApp()
-  const ref = part.callProviderMetadata.vibest.ref
-
-  const read = useQuery({
-    queryKey: ["transcript-part", where.environmentId, where.sessionId, ref, part.state],
-    queryFn: () => api.part(where.sessionId, where.environmentId, ref),
-  })
-
-  const full = read.data
-  const ack = full?.type === "dynamic-tool" && full.state === "output-available" ? ackOf(full.output) : undefined
-  const environmentId = ack?.environmentId ?? where.environmentId
+  const environmentId = launch.environmentId ?? where.environmentId
 
   const listed = delegation.sessions.find(
-    (s) => s.session.sessionId === ack?.sessionId && s.session.environmentId === environmentId,
+    (s) => s.session.sessionId === launch.sessionId && s.session.environmentId === environmentId,
   )
 
   const fetched = useQuery({
-    queryKey: sessionKey(environmentId, ack?.sessionId ?? ""),
-    queryFn: () => api.session(ack!.sessionId, environmentId),
-    enabled: ack !== undefined && listed === undefined,
+    queryKey: sessionKey(environmentId, launch.sessionId),
+    queryFn: () => api.session(launch.sessionId, environmentId),
+    enabled: listed === undefined,
   })
-
-  if (!read.isPending && ack === undefined)
-    return (
-      <ChatTurn role="assistant">
-        <ToolView part={part} where={where} />
-      </ChatTurn>
-    )
 
   const session = fetched.data?.session
 
@@ -475,8 +395,7 @@ function DelegatedRun({
       branch: "",
     })
 
-  const quoted = RUN_TITLE.exec(command)
-  const title = quoted?.[1] ?? quoted?.[2] ?? child?.session.title ?? "Delegated task"
+  const title = launch.title ?? child?.session.title ?? "Delegated task"
 
   return (
     <>
@@ -506,8 +425,31 @@ function PartView({ part, role, where }: { part: Part; role: "user" | "assistant
           <PartContent partRef={part.providerMetadata.vibest.ref} version="" where={where} />
         </ChatFold>
       )
-    case "dynamic-tool":
-      return <ToolView part={part} where={where} />
+    case "dynamic-tool": {
+      const { title, ref } = part.callProviderMetadata.vibest
+      const state = TOOL_STATE[part.state]
+
+      return (
+        <ChatFold
+          label={
+            <>
+              <Glyph icon={WrenchIcon} />
+              <Text weight="medium">{part.toolName}</Text>
+              {title === "" ? null : (
+                <Text mono size="xs" tone="muted" truncate>
+                  {title}
+                </Text>
+              )}
+              <Text size="xs" tone={state.tone}>
+                {state.label}
+              </Text>
+            </>
+          }
+        >
+          <PartContent partRef={ref} version={part.state} where={where} />
+        </ChatFold>
+      )
+    }
 
     case "data-vibest-edit":
       return (
@@ -550,16 +492,16 @@ function MessageView({
   for (const part of message.parts) {
     const last = groups.at(-1)
 
-    if (runCommand(part) !== null || last === undefined || runCommand(last[0]!) !== null) groups.push([part])
+    if (part.type === "data-vibest-session" || last === undefined || last[0]!.type === "data-vibest-session")
+      groups.push([part])
     else last.push(part)
   }
 
   return groups.map((parts, g) => {
     const first = parts[0]!
-    const command = runCommand(first)
 
-    return command !== null && first.type === "dynamic-tool" ? (
-      <DelegatedRun command={command} delegation={delegation} key={g} part={first} where={where} />
+    return first.type === "data-vibest-session" ? (
+      <Launched delegation={delegation} key={g} launch={first.data} where={where} />
     ) : (
       <ChatTurn key={g} role={message.role}>
         {parts.map((part, i) => (

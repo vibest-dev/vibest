@@ -75,10 +75,6 @@ const open = async (messages: readonly T.Message[], extra: ReadonlyArray<readonl
     ),
   )
 
-  for (const part of messages.flatMap((m) => m.parts))
-    if (part.type === "dynamic-tool")
-      answers.set(`${TRANSCRIPT}?${new URLSearchParams({ part: part.callProviderMetadata.vibest.ref })}`, { part })
-
   const app = mount(`/p/prj_000000000001TestTestTestTe/agents/${RUNNER}`, answers)
 
   mounted.push(app)
@@ -118,7 +114,7 @@ describe("Delegated runs", () => {
         .getAttribute("href"),
     ).toContain(FINISHER)
     expect(document.querySelectorAll("[data-slot=task-pill]")).toHaveLength(1)
-    expect(document.querySelectorAll("[data-slot=chat-fold]")).toHaveLength(2)
+    expect(document.querySelectorAll("[data-slot=chat-fold]")).toHaveLength(3)
   })
 
   it("agy: a run_command that ran vibest run pairs with its helper and shows the helper's real state", async () => {
