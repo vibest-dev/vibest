@@ -13,6 +13,7 @@ import {
   runningTool,
   say,
   sessions,
+  STUCK,
   text,
   thought,
   tool,
@@ -91,6 +92,7 @@ describe("Agent view", () => {
     expect(within(header).getByText("Working")).toBeDefined()
     expect(within(header).getByText("pi")).toBeDefined()
     expect(within(header).getByText("I-1")).toBeDefined()
+    expect(within(header).getByText("In loaded messages")).toBeDefined()
     expect(within(header).getByText("+3")).toBeDefined()
     expect(within(header).getByText("−1")).toBeDefined()
     expect(within(header).getByRole("button", { name: "Stop" })).toBeDefined()
@@ -348,7 +350,15 @@ describe("Agent view", () => {
         "GET /api/session",
         {
           data: sessions.map((s) =>
-            s.sessionId === FINISHER ? { ...s, parentSessionId: RUNNER, createdAt: 10, activeAt: 70_000 } : s,
+            s.sessionId === FINISHER
+              ? {
+                  ...s,
+                  parentSessionId: RUNNER,
+                  createdAt: 10,
+                  activeAt: 70_000,
+                  execution: { executionId: 1, outcome: "completed", summary: "No findings", endedAt: 70_000 },
+                }
+              : s,
           ),
           cursor: {},
           environments: [],
@@ -366,6 +376,32 @@ describe("Agent view", () => {
         .getByRole("link", { name: /Finisher/ })
         .getAttribute("href"),
     ).toContain(FINISHER)
-    expect(within(card).getByText("1 of 1 done · reported back to this agent")).toBeDefined()
+    expect(within(card).getByText("No findings")).toBeDefined()
+  })
+
+  it("shows a helper that waits for permission as Needs you, not done", async () => {
+    await open([
+      [
+        TRANSCRIPT,
+        transcriptPage(
+          [say("m1", "assistant", tool("t1", "bash", 'vibest run --title "Review the rebase" -- check it'))],
+          {},
+        ),
+      ],
+      [
+        "GET /api/session",
+        {
+          data: sessions.map((s) => (s.sessionId === STUCK ? { ...s, parentSessionId: RUNNER } : s)),
+          cursor: {},
+          environments: [],
+        },
+      ],
+    ])
+
+    await waitFor(() => expect(document.querySelector("[data-slot=task-card]")?.textContent).toContain("Needs you"))
+    const card = document.querySelector("[data-slot=task-card]") as HTMLElement
+
+    expect(within(card).getAllByText("Needs you")).toHaveLength(2)
+    expect(within(card).queryByText(/Done/)).toBeNull()
   })
 })

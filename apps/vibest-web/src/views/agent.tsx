@@ -3,7 +3,7 @@ import { useNavigate } from "@tanstack/react-router"
 import type { Transcript as Schema } from "@vibest/schema/transcript"
 import { type AgentCard, firstBranch } from "@vibest/state/project-focus"
 import type { ProjectMember } from "@vibest/state/project-groups"
-import { relativeTime, shownStatus, type VibestSession } from "@vibest/state/vibest-model"
+import { relativeTime, shownStatus, statusLabel, type VibestSession } from "@vibest/state/vibest-model"
 import {
   AlertDialog,
   AlertDialogClose,
@@ -70,6 +70,7 @@ interface AgentProps {
 interface Edits {
   readonly added: number
   readonly removed: number
+  readonly partial: boolean
 }
 
 interface HeaderProps extends AgentProps {
@@ -137,6 +138,11 @@ export function AgentHeader({ card, member, issuesOn, edits }: HeaderProps) {
           )}
           {edits.added + edits.removed === 0 ? null : (
             <Inline gap="xs">
+              {edits.partial ? (
+                <Text nowrap size="xs" tone="muted">
+                  In loaded messages
+                </Text>
+              ) : null}
               <Text mono nowrap size="xs" tone="success">
                 +{edits.added}
               </Text>
@@ -301,6 +307,14 @@ function PartContent({ where, partRef, version }: { where: Where; partRef: strin
   )
 }
 
+const OUTCOME = {
+  completed: "Done",
+  failed: "Failed",
+  interrupted: "Interrupted",
+  lost: "Lost",
+  not_started: "Not started",
+} as const
+
 const RUN_TITLE = /--title\s+"([^"]+)"/
 
 const elapsed = (ms: number) => {
@@ -327,8 +341,20 @@ function Delegated({
     )
 
   const status = shownStatus(child)
-  const working = status === "working" || (child.session.state === "running" && status === "unknown")
+  const working = status === "working"
+  const execution = child.session.execution
+  const finished = !working && execution?.outcome === "completed"
   const took = elapsed((working ? Date.now() : child.session.activeAt) - child.session.createdAt)
+
+  const word = working
+    ? "Working"
+    : finished
+      ? `Done in ${took}`
+      : child.session.state === "queued"
+        ? "Queued"
+        : execution?.outcome
+          ? OUTCOME[execution.outcome]
+          : statusLabel(status)
 
   return (
     <>
@@ -337,8 +363,8 @@ function Delegated({
         {title}
       </TaskPill>
       <TaskCard
-        done={!working}
-        footer={working ? "Working…" : "1 of 1 done · reported back to this agent"}
+        footer={working ? "Working…" : finished ? execution?.summary || "Finished" : word}
+        state={working ? "working" : finished ? "done" : "stopped"}
         rows={
           <TaskRow
             chip={child.session.harness}
@@ -348,7 +374,7 @@ function Delegated({
             link={agentLink(member, child.session.sessionId)}
           />
         }
-        status={working ? "Working" : `Done in ${took}`}
+        status={word}
         title={title}
       />
     </>
@@ -550,15 +576,15 @@ function useConversation(
     next: () => helpers[used++],
   }
 
-  const edits = (transcript?.messages ?? [])
-    .flatMap((m) => m.parts)
-    .reduce(
-      (sum, part) =>
-        part.type === "data-vibest-edit"
-          ? { added: sum.added + part.data.added, removed: sum.removed + part.data.removed }
-          : sum,
-      { added: 0, removed: 0 },
-    )
+  const edited = (transcript?.messages ?? []).flatMap((m) =>
+    m.parts.flatMap((part) => (part.type === "data-vibest-edit" ? [part.data] : [])),
+  )
+
+  const edits = {
+    added: edited.reduce((n, e) => n + e.added, 0),
+    removed: edited.reduce((n, e) => n + e.removed, 0),
+    partial: transcript !== null && transcript.before !== null,
+  }
 
   return {
     edits,

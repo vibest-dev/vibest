@@ -9,7 +9,7 @@ const View = () => {
   const ref = React.useRef<HTMLDivElement>(null)
 
   return (
-    <ChatView footer={null} header="Agent" onScroll={() => {}} scrollRef={ref}>
+    <ChatView footer={<textarea aria-label="Draft" />} header="Agent" onScroll={() => {}} scrollRef={ref}>
       <p>Hello</p>
     </ChatView>
   )
@@ -41,6 +41,9 @@ describe("ChatView", () => {
     fireEvent.scroll(scroll)
     fireEvent.click(screen.getByRole("button", { name: "Scroll to the latest message" }))
     expect(scrollTo).toHaveBeenCalledWith({ top: 2000, behavior: "smooth" })
+    expect(screen.getByRole("button", { name: "Scroll to the latest message" }).parentElement).toBe(
+      scroll.parentElement,
+    )
 
     place(scroll, { top: 1450, height: 2000, client: 500 })
     fireEvent.scroll(scroll)

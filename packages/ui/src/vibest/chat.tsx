@@ -21,33 +21,35 @@ export function ChatView({
   const [away, setAway] = React.useState(false)
 
   return (
-    <div className="relative flex h-full flex-col" data-slot="chat-view">
+    <div className="flex h-full flex-col" data-slot="chat-view">
       <header className="border-b">
         <div className="mx-auto w-full max-w-4xl p-4">{header}</div>
       </header>
-      <div
-        className="min-h-0 flex-1 overflow-y-auto [mask-image:linear-gradient(to_bottom,transparent,black_24px,black_calc(100%-32px),transparent)]"
-        data-slot="chat-scroll"
-        onScroll={(event) => {
-          const el = event.currentTarget
+      <div className="relative min-h-0 flex-1">
+        <div
+          className="h-full overflow-y-auto [mask-image:linear-gradient(to_bottom,transparent,black_24px,black_calc(100%-32px),transparent)]"
+          data-slot="chat-scroll"
+          onScroll={(event) => {
+            const el = event.currentTarget
 
-          setAway(el.scrollHeight - el.scrollTop - el.clientHeight > 160)
-          onScroll()
-        }}
-        ref={scrollRef}
-      >
-        <div className="mx-auto flex w-full max-w-4xl flex-col gap-3 p-4">{children}</div>
-      </div>
-      {away ? (
-        <button
-          aria-label="Scroll to the latest message"
-          className="absolute start-1/2 bottom-24 flex size-9 -translate-x-1/2 items-center justify-center rounded-full border bg-popover text-muted-foreground shadow-md/10"
-          onClick={() => scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: "smooth" })}
-          type="button"
+            setAway(el.scrollHeight - el.scrollTop - el.clientHeight > 160)
+            onScroll()
+          }}
+          ref={scrollRef}
         >
-          <ArrowDownIcon className="size-4" />
-        </button>
-      ) : null}
+          <div className="mx-auto flex w-full max-w-4xl flex-col gap-3 p-4">{children}</div>
+        </div>
+        {away ? (
+          <button
+            aria-label="Scroll to the latest message"
+            className="absolute start-1/2 bottom-3 flex size-9 -translate-x-1/2 items-center justify-center rounded-full border bg-popover text-muted-foreground shadow-md/10"
+            onClick={() => scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: "smooth" })}
+            type="button"
+          >
+            <ArrowDownIcon className="size-4" />
+          </button>
+        ) : null}
+      </div>
       {footer ? <div className="mx-auto w-full max-w-4xl px-4 pb-4">{footer}</div> : null}
     </div>
   )
@@ -80,13 +82,13 @@ export function TaskPill({ children }: { children: React.ReactNode }): React.Rea
 
 export function TaskCard({
   title,
-  done,
+  state,
   status,
   rows,
   footer,
 }: {
   title: React.ReactNode
-  done: boolean
+  state: "working" | "done" | "stopped"
   status: React.ReactNode
   rows: React.ReactNode
   footer: React.ReactNode
@@ -99,7 +101,8 @@ export function TaskCard({
       </div>
       <div className="flex flex-col gap-1">{rows}</div>
       <div className="flex items-center gap-2 border-t pt-2 text-muted-foreground text-xs">
-        {done ? <CheckIcon className="size-3.5 text-success" /> : <LoaderIcon className="size-3.5 animate-spin" />}
+        {state === "done" ? <CheckIcon className="size-3.5 text-success" /> : null}
+        {state === "working" ? <LoaderIcon className="size-3.5 animate-spin" /> : null}
         {footer}
       </div>
     </section>
