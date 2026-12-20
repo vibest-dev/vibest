@@ -3,7 +3,11 @@
 
 use std::future::Future;
 
-use vibest_api::types::{AttentionInfo, EnvironmentInfo, EnvironmentInfoKind, Event, IssueInfo};
+use serde_json::Value;
+use tokio::sync::{mpsc, oneshot};
+use vibest_api::types::{
+    AttentionInfo, AttentionResolveInput, AutomationInfo, EnvironmentInfo, EnvironmentInfoKind, Event, IssueInfo,
+};
 pub use vibest_api::{Client, Error, Target};
 use vibest_state::watch::Lists;
 
@@ -32,6 +36,85 @@ pub trait Api {
         environment_id: &str,
         project_id: &str,
     ) -> impl Future<Output = Result<Vec<AttentionInfo>, Error>>;
+    /// One environment's automations.
+    fn automations(&self, environment_id: &str) -> impl Future<Output = Result<Vec<AutomationInfo>, Error>>;
+    /// The text on a session's terminal screen (`session.read`).
+    fn screen(&self, environment_id: &str, session_id: &str) -> impl Future<Output = Result<String, Error>>;
+    /// The A2UI messages an open attention item's ui compiles to.
+    fn attention_ui(
+        &self,
+        environment_id: &str,
+        project_id: &str,
+        attention_id: &str,
+    ) -> impl Future<Output = Result<Vec<Value>, Error>>;
+    /// Resolves an attention item; a message goes to its session as the answer.
+    fn resolve(
+        &self,
+        environment_id: &str,
+        project_id: &str,
+        attention_id: &str,
+        message: Option<String>,
+    ) -> impl Future<Output = Result<(), Error>>;
+}
+
+/// What the window asks of vibestd beyond the live snapshot, answered on the connection thread by [`serve`].
+#[derive(Debug)]
+pub enum Call {
+    Screen {
+        environment_id: String,
+        session_id: String,
+        reply: oneshot::Sender<Option<String>>,
+    },
+    AttentionUi {
+        environment_id: String,
+        project_id: String,
+        attention_id: String,
+        reply: oneshot::Sender<Option<Vec<Value>>>,
+    },
+    Resolve {
+        environment_id: String,
+        project_id: String,
+        attention_id: String,
+        message: Option<String>,
+        reply: oneshot::Sender<bool>,
+    },
+}
+
+/// Where the window sends its calls.
+pub type Calls = mpsc::UnboundedSender<Call>;
+
+/// Answers each call until every sender is gone. A failed read answers None, a failed resolve false.
+pub async fn serve<A: Api>(api: A, mut calls: mpsc::UnboundedReceiver<Call>) {
+    while let Some(call) = calls.recv().await {
+        match call {
+            Call::Screen {
+                environment_id,
+                session_id,
+                reply,
+            } => {
+                let _ = reply.send(api.screen(&environment_id, &session_id).await.ok());
+            }
+            Call::AttentionUi {
+                environment_id,
+                project_id,
+                attention_id,
+                reply,
+            } => {
+                let messages = api.attention_ui(&environment_id, &project_id, &attention_id).await;
+                let _ = reply.send(messages.ok());
+            }
+            Call::Resolve {
+                environment_id,
+                project_id,
+                attention_id,
+                message,
+                reply,
+            } => {
+                let done = api.resolve(&environment_id, &project_id, &attention_id, message).await;
+                let _ = reply.send(done.is_ok());
+            }
+        }
+    }
 }
 
 impl EventSource for vibest_api::Events {
@@ -126,5 +209,46 @@ impl Api for Client {
             Ok((page.data, page.cursor.next))
         })
         .await
+    }
+
+    async fn automations(&self, environment_id: &str) -> Result<Vec<AutomationInfo>, Error> {
+        let to = &target(environment_id, None);
+        every_page(|cursor: Option<String>| async move {
+            let page = self.automation_list(to, cursor.as_deref()).await?;
+            Ok((page.data, page.cursor.next))
+        })
+        .await
+    }
+
+    async fn screen(&self, environment_id: &str, session_id: &str) -> Result<String, Error> {
+        let screen = self.session_read(&target(environment_id, None), session_id).await?;
+        Ok(screen.text)
+    }
+
+    async fn attention_ui(
+        &self,
+        environment_id: &str,
+        project_id: &str,
+        attention_id: &str,
+    ) -> Result<Vec<Value>, Error> {
+        let to = &target(environment_id, Some(project_id));
+        Ok(Client::attention_ui(self, to, attention_id).await?.messages)
+    }
+
+    async fn resolve(
+        &self,
+        environment_id: &str,
+        project_id: &str,
+        attention_id: &str,
+        message: Option<String>,
+    ) -> Result<(), Error> {
+        let input = AttentionResolveInput {
+            attention_id: Some(attention_id.into()),
+            all: None,
+            message,
+        };
+        self.attention_resolve(&target(environment_id, Some(project_id)), &input)
+            .await
+            .map(|_| ())
     }
 }

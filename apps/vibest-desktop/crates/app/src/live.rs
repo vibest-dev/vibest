@@ -1,6 +1,6 @@
 //! The connection to vibestd, as the web's LiveStore and its query invalidation do it (apps/vibest-web/src/live.ts,
 //! queries.ts): subscribe to the event stream, read the inventory, read an environment's lists on its
-//! `server.connected`, apply events through the state port, refetch attention and issues where the web does, and on
+//! `server.connected`, apply events through the state port, refetch attention, issues and automations where the web does, and on
 //! stream end show "Reconnecting to vibest…", wait and start again. Each change is published as a shared [`Snapshot`];
 //! an event that changes nothing publishes nothing.
 //!
@@ -12,7 +12,7 @@ use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use tokio::sync::{Notify, watch};
-use vibest_api::types::{AttentionInfo, Event, IssueInfo};
+use vibest_api::types::{AttentionInfo, AutomationInfo, Event, IssueInfo};
 use vibest_state::Watched;
 use vibest_state::watch::{RECONNECTING, apply_event, apply_lists, empty_state, with_inventory};
 
@@ -38,6 +38,8 @@ pub struct Snapshot {
     pub state: Watched,
     pub attention: HashMap<ProjectKey, Vec<AttentionInfo>>,
     pub issues: HashMap<ProjectKey, Vec<IssueInfo>>,
+    /// By environment id.
+    pub automations: HashMap<String, Vec<AutomationInfo>>,
     pub problem: Option<Problem>,
 }
 
@@ -47,6 +49,7 @@ impl Default for Snapshot {
             state: empty_state(CONNECTING),
             attention: HashMap::new(),
             issues: HashMap::new(),
+            automations: HashMap::new(),
             problem: None,
         }
     }
@@ -143,6 +146,7 @@ impl<A: Api> Live<A> {
             Event::ProjectUpdated(e) => {
                 let (environment_id, project_id) = (e.environment_id.as_str(), e.data.project.project_id.as_str());
                 self.refresh_attention(environment_id, project_id).await;
+                self.read_automations(environment_id).await;
                 // A project added after its environment's lists were read (`vibest project add`).
                 let key = (environment_id.to_string(), project_id.to_string());
                 if !self.snapshot.issues.contains_key(&key) {
@@ -188,7 +192,14 @@ impl<A: Api> Live<A> {
             self.refresh_attention(environment_id, &project_id).await;
             self.read_issues(environment_id, &project_id).await;
         }
+        self.read_automations(environment_id).await;
         true
+    }
+
+    async fn read_automations(&mut self, environment_id: &str) {
+        if let Ok(automations) = self.api.automations(environment_id).await {
+            self.snapshot.automations.insert(environment_id.into(), automations);
+        }
     }
 
     async fn read_issues(&mut self, environment_id: &str, project_id: &str) {

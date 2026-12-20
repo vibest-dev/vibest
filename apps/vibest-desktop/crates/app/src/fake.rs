@@ -6,7 +6,7 @@ use std::collections::{HashMap, VecDeque};
 use std::rc::Rc;
 
 use serde_json::Value;
-use vibest_api::types::{AttentionInfo, Event, IssueInfo};
+use vibest_api::types::{AttentionInfo, AutomationInfo, Event, IssueInfo};
 use vibest_state::watch::Lists;
 
 use crate::api::{Api, Error, EventSource, Inventory};
@@ -33,6 +33,12 @@ pub struct FakeData {
     pub lists: HashMap<String, Lists>,
     pub issues: HashMap<ProjectKey, Vec<IssueInfo>>,
     pub attention: HashMap<ProjectKey, Vec<AttentionInfo>>,
+    /// By environment id.
+    pub automations: HashMap<String, Vec<AutomationInfo>>,
+    /// Screen text by session id.
+    pub screens: HashMap<String, String>,
+    /// A2UI messages by attention id.
+    pub uis: HashMap<String, Vec<Value>>,
     /// Every call, as `"lists <environment>"`, `"attention <environment> <project>"` and so on.
     pub calls: Vec<String>,
 }
@@ -64,7 +70,7 @@ impl FakeApi {
         self.0.borrow_mut().calls.push(call);
     }
 
-    /// The inventory, lists, issues and attention of a state fixture, and its events on one stream that stays open; a
+    /// The inventory, lists, issues, attention, automations and screens of a state fixture, and its events on one stream that stays open; a
     /// fixture with no events is a vibestd that is not running.
     pub fn from_state_fixture(fixture: &Value) -> Result<Self, serde_json::Error> {
         let mut data = FakeData::default();
@@ -101,6 +107,14 @@ impl FakeApi {
                     }
                 }
             }
+        }
+        for (environment_id, list) in fixture["automations"].as_object().into_iter().flatten() {
+            data.automations
+                .insert(environment_id.clone(), serde_json::from_value(list.clone())?);
+        }
+        for (session_id, text) in fixture["screens"].as_object().into_iter().flatten() {
+            data.screens
+                .insert(session_id.clone(), text.as_str().unwrap_or_default().into());
         }
         if !events.is_empty() {
             data.streams.push_back(Stream::Events { events, open: true });
@@ -149,5 +163,47 @@ impl Api for FakeApi {
         self.call(format!("attention {environment_id} {project_id}"));
         let key = (environment_id.to_string(), project_id.to_string());
         Ok(self.0.borrow().attention.get(&key).cloned().unwrap_or_default())
+    }
+
+    async fn automations(&self, environment_id: &str) -> Result<Vec<AutomationInfo>, Error> {
+        self.call(format!("automations {environment_id}"));
+        Ok(self
+            .0
+            .borrow()
+            .automations
+            .get(environment_id)
+            .cloned()
+            .unwrap_or_default())
+    }
+
+    async fn screen(&self, environment_id: &str, session_id: &str) -> Result<String, Error> {
+        self.call(format!("screen {environment_id} {session_id}"));
+        self.0.borrow().screens.get(session_id).cloned().ok_or_else(not_running)
+    }
+
+    async fn attention_ui(
+        &self,
+        environment_id: &str,
+        _project_id: &str,
+        attention_id: &str,
+    ) -> Result<Vec<Value>, Error> {
+        self.call(format!("ui {environment_id} {attention_id}"));
+        self.0.borrow().uis.get(attention_id).cloned().ok_or_else(not_running)
+    }
+
+    async fn resolve(
+        &self,
+        environment_id: &str,
+        project_id: &str,
+        attention_id: &str,
+        message: Option<String>,
+    ) -> Result<(), Error> {
+        let answer = message.map(|m| format!(" {m}")).unwrap_or_default();
+        self.call(format!("resolve {environment_id} {attention_id}{answer}"));
+        let key = (environment_id.to_string(), project_id.to_string());
+        if let Some(list) = self.0.borrow_mut().attention.get_mut(&key) {
+            list.retain(|a| a.attention_id.as_str() != attention_id);
+        }
+        Ok(())
     }
 }
