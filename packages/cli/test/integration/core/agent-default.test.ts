@@ -22,7 +22,7 @@ const started = (
   options: {
     readonly replaceCoordinator?: boolean
     readonly withoutAgent?: boolean
-    readonly defaultAgent?: string
+    readonly defaultVibestAgent?: string
   } = {},
 ) =>
   makePlugins(options.withoutAgent === true ? [] : [agentCandidate]).pipe(
@@ -72,7 +72,10 @@ const started = (
     Effect.provide(runtimesLayer),
     Effect.provide(Agents.layer),
     Effect.provide(memoryPluginHost),
-    Effect.provideService(Defaults, Effect.succeed({ defaultHarness: "claude", defaultAgent: options.defaultAgent })),
+    Effect.provideService(
+      Defaults,
+      Effect.succeed({ defaultVibestHarness: "claude", defaultVibestAgent: options.defaultVibestAgent }),
+    ),
     Effect.scoped,
   )
 
@@ -89,16 +92,16 @@ describe("session.agent.choose", () => {
     }),
   )
 
-  it.effect("defaultAgent replaces general for an entry, and a spawned session stays general", () =>
+  it.effect("defaultVibestAgent replaces general for an entry, and a spawned session stays general", () =>
     Effect.gen(function* () {
-      assert.strictEqual((yield* started(facts(), { defaultAgent: "coordinator" })).agent, "coordinator")
-      assert.strictEqual((yield* started(facts("ses_parent"), { defaultAgent: "coordinator" })).agent, "general")
+      assert.strictEqual((yield* started(facts(), { defaultVibestAgent: "coordinator" })).agent, "coordinator")
+      assert.strictEqual((yield* started(facts("ses_parent"), { defaultVibestAgent: "coordinator" })).agent, "general")
     }),
   )
 
   it.effect("the chosen agent's definition sets the harness before session.start.before", () =>
     Effect.gen(function* () {
-      const decision = yield* started(facts(), { replaceCoordinator: true, defaultAgent: "coordinator" })
+      const decision = yield* started(facts(), { replaceCoordinator: true, defaultVibestAgent: "coordinator" })
 
       assert.strictEqual(decision.agent, "coordinator")
       assert.strictEqual(decision.harness, "pi")

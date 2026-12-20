@@ -124,7 +124,7 @@ func onboardEnvIn(dir, releasesURL string) OnboardEnv {
 func saved(t *testing.T, home, key string) string {
 	t.Helper()
 	defaults := savedDefaults(home)
-	value, _ := setting(map[string]*string{"defaultHarness": defaults.DefaultHarness, "defaultRuntime": defaults.DefaultRuntime, "defaultAgent": defaults.DefaultAgent}[key])
+	value, _ := setting(map[string]*string{"defaultVibestHarness": defaults.DefaultVibestHarness, "defaultVibestRuntime": defaults.DefaultVibestRuntime, "defaultVibestAgent": defaults.DefaultVibestAgent}[key])
 	return value
 }
 
@@ -134,14 +134,14 @@ func TestSavedSettingReadsEachDefaultOnItsOwn(t *testing.T) {
 	if err := os.MkdirAll(home, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(home, "vibest.json"), []byte(`{"defaultRuntime":"rex","defaultHarness":42}`), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(home, "vibest.json"), []byte(`{"defaultVibestRuntime":"rex","defaultVibestHarness":42}`), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if saved(t, home, "defaultRuntime") != "rex" {
-		t.Fatal("defaultRuntime")
+	if saved(t, home, "defaultVibestRuntime") != "rex" {
+		t.Fatal("defaultVibestRuntime")
 	}
-	if text, ok := setting(savedDefaults(home).DefaultHarness); ok || text != "" {
-		t.Fatalf("defaultHarness %q %v", text, ok)
+	if text, ok := setting(savedDefaults(home).DefaultVibestHarness); ok || text != "" {
+		t.Fatalf("defaultVibestHarness %q %v", text, ok)
 	}
 }
 
@@ -152,7 +152,7 @@ func TestJSONCReadsCommentsAndTrailingCommasAndSaveRefusesNonPlainJSON(t *testin
 		t.Fatal(err)
 	}
 	config := filepath.Join(home, "vibest.json")
-	jsonc := "// mine\n{ \"url\": \"https://a//b/*c*/\", \"defaultRuntime\": \"rex\", /* agent */ \"defaultHarness\": \"pi\", }\n"
+	jsonc := "// mine\n{ \"url\": \"https://a//b/*c*/\", \"defaultVibestRuntime\": \"rex\", /* agent */ \"defaultVibestHarness\": \"pi\", }\n"
 	if err := os.WriteFile(config, []byte(jsonc), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -167,11 +167,11 @@ func TestJSONCReadsCommentsAndTrailingCommasAndSaveRefusesNonPlainJSON(t *testin
 	if url, _ := parsed.(*sock.Object).Get("url"); url != "https://a//b/*c*/" {
 		t.Fatalf("url %v", url)
 	}
-	if saved(t, home, "defaultRuntime") != "rex" || saved(t, home, "defaultHarness") != "pi" {
+	if saved(t, home, "defaultVibestRuntime") != "rex" || saved(t, home, "defaultVibestHarness") != "pi" {
 		t.Fatal("saved settings not read")
 	}
 	ui := newOnboardUI(true, "")
-	if err := saveDefaults(home, api.ConfigDefaults{DefaultRuntime: new("hc")}, ui); err != nil {
+	if err := saveDefaults(home, api.ConfigDefaults{DefaultVibestRuntime: new("hc")}, ui); err != nil {
 		t.Fatal(err)
 	}
 	if data, _ := os.ReadFile(config); string(data) != jsonc {
@@ -187,11 +187,11 @@ func TestJSONCReadsCommentsAndTrailingCommasAndSaveRefusesNonPlainJSON(t *testin
 	if err := os.WriteFile(filepath.Join(plain, "vibest.json"), []byte(`{"plugins":["-vibest.idle-stop"],"logLevel":"debug"}`), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if err := saveDefaults(plain, api.ConfigDefaults{DefaultRuntime: new("rex")}, ui); err != nil {
+	if err := saveDefaults(plain, api.ConfigDefaults{DefaultVibestRuntime: new("rex")}, ui); err != nil {
 		t.Fatal(err)
 	}
 	data, _ := os.ReadFile(filepath.Join(plain, "vibest.json"))
-	want := "{\n  \"plugins\": [\n    \"-vibest.idle-stop\"\n  ],\n  \"logLevel\": \"debug\",\n  \"defaultRuntime\": \"rex\"\n}\n"
+	want := "{\n  \"plugins\": [\n    \"-vibest.idle-stop\"\n  ],\n  \"logLevel\": \"debug\",\n  \"defaultVibestRuntime\": \"rex\"\n}\n"
 	if string(data) != want {
 		t.Fatalf("saved %q", data)
 	}
@@ -254,7 +254,7 @@ ln -s herdr-core "$HC_INSTALL_DIR/hc"
 	if _, err := os.Stat(filepath.Join(env.BinDir, "hc")); err != nil {
 		t.Fatal("hc not installed")
 	}
-	if saved(t, env.Home, "defaultRuntime") != "hc" {
+	if saved(t, env.Home, "defaultVibestRuntime") != "hc" {
 		t.Fatal("default runtime not saved")
 	}
 	if !anyLine(ui.stdout, func(line string) bool { return strings.Contains(line, "to your PATH to run hc directly") }) {
@@ -294,7 +294,7 @@ func TestChooseRuntimeDeclineMultiPickReuseAndNonInteractive(t *testing.T) {
 	if err != nil || picked != "rex" {
 		t.Fatalf("pick: %q %v", picked, err)
 	}
-	if saved(t, multiEnv.Home, "defaultRuntime") != "rex" {
+	if saved(t, multiEnv.Home, "defaultVibestRuntime") != "rex" {
 		t.Fatal("rex not saved")
 	}
 	reused, err := chooseRuntime(onboardClient(multi), newOnboardUI(true, ""), multiEnv, true)
@@ -336,7 +336,7 @@ func TestOnboardRefusesNonInteractiveAndSavesRuntimeAndHarness(t *testing.T) {
 	if err := runOnboardWith(onboardClient(socket), ui, env); err != nil {
 		t.Fatal(err)
 	}
-	if saved(t, env.Home, "defaultRuntime") != "hc" || saved(t, env.Home, "defaultHarness") != "pi" || saved(t, env.Home, "defaultAgent") != "general" {
+	if saved(t, env.Home, "defaultVibestRuntime") != "hc" || saved(t, env.Home, "defaultVibestHarness") != "pi" || saved(t, env.Home, "defaultVibestAgent") != "general" {
 		t.Fatal("defaults not saved")
 	}
 	if len(installed) != 1 {
@@ -355,7 +355,7 @@ func TestOnboardRefusesNonInteractiveAndSavesRuntimeAndHarness(t *testing.T) {
 	if err := runOnboardWith(onboardClient(socket), newOnboardUI(true, "\ny\n\n"), env); err != nil {
 		t.Fatal(err)
 	}
-	if saved(t, env.Home, "defaultHarness") != "pi" {
+	if saved(t, env.Home, "defaultVibestHarness") != "pi" {
 		t.Fatal("Enter did not keep the saved harness")
 	}
 }
@@ -459,12 +459,12 @@ func TestOnboardFailsWithoutAUsableHarnessOrAPlainConfig(t *testing.T) {
 	}
 
 	config := filepath.Join(env.Home, "vibest.json")
-	commented := "// mine\n{ \"defaultAgent\": \"general\" }\n"
+	commented := "// mine\n{ \"defaultVibestAgent\": \"general\" }\n"
 	if err := os.WriteFile(config, []byte(commented), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	err = runOnboardWith(onboardClient(socket), newOnboardUI(true, "\n"), env)
-	if err == nil || !strings.Contains(err.Error(), "has comments or is not plain JSON, so vibest onboard cannot save defaultAgent, defaultHarness or defaultRuntime") {
+	if err == nil || !strings.Contains(err.Error(), "has comments or is not plain JSON, so vibest onboard cannot save defaultVibestAgent, defaultVibestHarness or defaultVibestRuntime") {
 		t.Fatalf("commented config: %v", err)
 	}
 	if data, _ := os.ReadFile(config); string(data) != commented {

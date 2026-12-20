@@ -78,11 +78,11 @@ export const builtinsNode = LayerNode.make({
 })
 
 export interface ConfiguredDefaults {
-  readonly defaultHarness: string | undefined
-  readonly defaultAgent: string | undefined
+  readonly defaultVibestHarness: string | undefined
+  readonly defaultVibestAgent: string | undefined
 }
 
-const NO_DEFAULTS: ConfiguredDefaults = { defaultHarness: undefined, defaultAgent: undefined }
+const NO_DEFAULTS: ConfiguredDefaults = { defaultVibestHarness: undefined, defaultVibestAgent: undefined }
 
 export const Defaults = Context.Reference<Effect.Effect<ConfiguredDefaults>>("@vibest/Plugins/Defaults", {
   defaultValue: () => Effect.succeed(NO_DEFAULTS),
@@ -462,7 +462,7 @@ export const makeHost = (options: { readonly timeout?: Duration.Input } = {}) =>
 
       const event: VibestPlugin.AgentChooseBefore = {
         ...input,
-        agent: input.parentSessionId === undefined ? (yield* configured).defaultAgent : undefined,
+        agent: input.parentSessionId === undefined ? (yield* configured).defaultVibestAgent : undefined,
       }
 
       const choose = (draft: VibestPlugin.AgentChooseBefore) => {
@@ -567,7 +567,7 @@ export const makeHost = (options: { readonly timeout?: Duration.Input } = {}) =>
         if (stopped !== undefined) return yield* refusal(stopped)
 
         if (event.harness === undefined) {
-          event.harness = (yield* configured).defaultHarness
+          event.harness = input.parentSessionId === undefined ? (yield* configured).defaultVibestHarness : undefined
 
           if (event.harness !== undefined) decisions.harness = "default"
         }

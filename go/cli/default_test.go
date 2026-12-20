@@ -200,7 +200,7 @@ func TestDefaultNoRuntimeDetectedFallsBackToChooseRuntimeAndSendsNoHarnessOfItsO
 	if err != nil || outcome.Exec {
 		t.Fatalf("%+v %v", outcome, err)
 	}
-	if saved(t, env.Home, "defaultRuntime") != "rex" || saved(t, env.Home, "defaultHarness") != "" || saved(t, env.Home, "defaultAgent") != "" {
+	if saved(t, env.Home, "defaultVibestRuntime") != "rex" || saved(t, env.Home, "defaultVibestHarness") != "" || saved(t, env.Home, "defaultVibestAgent") != "" {
 		t.Fatal("only the runtime is saved")
 	}
 	if len(launches) != 1 {
@@ -249,7 +249,7 @@ func TestDefaultAgentPickerOnATerminalPreselectsTheDefaultAndIsSkippedOtherwise(
 	start(entryArgs{Detach: true}, newOnboardUI(false, ""))
 	start(entryArgs{Detach: true}, newOnboardUI(true, "\n"))
 	start(entryArgs{Detach: true, Agent: new("reviewer")}, newOnboardUI(true, ""))
-	if err := saveDefaults(env.Home, api.ConfigDefaults{DefaultAgent: new("coordinator")}, newOnboardUI(false, "")); err != nil {
+	if err := saveDefaults(env.Home, api.ConfigDefaults{DefaultVibestAgent: new("coordinator")}, newOnboardUI(false, "")); err != nil {
 		t.Fatal(err)
 	}
 	start(entryArgs{Detach: true}, newOnboardUI(true, "\n"))

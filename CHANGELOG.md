@@ -9,16 +9,22 @@ release. Each release lists what broke, who is affected and how to migrate under
 
 - **Bare `vibest` no longer starts `coordinator` by default** (users of bare `vibest`; plugin authors relying on the
   built-in `vibest.agent` choice): a new root session runs as `general` unless `--agent` or the new `vibest.json` key
-  `defaultAgent` names another; `vibest run` without `--agent` always starts `general`. Bare `vibest` starting a new session on an
-  interactive terminal shows an agent picker with `defaultAgent`, else `general`, preselected; `vibest onboard` offers the
-  choice and saves it as `defaultAgent`. For a root session the `experimental.choose.before` event now starts with `defaultAgent`, and the
-  built-in hook sets `general` only when it is unset. Migrate: set `"defaultAgent": "coordinator"` (or pick it in
-  `vibest onboard`), pick `coordinator` in the picker, or pass `--agent coordinator` to keep the old behaviour. Bare
-  `vibest` on a plain terminal no longer asks for a harness or saves one: it sends only `--harness` when given, and a start
-  with no harness from `--harness`, the agent definition or `defaultHarness` fails naming `--harness` and
-  `vibest onboard`; run `vibest onboard` to save `defaultHarness`. Claude is no longer the built-in default harness:
-  a new session (bare `vibest` or `vibest run` with nothing to inherit) that nothing gives a harness fails instead of
-  starting Claude. Migrate: run `vibest onboard` or set `"defaultHarness": "claude"` in `vibest.json`.
+  `defaultVibestAgent` names another; `vibest run` without `--agent` always starts `general`. Bare `vibest` starting a new
+  session on an interactive terminal shows an agent picker with `defaultVibestAgent`, else `general`, preselected;
+  `vibest onboard` offers the choice and saves it as `defaultVibestAgent`. For a root session the
+  `experimental.choose.before` event now starts with `defaultVibestAgent`, and the built-in hook sets `general` only when
+  it is unset. Migrate: set `"defaultVibestAgent": "coordinator"` (or pick it in `vibest onboard`), pick `coordinator` in
+  the picker, or pass `--agent coordinator` to keep the old behaviour.
+
+- **`defaultHarness` and `defaultRuntime` are renamed `defaultVibestHarness` and `defaultVibestRuntime`** (anyone with
+  them in `vibest.json`): the old keys are no longer read. They apply only to a bare `vibest` (the root session); a child
+  keeps its parent's harness. Migrate: rename them in `vibest.json`, or run `vibest onboard`.
+
+- **No built-in default harness** (users of bare `vibest` without `--harness`): Claude is no longer started when nothing
+  chose a harness. A new root session with no harness from `--harness`, the agent definition, a plugin or
+  `defaultVibestHarness` fails naming `--harness` and `vibest onboard`, and a saved `defaultVibestHarness` that cannot start
+  fails with that harness's status. Bare `vibest` on a plain terminal no longer asks for a harness or saves one; it sends
+  only `--harness` when given. Migrate: run `vibest onboard` or set `"defaultVibestHarness": "claude"` in `vibest.json`.
 
 - **Harness definitions declare `delivery`** (plugin authors): the optional `inbox?: "subscribe" | "poll"` is replaced
   by a required `delivery: "typed" | "pull"`. `pull`: the harness's own integration fetches its inbox (how is its own

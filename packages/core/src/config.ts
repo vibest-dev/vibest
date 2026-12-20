@@ -15,9 +15,9 @@ export * as Config from "./config.ts"
 export interface Loaded {
   readonly plugins: ReadonlyArray<ConfigPlugin.Entry>
   readonly concurrency: Schema.Json | undefined
-  readonly defaultHarness: string | undefined
-  readonly defaultRuntime: string | undefined
-  readonly defaultAgent: string | undefined
+  readonly defaultVibestHarness: string | undefined
+  readonly defaultVibestRuntime: string | undefined
+  readonly defaultVibestAgent: string | undefined
   readonly providers: ConfigProvider.Info | undefined
   readonly codemode: ConfigCodemode.Info | undefined
   readonly worktree: ConfigWorktree.Info | undefined
@@ -30,9 +30,9 @@ export interface Loaded {
 export const empty: Loaded = {
   plugins: [],
   concurrency: undefined,
-  defaultHarness: undefined,
-  defaultRuntime: undefined,
-  defaultAgent: undefined,
+  defaultVibestHarness: undefined,
+  defaultVibestRuntime: undefined,
+  defaultVibestAgent: undefined,
   providers: undefined,
   codemode: undefined,
   worktree: undefined,
@@ -72,9 +72,13 @@ export const merge = (previous: Loaded, read: Read): Loaded => {
   return {
     plugins: found.pluginsInvalid ? previous.plugins : found.plugins,
     concurrency: found.concurrencyInvalid ? previous.concurrency : found.concurrency,
-    defaultHarness: found.defaultHarnessInvalid ? previous.defaultHarness : found.defaultHarness,
-    defaultRuntime: found.defaultRuntimeInvalid ? previous.defaultRuntime : found.defaultRuntime,
-    defaultAgent: found.defaultAgentInvalid ? previous.defaultAgent : found.defaultAgent,
+    defaultVibestHarness: found.defaultVibestHarnessInvalid
+      ? previous.defaultVibestHarness
+      : found.defaultVibestHarness,
+    defaultVibestRuntime: found.defaultVibestRuntimeInvalid
+      ? previous.defaultVibestRuntime
+      : found.defaultVibestRuntime,
+    defaultVibestAgent: found.defaultVibestAgentInvalid ? previous.defaultVibestAgent : found.defaultVibestAgent,
     providers: found.providersProblem === undefined ? found.providers : previous.providers,
     codemode: found.codemodeProblem === undefined ? found.codemode : previous.codemode,
     worktree: found.worktreeInvalid ? previous.worktree : found.worktree,

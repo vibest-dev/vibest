@@ -155,11 +155,14 @@ describe("session start: harness, provider and model are one group", () => {
     ),
   )
 
-  it.effect("4. with no harness yet, the configured default, else none: there is no built-in harness", () =>
+  it.effect("4. with no harness yet, a root takes defaultVibestHarness, else none; a child never does", () =>
     Effect.gen(function* () {
       const started = (saved: string | undefined, input: StartInput = event) =>
         host((h) => h.service.start(input)).pipe(
-          Effect.provideService(Defaults, Effect.succeed({ defaultHarness: saved, defaultAgent: undefined })),
+          Effect.provideService(
+            Defaults,
+            Effect.succeed({ defaultVibestHarness: saved, defaultVibestAgent: undefined }),
+          ),
         )
 
       const plain = yield* started(undefined)
@@ -169,6 +172,7 @@ describe("session start: harness, provider and model are one group", () => {
       assert.strictEqual(saved.harness, "pi")
       assert.deepStrictEqual(saved.decisions, { harness: "default" })
       assert.strictEqual((yield* started("pi", { ...event, harness: "agy" })).harness, "agy")
+      assert.strictEqual((yield* started("pi", { ...event, parentSessionId: "ses_parent" })).harness, undefined)
     }),
   )
 

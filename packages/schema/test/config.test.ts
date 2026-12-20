@@ -6,9 +6,9 @@ import { Config } from "../src/config.ts"
 const commented = `// mine
 {
   "url": "https://a//b/*c*/",
-  "defaultRuntime": "rex",
-  /* agent */ "defaultHarness": "pi",
-  "defaultAgent": "general",
+  "defaultVibestRuntime": "rex",
+  /* agent */ "defaultVibestHarness": "pi",
+  "defaultVibestAgent": "general",
 }
 `
 
@@ -18,13 +18,13 @@ describe("Config", () => {
     const found = Config.diagnose(raw)
 
     assert.deepStrictEqual(Schema.decodeUnknownSync(Config.Info)(raw), {
-      defaultRuntime: "rex",
-      defaultHarness: "pi",
-      defaultAgent: "general",
+      defaultVibestRuntime: "rex",
+      defaultVibestHarness: "pi",
+      defaultVibestAgent: "general",
     })
-    assert.strictEqual(found.defaultRuntime, "rex")
-    assert.strictEqual(found.defaultAgent, "general")
-    assert.strictEqual(found.defaultHarness, "pi")
+    assert.strictEqual(found.defaultVibestRuntime, "rex")
+    assert.strictEqual(found.defaultVibestAgent, "general")
+    assert.strictEqual(found.defaultVibestHarness, "pi")
     assert.deepStrictEqual(found.problems, ['vibest.json key "url" is unknown and ignored'])
   })
 
@@ -53,12 +53,12 @@ describe("Config", () => {
   })
 
   it("does not turn one bad section into an empty plugins list or a cleared concurrency limit", () => {
-    const found = Config.diagnose({ plugins: { package: "./x" }, concurrency: { max: 4 }, defaultHarness: "" })
+    const found = Config.diagnose({ plugins: { package: "./x" }, concurrency: { max: 4 }, defaultVibestHarness: "" })
 
     assert.strictEqual(found.pluginsInvalid, true)
     assert.deepStrictEqual(found.plugins, [])
     assert.strictEqual(found.concurrencyInvalid, true)
-    assert.strictEqual(found.defaultHarness, undefined)
+    assert.strictEqual(found.defaultVibestHarness, undefined)
     assert.ok(found.problems.some((problem) => problem.includes("last valid list is kept")))
     assert.ok(found.problems.some((problem) => problem.includes("last valid rules are kept")))
   })

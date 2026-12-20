@@ -260,7 +260,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "H7",
     title:
-      "there is no built-in default harness: a project's first bare `vibest` with no --harness and no defaultHarness fails `no harness was chosen` naming --harness and vibest onboard; a user plugin that picks Pi starts it on Pi",
+      "there is no built-in default harness: a project's first bare `vibest` with no --harness and no defaultVibestHarness fails `no harness was chosen` naming --harness and vibest onboard; a user plugin that picks Pi starts it on Pi",
     run: async (w) => {
       needs("pi", "herdr")
       const { model, dir } = await fakePi(w, "dflt")

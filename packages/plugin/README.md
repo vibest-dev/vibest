@@ -273,7 +273,7 @@ Harness, provider and model are one group, decided in this order on a new start:
 3. Hooks run in plugin order; a later hook sees earlier edits. A hook may change any field that is not fixed. A hook
    that changes the harness clears provider and model, and one that changes the provider clears the model, unless it
    sets them itself in the same callback (or they are fixed).
-4. With no harness after the hooks, core takes `defaultHarness` from `vibest.json`; there is no built-in default harness,
+4. With no harness after the hooks, core takes `defaultVibestHarness` from `vibest.json`; there is no built-in default harness,
    and with none the start fails.
 
 The routing record names who set each field: `flag`, `agent:<id>`, `parent`, `plugin:<id>`, `default` or `stored`.
@@ -478,7 +478,7 @@ A caller that names an agent is final and this hook is not asked.
 | `prompt`          | `string`              | read       | its task                              | `AgentChoice.prompt`          |
 | `agent`           | `string \| undefined` | write      | the agent id to use                   | `AgentChoice.agent`           |
 
-For a root session `agent` starts as `defaultAgent` from `vibest.json` (unset when there is none); for a child session it
+For a root session `agent` starts as `defaultVibestAgent` from `vibest.json` (unset when there is none); for a child session it
 starts unset. The built-in `vibest.agent` hook runs before a user hook and sets `general` when `agent` is unset. A user hook sees that
 choice. Leave `agent` unchanged to keep it, or set it to replace it. Clear it and the start is refused (`no plugin chose
 an agent; name one with --agent`). The choice is not listed in the

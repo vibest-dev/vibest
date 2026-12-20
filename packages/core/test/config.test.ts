@@ -35,7 +35,7 @@ describe("Config", () => {
   it("a broken key or an unreadable file keeps the last valid value of each key", () => {
     const valid = Config.merge(Config.empty, {
       kind: "text",
-      text: '{ "plugins": ["./a.ts"], "concurrency": [{ "max": 2 }], "defaultHarness": "pi", "defaultAgent": "general" }',
+      text: '{ "plugins": ["./a.ts"], "concurrency": [{ "max": 2 }], "defaultVibestHarness": "pi", "defaultVibestAgent": "general" }',
     })
 
     const brokenKey = Config.merge(valid, { kind: "text", text: '{ "plugins": 4, "concurrency": [{ "max": 3 }] }' })
@@ -43,14 +43,20 @@ describe("Config", () => {
     assert.deepStrictEqual(brokenKey.plugins, ["./a.ts"])
     assert.deepStrictEqual(brokenKey.concurrency, [{ max: 3 }])
     assert.isTrue(brokenKey.problems.some((problem) => problem.includes("last valid list is kept")))
-    assert.strictEqual(brokenKey.defaultHarness, undefined)
-    assert.strictEqual(Config.merge(valid, { kind: "text", text: '{ "defaultHarness": "" }' }).defaultHarness, "pi")
-    assert.strictEqual(Config.merge(valid, { kind: "text", text: '{ "defaultAgent": 1 }' }).defaultAgent, "general")
+    assert.strictEqual(brokenKey.defaultVibestHarness, undefined)
+    assert.strictEqual(
+      Config.merge(valid, { kind: "text", text: '{ "defaultVibestHarness": "" }' }).defaultVibestHarness,
+      "pi",
+    )
+    assert.strictEqual(
+      Config.merge(valid, { kind: "text", text: '{ "defaultVibestAgent": 1 }' }).defaultVibestAgent,
+      "general",
+    )
 
     const unparsable = Config.merge(valid, { kind: "text", text: "{ /* never" })
 
     assert.deepStrictEqual(unparsable.plugins, ["./a.ts"])
-    assert.strictEqual(unparsable.defaultHarness, "pi")
+    assert.strictEqual(unparsable.defaultVibestHarness, "pi")
     assert.strictEqual(unparsable.unreadable, "unclosed comment")
     assert.deepStrictEqual(Config.merge(valid, { kind: "missing" }), Config.empty)
   })
@@ -64,10 +70,10 @@ describe("Config", () => {
         assert.deepStrictEqual(yield* config.current, Config.empty)
         const next = yield* config.changes.pipe(Stream.take(1), Stream.runCollect, Effect.forkChild)
         yield* Effect.yieldNow
-        yield* memory.write('{ "defaultHarness": "pi" }')
+        yield* memory.write('{ "defaultVibestHarness": "pi" }')
         yield* TestClock.adjust(Config.DEBOUNCE)
         const [loaded] = yield* Fiber.join(next)
-        assert.strictEqual(loaded?.defaultHarness, "pi")
+        assert.strictEqual(loaded?.defaultVibestHarness, "pi")
       }).pipe(Effect.provide(memory.layer))
     }),
   )

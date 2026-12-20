@@ -156,10 +156,10 @@ the runtime owns its connections to its product.
   removed; it connects through another variable, as hc uses `HC_SOCKET` rather than `HC_TERMINAL_SOCKET`.
 - The entry session (`vibest`) starts in that terminal. `vibest --runtime <id>` overrides the detection and, when this
   terminal is not that runtime's, opens one there. None detected and no `--runtime`: vibestd refuses, saying to pass
-  `--runtime`. The CLI then tries `defaultRuntime` from vibest.json (written by `vibest onboard` or by the
+  `--runtime`. The CLI then tries `defaultVibestRuntime` from vibest.json (written by `vibest onboard` or by the
   plain-terminal onboarding), and on an interactive terminal without one it offers the runtimes found (or, with none,
   to install herdr-core after a `[y/N]`) and asks vibestd again with that `--runtime`. So the order is `--runtime`,
-  the caller's terminal, `defaultRuntime`, the interactive choice. The prompts and the install run in the CLI only;
+  the caller's terminal, `defaultVibestRuntime`, the interactive choice. The prompts and the install run in the CLI only;
   vibestd never asks or installs. A terminal vibestd opened is marked `--in-parent` and already names `--runtime`; that name wins over
   another runtime's variables the shell inherited.
 - A subagent (`vibest run`) takes `--runtime <id>` on `session.run`. Without it, it runs in its parent's runtime. With
@@ -170,7 +170,7 @@ the runtime owns its connections to its product.
   `getSession` leaves the live entry row out. If the runtime that was chosen is not online, the start fails with the
   runtime's reason. No other fallback. A user plugin on `session.start.before` may still return a `runtime`. A runtime
   already set stands.
-- vibest.json's `runtime` key is not a choice. vibestd ignores it and `vibest doctor` says to pass `--runtime` or set `defaultRuntime`.
+- vibest.json's `runtime` key is not a choice. vibestd ignores it and `vibest doctor` says to pass `--runtime` or set `defaultVibestRuntime`.
 - Core checks after the chain: the chosen runtime online in that environment, else refuses with the reason. vibest never
   installs a runtime; only the CLI's onboarding does, after the user answers y.
 
