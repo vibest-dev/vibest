@@ -3,6 +3,8 @@ import { ScrollHandle } from "gpui-base"
 import { type AsyncContext, type Context, type Element, View } from "gpui-kit"
 import { checking, exec, type FolderWatch, panes, readTextFile, watchFolder } from "herdr"
 
+import { git, READ } from "../../shared/git-read.ts"
+import { BASE_REFS, compareBase } from "../../shared/git-refs.ts"
 import { panelShows } from "../../shared/panel-tabs.ts"
 import { focusedVibestSession } from "../../shared/project-tabs-store.ts"
 import { selected } from "../../shared/session-ui.ts"
@@ -11,8 +13,6 @@ import { SharedVibestState, worktreeOwners } from "../../shared/vibest-source.ts
 import {
   type ChangedFile,
   changedFiles,
-  BASE_REFS,
-  compareBase,
   type FileGroup,
   fileGroups,
   type GroupKind,
@@ -40,16 +40,6 @@ import { changesView } from "./view.ts"
 const CHILD = "changes"
 const REFRESH_MS = 10_000
 const TICK_MS = 1000
-
-const READ = ["--no-optional-locks", "-c", "core.fsmonitor=false", "-c", "diff.autoRefreshIndex=false"]
-
-const git = async (cwd: string, on: string | null, args: readonly string[]): Promise<string> => {
-  const r = await exec("git", [...READ, ...args], { cwd, on })
-
-  if (r.code !== 0) throw new Error(r.stderr)
-
-  return r.stdout
-}
 
 interface Watched {
   readonly path: string

@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest"
 
+import { compareBase } from "../../shared/git-refs.ts"
 import {
   branchOptions,
   changedFiles,
-  compareBase,
   diffRows,
   fileGroups,
   keptSelection,

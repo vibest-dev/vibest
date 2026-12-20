@@ -37,6 +37,7 @@ import {
   moveTab,
   PANEL_ICONS,
   PANEL_LABELS,
+  PINNED_TAB,
   type PanelTab,
 } from "../../shared/panel-tab-list.ts"
 import {
@@ -349,9 +350,11 @@ export default class PanelTabs extends View {
     if (!checking() && mode === "panel") processContextAction(groups, sessions, cx)
 
     const state = readPanel(key)
-    const { open, files, badges } = state
+    const { files, badges } = state
+    const open = state.open.filter((tab) => tab !== PINNED_TAB)
+    const pinned = !chat && state.active === PINNED_TAB
     const child = panelChild(state.active)
-    const closed = ALL_TABS.filter((tab) => !open.includes(tab))
+    const closed = ALL_TABS.filter((tab) => !state.open.includes(tab))
     const active = activePanelTab(open, files, isPanelTab(state.active) ? state.active : null, visibleFile(state))
     const selectedIndex = chat ? 0 : Math.max(0, active.index + Number(full))
     const selectedKey = chat ? "chat" : active.key
@@ -446,6 +449,21 @@ export default class PanelTabs extends View {
         el.child(
           iconButton(t, "panel-sidebar", "panel-left", "Show sidebar", () => run("layout.show", { id: "sidebar" })),
         ),
+      )
+      .child(
+        tabItem(`panel-tab-${PINNED_TAB}`, PANEL_LABELS[PINNED_TAB], pinned)
+          .flex_none()
+          .on_click(() => showPanelTab(PINNED_TAB))
+          .child(
+            h_flex()
+              .size(TAB_HEIGHT)
+              .justify_center()
+              .items_center()
+              .map((el) => cardTab(t, el, pinned))
+              .cursor_pointer()
+              .child(svg(icon(PANEL_ICONS[PINNED_TAB])).size(INLINE_ICON).flex_none()),
+          )
+          .tooltip(PANEL_LABELS[PINNED_TAB]),
       )
       .child(this.strip(t, tabs, view))
       .when(closed.length > 0, (el) =>
