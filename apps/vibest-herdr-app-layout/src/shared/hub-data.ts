@@ -29,6 +29,24 @@ const without = (hub: HubData, environmentId: string): HubData => ({
   automations: hub.automations.filter((item) => item.environmentId !== environmentId),
 })
 
+export const hubInventory = (
+  hub: HubData,
+  inventory: {
+    readonly environmentId: string
+    readonly data: readonly { readonly environmentId: string; readonly status: string }[]
+  },
+): HubData => {
+  const here = new Set([
+    inventory.environmentId,
+    ...inventory.data.filter((e) => e.status === "connected").map((e) => e.environmentId),
+  ])
+
+  return {
+    attention: hub.attention.filter((item) => here.has(item.environmentId)),
+    automations: hub.automations.filter((item) => here.has(item.environmentId)),
+  }
+}
+
 export const hubListed = (hub: HubData, environmentId: string, lists: HubLists): HubData => {
   const kept = without(hub, environmentId)
 

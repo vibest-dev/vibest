@@ -1,7 +1,7 @@
 import type { Attention } from "@vibest/schema/attention"
 import { expect, it } from "vitest"
 
-import { hubEvent, hubListed, NO_HUB } from "./hub-data.ts"
+import { hubEvent, hubInventory, hubListed, NO_HUB } from "./hub-data.ts"
 
 const LOCAL = "00000000-0000-4000-8000-000000000001"
 const MINI = "00000000-0000-4000-8000-000000000002"
@@ -45,4 +45,24 @@ it("an attention row moves an open item to the top and a resolved one leaves", (
 
   expect(changed.attention.map((a) => a.summary)).toEqual(["ask 2", "ask 1"])
   expect(resolved.attention.map((a) => a.summary)).toEqual(["ask 1"])
+})
+
+it("an inventory keeps only this machine's rows and those of environments connected now", () => {
+  const hub = hubListed(hubListed(NO_HUB, MINI, { attention: [ask(1, 5)], automations: [] }), LOCAL, {
+    attention: [ask(2, 4)],
+    automations: [],
+  })
+
+  const gone = hubInventory(hub, { environmentId: LOCAL, data: [] })
+
+  const unreachable = hubInventory(hub, {
+    environmentId: LOCAL,
+    data: [{ environmentId: MINI, status: "unreachable" }],
+  })
+
+  const connected = hubInventory(hub, { environmentId: LOCAL, data: [{ environmentId: MINI, status: "connected" }] })
+
+  expect(gone.attention.map((a) => a.summary)).toEqual(["ask 2"])
+  expect(unreachable.attention.map((a) => a.summary)).toEqual(["ask 2"])
+  expect(connected.attention.map((a) => a.summary)).toEqual(["ask 1", "ask 2"])
 })

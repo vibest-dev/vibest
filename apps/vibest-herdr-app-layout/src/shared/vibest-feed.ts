@@ -22,7 +22,7 @@ import {
 import type { AsyncContext } from "gpui-kit"
 
 import { httpClient } from "./http-client.ts"
-import { type HubData, hubEvent, type HubLists, hubListed, NO_HUB } from "./hub-data.ts"
+import { type HubData, hubEvent, hubInventory, type HubLists, hubListed, NO_HUB } from "./hub-data.ts"
 import { SseResponse } from "./sse.ts"
 import { requestFor, type Success } from "./vibest-api.ts"
 import { CACHE, VIEW } from "./view-state-slots.ts"
@@ -213,7 +213,7 @@ export class VibestFeed {
           const inventory = await this.host.inventory()
 
           if (run !== this.run) return
-          this.set(cx, withInventory(this.state, inventory), run)
+          this.set(cx, withInventory(this.state, inventory), run, hubInventory(this.hub, inventory))
           initialized = true
         }
 
