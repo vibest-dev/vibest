@@ -6,6 +6,8 @@
   "scripts": {
     "dev": "expo start",
     "web": "expo start --web",
+    "ios": "expo run:ios",
+    "android": "expo run:android",
     "typecheck": "tsrs --noEmit --fast",
     "test": "bun ./node_modules/vitest/vitest.mjs run --config vitest.config.ts apps/vibest-mobile",
     "lint": "cd ../.. && oxlint apps/vibest-mobile"

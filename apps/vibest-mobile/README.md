@@ -15,6 +15,7 @@ pnpm --filter @vibest/mobile dev
 ```
 
 - **Expo Go** (no build): install Expo Go on the phone or simulator and scan the QR that `dev` prints, or press `i` / `a` for a simulator. v1 has no custom native module, so Expo Go runs the whole app.
+- **Simulator build without Expo Go**: see [CLOUD-CHECK.md](CLOUD-CHECK.md).
 - **Development build**: `pnpm --filter @vibest/mobile exec expo run:ios` (Xcode) or `expo run:android` (Android Studio) builds and installs it locally. No Expo, Apple or Google account and no EAS build is needed for a simulator.
 
 The phone and the computer must be on the same network for Metro.
