@@ -2,7 +2,7 @@ import { Duration, Option, Schema } from "effect"
 
 import { CodeMode } from "./codemode.ts"
 import { GuidedError } from "./error.ts"
-import { SessionActor, UserActor } from "./event.ts"
+import { ephemeral, SessionActor, UserActor } from "./event.ts"
 import { generatedId } from "./id.ts"
 import { Selector as SessionSelector } from "./session-id.ts"
 
@@ -236,6 +236,11 @@ export const Info = Schema.Struct({
 }).annotate({ identifier: "AutomationInfo" })
 
 export type Info = typeof Info.Type
+
+export const Event = {
+  Updated: ephemeral({ type: "automation.updated", schema: { automation: Info } }),
+  Removed: ephemeral({ type: "automation.removed", schema: { automationId: ID, projectId: Schema.String } }),
+}
 
 export const CreateInput = Schema.Struct({
   name: Schema.NonEmptyString,

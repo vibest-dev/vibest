@@ -1,5 +1,7 @@
 import { Schema } from "effect"
 
+import { Attention } from "./attention.ts"
+import { Automation } from "./automation.ts"
 import { type PublicDurableEvent, PublicEvents } from "./durable-event-manifest.ts"
 import { Environment } from "./environment.ts"
 import { Event } from "./event.ts"
@@ -23,6 +25,9 @@ export const ViewEvents = Event.inventory(
   Runtime.Event.Status,
   HarnessEvent.Updated,
   Issue.Event.Updated,
+  Attention.Event.Updated,
+  Automation.Event.Updated,
+  Automation.Event.Removed,
 )
 
 export const Definitions = Event.inventory(...ViewEvents, ...PublicEvents)

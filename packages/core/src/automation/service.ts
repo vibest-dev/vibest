@@ -404,7 +404,7 @@ export const make = Effect.gen(function* () {
       const repaired = input.code !== undefined
 
       yield* store.edit(
-        info.automationId,
+        row,
         {
           trigger: schedule?.trigger ?? info.trigger,
           timeZone: schedule?.timeZone ?? info.timeZone,

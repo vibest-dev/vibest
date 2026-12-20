@@ -1,6 +1,7 @@
 import {
   Bus,
   type BusEvent,
+  AutomationChanged,
   HarnessChanged,
   ProjectChanged,
   RuntimeChanged,
@@ -37,6 +38,10 @@ const followed = [
   Session.Event.TranscriptChanged,
   ProjectEvent.IssueCreated,
   ProjectEvent.IssueUpdated,
+  ProjectEvent.AttentionOpened,
+  ProjectEvent.AttentionUpdated,
+  ProjectEvent.AttentionResolved,
+  AutomationChanged,
   ...PublicEvents,
 ] as const
 
@@ -118,6 +123,12 @@ export const layer = Layer.effect(
           return ofSession(row.data.sessionId)
         case "issue.updated":
           return Effect.succeed(row.data.issue.projectId)
+        case "attention.updated":
+          return Effect.succeed(row.data.attention.projectId)
+        case "automation.updated":
+          return Effect.succeed(row.data.automation.projectId)
+        case "automation.removed":
+          return Effect.succeed(row.data.projectId)
         default:
           return Effect.succeed(null)
       }

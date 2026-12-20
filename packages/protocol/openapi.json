@@ -2,9 +2,9 @@
   "openapi": "3.1.0",
   "info": {
     "title": "vibest HttpApi",
-    "version": "70",
+    "version": "71",
     "description": "On TCP, an Origin header is refused with 403 Forbidden, except from the web UI's own page: a call that carries its sign-in cookie, Host and Origin (when sent) 127.0.0.1:<port>, Sec-Fetch-Site: same-origin and vibest-protocol is the user, as a bearer call is. A closing listener answers 503 ServerStopping. An unknown environment is 404 EnvironmentNotFound. A local generation preflight that refuses the peer is EnvironmentIncompatible; a peer that refuses the protocol answers 409 ProtocolRejected. A forwarded call returns the peer's status and body without rewriting session IDs; prefer is not forwarded, and a Prefer: return=minimal spill is written on the caller. No HTTP answer is EnvironmentUnavailable.",
-    "x-vibest-generation": 39
+    "x-vibest-generation": 40
   },
   "paths": {
     "/api/project/location": {
@@ -23783,6 +23783,9 @@
                     "runtime.status",
                     "harness.updated",
                     "issue.updated",
+                    "attention.updated",
+                    "automation.updated",
+                    "automation.removed",
                     "project.created",
                     "project.moved",
                     "project.repositories.changed",
@@ -23824,6 +23827,9 @@
                       "runtime.status",
                       "harness.updated",
                       "issue.updated",
+                      "attention.updated",
+                      "automation.updated",
+                      "automation.removed",
                       "project.created",
                       "project.moved",
                       "project.repositories.changed",
@@ -24465,6 +24471,139 @@
                                 },
                                 "required": [
                                   "issue"
+                                ],
+                                "additionalProperties": false
+                              }
+                            },
+                            "required": [
+                              "eventId",
+                              "createdAt",
+                              "environmentId",
+                              "type",
+                              "data"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "eventId": {
+                                "type": "string",
+                                "pattern": "^evt_[0-9a-f]{12}[0-9A-Za-z]{14}$"
+                              },
+                              "createdAt": {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              },
+                              "environmentId": {
+                                "$ref": "#/components/schemas/EnvironmentId"
+                              },
+                              "type": {
+                                "type": "string",
+                                "enum": [
+                                  "attention.updated"
+                                ]
+                              },
+                              "data": {
+                                "type": "object",
+                                "properties": {
+                                  "attention": {
+                                    "$ref": "#/components/schemas/AttentionInfo"
+                                  }
+                                },
+                                "required": [
+                                  "attention"
+                                ],
+                                "additionalProperties": false
+                              }
+                            },
+                            "required": [
+                              "eventId",
+                              "createdAt",
+                              "environmentId",
+                              "type",
+                              "data"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "eventId": {
+                                "type": "string",
+                                "pattern": "^evt_[0-9a-f]{12}[0-9A-Za-z]{14}$"
+                              },
+                              "createdAt": {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              },
+                              "environmentId": {
+                                "$ref": "#/components/schemas/EnvironmentId"
+                              },
+                              "type": {
+                                "type": "string",
+                                "enum": [
+                                  "automation.updated"
+                                ]
+                              },
+                              "data": {
+                                "type": "object",
+                                "properties": {
+                                  "automation": {
+                                    "$ref": "#/components/schemas/AutomationInfo"
+                                  }
+                                },
+                                "required": [
+                                  "automation"
+                                ],
+                                "additionalProperties": false
+                              }
+                            },
+                            "required": [
+                              "eventId",
+                              "createdAt",
+                              "environmentId",
+                              "type",
+                              "data"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "eventId": {
+                                "type": "string",
+                                "pattern": "^evt_[0-9a-f]{12}[0-9A-Za-z]{14}$"
+                              },
+                              "createdAt": {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              },
+                              "environmentId": {
+                                "$ref": "#/components/schemas/EnvironmentId"
+                              },
+                              "type": {
+                                "type": "string",
+                                "enum": [
+                                  "automation.removed"
+                                ]
+                              },
+                              "data": {
+                                "type": "object",
+                                "properties": {
+                                  "automationId": {
+                                    "$ref": "#/components/schemas/AutomationId"
+                                  },
+                                  "projectId": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "automationId",
+                                  "projectId"
                                 ],
                                 "additionalProperties": false
                               }
@@ -27234,7 +27373,7 @@
             }
           }
         },
-        "description": "One live stream of every public event. Every event names its source in the top-level environmentId. The first event, server.connected, carries only this stream's id in data; then project, session, environment, harness and issue rows (*.updated, *.removed) and the public stored facts arrive as they commit. A client reads the current state from the list endpoints after server.connected, keeps the events that arrive while a read is in flight and applies them after its answer, in order. Each connected environment's events follow, starting with its own server.connected, the signal to read that environment's lists. An agent session's stream carries its own project's rows and facts only, beside the environment and harness rows, and no other environment's events. Volatile: a reader that falls behind is failed with EventDeliveryFailed and nothing is replayed; subscribe again and read again.",
+        "description": "One live stream of every public event. Every event names its source in the top-level environmentId. The first event, server.connected, carries only this stream's id in data; then project, session, environment, harness, issue, attention and automation rows (*.updated, *.removed) and the public stored facts arrive as they commit. A client reads the current state from the list endpoints after server.connected, keeps the events that arrive while a read is in flight and applies them after its answer, in order. Each connected environment's events follow, starting with its own server.connected, the signal to read that environment's lists. An agent session's stream carries its own project's rows and facts only, beside the environment and harness rows, and no other environment's events. Volatile: a reader that falls behind is failed with EventDeliveryFailed and nothing is replayed; subscribe again and read again.",
         "summary": "Subscribe to events",
         "x-vibest-access": "agent",
         "x-vibest-header-sets": [
@@ -31390,6 +31529,641 @@
         ],
         "additionalProperties": false
       },
+      "AutomationId": {
+        "type": "string",
+        "pattern": "^aut_[0-9a-f]{12}[0-9A-Za-z]{14}$"
+      },
+      "AutomationInfo": {
+        "type": "object",
+        "properties": {
+          "automationId": {
+            "$ref": "#/components/schemas/AutomationId"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "projectId": {
+            "type": "string"
+          },
+          "actor": {
+            "$ref": "#/components/schemas/AutomationActor"
+          },
+          "trigger": {
+            "$ref": "#/components/schemas/AutomationTrigger"
+          },
+          "timeZone": {
+            "type": "string"
+          },
+          "action": {
+            "$ref": "#/components/schemas/AutomationStoredAction"
+          },
+          "target": {
+            "$ref": "#/components/schemas/AutomationTarget"
+          },
+          "invalidTarget": {
+            "type": "string"
+          },
+          "expiresAt": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "Infinity",
+                  "-Infinity",
+                  "NaN"
+                ]
+              }
+            ]
+          },
+          "status": {
+            "$ref": "#/components/schemas/AutomationStatus"
+          },
+          "nextDueAt": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "Infinity",
+                  "-Infinity",
+                  "NaN"
+                ]
+              }
+            ]
+          },
+          "runCount": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "failures": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "lastRunAt": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "Infinity",
+                  "-Infinity",
+                  "NaN"
+                ]
+              }
+            ]
+          },
+          "lastOutcome": {
+            "$ref": "#/components/schemas/AutomationOutcome"
+          },
+          "lastOutput": {
+            "type": "string"
+          },
+          "retryAt": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "Infinity",
+                  "-Infinity",
+                  "NaN"
+                ]
+              }
+            ]
+          },
+          "state": {},
+          "eventPosition": {
+            "$ref": "#/components/schemas/AutomationEventPosition"
+          },
+          "createdAt": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "Infinity",
+                  "-Infinity",
+                  "NaN"
+                ]
+              }
+            ]
+          },
+          "updatedAt": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "Infinity",
+                  "-Infinity",
+                  "NaN"
+                ]
+              }
+            ]
+          }
+        },
+        "required": [
+          "automationId",
+          "name",
+          "projectId",
+          "actor",
+          "trigger",
+          "timeZone",
+          "action",
+          "status",
+          "runCount",
+          "failures",
+          "createdAt",
+          "updatedAt"
+        ],
+        "additionalProperties": false
+      },
+      "AutomationEventPosition": {
+        "type": "object",
+        "properties": {
+          "cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "eventId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "AutomationOutcome": {
+        "type": "string",
+        "enum": [
+          "fired",
+          "late",
+          "skipped",
+          "disabled",
+          "failed",
+          "expired"
+        ]
+      },
+      "AutomationStatus": {
+        "type": "string",
+        "enum": [
+          "active",
+          "paused",
+          "done"
+        ]
+      },
+      "AutomationTarget": {
+        "anyOf": [
+          {
+            "$ref": "#/components/schemas/AutomationTargetSend"
+          },
+          {
+            "$ref": "#/components/schemas/AutomationTargetRun"
+          }
+        ]
+      },
+      "AutomationTargetRun": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "run"
+            ]
+          },
+          "agent": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "type",
+          "agent"
+        ],
+        "additionalProperties": false,
+        "description": "Each run starts a new session of this agent, as a child of the session that created the automation, as vibest run --agent does"
+      },
+      "AutomationTargetSend": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "send"
+            ]
+          },
+          "sessionId": {
+            "type": "string",
+            "pattern": "^ses_[0-9A-Za-z]{1,26}$"
+          }
+        },
+        "required": [
+          "type",
+          "sessionId"
+        ],
+        "additionalProperties": false,
+        "description": "Each run sends to this session of the automation's project, as vibest send does"
+      },
+      "AutomationStoredAction": {
+        "anyOf": [
+          {
+            "$ref": "#/components/schemas/AutomationActionPrompt"
+          },
+          {
+            "$ref": "#/components/schemas/AutomationStoredActionCode"
+          }
+        ]
+      },
+      "AutomationStoredActionCode": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "code"
+            ]
+          },
+          "codeFile": {
+            "$ref": "#/components/schemas/CodeFile"
+          },
+          "code": {
+            "type": "string",
+            "minLength": 1,
+            "description": "The source text read from codeFile when it was saved"
+          },
+          "codeArgs": {}
+        },
+        "required": [
+          "type",
+          "code"
+        ],
+        "additionalProperties": false
+      },
+      "CodeFile": {
+        "type": "string",
+        "minLength": 1,
+        "description": "The name of a file in the codemode folder of the calling session (of the project when the user calls), never a path"
+      },
+      "AutomationActionPrompt": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "prompt"
+            ]
+          },
+          "prompt": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "type",
+          "prompt"
+        ],
+        "additionalProperties": false
+      },
+      "AutomationTrigger": {
+        "anyOf": [
+          {
+            "$ref": "#/components/schemas/AutomationTriggerAt"
+          },
+          {
+            "$ref": "#/components/schemas/AutomationTriggerEvery"
+          },
+          {
+            "$ref": "#/components/schemas/AutomationTriggerCron"
+          },
+          {
+            "$ref": "#/components/schemas/AutomationTriggerEvent"
+          }
+        ]
+      },
+      "AutomationTriggerEvent": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "event"
+            ]
+          },
+          "server": {
+            "type": "string",
+            "minLength": 1
+          },
+          "event": {
+            "type": "string",
+            "minLength": 1
+          },
+          "args": {
+            "type": "object"
+          }
+        },
+        "required": [
+          "type",
+          "server",
+          "event"
+        ],
+        "additionalProperties": false
+      },
+      "AutomationTriggerCron": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "cron"
+            ]
+          },
+          "cron": {
+            "type": "string"
+          },
+          "timeZone": {
+            "type": "string",
+            "description": "IANA time zone. Defaults to the server local time zone."
+          }
+        },
+        "required": [
+          "type",
+          "cron"
+        ],
+        "additionalProperties": false
+      },
+      "AutomationTriggerEvery": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "every"
+            ]
+          },
+          "every": {
+            "$ref": "#/components/schemas/AutomationDuration"
+          },
+          "timeZone": {
+            "type": "string",
+            "description": "IANA time zone. Defaults to the server local time zone."
+          }
+        },
+        "required": [
+          "type",
+          "every"
+        ],
+        "additionalProperties": false
+      },
+      "AutomationDuration": {
+        "type": "string",
+        "description": "A duration such as \"30 seconds\", \"5 minutes\", \"2 hours\", or shorthand like \"30s\", \"5m\", \"2h\"."
+      },
+      "AutomationTriggerAt": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "at"
+            ]
+          },
+          "at": {
+            "type": "string",
+            "description": "An instant with an offset, a wall-clock time in timeZone such as \"2026-10-27T09:00\", or \"in 10 minutes\"."
+          },
+          "timeZone": {
+            "type": "string",
+            "description": "IANA time zone. Defaults to the server local time zone."
+          }
+        },
+        "required": [
+          "type",
+          "at"
+        ],
+        "additionalProperties": false
+      },
+      "AutomationActor": {
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "session"
+                ]
+              },
+              "environmentId": {
+                "$ref": "#/components/schemas/EnvironmentId"
+              },
+              "sessionId": {
+                "type": "string",
+                "pattern": "^ses_[0-9a-f]{12}[0-9A-Za-z]{14}$"
+              },
+              "agent": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "environmentId",
+              "sessionId"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "user"
+                ]
+              },
+              "harness": {
+                "type": "string",
+                "minLength": 1
+              },
+              "harnessSessionId": {
+                "type": "string",
+                "minLength": 1
+              },
+              "app": {
+                "type": "string",
+                "minLength": 1
+              },
+              "appSessionId": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "required": [
+              "type"
+            ],
+            "additionalProperties": false
+          }
+        ],
+        "description": "Who created the automation"
+      },
+      "AttentionInfo": {
+        "type": "object",
+        "properties": {
+          "attentionId": {
+            "$ref": "#/components/schemas/AttentionId"
+          },
+          "projectId": {
+            "type": "string",
+            "pattern": "^prj_[0-9a-f]{12}[0-9A-Za-z]{14}$"
+          },
+          "sessionId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^ses_[0-9a-f]{12}[0-9A-Za-z]{14}$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "issueId": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/IssueId"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "summary": {
+            "type": "string",
+            "minLength": 1
+          },
+          "ui": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AttentionUi"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "createdAt": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "Infinity",
+                  "-Infinity",
+                  "NaN"
+                ]
+              }
+            ]
+          },
+          "updatedAt": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "Infinity",
+                  "-Infinity",
+                  "NaN"
+                ]
+              }
+            ]
+          },
+          "resolvedAt": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "Infinity",
+                  "-Infinity",
+                  "NaN"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "attentionId",
+          "projectId",
+          "sessionId",
+          "issueId",
+          "summary",
+          "ui",
+          "createdAt",
+          "updatedAt",
+          "resolvedAt"
+        ],
+        "additionalProperties": false
+      },
+      "AttentionUi": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "a2ui"
+            ]
+          },
+          "source": {
+            "type": "string",
+            "description": "The ui as A2UI Express, as the agent wrote it"
+          }
+        },
+        "required": [
+          "type",
+          "source"
+        ],
+        "additionalProperties": false,
+        "description": "JSON {\"type\":\"a2ui\",\"source\":\"<source>\"}: the A2UI Express the agent wrote"
+      },
+      "IssueId": {
+        "type": "string",
+        "pattern": "^iss_[0-9a-f]{12}[0-9A-Za-z]{14}$"
+      },
+      "AttentionId": {
+        "type": "string",
+        "pattern": "^att_[0-9a-f]{12}[0-9A-Za-z]{14}$"
+      },
       "IssueInfo": {
         "type": "object",
         "properties": {
@@ -31480,10 +32254,6 @@
           "done",
           "canceled"
         ]
-      },
-      "IssueId": {
-        "type": "string",
-        "pattern": "^iss_[0-9a-f]{12}[0-9A-Za-z]{14}$"
       },
       "Harness.Info": {
         "type": "object",
@@ -33845,138 +34615,6 @@
           "cursor"
         ],
         "additionalProperties": false
-      },
-      "AttentionInfo": {
-        "type": "object",
-        "properties": {
-          "attentionId": {
-            "$ref": "#/components/schemas/AttentionId"
-          },
-          "projectId": {
-            "type": "string",
-            "pattern": "^prj_[0-9a-f]{12}[0-9A-Za-z]{14}$"
-          },
-          "sessionId": {
-            "anyOf": [
-              {
-                "type": "string",
-                "pattern": "^ses_[0-9a-f]{12}[0-9A-Za-z]{14}$"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "issueId": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/IssueId"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "summary": {
-            "type": "string",
-            "minLength": 1
-          },
-          "ui": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/AttentionUi"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "createdAt": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "string",
-                "enum": [
-                  "Infinity",
-                  "-Infinity",
-                  "NaN"
-                ]
-              }
-            ]
-          },
-          "updatedAt": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "string",
-                "enum": [
-                  "Infinity",
-                  "-Infinity",
-                  "NaN"
-                ]
-              }
-            ]
-          },
-          "resolvedAt": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "string",
-                "enum": [
-                  "Infinity",
-                  "-Infinity",
-                  "NaN"
-                ]
-              },
-              {
-                "type": "null"
-              }
-            ]
-          }
-        },
-        "required": [
-          "attentionId",
-          "projectId",
-          "sessionId",
-          "issueId",
-          "summary",
-          "ui",
-          "createdAt",
-          "updatedAt",
-          "resolvedAt"
-        ],
-        "additionalProperties": false
-      },
-      "AttentionUi": {
-        "type": "object",
-        "properties": {
-          "type": {
-            "type": "string",
-            "enum": [
-              "a2ui"
-            ]
-          },
-          "source": {
-            "type": "string",
-            "description": "The ui as A2UI Express, as the agent wrote it"
-          }
-        },
-        "required": [
-          "type",
-          "source"
-        ],
-        "additionalProperties": false,
-        "description": "JSON {\"type\":\"a2ui\",\"source\":\"<source>\"}: the A2UI Express the agent wrote"
-      },
-      "AttentionId": {
-        "type": "string",
-        "pattern": "^att_[0-9a-f]{12}[0-9A-Za-z]{14}$"
       },
       "InvalidAttentionEncoded": {
         "type": "object",
@@ -36495,505 +37133,6 @@
           "automationId"
         ],
         "additionalProperties": false
-      },
-      "AutomationInfo": {
-        "type": "object",
-        "properties": {
-          "automationId": {
-            "$ref": "#/components/schemas/AutomationId"
-          },
-          "name": {
-            "type": "string",
-            "minLength": 1
-          },
-          "projectId": {
-            "type": "string"
-          },
-          "actor": {
-            "$ref": "#/components/schemas/AutomationActor"
-          },
-          "trigger": {
-            "$ref": "#/components/schemas/AutomationTrigger"
-          },
-          "timeZone": {
-            "type": "string"
-          },
-          "action": {
-            "$ref": "#/components/schemas/AutomationStoredAction"
-          },
-          "target": {
-            "$ref": "#/components/schemas/AutomationTarget"
-          },
-          "invalidTarget": {
-            "type": "string"
-          },
-          "expiresAt": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "string",
-                "enum": [
-                  "Infinity",
-                  "-Infinity",
-                  "NaN"
-                ]
-              }
-            ]
-          },
-          "status": {
-            "$ref": "#/components/schemas/AutomationStatus"
-          },
-          "nextDueAt": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "string",
-                "enum": [
-                  "Infinity",
-                  "-Infinity",
-                  "NaN"
-                ]
-              }
-            ]
-          },
-          "runCount": {
-            "type": "integer",
-            "minimum": 0,
-            "maximum": 9007199254740991
-          },
-          "failures": {
-            "type": "integer",
-            "minimum": 0,
-            "maximum": 9007199254740991
-          },
-          "lastRunAt": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "string",
-                "enum": [
-                  "Infinity",
-                  "-Infinity",
-                  "NaN"
-                ]
-              }
-            ]
-          },
-          "lastOutcome": {
-            "$ref": "#/components/schemas/AutomationOutcome"
-          },
-          "lastOutput": {
-            "type": "string"
-          },
-          "retryAt": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "string",
-                "enum": [
-                  "Infinity",
-                  "-Infinity",
-                  "NaN"
-                ]
-              }
-            ]
-          },
-          "state": {},
-          "eventPosition": {
-            "$ref": "#/components/schemas/AutomationEventPosition"
-          },
-          "createdAt": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "string",
-                "enum": [
-                  "Infinity",
-                  "-Infinity",
-                  "NaN"
-                ]
-              }
-            ]
-          },
-          "updatedAt": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "string",
-                "enum": [
-                  "Infinity",
-                  "-Infinity",
-                  "NaN"
-                ]
-              }
-            ]
-          }
-        },
-        "required": [
-          "automationId",
-          "name",
-          "projectId",
-          "actor",
-          "trigger",
-          "timeZone",
-          "action",
-          "status",
-          "runCount",
-          "failures",
-          "createdAt",
-          "updatedAt"
-        ],
-        "additionalProperties": false
-      },
-      "AutomationEventPosition": {
-        "type": "object",
-        "properties": {
-          "cursor": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "eventId": {
-            "type": "string"
-          }
-        },
-        "additionalProperties": false
-      },
-      "AutomationOutcome": {
-        "type": "string",
-        "enum": [
-          "fired",
-          "late",
-          "skipped",
-          "disabled",
-          "failed",
-          "expired"
-        ]
-      },
-      "AutomationStatus": {
-        "type": "string",
-        "enum": [
-          "active",
-          "paused",
-          "done"
-        ]
-      },
-      "AutomationTarget": {
-        "anyOf": [
-          {
-            "$ref": "#/components/schemas/AutomationTargetSend"
-          },
-          {
-            "$ref": "#/components/schemas/AutomationTargetRun"
-          }
-        ]
-      },
-      "AutomationTargetRun": {
-        "type": "object",
-        "properties": {
-          "type": {
-            "type": "string",
-            "enum": [
-              "run"
-            ]
-          },
-          "agent": {
-            "type": "string",
-            "minLength": 1
-          }
-        },
-        "required": [
-          "type",
-          "agent"
-        ],
-        "additionalProperties": false,
-        "description": "Each run starts a new session of this agent, as a child of the session that created the automation, as vibest run --agent does"
-      },
-      "AutomationTargetSend": {
-        "type": "object",
-        "properties": {
-          "type": {
-            "type": "string",
-            "enum": [
-              "send"
-            ]
-          },
-          "sessionId": {
-            "type": "string",
-            "pattern": "^ses_[0-9A-Za-z]{1,26}$"
-          }
-        },
-        "required": [
-          "type",
-          "sessionId"
-        ],
-        "additionalProperties": false,
-        "description": "Each run sends to this session of the automation's project, as vibest send does"
-      },
-      "AutomationStoredAction": {
-        "anyOf": [
-          {
-            "$ref": "#/components/schemas/AutomationActionPrompt"
-          },
-          {
-            "$ref": "#/components/schemas/AutomationStoredActionCode"
-          }
-        ]
-      },
-      "AutomationStoredActionCode": {
-        "type": "object",
-        "properties": {
-          "type": {
-            "type": "string",
-            "enum": [
-              "code"
-            ]
-          },
-          "codeFile": {
-            "$ref": "#/components/schemas/CodeFile"
-          },
-          "code": {
-            "type": "string",
-            "minLength": 1,
-            "description": "The source text read from codeFile when it was saved"
-          },
-          "codeArgs": {}
-        },
-        "required": [
-          "type",
-          "code"
-        ],
-        "additionalProperties": false
-      },
-      "CodeFile": {
-        "type": "string",
-        "minLength": 1,
-        "description": "The name of a file in the codemode folder of the calling session (of the project when the user calls), never a path"
-      },
-      "AutomationActionPrompt": {
-        "type": "object",
-        "properties": {
-          "type": {
-            "type": "string",
-            "enum": [
-              "prompt"
-            ]
-          },
-          "prompt": {
-            "type": "string",
-            "minLength": 1
-          }
-        },
-        "required": [
-          "type",
-          "prompt"
-        ],
-        "additionalProperties": false
-      },
-      "AutomationTrigger": {
-        "anyOf": [
-          {
-            "$ref": "#/components/schemas/AutomationTriggerAt"
-          },
-          {
-            "$ref": "#/components/schemas/AutomationTriggerEvery"
-          },
-          {
-            "$ref": "#/components/schemas/AutomationTriggerCron"
-          },
-          {
-            "$ref": "#/components/schemas/AutomationTriggerEvent"
-          }
-        ]
-      },
-      "AutomationTriggerEvent": {
-        "type": "object",
-        "properties": {
-          "type": {
-            "type": "string",
-            "enum": [
-              "event"
-            ]
-          },
-          "server": {
-            "type": "string",
-            "minLength": 1
-          },
-          "event": {
-            "type": "string",
-            "minLength": 1
-          },
-          "args": {
-            "type": "object"
-          }
-        },
-        "required": [
-          "type",
-          "server",
-          "event"
-        ],
-        "additionalProperties": false
-      },
-      "AutomationTriggerCron": {
-        "type": "object",
-        "properties": {
-          "type": {
-            "type": "string",
-            "enum": [
-              "cron"
-            ]
-          },
-          "cron": {
-            "type": "string"
-          },
-          "timeZone": {
-            "type": "string",
-            "description": "IANA time zone. Defaults to the server local time zone."
-          }
-        },
-        "required": [
-          "type",
-          "cron"
-        ],
-        "additionalProperties": false
-      },
-      "AutomationTriggerEvery": {
-        "type": "object",
-        "properties": {
-          "type": {
-            "type": "string",
-            "enum": [
-              "every"
-            ]
-          },
-          "every": {
-            "$ref": "#/components/schemas/AutomationDuration"
-          },
-          "timeZone": {
-            "type": "string",
-            "description": "IANA time zone. Defaults to the server local time zone."
-          }
-        },
-        "required": [
-          "type",
-          "every"
-        ],
-        "additionalProperties": false
-      },
-      "AutomationDuration": {
-        "type": "string",
-        "description": "A duration such as \"30 seconds\", \"5 minutes\", \"2 hours\", or shorthand like \"30s\", \"5m\", \"2h\"."
-      },
-      "AutomationTriggerAt": {
-        "type": "object",
-        "properties": {
-          "type": {
-            "type": "string",
-            "enum": [
-              "at"
-            ]
-          },
-          "at": {
-            "type": "string",
-            "description": "An instant with an offset, a wall-clock time in timeZone such as \"2026-10-27T09:00\", or \"in 10 minutes\"."
-          },
-          "timeZone": {
-            "type": "string",
-            "description": "IANA time zone. Defaults to the server local time zone."
-          }
-        },
-        "required": [
-          "type",
-          "at"
-        ],
-        "additionalProperties": false
-      },
-      "AutomationActor": {
-        "anyOf": [
-          {
-            "type": "object",
-            "properties": {
-              "type": {
-                "type": "string",
-                "enum": [
-                  "session"
-                ]
-              },
-              "environmentId": {
-                "$ref": "#/components/schemas/EnvironmentId"
-              },
-              "sessionId": {
-                "type": "string",
-                "pattern": "^ses_[0-9a-f]{12}[0-9A-Za-z]{14}$"
-              },
-              "agent": {
-                "type": "string"
-              },
-              "title": {
-                "type": "string"
-              }
-            },
-            "required": [
-              "type",
-              "environmentId",
-              "sessionId"
-            ],
-            "additionalProperties": false
-          },
-          {
-            "type": "object",
-            "properties": {
-              "type": {
-                "type": "string",
-                "enum": [
-                  "user"
-                ]
-              },
-              "harness": {
-                "type": "string",
-                "minLength": 1
-              },
-              "harnessSessionId": {
-                "type": "string",
-                "minLength": 1
-              },
-              "app": {
-                "type": "string",
-                "minLength": 1
-              },
-              "appSessionId": {
-                "type": "string",
-                "minLength": 1
-              }
-            },
-            "required": [
-              "type"
-            ],
-            "additionalProperties": false
-          }
-        ],
-        "description": "Who created the automation"
-      },
-      "AutomationId": {
-        "type": "string",
-        "pattern": "^aut_[0-9a-f]{12}[0-9A-Za-z]{14}$"
       },
       "CodeFileNotFoundEncoded": {
         "type": "object",
