@@ -187,6 +187,25 @@ describe("vibest.sock", () => {
   )
 
   test(
+    "Session.Claim on a harness that cannot start fails HarnessUnavailable naming the harness, not SessionLaunchFailed",
+    Effect.gen(function* () {
+      const repo = yield* makeRepository
+
+      const failed = yield* Effect.flip(
+        (yield* asCli(yield* client, repo))["server.session"]["session.claim"]({
+          headers: {},
+          payload: { agent: "coordinator", runtime: "herdr", harness: "pi", terminal: { id: "test/p8" } },
+        }),
+      )
+
+      assert.ok(Predicate.isTagged(failed, "HarnessUnavailable"), failed._tag)
+      assert.strictEqual(failed.harness, "pi")
+      assert.include(failed.message, "pi is not on PATH")
+    }),
+    { missingBinary: ["pi"] },
+  )
+
+  test(
     "a root launch whose typing fails leaves no open execution: the next start runs its first input",
     Effect.gen(function* () {
       const sessionStore = yield* SessionStore.Service

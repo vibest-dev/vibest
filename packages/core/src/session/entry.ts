@@ -225,11 +225,7 @@ const make = Effect.gen(function* () {
       )
 
       if (!stored && decision.harness !== undefined && harnesses.find(decision.harness) !== undefined)
-        yield* withHarness(startable(decision.harness, decision.provider ?? null)).pipe(
-          Effect.catchTag("HarnessUnavailable", (error) =>
-            Effect.fail(new SessionLaunchFailed({ message: error.message })),
-          ),
-        )
+        yield* withHarness(startable(decision.harness, decision.provider ?? null))
 
       return { ...decision, agent }
     })
@@ -344,7 +340,11 @@ const make = Effect.gen(function* () {
       provider: input.provider,
       model: input.model,
       runtime: input.runtime,
-    })
+    }).pipe(
+      Effect.catchTag("HarnessUnavailable", (error) =>
+        Effect.fail(new SessionLaunchFailed({ message: error.message })),
+      ),
+    )
 
     const { agent } = decision
 
