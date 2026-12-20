@@ -1057,6 +1057,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "vibest-desktop"
+version = "0.0.0"
+dependencies = [
+ "serde_json",
+]
+
+[[package]]
 name = "vibest-state"
 version = "0.0.0"
 dependencies = [
