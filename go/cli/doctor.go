@@ -249,9 +249,14 @@ func firstLineAndNext(text string) (string, string) {
 	return line, ""
 }
 
+func signedOut(text string) bool {
+	lower := strings.ToLower(text)
+	return slices.ContainsFunc([]string{"sign in", "signed in", "log in", "logged in"}, func(phrase string) bool { return strings.Contains(lower, phrase) })
+}
+
 func cannotList(id, message string) harnessCheck {
 	text, fix := firstLineAndNext(plainHarnessProblem(id, message))
-	if strings.Contains(strings.ToLower(text), "sign in") {
+	if signedOut(text) {
 		return harnessCheck{info: doctorHarness{ID: id, State: "failed", Fix: "run " + id + " once and sign in"}, text: "not signed in", problem: "not signed in"}
 	}
 	if fix == "" {

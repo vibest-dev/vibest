@@ -93,6 +93,11 @@ func TestDoctorSignedOutHarnessSaysSoWithItsFix(t *testing.T) {
 	if got.text != "not signed in" || got.info.Fix != "run agy once and sign in" || got.problem != "not signed in" {
 		t.Fatalf("%+v", got)
 	}
+	for _, c := range [][2]string{{"grok", "grok gave no model list: Error: Not signed in"}, {"pi", "pi gave no model list: Not logged in"}} {
+		if got := cannotList(c[0], c[1]); got.text != "not signed in" || got.info.Fix != "run "+c[0]+" once and sign in" {
+			t.Fatalf("%s: %+v", c[0], got)
+		}
+	}
 	next := cannotList("pi", "HarnessFailed: pi did not answer\nNext: pi --version")
 	if next.text != "HarnessFailed: pi did not answer" || next.info.Fix != "pi --version" {
 		t.Fatalf("%+v", next)
