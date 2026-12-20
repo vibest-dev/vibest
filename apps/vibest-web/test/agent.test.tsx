@@ -344,6 +344,7 @@ describe("Agent view", () => {
       ],
     ])
 
+    await screen.findByText("Rebase onto main")
     const name = await screen.findByText(branch)
     const meta = name.closest("[data-slot=agent-header-meta]") as HTMLElement
 
