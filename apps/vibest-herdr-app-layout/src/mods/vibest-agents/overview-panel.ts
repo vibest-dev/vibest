@@ -135,7 +135,7 @@ const contextSection = (t: Theme, member: ProjectMember, work: WorkContextState)
   const root = member.project.project.directory
   const directory = work.where?.directory ?? root
   const c = work.context
-  const pending = work.failed ? "Not a git checkout" : "Loading…"
+  const pending = member.machine === undefined ? "Folder unavailable" : work.failed ? "Not a git checkout" : "Loading…"
 
   return raisedSurface(t, v_flex().flex_none().p(CARD_PART_GAP))
     .child(

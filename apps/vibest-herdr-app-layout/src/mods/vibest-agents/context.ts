@@ -1,8 +1,9 @@
 import type { AsyncContext } from "gpui-kit"
 
-import { git } from "../../shared/git-read.ts"
+import type { ChangedFile } from "../../shared/changed-files.ts"
+import { git, readChanged } from "../../shared/git-read.ts"
 import { BASE_REFS, compareBase } from "../../shared/git-refs.ts"
-import { lineTotals, parseStatus, type WorkContext } from "./context-data.ts"
+import { changeTotals, parseStatus, type WorkContext } from "./context-data.ts"
 
 const REFRESH_MS = 10_000
 
@@ -12,9 +13,9 @@ export interface WorkPlace {
 }
 
 const read = async ({ directory: cwd, on }: WorkPlace): Promise<WorkContext> => {
-  const [status, numstat, refs] = await Promise.all([
+  const [status, changed, refs] = await Promise.all([
     git(cwd, on, ["status", "--porcelain=v2", "--branch"]),
-    git(cwd, on, ["diff", "HEAD", "--numstat", "--no-renames", "--"]).catch(() => ""),
+    readChanged(cwd, on, ["HEAD"], true).catch((): ChangedFile[] => []),
     git(cwd, on, ["for-each-ref", "--format=%(refname)%09%(symref)", ...BASE_REFS]),
   ])
 
@@ -23,7 +24,7 @@ const read = async ({ directory: cwd, on }: WorkPlace): Promise<WorkContext> => 
   const commits =
     base === null ? 0 : Number(await git(cwd, on, ["rev-list", "--count", `${base}..HEAD`, "--"]).catch(() => "0"))
 
-  return { ...parseStatus(status), ...lineTotals(numstat), base, commits: commits || 0 }
+  return { ...parseStatus(status), ...changeTotals(changed), base, commits: commits || 0 }
 }
 
 export class WorkContextState {

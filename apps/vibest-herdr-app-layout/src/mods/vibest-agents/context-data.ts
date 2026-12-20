@@ -1,13 +1,15 @@
+import type { ChangedFile } from "../../shared/changed-files.ts"
+
 export interface WorkStatus {
   readonly branch: string | null
   readonly head: string
   readonly upstream: string | null
   readonly ahead: number
   readonly behind: number
-  readonly files: number
 }
 
 export interface WorkContext extends WorkStatus {
+  readonly files: number
   readonly add: number
   readonly del: number
   readonly base: string | null
@@ -29,22 +31,14 @@ export const parseStatus = (porcelain: string): WorkStatus => {
     upstream: header("upstream"),
     ahead,
     behind,
-    files: lines.filter((line) => !line.startsWith("#")).length,
   }
 }
 
-export const lineTotals = (numstat: string): { readonly add: number; readonly del: number } =>
-  numstat
-    .split("\n")
-    .filter(Boolean)
-    .reduce(
-      (sum, line) => {
-        const [a = "", d = ""] = line.split("\t")
-
-        return { add: sum.add + (Number(a) || 0), del: sum.del + (Number(d) || 0) }
-      },
-      { add: 0, del: 0 },
-    )
+export const changeTotals = (files: readonly ChangedFile[]) => ({
+  files: files.length,
+  add: files.reduce((n, f) => n + f.add, 0),
+  del: files.reduce((n, f) => n + f.del, 0),
+})
 
 export const shortFolder = (directory: string, root: string): string => {
   const trimmed = directory.replace(/\/+$/, "")
@@ -61,7 +55,8 @@ export const branchLabel = (c: WorkStatus): string => c.branch ?? `detached at $
 
 export const syncLabel = (c: WorkContext): string => {
   const arrows = [c.ahead > 0 && `↑${c.ahead}`, c.behind > 0 && `↓${c.behind}`].filter(Boolean).join(" ")
-  const upstream = c.upstream === null ? "not pushed" : arrows || "synced"
+  const upstream = c.upstream !== null ? arrows || "synced" : c.branch !== null ? "no upstream" : ""
+  const base = c.base === null || c.commits === 0 ? "" : `${c.commits} ahead of ${c.base}`
 
-  return c.base === null || c.commits === 0 ? upstream : `${upstream} · ${c.commits} ahead of ${c.base}`
+  return [upstream, base].filter(Boolean).join(" · ")
 }

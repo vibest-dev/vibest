@@ -454,6 +454,10 @@ export default class PanelTabs extends View {
         tabItem(`panel-tab-${PINNED_TAB}`, PANEL_LABELS[PINNED_TAB], pinned)
           .flex_none()
           .on_click(() => showPanelTab(PINNED_TAB))
+          .on_mouse_down("right", (_e, cx) => {
+            cx.stop_propagation()
+            openPanelTabContextMenu({ kind: "tab", tab: PINNED_TAB })
+          })
           .child(
             h_flex()
               .size(TAB_HEIGHT)
