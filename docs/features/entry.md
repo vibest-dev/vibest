@@ -2,7 +2,8 @@
 
 `vibest` in a project starts a new root session in this terminal: a session no other session started, which starts
 other sessions and gets the messages they send. A project has as many root sessions as were started, and
-`vibest --continue` or `vibest --resume <id>` opens an earlier one again. Each capability below says what it is and when
+`vibest --continue` or `vibest --resume <id>` opens an earlier one again. vibest needs a supported harness (for example
+Claude Code or Pi) already installed and signed in. Each capability below says what it is and when
 it counts as working.
 
 ## S10. Starting a root session
