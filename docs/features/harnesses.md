@@ -1,6 +1,6 @@
 # Harnesses and models
 
-The coding agents (harnesses) vibest runs: Claude, Pi, Antigravity (agy), Grok Build (grok) and OpenCode (opencode) all come with vibest. Each capability below says what it is and when it
+The harnesses (coding CLIs) vibest runs: Claude, Pi, Antigravity (agy), Grok Build (grok) and OpenCode (opencode) all come with vibest. Each capability below says what it is and when it
 counts as working.
 
 ## H1. Listing harnesses
@@ -22,7 +22,7 @@ after a failure) and lists again in the background when someone asks after that;
 
 ## H3. Doctor
 
-`vibest doctor` groups what it checks (coding agents, herdr, vibestd, plugins), puts a line saying how to fix each
+`vibest doctor` groups what it checks (harnesses, herdr, vibestd, plugins), puts a line saying how to fix each
 problem under it, and ends with a verdict: one line per harness, and a herdr line for each harness that can run. Each
 runtime shows its name and version (`herdr 0.9.5`, `herdr-core 0.1.22`). When one runtime is online with nothing failing,
 a runtime that is not installed or not started is a note, not a problem, so a machine with only one of them is

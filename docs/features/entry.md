@@ -37,8 +37,8 @@ refusal above opens nothing.
 
 Bare `vibest` on an interactive terminal outside any runtime's terminal, without `--runtime`, uses `defaultRuntime` from
 `vibest.json` when that runtime is available; otherwise it looks for runtimes: none offers to install herdr-core (`hc`)
-and starts it, one is taken, several are offered as a numbered list (herdr-core first) with the choice saved as
-`defaultRuntime` on request. herdr-core is started with `hc server start` when it is installed but stopped, and the
+and starts it, one is taken (`Default runtime: herdr-core (the only one found)`), several are offered as a numbered list
+in detection order (herdr-core first), and the choice is saved as `defaultRuntime` without a separate confirm. herdr-core is started with `hc server start` when it is installed but stopped, and the
 session's terminal is attached into this terminal with `hc attach`. `defaultHarness` from `vibest.json` is the
 lowest rung of the harness choice, wherever a harness is chosen (below `--harness`, a reopened session's harness and
 an agent definition's harness, H6); the plain-terminal path asks for no harness and sends only `--harness` when given,
@@ -47,6 +47,8 @@ fails as before, naming `vibest onboard`. Every bare `vibest` that starts a new 
 `--agent` shows the agent definitions (`vibest agent ls`, with descriptions) as a picker with `defaultAgent`, else `general`,
 preselected, so Enter starts it; the pick is not saved. With `--agent`, on a reopen (`--resume`, `--continue`) or without a
 terminal there is no picker: the session runs as `--agent`, its own agent, or `defaultAgent`, else `general`. `vibest onboard`
-runs the runtime, harness and agent steps anywhere, outside a git repository too, and saves the choices (the agent as
-`defaultAgent`, `general` preselected). It counts as working when `vibest.json` keeps its other keys and a second bare
+runs anywhere, outside a git repository too: under "Set your vibest defaults" it asks the agent (`general` preselected),
+the harness and the runtime in that order, each preselecting the saved value, takes a harness or runtime without asking
+when only one is usable, saves each choice as `defaultAgent`, `defaultHarness` and `defaultRuntime` without a separate
+confirm, and prints the saved defaults. It counts as working when `vibest.json` keeps its other keys and a second bare
 `vibest` asks only the agent picker.

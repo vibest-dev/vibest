@@ -16,6 +16,7 @@ const defaultPromptTimeout = 120 * time.Second
 type Ui interface {
 	IsInteractive() bool
 	AskChoice(prompt string, choices []string) (int, bool)
+	AskDefault(prompt string, choices []string, preselected int) (int, bool)
 	AskConfirm(prompt string, defaultYes bool) bool
 	WriteStdout(line string)
 	WriteStderr(line string)
@@ -29,6 +30,12 @@ func (TerminalUI) IsInteractive() bool {
 
 func (TerminalUI) AskChoice(prompt string, choices []string) (int, bool) {
 	return askChoice(prompt, choices)
+}
+
+func (TerminalUI) AskDefault(prompt string, choices []string, preselected int) (int, bool) {
+	return askChoiceUsing(prompt, choices, preselected, func(full string) (string, bool) {
+		return askLineTimeout(full, defaultPromptTimeout)
+	})
 }
 
 func (TerminalUI) AskConfirm(prompt string, defaultYes bool) bool {
@@ -116,19 +123,19 @@ func askLine(prompt string) (string, bool) {
 	return askLineTimeout(prompt, defaultPromptTimeout)
 }
 
-func formatChoicePrompt(prompt string, choices []string) string {
+func formatChoicePrompt(prompt string, choices []string, preselected int) string {
 	var out strings.Builder
 	out.WriteString(prompt + "\n")
 	for i, choice := range choices {
 		out.WriteString("  " + strconv.Itoa(i+1) + ". " + choice + "\n")
 	}
-	out.WriteString("Choose [1]: ")
+	out.WriteString("Choose [" + strconv.Itoa(preselected+1) + "]: ")
 	return out.String()
 }
 
-func parseChoiceIndex(answer string, count int) (int, bool) {
+func parseChoiceIndex(answer string, count, preselected int) (int, bool) {
 	if answer == "" {
-		return 0, count > 0
+		return preselected, count > 0
 	}
 	for i := 0; i < len(answer); i++ {
 		if answer[i] < '0' || answer[i] > '9' {
@@ -143,28 +150,31 @@ func parseChoiceIndex(answer string, count int) (int, bool) {
 }
 
 func askChoiceWith(prompt string, choices []string, reader *bufio.Reader, writer io.Writer) (int, bool) {
-	return askChoiceUsing(prompt, choices, func(full string) (string, bool) {
+	return askChoiceUsing(prompt, choices, 0, func(full string) (string, bool) {
 		return askLineWith(full, reader, writer)
 	})
 }
 
 func askChoiceTimeout(prompt string, choices []string, timeout time.Duration) (int, bool) {
-	return askChoiceUsing(prompt, choices, func(full string) (string, bool) {
+	return askChoiceUsing(prompt, choices, 0, func(full string) (string, bool) {
 		return askLineTimeout(full, timeout)
 	})
 }
 
-func askChoiceUsing(prompt string, choices []string, ask func(string) (string, bool)) (int, bool) {
+func askChoiceUsing(prompt string, choices []string, preselected int, ask func(string) (string, bool)) (int, bool) {
 	if len(choices) == 0 {
 		return 0, false
 	}
-	full := formatChoicePrompt(prompt, choices)
+	if preselected < 0 || preselected >= len(choices) {
+		preselected = 0
+	}
+	full := formatChoicePrompt(prompt, choices, preselected)
 	for {
 		line, ok := ask(full)
 		if !ok {
 			return 0, false
 		}
-		if picked, ok := parseChoiceIndex(strings.TrimSpace(line), len(choices)); ok {
+		if picked, ok := parseChoiceIndex(strings.TrimSpace(line), len(choices), preselected); ok {
 			return picked, true
 		}
 	}

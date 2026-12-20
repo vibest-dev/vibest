@@ -35,6 +35,12 @@ func (u *onboardUI) AskChoice(prompt string, choices []string) (int, bool) {
 	return askChoiceWith(prompt, choices, u.input, io.Discard)
 }
 
+func (u *onboardUI) AskDefault(prompt string, choices []string, preselected int) (int, bool) {
+	return askChoiceUsing(prompt, choices, preselected, func(full string) (string, bool) {
+		return askLineWith(full, u.input, io.Discard)
+	})
+}
+
 func (u *onboardUI) AskConfirm(prompt string, defaultYes bool) bool {
 	return askConfirmWith(prompt, defaultYes, u.input, io.Discard)
 }
@@ -235,7 +241,7 @@ ln -s herdr-core "$HC_INSTALL_DIR/hc"
 		return 404, "{}"
 	})
 	ui := newOnboardUI(true, "y\n")
-	chosen, err := chooseRuntime(onboardClient(socket), ui, env, true, false)
+	chosen, err := chooseRuntime(onboardClient(socket), ui, env, true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -265,7 +271,7 @@ func TestChooseRuntimeDeclineMultiPickReuseAndNonInteractive(t *testing.T) {
 		return 404, "{}"
 	})
 	env := onboardEnvIn(dir, "http://127.0.0.1:1")
-	_, err := chooseRuntime(onboardClient(offline), newOnboardUI(true, "\n"), env, true, false)
+	_, err := chooseRuntime(onboardClient(offline), newOnboardUI(true, "\n"), env, true)
 	if err == nil || !strings.Contains(err.Error(), "releases.herdr.dev/core/install.sh") {
 		t.Fatalf("decline: %v", err)
 	}
@@ -281,17 +287,17 @@ func TestChooseRuntimeDeclineMultiPickReuseAndNonInteractive(t *testing.T) {
 		return 404, "{}"
 	})
 	multiEnv := onboardEnvIn(multiDir, "http://127.0.0.1:1")
-	if chosen, err := chooseRuntime(onboardClient(multi), newOnboardUI(false, ""), multiEnv, true, false); err != nil || chosen != "" {
+	if chosen, err := chooseRuntime(onboardClient(multi), newOnboardUI(false, ""), multiEnv, true); err != nil || chosen != "" {
 		t.Fatalf("non-interactive: %q %v", chosen, err)
 	}
-	picked, err := chooseRuntime(onboardClient(multi), newOnboardUI(true, "2\n\n"), multiEnv, true, false)
+	picked, err := chooseRuntime(onboardClient(multi), newOnboardUI(true, "2\n\n"), multiEnv, true)
 	if err != nil || picked != "rex" {
 		t.Fatalf("pick: %q %v", picked, err)
 	}
 	if saved(t, multiEnv.Home, "defaultRuntime") != "rex" {
 		t.Fatal("rex not saved")
 	}
-	reused, err := chooseRuntime(onboardClient(multi), newOnboardUI(true, ""), multiEnv, true, false)
+	reused, err := chooseRuntime(onboardClient(multi), newOnboardUI(true, ""), multiEnv, true)
 	if err != nil || reused != "rex" {
 		t.Fatalf("reuse: %q %v", reused, err)
 	}
@@ -326,7 +332,7 @@ func TestOnboardRefusesNonInteractiveAndSavesRuntimeAndHarness(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "vibest onboard asks questions") {
 		t.Fatalf("non-interactive: %v", err)
 	}
-	ui := newOnboardUI(true, "y\n2\n\n")
+	ui := newOnboardUI(true, "\ny\n2\n")
 	if err := runOnboardWith(onboardClient(socket), ui, env); err != nil {
 		t.Fatal(err)
 	}
@@ -336,10 +342,21 @@ func TestOnboardRefusesNonInteractiveAndSavesRuntimeAndHarness(t *testing.T) {
 	if len(installed) != 1 {
 		t.Fatalf("installs %q", installed)
 	}
-	if !anyLine(ui.stdout, func(line string) bool {
-		return strings.Contains(line, "Runtime: Current terminal (herdr-core)") && strings.Contains(line, "Coding agent: pi") && strings.Contains(line, "Default agent: general") && strings.Contains(line, "Ready. Run vibest in any git repository to start.")
-	}) {
-		t.Fatalf("summary %q", ui.stdout)
+	want := []string{
+		"Set your vibest defaults (saved in " + filepath.Join(dir, ".vibest", "vibest.json") + "; change them any time):",
+		"Default runtime: herdr-core (the only one found)",
+		"Saved defaults:\n  agent    general\n  harness  pi\n  runtime  herdr-core\nRun vibest in any git repository to start.",
+	}
+	for _, line := range want {
+		if !anyLine(ui.stdout, func(got string) bool { return got == line }) {
+			t.Fatalf("missing %q in %q", line, ui.stdout)
+		}
+	}
+	if err := runOnboardWith(onboardClient(socket), newOnboardUI(true, "\ny\n\n"), env); err != nil {
+		t.Fatal(err)
+	}
+	if saved(t, env.Home, "defaultHarness") != "pi" {
+		t.Fatal("Enter did not keep the saved harness")
 	}
 }
 
