@@ -279,7 +279,7 @@ fn panel(
     data: &ProjectData,
     cx: &mut Context<Desktop>,
 ) -> AnyElement {
-    let agents = data.cards.active.len() + data.cards.finished.len();
+    let agent_count = data.cards.active.len() + data.cards.finished.len();
     let tabs = [
         panel_tab(
             "tab-overview",
@@ -294,7 +294,7 @@ fn panel(
             "tab-agents",
             Tab::Agents,
             IconName::Layers,
-            Some(("Agents", agents)),
+            Some(("Agents", agent_count)),
             tab,
             group,
             cx,
