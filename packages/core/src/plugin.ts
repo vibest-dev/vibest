@@ -19,7 +19,7 @@ import {
   Stream,
 } from "effect"
 
-import { defaultHarness, LAUNCH_FIELDS, launchGroup } from "./agent/launch.ts"
+import { LAUNCH_FIELDS, launchGroup } from "./agent/launch.ts"
 import { Agents, agentNotFound } from "./agent/registry.ts"
 import { Subscriptions } from "./harness/subscriptions.ts"
 import { errorMessage, Hooks } from "./plugin/hooks.ts"
@@ -77,13 +77,20 @@ export const builtinsNode = LayerNode.make({
   deps: [],
 })
 
-export const DefaultHarness = Context.Reference<Effect.Effect<string | undefined>>("@vibest/Plugins/DefaultHarness", {
-  defaultValue: () => Effect.undefined,
+export interface ConfiguredDefaults {
+  readonly defaultVibestHarness: string | undefined
+  readonly defaultVibestAgent: string | undefined
+}
+
+const NO_DEFAULTS: ConfiguredDefaults = { defaultVibestHarness: undefined, defaultVibestAgent: undefined }
+
+export const Defaults = Context.Reference<Effect.Effect<ConfiguredDefaults>>("@vibest/Plugins/Defaults", {
+  defaultValue: () => Effect.succeed(NO_DEFAULTS),
 })
 
-export const defaultHarnessNode = LayerNode.make({
-  service: DefaultHarness,
-  layer: Layer.succeed(DefaultHarness, Effect.undefined),
+export const defaultsNode = LayerNode.make({
+  service: Defaults,
+  layer: Layer.succeed(Defaults, Effect.succeed(NO_DEFAULTS)),
   deps: [],
 })
 
@@ -225,7 +232,7 @@ export const makeHost = (options: { readonly timeout?: Duration.Input } = {}) =>
     const subscriptions = yield* Subscriptions.Service
     const hooks = yield* Hooks.Service
     const agents = yield* Agents.Service
-    const configuredHarness = yield* DefaultHarness
+    const configured = yield* Defaults
 
     const setUp = Effect.fnUntraced(function* (candidate: Loaded, stats: Stats, contextFor: ContextFor) {
       const plugin = candidate.plugin
@@ -450,9 +457,16 @@ export const makeHost = (options: { readonly timeout?: Duration.Input } = {}) =>
         return yield* f(trace)
       })
 
-    const agent = Effect.fn("Plugins.agent")(function* (input: Omit<VibestPlugin.AgentChooseBefore, "agent">) {
+    const agent = Effect.fn("Plugins.agent")(function* (
+      input: Omit<VibestPlugin.AgentChooseBefore, "agent">,
+      entry = false,
+    ) {
       const entries = yield* admit("agent.experimental.choose.before")
-      const event: VibestPlugin.AgentChooseBefore = { ...input, agent: undefined }
+
+      const event: VibestPlugin.AgentChooseBefore = {
+        ...input,
+        agent: entry ? (yield* configured).defaultVibestAgent : undefined,
+      }
 
       const choose = (draft: VibestPlugin.AgentChooseBefore) => {
         event.agent = draft.agent
@@ -556,7 +570,8 @@ export const makeHost = (options: { readonly timeout?: Duration.Input } = {}) =>
         if (stopped !== undefined) return yield* refusal(stopped)
 
         if (event.harness === undefined) {
-          event.harness = defaultHarness(yield* configuredHarness, event.harnesses)
+          event.harness =
+            kind.type === "new" && kind.entry === true ? (yield* configured).defaultVibestHarness : undefined
 
           if (event.harness !== undefined) decisions.harness = "default"
         }
@@ -689,7 +704,7 @@ export const activationNode = LayerNode.make({
     Activation,
     Effect.map(makeHost(), (host) => ({ host, opened: host.holdNow() })),
   ),
-  deps: [Agents.node, Hooks.node, Subscriptions.node, defaultHarnessNode],
+  deps: [Agents.node, Hooks.node, Subscriptions.node, defaultsNode],
 })
 
 export const layer = Layer.effect(

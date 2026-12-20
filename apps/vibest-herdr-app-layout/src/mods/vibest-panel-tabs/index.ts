@@ -19,13 +19,14 @@ import { readable, tabItem } from "../../shared/controls.ts"
 import { fileBadge, fileGlyph } from "../../shared/file-badge.ts"
 import { relativeFilePath } from "../../shared/file-meta.ts"
 import { fileName, sameFile } from "../../shared/file-view.ts"
+import { githubRepositories, pullColor, PULL_ICONS } from "../../shared/github-pull.ts"
 import { HIT_BOX, icon, iconButton, INLINE_ICON } from "../../shared/icon-button.ts"
 import { findNode, panelMode, RIGHT_STACK } from "../../shared/layout-tree.ts"
 import { lightsShown, liveLayout } from "../../shared/live-layout.ts"
 import { openMenu } from "../../shared/menu-overlay.ts"
 import { EDGE, LIGHTS_INSET } from "../../shared/metrics.ts"
 import { markPanelClosedNow, setPanelFocus } from "../../shared/panel-focus.ts"
-import { isPanelTab, panelChild, type PanelItem, type PanelState, visibleFile } from "../../shared/panel-state.ts"
+import { isPanelTab, panelChild, type PanelItem, type PanelState, visibleDoc } from "../../shared/panel-state.ts"
 import {
   activePanelTab,
   ALL_TABS,
@@ -201,10 +202,17 @@ export default class PanelTabs extends View {
     relativePath?: string | null,
   ): Element {
     const builtIn = isPanelTab(item)
-    const title = builtIn ? PANEL_LABELS[item] : fileName(item.path)
+    const pull = builtIn ? undefined : item.pull
+    const title = builtIn ? PANEL_LABELS[item] : pull ? `#${pull.number}` : fileName(item.path)
     const label = badge > 0 ? title + " " + badge : title
     const id = builtIn ? `panel-tab-${item}` : `panel-file-${item.on ?? ""}:${item.path}`
-    const name = builtIn ? title : controlName(relativePath ?? title, undefined, item.on)
+
+    const name = builtIn
+      ? title
+      : pull
+        ? `Pull request ${title}`
+        : controlName(relativePath ?? title, undefined, item.on)
+
     const closable = !builtIn || tabClosable(item, state.open)
     const preview = !builtIn && sameFile(item, state.preview)
     const size = panelTabSize(this.stripWidth)
@@ -225,7 +233,8 @@ export default class PanelTabs extends View {
       })
       .on_mouse_down("right", (_e, cx) => {
         cx.stop_propagation()
-        openPanelTabContextMenu(builtIn ? { kind: "tab", tab: item } : { kind: "file", file: item })
+
+        if (!pull) openPanelTabContextMenu(builtIn ? { kind: "tab", tab: item } : { kind: "file", file: item })
       })
       .when(builtIn, (el) =>
         el
@@ -237,9 +246,11 @@ export default class PanelTabs extends View {
       .child(
         builtIn
           ? svg(icon(PANEL_ICONS[item])).size(INLINE_ICON).flex_none()
-          : size.compact
-            ? fileGlyph(t, item.path)
-            : fileBadge(t, item.path, true),
+          : pull
+            ? svg(PULL_ICONS[pull.state]).size(INLINE_ICON).flex_none().text_color(pullColor(t, pull.state))
+            : size.compact
+              ? fileGlyph(t, item.path)
+              : fileBadge(t, item.path, true),
       )
       .child(
         div()
@@ -351,11 +362,12 @@ export default class PanelTabs extends View {
 
     const state = readPanel(key)
     const { files, badges } = state
-    const open = state.open.filter((tab) => tab !== PINNED_TAB)
+    const github = githubRepositories(member?.project.project.repositories ?? []).length > 0
+    const open = state.open.filter((tab) => tab !== PINNED_TAB && (github || tab !== "prs"))
     const pinned = !chat && state.active === PINNED_TAB
     const child = panelChild(state.active)
-    const closed = ALL_TABS.filter((tab) => !state.open.includes(tab))
-    const active = activePanelTab(open, files, isPanelTab(state.active) ? state.active : null, visibleFile(state))
+    const closed = ALL_TABS.filter((tab) => !state.open.includes(tab) && (github || tab !== "prs"))
+    const active = activePanelTab(open, files, isPanelTab(state.active) ? state.active : null, visibleDoc(state))
     const selectedIndex = chat ? 0 : Math.max(0, active.index + Number(full))
     const selectedKey = chat ? "chat" : active.key
     const count = Number(full) + open.length + files.length
@@ -412,7 +424,7 @@ export default class PanelTabs extends View {
         relativeFilePath(file, chosen?.top?.session.directory)
 
       tabs.push(
-        this.tab(t, state, file, !chat && sameFile(file, visibleFile(state)), 0, this.hovered === tabs.length, path),
+        this.tab(t, state, file, !chat && sameFile(file, visibleDoc(state)), 0, this.hovered === tabs.length, path),
       )
     }
 

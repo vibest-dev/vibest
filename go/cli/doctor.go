@@ -1,8 +1,10 @@
 package cli
 
 import (
+	"errors"
 	"math"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -24,38 +26,125 @@ func doctorCommand() *Command {
 	return &Command{
 		Name:      "doctor",
 		About:     "Check that vibest can work here",
-		LongAbout: "Check that vibest can work here: the harnesses, vibestd, the runtimes agents run in, and plugins. Each problem says how to fix it. Starts vibestd when it is not running",
-		Run:       doctorRun,
-		Prints:    "plain text: a report of the client, vibestd, runtimes, harnesses, plugins and recent requests",
+		LongAbout: "Check that vibest can work here: vibestd, your defaults, the harnesses, the runtimes agents run in, agent definitions and plugins. One fact per line; a problem carries its Fix on the same line, and the last line is the verdict. Exits 1 when there is at least one issue, 0 otherwise. Starts vibestd when it is not running",
+		Args: []*Arg{
+			{ID: "json", Long: "json", Help: "Print the report as one JSON object instead of text", Action: SetTrue},
+			{ID: "verbose", Long: "verbose", Help: "Also print every runtime check and the requests vibestd answered since it started", Action: SetTrue},
+		},
+		Run:     doctorRun,
+		Returns: []string{"Doctor"},
+		Prints:  "plain text without --json: one fact per line in a few sections, each problem with its Fix on the same line, and the verdict alone on the last line",
 	}
 }
 
-type doctorSection struct {
-	Title    string
-	Findings []update.Finding
+type doctorVibestd struct {
+	State   string  `json:"state"`
+	Version string  `json:"version,omitempty"`
+	Pid     *uint64 `json:"pid,omitempty"`
 }
 
-func doctorNote(text string) update.Finding {
-	return update.Finding{Mark: update.MarkNote, Text: text}
+type doctorDefaults struct {
+	Agent   *string `json:"agent"`
+	Harness *string `json:"harness"`
+	Runtime *string `json:"runtime"`
 }
 
-func testBuiltinsFindings(dirs string) []update.Finding {
-	if dirs == "" {
-		return nil
+type doctorHarness struct {
+	ID           string `json:"id"`
+	State        string `json:"state"`
+	Models       *int   `json:"models,omitempty"`
+	DefaultModel string `json:"defaultModel,omitempty"`
+	Fix          string `json:"fix,omitempty"`
+}
+
+type doctorHook struct {
+	Harness string `json:"harness"`
+	State   string `json:"state"`
+}
+
+type doctorRuntime struct {
+	ID       string       `json:"id"`
+	Version  string       `json:"version,omitempty"`
+	State    string       `json:"state"`
+	Optional bool         `json:"optional"`
+	Fix      string       `json:"fix,omitempty"`
+	Hooks    []doctorHook `json:"hooks,omitempty"`
+}
+
+type doctorPlugins struct {
+	Yours   []string `json:"yours"`
+	Builtin int      `json:"builtin"`
+}
+
+type doctorIssue struct {
+	Subject string `json:"subject"`
+	Message string `json:"message"`
+	Fix     string `json:"fix"`
+}
+
+type doctorReport struct {
+	OK        bool            `json:"ok"`
+	Version   string          `json:"version"`
+	Vibestd   doctorVibestd   `json:"vibestd"`
+	Defaults  doctorDefaults  `json:"defaults"`
+	Harnesses []doctorHarness `json:"harnesses"`
+	Runtimes  []doctorRuntime `json:"runtimes"`
+	Agents    []string        `json:"agents"`
+	Plugins   doctorPlugins   `json:"plugins"`
+	Issues    []doctorIssue   `json:"issues"`
+
+	home         string
+	config       string
+	vibestdLine  string
+	notes        []string
+	harnessLines []string
+	runtimeLines []string
+	bottom       []string
+	requests     []string
+	summaries    []string
+}
+
+func newDoctorReport(home string) *doctorReport {
+	defaults := savedDefaults(home)
+	return &doctorReport{
+		Version:   Version,
+		Defaults:  doctorDefaults{Agent: settingOrNil(defaults.DefaultVibestAgent), Harness: settingOrNil(defaults.DefaultVibestHarness), Runtime: settingOrNil(defaults.DefaultVibestRuntime)},
+		Harnesses: []doctorHarness{},
+		Runtimes:  []doctorRuntime{},
+		Agents:    []string{},
+		Plugins:   doctorPlugins{Yours: []string{}},
+		Issues:    []doctorIssue{},
+		home:      home,
+		config:    pathJoin(home, "vibest.json"),
 	}
-	return []update.Finding{doctorNote("VIBEST_TEST_BUILTINS is set (test tooling only): plugins under " + dirs + " load with the built-in plugin context")}
 }
 
-func doctorProblem(text, fix string) update.Finding {
-	return update.Finding{Mark: update.MarkProblem, Text: text, Fix: fix}
+func settingOrNil(value *string) *string {
+	if text, ok := setting(value); ok {
+		return &text
+	}
+	return nil
 }
 
-func unanswered(what string) update.Finding {
-	return doctorProblem("not checked: "+what, "")
+func (r *doctorReport) problem(summary string, issues ...doctorIssue) {
+	r.Issues = append(r.Issues, issues...)
+	if !slices.Contains(r.summaries, summary) {
+		r.summaries = append(r.summaries, summary)
+	}
 }
 
-func doctorOK(text string) update.Finding {
-	return update.Finding{Mark: update.MarkOK, Text: text}
+func withFix(text, fix string) string {
+	if fix == "" {
+		return text
+	}
+	return strings.TrimSuffix(text, ".") + ". Fix: " + fix
+}
+
+func plural(count int, word, many string) string {
+	if count == 1 {
+		return strconv.Itoa(count) + " " + word
+	}
+	return strconv.Itoa(count) + " " + many
 }
 
 func formatNumber(value float64) string {
@@ -84,119 +173,141 @@ func talksProtocol(ping api.PingResult) bool {
 	return ok && protocol == sock.ProtocolNumber()
 }
 
-func checkServer(home string, client *api.Client) ([]update.Finding, *api.PingResult) {
-	var findings []update.Finding
+func testBuiltinsNote(dirs string) []string {
+	if dirs == "" {
+		return nil
+	}
+	return []string{"Note: VIBEST_TEST_BUILTINS is set (test tooling only): plugins under " + dirs + " load with the built-in plugin context"}
+}
+
+func (r *doctorReport) checkInstalls(installs []update.Finding) {
+	for _, install := range installs {
+		r.notes = append(r.notes, "Install: "+withFix(install.Text, install.Fix))
+		if install.Mark == update.MarkProblem {
+			r.problem("another vibest on PATH", doctorIssue{Subject: "install", Message: install.Text, Fix: install.Fix})
+		}
+	}
+}
+
+func (r *doctorReport) checkServer(home string, client *api.Client) *api.PingResult {
+	started := false
 	var ping *api.PingResult
 	if info, err := client.Ping(); err == nil {
 		ping = &info
 	} else {
 		options, err := api.ServerOptionsFor(homes.Vibest)
-		var started api.PingResult
+		var info api.PingResult
 		if err == nil {
-			started, err = api.EnsureServer(options)
+			info, err = api.EnsureServer(options)
 		}
-		if err == nil {
-			ping = &started
-			findings = append(findings, doctorNote("was not running; started it"))
-		} else {
-			findings = append(findings, doctorProblem("not running and did not start: "+startErrorMessage(err), "see "+home+"/vibestd.log"))
+		if err != nil {
+			message := "not running and did not start: " + startErrorMessage(err)
+			fix := "see " + home + "/vibestd.log"
+			r.Vibestd = doctorVibestd{State: "not running"}
+			r.vibestdLine = withFix(message, fix)
+			r.problem("vibestd is not running", doctorIssue{Subject: "vibestd", Message: message, Fix: fix})
+			return nil
 		}
+		ping, started = &info, true
 	}
-	if ping == nil {
-		return findings, nil
+	r.Vibestd = doctorVibestd{State: "running", Version: ping.Version}
+	if pid, ok := pingPid(*ping); ok {
+		r.Vibestd.Pid = &pid
 	}
-	suffix := pidSuffix(*ping)
+	running := "running " + ping.Version + pidSuffix(*ping)
+	if started {
+		r.Vibestd.State = "started"
+		running = "started, " + running
+	}
 	if !talksProtocol(*ping) {
-		findings = append(findings, doctorProblem("running "+ping.Version+suffix+", a build this vibest "+Version+" cannot talk to; runtimes and plugins are not checked", "vibest server restart"))
-		return findings, ping
+		r.Vibestd.State = "incompatible"
+		message := running + ", a build this vibest " + Version + " cannot talk to; nothing else is checked"
+		r.vibestdLine = withFix(message, "vibest server restart")
+		r.problem("vibestd runs a build this vibest cannot talk to", doctorIssue{Subject: "vibestd", Message: message, Fix: "vibest server restart"})
+		return ping
 	}
-	findings = append(findings, doctorOK("running "+ping.Version+suffix))
+	r.vibestdLine = running
 	if ping.Version != Version {
-		findings = append(findings, doctorNote("this vibest is "+Version+"; to run it instead: vibest server restart"))
+		r.vibestdLine += " · this vibest is " + Version + "; to run it instead: vibest server restart"
 	}
-	return findings, ping
+	return ping
 }
 
-func requestFindings(rows api.ExperimentalServerRequestsResponse) []update.Finding {
-	var findings []update.Finding
-	for i, row := range rows.Data {
-		if i == requestRows {
-			break
-		}
-		count := formatNumber(float64(row.Count))
-		findings = append(findings, doctorNote(strings.Repeat(" ", max(7-utf8.RuneCountInString(count), 0))+count+"  "+row.Method+" "+row.Route+" "+formatNumber(float64(row.Status))))
-	}
-	return findings
+type harnessCheck struct {
+	info    doctorHarness
+	text    string
+	problem string
 }
 
-func pluginFindings(loaded *api.PluginListResponse, configPath string) []update.Finding {
-	if loaded == nil {
-		return []update.Finding{unanswered("vibestd did not list its plugins")}
-	}
-	var findings []update.Finding
-	var active []string
-	for _, plugin := range loaded.Data {
-		if plugin.Status == api.PluginPageDataItemStatusActive {
-			active = append(active, plugin.PluginId)
+func firstLineAndNext(text string) (string, string) {
+	line, rest, _ := strings.Cut(text, "\n")
+	for _, next := range strings.Split(rest, "\n") {
+		if _, action, ok := strings.Cut(next, ": "); ok && strings.HasPrefix(next, "Next") {
+			return line, action
 		}
 	}
-	if len(active) > 0 {
-		findings = append(findings, doctorOK("active: "+strings.Join(active, ", ")))
-	}
-	for _, plugin := range loaded.Data {
-		if plugin.Status == api.PluginPageDataItemStatusActive && plugin.Crashed > 0 && plugin.LastError != nil {
-			findings = append(findings, doctorProblem(plugin.PluginId+": "+*plugin.LastError, "fix or remove "+plugin.Source))
-		}
-		if plugin.Status != api.PluginPageDataItemStatusFailed {
-			continue
-		}
-		reason := "failed"
-		if plugin.Error != nil {
-			reason = *plugin.Error
-		}
-		findings = append(findings, doctorProblem(plugin.PluginId+": "+reason, "fix or remove "+plugin.Source))
-	}
-	for _, text := range loaded.Problems {
-		findings = append(findings, doctorProblem(text, "edit "+configPath))
-	}
-	return findings
+	return line, ""
 }
 
-func harnessFinding(client *api.Client, row api.HarnessInfo, width int) update.Finding {
-	failed := func(text, fix string) update.Finding {
-		return doctorProblem(padRight(row.HarnessId, width)+"  "+text, fix)
+func signedOut(text string) bool {
+	lower := strings.ToLower(text)
+	return slices.ContainsFunc([]string{"sign in", "signed in", "log in", "logged in"}, func(phrase string) bool { return strings.Contains(lower, phrase) })
+}
+
+func cannotList(id, message string) harnessCheck {
+	text, fix := firstLineAndNext(plainHarnessProblem(id, message))
+	if signedOut(text) {
+		return harnessCheck{info: doctorHarness{ID: id, State: "failed", Fix: "run " + id + " once and sign in"}, text: "not signed in", problem: "not signed in"}
+	}
+	if fix == "" {
+		fix = "run " + id + " once and check that it starts"
+	}
+	return harnessCheck{info: doctorHarness{ID: id, State: "failed", Fix: fix}, text: text, problem: "cannot list its models"}
+}
+
+func checkHarness(client *api.Client, row api.HarnessInfo, log string) harnessCheck {
+	id := row.HarnessId
+	failed := func(state, text, problem, fix string) harnessCheck {
+		return harnessCheck{info: doctorHarness{ID: id, State: state, Fix: fix}, text: plainHarnessProblem(id, text), problem: problem}
 	}
 	status := row.Status
 	switch {
 	case status.Available != nil && row.Listing.Failed != nil:
-		return failed(plainHarnessProblem(row.HarnessId, row.Listing.Failed.Message), "")
+		return cannotList(id, row.Listing.Failed.Message)
 	case status.Available != nil:
-		listed, err := modelsOf(client, row.HarnessId, nil)
+		listed, err := modelsOf(client, id, nil)
 		if err != nil {
-			return failed(err.Error(), "")
+			return cannotList(id, err.Error())
 		}
-		defaultModel := "chosen by the harness"
+		info := doctorHarness{ID: id, State: "ready", Models: new(len(listed.Data))}
+		text := plural(len(listed.Data), "model", "models")
 		for _, model := range listed.Data {
 			if model.Default {
-				defaultModel = model.ModelId
+				info.DefaultModel = model.ModelId
+				text += ", default " + model.ModelId
 				break
 			}
 		}
-		return doctorOK(padRight(row.HarnessId, width) + "  " + strconv.Itoa(len(listed.Data)) + " models, default " + defaultModel)
+		return harnessCheck{info: info, text: "ready (" + text + ")"}
 	case status.Outdated != nil:
-		return failed(plainHarnessProblem(row.HarnessId, status.Outdated.Message), strings.Join(status.Outdated.Update, " "))
+		return failed("outdated", status.Outdated.Message, "is outdated", orFix(strings.Join(status.Outdated.Update, " "), "update "+id))
 	case status.Missing != nil:
-		return failed(plainHarnessProblem(row.HarnessId, status.Missing.Message), "")
+		return failed("missing", status.Missing.Message, "is not installed", "install "+id+" so that "+row.Binary+" is on PATH")
 	case status.Setup != nil:
-		return failed(plainHarnessProblem(row.HarnessId, status.Setup.Message), "")
+		return failed("setup", status.Setup.Message, "needs setup", "vibest harness setup "+id)
 	}
-	return failed(plainHarnessProblem(row.HarnessId, status.Plugin.Message), "")
+	return failed("plugin", status.Plugin.Message, "has a plugin problem", "see "+log)
 }
 
-func checkHarnesses(client *api.Client, ping *api.PingResult, talks bool) (doctorSection, []string, int) {
-	section := doctorSection{Title: "Coding agents (the harnesses vibest starts)"}
+func orFix(fix, fallback string) string {
+	if fix == "" {
+		return fallback
+	}
+	return fix
+}
+
+func (r *doctorReport) checkHarnesses(client *api.Client, ping *api.PingResult, talks bool) []string {
 	usable := []string{}
-	width := 0
 	if !talks {
 		why := "is not running"
 		if ping != nil {
@@ -206,27 +317,43 @@ func checkHarnesses(client *api.Client, ping *api.PingResult, talks bool) (docto
 			}
 			why = "speaks protocol " + protocol
 		}
-		section.Findings = []update.Finding{doctorNote("not checked: vibestd " + why)}
-		return section, usable, width
+		r.harnessLines = []string{"- not checked: vibestd " + why}
+		return usable
 	}
 	var rows api.HarnessListResponse
 	if err := client.GetJSON(api.EndpointHarnessList.Path, &rows); err != nil {
-		section.Findings = []update.Finding{unanswered("vibestd did not answer the harness list")}
-		return section, usable, width
+		r.unanswered(&r.harnessLines, "- ", "harnesses", "vibestd did not answer the harness list")
+		return usable
 	}
 	for _, row := range rows.Data {
-		width = max(width, utf8.RuneCountInString(row.HarnessId))
 		if row.Status.Available != nil {
 			usable = append(usable, row.HarnessId)
 		}
 	}
-	section.Findings = make([]update.Finding, len(rows.Data))
+	checked := make([]harnessCheck, len(rows.Data))
 	var group sync.WaitGroup
 	for i, row := range rows.Data {
-		group.Go(func() { section.Findings[i] = harnessFinding(client, row, width) })
+		group.Go(func() { checked[i] = checkHarness(client, row, r.log()) })
 	}
 	group.Wait()
-	return section, usable, width
+	for _, harness := range checked {
+		r.Harnesses = append(r.Harnesses, harness.info)
+		r.harnessLines = append(r.harnessLines, "- "+harness.info.ID+": "+withFix(harness.text, harness.info.Fix))
+		if harness.problem != "" {
+			r.problem(harness.info.ID+" "+harness.problem, doctorIssue{Subject: harness.info.ID, Message: harness.text, Fix: harness.info.Fix})
+		}
+	}
+	return usable
+}
+
+func (r *doctorReport) unanswered(lines *[]string, prefix, subject, message string) {
+	message = "not checked: " + message
+	*lines = append(*lines, prefix+withFix(message, "vibest server restart"))
+	r.problem(subject+" not checked", doctorIssue{Subject: subject, Message: message, Fix: "vibest server restart"})
+}
+
+func (r *doctorReport) log() string {
+	return pathJoin(r.home, "vibestd.log")
 }
 
 type doctorReplies struct {
@@ -247,7 +374,7 @@ func fetched[T any](fetch func(*T) error) *T {
 	return &value
 }
 
-func queryServer(client *api.Client, usable []string) doctorReplies {
+func queryServer(client *api.Client, usable []string, verbose bool) doctorReplies {
 	var replies doctorReplies
 	var group sync.WaitGroup
 	group.Go(func() {
@@ -280,118 +407,422 @@ func queryServer(client *api.Client, usable []string) doctorReplies {
 			return client.WithHeaders(api.UserHeaders(nil)).GetJSONQuery(api.EndpointExperimentalCodemodeDeclarations.Path, api.ExperimentalCodemodeDeclarationsQuery{Server: new("vibest")}, out)
 		})
 	})
-	group.Go(func() {
-		replies.requests = fetched(func(out *api.ExperimentalServerRequestsResponse) error {
-			return client.GetJSON(api.EndpointExperimentalServerRequests.Path, out)
+	if verbose {
+		group.Go(func() {
+			replies.requests = fetched(func(out *api.ExperimentalServerRequestsResponse) error {
+				return client.GetJSON(api.EndpointExperimentalServerRequests.Path, out)
+			})
 		})
-	})
+	}
 	group.Wait()
 	return replies
 }
 
-func serverSections(home string, replies doctorReplies, width int) []doctorSection {
-	var sections []doctorSection
-	if replies.runtimes == nil || len(replies.runtimes.Data) == 0 {
-		text := "none loaded; agents have nowhere to run"
-		if replies.runtimes == nil {
-			text = "vibestd did not list its runtimes"
+func runtimeIsHealthy(row api.RuntimeCheck) bool {
+	if row.Status != "online" {
+		return false
+	}
+	for _, check := range row.Checks {
+		if !check.Ok {
+			return false
 		}
-		sections = append(sections, doctorSection{Title: "Runtimes (where agents run)", Findings: []update.Finding{doctorProblem(text, "")}})
 	}
-	if replies.runtimes != nil {
-		sections = append(sections, runtimeSections(replies.runtimes.Data, width)...)
-	}
-	configPath := home + "/vibest.json"
+	return true
+}
+
+func hookState(check api.RuntimeCheckChecksItem) string {
+	_, after, found := strings.Cut(check.Message, ", hook ")
+	state, _, _ := strings.Cut(after, ";")
 	switch {
-	case replies.concurrency == nil:
-		sections = append(sections, doctorSection{Title: "Concurrency (vibest.json)", Findings: []update.Finding{unanswered("vibestd did not answer the concurrency check")}})
+	case found && state != "":
+		return state
+	case check.Ok:
+		return "current"
+	}
+	return "not current"
+}
+
+func hooksText(hooks []doctorHook) string {
+	var current, others []string
+	for _, hook := range hooks {
+		if strings.HasPrefix(hook.State, "current") {
+			current = append(current, hook.Harness)
+		} else {
+			others = append(others, hook.Harness+" "+hook.State)
+		}
+	}
+	var parts []string
+	if len(current) > 0 {
+		parts = append(parts, strings.Join(current, ", ")+" current")
+	}
+	if len(others) > 0 {
+		parts = append(parts, strings.Join(others, ", "))
+	}
+	return "state hooks: " + strings.Join(parts, "; ")
+}
+
+func joinedOr(items []string) string {
+	if len(items) < 2 {
+		return strings.Join(items, "")
+	}
+	return strings.Join(items[:len(items)-1], ", ") + " or " + items[len(items)-1]
+}
+
+func absentOrStopped(row api.RuntimeCheck) bool {
+	if row.Status == "offline" {
+		return true
+	}
+	reason := ""
+	if row.Reason != nil {
+		reason = *row.Reason
+	}
+	return row.Status == "blocked" && (strings.HasSuffix(reason, "is not on PATH") || strings.HasSuffix(reason, "is not installed"))
+}
+
+func joinedFixes(checks []api.RuntimeCheckChecksItem) string {
+	var fixes []string
+	for _, check := range checks {
+		if check.Fix != nil && *check.Fix != "" && !slices.Contains(fixes, *check.Fix) {
+			fixes = append(fixes, *check.Fix)
+		}
+	}
+	return strings.Join(fixes, " && ")
+}
+
+func checkSubject(check api.RuntimeCheckChecksItem) string {
+	if check.Subject == nil {
+		return ""
+	}
+	return *check.Subject
+}
+
+func (r *doctorReport) checkRuntimes(rows *api.ExperimentalRuntimeDoctorResponse, verbose bool) {
+	switch {
+	case rows == nil:
+		r.unanswered(&r.runtimeLines, "- ", "runtimes", "vibestd did not list its runtimes")
+		return
+	case len(rows.Data) == 0:
+		message := "none loaded; agents have nowhere to run"
+		r.runtimeLines = append(r.runtimeLines, "- "+withFix(message, "vibest onboard"))
+		r.problem("no runtime loaded", doctorIssue{Subject: "runtimes", Message: message, Fix: "vibest onboard"})
+		return
+	}
+	anyHealthy := slices.ContainsFunc(rows.Data, runtimeIsHealthy)
+	for _, row := range rows.Data {
+		r.checkRuntime(row, anyHealthy, verbose)
+	}
+}
+
+func (r *doctorReport) checkRuntime(row api.RuntimeCheck, anyHealthy, verbose bool) {
+	name, version, _ := strings.Cut(row.Name, " ")
+	info := doctorRuntime{ID: row.Runtime, Version: version, State: row.Status}
+	var failing, failingHooks []api.RuntimeCheckChecksItem
+	for _, check := range row.Checks {
+		if checkSubject(check) != "" {
+			info.Hooks = append(info.Hooks, doctorHook{Harness: checkSubject(check), State: hookState(check)})
+		}
+		if !check.Ok {
+			failing = append(failing, check)
+		}
+	}
+	info.Fix = joinedFixes(failing)
+	line := "- " + row.Name + ": "
+	switch {
+	case row.Status != "online" && anyHealthy && absentOrStopped(row):
+		info.Optional = true
+		info.Fix = ""
+		line += "not running (optional)"
+	case row.Status != "online":
+		reasons := make([]string, len(failing))
+		for i, check := range failing {
+			reasons[i] = check.Message
+		}
+		reason := strings.Join(reasons, "; ")
+		if reason == "" && row.Reason != nil {
+			reason = *row.Reason
+		}
+		info.Fix = orFix(info.Fix, "update "+name+" or vibest so that they match; see "+r.log())
+		message := row.Status
+		if reason != "" {
+			message += " (" + reason + ")"
+		}
+		line += withFix(message, info.Fix)
+		r.problem(name+" "+row.Status, doctorIssue{Subject: name, Message: message, Fix: info.Fix})
 	default:
-		var findings []update.Finding
-		if replies.concurrency.Max != nil {
-			findings = append(findings, doctorOK("at most "+formatNumber(float64(*replies.concurrency.Max))+" live harness processes in this environment"))
+		details := []string{"online"}
+		if len(info.Hooks) > 0 {
+			details = append(details, hooksText(info.Hooks))
 		}
-		for _, text := range replies.concurrency.Problems {
-			findings = append(findings, doctorProblem(text, "fix the rule in "+configPath))
+		for _, check := range failing {
+			issue := doctorIssue{Subject: name, Message: check.Message, Fix: "see " + r.log()}
+			if check.Fix != nil && *check.Fix != "" {
+				issue.Fix = *check.Fix
+			}
+			if subject := checkSubject(check); subject != "" {
+				issue.Message = subject + ": " + check.Message
+				failingHooks = append(failingHooks, check)
+				r.Issues = append(r.Issues, issue)
+				continue
+			}
+			details = append(details, strings.TrimSuffix(check.Message, "."))
+			r.problem(name+": "+strings.TrimSuffix(check.Message, "."), issue)
 		}
-		for _, text := range replies.concurrency.Unsupported {
-			findings = append(findings, doctorNote(text))
+		if len(failingHooks) > 0 {
+			blind := make([]string, len(failingHooks))
+			for i, check := range failingHooks {
+				blind[i] = checkSubject(check)
+			}
+			r.problem(name + " cannot see " + joinedOr(blind))
 		}
-		if len(findings) > 0 {
-			sections = append(sections, doctorSection{Title: "Concurrency (vibest.json)", Findings: findings})
+		if len(failing) > 0 {
+			info.Fix = orFix(info.Fix, "see "+r.log())
+		}
+		line += withFix(strings.Join(details, " · "), info.Fix)
+	}
+	r.Runtimes = append(r.Runtimes, info)
+	r.runtimeLines = append(r.runtimeLines, line)
+	if verbose {
+		for _, check := range row.Checks {
+			mark := "✘ "
+			if check.Ok {
+				mark = "✔ "
+			}
+			text := check.Message
+			if subject := checkSubject(check); subject != "" {
+				text = subject + ": " + text
+			}
+			r.runtimeLines = append(r.runtimeLines, "    "+mark+text)
 		}
 	}
+}
+
+func (r *doctorReport) checkAgents(listing *api.AgentListResponse) {
+	if listing == nil {
+		r.unanswered(&r.bottom, "Agents: ", "agents", "vibestd did not list its agent definitions")
+		return
+	}
+	for _, agent := range listing.Data {
+		r.Agents = append(r.Agents, agent.AgentId)
+	}
+	r.bottom = append(r.bottom, "Agents: "+listOrNone(r.Agents))
+	for _, invalid := range listing.Invalid {
+		name := invalid.Source
+		if invalid.AgentId != nil {
+			name = *invalid.AgentId
+		}
+		fix := "fix or remove " + invalid.Source
+		r.bottom = append(r.bottom, "- "+withFix(name+": "+invalid.Error, fix))
+		r.problem("agent "+name+" is invalid", doctorIssue{Subject: name, Message: invalid.Error, Fix: fix})
+	}
+}
+
+func listOrNone(items []string) string {
+	if len(items) == 0 {
+		return "none"
+	}
+	return strings.Join(items, ", ")
+}
+
+func pluginTrouble(plugin api.PluginPageDataItem) string {
 	switch {
-	case replies.codemode == nil:
-		sections = append(sections, doctorSection{Title: "CodeMode (vibest.json)", Findings: []update.Finding{unanswered("vibestd did not answer the CodeMode check")}})
-	case len(replies.codemode.Problems) > 0:
-		var findings []update.Finding
-		for _, text := range replies.codemode.Problems {
-			findings = append(findings, doctorProblem(text, "fix codemode.vibest in "+configPath))
+	case plugin.Status == api.PluginPageDataItemStatusFailed && plugin.Error != nil:
+		return *plugin.Error
+	case plugin.Status == api.PluginPageDataItemStatusFailed:
+		return "failed"
+	case plugin.Status == api.PluginPageDataItemStatusActive && plugin.Crashed > 0 && plugin.LastError != nil:
+		return *plugin.LastError
+	}
+	return ""
+}
+
+func (r *doctorReport) checkPlugins(loaded *api.PluginListResponse) {
+	if loaded == nil {
+		r.unanswered(&r.bottom, "Plugins: ", "plugins", "vibestd did not list its plugins")
+		return
+	}
+	var problems []string
+	for _, plugin := range loaded.Data {
+		switch {
+		case strings.HasPrefix(plugin.Source, "builtin:"):
+			r.Plugins.Builtin++
+		case plugin.Status == api.PluginPageDataItemStatusActive:
+			r.Plugins.Yours = append(r.Plugins.Yours, plugin.PluginId)
 		}
-		sections = append(sections, doctorSection{Title: "CodeMode (vibest.json)", Findings: findings})
-	}
-	switch {
-	case replies.mcp == nil:
-		sections = append(sections, doctorSection{Title: "MCP servers (mcp.json)", Findings: []update.Finding{unanswered("vibestd did not list its MCP servers")}})
-	case len(replies.mcp.Problems) > 0:
-		var findings []update.Finding
-		for _, text := range replies.mcp.Problems {
-			findings = append(findings, doctorProblem(text, "edit "+home+"/mcp.json"))
+		if trouble := pluginTrouble(plugin); trouble != "" {
+			fix := "fix or remove " + plugin.Source
+			problems = append(problems, "- "+withFix(plugin.PluginId+": "+trouble, fix))
+			r.problem("plugin "+plugin.PluginId+" fails", doctorIssue{Subject: plugin.PluginId, Message: trouble, Fix: fix})
 		}
-		sections = append(sections, doctorSection{Title: "MCP servers (mcp.json)", Findings: findings})
 	}
-	sections = append(sections,
-		doctorSection{Title: "Agent definitions", Findings: agentDefinitionFindings(replies.agents)},
-		doctorSection{Title: "Plugins", Findings: pluginFindings(replies.plugins, configPath)},
-	)
-	switch {
-	case replies.requests == nil:
-		sections = append(sections, doctorSection{Title: "Requests since vibestd started (most frequent)", Findings: []update.Finding{unanswered("vibestd did not list recent requests")}})
-	case len(replies.requests.Data) > 0:
-		sections = append(sections, doctorSection{Title: "Requests since vibestd started (most frequent)", Findings: requestFindings(*replies.requests)})
+	for _, text := range loaded.Problems {
+		fix := "edit " + r.config
+		problems = append(problems, "- "+withFix(text, fix))
+		r.problem("vibest.json has problems", doctorIssue{Subject: "vibest.json", Message: text, Fix: fix})
 	}
-	return sections
+	var named []string
+	for _, id := range r.Plugins.Yours {
+		named = append(named, id+" (yours)")
+	}
+	if r.Plugins.Builtin > 0 {
+		named = append(named, strconv.Itoa(r.Plugins.Builtin)+" built-in")
+	}
+	r.bottom = append(r.bottom, "Plugins: "+listOrNone(named))
+	r.bottom = append(r.bottom, problems...)
+}
+
+func (r *doctorReport) checkConcurrency(concurrency *api.ExperimentalServerConcurrencyResponse) {
+	if concurrency == nil {
+		r.unanswered(&r.bottom, "Concurrency: ", "concurrency", "vibestd did not answer the concurrency check")
+		return
+	}
+	if concurrency.Max != nil {
+		most := float64(*concurrency.Max)
+		process := " live harness processes"
+		if most == 1 {
+			process = " live harness process"
+		}
+		r.bottom = append(r.bottom, "Concurrency: at most "+formatNumber(most)+process+" in this environment")
+	}
+	for _, text := range concurrency.Problems {
+		fix := "fix the rule in " + r.config
+		r.bottom = append(r.bottom, "Concurrency: "+withFix(text, fix))
+		r.problem("a concurrency rule in vibest.json", doctorIssue{Subject: "concurrency", Message: text, Fix: fix})
+	}
+	for _, text := range concurrency.Unsupported {
+		r.bottom = append(r.bottom, "Concurrency: "+text)
+	}
+}
+
+func (r *doctorReport) checkConfigProblems(label, subject string, problems *[]string, unanswered, fix string) {
+	if problems == nil {
+		r.unanswered(&r.bottom, label+": ", subject, unanswered)
+		return
+	}
+	for _, text := range *problems {
+		r.bottom = append(r.bottom, label+": "+withFix(text, fix))
+		r.problem(subject+" has problems", doctorIssue{Subject: subject, Message: text, Fix: fix})
+	}
+}
+
+func (r *doctorReport) checkRequests(rows *api.ExperimentalServerRequestsResponse) {
+	if rows == nil {
+		r.requests = []string{"not checked: vibestd did not list recent requests"}
+		return
+	}
+	for i, row := range rows.Data {
+		if i == requestRows {
+			break
+		}
+		count := formatNumber(float64(row.Count))
+		r.requests = append(r.requests, strings.Repeat(" ", max(7-utf8.RuneCountInString(count), 0))+count+"  "+row.Method+" "+row.Route+" "+formatNumber(float64(row.Status)))
+	}
+}
+
+func (r *doctorReport) checkReplies(home string, replies doctorReplies, verbose bool) {
+	r.checkRuntimes(replies.runtimes, verbose)
+	r.checkAgents(replies.agents)
+	r.checkPlugins(replies.plugins)
+	r.checkConcurrency(replies.concurrency)
+	var mcp, codemode *[]string
+	if replies.mcp != nil {
+		mcp = &replies.mcp.Problems
+	}
+	if replies.codemode != nil {
+		codemode = &replies.codemode.Problems
+	}
+	r.checkConfigProblems("MCP", "mcp.json", mcp, "vibestd did not list its MCP servers", "edit "+pathJoin(home, "mcp.json"))
+	r.checkConfigProblems("CodeMode", "codemode.vibest", codemode, "vibestd did not answer the CodeMode check", "fix codemode.vibest in "+r.config)
+	if verbose {
+		r.checkRequests(replies.requests)
+	}
+}
+
+func shownSetting(value *string) string {
+	if value == nil {
+		return "not set"
+	}
+	return *value
+}
+
+func shownRuntime(value *string) string {
+	if value == nil {
+		return "not set"
+	}
+	return runtimeName(*value)
+}
+
+func (r *doctorReport) verdict() string {
+	if len(r.Issues) == 0 {
+		return "✔ No issues found."
+	}
+	return "✘ " + plural(len(r.Issues), "issue", "issues") + ": " + strings.Join(r.summaries, "; ") + ". Run the Fix lines above."
+}
+
+func (r *doctorReport) render() string {
+	lines := []string{
+		"vibest doctor",
+		"",
+		"Version: " + r.Version,
+		"vibestd: " + r.vibestdLine,
+		"Config: " + configShown(r.home),
+		"Default agent: " + shownSetting(r.Defaults.Agent) + " · Default harness: " + shownSetting(r.Defaults.Harness) + " · Default runtime: " + shownRuntime(r.Defaults.Runtime),
+	}
+	lines = append(lines, r.notes...)
+	for _, section := range []struct {
+		title string
+		lines []string
+	}{{"Harnesses", r.harnessLines}, {"Runtimes", r.runtimeLines}, {"", r.bottom}, {"Requests since vibestd started (most frequent)", r.requests}} {
+		if len(section.lines) == 0 {
+			continue
+		}
+		lines = append(lines, "")
+		if section.title != "" {
+			lines = append(lines, section.title)
+		}
+		lines = append(lines, section.lines...)
+	}
+	return strings.Join(append(lines, "", r.verdict()), "\n")
 }
 
 func doctorRun(m *Matches) int {
 	home := homes.Vibest
 	client := api.Unix(sock.SocketPathIn(home)).WithTimeout(doctorQueryTimeout)
-	var sections []doctorSection
-	if installs := update.ExtraVibests(); len(installs) > 0 {
-		sections = append(sections, doctorSection{Title: "Installs (vibest on PATH)", Findings: installs})
-	}
-	serverFindings, ping := checkServer(home, client)
-	serverFindings = append(serverFindings, testBuiltinsFindings(os.Getenv("VIBEST_TEST_BUILTINS"))...)
+	verbose := m.Flag("verbose")
+	report := newDoctorReport(home)
+	report.checkInstalls(update.ExtraVibests())
+	ping := report.checkServer(home, client)
+	report.notes = append(report.notes, testBuiltinsNote(os.Getenv("VIBEST_TEST_BUILTINS"))...)
 	talks := ping != nil && talksProtocol(*ping)
-	sections = append(sections, doctorSection{Title: "Background service (vibestd)", Findings: serverFindings})
-	harnessSection, usable, width := checkHarnesses(client, ping, talks)
-	sections = append(sections, harnessSection)
+	usable := report.checkHarnesses(client, ping, talks)
 	if talks {
-		sections = append(sections, serverSections(home, queryServer(client, usable), width)...)
+		report.checkReplies(home, queryServer(client, usable, verbose), verbose)
 	}
-	WriteStdoutLine(renderReport(Version, sections))
-	noticePing := ping
+	report.OK = len(report.Issues) == 0
+	if m.Flag("json") {
+		writeJSONLine(report)
+	} else {
+		WriteStdoutLine(report.render())
+	}
+	if report.OK {
+		doctorUpdateNotice(client, ping)
+		return 0
+	}
+	exitWith(errors.New("vibest doctor found " + plural(len(report.Issues), "issue", "issues")))
+	doctorUpdateNotice(client, ping)
+	return 1
+}
+
+func doctorUpdateNotice(client *api.Client, ping *api.PingResult) {
 	if fresh, err := client.Ping(); err == nil {
-		noticePing = &fresh
+		ping = &fresh
 	}
 	latest := ""
-	if noticePing != nil && noticePing.Update != nil && noticePing.Update.Latest != nil {
-		latest = *noticePing.Update.Latest
+	if ping != nil && ping.Update != nil && ping.Update.Latest != nil {
+		latest = *ping.Update.Latest
 	}
 	if line, ok := update.UpdateNoticeFromEnv(Version, latest); ok {
 		notice(line)
 	}
-	return 0
-}
-
-func markSymbol(mark update.FindingMark) string {
-	switch mark {
-	case update.MarkOK:
-		return "✓"
-	case update.MarkProblem:
-		return "✗"
-	}
-	return "·"
 }
 
 func stripLeadingTokenPhrase(text, phrase string) string {
@@ -413,115 +844,4 @@ func plainHarnessProblem(harness, text string) string {
 		return text
 	}
 	return reported
-}
-
-func doctorVerdict(findings []update.Finding) string {
-	problems, fixable := 0, false
-	for _, finding := range findings {
-		if finding.Mark == update.MarkProblem {
-			problems++
-			fixable = fixable || finding.Fix != ""
-		}
-	}
-	if problems == 0 {
-		return "Ready."
-	}
-	word := strconv.Itoa(problems) + " problem"
-	if problems != 1 {
-		word += "s"
-	}
-	if fixable {
-		return word + "; run the fix lines above."
-	}
-	return word + "."
-}
-
-func runtimeIsHealthy(row api.RuntimeCheck) bool {
-	if row.Status != "online" {
-		return false
-	}
-	for _, check := range row.Checks {
-		if !check.Ok {
-			return false
-		}
-	}
-	return true
-}
-
-func runtimeSections(rows []api.RuntimeCheck, width int) []doctorSection {
-	anyHealthy := false
-	for _, row := range rows {
-		anyHealthy = anyHealthy || runtimeIsHealthy(row)
-	}
-	sections := make([]doctorSection, len(rows))
-	for i, row := range rows {
-		failing := update.MarkNote
-		if row.Status == "online" || !anyHealthy {
-			failing = update.MarkProblem
-		}
-		var findings []update.Finding
-		if row.Status != "online" {
-			reason := "unknown"
-			if row.Reason != nil {
-				reason = *row.Reason
-			}
-			findings = append(findings, update.Finding{Mark: failing, Text: row.Status + ": " + reason})
-		}
-		for _, check := range row.Checks {
-			text := check.Message
-			if check.Subject != nil && *check.Subject != "" {
-				text = padRight(*check.Subject, width) + "  " + check.Message
-			}
-			mark := failing
-			if check.Ok {
-				mark = update.MarkOK
-			}
-			fix := ""
-			if check.Fix != nil {
-				fix = *check.Fix
-			}
-			findings = append(findings, update.Finding{Mark: mark, Text: text, Fix: fix})
-		}
-		if len(findings) == 0 {
-			findings = append(findings, doctorOK("online"))
-		}
-		sections[i] = doctorSection{Title: "Runtime: " + row.Name + " (where agents run)", Findings: findings}
-	}
-	return sections
-}
-
-func agentDefinitionFindings(listing *api.AgentListResponse) []update.Finding {
-	if listing == nil {
-		return []update.Finding{unanswered("vibestd did not list its agent definitions")}
-	}
-	ids := make([]string, len(listing.Data))
-	for i, agent := range listing.Data {
-		ids[i] = agent.AgentId
-	}
-	findings := []update.Finding{doctorOK(strings.Join(ids, ", "))}
-	for _, invalid := range listing.Invalid {
-		name := invalid.Source
-		if invalid.AgentId != nil {
-			name = *invalid.AgentId
-		}
-		findings = append(findings, doctorProblem(name+": "+invalid.Error, "fix or remove "+invalid.Source))
-	}
-	return findings
-}
-
-func renderReport(version string, sections []doctorSection) string {
-	lines := []string{"vibest " + version}
-	var all []update.Finding
-	for _, section := range sections {
-		lines = append(lines, "", section.Title)
-		for _, finding := range section.Findings {
-			lines = append(lines, "  "+markSymbol(finding.Mark)+" "+finding.Text)
-			if finding.Fix != "" {
-				lines = append(lines, "      fix: "+finding.Fix)
-			}
-			all = append(all, finding)
-		}
-	}
-	lines = append(lines, "", doctorVerdict(all))
-	return strings.Join(lines, "\n")
 }

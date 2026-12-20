@@ -4,6 +4,7 @@ import { makePlugins } from "@vibest/cli/fakes/session"
 import { Agents } from "@vibest/core/agent/registry"
 import { testIdentity } from "@vibest/core/fakes/db"
 import { harnessesLayer, runtimesLayer, subscriptionsLayer } from "@vibest/core/fakes/harnesses"
+import { Defaults } from "@vibest/core/plugin"
 import { agentPlugin } from "@vibest/plugin-builtins/agent"
 import { Effect } from "effect"
 
@@ -21,6 +22,8 @@ const started = (
   options: {
     readonly replaceCoordinator?: boolean
     readonly withoutAgent?: boolean
+    readonly defaultVibestAgent?: string
+    readonly dispatched?: boolean
   } = {},
 ) =>
   makePlugins(options.withoutAgent === true ? [] : [agentCandidate]).pipe(
@@ -35,32 +38,36 @@ const started = (
     ),
     Effect.flatMap((plugins) =>
       Effect.gen(function* () {
-        const agent = yield* plugins.agent(input)
+        const entry = input.parentSessionId === undefined && options.dispatched !== true
+        const agent = yield* plugins.agent(input, entry)
 
-        const decision = yield* plugins.start({
-          ...input,
-          agent,
-          harness: undefined,
-          provider: undefined,
-          model: undefined,
-          environmentId: testIdentity.id,
-          runtime: undefined,
-          parentRuntime: undefined,
-          harnesses: [
-            {
-              harnessId: "pi",
-              binary: "pi",
-              status: { type: "available" as const },
-              listing: { type: "pending" as const },
-            },
-            {
-              harnessId: "claude",
-              binary: "claude",
-              status: { type: "available" as const },
-              listing: { type: "pending" as const },
-            },
-          ],
-        })
+        const decision = yield* plugins.start(
+          {
+            ...input,
+            agent,
+            harness: undefined,
+            provider: undefined,
+            model: undefined,
+            environmentId: testIdentity.id,
+            runtime: undefined,
+            parentRuntime: undefined,
+            harnesses: [
+              {
+                harnessId: "pi",
+                binary: "pi",
+                status: { type: "available" as const },
+                listing: { type: "pending" as const },
+              },
+              {
+                harnessId: "claude",
+                binary: "claude",
+                status: { type: "available" as const },
+                listing: { type: "pending" as const },
+              },
+            ],
+          },
+          { type: "new", entry },
+        )
 
         return { agent, ...decision }
       }),
@@ -70,25 +77,45 @@ const started = (
     Effect.provide(runtimesLayer),
     Effect.provide(Agents.layer),
     Effect.provide(memoryPluginHost),
+    Effect.provideService(
+      Defaults,
+      Effect.succeed({ defaultVibestHarness: "claude", defaultVibestAgent: options.defaultVibestAgent }),
+    ),
     Effect.scoped,
   )
 
 describe("session.agent.choose", () => {
-  it.effect("an entry with no agent named is coordinator, and a spawned session is general", () =>
+  it.effect("with no agent named, an entry and a spawned session are general", () =>
     Effect.gen(function* () {
       const entry = yield* started(facts())
       const spawned = yield* started(facts("ses_parent"))
 
-      assert.strictEqual(entry.agent, "coordinator")
+      assert.strictEqual(entry.agent, "general")
       assert.strictEqual(entry.harness, "claude")
       assert.strictEqual(entry.decisions.harness, "default")
       assert.strictEqual(spawned.agent, "general")
     }),
   )
 
+  it.effect("defaultVibestAgent replaces general for an entry, and a spawned session stays general", () =>
+    Effect.gen(function* () {
+      assert.strictEqual((yield* started(facts(), { defaultVibestAgent: "coordinator" })).agent, "coordinator")
+      assert.strictEqual((yield* started(facts("ses_parent"), { defaultVibestAgent: "coordinator" })).agent, "general")
+    }),
+  )
+
+  it.effect("a session dispatched from another environment has no local parent and still takes no defaults", () =>
+    Effect.gen(function* () {
+      const remote = yield* started(facts(), { dispatched: true, defaultVibestAgent: "coordinator" })
+
+      assert.strictEqual(remote.agent, "general")
+      assert.strictEqual(remote.harness, undefined)
+    }),
+  )
+
   it.effect("the chosen agent's definition sets the harness before session.start.before", () =>
     Effect.gen(function* () {
-      const decision = yield* started(facts(), { replaceCoordinator: true })
+      const decision = yield* started(facts(), { replaceCoordinator: true, defaultVibestAgent: "coordinator" })
 
       assert.strictEqual(decision.agent, "coordinator")
       assert.strictEqual(decision.harness, "pi")

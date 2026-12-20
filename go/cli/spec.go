@@ -43,6 +43,7 @@ type Command struct {
 	AfterHelp   string
 	Aliases     []string
 	Hide        bool
+	Group       string
 	Args        []*Arg
 	Subcommands []*Command
 	Run         Handler

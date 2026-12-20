@@ -7,15 +7,16 @@ ignored. Each capability below says what it is and when it counts as working.
 
 ## CFG1. Keys
 
-| Key              | What it sets                                                                                                                              |
-| ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| `plugins`        | Plugins to load: paths (`./`, `../`, `/`, `file://`), opt-in builtin ids (`vibest.`), or `-<id>` to remove one ([plugins.md](plugins.md)) |
-| `concurrency`    | Limits on how many sessions run at once, such as `[{ "max": 4 }]`                                                                         |
-| `defaultHarness` | The harness a new session uses when none is given                                                                                         |
-| `defaultRuntime` | The terminal runtime used when none is given and none is detected                                                                         |
-| `providers`      | Model providers, keyed by provider id ([providers.md](providers.md))                                                                      |
-| `codemode`       | CodeMode settings: `vibest` lists the vibest operations it offers ([codemode.md](codemode.md))                                            |
-| `worktree`       | Where vibest makes new worktrees (CFG2)                                                                                                   |
+| Key                    | What it sets                                                                                                                              |
+| ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| `plugins`              | Plugins to load: paths (`./`, `../`, `/`, `file://`), opt-in builtin ids (`vibest.`), or `-<id>` to remove one ([plugins.md](plugins.md)) |
+| `concurrency`          | Limits on how many sessions run at once, such as `[{ "max": 4 }]`                                                                         |
+| `defaultVibestHarness` | The harness a new root session (bare `vibest`) uses when none is given; a child keeps its parent's                                        |
+| `defaultVibestRuntime` | The terminal runtime bare `vibest` uses when none is given and none is detected                                                           |
+| `defaultVibestAgent`   | The agent a new root session (bare `vibest`) runs as, preselected in its picker (default `general`); `vibest run` starts `general`        |
+| `providers`            | Model providers, keyed by provider id ([providers.md](providers.md))                                                                      |
+| `codemode`             | CodeMode settings: `vibest` lists the vibest operations it offers ([codemode.md](codemode.md))                                            |
+| `worktree`             | Where vibest makes new worktrees (CFG2)                                                                                                   |
 
 The descriptions come from `Config.Info` (`packages/schema/src/config.ts`). Working means each key above takes effect
 and a wrong value is reported by `vibest doctor` without stopping the other keys.

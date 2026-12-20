@@ -141,7 +141,7 @@ var parityRoutes = []route{
 	answers(api.RouteExperimentalMcpRead, api.McpReadResourceResult{Uri: "u", Contents: []api.McpResourceContent{{Uri: "u", Text: new("ok")}}}),
 	answers(api.RouteExperimentalCodemodeExecute, api.CodeModeExecutionResult{Succeeded: &api.CodeModeExecutionResultSucceeded{Value: json.RawMessage("1"), Logs: []string{}, Calls: []api.CodeModeToolCallRecord{}, StoreWrites: api.CodeModeStoreWrites{Set: map[string]json.RawMessage{}, Delete: []string{}}}}),
 	answers(api.RouteExperimentalCodemodeDeclarations, api.CodeModeDeclarationsResult{Declarations: "declare const x: number;", Servers: []string{"fs"}, ToolCount: 1, Problems: []string{}}),
-	answers(api.RouteExperimentalRuntimeDoctor, api.RuntimeDoctorPage{Data: []api.RuntimeCheck{}}),
+	answers(api.RouteExperimentalRuntimeDoctor, api.RuntimeDoctorPage{Data: []api.RuntimeCheck{{Runtime: "hc", Status: "online", Name: "herdr-core 0.1.22", Checks: []api.RuntimeCheckChecksItem{}}}}),
 	answers(api.RouteExperimentalServerRequests, api.RequestCountPage{Data: []api.ServerRequestCount{}}),
 	answers(api.RouteExperimentalServerConcurrency, api.ServerConcurrency{Problems: []string{}, Unsupported: []string{}}),
 	answers(api.RoutePluginList, api.PluginPage{Data: []api.PluginPageDataItem{}, Problems: []string{}}),

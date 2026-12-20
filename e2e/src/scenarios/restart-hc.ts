@@ -14,7 +14,7 @@ const checks: ReadonlyArray<Check> = [
     id: "U6-hc",
     covers: ["D7"],
     title:
-      "vibest server restart onto another vibest restarts an old Pi root session on the same session and conversation as a new process, restarts its subagent too, both show idle once their harnesses report ready, and a subagent result still reaches it",
+      "vibest server restart onto another vibest restarts an old Pi root session on the same session and conversation as a new process, stops its subagent with no continue message, shows idle once its harness reports ready, and a subagent result still reaches it",
     run: async (w) => {
       needs("pi", "hc", "python3")
       const model = holdsSlowMessageModel()
@@ -127,15 +127,15 @@ const checks: ReadonlyArray<Check> = [
         const statuses = async () => {
           const all = await w.json<Record<string, { status: string }>>(["api", "session.status"], { cwd: repo })
 
-          return [before.id, sub].flatMap((id) => (all[id] === undefined ? [] : [all[id]]))
+          return all[before.id] === undefined ? [] : [all[before.id]!]
         }
 
         await until(
-          "the root session and the subagent idle once their restarted harnesses reported ready",
+          "the root session idle once its restarted harness reported ready",
           async () => {
             const now = await statuses()
 
-            return now.length === 2 && now.every((s) => turnSettled(s.status))
+            return now.length === 1 && now.every((s) => turnSettled(s.status))
           },
           30_000,
         ).catch(async (e: Error) => {

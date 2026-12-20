@@ -24,6 +24,8 @@ func (u *setupUI) IsInteractive() bool { return u.interactive }
 
 func (u *setupUI) AskChoice(string, []string) (int, bool) { return 0, false }
 
+func (u *setupUI) AskDefault(string, []string, int) (int, bool) { return 0, false }
+
 func (u *setupUI) AskConfirm(_ string, defaultYes bool) bool {
 	if len(u.answers) == 0 {
 		return parseConfirmAnswer("", false, defaultYes)

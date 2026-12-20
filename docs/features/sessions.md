@@ -126,8 +126,10 @@ refuses nothing.
 
 Every session runs as an agent definition: an id, a description and a system prompt, optionally with a harness, provider, model and MCP servers;
 guard rules come from plugins, not from the definition. The agent of a new session is the one `--agent` names, else it is chosen once, by the `agent.hook("experimental.choose.before")` hooks on the
-environment that starts it: bare `vibest` starts a root session as `coordinator` and `vibest run` starts a `general` session (builtin
-`vibest.agent`) unless `--agent` names another registered id; a run on another environment sends the chosen id, which is looked up there. An
+environment that starts it. For a root session the event starts with `defaultVibestAgent` from `vibest.json`, and the builtin `vibest.agent` sets
+`general` when it is unset, so bare `vibest` starts `defaultVibestAgent`, else `general`, and `vibest run` always starts `general`, unless `--agent` names
+another registered id; `coordinator` runs only when chosen. Bare `vibest` starting a new session on an interactive terminal
+first offers the agent definitions as a picker (S69); a run on another environment sends the chosen id, which is looked up there. An
 id that is not registered is refused with the registered ids listed (or, for an invalid file, its error), before any
 worktree or pane is made. A session may
 interrupt, read and archive only the sessions whose nearest unarchived creator it is; it sends along its links (S67).

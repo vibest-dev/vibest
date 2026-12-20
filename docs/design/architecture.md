@@ -833,7 +833,7 @@ starting it, not its life.
 | `tool.hook("experimental.execute.before")` | read-only event `{ session, tool, input, cwd }`; refuses with `ToolRefused`                                | before a harness runs a tool call (`Integration.guard`)                                       |
 
 `agent.hook("experimental.choose.before")` carries only what every environment knows when it starts a session: `directory`, `parentSessionId`, `prompt`,
-`files` and `issues`; it is not asked when the caller named an agent, which is final. When no callback leaves an `agent`, the start fails with "no plugin chose an agent; name one with
+`files` and `issues`; it is not asked when the caller named an agent, which is final. For a bare `vibest` root session the event's `agent` starts as `defaultVibestAgent` from `vibest.json` (any other start's, including a session dispatched from another environment, starts unset), and the builtin `vibest.agent` sets `general` when it is unset. When no callback leaves an `agent`, the start fails with "no plugin chose an agent; name one with
 --agent". The chosen agent's definition applies as in [§9](#9-harness-choice).
 `session.start.before` reads `agent` without changing it. Every `session.start.before` event carries the Project, the caller and the current Subscriptions. `session.start.before` also carries `files`, the absolute paths of the copies of the files attached with `vibest run --file`; it is read only. A callback returns
 nothing and changes the event by assigning to its fields (OpenCode's shared mutated event). Each callback gets its own
@@ -848,8 +848,8 @@ once, nothing is inserted and nothing starts; a defect or a timeout there is als
 crashed: ...`, `plugin <id> timed out after 5s`), and the caller sees the plugin id and the reason. On `tool.hook("experimental.execute.before")`,
 each callback gets a frozen deep clone of `{ session, tool, input, cwd }` and runs sequentially in load order; `Effect.fail(new ToolRefused({ reason }))` (or throwing `new ToolRefused({ reason })` in a Promise plugin) stops immediately and returns `reason` to the harness pre-tool hook, while a crash or timeout is logged, counted, and skipped so a broken plugin does not brick tool calls. The builtin `vibest.guard` enforces only protocol self-protection (`VIBEST_SESSION_ID` tampering and direct `vibest.sock` requests).
 
-**Default harness.** No builtin chooses or refuses a harness by quota. Core applies the default harness after the
-hooks of a new session ([§9](#9-harness-choice)).
+**Default harness.** No builtin chooses or refuses a harness by quota. Core applies `defaultVibestHarness` from `vibest.json`
+after the hooks of a new session; there is no built-in default ([§9](#9-harness-choice)).
 
 **Plugin API facts** (`@vibest/plugin`): vibestd maps this module and `effect` to its own instances when it loads a
 plugin, so a plugin imports both normally and bundles neither. A plugin's `effect` runs once per load in the plugin's
@@ -963,14 +963,14 @@ export default Plugin.define({
 ```
 
 `vibest.json` is one JSON document, comments and trailing commas included. Its keys are `plugins`,
-`concurrency` (a list of `{ "max" }` rules), `defaultRuntime` (the CLI's runtime for a `vibest` from a plain terminal,
-runtime-port §4), `defaultHarness` (read by core at each new start, [§9](#9-harness-choice)), `providers` and `codemode`. A key vibest does
+`concurrency` (a list of `{ "max" }` rules), `defaultVibestRuntime` (the CLI's runtime for a `vibest` from a plain terminal,
+runtime-port §4), `defaultVibestHarness` (read by core at each new start, [§9](#9-harness-choice)), `defaultVibestAgent` (the agent a new root session starts from in `experimental.choose.before`; default `general`), `providers` and `codemode`. A key vibest does
 not know is named by `vibest doctor` and ignored. A provider field OpenCode defines and vibest does not read is named the same way, without its value, and the rest of that provider still applies. A section that does not decode is named from the file as it is now,
 and the other sections still apply. `plugins` and `concurrency` keep the last value that decoded. `codemode` keeps the
 last allowlist that decoded. `providers` fails that call (`InvalidRequest`) and does not apply the bad value.
-`defaultHarness` is treated as unset ([§9](#9-harness-choice)). A missing file is an empty config,
+`defaultVibestHarness` is treated as unset ([§9](#9-harness-choice)). A missing file is an empty config,
 and `codemode` then uses its default allowlist. Any other read error keeps the last `plugins`, `concurrency` and
-`codemode` values and fails the `providers` call. An edit applies without a restart. `vibest onboard` and the plain-terminal onboarding write `defaultRuntime` and `defaultHarness`, keeping the other
+`codemode` values and fails the `providers` call. An edit applies without a restart. `vibest onboard` writes `defaultVibestRuntime`, `defaultVibestHarness` and `defaultVibestAgent`, and the plain-terminal onboarding writes only `defaultVibestRuntime`, keeping the other
 keys; a file with comments is never rewritten. Peers are not configuration: `vibest environment add <name> <target>` and `vibest environment remove <uuid>`
 record them in the event log (`environment.added`, `environment.removed`). Agent definitions come from plugins and agent files,
 not `vibest.json`. Skills are builtin (§4.2).
@@ -1132,9 +1132,9 @@ A **new session** (`vibest run` or a new entry session, root or child):
 3. **`session.start.before` hooks** run in plugin order and see the candidate. They may change any field that is not
    fixed. A hook that changes the harness clears provider and model, and one that changes the provider clears the
    model, unless that same hook sets them (or they were flags).
-4. **Default.** With no harness yet, core picks `defaultHarness` from `vibest.json` when that harness is available,
-   else Claude when it is. This is a core step, not a plugin, and cannot be removed. Nothing left fails with
-   `NoHarnessChosen`.
+4. **Default.** With no harness yet, a bare `vibest` root session (the entry start, not a run or a session dispatched
+   from another environment) takes `defaultVibestHarness` from `vibest.json`; a saved harness that cannot start fails with
+   its status message, with no fallback. Any other start takes no default. There is no built-in default harness. This is a core step, not a plugin, and cannot be removed. Nothing left fails with `NoHarnessChosen`.
 5. **Preflight.** The harness is available and accepts the provider and model.
 
 A **resume** (`vibest --continue`, `--resume`, the restart of an existing session) keeps the stored group; a

@@ -134,8 +134,9 @@ type Cleanup = () => Promise<void> | void
   stack are those of the built file, not of the source. A reload frees what the plugin left behind only once nothing
   holds it: a `setInterval` or `setTimeout` the plugin started keeps its revision alive until the plugin clears it
   (in the Effect form a fiber forked with `Effect.forkScoped` is interrupted for it).
-- `vibest doctor` lists every plugin with its status (`active` or `failed` with the error) and its counters:
-  `calls`, `changed`, `crashed`, `timedOut`, `refused` and `lastError`.
+- `vibest doctor` names your active plugins, counts the built-in ones and shows a failed or crashing plugin with its
+  error; `vibest api plugin.list` lists every plugin with its status and its counters: `calls`, `changed`, `crashed`,
+  `timedOut`, `refused` and `lastError`.
 
 ## Context
 
@@ -273,8 +274,9 @@ Harness, provider and model are one group, decided in this order on a new start:
 3. Hooks run in plugin order; a later hook sees earlier edits. A hook may change any field that is not fixed. A hook
    that changes the harness clears provider and model, and one that changes the provider clears the model, unless it
    sets them itself in the same callback (or they are fixed).
-4. With no harness after the hooks, core picks `defaultHarness` from `vibest.json` when it is available, else Claude
-   when it is available.
+4. With no harness after the hooks, a bare `vibest` root session takes `defaultVibestHarness` from `vibest.json`. Any other
+   start (a `vibest run`, local or dispatched from another environment) takes no default; there is no built-in default
+   harness, and with none the start fails (`NoHarnessChosen` for a run).
 
 The routing record names who set each field: `flag`, `agent:<id>`, `parent`, `plugin:<id>`, `default` or `stored`.
 
@@ -478,9 +480,10 @@ A caller that names an agent is final and this hook is not asked.
 | `prompt`          | `string`              | read       | its task                              | `AgentChoice.prompt`          |
 | `agent`           | `string \| undefined` | write      | the agent id to use                   | `AgentChoice.agent`           |
 
-The built-in `vibest.agent` hook runs before a user hook and sets `coordinator` when there is no parent session,
-otherwise `general`. A user hook sees that choice. Leave `agent` unchanged to keep it, or set it to replace it. Clear
-it and the start is refused (`no plugin chose an agent; name one with --agent`). The choice is not listed in the
+For a root session `agent` starts as `defaultVibestAgent` from `vibest.json` (unset when there is none); for any other start (a
+`vibest run`, local or dispatched from another environment) it starts unset. The built-in `vibest.agent` hook runs before a user hook and sets `general` when `agent` is unset. A user hook sees that
+choice. Leave `agent` unchanged to keep it, or set it to replace it. Clear it and the start is refused (`no plugin chose
+an agent; name one with --agent`). The choice is not listed in the
 session's routing changes. **Refuse** with `SessionRefused`; a crash or timeout fails the start like `start.before`.
 
 Experimental because one decider per session and its place before `start.before` may change.

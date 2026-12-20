@@ -5,19 +5,19 @@ vibestd loads plugins from the vibest home's plugins folder and from `vibest.jso
 entry is `{ "plugin", "options" }`. `vibest doctor` names an unknown key, a bad section and an entry it did not load;
 one bad section does not drop the others. The file is JSON with comments and trailing commas, and an edit is read
 without a restart. When a section does not decode: `plugins` and `concurrency` keep the last value that did; `codemode`
-keeps the last allowlist that did; `providers` fails that call and does not apply it when a field vibest reads is invalid; a field it does not read is named and ignored; `defaultHarness` is unset, so the
-builtin default is used. A missing file is an empty config (`codemode` then uses its default allowlist). Any other read
+keeps the last allowlist that did; `providers` fails that call and does not apply it when a field vibest reads is invalid; a field it does not read is named and ignored; `defaultVibestHarness` is unset, so a new
+session that nothing else gives a harness fails naming `--harness` and `vibest onboard`; there is no built-in default. A missing file is an empty config (`codemode` then uses its default allowlist). Any other read
 error keeps what was in force for `plugins`, `concurrency` and `codemode`, and fails the `providers` call. Each
 capability below says what it is and when it counts as working.
 
 ## G1. Listing plugins
 
-`vibest doctor` lists as active a plugin from the plugins folder, one folder named in `vibest.json`, one named there by a
+`vibest doctor` names on its `Plugins:` line, marked `(yours)`, a plugin from the plugins folder, one folder named in `vibest.json`, one named there by a
 `file://` URL whose path has an escaped space, and one single file named there.
 
 ## G2. Reloading an edited plugin
 
-Editing a plugin file reloads it without a server restart: `vibest doctor` lists the new version active, and vibestd is the
+Editing a plugin file reloads it without a server restart: `vibest doctor` names the new version, and vibestd is the
 same process. A plugin whose teardown fails
 is logged as an error with its plugin id and cause, and its edited revision still runs.
 
@@ -35,7 +35,7 @@ fails and prints the reason. A hook that throws instead of returning an Effect b
 ## G5. A routing plugin picks the harness
 
 A plugin can pick the harness for a new `vibest run` that names none; it cannot change `--harness`, `--provider` or `--model`,
-nor the harness of a resumed or handed-off session. With nothing chosen, vibest uses the default harness ([H7](harnesses.md#h7-the-default-harness-is-claude)). With a
+nor the harness of a resumed or handed-off session. With nothing chosen the run fails with `NoHarnessChosen`: `defaultVibestHarness` applies only to a bare `vibest` root session ([H7](harnesses.md#h7-there-is-no-built-in-default-harness)). With a
 plugin that picks Pi, the run starts a Pi session, `vibest ls` names the plugin (`plugin:<id>`) as the one that decided
 the harness (the `routing` field of `vibest ls` and `vibest result`; `vibest
 run` itself prints only `{"sessionId":"<session id>",…}`), and the result arrives.
@@ -97,7 +97,7 @@ is listed as failed with
 `"-<id>"` in `vibest.json` removes the builtin plugin with that exact id (for example `"-vibest.runtime-choice"`); `"-*"` and
 `"-prefix.*"` never match builtins. The removal counts from the config text as soon as vibestd starts. While user plugins
 are still importing, a start is refused with `PluginsNotActive`, naming the plugins still loading, and does not run on
-a partial set. Once they are active, `vibest doctor` no longer lists the builtin active, and deleting the line brings it back
+a partial set. Once they are active, `vibest doctor` counts one built-in plugin fewer, and deleting the line brings it back
 without restarting vibestd.
 
 ## G16. Moving a plugin keeps it running
@@ -129,7 +129,7 @@ session it started in another environment does not count as sending: it is not a
 ## G19. A config file created after vibestd started
 
 Creating `vibest.json` after vibestd is already running loads the plugin file it names, outside the plugins folder,
-without a restart: `vibest doctor` lists that plugin as active, and vibestd is the same process. Editing that file
+without a restart: `vibest doctor` names that plugin as yours, and vibestd is the same process. Editing that file
 reloads it the same way, and `vibest doctor` lists the new plugin.
 
 ## G20. Stopping idle subagents

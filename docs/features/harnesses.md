@@ -1,6 +1,6 @@
 # Harnesses and models
 
-The coding agents (harnesses) vibest runs: Claude, Pi, Antigravity (agy), Grok Build (grok) and OpenCode (opencode) all come with vibest. Each capability below says what it is and when it
+The harnesses (coding CLIs) vibest runs: Claude, Pi, Antigravity (agy), Grok Build (grok) and OpenCode (opencode) all come with vibest. Each capability below says what it is and when it
 counts as working.
 
 ## H1. Listing harnesses
@@ -22,27 +22,31 @@ after a failure) and lists again in the background when someone asks after that;
 
 ## H3. Doctor
 
-`vibest doctor` groups what it checks (coding agents, herdr, vibestd, plugins), puts a line saying how to fix each
-problem under it, and ends with a verdict: one line per harness, and a herdr line for each harness that can run. Each
-runtime shows its name and version (`herdr 0.9.5`, `herdr-core 0.1.22`). When one runtime is online with nothing failing,
-a runtime that is not installed or not started is a note, not a problem, so a machine with only one of them is
-`Ready.`; with none online, each is a problem. A check vibestd does not answer is named as not checked, and that report does not end `Ready.`. The command still exits 0; the verdict is the last line of the report.
+`vibest doctor` prints one fact per line as `Name: state`: the version, vibestd, the config file and the defaults
+(`not set` when unset), then a `Harnesses` section with one line per harness (`ready (10 models, default glm-5.4)`), a
+`Runtimes` section with one line per runtime with its name and version (`herdr 0.9.5`, `herdr-core 0.1.22`) and, for
+herdr, the state hook of each harness that can run on that same line, then the agents and plugins (built-in plugins
+counted, yours named). A problem is stated once, on its own line, with `Fix: <command or action>` on that same line. When
+one runtime is online with nothing failing, a runtime that is not installed or not started shows `not running (optional)` and is not an issue; a runtime that runs but cannot be used (an incompatible version) is an issue. Every issue carries a `Fix:`, a signed-out harness says `not signed in. Fix: run <harness> once and sign in`. A check vibestd does not answer is named as not checked and is an issue. The last line is the verdict:
+`✔ No issues found.`, or `✘ N issues: <short list>. Run the Fix lines above.`. The
+command exits 1 when there is at least one issue and 0 otherwise. `--json` prints the same report as one JSON object
+(`ok`, `version`, `vibestd`, `defaults`, `harnesses`, `runtimes`, `agents`, `plugins`, `issues`); `--verbose` adds every
+runtime check and the request counts (D14).
 
 ## H5. A run inherits the caller's harness
 
 A local `vibest run` without `--harness` starts with the caller's harness, provider and model as one group, unless the
 agent's definition names a harness. `session.start.before` hooks see that group; a hook that picks another harness
 takes none of the caller's provider or model. A flag provider that differs from the caller's takes no model from it.
-With nothing to inherit and no plugin picking a harness, the default applies (H7); when neither the default nor Claude
-can start, it fails saying there is no harness to inherit.
+With nothing to inherit and no plugin picking a harness it fails saying there is no harness to inherit; a child session
+never takes `defaultVibestHarness`, which applies only to a root session (H7).
 
 ## H6. Which harness `vibest` starts
 
 `vibest --continue` or `vibest --resume <id>` reopens the session on the harness, provider and model it last used, and
 no plugin changes them. `--harness` naming another harness keeps neither its provider nor its model, and `--provider`
 naming another provider keeps no model. A new root session (bare `vibest`) without `--harness` runs on
-`defaultHarness` from `vibest.json` when that harness is available, else on Claude when Claude is available, and fails
-asking for `--harness` when neither is.
+`defaultVibestHarness` from `vibest.json`, and fails asking for `--harness` or `vibest onboard` when none is saved.
 
 Entering a project checks only that a harness can start there (its binary on `PATH`, vibest's plugin folder for it) and
 lists no models, so it waits on no harness CLI; a harness that is installed but cannot answer (for example signed out)
@@ -50,11 +54,12 @@ is offered and fails when it starts. vibest never checks whether a harness is si
 root session opened on a signed-out harness shows that harness's own login screen, and a `vibest run` agent that never
 becomes ready fails saying the harness may be signed out and to sign in with its binary.
 
-## H7. The default harness is Claude
+## H7. There is no built-in default harness
 
-A bare `vibest` without `--harness` starts its root session on Claude when Claude is available and no `defaultHarness`
-names another. A user plugin that picks another harness wins over the default. When Claude cannot start the start fails
-saying no harness was chosen.
+A bare `vibest` without `--harness` starts its root session on `defaultVibestHarness` from `vibest.json`. A user plugin that
+picks another harness wins over it. With no `defaultVibestHarness` the start fails saying no harness was chosen, naming
+`--harness` and `vibest onboard`; vibest never falls back to Claude. A saved `defaultVibestHarness` that cannot start (missing,
+not set up, or older than its minimum, H15) fails with that harness's status message, and no other harness is tried.
 
 ## H8. Every shipped harness is loaded
 

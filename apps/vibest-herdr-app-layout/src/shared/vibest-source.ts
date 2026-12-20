@@ -141,13 +141,16 @@ export const worktreeOwners = async (projectId: string, environmentId: string) =
   )
 }
 
+export const projectIssues = (projectId: string, environmentId: string) =>
+  everyPage((cursor) => call("issue.list", { query: { limit: "500", cursor }, projectId, environmentId }))
+
 export const projectSnapshot = async (
   projectId: string,
   environmentId: string,
   machine: string | null | undefined,
 ): Promise<ProjectSnapshot> => {
   const [issues, attention, info] = await Promise.all([
-    everyPage((cursor) => call("issue.list", { query: { limit: "500", cursor }, projectId, environmentId })),
+    projectIssues(projectId, environmentId),
     everyPage((cursor) => call("attention.list", { query: { limit: "500", cursor }, projectId, environmentId })),
     call("project.current", { projectId, environmentId }),
   ])

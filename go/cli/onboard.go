@@ -19,8 +19,8 @@ const (
 func onboardCommand() *Command {
 	return &Command{
 		Name:      "onboard",
-		About:     "Choose the default runtime and harness",
-		LongAbout: "Set up where vibest runs agents and which coding agent it starts: pick a terminal runtime (offering to install herdr-core when none is found) and a harness, and save both as defaults in vibest.json; an installed harness that needs a change outside vibest is offered as in vibest harness setup. Works outside a git repository",
+		About:     "Choose the default agent, harness and runtime",
+		LongAbout: "Set your vibest defaults in vibest.json: the agent definition a new session runs as (vibest agent ls, general preselected), the harness (the coding CLI the agent runs in) and the terminal runtime where agent terminals open (offering to install herdr-core when none is found). Only harnesses and runtimes usable on this machine are listed; when one is found it is taken. An installed harness that needs a change outside vibest is offered as in vibest harness setup. Works outside a git repository",
 		Run:       onboardRun,
 		Prints:    "plain text: the questions and the setup steps, in this terminal",
 	}
@@ -67,13 +67,23 @@ func onboardEnvFromEnv() OnboardEnv {
 	}
 }
 
-func chooseRuntime(client *api.Client, ui Ui, env OnboardEnv, reuse, saveWithoutAsking bool) (string, error) {
-	saved := ""
-	if reuse {
-		saved, _ = setting(savedDefaults(env.Home).DefaultRuntime)
+func onlyOne(what, name string, ui Ui) {
+	ui.WriteStdout("Default " + what + ": " + name + " (the only one found)")
+}
+
+func indexOf(ids []string, id string) int {
+	for i, entry := range ids {
+		if entry == id {
+			return i
+		}
 	}
+	return -1
+}
+
+func chooseRuntime(client *api.Client, ui Ui, env OnboardEnv, reuse bool) (string, error) {
+	saved, _ := setting(savedDefaults(env.Home).DefaultVibestRuntime)
 	interactive := ui.IsInteractive()
-	if saved != "" && !interactive {
+	if reuse && saved != "" && !interactive {
 		if err := ensureRuntime(client, saved, env); err != nil {
 			return "", err
 		}
@@ -83,15 +93,11 @@ func chooseRuntime(client *api.Client, ui Ui, env OnboardEnv, reuse, saveWithout
 	if err != nil {
 		return "", err
 	}
-	if saved != "" {
-		for _, kind := range found {
-			if kind == saved {
-				if err := ensureRuntime(client, saved, env); err != nil {
-					return "", err
-				}
-				return saved, nil
-			}
+	if reuse && indexOf(found, saved) >= 0 {
+		if err := ensureRuntime(client, saved, env); err != nil {
+			return "", err
 		}
+		return saved, nil
 	}
 	if !interactive {
 		return "", nil
@@ -101,18 +107,20 @@ func chooseRuntime(client *api.Client, ui Ui, env OnboardEnv, reuse, saveWithout
 		if err != nil {
 			return "", err
 		}
-		if err := saveDefaults(env.Home, api.ConfigDefaults{DefaultRuntime: &installed}, ui); err != nil {
+		if err := saveDefaults(env.Home, api.ConfigDefaults{DefaultVibestRuntime: &installed}, ui); err != nil {
 			return "", err
 		}
 		return installed, nil
 	}
 	picked := found[0]
-	if len(found) > 1 {
+	if len(found) == 1 {
+		onlyOne("runtime", runtimeName(picked), ui)
+	} else {
 		labels := make([]string, len(found))
 		for i, kind := range found {
 			labels[i] = runtimeLabel(kind)
 		}
-		index, ok := ui.AskChoice("Where should vibest run its agents?", labels)
+		index, ok := ui.AskDefault("Default runtime (where agent terminals open):", labels, max(indexOf(found, saved), 0))
 		if !ok {
 			return "", errors.New(launchFailed("no runtime chosen; pass --runtime"))
 		}
@@ -121,15 +129,13 @@ func chooseRuntime(client *api.Client, ui Ui, env OnboardEnv, reuse, saveWithout
 	if err := ensureRuntime(client, picked, env); err != nil {
 		return "", err
 	}
-	if saveWithoutAsking || (len(found) > 1 && ui.AskConfirm("Save "+runtimeLabel(picked)+" as your default runtime for plain terminals?", true)) {
-		if err := saveDefaults(env.Home, api.ConfigDefaults{DefaultRuntime: &picked}, ui); err != nil {
-			return "", err
-		}
+	if err := saveDefaults(env.Home, api.ConfigDefaults{DefaultVibestRuntime: &picked}, ui); err != nil {
+		return "", err
 	}
 	return picked, nil
 }
 
-func chooseHarness(client *api.Client, ui Ui, env OnboardEnv, saveWithoutAsking bool) (string, error) {
+func chooseHarness(client *api.Client, ui Ui, env OnboardEnv) (string, error) {
 	var rows api.HarnessListResponse
 	if err := client.GetJSON(api.EndpointHarnessList.Path, &rows); err != nil {
 		return "", err
@@ -140,57 +146,115 @@ func chooseHarness(client *api.Client, ui Ui, env OnboardEnv, saveWithoutAsking 
 			usable = append(usable, row.HarnessId)
 		}
 	}
-	if len(usable) == 1 {
-		if saveWithoutAsking {
-			if err := saveDefaults(env.Home, api.ConfigDefaults{DefaultHarness: &usable[0]}, ui); err != nil {
-				return "", err
-			}
-		}
-		return usable[0], nil
-	}
-	if len(usable) == 0 || !ui.IsInteractive() {
+	if len(usable) == 0 {
 		return "", nil
 	}
-	index, ok := ui.AskChoice("Choose a coding agent:", usable)
-	if !ok {
-		return "", errors.New(launchFailed("no coding agent chosen; pass --harness"))
-	}
-	picked := usable[index]
-	if saveWithoutAsking || ui.AskConfirm("Save "+picked+" as your default coding agent?", true) {
-		if err := saveDefaults(env.Home, api.ConfigDefaults{DefaultHarness: &picked}, ui); err != nil {
-			return "", err
+	picked := usable[0]
+	if len(usable) == 1 {
+		onlyOne("harness", picked, ui)
+	} else {
+		saved, _ := setting(savedDefaults(env.Home).DefaultVibestHarness)
+		index, ok := ui.AskDefault("Default harness (the coding CLI the agent runs in):", usable, max(indexOf(usable, saved), 0))
+		if !ok {
+			return "", errors.New(launchFailed("no harness chosen; pass --harness"))
 		}
+		picked = usable[index]
+	}
+	if err := saveDefaults(env.Home, api.ConfigDefaults{DefaultVibestHarness: &picked}, ui); err != nil {
+		return "", err
 	}
 	return picked, nil
 }
 
-func runOnboardWith(client *api.Client, ui Ui, env OnboardEnv) error {
-	if current, ok := setting(savedDefaults(env.Home).DefaultRuntime); ok {
-		ui.WriteStdout("Your default runtime is " + runtimeLabel(current) + ".")
+func chooseAgent(client *api.Client, ui Ui, prompt, preferred string) (api.AgentPageDataItem, error) {
+	var page api.AgentListResponse
+	if err := client.GetJSON(api.EndpointAgentList.Path, &page); err != nil {
+		return api.AgentPageDataItem{}, err
 	}
-	runtime, err := chooseRuntime(client, ui, env, false, true)
+	order := []string{"general", "coordinator"}
+	for _, row := range page.Data {
+		order = append(order, row.AgentId)
+	}
+	var rows []api.AgentPageDataItem
+	var ids []string
+	width := 0
+	for _, id := range order {
+		for _, row := range page.Data {
+			if row.AgentId == id && indexOf(ids, id) < 0 {
+				ids = append(ids, id)
+				rows = append(rows, row)
+				width = max(width, utf8.RuneCountInString(id))
+			}
+		}
+	}
+	if len(rows) == 0 {
+		return api.AgentPageDataItem{}, nil
+	}
+	preselected := indexOf(ids, preferred)
+	if preselected < 0 {
+		preselected = max(indexOf(ids, "general"), 0)
+	}
+	labels := make([]string, len(rows))
+	for i, row := range rows {
+		labels[i] = row.AgentId + strings.Repeat(" ", width+3-utf8.RuneCountInString(row.AgentId)) + row.Description
+		if i == preselected {
+			labels[i] += "   (default)"
+		}
+	}
+	index, ok := ui.AskDefault(prompt, labels, preselected)
+	if !ok {
+		return api.AgentPageDataItem{}, errors.New(launchFailed("no agent chosen; pass --agent"))
+	}
+	return rows[index], nil
+}
+
+func preferredAgent(home string) string {
+	if saved, ok := setting(savedDefaults(home).DefaultVibestAgent); ok {
+		return saved
+	}
+	return "general"
+}
+
+func configShown(home string) string {
+	config := pathJoin(home, "vibest.json")
+	if rest, ok := strings.CutPrefix(config, homes.User+"/"); ok && homes.User != "" {
+		return "~/" + rest
+	}
+	return config
+}
+
+func runOnboardWith(client *api.Client, ui Ui, env OnboardEnv) error {
+	if !ui.IsInteractive() {
+		return errors.New(launchFailed("vibest onboard asks questions: run it on an interactive terminal"))
+	}
+	if _, plain := readPlainSettings(pathJoin(env.Home, "vibest.json")); !plain {
+		return errors.New(launchFailed(configShown(env.Home) + " has comments or is not plain JSON, so vibest onboard cannot save defaultVibestAgent, defaultVibestHarness or defaultVibestRuntime there: make it plain JSON and run vibest onboard again, or set those keys yourself"))
+	}
+	ui.WriteStdout("Set your vibest defaults (saved in " + configShown(env.Home) + "; change them any time):")
+	agent, err := chooseAgent(client, ui, "Default agent:", preferredAgent(env.Home))
 	if err != nil {
 		return err
 	}
-	if runtime == "" {
-		return errors.New(launchFailed("vibest onboard asks questions: run it on an interactive terminal"))
+	if agent.AgentId != "" {
+		if err := saveDefaults(env.Home, api.ConfigDefaults{DefaultVibestAgent: &agent.AgentId}, ui); err != nil {
+			return err
+		}
 	}
 	if _, err := setupHarnesses(client, ui, nil); err != nil {
 		return err
 	}
-	harness, err := chooseHarness(client, ui, env, true)
+	harness, err := chooseHarness(client, ui, env)
 	if err != nil {
 		return err
 	}
-	agent := harness
-	if agent == "" {
-		agent = "none is ready; install Claude Code, Pi, agy or Grok Build, then run vibest onboard again"
+	if harness == "" {
+		return errors.New(launchFailed("no harness can start on this machine: install Claude Code (claude), Pi (pi), agy or Grok Build (grok), or finish its setup (vibest doctor says what is missing), then run vibest onboard again"))
 	}
-	summary := []string{"Runtime: " + runtimeLabel(runtime), "Coding agent: " + agent}
-	if harness != "" {
-		summary = append(summary, "Ready. Run vibest in any git repository to start.")
+	runtime, err := chooseRuntime(client, ui, env, false)
+	if err != nil {
+		return err
 	}
-	ui.WriteStdout(strings.Join(summary, "\n"))
+	ui.WriteStdout(strings.Join([]string{"Saved defaults:", "  agent    " + agent.AgentId, "  harness  " + harness, "  runtime  " + runtimeName(runtime), "Run vibest in any git repository to start."}, "\n"))
 	return nil
 }
 

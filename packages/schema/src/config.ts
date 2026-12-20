@@ -128,11 +128,21 @@ export const Info = Schema.Struct({
       description: 'Limits on how many sessions run at once, such as [{ "max": 4 }]',
     }),
   ),
-  defaultHarness: Schema.optional(
-    Setting.annotate({ description: "The harness a new session uses when none is given" }),
+  defaultVibestHarness: Schema.optional(
+    Setting.annotate({
+      description: "The harness a new root session (bare vibest) uses when none is given; a child keeps its parent's",
+    }),
   ),
-  defaultRuntime: Schema.optional(
-    Setting.annotate({ description: "The terminal runtime used when none is given and none is detected" }),
+  defaultVibestRuntime: Schema.optional(
+    Setting.annotate({
+      description: "The terminal runtime bare vibest uses when none is given and none is detected",
+    }),
+  ),
+  defaultVibestAgent: Schema.optional(
+    Setting.annotate({
+      description:
+        "The agent a new root session (bare vibest) runs as, preselected in its picker (default general); vibest run starts general",
+    }),
   ),
   providers: Schema.optional(ConfigProvider.Info.annotate({ description: "Model providers, keyed by provider id" })),
   codemode: Schema.optional(
@@ -143,7 +153,9 @@ export const Info = Schema.Struct({
 
 export type Info = typeof Info.Type
 
-export const Defaults = Info.mapFields(Struct.pick(["defaultHarness", "defaultRuntime"])).annotate({
+export const Defaults = Info.mapFields(
+  Struct.pick(["defaultVibestHarness", "defaultVibestRuntime", "defaultVibestAgent"]),
+).annotate({
   identifier: "ConfigDefaults",
 })
 
@@ -168,10 +180,12 @@ export interface Diagnosed {
   readonly pluginsInvalid: boolean
   readonly concurrency: Schema.Json | undefined
   readonly concurrencyInvalid: boolean
-  readonly defaultHarness: string | undefined
-  readonly defaultHarnessInvalid: boolean
-  readonly defaultRuntime: string | undefined
-  readonly defaultRuntimeInvalid: boolean
+  readonly defaultVibestHarness: string | undefined
+  readonly defaultVibestHarnessInvalid: boolean
+  readonly defaultVibestRuntime: string | undefined
+  readonly defaultVibestRuntimeInvalid: boolean
+  readonly defaultVibestAgent: string | undefined
+  readonly defaultVibestAgentInvalid: boolean
   readonly providers: ConfigProvider.Info | undefined
   readonly providersProblem: string | undefined
   readonly codemode: ConfigCodemode.Info | undefined
@@ -186,10 +200,12 @@ const EMPTY: Diagnosed = {
   pluginsInvalid: false,
   concurrency: undefined,
   concurrencyInvalid: false,
-  defaultHarness: undefined,
-  defaultHarnessInvalid: false,
-  defaultRuntime: undefined,
-  defaultRuntimeInvalid: false,
+  defaultVibestHarness: undefined,
+  defaultVibestHarnessInvalid: false,
+  defaultVibestRuntime: undefined,
+  defaultVibestRuntimeInvalid: false,
+  defaultVibestAgent: undefined,
+  defaultVibestAgentInvalid: false,
   providers: undefined,
   providersProblem: undefined,
   codemode: undefined,
@@ -256,7 +272,7 @@ interface SettingRead {
 
 const settingOf = (
   value: Schema.Json | undefined,
-  key: "defaultHarness" | "defaultRuntime",
+  key: "defaultVibestHarness" | "defaultVibestRuntime" | "defaultVibestAgent",
   problems: Array<string>,
 ): SettingRead => {
   if (value === undefined) return { value: undefined, invalid: false }
@@ -271,7 +287,7 @@ const settingOf = (
 }
 
 const RENAMED_RUNTIME =
-  'vibest.json key "runtime" is ignored; run vibest in the runtime\'s terminal, pass --runtime, or set "defaultRuntime" with vibest onboard'
+  'vibest.json key "runtime" is ignored; run vibest in the runtime\'s terminal, pass --runtime, or set "defaultVibestRuntime" with vibest onboard'
 
 export const diagnose = (raw: Schema.Json): Diagnosed => {
   if (!isJsonObject(raw))
@@ -282,8 +298,9 @@ export const diagnose = (raw: Schema.Json): Diagnosed => {
       providersProblem: "vibest.json is not a JSON object, so its settings are not applied",
       codemodeProblem: "vibest.json is not a JSON object, so the codemode.vibest allowlist is not applied",
       worktreeInvalid: true,
-      defaultHarnessInvalid: true,
-      defaultRuntimeInvalid: true,
+      defaultVibestHarnessInvalid: true,
+      defaultVibestRuntimeInvalid: true,
+      defaultVibestAgentInvalid: true,
       problems: ["vibest.json is not a JSON object; the last valid plugins and concurrency are kept"],
     }
 
@@ -390,18 +407,21 @@ export const diagnose = (raw: Schema.Json): Diagnosed => {
     }
   }
 
-  const defaultHarness = settingOf(raw.defaultHarness, "defaultHarness", problems)
-  const defaultRuntime = settingOf(raw.defaultRuntime, "defaultRuntime", problems)
+  const defaultVibestHarness = settingOf(raw.defaultVibestHarness, "defaultVibestHarness", problems)
+  const defaultVibestRuntime = settingOf(raw.defaultVibestRuntime, "defaultVibestRuntime", problems)
+  const defaultVibestAgent = settingOf(raw.defaultVibestAgent, "defaultVibestAgent", problems)
 
   return {
     plugins,
     pluginsInvalid,
     concurrency,
     concurrencyInvalid,
-    defaultHarness: defaultHarness.value,
-    defaultHarnessInvalid: defaultHarness.invalid,
-    defaultRuntime: defaultRuntime.value,
-    defaultRuntimeInvalid: defaultRuntime.invalid,
+    defaultVibestHarness: defaultVibestHarness.value,
+    defaultVibestHarnessInvalid: defaultVibestHarness.invalid,
+    defaultVibestRuntime: defaultVibestRuntime.value,
+    defaultVibestRuntimeInvalid: defaultVibestRuntime.invalid,
+    defaultVibestAgent: defaultVibestAgent.value,
+    defaultVibestAgentInvalid: defaultVibestAgent.invalid,
     providers,
     providersProblem,
     codemode,

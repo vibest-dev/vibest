@@ -445,6 +445,7 @@ export interface TestOptions extends FakeRuntimeOptions {
   readonly projectStore?: (store: ProjectStore.Interface) => ProjectStore.Interface
   readonly crypto?: (crypto: SecureRandomService) => SecureRandomService
   readonly missingBinary?: ReadonlyArray<string>
+  readonly versions?: Readonly<Record<string, string>>
   readonly harnesses?: ReadonlyArray<HarnessDefinition>
   readonly sshHosts?: Readonly<Record<string, string>>
   readonly transport?: Line.EnvironmentTransport["Service"]
@@ -470,6 +471,7 @@ const harnessStandIn = (options: TestOptions) => ({
   ...(options.unusable !== undefined && { unusable: options.unusable }),
   ...(options.models !== undefined && { models: options.models }),
   ...(options.missingBinary !== undefined && { missingBinary: options.missingBinary }),
+  ...(options.versions !== undefined && { versions: options.versions }),
   ...(options.harnesses !== undefined && { harnesses: options.harnesses }),
 })
 

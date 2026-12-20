@@ -42,7 +42,7 @@ MCP output stays.
 
 Requests are counted, not logged: vibestd keeps one in-memory counter per method, route template from the API
 definition (one `(unmatched)` bucket for any other path) and status since it started (`packages/server/src/requests.ts`). `GET /api/experimental/server/requests` returns them
-and `vibest doctor` shows the most frequent ones.
+and `vibest doctor --verbose` shows the most frequent ones.
 
 ## The file
 

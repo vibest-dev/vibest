@@ -30,7 +30,7 @@ Setting the runtime up starts one more connection that holds `session.attach_all
 
 ## Doctor and other machines
 
-`doctor` reports whether a server answers at the socket, its `rex_version` and its API revision, with the fix to open Rex (or `rex server start`) or restart it. `link` answers this server's `host_id`. A Rex server does not proxy another host's blocks, so `locate` shows none: it names the Rex host in `hosts.list` whose `host_id` matches the peer's link (`rex -S <label>` reaches it), or says that no host here is that machine.
+`doctor` reports whether a server answers at the socket, its `rex_version` and its API revision (each check shown by `vibest doctor --verbose`), with the fix to open Rex (or `rex server start`) or restart it. `link` answers this server's `host_id`. A Rex server does not proxy another host's blocks, so `locate` shows none: it names the Rex host in `hosts.list` whose `host_id` matches the peer's link (`rex -S <label>` reaches it), or says that no host here is that machine.
 
 Errors map `not_found`, `session_not_found`, `window_not_found`, `block_not_found` to `not_found`, `busy` and `locked` to `busy`, a lost or unanswered connection to `unreachable`, an old server to `incompatible`, and anything else to `failed`.
 

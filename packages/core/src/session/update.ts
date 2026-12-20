@@ -111,7 +111,9 @@ export const make = Effect.gen(function* () {
               if (execution !== undefined) yield* sessionStore.closeExecution(id, execution, "interrupted")
 
               if (!(yield* sessionStore.endProcess(id, "restart", session.process?.id))) return false
-              yield* inboxStore.sendOnce(id, continueText(version), { type: "vibest" })
+
+              if (yield* sessionStore.isRoot(id))
+                yield* inboxStore.sendOnce(id, continueText(version), { type: "vibest" })
 
               return true
             }),

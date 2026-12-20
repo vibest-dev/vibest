@@ -285,7 +285,7 @@ const checks: ReadonlyArray<Check> = [
       const beside = await w.vibest(["doctor"], { timeoutMs: 120_000 })
 
       for (const h of ["pi", "claude"])
-        expect(!new RegExp(`^  . ${h} .*plugin`, "m").test(beside.stdout), `${h}:\n${beside.stdout}`)
+        expect(!new RegExp(`^- ${h}: .*plugin`, "m").test(beside.stdout), `${h}:\n${beside.stdout}`)
       const soloBin = await copyCompiled(path.join(w.root, "solo"))
       const home = path.join(w.root, "solo-home")
       await fs.mkdir(home)
@@ -296,7 +296,7 @@ const checks: ReadonlyArray<Check> = [
       })
 
       for (const h of ["pi", "claude"])
-        expect(!new RegExp(`^  . ${h} .*plugin`, "m").test(standalone.stdout), `${h}:\n${standalone.stdout}`)
+        expect(!new RegExp(`^- ${h}: .*plugin`, "m").test(standalone.stdout), `${h}:\n${standalone.stdout}`)
 
       const pid = JSON.parse(await fs.readFile(path.join(home, "vibestd.json"), "utf8").catch(() => "{}")) as {
         pid?: number
