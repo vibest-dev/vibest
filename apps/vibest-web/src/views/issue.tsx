@@ -132,7 +132,7 @@ export function IssueView({
           {linked.length === 0 ? <Text tone="muted">No agent works on this issue.</Text> : null}
           {linked.map((card) => (
             <AgentTile
-              issuesOn={issueOwner(found.group, placed)}
+              issuesOn={(each) => (each.issueId === issueId ? found.member : issueOwner(found.group, placed)(each))}
               card={card}
               key={card.session.session.sessionId}
               member={ownerOf(found.group, card.session.session)}

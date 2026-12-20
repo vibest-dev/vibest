@@ -54,7 +54,7 @@ export const ownerOf = (group: ProjectGroup, place: { projectId: string; environ
 export const issueOwner =
   (group: ProjectGroup, issues: readonly PlacedIssue[]) =>
   (issue: VibestIssue): ProjectMember => {
-    const placed = issues.find((i) => i === issue)
+    const placed = issues.find((i) => i.issueId === issue.issueId && i.projectId === issue.projectId)
 
     return placed ? ownerOf(group, placed) : group.members[0]!
   }
