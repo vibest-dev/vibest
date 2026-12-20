@@ -155,25 +155,34 @@ describe("session start: harness, provider and model are one group", () => {
     ),
   )
 
-  it.effect("4. with no harness yet, a root takes defaultVibestHarness, else none; a child never does", () =>
-    Effect.gen(function* () {
-      const started = (saved: string | undefined, input: StartInput = event) =>
-        host((h) => h.service.start(input)).pipe(
+  it.effect(
+    "4. with no harness yet, only an entry root takes defaultVibestHarness; a child or a dispatched session never does",
+    () =>
+      Effect.gen(function* () {
+        const started = (saved: string | undefined, input: StartInput = event) =>
+          host((h) => h.service.start(input, { type: "new", root: true })).pipe(
+            Effect.provideService(
+              Defaults,
+              Effect.succeed({ defaultVibestHarness: saved, defaultVibestAgent: undefined }),
+            ),
+          )
+
+        const plain = yield* started(undefined)
+        assert.strictEqual(plain.harness, undefined)
+        assert.deepStrictEqual(plain.decisions, {})
+        const saved = yield* started("pi")
+        assert.strictEqual(saved.harness, "pi")
+        assert.deepStrictEqual(saved.decisions, { harness: "default" })
+        assert.strictEqual((yield* started("pi", { ...event, harness: "agy" })).harness, "agy")
+
+        const dispatched = yield* host((h) => h.service.start(event)).pipe(
           Effect.provideService(
             Defaults,
-            Effect.succeed({ defaultVibestHarness: saved, defaultVibestAgent: undefined }),
+            Effect.succeed({ defaultVibestHarness: "pi", defaultVibestAgent: undefined }),
           ),
         )
-
-      const plain = yield* started(undefined)
-      assert.strictEqual(plain.harness, undefined)
-      assert.deepStrictEqual(plain.decisions, {})
-      const saved = yield* started("pi")
-      assert.strictEqual(saved.harness, "pi")
-      assert.deepStrictEqual(saved.decisions, { harness: "default" })
-      assert.strictEqual((yield* started("pi", { ...event, harness: "agy" })).harness, "agy")
-      assert.strictEqual((yield* started("pi", { ...event, parentSessionId: "ses_parent" })).harness, undefined)
-    }),
+        assert.strictEqual(dispatched.harness, undefined)
+      }),
   )
 
   it.effect("a resume keeps the stored group and runs no hook", () =>

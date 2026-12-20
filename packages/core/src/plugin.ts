@@ -457,12 +457,15 @@ export const makeHost = (options: { readonly timeout?: Duration.Input } = {}) =>
         return yield* f(trace)
       })
 
-    const agent = Effect.fn("Plugins.agent")(function* (input: Omit<VibestPlugin.AgentChooseBefore, "agent">) {
+    const agent = Effect.fn("Plugins.agent")(function* (
+      input: Omit<VibestPlugin.AgentChooseBefore, "agent">,
+      root = false,
+    ) {
       const entries = yield* admit("agent.experimental.choose.before")
 
       const event: VibestPlugin.AgentChooseBefore = {
         ...input,
-        agent: input.parentSessionId === undefined ? (yield* configured).defaultVibestAgent : undefined,
+        agent: root ? (yield* configured).defaultVibestAgent : undefined,
       }
 
       const choose = (draft: VibestPlugin.AgentChooseBefore) => {
@@ -567,7 +570,8 @@ export const makeHost = (options: { readonly timeout?: Duration.Input } = {}) =>
         if (stopped !== undefined) return yield* refusal(stopped)
 
         if (event.harness === undefined) {
-          event.harness = input.parentSessionId === undefined ? (yield* configured).defaultVibestHarness : undefined
+          event.harness =
+            kind.type === "new" && kind.root === true ? (yield* configured).defaultVibestHarness : undefined
 
           if (event.harness !== undefined) decisions.harness = "default"
         }

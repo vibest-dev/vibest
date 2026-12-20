@@ -833,7 +833,7 @@ starting it, not its life.
 | `tool.hook("experimental.execute.before")` | read-only event `{ session, tool, input, cwd }`; refuses with `ToolRefused`                                | before a harness runs a tool call (`Integration.guard`)                                       |
 
 `agent.hook("experimental.choose.before")` carries only what every environment knows when it starts a session: `directory`, `parentSessionId`, `prompt`,
-`files` and `issues`; it is not asked when the caller named an agent, which is final. For a root session the event's `agent` starts as `defaultVibestAgent` from `vibest.json` (a child's starts unset), and the builtin `vibest.agent` sets `general` when it is unset. When no callback leaves an `agent`, the start fails with "no plugin chose an agent; name one with
+`files` and `issues`; it is not asked when the caller named an agent, which is final. For a bare `vibest` root session the event's `agent` starts as `defaultVibestAgent` from `vibest.json` (any other start's, including a session dispatched from another environment, starts unset), and the builtin `vibest.agent` sets `general` when it is unset. When no callback leaves an `agent`, the start fails with "no plugin chose an agent; name one with
 --agent". The chosen agent's definition applies as in [§9](#9-harness-choice).
 `session.start.before` reads `agent` without changing it. Every `session.start.before` event carries the Project, the caller and the current Subscriptions. `session.start.before` also carries `files`, the absolute paths of the copies of the files attached with `vibest run --file`; it is read only. A callback returns
 nothing and changes the event by assigning to its fields (OpenCode's shared mutated event). Each callback gets its own
@@ -1132,8 +1132,9 @@ A **new session** (`vibest run` or a new entry session, root or child):
 3. **`session.start.before` hooks** run in plugin order and see the candidate. They may change any field that is not
    fixed. A hook that changes the harness clears provider and model, and one that changes the provider clears the
    model, unless that same hook sets them (or they were flags).
-4. **Default.** With no harness yet, core takes `defaultVibestHarness` from `vibest.json`; a saved harness that cannot
-   start fails with its status message, with no fallback. There is no built-in default harness. This is a core step, not a plugin, and cannot be removed. Nothing left fails with `NoHarnessChosen`.
+4. **Default.** With no harness yet, a bare `vibest` root session (the entry start, not a run or a session dispatched
+   from another environment) takes `defaultVibestHarness` from `vibest.json`; a saved harness that cannot start fails with
+   its status message, with no fallback. Any other start takes no default. There is no built-in default harness. This is a core step, not a plugin, and cannot be removed. Nothing left fails with `NoHarnessChosen`.
 5. **Preflight.** The harness is available and accepts the provider and model.
 
 A **resume** (`vibest --continue`, `--resume`, the restart of an existing session) keeps the stored group; a

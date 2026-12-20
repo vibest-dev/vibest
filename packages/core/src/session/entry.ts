@@ -196,7 +196,7 @@ const make = Effect.gen(function* () {
   }) =>
     Effect.gen(function* () {
       const facts = { directory: input.root, parentSessionId: undefined, prompt: "", files: [] }
-      const agent = input.agent ?? (yield* plugins.agent(facts))
+      const agent = input.agent ?? (yield* plugins.agent(facts, true))
 
       const stored = input.current?.process
 
@@ -221,7 +221,7 @@ const make = Effect.gen(function* () {
                 model: stored.model ?? undefined,
               },
             }
-          : { type: "new" },
+          : { type: "new", root: true },
       )
 
       if (!stored && decision.harness !== undefined && harnesses.find(decision.harness) !== undefined)
