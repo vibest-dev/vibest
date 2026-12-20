@@ -29,10 +29,13 @@ import {
   Text,
   ThemeToggle,
   ToastProvider,
+  TabBar,
+  TabBarItem,
   TopBar,
+  useMediaQuery,
   useSidebar,
 } from "@vibest/ui"
-import { InboxIcon, MonitorIcon, PlusIcon, TimerIcon } from "lucide-react"
+import { FolderIcon, InboxIcon, MonitorIcon, PlusIcon, TimerIcon } from "lucide-react"
 
 import { useLive } from "../app.tsx"
 import { StatusWord } from "./common.tsx"
@@ -157,6 +160,35 @@ function TopBarHandle() {
   return state === "collapsed" ? <Handle /> : null
 }
 
+function AppTabs({ routeId }: { routeId: string | undefined }) {
+  const { open } = useOpenAttention()
+  const id = routeId ?? ""
+
+  return (
+    <TabBar>
+      <TabBarItem
+        active={id === "/" || id.startsWith("/p/")}
+        icon={<FolderIcon />}
+        label="Projects"
+        render={<Link to="/" />}
+      />
+      <TabBarItem
+        active={id === "/attention"}
+        badge={open.length}
+        icon={<InboxIcon />}
+        label="Attention"
+        render={<Link to="/attention" />}
+      />
+      <TabBarItem
+        active={id.startsWith("/automation/")}
+        icon={<TimerIcon />}
+        label="Automation"
+        render={<Link to="/automation" />}
+      />
+    </TabBar>
+  )
+}
+
 const PAGE_TITLE = new Map([
   ["/attention", "Attention"],
   ["/automation/", "Automation"],
@@ -169,6 +201,9 @@ export function Shell() {
   const params: { project?: string } = leaf?.params ?? {}
   const search: { env?: string } = leaf?.search ?? {}
   const current = params.project
+  const phone = useMediaQuery("max-md")
+  const installed = useMediaQuery("(display-mode: standalone)")
+  const tabs = phone && installed
 
   return (
     <ToastProvider>
@@ -187,7 +222,7 @@ export function Shell() {
             <ThemeToggle />
           </SidebarFooter>
         </Sidebar>
-        <SidebarInset>
+        <SidebarInset data-tab-bar={tabs ? "" : undefined}>
           <TopBar>
             <TopBarHandle />
             {PAGE_TITLE.has(leaf?.routeId ?? "") ? (
@@ -201,6 +236,7 @@ export function Shell() {
           <MainScroll>
             <Outlet />
           </MainScroll>
+          {tabs ? <AppTabs routeId={leaf?.routeId} /> : null}
         </SidebarInset>
       </SidebarProvider>
     </ToastProvider>

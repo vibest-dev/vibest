@@ -54,6 +54,7 @@ import { sessionEnvelope } from "../session/replies.ts"
 import { SessionStore } from "../session/store.ts"
 import { copyIncluded, mainCheckout } from "../worktree.ts"
 import { Git } from "../worktree/git.ts"
+import { WorktreeLocation } from "../worktree/location.ts"
 import { Admission } from "./admission.ts"
 import * as HandoffFlow from "./handoff.ts"
 import * as Start from "./start.ts"
@@ -619,6 +620,7 @@ export const node = LayerNode.make({
     SessionLocks.node,
     SessionLive.node,
     IssueStore.node,
+    WorktreeLocation.node,
     PlatformNode.secureRandom,
     PlatformNode.fileSystem,
     PlatformNode.layout,

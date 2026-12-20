@@ -7,6 +7,7 @@ import { assert, describe, it } from "@effect/vitest"
 import { writeCodeFile } from "@vibest/cli/fakes/fakes"
 import { asCli, servedOnTestLayer } from "@vibest/cli/fakes/rpc-helpers"
 import { connect, HttpConnector } from "@vibest/client/client"
+import { Config } from "@vibest/core/config"
 import { makeRepository } from "@vibest/core/fakes/repository"
 import { Layout } from "@vibest/schema/layout"
 import { VibestApiTools } from "@vibest/server/codemode/vibest-api-tools"
@@ -447,6 +448,7 @@ const digest = ${JSON.stringify(skillDigest)}`,
 
           const provider = yield* VibestApiTools.make().pipe(
             Effect.provideService(HttpConnector.Service, () => HttpClient.make(() => Effect.die("unused"))),
+            Effect.provide(Config.layer),
           )
 
           assert.deepStrictEqual(

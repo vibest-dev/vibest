@@ -4,6 +4,8 @@ import { ProjectFolder } from "./project-folder.ts"
 
 const SEGMENT = /^(?!\.\.?$)[^/\\\0]+$/
 
+export const ALLOCATION_LEAF = /^[0-9a-f]{4}$/
+
 export const inside = (path: Path.Path, root: string, ...segments: ReadonlyArray<string>) => {
   const escaping = segments.find((segment) => !SEGMENT.test(segment))
 

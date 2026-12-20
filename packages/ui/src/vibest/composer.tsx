@@ -1,15 +1,14 @@
 import { Button } from "@vibest/ui/components/button"
-import { Card } from "@vibest/ui/components/card"
-import { Kbd } from "@vibest/ui/components/kbd"
-import { Textarea } from "@vibest/ui/components/textarea"
-import { ToggleGroup, ToggleGroupItem } from "@vibest/ui/components/toggle-group"
-import { ArrowUpIcon } from "lucide-react"
+import { Menu, MenuPopup, MenuRadioGroup, MenuRadioItem, MenuTrigger } from "@vibest/ui/components/menu"
+import { ArrowUpIcon, PlusIcon } from "lucide-react"
 import type * as React from "react"
 
 export type Delivery = "queue" | "steer"
 
 const isModEnter = (event: React.KeyboardEvent) =>
   (event.metaKey || event.ctrlKey) && event.key === "Enter" && !event.nativeEvent.isComposing
+
+const DELIVERY_LABEL = { queue: "Queue", steer: "Steer" } as const
 
 export function Composer({
   value,
@@ -35,21 +34,36 @@ export function Composer({
   }
 
   return (
-    <Card
-      className="gap-2 p-2"
+    <form
+      className="flex items-end gap-1.5 rounded-2xl border bg-popover p-1.5 shadow-xs/5"
       data-slot="composer"
-      render={
-        <form
-          onSubmit={(event) => {
-            event.preventDefault()
-            send()
-          }}
-        />
-      }
+      onSubmit={(event) => {
+        event.preventDefault()
+        send()
+      }}
     >
-      <Textarea
+      <Menu>
+        <MenuTrigger
+          disabled={disabled}
+          render={<Button aria-label="Delivery" className="rounded-full" size="icon" variant="ghost" />}
+        >
+          <PlusIcon />
+        </MenuTrigger>
+        <MenuPopup align="start" side="top">
+          <MenuRadioGroup
+            onValueChange={(next) => {
+              if (next === "queue" || next === "steer") onDeliveryChange(next)
+            }}
+            value={delivery}
+          >
+            <MenuRadioItem value="queue">Queue after the current turn</MenuRadioItem>
+            <MenuRadioItem value="steer">Steer the current turn</MenuRadioItem>
+          </MenuRadioGroup>
+        </MenuPopup>
+      </Menu>
+      <textarea
         aria-label="Message"
-        className="border-none shadow-none before:hidden dark:bg-transparent [&_textarea]:max-h-32"
+        className="field-sizing-content max-h-40 min-h-9 flex-1 resize-none bg-transparent px-1 py-2 text-sm outline-none placeholder:text-muted-foreground"
         disabled={disabled}
         onChange={(event) => onValueChange(event.target.value)}
         onKeyDown={(event) => {
@@ -59,30 +73,15 @@ export function Composer({
           send()
         }}
         placeholder={placeholder}
+        rows={1}
         value={value}
       />
-      <div className="flex items-center gap-2">
-        <ToggleGroup
-          aria-label="Delivery"
-          disabled={disabled}
-          onValueChange={(next) => {
-            const [picked] = next
-
-            if (picked === "queue" || picked === "steer") onDeliveryChange(picked)
-          }}
-          size="sm"
-          value={[delivery]}
-        >
-          <ToggleGroupItem value="queue">Queue</ToggleGroupItem>
-          <ToggleGroupItem value="steer">Steer</ToggleGroupItem>
-        </ToggleGroup>
-        <span className="grow" />
-        <Kbd>⌘↵</Kbd>
-        <Button disabled={!canSend} size="sm" type="submit">
-          Send
-          <ArrowUpIcon />
-        </Button>
-      </div>
-    </Card>
+      <span className="flex h-9 shrink-0 items-center px-1 text-muted-foreground text-xs">
+        {DELIVERY_LABEL[delivery]}
+      </span>
+      <Button aria-label="Send" className="rounded-full" disabled={!canSend} size="icon" type="submit">
+        <ArrowUpIcon />
+      </Button>
+    </form>
   )
 }
