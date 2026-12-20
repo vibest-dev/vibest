@@ -56,7 +56,9 @@ integrations and are omitted from discovery, search and invocation; their output
 those answers. The generated operation's `Environment` flag enables `--environment-id <uuid>` for routing when
 it declares the header, has no `environmentId` field and does not require a local project. A routed path stays as
 given; a local path is resolved from the caller's directory. An HTTP client can route `session.launch` with the
-destination project ID. `session.run` uses body `environmentId` for placement instead. The call carries the
+destination project ID. `session.launch` and `session.claim` take an optional `prompt`, the new root session's first
+prompt (seen by `session.start.before`, given to the harness at launch) or a user message queued to a reopened one;
+`vibest api session.launch --prompt <text>` starts a root session that works on it at once. `session.run` uses body `environmentId` for placement instead. The call carries the
 same caller headers as every vibest command. Discovery has four levels, all from the contract: `vibest api` lists the
 groups with their operation count and description, `vibest api <group>` lists its operations one line each,
 `vibest api <operationId> --help` shows the description, the fields and one example, and `vibest api --search '<words>'`
