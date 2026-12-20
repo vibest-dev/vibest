@@ -268,3 +268,11 @@ export const turnEnded = (n: number, sessionId: string, reply: string) =>
     durable: { aggregateId: sessionId, seq: n, version: 1 },
     data: { sessionId, executionId: n, reply },
   })
+
+export const withPeer = () => {
+  const answers = recorded()
+
+  answers.set("GET /api/environment", { environmentId: LOCAL, data: [peer], cursor: {} })
+
+  return answers
+}

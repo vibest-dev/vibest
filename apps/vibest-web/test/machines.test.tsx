@@ -1,0 +1,93 @@
+import { screen, waitFor, within } from "@testing-library/react"
+import { afterEach, describe, expect, it } from "vitest"
+
+import { connected, issue, PEER, PROJECT, RUNNER, withPeer } from "./fixtures.ts"
+import { type Call, mount, type MountOptions } from "./harness.tsx"
+
+const mounted: Array<ReturnType<typeof mount>> = []
+
+const open = (path: string, answers?: Map<string, object>, options?: MountOptions) => {
+  const app = mount(path, answers, options)
+
+  mounted.push(app)
+
+  return app
+}
+
+afterEach(async () => {
+  for (const app of mounted.splice(0)) await app.done()
+})
+
+const waitForConnection = async (app: ReturnType<typeof mount>) => waitFor(() => expect(app.connections.length).toBe(1))
+
+const onPeer = (call: Call) => call.headers["vibest-environment-id"] === PEER
+
+describe("Several machines", () => {
+  it("holds one request at a time for a machine that stops answering and gives it back, so other tabs still connect", async () => {
+    const app = open("/", withPeer(), { hangs: onPeer, readTimeout: "30 millis" })
+
+    await waitForConnection(app)
+    app.push(connected(1))
+    app.push(connected(2, PEER))
+
+    await screen.findByText("Approve the web UI spec?")
+    await waitFor(() => expect(app.hanging.ended).toBeGreaterThanOrEqual(2))
+    expect(app.hanging.most).toBe(1)
+  })
+})
+
+describe("Machines in the sidebar", () => {
+  const onTwo = () => {
+    const answers = withPeer()
+
+    answers.set(`GET /api/session@${PEER}`, { data: [], cursor: {}, environments: [] })
+    answers.set(`GET /api/session/status@${PEER}`, {})
+    answers.set(`GET /api/attention@${PEER}`, { data: [], cursor: {} })
+    answers.set(`GET /api/issue@${PEER}`, { data: [issue(7, "Only on m1", "todo", RUNNER)], cursor: {} })
+
+    return answers
+  }
+
+  it("lists every project once under Projects, with no section per machine", async () => {
+    const app = open("/", onTwo())
+
+    await waitForConnection(app)
+    app.push(connected(1))
+    app.push(connected(2, PEER))
+
+    await waitFor(() =>
+      expect(app.calls.some((c) => c.route === "GET /api/project" && c.headers["vibest-environment-id"] === PEER)).toBe(
+        true,
+      ),
+    )
+    const sidebar = document.querySelector("[data-slot=sidebar]") as HTMLElement
+    const labels = [...sidebar.querySelectorAll("[data-sidebar=group-label]")].map((l) => l.textContent)
+
+    expect(labels).toEqual(["Projects"])
+    expect(within(sidebar).queryByText("m1")).toBeNull()
+    expect(within(sidebar).queryByText("This computer")).toBeNull()
+    const list = sidebar.querySelector("[data-sidebar=content]") as HTMLElement
+    const rows = within(list).getAllByRole("link", { name: "vibest" })
+
+    expect(rows).toHaveLength(1)
+    expect(rows[0]!.getAttribute("href")).toBe(`/p/${PROJECT}`)
+    expect(within(list).getByLabelText("Also on m1")).toBeDefined()
+  })
+
+  it("merges the project's issues from every machine, so an issue only on m1 opens on m1", async () => {
+    const app = open(`/p/${PROJECT}/issues`, onTwo())
+
+    await waitForConnection(app)
+    app.push(connected(1))
+    app.push(connected(2, PEER))
+
+    const only = await screen.findByRole("link", { name: /Only on m1/ })
+
+    expect(only.getAttribute("href")).toBe(
+      `/p/${PROJECT}/issues/${issue(7, "Only on m1", "todo", RUNNER).issueId}?env=${PEER}`,
+    )
+    expect(within(only).getByText("m1")).toBeDefined()
+    expect(within(screen.getByRole("link", { name: /Live state/ })).queryByText("m1")).toBeNull()
+    expect(screen.getByRole("link", { name: "Issues 3" })).toBeDefined()
+  })
+})
