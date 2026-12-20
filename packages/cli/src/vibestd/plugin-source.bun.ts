@@ -129,6 +129,18 @@ const buildFailure = (logs: ReadonlyArray<BuildMessage | ResolveMessage>) =>
     })
     .join("\n")
 
+const unwrapEsModulesFromBundlerPrologue = (code: string) => {
+  const body = code.indexOf("\n// ")
+  const prologue = body === -1 ? code : code.slice(0, body)
+
+  const patched = prologue.replace(
+    "var __toESM = (mod, isNodeMode, target) => {",
+    "var __toESM = (mod, _isNodeMode, target) => {\n  var isNodeMode = false;",
+  )
+
+  return body === -1 ? patched : patched + code.slice(body)
+}
+
 const compile = async (file: string, importer: (specifier: string) => Promise<object>) => {
   const built = await Bun.build({ entrypoints: [file], format: "cjs", target: "bun", external: ["*"], throw: false })
   const output = built.outputs[0]
@@ -136,7 +148,7 @@ const compile = async (file: string, importer: (specifier: string) => Promise<ob
   if (!built.success || output === undefined) throw new Error(buildFailure(built.logs))
 
   const script: vm.Script = Reflect.construct(vm.Script, [
-    (await output.text()).replace(/^\/\/ @bun[^\n]*\n/, ""),
+    unwrapEsModulesFromBundlerPrologue((await output.text()).replace(/^\/\/ @bun[^\n]*\n/, "")),
     { filename: file, importModuleDynamically: importer },
   ])
 
@@ -146,11 +158,6 @@ const compile = async (file: string, importer: (specifier: string) => Promise<ob
 
   return run
 }
-
-const markRequiredEsModuleForAot = (value: object) =>
-  Object.prototype.toString.call(value) === "[object Module]" && Reflect.get(value, "__esModule") !== true
-    ? Object.defineProperty({ ...value }, "__esModule", { value: true })
-    : value
 
 const refused = (id: string) =>
   new Error(
@@ -223,7 +230,7 @@ export const evaluate = async (entry: string, provided: ReadonlyMap<string, obje
       if (shared !== undefined) return shared
       const target = resolve(id, dir)
 
-      return local(target) ? instance(target) : markRequiredEsModuleForAot(nativeRequire(target))
+      return local(target) ? instance(target) : nativeRequire(target)
     }
 
     return Object.assign(require, { resolve: (id: string) => resolve(id, dir) })
