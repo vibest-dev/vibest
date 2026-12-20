@@ -1,0 +1,877 @@
+{
+  "description": "One repository merged across this machine and mac-mini (this machine first), a fork kept apart and both named by owner, a project of two repositories named after its folder, one without a remote named after its folder, a project only mac-mini has; every machine's sessions newest first; the loudest status per member, and blocked while attention is open.",
+  "steps": [
+    {
+      "inventory": {
+        "environmentId": "00000000-0000-4000-8000-000000000001",
+        "data": [
+          {
+            "name": "mac-mini",
+            "environmentId": "00000000-0000-4000-8000-000000000002",
+            "target": {
+              "type": "ssh",
+              "destination": "mac-mini"
+            },
+            "status": "connected",
+            "here": [
+              {
+                "runtime": "hc",
+                "visible": true,
+                "as": "mini-hc"
+              }
+            ]
+          },
+          {
+            "name": "devbox",
+            "environmentId": "00000000-0000-4000-8000-000000000003",
+            "target": {
+              "type": "ssh",
+              "destination": "devbox"
+            },
+            "status": "unreachable",
+            "why": "devbox runs an older vibest; run vibest upgrade there"
+          }
+        ]
+      }
+    },
+    {
+      "event": {
+        "type": "server.connected",
+        "data": {
+          "stream": "s1"
+        },
+        "eventId": "evt_000000000001FixtureFixture",
+        "createdAt": 1,
+        "environmentId": "00000000-0000-4000-8000-000000000001"
+      },
+      "now": 1800000000000
+    },
+    {
+      "lists": {
+        "environmentId": "00000000-0000-4000-8000-000000000001",
+        "projects": [
+          {
+            "projectId": "prj_000000000001FixtureFixture",
+            "directory": "/Users/me/code/vibest",
+            "archivedAt": null,
+            "repositories": [
+              {
+                "path": "/Users/me/code/vibest",
+                "identity": "github.com/acme/vibest"
+              }
+            ]
+          },
+          {
+            "projectId": "prj_000000000003FixtureFixture",
+            "directory": "/Users/me/forks/vibest",
+            "archivedAt": null,
+            "repositories": [
+              {
+                "path": "/Users/me/forks/vibest",
+                "identity": "github.com/me/vibest"
+              }
+            ]
+          },
+          {
+            "projectId": "prj_000000000004FixtureFixture",
+            "directory": "/Users/me/work/shop",
+            "archivedAt": null,
+            "repositories": [
+              {
+                "path": "/Users/me/work/shop/r0",
+                "identity": "git.example.com/shop/web"
+              },
+              {
+                "path": "/Users/me/work/shop/r1",
+                "identity": "git.example.com/shop/api"
+              }
+            ]
+          },
+          {
+            "projectId": "prj_000000000005FixtureFixture",
+            "directory": "/Users/me/notes",
+            "archivedAt": null,
+            "repositories": [
+              {
+                "path": "/Users/me/notes",
+                "identity": null
+              }
+            ]
+          }
+        ],
+        "sessions": [
+          {
+            "environmentId": "00000000-0000-4000-8000-000000000001",
+            "sessionId": "ses_000000000001FixtureFixture",
+            "projectId": "prj_000000000001FixtureFixture",
+            "parentSessionId": null,
+            "title": "entry",
+            "agent": "coordinator",
+            "harness": "pi",
+            "provider": null,
+            "model": null,
+            "runtime": "herdr",
+            "directory": "/work",
+            "terminal": null,
+            "to": [],
+            "task": null,
+            "execution": null,
+            "state": "running",
+            "createdAt": 1799999940000,
+            "activeAt": 1799999940000
+          },
+          {
+            "environmentId": "00000000-0000-4000-8000-000000000001",
+            "sessionId": "ses_000000000002FixtureFixture",
+            "projectId": "prj_000000000001FixtureFixture",
+            "parentSessionId": "ses_000000000001FixtureFixture",
+            "title": "Fix slow session list",
+            "agent": "general",
+            "harness": "pi",
+            "provider": null,
+            "model": null,
+            "runtime": "herdr",
+            "directory": "/work",
+            "terminal": null,
+            "to": [],
+            "task": null,
+            "execution": null,
+            "state": "running",
+            "createdAt": 1799999820000,
+            "activeAt": 1799999820000
+          },
+          {
+            "environmentId": "00000000-0000-4000-8000-000000000001",
+            "sessionId": "ses_000000000003FixtureFixture",
+            "projectId": "prj_000000000001FixtureFixture",
+            "parentSessionId": "ses_000000000001FixtureFixture",
+            "title": "Review web hub PR",
+            "agent": "general",
+            "harness": "pi",
+            "provider": null,
+            "model": null,
+            "runtime": "herdr",
+            "directory": "/work",
+            "terminal": null,
+            "to": [],
+            "task": null,
+            "execution": null,
+            "state": "running",
+            "createdAt": 1799999280000,
+            "activeAt": 1799999280000
+          },
+          {
+            "environmentId": "00000000-0000-4000-8000-000000000001",
+            "sessionId": "ses_000000000006FixtureFixture",
+            "projectId": "prj_000000000003FixtureFixture",
+            "parentSessionId": null,
+            "title": "entry",
+            "agent": "coordinator",
+            "harness": "pi",
+            "provider": null,
+            "model": null,
+            "runtime": "herdr",
+            "directory": "/work",
+            "terminal": null,
+            "to": [],
+            "task": null,
+            "execution": null,
+            "state": "running",
+            "createdAt": 1799982000000,
+            "activeAt": 1799982000000
+          },
+          {
+            "environmentId": "00000000-0000-4000-8000-000000000001",
+            "sessionId": "ses_000000000007FixtureFixture",
+            "projectId": "prj_000000000004FixtureFixture",
+            "parentSessionId": null,
+            "title": "entry",
+            "agent": "coordinator",
+            "harness": "pi",
+            "provider": null,
+            "model": null,
+            "runtime": "herdr",
+            "directory": "/work",
+            "terminal": null,
+            "to": [],
+            "task": null,
+            "execution": null,
+            "state": "running",
+            "createdAt": 1799998200000,
+            "activeAt": 1799998200000
+          },
+          {
+            "environmentId": "00000000-0000-4000-8000-000000000001",
+            "sessionId": "ses_000000000008FixtureFixture",
+            "projectId": "prj_000000000004FixtureFixture",
+            "parentSessionId": "ses_000000000007FixtureFixture",
+            "title": "Checkout page copy",
+            "agent": "general",
+            "harness": "pi",
+            "provider": null,
+            "model": null,
+            "runtime": "herdr",
+            "directory": "/work",
+            "terminal": null,
+            "to": [],
+            "task": null,
+            "execution": null,
+            "state": "running",
+            "createdAt": 1799999700000,
+            "activeAt": 1799999700000
+          },
+          {
+            "environmentId": "00000000-0000-4000-8000-000000000001",
+            "sessionId": "ses_000000000009FixtureFixture",
+            "projectId": "prj_000000000005FixtureFixture",
+            "parentSessionId": null,
+            "title": "entry",
+            "agent": "coordinator",
+            "harness": "pi",
+            "provider": null,
+            "model": null,
+            "runtime": "herdr",
+            "directory": "/work",
+            "terminal": null,
+            "to": [],
+            "task": null,
+            "execution": null,
+            "state": "running",
+            "createdAt": 1799964000000,
+            "activeAt": 1799964000000
+          }
+        ],
+        "statuses": [
+          {
+            "environmentId": "00000000-0000-4000-8000-000000000001",
+            "sessionId": "ses_000000000001FixtureFixture",
+            "status": "working",
+            "git": {
+              "type": "known",
+              "branch": "main",
+              "pushed": true,
+              "saved": true,
+              "why": ""
+            }
+          },
+          {
+            "environmentId": "00000000-0000-4000-8000-000000000001",
+            "sessionId": "ses_000000000002FixtureFixture",
+            "status": "working",
+            "git": {
+              "type": "known",
+              "branch": "feat/fix-slow-session-list",
+              "pushed": true,
+              "saved": true,
+              "why": ""
+            }
+          },
+          {
+            "environmentId": "00000000-0000-4000-8000-000000000001",
+            "sessionId": "ses_000000000003FixtureFixture",
+            "status": "idle",
+            "git": {
+              "type": "known",
+              "branch": "feat/review-web-hub-pr",
+              "pushed": true,
+              "saved": true,
+              "why": ""
+            }
+          },
+          {
+            "environmentId": "00000000-0000-4000-8000-000000000001",
+            "sessionId": "ses_000000000006FixtureFixture",
+            "status": "idle",
+            "git": {
+              "type": "known",
+              "branch": "main",
+              "pushed": true,
+              "saved": true,
+              "why": ""
+            }
+          },
+          {
+            "environmentId": "00000000-0000-4000-8000-000000000001",
+            "sessionId": "ses_000000000007FixtureFixture",
+            "status": "idle",
+            "git": {
+              "type": "known",
+              "branch": "main",
+              "pushed": true,
+              "saved": true,
+              "why": ""
+            }
+          },
+          {
+            "environmentId": "00000000-0000-4000-8000-000000000001",
+            "sessionId": "ses_000000000008FixtureFixture",
+            "status": "blocked",
+            "git": {
+              "type": "known",
+              "branch": "feat/checkout-page-copy",
+              "pushed": true,
+              "saved": true,
+              "why": ""
+            }
+          },
+          {
+            "environmentId": "00000000-0000-4000-8000-000000000001",
+            "sessionId": "ses_000000000009FixtureFixture",
+            "status": "idle",
+            "git": {
+              "type": "known",
+              "branch": "main",
+              "pushed": true,
+              "saved": true,
+              "why": ""
+            }
+          }
+        ],
+        "harnesses": [
+          {
+            "harnessId": "pi",
+            "binary": "pi",
+            "status": {
+              "type": "available"
+            },
+            "listing": {
+              "type": "pending"
+            }
+          },
+          {
+            "harnessId": "claude",
+            "binary": "claude",
+            "status": {
+              "type": "missing",
+              "message": "claude is not on PATH"
+            },
+            "listing": {
+              "type": "pending"
+            }
+          }
+        ],
+        "localKind": "laptop"
+      },
+      "now": 1800000000000
+    },
+    {
+      "event": {
+        "type": "server.connected",
+        "data": {
+          "stream": "s2"
+        },
+        "eventId": "evt_000000000002FixtureFixture",
+        "createdAt": 2,
+        "environmentId": "00000000-0000-4000-8000-000000000002"
+      },
+      "now": 1800000000000
+    },
+    {
+      "lists": {
+        "environmentId": "00000000-0000-4000-8000-000000000002",
+        "projects": [
+          {
+            "projectId": "prj_000000000002FixtureFixture",
+            "directory": "/Volumes/SSD/vibest",
+            "archivedAt": null,
+            "repositories": [
+              {
+                "path": "/Volumes/SSD/vibest",
+                "identity": "github.com/acme/vibest"
+              }
+            ]
+          },
+          {
+            "projectId": "prj_000000000006FixtureFixture",
+            "directory": "/srv/tool",
+            "archivedAt": null,
+            "repositories": [
+              {
+                "path": "/srv/tool",
+                "identity": "h/tool"
+              }
+            ]
+          }
+        ],
+        "sessions": [
+          {
+            "environmentId": "00000000-0000-4000-8000-000000000002",
+            "sessionId": "ses_000000000004FixtureFixture",
+            "projectId": "prj_000000000002FixtureFixture",
+            "parentSessionId": null,
+            "title": "entry",
+            "agent": "coordinator",
+            "harness": "pi",
+            "provider": null,
+            "model": null,
+            "runtime": "herdr",
+            "directory": "/work",
+            "terminal": null,
+            "to": [],
+            "task": null,
+            "execution": null,
+            "state": "running",
+            "createdAt": 1799997600000,
+            "activeAt": 1799997600000
+          },
+          {
+            "environmentId": "00000000-0000-4000-8000-000000000002",
+            "sessionId": "ses_000000000005FixtureFixture",
+            "projectId": "prj_000000000002FixtureFixture",
+            "parentSessionId": "ses_000000000004FixtureFixture",
+            "title": "Loopback WebSocket for Watch",
+            "agent": "general",
+            "harness": "pi",
+            "provider": null,
+            "model": null,
+            "runtime": "herdr",
+            "directory": "/work",
+            "terminal": null,
+            "to": [],
+            "task": null,
+            "execution": null,
+            "state": "running",
+            "createdAt": 1799999880000,
+            "activeAt": 1799999880000
+          }
+        ],
+        "statuses": [
+          {
+            "environmentId": "00000000-0000-4000-8000-000000000002",
+            "sessionId": "ses_000000000004FixtureFixture",
+            "status": "idle",
+            "git": {
+              "type": "known",
+              "branch": "main",
+              "pushed": true,
+              "saved": true,
+              "why": ""
+            }
+          },
+          {
+            "environmentId": "00000000-0000-4000-8000-000000000002",
+            "sessionId": "ses_000000000005FixtureFixture",
+            "status": "working",
+            "git": {
+              "type": "known",
+              "branch": "feat/loopback",
+              "pushed": true,
+              "saved": true,
+              "why": ""
+            }
+          }
+        ],
+        "harnesses": [
+          {
+            "harnessId": "pi",
+            "binary": "pi",
+            "status": {
+              "type": "outdated",
+              "message": "pi needs an update"
+            },
+            "listing": {
+              "type": "pending"
+            }
+          }
+        ]
+      },
+      "now": 1800000000000
+    }
+  ],
+  "issues": {},
+  "attention": {
+    "00000000-0000-4000-8000-000000000001": [
+      {
+        "attentionId": "att_000000000001FixtureFixture",
+        "projectId": "prj_000000000005FixtureFixture",
+        "sessionId": null,
+        "issueId": null,
+        "summary": "Pick a notes layout",
+        "ui": null,
+        "createdAt": 1,
+        "updatedAt": 1,
+        "resolvedAt": null
+      }
+    ]
+  },
+  "expect": {
+    "note": "",
+    "sidebar": [
+      {
+        "key": "github.com/acme/vibest",
+        "label": "acme/vibest",
+        "mark": {
+          "text": "AV",
+          "color": "#5b8def"
+        },
+        "members": [
+          {
+            "environmentId": "00000000-0000-4000-8000-000000000001",
+            "projectId": "prj_000000000001FixtureFixture",
+            "label": null,
+            "status": "working",
+            "statusLabel": "Working"
+          },
+          {
+            "environmentId": "00000000-0000-4000-8000-000000000002",
+            "projectId": "prj_000000000002FixtureFixture",
+            "label": "mac-mini",
+            "status": "working",
+            "statusLabel": "Working"
+          }
+        ],
+        "tops": [],
+        "sessions": [
+          "00000000-0000-4000-8000-000000000001:ses_000000000001FixtureFixture",
+          "00000000-0000-4000-8000-000000000002:ses_000000000005FixtureFixture",
+          "00000000-0000-4000-8000-000000000001:ses_000000000002FixtureFixture",
+          "00000000-0000-4000-8000-000000000001:ses_000000000003FixtureFixture",
+          "00000000-0000-4000-8000-000000000002:ses_000000000004FixtureFixture"
+        ]
+      },
+      {
+        "key": "github.com/me/vibest",
+        "label": "me/vibest",
+        "mark": {
+          "text": "MV",
+          "color": "#3fae6a"
+        },
+        "members": [
+          {
+            "environmentId": "00000000-0000-4000-8000-000000000001",
+            "projectId": "prj_000000000003FixtureFixture",
+            "label": null,
+            "status": "idle",
+            "statusLabel": null
+          }
+        ],
+        "tops": [],
+        "sessions": [
+          "00000000-0000-4000-8000-000000000001:ses_000000000006FixtureFixture"
+        ]
+      },
+      {
+        "key": "git.example.com/shop/api+git.example.com/shop/web",
+        "label": "shop",
+        "mark": {
+          "text": "SP",
+          "color": "#3fae6a"
+        },
+        "members": [
+          {
+            "environmentId": "00000000-0000-4000-8000-000000000001",
+            "projectId": "prj_000000000004FixtureFixture",
+            "label": null,
+            "status": "blocked",
+            "statusLabel": "Needs you"
+          }
+        ],
+        "tops": [],
+        "sessions": [
+          "00000000-0000-4000-8000-000000000001:ses_000000000008FixtureFixture",
+          "00000000-0000-4000-8000-000000000001:ses_000000000007FixtureFixture"
+        ]
+      },
+      {
+        "key": "environment:00000000-0000-4000-8000-000000000001:/Users/me/notes",
+        "label": "notes",
+        "mark": {
+          "text": "NS",
+          "color": "#e3814f"
+        },
+        "members": [
+          {
+            "environmentId": "00000000-0000-4000-8000-000000000001",
+            "projectId": "prj_000000000005FixtureFixture",
+            "label": null,
+            "status": "idle",
+            "statusLabel": null
+          }
+        ],
+        "tops": [],
+        "sessions": [
+          "00000000-0000-4000-8000-000000000001:ses_000000000009FixtureFixture"
+        ]
+      },
+      {
+        "key": "h/tool",
+        "label": "tool",
+        "mark": {
+          "text": "TL",
+          "color": "#5b8def"
+        },
+        "members": [
+          {
+            "environmentId": "00000000-0000-4000-8000-000000000002",
+            "projectId": "prj_000000000006FixtureFixture",
+            "label": "mac-mini",
+            "status": "idle",
+            "statusLabel": null
+          }
+        ],
+        "tops": [],
+        "sessions": []
+      }
+    ],
+    "projects": {
+      "00000000-0000-4000-8000-000000000001:prj_000000000001FixtureFixture": {
+        "cards": {
+          "active": [
+            {
+              "session": "00000000-0000-4000-8000-000000000001:ses_000000000001FixtureFixture",
+              "status": "working",
+              "role": "coordinator",
+              "startedBy": null,
+              "issues": []
+            },
+            {
+              "session": "00000000-0000-4000-8000-000000000002:ses_000000000005FixtureFixture",
+              "status": "working",
+              "role": "general",
+              "startedBy": null,
+              "issues": []
+            },
+            {
+              "session": "00000000-0000-4000-8000-000000000001:ses_000000000002FixtureFixture",
+              "status": "working",
+              "role": "general",
+              "startedBy": null,
+              "issues": []
+            }
+          ],
+          "finished": [
+            {
+              "session": "00000000-0000-4000-8000-000000000001:ses_000000000003FixtureFixture",
+              "status": "idle",
+              "role": "general",
+              "startedBy": null,
+              "issues": []
+            },
+            {
+              "session": "00000000-0000-4000-8000-000000000002:ses_000000000004FixtureFixture",
+              "status": "idle",
+              "role": "coordinator",
+              "startedBy": null,
+              "issues": []
+            }
+          ]
+        },
+        "focus": {
+          "status": "working",
+          "headline": "Nothing needs you. 2 working",
+          "needsYou": [],
+          "toReview": [],
+          "working": [
+            {
+              "kind": "session",
+              "id": "00000000-0000-4000-8000-000000000001:ses_000000000001FixtureFixture",
+              "title": "entry",
+              "detail": "",
+              "session": "00000000-0000-4000-8000-000000000001:ses_000000000001FixtureFixture"
+            },
+            {
+              "kind": "session",
+              "id": "00000000-0000-4000-8000-000000000001:ses_000000000002FixtureFixture",
+              "title": "Fix slow session list",
+              "detail": "",
+              "session": "00000000-0000-4000-8000-000000000001:ses_000000000002FixtureFixture"
+            }
+          ]
+        }
+      },
+      "00000000-0000-4000-8000-000000000002:prj_000000000002FixtureFixture": {
+        "cards": {
+          "active": [
+            {
+              "session": "00000000-0000-4000-8000-000000000001:ses_000000000001FixtureFixture",
+              "status": "working",
+              "role": "coordinator",
+              "startedBy": null,
+              "issues": []
+            },
+            {
+              "session": "00000000-0000-4000-8000-000000000002:ses_000000000005FixtureFixture",
+              "status": "working",
+              "role": "general",
+              "startedBy": null,
+              "issues": []
+            },
+            {
+              "session": "00000000-0000-4000-8000-000000000001:ses_000000000002FixtureFixture",
+              "status": "working",
+              "role": "general",
+              "startedBy": null,
+              "issues": []
+            }
+          ],
+          "finished": [
+            {
+              "session": "00000000-0000-4000-8000-000000000001:ses_000000000003FixtureFixture",
+              "status": "idle",
+              "role": "general",
+              "startedBy": null,
+              "issues": []
+            },
+            {
+              "session": "00000000-0000-4000-8000-000000000002:ses_000000000004FixtureFixture",
+              "status": "idle",
+              "role": "coordinator",
+              "startedBy": null,
+              "issues": []
+            }
+          ]
+        },
+        "focus": {
+          "status": "working",
+          "headline": "Nothing needs you. 1 working",
+          "needsYou": [],
+          "toReview": [],
+          "working": [
+            {
+              "kind": "session",
+              "id": "00000000-0000-4000-8000-000000000002:ses_000000000005FixtureFixture",
+              "title": "Loopback WebSocket for Watch",
+              "detail": "",
+              "session": "00000000-0000-4000-8000-000000000002:ses_000000000005FixtureFixture"
+            }
+          ]
+        }
+      },
+      "00000000-0000-4000-8000-000000000001:prj_000000000003FixtureFixture": {
+        "cards": {
+          "active": [],
+          "finished": [
+            {
+              "session": "00000000-0000-4000-8000-000000000001:ses_000000000006FixtureFixture",
+              "status": "idle",
+              "role": "coordinator",
+              "startedBy": null,
+              "issues": []
+            }
+          ]
+        },
+        "focus": {
+          "status": "idle",
+          "headline": "Nothing needs you",
+          "needsYou": [],
+          "toReview": [],
+          "working": []
+        }
+      },
+      "00000000-0000-4000-8000-000000000001:prj_000000000004FixtureFixture": {
+        "cards": {
+          "active": [
+            {
+              "session": "00000000-0000-4000-8000-000000000001:ses_000000000008FixtureFixture",
+              "status": "blocked",
+              "role": "general",
+              "startedBy": null,
+              "issues": []
+            }
+          ],
+          "finished": [
+            {
+              "session": "00000000-0000-4000-8000-000000000001:ses_000000000007FixtureFixture",
+              "status": "idle",
+              "role": "coordinator",
+              "startedBy": null,
+              "issues": []
+            }
+          ]
+        },
+        "focus": {
+          "status": "blocked",
+          "headline": "1 waiting for you",
+          "needsYou": [
+            {
+              "kind": "session",
+              "id": "00000000-0000-4000-8000-000000000001:ses_000000000008FixtureFixture",
+              "title": "Checkout page copy is waiting for you",
+              "detail": "",
+              "session": "00000000-0000-4000-8000-000000000001:ses_000000000008FixtureFixture"
+            }
+          ],
+          "toReview": [],
+          "working": []
+        }
+      },
+      "00000000-0000-4000-8000-000000000001:prj_000000000005FixtureFixture": {
+        "cards": {
+          "active": [],
+          "finished": [
+            {
+              "session": "00000000-0000-4000-8000-000000000001:ses_000000000009FixtureFixture",
+              "status": "idle",
+              "role": "coordinator",
+              "startedBy": null,
+              "issues": []
+            }
+          ]
+        },
+        "focus": {
+          "status": "blocked",
+          "headline": "1 waiting for you",
+          "needsYou": [
+            {
+              "kind": "attention",
+              "id": "att_000000000001FixtureFixture",
+              "title": "Pick a notes layout",
+              "detail": "",
+              "session": null
+            }
+          ],
+          "toReview": [],
+          "working": []
+        }
+      },
+      "00000000-0000-4000-8000-000000000002:prj_000000000006FixtureFixture": {
+        "cards": {
+          "active": [],
+          "finished": []
+        },
+        "focus": {
+          "status": "idle",
+          "headline": "Nothing needs you",
+          "needsYou": [],
+          "toReview": [],
+          "working": []
+        }
+      }
+    },
+    "harnesses": [
+      {
+        "environmentId": "00000000-0000-4000-8000-000000000001",
+        "loading": false,
+        "failed": false,
+        "harnesses": [
+          {
+            "id": "pi",
+            "availability": "available"
+          },
+          {
+            "id": "claude",
+            "availability": "missing"
+          }
+        ]
+      },
+      {
+        "environmentId": "00000000-0000-4000-8000-000000000002",
+        "loading": false,
+        "failed": false,
+        "harnesses": [
+          {
+            "id": "pi",
+            "availability": "outdated"
+          }
+        ]
+      },
+      {
+        "environmentId": "00000000-0000-4000-8000-000000000003",
+        "loading": false,
+        "failed": true,
+        "harnesses": []
+      }
+    ],
+    "replies": []
+  }
+}

@@ -9,14 +9,16 @@
     "./fakes/*": "./fakes/*.ts"
   },
   "scripts": {
-    "typecheck": "tsrs --noEmit --fast",
+    "typecheck": "tsrs --noEmit --fast && tsrs --noEmit --fast -p tsconfig.check.json",
     "test": "bun ./node_modules/vitest/vitest.mjs run --config @vibest/vitest/config packages/state",
+    "fixtures": "bun script/fixtures.ts",
     "lint": "cd ../.. && oxlint packages/state"
   },
   "dependencies": {
     "@vibest/schema": "workspace:*"
   },
   "devDependencies": {
+    "@types/bun": "catalog:",
     "@vibest/typescript": "workspace:*",
     "@vibest/vitest": "workspace:*",
     "vitest": "catalog:"

@@ -1,0 +1,583 @@
+{
+  "description": "Events that arrive while a list read is out are held and applied after it in order, so an older listed row never replaces a newer event; an environment going unreachable drops its harness list, and its reconnect reads again; a stopped session and a removed project leave the state; turn replies, issue updates and harness updates are kept.",
+  "steps": [
+    {
+      "inventory": {
+        "environmentId": "00000000-0000-4000-8000-000000000001",
+        "data": [
+          {
+            "name": "mac-mini",
+            "environmentId": "00000000-0000-4000-8000-000000000002",
+            "target": {
+              "type": "ssh",
+              "destination": "mac-mini"
+            },
+            "status": "connected",
+            "here": [
+              {
+                "runtime": "hc",
+                "visible": true,
+                "as": "mini-hc"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "event": {
+        "type": "server.connected",
+        "data": {
+          "stream": "s1"
+        },
+        "eventId": "evt_000000000001FixtureFixture",
+        "createdAt": 1,
+        "environmentId": "00000000-0000-4000-8000-000000000001"
+      },
+      "now": 1800000000000
+    },
+    {
+      "event": {
+        "type": "session.updated",
+        "data": {
+          "session": {
+            "environmentId": "00000000-0000-4000-8000-000000000001",
+            "sessionId": "ses_000000000001FixtureFixture",
+            "projectId": "prj_000000000007FixtureFixture",
+            "parentSessionId": null,
+            "title": "Newer title",
+            "agent": "general",
+            "harness": "pi",
+            "provider": null,
+            "model": null,
+            "runtime": "herdr",
+            "directory": "/work",
+            "terminal": null,
+            "to": [],
+            "task": null,
+            "execution": null,
+            "state": "running",
+            "createdAt": 1800000000000,
+            "activeAt": 1800000000000
+          }
+        },
+        "eventId": "evt_000000000002FixtureFixture",
+        "createdAt": 2,
+        "environmentId": "00000000-0000-4000-8000-000000000001"
+      },
+      "now": 1800000000001
+    },
+    {
+      "event": {
+        "type": "session.status",
+        "data": {
+          "status": {
+            "environmentId": "00000000-0000-4000-8000-000000000001",
+            "sessionId": "ses_000000000001FixtureFixture",
+            "status": "working",
+            "git": {
+              "type": "known",
+              "branch": "main",
+              "pushed": true,
+              "saved": true,
+              "why": ""
+            }
+          }
+        },
+        "eventId": "evt_000000000003FixtureFixture",
+        "createdAt": 3,
+        "environmentId": "00000000-0000-4000-8000-000000000001"
+      },
+      "now": 1800000000001
+    },
+    {
+      "lists": {
+        "environmentId": "00000000-0000-4000-8000-000000000001",
+        "projects": [
+          {
+            "projectId": "prj_000000000007FixtureFixture",
+            "directory": "/work/live",
+            "archivedAt": null,
+            "repositories": [
+              {
+                "path": "/work/live",
+                "identity": "h/live"
+              }
+            ]
+          },
+          {
+            "projectId": "prj_000000000008FixtureFixture",
+            "directory": "/work/gone",
+            "archivedAt": null,
+            "repositories": [
+              {
+                "path": "/work/gone",
+                "identity": "h/gone"
+              }
+            ]
+          }
+        ],
+        "sessions": [
+          {
+            "environmentId": "00000000-0000-4000-8000-000000000001",
+            "sessionId": "ses_000000000001FixtureFixture",
+            "projectId": "prj_000000000007FixtureFixture",
+            "parentSessionId": null,
+            "title": "Listed title",
+            "agent": "general",
+            "harness": "pi",
+            "provider": null,
+            "model": null,
+            "runtime": "herdr",
+            "directory": "/work",
+            "terminal": null,
+            "to": [],
+            "task": null,
+            "execution": null,
+            "state": "running",
+            "createdAt": 1800000000000,
+            "activeAt": 1800000000000
+          },
+          {
+            "environmentId": "00000000-0000-4000-8000-000000000001",
+            "sessionId": "ses_000000000002FixtureFixture",
+            "projectId": "prj_000000000007FixtureFixture",
+            "parentSessionId": null,
+            "title": "Will stop",
+            "agent": "general",
+            "harness": "pi",
+            "provider": null,
+            "model": null,
+            "runtime": "herdr",
+            "directory": "/work",
+            "terminal": null,
+            "to": [],
+            "task": null,
+            "execution": null,
+            "state": "running",
+            "createdAt": 1800000000000,
+            "activeAt": 1800000000000
+          },
+          {
+            "environmentId": "00000000-0000-4000-8000-000000000001",
+            "sessionId": "ses_000000000003FixtureFixture",
+            "projectId": "prj_000000000008FixtureFixture",
+            "parentSessionId": null,
+            "title": "Gone project",
+            "agent": "general",
+            "harness": "pi",
+            "provider": null,
+            "model": null,
+            "runtime": "herdr",
+            "directory": "/work",
+            "terminal": null,
+            "to": [],
+            "task": null,
+            "execution": null,
+            "state": "running",
+            "createdAt": 1800000000000,
+            "activeAt": 1800000000000
+          }
+        ],
+        "statuses": [
+          {
+            "environmentId": "00000000-0000-4000-8000-000000000001",
+            "sessionId": "ses_000000000001FixtureFixture",
+            "status": "idle",
+            "git": null
+          },
+          {
+            "environmentId": "00000000-0000-4000-8000-000000000001",
+            "sessionId": "ses_000000000002FixtureFixture",
+            "status": "working",
+            "git": null
+          }
+        ],
+        "harnesses": [
+          {
+            "harnessId": "pi",
+            "binary": "pi",
+            "status": {
+              "type": "available"
+            },
+            "listing": {
+              "type": "pending"
+            }
+          }
+        ],
+        "localKind": "mac-studio"
+      },
+      "now": 1800000000002
+    },
+    {
+      "event": {
+        "type": "issue.updated",
+        "data": {
+          "issue": {
+            "issueId": "iss_000000000007FixtureFixture",
+            "projectId": "prj_000000000007FixtureFixture",
+            "number": 7,
+            "title": "Issue 7",
+            "status": "in_review",
+            "sessions": [
+              {
+                "environmentId": "00000000-0000-4000-8000-000000000001",
+                "sessionId": "ses_000000000001FixtureFixture"
+              }
+            ],
+            "artifacts": [],
+            "createdAt": 1,
+            "updatedAt": 9
+          }
+        },
+        "eventId": "evt_000000000004FixtureFixture",
+        "createdAt": 4,
+        "environmentId": "00000000-0000-4000-8000-000000000001"
+      },
+      "now": 1800000000003
+    },
+    {
+      "event": {
+        "type": "session.execution.completed",
+        "data": {
+          "sessionId": "ses_000000000001FixtureFixture",
+          "executionId": 1,
+          "reply": "Opened the PR"
+        },
+        "durable": {
+          "aggregateId": "ses_000000000001FixtureFixture",
+          "seq": 1,
+          "version": 1
+        },
+        "eventId": "evt_000000000005FixtureFixture",
+        "createdAt": 5,
+        "environmentId": "00000000-0000-4000-8000-000000000001"
+      },
+      "now": 1800000000003
+    },
+    {
+      "event": {
+        "type": "harness.updated",
+        "data": {
+          "harness": {
+            "harnessId": "claude",
+            "binary": "claude",
+            "status": {
+              "type": "setup",
+              "message": "claude needs a sign-in"
+            },
+            "listing": {
+              "type": "pending"
+            }
+          }
+        },
+        "eventId": "evt_000000000006FixtureFixture",
+        "createdAt": 6,
+        "environmentId": "00000000-0000-4000-8000-000000000001"
+      },
+      "now": 1800000000003
+    },
+    {
+      "event": {
+        "type": "session.updated",
+        "data": {
+          "session": {
+            "environmentId": "00000000-0000-4000-8000-000000000001",
+            "sessionId": "ses_000000000002FixtureFixture",
+            "projectId": "prj_000000000007FixtureFixture",
+            "parentSessionId": null,
+            "title": "Will stop",
+            "agent": "general",
+            "harness": "pi",
+            "provider": null,
+            "model": null,
+            "runtime": "herdr",
+            "directory": "/work",
+            "terminal": null,
+            "to": [],
+            "task": null,
+            "execution": null,
+            "state": "stopped",
+            "createdAt": 1800000000000,
+            "activeAt": 1800000000000
+          }
+        },
+        "eventId": "evt_000000000007FixtureFixture",
+        "createdAt": 7,
+        "environmentId": "00000000-0000-4000-8000-000000000001"
+      },
+      "now": 1800000000004
+    },
+    {
+      "event": {
+        "type": "project.removed",
+        "data": {
+          "projectId": "prj_000000000008FixtureFixture"
+        },
+        "eventId": "evt_000000000008FixtureFixture",
+        "createdAt": 8,
+        "environmentId": "00000000-0000-4000-8000-000000000001"
+      },
+      "now": 1800000000004
+    },
+    {
+      "event": {
+        "type": "server.connected",
+        "data": {
+          "stream": "s2"
+        },
+        "eventId": "evt_000000000009FixtureFixture",
+        "createdAt": 9,
+        "environmentId": "00000000-0000-4000-8000-000000000002"
+      },
+      "now": 1800000000005
+    },
+    {
+      "lists": {
+        "environmentId": "00000000-0000-4000-8000-000000000002",
+        "projects": [],
+        "sessions": [],
+        "statuses": [],
+        "harnesses": [
+          {
+            "harnessId": "pi",
+            "binary": "pi",
+            "status": {
+              "type": "available"
+            },
+            "listing": {
+              "type": "pending"
+            }
+          }
+        ]
+      },
+      "now": 1800000000005
+    },
+    {
+      "event": {
+        "type": "environment.updated",
+        "data": {
+          "environment": {
+            "name": "mac-mini",
+            "environmentId": "00000000-0000-4000-8000-000000000002",
+            "target": {
+              "type": "ssh",
+              "destination": "mac-mini"
+            },
+            "status": "unreachable",
+            "why": "mac-mini is asleep"
+          }
+        },
+        "eventId": "evt_00000000000aFixtureFixture",
+        "createdAt": 10,
+        "environmentId": "00000000-0000-4000-8000-000000000001"
+      },
+      "now": 1800000000006
+    },
+    {
+      "event": {
+        "type": "server.connected",
+        "data": {
+          "stream": "s1"
+        },
+        "eventId": "evt_00000000000bFixtureFixture",
+        "createdAt": 11,
+        "environmentId": "00000000-0000-4000-8000-000000000001"
+      },
+      "now": 1800000000007
+    },
+    {
+      "event": {
+        "type": "session.status",
+        "data": {
+          "status": {
+            "environmentId": "00000000-0000-4000-8000-000000000001",
+            "sessionId": "ses_000000000001FixtureFixture",
+            "status": "done",
+            "git": {
+              "type": "known",
+              "branch": "main",
+              "pushed": true,
+              "saved": true,
+              "why": ""
+            }
+          }
+        },
+        "eventId": "evt_00000000000cFixtureFixture",
+        "createdAt": 12,
+        "environmentId": "00000000-0000-4000-8000-000000000001"
+      },
+      "now": 1800000000007
+    },
+    {
+      "lists": {
+        "environmentId": "00000000-0000-4000-8000-000000000001",
+        "projects": [
+          {
+            "projectId": "prj_000000000007FixtureFixture",
+            "directory": "/work/live",
+            "archivedAt": null,
+            "repositories": [
+              {
+                "path": "/work/live",
+                "identity": "h/live"
+              }
+            ]
+          }
+        ],
+        "sessions": [
+          {
+            "environmentId": "00000000-0000-4000-8000-000000000001",
+            "sessionId": "ses_000000000001FixtureFixture",
+            "projectId": "prj_000000000007FixtureFixture",
+            "parentSessionId": null,
+            "title": "Newer title",
+            "agent": "general",
+            "harness": "pi",
+            "provider": null,
+            "model": null,
+            "runtime": "herdr",
+            "directory": "/work",
+            "terminal": null,
+            "to": [],
+            "task": null,
+            "execution": null,
+            "state": "running",
+            "createdAt": 1800000000000,
+            "activeAt": 1800000000000
+          }
+        ],
+        "statuses": [
+          {
+            "environmentId": "00000000-0000-4000-8000-000000000001",
+            "sessionId": "ses_000000000001FixtureFixture",
+            "status": "working",
+            "git": {
+              "type": "known",
+              "branch": "main",
+              "pushed": true,
+              "saved": true,
+              "why": ""
+            }
+          }
+        ],
+        "harnesses": [
+          {
+            "harnessId": "pi",
+            "binary": "pi",
+            "status": {
+              "type": "available"
+            },
+            "listing": {
+              "type": "pending"
+            }
+          },
+          {
+            "harnessId": "claude",
+            "binary": "claude",
+            "status": {
+              "type": "setup",
+              "message": "claude needs a sign-in"
+            },
+            "listing": {
+              "type": "pending"
+            }
+          }
+        ],
+        "localKind": "mac-studio"
+      },
+      "now": 1800000000008
+    }
+  ],
+  "issues": {},
+  "attention": {},
+  "expect": {
+    "note": "",
+    "sidebar": [
+      {
+        "key": "h/live",
+        "label": "live",
+        "mark": {
+          "text": "LE",
+          "color": "#22a99a"
+        },
+        "members": [
+          {
+            "environmentId": "00000000-0000-4000-8000-000000000001",
+            "projectId": "prj_000000000007FixtureFixture",
+            "label": null,
+            "status": "done",
+            "statusLabel": "Done"
+          }
+        ],
+        "tops": [],
+        "sessions": [
+          "00000000-0000-4000-8000-000000000001:ses_000000000001FixtureFixture"
+        ]
+      }
+    ],
+    "projects": {
+      "00000000-0000-4000-8000-000000000001:prj_000000000007FixtureFixture": {
+        "cards": {
+          "active": [],
+          "finished": [
+            {
+              "session": "00000000-0000-4000-8000-000000000001:ses_000000000001FixtureFixture",
+              "status": "done",
+              "role": "general",
+              "startedBy": null,
+              "issues": [
+                7
+              ]
+            }
+          ]
+        },
+        "focus": {
+          "status": "done",
+          "headline": "Nothing is waiting for you. 1 to review",
+          "needsYou": [],
+          "toReview": [
+            {
+              "kind": "issue",
+              "id": "iss_000000000007FixtureFixture",
+              "title": "I-7 Issue 7",
+              "detail": "In review",
+              "session": "00000000-0000-4000-8000-000000000001:ses_000000000001FixtureFixture"
+            }
+          ],
+          "working": []
+        }
+      }
+    },
+    "harnesses": [
+      {
+        "environmentId": "00000000-0000-4000-8000-000000000001",
+        "loading": false,
+        "failed": false,
+        "harnesses": [
+          {
+            "id": "pi",
+            "availability": "available"
+          },
+          {
+            "id": "claude",
+            "availability": "setup"
+          }
+        ]
+      },
+      {
+        "environmentId": "00000000-0000-4000-8000-000000000002",
+        "loading": false,
+        "failed": true,
+        "harnesses": []
+      }
+    ],
+    "replies": [
+      {
+        "session": "00000000-0000-4000-8000-000000000001:ses_000000000001FixtureFixture",
+        "id": "evt_000000000005FixtureFixture",
+        "reply": "Opened the PR"
+      }
+    ]
+  }
+}

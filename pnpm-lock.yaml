@@ -1302,6 +1302,9 @@ importers:
         specifier: workspace:*
         version: link:../schema
     devDependencies:
+      '@types/bun':
+        specifier: 'catalog:'
+        version: 1.4.5
       '@vibest/typescript':
         specifier: workspace:*
         version: link:../../tools/typescript
