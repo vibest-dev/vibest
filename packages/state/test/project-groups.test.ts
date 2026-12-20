@@ -10,7 +10,15 @@ import {
   type SessionFields,
   sessionOf,
 } from "../fakes/vibest-mock.ts"
-import { agentTree, extraLinks, groupAgents, groupKey, mainSession, projectGroups } from "../src/project-groups.ts"
+import {
+  agentTree,
+  extraLinks,
+  groupAgents,
+  groupKey,
+  mainSession,
+  otherEnvironments,
+  projectGroups,
+} from "../src/project-groups.ts"
 import { loudest, type VibestProject, type VibestSession } from "../src/vibest-model.ts"
 
 const NOW = 1_800_000_000_000
@@ -81,6 +89,30 @@ describe("projectGroups", () => {
 
     expect(labelOf("/work/MyRepo", "github.com/acme/myrepo")).toBe("MyRepo")
     expect(labelOf("/work/shop-fix", "github.com/acme/shop")).toBe("shop")
+  })
+})
+
+describe("otherEnvironments", () => {
+  const far = (environmentId: string): VibestProject =>
+    base({
+      projectId: `p-${environmentId}`,
+      environmentId,
+      directory: "/srv/tool",
+      repositories: [{ path: "/srv/tool", identity: "h/tool" }],
+    })
+
+  it("lists a project that only a remote machine has, and names that machine", () => {
+    const [only] = projectGroups({ ...mockState(NOW), projects: [far(MINI)], sessions: [] })
+
+    expect([only?.label, otherEnvironments(only!).map((m) => m.label)]).toEqual(["tool", ["mac-mini"]])
+  })
+
+  it("names the other machines of a project this machine has too, and none for one only here", () => {
+    const [mixed] = projectGroups({ ...mockState(NOW), projects: [far(MINI), far(LOCAL)], sessions: [] })
+    const [here] = projectGroups({ ...mockState(NOW), projects: [far(LOCAL)], sessions: [] })
+
+    expect(otherEnvironments(mixed!).map((m) => m.label)).toEqual(["mac-mini"])
+    expect(otherEnvironments(here!)).toEqual([])
   })
 })
 
