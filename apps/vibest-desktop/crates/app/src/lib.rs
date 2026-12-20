@@ -1,3 +1,10 @@
 //! The vibest desktop client.
 
+pub mod api;
+pub mod assets;
+pub mod fake;
+pub mod live;
+pub mod model;
+pub mod style;
 pub mod theme;
+pub mod ui;

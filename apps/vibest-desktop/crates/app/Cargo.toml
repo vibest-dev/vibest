@@ -6,5 +6,29 @@ license.workspace = true
 publish.workspace = true
 rust-version.workspace = true
 
+[features]
+# In-process screenshots and input for checking the window (debug builds, with GPUI_KIT_DRIVER set).
+driver = ["gpui-kit/driver"]
+
+[dependencies]
+gpui-kit = { version = "=1.0.0", default-features = false, features = ["gpui-pre", "component", "assets"] }
+serde_json = "1"
+tokio = { version = "1", features = ["rt", "sync", "time"] }
+vibest-api = { path = "../api" }
+vibest-state = { path = "../state" }
+
+[dev-dependencies]
+gpui-kit = { version = "=1.0.0", default-features = false, features = [
+  "gpui-pre",
+  "component",
+  "assets",
+  "test-support",
+] }
+bytes = "1"
+http-body-util = "0.1"
+hyper = { version = "1", features = ["server", "http1"] }
+hyper-util = { version = "0.1", features = ["tokio"] }
+tokio = { version = "1", features = ["macros", "net", "rt", "sync", "time"] }
+
 [build-dependencies]
 serde_json = "1"
