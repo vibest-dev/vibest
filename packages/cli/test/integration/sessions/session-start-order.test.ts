@@ -181,6 +181,7 @@ describe("session start: harness, provider and model are one group", () => {
             Effect.succeed({ defaultVibestHarness: "pi", defaultVibestAgent: undefined }),
           ),
         )
+
         assert.strictEqual(dispatched.harness, undefined)
       }),
   )
