@@ -38,8 +38,8 @@ const started = (
     ),
     Effect.flatMap((plugins) =>
       Effect.gen(function* () {
-        const root = input.parentSessionId === undefined && options.dispatched !== true
-        const agent = yield* plugins.agent(input, root)
+        const entry = input.parentSessionId === undefined && options.dispatched !== true
+        const agent = yield* plugins.agent(input, entry)
 
         const decision = yield* plugins.start(
           {
@@ -66,7 +66,7 @@ const started = (
               },
             ],
           },
-          { type: "new", root },
+          { type: "new", entry },
         )
 
         return { agent, ...decision }

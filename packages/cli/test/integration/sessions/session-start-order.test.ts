@@ -160,7 +160,7 @@ describe("session start: harness, provider and model are one group", () => {
     () =>
       Effect.gen(function* () {
         const started = (saved: string | undefined, input: StartInput = event) =>
-          host((h) => h.service.start(input, { type: "new", root: true })).pipe(
+          host((h) => h.service.start(input, { type: "new", entry: true })).pipe(
             Effect.provideService(
               Defaults,
               Effect.succeed({ defaultVibestHarness: saved, defaultVibestAgent: undefined }),

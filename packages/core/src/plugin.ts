@@ -459,13 +459,13 @@ export const makeHost = (options: { readonly timeout?: Duration.Input } = {}) =>
 
     const agent = Effect.fn("Plugins.agent")(function* (
       input: Omit<VibestPlugin.AgentChooseBefore, "agent">,
-      root = false,
+      entry = false,
     ) {
       const entries = yield* admit("agent.experimental.choose.before")
 
       const event: VibestPlugin.AgentChooseBefore = {
         ...input,
-        agent: root ? (yield* configured).defaultVibestAgent : undefined,
+        agent: entry ? (yield* configured).defaultVibestAgent : undefined,
       }
 
       const choose = (draft: VibestPlugin.AgentChooseBefore) => {
@@ -571,7 +571,7 @@ export const makeHost = (options: { readonly timeout?: Duration.Input } = {}) =>
 
         if (event.harness === undefined) {
           event.harness =
-            kind.type === "new" && kind.root === true ? (yield* configured).defaultVibestHarness : undefined
+            kind.type === "new" && kind.entry === true ? (yield* configured).defaultVibestHarness : undefined
 
           if (event.harness !== undefined) decisions.harness = "default"
         }

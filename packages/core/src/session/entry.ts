@@ -221,7 +221,7 @@ const make = Effect.gen(function* () {
                 model: stored.model ?? undefined,
               },
             }
-          : { type: "new", root: true },
+          : { type: "new", entry: true },
       )
 
       if (!stored && decision.harness !== undefined && harnesses.find(decision.harness) !== undefined)
