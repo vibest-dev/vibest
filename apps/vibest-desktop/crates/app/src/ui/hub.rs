@@ -391,11 +391,12 @@ fn detail(desktop: &Desktop, ask: &OpenAsk, cx: &mut Context<Desktop>) -> AnyEle
             .child(
                 div()
                     .flex_1()
+                    .min_w_0()
                     .text_size(px(BODY))
                     .text_color(color(p.muted))
                     .child(match info.session_id {
                         Some(_) => "No form for this one. Answer in the session, in your own words.",
-                        None => "No session asked this, so there is no one to answer. Resolve it once it is done.",
+                        None => "No session asked this, so there is no one to answer. Resolve it when it is done.",
                     }),
             )
             .into_any_element(),
