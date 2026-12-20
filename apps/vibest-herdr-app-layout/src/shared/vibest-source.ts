@@ -86,10 +86,6 @@ export const launch = async (
   return result === null ? null : { environmentId, sessionId: result.sessionId }
 }
 
-export const sendText = async ({ sessionId, environmentId }: SessionRef, text: string): Promise<void> => {
-  await call("session.send", { params: { sessionId }, environmentId, payload: { text } })
-}
-
 export const stopSession = async ({ sessionId, environmentId }: SessionRef): Promise<void> => {
   await call("session.stop", { params: { sessionId }, environmentId })
 }
