@@ -12,7 +12,8 @@ import { controlName, projectName } from "../../shared/control-name.ts"
 import { button, readable } from "../../shared/controls.ts"
 import { iconButton, INLINE_ICON } from "../../shared/icon-button.ts"
 import { machineIcon } from "../../shared/machine-icons.ts"
-import { appTile } from "../../shared/mark-tile.ts"
+import { lettersOn } from "../../shared/mark-style.ts"
+import { appTile, markDot } from "../../shared/mark-tile.ts"
 import { openProject, openProjectNewMenu, type Selected } from "../../shared/session-ui.ts"
 import { BODY, META, SECTION } from "../../shared/text-size.ts"
 import type { Theme } from "../../shared/theme-colors.ts"
@@ -87,9 +88,11 @@ export class ProjectsView {
 
   mark(g: ProjectGroup, badge: Color | null, ring: Color): Element {
     const choice = this.ui.marks[g.key]
-    const picture = choice ? null : this.ui.favicon(g)
+    const mark = chosenMark(g.label, choice)
 
-    return appTile(chosenMark(g.label, choice), picture, badge, ring)
+    if (!lettersOn()) return markDot(mark.color, badge, ring)
+
+    return appTile(mark, choice ? null : this.ui.favicon(g), badge, ring)
   }
 
   card(g: ProjectGroup, tile: Element): Element {

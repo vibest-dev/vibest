@@ -3,7 +3,7 @@ import { type Context, div, type Element, svg } from "gpui-kit"
 import { run } from "herdr"
 
 import { button, tabItem } from "../../shared/controls.ts"
-import { CHROME_ICON, HIT_BOX, icon, iconButton } from "../../shared/icon-button.ts"
+import { icon, iconButton } from "../../shared/icon-button.ts"
 import { EDGE } from "../../shared/metrics.ts"
 import { BODY } from "../../shared/text-size.ts"
 import type { Theme } from "../../shared/theme-colors.ts"
@@ -28,6 +28,8 @@ export interface SpaceTabsUi {
   add(): void
 }
 
+const CLOSE_BOX = 18
+const CLOSE_ICON = 12
 const TAB_HEIGHT = 28
 const TAB_WIDTH = 152
 const DOT = 8
@@ -35,28 +37,28 @@ const DRAG_MIN_W = 24
 
 const closeButton = (t: Theme, tab: SpaceTab, onClose: () => void): Element =>
   button(`space-tab-x-${tab.key}`, "Close tab", tab.controlName)
-    .size(HIT_BOX)
+    .size(CLOSE_BOX)
     .flex_none()
     .flex()
     .items_center()
     .justify_center()
     .rounded(RADIUS_SMALL)
     .text_color(t.dim)
-    .hover((s) => s.bg(t.border).text_color(t.foreground))
+    .hover((s) => s.bg(`${t.foreground}14`).text_color(t.foreground))
     .cursor_pointer()
     .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
     .on_click((_e, cx) => {
       cx.stop_propagation()
       onClose()
     })
-    .child(svg(icon("x")).size(CHROME_ICON))
+    .child(svg(icon("x")).size(CLOSE_ICON))
 
 const trailingSlot = (t: Theme, tab: SpaceTab, hovered: boolean, ui: SpaceTabsUi): Element => {
   if (hovered) return closeButton(t, tab, () => ui.close(tab))
 
   if (tab.status === "working" || tab.status === "blocked" || tab.status === "done") {
     return h_flex()
-      .size(HIT_BOX)
+      .size(CLOSE_BOX)
       .flex_none()
       .items_center()
       .justify_center()
@@ -71,7 +73,7 @@ const trailingSlot = (t: Theme, tab: SpaceTab, hovered: boolean, ui: SpaceTabsUi
 
   if (tab.active) return closeButton(t, tab, () => ui.close(tab))
 
-  return div().size(HIT_BOX).flex_none()
+  return div().size(CLOSE_BOX).flex_none()
 }
 
 const tabElement = (t: Theme, tab: SpaceTab, ui: SpaceTabsUi): Element =>

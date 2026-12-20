@@ -1,16 +1,18 @@
 import { isAgentStatus, SHOWS_MARK, STATUS_TONE } from "@vibest/state/vibest-model"
 import { h_flex, type ScrollHandle, Tabs } from "gpui-base"
-import { type Context, div, type Element, svg } from "gpui-kit"
+import { type Color, type Context, div, type Element, svg } from "gpui-kit"
 import { run } from "herdr"
 
 import { button, tabItem } from "../../shared/controls.ts"
-import { CHROME_ICON, harnessRowIcon, HIT_BOX, icon, iconButton, INLINE_ICON } from "../../shared/icon-button.ts"
+import { icon, iconButton, INLINE_ICON } from "../../shared/icon-button.ts"
 import { RIGHT_PANEL } from "../../shared/layout-tree.ts"
 import { machineIcon } from "../../shared/machine-icons.ts"
+import { badged } from "../../shared/mark-tile.ts"
 import { EDGE } from "../../shared/metrics.ts"
 import { BODY } from "../../shared/text-size.ts"
 import type { Theme } from "../../shared/theme-colors.ts"
 import { cardTab, RADIUS_SMALL } from "../../shared/tokens.ts"
+import { toolTile } from "../../shared/tool-tile.ts"
 import type { TopbarState, TopbarTab } from "./topbar-state.ts"
 
 export interface TopbarWindow {
@@ -30,9 +32,12 @@ export interface TopbarUi {
   add(cx: Context): void
 }
 
+const CLOSE_BOX = 18
+const CLOSE_ICON = 12
 const TAB_HEIGHT = 28
 const TAB_WIDTH = 152
 const DOT = 8
+const HARNESS_TILE = 18
 const DRAG_MIN_W = 24
 
 const panelButton = (t: Theme, on: boolean): Element =>
@@ -47,31 +52,26 @@ const panelButton = (t: Theme, on: boolean): Element =>
     },
   )
 
-const statusDot = (t: Theme, status: string | null): Element | null => {
-  const tone = status !== null && isAgentStatus(status) && SHOWS_MARK[status] ? STATUS_TONE[status] : null
-
-  if (tone === null) return null
-
-  return div().size(DOT).flex_none().rounded_full().bg(t[tone])
-}
+const statusColor = (t: Theme, status: string | null): Color | null =>
+  status !== null && isAgentStatus(status) && SHOWS_MARK[status] ? t[STATUS_TONE[status]] : null
 
 const closeButton = (t: Theme, tab: TopbarTab, onClose: (cx: Context) => void): Element =>
   button(`ws-tab-x-${tab.key}`, "Close tab", tab.controlName)
-    .size(HIT_BOX)
+    .size(CLOSE_BOX)
     .flex_none()
     .flex()
     .items_center()
     .justify_center()
     .rounded(RADIUS_SMALL)
     .text_color(t.dim)
-    .hover((s) => s.bg(t.border).text_color(t.foreground))
+    .hover((s) => s.bg(`${t.foreground}14`).text_color(t.foreground))
     .cursor_pointer()
     .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
     .on_click((_e, cx) => {
       cx.stop_propagation()
       onClose(cx)
     })
-    .child(svg(icon("x")).size(CHROME_ICON))
+    .child(svg(icon("x")).size(CLOSE_ICON))
 
 const trailingSlot = (
   t: Theme,
@@ -79,23 +79,20 @@ const trailingSlot = (
   active: boolean,
   hovered: boolean,
   closable: boolean,
-  dot: Element | null,
   ui: TopbarUi,
 ): Element => {
   if (closable && hovered) return closeButton(t, tab, (cx) => ui.close(tab, cx))
 
-  if (dot !== null) return h_flex().size(HIT_BOX).flex_none().items_center().justify_center().child(dot)
-
   if (closable && active) return closeButton(t, tab, (cx) => ui.close(tab, cx))
 
-  return div().size(HIT_BOX).flex_none()
+  return div().size(CLOSE_BOX).flex_none()
 }
 
 const tabElement = (t: Theme, tab: TopbarTab, ui: TopbarUi): Element => {
   const active = tab.kind === "start" || tab.active
   const hovered = ui.hovered === tab.key
   const closable = tab.kind === "session" ? tab.closable : true
-  const dot = tab.kind === "start" ? null : statusDot(t, tab.status)
+  const badge = tab.kind === "start" ? null : statusColor(t, tab.status)
 
   const harness = tab.kind === "session" ? tab.harness : null
   const tabIcon = tab.kind === "session" && tab.label !== null ? machineIcon(tab.environmentId) : null
@@ -117,7 +114,10 @@ const tabElement = (t: Theme, tab: TopbarTab, ui: TopbarUi): Element => {
     })
     .on_click((_e, cx) => ui.select(tab, cx))
     .on_hover(ui.hover(tab.key))
-    .when(harness !== null, (el) => el.child(harnessRowIcon(harness.icon, true)))
+    .when(harness !== null, (el) =>
+      el.child(badged(HARNESS_TILE, toolTile(harness!.icon, HARNESS_TILE), badge, active ? t.selected : t.background)),
+    )
+    .when(harness === null && badge !== null, (el) => el.child(div().size(DOT).flex_none().rounded_full().bg(badge!)))
     .when(tabIcon !== null, (el) =>
       el.child(
         svg(tabIcon)
@@ -127,7 +127,7 @@ const tabElement = (t: Theme, tab: TopbarTab, ui: TopbarUi): Element => {
       ),
     )
     .child(div().flex_1().min_w(0).truncate().child(tab.title))
-    .child(trailingSlot(t, tab, active, hovered, closable, dot, ui))
+    .child(trailingSlot(t, tab, active, hovered, closable, ui))
     .map((el) => h_flex().id(`ws-tab-wrap-${tab.key}`).flex_none().tooltip(tab.controlName).child(el))
 }
 

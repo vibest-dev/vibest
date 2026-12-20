@@ -7,28 +7,36 @@ import { tile, tileRadius } from "./tool-tile.ts"
 
 const TILE = 22
 const BADGE = 10
+const DOT = 9
+const DOT_BOX = 14
 
-export const appTile = (mark: ProjectMark, picture: string | null, badge: Color | null, ring: Color): Element =>
+export const badged = (size: number, body: Element, badge: Color | null, ring: Color): Element =>
   div()
     .relative()
-    .size(TILE)
+    .size(size)
     .flex_none()
-    .child(
-      picture === null
-        ? tile(TILE, mark.color, div().text_size(META).font_bold().text_color("#ffffff").child(mark.text))
-        : tile(
-            TILE,
-            "#ffffff",
-            image(picture)
-              .size(TILE - 2)
-              .rounded(tileRadius(TILE) - 1),
-          ),
-    )
+    .child(body)
     .when(badge !== null, (el) =>
       el.child(
         div().absolute().right(-3).bottom(-3).size(BADGE).rounded_full().bg(badge!).border(2).border_color(ring),
       ),
     )
+
+export const appTile = (mark: ProjectMark, picture: string | null, badge: Color | null, ring: Color): Element =>
+  badged(
+    TILE,
+    picture === null
+      ? tile(TILE, mark.color, div().text_size(META).font_bold().text_color("#ffffff").child(mark.text))
+      : tile(
+          TILE,
+          "#ffffff",
+          image(picture)
+            .size(TILE - 2)
+            .rounded(tileRadius(TILE) - 1),
+        ),
+    badge,
+    ring,
+  )
 
 export const spaceTile = (color: Color, text: string): Element =>
   h_flex()
@@ -42,3 +50,11 @@ export const spaceTile = (color: Color, text: string): Element =>
     .font_bold()
     .text_color(color)
     .child(text)
+
+export const markDot = (color: Color, badge: Color | null, ring: Color): Element =>
+  badged(
+    DOT_BOX,
+    h_flex().size_full().items_center().justify_center().child(div().size(DOT).rounded(3).bg(color)),
+    badge,
+    ring,
+  )
