@@ -1,4 +1,4 @@
-import { otherEnvironments, type ProjectGroup } from "@vibest/state/project-groups"
+import { type ProjectGroup } from "@vibest/state/project-groups"
 import { chosenMark, type MarkChoice } from "@vibest/state/project-mark"
 import { projectStatus } from "@vibest/state/project-status"
 import { relativeTime, STATUS_LABEL, STATUS_TONE } from "@vibest/state/vibest-model"
@@ -86,13 +86,13 @@ export class ProjectsView {
       .child(text)
   }
 
-  mark(g: ProjectGroup, badge: Color | null, ring: Color): Element {
+  mark(g: ProjectGroup, badge: Color | null, ring: Color, status?: string): Element {
     const choice = this.ui.marks[g.key]
     const mark = chosenMark(g.label, choice)
 
-    if (!lettersOn()) return markDot(mark.color, badge, ring)
+    if (!lettersOn()) return markDot(mark.color, badge, ring, status)
 
-    return appTile(mark, choice ? null : this.ui.favicon(g), badge, ring)
+    return appTile(mark, choice ? null : this.ui.favicon(g), badge, ring, status)
   }
 
   card(g: ProjectGroup, tile: Element): Element {
@@ -100,6 +100,7 @@ export class ProjectsView {
     const card = projectCard(g, home())
     const active = relativeTime(card.lastActive, Date.now())
     const when = active === "now" ? "Active now" : `Active ${active} ago`
+    const tone = t[STATUS_TONE[projectStatus(g.sessions, 0)]]
 
     return v_flex()
       .w(CARD_WIDTH)
@@ -117,29 +118,20 @@ export class ProjectsView {
           .child(tile)
           .child(
             div().flex_1().min_w(0).truncate().text_size(BODY).font_medium().text_color(t.foreground).child(g.label),
+          )
+          .when(card.status !== null, (el) =>
+            el.child(div().flex_none().text_size(META).text_color(tone).child(card.status!)),
           ),
       )
       .children(
-        g.members.map((m, i) =>
+        card.places.map((place) =>
           h_flex()
             .gap(8)
             .items_center()
             .text_size(META)
-            .child(svg(machineIcon(m.machine)).size(INLINE_ICON).flex_none().text_color(t.dim))
-            .child(
-              div()
-                .flex_none()
-                .text_color(t.foreground)
-                .child(card.places[i]?.machine ?? ""),
-            )
-            .child(
-              div()
-                .flex_1()
-                .min_w(0)
-                .truncate()
-                .text_color(t.dim)
-                .child(card.places[i]?.folder ?? ""),
-            ),
+            .child(svg(machineIcon(place.iconMachine)).size(INLINE_ICON).flex_none().text_color(t.dim))
+            .child(div().flex_none().text_color(t.foreground).child(place.machine))
+            .child(div().flex_1().min_w(0).truncate().text_color(t.dim).child(place.folder)),
         ),
       )
       .child(
@@ -160,10 +152,8 @@ export class ProjectsView {
     const on = ui.selected?.group.key === g.key
     const hovered = ui.hovered === id
     const status = projectStatus(g.sessions, 0)
-    const tone = STATUS_LABEL[status] === null ? null : t[STATUS_TONE[status]]
-    const places = [...new Set(otherEnvironments(g).map((m) => m.label))]
-    const running = g.sessions.length
-    const detail = [...(running === 0 ? [] : [running === 1 ? "1 agent" : `${running} agents`]), ...places].join(" · ")
+    const label = STATUS_LABEL[status]
+    const tone = label === null ? null : t[STATUS_TONE[status]]
 
     const project = projectName(g)
 
@@ -172,18 +162,8 @@ export class ProjectsView {
         cx.stop_propagation()
         openProjectContextMenu(g)
       })
-      .child(this.mark(g, tone, on ? t.selected : t.chrome))
-      .child(
-        h_flex()
-          .flex_1()
-          .min_w(0)
-          .gap(6)
-          .items_center()
-          .child(this.title(g.label, true).flex_initial().font_medium())
-          .when(detail !== "", (el) =>
-            el.child(div().flex_1().min_w(0).truncate().text_size(META).text_color(t.dim).child(detail)),
-          ),
-      )
+      .child(this.mark(g, tone, on ? t.selected : t.chrome, label ?? undefined))
+      .child(this.title(g.label, true).font_medium())
 
     const tile = this.mark(g, null, t.popover)
 

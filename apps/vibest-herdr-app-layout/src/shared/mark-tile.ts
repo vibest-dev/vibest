@@ -10,7 +10,7 @@ const BADGE = 10
 const DOT = 9
 const DOT_BOX = 14
 
-export const badged = (size: number, body: Element, badge: Color | null, ring: Color): Element =>
+export const badged = (size: number, body: Element, badge: Color | null, ring: Color, name?: string): Element =>
   div()
     .relative()
     .size(size)
@@ -18,11 +18,26 @@ export const badged = (size: number, body: Element, badge: Color | null, ring: C
     .child(body)
     .when(badge !== null, (el) =>
       el.child(
-        div().absolute().right(-3).bottom(-3).size(BADGE).rounded_full().bg(badge!).border(2).border_color(ring),
+        div()
+          .absolute()
+          .right(-3)
+          .bottom(-3)
+          .size(BADGE)
+          .rounded_full()
+          .bg(badge!)
+          .border(2)
+          .border_color(ring)
+          .when(name !== undefined, (dot) => dot.id("status").role("label").accessibility_label(name!)),
       ),
     )
 
-export const appTile = (mark: ProjectMark, picture: string | null, badge: Color | null, ring: Color): Element =>
+export const appTile = (
+  mark: ProjectMark,
+  picture: string | null,
+  badge: Color | null,
+  ring: Color,
+  name?: string,
+): Element =>
   badged(
     TILE,
     picture === null
@@ -36,6 +51,7 @@ export const appTile = (mark: ProjectMark, picture: string | null, badge: Color 
         ),
     badge,
     ring,
+    name,
   )
 
 export const spaceTile = (color: Color, text: string): Element =>
@@ -51,10 +67,11 @@ export const spaceTile = (color: Color, text: string): Element =>
     .text_color(color)
     .child(text)
 
-export const markDot = (color: Color, badge: Color | null, ring: Color): Element =>
+export const markDot = (color: Color, badge: Color | null, ring: Color, name?: string): Element =>
   badged(
     DOT_BOX,
     h_flex().size_full().items_center().justify_center().child(div().size(DOT).rounded(3).bg(color)),
     badge,
     ring,
+    name,
   )

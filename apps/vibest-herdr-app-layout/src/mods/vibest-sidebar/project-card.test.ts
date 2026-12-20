@@ -46,9 +46,22 @@ const group = (sessions: VibestSession[]): ProjectGroup => ({
 describe("projectCard", () => {
   it("names each machine with its folder, the local one under ~", () => {
     expect(projectCard(group([]), "/Users/me").places).toEqual([
-      { machine: "This computer", folder: "~/code/shop" },
-      { machine: "mac-mini", folder: "/Volumes/SSD/shop" },
+      { machine: "This computer", folder: "~/code/shop", iconMachine: null },
+      { machine: "mac-mini", folder: "/Volumes/SSD/shop", iconMachine: "hc-mini" },
     ])
+  })
+
+  it("keys a connected remote with no hc alias by its environment id, so it does not get the local icon", () => {
+    const g = group([])
+    const remote: ProjectGroup = { ...g, members: [{ ...g.members[1]!, machine: undefined }] }
+
+    expect(projectCard(remote, "/Users/me").places[0]?.iconMachine).toBe(MINI)
+  })
+
+  it("names the project status, telling a session that needs the person from one that failed", () => {
+    expect(projectCard(group([session({ status: "blocked" })]), "/Users/me").status).toBe("Needs you")
+    expect(projectCard(group([session({ status: "error" })]), "/Users/me").status).toBe("Error")
+    expect(projectCard(group([]), "/Users/me").status).toBeNull()
   })
 
   it("counts every live session, whatever runtime holds it, and says which work and which wait for the person", () => {

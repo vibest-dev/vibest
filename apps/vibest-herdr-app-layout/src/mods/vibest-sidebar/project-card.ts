@@ -1,17 +1,20 @@
 import type { AgentStatus } from "@vibest/schema/session"
 import type { ProjectGroup } from "@vibest/state/project-groups"
-import { shownStatus } from "@vibest/state/vibest-model"
+import { projectStatus } from "@vibest/state/project-status"
+import { shownStatus, STATUS_LABEL } from "@vibest/state/vibest-model"
 
 import { shortFolder } from "../../shared/pane-name.ts"
 
 export interface CardPlace {
   readonly machine: string
   readonly folder: string
+  readonly iconMachine: string | null
 }
 
 export interface ProjectCard {
   readonly places: readonly CardPlace[]
   readonly agents: string
+  readonly status: string | null
   readonly lastActive: number | null
 }
 
@@ -53,11 +56,13 @@ export const projectCard = (g: ProjectGroup, home: string): ProjectCard => {
   return {
     places: g.members.map((m) => ({
       machine: m.label ?? "This computer",
+      iconMachine: m.machine === undefined ? m.environmentId : m.machine,
       folder: tailFolder(
         m.label === null ? shortFolder(m.project.project.directory, home) : m.project.project.directory,
       ),
     })),
     agents,
+    status: STATUS_LABEL[projectStatus(g.sessions, 0)],
     lastActive: active.length === 0 ? null : Math.max(...active),
   }
 }
