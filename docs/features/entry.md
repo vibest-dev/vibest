@@ -43,8 +43,10 @@ session's terminal is attached into this terminal with `hc attach`. `defaultHarn
 lowest rung of the harness choice, wherever a harness is chosen (below `--harness`, a reopened session's harness and
 an agent definition's harness, H6); when none is saved, a new root session on that plain-terminal path
 takes a single usable harness and offers several as a list. Without a terminal and without `defaultRuntime` it asks nothing and
-fails as before, naming `vibest onboard`. A new root session without `--agent` runs as `defaultAgent`; when none is saved, bare
-`vibest` on an interactive terminal lists the agent definitions (`vibest agent ls`, `general` first and preselected, then
-`coordinator`) and saves the choice as `defaultAgent`, and without a terminal it fails naming `vibest onboard`. `vibest onboard`
-runs the runtime, harness and agent steps anywhere, outside a git repository too, and saves the choices. It counts as working when `vibest.json` keeps its other keys and a second bare
+fails as before, naming `vibest onboard`. Every bare `vibest` that starts a new session on an interactive terminal without
+`--agent` shows the agent definitions (`vibest agent ls`, with descriptions) as a picker with `defaultAgent`, else `general`,
+preselected, so Enter starts it; the pick is not saved. With `--agent`, on a reopen (`--resume`, `--continue`) or without a
+terminal there is no picker: the session runs as `--agent`, its own agent, or `defaultAgent`, else `general`. `vibest onboard`
+runs the runtime, harness and agent steps anywhere, outside a git repository too, and saves the choices (the agent as
+`defaultAgent`, `general` preselected). It counts as working when `vibest.json` keeps its other keys and a second bare
 `vibest` asks nothing.
