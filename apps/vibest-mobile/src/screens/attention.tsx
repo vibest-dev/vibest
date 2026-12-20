@@ -21,7 +21,7 @@ function ReplyChoice({ reply, disabled, onSend }: { reply: QuickReply; disabled:
   return (
     <Pressable
       accessibilityHint="Hold to send"
-      accessibilityLabel={reply.label}
+      accessibilityLabel={reply.message === reply.label ? reply.label : `${reply.label}, sends “${reply.message}”`}
       accessibilityRole="button"
       delayLongPress={HOLD_MS}
       disabled={disabled}

@@ -140,7 +140,7 @@ describe("phone app", () => {
 
     app.show(<AttentionScreen />)
 
-    const approve = await screen.findByRole("button", { name: "Approve" })
+    const approve = await screen.findByRole("button", { name: "Approve, sends “Approved: implement the spec”" })
 
     expect(screen.getByText("Sends “Not yet: tighten the sections on live state”")).toBeTruthy()
     await user.click(approve)
