@@ -64,7 +64,8 @@ impl FakeApi {
         self.0.borrow_mut().calls.push(call);
     }
 
-    /// The inventory, lists, issues and attention of a state fixture, and its events on one stream that stays open.
+    /// The inventory, lists, issues and attention of a state fixture, and its events on one stream that stays open; a
+    /// fixture with no events is a vibestd that is not running.
     pub fn from_state_fixture(fixture: &Value) -> Result<Self, serde_json::Error> {
         let mut data = FakeData::default();
         let mut events = vec![];
@@ -101,7 +102,9 @@ impl FakeApi {
                 }
             }
         }
-        data.streams.push_back(Stream::Events { events, open: true });
+        if !events.is_empty() {
+            data.streams.push_back(Stream::Events { events, open: true });
+        }
         Ok(Self(Rc::new(RefCell::new(data))))
     }
 }
