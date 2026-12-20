@@ -39,7 +39,7 @@
     "solid": "#18181b",
     "solid_foreground": "#fafafa",
     "working": "#1447e6",
-    "blocked": "#4f39f6",
+    "blocked": "#f54900",
     "done": "#007a55",
     "idle": "#71717b",
     "unknown": "#9f9fa9",

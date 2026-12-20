@@ -6,8 +6,7 @@ import { checking, nextCommand, notify, panes, spaces, window } from "herdr"
 
 import { openTopbarTabContextMenu, processContextAction } from "../../shared/context-menu.ts"
 import { findNode } from "../../shared/layout-tree.ts"
-import { lightsShown, liveLayout } from "../../shared/live-layout.ts"
-import { BAR_TOP, CARD_BORDER, EDGE, LIGHTS_INSET } from "../../shared/metrics.ts"
+import { liveLayout } from "../../shared/live-layout.ts"
 import { ProjectPage } from "../../shared/project-page.ts"
 import { isProjectSpace, tabSessionRef } from "../../shared/project-space.ts"
 import {
@@ -34,6 +33,7 @@ import {
   syncProjectPage,
   viewMode,
 } from "../../shared/session-ui.ts"
+import { BAR_PAD, barInset } from "../../shared/sidebar-toggle.ts"
 import { themeColors } from "../../shared/theme-colors.ts"
 import { WatchOwner } from "../../shared/vibest-source.ts"
 import {
@@ -246,9 +246,9 @@ export default class Topbar extends View {
       themeColors(),
       state,
       {
-        inset: lightsShown() && state.sidebarHidden ? LIGHTS_INSET - CARD_BORDER : 0,
+        inset: barInset(state.sidebarHidden),
         buttons: Boolean(window()?.buttons),
-        pad: BAR_TOP - EDGE - CARD_BORDER,
+        pad: BAR_PAD,
       },
       ui,
     )

@@ -1,26 +1,85 @@
+import { MODS_OUTDATED } from "@vibest/state/vibest-model"
 import { h_flex } from "gpui-base"
-import { div, type Element, View } from "gpui-kit"
-import { run, updates } from "herdr"
+import { type AsyncContext, type Context, div, type Element, View } from "gpui-kit"
+import { appHome, exec, readTextFile, run, updates, writeTextFile } from "herdr"
 
+import { actionPill } from "../../shared/card.ts"
 import { HIT_BOX, CHROME_ICON, iconButton } from "../../shared/icon-button.ts"
+import { META } from "../../shared/text-size.ts"
 import { themeColors } from "../../shared/theme-colors.ts"
+import { SharedVibestState } from "../../shared/vibest-source.ts"
+import { type ModsUpdate, updateMods } from "./update-mods.ts"
+
+const MODS_BUTTON = new Map<ModsUpdate["step"], string>([
+  ["idle", "Update layout"],
+  ["running", "Updating layout…"],
+  ["done", "Layout updated"],
+  ["failed", "Update layout"],
+])
 
 export default class SidebarFooter extends View {
+  feed: SharedVibestState
+  modsUpdate: ModsUpdate
+  cx: AsyncContext
+
+  init(_props: Record<string, never>, cx: AsyncContext): void {
+    this.feed = new SharedVibestState()
+    this.modsUpdate = { step: "idle", error: "" }
+    this.cx = cx
+  }
+
+  updateMods(cx: Context): void {
+    this.modsUpdate = { step: "running", error: "" }
+    cx.notify()
+    this.cx.spawn(async (task) => {
+      this.modsUpdate = await updateMods({ exec, readTextFile, writeTextFile, appHome })
+      task.notify()
+    })
+  }
+
   render(): Element {
     const t = themeColors()
+    const { step, error } = this.modsUpdate
+    const outdated = this.feed.state.note === MODS_OUTDATED
 
     return h_flex()
       .size_full()
       .bg(t.chrome)
       .px(4 + (HIT_BOX - CHROME_ICON) / 2)
+      .gap(8)
       .items_center()
       .child(
         div()
           .relative()
+          .flex_none()
           .child(iconButton(t, "settings", "settings", "Settings", () => run("app.settings")))
           .when(Boolean(updates().app.ready), (el) =>
             el.child(div().absolute().top(2).right(2).size(8).rounded_full().bg(t.accent)),
           ),
+      )
+      .child(
+        div()
+          .id("mods-update-error")
+          .flex_1()
+          .min_w(0)
+          .truncate()
+          .text_right()
+          .text_size(META)
+          .text_color(t.blocked)
+          .when(outdated && step === "failed", (el) => el.tooltip(error).child(error)),
+      )
+      .when(outdated, (el) =>
+        el.child(
+          actionPill(
+            t,
+            "update-mods",
+            MODS_BUTTON.get("idle")!,
+            MODS_BUTTON.get(step)!,
+            true,
+            step === "running" || step === "done",
+            (cx) => this.updateMods(cx),
+          ),
+        ),
       )
   }
 }

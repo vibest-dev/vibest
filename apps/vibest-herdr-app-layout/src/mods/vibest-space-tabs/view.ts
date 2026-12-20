@@ -5,9 +5,10 @@ import { run } from "herdr"
 import { button, tabItem } from "../../shared/controls.ts"
 import { icon, iconButton } from "../../shared/icon-button.ts"
 import { EDGE } from "../../shared/metrics.ts"
+import { showSidebarButton } from "../../shared/sidebar-toggle.ts"
 import { BODY } from "../../shared/text-size.ts"
 import type { Theme } from "../../shared/theme-colors.ts"
-import { cardTab, RADIUS_SMALL } from "../../shared/tokens.ts"
+import { cardTab, RADIUS_SMALL, TAB_HEIGHT } from "../../shared/tokens.ts"
 import type { SpaceTab, SpaceTabsState } from "./space-tabs-state.ts"
 
 export interface SpaceTabsWindow {
@@ -30,7 +31,6 @@ export interface SpaceTabsUi {
 
 const CLOSE_BOX = 18
 const CLOSE_ICON = 12
-const TAB_HEIGHT = 28
 const TAB_WIDTH = 152
 const DOT = 8
 const DRAG_MIN_W = 24
@@ -109,13 +109,7 @@ export const spaceTabsView = (t: Theme, state: SpaceTabsState, win: SpaceTabsWin
     .items_center()
     .bg(t.background)
     .text_size(BODY)
-    .when(win.sidebarHidden, (el) =>
-      el.child(
-        iconButton(t, "space-toggle-sidebar", "mods/vibest-space-tabs/panel-left-open.svg", "Show sidebar", () =>
-          run("layout.toggle", { id: "sidebar" }),
-        ),
-      ),
-    )
+    .when(win.sidebarHidden, (el) => el.child(showSidebarButton(t, "space-toggle-sidebar")))
     .when(state.tabs.length > 0, (el) =>
       el.child(
         h_flex()

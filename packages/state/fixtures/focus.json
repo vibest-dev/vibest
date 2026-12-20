@@ -1,5 +1,5 @@
 {
-  "description": "Agents ordered by their own status, the stuck first, the finished set apart, each with who started it, its role and its issues; the focus says first what waits for the person, then what is ready to review, then what is working; and says so when nothing needs the person.",
+  "description": "Agents ordered by their own status, the stuck first, the finished set apart, each with who started it, its role and its issues; the focus says first what waits for the person, then what is ready to review, then what is working; and says so when nothing needs the person; a project with one working and one done agent reads Done.",
   "steps": [
     {
       "inventory": {
@@ -434,7 +434,7 @@
           {
             "environmentId": "00000000-0000-4000-8000-000000000001",
             "sessionId": "ses_00000000002aFixtureFixture",
-            "status": "idle",
+            "status": "done",
             "git": null
           },
           {
@@ -638,8 +638,8 @@
             "environmentId": "00000000-0000-4000-8000-000000000001",
             "projectId": "prj_00000000000dFixtureFixture",
             "label": null,
-            "status": "working",
-            "statusLabel": "Working"
+            "status": "done",
+            "statusLabel": "Done"
           }
         ],
         "tops": [
@@ -841,7 +841,7 @@
           "finished": [
             {
               "session": "00000000-0000-4000-8000-000000000001:ses_00000000002aFixtureFixture",
-              "status": "idle",
+              "status": "done",
               "role": "coordinator",
               "startedBy": null,
               "issues": []
@@ -849,7 +849,7 @@
           ]
         },
         "focus": {
-          "status": "working",
+          "status": "done",
           "headline": "Nothing needs you. 1 working",
           "needsYou": [],
           "toReview": [],

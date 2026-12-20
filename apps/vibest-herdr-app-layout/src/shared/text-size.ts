@@ -2,7 +2,11 @@ import { settings } from "herdr"
 
 const HERDR_TERMINAL_SIZE = 14
 
+const HERDR_TERMINAL_FONT = "JetBrains Mono"
+
 export const terminalFont = (): string => String(settings().font ?? "")
+
+export const monoFont = (): string => terminalFont() || HERDR_TERMINAL_FONT
 
 export const terminalFontSize = (): number => Number(settings().font_size ?? HERDR_TERMINAL_SIZE)
 

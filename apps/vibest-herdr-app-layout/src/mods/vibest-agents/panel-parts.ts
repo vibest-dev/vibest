@@ -8,9 +8,9 @@ import type { Theme } from "../../shared/theme-colors.ts"
 import { PANEL_INSET } from "../../shared/tokens.ts"
 import { issueTone, NO_PROJECT } from "./panel-data.ts"
 
-export const statusIcon = (t: Theme, status: VibestIssueStatus): Element =>
+export const statusIcon = (t: Theme, status: VibestIssueStatus, size: number = CHROME_ICON): Element =>
   svg(`mods/vibest-agents/status-${status}.svg`)
-    .size(CHROME_ICON)
+    .size(size)
     .flex_none()
     .text_color(t[issueTone(status)] ?? t.muted)
 

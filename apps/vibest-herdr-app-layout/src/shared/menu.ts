@@ -1,0 +1,81 @@
+import { Popover, v_flex } from "gpui-base"
+import { type Context, div, type Element } from "gpui-kit"
+
+import { chevron } from "./card.ts"
+import { button } from "./controls.ts"
+import { BODY, META } from "./text-size.ts"
+import type { Theme } from "./theme-colors.ts"
+import { CONTROL_INSET_X, INLINE_GAP, INLINE_GAP_TIGHT, MENU_PAD, MENU_ROW_H, RADIUS, ROW_HEIGHT } from "./tokens.ts"
+
+type Box = ReturnType<typeof div>
+
+const HINT_MAX = 128
+
+export const menuSurface = (t: Theme, el: Box): Box => el.role("menu").bg(t.popover).p(MENU_PAD).text_size(BODY)
+
+export const menuRow = (
+  t: Theme,
+  id: string,
+  name: string,
+  active: boolean,
+  enabled: boolean,
+  subject?: string,
+): Element =>
+  button(id, name, subject)
+    .role("menu_item")
+    .disabled(!enabled)
+    .h(MENU_ROW_H)
+    .px(CONTROL_INSET_X)
+    .gap(INLINE_GAP)
+    .rounded(RADIUS)
+    .items_center()
+    .flex_none()
+    .text_color(enabled ? t.foreground : t.dim)
+    .when(active, (el) => el.bg(t.border))
+    .when(enabled, (el) => el.cursor_pointer().hover((s) => s.bg(t.border)))
+
+export const menuLabel = (text: string): Element => div().flex_1().min_w(0).truncate().child(text)
+
+export const menuHint = (t: Theme, text: string): Element =>
+  div().flex_none().max_w(HINT_MAX).truncate().text_size(META).text_color(t.dim).child(text)
+
+export const menuHeading = (t: Theme, text: string): Element =>
+  div().px(CONTROL_INSET_X).py(INLINE_GAP_TIGHT).text_size(META).text_color(t.dim).child(text)
+
+export const menuSeparator = (t: Theme, id: string): Element => div().id(id).h(1).mx(4).my(4).flex_none().bg(t.border)
+
+export const selectButton = (t: Theme, id: string, name: string, open: boolean, content: Element[]): Element =>
+  button(id, name)
+    .h(ROW_HEIGHT)
+    .px(CONTROL_INSET_X)
+    .gap(INLINE_GAP_TIGHT)
+    .flex_none()
+    .items_center()
+    .rounded(RADIUS)
+    .text_size(META)
+    .text_color(open ? t.foreground : t.muted)
+    .when(open, (el) => el.bg(t.hover))
+    .hover((s) => s.bg(t.hover).text_color(t.foreground))
+    .cursor_pointer()
+    .children(content)
+    .child(chevron(open))
+
+export const menuPopover = (
+  t: Theme,
+  id: string,
+  open: boolean,
+  onOpenChange: (open: boolean, cx: Context) => void,
+  trigger: Element,
+  width: number,
+  items: Element[],
+): Element =>
+  Popover.new(id)
+    .anchor("top_left")
+    .open(open)
+    .on_open_change(onOpenChange)
+    .trigger(trigger)
+    .when(open, (el) =>
+      el.content(
+        menuSurface(t, v_flex().w(width).rounded(RADIUS).border(1).border_color(t.border).shadow_md()).children(items),
+      ),
+    )

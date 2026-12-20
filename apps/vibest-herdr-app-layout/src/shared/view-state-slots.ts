@@ -82,6 +82,7 @@ export const VIEW = {
 
 export const CACHE = {
   newMenuAgents: "vibest.environment.new-menu.agents",
+  hub: "vibest.hub",
 } as const
 
 export const SIGNAL = {
@@ -99,4 +100,5 @@ export const SIGNAL = {
   projectSwitch: "vibest.project-switch",
   switcherOpen: "vibest.switcher-open",
   switcherSteps: "vibest.switcher-steps",
+  hubPage: "vibest.hub-page",
 } as const

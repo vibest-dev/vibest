@@ -1,15 +1,13 @@
 import { v_flex } from "gpui-base"
-import { type AsyncContext, type Element, type FocusHandle, div, svg, View } from "gpui-kit"
+import { type AsyncContext, type Element, type FocusHandle, svg, View } from "gpui-kit"
 import { closeOverlay, props } from "herdr"
 
-import { button } from "../../shared/controls.ts"
 import { icon, CHROME_ICON } from "../../shared/icon-button.ts"
 import { replacedMenu } from "../../shared/menu-overlay.ts"
+import { menuLabel, menuRow, menuSurface } from "../../shared/menu.ts"
 import { PANEL_ICONS, PANEL_LABELS, type PanelTab } from "../../shared/panel-tab-list.ts"
 import { showPanelTab } from "../../shared/panel-tabs.ts"
-import { BODY } from "../../shared/text-size.ts"
 import { themeColors } from "../../shared/theme-colors.ts"
-import { RADIUS } from "../../shared/tokens.ts"
 
 interface PanelMenuProps {
   readonly overlay?: string
@@ -48,18 +46,11 @@ export default class PanelMenu extends View {
 
   render(): Element {
     const t = themeColors()
-    const hoverBg = t.border
     const tabs = this.menuProps().tabs ?? []
 
     if (replacedMenu(this.menuProps().menu)) this.close()
 
-    return v_flex()
-      .id("vibest-panel-menu")
-      .role("menu")
-      .w_full()
-      .bg(t.popover)
-      .p(4)
-      .text_size(BODY)
+    return menuSurface(t, v_flex().id("vibest-panel-menu").w_full())
       .track_focus(this.handle)
       .on_key_down((e, cx) => {
         if (e.key === "escape") return this.close()
@@ -80,18 +71,7 @@ export default class PanelMenu extends View {
       })
       .children(
         tabs.map((tab, i) =>
-          button(`panel-menu-${tab}`, PANEL_LABELS[tab])
-            .role("menu_item")
-            .h(32)
-            .px(8)
-            .gap(8)
-            .rounded(RADIUS)
-            .items_center()
-            .flex_none()
-            .text_color(t.foreground)
-            .cursor_pointer()
-            .when(i === this.at, (el) => el.bg(hoverBg))
-            .hover((s) => s.bg(hoverBg))
+          menuRow(t, `panel-menu-${tab}`, PANEL_LABELS[tab], i === this.at, true)
             .on_hover((on, cx) => {
               if (on) {
                 if (this.at === i) return
@@ -109,7 +89,7 @@ export default class PanelMenu extends View {
             })
             .on_click(() => this.choose(tab))
             .child(svg(icon(PANEL_ICONS[tab])).size(CHROME_ICON).flex_none().text_color(t.muted))
-            .child(div().flex_1().min_w(0).truncate().child(PANEL_LABELS[tab])),
+            .child(menuLabel(PANEL_LABELS[tab])),
         ),
       )
   }

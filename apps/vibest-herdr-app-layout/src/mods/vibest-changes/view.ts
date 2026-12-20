@@ -4,7 +4,7 @@ import { type Color, type Context, div, type Element, svg } from "gpui-kit"
 import type { ChangedFile } from "../../shared/changed-files.ts"
 import { button, readable } from "../../shared/controls.ts"
 import { HIT_BOX, icon, iconButton, INLINE_ICON } from "../../shared/icon-button.ts"
-import { BODY, META, terminalFont, terminalFontSize } from "../../shared/text-size.ts"
+import { BODY, META, monoFont, terminalFontSize } from "../../shared/text-size.ts"
 import type { Theme } from "../../shared/theme-colors.ts"
 import { CONTROL_INSET_X, INLINE_GAP, INLINE_GAP_TIGHT, PANEL_INSET, RADIUS } from "../../shared/tokens.ts"
 import type { BranchOption, DiffRow, FileGroup, Selection } from "./changes-data.ts"
@@ -14,7 +14,6 @@ const NO_BASE = "No main or origin/main to compare this branch's commits against
 const FILE_ROW_H = 26
 const PICKER_W = 320
 const PICKER_MAX_H = 360
-const HERDR_TERMINAL_FONT = "JetBrains Mono"
 
 export interface ChangesUi {
   readonly hasProject: boolean
@@ -285,7 +284,7 @@ export const changesView = (t: Theme, ui: ChangesUi): Element => {
       ]
     : []
 
-  const font = terminalFont() || HERDR_TERMINAL_FONT
+  const font = monoFont()
 
   return v_flex()
     .id("changes")

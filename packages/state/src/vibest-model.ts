@@ -18,7 +18,7 @@ export const sameSession = (a: SessionRef, b: SessionRef): boolean =>
 
 export const NOT_CONNECTED = "Not connected to vibest"
 
-export const MODS_OUTDATED = "The vibest mods need updating to match vibest"
+export const MODS_OUTDATED = "The vibest layout needs updating to match vibest"
 
 export const REFUSED = "vibest refused the connection"
 
@@ -133,7 +133,7 @@ export interface WatchedState extends VibestState {
   readonly replies: readonly SessionReply[]
 }
 
-const RANK = { blocked: 5, error: 4, working: 3, done: 2, idle: 1, unknown: 0 } as const satisfies Record<
+const RANK = { blocked: 5, error: 4, done: 3, working: 2, idle: 1, unknown: 0 } as const satisfies Record<
   AgentStatus,
   number
 >

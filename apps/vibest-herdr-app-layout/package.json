@@ -10,7 +10,7 @@
   },
   "type": "module",
   "exports": {
-    "./merge-keys": "./src/mods/vibest-sidebar/merge-keys.ts"
+    "./merge-keys": "./src/mods/vibest-sidebar-footer/merge-keys.ts"
   },
   "scripts": {
     "build": "bun build.ts",

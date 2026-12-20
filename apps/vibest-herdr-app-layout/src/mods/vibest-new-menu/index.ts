@@ -5,14 +5,14 @@ import { checking, closeOverlay, knownAgents, openOverlay, panes, props, run, se
 
 import { executeContextAction } from "../../shared/context-menu.ts"
 import { environmentName } from "../../shared/control-name.ts"
-import { button } from "../../shared/controls.ts"
 import { harnessRowIcon, INLINE_ICON } from "../../shared/icon-button.ts"
 import { machineIcon } from "../../shared/machine-icons.ts"
 import { replacedMenu } from "../../shared/menu-overlay.ts"
+import { menuHeading, menuHint, menuLabel, menuRow, menuSeparator, menuSurface } from "../../shared/menu.ts"
 import type { StartPlace } from "../../shared/session-ui.ts"
-import { BODY, META } from "../../shared/text-size.ts"
+import { META } from "../../shared/text-size.ts"
 import { type Theme, themeColors } from "../../shared/theme-colors.ts"
-import { CLEAR, RADIUS } from "../../shared/tokens.ts"
+import { CLEAR, CONTROL_INSET_X, RADIUS } from "../../shared/tokens.ts"
 import { SharedVibestState } from "../../shared/vibest-source.ts"
 import { CACHE } from "../../shared/view-state-slots.ts"
 import {
@@ -25,7 +25,6 @@ import {
 } from "./menu-data.ts"
 
 const AGENT_CACHE = CACHE.newMenuAgents
-const ROW_H = 31
 
 interface NewMenuProps {
   readonly mode?: "project" | "space"
@@ -275,32 +274,12 @@ export default class VibestNewMenu extends View {
     enabled = true,
     controlName = name,
   ): Element {
-    const hoverBg = t.border
-    const active = enabled && this.hovered === id
-
-    return button(id, controlName)
-      .role("menu_item")
-      .disabled(!enabled)
-      .h(ROW_H)
-      .px(9)
-      .gap(10)
-      .rounded(RADIUS)
-      .items_center()
-      .flex_none()
-      .text_color(enabled ? t.foreground : t.dim)
-      .when(active, (el) => el.bg(hoverBg))
-      .when(enabled, (el) =>
-        el
-          .cursor_pointer()
-          .hover((s) => s.bg(hoverBg))
-          .on_hover(this.hover(id)),
-      )
+    return menuRow(t, id, controlName, enabled && this.hovered === id, enabled)
+      .when(enabled, (el) => el.on_hover(this.hover(id)))
       .on_click((_e, cx) => action(cx))
       .child(lead)
-      .child(div().flex_1().min_w(0).truncate().child(name))
-      .when(hint !== "", (el) =>
-        el.child(div().flex_none().max_w(128).truncate().text_size(META).text_color(t.dim).child(hint)),
-      )
+      .child(menuLabel(name))
+      .when(hint !== "", (el) => el.child(menuHint(t, hint)))
   }
 
   machineBar(t: Theme, places: readonly StartPlace[]): Element {
@@ -389,15 +368,7 @@ export default class VibestNewMenu extends View {
 
     const shortcuts = installed.map((row) => () => this.startSpaceAgent(spaceId, row.label, row.argv))
 
-    return v_flex()
-      .id("vibest-new-menu")
-      .role("menu")
-      .min_h(0)
-      .w_full()
-      .h(height)
-      .bg(t.popover)
-      .p(5)
-      .text_size(BODY)
+    return menuSurface(t, v_flex().id("vibest-new-menu").min_h(0).w_full().h(height))
       .track_focus(this.handle)
       .on_key_down((e, cx) => this.handleKey(e, cx, items, () => this.startSpaceTerminal(spaceId), shortcuts))
       .child(
@@ -410,7 +381,7 @@ export default class VibestNewMenu extends View {
           "T",
         ),
       )
-      .child(div().px(9).pt(8).pb(4).text_size(META).text_color(t.dim).child("Start an agent"))
+      .child(menuHeading(t, "Start an agent"))
       .child(
         v_flex()
           .id("new-menu-agents")
@@ -434,7 +405,7 @@ export default class VibestNewMenu extends View {
           .when(statusLine !== "", (el) =>
             el.child(
               div()
-                .px(9)
+                .px(CONTROL_INSET_X)
                 .py(6)
                 .text_size(META)
                 .text_color(this.error ? t.blocked : t.dim)
@@ -442,7 +413,7 @@ export default class VibestNewMenu extends View {
             ),
           ),
       )
-      .child(div().h(1).mx(4).my(5).bg(t.border))
+      .child(menuSeparator(t, "new-menu-separator"))
       .child(
         this.row(
           t,
@@ -511,19 +482,13 @@ export default class VibestNewMenu extends View {
 
     const shortcuts = usable.map((row) => () => this.startAgent(row.harness))
 
-    return v_flex()
-      .id("vibest-new-menu")
-      .role("menu")
-      .min_h(0)
-      .w_full()
-      .h(height)
-      .bg(t.popover)
-      .p(5)
-      .text_size(BODY)
+    return menuSurface(t, v_flex().id("vibest-new-menu").min_h(0).w_full().h(height))
       .track_focus(this.handle)
       .on_key_down((e, cx) => this.handleKey(e, cx, items, null, shortcuts))
-      .when(hasMachinePicker, (el) => el.child(this.machineBar(t, places)).child(div().h(1).mx(4).my(5).bg(t.border)))
-      .child(div().px(9).pt(4).pb(4).text_size(META).text_color(t.dim).child("Start an agent"))
+      .when(hasMachinePicker, (el) =>
+        el.child(this.machineBar(t, places)).child(menuSeparator(t, "new-menu-machines-separator")),
+      )
+      .child(menuHeading(t, "Start an agent"))
       .child(
         v_flex()
           .id("new-menu-agents")
@@ -547,7 +512,7 @@ export default class VibestNewMenu extends View {
           .when(statusLine !== "", (el) =>
             el.child(
               div()
-                .px(9)
+                .px(CONTROL_INSET_X)
                 .py(6)
                 .text_size(META)
                 .text_color(listed.failed ? t.blocked : t.dim)
