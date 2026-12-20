@@ -1,8 +1,10 @@
 //! What the views show, derived from a [`Snapshot`] the way apps/vibest-web/src/views/project-data.ts derives it: the
 //! project groups (one per project, merged across machines), each group's attention, issues, agent cards and focus.
 
-use vibest_api::types::{IssueInfo, SessionState};
-use vibest_state::focus::{AgentCards, Attention, Focus, OpenAsk, agent_cards, focus_of, merge_issues, open_attention};
+use vibest_api::types::{AttentionInfo, IssueInfo, SessionState};
+use vibest_state::focus::{
+    AgentCards, Attention, Focus, OpenAsk, agent_cards, focus_of, merge_issues, open_attention, open_issue_count,
+};
 use vibest_state::groups::{ProjectGroup, ProjectMember, project_groups};
 use vibest_state::model::{Session, SessionReply};
 use vibest_state::watch::watch_state;
@@ -16,9 +18,18 @@ pub struct PlacedIssue {
     pub environment_id: String,
 }
 
-pub struct ProjectData<'s> {
-    pub attention: Vec<Attention<'s>>,
+/// An attention item with the environment it was read from.
+#[derive(Clone, Debug, PartialEq)]
+pub struct PlacedAttention {
+    pub info: AttentionInfo,
+    pub environment_id: String,
+}
+
+/// What one project's pages show. It owns its data, so the window keeps it from one change to the next.
+pub struct ProjectData {
+    pub attention: Vec<PlacedAttention>,
     pub issues: Vec<PlacedIssue>,
+    pub open_issues: usize,
     pub cards: AgentCards,
     pub focus: Focus,
 }
@@ -39,14 +50,15 @@ fn attention_of<'s>(snapshot: &'s Snapshot, member: &ProjectMember) -> Vec<Atten
         .unwrap_or_default()
 }
 
-pub fn project_data<'s>(snapshot: &'s Snapshot, group: &ProjectGroup) -> ProjectData<'s> {
+pub fn project_data(snapshot: &Snapshot, group: &ProjectGroup) -> ProjectData {
     let attention: Vec<Attention> = group.members.iter().flat_map(|m| attention_of(snapshot, m)).collect();
     let issues: Vec<PlacedIssue> = group
         .members
         .iter()
         .flat_map(|member| {
-            let (environment_id, project_id) = key(member);
-            let listed = snapshot.issues.get(&(environment_id.clone(), project_id.clone()));
+            let at = key(member);
+            let listed = snapshot.issues.get(&at);
+            let (environment_id, project_id) = at;
             let updates: Vec<IssueInfo> = snapshot
                 .state
                 .issues
@@ -66,7 +78,14 @@ pub fn project_data<'s>(snapshot: &'s Snapshot, group: &ProjectGroup) -> Project
     let cards = agent_cards(&group.sessions, &plain);
     let focus = focus_of(&cards, &plain, &attention);
     ProjectData {
-        attention,
+        attention: attention
+            .iter()
+            .map(|a| PlacedAttention {
+                info: a.info.clone(),
+                environment_id: a.environment_id.to_string(),
+            })
+            .collect(),
+        open_issues: open_issue_count(&plain),
         issues,
         cards,
         focus,

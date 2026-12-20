@@ -18,7 +18,7 @@ use vibest_state::model::{Session, relative_time, shown_status};
 
 use super::{Desktop, Page, Tab, chip, empty_state, small_icon, status_word};
 use crate::live::Snapshot;
-use crate::model::{PlacedIssue, ProjectData, label_of, latest_reply, open_asks, project_data, state_word};
+use crate::model::{PlacedIssue, ProjectData, label_of, latest_reply, open_asks, state_word};
 use crate::style::{color, tokens};
 
 fn now() -> i64 {
@@ -27,10 +27,9 @@ fn now() -> i64 {
         .map_or(0, |d| d.as_millis() as i64)
 }
 
-pub fn tabs(snapshot: &Snapshot, group: &ProjectGroup, tab: Tab, cx: &mut Context<Desktop>) -> impl IntoElement {
-    let data = project_data(snapshot, group);
+pub fn tabs(group: &ProjectGroup, tab: Tab, data: &ProjectData, cx: &mut Context<Desktop>) -> impl IntoElement {
     let agents = data.cards.active.len() + data.cards.finished.len();
-    let issues = data.issues.iter().filter(|i| !is_closed_issue(i.issue.status)).count();
+    let issues = data.open_issues;
     let theme = cx.theme();
     let (muted, foreground, background, track) =
         (theme.muted_foreground, theme.foreground, theme.background, theme.muted);
@@ -99,12 +98,17 @@ pub fn tabs(snapshot: &Snapshot, group: &ProjectGroup, tab: Tab, cx: &mut Contex
         ))
 }
 
-pub fn page(desktop: &Desktop, group: &ProjectGroup, tab: Tab, cx: &mut Context<Desktop>) -> AnyElement {
-    let data = project_data(&desktop.snapshot, group);
+pub fn page(
+    desktop: &Desktop,
+    group: &ProjectGroup,
+    tab: Tab,
+    data: &ProjectData,
+    cx: &mut Context<Desktop>,
+) -> AnyElement {
     match tab {
-        Tab::Overview => overview(&data, group, cx),
-        Tab::Agents => agents(desktop, &data, group, cx),
-        Tab::Issues => issues(desktop, &data, group, cx),
+        Tab::Overview => overview(data, group, cx),
+        Tab::Agents => agents(desktop, data, group, cx),
+        Tab::Issues => issues(desktop, data, group, cx),
     }
 }
 
@@ -203,7 +207,7 @@ fn overview(data: &ProjectData, group: &ProjectGroup, cx: &mut Context<Desktop>)
                 .then(|| data.attention.iter().find(|a| a.info.attention_id.as_str() == item.id))
                 .flatten();
             match ask {
-                Some(ask) => attention_card(ask.info, ask.environment_id, group, cx),
+                Some(ask) => attention_card(&ask.info, &ask.environment_id, group, cx),
                 None => focus_tile(item, group, &data.issues, cx),
             }
         })
@@ -213,7 +217,7 @@ fn overview(data: &ProjectData, group: &ProjectGroup, cx: &mut Context<Desktop>)
         .iter()
         .map(|item| focus_tile(item, group, &data.issues, cx))
         .collect();
-    let open = data.issues.iter().filter(|i| !is_closed_issue(i.issue.status)).count();
+    let open = data.open_issues;
     let working = focus.working.len();
     let mut jumps = vec![];
     if working > 0 {

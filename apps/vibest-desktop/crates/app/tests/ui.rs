@@ -179,3 +179,20 @@ fn the_title_bar_toggle_hides_and_shows_the_sidebar(cx: &mut TestAppContext) {
     })
     .unwrap();
 }
+
+#[gpui_kit::test]
+fn a_new_snapshot_redraws_the_window(cx: &mut TestAppContext) {
+    let snapshot = snapshot_of("machines");
+    let first = format!("project-{}", model::groups(&snapshot)[0].key);
+    let (window, desktop) = open_window(cx, Arc::default());
+    cx.update_window(window.into(), |_, window, cx| {
+        window.render_frame(cx);
+        assert!(window.try_find(first.clone()).is_none());
+        assert!(window.try_find("tab-overview").is_none());
+        desktop.update(cx, |desktop, cx| desktop.set(snapshot.clone(), cx));
+        window.render_frame(cx);
+        assert!(window.try_find(first.clone()).is_some());
+        assert!(window.try_find("tab-overview").is_some());
+    })
+    .unwrap();
+}
