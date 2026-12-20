@@ -79,6 +79,10 @@ const provenElsewhere: ReadonlyArray<readonly [string, string]> = [
   ["H20", "needs opencode installed"],
   ["H22", "needs opencode installed"],
   ["H21", "agent tier"],
+  [
+    "H25",
+    "packages/core/test/harness-upgrade.test.ts, go/cli/harness_upgrade_test.go and isolated herdr-app acceptance; no check runs a real installer",
+  ],
   ["D18", "packages/cli/test/integration/server/web-login.test.ts"],
   ["I16", "agent tier (H17)"],
   ["M12", "packages/cli/test/integration/server/environment-releases.test.ts"],
