@@ -2,7 +2,6 @@ package cli
 
 var Version = "0.0.0"
 
-// commandGroups are the root help's command groups, in order. Every visible root command is in one.
 var commandGroups = []struct {
 	title    string
 	commands []string
