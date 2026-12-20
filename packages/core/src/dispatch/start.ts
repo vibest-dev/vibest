@@ -1,4 +1,4 @@
-import { inside, Layout } from "@vibest/schema/layout"
+import { ALLOCATION_LEAF, inside, Layout } from "@vibest/schema/layout"
 import { ExecutionAllocationFailed, NoRuntime } from "@vibest/schema/session"
 import { Effect, FileSystem, Path, Predicate, Ref } from "effect"
 import { SecureRandom } from "effect/crypto"
@@ -6,7 +6,7 @@ import { Hex } from "effect/encoding"
 
 import { type ProcessStart, type SessionRow } from "../database/rows.ts"
 import { Harnesses } from "../harness/registry.ts"
-import { ALLOCATION_LEAF, ALLOCATION_NAME_ATTEMPTS, safeRepositoryDirectory } from "../paths.ts"
+import { ALLOCATION_NAME_ATTEMPTS, safeRepositoryDirectory } from "../paths.ts"
 import { type Routing } from "../plugin.ts"
 import {
   createIsolatedWorktrees,

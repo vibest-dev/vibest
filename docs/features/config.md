@@ -26,7 +26,7 @@ and a wrong value is reported by `vibest doctor` without stopping the other keys
 `<directory>/<repository>/<4 hex>` instead of `~/.vibest/worktrees/<repository>/<4 hex>`. The directory is absolute,
 `~/...` (the user's home), or relative to the project's checkout (the repository, or the `vibest project create` folder).
 A change applies to the next `vibest run`; running sessions keep their worktrees. Worktrees under `~/.vibest/worktrees`
-and under the configured directory count as vibest's: archive removes them, the Changes picker lists them and Pi does not
+and `<directory>/<repository>/<4 hex>` folders count as vibest's (a project's own checkout never does): archive removes them, the Changes picker lists them and Pi does not
 ask to trust them. After the setting changes a second time, worktrees under the earlier custom directory count as the
 user's.
 

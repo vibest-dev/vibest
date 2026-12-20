@@ -70,8 +70,8 @@ export const merge = (previous: Loaded, read: Read): Loaded => {
   return {
     plugins: found.pluginsInvalid ? previous.plugins : found.plugins,
     concurrency: found.concurrencyInvalid ? previous.concurrency : found.concurrency,
-    defaultHarness: found.defaultHarness,
-    defaultRuntime: found.defaultRuntime,
+    defaultHarness: found.defaultHarnessInvalid ? previous.defaultHarness : found.defaultHarness,
+    defaultRuntime: found.defaultRuntimeInvalid ? previous.defaultRuntime : found.defaultRuntime,
     providers: found.providersProblem === undefined ? found.providers : previous.providers,
     codemode: found.codemodeProblem === undefined ? found.codemode : previous.codemode,
     worktree: found.worktreeInvalid ? previous.worktree : found.worktree,

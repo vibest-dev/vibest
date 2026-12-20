@@ -30,6 +30,7 @@ export const make = Effect.gen(function* () {
   const userHome = yield* EffectConfig.String("HOME").pipe(Effect.orElseSucceed(() => path.dirname(layout.home)))
 
   const setting = yield* Ref.make<Setting>({ directory: undefined })
+  const real = (directory: string) => fs.realPath(directory).pipe(Effect.orElseSucceed(() => directory))
 
   const parentFor = (projectDirectory: string) =>
     Effect.map(Ref.get(setting), ({ directory }) =>
@@ -42,20 +43,15 @@ export const make = Effect.gen(function* () {
       (parent) => (parent === layout.worktrees ? [layout.worktrees] : [layout.worktrees, parent]),
     )
 
-  const under = (root: string, directory: string) =>
-    directory.startsWith(root.endsWith(path.sep) ? root : root + path.sep)
-
   const managed = (directory: string, projectDirectory: string | undefined) =>
-    Effect.gen(function* () {
-      for (const root of yield* roots(projectDirectory)) {
-        if (under(root, directory)) return true
-        const real = yield* fs.realPath(root).pipe(Effect.orElseSucceed(() => root))
-
-        if (under(real, directory)) return true
-      }
-
-      return false
-    })
+    Effect.flatMap(Ref.get(setting), (current) =>
+      ConfigWorktree.owned(
+        path,
+        real,
+        { directory: current.directory, worktrees: layout.worktrees, userHome, project: projectDirectory },
+        directory,
+      ),
+    )
 
   const configure = (next: Setting) => Ref.set(setting, next)
   const apply = (loaded: Config.Loaded) => configure({ directory: loaded.worktree?.directory })

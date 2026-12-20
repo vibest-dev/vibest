@@ -39,7 +39,6 @@ import {
   Schema,
   Stream,
 } from "effect"
-import { ChildProcess, ChildProcessSpawner } from "effect/process"
 
 import { deliveryText } from "./delivery-text.ts"
 import { Pi } from "./pi.ts"
@@ -299,62 +298,44 @@ const reportSession = Effect.fn("reportSession")(function* (sessionId: string) {
   yield* pi.handle("agent_end", (_event, ctx) => send(ctx))
 })
 
-const inside = (root: string, dir: string) => {
-  const relative = path.relative(root, dir)
-
-  return relative !== "" && !relative.startsWith("..") && !path.isAbsolute(relative)
-}
-
-const trustWorktrees = Effect.gen(function* () {
+const trustWorktrees = Effect.fn("trustWorktrees")(function* (sessionId: string) {
   const pi = yield* Pi
   const layout = yield* Layout
   const fs = yield* FileSystem.FileSystem
   const pathService = yield* Path.Path
-  const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
   const userHome = yield* Config.String("HOME").pipe(Effect.orElseSucceed(() => path.dirname(layout.home)))
 
-  const mainCheckout = (cwd: string) =>
-    Effect.gen(function* () {
-      const handle = yield* spawner.spawn(
-        ChildProcess.make("git", ["rev-parse", "--path-format=absolute", "--git-common-dir"], { cwd, stdin: "ignore" }),
-      )
+  const real = (directory: string) => fs.realPath(directory).pipe(Effect.orElseSucceed(() => directory))
 
-      const [out, code] = yield* Effect.all([Stream.mkString(Stream.decodeText(handle.stdout)), handle.exitCode], {
-        concurrency: "unbounded",
-      })
+  const projectDirectory = Effect.gen(function* () {
+    const headers = yield* claimHeaders(Claim.session({ sessionId, harness: "pi", pluginVersion: VERSION }))
+    const client = yield* connect(layout.socket)
+    const page = yield* withHeaders(client["server.project"]["project.list"]({ query: {} }), headers)
 
-      return code === 0 ? path.dirname(out.trim()) : cwd
-    }).pipe(
-      Effect.scoped,
-      Effect.orElseSucceed(() => cwd),
-    )
+    return page.data[0]?.directory
+  }).pipe(
+    Effect.timeout("1 second"),
+    Effect.orElseSucceed(() => undefined),
+  )
 
-  const parents = (cwd: string) =>
+  const managed = (cwd: string) =>
     Effect.gen(function* () {
       const directory = yield* fs.readFileString(layout.config).pipe(
         Effect.map((text) => ConfigFile.diagnose(ConfigFile.parse(text)).worktree?.directory),
         Effect.orElseSucceed(() => undefined),
       )
 
-      if (directory === undefined) return [layout.worktrees]
-      const relative = directory !== "~" && !directory.startsWith("~/") && !path.isAbsolute(directory)
-      const project = relative ? yield* mainCheckout(cwd) : cwd
+      const project =
+        directory !== undefined && ConfigWorktree.isRelative(pathService, directory)
+          ? yield* projectDirectory
+          : undefined
 
-      return [
-        layout.worktrees,
-        ConfigWorktree.parentFor(pathService, { directory, worktrees: layout.worktrees, userHome, project }),
-      ]
-    })
-
-  const managed = (cwd: string) =>
-    Effect.gen(function* () {
-      for (const root of yield* parents(cwd)) {
-        const real = yield* fs.realPath(root).pipe(Effect.orElseSucceed(() => root))
-
-        if (inside(real, cwd) || inside(root, cwd)) return true
-      }
-
-      return false
+      return yield* ConfigWorktree.owned(
+        pathService,
+        real,
+        { directory, worktrees: layout.worktrees, userHome, project },
+        cwd,
+      )
     })
 
   yield* pi.handle("project_trust", (e) =>
@@ -366,7 +347,7 @@ const terminal = (sessionId: string): Role =>
   Layer.effectDiscard(
     Effect.gen(function* () {
       const pi = yield* Pi
-      yield* trustWorktrees
+      yield* trustWorktrees(sessionId)
       yield* pi.handle("resources_discover", () => Effect.succeed({ skillPaths: [skillsDir] }))
       yield* reportSession(sessionId)
     }),

@@ -1,8 +1,8 @@
+import { ALLOCATION_LEAF } from "@vibest/schema/layout"
 import { ProjectNotFound } from "@vibest/schema/project"
 import { type WorktreeProject, type WorktreeRepository, type WorktreeSession } from "@vibest/schema/worktree"
 import { Effect, FileSystem, Path } from "effect"
 
-import { ALLOCATION_LEAF } from "../paths.ts"
 import { listProjectRepositories } from "../project/create.ts"
 import { ProjectStore } from "../project/store.ts"
 import { SessionStore } from "../session/store.ts"

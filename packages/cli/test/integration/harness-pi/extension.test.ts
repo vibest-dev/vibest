@@ -308,7 +308,34 @@ describe("pi-vibest", () => {
       )
       assert.deepStrictEqual(yield* trust(p.join(configured, "shop", "a1b2")), [{ trusted: "yes" }])
       assert.deepStrictEqual(yield* trust(p.join(layout.worktrees, "shop", "a1b2")), [{ trusted: "yes" }])
+      assert.deepStrictEqual(yield* trust(p.join(configured, "org", "shop")), [{ trusted: "undecided" }])
+      assert.deepStrictEqual(yield* trust(p.join(configured, "shop", "a1b2", "src")), [{ trusted: "undecided" }])
     }),
+  )
+
+  it.effect(
+    "with a relative worktree.directory, Pi resolves it from the session's project folder that vibestd records",
+    () =>
+      Effect.gen(function* () {
+        const sessionStore = yield* SessionStore.Service
+        const layout = yield* Layout
+        const p = yield* Path.Path
+        const team = yield* tempDirectory("team")
+        const id = Session.Id.make("ses_cccccccccccc0000000000000C")
+        yield* sessionStore.insertSession({ id, ...idleRow("pi") }, yield* projectOf(team))
+        yield* Layer.build(Server.layer.pipe(Layer.provide(httpServer(layout.socket)), Layer.provide(Project.layer)))
+        yield* (yield* FileSystem.FileSystem).writeFileString(
+          layout.config,
+          JSON.stringify({ worktree: { directory: ".wt" } }),
+        )
+        const s = yield* session({ VIBEST_SESSION_ID: id, VIBEST_CLI_PATH: "vibest" })
+        const trust = (cwd: string) => s.emit("project_trust", { type: "project_trust", cwd })
+        assert.deepStrictEqual(yield* TestClock.withLive(trust(p.join(team, ".wt", "shop", "ab12"))), [
+          { trusted: "yes" },
+        ])
+        assert.deepStrictEqual(yield* TestClock.withLive(trust(team)), [{ trusted: "undecided" }])
+      }).pipe(Effect.scoped, Effect.provide(pulling())),
+    15_000,
   )
 
   test(

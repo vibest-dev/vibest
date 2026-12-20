@@ -43,6 +43,8 @@ describe("Config", () => {
     assert.deepStrictEqual(brokenKey.plugins, ["./a.ts"])
     assert.deepStrictEqual(brokenKey.concurrency, [{ max: 3 }])
     assert.isTrue(brokenKey.problems.some((problem) => problem.includes("last valid list is kept")))
+    assert.strictEqual(brokenKey.defaultHarness, undefined)
+    assert.strictEqual(Config.merge(valid, { kind: "text", text: '{ "defaultHarness": "" }' }).defaultHarness, "pi")
 
     const unparsable = Config.merge(valid, { kind: "text", text: "{ /* never" })
 

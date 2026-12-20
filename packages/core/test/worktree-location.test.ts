@@ -77,4 +77,19 @@ describe("WorktreeLocation", () => {
       }).pipe(Effect.provide(layer))
     }),
   )
+
+  it.effect("a checkout under the configured parent stays the user's; only <parent>/<repo>/<id> is vibest's", () =>
+    Effect.gen(function* () {
+      const { layer } = yield* withConfig({ directory: "~/src" })
+      const checkout = "/home/u/src/org/shop"
+
+      yield* Effect.gen(function* () {
+        const location = yield* WorktreeLocation.Service
+        assert.strictEqual(yield* location.parentFor(checkout), "/home/u/src")
+        assert.isFalse(yield* location.managed(checkout, checkout))
+        assert.isFalse(yield* location.managed("/home/u/src/other/shop", checkout))
+        assert.isTrue(yield* location.managed("/home/u/src/shop/ab12", checkout))
+      }).pipe(Effect.provide(layer))
+    }),
+  )
 })
