@@ -47,7 +47,7 @@ pub enum Page {
 }
 
 pub struct Desktop {
-    snapshot: Snapshot,
+    snapshot: Arc<Snapshot>,
     page: Page,
     starting: bool,
     start: Start,
@@ -63,7 +63,7 @@ pub const MARGIN: f32 = 6.;
 const HEADER: f32 = TITLE_BAR - 2. * MARGIN;
 
 impl Desktop {
-    pub fn new(snapshot: Snapshot, start: Start) -> Self {
+    pub fn new(snapshot: Arc<Snapshot>, start: Start) -> Self {
         Self {
             snapshot,
             page: Page::Home,
@@ -76,7 +76,7 @@ impl Desktop {
     }
 
     /// Shows each snapshot the connection loop publishes.
-    pub fn watch(mut receiver: watch::Receiver<Snapshot>, start: Start, cx: &mut Context<Self>) -> Self {
+    pub fn watch(mut receiver: watch::Receiver<Arc<Snapshot>>, start: Start, cx: &mut Context<Self>) -> Self {
         let first = receiver.borrow_and_update().clone();
         cx.spawn(async move |this, cx| {
             while receiver.changed().await.is_ok() {
@@ -90,7 +90,7 @@ impl Desktop {
         Self::new(first, start)
     }
 
-    pub fn set(&mut self, snapshot: Snapshot, cx: &mut Context<Self>) {
+    pub fn set(&mut self, snapshot: Arc<Snapshot>, cx: &mut Context<Self>) {
         self.starting = false;
         self.snapshot = snapshot;
         cx.notify();

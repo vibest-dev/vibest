@@ -201,7 +201,8 @@ pub fn apply_lists(state: &mut Watched, environment_id: &str, lists: &Lists, now
     }
 }
 
-pub fn apply_event(state: &mut Watched, event: &Event, now: i64) {
+/// Applies one event; false when the state has no part for it, so the event changed nothing.
+pub fn apply_event(state: &mut Watched, event: &Event, now: i64) -> bool {
     match event {
         Event::ProjectUpdated(e) => upsert_project(&mut state.projects, &e.data.project, &e.environment_id, now),
         Event::SessionUpdated(e) => {
@@ -288,8 +289,9 @@ pub fn apply_event(state: &mut Watched, event: &Event, now: i64) {
             e.created_at,
             e.data.reply.as_deref(),
         ),
-        _ => {}
+        _ => return false,
     }
+    true
 }
 
 fn upsert_issue(issues: &mut Vec<IssueUpdate>, issue: &IssueInfo, environment_id: &str) {
@@ -460,5 +462,43 @@ pub fn watch_state(state: &Watched) -> Watched {
     Watched {
         sessions: leading(&state.sessions),
         ..state.clone()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::{Value, json};
+
+    use super::*;
+
+    fn event(kind: &str, data: Value) -> Event {
+        serde_json::from_value(json!({
+            "type": kind, "eventId": "evt_000000000001FixtureFixture", "createdAt": 1,
+            "environmentId": "00000000-0000-4000-8000-000000000001", "data": data,
+        }))
+        .unwrap()
+    }
+
+    #[test]
+    fn says_whether_an_event_changed_the_state() {
+        let mut state = empty_state("");
+        assert!(!apply_event(
+            &mut state,
+            &event("server.connected", json!({ "stream": "s1" })),
+            0
+        ));
+        assert_eq!(state, empty_state(""));
+        let project = json!({
+            "projectId": "prj_000000000001FixtureFixture",
+            "directory": "/work/p1",
+            "archivedAt": null,
+            "repositories": [{ "path": "/work/p1", "identity": null }],
+        });
+        assert!(apply_event(
+            &mut state,
+            &event("project.updated", json!({ "project": project })),
+            0
+        ));
+        assert_eq!(state.projects.len(), 1);
     }
 }

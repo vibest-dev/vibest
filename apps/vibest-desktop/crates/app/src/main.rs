@@ -20,7 +20,9 @@ fn fixture() -> Option<serde_json::Value> {
     Some(serde_json::from_str(&text).unwrap_or_else(|e| panic!("{path}: {e}")))
 }
 
-fn follow<A: Api + 'static>(api: A, wake: Arc<Notify>, publish: std::sync::mpsc::Sender<watch::Receiver<Snapshot>>) {
+type Snapshots = watch::Receiver<Arc<Snapshot>>;
+
+fn follow<A: Api + 'static>(api: A, wake: Arc<Notify>, publish: std::sync::mpsc::Sender<Snapshots>) {
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()
@@ -31,7 +33,7 @@ fn follow<A: Api + 'static>(api: A, wake: Arc<Notify>, publish: std::sync::mpsc:
 }
 
 /// Runs the connection loop on its own thread and answers its snapshots.
-fn connect(fixture: Option<serde_json::Value>, wake: Arc<Notify>) -> watch::Receiver<Snapshot> {
+fn connect(fixture: Option<serde_json::Value>, wake: Arc<Notify>) -> Snapshots {
     let (publish, snapshots) = std::sync::mpsc::channel();
     std::thread::spawn(move || match fixture {
         Some(fixture) => follow(

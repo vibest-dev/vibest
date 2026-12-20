@@ -15,7 +15,7 @@ use vibest_desktop::model;
 use vibest_desktop::ui::{Desktop, Page, Start, Tab};
 
 /// What the connection loop shows once it has read every list of a fixture.
-fn snapshot_of(name: &str) -> Snapshot {
+fn snapshot_of(name: &str) -> Arc<Snapshot> {
     let path = format!(
         "{}/../../../../packages/state/fixtures/{name}.json",
         env!("CARGO_MANIFEST_DIR")
@@ -39,7 +39,7 @@ fn snapshot_of(name: &str) -> Snapshot {
     }))
 }
 
-fn open(cx: &mut TestAppContext, snapshot: Snapshot, start: Start) -> (WindowHandle<Root>, Entity<Desktop>) {
+fn open(cx: &mut TestAppContext, snapshot: Arc<Snapshot>, start: Start) -> (WindowHandle<Root>, Entity<Desktop>) {
     cx.update(gpui_kit::init);
     let mut desktop = None;
     let window = cx.open_window(size(px(1100.), px(720.)), |window, cx| {
@@ -116,7 +116,7 @@ fn attention_lists_every_open_request(cx: &mut TestAppContext) {
     .unwrap();
 }
 
-fn open_window(cx: &mut TestAppContext, snapshot: Snapshot) -> (WindowHandle<Root>, Entity<Desktop>) {
+fn open_window(cx: &mut TestAppContext, snapshot: Arc<Snapshot>) -> (WindowHandle<Root>, Entity<Desktop>) {
     open(cx, snapshot, no_start())
 }
 
@@ -124,10 +124,10 @@ fn open_window(cx: &mut TestAppContext, snapshot: Snapshot) -> (WindowHandle<Roo
 fn start_vibest_runs_once_from_the_not_running_banner(cx: &mut TestAppContext) {
     let started = Arc::new(AtomicUsize::new(0));
     let count = started.clone();
-    let snapshot = Snapshot {
+    let snapshot = Arc::new(Snapshot {
         problem: Some(Problem::NotRunning),
         ..Snapshot::default()
-    };
+    });
     let (window, _) = open(
         cx,
         snapshot,
@@ -145,13 +145,13 @@ fn start_vibest_runs_once_from_the_not_running_banner(cx: &mut TestAppContext) {
 
 #[gpui_kit::test]
 fn a_refusal_shows_what_to_run(cx: &mut TestAppContext) {
-    let snapshot = Snapshot {
+    let snapshot = Arc::new(Snapshot {
         problem: Some(Problem::Refused {
             message: "vibest is newer than this app.".into(),
             action: Some("vibest upgrade".into()),
         }),
         ..Snapshot::default()
-    };
+    });
     let (window, _) = open_window(cx, snapshot);
     cx.update_window(window.into(), |_, window, cx| {
         window.render_frame(cx);
