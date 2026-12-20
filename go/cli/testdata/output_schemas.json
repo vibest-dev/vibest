@@ -17072,7 +17072,8 @@
             },
             "required": [
               "subject",
-              "message"
+              "message",
+              "fix"
             ],
             "additionalProperties": false
           }

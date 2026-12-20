@@ -134,8 +134,9 @@ type Cleanup = () => Promise<void> | void
   stack are those of the built file, not of the source. A reload frees what the plugin left behind only once nothing
   holds it: a `setInterval` or `setTimeout` the plugin started keeps its revision alive until the plugin clears it
   (in the Effect form a fiber forked with `Effect.forkScoped` is interrupted for it).
-- `vibest doctor` lists every plugin with its status (`active` or `failed` with the error) and its counters:
-  `calls`, `changed`, `crashed`, `timedOut`, `refused` and `lastError`.
+- `vibest doctor` names your active plugins, counts the built-in ones and shows a failed or crashing plugin with its
+  error; `vibest api plugin.list` lists every plugin with its status and its counters: `calls`, `changed`, `crashed`,
+  `timedOut`, `refused` and `lastError`.
 
 ## Context
 

@@ -11,8 +11,8 @@ release. Each release lists what broke, who is affected and how to migrate under
   code, scripts included): the report is one fact per line (`Name: state`): version, vibestd, config file and the
   defaults (`not set` when unset), a `Harnesses` and a `Runtimes` section with one line each, then the agents and
   plugins (built-in plugins counted, yours named with `(yours)`). A problem is one line with `Fix: <command>` on that
-  line, a runtime or harness that is not installed while another works shows `(optional)` and is not an issue, and the
-  last line is `✔ No issues found.` or `✘ N issues: <short list>. Run the Fix lines above.`. It exits 1 with
+  line, a runtime that is not installed or not running while another works shows `not running (optional)` and is not an
+  issue, and the last line is `✔ No issues found.` or `✘ N issues: <short list>. Run the Fix lines above.`. It exits 1 with
   `Failed: vibest doctor found N issues` on stderr when there is at least one issue, 0 otherwise. The request counts
   moved behind the new `--verbose`, which also prints every runtime check. New `--json` prints the report as one
   object (`ok`, `version`, `vibestd`, `defaults`, `harnesses`, `runtimes`, `agents`, `plugins`, `issues`), stated in

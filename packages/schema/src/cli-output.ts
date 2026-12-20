@@ -33,7 +33,7 @@ export const ServerStatus = Schema.Union([Stopped, Running])
 const DoctorIssue = Schema.Struct({
   subject: Schema.String,
   message: Schema.String,
-  fix: Schema.optionalKey(Schema.String),
+  fix: Schema.String,
 })
 
 export const Doctor = Schema.Struct({

@@ -79,7 +79,7 @@ type doctorPlugins struct {
 type doctorIssue struct {
 	Subject string `json:"subject"`
 	Message string `json:"message"`
-	Fix     string `json:"fix,omitempty"`
+	Fix     string `json:"fix"`
 }
 
 type doctorReport struct {
@@ -239,7 +239,28 @@ type harnessCheck struct {
 	problem string
 }
 
-func checkHarness(client *api.Client, row api.HarnessInfo, anyReady bool) harnessCheck {
+func firstLineAndNext(text string) (string, string) {
+	line, rest, _ := strings.Cut(text, "\n")
+	for _, next := range strings.Split(rest, "\n") {
+		if _, action, ok := strings.Cut(next, ": "); ok && strings.HasPrefix(next, "Next") {
+			return line, action
+		}
+	}
+	return line, ""
+}
+
+func cannotList(id, message string) harnessCheck {
+	text, fix := firstLineAndNext(plainHarnessProblem(id, message))
+	if strings.Contains(strings.ToLower(text), "sign in") {
+		return harnessCheck{info: doctorHarness{ID: id, State: "failed", Fix: "run " + id + " once and sign in"}, text: "not signed in", problem: "not signed in"}
+	}
+	if fix == "" {
+		fix = "run " + id + " once and check that it starts"
+	}
+	return harnessCheck{info: doctorHarness{ID: id, State: "failed", Fix: fix}, text: text, problem: "cannot list its models"}
+}
+
+func checkHarness(client *api.Client, row api.HarnessInfo, log string) harnessCheck {
 	id := row.HarnessId
 	failed := func(state, text, problem, fix string) harnessCheck {
 		return harnessCheck{info: doctorHarness{ID: id, State: state, Fix: fix}, text: plainHarnessProblem(id, text), problem: problem}
@@ -247,11 +268,11 @@ func checkHarness(client *api.Client, row api.HarnessInfo, anyReady bool) harnes
 	status := row.Status
 	switch {
 	case status.Available != nil && row.Listing.Failed != nil:
-		return failed("failed", row.Listing.Failed.Message, "cannot list its models", "")
+		return cannotList(id, row.Listing.Failed.Message)
 	case status.Available != nil:
 		listed, err := modelsOf(client, id, nil)
 		if err != nil {
-			return failed("failed", err.Error(), "cannot list its models", "")
+			return cannotList(id, err.Error())
 		}
 		info := doctorHarness{ID: id, State: "ready", Models: new(len(listed.Data))}
 		text := plural(len(listed.Data), "model", "models")
@@ -264,15 +285,20 @@ func checkHarness(client *api.Client, row api.HarnessInfo, anyReady bool) harnes
 		}
 		return harnessCheck{info: info, text: "ready (" + text + ")"}
 	case status.Outdated != nil:
-		return failed("outdated", status.Outdated.Message, "is outdated", strings.Join(status.Outdated.Update, " "))
-	case status.Missing != nil && anyReady:
-		return harnessCheck{info: doctorHarness{ID: id, State: "missing"}, text: "not installed (optional)"}
+		return failed("outdated", status.Outdated.Message, "is outdated", orFix(strings.Join(status.Outdated.Update, " "), "update "+id))
 	case status.Missing != nil:
-		return failed("missing", status.Missing.Message, "is not installed", "")
+		return failed("missing", status.Missing.Message, "is not installed", "install "+id+" so that "+row.Binary+" is on PATH")
 	case status.Setup != nil:
-		return failed("setup", status.Setup.Message, "needs setup", "")
+		return failed("setup", status.Setup.Message, "needs setup", "vibest harness setup "+id)
 	}
-	return failed("plugin", status.Plugin.Message, "has a plugin problem", "")
+	return failed("plugin", status.Plugin.Message, "has a plugin problem", "see "+log)
+}
+
+func orFix(fix, fallback string) string {
+	if fix == "" {
+		return fallback
+	}
+	return fix
 }
 
 func (r *doctorReport) checkHarnesses(client *api.Client, ping *api.PingResult, talks bool) []string {
@@ -302,7 +328,7 @@ func (r *doctorReport) checkHarnesses(client *api.Client, ping *api.PingResult, 
 	checked := make([]harnessCheck, len(rows.Data))
 	var group sync.WaitGroup
 	for i, row := range rows.Data {
-		group.Go(func() { checked[i] = checkHarness(client, row, len(usable) > 0) })
+		group.Go(func() { checked[i] = checkHarness(client, row, r.log()) })
 	}
 	group.Wait()
 	for _, harness := range checked {
@@ -316,8 +342,13 @@ func (r *doctorReport) checkHarnesses(client *api.Client, ping *api.PingResult, 
 }
 
 func (r *doctorReport) unanswered(lines *[]string, prefix, subject, message string) {
-	*lines = append(*lines, prefix+"not checked: "+message)
-	r.problem(subject+" not checked", doctorIssue{Subject: subject, Message: message})
+	message = "not checked: " + message
+	*lines = append(*lines, prefix+withFix(message, "vibest server restart"))
+	r.problem(subject+" not checked", doctorIssue{Subject: subject, Message: message, Fix: "vibest server restart"})
+}
+
+func (r *doctorReport) log() string {
+	return pathJoin(r.home, "vibestd.log")
 }
 
 type doctorReplies struct {
@@ -407,19 +438,40 @@ func hookState(check api.RuntimeCheckChecksItem) string {
 }
 
 func hooksText(hooks []doctorHook) string {
-	var states []string
-	names := map[string][]string{}
+	var current, others []string
 	for _, hook := range hooks {
-		if _, seen := names[hook.State]; !seen {
-			states = append(states, hook.State)
+		if strings.HasPrefix(hook.State, "current") {
+			current = append(current, hook.Harness)
+		} else {
+			others = append(others, hook.Harness+" "+hook.State)
 		}
-		names[hook.State] = append(names[hook.State], hook.Harness)
 	}
-	groups := make([]string, len(states))
-	for i, state := range states {
-		groups[i] = strings.Join(names[state], ", ") + " " + state
+	var parts []string
+	if len(current) > 0 {
+		parts = append(parts, strings.Join(current, ", ")+" current")
 	}
-	return "state hooks: " + strings.Join(groups, "; ")
+	if len(others) > 0 {
+		parts = append(parts, strings.Join(others, ", "))
+	}
+	return "state hooks: " + strings.Join(parts, "; ")
+}
+
+func joinedOr(items []string) string {
+	if len(items) < 2 {
+		return strings.Join(items, "")
+	}
+	return strings.Join(items[:len(items)-1], ", ") + " or " + items[len(items)-1]
+}
+
+func absentOrStopped(row api.RuntimeCheck) bool {
+	if row.Status == "offline" {
+		return true
+	}
+	reason := ""
+	if row.Reason != nil {
+		reason = *row.Reason
+	}
+	return row.Status == "blocked" && (strings.HasSuffix(reason, "is not on PATH") || strings.HasSuffix(reason, "is not installed"))
 }
 
 func joinedFixes(checks []api.RuntimeCheckChecksItem) string {
@@ -446,8 +498,8 @@ func (r *doctorReport) checkRuntimes(rows *api.ExperimentalRuntimeDoctorResponse
 		return
 	case len(rows.Data) == 0:
 		message := "none loaded; agents have nowhere to run"
-		r.runtimeLines = append(r.runtimeLines, "- "+message)
-		r.problem("no runtime loaded", doctorIssue{Subject: "runtimes", Message: message})
+		r.runtimeLines = append(r.runtimeLines, "- "+withFix(message, "vibest onboard"))
+		r.problem("no runtime loaded", doctorIssue{Subject: "runtimes", Message: message, Fix: "vibest onboard"})
 		return
 	}
 	anyHealthy := slices.ContainsFunc(rows.Data, runtimeIsHealthy)
@@ -471,7 +523,7 @@ func (r *doctorReport) checkRuntime(row api.RuntimeCheck, anyHealthy, verbose bo
 	info.Fix = joinedFixes(failing)
 	line := "- " + row.Name + ": "
 	switch {
-	case row.Status != "online" && anyHealthy:
+	case row.Status != "online" && anyHealthy && absentOrStopped(row):
 		info.Optional = true
 		info.Fix = ""
 		line += "not running (optional)"
@@ -484,6 +536,7 @@ func (r *doctorReport) checkRuntime(row api.RuntimeCheck, anyHealthy, verbose bo
 		if reason == "" && row.Reason != nil {
 			reason = *row.Reason
 		}
+		info.Fix = orFix(info.Fix, "update "+name+" or vibest so that they match; see "+r.log())
 		message := row.Status
 		if reason != "" {
 			message += " (" + reason + ")"
@@ -496,8 +549,8 @@ func (r *doctorReport) checkRuntime(row api.RuntimeCheck, anyHealthy, verbose bo
 			details = append(details, hooksText(info.Hooks))
 		}
 		for _, check := range failing {
-			issue := doctorIssue{Subject: name, Message: check.Message}
-			if check.Fix != nil {
+			issue := doctorIssue{Subject: name, Message: check.Message, Fix: "see " + r.log()}
+			if check.Fix != nil && *check.Fix != "" {
 				issue.Fix = *check.Fix
 			}
 			if subject := checkSubject(check); subject != "" {
@@ -514,7 +567,10 @@ func (r *doctorReport) checkRuntime(row api.RuntimeCheck, anyHealthy, verbose bo
 			for i, check := range failingHooks {
 				blind[i] = checkSubject(check)
 			}
-			r.problem(name + " cannot see " + strings.Join(blind, ", "))
+			r.problem(name + " cannot see " + joinedOr(blind))
+		}
+		if len(failing) > 0 {
+			info.Fix = orFix(info.Fix, "see "+r.log())
 		}
 		line += withFix(strings.Join(details, " · "), info.Fix)
 	}
@@ -683,17 +739,18 @@ func shownSetting(value *string) string {
 	return *value
 }
 
+func shownRuntime(value *string) string {
+	if value == nil {
+		return "not set"
+	}
+	return runtimeName(*value)
+}
+
 func (r *doctorReport) verdict() string {
 	if len(r.Issues) == 0 {
 		return "✔ No issues found."
 	}
-	line := "✘ " + plural(len(r.Issues), "issue", "issues") + ": " + strings.Join(r.summaries, "; ") + "."
-	for _, issue := range r.Issues {
-		if issue.Fix != "" {
-			return line + " Run the Fix lines above."
-		}
-	}
-	return line
+	return "✘ " + plural(len(r.Issues), "issue", "issues") + ": " + strings.Join(r.summaries, "; ") + ". Run the Fix lines above."
 }
 
 func (r *doctorReport) render() string {
@@ -703,7 +760,7 @@ func (r *doctorReport) render() string {
 		"Version: " + r.Version,
 		"vibestd: " + r.vibestdLine,
 		"Config: " + configShown(r.home),
-		"Default agent: " + shownSetting(r.Defaults.Agent) + " · Default harness: " + shownSetting(r.Defaults.Harness) + " · Default runtime: " + shownSetting(r.Defaults.Runtime),
+		"Default agent: " + shownSetting(r.Defaults.Agent) + " · Default harness: " + shownSetting(r.Defaults.Harness) + " · Default runtime: " + shownRuntime(r.Defaults.Runtime),
 	}
 	lines = append(lines, r.notes...)
 	for _, section := range []struct {
@@ -741,22 +798,26 @@ func doctorRun(m *Matches) int {
 	} else {
 		WriteStdoutLine(report.render())
 	}
-	code := 0
-	if !report.OK {
-		code = exitWith(errors.New("vibest doctor found " + plural(len(report.Issues), "issue", "issues")))
+	if report.OK {
+		doctorUpdateNotice(client, ping)
+		return 0
 	}
-	noticePing := ping
+	exitWith(errors.New("vibest doctor found " + plural(len(report.Issues), "issue", "issues")))
+	doctorUpdateNotice(client, ping)
+	return 1
+}
+
+func doctorUpdateNotice(client *api.Client, ping *api.PingResult) {
 	if fresh, err := client.Ping(); err == nil {
-		noticePing = &fresh
+		ping = &fresh
 	}
 	latest := ""
-	if noticePing != nil && noticePing.Update != nil && noticePing.Update.Latest != nil {
-		latest = *noticePing.Update.Latest
+	if ping != nil && ping.Update != nil && ping.Update.Latest != nil {
+		latest = *ping.Update.Latest
 	}
 	if line, ok := update.UpdateNoticeFromEnv(Version, latest); ok {
 		notice(line)
 	}
-	return code
 }
 
 func stripLeadingTokenPhrase(text, phrase string) string {
