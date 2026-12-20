@@ -261,13 +261,11 @@ impl Desktop {
                 IconName::Folder,
                 "No projects",
                 Some("Add a project from a terminal: vibest project add <folder>"),
-                cx,
             ),
             None => empty_state(
                 IconName::Inbox,
                 "Not found",
                 Some("This page doesn't exist, or its project is not listed."),
-                cx,
             ),
         }
     }
@@ -352,18 +350,17 @@ pub fn status_word(status: AgentStatus, cx: &App) -> impl IntoElement {
         .child(status_label(status))
 }
 
-pub fn empty_state(icon: IconName, title: &str, description: Option<&str>, cx: &App) -> AnyElement {
+pub fn empty_state(icon: IconName, title: impl Into<SharedString>, description: Option<&'static str>) -> AnyElement {
     let mut header = EmptyHeader::new()
         .media(
             EmptyMedia::new()
                 .with_variant(EmptyMediaVariant::Icon)
                 .child(Icon::new(icon)),
         )
-        .title(EmptyTitle::new().child(SharedString::from(title.to_string())));
+        .title(EmptyTitle::new().child(title.into()));
     if let Some(description) = description {
-        header = header.description(EmptyDescription::new().child(SharedString::from(description.to_string())));
+        header = header.description(EmptyDescription::new().child(description));
     }
-    let _ = cx;
     Empty::new().header(header).into_any_element()
 }
 
