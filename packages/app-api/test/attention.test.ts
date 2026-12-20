@@ -12,7 +12,7 @@ const compiled = (source: string) => {
 }
 
 describe("quick replies", () => {
-  it("reads each reply button with its label and message, and marks destructive ones risky", () => {
+  it("reads each reply button with its label and message", () => {
     const ui = compiled(`<a2ui>
 q = Text("Merge?")
 yes = Button(Text("Approve"), action=Event("reply", userMessage="Approved"))
@@ -21,8 +21,8 @@ root = Column([q, Row([yes, drop])])
 </a2ui>`)
 
     expect(quickReplies(ui)).toEqual([
-      { label: "Approve", message: "Approved", risky: false },
-      { label: "Delete the draft", message: "Delete it", risky: true },
+      { label: "Approve", message: "Approved" },
+      { label: "Delete the draft", message: "Delete it" },
     ])
   })
 

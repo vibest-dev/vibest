@@ -28,15 +28,17 @@ function PartBody({
   sessionId,
   environmentId,
   partRef,
+  version,
 }: {
   sessionId: string
   environmentId: string
   partRef: string
+  version: string
 }) {
   const { api } = useApp()
 
   const read = useQuery({
-    queryKey: ["transcript-part", environmentId, sessionId, partRef],
+    queryKey: ["transcript-part", environmentId, sessionId, partRef, version],
     queryFn: () => api.part(sessionId, environmentId, partRef),
   })
 
@@ -101,7 +103,12 @@ function PartView({
     case "reasoning":
       return (
         <Fold label="Reasoning">
-          <PartBody environmentId={environmentId} partRef={part.providerMetadata.vibest.ref} sessionId={sessionId} />
+          <PartBody
+            environmentId={environmentId}
+            partRef={part.providerMetadata.vibest.ref}
+            sessionId={sessionId}
+            version=""
+          />
         </Fold>
       )
     case "dynamic-tool": {
@@ -109,7 +116,7 @@ function PartView({
 
       return (
         <Fold label={`${part.toolName}${title === "" ? "" : ` ${title}`} · ${TOOL_STATE[part.state]}`}>
-          <PartBody environmentId={environmentId} partRef={ref} sessionId={sessionId} />
+          <PartBody environmentId={environmentId} partRef={ref} sessionId={sessionId} version={part.state} />
         </Fold>
       )
     }
@@ -143,6 +150,11 @@ export function AgentScreen({
   const navigation = useNavigation()
   const found = useGroup(projectId, environmentId)
   const local = useLive((s) => s.localEnvironmentId)
+
+  const live = useLive((state) =>
+    state.replies.findLast((r) => r.sessionId === sessionId && r.environmentId === environmentId),
+  )
+
   const { cards, issues } = useProjectData(found)
   const listed = [...cards.active, ...cards.finished].find((c) => c.session.session.sessionId === sessionId)
 
@@ -169,10 +181,24 @@ export function AgentScreen({
     if (session !== undefined) seen.mark(session)
   }, [seen, session])
 
+  const unsupported =
+    transcript !== null &&
+    transcript.before === null &&
+    transcript.after === null &&
+    transcript.messages.length === 1 &&
+    transcript.messages[0]?.id === "unsupported"
+
+  const snapshot = detail.data?.reply
+  const fromGet = snapshot !== undefined && snapshot !== null && snapshot.text !== null ? snapshot.text : null
+  const summary = session?.execution?.summary.trim() === "" ? null : (session?.execution?.summary ?? null)
+
+  const reply =
+    live !== undefined && (snapshot?.endedAt ?? 0) < live.reply.created ? live.reply.reply : (fromGet ?? summary)
+
   const send = useMutation({
     mutationFn: (message: string) => api.sendToSession({ sessionId, environmentId, text: message, delivery }),
     onMutate: (message) => {
-      echo(message)
+      if (!unsupported) echo(message)
       setText("")
     },
     onError: (_error, message) => {
@@ -193,16 +219,10 @@ export function AgentScreen({
   }
 
   const s = card.session
+  const task = detail.data?.session.task ?? s.session.task
   const branch = firstBranch(s.branch)
   const status = shownStatus(s)
   const archived = s.session.state === "archived"
-
-  const unsupported =
-    transcript !== null &&
-    transcript.before === null &&
-    transcript.after === null &&
-    transcript.messages.length === 1 &&
-    transcript.messages[0]?.id === "unsupported"
 
   const rows: readonly Line[] =
     transcript === null || unsupported
@@ -226,7 +246,18 @@ export function AgentScreen({
       </Muted>
       {failed ? <Muted>Couldn't read the conversation.</Muted> : null}
       {transcript?.before === null || transcript === null ? null : <Ghost onPress={loadOlder}>Older messages</Ghost>}
-      {unsupported ? <Muted>{s.session.task ?? "No transcript for this harness yet."}</Muted> : null}
+      {unsupported ? (
+        <>
+          {task === null || task.trim() === "" ? null : (
+            <Card>
+              <Muted>Task</Muted>
+              <Body>{task}</Body>
+            </Card>
+          )}
+          <Muted>Latest reply</Muted>
+          {reply === null ? <Muted>No reply yet.</Muted> : <Body>{reply}</Body>}
+        </>
+      ) : null}
       {transcript === null && !failed ? <Muted>Loading…</Muted> : null}
       {transcript !== null && !unsupported && rows.length === 0 ? <Muted>No messages yet.</Muted> : null}
     </View>

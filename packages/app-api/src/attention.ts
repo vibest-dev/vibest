@@ -4,7 +4,6 @@ import { Option, Predicate, Schema } from "effect"
 export interface QuickReply {
   readonly label: string
   readonly message: string
-  readonly risky: boolean
 }
 
 const Component = Schema.Struct({
@@ -23,8 +22,6 @@ const decodeMessages = Schema.decodeUnknownOption(
   ),
 )
 
-const RISKY_WORDS = /\b(delete|remove|drop|discard|reset|force|merge|publish|release|deploy|stop|archive)\b/i
-
 export const quickReplies = (ui: Attention.Messages): readonly QuickReply[] => {
   const components = Option.match(decodeMessages(ui.messages), {
     onNone: () => [],
@@ -40,6 +37,6 @@ export const quickReplies = (ui: Attention.Messages): readonly QuickReply[] => {
 
     if (c.component !== "Button" || !Predicate.isString(message) || label === undefined) return []
 
-    return [{ label, message, risky: RISKY_WORDS.test(`${label} ${message}`) }]
+    return [{ label, message }]
   })
 }

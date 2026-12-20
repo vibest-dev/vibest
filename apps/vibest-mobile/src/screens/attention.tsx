@@ -20,24 +20,24 @@ function ReplyChoice({ reply, disabled, onSend }: { reply: QuickReply; disabled:
 
   return (
     <Pressable
-      accessibilityHint={reply.risky ? "Hold to confirm" : undefined}
+      accessibilityHint="Hold to send"
       accessibilityLabel={reply.label}
       accessibilityRole="button"
       delayLongPress={HOLD_MS}
       disabled={disabled}
-      onLongPress={reply.risky ? onSend : undefined}
-      onPress={reply.risky ? () => setHint(true) : onSend}
+      onLongPress={onSend}
+      onPress={() => setHint(true)}
       style={{
         borderWidth: 1,
         borderRadius: 10,
         paddingVertical: 8,
         paddingHorizontal: 12,
-        borderColor: reply.risky ? theme.destructive : theme.border,
+        borderColor: theme.border,
         opacity: disabled ? 0.5 : 1,
       }}
     >
-      <Text style={{ fontSize: 15, color: reply.risky ? theme.destructive : theme.foreground }}>{reply.label}</Text>
-      {reply.risky && hint ? <Text style={{ fontSize: 12, color: theme.mutedForeground }}>Hold to confirm</Text> : null}
+      <Text style={{ fontSize: 15, color: theme.foreground }}>{reply.label}</Text>
+      {hint ? <Text style={{ fontSize: 12, color: theme.mutedForeground }}>Hold to send</Text> : null}
     </Pressable>
   )
 }

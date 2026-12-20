@@ -132,17 +132,21 @@ describe("phone app", () => {
     expect(within(screen.getByRole("button", { name: "Reviewer" })).getByText("Idle")).toBeTruthy()
   })
 
-  it("answers attention with a structured reply; a risky reply needs a hold", async () => {
+  it("answers attention with a structured reply only after a hold", async () => {
     const app = open()
     const user = userEvent.setup()
 
     app.show(<AttentionScreen />)
 
-    await user.click(await screen.findByRole("button", { name: "Delete the draft" }))
-    expect(await screen.findByText("Hold to confirm")).toBeTruthy()
+    const approve = await screen.findByRole("button", { name: "Approve" })
+
+    await user.click(approve)
+    expect(await screen.findByText("Hold to send")).toBeTruthy()
     expect(screen.getByText("Approve the web UI spec?")).toBeTruthy()
 
-    await user.click(screen.getByRole("button", { name: "Approve" }))
+    await user.pointer({ keys: "[MouseLeft>]", target: approve })
+    await new Promise((resolve) => setTimeout(resolve, 800))
+    await user.pointer({ keys: "[/MouseLeft]", target: approve })
     await waitFor(() => expect(screen.queryByText("Approve the web UI spec?")).toBeNull())
     expect(screen.getByText("Requests agents send you, in any project, show up here.")).toBeTruthy()
   })

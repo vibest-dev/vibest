@@ -1,4 +1,4 @@
-import { type ProjectPlace, useGroup, useProjectData } from "@vibest/app-api/project-data"
+import { type ProjectPlace, useGroup, useOpenAttention, useProjectData } from "@vibest/app-api/project-data"
 import { useSeen } from "@vibest/app-api/seen"
 import {
   firstBranch,
@@ -9,8 +9,8 @@ import {
   waitsForYou,
   type VibestIssue,
 } from "@vibest/state/project-focus"
-import { INBOX_LABEL, inboxGroup, inboxRank } from "@vibest/state/project-status"
-import { relativeTime, shownStatus, type VibestSession } from "@vibest/state/vibest-model"
+import { agentInbox, INBOX_LABEL, inboxRank } from "@vibest/state/project-status"
+import { relativeTime, type VibestSession } from "@vibest/state/vibest-model"
 import { useNavigation, useRouter } from "expo-router"
 import { useEffect, useState } from "react"
 
@@ -45,7 +45,7 @@ function Overview({
 }: {
   place: ProjectPlace
   onIssue: (id: string) => void
-  onAgent: (id: string) => void
+  onAgent: (session: VibestSession) => void
 }) {
   const data = useProjectData(place)
 
@@ -60,7 +60,7 @@ function Overview({
           label={item.title}
           onPress={() => {
             if (item.kind === "issue") onIssue(item.id)
-            else if (item.session) onAgent(item.session.session.sessionId)
+            else if (item.session) onAgent(item.session)
           }}
         >
           <Body>{item.title}</Body>
@@ -86,13 +86,14 @@ function Overview({
   )
 }
 
-function Agents({ place, onAgent }: { place: ProjectPlace; onAgent: (sessionId: string) => void }) {
+function Agents({ place, onAgent }: { place: ProjectPlace; onAgent: (session: VibestSession) => void }) {
   const { cards } = useProjectData(place)
   const seen = useSeen()
+  const asks = useOpenAttention().open.map((item) => item.ask)
   const now = Date.now()
 
   const list = [...cards.active, ...cards.finished]
-    .map((card) => ({ card, inbox: inboxGroup(shownStatus(card.session), seen(card.session.session)) }))
+    .map((card) => ({ card, inbox: agentInbox(card.session, seen(card.session.session), asks) }))
     .sort(
       (a, b) =>
         inboxRank(a.inbox) - inboxRank(b.inbox) ||
@@ -109,7 +110,7 @@ function Agents({ place, onAgent }: { place: ProjectPlace; onAgent: (sessionId: 
         const branch = firstBranch(s.branch)
 
         return (
-          <Card key={s.session.sessionId} label={s.session.title} onPress={() => onAgent(s.session.sessionId)}>
+          <Card key={s.session.sessionId} label={s.session.title} onPress={() => onAgent(s)}>
             <Row>
               <Body>{s.session.title}</Body>
               <Status tone={INBOX_TONE[inbox]}>{INBOX_LABEL[inbox]}</Status>
@@ -194,7 +195,9 @@ export function ProjectScreen({ projectId, environmentId }: { projectId: string;
     )
   }
 
-  const openAgent = (sessionId: string) => router.push(agentHref(environmentId, projectId, sessionId))
+  const openAgent = ({ session }: VibestSession) =>
+    router.push(agentHref(session.environmentId, session.projectId, session.sessionId))
+
   const openIssue = (issueId: string) => router.push(issueHref(environmentId, projectId, issueId))
 
   return (

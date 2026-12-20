@@ -121,12 +121,10 @@ export const useTranscript = (sessionId: string, environmentId: string) => {
     readNewer()
 
     return live.hear((item) => {
-      if (
-        item.type === "session.transcript.changed" &&
-        item.environmentId === environmentId &&
-        item.data.sessionId === sessionId
-      )
-        readNewer()
+      if (item.environmentId !== environmentId) return
+
+      if (item.type === "server.connected") readNewer()
+      else if (item.type === "session.transcript.changed" && item.data.sessionId === sessionId) readNewer()
     })
   }, [live, readNewer, environmentId, sessionId])
 

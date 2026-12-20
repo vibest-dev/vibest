@@ -113,7 +113,13 @@ export function IssueScreen({
           key={card.session.session.sessionId}
           label={card.session.session.title}
           onPress={() =>
-            router.push(agentHref(card.session.session.environmentId, projectId, card.session.session.sessionId))
+            router.push(
+              agentHref(
+                card.session.session.environmentId,
+                card.session.session.projectId,
+                card.session.session.sessionId,
+              ),
+            )
           }
         >
           <Row>
