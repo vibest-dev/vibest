@@ -196,9 +196,13 @@ export const make = Effect.gen(function* () {
       const confirmed =
         pane === "kept"
           ? { state: "unknown" as const, why: "its terminal was not closed, so nothing is proven" }
-          : managedWorktree
-            ? yield* confirmExited
-            : { state: "exited" as const, why: "" }
+          : !managedWorktree
+            ? { state: "exited" as const, why: "" }
+            : owned === undefined
+              ? yield* confirmExited
+              : survivors.length > 0
+                ? { state: "alive" as const, why: `process ${survivors.join(", ")} of ${id} still runs` }
+                : { state: "exited" as const, why: "" }
 
       const ownState = (): ProcessState => {
         if (exitedAt(session) !== null) return "exited"
