@@ -63,12 +63,10 @@ describe("Home and Overview", () => {
     await waitForConnection(app)
     app.push(connected(1))
 
-    // Asks, sessions and issues arrive from separate reads, so wait for all three before reading sections.
-    await waitFor(() => {
-      expect(sectionOf("Approve the web UI spec?")).toBe("Waiting for you")
-      expect(sectionOf("Stuck helper is waiting for you")).toBe("Waiting for you")
-      expect(sectionOf("I-2 Web UI spec")).toBe("Ready to review")
-    })
+    await screen.findByText("Approve the web UI spec?")
+    expect(sectionOf("Approve the web UI spec?")).toBe("Waiting for you")
+    expect(sectionOf("Stuck helper is waiting for you")).toBe("Waiting for you")
+    expect(sectionOf("I-2 Web UI spec")).toBe("Ready to review")
     expect(screen.getAllByText("2 waiting for you")).toHaveLength(1)
     expect(screen.queryByText("Runner")).toBeNull()
     expect(screen.getByRole("link", { name: "2 open issues" }).getAttribute("href")).toBe(`/p/${PROJECT}/issues`)

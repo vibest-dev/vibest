@@ -10,8 +10,6 @@ import { LiveStore } from "../src/live.ts"
 import { invalidateFor } from "../src/queries.ts"
 import { recorded } from "./fixtures.ts"
 
-// Each test mounts the whole app: a chain of fetches and renders that takes most of a second warm and longer
-// for the first test of a file on a loaded CI runner, past the library's one-second default.
 configure({ asyncUtilTimeout: 5_000 })
 
 export interface Call {
