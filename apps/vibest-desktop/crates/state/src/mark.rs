@@ -8,8 +8,6 @@ pub const COLORS: [&str; 6] = ["#22a99a", "#e3814f", "#5b8def", "#8b7cf6", "#3fa
 pub struct ProjectMark {
     pub text: String,
     pub color: &'static str,
-    /// The colour at 14% alpha.
-    pub fill: String,
 }
 
 fn one_glyph(c: char) -> bool {
@@ -44,11 +42,9 @@ fn monogram(name: &str) -> String {
 pub fn project_mark(name: &str) -> ProjectMark {
     let seed = name.nfkc().collect::<String>().trim().to_lowercase();
     let index = seed.chars().fold(0usize, |n, c| (n * 31 + c as usize) % COLORS.len());
-    let color = COLORS[index];
     ProjectMark {
         text: monogram(name),
-        color,
-        fill: format!("{color}24"),
+        color: COLORS[index],
     }
 }
 

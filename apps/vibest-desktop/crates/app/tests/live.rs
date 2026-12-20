@@ -28,7 +28,7 @@ fn fixture(name: &str) -> Value {
     serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap()
 }
 
-async fn until(receiver: &mut watch::Receiver<Snapshot>, done: impl Fn(&Snapshot) -> bool) -> Snapshot {
+async fn until(receiver: &mut watch::Receiver<Arc<Snapshot>>, done: impl Fn(&Snapshot) -> bool) -> Arc<Snapshot> {
     tokio::time::timeout(Duration::from_secs(5), async {
         loop {
             let snapshot = receiver.borrow_and_update().clone();

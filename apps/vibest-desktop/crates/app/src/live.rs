@@ -1,7 +1,8 @@
 //! The connection to vibestd, as the web's LiveStore and its query invalidation do it (apps/vibest-web/src/live.ts,
 //! queries.ts): subscribe to the event stream, read the inventory, read an environment's lists on its
 //! `server.connected`, apply events through the state port, refetch attention and issues where the web does, and on
-//! stream end show "Reconnecting to vibest…", wait and start again. Each change is published as a [`Snapshot`].
+//! stream end show "Reconnecting to vibest…", wait and start again. Each change is published as a shared [`Snapshot`];
+//! an event that changes nothing publishes nothing.
 //!
 //! Events are taken from the stream one at a time and a read is awaited before the next event is taken, so events that
 //! arrive during a read wait in the stream and apply after it, in order: the hold-and-apply rule of `ListOrder`.
@@ -51,7 +52,7 @@ impl Default for Snapshot {
     }
 }
 
-fn now() -> i64 {
+pub fn now() -> i64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(0, |d| d.as_millis() as i64)
@@ -73,13 +74,13 @@ pub struct Live<A> {
     retry: Duration,
     wake: Arc<Notify>,
     snapshot: Snapshot,
-    publish: watch::Sender<Snapshot>,
+    publish: watch::Sender<Arc<Snapshot>>,
 }
 
 impl<A: Api> Live<A> {
     /// `wake` cuts the wait before the next attempt short, after vibest was started.
-    pub fn new(api: A, retry: Duration, wake: Arc<Notify>) -> (Self, watch::Receiver<Snapshot>) {
-        let (publish, receive) = watch::channel(Snapshot::default());
+    pub fn new(api: A, retry: Duration, wake: Arc<Notify>) -> (Self, watch::Receiver<Arc<Snapshot>>) {
+        let (publish, receive) = watch::channel(Arc::default());
         let live = Self {
             api,
             retry,
@@ -91,7 +92,7 @@ impl<A: Api> Live<A> {
     }
 
     fn send(&self) {
-        self.publish.send_replace(self.snapshot.clone());
+        self.publish.send_replace(Arc::new(self.snapshot.clone()));
     }
 
     /// Runs until every receiver is gone.
@@ -111,6 +112,7 @@ impl<A: Api> Live<A> {
         let mut ready = false;
         while let Some(event) = events.next().await {
             let Ok(event) = event else { return };
+            let mut changed = !ready;
             if !ready {
                 match self.api.inventory().await {
                     Ok(inventory) => {
@@ -124,20 +126,28 @@ impl<A: Api> Live<A> {
                     }
                 }
             }
-            if !self.arrive(event).await {
-                return;
+            match self.arrive(event).await {
+                Some(arrived) => changed |= arrived,
+                None => return,
             }
-            self.send();
+            if changed {
+                self.send();
+            }
         }
     }
 
-    /// Applies one event; false when a read failed and the stream should start again.
-    async fn arrive(&mut self, event: Event) -> bool {
+    /// Applies one event: whether it changed the snapshot, or None when a read failed and the stream should start again.
+    async fn arrive(&mut self, event: Event) -> Option<bool> {
         match &event {
-            Event::ServerConnected(e) => return self.read(&e.environment_id).await,
+            Event::ServerConnected(e) => return self.read(&e.environment_id).await.then_some(true),
             Event::ProjectUpdated(e) => {
-                self.refresh_attention(&e.environment_id, &e.data.project.project_id)
-                    .await
+                let (environment_id, project_id) = (e.environment_id.as_str(), e.data.project.project_id.as_str());
+                self.refresh_attention(environment_id, project_id).await;
+                // A project added after its environment's lists were read (`vibest project add`).
+                let key = (environment_id.to_string(), project_id.to_string());
+                if !self.snapshot.issues.contains_key(&key) {
+                    self.read_issues(environment_id, project_id).await;
+                }
             }
             Event::SessionUpdated(e) => {
                 self.refresh_attention(&e.environment_id, &e.data.session.project_id)
@@ -145,26 +155,7 @@ impl<A: Api> Live<A> {
             }
             _ => {}
         }
-        apply_event(&mut self.snapshot.state, &event, now());
-        self.read_new_issues().await;
-        true
-    }
-
-    /// Issues of projects that entered the live set after their environment's lists were read (`vibest project add`).
-    async fn read_new_issues(&mut self) {
-        let new: Vec<(String, String)> = self
-            .snapshot
-            .state
-            .projects
-            .iter()
-            .map(|p| (p.environment_id.clone(), p.id().to_string()))
-            .filter(|key| !self.snapshot.issues.contains_key(key))
-            .collect();
-        for (environment_id, project_id) in new {
-            if let Ok(issues) = self.api.issues(&environment_id, &project_id).await {
-                self.snapshot.issues.insert((environment_id, project_id), issues);
-            }
-        }
+        Some(apply_event(&mut self.snapshot.state, &event, now()))
     }
 
     /// One environment's lists, then its projects' attention and issues.
@@ -195,11 +186,17 @@ impl<A: Api> Live<A> {
         let projects: Vec<String> = lists.projects.iter().map(|p| p.project_id.to_string()).collect();
         for project_id in projects {
             self.refresh_attention(environment_id, &project_id).await;
-            if let Ok(issues) = self.api.issues(environment_id, &project_id).await {
-                self.snapshot.issues.insert((environment_id.into(), project_id), issues);
-            }
+            self.read_issues(environment_id, &project_id).await;
         }
         true
+    }
+
+    async fn read_issues(&mut self, environment_id: &str, project_id: &str) {
+        if let Ok(issues) = self.api.issues(environment_id, project_id).await {
+            self.snapshot
+                .issues
+                .insert((environment_id.into(), project_id.into()), issues);
+        }
     }
 
     async fn refresh_attention(&mut self, environment_id: &str, project_id: &str) {
