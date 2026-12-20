@@ -84,10 +84,10 @@ export const actionPill = (
     .rounded(RADIUS)
     .flex_none()
     .border(1)
-    .border_color(primary ? t.accent : t.border)
-    .bg(primary ? t.accent : t.background)
+    .border_color(primary && !disabled ? t.solid : t.border)
+    .bg(primary && !disabled ? t.solid : t.background)
     .text_size(META)
-    .text_color(disabled ? t.dim : primary ? t.accent_foreground : t.foreground)
+    .text_color(disabled ? t.dim : primary ? t.solid_foreground : t.foreground)
     .when(!disabled, (el) =>
       el
         .cursor_pointer()
