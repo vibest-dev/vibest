@@ -3,7 +3,7 @@
 Bun is used only as:
 
 1. The test runner.
-2. The standalone binary compiler.
+2. The standalone AOT native binary compiler (`compile.aot: true`, `compile.aotAllowCodeFromDisk: true`, built natively per target).
 3. The runtime of the compiled `vibestd` server, whose composition root and Bun adapters live in `packages/cli/src/vibestd` ([distribution.md](../../docs/design/distribution.md)).
 4. The runtime of repository scripts (`bun script/…`, `bun e2e/src/main.ts`, `bun tools/…`).
 

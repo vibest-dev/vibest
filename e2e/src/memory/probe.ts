@@ -23,6 +23,8 @@ const linuxFootprint = () => {
   return kb(rollup, "Pss_Anon") + kb(rollup, "Pss_Shmem") - kb(rollup, "LazyFree")
 }
 
+const PAUSED_READS_BEFORE_FREED_PAGES_COUNT = 2
+
 const footprint = () => (process.platform === "linux" ? linuxFootprint() : Bun.unsafe.memoryFootprint()!)
 
 const measure = async (ask: Ask) => {
@@ -35,7 +37,11 @@ const measure = async (ask: Ask) => {
   const collected = { footprint: footprint(), rss: process.memoryUsage.rss() }
   let settled = { footprint: collected.footprint, heapCapacity: heapStats().heapCapacity, tries: 0 }
 
-  for (let last = Infinity; Math.abs(settled.footprint - last) > 262_144 && settled.tries < 10;) {
+  for (
+    let last = Infinity;
+    (settled.tries < PAUSED_READS_BEFORE_FREED_PAGES_COUNT || Math.abs(settled.footprint - last) > 262_144) &&
+    settled.tries < 10;
+  ) {
     last = settled.footprint
     await Bun.sleep(500)
     Bun.gc(true)

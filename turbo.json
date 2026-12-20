@@ -27,10 +27,12 @@
       "outputs": ["dist/**", "!dist/npm/**", "!dist/github/**"]
     },
     "@vibest/cli#pack:npm": {
-      "dependsOn": ["^build", "go#build"],
+      "dependsOn": ["^build", "go#build", "@vibest/web#build"],
       "inputs": [
         "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/NOTICE",
+        "$TURBO_ROOT$/apps/vibest-web/**",
+        "!$TURBO_ROOT$/apps/vibest-web/{dist,node_modules,.turbo}/**",
         "$TURBO_ROOT$/skills/**",
         "!$TURBO_ROOT$/skills/.turbo/*.log"
       ],

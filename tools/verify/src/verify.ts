@@ -29,7 +29,6 @@ const valueOf = (flag: string, what: string) => {
 const elsewhere = valueOf("--elsewhere", "check ids, comma-separated")
 const keepArchive = valueOf("--keep-archive", "a directory")
 const keptPacks = valueOf("--packs", "a directory")
-const excludeArchive = valueOf("--exclude-archive", "target ids, comma-separated")
 const STAGES = ["build", "typecheck", "test", "archive", "pack", "e2e"]
 const stages = valueOf("--stage", `stage names from ${STAGES.join(", ")}, comma-separated`)?.split(",") ?? STAGES
 const legs = valueOf("--leg", "curl, npm or curl,npm")?.split(",") ?? ["curl", "npm"]
@@ -193,11 +192,7 @@ await all([
     if (has("pack") && !alreadyPacked) {
       for (const made of ["npm", "github"]) fs.rmSync(path.join(cliDist, made), { recursive: true, force: true })
 
-      const cliPackArgs = [
-        ...(releasePack ? ["--all"] : ["--target", target]),
-        ...(packAlsoBuildsArchives ? ["--archives", "dist/github"] : []),
-        ...(excludeArchive ? ["--exclude-archive", excludeArchive] : []),
-      ]
+      const cliPackArgs = ["--target", target, ...(packAlsoBuildsArchives ? ["--archives", "dist/github"] : [])]
 
       const reuseBuild = noCache && has("build") ? ["--only", "--cache=local:,remote:"] : []
 

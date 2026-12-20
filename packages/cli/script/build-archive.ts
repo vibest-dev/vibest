@@ -3,7 +3,7 @@ import os from "node:os"
 import path from "node:path"
 
 import { buildBinaries, buildGoEntrypoint } from "./build.ts"
-import { findTarget, PLATFORM_TARGETS } from "./platform-target.ts"
+import { assertNativeTarget, findTarget, PLATFORM_TARGETS } from "./platform-target.ts"
 
 const app = path.dirname(import.meta.dir)
 const [targetId, outdir = path.join(app, "dist/release")] = process.argv.slice(2)
@@ -13,6 +13,8 @@ if (!target) {
   console.error(`usage: bun script/build-archive.ts <${PLATFORM_TARGETS.map((t) => t.id).join("|")}> [outdir]`)
   process.exit(1)
 }
+
+assertNativeTarget(target)
 
 const stage = fs.mkdtempSync(path.join(os.tmpdir(), "vibest-archive-"))
 
