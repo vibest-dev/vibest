@@ -1,5 +1,7 @@
 node_modules/
 dist/
+.expo/
+
 go/vibest
 .turbo/
 .cache/
