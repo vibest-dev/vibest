@@ -38,16 +38,18 @@ const makeClient = HttpApiClient.make(WebApi)
 
 export type Client = Effect.Success<typeof makeClient>
 
-export class VibestClient extends Context.Service<VibestClient, Client>()("vibest/web/VibestClient") {}
+export class VibestClient extends Context.Service<VibestClient, Client>()("@vibest/web/VibestClient") {}
 
 export class LiveEvents extends Context.Service<
   LiveEvents,
   { readonly subscribe: Stream.Stream<EventStream.Item, unknown> }
->()("vibest/web/LiveEvents") {}
+>()("@vibest/web/LiveEvents") {}
 
-export class SignedOut extends Context.Service<SignedOut, { readonly expired: () => void }>()("vibest/web/SignedOut") {}
+export class SignedOut extends Context.Service<SignedOut, { readonly expired: () => void }>()(
+  "@vibest/web/SignedOut",
+) {}
 
-const Target = Context.Reference<Readonly<Record<string, string>>>("vibest/web/Target", { defaultValue: () => ({}) })
+const Target = Context.Reference<Readonly<Record<string, string>>>("@vibest/web/Target", { defaultValue: () => ({}) })
 
 const target = (environmentId: string, projectId?: string) => ({
   [ENVIRONMENT_ID_HEADER]: environmentId,

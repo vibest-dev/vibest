@@ -24,7 +24,7 @@ export interface Interface {
   ) => Effect.Effect<ReadonlyArray<VcsSchema.FileDiff>, NotInRepository | InvalidRequest>
 }
 
-export class Service extends Context.Service<Service, Interface>()("vibest/Vcs") {}
+export class Service extends Context.Service<Service, Interface>()("@vibest/Vcs") {}
 
 const CONFIG = ["--no-optional-locks", "-c", "core.quotepath=false"]
 const CREATED_FROM = "branch: Created from "

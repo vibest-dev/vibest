@@ -229,7 +229,7 @@ export const layer = Layer.effectDiscard(
 )
 
 export const node = LayerNode.make({
-  name: "vibest/PluginHost",
+  name: "@vibest/PluginHost",
   layer,
   deps: [
     activationNode,

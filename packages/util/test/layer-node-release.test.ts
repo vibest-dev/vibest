@@ -2,7 +2,7 @@ import { assert, describe, it } from "@effect/vitest"
 import { LayerNode } from "@vibest/util/layer-node"
 import { Context, Deferred, Effect, Exit, Fiber, Layer, Scope } from "effect"
 
-class Hung extends Context.Service<Hung, true>()("test/Hung") {}
+class Hung extends Context.Service<Hung, true>()("@vibest/util/Hung") {}
 
 const hung = (release: Effect.Effect<void>) =>
   LayerNode.make({
@@ -30,7 +30,7 @@ describe("LayerNode release tracking", () => {
       const pending = releases.pending(Date.now() + 5_000)
       assert.deepStrictEqual(
         pending.map((item) => item.name),
-        ["test/Hung"],
+        ["@vibest/util/Hung"],
       )
       assert.isAtLeast(pending[0]!.ms, 5_000)
       yield* Deferred.succeed(unblock, undefined)

@@ -67,7 +67,7 @@ export const limitSeen = (rows: ReadonlyArray<Row>, harness: string, provider: s
 
 export type Interface = SubscriptionsDomain
 
-export class Service extends Context.Service<Service, Interface>()("vibest/Subscriptions") {}
+export class Service extends Context.Service<Service, Interface>()("@vibest/Subscriptions") {}
 
 export const make = Effect.gen(function* () {
   const harnesses = yield* Harnesses.Service

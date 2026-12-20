@@ -23,7 +23,7 @@ export interface Interface {
   readonly definitions: Effect.Effect<ReadonlyArray<Entry>, InvalidRequest>
 }
 
-export class Service extends Context.Service<Service, Interface>()("vibest/Provider") {}
+export class Service extends Context.Service<Service, Interface>()("@vibest/Provider") {}
 
 const keyMethod = (label?: string): Integration.Method =>
   label === undefined ? { type: "key" } : { type: "key", label }

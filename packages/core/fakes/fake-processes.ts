@@ -26,7 +26,7 @@ export class FakeProcesses extends Context.Service<
     readonly cwdListings: Effect.Effect<number>
     readonly processes: Processes.Interface
   }
->()("test/FakeProcesses") {
+>()("@vibest/FakeProcesses") {
   static readonly layer = Layer.effect(
     FakeProcesses,
     Effect.gen(function* () {

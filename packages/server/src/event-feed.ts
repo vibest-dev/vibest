@@ -71,7 +71,7 @@ export interface Interface {
   readonly item: (change: EventStream.Change) => Effect.Effect<EventStream.Item>
 }
 
-export class Service extends Context.Service<Service, Interface>()("vibest/EventFeed") {}
+export class Service extends Context.Service<Service, Interface>()("@vibest/server/EventFeed") {}
 
 export const layer = Layer.effect(
   Service,

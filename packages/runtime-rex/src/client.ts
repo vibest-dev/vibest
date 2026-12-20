@@ -61,7 +61,7 @@ export class RexConnector extends Context.Service<
     readonly host: Host
     readonly connect: (socketPath: string) => Effect.Effect<Connection, RexError, Scope.Scope>
   }
->()("vibest/RexConnector") {}
+>()("@vibest/runtime-rex/RexConnector") {}
 
 export const connectWith =
   (open: OpenSocket, platform: string) =>

@@ -86,7 +86,7 @@ const home = LayerNode.make({
 })
 
 const ownTmpdir = LayerNode.make({
-  name: "test/Tmpdir",
+  name: "@vibest/cli/Tmpdir",
   layer: Layer.unwrap(
     tempDirectory("vibest-tmp-").pipe(
       Effect.map((dir) =>
@@ -131,7 +131,7 @@ const candidateOf = (entry: PluginEntry): Candidate => {
 export class PluginHost extends Context.Service<
   PluginHost,
   { readonly load: (added: ReadonlyArray<PluginEntry>) => Effect.Effect<void> }
->()("test/PluginHost") {}
+>()("@vibest/cli/PluginHost") {}
 
 export const pluginsHost = (
   added: ReadonlyArray<PluginEntry> = [],
@@ -145,7 +145,7 @@ export const pluginsHost = (
   ]
 
   const activation = LayerNode.make({
-    name: "test/PluginActivation",
+    name: "@vibest/cli/PluginActivation",
     layer: Layer.effect(
       Plugins.Activation,
       Effect.map(makeHost(options.timeout === undefined ? {} : { timeout: options.timeout }), (host) => ({
@@ -157,7 +157,7 @@ export const pluginsHost = (
   })
 
   const host = LayerNode.make({
-    name: "test/Plugins",
+    name: "@vibest/cli/Plugins",
     layer: Layer.effect(
       PluginHost,
       Effect.gen(function* () {
@@ -204,7 +204,7 @@ export const makePlugins = (candidates: ReadonlyArray<Candidate>) =>
   )
 
 const readyOnStart = LayerNode.make({
-  name: "test/IntegrationReadyOnStart",
+  name: "@vibest/cli/IntegrationReadyOnStart",
   layer: Layer.effectDiscard(
     Effect.gen(function* () {
       const fake = yield* FakeRuntime
@@ -259,7 +259,7 @@ const readyOnStart = LayerNode.make({
 })
 
 const startupReconciled = LayerNode.make({
-  name: "test/StartupReconciled",
+  name: "@vibest/cli/StartupReconciled",
   layer: Layer.effectDiscard(
     Effect.gen(function* () {
       const reconcile = yield* Reconcile.Service
@@ -336,7 +336,7 @@ type SecureRandomService = Effect.Success<typeof SecureRandom.SecureRandom>
 export const cryptoReplacement = (decorate: (crypto: SecureRandomService) => SecureRandomService) =>
   platformNode.replace(
     LayerNode.make({
-      name: "test/Platform",
+      name: "@vibest/cli/TestPlatform",
       layer: Layer.effect(SecureRandom.SecureRandom, Effect.map(SecureRandom.SecureRandom, decorate)).pipe(
         Layer.provideMerge(platformServices),
       ),
@@ -561,7 +561,7 @@ export const restartWithRuntimePlugin = (activates: Effect.Effect<void>) =>
     })
 
     const activation = LayerNode.make({
-      name: "test/PluginActivation",
+      name: "@vibest/cli/PluginActivation",
       layer: Layer.effect(
         Plugins.Activation,
         Effect.map(makeHost(), (host) => ({ host, opened: host.holdNow() })),
@@ -570,7 +570,7 @@ export const restartWithRuntimePlugin = (activates: Effect.Effect<void>) =>
     })
 
     const host = LayerNode.make({
-      name: "test/SlowPlugins",
+      name: "@vibest/cli/SlowPlugins",
       layer: Layer.effectDiscard(
         Effect.gen(function* () {
           const { host, opened } = yield* Plugins.Activation

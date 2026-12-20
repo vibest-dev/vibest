@@ -185,7 +185,7 @@ test("session.send and session.stop decode their input and name the wrong field;
   expect(outcomes[4]).toContain('supported: session.hook("start.before")')
 })
 
-class Internal extends Services.Service<Internal, { readonly secret: string }>()("vibest/Test/Internal") {}
+class Internal extends Services.Service<Internal, { readonly secret: string }>()("@vibest/plugin/Test/Internal") {}
 
 test("a user Effect plugin runs with only Scope: a built-in service is not reachable even when vibestd has it", async () => {
   const seen: Array<boolean> = []

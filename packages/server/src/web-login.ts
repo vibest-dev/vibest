@@ -16,7 +16,7 @@ export interface Interface {
   readonly admits: (cookie: string | undefined) => boolean
 }
 
-export class Service extends Context.Service<Service, Interface>()("vibest/WebLogin") {}
+export class Service extends Context.Service<Service, Interface>()("@vibest/server/WebLogin") {}
 
 const textEncoder = new TextEncoder()
 

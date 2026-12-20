@@ -34,7 +34,7 @@ export interface Interface {
   ) => Effect.Effect<{ readonly restored: number }, InvalidRequest | ServiceUnavailable>
 }
 
-export class Service extends Context.Service<Service, Interface>()("vibest/Secret") {}
+export class Service extends Context.Service<Service, Interface>()("@vibest/Secret") {}
 
 const missingMessage = (missing: ReadonlyArray<string>) =>
   [

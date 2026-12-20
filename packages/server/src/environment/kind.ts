@@ -186,6 +186,8 @@ export const probeEnvironmentKind = Effect.fn("Kind.probe")(function* (
   }
 })
 
-export class HostKind extends Context.Service<HostKind, { readonly kind: EnvironmentKind }>()("vibest/HostKind") {}
+export class HostKind extends Context.Service<HostKind, { readonly kind: EnvironmentKind }>()(
+  "@vibest/server/HostKind",
+) {}
 
 export const hostKindNode = LayerNode.unbound(HostKind)

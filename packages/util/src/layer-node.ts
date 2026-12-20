@@ -412,7 +412,9 @@ export function compile<A, E>(root: Graph<A, E>, options: CompileOptions = {}): 
   )
 }
 
-class BuildResult extends Context.Service<BuildResult, Context.Context<never>>()("vibest/LayerNode/BuildResult") {}
+class BuildResult extends Context.Service<BuildResult, Context.Context<never>>()(
+  "@vibest/util/LayerNode/BuildResult",
+) {}
 
 function buildContext(layer: RuntimeLayer, memoMap: Layer.MemoMap, scope: Scope.Scope) {
   return Layer.buildWithMemoMap(

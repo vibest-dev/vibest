@@ -143,7 +143,7 @@ export interface Interface {
   readonly restart: (ids: ReadonlyArray<string>, after: number | undefined) => Effect.Effect<void>
 }
 
-export class Service extends Context.Service<Service, Interface>()("vibest/Sessions") {}
+export class Service extends Context.Service<Service, Interface>()("@vibest/Sessions") {}
 
 export const make = Effect.gen(function* () {
   const sessionStore = yield* SessionStore.Service
