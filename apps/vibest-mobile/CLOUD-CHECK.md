@@ -77,7 +77,7 @@ Labels below are the accessibility labels, so they also work for UI automation.
 6. Tap **Live state**: the transcript, scrolled to the end, with the composer (_Queue_ / _Steer_, field _Message Live state_, _Send_). Tap a **Reasoning** row to expand it.
 7. Type a message and tap **Send**. The message appears at once; about 1.5 s later a live reply _Done: <your text>_ arrives.
    Typing note: synthetic key events into the simulator can come out as repeated "a". Put the text on the simulator pasteboard with `printf %s 'Also run the Android build' | xcrun simctl pbcopy vibest-demo`, tap the field, then press Cmd+V.
-8. **Back**, **Back**, then the **Attention** tab: the request _Approve the web UI spec?_ with _Approve_, _Ask for changes_ and a red _Delete the draft_. A tap on **Delete the draft** only shows _Hold to confirm_ (a long press sends it). Tap **Approve**: the request disappears and the badge clears.
+8. **Back**, **Back**, then the **Attention** tab: the request _Approve the web UI spec?_ with _Approve_, _Ask for changes_ and _Delete the draft_. Every choice needs a hold: a tap on **Approve** only shows _Hold to send_. Press and hold **Approve** for about a second: the request disappears and the badge clears.
 9. **Automation** tab: _PR gate_ (active) and _Morning digest_ (paused). Tap **PR gate**, then **Pause** (status becomes _paused_, button _Resume_) and **Run now** (_Runs_ goes from 12 to 13, _Last run_ "just now, fired").
 10. **Back**. Disconnect is at the bottom of the Projects tab and returns to Connect.
 

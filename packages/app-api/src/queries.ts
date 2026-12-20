@@ -19,6 +19,8 @@ export const invalidateFor =
       case "server.connected":
         void client.invalidateQueries({ queryKey: ["attention", item.environmentId] })
         void client.invalidateQueries({ queryKey: ["issues", item.environmentId] })
+        void client.invalidateQueries({ queryKey: ["issue", item.environmentId] })
+        void client.invalidateQueries({ queryKey: ["session", item.environmentId] })
         void client.invalidateQueries({ queryKey: automationsKey(item.environmentId) })
 
         return
