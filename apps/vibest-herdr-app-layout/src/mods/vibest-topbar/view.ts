@@ -119,6 +119,7 @@ const tabElement = (t: Theme, tab: TopbarTab, ui: TopbarUi): Element => {
       el.child(badged(HARNESS_TILE, toolTile(harness!.icon, HARNESS_TILE), badge, active ? t.selected : t.background)),
     )
     .when(harness === null && badge !== null, (el) => el.child(div().size(DOT).flex_none().rounded_full().bg(badge!)))
+    .child(div().flex_1().min_w(0).truncate().child(tab.title))
     .when(tabIcon !== null, (el) =>
       el.child(
         svg(tabIcon)
@@ -127,7 +128,6 @@ const tabElement = (t: Theme, tab: TopbarTab, ui: TopbarUi): Element => {
           .text_color(active ? t.muted : t.dim),
       ),
     )
-    .child(div().flex_1().min_w(0).truncate().child(tab.title))
     .child(trailingSlot(t, tab, active, hovered, closable, ui))
     .map((el) => h_flex().id(`ws-tab-wrap-${tab.key}`).flex_none().tooltip(tab.controlName).child(el))
 }
