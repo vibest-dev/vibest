@@ -3,6 +3,7 @@ import { Predicate, Result, Schema, Struct } from "effect"
 import { ConfigCodemode } from "./config/codemode.ts"
 import { ConfigPlugin } from "./config/plugin.ts"
 import { ConfigProvider } from "./config/provider.ts"
+import { ConfigWorktree } from "./config/worktree.ts"
 import { isJsonObject } from "./json.ts"
 
 export * as Config from "./config.ts"
@@ -137,6 +138,7 @@ export const Info = Schema.Struct({
   codemode: Schema.optional(
     ConfigCodemode.Info.annotate({ description: "CodeMode settings: vibest lists the vibest operations it offers" }),
   ),
+  worktree: Schema.optional(ConfigWorktree.Info.annotate({ description: "Where vibest makes new worktrees" })),
 })
 
 export type Info = typeof Info.Type
@@ -172,6 +174,8 @@ export interface Diagnosed {
   readonly providersProblem: string | undefined
   readonly codemode: ConfigCodemode.Info | undefined
   readonly codemodeProblem: string | undefined
+  readonly worktree: ConfigWorktree.Info | undefined
+  readonly worktreeInvalid: boolean
   readonly problems: ReadonlyArray<string>
 }
 
@@ -186,6 +190,8 @@ const EMPTY: Diagnosed = {
   providersProblem: undefined,
   codemode: undefined,
   codemodeProblem: undefined,
+  worktree: undefined,
+  worktreeInvalid: false,
   problems: [],
 }
 
@@ -266,6 +272,7 @@ export const diagnose = (raw: Schema.Json): Diagnosed => {
       concurrencyInvalid: true,
       providersProblem: "vibest.json is not a JSON object, so its settings are not applied",
       codemodeProblem: "vibest.json is not a JSON object, so the codemode.vibest allowlist is not applied",
+      worktreeInvalid: true,
       problems: ["vibest.json is not a JSON object; the last valid plugins and concurrency are kept"],
     }
 
@@ -347,6 +354,31 @@ export const diagnose = (raw: Schema.Json): Diagnosed => {
     if (codemodeProblem !== undefined) problems.push(codemodeProblem)
   }
 
+  let worktree: ConfigWorktree.Info | undefined
+  let worktreeInvalid = false
+
+  if (raw.worktree !== undefined) {
+    if (!isJsonObject(raw.worktree)) {
+      worktreeInvalid = true
+      problems.push(
+        'vibest.json worktree: expected an object such as { "directory": "~/worktrees" }; it is not applied',
+      )
+    } else {
+      for (const key of Object.keys(raw.worktree)) {
+        if (key === "directory") continue
+
+        problems.push(`vibest.json worktree key "${key}" is unknown and ignored`)
+      }
+
+      const decoded = Schema.decodeUnknownResult(ConfigWorktree.Info)({ directory: raw.worktree.directory })
+
+      if (Result.isFailure(decoded)) {
+        worktreeInvalid = true
+        problems.push(`vibest.json worktree: ${oneLine(decoded.failure.message)}; it is not applied`)
+      } else worktree = decoded.success
+    }
+  }
+
   return {
     plugins,
     pluginsInvalid,
@@ -358,6 +390,8 @@ export const diagnose = (raw: Schema.Json): Diagnosed => {
     providersProblem,
     codemode,
     codemodeProblem,
+    worktree,
+    worktreeInvalid,
     problems,
   }
 }

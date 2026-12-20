@@ -301,6 +301,13 @@ describe("pi-vibest", () => {
       assert.deepStrictEqual(yield* trust(layout.worktrees), [{ trusted: "undecided" }])
       assert.deepStrictEqual(yield* trust(p.join(layout.home, "elsewhere")), [{ trusted: "undecided" }])
       assert.deepStrictEqual(yield* trust("/"), [{ trusted: "undecided" }])
+      const configured = p.join(layout.home, "elsewhere")
+      yield* (yield* FileSystem.FileSystem).writeFileString(
+        layout.config,
+        JSON.stringify({ worktree: { directory: configured } }),
+      )
+      assert.deepStrictEqual(yield* trust(p.join(configured, "shop", "a1b2")), [{ trusted: "yes" }])
+      assert.deepStrictEqual(yield* trust(p.join(layout.worktrees, "shop", "a1b2")), [{ trusted: "yes" }])
     }),
   )
 

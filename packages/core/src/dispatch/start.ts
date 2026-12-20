@@ -24,6 +24,7 @@ import {
   repositoryDirectoryName,
 } from "../worktree.ts"
 import { Git } from "../worktree/git.ts"
+import { WorktreeLocation } from "../worktree/location.ts"
 
 export interface Attachment {
   readonly name: string
@@ -58,6 +59,7 @@ export const make = Effect.gen(function* () {
   const path = yield* Path.Path
   const secureRandom = yield* SecureRandom.SecureRandom
   const git = yield* Git.Service
+  const location = yield* WorktreeLocation.Service
 
   const startOf = (session: SessionRow, routing: Routing | undefined) =>
     Effect.gen(function* () {
@@ -156,7 +158,21 @@ export const make = Effect.gen(function* () {
         return yield* refuse(
           `repository name ${JSON.stringify(repository)} cannot be a directory under worktrees (empty, unsafe, or a session id)`,
         )
-      const parentPath = inside(path, layout.worktrees, repository)
+      const parent = yield* location.parentFor(root)
+
+      if (parent !== layout.worktrees) {
+        const exists = (dir: string) => fs.exists(dir).pipe(Effect.mapError((e) => refuse(`${dir}: ${e.message}`)))
+
+        if (!(yield* exists(parent))) {
+          if (!(yield* exists(path.dirname(parent))))
+            return yield* refuse(
+              `worktree.directory in vibest.json resolves to ${parent}, which does not exist and cannot be created (is its volume mounted?)`,
+            )
+          yield* fs.makeDirectory(parent).pipe(Effect.mapError((e) => refuse(`${parent}: ${e.message}`)))
+        }
+      }
+
+      const parentPath = inside(path, parent, repository)
 
       if (
         yield* allocationParentBlocked(parentPath).pipe(Effect.mapError((e) => refuse(`${parentPath}: ${e.message}`)))
@@ -168,7 +184,7 @@ export const make = Effect.gen(function* () {
         const candidate = Hex.encode(yield* secureRandom.randomBytes(2))
 
         if (!ALLOCATION_LEAF.test(candidate)) continue
-        const where = layout.allocationWorktree(repository, candidate)
+        const where = inside(path, parent, repository, candidate)
 
         if (yield* sessionStore.directoryRecorded(where)) continue
 

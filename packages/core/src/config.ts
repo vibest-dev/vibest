@@ -2,6 +2,7 @@ import { Config as ConfigFile } from "@vibest/schema/config"
 import type { ConfigCodemode } from "@vibest/schema/config/codemode"
 import type { ConfigPlugin } from "@vibest/schema/config/plugin"
 import type { ConfigProvider } from "@vibest/schema/config/provider"
+import type { ConfigWorktree } from "@vibest/schema/config/worktree"
 import { messageOf } from "@vibest/schema/error"
 import { Layout } from "@vibest/schema/layout"
 import { LayerNode } from "@vibest/util/layer-node"
@@ -18,6 +19,7 @@ export interface Loaded {
   readonly defaultRuntime: string | undefined
   readonly providers: ConfigProvider.Info | undefined
   readonly codemode: ConfigCodemode.Info | undefined
+  readonly worktree: ConfigWorktree.Info | undefined
   readonly problems: ReadonlyArray<string>
   readonly providersProblem: string | undefined
   readonly codemodeProblem: string | undefined
@@ -31,6 +33,7 @@ export const empty: Loaded = {
   defaultRuntime: undefined,
   providers: undefined,
   codemode: undefined,
+  worktree: undefined,
   problems: [],
   providersProblem: undefined,
   codemodeProblem: undefined,
@@ -71,6 +74,7 @@ export const merge = (previous: Loaded, read: Read): Loaded => {
     defaultRuntime: found.defaultRuntime,
     providers: found.providersProblem === undefined ? found.providers : previous.providers,
     codemode: found.codemodeProblem === undefined ? found.codemode : previous.codemode,
+    worktree: found.worktreeInvalid ? previous.worktree : found.worktree,
     problems: found.problems,
     providersProblem: found.providersProblem,
     codemodeProblem: found.codemodeProblem,

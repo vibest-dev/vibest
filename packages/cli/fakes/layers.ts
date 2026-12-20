@@ -61,7 +61,7 @@ export const base: LayerNode.Replacements = [
   pluginLoaderNode.replace(
     Layer.succeed(PluginLoader, {
       prepare: Effect.void,
-        graph: () => ({ files: [], unresolved: [] }),
+      graph: () => ({ files: [], unresolved: [] }),
       load: () => Promise.reject(new Error("the test plugin loader loads no module")),
       builtin: () => false,
       rejections: Stream.empty,

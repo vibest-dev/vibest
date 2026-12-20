@@ -19,6 +19,8 @@ import {
 } from "@vibest/client/client"
 import { SocketConnector } from "@vibest/client/socket-connector"
 import { nodeUnixHttpClient } from "@vibest/client/unix-http.node"
+import { Config as ConfigFile } from "@vibest/schema/config"
+import { ConfigWorktree } from "@vibest/schema/config/worktree"
 import { Layout, VibestCommand } from "@vibest/schema/layout"
 import { Detail, Taken } from "@vibest/schema/session"
 import {
@@ -30,12 +32,14 @@ import {
   FileSystem,
   Layer,
   Option,
+  Path,
   Predicate,
   Ref,
   Schedule,
   Schema,
   Stream,
 } from "effect"
+import { ChildProcess, ChildProcessSpawner } from "effect/process"
 
 import { deliveryText } from "./delivery-text.ts"
 import { Pi } from "./pi.ts"
@@ -305,9 +309,56 @@ const trustWorktrees = Effect.gen(function* () {
   const pi = yield* Pi
   const layout = yield* Layout
   const fs = yield* FileSystem.FileSystem
-  const worktrees = yield* fs.realPath(layout.worktrees).pipe(Effect.orElseSucceed(() => layout.worktrees))
+  const pathService = yield* Path.Path
+  const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
+  const userHome = yield* Config.String("HOME").pipe(Effect.orElseSucceed(() => path.dirname(layout.home)))
+
+  const mainCheckout = (cwd: string) =>
+    Effect.gen(function* () {
+      const handle = yield* spawner.spawn(
+        ChildProcess.make("git", ["rev-parse", "--path-format=absolute", "--git-common-dir"], { cwd, stdin: "ignore" }),
+      )
+
+      const [out, code] = yield* Effect.all([Stream.mkString(Stream.decodeText(handle.stdout)), handle.exitCode], {
+        concurrency: "unbounded",
+      })
+
+      return code === 0 ? path.dirname(out.trim()) : cwd
+    }).pipe(
+      Effect.scoped,
+      Effect.orElseSucceed(() => cwd),
+    )
+
+  const parents = (cwd: string) =>
+    Effect.gen(function* () {
+      const directory = yield* fs.readFileString(layout.config).pipe(
+        Effect.map((text) => ConfigFile.diagnose(ConfigFile.parse(text)).worktree?.directory),
+        Effect.orElseSucceed(() => undefined),
+      )
+
+      if (directory === undefined) return [layout.worktrees]
+      const relative = directory !== "~" && !directory.startsWith("~/") && !path.isAbsolute(directory)
+      const project = relative ? yield* mainCheckout(cwd) : cwd
+
+      return [
+        layout.worktrees,
+        ConfigWorktree.parentFor(pathService, { directory, worktrees: layout.worktrees, userHome, project }),
+      ]
+    })
+
+  const managed = (cwd: string) =>
+    Effect.gen(function* () {
+      for (const root of yield* parents(cwd)) {
+        const real = yield* fs.realPath(root).pipe(Effect.orElseSucceed(() => root))
+
+        if (inside(real, cwd) || inside(root, cwd)) return true
+      }
+
+      return false
+    })
+
   yield* pi.handle("project_trust", (e) =>
-    Effect.succeed({ trusted: inside(worktrees, e.cwd) || inside(layout.worktrees, e.cwd) ? "yes" : "undecided" }),
+    Effect.map(managed(e.cwd), (yes) => ({ trusted: yes ? ("yes" as const) : ("undecided" as const) })),
   )
 })
 

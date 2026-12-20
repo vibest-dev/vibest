@@ -1,4 +1,3 @@
-import { Layout } from "@vibest/schema/layout"
 import { ProjectNotFound } from "@vibest/schema/project"
 import { type WorktreeProject, type WorktreeRepository, type WorktreeSession } from "@vibest/schema/worktree"
 import { Effect, FileSystem, Path } from "effect"
@@ -8,6 +7,7 @@ import { listProjectRepositories } from "../project/create.ts"
 import { ProjectStore } from "../project/store.ts"
 import { SessionStore } from "../session/store.ts"
 import { Git } from "./git.ts"
+import { WorktreeLocation } from "./location.ts"
 
 const real = (file: string) =>
   Effect.flatMap(FileSystem.FileSystem, (fs) => fs.realPath(file).pipe(Effect.orElseSucceed(() => file)))
@@ -81,6 +81,14 @@ const placesOf = Effect.fn("Worktree.places")(function* (dir: string) {
   return [{ folder: yield* real(dir), main }]
 })
 
+const allBuckets = Effect.fn("Worktree.buckets")(function* (parents: ReadonlySet<string>) {
+  const found: Array<readonly [string, string]> = []
+
+  for (const root of parents) for (const bucket of (yield* namesIn(root)).slice().sort()) found.push([root, bucket])
+
+  return found
+})
+
 const byPath = <A extends { readonly path: string }>(rows: Array<A>) =>
   rows.sort((a, b) => a.path.localeCompare(b.path))
 
@@ -89,7 +97,7 @@ export const list = Effect.fn("Worktree.list")(function* (project: string | unde
   const sessionStore = yield* SessionStore.Service
   const fs = yield* FileSystem.FileSystem
   const path = yield* Path.Path
-  const layout = yield* Layout
+  const location = yield* WorktreeLocation.Service
 
   const recorded = (yield* projectStore.listProjects({ includeArchived: true })).map((row) => ({
     id: row.id,
@@ -135,8 +143,12 @@ export const list = Effect.fn("Worktree.list")(function* (project: string | unde
     Array<{ path: string; repositories: WorktreeRepository[]; sessions: WorktreeSession[] }>
   >()
 
-  for (const bucket of (yield* namesIn(layout.worktrees)).slice().sort()) {
-    const parent = path.join(layout.worktrees, bucket)
+  const parents = new Set<string>()
+
+  for (const row of chosen) for (const root of yield* location.roots(row.directory ?? undefined)) parents.add(root)
+
+  for (const [root, bucket] of yield* allBuckets(parents)) {
+    const parent = path.join(root, bucket)
 
     for (const leaf of (yield* namesIn(parent)).slice().sort()) {
       if (!ALLOCATION_LEAF.test(leaf)) continue

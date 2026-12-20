@@ -193,4 +193,18 @@ describe("Config", () => {
     assert.strictEqual(found.providersProblem, undefined)
     assert.ok(found.problems.some((problem) => problem.includes('providers.test key "header"')))
   })
+
+  it("reads worktree.directory and does not apply an empty or wrongly typed one", () => {
+    assert.deepStrictEqual(Config.diagnose({ worktree: { directory: " /Volumes/SSD/wt " } }).worktree, {
+      directory: "/Volumes/SSD/wt",
+    })
+
+    for (const worktree of [{ directory: "" }, { directory: 4 }, "/Volumes/SSD/wt"]) {
+      const found = Config.diagnose({ worktree })
+
+      assert.isTrue(found.worktreeInvalid)
+      assert.strictEqual(found.worktree, undefined)
+      assert.isTrue(found.problems.some((problem) => problem.startsWith("vibest.json worktree")))
+    }
+  })
 })
