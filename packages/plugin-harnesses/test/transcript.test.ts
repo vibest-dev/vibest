@@ -47,7 +47,11 @@ const validated = (messages: ReadonlyArray<T.Message>) =>
   validateUIMessages<UIMessage<T.Metadata, T.DataParts, never>>({
     messages,
     metadataSchema: standard(T.Metadata),
-    dataSchemas: { "vibest-edit": standard(T.Edit), "vibest-notice": standard(T.Notice) },
+    dataSchemas: {
+      "vibest-edit": standard(T.Edit),
+      "vibest-session": standard(T.Launch),
+      "vibest-notice": standard(T.Notice),
+    },
   })
 
 const assignable: UIMessage<T.Metadata, T.DataParts, never> = {} as T.Message
@@ -152,5 +156,59 @@ describe("transcript decoders", () => {
       state: "input-available",
       input: { path: "/work/repo/src/sum.ts" },
     })
+  })
+
+  it("a vibest run whose output printed a session ack adds a session part after its tool part; --help and failed calls do not", async () => {
+    const record = (i: number, value: Schema.Json) => ({ ref: `k:${i}`, text: JSON.stringify(value) })
+    const ack = { sessionId: "ses_1", environmentId: null }
+
+    const bash = (i: number, command: string, content: string, isError = false) => [
+      record(2 * i, {
+        type: "assistant",
+        uuid: `a${i}`,
+        parentUuid: i === 0 ? null : `u${i - 1}`,
+        message: {
+          content: [{ type: "tool_use", id: `t${i}`, name: "Bash", input: { command, description: "Start" } }],
+        },
+      }),
+      record(2 * i + 1, {
+        type: "user",
+        uuid: `u${i}`,
+        parentUuid: `a${i}`,
+        message: { content: [{ type: "tool_result", tool_use_id: `t${i}`, content, is_error: isError }] },
+      }),
+    ]
+
+    const claude = claudeTranscript([
+      ...bash(0, "vibest run --title 'Review it' -- explain vibest run --help", JSON.stringify(ack)),
+      ...bash(1, "vibest run --help", "Start a session on a task"),
+      ...bash(2, 'vibest run --title "Refused" -- x', JSON.stringify(ack), true),
+    ])
+
+    const agy = agyTranscript([
+      record(0, {
+        type: "PLANNER_RESPONSE",
+        status: "DONE",
+        tool_calls: [
+          { name: "run_command", args: { CommandLine: 'vibest run --title "Agy" -- go', toolSummary: "Start" } },
+        ],
+      }),
+      record(1, {
+        type: "GENERIC",
+        status: "DONE",
+        content: `started\n${JSON.stringify({ sessionId: "ses_2", environmentId: "env_2" })}\n`,
+      }),
+    ])
+
+    const kinds = (messages: ReadonlyArray<T.Message>) => messages.flatMap((m) => m.parts.map((p) => p.type))
+
+    const launches = (messages: ReadonlyArray<T.Message>) =>
+      messages.flatMap((m) => m.parts).flatMap((p) => (p.type === "data-vibest-session" ? [p.data] : []))
+
+    assert.deepStrictEqual(kinds(claude), ["dynamic-tool", "data-vibest-session", "dynamic-tool", "dynamic-tool"])
+    assert.deepStrictEqual(launches(claude), [{ sessionId: "ses_1", environmentId: null, title: "Review it" }])
+    assert.deepStrictEqual(kinds(agy), ["dynamic-tool", "data-vibest-session"])
+    assert.deepStrictEqual(launches(agy), [{ sessionId: "ses_2", environmentId: "env_2", title: "Agy" }])
+    assert.lengthOf(await validated([...claude, ...agy]), claude.length + agy.length)
   })
 })

@@ -1,11 +1,38 @@
 import { Transcript as T } from "@vibest/schema/transcript"
-import type { Schema } from "effect"
+import { Option, Predicate, Schema } from "effect"
 
 export type EditOf = (
   toolName: string,
   input: Schema.Json,
   detail: Schema.Json | undefined,
 ) => typeof T.Edit.Type | undefined
+
+const RUN = /^\s*vibest\s+run\b/
+
+const RUN_TITLE = /--title\s+(?:"([^"]+)"|'([^']+)')/
+
+const decodeAck = Schema.decodeUnknownOption(
+  Schema.fromJsonString(
+    Schema.Struct({ sessionId: Schema.String, environmentId: Schema.optional(Schema.NullOr(Schema.String)) }),
+  ),
+)
+
+export const launchOf = (input: Schema.Json, output: Schema.Json): T.Launch | undefined => {
+  const command = T.field(input, ["command", "CommandLine"])
+
+  if (command === undefined || !RUN.test(command) || !Predicate.isString(output)) return undefined
+
+  const ack = output
+    .split("\n")
+    .map((line) => Option.getOrUndefined(decodeAck(line.trim())))
+    .findLast(Predicate.isNotUndefined)
+
+  if (ack === undefined) return undefined
+
+  const title = RUN_TITLE.exec(command)
+
+  return { sessionId: ack.sessionId, environmentId: ack.environmentId ?? null, title: title?.[1] ?? title?.[2] ?? null }
+}
 
 const timeOf = (iso: string | undefined) => {
   const time = iso === undefined ? Number.NaN : Date.parse(iso)
@@ -15,7 +42,7 @@ const timeOf = (iso: string | undefined) => {
 
 export const transcriptBuilder = (harness: string, editOf: EditOf) => {
   const messages: Array<T.Message> = []
-  const tools = new Map<string, { readonly parts: Array<T.Part>; readonly index: number }>()
+  const tools = new Map<string, { readonly parts: Array<T.Part>; readonly part: T.ToolPart }>()
   let assistant: T.Message | undefined
 
   const user = (ref: string, at: string | undefined, parts: Array<T.Part>) => {
@@ -29,8 +56,7 @@ export const transcriptBuilder = (harness: string, editOf: EditOf) => {
       messages.push(assistant)
     }
 
-    if (part.type === "dynamic-tool")
-      tools.set(part.toolCallId, { parts: assistant.parts, index: assistant.parts.length })
+    if (part.type === "dynamic-tool") tools.set(part.toolCallId, { parts: assistant.parts, part })
     assistant.parts.push(part)
   }
 
@@ -40,13 +66,27 @@ export const transcriptBuilder = (harness: string, editOf: EditOf) => {
     detail?: Schema.Json,
   ) => {
     const at = tools.get(toolCallId)
-    const call = at?.parts[at.index]
 
-    if (at === undefined || call?.type !== "dynamic-tool") return
+    if (at === undefined) return
 
     tools.delete(toolCallId)
-    const edit = "output" in result ? editOf(call.toolName, call.input, detail) : undefined
-    at.parts[at.index] = edit === undefined ? T.toolResult(call, result) : { type: "data-vibest-edit", data: edit }
+
+    const call = at.part
+    const index = at.parts.indexOf(call)
+
+    if (!("output" in result)) {
+      at.parts[index] = T.toolResult(call, result)
+
+      return
+    }
+
+    const edit = editOf(call.toolName, call.input, detail)
+    const launch = launchOf(call.input, result.output)
+    const done: T.Part = edit === undefined ? T.toolResult(call, result) : { type: "data-vibest-edit", data: edit }
+
+    const started: Array<T.Part> = launch === undefined ? [] : [{ type: "data-vibest-session", data: launch }]
+
+    at.parts.splice(index, 1, done, ...started)
   }
 
   return { user, add, resolve, messages }

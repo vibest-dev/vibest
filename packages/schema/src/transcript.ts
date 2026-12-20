@@ -37,13 +37,23 @@ export const Edit = Schema.Struct({ path: Schema.String, added: Schema.Int, remo
 
 export const EditPart = Schema.Struct({ type: Schema.Literal("data-vibest-edit"), data: Edit })
 
+export const Launch = Schema.Struct({
+  sessionId: Schema.String,
+  environmentId: Schema.NullOr(Schema.String),
+  title: Schema.NullOr(Schema.String),
+})
+
+export type Launch = typeof Launch.Type
+
+export const LaunchPart = Schema.Struct({ type: Schema.Literal("data-vibest-session"), data: Launch })
+
 export const NoticeKind = Schema.Literals(["compacted", "cleared", "unsupported"])
 
 export const Notice = Schema.Struct({ kind: NoticeKind, text: Schema.String })
 
 export const NoticePart = Schema.Struct({ type: Schema.Literal("data-vibest-notice"), data: Notice })
 
-export const Part = Schema.Union([TextPart, ReasoningPart, ToolPart, EditPart, NoticePart]).annotate({
+export const Part = Schema.Union([TextPart, ReasoningPart, ToolPart, EditPart, LaunchPart, NoticePart]).annotate({
   identifier: "SessionTranscriptPart",
 })
 
@@ -55,6 +65,7 @@ export type Metadata = typeof Metadata.Type
 
 export type DataParts = {
   readonly "vibest-edit": typeof Edit.Type
+  readonly "vibest-session": Launch
   readonly "vibest-notice": typeof Notice.Type
 }
 
