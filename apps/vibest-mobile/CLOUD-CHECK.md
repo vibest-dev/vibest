@@ -69,17 +69,18 @@ Screenshots: `xcrun simctl io vibest-demo screenshot 01-projects.png`.
 
 Labels below are the accessibility labels, so they also work for UI automation.
 
-1. **Connect**: fields _Server URL_ and _Token_, buttons _Connect_ and _Try the demo_. Tap **Try the demo**.
-2. **Projects tab**: section _This computer_ with _vibest_ (_Needs you_, orange) above _website_ (_Idle_). The tab bar shows a badge _1_ on _Attention_.
-3. Tap **vibest**: tabs _Overview / Agents / Issues_. Overview shows _1 waiting for you_, the request _Approve the web UI spec?_ and issue _I-2 Web UI spec_.
-4. Tap **I-2 Web UI spec**: issue detail with status buttons (_In review_, _Blocked_, _In progress_, _Todo_, _Backlog_, _Done_, _Canceled_), agent _Spec writer_, artifact _artifacts/web-ui.md_. Go **Back**.
-5. Tap **Agents**: _Spec writer_ (Needs you), _Reviewer_ (Done, "Approved with two nits"), _Live state_ (Working), in that order.
-6. Tap **Live state**: the transcript, scrolled to the end, with the composer (_Queue_ / _Steer_, field _Message Live state_, _Send_). Tap a **Reasoning** row to expand it.
-7. Type a message and tap **Send**. The message appears at once; about 1.5 s later a live reply _Done: <your text>_ arrives.
+1. **Connect**: large title _Connect_, a grouped _Server_ section with fields _Server URL_ and _Token_, a filled _Connect_ button and a plain _Try the demo_ button. Tap **Try the demo**.
+2. **Projects tab**: large title _Projects_. Pull down to show the search field. The section _THIS COMPUTER_ lists _vibest_ (orange dot, _Needs you_) above _website_ (_Idle_), as inset grouped rows with chevrons. The native tab bar (liquid glass on iOS 26) has _Projects_, _Attention_ with badge _1_, and _Automation_. Type "web" in search: only _website_ stays. Cancel the search.
+3. Tap **vibest**: a native segmented control _Overview / Agents / Issues_. Overview shows the section _1 WAITING FOR YOU_ with the row _Approve the web UI spec?_ and _TO REVIEW_ with _I-2 Web UI spec_.
+4. Tap **I-2 Web UI spec**: title _Web UI spec_, a _STATUS_ checklist (checkmark on _In review_), agent _Spec writer_, artifact _artifacts/web-ui.md_. Go **Back**.
+5. Select **Agents** in the segmented control: _Spec writer_ (Needs you), _Reviewer_ (Done, "Approved with two nits"), _Live state_ (Working), in that order.
+6. Tap **Live state**: the transcript, scrolled to the end, with the user prompt as a blue bubble. The bottom composer has a _Queue / Steer_ segmented control, a rounded field _Message Live state_ and a round arrow button _Send_. Tap a **Reasoning** row to expand it.
+7. Type a message and tap **Send**. The message appears at once as a bubble; about 1.5 s later the live reply _Done: <your text>_ arrives.
    Typing note: synthetic key events into the simulator can come out as repeated "a". Put the text on the simulator pasteboard with `printf %s 'Also run the Android build' | xcrun simctl pbcopy vibest-demo`, tap the field, then press Cmd+V.
-8. **Back**, **Back**, then the **Attention** tab: the request _Approve the web UI spec?_ with _Approve_, _Ask for changes_ and _Delete the draft_. Every choice needs a hold: a tap on **Approve** only shows _Hold to send_. Press and hold **Approve** for about a second: the request disappears and the badge clears.
-9. **Automation** tab: _PR gate_ (active) and _Morning digest_ (paused). Tap **PR gate**, then **Pause** (status becomes _paused_, button _Resume_) and **Run now** (_Runs_ goes from 12 to 13, _Last run_ "just now, fired").
-10. **Back**. Disconnect is at the bottom of the Projects tab and returns to Connect.
+8. **Back**, **Back**, then the **Attention** tab: a section _VIBEST · SPEC WRITER_ with the request _Approve the web UI spec?_ and the choices _Approve_, _Ask for changes_ and _Delete the draft_. Every choice needs a hold: a tap on **Approve** only shows _Hold to send_. Press and hold **Approve** for about a second: the request disappears and the tab badge clears.
+9. **Automation** tab: _PR gate_ (active) and _Morning digest_ (paused) in one grouped list. Tap **PR gate**: a grouped list of _Status_, _Trigger_, _Target_, _Runs_, _Last run_, _Next run_, then the action rows _Run now_ and _Pause_. Tap **Pause** (_Status_ becomes _paused_, the row reads _Resume_) and **Run now** (_Runs_ goes from 12 to 13, _Last run_ "just now, fired").
+10. **Back**. _Disconnect_ (red row) at the bottom of the Projects tab returns to Connect.
+11. Optional: switch the simulator to dark mode (`xcrun simctl ui vibest-demo appearance dark`) and check Projects and the Agent screen again; colours follow the system.
 
 The demo data is in memory and resets when the app restarts.
 
