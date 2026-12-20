@@ -32,7 +32,7 @@ async fn until(receiver: &mut watch::Receiver<Arc<Snapshot>>, done: impl Fn(&Sna
     tokio::time::timeout(Duration::from_secs(5), async {
         loop {
             let snapshot = receiver.borrow_and_update().clone();
-            if done(&*snapshot) {
+            if done(&snapshot) {
                 return snapshot;
             }
             receiver.changed().await.unwrap();
