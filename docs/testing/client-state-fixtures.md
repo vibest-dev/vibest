@@ -10,7 +10,8 @@ thing.
   for the state the steps leave. Steps apply as `LiveStore` applies them: events in `ListOrder` order, held while a
   list read is out and applied after it. `expect` holds the sidebar groups (key, label, mark, each member's status and
   status label, tops, sessions), each project's agent cards and Overview focus (composed as the web's
-  `useProjectData`), each environment's harness list, the turn replies and the connection note.
+  `useProjectData`), the open attention in order across projects and machines, each environment's harness list, the turn replies and the
+  connection note.
 - **Where scenarios live.** `packages/state/script/fixtures.ts` builds every step from schema-checked wire values
   (excess properties refused, as the Rust types refuse them) and computes `expect` with the TypeScript code.
   `pnpm --filter @vibest/state fixtures` rewrites the files.

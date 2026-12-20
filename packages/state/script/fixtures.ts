@@ -10,7 +10,15 @@ import { HarnessInfo, Session } from "@vibest/schema/session"
 import { Schema } from "effect"
 
 import { harnessView } from "../src/harness-list.ts"
-import { type AgentCard, agentCards, type FocusItem, focusOf, mergeIssues, projectRows } from "../src/project-focus.ts"
+import {
+  type AgentCard,
+  agentCards,
+  type FocusItem,
+  focusOf,
+  mergeIssues,
+  openAttention,
+  projectRows,
+} from "../src/project-focus.ts"
 import { projectGroups } from "../src/project-groups.ts"
 import { projectMark } from "../src/project-mark.ts"
 import { projectStatus } from "../src/project-status.ts"
@@ -157,6 +165,16 @@ export const projections = (fixture: Fixture, state: WatchedState) => {
         }),
       ),
     ),
+    attention: openAttention(groups, (member) =>
+      (fixture.attention[member.environmentId] ?? [])
+        .filter((ask) => ask.projectId === member.project.project.projectId)
+        .map((ask) => ({ ...ask, environmentId: member.environmentId })),
+    ).map(({ ask, group }) => ({
+      group: group.key,
+      environmentId: ask.environmentId,
+      projectId: ask.projectId,
+      attentionId: ask.attentionId,
+    })),
     harnesses: [
       ...(state.localEnvironmentId === null ? [] : [state.localEnvironmentId]),
       ...state.environments.map((e) => e.environmentId),
@@ -287,7 +305,7 @@ const issue = (n: number, projectN: number, status: WireIssue["status"], session
     updatedAt,
   })
 
-const ask = (n: number, projectN: number, sessionN: number | null, summary: string) =>
+const ask = (n: number, projectN: number, sessionN: number | null, summary: string, resolvedAt: number | null = null) =>
   check(Attention.Info)({
     attentionId: id("att", n),
     projectId: id("prj", projectN),
@@ -297,7 +315,7 @@ const ask = (n: number, projectN: number, sessionN: number | null, summary: stri
     ui: null,
     createdAt: 1,
     updatedAt: 1,
-    resolvedAt: null,
+    resolvedAt,
   })
 
 const lists = (environmentId: string, more: Partial<Lists>, now = NOW): Step => ({
@@ -522,7 +540,34 @@ const live = (): Fixture => {
   }
 }
 
-export const fixtures = () => ({ machines: machines(), focus: focus(), live: live() }) satisfies Record<string, Fixture>
+const attention = (): Fixture => {
+  const event = eventsOf()
+
+  return {
+    description:
+      "Open attention across projects and machines, in sidebar order: groups as their projects arrived, this machine's member before mac-mini's, each list in the order it was read; a resolved ask is left out.",
+    steps: [
+      { inventory: { environmentId: LOCAL, data: [environment(MINI, "mac-mini", "connected")] } },
+      connected(event, MINI, NOW),
+      lists(MINI, { projects: [project(23, "/srv/app", ["h/app"]), project(24, "/srv/tool", ["h/tool"])] }),
+      connected(event, LOCAL, NOW),
+      lists(LOCAL, { projects: [project(21, "/work/app", ["h/app"]), project(22, "/work/notes", [null])] }),
+    ],
+    issues: {},
+    attention: {
+      [LOCAL]: [
+        ask(31, 21, null, "Ship the app?"),
+        ask(32, 22, null, "Which notes layout?"),
+        ask(33, 21, null, "Already answered", NOW),
+        ask(34, 21, null, "And the changelog?"),
+      ],
+      [MINI]: [ask(35, 24, null, "Tool release?"), ask(36, 23, null, "App on mac-mini?")],
+    },
+  }
+}
+
+export const fixtures = () =>
+  ({ machines: machines(), focus: focus(), live: live(), attention: attention() }) satisfies Record<string, Fixture>
 
 export const FOLDER = path.join(import.meta.dirname, "../fixtures")
 

@@ -7,7 +7,9 @@ use std::path::Path;
 use serde::Deserialize;
 use serde_json::{Value, json};
 use vibest_api::types::{AttentionInfo, EnvironmentInfo, Event, IssueInfo};
-use vibest_state::focus::{AgentCard, Attention, FocusItem, FocusKind, agent_cards, focus_of, merge_issues};
+use vibest_state::focus::{
+    AgentCard, Attention, FocusItem, FocusKind, agent_cards, focus_of, merge_issues, open_attention,
+};
 use vibest_state::groups::project_groups;
 use vibest_state::harness::harness_view;
 use vibest_state::mark::project_mark;
@@ -191,6 +193,30 @@ fn projections(fixture: &Fixture, state: &Watched) -> Value {
             );
         }
     }
+    let attention: Vec<Value> = open_attention(&groups, |member| {
+        let environment_id = member.place.environment_id.as_str();
+        fixture
+            .attention
+            .get(environment_id)
+            .into_iter()
+            .flatten()
+            .filter(|ask| ask.project_id.as_str() == member.project.id())
+            .map(|info| Attention {
+                info,
+                environment_id: &member.place.environment_id,
+            })
+            .collect()
+    })
+    .iter()
+    .map(|open| {
+        json!({
+            "group": open.group.key,
+            "environmentId": open.ask.environment_id,
+            "projectId": open.ask.info.project_id,
+            "attentionId": open.ask.info.attention_id,
+        })
+    })
+    .collect();
     let harnesses: Vec<Value> = state
         .local_environment_id
         .iter()
@@ -211,7 +237,7 @@ fn projections(fixture: &Fixture, state: &Watched) -> Value {
         .iter()
         .map(|r| json!({ "session": session_key(&r.environment_id, &r.session_id), "id": r.reply.id, "reply": r.reply.reply }))
         .collect();
-    json!({ "note": state.note, "sidebar": sidebar, "projects": projects, "harnesses": harnesses, "replies": replies })
+    json!({ "note": state.note, "sidebar": sidebar, "projects": projects, "attention": attention, "harnesses": harnesses, "replies": replies })
 }
 
 #[test]

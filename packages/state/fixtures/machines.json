@@ -838,6 +838,14 @@
         }
       }
     },
+    "attention": [
+      {
+        "group": "environment:00000000-0000-4000-8000-000000000001:/Users/me/notes",
+        "environmentId": "00000000-0000-4000-8000-000000000001",
+        "projectId": "prj_000000000005FixtureFixture",
+        "attentionId": "att_000000000001FixtureFixture"
+      }
+    ],
     "harnesses": [
       {
         "environmentId": "00000000-0000-4000-8000-000000000001",

@@ -2,6 +2,7 @@
 
 use vibest_api::types::{AttentionInfo, AttentionInfoResolvedAt, IssueInfo, IssueStatus};
 
+use crate::groups::{ProjectGroup, ProjectMember};
 use crate::model::{AgentStatus, Session, is_busy, millis, project_status, shown_status};
 
 /// Issues read from the project merged with newer `issue.updated` events.
@@ -160,6 +161,7 @@ fn quiet_kind(status: AgentStatus) -> Option<Quiet> {
 }
 
 /// An attention item with the environment it was read from.
+#[derive(Clone, Copy, Debug)]
 pub struct Attention<'a> {
     pub info: &'a AttentionInfo,
     pub environment_id: &'a str,
@@ -223,6 +225,32 @@ pub fn focus_of(cards: &AgentCards, issues: &[IssueInfo], attention: &[Attention
         to_review,
         working,
     }
+}
+
+/// An open attention item and the project group it belongs to.
+#[derive(Clone, Copy, Debug)]
+pub struct OpenAsk<'g, 'a> {
+    pub ask: Attention<'a>,
+    pub group: &'g ProjectGroup,
+}
+
+/// Open attention in sidebar order: group by group, member by member, each list in the order it was read.
+pub fn open_attention<'g, 'a>(
+    groups: &'g [ProjectGroup],
+    list_of: impl Fn(&'g ProjectMember) -> Vec<Attention<'a>>,
+) -> Vec<OpenAsk<'g, 'a>> {
+    let mut open = vec![];
+    for group in groups {
+        for member in &group.members {
+            open.extend(
+                list_of(member)
+                    .into_iter()
+                    .filter(|ask| matches!(ask.info.resolved_at, AttentionInfoResolvedAt::Null))
+                    .map(|ask| OpenAsk { ask, group }),
+            );
+        }
+    }
+    open
 }
 
 pub const ISSUE_ORDER: [IssueStatus; 7] = [
