@@ -334,16 +334,14 @@ function ToolView({ part, where }: { part: Schema.ToolPart; where: Where }) {
 
 const RUN = /^\s*vibest\s+run\b/
 
-const HELP = /\s(?:-h|--help)(?:\s|$)/
-
-const RUN_TITLE = /--title\s+"([^"]+)"/
+const RUN_TITLE = /--title\s+(?:"([^"]+)"|'([^']+)')/
 
 const runCommand = (part: Part): string | null => {
   if (part.type !== "dynamic-tool" || part.state !== "output-available") return null
 
   const command = Predicate.isObject(part.input) && "command" in part.input ? part.input.command : undefined
 
-  return Predicate.isString(command) && RUN.test(command) && !HELP.test(command) ? command : null
+  return Predicate.isString(command) && RUN.test(command) ? command : null
 }
 
 const Ack = EffectSchema.Struct({
@@ -371,6 +369,8 @@ const OUTCOME = {
   not_started: "Not started",
 } as const
 
+const STATE = { stopped: "Stopped", archived: "Archived" } as const
+
 const elapsed = (ms: number) => {
   const seconds = Math.max(0, Math.round(ms / 1000))
 
@@ -386,18 +386,22 @@ function Helper({ title, child, delegation }: { title: string; child: VibestSess
   const status = shownStatus(child)
   const working = status === "working"
   const execution = child.session.execution
-  const finished = !working && execution?.outcome === "completed"
+  const state = child.session.state
+  const queued = !working && state === "queued"
+  const finished = !working && !queued && execution?.outcome === "completed"
   const took = elapsed((working ? Date.now() : child.session.activeAt) - child.session.createdAt)
 
   const word = working
     ? "Working"
-    : finished
-      ? `Done in ${took}`
-      : child.session.state === "queued"
-        ? "Queued"
-        : execution?.outcome
-          ? OUTCOME[execution.outcome]
-          : statusLabel(status)
+    : queued
+      ? "Queued"
+      : state === "archived" || state === "stopped"
+        ? STATE[state]
+        : finished
+          ? `Done in ${took}`
+          : execution?.outcome
+            ? OUTCOME[execution.outcome]
+            : statusLabel(status)
 
   return (
     <TaskCard
@@ -439,6 +443,17 @@ function DelegatedRun({
 
   const full = read.data
   const ack = full?.type === "dynamic-tool" && full.state === "output-available" ? ackOf(full.output) : undefined
+  const environmentId = ack?.environmentId ?? where.environmentId
+
+  const listed = delegation.sessions.find(
+    (s) => s.session.sessionId === ack?.sessionId && s.session.environmentId === environmentId,
+  )
+
+  const fetched = useQuery({
+    queryKey: sessionKey(environmentId, ack?.sessionId ?? ""),
+    queryFn: () => api.session(ack!.sessionId, environmentId),
+    enabled: ack !== undefined && listed === undefined,
+  })
 
   if (!read.isPending && ack === undefined)
     return (
@@ -447,13 +462,21 @@ function DelegatedRun({
       </ChatTurn>
     )
 
-  const environmentId = ack?.environmentId ?? where.environmentId
+  const session = fetched.data?.session
 
-  const child = delegation.sessions.find(
-    (s) => s.session.sessionId === ack?.sessionId && s.session.environmentId === environmentId,
-  )
+  const child: VibestSession | undefined =
+    listed ??
+    (session && {
+      session,
+      local: false,
+      parent: session.parentSessionId,
+      address: null,
+      status: "unknown",
+      branch: "",
+    })
 
-  const title = RUN_TITLE.exec(command)?.[1] ?? child?.session.title ?? "Delegated task"
+  const quoted = RUN_TITLE.exec(command)
+  const title = quoted?.[1] ?? quoted?.[2] ?? child?.session.title ?? "Delegated task"
 
   return (
     <>

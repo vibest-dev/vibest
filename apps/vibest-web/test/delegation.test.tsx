@@ -4,7 +4,7 @@ import { claudeTranscript } from "@vibest/plugin-harnesses/claude-transcript"
 import { Transcript as T } from "@vibest/schema/transcript"
 import { afterEach, describe, expect, it } from "vitest"
 
-import { connected, FINISHER, recorded, RUNNER, STUCK, transcriptPage } from "./fixtures.ts"
+import { connected, FINISHER, recorded, RUNNER, sessions, STUCK, transcriptPage } from "./fixtures.ts"
 import { mount } from "./harness.tsx"
 
 const TRANSCRIPT = `GET /api/experimental/session/${RUNNER}/transcript`
@@ -36,8 +36,36 @@ const claudeCall = (id: string, command: string, result: string, isError = false
 
 const ack = (sessionId: string) => JSON.stringify({ sessionId, environmentId: null })
 
-const open = async (messages: readonly T.Message[]) => {
+const GONE = "ses_000000000009TestTestTestTe"
+
+const gone = (state: "archived" | "queued") =>
+  [
+    `GET /api/session/${GONE}`,
+    {
+      session: {
+        ...sessions.find((s) => s.sessionId === FINISHER)!,
+        sessionId: GONE,
+        title: "Gone reviewer",
+        state,
+        execution: { executionId: 1, outcome: "completed" as const, summary: "Old reply", endedAt: 5 },
+      },
+      reply: null,
+    },
+  ] as const
+
+const card = () =>
+  waitFor(() => {
+    const found = document.querySelector<HTMLElement>("[data-slot=task-card]")
+
+    expect(found).not.toBeNull()
+
+    return found!
+  })
+
+const open = async (messages: readonly T.Message[], extra: ReadonlyArray<readonly [string, object]> = []) => {
   const answers = recorded()
+
+  for (const [route, answer] of extra) answers.set(route, answer)
 
   answers.set(
     TRANSCRIPT,
@@ -123,5 +151,36 @@ describe("Delegated runs", () => {
         .getAttribute("href"),
     ).toContain(STUCK)
     expect(within(card).queryByText(/Done/)).toBeNull()
+  })
+
+  it("a helper no longer listed (archived) is fetched by the printed id, with its title from a single-quoted --title", async () => {
+    await open(
+      claudeTranscript(
+        lines(chained([...claudeCall("t1", "vibest run --title 'Review it' -- check vibest run --help", ack(GONE))])),
+      ),
+      [gone("archived")],
+    )
+
+    const found = await card()
+
+    await waitFor(() => expect(found.textContent).toContain("Archived"))
+    expect(within(found).getByText("Review it")).toBeDefined()
+    expect(
+      within(found)
+        .getByRole("link", { name: /Gone reviewer/ })
+        .getAttribute("href"),
+    ).toContain(GONE)
+  })
+
+  it("a queued follow-up shows Queued, not the previous Done reply", async () => {
+    await open(claudeTranscript(lines(chained([...claudeCall("t1", 'vibest run --title "Again" -- go', ack(GONE))]))), [
+      gone("queued"),
+    ])
+
+    const found = await card()
+
+    await waitFor(() => expect(found.textContent).toContain("Queued"))
+    expect(found.textContent).not.toContain("Done")
+    expect(found.textContent).not.toContain("Old reply")
   })
 })
