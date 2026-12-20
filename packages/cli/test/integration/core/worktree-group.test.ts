@@ -12,6 +12,7 @@ import { sameWorktreeBucket } from "@vibest/core/paths"
 import { Session as CoreSession } from "@vibest/core/session"
 import { SessionStore } from "@vibest/core/session/store"
 import { repositoryDirectoryName } from "@vibest/core/worktree"
+import { WorktreeLocation } from "@vibest/core/worktree/location"
 import { FakeRuntime } from "@vibest/plugin/fakes/fake-runtime"
 import { Layout } from "@vibest/schema/layout"
 import { Session, type HarnessId } from "@vibest/schema/session"
@@ -318,5 +319,44 @@ describe("repository-grouped worktrees at worktrees/<repository name>/<4 hex>: a
       assert.lengthOf(yield* herdr.callsTo("open"), 1)
     }),
     held.options,
+  )
+})
+
+describe("worktree.directory in vibest.json", () => {
+  test(
+    "a new worktree lands under the configured parent, which is created when its own parent exists",
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem
+      const path = yield* Path.Path
+      const layout = yield* Layout
+      const sessions = yield* CoreSession.Service
+      const repo = yield* makeRepository
+      const parent = path.join(layout.home, "elsewhere")
+      yield* (yield* WorktreeLocation.Service).configure({ directory: parent })
+      const { sessionId: id } = yield* sessions.run(yield* runInput(repo))
+      assert.strictEqual(yield* directoryOf(id), path.join(parent, yield* repositoryDirectoryName(repo), "ab01"))
+      assert.isTrue(yield* fs.exists(path.join(parent, yield* repositoryDirectoryName(repo), "ab01")))
+    }),
+    () => ({ crypto: scriptedLeaves(["ab01"]) }),
+  )
+
+  test(
+    "a configured parent whose own parent is missing refuses the run and creates nothing",
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem
+      const path = yield* Path.Path
+      const layout = yield* Layout
+      const sessions = yield* CoreSession.Service
+      const repo = yield* makeRepository
+      const parent = path.join(layout.home, "unmounted", "worktrees")
+      yield* (yield* WorktreeLocation.Service).configure({ directory: parent })
+      const failed = yield* Effect.flip(sessions.run(yield* runInput(repo)))
+      assert.strictEqual(failed._tag, "ExecutionAllocationFailed")
+      assert.strictEqual(
+        failed.message,
+        `worktree.directory in vibest.json resolves to ${parent}, which does not exist and cannot be created (is its volume mounted?)`,
+      )
+      assert.isFalse(yield* fs.exists(path.join(layout.home, "unmounted")))
+    }),
   )
 })

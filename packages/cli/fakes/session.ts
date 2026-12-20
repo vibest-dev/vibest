@@ -39,6 +39,7 @@ import { Reconcile } from "@vibest/core/session/reconcile"
 import { Sends } from "@vibest/core/session/sends"
 import { SessionStore } from "@vibest/core/session/store"
 import { Git } from "@vibest/core/worktree/git"
+import { WorktreeLocation } from "@vibest/core/worktree/location"
 import { agentPlugin } from "@vibest/plugin-builtins/agent"
 import { guardPlugin } from "@vibest/plugin-builtins/guard"
 import { runtimeChoicePlugin } from "@vibest/plugin-builtins/runtime-choice"
@@ -381,6 +382,7 @@ export const sessionLayer = (replacements: LayerNode.Replacements = [], plugins 
       UpdateCheck.node,
       HeapDump.node,
       WebLogin.node,
+      WorktreeLocation.node,
       plugins.host,
       Agents.node,
       readyOnStart,

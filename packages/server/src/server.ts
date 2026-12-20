@@ -3,6 +3,7 @@ import { App } from "@vibest/core/app"
 import { PlatformNode } from "@vibest/core/effect/platform"
 import { Identity } from "@vibest/core/identity"
 import { Processes } from "@vibest/core/runtime/processes"
+import { WorktreeLocation } from "@vibest/core/worktree/location"
 import { VibestApi } from "@vibest/protocol/api"
 import { LayerNode } from "@vibest/util/layer-node"
 import { Context, Effect, Layer } from "effect"
@@ -148,6 +149,7 @@ export const handlerDeps = [
   WebLogin.node,
   App.node,
   Identity.node,
+  WorktreeLocation.node,
   PlatformNode.childProcessSpawner,
   PlatformNode.fileSystem,
   PlatformNode.layout,

@@ -19,6 +19,8 @@ import {
 } from "@vibest/client/client"
 import { SocketConnector } from "@vibest/client/socket-connector"
 import { nodeUnixHttpClient } from "@vibest/client/unix-http.node"
+import { Config as ConfigFile } from "@vibest/schema/config"
+import { ConfigWorktree } from "@vibest/schema/config/worktree"
 import { Layout, VibestCommand } from "@vibest/schema/layout"
 import { Detail, Taken } from "@vibest/schema/session"
 import {
@@ -30,6 +32,7 @@ import {
   FileSystem,
   Layer,
   Option,
+  Path,
   Predicate,
   Ref,
   Schedule,
@@ -295,19 +298,48 @@ const reportSession = Effect.fn("reportSession")(function* (sessionId: string) {
   yield* pi.handle("agent_end", (_event, ctx) => send(ctx))
 })
 
-const inside = (root: string, dir: string) => {
-  const relative = path.relative(root, dir)
-
-  return relative !== "" && !relative.startsWith("..") && !path.isAbsolute(relative)
-}
-
-const trustWorktrees = Effect.gen(function* () {
+const trustWorktrees = Effect.fn("trustWorktrees")(function* (sessionId: string) {
   const pi = yield* Pi
   const layout = yield* Layout
   const fs = yield* FileSystem.FileSystem
-  const worktrees = yield* fs.realPath(layout.worktrees).pipe(Effect.orElseSucceed(() => layout.worktrees))
+  const pathService = yield* Path.Path
+  const userHome = yield* Config.String("HOME").pipe(Effect.orElseSucceed(() => path.dirname(layout.home)))
+
+  const real = (directory: string) => fs.realPath(directory).pipe(Effect.orElseSucceed(() => directory))
+
+  const projectDirectory = Effect.gen(function* () {
+    const headers = yield* claimHeaders(Claim.session({ sessionId, harness: "pi", pluginVersion: VERSION }))
+    const client = yield* connect(layout.socket)
+    const page = yield* withHeaders(client["server.project"]["project.list"]({ query: {} }), headers)
+
+    return page.data[0]?.directory
+  }).pipe(
+    Effect.timeout("1 second"),
+    Effect.orElseSucceed(() => undefined),
+  )
+
+  const managed = (cwd: string) =>
+    Effect.gen(function* () {
+      const directory = yield* fs.readFileString(layout.config).pipe(
+        Effect.map((text) => ConfigFile.diagnose(ConfigFile.parse(text)).worktree?.directory),
+        Effect.orElseSucceed(() => undefined),
+      )
+
+      const project =
+        directory !== undefined && ConfigWorktree.isRelative(pathService, directory)
+          ? yield* projectDirectory
+          : undefined
+
+      return yield* ConfigWorktree.owned(
+        pathService,
+        real,
+        { directory, worktrees: layout.worktrees, userHome, project },
+        cwd,
+      )
+    })
+
   yield* pi.handle("project_trust", (e) =>
-    Effect.succeed({ trusted: inside(worktrees, e.cwd) || inside(layout.worktrees, e.cwd) ? "yes" : "undecided" }),
+    Effect.map(managed(e.cwd), (yes) => ({ trusted: yes ? ("yes" as const) : ("undecided" as const) })),
   )
 })
 
@@ -315,7 +347,7 @@ const terminal = (sessionId: string): Role =>
   Layer.effectDiscard(
     Effect.gen(function* () {
       const pi = yield* Pi
-      yield* trustWorktrees
+      yield* trustWorktrees(sessionId)
       yield* pi.handle("resources_discover", () => Effect.succeed({ skillPaths: [skillsDir] }))
       yield* reportSession(sessionId)
     }),

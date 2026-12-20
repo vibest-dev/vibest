@@ -114,6 +114,10 @@ export const supervise = Effect.fnUntraced(function* (
   }
 
   const watcher = yield* openWatcher(notify)
+  yield* sources.changes.pipe(
+    Stream.runForEach((file) => Effect.sync(() => notify(file))),
+    Effect.forkScoped,
+  )
   const lock = yield* Semaphore.make(1)
   let users: ReadonlyArray<Candidate> = []
   let activated: string | undefined
