@@ -1,6 +1,6 @@
 import { type ProjectGroup } from "@vibest/state/project-groups"
 import { projectStatus } from "@vibest/state/project-status"
-import { relativeTime, STATUS_LABEL, STATUS_TONE } from "@vibest/state/vibest-model"
+import { relativeTime, STATUS_TONE } from "@vibest/state/vibest-model"
 import { h_flex, HoverCard, v_flex } from "gpui-base"
 import { type Color, type Context, div, type Element, svg } from "gpui-kit"
 import { home } from "herdr"
@@ -13,7 +13,7 @@ import type { HubPage } from "../../shared/hub-data.ts"
 import { CHROME_ICON, iconButton, INLINE_ICON } from "../../shared/icon-button.ts"
 import { machineIcon } from "../../shared/machine-icons.ts"
 import type { ProjectTiles } from "../../shared/project-tile.ts"
-import { openProject, openProjectNewMenu, type Selected, showHub } from "../../shared/session-ui.ts"
+import { openProject, openProjectNewMenu, type Selected, showHub, statusText } from "../../shared/session-ui.ts"
 import { BODY, META, SECTION } from "../../shared/text-size.ts"
 import type { Theme } from "../../shared/theme-colors.ts"
 import { CLEAR, RADIUS } from "../../shared/tokens.ts"
@@ -135,8 +135,7 @@ export class ProjectsView {
     const on = ui.selected?.group.key === g.key
     const hovered = ui.hovered === id
     const status = projectStatus(g.sessions, 0)
-    const label = STATUS_LABEL[status]
-    const tone = label === null ? null : t[STATUS_TONE[status]]
+    const label = statusText(t, status)
 
     const project = projectName(g)
 
@@ -145,7 +144,7 @@ export class ProjectsView {
         cx.stop_propagation()
         openProjectContextMenu(g)
       })
-      .child(this.mark(g, tone, on ? t.selected : t.chrome, label ?? undefined))
+      .child(this.mark(g, null, on ? t.selected : t.chrome))
       .child(this.title(g.label, true).font_medium())
 
     const tile = this.mark(g, null, t.popover)
@@ -171,11 +170,13 @@ export class ProjectsView {
     }
 
     return withCard(
-      row.when(hovered, (el) =>
-        el.child(
-          iconButton(t, `new-${g.key}`, "plus", controlName("New session in", project), () => openProjectNewMenu(g)),
-        ),
-      ),
+      row
+        .when(hovered, (el) =>
+          el.child(
+            iconButton(t, `new-${g.key}`, "plus", controlName("New session in", project), () => openProjectNewMenu(g)),
+          ),
+        )
+        .when(!hovered && label !== null, (el) => el.child(label!)),
     )
   }
 
