@@ -71,13 +71,16 @@ describe("Update.restart", () => {
         const ended = Effect.forEach([ROOT, CHILD, REMOTE_CHILD], (id) =>
           store.getSession(id).pipe(Effect.map((row) => row?.process?.endReason === "restart")),
         ).pipe(Effect.tap(() => Effect.yieldNow))
+
         yield* Effect.repeat(ended, { until: (all) => all.every(Boolean) })
 
         const sql = yield* SqlClient.SqlClient
+
         const sent = yield* sql<{
           recipient: string
           text: string
         }>`SELECT recipient_session_id AS recipient, text FROM inbox`
+
         assert.deepStrictEqual(sent, [{ recipient: ROOT, text: Update.continueText("9.9.9") }])
       }).pipe(Effect.provide(layer)),
   )
