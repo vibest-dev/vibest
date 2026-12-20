@@ -120,6 +120,7 @@ describe("loudest", () => {
   it("ranks blocked, working, idle", () => {
     expect(loudest(["idle", "working"])).toBe("working")
     expect(loudest(["working", "blocked"])).toBe("blocked")
+    expect(loudest(["working", "done"])).toBe("done")
     expect(loudest([])).toBe("idle")
   })
 })
