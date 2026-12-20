@@ -1,3 +1,4 @@
+import type { Attention } from "@vibest/schema/attention"
 import { expect, it } from "vitest"
 
 import { hubEvent, hubListed, NO_HUB } from "./hub-data.ts"
@@ -5,7 +6,7 @@ import { hubEvent, hubListed, NO_HUB } from "./hub-data.ts"
 const LOCAL = "00000000-0000-4000-8000-000000000001"
 const MINI = "00000000-0000-4000-8000-000000000002"
 
-const ask = (n: number, updatedAt: number) => ({
+const ask = (n: number, updatedAt: number): typeof Attention.Info.Encoded => ({
   attentionId: `att_${n.toString(16).padStart(12, "0")}FixtureFixture`,
   projectId: "prj_000000000001FixtureFixture",
   sessionId: null,

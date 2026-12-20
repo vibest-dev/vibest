@@ -1,5 +1,6 @@
 import type { Socket } from "net"
 
+import type { Attention } from "@vibest/schema/attention"
 import { LOCAL, MINI, environmentOf, sessionOf } from "@vibest/state/fakes/vibest-mock"
 import { type Item, type Lists, viewOf } from "@vibest/state/watch-state"
 import { expect, it } from "vitest"
@@ -8,7 +9,14 @@ import type { HubData, HubLists } from "./hub-data.ts"
 import { VibestFeed, type FeedHost, STATE } from "./vibest-feed.ts"
 import { CACHE, VIEW } from "./view-state-slots.ts"
 
-const NO_LISTS = { projects: [], sessions: [], statuses: [], harnesses: [], attention: [], automations: [] }
+const NO_LISTS: Lists & HubLists = {
+  projects: [],
+  sessions: [],
+  statuses: [],
+  harnesses: [],
+  attention: [],
+  automations: [],
+}
 
 interface FakeContext {
   readonly spawn: (task: (cx: FakeContext) => Promise<void>) => void
@@ -204,7 +212,7 @@ it("does not apply the lists a read of a dropped connection answers after the ne
   expect(feed.state.sessions.map((s) => s.session.title)).toEqual(["new"])
 })
 
-const ASK = {
+const ASK: typeof Attention.Info.Encoded = {
   attentionId: "att_000000000001FixtureFixture",
   projectId: "prj_000000000001FixtureFixture",
   sessionId: null,

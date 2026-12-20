@@ -12,7 +12,7 @@ use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use tokio::sync::{Notify, watch};
-use vibest_api::types::{AttentionInfo, Event, IssueInfo};
+use vibest_api::types::{AttentionInfo, AttentionInfoResolvedAt, Event, IssueInfo};
 use vibest_state::Watched;
 use vibest_state::watch::{RECONNECTING, apply_event, apply_lists, empty_state, with_inventory};
 
@@ -156,7 +156,7 @@ impl<A: Api> Live<A> {
                     .entry((e.environment_id.to_string(), item.project_id.to_string()))
                     .or_default();
                 list.retain(|each| each.attention_id != item.attention_id);
-                if item.resolved_at.is_none() {
+                if matches!(item.resolved_at, AttentionInfoResolvedAt::Null) {
                     list.insert(0, item.clone());
                 }
                 return Some(true);
