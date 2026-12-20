@@ -27,6 +27,23 @@ func Run(args []string) int {
 	return code
 }
 
+// groupCommands lists the root's commands under commandGroups and hides cobra's help command, which still
+// answers vibest help <command>. Cobra's usage template lists a command named help even when it is hidden, so the
+// template drops that one condition; the help command joins the last group so no "Additional Commands" heading is left.
+func groupCommands(root *cobra.Command) {
+	for _, group := range commandGroups {
+		root.AddGroup(&cobra.Group{ID: group.title, Title: group.title})
+	}
+	root.SetHelpCommandGroupID(commandGroups[len(commandGroups)-1].title)
+	root.InitDefaultHelpCmd()
+	for _, c := range root.Commands() {
+		if c.Name() == "help" {
+			c.Hidden = true
+		}
+	}
+	root.SetUsageTemplate(strings.ReplaceAll(root.UsageTemplate(), ` (or .IsAvailableCommand (eq .Name "help"))`, ` .IsAvailableCommand`))
+}
+
 func commandOf(m *Matches) *cobra.Command {
 	if m == nil || m.root == nil {
 		return nil
@@ -195,6 +212,7 @@ func toCobra(spec *Command, path []string, code *int) *cobra.Command {
 		Long:              longText(spec),
 		Aliases:           spec.Aliases,
 		Hidden:            spec.Hide,
+		GroupID:           spec.Group,
 		DisableAutoGenTag: true,
 	}
 	for _, arg := range spec.options() {
@@ -202,6 +220,9 @@ func toCobra(spec *Command, path []string, code *int) *cobra.Command {
 	}
 	for _, sub := range spec.Subcommands {
 		c.AddCommand(toCobra(sub, append(slices.Clip(path), sub.Name), code))
+	}
+	if path == nil {
+		groupCommands(c)
 	}
 	positionals := spec.positionals()
 	if len(positionals) > 0 && len(positionals[0].Choices) > 0 {

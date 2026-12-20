@@ -30,7 +30,11 @@ value keeps the last; a positional that starts with `-` goes after `--`. A usage
 the command's usage on stderr; a local `vibest mcp` or `vibest automation` check that rejects the command before calling vibestd exits 2 as well, and a failure from vibestd still exits 1. Control characters in a usage error are escaped, so a crafted argument cannot write an escape
 sequence to the terminal. `-h`/`--help` works on every command and `help <command>` prints the same page;
 `-v`/`--version` is on the root only. `go/cli/help_facts_test.go` checks that every command, flag, alias and
-description is on its page, not the layout. The root page has PATHS and FOR AI AGENTS before the command list. A command that is one vibestd call is generated: `packages/protocol/script/gen-go.ts` reads
+description is on its page, not the layout. The root page has PATHS and FOR AI AGENTS before the command list. The list is in cobra's command groups, in this
+order: Session (run, send, ls, result, read, interrupt, stop, handoff, archive, session), Project (project, issue,
+attention, automation), Tools (mcp, skill) and Others (every other command). `commandGroups` in `go/cli/root.go`
+holds them, and a Go test fails for a visible root command in no group. Cobra's `help` command is hidden from the list;
+`vibest help <command>` still works. A command that is one vibestd call is generated: `packages/protocol/script/gen-go.ts` reads
 `packages/protocol/openapi.json` and writes `go/cli/endpoints.gen.go`, which turns each operation's `x-cli` extension (written as `described(…, { cli })` next
 to the endpoint in `packages/protocol/src/groups/*.ts`) into a subcommand whose arguments and flags are the request's
 path, query and body fields; `about` is its page and `brief` its line in a listing when the two differ. Query values
