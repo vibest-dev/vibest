@@ -1,13 +1,14 @@
 import { Link } from "@tanstack/react-router"
 import { type AgentStatus } from "@vibest/schema/session"
 import { type FocusItem, type VibestAttention, waitsForYou } from "@vibest/state/project-focus"
-import type { ProjectMember } from "@vibest/state/project-groups"
+import type { ProjectGroup } from "@vibest/state/project-groups"
 import { STATUS_TONE, statusLabel } from "@vibest/state/vibest-model"
 import {
   Alert,
   AlertDescription,
   AlertTitle,
   Button,
+  Chip,
   Empty,
   EmptyContent,
   EmptyDescription,
@@ -24,8 +25,8 @@ import {
 import { CircleAlertIcon, CircleCheckIcon, InboxIcon } from "lucide-react"
 import type * as React from "react"
 
-import type { ProjectData } from "./project-data.ts"
-import { projectLink, useAt, useResolve } from "./project-data.ts"
+import type { PlacedIssue, ProjectData } from "./project-data.ts"
+import { memberOn, useAt, useResolve } from "./project-data.ts"
 
 const TONE = { idle: "muted", working: "info", blocked: "warning", done: "success", unknown: "muted" } as const
 
@@ -78,7 +79,21 @@ export function NotFound({
   )
 }
 
-export function AttentionCard({ ask, asker }: { ask: VibestAttention; asker: string | null }) {
+export function MachineChip({ group, environmentId }: { group: ProjectGroup; environmentId: string }) {
+  const label = memberOn(group, environmentId).label
+
+  return label === null ? null : <Chip>{label}</Chip>
+}
+
+export function AttentionCard({
+  ask,
+  asker,
+  machine,
+}: {
+  ask: VibestAttention
+  asker: string | null
+  machine?: React.ReactNode
+}) {
   const resolve = useResolve()
   const at = useAt()(ask.projectId, ask.environmentId)
   const from = asker ?? "the agent"
@@ -89,6 +104,7 @@ export function AttentionCard({ ask, asker }: { ask: VibestAttention; asker: str
       <AlertTitle>{ask.summary}</AlertTitle>
       <AlertDescription>
         <Inline gap="sm" wrap>
+          {machine}
           {asker === null || ask.sessionId === null ? null : (
             <Text
               render={
@@ -135,13 +151,15 @@ export function AttentionCard({ ask, asker }: { ask: VibestAttention; asker: str
   )
 }
 
-function FocusTile({ item, member }: { item: FocusItem; member: ProjectMember }) {
+function FocusTile({ item, group, issues }: { item: FocusItem; group: ProjectGroup; issues: readonly PlacedIssue[] }) {
   const at = useAt()
   const session = item.session?.session
-  const own = projectLink(member)
+  const issue = item.kind === "issue" ? issues.find((i) => i.issueId === item.id) : undefined
+  const own = issue ? at(issue.projectId, issue.environmentId) : null
+  const environmentId = issue?.environmentId ?? session?.environmentId
 
   const link =
-    item.kind === "issue" ? (
+    own !== null ? (
       <Link params={{ ...own.params, issueId: item.id }} search={own.search} to="/p/$project/issues/$issueId" />
     ) : session ? (
       (() => {
@@ -159,7 +177,10 @@ function FocusTile({ item, member }: { item: FocusItem; member: ProjectMember })
 
   return (
     <Tile {...(link !== undefined && { render: link })}>
-      <Text>{item.title}</Text>
+      <Inline gap="sm">
+        <Text>{item.title}</Text>
+        {environmentId === undefined ? null : <MachineChip environmentId={environmentId} group={group} />}
+      </Inline>
       {item.detail ? (
         <Text size="xs" tone="muted" truncate>
           {item.detail}
@@ -174,12 +195,12 @@ const focusedFirst = (items: readonly FocusItem[], focusId: string | undefined):
 
 export function Overview({
   data,
-  member,
+  group,
   focusId,
   jumps,
 }: {
   data: ProjectData
-  member: ProjectMember
+  group: ProjectGroup
   focusId?: string
   jumps: React.ReactNode
 }) {
@@ -204,9 +225,14 @@ export function Overview({
             const ask = item.kind === "attention" ? attention.find((a) => a.attentionId === item.id) : undefined
 
             return ask ? (
-              <AttentionCard ask={ask} asker={item.session?.session.title ?? null} key={item.id} />
+              <AttentionCard
+                ask={ask}
+                asker={item.session?.session.title ?? null}
+                key={item.id}
+                machine={<MachineChip environmentId={ask.environmentId} group={group} />}
+              />
             ) : (
-              <FocusTile item={item} key={item.id} member={member} />
+              <FocusTile group={group} issues={data.issues} item={item} key={item.id} />
             )
           })}
         </Stack>
@@ -215,7 +241,7 @@ export function Overview({
         <Stack gap="sm">
           <SectionLabel tone="success">Ready to review</SectionLabel>
           {focus.toReview.map((item) => (
-            <FocusTile item={item} key={item.id} member={member} />
+            <FocusTile group={group} issues={data.issues} item={item} key={item.id} />
           ))}
         </Stack>
       ) : null}

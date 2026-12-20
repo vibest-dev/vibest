@@ -417,21 +417,6 @@ describe("Several machines", () => {
     await waitFor(() => expect(app.hanging.ended).toBeGreaterThanOrEqual(2))
     expect(app.hanging.most).toBe(1)
   })
-
-  it("counts and lists the viewed machine's issues only, not another machine's copy of the project", async () => {
-    const app = open("/", withPeer())
-
-    await waitForConnection(app)
-    app.push(connected(1))
-    app.push(connected(2, PEER))
-
-    await waitFor(() => expect(app.calls.some((c) => c.route === "GET /api/attention" && onPeer(c))).toBe(true))
-    await screen.findByRole("link", { name: "2 open issues" })
-    await new Promise((resolve) => setTimeout(resolve, 50))
-    expect(screen.getByRole("link", { name: "2 open issues" })).toBeDefined()
-    expect(screen.getByRole("link", { name: "Issues 2" })).toBeDefined()
-    expect(app.calls.some((c) => c.route === "GET /api/issue" && onPeer(c))).toBe(false)
-  })
 })
 
 describe("Scrolling", () => {
@@ -491,6 +476,24 @@ describe("Machines in the sidebar", () => {
 
     expect(rows).toHaveLength(1)
     expect(rows[0]!.getAttribute("href")).toBe(`/p/${PROJECT}`)
+    expect(within(list).getByLabelText("Also on m1")).toBeDefined()
+  })
+
+  it("merges the project's issues from every machine, so an issue only on m1 opens on m1", async () => {
+    const app = open(`/p/${PROJECT}/issues`, onTwo())
+
+    await waitForConnection(app)
+    app.push(connected(1))
+    app.push(connected(2, PEER))
+
+    const only = await screen.findByRole("link", { name: /Only on m1/ })
+
+    expect(only.getAttribute("href")).toBe(
+      `/p/${PROJECT}/issues/${issue(7, "Only on m1", "todo", RUNNER).issueId}?env=${PEER}`,
+    )
+    expect(within(only).getByText("m1")).toBeDefined()
+    expect(within(screen.getByRole("link", { name: /Live state/ })).queryByText("m1")).toBeNull()
+    expect(screen.getByRole("link", { name: "Issues 3" })).toBeDefined()
   })
 })
 
@@ -703,6 +706,7 @@ const onTwoMachines = () => {
     data: [{ ...ask, attentionId: "att_000000000009TestTestTestTe", sessionId: PEER_RUNNER, summary: "Peer ask?" }],
     cursor: {},
   })
+  answers.set(`GET /api/issue@${PEER}`, { data: [], cursor: {} })
   answers.set("GET /api/issue", {
     data: [
       { ...issues[0]!, sessions: [...issues[0]!.sessions, { environmentId: PEER, sessionId: PEER_RUNNER }] },
@@ -777,7 +781,7 @@ describe("Review fixes", () => {
     )
   })
 
-  it("counts only the viewed machine's requests and agents on the Overview", async () => {
+  it("shows every machine's requests and agents on the Overview, labelled with the machine", async () => {
     const app = open(`/p/${PROJECT}`, onTwoMachines())
 
     await waitForConnection(app)
@@ -787,8 +791,13 @@ describe("Review fixes", () => {
     await screen.findByText("Approve the web UI spec?")
     await waitFor(() => expect(app.calls.some((c) => c.route === "GET /api/session" && onPeer(c))).toBe(true))
     await new Promise((resolve) => setTimeout(resolve, 50))
-    expect(screen.queryByText("Peer ask?")).toBeNull()
-    expect(screen.getByText("2 waiting for you")).toBeDefined()
+    const peerAsk = await screen.findByText("Peer ask?")
+
+    expect(within(peerAsk.closest("[role=alert]") as HTMLElement).getByText("m1")).toBeDefined()
+    expect(
+      within(screen.getByText("Approve the web UI spec?").closest("[role=alert]") as HTMLElement).queryByText("m1"),
+    ).toBeNull()
+    expect(screen.getByText("3 waiting for you")).toBeDefined()
     expect(screen.getByText(/^1 working$/)).toBeDefined()
   })
 

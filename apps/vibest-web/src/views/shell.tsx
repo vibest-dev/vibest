@@ -1,10 +1,11 @@
 import { Link, Outlet, useMatches } from "@tanstack/react-router"
-import type { ProjectGroup } from "@vibest/state/project-groups"
+import { otherEnvironments, type ProjectGroup } from "@vibest/state/project-groups"
 import { projectMark } from "@vibest/state/project-mark"
 import { projectStatus } from "@vibest/state/project-status"
 import { STATUS_LABEL } from "@vibest/state/vibest-model"
 import {
   ColorDot,
+  Glyph,
   Inline,
   Logo,
   MainScroll,
@@ -31,7 +32,7 @@ import {
   TopBar,
   useSidebar,
 } from "@vibest/ui"
-import { InboxIcon, PlusIcon, TimerIcon } from "lucide-react"
+import { InboxIcon, MonitorIcon, PlusIcon, TimerIcon } from "lucide-react"
 
 import { useLive } from "../app.tsx"
 import { StatusWord } from "./common.tsx"
@@ -42,13 +43,10 @@ function ProjectItem({ group, current }: { group: ProjectGroup; current: Current
   const { setOpenMobile } = useSidebar()
   const member = group.members[0]!
 
-  const active = group.members.some(
-    (m) =>
-      current.project === m.project.project.projectId &&
-      (current.env ?? null) === (m.label === null ? null : m.environmentId),
-  )
-
+  const active = group.members.some((m) => current.project === m.project.project.projectId)
   const status = projectStatus(group.sessions, 0)
+  const elsewhere = [...new Set(otherEnvironments(group).map((m) => m.label))]
+  const on = group.members.some((m) => m.label === null) ? "Also on" : "On"
 
   return (
     <SidebarMenuItem>
@@ -60,18 +58,20 @@ function ProjectItem({ group, current }: { group: ProjectGroup; current: Current
         <ColorDot color={projectMark(group.label).color} />
         <span>{group.label}</span>
       </SidebarMenuButton>
-      {STATUS_LABEL[status] === null ? null : (
+      {elsewhere.length > 0 || STATUS_LABEL[status] !== null ? (
         <SidebarMenuBadge>
-          <StatusWord status={status} />
+          <Inline gap="xs">
+            {elsewhere.length > 0 ? <Glyph icon={MonitorIcon} label={`${on} ${elsewhere.join(", ")}`} /> : null}
+            {STATUS_LABEL[status] === null ? null : <StatusWord status={status} />}
+          </Inline>
         </SidebarMenuBadge>
-      )}
+      ) : null}
     </SidebarMenuItem>
   )
 }
 
 interface Current {
   readonly project: string | undefined
-  readonly env: string | undefined
 }
 
 function Projects({ current }: { current: Current }) {
@@ -181,7 +181,7 @@ export function Shell() {
             <SidebarGroup>
               <GlobalEntries routeId={leaf?.routeId} />
             </SidebarGroup>
-            <Projects current={{ project: current, env: search.env }} />
+            <Projects current={{ project: current }} />
           </SidebarContent>
           <SidebarFooter>
             <ThemeToggle />

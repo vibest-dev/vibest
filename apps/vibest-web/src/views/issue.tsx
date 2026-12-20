@@ -132,9 +132,9 @@ export function IssueView({
           {linked.length === 0 ? <Text tone="muted">No agent works on this issue.</Text> : null}
           {linked.map((card) => (
             <AgentTile
+              issuesOn={() => found.member}
               card={card}
               key={card.session.session.sessionId}
-              issuesOn={found.member}
               member={
                 found.group.members.find((m) => m.environmentId === card.session.session.environmentId) ?? found.member
               }
