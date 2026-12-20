@@ -1,0 +1,22 @@
+# cargo deny check: licenses, advisories, bans and sources of every crate in Cargo.lock.
+# GPL crates (Zed's markdown, editor and terminal) are refused: only the permissive licenses below are allowed.
+
+[graph]
+targets = ["aarch64-apple-darwin"]
+all-features = true
+
+[licenses]
+allow = ["Apache-2.0", "MIT", "MIT-0", "BSD-2-Clause", "BSD-3-Clause", "ISC", "Unicode-3.0", "Zlib"]
+# Build-time only (typify's dependency tree), not in the app: MPL-2.0 is file-level copyleft, not GPL.
+exceptions = [{ allow = ["MPL-2.0"], crate = "version-ranges" }]
+
+[advisories]
+yanked = "deny"
+
+[bans]
+multiple-versions = "allow"
+wildcards = "deny"
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"

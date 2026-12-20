@@ -1,4 +1,5 @@
 node_modules/
+apps/vibest-desktop/target/
 dist/
 go/vibest
 .turbo/
