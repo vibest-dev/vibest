@@ -18,7 +18,12 @@ vibest-api = { path = "../api" }
 vibest-state = { path = "../state" }
 
 [dev-dependencies]
-gpui-kit = { version = "=1.0.0", default-features = false, features = ["gpui-pre", "component", "assets", "test-support"] }
+gpui-kit = { version = "=1.0.0", default-features = false, features = [
+  "gpui-pre",
+  "component",
+  "assets",
+  "test-support",
+] }
 bytes = "1"
 http-body-util = "0.1"
 hyper = { version = "1", features = ["server", "http1"] }

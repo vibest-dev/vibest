@@ -6,7 +6,19 @@ targets = ["aarch64-apple-darwin"]
 all-features = true
 
 [licenses]
-allow = ["0BSD", "Apache-2.0", "BSD-2-Clause", "BSD-3-Clause", "BSL-1.0", "CC0-1.0", "ISC", "MIT", "MIT-0", "Unicode-3.0", "Zlib"]
+allow = [
+  "0BSD",
+  "Apache-2.0",
+  "BSD-2-Clause",
+  "BSD-3-Clause",
+  "BSL-1.0",
+  "CC0-1.0",
+  "ISC",
+  "MIT",
+  "MIT-0",
+  "Unicode-3.0",
+  "Zlib",
+]
 # Build-time only, not in the app: MPL-2.0 is file-level copyleft, not GPL. version-ranges is in typify's tree, cbindgen
 # generates GPUI's macOS headers, option-ext is under rust-embed's derive macro.
 exceptions = [
