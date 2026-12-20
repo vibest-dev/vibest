@@ -8,17 +8,14 @@ use gpui_kit::{AssetSource, Result, SharedString};
 icon_assets!(
     Extra,
     [
-        CircleAlert,
+        Circle,
         CircleDashed,
         CircleDot,
         CircleDotDashed,
-        CircleX,
-        Folder,
-        FolderOpen,
+        Columns3,
         Layers,
-        Monitor,
-        PanelLeft,
-        Users
+        List,
+        ListFilter
     ]
 );
 

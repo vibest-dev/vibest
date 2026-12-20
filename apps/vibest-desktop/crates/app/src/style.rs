@@ -1,5 +1,6 @@
-//! Registers the web client's tokens (crate::theme, from packages/ui/tokens.json) as GPUI Kit's light and dark themes,
-//! so Kit components draw in the coss look, and whichever mode the system switches to loads them.
+//! The herdr-app vibest palettes (crate::theme) as GPUI Kit's light and dark themes, so Kit components draw in the same
+//! colours, whichever mode the system switches to; and the sizes the herdr-app vibest layout uses
+//! (apps/vibest-herdr-app-layout/src/shared/tokens.ts, text-size.ts, metrics.ts).
 
 use std::rc::Rc;
 
@@ -7,7 +8,33 @@ use gpui_kit::component::{Theme as Kit, ThemeConfig, ThemeMode};
 use gpui_kit::{App, Hsla, Window, rgba};
 use serde_json::json;
 
-use crate::theme::{DARK, LIGHT, Rgba, Theme};
+use crate::theme::{DARK, LIGHT, Palette, Rgba};
+
+pub const TITLE: f32 = 18.;
+pub const SECTION: f32 = 13.;
+pub const BODY: f32 = 14.;
+pub const META: f32 = 12.;
+
+pub const RADIUS: f32 = 8.;
+pub const RADIUS_SMALL: f32 = 4.;
+/// A pane's gap to the window edge and to the pane beside it.
+pub const EDGE: f32 = 6.;
+pub const CARD_INSET_X: f32 = 12.;
+pub const CARD_INSET_Y: f32 = 6.;
+pub const CONTROL_INSET_X: f32 = 8.;
+pub const SECTION_GAP: f32 = 8.;
+pub const CARD_STACK_GAP: f32 = 4.;
+pub const INLINE_GAP: f32 = 8.;
+pub const INLINE_GAP_TIGHT: f32 = 4.;
+pub const ROW_HEIGHT: f32 = 24.;
+pub const TAB_HEIGHT: f32 = 28.;
+pub const HEADING_HEIGHT: f32 = 28.;
+pub const CARD_ROW_HEIGHT: f32 = 36.;
+pub const HIT_BOX: f32 = 24.;
+pub const CHROME_ICON: f32 = 16.;
+pub const INLINE_ICON: f32 = 14.;
+/// The terminal's font, present on every Mac.
+pub const MONO: &str = "Menlo";
 
 pub fn color(c: Rgba) -> Hsla {
     rgba(c.0).into()
@@ -20,63 +47,57 @@ pub fn hex(c: &str) -> Hsla {
     ))
 }
 
-/// The tokens of the mode Kit draws in.
-pub fn tokens(cx: &App) -> &'static Theme {
+/// The palette of the mode Kit draws in.
+pub fn palette(cx: &App) -> &'static Palette {
     match Kit::global(cx).is_dark() {
         true => &DARK,
         false => &LIGHT,
     }
 }
 
-/// Kit's theme file for one mode: token colours under Kit's keys, radii from the tokens.
-pub fn config(t: &Theme, mode: ThemeMode) -> ThemeConfig {
-    let c = &t.colors;
+/// Kit's theme file for one mode: palette colours under Kit's keys. Primary buttons are solid ink on paper, as
+/// herdr-app's action pills.
+pub fn config(p: &Palette, mode: ThemeMode) -> ThemeConfig {
     let h = |c: Rgba| format!("#{:08x}", c.0);
     let colors = json!({
-        "background": h(c.background),
-        "foreground": h(c.foreground),
-        "border": h(c.border),
-        "input.border": h(c.input),
-        "ring": h(c.ring),
-        "muted.background": h(c.muted),
-        "muted.foreground": h(c.muted_foreground),
-        "accent.background": h(c.accent),
-        "accent.foreground": h(c.accent_foreground),
-        "primary.background": h(c.primary),
-        "primary.foreground": h(c.primary_foreground),
-        "secondary.background": h(c.secondary),
-        "secondary.hover.background": h(c.accent),
-        "secondary.active.background": h(c.accent),
-        "secondary.foreground": h(c.secondary_foreground),
-        "popover.background": h(c.popover),
-        "popover.foreground": h(c.popover_foreground),
-        "sidebar.background": h(c.sidebar),
-        "sidebar.foreground": h(c.sidebar_foreground),
-        "sidebar.accent.background": h(c.sidebar_accent),
-        "sidebar.accent.foreground": h(c.sidebar_accent_foreground),
-        "sidebar.border": h(c.sidebar_border),
-        "sidebar.primary.background": h(c.sidebar_primary),
-        "sidebar.primary.foreground": h(c.sidebar_primary_foreground),
-        "list.hover.background": h(c.accent),
-        "list.active.background": h(c.sidebar_accent),
-        "title_bar.background": h(c.sidebar),
-        "title_bar.border": h(c.sidebar_border),
-        "window.border": h(c.border),
-        "danger.background": h(c.destructive),
-        "success.background": h(c.success),
-        "warning.background": h(c.warning),
-        "info.background": h(c.info),
-        "chart.1": h(c.chart_1),
-        "chart.2": h(c.chart_2),
-        "chart.3": h(c.chart_3),
-        "chart.4": h(c.chart_4),
-        "chart.5": h(c.chart_5),
+        "background": h(p.background),
+        "foreground": h(p.foreground),
+        "border": h(p.border),
+        "input.border": h(p.input),
+        "ring": h(p.accent),
+        "muted.background": h(p.hover),
+        "muted.foreground": h(p.muted),
+        "accent.background": h(p.hover),
+        "accent.foreground": h(p.foreground),
+        "primary.background": h(p.solid),
+        "primary.foreground": h(p.solid_foreground),
+        "secondary.background": h(p.hover),
+        "secondary.hover.background": h(p.selected),
+        "secondary.active.background": h(p.selected),
+        "secondary.foreground": h(p.foreground),
+        "popover.background": h(p.popover),
+        "popover.foreground": h(p.foreground),
+        "sidebar.background": h(p.chrome),
+        "sidebar.foreground": h(p.foreground),
+        "sidebar.accent.background": h(p.selected),
+        "sidebar.accent.foreground": h(p.foreground),
+        "sidebar.border": h(p.border),
+        "list.hover.background": h(p.hover),
+        "list.active.background": h(p.selected),
+        "title_bar.background": h(p.chrome),
+        "title_bar.border": h(p.border),
+        "window.border": h(p.border),
+        "selection.background": h(p.selection),
+        "danger.background": h(p.blocked),
+        "success.background": h(p.done),
+        "warning.background": h(p.blocked),
+        "info.background": h(p.working),
     });
     serde_json::from_value(json!({
         "name": format!("vibest {}", if mode.is_dark() { "dark" } else { "light" }),
         "mode": mode,
-        "radius": t.radius.lg as usize,
-        "radius.lg": t.radius.xl as usize,
+        "radius": RADIUS as usize,
+        "radius.lg": RADIUS as usize,
         "colors": colors,
     }))
     .expect("a Kit theme config")
@@ -93,4 +114,13 @@ pub fn apply(window: &mut Window, cx: &mut App) {
     window
         .observe_window_appearance(|window, cx| Kit::sync_system_appearance(Some(window), cx))
         .detach();
+}
+
+/// Switches between light and dark (the settings button).
+pub fn toggle_mode(window: &mut Window, cx: &mut App) {
+    let next = match Kit::global(cx).is_dark() {
+        true => ThemeMode::Light,
+        false => ThemeMode::Dark,
+    };
+    Kit::change(next, Some(window), cx);
 }
