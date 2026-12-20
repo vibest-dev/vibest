@@ -15,6 +15,7 @@ export default defineConfig({
       "@legendapp/list/react-native": path.join(import.meta.dirname, "test/legend-list.tsx"),
       "expo-symbols": path.join(import.meta.dirname, "test/native.tsx"),
       "expo-haptics": path.join(import.meta.dirname, "test/native.tsx"),
+      "react-native-safe-area-context": path.join(import.meta.dirname, "test/native.tsx"),
     },
   },
   test: {
