@@ -4,9 +4,8 @@ import { type Color, type Context, div, type Element, svg } from "gpui-kit"
 import { run } from "herdr"
 
 import { button, tabItem } from "../../shared/controls.ts"
-import { icon, iconButton, INLINE_ICON } from "../../shared/icon-button.ts"
+import { icon, iconButton } from "../../shared/icon-button.ts"
 import { RIGHT_PANEL } from "../../shared/layout-tree.ts"
-import { machineIcon } from "../../shared/machine-icons.ts"
 import { badged } from "../../shared/mark-tile.ts"
 import { EDGE } from "../../shared/metrics.ts"
 import { showSidebarButton } from "../../shared/sidebar-toggle.ts"
@@ -95,7 +94,6 @@ const tabElement = (t: Theme, tab: TopbarTab, ui: TopbarUi): Element => {
   const badge = tab.kind === "start" ? null : statusColor(t, tab.status)
 
   const harness = tab.kind === "session" ? tab.harness : null
-  const tabIcon = tab.kind === "session" && tab.label !== null ? machineIcon(tab.environmentId) : null
 
   return tabItem(`ws-tab-${tab.key}`, tab.controlName, active)
     .w(TAB_WIDTH)
@@ -118,14 +116,6 @@ const tabElement = (t: Theme, tab: TopbarTab, ui: TopbarUi): Element => {
       el.child(badged(HARNESS_TILE, toolTile(harness!.icon, HARNESS_TILE), badge, active ? t.selected : t.background)),
     )
     .when(harness === null && badge !== null, (el) => el.child(div().size(DOT).flex_none().rounded_full().bg(badge!)))
-    .when(tabIcon !== null, (el) =>
-      el.child(
-        svg(tabIcon)
-          .size(INLINE_ICON)
-          .flex_none()
-          .text_color(active ? t.muted : t.dim),
-      ),
-    )
     .child(div().flex_1().min_w(0).truncate().child(tab.title))
     .child(trailingSlot(t, tab, active, hovered, closable, ui))
     .map((el) => h_flex().id(`ws-tab-wrap-${tab.key}`).flex_none().tooltip(tab.controlName).child(el))
