@@ -1,33 +1,43 @@
-//! The window: a flat Projects sidebar and the page beside it (Project Overview, Agents, Issues, or Attention), with the
-//! connection banner on top. Behaviour follows apps/vibest-web/src/views (shell.tsx, project.tsx, common.tsx).
+//! The window, laid out like the herdr-app vibest layout (apps/vibest-herdr-app-layout): a light sidebar on the left
+//! and rounded panes on the chrome beside it. The page is Attention, Automation, or a project (its sessions' tabs, the
+//! selected session's terminal and the Overview, Agents and Issues panel). The connection banner sits on top.
 
+mod form;
+mod hub;
+mod parts;
 mod project;
 mod sidebar;
 
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use gpui_kit::assets::IconName;
 use gpui_kit::base::TestSupportExt as _;
 use gpui_kit::component::alert::Alert;
 use gpui_kit::component::button::{Button, ButtonVariants};
-use gpui_kit::component::empty::{Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyMediaVariant, EmptyTitle};
-use gpui_kit::component::{ActiveTheme, Icon, Sizable, h_flex, v_flex};
+use gpui_kit::component::input::InputState;
+use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
-    AnyElement, App, Context, FontWeight, Hsla, InteractiveElement, IntoElement, MouseButton, ParentElement, Render,
-    SharedString, StatefulInteractiveElement, Styled, Window, WindowControlArea, div, px,
+    AnyElement, Context, Entity, InteractiveElement, IntoElement, ParentElement, Render, Styled, Subscription, Window,
+    div, px,
 };
 use tokio::sync::watch;
 use vibest_state::groups::ProjectGroup;
-use vibest_state::model::{AgentStatus, status_label, status_tone};
+use vibest_state::model::{Session, shown_status};
 
+use crate::api::{Call, Calls};
 use crate::live::{Problem, Snapshot};
-use crate::model::{self, ProjectData, open_asks, project_data};
-use crate::style::{color, tokens};
+use crate::model::{self, ProjectData, ask_key, open_asks, project_data};
+use crate::style::{BODY, EDGE, palette};
+
+pub use parts::drag_area;
+use parts::{color, empty_state, pane};
 
 /// Starts vibest (`$SHELL -lc 'vibest server start'`) and wakes the connection loop.
 pub type Start = Arc<dyn Fn() + Send + Sync>;
 
+/// The project panel's tabs.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Tab {
     Overview,
@@ -37,13 +47,26 @@ pub enum Tab {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Page {
-    /// The first project's Overview.
+    /// The first project.
     Home,
     Attention,
+    Automation,
     Project {
         key: String,
         tab: Tab,
     },
+}
+
+/// An attention item: (environment id, attention id).
+pub type AskKey = (String, String);
+
+/// The selected session's terminal screen, read with `session.read` when the session changes.
+#[derive(Default)]
+struct Screen {
+    /// The session's key and what it last showed (its activity and status), to read again when that changes.
+    key: String,
+    stamp: String,
+    text: Option<String>,
 }
 
 pub struct Desktop {
@@ -51,36 +74,64 @@ pub struct Desktop {
     page: Page,
     /// Derived from the snapshot and the page once per change, not on every frame (hover and scrolling redraw too).
     groups: Vec<ProjectGroup>,
-    /// Open attention across every project.
+    /// Open attention across every project, without the items answered here.
     open: usize,
+    /// Active automations across every environment.
+    automations: usize,
     /// The open project's pages.
     project: Option<ProjectData>,
     starting: bool,
     start: Start,
-    show_finished: bool,
-    show_closed: bool,
+    calls: Calls,
     sidebar_open: bool,
+    // Attention.
+    selected_ask: Option<AskKey>,
+    hovered_ask: Option<AskKey>,
+    busy: HashSet<AskKey>,
+    /// Resolved or answered here, hidden until the next list read drops them.
+    done: HashSet<AskKey>,
+    forms: HashMap<AskKey, form::Form>,
+    // A project.
+    /// The selected session of each project group, by group key.
+    sessions: HashMap<String, String>,
+    screen: Screen,
+    panel_open: bool,
+    panel_full: bool,
+    board: bool,
+    closed_issues: bool,
+    show_finished: bool,
+    search: Option<(Entity<InputState>, Subscription)>,
 }
 
-/// The window's title-bar row: the traffic lights sit in the sidebar and the card's header is level with them.
-pub const TITLE_BAR: f32 = 52.;
-/// The card's gap to the window edge.
-pub const MARGIN: f32 = 6.;
-const HEADER: f32 = TITLE_BAR - 2. * MARGIN;
+/// The sidebar's top row: the traffic lights sit in it (main.rs places them).
+pub const TITLE_BAR: f32 = 40.;
 
 impl Desktop {
-    pub fn new(snapshot: Arc<Snapshot>, start: Start) -> Self {
+    pub fn new(snapshot: Arc<Snapshot>, start: Start, calls: Calls) -> Self {
         let mut desktop = Self {
             snapshot,
             page: Page::Home,
             groups: vec![],
             open: 0,
+            automations: 0,
             project: None,
             starting: false,
             start,
-            show_finished: false,
-            show_closed: false,
+            calls,
             sidebar_open: true,
+            selected_ask: None,
+            hovered_ask: None,
+            busy: HashSet::new(),
+            done: HashSet::new(),
+            forms: HashMap::new(),
+            sessions: HashMap::new(),
+            screen: Screen::default(),
+            panel_open: true,
+            panel_full: false,
+            board: true,
+            closed_issues: false,
+            show_finished: false,
+            search: None,
         };
         desktop.derive();
         desktop
@@ -88,12 +139,27 @@ impl Desktop {
 
     fn derive(&mut self) {
         self.groups = model::groups(&self.snapshot);
-        self.open = open_asks(&self.snapshot, &self.groups).len();
+        let asks = open_asks(&self.snapshot, &self.groups);
+        self.done
+            .retain(|key| asks.iter().any(|a| ask_key(a.ask.environment_id, a.ask.info) == *key));
+        self.open = asks.len() - self.done.len();
+        self.automations = self
+            .snapshot
+            .automations
+            .values()
+            .flatten()
+            .filter(|a| serde_json::to_value(&a.status).is_ok_and(|s| s == "active"))
+            .count();
         self.project = self.current().map(|(group, _)| project_data(&self.snapshot, group));
     }
 
     /// Shows each snapshot the connection loop publishes.
-    pub fn watch(mut receiver: watch::Receiver<Arc<Snapshot>>, start: Start, cx: &mut Context<Self>) -> Self {
+    pub fn watch(
+        mut receiver: watch::Receiver<Arc<Snapshot>>,
+        start: Start,
+        calls: Calls,
+        cx: &mut Context<Self>,
+    ) -> Self {
         let first = receiver.borrow_and_update().clone();
         cx.spawn(async move |this, cx| {
             while receiver.changed().await.is_ok() {
@@ -104,13 +170,14 @@ impl Desktop {
             }
         })
         .detach();
-        Self::new(first, start)
+        Self::new(first, start, calls)
     }
 
     pub fn set(&mut self, snapshot: Arc<Snapshot>, cx: &mut Context<Self>) {
         self.starting = false;
         self.snapshot = snapshot;
         self.derive();
+        self.follow_screen(cx);
         cx.notify();
     }
 
@@ -121,8 +188,8 @@ impl Desktop {
     pub fn open(&mut self, page: Page, cx: &mut Context<Self>) {
         self.page = page;
         self.show_finished = false;
-        self.show_closed = false;
         self.derive();
+        self.follow_screen(cx);
         cx.notify();
     }
 
@@ -135,6 +202,109 @@ impl Desktop {
         self.starting = true;
         (self.start)();
         cx.notify();
+    }
+
+    fn current(&self) -> Option<(&ProjectGroup, Tab)> {
+        match &self.page {
+            Page::Home => self.groups.first().map(|g| (g, Tab::Overview)),
+            Page::Project { key, tab } => self.groups.iter().find(|g| &g.key == key).map(|g| (g, *tab)),
+            Page::Attention | Page::Automation => None,
+        }
+    }
+
+    /// The open project: its group, its tab and what its pages show.
+    fn project(&self) -> Option<(&ProjectGroup, Tab, &ProjectData)> {
+        let (group, tab) = self.current()?;
+        Some((group, tab, self.project.as_ref()?))
+    }
+
+    /// The sessions a project shows as tabs: its top-level sessions in herdr's terminals, else every top-level one.
+    fn tabs_of(group: &ProjectGroup) -> Vec<&Session> {
+        match group.tops.is_empty() {
+            false => group.tops.iter().collect(),
+            true => group.sessions.iter().filter(|s| s.parent.is_none()).collect(),
+        }
+    }
+
+    /// The selected session of a project: the one chosen last, else its first tab.
+    fn selected_session<'g>(&self, group: &'g ProjectGroup) -> Option<&'g Session> {
+        let tabs = Self::tabs_of(group);
+        let chosen = self.sessions.get(&group.key);
+        tabs.iter().find(|s| chosen == Some(&s.key())).or(tabs.first()).copied()
+    }
+
+    fn select_session(&mut self, group_key: String, session_key: String, cx: &mut Context<Self>) {
+        self.sessions.insert(group_key, session_key);
+        self.follow_screen(cx);
+        cx.notify();
+    }
+
+    /// Reads the selected session's screen when it changed since the last read.
+    fn follow_screen(&mut self, cx: &mut Context<Self>) {
+        let Some(session) = self.current().and_then(|(group, _)| self.selected_session(group)) else {
+            return;
+        };
+        let (key, stamp) = (
+            session.key(),
+            format!("{}:{:?}", session.active_at(), shown_status(session)),
+        );
+        let (environment_id, session_id) = (session.environment_id().to_string(), session.id().to_string());
+        if self.screen.key == key && self.screen.stamp == stamp {
+            return;
+        }
+        if self.screen.key != key {
+            self.screen.text = None;
+        }
+        let (reply, answer) = tokio::sync::oneshot::channel();
+        let call = Call::Screen {
+            environment_id,
+            session_id,
+            reply,
+        };
+        (self.screen.key, self.screen.stamp) = (key.clone(), stamp.clone());
+        if self.calls.send(call).is_err() {
+            return;
+        }
+        cx.spawn(async move |this, cx| {
+            let text = answer.await.ok().flatten();
+            let _ = this.update(cx, |desktop, cx| {
+                if desktop.screen.key == key && desktop.screen.stamp == stamp {
+                    desktop.screen.text = text;
+                    cx.notify();
+                }
+            });
+        })
+        .detach();
+    }
+
+    /// Resolves an attention item, with an answer for its session when the form gave one.
+    fn resolve(&mut self, key: AskKey, project_id: String, message: Option<String>, cx: &mut Context<Self>) {
+        if !self.busy.insert(key.clone()) {
+            return;
+        }
+        let (reply, answer) = tokio::sync::oneshot::channel();
+        let call = Call::Resolve {
+            environment_id: key.0.clone(),
+            project_id,
+            attention_id: key.1.clone(),
+            message,
+            reply,
+        };
+        let _ = self.calls.send(call);
+        cx.notify();
+        cx.spawn(async move |this, cx| {
+            let done = answer.await.unwrap_or(false);
+            let _ = this.update(cx, |desktop, cx| {
+                desktop.busy.remove(&key);
+                if done {
+                    desktop.done.insert(key.clone());
+                    desktop.forms.remove(&key);
+                    desktop.derive();
+                }
+                cx.notify();
+            });
+        })
+        .detach();
     }
 
     fn banner(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
@@ -166,216 +336,63 @@ impl Desktop {
                     .into_any_element()
             }
         };
-        Some(div().px_4().pb_2().child(element).into_any_element())
+        Some(div().pb(px(EDGE)).child(element).into_any_element())
     }
 
-    fn current(&self) -> Option<(&ProjectGroup, Tab)> {
-        match &self.page {
-            Page::Home => self.groups.first().map(|g| (g, Tab::Overview)),
-            Page::Project { key, tab } => self.groups.iter().find(|g| &g.key == key).map(|g| (g, *tab)),
-            Page::Attention => None,
+    fn body(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+        match self.page.clone() {
+            Page::Attention => return hub::attention(self, window, cx),
+            Page::Automation => return hub::automation(self, cx),
+            _ => {}
         }
-    }
-
-    /// The open project: its group, its tab and what its pages show.
-    fn project(&self) -> Option<(&ProjectGroup, Tab, &ProjectData)> {
-        let (group, tab) = self.current()?;
-        Some((group, tab, self.project.as_ref()?))
-    }
-
-    /// The card's header, level with the traffic lights: what is open on the left; the connection note, the project's
-    /// tabs and its folder on the right.
-    fn header(&self, cx: &mut Context<Self>) -> impl IntoElement {
-        let note = self.snapshot.state.note.clone();
-        let muted = cx.theme().muted_foreground;
-        let current = self.project();
-        let title = |mark: AnyElement, name: SharedString, crumb: Option<String>| {
-            h_flex()
-                .gap_2p5()
-                .min_w_0()
-                .child(mark)
-                .child(
-                    div()
-                        .text_size(px(15.))
-                        .font_weight(FontWeight::MEDIUM)
-                        .truncate()
-                        .child(name),
-                )
-                .when_some(crumb, |row, crumb| {
-                    row.child(div().text_color(muted).child("/"))
-                        .child(div().text_color(muted).truncate().child(crumb))
-                })
-        };
-        let left = match (&self.page, current) {
-            (Page::Attention, _) => Some(title(
-                sidebar::glyph(IconName::Inbox, cx).into_any_element(),
-                "Attention".into(),
-                Some(format!("{} open", self.open)),
-            )),
-            (_, Some((group, ..))) => Some(title(
-                sidebar::avatar(&group.label).into_any_element(),
-                group.label.clone().into(),
-                model::elsewhere(group),
-            )),
-            _ => None,
-        };
-        let folder = current.and_then(|(group, ..)| {
-            group
-                .members
-                .iter()
-                .find(|m| m.place.label.is_none())
-                .map(|m| std::path::PathBuf::from(&m.project.project.directory))
-        });
-        h_flex()
-            .h(px(HEADER))
-            .flex_shrink_0()
-            .pl_3()
-            .pr_2()
-            .gap_3()
-            .children(left)
-            .child(drag_area().flex_1())
-            .when(!note.is_empty(), |bar| bar.child(div().text_color(muted).child(note)))
-            .when_some(current, |bar, (group, tab, data)| {
-                bar.child(project::tabs(group, tab, data, cx))
-            })
-            .when_some(folder, |bar, folder| {
-                bar.child(
-                    Button::new("open-folder")
-                        .ghost()
-                        .small()
-                        .icon(IconName::FolderOpen)
-                        .tooltip("Open the project folder")
-                        .on_click(move |_, _, cx| cx.open_with_system(&folder)),
-                )
-            })
-    }
-
-    fn body(&self, cx: &mut Context<Self>) -> AnyElement {
-        if self.page == Page::Attention {
-            return project::attention(&self.snapshot, &self.groups, cx);
+        if self.project().is_some() {
+            return project::page(self, window, cx);
         }
-        match self.project() {
-            Some((group, tab, data)) => project::page(self, group, tab, data, cx),
-            None if !self.snapshot.state.note.is_empty() => div().into_any_element(),
-            None if self.groups.is_empty() => empty_state(
+        let empty = if !self.snapshot.state.note.is_empty() {
+            div().into_any_element()
+        } else if self.groups.is_empty() {
+            empty_state(
                 IconName::Folder,
                 "No projects",
                 Some("Add a project from a terminal: vibest project add <folder>"),
-            ),
-            None => empty_state(
+            )
+        } else {
+            empty_state(
                 IconName::Inbox,
                 "Not found",
                 Some("This page doesn't exist, or its project is not listed."),
-            ),
-        }
+            )
+        };
+        pane(cx)
+            .flex_1()
+            .child(parts::bar(cx).child(drag_area().flex_1()))
+            .child(div().flex_1().flex().items_center().justify_center().child(empty))
+            .into_any_element()
     }
 }
 
 impl Render for Desktop {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let selected = self.current().map(|(g, _)| g.key.as_str());
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let p = palette(cx);
+        let body = self.body(window, cx);
+        let banner = self.banner(cx);
+        let sidebar = sidebar::sidebar(self, cx);
         h_flex()
             .size_full()
-            .bg(cx.theme().sidebar)
-            .text_size(px(14.))
-            .text_color(cx.theme().foreground)
-            .child(sidebar::sidebar(
-                &self.groups,
-                &self.page,
-                selected,
-                self.open,
-                self.sidebar_open,
-                cx,
-            ))
+            .bg(color(p.chrome))
+            .text_size(px(BODY))
+            .text_color(color(p.foreground))
+            .child(sidebar)
             .child(
-                div().flex_1().min_w_0().h_full().py(px(MARGIN)).pr(px(MARGIN)).child(
-                    v_flex()
-                        .size_full()
-                        .rounded(px(12.))
-                        .border_1()
-                        .border_color(cx.theme().border)
-                        .bg(cx.theme().background)
-                        .shadow_xs()
-                        .overflow_hidden()
-                        .child(self.header(cx))
-                        .children(self.banner(cx))
-                        .child(
-                            div().id("page").flex_1().overflow_y_scroll().child(
-                                v_flex()
-                                    .w_full()
-                                    .max_w(px(800.))
-                                    .mx_auto()
-                                    .px_8()
-                                    .pt_4()
-                                    .pb_8()
-                                    .gap_6()
-                                    .child(self.body(cx)),
-                            ),
-                        ),
-                ),
+                v_flex()
+                    .flex_1()
+                    .min_w_0()
+                    .h_full()
+                    .py(px(EDGE))
+                    .pr(px(EDGE))
+                    .when(!self.sidebar_open, |content| content.pl(px(EDGE)))
+                    .children(banner)
+                    .child(h_flex().flex_1().min_h_0().gap(px(EDGE)).child(body)),
             )
     }
-}
-
-/// Blank title-bar room: drags the window, and a double click zooms it as the system title bar would.
-pub fn drag_area() -> gpui_kit::Div {
-    div()
-        .h_full()
-        .window_control_area(WindowControlArea::Drag)
-        .on_mouse_down(MouseButton::Left, |event, window, cx| {
-            cx.stop_propagation();
-            match event.click_count {
-                2 => window.titlebar_double_click(),
-                _ => window.start_window_move(),
-            }
-        })
-}
-
-/// The colour a status word is drawn in (common.tsx `statusTone`).
-pub fn tone(status: AgentStatus, cx: &App) -> Hsla {
-    let c = &tokens(cx).colors;
-    color(match (status, status_tone(status)) {
-        (AgentStatus::Error, _) => c.destructive_foreground,
-        (_, "working") => c.info_foreground,
-        (_, "blocked") => c.warning_foreground,
-        (_, "done") => c.success_foreground,
-        _ => c.muted_foreground,
-    })
-}
-
-pub fn status_word(status: AgentStatus, cx: &App) -> impl IntoElement {
-    div()
-        .text_size(px(13.))
-        .text_color(tone(status, cx))
-        .child(status_label(status))
-}
-
-pub fn empty_state(icon: IconName, title: impl Into<SharedString>, description: Option<&'static str>) -> AnyElement {
-    let mut header = EmptyHeader::new()
-        .media(
-            EmptyMedia::new()
-                .with_variant(EmptyMediaVariant::Icon)
-                .child(Icon::new(icon)),
-        )
-        .title(EmptyTitle::new().child(title.into()));
-    if let Some(description) = description {
-        header = header.description(EmptyDescription::new().child(description));
-    }
-    Empty::new().header(header).into_any_element()
-}
-
-/// A small outlined label, such as a machine name.
-pub fn chip(text: impl Into<SharedString>, cx: &App) -> impl IntoElement {
-    div()
-        .px_1p5()
-        .rounded(px(4.))
-        .border_1()
-        .border_color(cx.theme().border)
-        .text_xs()
-        .text_color(cx.theme().muted_foreground)
-        .child(text.into())
-}
-
-pub fn small_icon(icon: IconName, color: Hsla) -> Icon {
-    Icon::new(icon).xsmall().text_color(color)
 }

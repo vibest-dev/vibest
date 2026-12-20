@@ -8,7 +8,8 @@ use std::time::Duration;
 use gpui_kit::base::Root;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{AppContext, Entity, TestAppContext, WindowHandle, px, size};
-use tokio::sync::Notify;
+use tokio::sync::{Notify, mpsc};
+use vibest_desktop::api::Call;
 use vibest_desktop::fake::FakeApi;
 use vibest_desktop::live::{Live, Problem, Snapshot};
 use vibest_desktop::model;
@@ -40,14 +41,25 @@ fn snapshot_of(name: &str) -> Arc<Snapshot> {
 }
 
 fn open(cx: &mut TestAppContext, snapshot: Arc<Snapshot>, start: Start) -> (WindowHandle<Root>, Entity<Desktop>) {
+    let (window, desktop, _) = open_with_calls(cx, snapshot, start);
+    (window, desktop)
+}
+
+/// Opens the window and keeps what it asks the connection thread to do.
+fn open_with_calls(
+    cx: &mut TestAppContext,
+    snapshot: Arc<Snapshot>,
+    start: Start,
+) -> (WindowHandle<Root>, Entity<Desktop>, mpsc::UnboundedReceiver<Call>) {
     cx.update(gpui_kit::init);
+    let (calls, received) = mpsc::unbounded_channel();
     let mut desktop = None;
-    let window = cx.open_window(size(px(1100.), px(720.)), |window, cx| {
-        let view = cx.new(|_| Desktop::new(snapshot, start));
+    let window = cx.open_window(size(px(1200.), px(760.)), |window, cx| {
+        let view = cx.new(|_| Desktop::new(snapshot, start, calls));
         desktop = Some(view.clone());
         Root::new(view, window, cx)
     });
-    (window, desktop.unwrap())
+    (window, desktop.unwrap(), received)
 }
 
 fn no_start() -> Start {
@@ -112,6 +124,48 @@ fn attention_lists_every_open_request(cx: &mut TestAppContext) {
         for id in &open {
             assert!(window.try_find(format!("ask-{id}")).is_some(), "{id} is shown");
         }
+    })
+    .unwrap();
+}
+
+#[gpui_kit::test]
+fn the_check_resolves_the_selected_request_from_the_list(cx: &mut TestAppContext) {
+    let snapshot = snapshot_of("attention");
+    let groups = model::groups(&snapshot);
+    let asks = model::open_asks(&snapshot, &groups);
+    let first = model::ask_sections(&asks)[0].asks[0].ask.info.attention_id.to_string();
+    let (window, desktop, mut calls) = open_with_calls(cx, snapshot.clone(), no_start());
+    cx.update_window(window.into(), |_, window, cx| {
+        window.render_frame(cx);
+        window.click("attention", cx);
+        window.render_frame(cx);
+        window.click(format!("resolve-{first}"), cx);
+        assert_eq!(desktop.read(cx).page(), &Page::Attention);
+    })
+    .unwrap();
+    let resolved = std::iter::from_fn(|| calls.try_recv().ok()).find_map(|call| match call {
+        Call::Resolve {
+            attention_id, message, ..
+        } => Some((attention_id, message)),
+        _ => None,
+    });
+    assert_eq!(resolved, Some((first, None)));
+}
+
+#[gpui_kit::test]
+fn the_issues_tab_shows_the_board_and_switches_to_the_list(cx: &mut TestAppContext) {
+    let snapshot = snapshot_of("focus");
+    let key = model::groups(&snapshot)[0].key.clone();
+    let (window, _) = open_window(cx, snapshot);
+    cx.update_window(window.into(), |_, window, cx| {
+        window.render_frame(cx);
+        window.click(format!("project-{key}"), cx);
+        window.click("tab-issues", cx);
+        window.render_frame(cx);
+        assert!(window.try_find("issues-view").is_some());
+        window.click("issues-view", cx);
+        window.render_frame(cx);
+        assert!(window.try_find("issues-view").is_some());
     })
     .unwrap();
 }
