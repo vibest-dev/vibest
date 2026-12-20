@@ -8,7 +8,7 @@ import { Harnesses } from "./registry.ts"
 export * as HarnessWarmUp from "./warm-up.ts"
 
 export const node = LayerNode.make({
-  name: "vibest/HarnessWarmUp",
+  name: "@vibest/HarnessWarmUp",
   layer: Layer.effectDiscard(
     Effect.gen(function* () {
       const plugins = yield* Plugins.Service

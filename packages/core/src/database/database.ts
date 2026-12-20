@@ -24,7 +24,7 @@ export interface Interface {
   readonly sql: SqlClient.SqlClient
 }
 
-export class Service extends Context.Service<Service, Interface>()("vibest/Database") {}
+export class Service extends Context.Service<Service, Interface>()("@vibest/Database") {}
 
 export const layer = Layer.effect(
   Service,

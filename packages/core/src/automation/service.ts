@@ -66,7 +66,7 @@ export interface Interface {
   ) => Effect.Effect<Automation.Info, Automation.AutomationNotFound | Automation.InvalidError>
 }
 
-export class Service extends Context.Service<Service, Interface>()("vibest/Automation") {}
+export class Service extends Context.Service<Service, Interface>()("@vibest/Automation") {}
 
 export const make = Effect.gen(function* () {
   const store = yield* AutomationStore.Service

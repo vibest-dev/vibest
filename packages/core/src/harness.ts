@@ -104,7 +104,7 @@ export interface Interface {
   readonly listing: (id: string) => Effect.Effect<HarnessListing>
 }
 
-export class Service extends Context.Service<Service, Interface>()("vibest/Harness") {}
+export class Service extends Context.Service<Service, Interface>()("@vibest/Harness") {}
 
 export const make = Effect.gen(function* () {
   const fs = yield* FileSystem.FileSystem

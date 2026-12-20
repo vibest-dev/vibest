@@ -17,7 +17,7 @@ type Group = {
   readonly report: (failure: Failure, refresh: Effect.Effect<void>) => void
 }
 
-const CurrentGroup = Context.Reference<Group | undefined>("vibest/Registry/CurrentGroup", {
+const CurrentGroup = Context.Reference<Group | undefined>("@vibest/Registry/CurrentGroup", {
   defaultValue: () => undefined,
 })
 
@@ -27,7 +27,7 @@ type Batch = {
   readonly notifications: Set<Effect.Effect<void>>
 }
 
-const CurrentBatch = Context.Reference<Batch | undefined>("vibest/Registry/CurrentBatch", {
+const CurrentBatch = Context.Reference<Batch | undefined>("@vibest/Registry/CurrentBatch", {
   defaultValue: () => undefined,
 })
 

@@ -57,7 +57,7 @@ export class HerdrPool extends Context.Service<
     readonly restarts: Stream.Stream<string>
     readonly sessions: Effect.Effect<ReadonlyArray<string>>
   }
->()("vibest/runtime-herdr/HerdrPool") {
+>()("@vibest/runtime-herdr/HerdrPool") {
   static readonly layer = Layer.effect(
     HerdrPool,
     Effect.gen(function* () {

@@ -209,7 +209,7 @@ type Core = {
 export class HcConnector extends Context.Service<
   HcConnector,
   { readonly connect: (socketPath: string) => Effect.Effect<HcClient> }
->()("vibest/HcConnector") {}
+>()("@vibest/runtime-herdr-core/HcConnector") {}
 
 export const make = (options: {
   readonly socket: string

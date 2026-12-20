@@ -43,7 +43,7 @@ export interface BuiltinToolsProvider {
   }) => Effect.Effect<Schema.Json | undefined, { readonly message: string }>
 }
 
-export const BuiltinTools = Context.Reference<BuiltinToolsProvider | undefined>("vibest/CodeMode/BuiltinTools", {
+export const BuiltinTools = Context.Reference<BuiltinToolsProvider | undefined>("@vibest/CodeMode/BuiltinTools", {
   defaultValue: () => undefined,
 })
 
@@ -65,7 +65,7 @@ export interface HostEngine {
 
 export type HostFactory = () => Effect.Effect<HostEngine, never, Scope.Scope>
 
-export class Host extends Context.Service<Host, HostFactory>()("vibest/CodeModeHost") {}
+export class Host extends Context.Service<Host, HostFactory>()("@vibest/CodeModeHost") {}
 
 export const hostNode = LayerNode.unbound(Host)
 
@@ -81,7 +81,7 @@ export interface Interface {
   }) => Effect.Effect<CodeModeSchema.DeclarationsResult>
 }
 
-export class Service extends Context.Service<Service, Interface>()("vibest/CodeMode") {}
+export class Service extends Context.Service<Service, Interface>()("@vibest/CodeMode") {}
 
 export const layer = Layer.effect(
   Service,

@@ -34,7 +34,7 @@ export class PluginLoader extends Context.Service<
     readonly rejections: Stream.Stream<unknown>
     readonly watch: (directory: string) => Stream.Stream<string, Error>
   }
->()("vibest/PluginLoader") {}
+>()("@vibest/PluginLoader") {}
 
 export const pluginLoaderNode = LayerNode.unbound(PluginLoader)
 

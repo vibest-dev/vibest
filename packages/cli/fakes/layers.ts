@@ -27,7 +27,7 @@ export const processes = LayerNode.make({
   deps: [fakeProcesses],
 })
 
-export const fakeGit = LayerNode.make({ name: "test/FakeGit", layer: FakeGit.layers, deps: [platformNode] })
+export const fakeGit = LayerNode.make({ name: "@vibest/cli/FakeGit", layer: FakeGit.layers, deps: [platformNode] })
 
 export const fakeRuntime = (options: FakeRuntimeOptions = {}) =>
   LayerNode.make({ service: FakeRuntime, layer: FakeRuntime.layer(options), deps: [platformNode] })

@@ -51,7 +51,7 @@ const dropEnv = (names: ReadonlyArray<string>) => {
   for (const name of names) delete process.env[name]
 }
 
-export const platformNode = LayerNode.make({ name: "vibest/Platform", layer: services, deps: [] })
+export const platformNode = LayerNode.make({ name: "@vibest/cli/Platform", layer: services, deps: [] })
 
 export const replacements: LayerNode.Replacements = [
   PlatformNode.fileSystem.replace(platformNode),
@@ -62,7 +62,7 @@ export const replacements: LayerNode.Replacements = [
   PlatformNode.fetch.replace(platformNode),
   PlatformNode.sqlClientLayer.replace(
     LayerNode.make({
-      name: "vibest/Sqlite",
+      name: "@vibest/cli/Sqlite",
       layer: Layer.unwrap(
         Effect.map(Layout, (layout) => Layer.succeed(PlatformNode.SqlClientLayer, sqlite(layout.database))),
       ),
@@ -74,7 +74,7 @@ export const replacements: LayerNode.Replacements = [
   pluginLoaderNode.replace(PluginLoaderBun.layer),
   builtinsNode.replace(
     LayerNode.make({
-      name: "vibest/Builtins",
+      name: "@vibest/cli/Builtins",
       layer: Layer.effect(
         Builtins,
         Effect.flatMap(Layout, (layout) => pre(layout.home)),
@@ -84,7 +84,7 @@ export const replacements: LayerNode.Replacements = [
   ),
   defaultHarnessNode.replace(
     LayerNode.make({
-      name: "vibest/DefaultHarness",
+      name: "@vibest/cli/DefaultHarness",
       layer: Layer.effect(
         DefaultHarness,
         Effect.gen(function* () {
@@ -105,7 +105,7 @@ export const replacements: LayerNode.Replacements = [
   McpOAuthCallback.node.replace(McpOAuthCallbackNode.layer),
   Server.httpServerLayer.replace(
     LayerNode.make({
-      name: "vibest/HttpServer/unix",
+      name: "@vibest/cli/HttpServer/Unix",
       layer: Layer.unwrap(
         Effect.map(Layout, (layout) => Layer.succeed(Server.HttpServerLayer, httpServer(layout.socket))),
       ),

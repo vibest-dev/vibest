@@ -10,7 +10,7 @@ export interface Interface {
   readonly cancel: (key: string) => Effect.Effect<void>
 }
 
-export class Service extends Context.Service<Service, Interface>()("vibest/AutomationScheduler") {}
+export class Service extends Context.Service<Service, Interface>()("@vibest/AutomationScheduler") {}
 
 export const make = Effect.gen(function* () {
   const timers = yield* FiberMap.make<string>()

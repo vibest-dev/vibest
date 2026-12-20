@@ -9,7 +9,7 @@ export * as AttentionUi from "./ui.ts"
 export type Compiled = { readonly messages: ReadonlyArray<Schema.Json> } | { readonly error: string }
 
 export class Compiler extends Context.Service<Compiler, (source: string) => Effect.Effect<Compiled>>()(
-  "vibest/AttentionUiCompiler",
+  "@vibest/AttentionUiCompiler",
 ) {}
 
 export const compilerNode = LayerNode.unbound(Compiler)
@@ -42,7 +42,7 @@ export const make = Effect.gen(function* () {
 
 export type Interface = Effect.Success<typeof make>
 
-export class Service extends Context.Service<Service, Interface>()("vibest/AttentionUi") {}
+export class Service extends Context.Service<Service, Interface>()("@vibest/AttentionUi") {}
 
 export const layer = Layer.effect(Service, make)
 

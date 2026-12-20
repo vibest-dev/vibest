@@ -55,7 +55,7 @@ export const make: Effect.Effect<HarnessesDomain> = Effect.sync(() => {
 
 export type Interface = HarnessesDomain
 
-export class Service extends Context.Service<Service, Interface>()("vibest/Harnesses") {}
+export class Service extends Context.Service<Service, Interface>()("@vibest/Harnesses") {}
 
 export const layer = Layer.effect(Service, make)
 

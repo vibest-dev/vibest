@@ -14,7 +14,7 @@ export const projectorsOf = (layers: readonly [ProjectorLayer, ...ReadonlyArray<
   const layer = rest.reduce<ProjectorLayer>((acc, next) => Layer.merge(acc, next), first)
 
   const node = LayerNode.make({
-    name: "vibest/Projectors",
+    name: "@vibest/Projectors",
     layer,
     deps: [Bus.node, PlatformNode.sqlClient],
   })

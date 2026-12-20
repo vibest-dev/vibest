@@ -235,6 +235,6 @@ export const make = Effect.gen(function* () {
 
 export type Checks = Effect.Success<typeof make>
 
-export class Service extends Context.Service<Service, Checks>()("vibest/CallerChecks") {}
+export class Service extends Context.Service<Service, Checks>()("@vibest/server/CallerChecks") {}
 
 export const layer = Layer.effect(Service, make)

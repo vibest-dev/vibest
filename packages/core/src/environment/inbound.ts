@@ -330,7 +330,7 @@ const make = Effect.gen(function* () {
 
 export type Interface = Effect.Success<typeof make>
 
-export class Service extends Context.Service<Service, Interface>()("vibest/Inbound") {}
+export class Service extends Context.Service<Service, Interface>()("@vibest/Inbound") {}
 
 export const layer = Layer.effect(Service, make)
 

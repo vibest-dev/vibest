@@ -21,7 +21,7 @@ export interface Interface {
   readonly part: (sessionId: string, ref: string) => Effect.Effect<T.PartContent, T.PartNotFound>
 }
 
-export class Service extends Context.Service<Service, Interface>()("vibest/Transcript") {}
+export class Service extends Context.Service<Service, Interface>()("@vibest/Transcript") {}
 
 const NEWLINE = 10
 

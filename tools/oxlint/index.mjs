@@ -16,6 +16,7 @@ import { headerName } from "./naming/header-name.mjs"
 import { idSuffix } from "./naming/id-suffix.mjs"
 import { notFoundTag } from "./naming/not-found-tag.mjs"
 import { pathVerb } from "./naming/path-verb.mjs"
+import { serviceKey } from "./naming/service-key.mjs"
 import { entityInSchema } from "./protocol/entity-in-schema.mjs"
 import { noEntityBuild } from "./protocol/no-entity-build.mjs"
 import { noComments } from "./source/no-comments.mjs"
@@ -56,6 +57,7 @@ export default {
     "error-tag": errorTag,
     "path-verb": pathVerb,
     "header-name": headerName,
+    "service-key": serviceKey,
     "actor-name": actorName,
     "actor-of": actorOf,
     "entity-in-schema": entityInSchema,

@@ -76,7 +76,7 @@ export interface Interface {
   readonly hostName: (alias: string) => Effect.Effect<string>
 }
 
-export class Service extends Context.Service<Service, Interface>()("vibest/SshHosts") {}
+export class Service extends Context.Service<Service, Interface>()("@vibest/SshHosts") {}
 
 export const layer = Layer.effect(
   Service,

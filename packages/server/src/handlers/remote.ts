@@ -70,7 +70,7 @@ const routing = { reach, listScope }
 
 export type RoutingInterface = typeof routing
 
-export class Routing extends Context.Service<Routing, RoutingInterface>()("vibest/Routing") {}
+export class Routing extends Context.Service<Routing, RoutingInterface>()("@vibest/server/Routing") {}
 
 export const routingLayer = Layer.succeed(Routing, routing)
 

@@ -131,7 +131,7 @@ export const layer = unixServerLayer.pipe(
 )
 
 export class HttpServerLayer extends Context.Service<HttpServerLayer, Layer.Layer<HttpServer.HttpServer, ServeError>>()(
-  "vibest/HttpServerLayer",
+  "@vibest/server/HttpServerLayer",
 ) {}
 
 export const httpServerLayer = LayerNode.unbound(HttpServerLayer)
@@ -162,7 +162,7 @@ export const makeNode = <E = never>(beforeListen?: LayerNode.Graph<never, E>) =>
   })
 
   return LayerNode.make({
-    name: "vibest/HttpServer",
+    name: "@vibest/server/HttpServer",
     layer: unixServerLayer,
     deps: [...handlerDeps, server],
   })

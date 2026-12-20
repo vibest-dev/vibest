@@ -83,7 +83,7 @@ export interface Interface {
   readonly invalidate: (server: string) => Effect.Effect<void>
 }
 
-export class Service extends Context.Service<Service, Interface>()("@vibest/McpMetadataCache") {}
+export class Service extends Context.Service<Service, Interface>()("@vibest/mcp/McpMetadataCache") {}
 
 const isEntryValid = (entry: CachedServerEntry, fingerprint: string, now: number): boolean => {
   if (entry.fingerprint !== fingerprint) return false

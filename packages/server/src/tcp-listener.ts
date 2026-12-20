@@ -50,7 +50,7 @@ export const Endpoint = Schema.Struct({
 
 export type Endpoint = typeof Endpoint.Type
 
-export class Service extends Context.Service<Service, Endpoint>()("vibest/TcpListener") {}
+export class Service extends Context.Service<Service, Endpoint>()("@vibest/server/TcpListener") {}
 
 const Callers = Data.taggedEnum<CallerIdentity>()
 
@@ -87,7 +87,7 @@ export const CallerMiddlewareLive = Layer.mergeAll(
 )
 
 export class ListenerLayer extends Context.Service<ListenerLayer, Layer.Layer<HttpServer.HttpServer, ServeError>>()(
-  "vibest/ListenerLayer",
+  "@vibest/server/ListenerLayer",
 ) {}
 
 export const listenerLayer = LayerNode.unbound(ListenerLayer)
