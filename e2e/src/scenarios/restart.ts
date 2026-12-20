@@ -42,11 +42,11 @@ const OLD = "0.0.0-old"
 
 export const CONTINUE_BY_HAND = "continue the interrupted work"
 
-export const resumeChild = async (
+export const resumeChild = async <Sent>(
   w: World,
   id: string,
   oldPid: number,
-  send: (args: ReadonlyArray<string>) => Promise<unknown>,
+  send: (args: ReadonlyArray<string>) => Promise<Sent>,
 ) => {
   await until(
     "the subagent's old harness ended for the restart",
