@@ -1,0 +1,88 @@
+import { assert, describe, it } from "@effect/vitest"
+import { App } from "@vibest/core/app"
+import { databaseWithBusAndSql, session } from "@vibest/core/fakes/db"
+import { projectOf } from "@vibest/core/fakes/directory"
+import { FakeProcesses } from "@vibest/core/fakes/fake-processes"
+import { harnessesLayer, PULLING_PI } from "@vibest/core/fakes/harnesses"
+import { memorySqlOnly } from "@vibest/core/fakes/sqlite"
+import { RemoteStore } from "@vibest/core/remote/store"
+import { Drain } from "@vibest/core/runtime/drain"
+import { Processes } from "@vibest/core/runtime/processes"
+import { SessionLocks } from "@vibest/core/session/locks"
+import { noticeEnvelope } from "@vibest/core/session/replies"
+import { SessionStore } from "@vibest/core/session/store"
+import { Update } from "@vibest/core/session/update"
+import { Environment } from "@vibest/schema/environment"
+import { SessionId } from "@vibest/schema/id"
+import { Effect, Layer } from "effect"
+import { SqlClient } from "effect/sql"
+
+const ROOT = SessionId.make("ses_aaaaaaaaaaaa0000000000000A")
+const CHILD = SessionId.make("ses_bbbbbbbbbbbb0000000000000B")
+const REMOTE_CHILD = SessionId.make("ses_cccccccccccc0000000000000C")
+const PEER = Environment.Id.make("11111111-1111-4111-8111-111111111111")
+
+const layer = Update.layer.pipe(
+  Layer.provideMerge(SessionLocks.layer.pipe(Layer.provide(Drain.layer))),
+  Layer.provideMerge(
+    Layer.effect(
+      Processes.Service,
+      Effect.map(FakeProcesses, (f) => f.processes),
+    ),
+  ),
+  Layer.provideMerge(FakeProcesses.layer),
+  Layer.provideMerge(harnessesLayer([PULLING_PI])),
+  Layer.provideMerge(Layer.succeed(App.Service, { version: "9.9.9" })),
+  Layer.provideMerge(databaseWithBusAndSql(memorySqlOnly)),
+)
+
+describe("Update.restart", () => {
+  it.effect(
+    "a restarted root session is told to continue; a restarted child, local or started from another environment, gets no message",
+    () =>
+      Effect.gen(function* () {
+        const store = yield* SessionStore.Service
+        const project = yield* projectOf("update")
+        yield* store.insertSession(session(ROOT, { harnessId: PULLING_PI.id, harnessSessionId: "conv-root" }), project)
+        yield* store.insertSession(
+          session(CHILD, { harnessId: PULLING_PI.id, harnessSessionId: "conv-child" }),
+          project,
+          {
+            parentSessionId: ROOT,
+          },
+        )
+        yield* (yield* RemoteStore.Service).noteRemote({ id: PEER, name: "peer", callsMe: "" })
+        yield* store.insertSession(
+          session(REMOTE_CHILD, { harnessId: PULLING_PI.id, harnessSessionId: "conv-remote" }),
+          project,
+          { origin: { environmentId: PEER, projectId: "p" } },
+        )
+
+        for (const [id, pid] of [
+          [ROOT, 101],
+          [CHILD, 102],
+          [REMOTE_CHILD, 103],
+        ] as const) {
+          yield* store.noteConversation(id, `conv-${pid}`)
+          yield* store.patchLive(id, { pid })
+        }
+
+        yield* (yield* Update.Service).restart([ROOT, CHILD, REMOTE_CHILD], undefined)
+
+        const ended = Effect.forEach([ROOT, CHILD, REMOTE_CHILD], (id) =>
+          store.getSession(id).pipe(Effect.map((row) => row?.process?.endReason === "restart")),
+        ).pipe(Effect.tap(() => Effect.yieldNow))
+
+        yield* Effect.repeat(ended, { until: (all) => all.every(Boolean) })
+
+        const sql = yield* SqlClient.SqlClient
+
+        const sent = yield* sql<{
+          recipient: string
+          text: string
+        }>`SELECT recipient_session_id AS recipient, text FROM inbox`
+
+        assert.deepStrictEqual(sent, [{ recipient: ROOT, text: noticeEnvelope(Update.continueText("9.9.9")) }])
+      }).pipe(Effect.provide(layer)),
+  )
+})

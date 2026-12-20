@@ -28,6 +28,7 @@ import {
 import { installers, packageRegistry, runnerDir } from "../world/package-managers.ts"
 import { NEWER_VERSION, OLDER_VERSION, olderRelease, releaseBuild, THIS_COMMIT } from "../world/release-build.ts"
 import { dropHerdrSession, project } from "./inbox.ts"
+import { resumeChild } from "./restart.ts"
 
 export const out = (r: { stdout: string; stderr: string }) => `${r.stdout}${r.stderr}`.replace(/\r/g, "")
 
@@ -377,6 +378,8 @@ const olderAgents = async (w: World, tag: string, link: string, given: Record<st
     const status = await run(["status"])
     const vibestd = (JSON.parse(status.stdout) as { server: { version?: string } | null }).server
     expect(vibestd?.version === buildVersion, `vibest status after the update: ${out(status)}`)
+
+    await resumeChild(w, sub, before.sub.pid!, run)
 
     for (const [name, row, now, pane] of [
       ["subagent", before.sub, () => read("s.id = ?", sub), panes.sub],

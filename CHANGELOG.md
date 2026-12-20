@@ -301,6 +301,9 @@ release. Each release lists what broke, who is affected and how to migrate under
 
 ### Changed
 
+- After `vibest upgrade` (or `vibest server restart`) restarts agents in place, only root sessions (no parent
+  session) get the "vibest upgrade is done … continue the interrupted work" message. A restarted child gets no message
+  and stays down until its next message, so an upgrade no longer wakes every child into a report to its parent.
 - `vibest --help` lists the commands in groups: Session, Project, Tools and Others. Cobra's `help` command is no
   longer listed (`vibest help <command>` still works), and `vibest web`'s line in the list is short; its page keeps
   the details.
