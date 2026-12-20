@@ -1,18 +1,18 @@
 import { HttpConnector } from "@vibest/client/client"
 import { CodeMode, type BuiltinToolsProvider } from "@vibest/core/codemode"
 import type { CodeModeTool } from "@vibest/core/codemode/mcp-bridge"
+import { Config } from "@vibest/core/config"
 import { PlatformNode } from "@vibest/core/effect/platform"
 import { CODEMODE } from "@vibest/protocol/access"
 import { VibestApi } from "@vibest/protocol/api"
 import { Output } from "@vibest/protocol/output"
-import { Config } from "@vibest/schema/config"
 import { PROTOCOL_HEADER } from "@vibest/schema/headers"
 import { Json } from "@vibest/schema/json"
 import { Layout } from "@vibest/schema/layout"
 import { PROTOCOL } from "@vibest/schema/version"
 import { LayerNode } from "@vibest/util/layer-node"
 import { SchemaType } from "@vibest/util/schema-type"
-import { Effect, FileSystem, Layer, Option, Path, Predicate, Result, Schema } from "effect"
+import { Effect, Layer, Option, Predicate, Schema } from "effect"
 import { HttpClientRequest } from "effect/http"
 import { OpenApi } from "effect/http-api"
 
@@ -138,55 +138,23 @@ interface ReadAllowlist {
   readonly retain: boolean
 }
 
-const readConfiguredAllowlist = (
-  fs: FileSystem.FileSystem,
-  path: Path.Path,
-  home: string,
-): Effect.Effect<ReadAllowlist> =>
-  Effect.gen(function* () {
-    const read: { kind: "text"; text: string } | { kind: "missing" } | { kind: "unreadable"; message: string } =
-      yield* fs.readFileString(path.join(home, "vibest.json")).pipe(
-        Effect.map((text) => ({ kind: "text" as const, text })),
-        Effect.catchTag(
-          "PlatformError",
-          (error): Effect.Effect<{ kind: "missing" } | { kind: "unreadable"; message: string }> =>
-            Predicate.isTagged(error.reason, "NotFound")
-              ? Effect.succeed({ kind: "missing" })
-              : Effect.succeed({ kind: "unreadable", message: error.message }),
-        ),
-      )
+const configuredAllowlist = (loaded: Config.Loaded): ReadAllowlist => {
+  if (loaded.unreadable !== undefined)
+    return {
+      operations: new Set<string>(),
+      problems: [
+        `vibest.json could not be read (${loaded.unreadable}); the last valid codemode.vibest allowlist is kept`,
+      ],
+      retain: true,
+    }
 
-    if (read.kind === "missing") return { ...DEFAULT_ALLOWLIST, retain: false }
+  if (loaded.codemodeProblem !== undefined)
+    return { operations: new Set<string>(), problems: [loaded.codemodeProblem], retain: true }
 
-    if (read.kind === "unreadable")
-      return {
-        operations: new Set<string>(),
-        problems: [`vibest.json could not be read (${read.message}); the last valid codemode.vibest allowlist is kept`],
-        retain: true,
-      }
+  if (loaded.codemode === undefined) return { ...DEFAULT_ALLOWLIST, retain: false }
 
-    const parsed = yield* Effect.try(() => Config.parse(read.text)).pipe(Effect.result)
-
-    if (Result.isFailure(parsed))
-      return {
-        operations: new Set<string>(),
-        problems: [
-          `vibest.json could not be read (${parsed.failure instanceof Error ? parsed.failure.message : String(parsed.failure)}); the last valid codemode.vibest allowlist is kept`,
-        ],
-        retain: true,
-      }
-
-    const found = Config.diagnose(parsed.success)
-
-    if (found.codemodeProblem !== undefined)
-      return { operations: new Set<string>(), problems: [found.codemodeProblem], retain: true }
-
-    if (found.codemode === undefined) return { ...DEFAULT_ALLOWLIST, retain: false }
-
-    const allowlist = allowlistOf(found.codemode.vibest)
-
-    return { ...allowlist, retain: false }
-  })
+  return { ...allowlistOf(loaded.codemode.vibest), retain: false }
+}
 
 const compileAllReadOnlyPlans = (): ReadonlyArray<OperationPlan> => {
   const decodedSpec = parseJsonOption(JSON.stringify(OpenApi.fromApi(VibestApi)))
@@ -324,18 +292,17 @@ export const httpConnectorNode = LayerNode.unbound(HttpConnector.Service)
 export const make = Effect.fn("VibestApiTools.make")(function* (): Effect.fn.Return<
   BuiltinToolsProvider,
   never,
-  Layout | FileSystem.FileSystem | Path.Path | HttpConnector.Service
+  Layout | Config.Service | HttpConnector.Service
 > {
   const layout = yield* Layout
-  const fs = yield* FileSystem.FileSystem
-  const path = yield* Path.Path
+  const config = yield* Config.Service
   const makeHttp = yield* HttpConnector.Service
   const httpClient = makeHttp(layout.socket)
   let current: Allowlist = { operations: new Set(), problems: [] }
   let settled = false
 
   const offer = Effect.fn("VibestApiTools.offer")(function* () {
-    const read = yield* readConfiguredAllowlist(fs, path, layout.home)
+    const read = configuredAllowlist(yield* config.current)
 
     current = read.retain
       ? { operations: settled ? current.operations : new Set(), problems: read.problems }
@@ -456,5 +423,5 @@ export const layer = Layer.effect(CodeMode.BuiltinTools, make())
 export const node = LayerNode.make({
   service: CodeMode.BuiltinTools,
   layer,
-  deps: [PlatformNode.layout, PlatformNode.fileSystem, PlatformNode.path, httpConnectorNode],
+  deps: [PlatformNode.layout, Config.node, httpConnectorNode],
 })
