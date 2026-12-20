@@ -39,6 +39,9 @@ function ReplyChoice({ reply, disabled, onSend }: { reply: QuickReply; disabled:
       ]}
     >
       <Text style={[styles.choiceText, { color: theme.tint }]}>{reply.label}</Text>
+      {reply.message === reply.label ? null : (
+        <Text style={[styles.message, { color: theme.foreground }]}>Sends “{reply.message}”</Text>
+      )}
       {hint ? <Text style={[styles.hint, { color: theme.mutedForeground }]}>Hold to send</Text> : null}
     </Pressable>
   )
@@ -119,6 +122,7 @@ const styles = StyleSheet.create({
   choices: { gap: 8 },
   choice: { borderRadius: 12, minHeight: 44, paddingHorizontal: 14, paddingVertical: 10, justifyContent: "center" },
   choiceText: { fontSize: 17, fontWeight: "500" },
+  message: { fontSize: 15, lineHeight: 20, marginTop: 2 },
   hint: { fontSize: 13, marginTop: 2 },
   reply: { paddingVertical: 8, paddingRight: 12 },
 })

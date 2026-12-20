@@ -142,6 +142,7 @@ describe("phone app", () => {
 
     const approve = await screen.findByRole("button", { name: "Approve" })
 
+    expect(screen.getByText("Sends “Not yet: tighten the sections on live state”")).toBeTruthy()
     await user.click(approve)
     expect(await screen.findByText("Hold to send")).toBeTruthy()
     expect(screen.getByText("Approve the web UI spec?")).toBeTruthy()
