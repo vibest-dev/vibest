@@ -147,6 +147,11 @@ const compile = async (file: string, importer: (specifier: string) => Promise<ob
   return run
 }
 
+const markRequiredEsModuleForAot = (value: object) =>
+  Object.prototype.toString.call(value) === "[object Module]" && Reflect.get(value, "__esModule") !== true
+    ? Object.defineProperty({ ...value }, "__esModule", { value: true })
+    : value
+
 const refused = (id: string) =>
   new Error(
     `Cannot find package '${packageName(id)}' for '${id}': vibestd provides @vibest/plugin, effect and effect/<Module>`,
@@ -218,7 +223,7 @@ export const evaluate = async (entry: string, provided: ReadonlyMap<string, obje
       if (shared !== undefined) return shared
       const target = resolve(id, dir)
 
-      return local(target) ? instance(target) : nativeRequire(target)
+      return local(target) ? instance(target) : markRequiredEsModuleForAot(nativeRequire(target))
     }
 
     return Object.assign(require, { resolve: (id: string) => resolve(id, dir) })
