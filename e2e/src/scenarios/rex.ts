@@ -162,7 +162,7 @@ export const entryInRex = async (w: World, rex: Rex, repo: string, flags: Readon
 
   const typed = await rex.rex(
     ["send", "-s", sessionId, "-b", blockId],
-    `cd ${shSingle(repo)} && vibest --harness pi ${flags.map(shSingle).join(" ")}\r`,
+    `cd ${shSingle(repo)} && vibest --harness pi --agent coordinator ${flags.map(shSingle).join(" ")}\r`,
   )
 
   expect(typed.code === 0, `rex send: ${typed.stderr}${typed.stdout}`)

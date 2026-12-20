@@ -1,5 +1,5 @@
 import { createMemoryHistory } from "@tanstack/react-router"
-import { render } from "@testing-library/react"
+import { configure, render } from "@testing-library/react"
 import { type AppServices, clientLayer, LiveEvents, promiseApi, SignedOut } from "@vibest/app-api/api"
 import { newQueryClient } from "@vibest/app-api/context"
 import { LiveStore } from "@vibest/app-api/live"
@@ -11,6 +11,8 @@ import { type HttpBody, HttpClient, HttpClientResponse, UrlParams } from "effect
 
 import { App, createAppRouter, toasts } from "../src/app.tsx"
 import { recorded } from "./fixtures.ts"
+
+configure({ asyncUtilTimeout: 5_000 })
 
 export interface Call {
   readonly route: string

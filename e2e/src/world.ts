@@ -272,7 +272,9 @@ export class World {
     return result
   }
 
-  withSession(args: ReadonlyArray<string>): ReadonlyArray<string> {
+  withSession(given: ReadonlyArray<string>): ReadonlyArray<string> {
+    const args = given[0] === "run" ? given : asCoordinator(given)
+
     const launch =
       args[0] === "run" ||
       args.length === 0 ||
@@ -628,9 +630,7 @@ export class World {
 
       const program = input.bin ?? "vibest"
 
-      const args = [program, ...(input.harness ? ["--harness", input.harness] : []), ...(input.extra ?? [])]
-        .map(shSingle)
-        .join(" ")
+      const args = [program, ...entryFlags(input.harness, input.extra)].map(shSingle).join(" ")
 
       const typed = await input.hc.run(
         "send",
@@ -669,9 +669,7 @@ export class World {
       )
       const program = input.bin ?? binary
 
-      const args = [program, ...(input.harness ? ["--harness", input.harness] : []), ...(input.extra ?? [])]
-        .map(shSingle)
-        .join(" ")
+      const args = [program, ...entryFlags(input.harness, input.extra)].map(shSingle).join(" ")
 
       await herdr(socket, "pane.send_text", { pane_id: pane, text: args })
       await herdr(socket, "pane.send_keys", { pane_id: pane, keys: ["enter"] })
@@ -848,6 +846,16 @@ export const exitStatusOf = (content: string) => (/^\d+\s*$/.test(content) ? Num
 
 const publishedStatus = (file: string) =>
   fs.existsSync(file) ? exitStatusOf(fs.readFileSync(file, "utf8")) : undefined
+
+const KEEPS_AGENT = ["--agent", "--resume", "--continue", "--help", "--version"]
+
+const asCoordinator = (args: ReadonlyArray<string>) =>
+  (args.length > 0 && !args[0]!.startsWith("-")) || args.some((flag) => KEEPS_AGENT.includes(flag))
+    ? args
+    : ["--agent", "coordinator", ...args]
+
+const entryFlags = (harness: string | undefined, extra: ReadonlyArray<string> = []) =>
+  asCoordinator([...(harness ? ["--harness", harness] : []), ...extra])
 
 export const until = async (what: string, ok: () => Promise<boolean> | boolean, timeoutMs = 10_000) => {
   for (const deadline = Date.now() + timeoutMs; !(await ok()); await Bun.sleep(100))

@@ -35,6 +35,12 @@ func (u *onboardUI) AskChoice(prompt string, choices []string) (int, bool) {
 	return askChoiceWith(prompt, choices, u.input, io.Discard)
 }
 
+func (u *onboardUI) AskDefault(prompt string, choices []string, preselected int) (int, bool) {
+	return askChoiceUsing(prompt, choices, preselected, func(full string) (string, bool) {
+		return askLineWith(full, u.input, io.Discard)
+	})
+}
+
 func (u *onboardUI) AskConfirm(prompt string, defaultYes bool) bool {
 	return askConfirmWith(prompt, defaultYes, u.input, io.Discard)
 }
@@ -51,6 +57,8 @@ func anyLine(lines []string, match func(string) bool) bool {
 	}
 	return false
 }
+
+const agentPage = `{"data":[{"agentId":"reviewer","description":"reviews","plugin":"p"},{"agentId":"general","description":"does the work itself","plugin":"vibest.agent"},{"agentId":"coordinator","description":"directs the work","plugin":"vibest.agent"}],"cursor":{},"invalid":[]}`
 
 type onboardHandler func(method, path, body string) (int, string)
 
@@ -116,7 +124,7 @@ func onboardEnvIn(dir, releasesURL string) OnboardEnv {
 func saved(t *testing.T, home, key string) string {
 	t.Helper()
 	defaults := savedDefaults(home)
-	value, _ := setting(map[string]*string{"defaultHarness": defaults.DefaultHarness, "defaultRuntime": defaults.DefaultRuntime}[key])
+	value, _ := setting(map[string]*string{"defaultVibestHarness": defaults.DefaultVibestHarness, "defaultVibestRuntime": defaults.DefaultVibestRuntime, "defaultVibestAgent": defaults.DefaultVibestAgent}[key])
 	return value
 }
 
@@ -126,14 +134,14 @@ func TestSavedSettingReadsEachDefaultOnItsOwn(t *testing.T) {
 	if err := os.MkdirAll(home, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(home, "vibest.json"), []byte(`{"defaultRuntime":"rex","defaultHarness":42}`), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(home, "vibest.json"), []byte(`{"defaultVibestRuntime":"rex","defaultVibestHarness":42}`), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if saved(t, home, "defaultRuntime") != "rex" {
-		t.Fatal("defaultRuntime")
+	if saved(t, home, "defaultVibestRuntime") != "rex" {
+		t.Fatal("defaultVibestRuntime")
 	}
-	if text, ok := setting(savedDefaults(home).DefaultHarness); ok || text != "" {
-		t.Fatalf("defaultHarness %q %v", text, ok)
+	if text, ok := setting(savedDefaults(home).DefaultVibestHarness); ok || text != "" {
+		t.Fatalf("defaultVibestHarness %q %v", text, ok)
 	}
 }
 
@@ -144,7 +152,7 @@ func TestJSONCReadsCommentsAndTrailingCommasAndSaveRefusesNonPlainJSON(t *testin
 		t.Fatal(err)
 	}
 	config := filepath.Join(home, "vibest.json")
-	jsonc := "// mine\n{ \"url\": \"https://a//b/*c*/\", \"defaultRuntime\": \"rex\", /* agent */ \"defaultHarness\": \"pi\", }\n"
+	jsonc := "// mine\n{ \"url\": \"https://a//b/*c*/\", \"defaultVibestRuntime\": \"rex\", /* agent */ \"defaultVibestHarness\": \"pi\", }\n"
 	if err := os.WriteFile(config, []byte(jsonc), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -159,11 +167,11 @@ func TestJSONCReadsCommentsAndTrailingCommasAndSaveRefusesNonPlainJSON(t *testin
 	if url, _ := parsed.(*sock.Object).Get("url"); url != "https://a//b/*c*/" {
 		t.Fatalf("url %v", url)
 	}
-	if saved(t, home, "defaultRuntime") != "rex" || saved(t, home, "defaultHarness") != "pi" {
+	if saved(t, home, "defaultVibestRuntime") != "rex" || saved(t, home, "defaultVibestHarness") != "pi" {
 		t.Fatal("saved settings not read")
 	}
 	ui := newOnboardUI(true, "")
-	if err := saveDefaults(home, api.ConfigDefaults{DefaultRuntime: new("hc")}, ui); err != nil {
+	if err := saveDefaults(home, api.ConfigDefaults{DefaultVibestRuntime: new("hc")}, ui); err != nil {
 		t.Fatal(err)
 	}
 	if data, _ := os.ReadFile(config); string(data) != jsonc {
@@ -179,11 +187,11 @@ func TestJSONCReadsCommentsAndTrailingCommasAndSaveRefusesNonPlainJSON(t *testin
 	if err := os.WriteFile(filepath.Join(plain, "vibest.json"), []byte(`{"plugins":["-vibest.idle-stop"],"logLevel":"debug"}`), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if err := saveDefaults(plain, api.ConfigDefaults{DefaultRuntime: new("rex")}, ui); err != nil {
+	if err := saveDefaults(plain, api.ConfigDefaults{DefaultVibestRuntime: new("rex")}, ui); err != nil {
 		t.Fatal(err)
 	}
 	data, _ := os.ReadFile(filepath.Join(plain, "vibest.json"))
-	want := "{\n  \"plugins\": [\n    \"-vibest.idle-stop\"\n  ],\n  \"logLevel\": \"debug\",\n  \"defaultRuntime\": \"rex\"\n}\n"
+	want := "{\n  \"plugins\": [\n    \"-vibest.idle-stop\"\n  ],\n  \"logLevel\": \"debug\",\n  \"defaultVibestRuntime\": \"rex\"\n}\n"
 	if string(data) != want {
 		t.Fatalf("saved %q", data)
 	}
@@ -233,7 +241,7 @@ ln -s herdr-core "$HC_INSTALL_DIR/hc"
 		return 404, "{}"
 	})
 	ui := newOnboardUI(true, "y\n")
-	chosen, err := chooseRuntime(onboardClient(socket), ui, env, true, false)
+	chosen, err := chooseRuntime(onboardClient(socket), ui, env, true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -246,7 +254,7 @@ ln -s herdr-core "$HC_INSTALL_DIR/hc"
 	if _, err := os.Stat(filepath.Join(env.BinDir, "hc")); err != nil {
 		t.Fatal("hc not installed")
 	}
-	if saved(t, env.Home, "defaultRuntime") != "hc" {
+	if saved(t, env.Home, "defaultVibestRuntime") != "hc" {
 		t.Fatal("default runtime not saved")
 	}
 	if !anyLine(ui.stdout, func(line string) bool { return strings.Contains(line, "to your PATH to run hc directly") }) {
@@ -263,7 +271,7 @@ func TestChooseRuntimeDeclineMultiPickReuseAndNonInteractive(t *testing.T) {
 		return 404, "{}"
 	})
 	env := onboardEnvIn(dir, "http://127.0.0.1:1")
-	_, err := chooseRuntime(onboardClient(offline), newOnboardUI(true, "\n"), env, true, false)
+	_, err := chooseRuntime(onboardClient(offline), newOnboardUI(true, "\n"), env, true)
 	if err == nil || !strings.Contains(err.Error(), "releases.herdr.dev/core/install.sh") {
 		t.Fatalf("decline: %v", err)
 	}
@@ -279,17 +287,17 @@ func TestChooseRuntimeDeclineMultiPickReuseAndNonInteractive(t *testing.T) {
 		return 404, "{}"
 	})
 	multiEnv := onboardEnvIn(multiDir, "http://127.0.0.1:1")
-	if chosen, err := chooseRuntime(onboardClient(multi), newOnboardUI(false, ""), multiEnv, true, false); err != nil || chosen != "" {
+	if chosen, err := chooseRuntime(onboardClient(multi), newOnboardUI(false, ""), multiEnv, true); err != nil || chosen != "" {
 		t.Fatalf("non-interactive: %q %v", chosen, err)
 	}
-	picked, err := chooseRuntime(onboardClient(multi), newOnboardUI(true, "2\n\n"), multiEnv, true, false)
+	picked, err := chooseRuntime(onboardClient(multi), newOnboardUI(true, "2\n\n"), multiEnv, true)
 	if err != nil || picked != "rex" {
 		t.Fatalf("pick: %q %v", picked, err)
 	}
-	if saved(t, multiEnv.Home, "defaultRuntime") != "rex" {
+	if saved(t, multiEnv.Home, "defaultVibestRuntime") != "rex" {
 		t.Fatal("rex not saved")
 	}
-	reused, err := chooseRuntime(onboardClient(multi), newOnboardUI(true, ""), multiEnv, true, false)
+	reused, err := chooseRuntime(onboardClient(multi), newOnboardUI(true, ""), multiEnv, true)
 	if err != nil || reused != "rex" {
 		t.Fatalf("reuse: %q %v", reused, err)
 	}
@@ -314,6 +322,8 @@ func TestOnboardRefusesNonInteractiveAndSavesRuntimeAndHarness(t *testing.T) {
 			return 204, ""
 		case method == "GET" && path == "/api/harness":
 			return 200, `{"data":[{"harnessId":"claude","binary":"claude","status":{"type":"available"},"listing":{"type":"pending"}},{"harnessId":"pi","binary":"pi","status":{"type":"available"},"listing":{"type":"pending"}}],"cursor":{}}`
+		case method == "GET" && path == "/api/agent":
+			return 200, agentPage
 		}
 		return 404, "{}"
 	})
@@ -322,20 +332,31 @@ func TestOnboardRefusesNonInteractiveAndSavesRuntimeAndHarness(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "vibest onboard asks questions") {
 		t.Fatalf("non-interactive: %v", err)
 	}
-	ui := newOnboardUI(true, "y\n2\n")
+	ui := newOnboardUI(true, "\ny\n2\n")
 	if err := runOnboardWith(onboardClient(socket), ui, env); err != nil {
 		t.Fatal(err)
 	}
-	if saved(t, env.Home, "defaultRuntime") != "hc" || saved(t, env.Home, "defaultHarness") != "pi" {
+	if saved(t, env.Home, "defaultVibestRuntime") != "hc" || saved(t, env.Home, "defaultVibestHarness") != "pi" || saved(t, env.Home, "defaultVibestAgent") != "general" {
 		t.Fatal("defaults not saved")
 	}
 	if len(installed) != 1 {
 		t.Fatalf("installs %q", installed)
 	}
-	if !anyLine(ui.stdout, func(line string) bool {
-		return strings.Contains(line, "Runtime: Current terminal (herdr-core)") && strings.Contains(line, "Coding agent: pi") && strings.Contains(line, "Ready. Run vibest in any git repository to start.")
-	}) {
-		t.Fatalf("summary %q", ui.stdout)
+	want := []string{
+		"Set your vibest defaults (saved in " + filepath.Join(dir, ".vibest", "vibest.json") + "; change them any time):",
+		"Default runtime: herdr-core (the only one found)",
+		"Saved defaults:\n  agent    general\n  harness  pi\n  runtime  herdr-core\nRun vibest in any git repository to start.",
+	}
+	for _, line := range want {
+		if !anyLine(ui.stdout, func(got string) bool { return got == line }) {
+			t.Fatalf("missing %q in %q", line, ui.stdout)
+		}
+	}
+	if err := runOnboardWith(onboardClient(socket), newOnboardUI(true, "\ny\n\n"), env); err != nil {
+		t.Fatal(err)
+	}
+	if saved(t, env.Home, "defaultVibestHarness") != "pi" {
+		t.Fatal("Enter did not keep the saved harness")
 	}
 }
 
@@ -409,5 +430,44 @@ func TestConnectServerPingsWithoutCallerHeadersAndDoesNotSwallowHTTPErrors(t *te
 	_, err = api.Unix(filepath.Join(errDir, "missing.sock")).Ping()
 	if apiErr, ok := asAPIError(err); !ok || !apiErr.IsConnectError() {
 		t.Fatalf("missing socket: %v", err)
+	}
+}
+
+func TestOnboardFailsWithoutAUsableHarnessOrAPlainConfig(t *testing.T) {
+	dir := testkit.TempDir(t)
+	socket := startOnboardServer(t, dir, func(method, path, body string) (int, string) {
+		switch {
+		case method == "POST" && path == "/api/experimental/runtime/doctor":
+			return 200, `{"data":[{"runtime":"hc","status":"online","name":"hc","checks":[]}],"cursor":{}}`
+		case method == "GET" && strings.HasSuffix(path, "/setup"):
+			return 200, `{"data":[],"cursor":{}}`
+		case method == "GET" && path == "/api/harness":
+			return 200, `{"data":[{"harnessId":"claude","binary":"claude","status":{"type":"missing","message":"claude is not on PATH"},"listing":{"type":"pending"}}],"cursor":{}}`
+		case method == "GET" && path == "/api/agent":
+			return 200, agentPage
+		}
+		return 404, "{}"
+	})
+	env := onboardEnvIn(dir, "http://127.0.0.1:1")
+	ui := newOnboardUI(true, "\n")
+	err := runOnboardWith(onboardClient(socket), ui, env)
+	if err == nil || !strings.Contains(err.Error(), "no harness can start on this machine: install Claude Code") {
+		t.Fatalf("no harness: %v", err)
+	}
+	if anyLine(ui.stdout, func(line string) bool { return strings.Contains(line, "Saved defaults") }) {
+		t.Fatalf("summary printed without a harness: %q", ui.stdout)
+	}
+
+	config := filepath.Join(env.Home, "vibest.json")
+	commented := "// mine\n{ \"defaultVibestAgent\": \"general\" }\n"
+	if err := os.WriteFile(config, []byte(commented), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	err = runOnboardWith(onboardClient(socket), newOnboardUI(true, "\n"), env)
+	if err == nil || !strings.Contains(err.Error(), "has comments or is not plain JSON, so vibest onboard cannot save defaultVibestAgent, defaultVibestHarness or defaultVibestRuntime") {
+		t.Fatalf("commented config: %v", err)
+	}
+	if data, _ := os.ReadFile(config); string(data) != commented {
+		t.Fatalf("config changed: %q", data)
 	}
 }

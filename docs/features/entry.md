@@ -35,14 +35,22 @@ refusal above opens nothing.
 
 ## S69. Starting from a plain terminal and `vibest onboard`
 
-Bare `vibest` on an interactive terminal outside any runtime's terminal, without `--runtime`, uses `defaultRuntime` from
+Bare `vibest` on an interactive terminal outside any runtime's terminal, without `--runtime`, uses `defaultVibestRuntime` from
 `vibest.json` when that runtime is available; otherwise it looks for runtimes: none offers to install herdr-core (`hc`)
-and starts it, one is taken, several are offered as a numbered list (herdr-core first) with the choice saved as
-`defaultRuntime` on request. herdr-core is started with `hc server start` when it is installed but stopped, and the
-session's terminal is attached into this terminal with `hc attach`. `defaultHarness` from `vibest.json` is the
+and starts it, one is taken (`Default runtime: herdr-core (the only one found)`), several are offered as a numbered list
+in detection order (herdr-core first), and the choice is saved as `defaultVibestRuntime` without a separate confirm. herdr-core is started with `hc server start` when it is installed but stopped, and the
+session's terminal is attached into this terminal with `hc attach`. `defaultVibestHarness` from `vibest.json` is the
 lowest rung of the harness choice, wherever a harness is chosen (below `--harness`, a reopened session's harness and
-an agent definition's harness, H6); when none is saved, a new root session on that plain-terminal path
-takes a single usable harness and offers several as a list. Without a terminal and without `defaultRuntime` it asks nothing and
-fails as before, naming `vibest onboard`. `vibest onboard` runs the runtime and harness steps anywhere, outside a git
-repository too, and saves both choices. It counts as working when `vibest.json` keeps its other keys and a second bare
-`vibest` asks nothing.
+an agent definition's harness, H6); the plain-terminal path asks for no harness and sends only `--harness` when given,
+and a start that no rung gives a harness fails naming `--harness` and `vibest onboard`. Without a terminal and without `defaultVibestRuntime` it asks nothing and
+fails as before, naming `vibest onboard`. Every bare `vibest` that starts a new session on an interactive terminal without
+`--agent` shows the agent definitions (`vibest agent ls`, with descriptions) as a picker with `defaultVibestAgent`, else `general`,
+preselected, so Enter starts it; the pick is not saved. With `--agent`, on a reopen (`--resume`, `--continue`) or without a
+terminal there is no picker: the session runs as `--agent`, its own agent, or `defaultVibestAgent`, else `general`. `vibest onboard`
+runs anywhere, outside a git repository too: under "Set your vibest defaults" it asks the agent (`general` preselected),
+the harness and the runtime in that order, each preselecting the saved value, takes a harness or runtime without asking
+when only one is usable, saves each choice as `defaultVibestAgent`, `defaultVibestHarness` and `defaultVibestRuntime` without a separate
+confirm, and prints the saved defaults. When no harness can start it fails naming what to install, and when
+`vibest.json` has comments it saves nothing and fails before asking, saying to make the file plain JSON or set
+`defaultVibestAgent`, `defaultVibestHarness` and `defaultVibestRuntime` there. It counts as working when `vibest.json` keeps its other keys and a second bare
+`vibest` asks only the agent picker.

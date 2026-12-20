@@ -100,7 +100,7 @@ const open = async (
 
 describe("Delegated runs", () => {
   it("Claude: a vibest run shows a pill and the helper it started, found by the session id it printed", async () => {
-    const { app } = await open(
+    await open(
       claudeTranscript(
         lines(
           chained([
@@ -116,14 +116,9 @@ describe("Delegated runs", () => {
     const card = await waitFor(() => {
       const found = document.querySelector<HTMLElement>("[data-slot=task-card]")
 
-      if (found === null) {
-        const text = document.body.innerText.replace(/\s+/g, " ").slice(0, 1500)
-        const pills = document.querySelectorAll("[data-slot=task-pill]").length
-        const routes = app.calls.map((call) => call.route).join(", ")
-        throw new Error(`missing task card pills=${pills} routes=${routes}: ${text}`)
-      }
+      expect(found).not.toBeNull()
 
-      return found
+      return found!
     })
 
     expect(screen.getByText("Review the rebase", { selector: "[data-slot=task-pill]" })).toBeDefined()
