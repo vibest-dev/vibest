@@ -160,3 +160,22 @@ fn a_refusal_shows_what_to_run(cx: &mut TestAppContext) {
     })
     .unwrap();
 }
+
+#[gpui_kit::test]
+fn the_title_bar_toggle_hides_and_shows_the_sidebar(cx: &mut TestAppContext) {
+    let snapshot = snapshot_of("machines");
+    let first = format!("project-{}", model::groups(&snapshot)[0].key);
+    let (window, _) = open_window(cx, snapshot);
+    cx.update_window(window.into(), |_, window, cx| {
+        window.render_frame(cx);
+        assert!(window.try_find(first.clone()).is_some());
+        window.click("toggle-sidebar", cx);
+        window.render_frame(cx);
+        assert!(window.try_find(first.clone()).is_none());
+        assert!(window.try_find("attention").is_none());
+        window.click("toggle-sidebar", cx);
+        window.render_frame(cx);
+        assert!(window.try_find(first.clone()).is_some());
+    })
+    .unwrap();
+}
