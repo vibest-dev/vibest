@@ -163,11 +163,14 @@ export const useProjectData = (place: ProjectPlace | null): ProjectData => {
             ),
           ).map((issue) => ({ ...issue, environmentId: viewed.environmentId }))
 
-    const cards = agentCards(projectRows(group ?? undefined), issues)
-    const here = (card: AgentCard) => card.session.session.environmentId === viewed?.environmentId
-    const local = { active: cards.active.filter(here), finished: cards.finished.filter(here) }
+    const all = agentCards(projectRows(group ?? undefined), issues)
 
-    return { loading, attention, issues, cards, focus: focusOf(local, issues, attention) }
+    const here = ({ session: { session } }: AgentCard) =>
+      session.environmentId === viewed?.environmentId && session.projectId === viewed.project.project.projectId
+
+    const cards = { active: all.active.filter(here), finished: all.finished.filter(here) }
+
+    return { loading, attention, issues, cards, focus: focusOf(cards, issues, attention) }
   }, [group, viewed, updates, loading, asks.lists, listed.list])
 }
 

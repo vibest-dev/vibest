@@ -43,7 +43,10 @@ export function ProjectsScreen() {
     )
 
     const agents = group.sessions
-      .filter((s) => s.session.environmentId === member.environmentId)
+      .filter(
+        (s) =>
+          s.session.environmentId === member.environmentId && s.session.projectId === member.project.project.projectId,
+      )
       .map((s) => agentInbox(s, seen(s.session), asks))
 
     return firstInbox(waiting ? ["needs-you", ...agents] : agents)
