@@ -2,7 +2,7 @@ import fs from "node:fs/promises"
 import path from "node:path"
 
 import type { Check } from "../check.ts"
-import { ask, claudeEnv, fakeAnthropic, fakePi } from "../fake-model.ts"
+import { ask, fakePi } from "../fake-model.ts"
 import { type HarnessInfo, usable } from "../harness-info.ts"
 import { expect, herdr, needs, replyOf, rows, runArgs, type Run, until, type World } from "../world.ts"
 import { configurePlugins } from "../world/plugins.ts"
@@ -260,64 +260,41 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "H7",
     title:
-      "the default harness is Claude: a project's first bare `vibest` without --harness starts its root session on Claude; a user plugin that picks Pi wins over the default; when Claude cannot start it fails `no harness was chosen`",
+      "there is no built-in default harness: a project's first bare `vibest` with no --harness and no defaultVibestHarness fails `no harness was chosen` naming --harness and vibest onboard; a user plugin that picks Pi starts it on Pi",
     run: async (w) => {
-      needs("claude", "pi", "herdr")
-      const anthropic = fakeAnthropic(() => "ok")
+      needs("pi", "herdr")
       const { model, dir } = await fakePi(w, "dflt")
       const session = `${w.herdrSession}-dflt`
 
-      const startedIn = async (name: string, env: Record<string, string>) => {
-        const repo = await project(w, name)
-        await w.startEntry({ session, cwd: repo, env, timeoutMs: 120_000 })
-        let main: Entry | undefined
-        await until(
-          `the root session of ${name}`,
-          async () => (main = (await sessions(w, repo)).find((e) => e.agent === "coordinator")) !== undefined,
-          60_000,
-        )
-
-        return main!
-      }
-
       try {
         await w.freshServer()
-        const claude = await startedIn("dflt-claude", await claudeEnv(w, "dflt", anthropic.url, w.config.claude))
-        expect(claude.harness === "claude", `first start without --harness: ${JSON.stringify(claude)}`)
+        const none = await project(w, "dflt-none")
+        const refused = await w.vibest(["--detach", "--agent", "coordinator"], { cwd: none, timeoutMs: 60_000 })
+        const said = refused.stderr + refused.stdout
+        expect(
+          refused.code !== 0 &&
+            /no harness was chosen/.test(said) &&
+            said.includes("--harness") &&
+            said.includes("vibest onboard"),
+          `no harness: ${refused.code} ${said}`,
+        )
 
-        const router = await writePlugin(
+        await writePlugin(
           w,
           "router",
           `ctx.session.hook("start.before", (e) => Effect.sync(() => { e.harness = "pi" }))`,
         )
-
-        const pi = await startedIn("dflt-pi", { PI_CODING_AGENT_DIR: dir })
-        expect(pi.harness === "pi", `a plugin picking Pi: ${JSON.stringify(pi)}`)
-        await fs.rm(router)
-        await until("router gone", async () => !(await w.activePlugins()).includes("router"))
-
-        await writePlugin(
-          w,
-          "no-claude",
-          `ctx.harness.transform((editor) => editor.update("claude", (d) => { d.binary = "claude-not-installed" }))`,
-        )
+        const repo = await project(w, "dflt-pi")
+        await w.startEntry({ session, cwd: repo, env: { PI_CODING_AGENT_DIR: dir }, timeoutMs: 120_000 })
+        let main: Entry | undefined
         await until(
-          "claude not startable",
-          async () =>
-            (await w.json<{ data: Array<HarnessInfo> }>(["harness", "ls"], { timeoutMs: 60_000 })).data.some(
-              (h) => h.harnessId === "claude" && !usable(h),
-            ),
-          30_000,
+          "the root session of dflt-pi",
+          async () => (main = (await sessions(w, repo)).find((e) => e.agent === "coordinator")) !== undefined,
+          60_000,
         )
-        const repo = await project(w, "dflt-none")
-        const refused = await w.vibest(["--detach"], { cwd: repo, timeoutMs: 60_000 })
-        expect(
-          refused.code !== 0 && /no harness was chosen/.test(refused.stderr + refused.stdout),
-          `claude unavailable: ${refused.code} ${refused.stderr}${refused.stdout}`,
-        )
+        expect(main!.harness === "pi", `a plugin picking Pi: ${JSON.stringify(main)}`)
       } finally {
         model.stop()
-        anthropic.stop()
         await dropHerdrSession(w, session)
       }
     },

@@ -194,7 +194,7 @@ func harnessFinding(client *api.Client, row api.HarnessInfo, width int) update.F
 }
 
 func checkHarnesses(client *api.Client, ping *api.PingResult, talks bool) (doctorSection, []string, int) {
-	section := doctorSection{Title: "Coding agents (the harnesses vibest starts)"}
+	section := doctorSection{Title: "Harnesses (the coding CLIs vibest starts)"}
 	usable := []string{}
 	width := 0
 	if !talks {

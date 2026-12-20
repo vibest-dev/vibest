@@ -11,7 +11,7 @@ import { PlatformNode } from "@vibest/core/effect/platform"
 import { Link } from "@vibest/core/environment/link"
 import { Identity } from "@vibest/core/identity"
 import { Mcp as CoreMcp } from "@vibest/core/mcp"
-import { Builtins, builtinsNode, DefaultHarness, defaultHarnessNode, pluginLoaderNode } from "@vibest/core/plugin"
+import { Builtins, builtinsNode, Defaults, defaultsNode, pluginLoaderNode } from "@vibest/core/plugin"
 import { Processes } from "@vibest/core/runtime/processes"
 import { Runtimes } from "@vibest/core/runtime/registry"
 import { Mcp } from "@vibest/mcp/index"
@@ -82,12 +82,12 @@ export const replacements: LayerNode.Replacements = [
       deps: [platformNode, PlatformNode.layout],
     }),
   ),
-  defaultHarnessNode.replace(
+  defaultsNode.replace(
     LayerNode.make({
-      name: "@vibest/cli/DefaultHarness",
+      name: "@vibest/cli/Defaults",
       layer: Layer.effect(
-        DefaultHarness,
-        Effect.map(Config.Service, (config) => Effect.map(config.current, (loaded) => loaded.defaultHarness)),
+        Defaults,
+        Effect.map(Config.Service, (config) => config.current),
       ),
       deps: [Config.node],
     }),

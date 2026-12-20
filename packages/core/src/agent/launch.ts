@@ -29,8 +29,6 @@ export interface LaunchGroup {
   readonly model: string | undefined
 }
 
-export const DEFAULT_HARNESS = "claude"
-
 export const launchGroup = (
   flags: LaunchChoice,
   base: { readonly group: LaunchChoice; readonly by: string } | undefined,
@@ -49,12 +47,6 @@ export const launchGroup = (
 
   return { group, decisions }
 }
-
-export const defaultHarness = (
-  configured: string | undefined,
-  harnesses: ReadonlyArray<{ readonly harnessId: string; readonly status: { readonly type: string } }>,
-) =>
-  [configured, DEFAULT_HARNESS].find((id) => harnesses.some((h) => h.harnessId === id && h.status.type === "available"))
 
 export const definitionIn = (agents: AgentsDomain, id: string) => {
   const found = agents.find(id)
