@@ -374,7 +374,7 @@ fn issue_heading(column: &IssueColumn, board: bool, p: &Palette) -> Div {
         .child(issue_icon(column.status, p))
         .child(
             div()
-                .font_weight(FontWeight::SEMIBOLD)
+                .font_weight(FontWeight::MEDIUM)
                 .text_color(color(p.foreground))
                 .child(issue_label(column.status)),
         )
