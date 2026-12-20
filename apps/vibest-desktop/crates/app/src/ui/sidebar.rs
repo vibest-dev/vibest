@@ -2,6 +2,8 @@
 //! sidebar toggle; Attention and Automation with their counts; Projects, each an app-icon tile with its status word;
 //! Spaces; and the settings button at the bottom.
 
+use std::path::Path;
+
 use gpui_kit::assets::IconName;
 use gpui_kit::base::TestSupportExt as _;
 use gpui_kit::component::{h_flex, v_flex};
@@ -35,12 +37,6 @@ fn row(name: impl Into<String>, on: bool, cx: &Context<Desktop>) -> Stateful<Div
         .gap(px(8.))
         .items_center()
         .rounded(px(RADIUS))
-        .border_1()
-        .border_color(if on {
-            color(p.border)
-        } else {
-            gpui_kit::transparent_black()
-        })
         .when(on, |el| el.bg(color(p.selected)).shadow_xs())
         .when(!on, |el| el.hover(move |s| s.bg(hover)))
         .cursor_pointer()
@@ -90,10 +86,10 @@ fn hub_row(
         .into_any_element()
 }
 
-fn project_row(group: &ProjectGroup, on: bool, cx: &mut Context<Desktop>) -> AnyElement {
+fn project_row(group: &ProjectGroup, favicon: Option<&Path>, on: bool, cx: &mut Context<Desktop>) -> AnyElement {
     let key = group.key.clone();
     let row = row(format!("project-{}", group.key), on, cx)
-        .child(tile(&group.label, TILE))
+        .child(tile(&group.label, favicon, TILE))
         .child(title(group.label.clone(), cx))
         .children(status_word(group_status(group), cx))
         .on_click(cx.listener(move |this, _, _, cx| {
@@ -211,7 +207,14 @@ pub fn sidebar(desktop: &Desktop, cx: &mut Context<Desktop>) -> AnyElement {
         false => desktop
             .groups
             .iter()
-            .map(|group| project_row(group, selected.as_deref() == Some(group.key.as_str()), cx))
+            .map(|group| {
+                project_row(
+                    group,
+                    desktop.favicon(group),
+                    selected.as_deref() == Some(group.key.as_str()),
+                    cx,
+                )
+            })
             .collect(),
     };
     let add_project = icon_button(

@@ -146,7 +146,7 @@ pub fn attention(desktop: &mut Desktop, window: &mut Window, cx: &mut Context<De
                                 .items_center()
                                 .px(px(4.))
                                 .pb(px(4.))
-                                .child(tile(&section.group.label, 22.))
+                                .child(tile(&section.group.label, desktop.favicon(section.group), 22.))
                                 .child(
                                     div()
                                         .flex_1()
@@ -411,7 +411,7 @@ fn detail(desktop: &Desktop, ask: &OpenAsk, cx: &mut Context<Desktop>) -> AnyEle
                         .items_center()
                         .text_size(px(META + 1.))
                         .text_color(color(p.dim))
-                        .child(tile(&group.label, 22.))
+                        .child(tile(&group.label, desktop.favicon(group), 22.))
                         .child(format!("{} · {machine} · {age}", group.label)),
                 )
                 .child(

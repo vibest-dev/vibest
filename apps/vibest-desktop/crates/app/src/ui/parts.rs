@@ -1,19 +1,24 @@
 //! The pieces the pages share, drawn as herdr-app's vibest layout draws them (shared/tokens.ts, icon-button.ts,
 //! card.ts, mark-tile.ts, tool-tile.ts).
 
+use std::path::{Path, PathBuf};
+
 use gpui_kit::assets::IconName;
 use gpui_kit::component::empty::{Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyMediaVariant, EmptyTitle};
 use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::component::{Icon, h_flex};
 use gpui_kit::prelude::FluentBuilder as _;
+
 use gpui_kit::{
     AnyElement, App, Div, ElementId, FontWeight, Hsla, InteractiveElement, IntoElement, MouseButton, ParentElement,
-    SharedString, Stateful, StatefulInteractiveElement, Styled, Svg, WindowControlArea, black, div, px, svg, white,
+    SharedString, Stateful, StatefulInteractiveElement, Styled, Svg, WindowControlArea, black, div, img, px, svg,
+    white,
 };
 use vibest_state::groups::ProjectGroup;
 use vibest_state::mark::project_mark;
 use vibest_state::model::{AgentStatus, status_label_of, status_tone};
 
+use crate::assets::harness_icon_path;
 pub use crate::style::color;
 use crate::style::{CHROME_ICON, CONTROL_INSET_X, EDGE, HIT_BOX, META, RADIUS, ROW_HEIGHT, hex, palette};
 
@@ -136,37 +141,68 @@ pub fn pill(
         .child(label.into())
 }
 
-/// A project's app icon: its letters in white on its colour, as a glossy rounded square.
-pub fn tile(label: &str, size: f32) -> impl IntoElement {
-    let mark = project_mark(label);
-    let radius = (size * 0.28).round();
-    h_flex()
-        .relative()
-        .size(px(size))
-        .flex_none()
-        .items_center()
-        .justify_center()
-        .rounded(px(radius))
-        .bg(hex(mark.color))
-        .border_1()
-        .border_color(black().opacity(0.12))
-        .text_size(px(size * 0.5))
-        .font_weight(FontWeight::BOLD)
-        .text_color(white())
-        .child(mark.text)
-        .child(
-            div()
-                .absolute()
-                .top_0()
-                .left_0()
-                .right_0()
-                .h(px(size / 2.))
-                .rounded_t(px(radius - 1.))
-                .bg(white().opacity(0.18)),
-        )
+/// A project's app icon (mark-tile.ts appTile): its favicon on white when the project folder has one on this
+/// machine, else its letters in white on its colour.
+pub fn tile(label: &str, favicon: Option<&Path>, size: f32) -> impl IntoElement {
+    match favicon {
+        Some(path) => app_tile(
+            size,
+            white(),
+            img(path.to_path_buf())
+                .size(px(size - 2.))
+                .rounded(px((size * 0.28).round() - 1.)),
+        ),
+        None => {
+            let mark = project_mark(label);
+            app_tile(
+                size,
+                hex(mark.color),
+                div()
+                    .text_size(px(META))
+                    .font_weight(FontWeight::BOLD)
+                    .text_color(white())
+                    .child(mark.text),
+            )
+        }
+    }
 }
 
-/// A harness's tile fill (tool-tile.ts); harnesses without one share the agent grey.
+/// Where a project's favicon is in its folder on this machine (project-mark.ts FAVICONS), if it has one.
+pub fn favicon_of(group: &ProjectGroup) -> Option<PathBuf> {
+    let folder = group.members.iter().find(|m| m.place.label.is_none())?;
+    let folder = Path::new(&folder.project.project.directory);
+    FAVICONS
+        .iter()
+        .map(|file| folder.join(file))
+        .find(|path| path.is_file())
+}
+
+const FAVICONS: [&str; 22] = [
+    "favicon.svg",
+    "favicon.ico",
+    "favicon.png",
+    "public/favicon.svg",
+    "public/favicon.ico",
+    "public/favicon.png",
+    "app/favicon.ico",
+    "app/favicon.png",
+    "app/icon.svg",
+    "app/icon.png",
+    "app/icon.ico",
+    "src/favicon.ico",
+    "src/favicon.svg",
+    "src/app/favicon.ico",
+    "src/app/icon.svg",
+    "src/app/icon.png",
+    "assets/icon.svg",
+    "assets/icon.png",
+    "assets/logo.svg",
+    "assets/logo.png",
+    ".idea/icon.svg",
+    "web/favicon.png",
+];
+
+/// A harness's tile fill (tool-tile.ts FILLS); harnesses without one share the agent grey.
 fn harness_fill(harness: &str) -> &'static str {
     match harness {
         "claude" => "#d97757",
@@ -182,32 +218,52 @@ fn harness_fill(harness: &str) -> &'static str {
     }
 }
 
-/// A session's harness as a small tile with its initial, and its status as a dot on the corner.
-pub fn harness_tile(harness: &str, size: f32, badge: Option<Hsla>, ring: Hsla) -> impl IntoElement {
+/// An app-icon tile (tool-tile.ts tile): a glossy rounded square of one colour with its content.
+fn app_tile(size: f32, fill: Hsla, content: impl IntoElement) -> Div {
     let radius = (size * 0.28).round();
-    let initial: String = harness
-        .chars()
-        .next()
-        .map(|c| c.to_uppercase().collect())
-        .unwrap_or_default();
+    h_flex()
+        .relative()
+        .size(px(size))
+        .flex_none()
+        .items_center()
+        .justify_center()
+        .rounded(px(radius))
+        .bg(fill)
+        .border_1()
+        .border_color(black().opacity(0.12))
+        .shadow_xs()
+        .child(content)
+        .child(
+            div()
+                .absolute()
+                .top_0()
+                .left_0()
+                .right_0()
+                .h(px(size / 2.))
+                .rounded_t(px(radius - 1.))
+                .bg(white().opacity(0.18)),
+        )
+}
+
+/// A session's harness as herdr-app draws it: its icon in white on the harness colour, and its status as a dot on
+/// the corner.
+pub fn harness_tile(harness: &str, size: f32, badge: Option<Hsla>, ring: Hsla) -> impl IntoElement {
+    let glyph = match harness {
+        "shell" => hex("#4ade80"),
+        _ => white(),
+    };
     div()
         .relative()
         .size(px(size))
         .flex_none()
-        .child(
-            h_flex()
-                .size_full()
-                .items_center()
-                .justify_center()
-                .rounded(px(radius))
-                .bg(hex(harness_fill(harness)))
-                .border_1()
-                .border_color(black().opacity(0.12))
-                .text_size(px(size * 0.55))
-                .font_weight(FontWeight::BOLD)
-                .text_color(white())
-                .child(initial),
-        )
+        .child(app_tile(
+            size,
+            hex(harness_fill(harness)),
+            svg()
+                .path(harness_icon_path(harness))
+                .size(px((size * 0.6).round()))
+                .text_color(glyph),
+        ))
         .when_some(badge, |el, badge| {
             el.child(
                 div()

@@ -9,6 +9,7 @@ mod project;
 mod sidebar;
 
 use std::collections::{HashMap, HashSet};
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use gpui_kit::assets::IconName;
@@ -101,6 +102,8 @@ pub struct Desktop {
     closed_issues: bool,
     show_finished: bool,
     search: Option<(Entity<InputState>, Subscription)>,
+    /// Each project group's favicon on this machine, looked up once per group.
+    favicons: HashMap<String, Option<PathBuf>>,
 }
 
 /// The sidebar's top row: the traffic lights sit in it (main.rs places them).
@@ -132,6 +135,7 @@ impl Desktop {
             closed_issues: false,
             show_finished: false,
             search: None,
+            favicons: HashMap::new(),
         };
         desktop.derive();
         desktop
@@ -139,6 +143,11 @@ impl Desktop {
 
     fn derive(&mut self) {
         self.groups = model::groups(&self.snapshot);
+        for group in &self.groups {
+            if !self.favicons.contains_key(&group.key) {
+                self.favicons.insert(group.key.clone(), parts::favicon_of(group));
+            }
+        }
         let asks = open_asks(&self.snapshot, &self.groups);
         self.done
             .retain(|key| asks.iter().any(|a| ask_key(a.ask.environment_id, a.ask.info) == *key));
@@ -210,6 +219,10 @@ impl Desktop {
             Page::Project { key, tab } => self.groups.iter().find(|g| &g.key == key).map(|g| (g, *tab)),
             Page::Attention | Page::Automation => None,
         }
+    }
+
+    fn favicon(&self, group: &ProjectGroup) -> Option<&Path> {
+        self.favicons.get(&group.key)?.as_deref()
     }
 
     /// The open project: its group, its tab and what its pages show.

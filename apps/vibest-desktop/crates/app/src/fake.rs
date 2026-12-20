@@ -123,6 +123,35 @@ impl FakeApi {
     }
 }
 
+/// The instant the state fixtures are written against: their `expect` reads ages from it.
+const FIXTURE_NOW: i64 = 1_800_000_000_000;
+const MINUTE: i64 = 60_000;
+
+/// Moves a fixture's times (every `…At` field) so that it reads as written just now: the fixtures' now becomes `now`,
+/// and the small ordinals some fixtures use for old times (1, 2, …) become minutes within the last three hours.
+pub fn as_of(fixture: &mut Value, now: i64) {
+    match fixture {
+        Value::Array(items) => items.iter_mut().for_each(|item| as_of(item, now)),
+        Value::Object(fields) => {
+            for (key, value) in fields {
+                match value.as_f64() {
+                    Some(at) if key.ends_with("At") => {
+                        let at = at as i64;
+                        let at = if at < FIXTURE_NOW / 2 {
+                            FIXTURE_NOW - 180 * MINUTE + at * MINUTE
+                        } else {
+                            at
+                        };
+                        *value = (at - FIXTURE_NOW + now).into();
+                    }
+                    _ => as_of(value, now),
+                }
+            }
+        }
+        _ => {}
+    }
+}
+
 impl Api for FakeApi {
     type Events = FakeEvents;
 
@@ -205,5 +234,24 @@ impl Api for FakeApi {
             list.retain(|a| a.attention_id.as_str() != attention_id);
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::*;
+
+    #[test]
+    fn a_fixture_reads_as_written_just_now() {
+        let now = 1_900_000_000_000;
+        let mut fixture = json!({"steps": [{"createdAt": FIXTURE_NOW - 5 * MINUTE, "updatedAt": 2, "resolvedAt": null, "number": 7}]});
+        as_of(&mut fixture, now);
+        let step = &fixture["steps"][0];
+        assert_eq!(step["createdAt"], json!(now - 5 * MINUTE));
+        assert_eq!(step["updatedAt"], json!(now - 178 * MINUTE));
+        assert_eq!(step["resolvedAt"], json!(null));
+        assert_eq!(step["number"], json!(7));
     }
 }

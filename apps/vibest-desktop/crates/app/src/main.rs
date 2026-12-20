@@ -17,7 +17,9 @@ fn fixture() -> Option<serde_json::Value> {
     let at = args.iter().position(|a| a == "--fixture")?;
     let path = args.get(at + 1).expect("--fixture <file>");
     let text = std::fs::read_to_string(path).unwrap_or_else(|e| panic!("{path}: {e}"));
-    Some(serde_json::from_str(&text).unwrap_or_else(|e| panic!("{path}: {e}")))
+    let mut fixture = serde_json::from_str(&text).unwrap_or_else(|e| panic!("{path}: {e}"));
+    vibest_desktop::fake::as_of(&mut fixture, vibest_desktop::live::now());
+    Some(fixture)
 }
 
 type Snapshots = watch::Receiver<Arc<Snapshot>>;
