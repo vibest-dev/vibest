@@ -142,6 +142,27 @@ describe("Home and Overview", () => {
     expect(app.calls.filter((c) => c.route === "GET /api/automation")).toHaveLength(reads)
   })
 
+  it("reads the automation list again after a reconnect instead of trusting a row applied to the old one", async () => {
+    const answers = recorded()
+    const app = open("/automation", answers)
+
+    await waitForConnection(app)
+    app.push(connected(1))
+    await screen.findByText("PR gate")
+    await userEvent.click(screen.getByRole("link", { name: "Attention" }))
+    await screen.findByText("1 open request")
+
+    app.drop()
+    await waitForConnection(app, 2)
+    answers.set("GET /api/automation", { data: [{ ...automation, name: "Nightly check" }], cursor: {} })
+    app.push(connected(2))
+    app.push(automationUpdated(3, { ...automation, name: "Row only", updatedAt: 3 }))
+    await userEvent.click(screen.getByRole("link", { name: "Automation" }))
+
+    expect(await screen.findByText("Nightly check")).toBeDefined()
+    expect(screen.queryByText("Row only")).toBeNull()
+  })
+
   it("drops a request from Attention when its attention.updated row says it was resolved", async () => {
     const app = open("/attention")
 

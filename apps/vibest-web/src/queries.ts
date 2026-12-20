@@ -31,6 +31,8 @@ export const invalidateFor =
   (item: EventStream.Item): void => {
     switch (item.type) {
       case "server.connected":
+        client.removeQueries({ queryKey: ["attention", item.environmentId], type: "inactive" })
+        client.removeQueries({ queryKey: automationsKey(item.environmentId), type: "inactive" })
         void client.invalidateQueries({ queryKey: ["attention", item.environmentId] })
         void client.invalidateQueries({ queryKey: ["issues", item.environmentId] })
         void client.invalidateQueries({ queryKey: automationsKey(item.environmentId) })
