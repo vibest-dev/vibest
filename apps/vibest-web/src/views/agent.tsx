@@ -34,7 +34,16 @@ import {
 } from "@vibest/ui"
 import type { Schema as EffectSchema } from "effect"
 import { Predicate } from "effect"
-import { BrainIcon, FilePenIcon, InfoIcon, WrenchIcon } from "lucide-react"
+import {
+  ArchiveIcon,
+  BrainIcon,
+  FilePenIcon,
+  GitBranchIcon,
+  GlobeIcon,
+  InfoIcon,
+  SquareIcon,
+  WrenchIcon,
+} from "lucide-react"
 import { useEffect, useLayoutEffect, useRef, useState } from "react"
 import type * as React from "react"
 
@@ -54,8 +63,14 @@ interface AgentProps {
   readonly member: ProjectMember
 }
 
+interface Edits {
+  readonly added: number
+  readonly removed: number
+}
+
 interface HeaderProps extends AgentProps {
   readonly issuesOn: ProjectMember
+  readonly edits: Edits
 }
 
 const idsOf = ({ card }: AgentProps) => ({
@@ -63,7 +78,7 @@ const idsOf = ({ card }: AgentProps) => ({
   environmentId: card.session.session.environmentId,
 })
 
-export function AgentHeader({ card, member, issuesOn }: HeaderProps) {
+export function AgentHeader({ card, member, issuesOn, edits }: HeaderProps) {
   const { api } = useApp()
   const queryClient = useQueryClient()
   const navigate = useNavigate()
@@ -93,21 +108,80 @@ export function AgentHeader({ card, member, issuesOn }: HeaderProps) {
   })
 
   return (
-    <Stack gap="sm">
-      <Inline gap="sm" wrap>
-        <Text size="lg" weight="semibold">
-          {s.session.title}
-        </Text>
-        {word === null ? (
-          <StatusWord status={status} />
-        ) : (
-          <Text size="xs" tone="muted">
-            {word}
+    <Stack gap="xs">
+      <Inline gap="sm" justify="between" wrap>
+        <Inline gap="sm">
+          <Text size="lg" truncate weight="semibold">
+            {s.session.title}
           </Text>
-        )}
-        <Text size="xs" tone="muted">
-          {relativeTime(s.session.activeAt, Date.now())}
-        </Text>
+          {word === null ? (
+            <StatusWord status={status} />
+          ) : (
+            <Text size="xs" tone="muted">
+              {word}
+            </Text>
+          )}
+        </Inline>
+        <Inline gap="sm">
+          {branch === "" ? null : (
+            <Inline gap="xs">
+              <Glyph icon={GitBranchIcon} />
+              <Text mono nowrap size="xs" tone="muted">
+                {branch}
+              </Text>
+            </Inline>
+          )}
+          {edits.added + edits.removed === 0 ? null : (
+            <Inline gap="xs">
+              <Text mono nowrap size="xs" tone="success">
+                +{edits.added}
+              </Text>
+              <Text mono nowrap size="xs" tone="destructive">
+                −{edits.removed}
+              </Text>
+            </Inline>
+          )}
+          {archived ? null : (
+            <>
+              <Button
+                aria-label="Stop"
+                disabled={stop.isPending || status !== "working"}
+                onClick={() => stop.mutate()}
+                size="icon-sm"
+                title="Stop"
+                variant="ghost"
+              >
+                <SquareIcon />
+              </Button>
+              <AlertDialog>
+                <AlertDialogTrigger
+                  render={<Button aria-label="Archive" size="icon-sm" title="Archive" variant="ghost" />}
+                >
+                  <ArchiveIcon />
+                </AlertDialogTrigger>
+                <AlertDialogPopup>
+                  <AlertDialogHeader>
+                    <AlertDialogTitle>Archive {s.session.title}?</AlertDialogTitle>
+                    <AlertDialogDescription>
+                      The agent is interrupted, its terminal closes and it leaves the list.
+                    </AlertDialogDescription>
+                  </AlertDialogHeader>
+                  <AlertDialogFooter>
+                    <AlertDialogClose render={<Button size="sm" variant="ghost" />}>Cancel</AlertDialogClose>
+                    <Button
+                      disabled={archive.isPending}
+                      onClick={() => archive.mutate()}
+                      size="sm"
+                      variant="destructive"
+                    >
+                      Archive
+                    </Button>
+                  </AlertDialogFooter>
+                </AlertDialogPopup>
+              </AlertDialog>
+            </>
+          )}
+        </Inline>
       </Inline>
       <Inline gap="sm" wrap>
         <Text size="xs" tone="muted">
@@ -118,53 +192,27 @@ export function AgentHeader({ card, member, issuesOn }: HeaderProps) {
             {card.role}
           </Text>
         )}
+        <Text size="xs" tone="muted">
+          {relativeTime(s.session.activeAt, Date.now())}
+        </Text>
         {card.issues.map((issue) => (
           <Chip key={issue.issueId} render={issueLink(issuesOn, issue.issueId)}>
             <IssueIcon status={issue.status} />
             I-{issue.number}
           </Chip>
         ))}
-        {branch === "" ? null : (
-          <Text mono size="xs" tone="muted" truncate>
-            {branch}
-          </Text>
-        )}
         {card.startedBy === null ? null : (
           <Text size="xs" tone="muted">
             from {card.startedBy}
           </Text>
         )}
-        {s.local ? null : <Chip>{member.label ?? s.session.environmentId}</Chip>}
+        {s.local ? null : (
+          <Chip>
+            <GlobeIcon />
+            {member.label ?? s.session.environmentId}
+          </Chip>
+        )}
       </Inline>
-      {archived ? null : (
-        <Inline gap="sm" wrap>
-          <Button
-            disabled={stop.isPending || status !== "working"}
-            onClick={() => stop.mutate()}
-            size="sm"
-            variant="outline"
-          >
-            Stop
-          </Button>
-          <AlertDialog>
-            <AlertDialogTrigger render={<Button size="sm" variant="outline" />}>Archive</AlertDialogTrigger>
-            <AlertDialogPopup>
-              <AlertDialogHeader>
-                <AlertDialogTitle>Archive {s.session.title}?</AlertDialogTitle>
-                <AlertDialogDescription>
-                  The agent is interrupted, its terminal closes and it leaves the list.
-                </AlertDialogDescription>
-              </AlertDialogHeader>
-              <AlertDialogFooter>
-                <AlertDialogClose render={<Button size="sm" variant="ghost" />}>Cancel</AlertDialogClose>
-                <Button disabled={archive.isPending} onClick={() => archive.mutate()} size="sm" variant="destructive">
-                  Archive
-                </Button>
-              </AlertDialogFooter>
-            </AlertDialogPopup>
-          </AlertDialog>
-        </Inline>
-      )}
     </Stack>
   )
 }
@@ -382,7 +430,18 @@ function useConversation(where: Where, title: string, readOnly: boolean, summary
     if (el.scrollTop < 200) loadOlder()
   }
 
+  const edits = (transcript?.messages ?? [])
+    .flatMap((m) => m.parts)
+    .reduce(
+      (sum, part) =>
+        part.type === "data-vibest-edit"
+          ? { added: sum.added + part.data.added, removed: sum.removed + part.data.removed }
+          : sum,
+      { added: 0, removed: 0 },
+    )
+
   return {
+    edits,
     onScroll,
     scroller,
     footer: readOnly ? null : (
@@ -432,14 +491,14 @@ function Conversation({
 }: {
   where: Where
   title: string
-  header: React.ReactNode
+  header: (edits: Edits) => React.ReactNode
   summary: React.ReactNode
   readOnly: boolean
 }) {
   const chat = useConversation(where, title, readOnly, summary)
 
   return (
-    <ChatView footer={chat.footer} header={header} onScroll={chat.onScroll} scrollRef={chat.scroller}>
+    <ChatView footer={chat.footer} header={header(chat.edits)} onScroll={chat.onScroll} scrollRef={chat.scroller}>
       {chat.body}
     </ChatView>
   )
@@ -487,7 +546,7 @@ export function AgentView({
 
   return (
     <Conversation
-      header={<AgentHeader card={card} issuesOn={found.member} member={member} />}
+      header={(edits) => <AgentHeader card={card} edits={edits} issuesOn={found.member} member={member} />}
       key={sessionId}
       readOnly={card.session.session.state === "archived"}
       summary={<AgentSummary card={card} member={member} />}
