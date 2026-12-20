@@ -41145,6 +41145,17 @@
                 "type": "null"
               }
             ]
+          },
+          "prompt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The person's text after -- on bare vibest: the first prompt of a new session, or a message queued to a reopened one"
           }
         },
         "required": [
@@ -41510,6 +41521,17 @@
                 "type": "null"
               }
             ]
+          },
+          "prompt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The person's text after -- on bare vibest: the first prompt of a new session, or a message queued to a reopened one"
           }
         },
         "additionalProperties": false

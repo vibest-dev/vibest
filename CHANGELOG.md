@@ -286,6 +286,10 @@ release. Each release lists what broke, who is affected and how to migrate under
 
 ### Added
 
+- **Bare `vibest` takes a first prompt after `--`**: `vibest -- "fix the login page"` starts a new root session that
+  starts working on that text at once, as `vibest run` takes its task (one argument, or `-` for stdin), with every other
+  bare `vibest` flag. `session.start.before` sees it as `prompt`. With `--continue` or `--resume <id>` the text is
+  sent to the reopened session as a message. `session.launch` and `session.claim` take an optional `prompt`.
 - Harness definitions take `readyOnStart: "integration"` (plugin authors): a process that starts a new conversation
   waits for the integration's ready report even when its `ready` is `runtime`. Cursor uses it, so on herdr its first
   task is no longer typed before cursor-agent has drawn its input box.

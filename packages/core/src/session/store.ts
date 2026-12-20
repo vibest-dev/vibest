@@ -38,6 +38,7 @@ import {
   linkTask,
   moveInbox,
   queueInbox,
+  queueSend,
 } from "../inbox/sql.ts"
 import { unarchive } from "../project/sql.ts"
 import { Projectors } from "../reactor.ts"
@@ -358,6 +359,7 @@ export const make = Effect.gen(function* () {
           readonly targetSessionId?: Session.Id | undefined
           readonly agent: string
           readonly firstInput?: string | undefined
+          readonly message?: string | undefined
         },
       ) =>
         Effect.gen(function* () {
@@ -447,6 +449,8 @@ export const make = Effect.gen(function* () {
 
               if (!creating) yield* carrier.noteEntryChoice(targetId, processStart, at)
               const process = yield* startProcess(targetId, processStart, at)
+
+              if (start.message !== undefined) yield* queueSend(sql, publish, targetId, { type: "user" }, start.message)
 
               let execution: number | undefined
 

@@ -1967,6 +1967,7 @@ type EntryClaimInput struct {
 	Provider       *string              `json:"provider,omitzero"`
 	Model          *string              `json:"model,omitzero"`
 	Pid            *Float               `json:"pid,omitzero"`
+	Prompt         *string              `json:"prompt,omitzero"`
 }
 
 func (v EntryClaimInput) MarshalJSON() ([]byte, error) {
@@ -2034,6 +2035,7 @@ type EntryLaunchInput struct {
 	CallerEnv        map[string]string    `json:"callerEnv,omitzero"`
 	RuntimeSessionId *string              `json:"runtimeSessionId,omitzero"`
 	Runtime          *string              `json:"runtime,omitzero"`
+	Prompt           *string              `json:"prompt,omitzero"`
 }
 
 func (v EntryLaunchInput) MarshalJSON() ([]byte, error) {

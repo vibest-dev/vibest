@@ -484,7 +484,8 @@
 {"test":"builtin_flag_shapes","argv":["-hv"],"code":0,"stdout":{"usage":"vibest"},"stderr":"","requests":[]}
 {"test":"builtin_flag_shapes","argv":["-vh"],"code":0,"stdout":{"usage":"vibest"},"stderr":"","requests":[]}
 {"test":"builtin_flag_shapes","argv":["-=x"],"code":2,"stdout":{"usage":"vibest"},"stderr":true,"requests":[]}
-{"test":"builtin_flag_shapes","argv":["--","-v"],"code":2,"stdout":{"usage":"vibest"},"stderr":true,"requests":[]}
+{"test":"builtin_flag_shapes","argv":["--","fix","the login page"],"code":2,"stdout":{"usage":"vibest"},"stderr":true,"requests":[]}
+{"test":"bare_vibest_prompt_after_dash","argv":["-d","--runtime","hc","--","-v"],"code":0,"stdout":"session ses_new is starting in hc t1\n","stderr":"","requests":[["GET","/api/server/ping",""],["POST","/api/project/location","{\"directory\":\"$ROOT/repo\"}"],["POST","/api/session/attach","{\"callerEnv\":{},\"runtime\":\"hc\",\"harnessSession\":\"new\",\"detach\":true}"],["POST","/api/session/launch","{\"harnessSession\":\"new\",\"focus\":false,\"callerEnv\":{},\"runtime\":\"hc\",\"prompt\":\"-v\"}"]]}
 {"test":"builtin_flag_shapes","argv":["--no-version","false"],"code":2,"stdout":{"usage":"vibest"},"stderr":true,"requests":[]}
 {"test":"builtin_flag_shapes","argv":["-h","no"],"code":0,"stdout":{"usage":"vibest"},"stderr":"","requests":[]}
 {"test":"builtin_flag_shapes","argv":["--help","maybe"],"code":0,"stdout":{"usage":"vibest"},"stderr":"","requests":[]}
