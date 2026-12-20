@@ -96,6 +96,7 @@ describe.concurrent("Session", () => {
 
       const held = borrowThroughExited ? heldThroughExited : heldThroughOwner
       yield* held.arm((yield* owner.sessionStore.sessionDirectory(owner.id))!)
+      yield* processes.setTree((yield* owner.sessionStore.getSession(owner.id))!.process!.pid!, undefined)
       const cwd = yield* processes.holdCwd()
       const split = yield* herdr.hold("open")
       const reset = Effect.all([cwd.release(), split.release(), held.release], { discard: true }).pipe(Effect.ignore)
