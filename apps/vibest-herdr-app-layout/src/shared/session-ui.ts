@@ -12,7 +12,15 @@ import { liveLayout } from "./live-layout.ts"
 import { openMenu } from "./menu-overlay.ts"
 import { clearPanelFocus, isPanelFocused, markPanelClosedNow, recentlyClosedPanel } from "./panel-focus.ts"
 import { closeActivePanelTab, setPanelMode, updatePanel } from "./panel-tabs.ts"
-import { closeStartPage, type MainChild, type ProjectPage, type StartPlace, type StartRequest } from "./project-page.ts"
+import {
+  closeStartPage,
+  followedTop,
+  type MainChild,
+  type ProjectPage,
+  type SessionOrStart,
+  type StartPlace,
+  type StartRequest,
+} from "./project-page.ts"
 import {
   memberKeyOf,
   projectHomeKey,
@@ -471,18 +479,21 @@ export const focusProjectTab = (
 export const openProjectAt = (group: ProjectGroup, wanted: SessionRef | null, cx: Context): void => {
   const restored = wanted ? group.sessions.find((s) => sameSession(s.session, wanted) && s.address !== null) : undefined
 
-  openSessionOrStart(group, restored ?? mainSession(group.tops), group.members[0]!.environmentId, cx)
+  openSessionOrStart(
+    group,
+    { session: restored ?? mainSession(group.tops), environmentId: group.members[0]!.environmentId, fresh: false },
+    cx,
+  )
 }
 
 export const openSessionOrStart = (
   group: ProjectGroup,
-  session: VibestSession | null,
-  environmentId: string,
+  { session, environmentId, fresh }: SessionOrStart,
   cx: Context,
 ): void => {
   clearPanelFocus()
 
-  if (session === null) newTop(group, false, environmentId)
+  if (session === null) newTop(group, fresh, environmentId)
   else if (session.parent === null && group.tops.includes(session)) openTop(group, session, cx)
   else showSession(session, group)
 }
@@ -639,14 +650,6 @@ export const closeActiveTab = (
   }
 }
 
-const awaited = (group: ProjectGroup, start: StartRequest | null): VibestSession | null => {
-  if (start?.key !== group.key) return null
-
-  if (start.launched !== null) return group.tops.find((s) => sameSession(s.session, start.launched)) ?? null
-
-  return start.fresh ? null : mainSession(group.tops)
-}
-
 const keepSpaces = (groups: readonly ProjectGroup[], moving: Set<string>, cx: Context): void => {
   const placedSessions = groups.flatMap((g) =>
     g.sessions.flatMap((s) =>
@@ -691,7 +694,7 @@ export const followProjects = (groups: readonly ProjectGroup[], moving: Set<stri
   const start = startRequest()
 
   for (const group of groups) {
-    const wanted = awaited(group, start)
+    const wanted = followedTop(group, start)
 
     if (wanted?.address) showMain(wanted.address, group, wanted, cx)
   }

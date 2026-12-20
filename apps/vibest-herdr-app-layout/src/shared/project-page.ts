@@ -1,5 +1,5 @@
-import type { ProjectGroup } from "@vibest/state/project-groups"
-import type { EnvironmentPlace, SessionRef } from "@vibest/state/vibest-model"
+import { mainSession, type ProjectGroup } from "@vibest/state/project-groups"
+import { type EnvironmentPlace, sameSession, type SessionRef, type VibestSession } from "@vibest/state/vibest-model"
 
 import { PROJECT_HOME } from "./layout-tree.ts"
 
@@ -17,6 +17,20 @@ export interface StartRequest {
   readonly launched: SessionRef | null
   readonly attempt?: number
   readonly originTab: string | null
+}
+
+export interface SessionOrStart {
+  readonly session: VibestSession | null
+  readonly environmentId: string
+  readonly fresh: boolean
+}
+
+export const followedTop = (group: ProjectGroup, start: StartRequest | null): VibestSession | null => {
+  if (start?.key !== group.key) return null
+
+  if (start.launched !== null) return group.tops.find((s) => sameSession(s.session, start.launched)) ?? null
+
+  return start.fresh ? null : mainSession(group.tops)
 }
 
 export type MainChild = "terminals" | "start" | typeof PROJECT_HOME

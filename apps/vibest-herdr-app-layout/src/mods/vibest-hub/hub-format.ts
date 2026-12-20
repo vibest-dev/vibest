@@ -1,9 +1,10 @@
 import type { Automation } from "@vibest/schema/automation"
 import type { VibestAttention } from "@vibest/state/project-focus"
 import { mainSession, type ProjectGroup } from "@vibest/state/project-groups"
-import { relativeTime, type VibestSession } from "@vibest/state/vibest-model"
+import { relativeTime } from "@vibest/state/vibest-model"
 
 import type { HubAutomation } from "../../shared/hub-data.ts"
+import type { SessionOrStart } from "../../shared/project-page.ts"
 
 const UNITS = new Map([
   ["ms", "millisecond"],
@@ -81,12 +82,7 @@ export const groupAttention = (
   return [...byKey].map(([key, value]) => ({ key, ...value }))
 }
 
-export interface AttentionTarget {
-  readonly session: VibestSession | null
-  readonly environmentId: string
-}
-
-export const attentionTarget = (group: ProjectGroup, item: VibestAttention): AttentionTarget => {
+export const attentionTarget = (group: ProjectGroup, item: VibestAttention): SessionOrStart => {
   const here = group.sessions.filter(
     (s) =>
       s.session.environmentId === item.environmentId && s.session.projectId === item.projectId && s.address !== null,
@@ -97,7 +93,7 @@ export const attentionTarget = (group: ProjectGroup, item: VibestAttention): Att
       ? mainSession(group.tops.filter((s) => here.includes(s)))
       : (here.find((s) => s.session.sessionId === item.sessionId) ?? null)
 
-  return { session, environmentId: item.environmentId }
+  return { session, environmentId: item.environmentId, fresh: true }
 }
 
 export const projectLabel = (projectId: string, environmentId: string, groups: readonly ProjectGroup[]): string =>

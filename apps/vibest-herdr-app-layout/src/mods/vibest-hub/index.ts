@@ -138,11 +138,7 @@ export default class Hub extends View {
         el
           .cursor_pointer()
           .hover((s) => s.bg(t.hover))
-          .on_click((_e, cx) => {
-            const target = attentionTarget(group!, item)
-
-            openSessionOrStart(group!, target.session, target.environmentId, cx)
-          }),
+          .on_click((_e, cx) => openSessionOrStart(group!, attentionTarget(group!, item), cx)),
       )
       .child(div().truncate().text_size(BODY).text_color(t.foreground).child(oneLine(item.summary)))
       .child(

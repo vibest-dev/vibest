@@ -4,6 +4,7 @@ import type { VibestProject, VibestSession } from "@vibest/state/vibest-model"
 import { describe, expect, it } from "vitest"
 
 import type { HubAutomation } from "../../shared/hub-data.ts"
+import { followedTop, type StartRequest } from "../../shared/project-page.ts"
 import {
   actionText,
   attentionTarget,
@@ -87,6 +88,7 @@ describe("attentionTarget", () => {
     expect(attentionTarget(app, ask("att_1", "prj_mini_app", "env_mini"))).toEqual({
       session: miniTop,
       environmentId: "env_mini",
+      fresh: true,
     })
   })
 
@@ -95,7 +97,27 @@ describe("attentionTarget", () => {
     expect(attentionTarget(app, { ...ask("att_3", "prj_mini_app", "env_mini"), sessionId: "ses_gone" })).toEqual({
       session: null,
       environmentId: "env_mini",
+      fresh: true,
     })
+  })
+
+  it("keeps the remote start page through the sidebar's follow step when only this machine has a conversation", () => {
+    const localOnly: ProjectGroup = { ...app, tops: [localTop], sessions: [localTop] }
+    const target = attentionTarget(localOnly, ask("att_4", "prj_mini_app", "env_mini"))
+
+    const start = (fresh: boolean): StartRequest => ({
+      key: localOnly.key,
+      label: localOnly.label,
+      fresh,
+      places: [],
+      environmentId: target.environmentId,
+      launched: null,
+      originTab: null,
+    })
+
+    expect(target.session).toBeNull()
+    expect(followedTop(localOnly, start(target.fresh))).toBeNull()
+    expect(followedTop(localOnly, start(false))).toBe(localTop)
   })
 })
 

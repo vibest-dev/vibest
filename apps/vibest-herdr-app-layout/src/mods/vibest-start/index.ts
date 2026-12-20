@@ -169,7 +169,7 @@ export default class Start extends View {
       return menuRow(
         t,
         `start-harness-${harness.id}`,
-        controlName("Start", look.label),
+        controlName("Select", look.label),
         harness.id === chosen?.id,
         usable(harness),
       )
