@@ -1,28 +1,44 @@
 import type { ProjectMark } from "@vibest/state/project-mark"
 import { h_flex } from "gpui-base"
-import { div, type Element } from "gpui-kit"
+import { type Color, div, type Element, image } from "gpui-kit"
 
-import { INLINE_ICON } from "./icon-button.ts"
 import { META } from "./text-size.ts"
-import { RADIUS_SMALL } from "./tokens.ts"
+import { tile, tileRadius } from "./tool-tile.ts"
 
-export const MARK = 20
-const MARK_WIDE = 26
-const DOT = 9
+const TILE = 22
+const BADGE = 10
 
-export const markTile = (mark: ProjectMark): Element =>
-  h_flex()
-    .h(MARK)
-    .w(MARK_WIDE)
+export const appTile = (mark: ProjectMark, picture: string | null, badge: Color | null, ring: Color): Element =>
+  div()
+    .relative()
+    .size(TILE)
     .flex_none()
-    .rounded(RADIUS_SMALL)
-    .bg(mark.fill)
+    .child(
+      picture === null
+        ? tile(TILE, mark.color, div().text_size(META).font_bold().text_color("#ffffff").child(mark.text))
+        : tile(
+            TILE,
+            "#ffffff",
+            image(picture)
+              .size(TILE - 2)
+              .rounded(tileRadius(TILE) - 1),
+          ),
+    )
+    .when(badge !== null, (el) =>
+      el.child(
+        div().absolute().right(-3).bottom(-3).size(BADGE).rounded_full().bg(badge!).border(2).border_color(ring),
+      ),
+    )
+
+export const spaceTile = (color: Color, text: string): Element =>
+  h_flex()
+    .size(TILE)
+    .flex_none()
     .items_center()
     .justify_center()
+    .rounded(tileRadius(TILE))
+    .bg(`${color}29`)
     .text_size(META)
     .font_bold()
-    .text_color(mark.color)
-    .child(mark.text)
-
-export const markDot = (mark: ProjectMark): Element =>
-  h_flex().w(INLINE_ICON).flex_none().justify_center().child(div().size(DOT).rounded(3).bg(mark.color))
+    .text_color(color)
+    .child(text)

@@ -3,7 +3,7 @@ import type { ProjectGroup } from "@vibest/state/project-groups"
 import type { VibestProject, VibestSession } from "@vibest/state/vibest-model"
 import { describe, expect, it } from "vitest"
 
-import { projectCard } from "./project-card.ts"
+import { projectCard, tailFolder } from "./project-card.ts"
 
 const project = (environmentId: string, directory: string): VibestProject =>
   projectOf({
@@ -70,5 +70,12 @@ describe("projectCard", () => {
       agents: "No agent running",
       lastActive: null,
     })
+  })
+})
+
+describe("tailFolder", () => {
+  it("keeps a short folder and cuts a long one to its last two parts", () => {
+    expect(tailFolder("~/code/shop")).toBe("~/code/shop")
+    expect(tailFolder("/private/tmp/claude-501/s/047855196667/scratchpad/demo-repo")).toBe("…/scratchpad/demo-repo")
   })
 })

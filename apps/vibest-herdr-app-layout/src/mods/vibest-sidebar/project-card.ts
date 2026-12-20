@@ -15,6 +15,14 @@ export interface ProjectCard {
   readonly lastActive: number | null
 }
 
+const FOLDER_MAX = 32
+
+export const tailFolder = (folder: string): string => {
+  const parts = folder.split("/").filter((part) => part !== "")
+
+  return folder.length <= FOLDER_MAX || parts.length <= 2 ? folder : `…/${parts.slice(-2).join("/")}`
+}
+
 const plural = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`
 
 const note: Record<AgentStatus, "working" | "needs you" | null> = {
@@ -45,7 +53,9 @@ export const projectCard = (g: ProjectGroup, home: string): ProjectCard => {
   return {
     places: g.members.map((m) => ({
       machine: m.label ?? "This computer",
-      folder: m.label === null ? shortFolder(m.project.project.directory, home) : m.project.project.directory,
+      folder: tailFolder(
+        m.label === null ? shortFolder(m.project.project.directory, home) : m.project.project.directory,
+      ),
     })),
     agents,
     lastActive: active.length === 0 ? null : Math.max(...active),

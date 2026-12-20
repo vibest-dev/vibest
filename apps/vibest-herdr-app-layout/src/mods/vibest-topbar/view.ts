@@ -117,7 +117,7 @@ const tabElement = (t: Theme, tab: TopbarTab, ui: TopbarUi): Element => {
     })
     .on_click((_e, cx) => ui.select(tab, cx))
     .on_hover(ui.hover(tab.key))
-    .when(harness !== null, (el) => el.child(harnessRowIcon(harness.icon, active ? t.muted : t.dim)))
+    .when(harness !== null, (el) => el.child(harnessRowIcon(harness.icon, true)))
     .when(tabIcon !== null, (el) =>
       el.child(
         svg(tabIcon)
