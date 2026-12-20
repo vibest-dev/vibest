@@ -2,6 +2,7 @@ import { activeProjectMember, projectGroups } from "@vibest/state/project-groups
 import type { VibestState } from "@vibest/state/vibest-model"
 import { panes } from "herdr"
 
+import { githubRepositories } from "./github-pull.ts"
 import { pagePlace, selected } from "./project-selection.ts"
 import { focusedVibestSession } from "./project-tabs-store.ts"
 import { repositoriesOf } from "./worktrees.ts"
@@ -42,7 +43,9 @@ export const worktreePlace = (state: VibestState) => {
     environmentId: member.environmentId,
     project,
     key: JSON.stringify([project, wanted]),
+    root,
     repositories: repositoriesOf(repositories.map((r) => r.path)),
+    github: githubRepositories(repositories),
     on: member.machine,
     wanted,
     owners,

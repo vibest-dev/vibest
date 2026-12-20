@@ -1,230 +1,358 @@
 import { relativeTime } from "@vibest/state/vibest-model"
-import { h_flex, Scrollbar, v_flex } from "gpui-base"
+import { Checkbox, h_flex, Input, type InputState, Popover, v_flex } from "gpui-base"
 import { type Context, div, type Element, svg } from "gpui-kit"
 
+import { chevron } from "../../shared/card.ts"
+import { controlName } from "../../shared/control-name.ts"
 import { button, readable } from "../../shared/controls.ts"
-import { icon, iconButton, INLINE_ICON } from "../../shared/icon-button.ts"
-import { PANEL_ICONS } from "../../shared/panel-tab-list.ts"
+import { pullColor, PULL_ICONS, PULL_LABELS, PULL_STATES, type PullState } from "../../shared/github-pull.ts"
+import { CHROME_ICON, HIT_BOX, icon, INLINE_ICON } from "../../shared/icon-button.ts"
 import { BODY, META, SECTION } from "../../shared/text-size.ts"
 import type { Theme } from "../../shared/theme-colors.ts"
 import {
+  CARD_INSET_X,
   CARD_INSET_Y,
+  CARD_ROW_HEIGHT,
+  CARD_STACK_GAP,
   CONTROL_INSET_X,
   HEADING_HEIGHT,
+  hoverFill,
   INLINE_GAP,
   INLINE_GAP_TIGHT,
   PANEL_INSET,
   RADIUS,
-  RADIUS_SMALL,
-  TAG_INSET_X,
 } from "../../shared/tokens.ts"
-import type { PullList, PullRow } from "./prs-data.ts"
+import { BLOCKER_LABELS, BLOCKERS, type PullGroup, type PullRow } from "./prs-data.ts"
 
-interface PullUi {
+export const pullIcon = (t: Theme, state: PullState) =>
+  svg(PULL_ICONS[state]).size(INLINE_ICON).flex_none().text_color(pullColor(t, state))
+
+export const lineCounts = (t: Theme, additions: number, deletions: number, size = BODY): Element =>
+  h_flex()
+    .flex_none()
+    .gap(INLINE_GAP_TIGHT)
+    .text_size(size)
+    .child(div().text_color(t.ansi2).child(`+${additions}`))
+    .child(div().text_color(t.ansi1).child(`-${deletions}`))
+
+export type FilterMenu = "" | "filter" | "status" | "blockers" | "agent"
+
+export interface PullListUi {
   readonly now: number
-  readonly showCurrent: boolean
-  readonly lists: readonly PullList[]
-  readonly session: (pull: PullRow) => string | undefined
-  readonly links: ReadonlyMap<string, number>
-  readonly expanded: ReadonlySet<string>
+  readonly groups: readonly PullGroup[]
+  readonly total: number
   readonly notice: string
-  readonly refresh: (cx: Context) => void
-  readonly toggle: (name: string, cx: Context) => void
+  readonly loading: boolean
+  readonly manyRepositories: boolean
+  readonly search: InputState
+  readonly menu: FilterMenu
+  readonly states: ReadonlySet<string>
+  readonly blockers: ReadonlySet<string>
+  readonly agents: ReadonlySet<string>
+  readonly agentNames: readonly string[]
+  readonly setMenu: (menu: FilterMenu, cx: Context) => void
+  readonly toggleFilter: (kind: "states" | "blockers" | "agents", value: string, cx: Context) => void
+  readonly toggleGroup: (state: PullState, cx: Context) => void
+  readonly open: (row: PullRow, keep: boolean) => void
 }
 
-const review = { APPROVED: "Approved", CHANGES_REQUESTED: "Changes requested", REVIEW_REQUIRED: "Review required" }
+const row = (t: Theme, ui: PullListUi, pull: PullRow): Element => {
+  const done = pull.state === "merged" || pull.state === "closed"
+  const number = ui.manyRepositories ? `${pull.repository} #${pull.number}` : String(pull.number)
 
-const status = (t: Theme, pull: PullRow) => {
-  if (pull.state === "MERGED") return { color: t.ansi5, label: "Merged" }
-
-  if (pull.state === "CLOSED") return { color: t.ansi1, label: "Closed" }
-
-  if (pull.isDraft) return { color: t.muted, label: "Draft" }
-
-  return { color: t.ansi2, label: "Open" }
-}
-
-const checks = (t: Theme, value: PullRow["checks"]) => {
-  if (value === "SUCCESS") return { color: t.ansi2, label: "✓ Passed" }
-
-  if (value === "FAILURE" || value === "ERROR") return { color: t.ansi1, label: "× Failed" }
-
-  return { color: t.ansi3, label: "◷ Pending" }
-}
-
-const chip = (t: Theme, label: string): Element =>
-  div().min_w(0).max_w(180).px(TAG_INSET_X).rounded(RADIUS_SMALL).bg(t.border).truncate().child(label)
-
-const row = (t: Theme, ui: PullUi, pull: PullRow, current = false): Element => {
-  const state = status(t, pull)
-  const ci = checks(t, pull.checks)
-  const session = ui.session(pull)
-  const issue = ui.links.get(pull.key)
-  const title = `#${pull.number} ${pull.title}`
-  const refs = `${pull.headRefName} → ${pull.baseRefName}`
-  const id = `${current ? "branch" : "pull"}-${pull.key}`
-
-  return button(id, "Open on GitHub", title)
-    .flex_col()
-    .items_stretch()
+  return button("pull-" + pull.url, controlName(`#${pull.number}`, pull.title))
     .w_full()
     .min_w(0)
     .flex_none()
-    .gap(INLINE_GAP_TIGHT)
-    .rounded(RADIUS)
+    .min_h(58)
     .px(CONTROL_INSET_X)
     .py(CARD_INSET_Y)
-    .text_size(META)
-    .when(current, (el) => el.bg(t.surface).border_1().border_color(t.border))
-    .hover((el) => el.bg(t.hover))
+    .gap(INLINE_GAP)
+    .items_center()
+    .rounded(RADIUS)
     .cursor_pointer()
-    .tooltip(`${title} · ${refs} · Open on GitHub`)
-    .on_click((_, cx) => cx.open_url(pull.url))
+    .hover((el) => el.bg(t.hover))
+    .tooltip(`#${pull.number} · ${pull.title}`)
+    .on_click((event, cx) => {
+      ui.open(pull, event.click_count === 2)
+      cx.notify()
+    })
+    .child(div().w(CHROME_ICON).flex_none().child(pullIcon(t, pull.state)))
     .child(
-      h_flex()
-        .items_center()
-        .gap(INLINE_GAP)
+      v_flex()
+        .flex_1()
         .min_w(0)
-        .child(svg(PANEL_ICONS.prs).size(INLINE_ICON).flex_none().text_color(state.color))
-        .child(div().flex_1().min_w(0).text_size(BODY).font_semibold().truncate().child(title))
         .child(
           div()
+            .min_w(0)
+            .truncate()
+            .text_size(BODY)
+            .text_color(done ? t.muted : t.foreground)
+            .when(done, (el) => el.line_through())
+            .child(pull.title),
+        )
+        .child(div().min_w(0).truncate().text_size(META).text_color(t.dim).child(number)),
+    )
+    .child(lineCounts(t, pull.additions, pull.deletions))
+    .child(
+      div()
+        .flex_none()
+        .min_w(36)
+        .text_size(BODY)
+        .text_color(t.dim)
+        .text_right()
+        .child(relativeTime(pull.updatedAt, ui.now)),
+    )
+}
+
+const heading = (t: Theme, ui: PullListUi, group: PullGroup): Element =>
+  button("prs-group-" + group.state, group.folded ? "Expand" : "Collapse", PULL_LABELS[group.state])
+    .flex_none()
+    .h(CARD_ROW_HEIGHT)
+    .px(CONTROL_INSET_X)
+    .gap(INLINE_GAP)
+    .items_center()
+    .rounded(RADIUS)
+    .bg(t.hover)
+    .text_size(SECTION)
+    .hover((s) => s.bg(hoverFill(t)))
+    .cursor_pointer()
+    .on_click((_, cx) => ui.toggleGroup(group.state, cx))
+    .child(chevron(!group.folded).text_color(t.dim))
+    .child(pullIcon(t, group.state))
+    .child(div().font_semibold().text_color(t.foreground).child(PULL_LABELS[group.state]))
+    .child(readable("count", String(group.rows.length)).text_size(META).text_color(t.dim))
+
+const menuBox = (t: Theme) =>
+  v_flex()
+    .w(208)
+    .p(PANEL_INSET)
+    .rounded(RADIUS)
+    .border_1()
+    .border_color(t.border)
+    .shadow_md()
+    .bg(t.popover)
+    .text_color(t.foreground)
+    .text_size(BODY)
+    .on_mouse_down("left", (_, cx) => cx.stop_propagation())
+
+const menuItem = (t: Theme, el: Element) =>
+  el
+    .h(32)
+    .px(CONTROL_INSET_X)
+    .gap(INLINE_GAP)
+    .items_center()
+    .rounded(RADIUS)
+    .cursor_pointer()
+    .hover((s) => s.bg(t.hover))
+
+const choices = (
+  t: Theme,
+  ui: PullListUi,
+  kind: "states" | "blockers" | "agents",
+  options: readonly { value: string; label: string; mark?: Element }[],
+) =>
+  menuBox(t)
+    .id("prs-filter-" + kind)
+    .role("menu")
+    .child(
+      menuItem(t, button("prs-filter-back", "Back to filters").role("menu_item"))
+        .text_color(t.muted)
+        .on_click((_, cx) => ui.setMenu("filter", cx))
+        .child(svg(icon("chevron-left")).size(INLINE_ICON))
+        .child("Filter"),
+    )
+    .when(!options.length, (el) =>
+      el.child(readable("prs-filter-none", "No agents").px(CONTROL_INSET_X).text_color(t.muted)),
+    )
+    .children(
+      options.map(({ value, label, mark }) => {
+        const on = ui[kind].has(value)
+
+        return menuItem(
+          t,
+          Checkbox.new(`prs-choice-${kind}-${value}`)
+            .h_flex()
+            .role("menu_item_check_box")
+            .checked(on)
+            .accessibility_label(controlName("Filter by", label)),
+        )
+          .on_change((_, cx) => {
+            cx.stop_propagation()
+            ui.toggleFilter(kind, value, cx)
+          })
+          .when(!!mark, (el) => el.child(mark!))
+          .child(div().flex_1().min_w(0).truncate().child(label))
+          .child(
+            div()
+              .size(INLINE_ICON)
+              .rounded(3)
+              .border_1()
+              .border_color(t.border)
+              .when(on, (el) => el.child(svg(icon("check")).size_full().text_color(t.foreground))),
+          )
+      }),
+    )
+
+const filterMenu = (t: Theme, ui: PullListUi): Element => {
+  if (ui.menu === "status")
+    return choices(
+      t,
+      ui,
+      "states",
+      PULL_STATES.map((state) => ({ value: state, label: PULL_LABELS[state], mark: pullIcon(t, state) })),
+    )
+
+  if (ui.menu === "blockers")
+    return choices(
+      t,
+      ui,
+      "blockers",
+      BLOCKERS.map((b) => ({ value: b, label: BLOCKER_LABELS[b] })),
+    )
+
+  if (ui.menu === "agent")
+    return choices(
+      t,
+      ui,
+      "agents",
+      ui.agentNames.map((name) => ({ value: name, label: name })),
+    )
+
+  const section = (menu: FilterMenu, label: string, count: number) =>
+    menuItem(t, button("prs-filter-" + menu, label).role("menu_item"))
+      .on_click((_, cx) => ui.setMenu(menu, cx))
+      .child(div().flex_1().child(label))
+      .when(count > 0, (el) => el.child(div().text_size(META).text_color(t.muted).child(String(count))))
+      .child(svg(icon("chevron-right")).size(INLINE_ICON).text_color(t.muted))
+
+  return menuBox(t)
+    .id("prs-filter")
+    .role("menu")
+    .child(
+      readable("prs-filter-title", "Filter").px(CONTROL_INSET_X).py(CARD_INSET_Y).text_size(META).text_color(t.muted),
+    )
+    .child(section("status", "Status", ui.states.size))
+    .child(section("blockers", "Blockers", ui.blockers.size))
+    .child(section("agent", "Agent", ui.agents.size))
+}
+
+const toolbar = (t: Theme, ui: PullListUi): Element => {
+  const filtered = ui.states.size + ui.blockers.size + ui.agents.size > 0
+  const open = ui.menu !== ""
+
+  const trigger = button("prs-filter-button", "Filter pull requests")
+    .size(HIT_BOX)
+    .flex_none()
+    .items_center()
+    .justify_center()
+    .cursor_pointer()
+    .rounded(RADIUS)
+    .tooltip("Filter")
+    .when(filtered, (el) => el.bg(t.selected))
+    .hover((el) => el.bg(t.selected))
+    .on_mouse_down("left", (_, cx) => cx.stop_propagation())
+    .on_click((_, cx) => {
+      cx.stop_propagation()
+      ui.setMenu(open ? "" : "filter", cx)
+    })
+    .child(
+      svg("mods/vibest-agents/filter.svg")
+        .size(CHROME_ICON)
+        .text_color(filtered ? t.accent : t.muted),
+    )
+
+  return h_flex()
+    .flex_none()
+    .h(CARD_ROW_HEIGHT)
+    .gap(INLINE_GAP_TIGHT)
+    .items_center()
+    .child(
+      h_flex()
+        .flex_1()
+        .max_w(320)
+        .min_w(0)
+        .h(HEADING_HEIGHT)
+        .px(PANEL_INSET)
+        .items_center()
+        .gap(INLINE_GAP_TIGHT)
+        .rounded(RADIUS)
+        .border_1()
+        .border_color(t.border)
+        .text_size(META)
+        .text_color(t.muted)
+        .on_mouse_down("left", (_, cx) => cx.stop_propagation())
+        .child(
+          button("prs-search-icon", "Search pull requests")
+            .size(INLINE_ICON)
             .flex_none()
-            .text_color(t.muted)
-            .child(relativeTime(Date.parse(pull.updatedAt), ui.now)),
+            .on_click(() => ui.search.focus())
+            .child(svg(icon("search")).size(INLINE_ICON)),
+        )
+        .child(
+          Input.new(ui.search)
+            .accessibility_label("Search pull requests")
+            .flex_1()
+            .min_w(0)
+            .h_full()
+            .text_size(BODY)
+            .text_color(t.foreground),
         ),
     )
+    .child(div().flex_grow(1))
     .child(
-      h_flex()
-        .items_center()
-        .min_w(0)
-        .gap(INLINE_GAP_TIGHT)
-        .child(div().flex_1().min_w(0).text_color(t.muted).truncate().child(refs))
-        .child(div().flex_none().text_color(t.ansi2).child(`+${pull.additions}`))
-        .child(div().flex_none().text_color(t.ansi1).child(`−${pull.deletions}`)),
-    )
-    .child(
-      h_flex()
-        .items_center()
-        .flex_wrap()
-        .gap(INLINE_GAP)
-        .text_color(t.muted)
-        .child(div().text_color(state.color).child(state.label))
-        .when(!!pull.checks, (el) => el.child(div().text_color(ci.color).child(ci.label)))
-        .when(!!pull.reviewDecision, (el) => el.child(div().child(review[pull.reviewDecision])))
-        .when(pull.mergeable === "CONFLICTING", (el) => el.child(div().text_color(t.ansi1).child("Conflicts")))
-        .when(!!pull.author, (el) => el.child(div().child(`@${pull.author.login}`)))
-        .when(!!session, (el) => el.child(chip(t, session)))
-        .when(!!issue, (el) => el.child(chip(t, `I-${issue}`))),
+      Popover.new("prs-filter-popover")
+        .anchor("top_right")
+        .open(open)
+        .on_open_change((next, cx) => {
+          if (!next && open) ui.setMenu("", cx)
+        })
+        .trigger(trigger)
+        .when(open, (el) => el.content(filterMenu(t, ui))),
     )
 }
 
-const heading = (label: string): Element =>
-  h_flex().h(HEADING_HEIGHT).items_center().px(CONTROL_INSET_X).text_size(SECTION).font_semibold().child(label)
-
-const repository = (t: Theme, ui: PullUi, list: PullList) => {
-  const expanded = ui.expanded.has(list.name)
-  const count = list.total > list.open.length ? `${list.open.length} of ${list.total}` : String(list.total)
-
-  return v_flex()
-    .id(list.name)
-    .w_full()
-    .flex_none()
-    .gap(INLINE_GAP_TIGHT)
-    .when(ui.lists.length > 1, (el) => el.child(heading(list.name).text_color(t.accent)))
-    .when(ui.showCurrent, (panel) =>
-      panel.child(heading("This branch")).child(
-        list.current
-          ? row(t, ui, list.current, true)
-          : readable("no-pull", list.branch ? `No pull request for ${list.branch}` : "Detached HEAD")
-              .text_color(t.muted)
-              .px(CONTROL_INSET_X)
-              .truncate(),
-      ),
-    )
-    .child(heading(`Open · ${count}`))
-    .when(!list.open.length, (el) =>
-      el.child(readable("no-open", "No open pull requests").px(CONTROL_INSET_X).text_color(t.muted)),
-    )
-    .children(list.open.map((pull) => row(t, ui, pull)))
-    .when(list.merged.length > 0, (el) =>
-      el.child(
-        button("recent-" + list.name, expanded ? "Collapse recently merged" : "Expand recently merged", list.name)
-          .h(HEADING_HEIGHT)
-          .items_center()
-          .gap(INLINE_GAP_TIGHT)
-          .px(CONTROL_INSET_X)
-          .rounded(RADIUS)
-          .text_size(SECTION)
-          .font_semibold()
-          .cursor_pointer()
-          .hover((item) => item.bg(t.hover))
-          .on_click((_, cx) => ui.toggle(list.name, cx))
-          .child(svg(icon(expanded ? "chevron-down" : "chevron-right")).size(INLINE_ICON))
-          .child("Recently merged"),
-      ),
-    )
-    .when(expanded, (el) => el.children(list.merged.map((pull) => row(t, ui, pull))))
-}
-
-export const pullsView = (t: Theme, ui: PullUi): Element =>
-  v_flex()
+export const pullListView = (t: Theme, ui: PullListUi): Element => {
+  const body = v_flex()
     .id("prs")
     .size_full()
     .min_h(0)
-    .overflow_hidden()
+    .p(PANEL_INSET)
+    .gap(CARD_STACK_GAP)
     .bg(t.background)
-    .text_color(t.foreground)
     .text_size(BODY)
+    .text_color(t.muted)
+
+  if (!ui.total) {
+    if (ui.notice) return body.child(readable("prs-note", ui.notice).px(CONTROL_INSET_X))
+
+    if (ui.loading) return body.child(readable("prs-loading", "Loading pull requests…").px(CONTROL_INSET_X))
+
+    return body
+      .items_center()
+      .justify_center()
+      .child(readable("prs-empty", "No pull requests yet").font_semibold().text_color(t.foreground))
+      .child(
+        readable("prs-empty-help", "Pull requests opened on GitHub for this project show up here.")
+          .px(CARD_INSET_X)
+          .text_center(),
+      )
+  }
+
+  const rows: Element[] = []
+
+  for (const group of ui.groups) {
+    rows.push(heading(t, ui, group))
+
+    if (!group.folded) rows.push(...group.rows.map((pull) => row(t, ui, pull)))
+  }
+
+  return body
+    .child(toolbar(t, ui))
+    .when(!!ui.notice, (el) => el.child(readable("prs-note", ui.notice).px(CONTROL_INSET_X).text_size(META)))
     .child(
-      h_flex()
-        .flex_none()
-        .items_center()
-        .h(36)
-        .px(PANEL_INSET)
-        .gap(INLINE_GAP)
-        .child(
-          div()
-            .flex_1()
-            .min_w(0)
-            .px(CONTROL_INSET_X)
-            .truncate()
-            .font_semibold()
-            .child(ui.lists.length === 1 ? ui.lists[0].name : "Pull requests"),
-        )
-        .child(
-          iconButton(
-            t,
-            "prs-refresh",
-            "mods/vibest-agents/refresh-cw.svg",
-            "Refresh pull requests",
-            ui.refresh,
-          ).tooltip("Refresh pull requests"),
-        ),
+      rows.length
+        ? v_flex().id("prs-list").role("list").flex_1().min_h(0).gap(2).overflow_y_scrollbar().children(rows)
+        : readable("prs-no-hits", "No matching pull requests").px(CONTROL_INSET_X),
     )
-    .when(!!ui.notice, (el) =>
-      el.child(
-        readable("prs-note", ui.notice)
-          .flex_none()
-          .px(PANEL_INSET + CONTROL_INSET_X)
-          .py(CARD_INSET_Y)
-          .text_color(t.muted),
-      ),
-    )
-    .child(
-      div()
-        .flex_1()
-        .min_h(0)
-        .relative()
-        .child(
-          v_flex()
-            .id("prs-list")
-            .absolute()
-            .inset_0()
-            .overflow_y_scroll()
-            .p(PANEL_INSET)
-            .gap(INLINE_GAP)
-            .children(ui.lists.map((list) => repository(t, ui, list))),
-        )
-        .child(Scrollbar.vertical("prs-list").absolute().inset_0()),
-    )
+}

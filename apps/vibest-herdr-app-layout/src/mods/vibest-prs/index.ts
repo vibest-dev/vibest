@@ -1,140 +1,192 @@
-import { relativeTime } from "@vibest/state/vibest-model"
-import { type AsyncContext, type Element, type Task, View } from "gpui-kit"
+import { InputState } from "gpui-base"
+import { type AsyncContext, type Context, type Element, type Task, View } from "gpui-kit"
 import { checking, exec } from "herdr"
 
+import { githubPull, type PullState } from "../../shared/github-pull.ts"
 import { findNode, WORKSPACE } from "../../shared/layout-tree.ts"
 import { liveLayout } from "../../shared/live-layout.ts"
-import { panelShows } from "../../shared/panel-tabs.ts"
+import { visibleDoc } from "../../shared/panel-state.ts"
+import { panelShows, readPanel, showPanelFile } from "../../shared/panel-tabs.ts"
 import { themeColors } from "../../shared/theme-colors.ts"
-import { projectIssues, SharedVibestState, worktreeOwners } from "../../shared/vibest-source.ts"
+import { SharedVibestState } from "../../shared/vibest-source.ts"
 import { worktreePlace } from "../../shared/worktree-place.ts"
-import { GitHub, GitHubNotice } from "./github.ts"
-import { pullLinks, type PullList, RetainedOwners } from "./prs-data.ts"
-import { pullsView } from "./view.ts"
+import { GitHub, GitHubNotice, type GitHubPlace } from "./github.ts"
+import { pullAgents, type PullDetail, pullGroups, type PullRow } from "./prs-data.ts"
+import { type PullSection, pullView } from "./pull-view.ts"
+import { type FilterMenu, pullListView } from "./view.ts"
 
 const REFRESH = 60_000
+
 const visible = () => !checking() && panelShows("prs") && findNode(liveLayout(), WORKSPACE)?.active === "project-view"
 
-class ProjectPulls {
-  github = new GitHub(exec)
-  lists: PullList[] = []
-  retained = new RetainedOwners()
-  links = new Map<string, number>()
-  expanded = new Set<string>()
+class Feed<T> {
+  value: T | null = null
   loading = false
-  loadedFocus = ""
-  updated = 0
   next = 0
-  focus = ""
-  ended: number | null = null
   notice = ""
 
-  message(now: number): string {
-    if (this.loading && this.loadedFocus !== this.focus) return "Loading pull requests…"
+  load(cx: AsyncContext, read: () => Promise<T>, loaded: () => void): void {
+    if (this.loading || Date.now() < this.next) return
+    this.loading = true
+    this.next = Date.now() + REFRESH
+    cx.spawn(async (task) => {
+      try {
+        this.value = await read()
+        this.notice = ""
+      } catch (error) {
+        this.notice = error instanceof GitHubNotice ? error.message : "Unable to read pull requests"
+      }
 
-    if (this.notice !== "Offline" || !this.updated) return this.notice
-    const age = relativeTime(this.updated, now)
-
-    return age === "now" ? "Offline · updated just now" : `Offline · updated ${age} ago`
+      this.loading = false
+      loaded()
+      task.notify()
+    })
   }
+
+  refresh(cx: Context): void {
+    this.next = 0
+    cx.notify()
+  }
+}
+
+class ProjectPulls {
+  readonly list = new Feed<PullRow[]>()
+  readonly expanded = new Set<PullState>()
+  readonly states = new Set<string>()
+  readonly blockers = new Set<string>()
+  readonly agents = new Set<string>()
+}
+
+class PullPage {
+  readonly feed = new Feed<PullDetail>()
+  section: PullSection = "description"
+}
+
+const toggle = <T>(set: Set<T>, value: T): void => {
+  if (!set.delete(value)) set.add(value)
 }
 
 export default class PullRequests extends View {
   cx: AsyncContext
   feed = new SharedVibestState()
+  github = new GitHub(exec)
   projects = new Map<string, ProjectPulls>()
-  active: ProjectPulls | null = null
+  pages = new Map<string, PullPage>()
+  search = InputState.new({ placeholder: "Search pull requests" })
+  menu: FilterMenu = ""
   timer?: Task
 
   init(_props: Record<string, never>, cx: AsyncContext): void {
     this.cx = cx
+    this.search.on("change", (_, changed) => changed.notify())
   }
 
   close(): void {
     this.timer?.cancel()
+    this.search.release()
   }
 
-  follow(now: number): ProjectPulls | null {
-    if (!visible()) return null
-    const place = worktreePlace(this.feed.state)
-
-    if (!place) return null
-    const project = this.projects.get(place.project) ?? new ProjectPulls()
-    const focus = JSON.stringify([place.key, place.session?.sessionId])
-    const ended = place.session?.execution?.endedAt
-
-    if (this.active !== project || project.focus !== focus || (ended != null && project.ended !== ended)) {
-      project.next = 0
-      project.focus = focus
-      this.projects.set(place.project, project)
-      this.active = project
-    }
-
-    project.ended = ended
-
-    if (project.loading || now < project.next) return project
-
+  schedule(): void {
     this.timer?.cancel()
-    project.loading = true
-    project.next = now + REFRESH
-    this.cx.spawn(async (task) => {
-      try {
-        project.lists = await project.github.list(place)
-        this.cx.spawn(async (history) => {
-          if (await project.retained.load(place, project.lists, worktreeOwners).catch(() => false)) history.notify()
-        })
-        project.loadedFocus = focus
-        project.updated = Date.now()
-        project.notice = ""
-      } catch (error) {
-        project.notice = error instanceof GitHubNotice ? error.message : "Unable to read pull requests"
-
-        if (project.notice !== "Offline") project.lists = []
-      }
-
-      project.loading = false
-
-      if (this.active !== project) return
-
-      if (project.next > 0)
-        this.timer = this.cx.timer.after(Math.max(1, project.next - Date.now()), (tick) => {
-          project.next = 0
-
-          if (visible()) tick.notify()
-        })
-      task.notify()
+    this.timer = this.cx.timer.after(REFRESH, (tick) => {
+      if (visible()) tick.notify()
     })
-    this.cx.spawn(async (task) => {
-      const issues = await projectIssues(place.projectId, place.environmentId).catch((): null => null)
+  }
 
-      if (issues) project.links = pullLinks(issues)
-      task.notify()
-    })
-
-    return project
+  setMenu(menu: FilterMenu, cx: Context): void {
+    this.menu = menu
+    cx.notify()
   }
 
   render(): Element {
+    const t = themeColors()
     const now = Date.now()
-    const project = this.follow(now)
+    const place = visible() ? worktreePlace(this.feed.state) : null
 
-    return pullsView(themeColors(), {
-      now,
-      lists: project?.lists ?? [],
-      showCurrent: project?.loadedFocus === project?.focus,
-      session: (pull) => project.retained.title(pull),
-      links: project?.links ?? new Map(),
-      expanded: project?.expanded ?? new Set(),
-      notice: project ? project.message(now) : "Select a project to see pull requests",
-      refresh: (cx) => {
-        if (!project || project.loading) return
-        project.next = 0
-        cx.notify()
-      },
-      toggle: (name, cx) => {
-        if (!project.expanded.delete(name)) project.expanded.add(name)
-        cx.notify()
-      },
+    if (!place?.github.length)
+      return pullListView(t, {
+        ...this.listUi(new ProjectPulls(), [], now),
+        notice: "Select a GitHub project to see pull requests",
+      })
+
+    const github: GitHubPlace = { on: place.on, cwd: place.root, owners: place.owners, repositories: place.github }
+    const doc = visibleDoc(readPanel())
+    const ref = doc?.pull ? githubPull(doc.path) : null
+
+    if (doc?.pull && ref) {
+      const page = this.pages.get(doc.path) ?? new PullPage()
+
+      this.pages.set(doc.path, page)
+      page.feed.load(
+        this.cx,
+        () => this.github.detail(github, ref.repository, doc.pull!.number),
+        () => this.schedule(),
+      )
+
+      return pullView(t, {
+        now,
+        url: doc.path,
+        number: doc.pull.number,
+        state: doc.pull.state,
+        detail: page.feed.value,
+        notice: page.feed.notice,
+        section: page.section,
+        select: (section, cx) => {
+          page.section = section
+          cx.notify()
+        },
+        refresh: (cx) => page.feed.refresh(cx),
+      })
+    }
+
+    const project = this.projects.get(place.project) ?? new ProjectPulls()
+
+    this.projects.set(place.project, project)
+    project.list.load(
+      this.cx,
+      () => this.github.list(github),
+      () => this.schedule(),
+    )
+
+    return pullListView(t, {
+      ...this.listUi(project, project.list.value ?? [], now),
+      manyRepositories: place.github.length > 1,
+      open: (row, keep) =>
+        showPanelFile({ path: row.url, on: place.on, pull: { number: row.number, state: row.state } }, keep),
     })
+  }
+
+  listUi(project: ProjectPulls, rows: readonly PullRow[], now: number) {
+    const filter = {
+      query: this.search.value(),
+      states: project.states,
+      blockers: project.blockers,
+      agents: project.agents,
+    }
+
+    return {
+      now,
+      groups: pullGroups(rows, filter, project.expanded),
+      total: rows.length,
+      notice: project.list.notice,
+      loading: project.list.loading,
+      manyRepositories: false,
+      search: this.search,
+      menu: this.menu,
+      states: project.states,
+      blockers: project.blockers,
+      agents: project.agents,
+      agentNames: pullAgents(rows),
+      setMenu: (menu: FilterMenu, cx: Context) => this.setMenu(menu, cx),
+      toggleFilter: (kind: "states" | "blockers" | "agents", value: string, cx: Context) => {
+        toggle(project[kind], value)
+        cx.notify()
+      },
+      toggleGroup: (state: PullState, cx: Context) => {
+        toggle(project.expanded, state)
+        cx.notify()
+      },
+      open: () => {},
+    }
   }
 }

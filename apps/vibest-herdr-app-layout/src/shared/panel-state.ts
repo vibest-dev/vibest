@@ -49,13 +49,19 @@ export const patchPanel = (panels: Panels, key: string, patch: Partial<PanelStat
   [key]: { ...projectPanel(panels, key), ...patch },
 })
 
-export const visibleFile = (state: PanelState): PanelFile | null => (isPanelTab(state.active) ? null : state.active)
+export const visibleDoc = (state: PanelState): PanelFile | null => (isPanelTab(state.active) ? null : state.active)
+
+export const visibleFile = (state: PanelState): PanelFile | null => {
+  const doc = visibleDoc(state)
+
+  return doc?.pull ? null : doc
+}
 
 export const isInspectorTab = (item: PanelItem): item is InspectorTab =>
   isPanelTab(item) && item !== "files" && item !== "changes" && item !== "prs"
 
 export const panelChild = (active: PanelItem): string =>
-  isInspectorTab(active) ? "agents" : isPanelTab(active) ? active : "files"
+  isInspectorTab(active) ? "agents" : isPanelTab(active) ? active : active.pull ? "prs" : "files"
 
 export const openItem = (state: PanelState, item: PanelItem, keep = false): PanelState => {
   if (isPanelTab(item))
@@ -90,10 +96,10 @@ export const closeItem = (state: PanelState, item: PanelItem): PanelState => {
   const files = state.files.filter((file) => !sameFile(file, item))
   const rest = { ...state, files, preview: sameFile(item, state.preview) ? null : state.preview }
 
-  if (!sameFile(item, visibleFile(state))) return rest
+  if (!sameFile(item, visibleDoc(state))) return rest
   const next = files[Math.min(at, files.length - 1)]
 
-  return openItem(rest, next ?? (item.project ? "library" : "files"))
+  return openItem(rest, next ?? (item.pull ? "prs" : item.project ? "library" : "files"))
 }
 
 export const keepOnly = (state: PanelState, item: PanelItem): PanelState => ({

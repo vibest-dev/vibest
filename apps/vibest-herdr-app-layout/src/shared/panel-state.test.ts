@@ -1,18 +1,25 @@
 import { expect, test } from "vitest"
 
 import type { PanelFile } from "./panel-file.ts"
-import { closeItem, keepOnly, openItem, panelChild, patchPanel, projectPanel } from "./panel-state.ts"
+import { closeItem, keepOnly, openItem, panelChild, patchPanel, projectPanel, visibleFile } from "./panel-state.ts"
 
 const initial = projectPanel({}, "a")
 const a: PanelFile = { path: "/repo/a.md", on: null }
 const b: PanelFile = { path: "/repo/b.md", on: null }
 const c = { path: "/repo/b.md", on: "mini" }
 
-test("PRs opens its own stack child and closes back to Changes", () => {
-  const panel = openItem(openItem(initial, "changes"), "prs")
+test("a pull request tab shows in the PRs child and closes back to the PR list", () => {
+  const pull: PanelFile = {
+    path: "https://github.com/shop/web/pull/25",
+    on: null,
+    pull: { number: 25, state: "merged" },
+  }
+
+  const panel = openItem(openItem(initial, "prs"), pull)
 
   expect(panelChild(panel.active)).toBe("prs")
-  expect(panelChild(closeItem(panel, "prs").active)).toBe("changes")
+  expect(visibleFile(panel)).toBeNull()
+  expect(closeItem(panel, pull).active).toBe("prs")
 })
 
 test("returning to a file tab restores its project's last inspector counts", () => {

@@ -69,15 +69,19 @@ A session's activity does not change the issue status.
 
 ## P16. Project pull requests in herdr-app
 
-Open **+ → PRs** to see the focused session’s branch, even if its pull request has merged or closed. Each repository
-shows up to 100 open pull requests by last update and a collapsed **Recently merged** list of ten. A row shows the
-branches, checks, review, conflicts, line counts and age. Matching worktrees and issue artifact URLs add session and
-issue chips. Click the row to open GitHub.
+A project whose repository is on GitHub has a **PRs** tab under **+**; other projects never show it. The list groups
+pull requests into Open, Draft, Merged and Closed, skipping empty groups, each folded until opened, with its count
+beside it. A row shows the pull request icon in its state colour, the title (struck through once merged or closed), the
+number, `+added -deleted` and its age. Search matches the title or number; **Filter** narrows by status, blockers
+(failing checks, merge conflicts, changes requested) and agent (the session whose worktree has the head branch).
 
-The tab runs read-only GitHub CLI commands on the project’s machine. It refreshes on project or session changes,
-when the focused turn ends, on demand and every minute while visible. Showing a stale tab refreshes it. Offline, the
-last list stays visible with its age. A non-GitHub repository, missing CLI, missing login and an empty list each have
-their own message. There are no GitHub write actions.
+Click a row to open the pull request in a panel tab (single click previews, double click keeps). The tab shows the
+state, number, Copy link, Open on GitHub and Refresh; the title; the author and head → base branches, each copyable; and
+Description, Changes (hover for the changed files with per-file counts), Commits, Checks and Reviews.
+
+The tab runs read-only GitHub CLI commands on the project's machine, refreshing on open, on demand and every minute
+while visible. A missing CLI, missing login and being offline each have their own message. There are no GitHub write
+actions.
 
 ## P11. Attention queue
 

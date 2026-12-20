@@ -1,164 +1,265 @@
-import type { VibestIssue } from "@vibest/state/project-focus"
+import type { PullState } from "../../shared/github-pull.ts"
+import { PULL_STATES } from "../../shared/github-pull.ts"
+import { ownsWorktree, type OwnerSession, type Worktree } from "../../shared/worktrees.ts"
 
-import { githubPull } from "../../shared/github-pull.ts"
-import type { worktreeOwners } from "../../shared/vibest-source.ts"
-import { ownsWorktree, type OwnerSession, type Place, type Worktree } from "../../shared/worktrees.ts"
+export type Blocker = "checks" | "conflicts" | "changes"
 
-type Checks = "SUCCESS" | "FAILURE" | "ERROR" | "PENDING" | "EXPECTED"
+export const BLOCKERS: readonly Blocker[] = ["checks", "conflicts", "changes"]
 
-export const BRANCH_FIELDS =
-  "number,title,author,headRefName,baseRefName,state,isDraft,mergeable,reviewDecision,additions,deletions,updatedAt"
+export const BLOCKER_LABELS = {
+  checks: "Failing checks",
+  conflicts: "Merge conflicts",
+  changes: "Changes requested",
+} as const satisfies Record<Blocker, string>
 
-interface Pull {
+type GitHubState = "OPEN" | "MERGED" | "CLOSED"
+
+interface ListedPull {
   readonly number: number
   readonly title: string
-  readonly author: { readonly login: string } | null
-  readonly headRepository?: { readonly nameWithOwner: string } | null
-  readonly headRefOid?: string
-  readonly headRefName: string
-  readonly baseRefName: string
-  readonly state: "OPEN" | "MERGED" | "CLOSED"
+  readonly url: string
+  readonly state: GitHubState
   readonly isDraft: boolean
-  readonly mergeable: "MERGEABLE" | "CONFLICTING" | "UNKNOWN"
-  readonly reviewDecision: "APPROVED" | "CHANGES_REQUESTED" | "REVIEW_REQUIRED" | null
   readonly additions: number
   readonly deletions: number
   readonly updatedAt: string
-  readonly commits?: { nodes: { commit: { statusCheckRollup: { state: Checks } | null } }[] }
+  readonly headRefName: string
+  readonly mergeable: "MERGEABLE" | "CONFLICTING" | "UNKNOWN"
+  readonly reviewDecision: "APPROVED" | "CHANGES_REQUESTED" | "REVIEW_REQUIRED" | null
+  readonly commits: { readonly nodes: readonly { commit: { statusCheckRollup: { state: string } | null } }[] }
 }
 
-interface Listing {
-  readonly open: { nodes: Pull[]; totalCount: number }
-  readonly merged: { nodes: (Pull & { mergedAt: string })[] }
-  readonly checks?: Pick<Pull, "commits">
-}
-
-export interface PullRepository {
+export interface GitHubRepository {
   readonly name: string
   readonly worktrees: readonly Worktree[]
-  readonly focused: Worktree
-  readonly current: Pull | null
 }
 
-export const focusedTree = (trees: readonly Worktree[], wanted: string) =>
-  trees.find((tree) => ownsWorktree(wanted, tree.path)) ?? trees[0]
+export interface PullRow {
+  readonly url: string
+  readonly repository: string
+  readonly number: number
+  readonly title: string
+  readonly state: PullState
+  readonly additions: number
+  readonly deletions: number
+  readonly updatedAt: number
+  readonly blockers: readonly Blocker[]
+  readonly agent: string | null
+}
 
-const rowFragment = `fragment Rollup on PullRequest {
+const ROW = `fragment Row on PullRequest {
+  number title url state isDraft additions deletions updatedAt headRefName mergeable reviewDecision
   commits(last: 1) { nodes { commit { statusCheckRollup { state } } } }
-}
-fragment Row on PullRequest {
-  number title author { login } headRepository { nameWithOwner } headRefOid headRefName baseRefName state isDraft mergeable reviewDecision
-  additions deletions updatedAt ...Rollup
 }`
 
-export const pullQuery = (repos: readonly PullRepository[]): string => {
-  const fields = repos.map(({ name, current }, index) => {
-    const [owner, repo] = name.split("/")
-    const checks = current ? `checks: pullRequest(number: ${current.number}) { ...Rollup }` : ""
+const repository = (name: string, index: number, fields: string) => {
+  const [owner, repo] = name.split("/")
 
-    return `repo${index}: repository(owner: ${JSON.stringify(owner)}, name: ${JSON.stringify(repo)}) {
-      open: pullRequests(first: 100, states: OPEN, orderBy: {field: UPDATED_AT, direction: DESC}) { totalCount nodes { ...Row } }
-      merged: pullRequests(first: 100, states: MERGED, orderBy: {field: UPDATED_AT, direction: DESC}) { nodes { mergedAt ...Row } }
-      ${checks}
-    }`
-  })
-
-  return `query { ${fields.join("\n")} } ${rowFragment}`
+  return `r${index}: repository(owner: ${JSON.stringify(owner)}, name: ${JSON.stringify(repo)}) { ${fields} }`
 }
 
-export const pullLinks = (issues: readonly Pick<VibestIssue, "artifacts" | "number">[]) => {
-  const links = new Map<string, number>()
+const connection = (state: GitHubState) =>
+  `${state.toLowerCase()}: pullRequests(first: 100, states: ${state}, orderBy: {field: UPDATED_AT, direction: DESC}) { nodes { ...Row } }`
 
-  for (const issue of issues) {
-    for (const artifact of issue.artifacts) {
-      const pull = githubPull(artifact)
+export const listQuery = (names: readonly string[]): string =>
+  `query { ${names.map((name, i) => repository(name, i, (["OPEN", "MERGED", "CLOSED"] as const).map(connection).join(" "))).join(" ")} } ${ROW}`
 
-      if (pull) links.set(`${pull.repository}#${pull.number}`, issue.number)
-    }
-  }
+export const pullState = (state: GitHubState, draft: boolean): PullState =>
+  state === "MERGED" ? "merged" : state === "CLOSED" ? "closed" : draft ? "draft" : "open"
 
-  return links
+const blockers = (pull: ListedPull): Blocker[] => {
+  const checks = pull.commits.nodes[0]?.commit.statusCheckRollup?.state
+
+  return [
+    ...(checks === "FAILURE" || checks === "ERROR" ? (["checks"] as const) : []),
+    ...(pull.mergeable === "CONFLICTING" ? (["conflicts"] as const) : []),
+    ...(pull.reviewDecision === "CHANGES_REQUESTED" ? (["changes"] as const) : []),
+  ]
 }
 
-export const pullLists = (json: string, repos: readonly PullRepository[], owners: readonly OwnerSession[]) => {
-  const reply: { data: Record<string, Listing>; errors?: readonly { message: string }[] } = JSON.parse(json)
+const reply = <T>(json: string): T => {
+  const parsed: { data: T; errors?: readonly { message: string }[] } = JSON.parse(json)
 
-  if (reply.errors?.length) throw new Error("GitHub could not list pull requests")
+  if (parsed.errors?.length) throw new Error(parsed.errors[0]!.message)
 
-  return repos.map(({ name, worktrees, focused, current }, index) => {
-    const { open, merged, checks } = reply.data[`repo${index}`]
+  return parsed.data
+}
 
-    const others = worktrees.filter((tree) => tree.path !== focused.path)
-    const heads = new Set([...open.nodes, ...merged.nodes].map((pull) => pull.headRefOid))
+export const pullRows = (json: string, repos: readonly GitHubRepository[], owners: readonly OwnerSession[]) => {
+  const data = reply<Record<string, Record<"open" | "merged" | "closed", { nodes: ListedPull[] }>>>(json)
 
-    const worktree = (pull: Pull) => {
-      if (pull.number === current?.number) return focused
-      const exact = others.find((tree) => tree.head === pull.headRefOid)
+  return repos.flatMap(({ name, worktrees }, index) => {
+    const agent = (branch: string) => {
+      const tree = worktrees.find((w) => w.branch === branch)
 
-      if (exact || pull.headRepository?.nameWithOwner.toLowerCase() !== name.toLowerCase()) return exact
-
-      return others.find((tree) => tree.branch === pull.headRefName && !heads.has(tree.head))
+      return (tree && owners.find((owner) => ownsWorktree(owner.directory, tree.path))?.title) || null
     }
 
-    const row = (pull: Pull) => {
-      const { commits, ...fields } = pull
-      const tree = worktree(pull)
+    const { open, merged, closed } = data[`r${index}`]!
 
-      return {
-        ...fields,
-        url: `https://github.com/${name}/pull/${pull.number}`,
-        key: `${name.toLowerCase()}#${pull.number}`,
-        checks: commits?.nodes[0]?.commit.statusCheckRollup?.state ?? null,
-        worktree: tree?.path,
-        session: tree && owners.find((owner) => ownsWorktree(owner.directory, tree.path))?.title,
-      }
-    }
-
-    return {
-      name,
-      branch: focused.branch,
-      current: current ? row({ ...current, ...checks }) : null,
-      open: open.nodes.map(row),
-      total: open.totalCount,
-      merged: merged.nodes
-        .sort((a, b) => Date.parse(b.mergedAt) - Date.parse(a.mergedAt))
-        .slice(0, 10)
-        .map(row),
-    }
+    return [...open.nodes, ...merged.nodes, ...closed.nodes].map((pull): PullRow => ({
+      url: pull.url,
+      repository: name,
+      number: pull.number,
+      title: pull.title,
+      state: pullState(pull.state, pull.isDraft),
+      additions: pull.additions,
+      deletions: pull.deletions,
+      updatedAt: Date.parse(pull.updatedAt),
+      blockers: blockers(pull),
+      agent: agent(pull.headRefName),
+    }))
   })
 }
 
-export type PullList = ReturnType<typeof pullLists>[number]
+export interface PullFilter {
+  readonly query: string
+  readonly states: ReadonlySet<string>
+  readonly blockers: ReadonlySet<string>
+  readonly agents: ReadonlySet<string>
+}
 
-export type PullRow = PullList["open"][number]
+export interface PullGroup {
+  readonly state: PullState
+  readonly rows: readonly PullRow[]
+  readonly folded: boolean
+}
 
-export class RetainedOwners {
-  private key = ""
-  private owners: readonly OwnerSession[] = []
+const matches = (row: PullRow, { query, states, blockers, agents }: PullFilter): boolean => {
+  const text = query.trim().toLowerCase().replace(/^#/, "")
 
-  title(pull: PullRow): string | undefined {
-    return (
-      pull.session ??
-      (pull.worktree && this.owners.find((owner) => ownsWorktree(owner.directory, pull.worktree))?.title)
-    )
-  }
+  return (
+    (!text || row.title.toLowerCase().includes(text) || String(row.number).startsWith(text)) &&
+    (!states.size || states.has(row.state)) &&
+    (!blockers.size || row.blockers.some((b) => blockers.has(b))) &&
+    (!agents.size || (row.agent !== null && agents.has(row.agent)))
+  )
+}
 
-  async load(place: Place, lists: readonly PullList[], read: typeof worktreeOwners) {
-    const missing = new Set<string>()
+export const pullGroups = (rows: readonly PullRow[], filter: PullFilter, expanded: ReadonlySet<PullState>) => {
+  const shown = rows.filter((row) => matches(row, filter)).sort((a, b) => b.updatedAt - a.updatedAt)
 
-    for (const list of lists) {
-      for (const row of [list.current, ...list.open, ...list.merged]) {
-        if (row?.worktree && !row.session) missing.add(row.worktree)
+  return PULL_STATES.flatMap((state): PullGroup[] => {
+    const group = shown.filter((row) => row.state === state)
+
+    return group.length ? [{ state, rows: group, folded: !expanded.has(state) && !filter.query.trim() }] : []
+  })
+}
+
+export const pullAgents = (rows: readonly PullRow[]): string[] =>
+  [...new Set(rows.flatMap((row) => (row.agent === null ? [] : [row.agent])))].sort()
+
+type CheckState = "pass" | "fail" | "pending"
+
+interface CheckNode {
+  readonly __typename: "CheckRun" | "StatusContext"
+  readonly name?: string
+  readonly conclusion?: string | null
+  readonly context?: string
+  readonly state?: string
+}
+
+const checkState = (node: CheckNode): CheckState => {
+  const value = node.__typename === "CheckRun" ? node.conclusion : node.state
+
+  if (value === "SUCCESS" || value === "NEUTRAL" || value === "SKIPPED") return "pass"
+
+  if (!value || value === "PENDING" || value === "EXPECTED") return "pending"
+
+  return "fail"
+}
+
+export const detailQuery = (name: string, number: number): string =>
+  `query { ${repository(
+    name,
+    0,
+    `pullRequest(number: ${number}) {
+      number title url state isDraft body author { login } headRefName baseRefName additions deletions
+      files(first: 100) { nodes { path additions deletions } }
+      commits(first: 100) { totalCount nodes { commit { abbreviatedOid messageHeadline committedDate author { name user { login } } } } }
+      tip: commits(last: 1) { nodes { commit { statusCheckRollup { contexts(first: 100) { nodes {
+        __typename ... on CheckRun { name conclusion } ... on StatusContext { context state }
+      } } } } } }
+      reviews(first: 100) { nodes { author { login } state body submittedAt } }
+    }`,
+  )} }`
+
+interface DetailReply {
+  readonly number: number
+  readonly title: string
+  readonly url: string
+  readonly state: GitHubState
+  readonly isDraft: boolean
+  readonly body: string
+  readonly author: { readonly login: string } | null
+  readonly headRefName: string
+  readonly baseRefName: string
+  readonly additions: number
+  readonly deletions: number
+  readonly files: { nodes: { path: string; additions: number; deletions: number }[] }
+  readonly commits: {
+    totalCount: number
+    nodes: {
+      commit: {
+        abbreviatedOid: string
+        messageHeadline: string
+        committedDate: string
+        author: { name: string | null; user: { login: string } | null } | null
       }
-    }
-
-    const key = JSON.stringify([...missing].sort())
-
-    if (key === this.key) return false
-
-    this.owners = missing.size ? await read(place.projectId, place.environmentId) : []
-    this.key = key
-
-    return missing.size > 0
+    }[]
+  }
+  readonly tip: { nodes: { commit: { statusCheckRollup: { contexts: { nodes: CheckNode[] } } | null } }[] }
+  readonly reviews: {
+    nodes: { author: { login: string } | null; state: string; body: string; submittedAt: string | null }[]
   }
 }
+
+const REVIEW_LABELS = new Map([
+  ["APPROVED", "Approved"],
+  ["CHANGES_REQUESTED", "Requested changes"],
+  ["COMMENTED", "Commented"],
+  ["DISMISSED", "Dismissed"],
+  ["PENDING", "Pending"],
+])
+
+export const pullDetail = (json: string) => {
+  const pull = reply<{ r0: { pullRequest: DetailReply | null } }>(json).r0.pullRequest
+
+  if (!pull) throw new Error("Pull request not found")
+
+  const checks = (pull.tip.nodes[0]?.commit.statusCheckRollup?.contexts.nodes ?? []).map((node) => ({
+    name: (node.__typename === "CheckRun" ? node.name : node.context) ?? "",
+    state: checkState(node),
+  }))
+
+  return {
+    number: pull.number,
+    title: pull.title,
+    url: pull.url,
+    state: pullState(pull.state, pull.isDraft),
+    body: pull.body,
+    author: pull.author?.login ?? null,
+    head: pull.headRefName,
+    base: pull.baseRefName,
+    additions: pull.additions,
+    deletions: pull.deletions,
+    files: pull.files.nodes,
+    commitCount: pull.commits.totalCount,
+    commits: pull.commits.nodes.map(({ commit }) => ({
+      oid: commit.abbreviatedOid,
+      headline: commit.messageHeadline,
+      at: Date.parse(commit.committedDate),
+      author: commit.author?.user?.login ?? commit.author?.name ?? null,
+    })),
+    checks,
+    passed: checks.filter((check) => check.state === "pass").length,
+    reviews: pull.reviews.nodes.map((review) => ({
+      author: review.author?.login ?? null,
+      state: REVIEW_LABELS.get(review.state) ?? review.state,
+      body: review.body,
+      at: review.submittedAt === null ? null : Date.parse(review.submittedAt),
+    })),
+  }
+}
+
+export type PullDetail = ReturnType<typeof pullDetail>
