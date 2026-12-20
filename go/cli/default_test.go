@@ -142,6 +142,9 @@ func TestDefaultAttachToLaunchHandlesDetachAndHCAttachCommand(t *testing.T) {
 		}
 		return 404, "{}"
 	})
+	if err := saveDefaults(env.Home, api.ConfigDefaults{DefaultAgent: new("general")}, newOnboardUI(false, "")); err != nil {
+		t.Fatal(err)
+	}
 	ctx := entryContext{Here: "/repo/root", CallerEnv: map[string]string{}, Env: env, SuppressUpdateNotice: true, Pid: 123}
 	detachUI := newOnboardUI(false, "")
 	outcome, err := runDefaultWith(onboardClient(socket), samplePing(""), entryArgs{Detach: true}, detachUI, ctx)
@@ -180,6 +183,8 @@ func TestDefaultNoRuntimeDetectedFallsBackToChooseRuntimeAndHarness(t *testing.T
 			return 200, `{"data":[{"runtime":"hc","status":"online","name":"hc","checks":[]},{"runtime":"rex","status":"online","name":"rex","checks":[]}],"cursor":{}}`
 		case method == "GET" && path == "/api/harness":
 			return 200, `{"data":[{"harnessId":"claude","binary":"claude","status":{"type":"available"},"listing":{"type":"pending"}},{"harnessId":"pi","binary":"pi","status":{"type":"available"},"listing":{"type":"pending"}}],"cursor":{}}`
+		case method == "GET" && path == "/api/agent":
+			return 200, agentPage
 		case method == "POST" && path == "/api/session/launch":
 			mu.Lock()
 			launches = append(launches, body)
@@ -194,11 +199,11 @@ func TestDefaultNoRuntimeDetectedFallsBackToChooseRuntimeAndHarness(t *testing.T
 	if err == nil || !strings.Contains(err.Error(), "or run vibest onboard") {
 		t.Fatalf("non-tty: %v", err)
 	}
-	outcome, err := runDefaultWith(onboardClient(socket), samplePing(""), entryArgs{}, newOnboardUI(true, "2\ny\n2\ny\n"), ctx)
+	outcome, err := runDefaultWith(onboardClient(socket), samplePing(""), entryArgs{}, newOnboardUI(true, "2\ny\n2\ny\n3\n"), ctx)
 	if err != nil || outcome.Exec {
 		t.Fatalf("%+v %v", outcome, err)
 	}
-	if saved(t, env.Home, "defaultRuntime") != "rex" || saved(t, env.Home, "defaultHarness") != "pi" {
+	if saved(t, env.Home, "defaultRuntime") != "rex" || saved(t, env.Home, "defaultHarness") != "pi" || saved(t, env.Home, "defaultAgent") != "reviewer" {
 		t.Fatal("defaults not saved")
 	}
 	if len(launches) != 1 {
@@ -210,6 +215,58 @@ func TestDefaultNoRuntimeDetectedFallsBackToChooseRuntimeAndHarness(t *testing.T
 	}
 	if harness, _ := launch.Get("harness"); harness != "pi" {
 		t.Fatalf("harness %v", harness)
+	}
+	if agent, _ := launch.Get("agent"); agent != "reviewer" {
+		t.Fatalf("agent %v", agent)
+	}
+}
+
+func TestDefaultAgentComesFromTheFlagOrTheSavedDefaultAndIsRequiredWithoutATerminal(t *testing.T) {
+	dir := testkit.TempDir(t)
+	var mu sync.Mutex
+	var launches []string
+	agentLists := 0
+	socket := startOnboardServer(t, dir, func(method, path, body string) (int, string) {
+		switch {
+		case method == "POST" && path == "/api/session/attach":
+			return 200, `{"projectId":"prj_1","directory":"/repo/root","place":{"type":"launch","runtime":"hc"},"running":null}`
+		case method == "GET" && path == "/api/agent":
+			agentLists++
+			return 200, agentPage
+		case method == "POST" && path == "/api/session/launch":
+			mu.Lock()
+			launches = append(launches, body)
+			mu.Unlock()
+			return 200, `{"sessionId":"ses_new","projectId":"prj_1","runtime":"hc","terminal":{"id":"t1"},"location":"hc t1","attach":null}`
+		}
+		return 404, "{}"
+	})
+	env := onboardEnvIn(dir, "http://127.0.0.1:1")
+	ctx := entryContext{Here: "/repo/root", CallerEnv: map[string]string{}, Env: env, SuppressUpdateNotice: true, Pid: 1}
+	_, err := runDefaultWith(onboardClient(socket), samplePing(""), entryArgs{Detach: true}, newOnboardUI(false, ""), ctx)
+	if err == nil || !strings.Contains(err.Error(), "run vibest onboard") || len(launches) != 0 {
+		t.Fatalf("non-tty: %v %q", err, launches)
+	}
+	if _, err := runDefaultWith(onboardClient(socket), samplePing(""), entryArgs{Detach: true, Agent: new("reviewer")}, newOnboardUI(false, ""), ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := saveDefaults(env.Home, api.ConfigDefaults{DefaultAgent: new("general")}, newOnboardUI(false, "")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := runDefaultWith(onboardClient(socket), samplePing(""), entryArgs{Detach: true}, newOnboardUI(false, ""), ctx); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := runDefaultWith(onboardClient(socket), samplePing(""), entryArgs{Detach: true, Agent: new("coordinator")}, newOnboardUI(true, ""), ctx); err != nil {
+		t.Fatal(err)
+	}
+	if agentLists != 0 || len(launches) != 3 {
+		t.Fatalf("asked %d times, launches %q", agentLists, launches)
+	}
+	for i, want := range []string{"reviewer", "", "coordinator"} {
+		agent, ok := parsedBody(t, launches[i]).Get("agent")
+		if (want == "" && ok) || (want != "" && agent != want) {
+			t.Fatalf("launch %d agent %v", i, agent)
+		}
 	}
 }
 

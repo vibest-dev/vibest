@@ -24,7 +24,7 @@ func defaultCommand() *Command {
 			{ID: "harness", Long: "harness", Help: "The harness for the session. Leave it out to keep a reopened session's harness; a new session uses defaultHarness, else Claude when Claude can start", ValueName: "harness"},
 			{ID: "provider", Long: "provider", Help: "The provider for --model. Used only when you pass it; leaving it out does not keep the previous one", ValueName: "provider"},
 			{ID: "model", Long: "model", Help: "The model for the session. Used only when you pass it; leaving it out does not keep the previous model", ValueName: "model"},
-			{ID: "agent", Long: "agent", Help: "The agent definition a new session runs as (see vibest agent ls). Leave it out for the default. A reopened session keeps the agent it started with", ValueName: "agent"},
+			{ID: "agent", Long: "agent", Help: "The agent definition a new session runs as (see vibest agent ls). Leave it out to use defaultAgent; without one, vibest asks on an interactive terminal and saves the choice. A reopened session keeps the agent it started with", ValueName: "agent"},
 			{ID: "runtime_session", Long: "runtime-session", Help: "The runtime's session to use, instead of the one this terminal is in. Bare vibest refuses it inside a runtime's terminal", ValueName: "runtime-session"},
 			{ID: "detach", Long: "detach", Short: 'd', Help: "Open the session in a new background pane without attaching to it", Action: SetTrue},
 			{ID: "runtime", Long: "runtime", Help: "The terminal runtime the session runs in. Overrides what this terminal's environment detects; required when none is detected", ValueName: "runtime"},
@@ -236,6 +236,18 @@ func runDefaultWith(client *api.Client, ping api.PingResult, cmd entryArgs, ui U
 	}
 	if moved != nil {
 		harnessSession, sessionID = api.EntryHarnessSessionMove, moved
+	}
+	if cmd.Agent == nil && harnessSession == api.EntryHarnessSessionNew {
+		if _, savedAgent := setting(savedDefaults(ctx.Env.Home).DefaultAgent); !savedAgent {
+			if !ui.IsInteractive() {
+				return entryOutcome{}, errors.New(launchFailed("no default agent is set: pass --agent, or run vibest onboard to choose one"))
+			}
+			picked, err := chooseAgent(client, ui, ctx.Env)
+			if err != nil {
+				return entryOutcome{}, err
+			}
+			cmd.Agent = optional(picked)
+		}
 	}
 	if launch := placed.Place.Launch; launch != nil {
 		return launchEntry(client, cmd, ui, ctx, launch.Runtime, chosenHarness, harnessSession, sessionID)
