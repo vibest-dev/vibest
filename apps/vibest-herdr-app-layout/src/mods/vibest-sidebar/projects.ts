@@ -1,20 +1,9 @@
 import { type ProjectGroup, projectGroups } from "@vibest/state/project-groups"
-import { FAVICONS, type MarkChoice } from "@vibest/state/project-mark"
 import { type AsyncContext, type Context } from "gpui-kit"
-import {
-  appHome,
-  checking,
-  exec,
-  focused,
-  notify,
-  openOverlay,
-  pickFolder,
-  readTextFile,
-  run,
-  writeTextFile,
-} from "herdr"
+import { checking, focused, notify, openOverlay, pickFolder, run } from "herdr"
 
 import { confirmStop, processContextAction } from "../../shared/context-menu.ts"
+import { ProjectTiles } from "../../shared/project-tile.ts"
 import {
   closeActiveTab,
   followProjects,
@@ -30,28 +19,11 @@ import {
   viewMode,
 } from "../../shared/session-ui.ts"
 import { addProject, archiveProject, SharedVibestState, VibestdError } from "../../shared/vibest-source.ts"
-import { viewState } from "../../shared/view-state.ts"
 import { archiveFailure, archiveOffer } from "./archive-failure.ts"
 import { machineLinkRows } from "./machine-links.ts"
 import type { ProjectsUi } from "./projects-view.ts"
-import { type ModsUpdate, updateMods } from "./update-mods.ts"
 
 const HINT_MS = 2000
-const ICONS = "cache/vibest-icons"
-
-const COPY_FIRST =
-  'to=$1; shift; for f in "$@"; do [ -f "$f" ] || continue; ext=${f##*.}; mkdir -p "${to%/*}"; cmp -s "$f" "$to.$ext" || cp "$f" "$to.$ext"; printf %s "$ext"; exit 0; done'
-
-const favicon = async (directory: string): Promise<string | null> => {
-  const name = `${ICONS}/${directory.replaceAll(/[^A-Za-z0-9]+/g, "_")}`
-  const candidates = FAVICONS.map((file) => `${directory}/${file}`)
-  const copied = await exec("sh", ["-c", COPY_FIRST, "favicon", `${appHome()}/${name}`, ...candidates])
-
-  return copied.stdout ? `${name}.${copied.stdout}` : null
-}
-
-const localDirectory = (g: ProjectGroup): string | null =>
-  g.members.find((m) => m.machine === null)?.project.project.directory ?? null
 
 export class Projects implements ProjectsUi {
   hovered: string | null
@@ -60,25 +32,21 @@ export class Projects implements ProjectsUi {
   selected: Selected | null
   feed: SharedVibestState
   cx: AsyncContext
-  marks: Record<string, MarkChoice>
-  favicons: Map<string, string | null>
+  tiles: ProjectTiles
   moving: Set<string>
   pendingArchiveKey: string | null = null
   addedProjectId: string | null = null
   copiedLogin: string | null = null
-  modsUpdate: ModsUpdate = { step: "idle", error: "" }
 
   init(cx: AsyncContext): void {
     this.hovered = null
     this.hints = false
     this.ctrlAt = null
-    this.marks = { ...viewState.projectMarks.get() }
-    this.favicons = new Map()
+    this.tiles = new ProjectTiles(cx)
     this.moving = new Set()
     this.pendingArchiveKey = null
     this.addedProjectId = null
     this.copiedLogin = null
-    this.modsUpdate = { step: "idle", error: "" }
     this.feed = new SharedVibestState()
     this.cx = cx
   }
@@ -98,15 +66,6 @@ export class Projects implements ProjectsUi {
       }
 
       this.addedProjectId = projectId
-      task.notify()
-    })
-  }
-
-  updateMods(cx: Context): void {
-    this.modsUpdate = { step: "running", error: "" }
-    cx.notify()
-    this.cx.spawn(async (task) => {
-      this.modsUpdate = await updateMods({ exec, readTextFile, writeTextFile, appHome })
       task.notify()
     })
   }
@@ -223,30 +182,6 @@ export class Projects implements ProjectsUi {
     }
   }
 
-  favicon(g: ProjectGroup): string | null {
-    const directory = localDirectory(g)
-
-    return directory === null ? null : (this.favicons.get(directory) ?? null)
-  }
-
-  findFavicons(groups: readonly ProjectGroup[]): void {
-    for (const g of groups) {
-      const directory = localDirectory(g)
-
-      if (directory === null || this.favicons.has(directory)) continue
-
-      this.favicons.set(directory, null)
-      this.cx.spawn(async (task) => {
-        const found = await favicon(directory).catch((): null => null)
-
-        if (found === null) return
-
-        this.favicons.set(directory, found)
-        task.notify()
-      })
-    }
-  }
-
   hover(id: string) {
     return (on: boolean, cx: Context): void => {
       if (on) this.hovered = id
@@ -292,7 +227,7 @@ export class Projects implements ProjectsUi {
       followProjects(groups, this.moving, this.cx)
       onSwitch(groups)
       followSpace()
-      this.findFavicons(groups)
+      this.tiles.find(groups)
 
       if (this.addedProjectId !== null) this.startAdded(groups)
 

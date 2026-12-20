@@ -1,5 +1,4 @@
 import { type ProjectGroup } from "@vibest/state/project-groups"
-import { chosenMark, type MarkChoice } from "@vibest/state/project-mark"
 import { projectStatus } from "@vibest/state/project-status"
 import { relativeTime, STATUS_LABEL, STATUS_TONE } from "@vibest/state/vibest-model"
 import { h_flex, HoverCard, v_flex } from "gpui-base"
@@ -10,38 +9,27 @@ import { actionPill } from "../../shared/card.ts"
 import { openProjectContextMenu } from "../../shared/context-menu.ts"
 import { controlName, projectName } from "../../shared/control-name.ts"
 import { button, readable } from "../../shared/controls.ts"
-import { iconButton, INLINE_ICON } from "../../shared/icon-button.ts"
+import type { HubPage } from "../../shared/hub-data.ts"
+import { CHROME_ICON, iconButton, INLINE_ICON } from "../../shared/icon-button.ts"
 import { machineIcon } from "../../shared/machine-icons.ts"
-import { lettersOn } from "../../shared/mark-style.ts"
-import { appTile, markDot } from "../../shared/mark-tile.ts"
-import { openProject, openProjectNewMenu, type Selected } from "../../shared/session-ui.ts"
+import type { ProjectTiles } from "../../shared/project-tile.ts"
+import { openProject, openProjectNewMenu, type Selected, showHub } from "../../shared/session-ui.ts"
 import { BODY, META, SECTION } from "../../shared/text-size.ts"
 import type { Theme } from "../../shared/theme-colors.ts"
 import { CLEAR, RADIUS } from "../../shared/tokens.ts"
 import type { MachineLinkRow } from "./machine-links.ts"
 import { projectCard } from "./project-card.ts"
-import type { ModsUpdate } from "./update-mods.ts"
 
 export interface ProjectsUi {
   readonly hovered: string | null
   readonly selected: Selected | null
-  readonly marks: Readonly<Record<string, MarkChoice>>
+  readonly tiles: ProjectTiles
   readonly hints: boolean
-  favicon(g: ProjectGroup): string | null
   hover(id: string): (on: boolean, cx: Context) => void
   watchCtrl(held: boolean, cx: Context): void
   addProject(): void
   readonly copiedLogin: string | null
   copyLogin(command: string, cx: Context): void
-  readonly modsUpdate: ModsUpdate
-  updateMods(cx: Context): void
-}
-
-const MODS_BUTTON: Record<ModsUpdate["step"], string> = {
-  idle: "Update mods",
-  running: "Updating mods…",
-  done: "Mods updated",
-  failed: "Update mods",
 }
 
 const ROW = 32
@@ -87,12 +75,7 @@ export class ProjectsView {
   }
 
   mark(g: ProjectGroup, badge: Color | null, ring: Color, status?: string): Element {
-    const choice = this.ui.marks[g.key]
-    const mark = chosenMark(g.label, choice)
-
-    if (!lettersOn()) return markDot(mark.color, badge, ring, status)
-
-    return appTile(mark, choice ? null : this.ui.favicon(g), badge, ring, status)
+    return this.ui.tiles.tile(g, badge, ring, status)
   }
 
   card(g: ProjectGroup, tile: Element): Element {
@@ -196,6 +179,29 @@ export class ProjectsView {
     )
   }
 
+  hubRow(page: HubPage, label: string, on: boolean, count: number, loud: boolean): Element {
+    const t = this.t
+
+    return this.row(`hub-${page}`, label, ROW, on, () => showHub(page))
+      .child(
+        svg(`mods/vibest-sidebar/${page}.svg`)
+          .size(CHROME_ICON)
+          .flex_none()
+          .text_color(on ? t.foreground : t.muted),
+      )
+      .child(this.title(label, true).font_medium())
+      .when(count > 0, (el) =>
+        el.child(
+          div()
+            .flex_none()
+            .text_size(META)
+            .text_color(loud ? t.foreground : t.dim)
+            .when(loud, (s) => s.font_medium())
+            .child(String(count)),
+        ),
+      )
+  }
+
   link(row: MachineLinkRow): Element {
     const t = this.t
 
@@ -234,26 +240,6 @@ export class ProjectsView {
           ),
         ),
       )
-  }
-
-  updateMods(): Element {
-    const { step, error } = this.ui.modsUpdate
-
-    const pill = actionPill(
-      this.t,
-      "update-mods",
-      MODS_BUTTON.idle,
-      MODS_BUTTON[step],
-      true,
-      step === "running" || step === "done",
-      (cx) => this.ui.updateMods(cx),
-    )
-
-    return v_flex()
-      .items_end()
-      .gap(4)
-      .child(pill)
-      .when(step === "failed", (el) => el.child(div().text_size(META).text_color(this.t.blocked).child(error)))
   }
 
   section(groups: readonly ProjectGroup[], links: readonly MachineLinkRow[], note: string) {

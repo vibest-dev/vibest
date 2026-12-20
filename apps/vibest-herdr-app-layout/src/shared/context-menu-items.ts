@@ -4,6 +4,7 @@ import type { EnvironmentPlace, SessionRef } from "@vibest/state/vibest-model"
 import type { PanelFile } from "./file-view.ts"
 import type { PanelTab } from "./panel-tab-list.ts"
 import type { StartPlace } from "./session-ui.ts"
+import { MENU_ROW_H } from "./tokens.ts"
 
 export interface ContextPlace extends EnvironmentPlace {
   readonly projectId: string
@@ -51,7 +52,7 @@ export interface ContextMenuSeparator {
 
 export type ContextMenuItem = ContextMenuActionItem | ContextMenuSeparator
 
-export const CONTEXT_ROW_H = 30
+export const CONTEXT_ROW_H = MENU_ROW_H
 const SEPARATOR_H = 9
 const MENU_PAD_Y = 12
 

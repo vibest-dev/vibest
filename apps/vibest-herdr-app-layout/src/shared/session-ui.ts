@@ -6,6 +6,7 @@ import { hc, notify, type PaneInfo, panes, run, setShared, shared, type SpaceInf
 
 import { readable } from "./controls.ts"
 import type { Selected } from "./focus-target.ts"
+import { HUB_PAGES, type HubPage } from "./hub-data.ts"
 import { findNode, MAIN, PROJECT_HOME, RIGHT_PANEL, WORKSPACE } from "./layout-tree.ts"
 import { liveLayout } from "./live-layout.ts"
 import { openMenu } from "./menu-overlay.ts"
@@ -51,7 +52,7 @@ import {
 } from "./project-tabs.ts"
 import { META } from "./text-size.ts"
 import type { Theme } from "./theme-colors.ts"
-import { launch } from "./vibest-source.ts"
+import { launch, sendText } from "./vibest-source.ts"
 import { SIGNAL } from "./view-state-slots.ts"
 import { viewState } from "./view-state.ts"
 
@@ -136,11 +137,23 @@ export const syncProjectPage = (page: ProjectPage, allSpaces: readonly SpaceInfo
   return target
 }
 
-export type ViewMode = "project" | "space"
+export type ViewMode = "project" | "space" | "hub"
 
-const VIEW_CHILD: Record<ViewMode, string> = { project: "project-view", space: "space-view" }
+const VIEW_CHILD = new Map<ViewMode, string>([
+  ["project", "project-view"],
+  ["space", "space-view"],
+  ["hub", "hub-view"],
+])
+
+export const hubPage = (): HubPage | null => HUB_PAGES.find((page) => page === shared(SIGNAL.hubPage)) ?? null
+
+const leaveHub = (): void => {
+  if (hubPage() !== null) setShared(SIGNAL.hubPage, null)
+}
 
 export const viewMode = (): ViewMode => {
+  if (hubPage() !== null) return "hub"
+
   if (projectPageKey() !== null) return "project"
 
   const active = spaces().find((s) => s.active)
@@ -149,7 +162,7 @@ export const viewMode = (): ViewMode => {
 }
 
 export const followView = (): boolean => {
-  const child = VIEW_CHILD[viewMode()]
+  const child = VIEW_CHILD.get(viewMode())!
 
   if (findNode(liveLayout(), WORKSPACE)?.active === child) return false
 
@@ -165,8 +178,14 @@ export const followMain = (child: MainChild): void => {
 const setStart = (request: StartRequest | null): void => setShared(START, request ? JSON.stringify(request) : null)
 
 const showStart = (request: StartRequest | null): void => {
+  leaveHub()
   setStart(request)
   run("layout.select", { stack: MAIN, child: request ? "start" : "terminals" })
+}
+
+export const showHub = (page: HubPage): void => {
+  setShared(SIGNAL.hubPage, page)
+  followView()
 }
 
 export const showTabs = (): void => {
@@ -185,7 +204,7 @@ export const chooseEnvironment = (environmentId: string): void => {
   if (request) setStart({ ...request, environmentId, fresh: true, launched: null, attempt: undefined })
 }
 
-export const startTop = async (request: StartRequest, harness: string): Promise<void> => {
+export const startTop = async (request: StartRequest, harness: string, prompt: string): Promise<void> => {
   const place = startPlace(request)
 
   if (!place) return
@@ -209,6 +228,11 @@ export const startTop = async (request: StartRequest, harness: string): Promise<
     current.environmentId === launched.environmentId
   )
     setStart({ ...current, launched, attempt: undefined })
+
+  if (launched !== null && prompt !== "")
+    await sendText(launched, prompt).catch(() => {
+      notify({ title: "Couldn't send the first message", level: "error" })
+    })
 }
 
 const paneOf = (terminal: string): PaneInfo | undefined => panes().find((p) => p.terminal === terminal)
@@ -270,6 +294,7 @@ const rememberPlace = (key: string): void => {
 }
 
 const remember = (key: string): void => {
+  leaveHub()
   viewState.recentProjects.set([key, ...viewState.recentProjects.get().filter((k) => k !== key)].slice(0, RECENT_KEEP))
   rememberPlace(key)
 }
@@ -439,29 +464,25 @@ export const focusProjectTab = (
   return showSession(live, group ?? { key: projectKey })
 }
 
-export const openProject = (group: ProjectGroup, cx: Context): void => {
+export const openProjectAt = (group: ProjectGroup, wanted: SessionRef | null, cx: Context): void => {
   clearPanelFocus()
-  const saved = lastActiveProjectTab(readProjectTabs(), group.key)
 
-  const restored = saved ? group.sessions.find((s) => sameSession(s.session, saved) && s.address !== null) : undefined
+  const restored = wanted ? group.sessions.find((s) => sameSession(s.session, wanted) && s.address !== null) : undefined
 
-  if (restored) {
-    if (restored.parent === null && group.tops.includes(restored)) {
-      openTop(group, restored, cx)
-
-      return
-    }
-
+  if (restored && !(restored.parent === null && group.tops.includes(restored))) {
     showSession(restored, group)
 
     return
   }
 
-  const top = mainSession(group.tops)
+  const top = restored ?? mainSession(group.tops)
 
   if (top) openTop(group, top, cx)
   else newTop(group, false)
 }
+
+export const openProject = (group: ProjectGroup, cx: Context): void =>
+  openProjectAt(group, lastActiveProjectTab(readProjectTabs(), group.key), cx)
 
 export const closeStartTab = (groups: readonly ProjectGroup[], cx: Context): void => {
   closeStartPage(groups, startRequest(), {
@@ -567,6 +588,8 @@ export const closeActiveTab = (
   sessions: readonly VibestSession[],
   cx: Context,
 ): void => {
+  if (viewMode() === "hub") return
+
   if (viewMode() === "space") {
     run("tab.close")
 

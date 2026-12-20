@@ -4,9 +4,9 @@ import { checking, panes, run, spaces, window } from "herdr"
 
 import { openTopbarTabContextMenu } from "../../shared/context-menu.ts"
 import { findNode } from "../../shared/layout-tree.ts"
-import { lightsShown, liveLayout } from "../../shared/live-layout.ts"
-import { BAR_TOP, CARD_BORDER, EDGE, LIGHTS_INSET } from "../../shared/metrics.ts"
+import { liveLayout } from "../../shared/live-layout.ts"
 import { followView, openSpaceNewMenu, showTabs } from "../../shared/session-ui.ts"
+import { BAR_PAD, barInset } from "../../shared/sidebar-toggle.ts"
 import { themeColors } from "../../shared/theme-colors.ts"
 import { WatchOwner } from "../../shared/vibest-source.ts"
 import { spaceTabsState } from "./space-tabs-state.ts"
@@ -81,9 +81,9 @@ export default class SpaceTabs extends View {
       themeColors(),
       state,
       {
-        inset: lightsShown() && sidebarHidden ? LIGHTS_INSET - CARD_BORDER : 0,
+        inset: barInset(sidebarHidden),
         buttons: Boolean(window()?.buttons),
-        pad: BAR_TOP - EDGE - CARD_BORDER,
+        pad: BAR_PAD,
         sidebarHidden,
       },
       ui,

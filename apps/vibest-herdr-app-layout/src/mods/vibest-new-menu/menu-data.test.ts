@@ -79,10 +79,10 @@ describe("menu-data", () => {
   })
 
   it("calculates exact height for all harnesses without scrolling and caps cleanly within 540px", () => {
-    expect(menuHeight(3, false)).toBe(131)
-    expect(menuHeight(6, true)).toBe(269)
+    expect(menuHeight(3, false)).toBe(128)
+    expect(menuHeight(6, true)).toBe(261)
     expect(menuHeight(20, true)).toBe(540)
-    expect(spaceMenuHeight(3)).toBe(270)
+    expect(spaceMenuHeight(3)).toBe(257)
     expect(spaceMenuHeight(20)).toBe(540)
   })
 

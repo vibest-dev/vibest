@@ -9,9 +9,10 @@ import { RIGHT_PANEL } from "../../shared/layout-tree.ts"
 import { machineIcon } from "../../shared/machine-icons.ts"
 import { badged } from "../../shared/mark-tile.ts"
 import { EDGE } from "../../shared/metrics.ts"
+import { showSidebarButton } from "../../shared/sidebar-toggle.ts"
 import { BODY } from "../../shared/text-size.ts"
 import type { Theme } from "../../shared/theme-colors.ts"
-import { cardTab, RADIUS_SMALL } from "../../shared/tokens.ts"
+import { cardTab, RADIUS_SMALL, TAB_HEIGHT } from "../../shared/tokens.ts"
 import { toolTile } from "../../shared/tool-tile.ts"
 import type { TopbarState, TopbarTab } from "./topbar-state.ts"
 
@@ -34,7 +35,6 @@ export interface TopbarUi {
 
 const CLOSE_BOX = 18
 const CLOSE_ICON = 12
-const TAB_HEIGHT = 28
 const TAB_WIDTH = 152
 const DOT = 8
 const HARNESS_TILE = 18
@@ -142,13 +142,7 @@ export const topbarView = (t: Theme, state: TopbarState, win: TopbarWindow, ui: 
     .items_center()
     .bg(t.background)
     .text_size(BODY)
-    .when(state.sidebarHidden, (el) =>
-      el.child(
-        iconButton(t, "toggle-sidebar", "mods/vibest-topbar/panel-left-open.svg", "Show sidebar", () =>
-          run("layout.toggle", { id: "sidebar" }),
-        ),
-      ),
-    )
+    .when(state.sidebarHidden, (el) => el.child(showSidebarButton(t, "toggle-sidebar")))
     .when(state.tabs.length > 0, (el) =>
       el.child(
         h_flex()

@@ -4,6 +4,7 @@ import type { Program } from "herdr"
 
 import { withControlNames } from "../../shared/control-name.ts"
 import { harnessVisual } from "../../shared/harness-visual.ts"
+import { MENU_ROW_H } from "../../shared/tokens.ts"
 
 export type KnownAgent = Program & {
   readonly run: readonly string[]
@@ -90,16 +91,22 @@ export const nextMenuHover = (
 
 export const MENU_MAX_HEIGHT = 540
 
-export const menuHeight = (rowCount: number, hasMachinePicker: boolean): number => {
-  const base = 14 + 24 + (hasMachinePicker ? 45 : 0)
-  const list = Math.max(1, rowCount) * 31
+const MENU_FRAME = 14
+const HEADING = 24
+const SEPARATOR = 9
+const MACHINE_BAR = 34
+const SPACE_ACTIONS = 3
 
-  return Math.min(MENU_MAX_HEIGHT, base + list)
+const listHeight = (rowCount: number): number => Math.max(1, rowCount) * MENU_ROW_H
+
+export const menuHeight = (rowCount: number, hasMachinePicker: boolean): number => {
+  const base = MENU_FRAME + HEADING + (hasMachinePicker ? MACHINE_BAR + SEPARATOR : 0)
+
+  return Math.min(MENU_MAX_HEIGHT, base + listHeight(rowCount))
 }
 
 export const spaceMenuHeight = (rowCount: number): number => {
-  const base = 14 + 31 + 28 + 11 + 93
-  const list = Math.max(1, rowCount) * 31
+  const base = MENU_FRAME + MENU_ROW_H + HEADING + SEPARATOR + SPACE_ACTIONS * MENU_ROW_H
 
-  return Math.min(MENU_MAX_HEIGHT, base + list)
+  return Math.min(MENU_MAX_HEIGHT, base + listHeight(rowCount))
 }

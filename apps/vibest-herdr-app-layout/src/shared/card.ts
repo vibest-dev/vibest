@@ -70,7 +70,7 @@ export const actionPill = (
   t: Theme,
   id: string,
   name: string,
-  label: string,
+  label: string | Element,
   primary: boolean,
   disabled: boolean,
   onClick: (cx: Context) => void,

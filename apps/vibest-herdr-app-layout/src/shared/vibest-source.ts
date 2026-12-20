@@ -24,6 +24,7 @@ import type { AsyncContext } from "gpui-kit"
 import { appHome, home, readTextFile, setShared, shared, terminals } from "herdr"
 
 import { httpClient } from "./http-client.ts"
+import type { HubAutomation, HubData } from "./hub-data.ts"
 import { refusalFrom, VibestdError } from "./refusal.ts"
 import { type OperationId, type Payload, type RequestArgs, requestFor, type Success } from "./vibest-api.ts"
 import {
@@ -83,6 +84,10 @@ export const launch = async (
   const result = await call("session.launch", { payload, environmentId, projectId })
 
   return result === null ? null : { environmentId, sessionId: result.sessionId }
+}
+
+export const sendText = async ({ sessionId, environmentId }: SessionRef, text: string): Promise<void> => {
+  await call("session.send", { params: { sessionId }, environmentId, payload: { text } })
 }
 
 export const stopSession = async ({ sessionId, environmentId }: SessionRef): Promise<void> => {
@@ -156,6 +161,39 @@ export const projectSnapshot = async (
 }
 
 const LIMIT = "500"
+
+const NOTHING: HubData = { attention: [], automations: [] }
+
+const environmentHub = async (environmentId: string): Promise<HubData> => {
+  const [attention, automations] = await Promise.all([
+    everyPage((cursor) => call("attention.list", { query: { limit: LIMIT, cursor }, environmentId })),
+    everyPage((cursor) => call("automation.list", { query: { limit: LIMIT, cursor }, environmentId })),
+  ])
+
+  return {
+    attention: attention.map((item) => ({ ...item, environmentId })),
+    automations: automations.map((item) => ({ ...item, environmentId })),
+  }
+}
+
+export const hubSnapshot = async (environmentIds: readonly string[]): Promise<HubData> => {
+  const each = await Promise.all(environmentIds.map((id) => environmentHub(id).catch(() => NOTHING)))
+
+  return {
+    attention: each.flatMap((data) => data.attention).sort((a, b) => b.updatedAt - a.updatedAt),
+    automations: each.flatMap((data) => data.automations),
+  }
+}
+
+export type AutomationStep = "pause" | "resume" | "run"
+
+export const stepAutomation = async (step: AutomationStep, { automationId, environmentId }: HubAutomation) => {
+  const request = { params: { automationId }, environmentId }
+
+  if (step === "pause") await call("automation.pause", request)
+  else if (step === "resume") await call("automation.resume", request)
+  else await call("automation.runNow", request)
+}
 
 const lists = async (environmentId: string, local: boolean): Promise<Lists> => {
   const [projects, sessions, statuses, harnesses, ping] = await Promise.all([

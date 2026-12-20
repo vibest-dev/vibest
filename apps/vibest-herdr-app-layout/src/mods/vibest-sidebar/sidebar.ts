@@ -1,6 +1,6 @@
 import type { ProjectGroup } from "@vibest/state/project-groups"
 import { type ScrollHandle, v_flex } from "gpui-base"
-import { type Context, type Element } from "gpui-kit"
+import { type Context, div, type Element } from "gpui-kit"
 import { spaces } from "herdr"
 
 import { openProject, selectSpace, viewMode } from "../../shared/session-ui.ts"
@@ -69,6 +69,7 @@ export class SidebarView {
   constructor(readonly t: Theme) {}
 
   render(
+    hubRows: readonly Element[],
     header: Element,
     projectRows: readonly Element[],
     links: readonly Element[],
@@ -85,7 +86,6 @@ export class SidebarView {
       .min_h(0)
       .bg(t.chrome)
       .gap(4)
-      .pb(BOTTOM)
       .overflow_y_scroll()
       .track_scroll(scroll)
       .on_size_change((_size, cx) => {
@@ -96,10 +96,11 @@ export class SidebarView {
       })
       .on_mouse_up("left", (_e, cx) => spaceList.clearPress(cx))
       .on_window_mouse_move((e, cx) => watchCtrl(e.modifiers.control, cx))
-      .child(header)
+      .child(v_flex().flex_none().gap(4).children(hubRows).child(header))
       .children(projectRows)
       .children(links)
       .child(spaceList.header)
       .children(spaceList.items)
+      .child(div().flex_none().h(BOTTOM))
   }
 }

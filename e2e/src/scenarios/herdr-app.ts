@@ -4,7 +4,7 @@ import path from "node:path"
 import {
   type UpdateHost,
   updateMods,
-} from "../../../apps/vibest-herdr-app-layout/src/mods/vibest-sidebar/update-mods.ts"
+} from "../../../apps/vibest-herdr-app-layout/src/mods/vibest-sidebar-footer/update-mods.ts"
 import type { Check } from "../check.ts"
 import { buildVersion, expect, type World } from "../world.ts"
 import { installSh, out, workDir } from "./update.ts"
