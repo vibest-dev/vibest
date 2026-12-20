@@ -46,8 +46,10 @@ export const nextRun = (automation: HubAutomation, now: number): string => {
   return left === "now" ? "Now" : `in ${left}`
 }
 
+export const oneLine = (text: string): string => text.replace(/\s+/g, " ").trim()
+
 export const actionText = ({ action }: HubAutomation): string =>
-  action.type === "prompt" ? action.prompt : (action.codeFile ?? "Code")
+  action.type === "prompt" ? oneLine(action.prompt) : (action.codeFile ?? "Code")
 
 export interface AttentionGroup {
   readonly key: string

@@ -4,7 +4,7 @@ import type { VibestProject } from "@vibest/state/vibest-model"
 import { describe, expect, it } from "vitest"
 
 import type { HubAutomation } from "../../shared/hub-data.ts"
-import { actionText, durationText, groupAttention, nextRun, triggerLabel } from "./hub-format.ts"
+import { actionText, durationText, groupAttention, nextRun, triggerLabel, oneLine } from "./hub-format.ts"
 
 const MINUTE = 60_000
 
@@ -87,4 +87,10 @@ it("groups open items under the project they belong to, keeping their order", ()
     ["Web", ["a", "c"]],
     ["API", ["b"]],
   ])
+})
+
+it("oneLine folds a multi-line summary into one line", () => {
+  expect(oneLine('Neither can take this.\n\nAutomation "PR review"  failed\n')).toBe(
+    'Neither can take this. Automation "PR review" failed',
+  )
 })

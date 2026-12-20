@@ -27,7 +27,7 @@ import {
   SECTION_GAP,
 } from "../../shared/tokens.ts"
 import { type AutomationStep, stepAutomation, WatchOwner } from "../../shared/vibest-source.ts"
-import { actionText, groupAttention, nextRun, projectLabel, STATUS_TEXT, triggerLabel } from "./hub-format.ts"
+import { actionText, groupAttention, nextRun, projectLabel, STATUS_TEXT, triggerLabel, oneLine } from "./hub-format.ts"
 
 const PAGE_WIDTH = 880
 const PAGE_TOP = 48
@@ -132,7 +132,7 @@ export default class Hub extends View {
           .hover((s) => s.bg(t.hover))
           .on_click((_e, cx) => openProjectAt(group!, session, cx)),
       )
-      .child(div().truncate().text_size(BODY).text_color(t.foreground).child(item.summary))
+      .child(div().truncate().text_size(BODY).text_color(t.foreground).child(oneLine(item.summary)))
       .child(
         div()
           .truncate()
