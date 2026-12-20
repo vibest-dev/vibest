@@ -84,6 +84,8 @@ fn main() {
                 appears_transparent: true,
                 traffic_light_position: Some(point(px(16.), px((TITLE_BAR - 14.) / 2.))),
             }),
+            // ui::drag_area moves and zooms the window itself; AppKit must not do it a second time.
+            app_owns_titlebar_drag: true,
             ..Default::default()
         };
         gpui_kit::open_window(options, cx, move |window, cx| {
