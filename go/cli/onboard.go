@@ -129,7 +129,7 @@ func chooseRuntime(client *api.Client, ui Ui, env OnboardEnv, reuse, saveWithout
 	return picked, nil
 }
 
-func chooseHarness(client *api.Client, ui Ui, env OnboardEnv, saveWithoutAsking bool) (string, error) {
+func chooseHarness(client *api.Client, ui Ui, env OnboardEnv) (string, error) {
 	var rows api.HarnessListResponse
 	if err := client.GetJSON(api.EndpointHarnessList.Path, &rows); err != nil {
 		return "", err
@@ -140,34 +140,27 @@ func chooseHarness(client *api.Client, ui Ui, env OnboardEnv, saveWithoutAsking 
 			usable = append(usable, row.HarnessId)
 		}
 	}
-	if len(usable) == 1 {
-		if saveWithoutAsking {
-			if err := saveDefaults(env.Home, api.ConfigDefaults{DefaultHarness: &usable[0]}, ui); err != nil {
-				return "", err
-			}
-		}
-		return usable[0], nil
-	}
-	if len(usable) == 0 || !ui.IsInteractive() {
+	if len(usable) == 0 {
 		return "", nil
 	}
-	index, ok := ui.AskChoice("Choose a coding agent:", usable)
-	if !ok {
-		return "", errors.New(launchFailed("no coding agent chosen; pass --harness"))
-	}
-	picked := usable[index]
-	if saveWithoutAsking || ui.AskConfirm("Save "+picked+" as your default coding agent?", true) {
-		if err := saveDefaults(env.Home, api.ConfigDefaults{DefaultHarness: &picked}, ui); err != nil {
-			return "", err
+	picked := usable[0]
+	if len(usable) > 1 {
+		index, ok := ui.AskChoice("Choose a coding agent:", usable)
+		if !ok {
+			return "", errors.New(launchFailed("no coding agent chosen; pass --harness"))
 		}
+		picked = usable[index]
+	}
+	if err := saveDefaults(env.Home, api.ConfigDefaults{DefaultHarness: &picked}, ui); err != nil {
+		return "", err
 	}
 	return picked, nil
 }
 
-func chooseAgent(client *api.Client, ui Ui, preferred string) (string, error) {
+func chooseAgent(client *api.Client, ui Ui, preferred string) (api.AgentPageDataItem, error) {
 	var page api.AgentListResponse
 	if err := client.GetJSON(api.EndpointAgentList.Path, &page); err != nil {
-		return "", err
+		return api.AgentPageDataItem{}, err
 	}
 	order := []string{preferred, "general", "coordinator"}
 	for _, row := range page.Data {
@@ -184,7 +177,7 @@ func chooseAgent(client *api.Client, ui Ui, preferred string) (string, error) {
 		}
 	}
 	if len(rows) == 0 {
-		return "", nil
+		return api.AgentPageDataItem{}, nil
 	}
 	labels := make([]string, len(rows))
 	for i, row := range rows {
@@ -192,9 +185,9 @@ func chooseAgent(client *api.Client, ui Ui, preferred string) (string, error) {
 	}
 	index, ok := ui.AskChoice("Which agent should the new session run as?", labels)
 	if !ok {
-		return "", errors.New(launchFailed("no agent chosen; pass --agent"))
+		return api.AgentPageDataItem{}, errors.New(launchFailed("no agent chosen; pass --agent"))
 	}
-	return rows[index].AgentId, nil
+	return rows[index], nil
 }
 
 func preferredAgent(home string) string {
@@ -218,14 +211,15 @@ func runOnboardWith(client *api.Client, ui Ui, env OnboardEnv) error {
 	if _, err := setupHarnesses(client, ui, nil); err != nil {
 		return err
 	}
-	harness, err := chooseHarness(client, ui, env, true)
+	harness, err := chooseHarness(client, ui, env)
 	if err != nil {
 		return err
 	}
-	defaultAgent, err := chooseAgent(client, ui, preferredAgent(env.Home))
+	pickedAgent, err := chooseAgent(client, ui, preferredAgent(env.Home))
 	if err != nil {
 		return err
 	}
+	defaultAgent := pickedAgent.AgentId
 	if defaultAgent != "" {
 		if err := saveDefaults(env.Home, api.ConfigDefaults{DefaultAgent: &defaultAgent}, ui); err != nil {
 			return err

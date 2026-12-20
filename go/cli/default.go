@@ -192,7 +192,6 @@ func runDefaultWith(client *api.Client, ping api.PingResult, cmd entryArgs, ui U
 	}
 	client = client.WithHeaders(api.UserHeaders(&opened.ProjectId))
 	placed, err := sendAttach(client, cmd, ctx.CallerEnv, cmd.Runtime)
-	onboarded := false
 	if err != nil {
 		message, detected := isNoRuntimeDetected(err)
 		if cmd.Runtime != nil || !detected {
@@ -208,7 +207,6 @@ func runDefaultWith(client *api.Client, ping api.PingResult, cmd entryArgs, ui U
 		if placed, err = sendAttach(client, cmd, ctx.CallerEnv, &chosen); err != nil {
 			return entryOutcome{}, err
 		}
-		onboarded = true
 	}
 	if terminal := placed.Place.Terminal; terminal != nil {
 		if cmd.Session != nil {
@@ -219,16 +217,6 @@ func runDefaultWith(client *api.Client, ping api.PingResult, cmd entryArgs, ui U
 		}
 	}
 	harnessSession := cmd.harnessSession()
-	chosenHarness := cmd.Harness
-	if cmd.Harness == nil && cmd.Agent == nil && onboarded && harnessSession == api.EntryHarnessSessionNew {
-		if _, savedHarness := setting(savedDefaults(ctx.Env.Home).DefaultHarness); !savedHarness {
-			picked, err := chooseHarness(client, ui, ctx.Env, false)
-			if err != nil {
-				return entryOutcome{}, err
-			}
-			chosenHarness = optional(picked)
-		}
-	}
 	sessionID := cmd.Resume
 	moved, err := resolveRunning(placed.Running, ui)
 	if err != nil {
@@ -242,12 +230,12 @@ func runDefaultWith(client *api.Client, ping api.PingResult, cmd entryArgs, ui U
 		if err != nil {
 			return entryOutcome{}, err
 		}
-		cmd.Agent = optional(picked)
+		cmd.Agent = optional(picked.AgentId)
 	}
 	if launch := placed.Place.Launch; launch != nil {
-		return launchEntry(client, cmd, ui, ctx, launch.Runtime, chosenHarness, harnessSession, sessionID)
+		return launchEntry(client, cmd, ui, ctx, launch.Runtime, cmd.Harness, harnessSession, sessionID)
 	}
-	return claimEntry(client, cmd, ui, ctx, placed, chosenHarness, harnessSession, sessionID)
+	return claimEntry(client, cmd, ui, ctx, placed, cmd.Harness, harnessSession, sessionID)
 }
 
 func launchEntry(client *api.Client, cmd entryArgs, ui Ui, ctx entryContext, runtime string, harness *string, harnessSession api.EntryHarnessSession, sessionID *string) (entryOutcome, error) {

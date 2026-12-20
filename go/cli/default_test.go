@@ -166,7 +166,7 @@ func TestDefaultAttachToLaunchHandlesDetachAndHCAttachCommand(t *testing.T) {
 	}
 }
 
-func TestDefaultNoRuntimeDetectedFallsBackToChooseRuntimeAndHarness(t *testing.T) {
+func TestDefaultNoRuntimeDetectedFallsBackToChooseRuntimeAndSendsNoHarnessOfItsOwn(t *testing.T) {
 	dir := testkit.TempDir(t)
 	var mu sync.Mutex
 	var launches []string
@@ -180,8 +180,6 @@ func TestDefaultNoRuntimeDetectedFallsBackToChooseRuntimeAndHarness(t *testing.T
 			return 200, `{"projectId":"prj_1","directory":"/repo/root","place":{"type":"launch","runtime":` + sock.JSON(runtime) + `},"running":null}`
 		case method == "POST" && path == "/api/experimental/runtime/doctor":
 			return 200, `{"data":[{"runtime":"hc","status":"online","name":"hc","checks":[]},{"runtime":"rex","status":"online","name":"rex","checks":[]}],"cursor":{}}`
-		case method == "GET" && path == "/api/harness":
-			return 200, `{"data":[{"harnessId":"claude","binary":"claude","status":{"type":"available"},"listing":{"type":"pending"}},{"harnessId":"pi","binary":"pi","status":{"type":"available"},"listing":{"type":"pending"}}],"cursor":{}}`
 		case method == "GET" && path == "/api/agent":
 			return 200, agentPage
 		case method == "POST" && path == "/api/session/launch":
@@ -198,12 +196,12 @@ func TestDefaultNoRuntimeDetectedFallsBackToChooseRuntimeAndHarness(t *testing.T
 	if err == nil || !strings.Contains(err.Error(), "or run vibest onboard") {
 		t.Fatalf("non-tty: %v", err)
 	}
-	outcome, err := runDefaultWith(onboardClient(socket), samplePing(""), entryArgs{}, newOnboardUI(true, "2\ny\n2\ny\n3\n"), ctx)
+	outcome, err := runDefaultWith(onboardClient(socket), samplePing(""), entryArgs{}, newOnboardUI(true, "2\ny\n3\n"), ctx)
 	if err != nil || outcome.Exec {
 		t.Fatalf("%+v %v", outcome, err)
 	}
-	if saved(t, env.Home, "defaultRuntime") != "rex" || saved(t, env.Home, "defaultHarness") != "pi" || saved(t, env.Home, "defaultAgent") != "" {
-		t.Fatal("defaults not saved")
+	if saved(t, env.Home, "defaultRuntime") != "rex" || saved(t, env.Home, "defaultHarness") != "" || saved(t, env.Home, "defaultAgent") != "" {
+		t.Fatal("only the runtime is saved")
 	}
 	if len(launches) != 1 {
 		t.Fatalf("%q", launches)
@@ -212,8 +210,8 @@ func TestDefaultNoRuntimeDetectedFallsBackToChooseRuntimeAndHarness(t *testing.T
 	if runtime, _ := launch.Get("runtime"); runtime != "rex" {
 		t.Fatalf("runtime %v", runtime)
 	}
-	if harness, _ := launch.Get("harness"); harness != "pi" {
-		t.Fatalf("harness %v", harness)
+	if harness, ok := launch.Get("harness"); ok {
+		t.Fatalf("the CLI chose a harness: %v", harness)
 	}
 	if agent, _ := launch.Get("agent"); agent != "reviewer" {
 		t.Fatalf("agent %v", agent)
@@ -265,5 +263,59 @@ func TestDefaultAgentPickerOnATerminalPreselectsTheDefaultAndIsSkippedOtherwise(
 		if (want == "" && ok) || (want != "" && agent != want) {
 			t.Fatalf("launch %d agent %v", i, agent)
 		}
+	}
+}
+
+func TestDefaultSessionLaunchFailedDoesNotStartOnboarding(t *testing.T) {
+	dir := testkit.TempDir(t)
+	doctors := 0
+	socket := startOnboardServer(t, dir, func(method, path, _ string) (int, string) {
+		switch {
+		case method == "POST" && path == "/api/session/attach":
+			return 500, `{"_tag":"SessionLaunchFailed","message":"no runtime was detected in this environment; pass --runtime"}`
+		case method == "POST" && path == "/api/experimental/runtime/doctor":
+			doctors++
+			return 200, `{"data":[],"cursor":{}}`
+		}
+		return 404, "{}"
+	})
+	env := onboardEnvIn(dir, "http://127.0.0.1:1")
+	ctx := entryContext{Here: "/repo/root", CallerEnv: map[string]string{}, Env: env, SuppressUpdateNotice: true, Pid: 1}
+	_, err := runDefaultWith(onboardClient(socket), samplePing(""), entryArgs{}, newOnboardUI(true, "1\ny\n"), ctx)
+	if err == nil || !strings.Contains(err.Error(), "SessionLaunchFailed") || doctors != 0 {
+		t.Fatalf("doctors %d: %v", doctors, err)
+	}
+}
+
+func TestDefaultRefusalsAndBinaryExecutionWithoutCLIFallback(t *testing.T) {
+	dir := testkit.TempDir(t)
+	startOnboardServer(t, dir, func(method, path, _ string) (int, string) {
+		switch {
+		case method == "GET" && path == "/api/server/ping":
+			version, _ := packageVersion()
+			return 200, `{"protocol":` + sock.Protocol + `,"version":"` + version + `"}`
+		case method == "POST" && path == "/api/session/attach":
+			return 200, `{"projectId":"prj_1","directory":"/repo/root","place":{"type":"terminal","runtime":"herdr","terminal":{"id":"p1"}},"running":null}`
+		}
+		return 404, "{}"
+	})
+	socket := filepath.Join(dir, "vibest.sock")
+	ctx := entryContext{Here: "/repo/root", CallerEnv: map[string]string{}, Env: onboardEnvIn(dir, "http://127.0.0.1:1"), SuppressUpdateNotice: true, Pid: 1}
+	_, err := runDefaultWith(onboardClient(socket), samplePing(""), entryArgs{Session: new("work")}, newOnboardUI(true, ""), ctx)
+	if err == nil || !strings.Contains(err.Error(), "--runtime-session work names a runtime's session") {
+		t.Fatalf("session: %v", err)
+	}
+	_, err = runDefaultWith(onboardClient(socket), samplePing(""), entryArgs{Resume: new(" ")}, newOnboardUI(true, ""), ctx)
+	if err == nil || !strings.Contains(err.Error(), "--resume needs a session id") {
+		t.Fatalf("empty: %v", err)
+	}
+	_, err = runDefaultWith(onboardClient(socket), samplePing(""), entryArgs{}, newOnboardUI(false, ""), ctx)
+	if err == nil || !strings.Contains(err.Error(), "taking over this herdr terminal requires an interactive TTY") {
+		t.Fatalf("tty: %v", err)
+	}
+
+	bare := baseCommand(dir, vibestBin, dir).run(t)
+	if bare.Code != 1 || !strings.Contains(bare.Stderr, "taking over this herdr terminal requires an interactive TTY") {
+		t.Fatalf("bare: %+v", bare)
 	}
 }

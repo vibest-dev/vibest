@@ -76,7 +76,8 @@ const ROOT_FIRST_INPUT =
   "The user has opened this conversation and has not given a task yet. Wait for the user's instructions."
 
 const firstStart = new SessionLaunchFailed({
-  message: "no harness was chosen: pass --harness, for example `vibest --harness claude`",
+  message:
+    "no harness was chosen: pass --harness, for example `vibest --harness claude`, or run `vibest onboard` to save a default harness",
 })
 
 const make = Effect.gen(function* () {
