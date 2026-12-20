@@ -23,7 +23,7 @@ import { Agents, agentNotFound } from "../agent/registry.ts"
 import { Bus } from "../bus.ts"
 import { archived, harnessIdOf, pidOf, placedTerminal, type SessionRow } from "../database/rows.ts"
 import { PlatformNode } from "../effect/platform.ts"
-import { Harness, harnessList } from "../harness.ts"
+import { Harness, harnessList, startable } from "../harness.ts"
 import { Harnesses } from "../harness/registry.ts"
 import { Identity } from "../identity.ts"
 import { terminalPresence } from "../inbox.ts"
@@ -223,6 +223,13 @@ const make = Effect.gen(function* () {
             }
           : { type: "new" },
       )
+
+      if (!stored && decision.harness !== undefined && harnesses.find(decision.harness) !== undefined)
+        yield* withHarness(startable(decision.harness, decision.provider ?? null)).pipe(
+          Effect.catchTag("HarnessUnavailable", (error) =>
+            Effect.fail(new SessionLaunchFailed({ message: error.message })),
+          ),
+        )
 
       return { ...decision, agent }
     })

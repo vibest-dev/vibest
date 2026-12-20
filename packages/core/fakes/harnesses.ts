@@ -179,6 +179,7 @@ export interface HarnessStandIn {
   readonly models?: ReadonlyArray<string>
   readonly missingBinary?: ReadonlyArray<string>
   readonly harnesses?: ReadonlyArray<HarnessDefinition>
+  readonly versions?: Readonly<Record<string, string>>
   readonly path?: string
 }
 
@@ -198,7 +199,7 @@ export const harnessLayer = (options: HarnessStandIn = {}) =>
           ),
     setup: () => Effect.succeed(undefined),
     install: () => Effect.void,
-    version: () => Effect.succeed(undefined),
+    version: (id) => Effect.succeed(options.versions?.[id]),
     models: (id, provider) =>
       Effect.succeed(
         options.unusable?.includes(id)

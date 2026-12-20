@@ -227,6 +227,9 @@ func runOnboardWith(client *api.Client, ui Ui, env OnboardEnv) error {
 	if !ui.IsInteractive() {
 		return errors.New(launchFailed("vibest onboard asks questions: run it on an interactive terminal"))
 	}
+	if _, plain := readPlainSettings(pathJoin(env.Home, "vibest.json")); !plain {
+		return errors.New(launchFailed(configShown(env.Home) + " has comments or is not plain JSON, so vibest onboard cannot save defaultAgent, defaultHarness or defaultRuntime there: make it plain JSON and run vibest onboard again, or set those keys yourself"))
+	}
 	ui.WriteStdout("Set your vibest defaults (saved in " + configShown(env.Home) + "; change them any time):")
 	agent, err := chooseAgent(client, ui, "Default agent:", preferredAgent(env.Home))
 	if err != nil {
@@ -244,19 +247,14 @@ func runOnboardWith(client *api.Client, ui Ui, env OnboardEnv) error {
 	if err != nil {
 		return err
 	}
+	if harness == "" {
+		return errors.New(launchFailed("no harness can start on this machine: install Claude Code (claude), Pi (pi), agy or Grok Build (grok), or finish its setup (vibest doctor says what is missing), then run vibest onboard again"))
+	}
 	runtime, err := chooseRuntime(client, ui, env, false)
 	if err != nil {
 		return err
 	}
-	shownHarness := harness
-	if shownHarness == "" {
-		shownHarness = "none found; install Claude Code, Pi, agy or Grok Build, then run vibest onboard again"
-	}
-	summary := []string{"Saved defaults:", "  agent    " + agent.AgentId, "  harness  " + shownHarness, "  runtime  " + runtimeName(runtime)}
-	if harness != "" {
-		summary = append(summary, "Run vibest in any git repository to start.")
-	}
-	ui.WriteStdout(strings.Join(summary, "\n"))
+	ui.WriteStdout(strings.Join([]string{"Saved defaults:", "  agent    " + agent.AgentId, "  harness  " + harness, "  runtime  " + runtimeName(runtime), "Run vibest in any git repository to start."}, "\n"))
 	return nil
 }
 

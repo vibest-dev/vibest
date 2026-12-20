@@ -432,3 +432,42 @@ func TestConnectServerPingsWithoutCallerHeadersAndDoesNotSwallowHTTPErrors(t *te
 		t.Fatalf("missing socket: %v", err)
 	}
 }
+
+func TestOnboardFailsWithoutAUsableHarnessOrAPlainConfig(t *testing.T) {
+	dir := testkit.TempDir(t)
+	socket := startOnboardServer(t, dir, func(method, path, body string) (int, string) {
+		switch {
+		case method == "POST" && path == "/api/experimental/runtime/doctor":
+			return 200, `{"data":[{"runtime":"hc","status":"online","name":"hc","checks":[]}],"cursor":{}}`
+		case method == "GET" && strings.HasSuffix(path, "/setup"):
+			return 200, `{"data":[],"cursor":{}}`
+		case method == "GET" && path == "/api/harness":
+			return 200, `{"data":[{"harnessId":"claude","binary":"claude","status":{"type":"missing","message":"claude is not on PATH"},"listing":{"type":"pending"}}],"cursor":{}}`
+		case method == "GET" && path == "/api/agent":
+			return 200, agentPage
+		}
+		return 404, "{}"
+	})
+	env := onboardEnvIn(dir, "http://127.0.0.1:1")
+	ui := newOnboardUI(true, "\n")
+	err := runOnboardWith(onboardClient(socket), ui, env)
+	if err == nil || !strings.Contains(err.Error(), "no harness can start on this machine: install Claude Code") {
+		t.Fatalf("no harness: %v", err)
+	}
+	if anyLine(ui.stdout, func(line string) bool { return strings.Contains(line, "Saved defaults") }) {
+		t.Fatalf("summary printed without a harness: %q", ui.stdout)
+	}
+
+	config := filepath.Join(env.Home, "vibest.json")
+	commented := "// mine\n{ \"defaultAgent\": \"general\" }\n"
+	if err := os.WriteFile(config, []byte(commented), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	err = runOnboardWith(onboardClient(socket), newOnboardUI(true, "\n"), env)
+	if err == nil || !strings.Contains(err.Error(), "has comments or is not plain JSON, so vibest onboard cannot save defaultAgent, defaultHarness or defaultRuntime") {
+		t.Fatalf("commented config: %v", err)
+	}
+	if data, _ := os.ReadFile(config); string(data) != commented {
+		t.Fatalf("config changed: %q", data)
+	}
+}

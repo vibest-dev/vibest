@@ -50,5 +50,7 @@ terminal there is no picker: the session runs as `--agent`, its own agent, or `d
 runs anywhere, outside a git repository too: under "Set your vibest defaults" it asks the agent (`general` preselected),
 the harness and the runtime in that order, each preselecting the saved value, takes a harness or runtime without asking
 when only one is usable, saves each choice as `defaultAgent`, `defaultHarness` and `defaultRuntime` without a separate
-confirm, and prints the saved defaults. It counts as working when `vibest.json` keeps its other keys and a second bare
+confirm, and prints the saved defaults. When no harness can start it fails naming what to install, and when
+`vibest.json` has comments it saves nothing and fails before asking, saying to make the file plain JSON or set
+`defaultAgent`, `defaultHarness` and `defaultRuntime` there. It counts as working when `vibest.json` keeps its other keys and a second bare
 `vibest` asks only the agent picker.

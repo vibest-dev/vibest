@@ -848,8 +848,8 @@ once, nothing is inserted and nothing starts; a defect or a timeout there is als
 crashed: ...`, `plugin <id> timed out after 5s`), and the caller sees the plugin id and the reason. On `tool.hook("experimental.execute.before")`,
 each callback gets a frozen deep clone of `{ session, tool, input, cwd }` and runs sequentially in load order; `Effect.fail(new ToolRefused({ reason }))` (or throwing `new ToolRefused({ reason })` in a Promise plugin) stops immediately and returns `reason` to the harness pre-tool hook, while a crash or timeout is logged, counted, and skipped so a broken plugin does not brick tool calls. The builtin `vibest.guard` enforces only protocol self-protection (`VIBEST_SESSION_ID` tampering and direct `vibest.sock` requests).
 
-**Default harness.** No builtin chooses or refuses a harness by quota. Core applies the default harness after the
-hooks of a new session ([§9](#9-harness-choice)).
+**Default harness.** No builtin chooses or refuses a harness by quota. Core applies `defaultHarness` from `vibest.json`
+after the hooks of a new session; there is no built-in default ([§9](#9-harness-choice)).
 
 **Plugin API facts** (`@vibest/plugin`): vibestd maps this module and `effect` to its own instances when it loads a
 plugin, so a plugin imports both normally and bundles neither. A plugin's `effect` runs once per load in the plugin's
@@ -1132,8 +1132,8 @@ A **new session** (`vibest run` or a new entry session, root or child):
 3. **`session.start.before` hooks** run in plugin order and see the candidate. They may change any field that is not
    fixed. A hook that changes the harness clears provider and model, and one that changes the provider clears the
    model, unless that same hook sets them (or they were flags).
-4. **Default.** With no harness yet, core takes `defaultHarness` from `vibest.json`. There is no built-in default
-   harness. This is a core step, not a plugin, and cannot be removed. Nothing left fails with `NoHarnessChosen`.
+4. **Default.** With no harness yet, core takes `defaultHarness` from `vibest.json`; a saved harness that cannot
+   start fails with its status message, with no fallback. There is no built-in default harness. This is a core step, not a plugin, and cannot be removed. Nothing left fails with `NoHarnessChosen`.
 5. **Preflight.** The harness is available and accepts the provider and model.
 
 A **resume** (`vibest --continue`, `--resume`, the restart of an existing session) keeps the stored group; a

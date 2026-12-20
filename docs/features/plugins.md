@@ -5,8 +5,8 @@ vibestd loads plugins from the vibest home's plugins folder and from `vibest.jso
 entry is `{ "plugin", "options" }`. `vibest doctor` names an unknown key, a bad section and an entry it did not load;
 one bad section does not drop the others. The file is JSON with comments and trailing commas, and an edit is read
 without a restart. When a section does not decode: `plugins` and `concurrency` keep the last value that did; `codemode`
-keeps the last allowlist that did; `providers` fails that call and does not apply it when a field vibest reads is invalid; a field it does not read is named and ignored; `defaultHarness` is unset, so the
-builtin default is used. A missing file is an empty config (`codemode` then uses its default allowlist). Any other read
+keeps the last allowlist that did; `providers` fails that call and does not apply it when a field vibest reads is invalid; a field it does not read is named and ignored; `defaultHarness` is unset, so a new
+session that nothing else gives a harness fails naming `--harness` and `vibest onboard`; there is no built-in default. A missing file is an empty config (`codemode` then uses its default allowlist). Any other read
 error keeps what was in force for `plugins`, `concurrency` and `codemode`, and fails the `providers` call. Each
 capability below says what it is and when it counts as working.
 

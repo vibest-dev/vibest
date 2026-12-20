@@ -53,7 +53,8 @@ becomes ready fails saying the harness may be signed out and to sign in with its
 
 A bare `vibest` without `--harness` starts its root session on `defaultHarness` from `vibest.json`. A user plugin that
 picks another harness wins over it. With no `defaultHarness` the start fails saying no harness was chosen, naming
-`--harness` and `vibest onboard`; vibest never falls back to Claude.
+`--harness` and `vibest onboard`; vibest never falls back to Claude. A saved `defaultHarness` that cannot start (missing,
+not set up, or older than its minimum, H15) fails with that harness's status message, and no other harness is tried.
 
 ## H8. Every shipped harness is loaded
 
