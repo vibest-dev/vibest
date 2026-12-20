@@ -25,7 +25,9 @@ flag applies as without it. `session.start.before` sees the text as `prompt` (em
 the prompt as decided there the way a `vibest run` session gets its task, at launch (Pi and Claude as the prompt
 argument, agy inside its first input with the system prompt), never typed into the pane afterwards; it is the session's
 first execution, so the agent starts working at once. With `--continue` or `--resume <id>` the text is a message from
-the user to the reopened session, queued as `vibest send` queues one and taken when its harness is ready. It counts as
+the user to the reopened session, queued as `vibest send` queues one and taken when its harness is ready. Only the
+user gives a prompt: an agent session that passes one to `session.launch` or `session.claim` is refused (`Forbidden`),
+since agents start work with `vibest run` and message a session with `vibest send`. It counts as
 working when `vibest --harness pi --detach -- <prompt>` opens a root session that answers the prompt with nothing
 typed into its pane.
 

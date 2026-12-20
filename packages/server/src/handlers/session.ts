@@ -34,6 +34,7 @@ import { HttpApiBuilder } from "effect/http-api"
 
 import * as Listing from "../listing.ts"
 import * as CallerChecks from "./caller.ts"
+import { callingSession } from "./caller.ts"
 import type { MethodOf } from "./caller.ts"
 import { Routing } from "./remote.ts"
 
@@ -50,6 +51,21 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
 
     const { reach, listScope } = yield* Routing
     const secrets = yield* Secret.Service
+
+    const userPrompt = (method: "session.launch" | "session.claim", prompt: string | undefined) =>
+      prompt === undefined
+        ? Effect.succeed(undefined)
+        : Effect.flatMap(Caller, (c) =>
+            callingSession(c) === undefined
+              ? Effect.succeed(secrets.redact(prompt))
+              : Effect.fail(
+                  new Forbidden({
+                    method,
+                    message: `${method} takes a prompt only from the user; an agent starts work with vibest run and messages a session with vibest send`,
+                  }),
+                ),
+          )
+
     const listing = yield* Listing.Service
     const sessions = yield* Session.Service
     const sessionLaunch = yield* SessionLaunch.Service
@@ -215,6 +231,7 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
       )
       .handle("session.launch", ({ payload: input }) =>
         Effect.gen(function* () {
+          const prompt = yield* userPrompt("session.launch", input.prompt)
           const caller = yield* Caller
           const project = yield* scope("session.launch")
 
@@ -239,7 +256,7 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
             focus: Predicate.isTagged(caller, "Tcp") ? false : (input.focus ?? true),
             runtime: input.runtime,
             agent: input.agent,
-            prompt: input.prompt === undefined ? undefined : secrets.redact(input.prompt),
+            prompt,
           })
         }).pipe(
           Effect.catchTag("SessionRunning", (e) =>
@@ -304,6 +321,7 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
           },
         }) =>
           Effect.gen(function* () {
+            const redacted = yield* userPrompt("session.claim", prompt)
             const { id, directory } = yield* scope("session.claim")
 
             return yield* sessionLaunch.claim({
@@ -318,7 +336,7 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
               provider,
               model,
               pid,
-              prompt: prompt === undefined ? undefined : secrets.redact(prompt),
+              prompt: redacted,
             })
           }).pipe(
             Effect.catchTag("SessionRunning", (e) =>
