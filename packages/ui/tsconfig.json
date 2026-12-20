@@ -9,5 +9,6 @@
     },
     "exactOptionalPropertyTypes": false
   },
-  "include": ["src", "test", "gallery", "*.ts"]
+  "include": ["src", "test", "gallery", "*.ts"],
+  "exclude": ["test/tokens.test.ts"]
 }

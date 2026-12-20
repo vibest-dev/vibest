@@ -2,7 +2,7 @@ import type { Attention } from "@vibest/schema/attention"
 import type { Issue } from "@vibest/schema/issue"
 import type { AgentStatus } from "@vibest/schema/session"
 
-import type { AgentRow, ProjectGroup } from "./project-groups.ts"
+import type { AgentRow, ProjectGroup, ProjectMember } from "./project-groups.ts"
 import { projectStatus } from "./project-status.ts"
 import { type Activity, isBusy, sameSession, sessionKey, shownStatus, type VibestSession } from "./vibest-model.ts"
 
@@ -175,6 +175,21 @@ export const focusOf = (
     headline: headlineOf(status, needsYou.length, toReview.length, working.length),
   }
 }
+
+export interface OpenAsk {
+  readonly ask: VibestAttention
+  readonly group: ProjectGroup
+}
+
+export const openAttention = (
+  groups: readonly ProjectGroup[],
+  listOf: (member: ProjectMember) => readonly VibestAttention[] | undefined,
+): OpenAsk[] =>
+  groups.flatMap((group) =>
+    group.members.flatMap((member) =>
+      (listOf(member) ?? []).filter((ask) => ask.resolvedAt === null).map((ask) => ({ ask, group })),
+    ),
+  )
 
 export const ISSUE_ORDER: readonly VibestIssueStatus[] = [
   "in_review",

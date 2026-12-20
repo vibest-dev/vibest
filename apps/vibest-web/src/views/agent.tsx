@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { useNavigate } from "@tanstack/react-router"
 import type { Transcript as Schema } from "@vibest/schema/transcript"
-import { type AgentCard, firstBranch } from "@vibest/state/project-focus"
+import { type AgentCard, firstBranch, type VibestIssue } from "@vibest/state/project-focus"
 import type { ProjectMember } from "@vibest/state/project-groups"
 import { relativeTime, shownStatus, statusLabel, type VibestSession } from "@vibest/state/vibest-model"
 import {
@@ -54,7 +54,7 @@ import type * as React from "react"
 import { useApp, useLive } from "../app.tsx"
 import { sessionKey } from "../queries.ts"
 import { NotFound, StatusWord } from "./common.tsx"
-import { cardOf, projectLink, rememberProject, useGroup, useProjectData } from "./project-data.ts"
+import { cardOf, issueOwner, ownerOf, projectLink, rememberProject, useGroup, useProjectData } from "./project-data.ts"
 import { agentLink, IssueIcon, issueLink, latestReply, stateWord } from "./project.tsx"
 import { type Transcript as Loaded, useTranscript } from "./transcript.ts"
 
@@ -74,7 +74,7 @@ interface Edits {
 }
 
 interface HeaderProps extends AgentProps {
-  readonly issuesOn: ProjectMember
+  readonly issuesOn: (issue: VibestIssue) => ProjectMember
   readonly edits: Edits
 }
 
@@ -206,7 +206,7 @@ export function AgentHeader({ card, member, issuesOn, edits }: HeaderProps) {
           {relativeTime(s.session.activeAt, Date.now())}
         </Text>
         {card.issues.map((issue) => (
-          <Chip key={issue.issueId} render={issueLink(issuesOn, issue.issueId)}>
+          <Chip key={issue.issueId} render={issueLink(issuesOn(issue), issue.issueId)}>
             <IssueIcon status={issue.status} />
             I-{issue.number}
           </Chip>
@@ -686,17 +686,16 @@ export function AgentView({
       <NotFound description="This agent isn't listed on this machine, or it was archived." />
     )
 
-  const member = found.group.members.find((m) => m.environmentId === card.session.session.environmentId) ?? found.member
+  const member = ownerOf(found.group, card.session.session)
 
   return (
     <Conversation
-      header={(edits) => <AgentHeader card={card} edits={edits} issuesOn={found.member} member={member} />}
+      header={(edits) => (
+        <AgentHeader card={card} edits={edits} issuesOn={issueOwner(found.group, issues)} member={member} />
+      )}
       delegation={{
         sessions: found.group.sessions,
-        memberOf: (s) =>
-          found.group.members.find(
-            (m) => m.environmentId === s.session.environmentId && m.project.project.projectId === s.session.projectId,
-          ) ?? member,
+        memberOf: (s) => ownerOf(found.group, s.session),
       }}
       key={sessionId}
       readOnly={card.session.session.state === "archived"}

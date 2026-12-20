@@ -1,0 +1,393 @@
+{
+  "description": "Open attention across projects and machines, in sidebar order: groups as their projects arrived, this machine's member before mac-mini's, each list in the order it was read; a resolved ask is left out.",
+  "steps": [
+    {
+      "inventory": {
+        "environmentId": "00000000-0000-4000-8000-000000000001",
+        "data": [
+          {
+            "name": "mac-mini",
+            "environmentId": "00000000-0000-4000-8000-000000000002",
+            "target": {
+              "type": "ssh",
+              "destination": "mac-mini"
+            },
+            "status": "connected"
+          }
+        ]
+      }
+    },
+    {
+      "event": {
+        "type": "server.connected",
+        "data": {
+          "stream": "s2"
+        },
+        "eventId": "evt_000000000001FixtureFixture",
+        "createdAt": 1,
+        "environmentId": "00000000-0000-4000-8000-000000000002"
+      },
+      "now": 1800000000000
+    },
+    {
+      "lists": {
+        "environmentId": "00000000-0000-4000-8000-000000000002",
+        "projects": [
+          {
+            "projectId": "prj_000000000017FixtureFixture",
+            "directory": "/srv/app",
+            "archivedAt": null,
+            "repositories": [
+              {
+                "path": "/srv/app",
+                "identity": "h/app"
+              }
+            ]
+          },
+          {
+            "projectId": "prj_000000000018FixtureFixture",
+            "directory": "/srv/tool",
+            "archivedAt": null,
+            "repositories": [
+              {
+                "path": "/srv/tool",
+                "identity": "h/tool"
+              }
+            ]
+          }
+        ],
+        "sessions": [],
+        "statuses": [],
+        "harnesses": []
+      },
+      "now": 1800000000000
+    },
+    {
+      "event": {
+        "type": "server.connected",
+        "data": {
+          "stream": "s1"
+        },
+        "eventId": "evt_000000000002FixtureFixture",
+        "createdAt": 2,
+        "environmentId": "00000000-0000-4000-8000-000000000001"
+      },
+      "now": 1800000000000
+    },
+    {
+      "lists": {
+        "environmentId": "00000000-0000-4000-8000-000000000001",
+        "projects": [
+          {
+            "projectId": "prj_000000000015FixtureFixture",
+            "directory": "/work/app",
+            "archivedAt": null,
+            "repositories": [
+              {
+                "path": "/work/app",
+                "identity": "h/app"
+              }
+            ]
+          },
+          {
+            "projectId": "prj_000000000016FixtureFixture",
+            "directory": "/work/notes",
+            "archivedAt": null,
+            "repositories": [
+              {
+                "path": "/work/notes",
+                "identity": null
+              }
+            ]
+          }
+        ],
+        "sessions": [],
+        "statuses": [],
+        "harnesses": []
+      },
+      "now": 1800000000000
+    }
+  ],
+  "issues": {},
+  "attention": {
+    "00000000-0000-4000-8000-000000000001": [
+      {
+        "attentionId": "att_00000000001fFixtureFixture",
+        "projectId": "prj_000000000015FixtureFixture",
+        "sessionId": null,
+        "issueId": null,
+        "summary": "Ship the app?",
+        "ui": null,
+        "createdAt": 1,
+        "updatedAt": 1,
+        "resolvedAt": null
+      },
+      {
+        "attentionId": "att_000000000020FixtureFixture",
+        "projectId": "prj_000000000016FixtureFixture",
+        "sessionId": null,
+        "issueId": null,
+        "summary": "Which notes layout?",
+        "ui": null,
+        "createdAt": 1,
+        "updatedAt": 1,
+        "resolvedAt": null
+      },
+      {
+        "attentionId": "att_000000000021FixtureFixture",
+        "projectId": "prj_000000000015FixtureFixture",
+        "sessionId": null,
+        "issueId": null,
+        "summary": "Already answered",
+        "ui": null,
+        "createdAt": 1,
+        "updatedAt": 1,
+        "resolvedAt": 1800000000000
+      },
+      {
+        "attentionId": "att_000000000022FixtureFixture",
+        "projectId": "prj_000000000015FixtureFixture",
+        "sessionId": null,
+        "issueId": null,
+        "summary": "And the changelog?",
+        "ui": null,
+        "createdAt": 1,
+        "updatedAt": 1,
+        "resolvedAt": null
+      }
+    ],
+    "00000000-0000-4000-8000-000000000002": [
+      {
+        "attentionId": "att_000000000023FixtureFixture",
+        "projectId": "prj_000000000018FixtureFixture",
+        "sessionId": null,
+        "issueId": null,
+        "summary": "Tool release?",
+        "ui": null,
+        "createdAt": 1,
+        "updatedAt": 1,
+        "resolvedAt": null
+      },
+      {
+        "attentionId": "att_000000000024FixtureFixture",
+        "projectId": "prj_000000000017FixtureFixture",
+        "sessionId": null,
+        "issueId": null,
+        "summary": "App on mac-mini?",
+        "ui": null,
+        "createdAt": 1,
+        "updatedAt": 1,
+        "resolvedAt": null
+      }
+    ]
+  },
+  "expect": {
+    "note": "",
+    "sidebar": [
+      {
+        "key": "h/app",
+        "label": "app",
+        "mark": {
+          "text": "AP",
+          "color": "#8b7cf6"
+        },
+        "members": [
+          {
+            "environmentId": "00000000-0000-4000-8000-000000000001",
+            "projectId": "prj_000000000015FixtureFixture",
+            "label": null,
+            "status": "idle",
+            "statusLabel": null
+          },
+          {
+            "environmentId": "00000000-0000-4000-8000-000000000002",
+            "projectId": "prj_000000000017FixtureFixture",
+            "label": "mac-mini",
+            "status": "idle",
+            "statusLabel": null
+          }
+        ],
+        "tops": [],
+        "sessions": []
+      },
+      {
+        "key": "h/tool",
+        "label": "tool",
+        "mark": {
+          "text": "TL",
+          "color": "#5b8def"
+        },
+        "members": [
+          {
+            "environmentId": "00000000-0000-4000-8000-000000000002",
+            "projectId": "prj_000000000018FixtureFixture",
+            "label": "mac-mini",
+            "status": "idle",
+            "statusLabel": null
+          }
+        ],
+        "tops": [],
+        "sessions": []
+      },
+      {
+        "key": "environment:00000000-0000-4000-8000-000000000001:/work/notes",
+        "label": "notes",
+        "mark": {
+          "text": "NS",
+          "color": "#e3814f"
+        },
+        "members": [
+          {
+            "environmentId": "00000000-0000-4000-8000-000000000001",
+            "projectId": "prj_000000000016FixtureFixture",
+            "label": null,
+            "status": "idle",
+            "statusLabel": null
+          }
+        ],
+        "tops": [],
+        "sessions": []
+      }
+    ],
+    "projects": {
+      "00000000-0000-4000-8000-000000000001:prj_000000000015FixtureFixture": {
+        "cards": {
+          "active": [],
+          "finished": []
+        },
+        "focus": {
+          "status": "blocked",
+          "headline": "2 waiting for you",
+          "needsYou": [
+            {
+              "kind": "attention",
+              "id": "att_00000000001fFixtureFixture",
+              "title": "Ship the app?",
+              "detail": "",
+              "session": null
+            },
+            {
+              "kind": "attention",
+              "id": "att_000000000022FixtureFixture",
+              "title": "And the changelog?",
+              "detail": "",
+              "session": null
+            }
+          ],
+          "toReview": [],
+          "working": []
+        }
+      },
+      "00000000-0000-4000-8000-000000000002:prj_000000000017FixtureFixture": {
+        "cards": {
+          "active": [],
+          "finished": []
+        },
+        "focus": {
+          "status": "blocked",
+          "headline": "1 waiting for you",
+          "needsYou": [
+            {
+              "kind": "attention",
+              "id": "att_000000000024FixtureFixture",
+              "title": "App on mac-mini?",
+              "detail": "",
+              "session": null
+            }
+          ],
+          "toReview": [],
+          "working": []
+        }
+      },
+      "00000000-0000-4000-8000-000000000002:prj_000000000018FixtureFixture": {
+        "cards": {
+          "active": [],
+          "finished": []
+        },
+        "focus": {
+          "status": "blocked",
+          "headline": "1 waiting for you",
+          "needsYou": [
+            {
+              "kind": "attention",
+              "id": "att_000000000023FixtureFixture",
+              "title": "Tool release?",
+              "detail": "",
+              "session": null
+            }
+          ],
+          "toReview": [],
+          "working": []
+        }
+      },
+      "00000000-0000-4000-8000-000000000001:prj_000000000016FixtureFixture": {
+        "cards": {
+          "active": [],
+          "finished": []
+        },
+        "focus": {
+          "status": "blocked",
+          "headline": "1 waiting for you",
+          "needsYou": [
+            {
+              "kind": "attention",
+              "id": "att_000000000020FixtureFixture",
+              "title": "Which notes layout?",
+              "detail": "",
+              "session": null
+            }
+          ],
+          "toReview": [],
+          "working": []
+        }
+      }
+    },
+    "attention": [
+      {
+        "group": "h/app",
+        "environmentId": "00000000-0000-4000-8000-000000000001",
+        "projectId": "prj_000000000015FixtureFixture",
+        "attentionId": "att_00000000001fFixtureFixture"
+      },
+      {
+        "group": "h/app",
+        "environmentId": "00000000-0000-4000-8000-000000000001",
+        "projectId": "prj_000000000015FixtureFixture",
+        "attentionId": "att_000000000022FixtureFixture"
+      },
+      {
+        "group": "h/app",
+        "environmentId": "00000000-0000-4000-8000-000000000002",
+        "projectId": "prj_000000000017FixtureFixture",
+        "attentionId": "att_000000000024FixtureFixture"
+      },
+      {
+        "group": "h/tool",
+        "environmentId": "00000000-0000-4000-8000-000000000002",
+        "projectId": "prj_000000000018FixtureFixture",
+        "attentionId": "att_000000000023FixtureFixture"
+      },
+      {
+        "group": "environment:00000000-0000-4000-8000-000000000001:/work/notes",
+        "environmentId": "00000000-0000-4000-8000-000000000001",
+        "projectId": "prj_000000000016FixtureFixture",
+        "attentionId": "att_000000000020FixtureFixture"
+      }
+    ],
+    "harnesses": [
+      {
+        "environmentId": "00000000-0000-4000-8000-000000000001",
+        "loading": false,
+        "failed": false,
+        "harnesses": []
+      },
+      {
+        "environmentId": "00000000-0000-4000-8000-000000000002",
+        "loading": false,
+        "failed": false,
+        "harnesses": []
+      }
+    ],
+    "replies": []
+  }
+}
