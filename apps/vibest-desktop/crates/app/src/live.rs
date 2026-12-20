@@ -1,6 +1,6 @@
 //! The connection to vibestd, as the web's LiveStore and its query invalidation do it (apps/vibest-web/src/live.ts,
 //! queries.ts): subscribe to the event stream, read the inventory, read an environment's lists on its
-//! `server.connected`, apply events through the state port, refetch attention and issues where the web does, and on
+//! `server.connected`, apply events through the state port, apply `attention.updated` rows to the attention read, and on
 //! stream end show "Reconnecting to vibest…", wait and start again. Each change is published as a shared [`Snapshot`];
 //! an event that changes nothing publishes nothing.
 //!
@@ -142,16 +142,24 @@ impl<A: Api> Live<A> {
             Event::ServerConnected(e) => return self.read(&e.environment_id).await.then_some(true),
             Event::ProjectUpdated(e) => {
                 let (environment_id, project_id) = (e.environment_id.as_str(), e.data.project.project_id.as_str());
-                self.refresh_attention(environment_id, project_id).await;
                 // A project added after its environment's lists were read (`vibest project add`).
                 let key = (environment_id.to_string(), project_id.to_string());
                 if !self.snapshot.issues.contains_key(&key) {
                     self.read_issues(environment_id, project_id).await;
                 }
             }
-            Event::SessionUpdated(e) => {
-                self.refresh_attention(&e.environment_id, &e.data.session.project_id)
-                    .await
+            Event::AttentionUpdated(e) => {
+                let item = &e.data.attention;
+                let list = self
+                    .snapshot
+                    .attention
+                    .entry((e.environment_id.to_string(), item.project_id.to_string()))
+                    .or_default();
+                list.retain(|each| each.attention_id != item.attention_id);
+                if item.resolved_at.is_none() {
+                    list.insert(0, item.clone());
+                }
+                return Some(true);
             }
             _ => {}
         }
