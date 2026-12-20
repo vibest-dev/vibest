@@ -16,7 +16,7 @@ export function TopBar({ children }: { children: React.ReactNode }): React.React
 export function MainScroll({ children }: { children: React.ReactNode }): React.ReactElement {
   return (
     <div
-      className="min-h-0 flex-1 overflow-y-auto overscroll-contain pb-[env(safe-area-inset-bottom)]"
+      className="min-h-0 flex-1 overflow-y-auto overscroll-contain pb-[env(safe-area-inset-bottom)] in-data-tab-bar:pb-0"
       data-scroll-restoration-id="main"
       data-slot="main-scroll"
     >
@@ -32,6 +32,53 @@ export function Logo({ name, render, ...props }: useRender.ComponentProps<"a"> &
       "relative flex size-7 shrink-0 items-center justify-center rounded-md bg-primary font-semibold text-primary-foreground text-sm pointer-coarse:after:absolute pointer-coarse:after:-inset-2",
     "data-slot": "logo",
     children: name.slice(0, 1),
+  }
+
+  return useRender({ defaultTagName: "a", render, props: mergeProps<"a">(defaultProps, props) })
+}
+
+export function TabBar({ children }: { children: React.ReactNode }): React.ReactElement {
+  return (
+    <nav
+      aria-label="Sections"
+      className="grid shrink-0 auto-cols-fr grid-flow-col border-t bg-background ps-[env(safe-area-inset-left)] pe-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)]"
+      data-slot="tab-bar"
+    >
+      {children}
+    </nav>
+  )
+}
+
+export function TabBarItem({
+  active,
+  badge,
+  icon,
+  label,
+  render,
+  ...props
+}: useRender.ComponentProps<"a"> & {
+  active: boolean
+  badge?: number
+  icon: React.ReactNode
+  label: string
+}): React.ReactElement {
+  const defaultProps = {
+    "aria-current": active ? ("page" as const) : undefined,
+    "aria-label": badge === undefined || badge === 0 ? label : `${label} (${badge})`,
+    className:
+      "relative flex min-h-12 flex-col items-center justify-center gap-0.5 text-muted-foreground text-xs aria-[current=page]:text-foreground [&_svg]:size-5",
+    "data-slot": "tab-bar-item",
+    children: (
+      <>
+        {icon}
+        <span>{label}</span>
+        {badge === undefined || badge === 0 ? null : (
+          <span className="absolute start-1/2 top-1 ms-2 min-w-4 rounded-full bg-primary px-1 text-center text-[0.625rem] text-primary-foreground leading-4">
+            {badge}
+          </span>
+        )}
+      </>
+    ),
   }
 
   return useRender({ defaultTagName: "a", render, props: mergeProps<"a">(defaultProps, props) })

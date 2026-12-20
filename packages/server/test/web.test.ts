@@ -100,6 +100,9 @@ const serve = (
         "index.html": "<!doctype html>",
         "assets/app-1a2b.js": "export {}",
         "assets/app-1a2b.js.br": "brotli",
+        "manifest.webmanifest": "{}",
+        "sw.js": "self",
+        "icon-192.png": "png",
       }),
     ),
   )
@@ -181,6 +184,25 @@ describe("the pages vibestd serves at the root", () => {
         assert.strictEqual(response.headers["x-content-type-options"], "nosniff")
         assert.strictEqual(response.headers["referrer-policy"], "no-referrer")
       }
+    }),
+  )
+
+  it.effect("serves the app's root files with their types, no-cache and the CSP; other paths get the page", () =>
+    Effect.gen(function* () {
+      for (const [path, type] of [
+        ["/manifest.webmanifest", /^application\/manifest\+json/],
+        ["/sw.js", /^text\/javascript/],
+        ["/icon-192.png", /^image\/png/],
+      ] as const) {
+        const answer = yield* serve(path)
+        assert.strictEqual(answer.status, 200)
+        assert.match(answer.headers["content-type"] ?? "", type)
+        assert.strictEqual(answer.headers["cache-control"], "no-cache")
+        assert.match(answer.headers["content-security-policy"] ?? "", /^default-src 'self'/)
+      }
+
+      for (const path of ["/nosuch.png", "/index.html", "/p/prj_1"])
+        assert.match((yield* serve(path)).headers["content-type"] ?? "", /^text\/html/)
     }),
   )
 })

@@ -26,6 +26,7 @@ const TYPES = new Map([
   ["js", "text/javascript; charset=utf-8"],
   ["css", "text/css; charset=utf-8"],
   ["json", "application/json"],
+  ["webmanifest", "application/manifest+json"],
   ["svg", "image/svg+xml"],
   ["png", "image/png"],
   ["ico", "image/x-icon"],
@@ -161,6 +162,17 @@ export const page = Effect.fn("Web.page")(function* (
       }),
     )
   }
+
+  const root =
+    /^\/[\w-]+\.\w+$/.test(path) && path !== "/index.html" ? yield* assets.read(path.slice(1)) : Option.none()
+
+  if (Option.isSome(root))
+    return secured(
+      HttpServerResponse.uint8Array(root.value, {
+        contentType: contentType(path),
+        headers: { "cache-control": "no-cache" },
+      }),
+    )
 
   const index = yield* assets.read("index.html")
 
