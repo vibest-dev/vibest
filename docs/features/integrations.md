@@ -18,7 +18,7 @@ The compiled vibest binary embeds all harness plugins and built-in skills inside
 A real Pi session started by vibest runs vibest's extension (reporting, guard and inbox): a command refused by `vibest.guard` (such as `curl --unix-socket "$VIBEST_HOME/vibest.sock" ...`) does not run and returns the guard's reason, and the agent's reply is the execution's reply.
 `vibest interrupt` presses no key in Pi: the extension aborts the running turn when its inbox stream carries the interrupt,
 and the interrupted execution ends as Pi reports it.
-Pi asks nothing about trusting a folder inside vibest's worktrees, even when the repository has project resources (such as
+Pi asks nothing about trusting a folder inside vibest's worktrees (`~/.vibest/worktrees` or the `worktree.directory` parent in vibest.json), even when the repository has project resources (such as
 `.agents/skills`) that make Pi ask: the extension answers Pi's `project_trust` for that run only, so nothing is written to
 Pi's `trust.json`. Any other folder is left to Pi.
 
