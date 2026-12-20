@@ -1,5 +1,6 @@
 import { agentsLayer } from "@vibest/cli/fakes/agents"
 import { memoryPluginHost } from "@vibest/cli/fakes/plugin-host"
+import { Config } from "@vibest/core/config"
 import { Admission } from "@vibest/core/dispatch/admission"
 import { testIdentity } from "@vibest/core/fakes/db"
 import { harnessesLayer, runtimesLayer, subscriptionsLayer } from "@vibest/core/fakes/harnesses"
@@ -65,6 +66,7 @@ export const supervise = (dir: string, loader: Layer.Layer<PluginLoader>, builti
     ),
     Layer.provide(loader),
     Layer.provide(Layer.succeed(Builtins, builtins)),
+    Layer.provide(Config.layer),
     Layer.provide(subscriptionsLayer),
     Layer.provide(harnessesLayer()),
     Layer.provide(Layer.effect(Layout, Layout.make(dir))),

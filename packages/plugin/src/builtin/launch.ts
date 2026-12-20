@@ -17,7 +17,7 @@ export interface LinkInfo {
 export const UserPlatform = Context.Reference<{
   readonly uid: number | undefined
   readonly lstat: (path: string) => Promise<LinkInfo>
-}>("vibest/UserPlatform", {
+}>("@vibest/plugin/UserPlatform", {
   defaultValue: () => ({ uid: undefined, lstat: () => Promise.reject(new Error("no lstat on this platform")) }),
 })
 

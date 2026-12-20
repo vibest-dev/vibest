@@ -68,7 +68,7 @@ export interface Interface {
   readonly renderDeclarations: (tools: ReadonlyArray<DeclarationTool>) => string
 }
 
-export class Service extends Context.Service<Service, Interface>()("vibest/CodeModeRuntime") {}
+export class Service extends Context.Service<Service, Interface>()("@vibest/codemode/CodeModeRuntime") {}
 
 const clampLimit = (value: number | undefined, fallback: number, max: number): number => {
   if (value === undefined || !Number.isFinite(value)) return fallback

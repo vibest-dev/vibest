@@ -14,9 +14,9 @@ export * as HttpConnector from "./unix-http.ts"
 
 export type Interface = (socket: string) => HttpClient.HttpClient
 
-export class Service extends Context.Service<Service, Interface>()("vibest/HttpConnector") {}
+export class Service extends Context.Service<Service, Interface>()("@vibest/client/HttpConnector") {}
 
-export const RequestHeaders = Context.Reference<Readonly<Record<string, string>>>("vibest/RequestHeaders", {
+export const RequestHeaders = Context.Reference<Readonly<Record<string, string>>>("@vibest/client/RequestHeaders", {
   defaultValue: () => ({}),
 })
 

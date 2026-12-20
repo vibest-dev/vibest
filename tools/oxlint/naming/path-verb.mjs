@@ -22,6 +22,8 @@ const VERBS = new Set([
   "fetch",
 ])
 
+const FROM_OPENCODE = new Set(["/api/fs/find"])
+
 export const pathVerb = {
   create(context) {
     if (!isContract(context)) return {}
@@ -32,6 +34,7 @@ export const pathVerb = {
         if (
           Predicate.isString(node.value) &&
           node.value.startsWith("/api/") &&
+          !FROM_OPENCODE.has(node.value) &&
           node.value.split("/").some((segment) => VERBS.has(segment))
         )
           context.report({ node, message })

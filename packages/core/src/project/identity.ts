@@ -1,9 +1,9 @@
 import type { Forbidden } from "@vibest/schema/error"
-import { Layout } from "@vibest/schema/layout"
 import { ProjectNotFound } from "@vibest/schema/project"
 import { ProjectMoveRefused } from "@vibest/schema/session"
 import { Effect, FileSystem, Path } from "effect"
 
+import { WorktreeLocation } from "../worktree/location.ts"
 import { projectRepositories, projectRoot } from "./create.ts"
 import type { ProjectStore } from "./store.ts"
 
@@ -16,11 +16,13 @@ export const locateProject = Effect.fn("Project.locateProject")(function* (direc
 
 export type Located = Effect.Success<ReturnType<typeof locateProject>>
 
-const repairWorktrees = Effect.fn("Project.repairWorktrees")(function* (repositories: ReadonlyArray<string>) {
+const repairWorktrees = Effect.fn("Project.repairWorktrees")(function* (
+  projectDirectory: string,
+  repositories: ReadonlyArray<string>,
+) {
   const fs = yield* FileSystem.FileSystem
   const path = yield* Path.Path
-  const worktrees = (yield* Layout).worktrees
-  const root = yield* fs.realPath(worktrees).pipe(Effect.orElseSucceed(() => worktrees))
+  const location = yield* WorktreeLocation.Service
   const repaired: Array<string> = []
   const manual: Array<string> = []
 
@@ -36,7 +38,7 @@ const repairWorktrees = Effect.fn("Project.repairWorktrees")(function* (reposito
       if (gitFile === "" || !path.isAbsolute(gitFile)) continue
       const worktree = path.dirname(gitFile)
 
-      if (!worktree.startsWith(`${root}${path.sep}`)) {
+      if (!(yield* location.managed(worktree, projectDirectory))) {
         manual.push(`git -C ${repository} worktree repair ${worktree}`)
         continue
       }
@@ -117,7 +119,12 @@ export const moveProjectHere = Effect.fn("Project.moveProjectHere")(function* (
 
   if (yield* fs.exists(old).pipe(Effect.orElseSucceed(() => false)))
     return yield* new ProjectMoveRefused({ message: `${old} still exists; the project has not moved` })
-  const fixed = yield* repairWorktrees(located.repositories.map((r) => r.path))
+
+  const fixed = yield* repairWorktrees(
+    located.root,
+    located.repositories.map((r) => r.path),
+  )
+
   yield* projectStore.moveProject(recorded.id, located.root, located.repositories)
   yield* projectStore.setArchived(recorded.id, false)
 

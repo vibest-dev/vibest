@@ -2,7 +2,7 @@ import path from "node:path"
 
 import { CALLER_ENV_KEYS, SESSION_ENV_KEYS } from "@vibest/schema/caller-env"
 import { CLI_OUTPUTS } from "@vibest/schema/cli-output"
-import { ConfigDefaults } from "@vibest/schema/config-file"
+import { Config } from "@vibest/schema/config"
 import { ENVIRONMENT_ID_HEADER, MINIMAL_ANSWER, PROJECT_HEADER } from "@vibest/schema/headers"
 import { ProjectPrefix } from "@vibest/schema/id"
 import { generatedId, UUID_V4 } from "@vibest/schema/id-form"
@@ -452,7 +452,7 @@ export const renderGoTypes = (): string => {
     emitNamed(state, componentTypeName(name), components.get(name)!)
   }
 
-  const defaults = Schema.toJsonSchemaDocument(ConfigDefaults)
+  const defaults = Schema.toJsonSchemaDocument(Config.Defaults)
   emitNamed(state, allocateName(state, "ConfigDefaults"), decodeSchemaNode(defaults.definitions["ConfigDefaults"]))
 
   const endpoints: Array<GoEndpoint> = []
@@ -746,7 +746,7 @@ const renderEndpoint = (root: Json, routePath: string, method: string, operation
   return `\t{${parts.join(", ")}},`
 }
 
-const CLI_CALLERS: ReadonlyArray<string> = ["open", "session", "agent", "owner", "cli", "self"]
+const CLI_CALLERS: ReadonlyArray<string> = ["open", "session", "agent", "owner", "user", "cli", "self"]
 
 const RESERVED_FLAGS: ReadonlyArray<string> = ["data", "help", "full"]
 
@@ -922,6 +922,7 @@ const renderOperation = (root: Json, routePath: string, method: string, operatio
       ? []
       : [`About: ${JSON.stringify(text(member(operation, "description")))}`]),
     ...(member(success, "text/event-stream") === undefined ? [] : ["Stream: true"]),
+    ...(member(success, "application/octet-stream") === undefined ? [] : ["Binary: true"]),
     ...(member(operation, "requestBody") === undefined ? [] : ["HasBody: true"]),
     ...(hasHeader(parameters, PROJECT_HEADER) ? ["Project: true"] : []),
     ...(environmentEligible(operation, parameters, names) ? ["Environment: true"] : []),

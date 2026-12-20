@@ -57,4 +57,4 @@ export interface Input {
 
 export type ContextFor = (input: Input) => VibestPlugin.Context
 
-export class Service extends Context.Service<Service, Interface>()("vibest/Plugins") {}
+export class Service extends Context.Service<Service, Interface>()("@vibest/Plugins") {}

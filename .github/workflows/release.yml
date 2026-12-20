@@ -1,6 +1,7 @@
 name: Release
 
-# The only way to release (.agents/rules/release.md, which also lists the GitHub and npm settings it needs). Trunk-based:
+# The only way to release (.agents/rules/release.md; the procedure and the GitHub and npm settings it needs are in
+# .agents/skills/release/SKILL.md). Trunk-based:
 # the selected commit already carries its release version in packages/cli, packages/plugin and packages/schema. The tag
 # v<version> records the release. The owner starts this workflow on main from the Actions page, or
 #   gh workflow run release.yml -R vibest-dev/vibest --ref main [-f commit=<sha>]
@@ -11,7 +12,7 @@ name: Release
 # be newer than every release: x.y.z-beta.n is a beta, x.y.z is stable. A stable release needs notes
 # (release_notes, or a CHANGELOG.md section for the version); a beta's are optional. During Public Beta, a stable release goes to npm's
 # `latest` and `beta` and is GitHub's Latest; a beta goes only to npm's `beta` and is a GitHub prerelease
-# (.agents/rules/release.md section 4).
+# (.agents/skills/release/SKILL.md section 7).
 # Started by hand, not by a push to main: the owner chooses when. The file name stays release.yml: npm trusted
 # publishing binds each package to it.
 # It never pushes to main. plan decides the commit and the version. The release gate is pnpm verify, whose stages run as

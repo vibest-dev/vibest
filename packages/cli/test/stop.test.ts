@@ -360,7 +360,9 @@ describe("server.stop over a real unix socket: only vibestd's own operations blo
       yield* writeEnd(id, "pi", { reply: "status: completed" })
       yield* herdr.endExecution(id)
       yield* sessions.check(id)
-      const held = yield* (yield* FakeProcesses).holdCwd()
+      const fake = yield* FakeProcesses
+      yield* fake.setTree((yield* sessionStore.getSession(id))!.process!.pid!, undefined)
+      const held = yield* fake.holdCwd()
       const removing = yield* Effect.forkScoped(sessions.archive(id))
       yield* held.reached
       const stopping = yield* Effect.forkScoped(stopFromCli(repo))

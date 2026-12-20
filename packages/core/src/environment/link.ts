@@ -160,6 +160,6 @@ export interface Interface {
   ) => Effect.Effect<Opened, EnvironmentDown, Scope.Scope>
 }
 
-export class Service extends Context.Service<Service, Interface>()("vibest/Link") {}
+export class Service extends Context.Service<Service, Interface>()("@vibest/Link") {}
 
 export const node = LayerNode.unbound<Service, Interface, IdentityUnreadable | PlatformError.PlatformError>(Service)

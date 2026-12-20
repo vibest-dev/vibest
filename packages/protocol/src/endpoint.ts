@@ -3,7 +3,7 @@ import { OpenApi } from "effect/http-api"
 
 import type { Cli } from "./cli.ts"
 
-export type Access = "open" | "session" | "agent" | "owner" | "cli" | "self" | "remote"
+export type Access = "open" | "session" | "agent" | "owner" | "user" | "cli" | "self" | "remote"
 
 export type AccessLevel = Access | readonly Access[]
 
@@ -11,13 +11,13 @@ export type CodeModeOffer = "offered" | "default"
 
 export type Here = "process" | "link"
 
-export class AccessAnnotation extends Context.Service<AccessAnnotation, AccessLevel>()("vibest/protocol/Access") {}
+export class AccessAnnotation extends Context.Service<AccessAnnotation, AccessLevel>()("@vibest/protocol/Access") {}
 
 export class CodeModeAnnotation extends Context.Service<CodeModeAnnotation, CodeModeOffer>()(
-  "vibest/protocol/CodeMode",
+  "@vibest/protocol/CodeMode",
 ) {}
 
-export class HereAnnotation extends Context.Service<HereAnnotation, Here>()("vibest/protocol/Here") {}
+export class HereAnnotation extends Context.Service<HereAnnotation, Here>()("@vibest/protocol/Here") {}
 
 export interface Accessed<A extends AccessLevel> {
   readonly "~access": A

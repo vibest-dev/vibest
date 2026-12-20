@@ -5,6 +5,7 @@ import { served } from "@vibest/cli/fakes/rpc-helpers"
 import { makePluginLoader } from "@vibest/cli/vibestd/plugin-loader.bun"
 import { PluginLoader } from "@vibest/core/plugin"
 import * as TcpListener from "@vibest/server/tcp-listener"
+import { WebAssets } from "@vibest/server/web-assets"
 import { Context, Deferred, Duration, Effect, Layer, Predicate } from "effect"
 
 const listenerDeps = Layer.merge(
@@ -17,6 +18,10 @@ const listenerDeps = Layer.merge(
     }),
   ),
   Layer.succeed(PluginLoader, makePluginLoader()),
+).pipe(
+  Layer.merge(
+    WebAssets.testLayer({ "index.html": "<!doctype html><title>vibest</title>", "assets/app-1a2b.js": "export {}" }),
+  ),
 )
 
 export const servedWithTcp = (

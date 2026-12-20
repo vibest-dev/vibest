@@ -10,7 +10,7 @@ const READING_TTL = Duration.seconds(5)
 export type HostReading = Pick<EnvironmentLoad, "cpu" | "memory">
 
 export class HostSample extends Context.Service<HostSample, { readonly read: Effect.Effect<HostReading> }>()(
-  "vibest/HostSample",
+  "@vibest/server/HostSample",
 ) {}
 
 export const hostSampleNode = LayerNode.unbound(HostSample)
@@ -42,7 +42,7 @@ const make = Effect.gen(function* () {
 
 export type Interface = Effect.Success<typeof make>
 
-export class Service extends Context.Service<Service, Interface>()("vibest/Load") {}
+export class Service extends Context.Service<Service, Interface>()("@vibest/server/Load") {}
 
 export const layer = Layer.effect(Service, make)
 

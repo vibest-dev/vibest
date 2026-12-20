@@ -22,7 +22,7 @@ export interface Interface {
   ) => Effect.Effect<Stream.Stream<string>, never, Scope.Scope>
 }
 
-export class Service extends Context.Service<Service, Interface>()("vibest/Relay") {}
+export class Service extends Context.Service<Service, Interface>()("@vibest/server/Relay") {}
 
 const make = Effect.gen(function* () {
   const environments = yield* Environments.Service

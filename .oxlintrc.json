@@ -41,6 +41,7 @@
     "vibest/error-tag": "error",
     "vibest/path-verb": "error",
     "vibest/header-name": "error",
+    "vibest/service-key": "error",
     "vibest/actor-name": "error",
     "vibest/actor-of": "error",
     "vibest/entity-in-schema": "error",
@@ -211,6 +212,7 @@
   ],
   "ignorePatterns": [
     "apps/vibest-herdr-app-layout/types",
+    "apps/vibest-web/src/routeTree.gen.ts",
     "apps/vibest-herdr-app-layout/src/mods/vibest-sidebar/spaces.js",
     "dist",
     "node_modules",

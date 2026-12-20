@@ -665,7 +665,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "S27",
     title:
-      "archive with a process working in the worktree: the worktree is kept and the reason names the process; the time archive took is recorded",
+      "archive after the session's own processes exited, with an unrelated process working in the worktree: git state decides and the worktree is removed; the time archive took is recorded",
     run: async (w, evidence) => {
       const p = await piProject(w, "s27")
       let processOutsideThePane: ReturnType<typeof Bun.spawn> | undefined
@@ -680,17 +680,12 @@ const checks: ReadonlyArray<Check> = [
         const t0 = Date.now()
         const out = await w.vibest(["archive", sub], { cwd: p.repo, env: p.env, timeoutMs: 60_000 })
         await recordMs(evidence, "S27", "archiveMs", Date.now() - t0)
-        const said = `${out.stdout}${out.stderr}`
         expect(
-          said.includes(String(processOutsideThePane.pid)),
-          `archive does not name process ${processOutsideThePane.pid}: ${said}`,
-        )
-        expect(
-          await fs.stat(worktree).then(
+          !(await fs.stat(worktree).then(
             () => true,
             () => false,
-          ),
-          `the worktree ${worktree} was removed while process ${processOutsideThePane.pid} used it`,
+          )),
+          `the worktree ${worktree} was kept for unrelated process ${processOutsideThePane.pid}: ${out.stdout}${out.stderr}`,
         )
         const send = await w.vibest(["send", sub, "--", "more"], { cwd: p.repo, env: p.env })
         expect(

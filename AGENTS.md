@@ -3,6 +3,14 @@
 Project rules live in [`.agents/rules/`](.agents/rules/). Read them before changing code in this repository.
 Use the [design and review checklist](.agents/rules/way-of-working.md) when planning or reviewing a change.
 
+## Rules and skills
+
+- A **rule** ([`.agents/rules/`](.agents/rules/)) is a constraint that is always true whenever someone changes code: what
+  must or must not hold. Rules are short and declarative, with no step-by-step procedure. Read them before changing code.
+- A **skill** ([`.agents/skills/<name>/SKILL.md`](.agents/skills/)) is the procedure for a task done occasionally and on
+  request: when to use it, the steps, the commands, what to check and what to report. Load it only when doing that task.
+  Pi reads `.agents/skills/` itself; Claude Code finds a skill through a symlink in [`.claude/skills/`](.claude/skills/).
+
 ## Engineering principles
 
 - Fix the whole class of problems at its root in the architecture or domain model.

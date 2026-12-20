@@ -25,7 +25,7 @@ export * as ModelsDev from "./models-dev.ts"
 
 export const DEFAULT_SOURCE = "https://models.opencode.ai"
 export const CACHE_FILE = "models-dev.json"
-export const Source = Context.Reference<string>("vibest/ModelsDev/Source", { defaultValue: () => DEFAULT_SOURCE })
+export const Source = Context.Reference<string>("@vibest/ModelsDev/Source", { defaultValue: () => DEFAULT_SOURCE })
 
 export const TTL = Duration.minutes(5)
 export const RETRY_AFTER = Duration.seconds(30)
@@ -137,7 +137,7 @@ export interface Interface {
   readonly catalog: Effect.Effect<Catalog>
 }
 
-export class Service extends Context.Service<Service, Interface>()("vibest/ModelsDev") {}
+export class Service extends Context.Service<Service, Interface>()("@vibest/ModelsDev") {}
 
 export const make = Effect.gen(function* () {
   const fs = yield* FileSystem.FileSystem

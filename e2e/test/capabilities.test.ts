@@ -56,8 +56,17 @@ const skippedOnGate = new Set([
 
 const provenElsewhere: ReadonlyArray<readonly [string, string]> = [
   ["AUTO12", "packages/cli/test/integration/server/automation.test.ts"],
+  ["CFG1", "packages/schema/test/config.test.ts, packages/core/test/config.test.ts and the plugin reload tests"],
+  [
+    "CFG2",
+    "packages/core/test/worktree-location.test.ts, the worktree.directory tests in worktree-group.test.ts and the Pi trust test",
+  ],
   ["D9", "the npm leg of pnpm verify (U18-npm)"],
   ["H9", "agent tier"],
+  [
+    "S89",
+    "packages/core/test/transcript.test.ts, packages/plugin-harnesses/test/transcript.test.ts, the transcript tests in environment-routing.test.ts and event-stream.test.ts",
+  ],
   ["H10", "agent tier"],
   ["H11", "agent tier"],
   ["H12", "agent tier"],
@@ -70,6 +79,7 @@ const provenElsewhere: ReadonlyArray<readonly [string, string]> = [
   ["H20", "needs opencode installed"],
   ["H22", "needs opencode installed"],
   ["H21", "agent tier"],
+  ["D18", "packages/cli/test/integration/server/web-login.test.ts"],
   ["I16", "agent tier (H17)"],
   ["M12", "packages/cli/test/integration/server/environment-releases.test.ts"],
   ["M24", "go/cli/environment_test.go and packages/runtime-herdr-core/test/runtime-herdr-core-errors.test.ts"],

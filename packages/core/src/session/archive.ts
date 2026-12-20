@@ -16,10 +16,12 @@ import { type SessionRow, sessionEnded, runtimeOf, terminalOf, exitedAt, archive
 import { PlatformNode } from "../effect/platform.ts"
 import { Inbox } from "../inbox.ts"
 import { InboxStore } from "../inbox/store.ts"
+import { ProjectStore } from "../project/store.ts"
 import * as Reactor from "../reactor.ts"
 import { Processes } from "../runtime/processes.ts"
 import { agentState, busy, Runtimes, stateOf } from "../runtime/registry.ts"
 import { Git } from "../worktree/git.ts"
+import { WorktreeLocation } from "../worktree/location.ts"
 import { Executions, STOP_WAIT } from "./executions.ts"
 import { Launcher } from "./launcher.ts"
 import { SessionLive } from "./live.ts"
@@ -237,7 +239,7 @@ export const make = Effect.gen(function* () {
 
 export type Interface = Effect.Success<typeof make>
 
-export class Service extends Context.Service<Service, Interface>()("vibest/Archive") {}
+export class Service extends Context.Service<Service, Interface>()("@vibest/Archive") {}
 
 export const layer = Layer.effect(Service, make)
 
@@ -255,6 +257,8 @@ export const node = LayerNode.make({
     SessionLive.node,
     SessionLocks.node,
     Git.node,
+    ProjectStore.node,
+    WorktreeLocation.node,
     PlatformNode.fileSystem,
     PlatformNode.layout,
     PlatformNode.path,

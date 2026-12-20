@@ -35,7 +35,7 @@ export interface Interface {
   ) => Effect.Effect<A, E | ServiceUnavailable>
 }
 
-export class Service extends Context.Service<Service, Interface>()("vibest/SecretStore") {}
+export class Service extends Context.Service<Service, Interface>()("@vibest/SecretStore") {}
 
 export const make = Effect.gen(function* () {
   const fs = yield* FileSystem.FileSystem

@@ -2,11 +2,11 @@ import { Context, Effect, Layer } from "effect"
 
 import { LayerNode } from "./layer-node.ts"
 
-class A extends Context.Service<A, {}>()("test/LayerNodeA") {}
+class A extends Context.Service<A, {}>()("@vibest/util/LayerNodeA") {}
 
-class B extends Context.Service<B, {}>()("test/LayerNodeB") {}
+class B extends Context.Service<B, {}>()("@vibest/util/LayerNodeB") {}
 
-class C extends Context.Service<C, {}>()("test/LayerNodeC") {}
+class C extends Context.Service<C, {}>()("@vibest/util/LayerNodeC") {}
 
 class LayerError {
   readonly _tag = "LayerError"

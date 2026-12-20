@@ -9,7 +9,6 @@ import { Projectors } from "@vibest/core/reactor"
 import { Processes } from "@vibest/core/runtime/processes"
 import { Git } from "@vibest/core/worktree/git"
 import { FakeRuntime, type FakeRuntimeOptions } from "@vibest/plugin/fakes/fake-runtime"
-import { parseConfigText } from "@vibest/schema/config-file"
 import { LayerNode } from "@vibest/util/layer-node"
 import { Effect, Layer, Stream } from "effect"
 import { SqlClient } from "effect/sql"
@@ -27,7 +26,7 @@ export const processes = LayerNode.make({
   deps: [fakeProcesses],
 })
 
-export const fakeGit = LayerNode.make({ name: "test/FakeGit", layer: FakeGit.layers, deps: [platformNode] })
+export const fakeGit = LayerNode.make({ name: "@vibest/cli/FakeGit", layer: FakeGit.layers, deps: [platformNode] })
 
 export const fakeRuntime = (options: FakeRuntimeOptions = {}) =>
   LayerNode.make({ service: FakeRuntime, layer: FakeRuntime.layer(options), deps: [platformNode] })
@@ -62,7 +61,6 @@ export const base: LayerNode.Replacements = [
   pluginLoaderNode.replace(
     Layer.succeed(PluginLoader, {
       prepare: Effect.void,
-      parseJsonc: (text) => parseConfigText(text),
       graph: () => ({ files: [], unresolved: [] }),
       load: () => Promise.reject(new Error("the test plugin loader loads no module")),
       builtin: () => false,

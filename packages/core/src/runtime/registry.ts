@@ -55,7 +55,7 @@ const publishRuntimeEvent = (
 
 type ProcessesAt = (runtime: string, terminal: Terminal) => Effect.Effect<ReadonlyArray<BoundProcess>>
 
-export class TerminalProcesses extends Context.Service<TerminalProcesses, ProcessesAt>()("vibest/TerminalProcesses") {}
+export class TerminalProcesses extends Context.Service<TerminalProcesses, ProcessesAt>()("@vibest/TerminalProcesses") {}
 
 export const terminalProcessesNode = LayerNode.make({
   service: TerminalProcesses,
@@ -66,7 +66,7 @@ export const terminalProcessesNode = LayerNode.make({
   deps: [SessionStore.node],
 })
 
-export class HostEnv extends Context.Service<HostEnv, PluginHostEnv>()("vibest/HostEnv") {}
+export class HostEnv extends Context.Service<HostEnv, PluginHostEnv>()("@vibest/HostEnv") {}
 
 export const hostEnvNode = LayerNode.unbound(HostEnv)
 
@@ -290,7 +290,7 @@ export const make: Effect.Effect<
 
 export type Interface = RuntimesDomain
 
-export class Service extends Context.Service<Service, Interface>()("vibest/Runtimes") {}
+export class Service extends Context.Service<Service, Interface>()("@vibest/Runtimes") {}
 
 export const layer = Layer.effect(Service, make)
 

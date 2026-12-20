@@ -25,6 +25,7 @@
     "@vibest/typescript": "workspace:*",
     "@vibest/util": "workspace:*",
     "@vibest/vitest": "workspace:*",
+    "ai": "7.1.15",
     "vitest": "catalog:"
   }
 }

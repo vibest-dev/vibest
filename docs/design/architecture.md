@@ -189,7 +189,7 @@ modules' names, except a domain facade re-exporting its own domain, see below).
 | `harness-grok`           | The vibest Grok Build plugin (hooks posting to `vibest.sock`), loaded with `grok --no-leader --plugin-dir`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | `harness-opencode`       | The vibest OpenCode plugin (`server.mjs` reports, delivery and guard; `tui.mjs` submits the launch prompt), loaded through `OPENCODE_CONFIG_CONTENT`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
 
-Top-level `skills/` (`@vibest/skills`) holds the builtin Agent Skills (`a2ui`, `attention`, `core`, `delegate`, `mcp`, `pipeline`); platform packages (`@vibest/cli-<os>-<cpu>[-musl]`) are generated dynamically at pack time by `packages/cli/script/pack.ts`.
+Top-level `skills/` (`@vibest/skills`) holds the builtin Agent Skills (`a2ui`, `attention`, `automation`, `core`, `delegate`, `mcp`, `pipeline`); platform packages (`@vibest/cli-<os>-<cpu>[-musl]`) are generated dynamically at pack time by `packages/cli/script/pack.ts`.
 
 **Dependencies.** Oxlint's [`vibest/package-imports`](../../tools/oxlint/imports/package-imports.mjs) checks static
 imports, re-exports, dynamic `import()` and type queries against its dependency map. Its relative path check covers
@@ -546,7 +546,7 @@ How `packages/core/src/session/release.ts` and `processes.ts` keep this:
 
 - Every fact that guards a destructive step is asked right before that step, never reused from earlier: git state
   and who else still works in the directory are read again right before `git worktree remove`. Only a directory under vibest's worktrees root
-  is removed; a row with no directory recorded closes nothing and removes nothing.
+  (`~/.vibest/worktrees`, or the `worktree.directory` parent in vibest.json, as `WorktreeLocation.managed` decides) is removed; a row with no directory recorded closes nothing and removes nothing.
 - vibest never signals a process it found or recorded. The runtime's close sees a terminal's processes off (by
   contract; vibestd still proves it by cwd before the worktree goes), and a close that failed proves nothing. The
   only signal vibest sends is SIGTERM to one harness pid it was told (a restart, an entry session
@@ -1367,7 +1367,8 @@ npm in its prefix. Its own entries:
   vibest.sock                vibestd's unified HttpApi Unix socket (0600)
   vibestd.json  vibestd.log   vibestd's start lock and record, and its log (bounded in place; see logging.md)
   projects/<project id>/     the project folder: preferences.md, notes.md, memory/, artifacts/
-  worktrees/<repository>/<name>/   isolated Workspaces (omac naming, `.worktreeinclude` copied)
+  worktrees/<repository>/<name>/   isolated Workspaces (omac naming, `.worktreeinclude` copied); `worktree.directory`
+                                   in vibest.json moves new ones to <directory>/<repository>/<name>/
 ```
 
 The system prompt each harness gets is not stored by vibest. It is generated again from the session's row and the
@@ -1471,7 +1472,7 @@ Paths are in `anomalyco/opencode` at `f0944f0`. These are sources to read when i
 | Subscription limits (§3)                       | per-window meter (V2: `{ percent, limited, resetsAt }`)                                                        | `packages/schema/src/usage-limits.ts`                                                                                                              |
 | IDs (§3)                                       | prefixed branded IDs with sortable bodies and `create()`                                                       | `packages/schema/src/identifier.ts`, `session-id.ts`                                                                                               |
 | Global configuration (§7)                      | global directory only (vibest has no project tier)                                                             | `packages/core/src/config/discovery.ts`                                                                                                            |
-| Plugin entries (§7)                            | ordered `plugins` directives: name, path, `{ plugin, options }`, `-id` to remove; options on `context.options` | `packages/schema/src/config-file.ts`, `packages/core/src/plugin/sources.ts`                                                                        |
+| Plugin entries (§7)                            | ordered `plugins` directives: name, path, `{ plugin, options }`, `-id` to remove; options on `context.options` | `packages/schema/src/config/plugin.ts`, `packages/core/src/plugin/sources.ts`                                                                      |
 | Configuration through plugins (§7)             | configuration files projected into catalogs by builtin plugins                                                 | `packages/core/src/config/plugin/agent.ts`                                                                                                         |
 
 Where vibest differs: protocol, persistence, delivery, and the server come from omac (§15), not from OpenCode;

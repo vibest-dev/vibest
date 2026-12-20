@@ -16,7 +16,7 @@ import {
   Stream,
 } from "effect"
 
-export const LogRedaction = Context.Reference<(line: string) => string>("vibest/LogRedaction", {
+export const LogRedaction = Context.Reference<(line: string) => string>("@vibest/client/LogRedaction", {
   defaultValue: () => (line) => line,
 })
 

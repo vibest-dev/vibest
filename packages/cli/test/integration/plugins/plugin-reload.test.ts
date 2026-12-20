@@ -273,6 +273,8 @@ const pausingConfigReads = (fs: FileSystem.FileSystem, config: string, pause: Co
     const read = () => {
       if (pause.mark && path === config) pause.reads++
 
+      if (path === config) wake()
+
       return fs.readFileString(path, encoding)
     }
 
@@ -299,11 +301,6 @@ const makeLoader = (): PluginLoader["Service"] => {
     ...platform,
     prepare: Effect.void,
     builtin: () => true,
-    parseJsonc: (text) => {
-      wake()
-
-      return platform.parseJsonc(text)
-    },
     load: async (entry, builtin) => {
       const marker = /hold-import:(\w+)/.exec(await Bun.file(entry).text())?.[1]
 

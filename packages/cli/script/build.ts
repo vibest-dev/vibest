@@ -2,6 +2,7 @@ import fs from "node:fs"
 import os from "node:os"
 import path from "node:path"
 import util from "node:util"
+import zlib from "node:zlib"
 
 import type { BunPlugin } from "bun"
 
@@ -16,6 +17,34 @@ const repoDir = path.resolve(cliDir, "../..")
 const GOARCH = { arm64: "arm64", x64: "amd64" } as const
 
 const ATTENTION_UI_WORKER = path.join(cliDir, "src/vibestd/attention-ui-worker.ts")
+
+const webApp = path.join(repoDir, "apps/vibest-web")
+
+const buildWeb = (): string => {
+  const built = Bun.spawnSync([process.execPath, "run", "build"], {
+    cwd: webApp,
+    stdio: ["inherit", "inherit", "inherit"],
+  })
+
+  if (built.exitCode !== 0) process.exit(built.exitCode)
+
+  const dist = path.join(webApp, "dist")
+
+  checkBrotli(dist)
+
+  return dist
+}
+
+export const checkBrotli = (dist: string): void => {
+  for (const rel of fs.readdirSync(dist, { recursive: true, encoding: "utf8" })) {
+    if (!rel.endsWith(".br")) continue
+
+    const identity = fs.readFileSync(path.join(dist, rel.slice(0, -3)))
+
+    if (!zlib.brotliDecompressSync(fs.readFileSync(path.join(dist, rel))).equals(identity))
+      throw new Error(`build: ${rel} does not decompress to ${rel.slice(0, -3)}`)
+  }
+}
 
 export const buildGoEntrypoint = (outfile: string, target?: PlatformTarget): number => {
   const resolvedOut = path.resolve(cliDir, outfile)
@@ -119,10 +148,34 @@ export interface BuildJob {
   readonly target?: Bun.Build.CompileTarget | undefined
 }
 
+const embeddedWebPlugin = (distDir: string): BunPlugin => ({
+  name: "vibest-embedded-web",
+  setup(build) {
+    build.onLoad({ filter: /packages[/\\]cli[/\\]src[/\\]vibestd[/\\]web-files\.ts$/ }, () => {
+      const files = fs
+        .readdirSync(distDir, { recursive: true, encoding: "utf8" })
+        .filter((rel) => fs.statSync(path.join(distDir, rel)).isFile())
+        .map((rel) => rel.split(path.sep).join("/"))
+
+      return {
+        loader: "js",
+        contents: [
+          ...files.map(
+            (rel, index) =>
+              `import file${index} from ${JSON.stringify(path.join(distDir, rel).replaceAll("\\", "/"))} with { type: "file" }`,
+          ),
+          `export const webFiles = () => ({ ${files.map((rel, index) => `${JSON.stringify(rel)}: file${index}`).join(", ")} })`,
+        ].join("\n"),
+      }
+    })
+  },
+})
+
 interface CompileOptions {
   readonly entry?: string | undefined
   readonly out: string
   readonly archivePath: string
+  readonly webDir: string
   readonly bytecode: boolean
   readonly jitPolicy?: number | undefined
   readonly target?: Bun.Build.CompileTarget | undefined
@@ -154,7 +207,7 @@ const compileBinary = async (options: CompileOptions): Promise<number> => {
     entrypoints: [options.entry ?? path.join(cliDir, "src/main.ts"), ATTENTION_UI_WORKER],
     naming: { entry: "[name].[ext]" },
     tsconfig: path.join(cliDir, "tsconfig.json"),
-    plugins: [embeddedAssetsPlugin(options.archivePath)],
+    plugins: [embeddedAssetsPlugin(options.archivePath), embeddedWebPlugin(options.webDir)],
     format: "esm",
     bytecode: options.bytecode,
     define: {
@@ -215,11 +268,14 @@ export const buildBinaries = async (
   const { archivePath } = prepared
 
   try {
+    const webDir = buildWeb()
+
     for (const job of jobs) {
       const code = await compileBinary({
         entry: options.entry,
         out: path.resolve(cliDir, job.outfile),
         archivePath,
+        webDir,
         bytecode: !options.noBytecode,
         jitPolicy: options.noBytecode ? undefined : 100,
         target: job.target,

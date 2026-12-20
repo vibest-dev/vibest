@@ -6,6 +6,7 @@ import { moveProjectHere } from "@vibest/core/project/identity"
 import { projectInfos } from "@vibest/core/project/info"
 import { ProjectStore } from "@vibest/core/project/store"
 import { Git } from "@vibest/core/worktree/git"
+import { WorktreeLocation } from "@vibest/core/worktree/location"
 import { VibestApi } from "@vibest/protocol/api"
 import { Forbidden } from "@vibest/protocol/errors"
 import { Caller } from "@vibest/protocol/middleware"
@@ -29,6 +30,7 @@ export const ProjectHandler = HttpApiBuilder.group(VibestApi, "server.project", 
     const path = yield* Path.Path
     const git = yield* Git.Service
     const layout = yield* Layout
+    const location = yield* WorktreeLocation.Service
     const archives = yield* ProjectArchive.Service
     const infos = projectInfos(project, projectStore)
 
@@ -57,13 +59,14 @@ export const ProjectHandler = HttpApiBuilder.group(VibestApi, "server.project", 
       })
 
     const withProjectPlatform = <A, E>(
-      effect: Effect.Effect<A, E, FileSystem.FileSystem | Path.Path | Git.Service | Layout>,
+      effect: Effect.Effect<A, E, FileSystem.FileSystem | Path.Path | Git.Service | Layout | WorktreeLocation.Service>,
     ) =>
       effect.pipe(
         Effect.provideService(FileSystem.FileSystem, fs),
         Effect.provideService(Path.Path, path),
         Effect.provideService(Git.Service, git),
         Effect.provideService(Layout, layout),
+        Effect.provideService(WorktreeLocation.Service, location),
       )
 
     return handlers

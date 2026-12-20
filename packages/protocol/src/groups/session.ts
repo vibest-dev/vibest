@@ -35,6 +35,7 @@ import {
   AgentNotFound,
   Session,
 } from "@vibest/schema/session"
+import { Transcript } from "@vibest/schema/transcript"
 import { Schema } from "effect"
 import { HttpApi, HttpApiEndpoint, HttpApiGroup, OpenApi } from "effect/http-api"
 
@@ -419,6 +420,28 @@ const endpoints = HttpApiGroup.make("server.session").add(
     described("Read the session log", "agent", {
       description:
         "Read one session's stored facts in order, internal ones included, a page at a time: cursor.next is the after of the next page. A read, not a subscription: live facts are on event.subscribe.",
+    }),
+  ),
+  HttpApiEndpoint.get("experimental.session.transcript", "/api/experimental/session/:sessionId/transcript", {
+    params: Schema.Struct({ sessionId: sessionParam }),
+    query: Schema.Struct({
+      before: Schema.optional(Schema.String).annotateKey({
+        description: "Older messages: the cursor.before of a page",
+      }),
+      after: Schema.optional(Schema.String).annotateKey({
+        description: "Messages written since a page, its last message again included: the cursor.after of that page",
+      }),
+      part: Schema.optional(Schema.String).annotateKey({
+        description: "Answer one reasoning or tool part's full content instead of a page: the part's ref",
+      }),
+      limit: PageQuery.limit,
+    }),
+    success: Transcript.Answer,
+    error: [Forbidden, SessionNotFound, InvalidCursor, Transcript.PartNotFound, ...LINE_ERRORS],
+  }).pipe(
+    described("Read the session transcript", "user", {
+      description:
+        "The conversation as the session's harness recorded it, as AI SDK UI messages: the last messages first, older ones with before, new ones with after (replaced is true when the harness started a new transcript, and the page is its latest messages). Pages carry no reasoning text or tool output; part answers one part's full content. session.transcript.changed on event.subscribe says when to read with after.",
     }),
   ),
 )

@@ -55,7 +55,7 @@ export interface Interface {
   readonly state: (worktree: string) => Effect.Effect<GitState | undefined, PlatformError.PlatformError>
 }
 
-export class Service extends Context.Service<Service, Interface>()("vibest/Git") {}
+export class Service extends Context.Service<Service, Interface>()("@vibest/Git") {}
 
 export const layer = Layer.effect(
   Service,

@@ -188,15 +188,34 @@ describe.concurrent("vibest archive: process proof", () => {
   )
 
   test(
-    "a process still in the worktree: the archive finishes with the worktree and launch files kept, Send refused; once it exits, vibest archive again removes them",
+    "another program working in the worktree after the session's own processes exited: the worktree goes, without asking who works there",
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem
+      const fake = yield* FakeProcesses
+      const { id, sessions, worktree } = yield* idleSession
+      yield* fake.setCwdUsers([4242])
+      const before = yield* fake.cwdListings
+      assert.deepInclude(yield* removeAdvancingClock(sessions, id), {
+        processes: "exited",
+        pane: "closed",
+        worktree: "removed",
+      })
+      assert.strictEqual((yield* fake.cwdListings) - before, 0)
+      assert.isFalse(yield* fs.exists(worktree))
+    }),
+  )
+
+  test(
+    "no process tree recorded, a process still in the worktree: the archive finishes with the worktree and launch files kept, Send refused; once it exits, vibest archive again removes them",
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem
       const fake = yield* FakeProcesses
       const { id, sessions, sessionStore, herdr, worktree, launchFiles } = yield* idleSession
+      yield* fake.setTree((yield* sessionStore.getSession(id))!.process!.pid!, undefined)
       yield* fs.makeDirectory(launchFiles, { recursive: true })
       yield* fake.setCwdUsers([4242])
       const out = (yield* removeAdvancingClock(sessions, id))!
-      assert.deepInclude(out, { processes: "exited", pane: "closed", worktree: "kept" })
+      assert.deepInclude(out, { processes: "alive", pane: "closed", worktree: "kept" })
       assert.include(out.reasons.join("\n"), "process 4242 has its working directory in it")
       assert.isNotNull(exitedAt((yield* sessionStore.getSession(id))!))
       assert.isTrue(yield* fs.exists(worktree))
@@ -215,15 +234,16 @@ describe.concurrent("vibest archive: process proof", () => {
   )
 
   test(
-    "someone working in the worktree, or no cwd listing: the worktree is kept after one listing, the reason naming the process",
+    "no process tree recorded and someone working in the worktree, or no cwd listing: the worktree is kept after one listing, the reason naming the process",
     Effect.gen(function* () {
       const fake = yield* FakeProcesses
       const b = yield* idleSession
+      yield* fake.setTree((yield* b.sessionStore.getSession(b.id))!.process!.pid!, undefined)
       yield* fake.setCwdUsers([4242])
       const before = yield* fake.cwdListings
       const [out] = yield* removeTimingCwd(b.sessions, b.id)
       assert.deepInclude(out!, {
-        processes: "exited",
+        processes: "alive",
         worktree: "kept",
         reasons: ["worktree kept: process 4242 has its working directory in it"],
       })
@@ -266,7 +286,7 @@ describe.concurrent("vibest archive: process proof", () => {
         (exit) => exit !== undefined,
       )
       assert.deepInclude(yield* Fiber.join(fiber), { processes: "exited", pane: "closed", worktree: "removed" })
-      assert.strictEqual(yield* fake.cwdListings, 1)
+      assert.strictEqual(yield* fake.cwdListings, 0, "the recorded tree decides; no cwd listing")
 
       const staying = yield* idleSession
       const stuck = (yield* staying.sessionStore.getSession(staying.id))!.process!.pid!
@@ -275,7 +295,7 @@ describe.concurrent("vibest archive: process proof", () => {
       yield* fake.setCwdUsers([stuck])
       const kept = (yield* removeAdvancingClock(staying.sessions, staying.id))!
       assert.deepInclude(kept, { processes: "alive", pane: "closed", worktree: "kept" })
-      assert.include(kept.reasons.join("\n"), `process ${stuck} has its working directory in it`)
+      assert.include(kept.reasons.join("\n"), `worktree kept: process ${stuck} of ${staying.id} still runs`)
       assert.include(kept.reasons.join("\n"), `process ${stuck} of ${staying.id} still runs after its terminal closed`)
     }),
   )
@@ -285,11 +305,12 @@ describe.concurrent("vibest archive: process proof", () => {
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem
       const fake = yield* FakeProcesses
-      const { id, sessions, worktree } = yield* idleSession
+      const { id, sessions, sessionStore, worktree } = yield* idleSession
+      yield* fake.setTree((yield* sessionStore.getSession(id))!.process!.pid!, undefined)
       yield* fake.holdCwd()
       const out = (yield* removeAdvancingClock(sessions, id))!
       assert.deepInclude(out, {
-        processes: "exited",
+        processes: "unknown",
         worktree: "kept",
         reasons: ["worktree kept: vibest could not finish listing this user's processes working in it within 10s"],
       })

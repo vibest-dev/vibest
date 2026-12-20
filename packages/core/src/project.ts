@@ -44,7 +44,7 @@ export interface Interface {
   ) => Effect.Effect<ReadonlyArray<RepositoryIdentityEntry>>
 }
 
-export class Service extends Context.Service<Service, Interface>()("vibest/Project") {}
+export class Service extends Context.Service<Service, Interface>()("@vibest/Project") {}
 
 export const layer = Layer.effect(
   Service,

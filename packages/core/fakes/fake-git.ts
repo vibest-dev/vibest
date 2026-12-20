@@ -47,7 +47,7 @@ export class FakeGit extends Context.Service<
     readonly checkout: (path: string, facts: CheckoutFacts) => Effect.Effect<void>
     readonly git: Git.Interface
   }
->()("test/FakeGit") {
+>()("@vibest/FakeGit") {
   static readonly layer = Layer.effect(
     FakeGit,
     Effect.gen(function* () {

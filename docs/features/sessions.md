@@ -99,8 +99,10 @@ and refuses an unknown ID.
 
 ## S27. Archiving with a process in the worktree
 
-Archiving a session while a process still works in its worktree keeps the worktree and names that process as the
-reason.
+When the session recorded its process tree and every process in it has exited, git state alone decides whether its
+worktree is removed; another process working there does not keep it. A process of that tree that still runs keeps the
+worktree and is named as the reason. Only a session with no recorded process tree falls back to the working-directory
+check: any process working in the worktree keeps it and is named as the reason.
 
 ## S41. Who started a session
 
@@ -278,3 +280,25 @@ Handing a session back to a harness and provider it ran on before resumes that h
 instead of a fresh one, and its handoff input holds only what happened since it left. It does not
 repeat the session instructions. A message waiting for the session during a handoff is delivered
 once, after the handoff input, to the new harness.
+
+## S89. A session's transcript
+
+`experimental.session.transcript` (the user only, as `fs.*`) reads a session's conversation as its harness recorded it,
+typed prompts and delivered messages alike, as AI SDK `UIMessage`s (`VibestUIMessage`): text, collapsed reasoning, each tool
+call paired with its result, an edit as its path (relative to the session's worktree) and line counts, and a notice for
+compaction or a record vibest does not know. vibestd reads the transcript file on the machine that runs the session; a call
+for a session on another environment is forwarded there. The first page is the last 50 messages; `before` reads older
+ones, `after` reads what was written since a page, its last message again included, since a tool's result lands in the
+message that called it; it reads the file from that last message's line on. More than a page of new messages, or a last
+message no longer on the active branch (a Claude rewind), answers the latest page with `replaced: true`, and the view
+starts over from it. A partial last line is left out until it ends. A new harness session id (Claude's `/clear`)
+starts a new transcript: `after` then answers its latest page with `replaced: true`. Pages carry no reasoning text,
+tool input beyond its path, tool output or error text (a failed tool call says only `failed`); `part=<ref>` answers one part's full content. Each accepted hook report (a prompt, a tool call, a turn end) emits
+`session.transcript.changed` on the event stream. Claude and agy are read; another harness answers one
+`unsupported` notice. The first page and `before` decode the whole file; `after` and `part` read from their byte
+offset on.
+
+Claude's transcript is `~/.claude/projects/<worktree path, each character other than a letter or digit as ->/<harness session id>.jsonl`,
+read along its active branch (a rewound branch is left out; a compaction continues from the record before it). agy's is
+`~/.gemini/antigravity-cli/brain/<conversation id>/.system_generated/logs/transcript.jsonl`; its tool calls carry no id,
+so each pairs with the next tool step after it, in order. A harness definition's `transcript` names the file and decodes it.

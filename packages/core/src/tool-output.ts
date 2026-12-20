@@ -186,7 +186,7 @@ export interface Interface {
   readonly boundServerInfo: (info: Mcp.ServerInfo, projectId: string | undefined) => Effect.Effect<Mcp.ServerInfo>
 }
 
-export class Service extends Context.Service<Service, Interface>()("vibest/ToolOutput") {}
+export class Service extends Context.Service<Service, Interface>()("@vibest/ToolOutput") {}
 
 export const layer = Layer.effect(
   Service,

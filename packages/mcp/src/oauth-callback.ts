@@ -22,7 +22,7 @@ export interface Interface {
   readonly listen: (options: Options) => Effect.Effect<Listener | undefined, never, Scope.Scope>
 }
 
-export class Service extends Context.Service<Service, Interface>()("vibest/McpOAuthCallback") {}
+export class Service extends Context.Service<Service, Interface>()("@vibest/mcp/McpOAuthCallback") {}
 
 export const none = Layer.succeed(Service, Service.of({ listen: () => Effect.succeed(undefined) }))
 
