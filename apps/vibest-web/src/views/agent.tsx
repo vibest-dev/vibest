@@ -3,7 +3,7 @@ import { useNavigate } from "@tanstack/react-router"
 import type { Transcript as Schema } from "@vibest/schema/transcript"
 import { type AgentCard, firstBranch } from "@vibest/state/project-focus"
 import type { ProjectMember } from "@vibest/state/project-groups"
-import { relativeTime, shownStatus } from "@vibest/state/vibest-model"
+import { relativeTime, shownStatus, statusLabel, type VibestSession } from "@vibest/state/vibest-model"
 import {
   AlertDialog,
   AlertDialogClose,
@@ -29,11 +29,13 @@ import {
   Message,
   SectionLabel,
   Stack,
+  TaskCard,
+  TaskPill,
+  TaskRow,
   Text,
   toastManager,
 } from "@vibest/ui"
-import type { Schema as EffectSchema } from "effect"
-import { Predicate } from "effect"
+import { Option, Predicate, Schema as EffectSchema } from "effect"
 import {
   ArchiveIcon,
   BrainIcon,
@@ -41,6 +43,7 @@ import {
   GitBranchIcon,
   GlobeIcon,
   InfoIcon,
+  SparkleIcon,
   SquareIcon,
   WrenchIcon,
 } from "lucide-react"
@@ -51,7 +54,7 @@ import { useApp, useLive } from "../app.tsx"
 import { sessionKey } from "../queries.ts"
 import { NotFound, StatusWord } from "./common.tsx"
 import { cardOf, projectLink, rememberProject, useGroup, useProjectData } from "./project-data.ts"
-import { IssueIcon, issueLink, latestReply, stateWord } from "./project.tsx"
+import { agentLink, IssueIcon, issueLink, latestReply, stateWord } from "./project.tsx"
 import { type Transcript as Loaded, useTranscript } from "./transcript.ts"
 
 const failed = (title: string) => (error: Error) => {
@@ -303,6 +306,166 @@ function PartContent({ where, partRef, version }: { where: Where; partRef: strin
   )
 }
 
+function ToolView({ part, where }: { part: Schema.ToolPart; where: Where }) {
+  const { title, ref } = part.callProviderMetadata.vibest
+  const state = TOOL_STATE[part.state]
+
+  return (
+    <ChatFold
+      label={
+        <>
+          <Glyph icon={WrenchIcon} />
+          <Text weight="medium">{part.toolName}</Text>
+          {title === "" ? null : (
+            <Text mono size="xs" tone="muted" truncate>
+              {title}
+            </Text>
+          )}
+          <Text size="xs" tone={state.tone}>
+            {state.label}
+          </Text>
+        </>
+      }
+    >
+      <PartContent partRef={ref} version={part.state} where={where} />
+    </ChatFold>
+  )
+}
+
+const RUN = /^\s*vibest\s+run\b/
+
+const HELP = /\s(?:-h|--help)(?:\s|$)/
+
+const RUN_TITLE = /--title\s+"([^"]+)"/
+
+const runCommand = (part: Part): string | null => {
+  if (part.type !== "dynamic-tool" || part.state !== "output-available") return null
+
+  const command = Predicate.isObject(part.input) && "command" in part.input ? part.input.command : undefined
+
+  return Predicate.isString(command) && RUN.test(command) && !HELP.test(command) ? command : null
+}
+
+const Ack = EffectSchema.Struct({
+  sessionId: EffectSchema.String,
+  environmentId: EffectSchema.optional(EffectSchema.NullOr(EffectSchema.String)),
+})
+
+const decodeAck = EffectSchema.decodeUnknownOption(Ack)
+
+const decodeAckLine = EffectSchema.decodeUnknownOption(EffectSchema.fromJsonString(Ack))
+
+const ackOf = (output: EffectSchema.Json) =>
+  Predicate.isString(output)
+    ? output
+        .split("\n")
+        .map((line) => Option.getOrUndefined(decodeAckLine(line.trim())))
+        .findLast(Predicate.isNotUndefined)
+    : Option.getOrUndefined(decodeAck(output))
+
+const OUTCOME = {
+  completed: "Done",
+  failed: "Failed",
+  interrupted: "Interrupted",
+  lost: "Lost",
+  not_started: "Not started",
+} as const
+
+const elapsed = (ms: number) => {
+  const seconds = Math.max(0, Math.round(ms / 1000))
+
+  return seconds < 60 ? `${seconds}s` : `${Math.floor(seconds / 60)}m ${seconds % 60}s`
+}
+
+interface Delegation {
+  readonly sessions: readonly VibestSession[]
+  readonly memberOf: (session: VibestSession) => ProjectMember
+}
+
+function Helper({ title, child, delegation }: { title: string; child: VibestSession; delegation: Delegation }) {
+  const status = shownStatus(child)
+  const working = status === "working"
+  const execution = child.session.execution
+  const finished = !working && execution?.outcome === "completed"
+  const took = elapsed((working ? Date.now() : child.session.activeAt) - child.session.createdAt)
+
+  const word = working
+    ? "Working"
+    : finished
+      ? `Done in ${took}`
+      : child.session.state === "queued"
+        ? "Queued"
+        : execution?.outcome
+          ? OUTCOME[execution.outcome]
+          : statusLabel(status)
+
+  return (
+    <TaskCard
+      footer={working ? "Working…" : finished ? execution?.summary || "Finished" : word}
+      rows={
+        <TaskRow
+          chip={child.session.harness}
+          icon={<SparkleIcon />}
+          link={agentLink(delegation.memberOf(child), child.session.sessionId)}
+          time={took}
+          title={child.session.title}
+        />
+      }
+      state={working ? "working" : finished ? "done" : "stopped"}
+      status={word}
+      title={title}
+    />
+  )
+}
+
+function DelegatedRun({
+  part,
+  command,
+  where,
+  delegation,
+}: {
+  part: Schema.ToolPart
+  command: string
+  where: Where
+  delegation: Delegation
+}) {
+  const { api } = useApp()
+  const ref = part.callProviderMetadata.vibest.ref
+
+  const read = useQuery({
+    queryKey: ["transcript-part", where.environmentId, where.sessionId, ref, part.state],
+    queryFn: () => api.part(where.sessionId, where.environmentId, ref),
+  })
+
+  const full = read.data
+  const ack = full?.type === "dynamic-tool" && full.state === "output-available" ? ackOf(full.output) : undefined
+
+  if (!read.isPending && ack === undefined)
+    return (
+      <ChatTurn role="assistant">
+        <ToolView part={part} where={where} />
+      </ChatTurn>
+    )
+
+  const environmentId = ack?.environmentId ?? where.environmentId
+
+  const child = delegation.sessions.find(
+    (s) => s.session.sessionId === ack?.sessionId && s.session.environmentId === environmentId,
+  )
+
+  const title = RUN_TITLE.exec(command)?.[1] ?? child?.session.title ?? "Delegated task"
+
+  return (
+    <>
+      <TaskPill>
+        <Glyph icon={SparkleIcon} />
+        {title}
+      </TaskPill>
+      {child === undefined ? null : <Helper child={child} delegation={delegation} title={title} />}
+    </>
+  )
+}
+
 function PartView({ part, role, where }: { part: Part; role: "user" | "assistant"; where: Where }) {
   switch (part.type) {
     case "text":
@@ -320,31 +483,8 @@ function PartView({ part, role, where }: { part: Part; role: "user" | "assistant
           <PartContent partRef={part.providerMetadata.vibest.ref} version="" where={where} />
         </ChatFold>
       )
-    case "dynamic-tool": {
-      const { title, ref } = part.callProviderMetadata.vibest
-      const state = TOOL_STATE[part.state]
-
-      return (
-        <ChatFold
-          label={
-            <>
-              <Glyph icon={WrenchIcon} />
-              <Text weight="medium">{part.toolName}</Text>
-              {title === "" ? null : (
-                <Text mono size="xs" tone="muted" truncate>
-                  {title}
-                </Text>
-              )}
-              <Text size="xs" tone={state.tone}>
-                {state.label}
-              </Text>
-            </>
-          }
-        >
-          <PartContent partRef={ref} version={part.state} where={where} />
-        </ChatFold>
-      )
-    }
+    case "dynamic-tool":
+      return <ToolView part={part} where={where} />
 
     case "data-vibest-edit":
       return (
@@ -373,14 +513,38 @@ function PartView({ part, role, where }: { part: Part; role: "user" | "assistant
   }
 }
 
-function MessageView({ message, where }: { message: Schema.Message; where: Where }) {
-  return (
-    <ChatTurn role={message.role}>
-      {message.parts.map((part, i) => (
-        <PartView key={i} part={part} role={message.role} where={where} />
-      ))}
-    </ChatTurn>
-  )
+function MessageView({
+  message,
+  where,
+  delegation,
+}: {
+  message: Schema.Message
+  where: Where
+  delegation: Delegation
+}) {
+  const groups: Part[][] = []
+
+  for (const part of message.parts) {
+    const last = groups.at(-1)
+
+    if (runCommand(part) !== null || last === undefined || runCommand(last[0]!) !== null) groups.push([part])
+    else last.push(part)
+  }
+
+  return groups.map((parts, g) => {
+    const first = parts[0]!
+    const command = runCommand(first)
+
+    return command !== null && first.type === "dynamic-tool" ? (
+      <DelegatedRun command={command} delegation={delegation} key={g} part={first} where={where} />
+    ) : (
+      <ChatTurn key={g} role={message.role}>
+        {parts.map((part, i) => (
+          <PartView key={i} part={part} role={message.role} where={where} />
+        ))}
+      </ChatTurn>
+    )
+  })
 }
 
 const noReader = (loaded: Loaded | null) =>
@@ -390,7 +554,13 @@ const noReader = (loaded: Loaded | null) =>
   loaded.messages.length === 1 &&
   loaded.messages[0]?.id === "unsupported"
 
-function useConversation(where: Where, title: string, readOnly: boolean, summary: React.ReactNode) {
+function useConversation(
+  where: Where,
+  title: string,
+  readOnly: boolean,
+  summary: React.ReactNode,
+  delegation: Delegation,
+) {
   const { api } = useApp()
   const { transcript, failed: unread, loadOlder, echo, unecho } = useTranscript(where.sessionId, where.environmentId)
   const [text, setText] = useState("")
@@ -474,7 +644,7 @@ function useConversation(where: Where, title: string, readOnly: boolean, summary
           <Text tone="muted">No messages yet.</Text>
         ) : null}
         {transcript?.messages.map((message) => (
-          <MessageView key={message.id} message={message} where={where} />
+          <MessageView delegation={delegation} key={message.id} message={message} where={where} />
         ))}
         {transcript?.echoes.map((message, i) => (
           <ChatTurn key={i} role="user">
@@ -494,14 +664,16 @@ function Conversation({
   header,
   summary,
   readOnly,
+  delegation,
 }: {
   where: Where
   title: string
   header: (edits: Edits) => React.ReactNode
   summary: React.ReactNode
   readOnly: boolean
+  delegation: Delegation
 }) {
-  const chat = useConversation(where, title, readOnly, summary)
+  const chat = useConversation(where, title, readOnly, summary, delegation)
 
   return (
     <ChatView footer={chat.footer} header={header(chat.edits)} onScroll={chat.onScroll} scrollRef={chat.scroller}>
@@ -553,6 +725,13 @@ export function AgentView({
   return (
     <Conversation
       header={(edits) => <AgentHeader card={card} edits={edits} issuesOn={found.member} member={member} />}
+      delegation={{
+        sessions: found.group.sessions,
+        memberOf: (s) =>
+          found.group.members.find(
+            (m) => m.environmentId === s.session.environmentId && m.project.project.projectId === s.session.projectId,
+          ) ?? member,
+      }}
       key={sessionId}
       readOnly={card.session.session.state === "archived"}
       summary={<AgentSummary card={card} member={member} />}

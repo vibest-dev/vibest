@@ -167,10 +167,18 @@ export const lineCount = (text: string) => (text === "" ? 0 : text.replace(/\n$/
 
 const PATH_KEYS = ["file_path", "notebook_path", "path", "TargetFile", "Path", "AbsolutePath", "File"]
 
+const COMMAND_KEYS = ["command", "CommandLine"]
+
 const summaryInput = (input: Schema.Json): Schema.Json => {
   const path = field(input, PATH_KEYS)
+  const command = field(input, COMMAND_KEYS)
 
-  return path === undefined ? null : { path: cut(path) }
+  if (path === undefined && command === undefined) return null
+
+  return {
+    ...(path !== undefined && { path: cut(path) }),
+    ...(command !== undefined && { command: cut(command) }),
+  }
 }
 
 export const summary = (part: Part): Part => {

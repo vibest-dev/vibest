@@ -118,7 +118,7 @@ describe("transcript decoders", () => {
       type: "dynamic-tool",
       toolName: "Bash",
       toolCallId: "t",
-      input: null,
+      input: { command: "ls" },
       state: "output-available",
       output: null,
       callProviderMetadata: { vibest: { ref: "k:9", size: 19, title: "ls" } },
@@ -152,5 +152,35 @@ describe("transcript decoders", () => {
       state: "input-available",
       input: { path: "/work/repo/src/sum.ts" },
     })
+  })
+
+  it("a summary keeps the shell command of Claude's Bash and agy's run_command, even when the title is a description", () => {
+    const record = (i: number, value: Schema.Json) => ({ ref: `k:${i}`, text: JSON.stringify(value) })
+    const command = 'vibest run --title "Review" -- check it'
+
+    const claude = claudeTranscript([
+      record(0, {
+        type: "assistant",
+        uuid: "a",
+        message: {
+          content: [{ type: "tool_use", id: "t", name: "Bash", input: { command, description: "Start reviewer" } }],
+        },
+      }),
+    ])
+
+    const agy = agyTranscript([
+      record(0, {
+        type: "PLANNER_RESPONSE",
+        status: "DONE",
+        tool_calls: [{ name: "run_command", args: { CommandLine: command, toolSummary: "Start reviewer" } }],
+      }),
+    ])
+
+    for (const messages of [claude, agy]) {
+      const part = messages[0]!.parts.map(T.summary)[0]!
+
+      assert.deepInclude(part, { type: "dynamic-tool", input: { command } })
+      assert.strictEqual(part.type === "dynamic-tool" && part.callProviderMetadata.vibest.title, "Start reviewer")
+    }
   })
 })

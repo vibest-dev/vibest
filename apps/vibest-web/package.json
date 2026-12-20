@@ -30,6 +30,7 @@
     "@testing-library/user-event": "14.6.15",
     "@types/react": "19.3.4",
     "@types/react-dom": "19.3.0",
+    "@vibest/plugin-harnesses": "workspace:*",
     "@vibest/typescript": "workspace:*",
     "@vibest/vitest": "workspace:*",
     "@vitejs/plugin-react": "6.3.1",

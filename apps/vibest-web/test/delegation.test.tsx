@@ -1,0 +1,127 @@
+import { screen, waitFor, within } from "@testing-library/react"
+import { agyTranscript } from "@vibest/plugin-harnesses/agy-transcript"
+import { claudeTranscript } from "@vibest/plugin-harnesses/claude-transcript"
+import { Transcript as T } from "@vibest/schema/transcript"
+import { afterEach, describe, expect, it } from "vitest"
+
+import { connected, FINISHER, recorded, RUNNER, STUCK, transcriptPage } from "./fixtures.ts"
+import { mount } from "./harness.tsx"
+
+const TRANSCRIPT = `GET /api/experimental/session/${RUNNER}/transcript`
+
+const mounted: Array<ReturnType<typeof mount>> = []
+
+afterEach(async () => {
+  for (const app of mounted.splice(0)) await app.done()
+})
+
+const lines = (records: readonly object[]) =>
+  records.map((record, i) => ({ ref: `k:${i}`, text: JSON.stringify(record) }))
+
+const chained = <R extends { readonly uuid: string }>(records: readonly R[]) =>
+  records.map((record, i) => ({ ...record, parentUuid: records[i - 1]?.uuid ?? null }))
+
+const claudeCall = (id: string, command: string, result: string, isError = false) => [
+  {
+    type: "assistant",
+    uuid: `a-${id}`,
+    message: { content: [{ type: "tool_use", id, name: "Bash", input: { command, description: "Start a helper" } }] },
+  },
+  {
+    type: "user",
+    uuid: `u-${id}`,
+    message: { content: [{ type: "tool_result", tool_use_id: id, content: result, is_error: isError }] },
+  },
+]
+
+const ack = (sessionId: string) => JSON.stringify({ sessionId, environmentId: null })
+
+const open = async (messages: readonly T.Message[]) => {
+  const answers = recorded()
+
+  answers.set(
+    TRANSCRIPT,
+    transcriptPage(
+      messages.map((m) => ({ ...m, parts: m.parts.map(T.summary) })),
+      {},
+    ),
+  )
+
+  for (const part of messages.flatMap((m) => m.parts))
+    if (part.type === "dynamic-tool")
+      answers.set(`${TRANSCRIPT}?${new URLSearchParams({ part: part.callProviderMetadata.vibest.ref })}`, { part })
+
+  const app = mount(`/p/prj_000000000001TestTestTestTe/agents/${RUNNER}`, answers)
+
+  mounted.push(app)
+  await waitFor(() => expect(app.connections.length).toBe(1))
+  app.push(connected(1))
+
+  return app
+}
+
+describe("Delegated runs", () => {
+  it("Claude: a vibest run shows a pill and the helper it started, found by the session id it printed", async () => {
+    await open(
+      claudeTranscript(
+        lines(
+          chained([
+            { type: "user", uuid: "u0", message: { content: "Review it" } },
+            ...claudeCall("t1", 'vibest run --title "Review the rebase" -- check it', ack(FINISHER)),
+            ...claudeCall("t2", "vibest run --help", "Start a session on a task"),
+            ...claudeCall("t3", 'vibest run --title "Refused" -- x', "HarnessUnavailable", true),
+          ]),
+        ),
+      ),
+    )
+
+    const card = await waitFor(() => {
+      const found = document.querySelector<HTMLElement>("[data-slot=task-card]")
+
+      expect(found).not.toBeNull()
+
+      return found!
+    })
+
+    expect(screen.getByText("Review the rebase", { selector: "[data-slot=task-pill]" })).toBeDefined()
+    expect(
+      within(card)
+        .getByRole("link", { name: /Finisher/ })
+        .getAttribute("href"),
+    ).toContain(FINISHER)
+    expect(document.querySelectorAll("[data-slot=task-pill]")).toHaveLength(1)
+    expect(document.querySelectorAll("[data-slot=chat-fold]")).toHaveLength(2)
+  })
+
+  it("agy: a run_command that ran vibest run pairs with its helper and shows the helper's real state", async () => {
+    await open(
+      agyTranscript(
+        lines([
+          { type: "USER_INPUT", status: "DONE", content: "Delegate it" },
+          {
+            type: "PLANNER_RESPONSE",
+            status: "DONE",
+            tool_calls: [
+              {
+                name: "run_command",
+                args: { CommandLine: 'vibest run --title "Agy helper" -- go', toolSummary: "Start a helper" },
+              },
+            ],
+          },
+          { type: "GENERIC", status: "DONE", content: `started\n${ack(STUCK)}\n` },
+        ]),
+      ),
+    )
+
+    await waitFor(() => expect(document.querySelector("[data-slot=task-card]")?.textContent).toContain("Needs you"))
+    const card = document.querySelector<HTMLElement>("[data-slot=task-card]")!
+
+    expect(within(card).getByText("Agy helper")).toBeDefined()
+    expect(
+      within(card)
+        .getByRole("link", { name: /Stuck helper/ })
+        .getAttribute("href"),
+    ).toContain(STUCK)
+    expect(within(card).queryByText(/Done/)).toBeNull()
+  })
+})
