@@ -19,6 +19,7 @@ import {
   PEER,
   peer,
   PROJECT,
+  project,
   recorded,
   RUNNER,
   say,
@@ -777,6 +778,45 @@ describe("Review fixes", () => {
 
     expect(title.getAttribute("href")).toBe(`/p/${PROJECT}/agents/${PEER_RUNNER}?env=${PEER}`)
     expect(within(tile).getByRole("link", { name: "In progress I-1" }).getAttribute("href")).toBe(
+      `/p/${PROJECT}/issues/${issues[0]!.issueId}`,
+    )
+
+    await userEvent.click(title)
+
+    const header = await waitFor(() => {
+      const found = document.querySelector<HTMLElement>("[data-slot=chat-view] header")
+
+      expect(found?.textContent).toContain("Peer runner")
+
+      return found!
+    })
+
+    expect(within(header).getByRole("link", { name: "In progress I-1" }).getAttribute("href")).toBe(
+      `/p/${PROJECT}/issues/${issues[0]!.issueId}`,
+    )
+  })
+
+  it("opens an issue of a second clone of the same repository on that clone's own project", async () => {
+    const CLONE = "prj_000000000002TestTestTestTe"
+    const answers = recorded()
+    const fromClone = { ...issue(8, "From the clone", "todo", RUNNER), projectId: CLONE }
+
+    answers.set("GET /api/project", {
+      data: [project, { ...project, projectId: CLONE, directory: "/work/vibest-2" }],
+      cursor: {},
+    })
+    answers.set(`GET /api/issue#${CLONE}`, { data: [fromClone], cursor: {} })
+    answers.set(`GET /api/attention#${CLONE}`, { data: [], cursor: {} })
+
+    const app = open(`/p/${PROJECT}/issues`, answers)
+
+    await waitForConnection(app)
+    app.push(connected(1))
+
+    const row = await screen.findByRole("link", { name: /From the clone/ })
+
+    expect(row.getAttribute("href")).toBe(`/p/${CLONE}/issues/${fromClone.issueId}`)
+    expect(screen.getByRole("link", { name: /Live state/ }).getAttribute("href")).toBe(
       `/p/${PROJECT}/issues/${issues[0]!.issueId}`,
     )
   })

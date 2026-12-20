@@ -6,6 +6,7 @@ import {
   ISSUE_ORDER,
   issueLabel,
   openIssueCount,
+  type VibestIssue,
   type VibestIssueStatus,
 } from "@vibest/state/project-focus"
 import type { ProjectGroup, ProjectMember } from "@vibest/state/project-groups"
@@ -41,7 +42,8 @@ import { useEffect } from "react"
 import { useLive } from "../app.tsx"
 import { EmptyState, MachineChip, NotFound, Overview, StatusWord } from "./common.tsx"
 import {
-  memberOn,
+  issueOwner,
+  ownerOf,
   type PlacedIssue,
   type ProjectPlace,
   projectLink,
@@ -104,7 +106,7 @@ export function AgentTile({
 }: {
   card: AgentCard
   member: ProjectMember
-  issuesOn: (issueId: string) => ProjectMember
+  issuesOn: (issue: VibestIssue) => ProjectMember
   now: number
 }) {
   const s = card.session
@@ -143,7 +145,7 @@ export function AgentTile({
       {placed ? (
         <Inline gap="sm" wrap>
           {card.issues.map((issue) => (
-            <Chip key={issue.issueId} render={issueLink(issuesOn(issue.issueId), issue.issueId)}>
+            <Chip key={issue.issueId} render={issueLink(issuesOn(issue), issue.issueId)}>
               <IssueIcon status={issue.status} />
               I-{issue.number}
             </Chip>
@@ -175,8 +177,7 @@ function AgentsTab({ place }: { place: ProjectPlace }) {
   const { cards, issues } = useProjectData(place)
   const now = Date.now()
 
-  const issuesOn = (issueId: string) =>
-    memberOn(group, issues.find((i) => i.issueId === issueId)?.environmentId ?? place.member.environmentId)
+  const issuesOn = issueOwner(group, issues)
 
   const tiles = (list: readonly AgentCard[]) =>
     list.map((card) => (
@@ -184,7 +185,7 @@ function AgentsTab({ place }: { place: ProjectPlace }) {
         card={card}
         issuesOn={issuesOn}
         key={card.session.session.sessionId}
-        member={memberOn(group, card.session.session.environmentId)}
+        member={ownerOf(group, card.session.session)}
         now={now}
       />
     ))
@@ -222,7 +223,7 @@ function IssueRows({ issues, group }: { issues: readonly PlacedIssue[]; group: P
   return (
     <List>
       {issues.map((issue) => (
-        <ListRow key={issue.issueId} render={issueLink(memberOn(group, issue.environmentId), issue.issueId)}>
+        <ListRow key={issue.issueId} render={issueLink(ownerOf(group, issue), issue.issueId)}>
           <IssueIcon status={issue.status} />
           <Text nowrap tone="muted">
             I-{issue.number}

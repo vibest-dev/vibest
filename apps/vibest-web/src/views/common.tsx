@@ -26,7 +26,7 @@ import { CircleAlertIcon, CircleCheckIcon, InboxIcon } from "lucide-react"
 import type * as React from "react"
 
 import type { PlacedIssue, ProjectData } from "./project-data.ts"
-import { memberOn, useAt, useResolve } from "./project-data.ts"
+import { useAt, useResolve } from "./project-data.ts"
 
 const TONE = { idle: "muted", working: "info", blocked: "warning", done: "success", unknown: "muted" } as const
 
@@ -80,7 +80,7 @@ export function NotFound({
 }
 
 export function MachineChip({ group, environmentId }: { group: ProjectGroup; environmentId: string }) {
-  const label = memberOn(group, environmentId).label
+  const label = group.members.find((m) => m.environmentId === environmentId)?.label ?? null
 
   return label === null ? null : <Chip>{label}</Chip>
 }

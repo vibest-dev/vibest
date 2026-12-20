@@ -10,7 +10,7 @@ import {
   type VibestAttention,
   type VibestIssue,
 } from "@vibest/state/project-focus"
-import { activeProjectMember, type ProjectGroup, type ProjectMember, projectGroups } from "@vibest/state/project-groups"
+import { type ProjectGroup, type ProjectMember, projectGroups } from "@vibest/state/project-groups"
 import type { VibestSession } from "@vibest/state/vibest-model"
 import { watchState } from "@vibest/state/watch-state"
 import { toastManager } from "@vibest/ui"
@@ -43,13 +43,21 @@ export interface ProjectPlace {
 export const useGroup = (projectId: string, environmentId?: string): ProjectPlace | null => {
   const groups = useGroups()
   const group = groups.find((g) => memberOf(g, projectId, environmentId) !== undefined)
-  const member = activeProjectMember(group, null, environmentId)
+  const member = group && memberOf(group, projectId, environmentId)
 
   return group && member ? { group, member } : null
 }
 
-export const memberOn = (group: ProjectGroup, environmentId: string): ProjectMember =>
-  group.members.find((m) => m.environmentId === environmentId) ?? group.members[0]!
+export const ownerOf = (group: ProjectGroup, place: { projectId: string; environmentId: string }): ProjectMember =>
+  memberOf(group, place.projectId, place.environmentId) ?? group.members[0]!
+
+export const issueOwner =
+  (group: ProjectGroup, issues: readonly PlacedIssue[]) =>
+  (issue: VibestIssue): ProjectMember => {
+    const placed = issues.find((i) => i === issue)
+
+    return placed ? ownerOf(group, placed) : group.members[0]!
+  }
 
 export const projectLink = (member: ProjectMember) => ({
   params: { project: member.project.project.projectId },
