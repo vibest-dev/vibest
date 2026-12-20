@@ -263,7 +263,7 @@ for (const transport of ["unix", "tcp"] as const)
 
     test(transport, "session.launch uses only the HTTP target and rejects placement in the body", ({ a, b, request }) =>
       Effect.gen(function* () {
-        const launch = { agent: "coordinator", harness: "pi", runtime: "herdr" }
+        const launch = { harness: "pi", runtime: "herdr" }
 
         for (const dest of [a, b]) {
           const response = yield* request(

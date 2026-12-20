@@ -77,10 +77,10 @@ const started = (
   )
 
 describe("session.agent.choose", () => {
-  it.effect("an entry with no agent named runs as defaultAgent, and a spawned session is general", () =>
+  it.effect("with no agent named, an entry and a spawned session are general", () =>
     Effect.gen(function* () {
-      const entry = yield* started(facts(), { defaultAgent: "general" })
-      const spawned = yield* started(facts("ses_parent"), { defaultAgent: "coordinator" })
+      const entry = yield* started(facts())
+      const spawned = yield* started(facts("ses_parent"))
 
       assert.strictEqual(entry.agent, "general")
       assert.strictEqual(entry.harness, "claude")
@@ -89,15 +89,10 @@ describe("session.agent.choose", () => {
     }),
   )
 
-  it.effect("an entry with no agent named and no defaultAgent is refused, naming vibest onboard", () =>
+  it.effect("defaultAgent replaces general for an entry and a spawned session alike", () =>
     Effect.gen(function* () {
-      const refused = yield* Effect.flip(started(facts()))
-
-      assert.strictEqual(refused._tag, "SessionRefused")
-      assert.strictEqual(
-        "reason" in refused && refused.reason,
-        "no default agent is set; run vibest onboard to choose one, or pass --agent",
-      )
+      assert.strictEqual((yield* started(facts(), { defaultAgent: "coordinator" })).agent, "coordinator")
+      assert.strictEqual((yield* started(facts("ses_parent"), { defaultAgent: "coordinator" })).agent, "coordinator")
     }),
   )
 
@@ -113,7 +108,7 @@ describe("session.agent.choose", () => {
 
   it.effect("no plugin choosing an agent refuses the start with one plain reason", () =>
     Effect.gen(function* () {
-      const refused = yield* Effect.flip(started(facts("ses_parent"), { withoutAgent: true }))
+      const refused = yield* Effect.flip(started(facts(), { withoutAgent: true }))
 
       assert.strictEqual(refused._tag, "SessionRefused")
       assert.strictEqual("reason" in refused && refused.reason, "no plugin chose an agent; name one with --agent")

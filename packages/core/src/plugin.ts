@@ -459,7 +459,7 @@ export const makeHost = (options: { readonly timeout?: Duration.Input } = {}) =>
 
     const agent = Effect.fn("Plugins.agent")(function* (input: Omit<VibestPlugin.AgentChooseBefore, "agent">) {
       const entries = yield* admit("agent.experimental.choose.before")
-      const event: VibestPlugin.AgentChooseBefore = { ...input, agent: undefined }
+      const event: VibestPlugin.AgentChooseBefore = { ...input, agent: (yield* configured).defaultAgent }
 
       const choose = (draft: VibestPlugin.AgentChooseBefore) => {
         event.agent = draft.agent
@@ -479,16 +479,10 @@ export const makeHost = (options: { readonly timeout?: Duration.Input } = {}) =>
 
       if (stopped !== undefined) return yield* refusal(stopped)
 
-      if (event.agent === undefined && input.parentSessionId === undefined)
-        event.agent = (yield* configured).defaultAgent
-
       if (event.agent === undefined)
         return yield* new SessionRefused({
           plugin: "vibest",
-          reason:
-            input.parentSessionId === undefined
-              ? "no default agent is set; run vibest onboard to choose one, or pass --agent"
-              : "no plugin chose an agent; name one with --agent",
+          reason: "no plugin chose an agent; name one with --agent",
         })
 
       return event.agent

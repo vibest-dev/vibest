@@ -135,7 +135,9 @@ export const Info = Schema.Struct({
     Setting.annotate({ description: "The terminal runtime used when none is given and none is detected" }),
   ),
   defaultAgent: Schema.optional(
-    Setting.annotate({ description: "The agent definition a new root session runs as when none is given" }),
+    Setting.annotate({
+      description: "The agent definition a new session runs as when none is given (default general)",
+    }),
   ),
   providers: Schema.optional(ConfigProvider.Info.annotate({ description: "Model providers, keyed by provider id" })),
   codemode: Schema.optional(
