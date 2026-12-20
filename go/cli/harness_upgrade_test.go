@@ -36,7 +36,7 @@ func (w *upgradeWorld) info(id string) (string, string) {
 	if w.upgraded[id] {
 		version = w.after[id]
 	}
-	return "200 OK", `{"harnessId":"` + id + `","binary":"` + id + `","version":"` + version + `",` + harnessListing + `,"upgrade":{"type":"run","method":"self","path":"/h/.` + id + `/` + version + `/` + id + `","argv":["/h/bin/` + id + `","update"],"env":[{"name":"BUN_INSTALL","value":"/h/.bun"}],"cwd":"/h/.vibest"}}`
+	return "200 OK", `{"harnessId":"` + id + `","binary":"` + id + `","version":"` + version + `",` + harnessListing + `,"upgrade":{"type":"run","method":"self","path":"/h/.` + id + `/` + version + `/` + id + `","argv":["/h/bin/` + id + `","update"],"env":[{"name":"PNPM_HOME","value":"/h/pnpm"},{"name":"PATH","value":"/h/pnpm:/usr/bin"}],"cwd":"/h/.vibest"}}`
 }
 
 func (w *upgradeWorld) runner(step upgradeStep) (int, error) {
@@ -84,16 +84,16 @@ func TestHarnessUpgradeRunsExactlyThePlanAndReportsTheVersions(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(w.ran) != 1 || strings.Join(w.ran[0].Argv, " ") != "/h/bin/claude update" || strings.Join(w.ran[0].Env, " ") != "BUN_INSTALL=/h/.bun" || w.ran[0].Dir != "/h/.vibest" {
+	if len(w.ran) != 1 || strings.Join(w.ran[0].Argv, " ") != "/h/bin/claude update" || strings.Join(w.ran[0].Env, " ") != "PNPM_HOME=/h/pnpm PATH=/h/pnpm:/usr/bin" || w.ran[0].Dir != "/h/.vibest" {
 		t.Fatalf("ran %+v", w.ran)
 	}
 	row := report.Harnesses[0]
-	if !report.OK || row.State != "upgraded" || *row.Before != "2.1.353" || *row.After != "2.1.360" || *row.Method != "self" || *row.Path != "/h/.claude/2.1.360/claude" || strings.Join(row.Command, " ") != "BUN_INSTALL=/h/.bun /h/bin/claude update" || row.Sessions != 2 {
+	if !report.OK || row.State != "upgraded" || *row.Before != "2.1.353" || *row.After != "2.1.360" || *row.Method != "self" || *row.Path != "/h/.claude/2.1.360/claude" || strings.Join(row.Command, " ") != "PNPM_HOME=/h/pnpm PATH=/h/pnpm:/usr/bin /h/bin/claude update" || row.Sessions != 2 {
 		t.Fatalf("row %+v", row)
 	}
 	want := []string{
 		"claude 2.1.353 at /h/.claude/2.1.353/claude, installed by claude's own installer",
-		"Running: BUN_INSTALL=/h/.bun /h/bin/claude update",
+		"Running: PNPM_HOME=/h/pnpm PATH=/h/pnpm:/usr/bin /h/bin/claude update",
 		"claude upgraded: 2.1.353 → 2.1.360; vibestd now runs /h/.claude/2.1.360/claude",
 		"2 claude sessions that are running keep 2.1.353 until they end; sessions started from now on run 2.1.360.",
 	}

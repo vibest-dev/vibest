@@ -97,9 +97,7 @@ func upgradeMethodName(method api.HarnessUpgradeMethod, id string) string {
 func shownStep(plan api.HarnessUpgradePlanRun) []string {
 	var shown []string
 	for _, env := range plan.Env {
-		if env.Name != "PATH" {
-			shown = append(shown, env.Name+"="+env.Value)
-		}
+		shown = append(shown, env.Name+"="+env.Value)
 	}
 	return append(shown, plan.Argv...)
 }
@@ -107,9 +105,7 @@ func shownStep(plan api.HarnessUpgradePlanRun) []string {
 func shownCommand(plan api.HarnessUpgradePlanRun) string {
 	var words []string
 	for _, env := range plan.Env {
-		if env.Name != "PATH" {
-			words = append(words, env.Name+"="+update.ShellQuote(env.Value))
-		}
+		words = append(words, env.Name+"="+update.ShellQuote(env.Value))
 	}
 	for _, arg := range plan.Argv {
 		words = append(words, update.ShellQuote(arg))

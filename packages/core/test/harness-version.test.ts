@@ -1,13 +1,14 @@
 import { assert, describe, it } from "@effect/vitest"
+import { Bus, HarnessChanged } from "@vibest/core/bus"
 import { pathsLayer } from "@vibest/core/fakes/files"
 import { harnessesLayer } from "@vibest/core/fakes/harnesses"
 import * as FakeSpawner from "@vibest/core/fakes/spawner"
 import { memoryBus } from "@vibest/core/fakes/sqlite"
-import { Harness, startable } from "@vibest/core/harness"
+import { Harness, harnessGet, harnessList, startable } from "@vibest/core/harness"
 import type { Harness as HarnessPlugin } from "@vibest/plugin/builtin"
 import { EmbeddedAssets, Layout } from "@vibest/schema/layout"
 import { compareVersions, firstVersion } from "@vibest/schema/semver"
-import { ConfigProvider, Effect, Layer, Path } from "effect"
+import { ConfigProvider, Effect, Layer, Path, PubSub } from "effect"
 
 describe("compareVersions", () => {
   it("orders major, minor and patch numerically, and a pre-release before its release", () => {
@@ -80,7 +81,7 @@ const world = () => {
   })
 
   const layer = Harness.layer.pipe(
-    Layer.provide(memoryBus),
+    Layer.provideMerge(memoryBus),
     Layer.provideMerge(harnessesLayer([versioned])),
     Layer.provideMerge(Layer.effect(Layout, Layout.make("/home/vibest"))),
     Layer.provideMerge(Layer.succeed(EmbeddedAssets, () => ({ harnesses: "/shipped", skills: "/skills" }))),
@@ -131,6 +132,25 @@ describe("harness minimum version", () => {
       }).pipe(Effect.provide(w.layer))
     },
   )
+
+  it.effect("announces a harness outdated since vibestd started once an upgrade makes it available", () => {
+    const w = world()
+    w.install("1.4.9")
+
+    return Effect.gen(function* () {
+      const changes = yield* Effect.flatMap(Bus.Service, (bus) => bus.subscribe([HarnessChanged]))
+      assert.strictEqual((yield* harnessList)[0]!.status.type, "outdated")
+
+      w.install("1.5.0")
+      assert.strictEqual((yield* harnessGet("versioned")).status.type, "available")
+      yield* startable("versioned", null)
+      yield* harnessList
+      assert.deepStrictEqual(
+        (yield* PubSub.takeAll(changes)).map((event) => event.data),
+        [{ harness: "versioned" }],
+      )
+    }).pipe(Effect.provide(w.layer))
+  })
 
   it.effect("sees an update behind a shim that never changes", () => {
     const w = world()

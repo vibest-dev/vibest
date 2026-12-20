@@ -70,7 +70,14 @@ describe("upgradePlan", () => {
       )
 
       const miseNode = "/u/.local/share/mise/installs/node/22.1.0/lib/node_modules/tool/cli.js"
-      assert.strictEqual((yield* plan(miseNode)).type === "run" && (yield* plan(miseNode)).method, "npm")
+      assert.deepStrictEqual(
+        yield* plan(miseNode),
+        run(
+          "npm",
+          ["npm", "install", "-g", "--prefix", "/u/.local/share/mise/installs/node/22.1.0", "tool@latest"],
+          miseNode,
+        ),
+      )
 
       const mise = "/u/.local/share/mise/installs/claude/2.1.360/bin/claude"
       assert.deepStrictEqual(yield* plan(mise), run("mise", ["mise", "upgrade", "claude"], mise))

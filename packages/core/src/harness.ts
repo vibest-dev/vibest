@@ -106,6 +106,7 @@ export interface Interface {
   readonly path: Effect.Effect<string>
   readonly version: (id: string) => Effect.Effect<string | undefined>
   readonly upgrade: (id: string) => Effect.Effect<HarnessUpgradePlan | undefined>
+  readonly seen: (id: string, status: HarnessStatus) => Effect.Effect<void>
   readonly plugin: (id: string) => Effect.Effect<string, HarnessUnavailable>
   readonly setup: (id: string) => Effect.Effect<HarnessSetup | undefined, HarnessUnavailable>
   readonly install: (id: string, reviewed: string | null) => Effect.Effect<void, HarnessUnavailable>
@@ -381,6 +382,16 @@ export const make = Effect.gen(function* () {
     })
   })
 
+  const lastStatus = new Map<string, HarnessStatus["type"]>()
+
+  const seen = Effect.fn("Harness.seen")(function* (id: string, status: HarnessStatus) {
+    const before = lastStatus.get(id)
+    lastStatus.set(id, status.type)
+
+    if (before !== undefined && before !== "available" && status.type === "available")
+      yield* bus.publish(HarnessChanged, { harness: id })
+  })
+
   const keptTarget = (file: string) =>
     Effect.gen(function* () {
       const real = yield* fs.realPath(file)
@@ -432,6 +443,7 @@ export const make = Effect.gen(function* () {
     path: Effect.sync(() => runPath),
     version,
     upgrade,
+    seen,
     plugin,
     models: Effect.fn("Harness.models")(function* (id, provider, env) {
       const key = modelCacheKey(id, provider, env)
@@ -500,7 +512,7 @@ const linkStable = (fs: FileSystem.FileSystem, path: Path.Path, link: string, ta
 
 export const layer = Layer.effect(Service, make)
 
-const statusOf = Effect.fn("Harness.statusOf")(function* (
+const currentStatus = Effect.fn("Harness.currentStatus")(function* (
   definition: HarnessDefinition,
   installed: string | undefined,
 ) {
@@ -547,6 +559,11 @@ const statusOf = Effect.fn("Harness.statusOf")(function* (
 
   return status
 })
+
+const statusOf = (definition: HarnessDefinition, installed: string | undefined) =>
+  Effect.tap(currentStatus(definition, installed), (status) =>
+    Effect.flatMap(Service, (harness) => harness.seen(definition.id, status)),
+  )
 
 const definitionOf = (id: string) => Effect.flatMap(Harnesses.Service, (harnesses) => harnesses.get(id))
 
