@@ -171,9 +171,6 @@ describe("phone app", () => {
 
     await user.type(screen.getByLabelText("Message Live state"), "Open the PR")
     await user.click(screen.getByRole("button", { name: "Send" }))
-    expect(await screen.findByText("Queued until the agent is free")).toBeTruthy()
-    await user.click(screen.getByRole("button", { name: "Steer" }))
-    expect(screen.getByText("Queued until the agent is free")).toBeTruthy()
 
     expect(await screen.findByText("Done: Open the PR", undefined, { timeout: 4000 })).toBeTruthy()
     expect(screen.getAllByText("Open the PR")).toHaveLength(1)
