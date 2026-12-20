@@ -1,5 +1,5 @@
 import { createMemoryHistory } from "@tanstack/react-router"
-import { render } from "@testing-library/react"
+import { configure, render } from "@testing-library/react"
 import type { EventStream } from "@vibest/schema/event-stream"
 import { Cause, type Duration, Effect, Layer, ManagedRuntime, Predicate, Queue, Stream } from "effect"
 import { type HttpBody, HttpClient, HttpClientResponse, UrlParams } from "effect/http"
@@ -9,6 +9,10 @@ import { App, createAppRouter, newQueryClient } from "../src/app.tsx"
 import { LiveStore } from "../src/live.ts"
 import { invalidateFor } from "../src/queries.ts"
 import { recorded } from "./fixtures.ts"
+
+// Each test mounts the whole app: a chain of fetches and renders that takes most of a second warm and longer
+// for the first test of a file on a loaded CI runner, past the library's one-second default.
+configure({ asyncUtilTimeout: 5_000 })
 
 export interface Call {
   readonly route: string
