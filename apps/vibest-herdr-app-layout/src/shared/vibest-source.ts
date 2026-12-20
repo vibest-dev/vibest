@@ -164,6 +164,9 @@ export const worktreeOwners = async (projectId: string, environmentId: string) =
   )
 }
 
+export const issueOf = async (projectId: string, environmentId: string, issueId: string) =>
+  (await call("issue.get", { params: { issueId }, projectId, environmentId }))?.issue ?? null
+
 export const projectIssues = (projectId: string, environmentId: string) =>
   everyPage((cursor) => call("issue.list", { query: { limit: "500", cursor }, projectId, environmentId }))
 

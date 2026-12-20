@@ -32,6 +32,7 @@ import {
 import {
   attentionUi,
   type AutomationStep,
+  issueOf,
   replyAttention,
   resolveAttention,
   sessionResult,
@@ -71,6 +72,12 @@ interface AskContext {
   readonly harness: string
   readonly task: string
   readonly reply: string | null
+}
+
+interface AskIssue {
+  readonly number: number
+  readonly title: string
+  readonly status: string
 }
 
 const askKey = (item: VibestAttention): string => `${item.environmentId}:${item.attentionId}`
@@ -114,6 +121,7 @@ export default class Hub extends View {
   cx: AsyncContext
   uis: Map<string, ShownUi>
   contexts: Map<string, AskContext | null | "loading">
+  issues: Map<string, AskIssue | null | "loading">
   selected: string | null
   hovered: string | null
 
@@ -125,6 +133,7 @@ export default class Hub extends View {
     this.tiles = new ProjectTiles(cx)
     this.uis = new Map()
     this.contexts = new Map()
+    this.issues = new Map()
     this.selected = null
     this.hovered = null
 
@@ -240,6 +249,28 @@ export default class Hub extends View {
       )
 
       this.contexts.set(key, found)
+      task.notify()
+    })
+
+    return "loading"
+  }
+
+  issueOfItem(item: VibestAttention): AskIssue | null | "loading" {
+    if (item.issueId === null || checking()) return null
+
+    const key = `${item.environmentId}:${item.issueId}`
+
+    if (this.issues.has(key)) return this.issues.get(key)!
+
+    this.issues.set(key, "loading")
+    this.cx.spawn(async (task) => {
+      const found = await issueOf(item.projectId, item.environmentId, item.issueId!).then(
+        (issue): AskIssue | null =>
+          issue === null ? null : { number: issue.number, title: issue.title, status: issue.status },
+        (): AskIssue | null => null,
+      )
+
+      this.issues.set(key, found)
       task.notify()
     })
 
@@ -409,6 +440,13 @@ export default class Hub extends View {
   askDetail(t: Theme, state: VibestState, group: ProjectGroup | null, item: VibestAttention): Element {
     const machine = environmentName(environmentPlace(state, item.environmentId), "This machine")
     const context = this.contextOf(item)
+    const issue = this.issueOfItem(item)
+
+    const issueLine =
+      issue === null || issue === "loading"
+        ? null
+        : `I-${issue.number} · ${issue.title} · ${issue.status.replaceAll("_", " ")}`
+
     const shown = this.uiOf(item)
     const tree = shown?.state === "drawn" ? layout(shown.surface, shown.data) : null
     const sending = this.busy.has(askKey(item))
@@ -464,6 +502,9 @@ export default class Hub extends View {
               .child(`${group?.label ?? "Unknown project"} · ${machine} · ${ago(item.updatedAt, Date.now())}`),
           )
           .child(div().text_size(SECTION).font_semibold().text_color(t.foreground).child(item.summary)),
+      )
+      .when(issueLine !== null, (el) =>
+        el.child(this.part(t, "Issue", div().text_size(BODY).text_color(t.foreground).child(issueLine!))),
       )
       .when(asker !== null, (el) => el.child(asker!))
       .child(this.part(t, "Your answer", answer))
