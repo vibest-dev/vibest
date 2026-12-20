@@ -13,7 +13,7 @@
     "lint": "cd ../.. && oxlint apps/vibest-mobile"
   },
   "dependencies": {
-    "@expo/vector-icons": "^15.1.1",
+    "@expo/ui": "~58.2.0",
     "@legendapp/list": "3.10.0",
     "@tanstack/react-query": "5.108.9",
     "@vibest/app-api": "workspace:*",
@@ -22,10 +22,12 @@
     "effect": "catalog:",
     "expo": "58.1.4",
     "expo-constants": "~58.0.16",
+    "expo-haptics": "~58.0.8",
     "expo-linking": "~58.0.17",
     "expo-router": "~58.1.1",
     "expo-secure-store": "~58.0.3",
     "expo-status-bar": "~58.0.3",
+    "expo-symbols": "~58.0.5",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "react-native": "0.88.2",
