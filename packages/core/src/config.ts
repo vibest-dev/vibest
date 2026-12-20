@@ -17,6 +17,7 @@ export interface Loaded {
   readonly concurrency: Schema.Json | undefined
   readonly defaultHarness: string | undefined
   readonly defaultRuntime: string | undefined
+  readonly defaultAgent: string | undefined
   readonly providers: ConfigProvider.Info | undefined
   readonly codemode: ConfigCodemode.Info | undefined
   readonly worktree: ConfigWorktree.Info | undefined
@@ -31,6 +32,7 @@ export const empty: Loaded = {
   concurrency: undefined,
   defaultHarness: undefined,
   defaultRuntime: undefined,
+  defaultAgent: undefined,
   providers: undefined,
   codemode: undefined,
   worktree: undefined,
@@ -72,6 +74,7 @@ export const merge = (previous: Loaded, read: Read): Loaded => {
     concurrency: found.concurrencyInvalid ? previous.concurrency : found.concurrency,
     defaultHarness: found.defaultHarnessInvalid ? previous.defaultHarness : found.defaultHarness,
     defaultRuntime: found.defaultRuntimeInvalid ? previous.defaultRuntime : found.defaultRuntime,
+    defaultAgent: found.defaultAgentInvalid ? previous.defaultAgent : found.defaultAgent,
     providers: found.providersProblem === undefined ? found.providers : previous.providers,
     codemode: found.codemodeProblem === undefined ? found.codemode : previous.codemode,
     worktree: found.worktreeInvalid ? previous.worktree : found.worktree,

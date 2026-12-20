@@ -8,6 +8,7 @@ const commented = `// mine
   "url": "https://a//b/*c*/",
   "defaultRuntime": "rex",
   /* agent */ "defaultHarness": "pi",
+  "defaultAgent": "general",
 }
 `
 
@@ -19,8 +20,10 @@ describe("Config", () => {
     assert.deepStrictEqual(Schema.decodeUnknownSync(Config.Info)(raw), {
       defaultRuntime: "rex",
       defaultHarness: "pi",
+      defaultAgent: "general",
     })
     assert.strictEqual(found.defaultRuntime, "rex")
+    assert.strictEqual(found.defaultAgent, "general")
     assert.strictEqual(found.defaultHarness, "pi")
     assert.deepStrictEqual(found.problems, ['vibest.json key "url" is unknown and ignored'])
   })

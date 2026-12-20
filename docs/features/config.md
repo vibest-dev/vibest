@@ -13,6 +13,7 @@ ignored. Each capability below says what it is and when it counts as working.
 | `concurrency`    | Limits on how many sessions run at once, such as `[{ "max": 4 }]`                                                                         |
 | `defaultHarness` | The harness a new session uses when none is given                                                                                         |
 | `defaultRuntime` | The terminal runtime used when none is given and none is detected                                                                         |
+| `defaultAgent`   | The agent definition a new root session runs as when none is given                                                                        |
 | `providers`      | Model providers, keyed by provider id ([providers.md](providers.md))                                                                      |
 | `codemode`       | CodeMode settings: `vibest` lists the vibest operations it offers ([codemode.md](codemode.md))                                            |
 | `worktree`       | Where vibest makes new worktrees (CFG2)                                                                                                   |

@@ -134,6 +134,9 @@ export const Info = Schema.Struct({
   defaultRuntime: Schema.optional(
     Setting.annotate({ description: "The terminal runtime used when none is given and none is detected" }),
   ),
+  defaultAgent: Schema.optional(
+    Setting.annotate({ description: "The agent definition a new root session runs as when none is given" }),
+  ),
   providers: Schema.optional(ConfigProvider.Info.annotate({ description: "Model providers, keyed by provider id" })),
   codemode: Schema.optional(
     ConfigCodemode.Info.annotate({ description: "CodeMode settings: vibest lists the vibest operations it offers" }),
@@ -143,7 +146,7 @@ export const Info = Schema.Struct({
 
 export type Info = typeof Info.Type
 
-export const Defaults = Info.mapFields(Struct.pick(["defaultHarness", "defaultRuntime"])).annotate({
+export const Defaults = Info.mapFields(Struct.pick(["defaultHarness", "defaultRuntime", "defaultAgent"])).annotate({
   identifier: "ConfigDefaults",
 })
 
@@ -172,6 +175,8 @@ export interface Diagnosed {
   readonly defaultHarnessInvalid: boolean
   readonly defaultRuntime: string | undefined
   readonly defaultRuntimeInvalid: boolean
+  readonly defaultAgent: string | undefined
+  readonly defaultAgentInvalid: boolean
   readonly providers: ConfigProvider.Info | undefined
   readonly providersProblem: string | undefined
   readonly codemode: ConfigCodemode.Info | undefined
@@ -190,6 +195,8 @@ const EMPTY: Diagnosed = {
   defaultHarnessInvalid: false,
   defaultRuntime: undefined,
   defaultRuntimeInvalid: false,
+  defaultAgent: undefined,
+  defaultAgentInvalid: false,
   providers: undefined,
   providersProblem: undefined,
   codemode: undefined,
@@ -256,7 +263,7 @@ interface SettingRead {
 
 const settingOf = (
   value: Schema.Json | undefined,
-  key: "defaultHarness" | "defaultRuntime",
+  key: "defaultHarness" | "defaultRuntime" | "defaultAgent",
   problems: Array<string>,
 ): SettingRead => {
   if (value === undefined) return { value: undefined, invalid: false }
@@ -284,6 +291,7 @@ export const diagnose = (raw: Schema.Json): Diagnosed => {
       worktreeInvalid: true,
       defaultHarnessInvalid: true,
       defaultRuntimeInvalid: true,
+      defaultAgentInvalid: true,
       problems: ["vibest.json is not a JSON object; the last valid plugins and concurrency are kept"],
     }
 
@@ -392,6 +400,7 @@ export const diagnose = (raw: Schema.Json): Diagnosed => {
 
   const defaultHarness = settingOf(raw.defaultHarness, "defaultHarness", problems)
   const defaultRuntime = settingOf(raw.defaultRuntime, "defaultRuntime", problems)
+  const defaultAgent = settingOf(raw.defaultAgent, "defaultAgent", problems)
 
   return {
     plugins,
@@ -402,6 +411,8 @@ export const diagnose = (raw: Schema.Json): Diagnosed => {
     defaultHarnessInvalid: defaultHarness.invalid,
     defaultRuntime: defaultRuntime.value,
     defaultRuntimeInvalid: defaultRuntime.invalid,
+    defaultAgent: defaultAgent.value,
+    defaultAgentInvalid: defaultAgent.invalid,
     providers,
     providersProblem,
     codemode,

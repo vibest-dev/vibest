@@ -35,7 +35,7 @@ describe("Config", () => {
   it("a broken key or an unreadable file keeps the last valid value of each key", () => {
     const valid = Config.merge(Config.empty, {
       kind: "text",
-      text: '{ "plugins": ["./a.ts"], "concurrency": [{ "max": 2 }], "defaultHarness": "pi" }',
+      text: '{ "plugins": ["./a.ts"], "concurrency": [{ "max": 2 }], "defaultHarness": "pi", "defaultAgent": "general" }',
     })
 
     const brokenKey = Config.merge(valid, { kind: "text", text: '{ "plugins": 4, "concurrency": [{ "max": 3 }] }' })
@@ -45,6 +45,7 @@ describe("Config", () => {
     assert.isTrue(brokenKey.problems.some((problem) => problem.includes("last valid list is kept")))
     assert.strictEqual(brokenKey.defaultHarness, undefined)
     assert.strictEqual(Config.merge(valid, { kind: "text", text: '{ "defaultHarness": "" }' }).defaultHarness, "pi")
+    assert.strictEqual(Config.merge(valid, { kind: "text", text: '{ "defaultAgent": 1 }' }).defaultAgent, "general")
 
     const unparsable = Config.merge(valid, { kind: "text", text: "{ /* never" })
 
