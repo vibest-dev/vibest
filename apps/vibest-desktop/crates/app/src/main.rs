@@ -105,7 +105,16 @@ fn main() {
         };
         gpui_kit::open_window(options, cx, move |window, cx| {
             style::apply(window, cx);
-            cx.new(|cx| Desktop::watch(snapshots, start, calls, cx))
+            cx.new(|cx| {
+                let desktop = Desktop::watch(snapshots, start, calls, cx);
+                cx.observe_window_activation(window, |desktop: &mut Desktop, window, _| {
+                    if window.is_window_active() {
+                        desktop.activated();
+                    }
+                })
+                .detach();
+                desktop
+            })
         })
         .detach();
         cx.on_window_closed(|cx, _| cx.quit()).detach();

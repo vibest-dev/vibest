@@ -306,9 +306,9 @@ fn detail(desktop: &Desktop, ask: &OpenAsk, cx: &mut Context<Desktop>) -> AnyEle
     let age = ago(millis(&info.updated_at) as i64, now());
     let session = asker(group, info, environment_id);
     let issue = issue_line(&desktop.snapshot, info, environment_id);
-    let open = {
-        let target = ask_target(group, info, environment_id).map(|s| s.key());
-        let (group_key, session_key) = (group.key.clone(), target);
+    // Offered only when there is a session to open.
+    let open = ask_target(group, info, environment_id).map(|target| {
+        let (group_key, session_key) = (group.key.clone(), target.key());
         pill(
             format!("attention-open-{attention_id}"),
             "Open session",
@@ -317,9 +317,7 @@ fn detail(desktop: &Desktop, ask: &OpenAsk, cx: &mut Context<Desktop>) -> AnyEle
             cx,
         )
         .on_click(cx.listener(move |this, _, _, cx| {
-            if let Some(session_key) = &session_key {
-                this.sessions.insert(group_key.clone(), session_key.clone());
-            }
+            this.sessions.insert(group_key.clone(), session_key.clone());
             this.panel_full = false;
             this.open(
                 Page::Project {
@@ -330,7 +328,7 @@ fn detail(desktop: &Desktop, ask: &OpenAsk, cx: &mut Context<Desktop>) -> AnyEle
             );
         }))
         .test_support()
-    };
+    });
     let asked = session.map(|s| {
         let reply = (desktop.reply.key == s.key())
             .then(|| desktop.reply.text.clone())
@@ -411,8 +409,8 @@ fn detail(desktop: &Desktop, ask: &OpenAsk, cx: &mut Context<Desktop>) -> AnyEle
     });
     // "Open session" sits with the session that asks, or with the answer when there is none.
     let (open_by_asker, open_by_answer) = match has_asker {
-        true => (Some(open), None),
-        false => (None, Some(open)),
+        true => (open, None),
+        false => (None, open),
     };
     let asked = asked.map(|asked| match open_by_asker {
         Some(open) => asked.child(h_flex().justify_end().child(open)),
