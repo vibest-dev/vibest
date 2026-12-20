@@ -341,7 +341,7 @@ const make = Effect.gen(function* () {
     readonly focus: boolean
     readonly runtime: string | undefined
     readonly agent: string | undefined
-    readonly prompt: string | undefined
+    readonly prompt?: string | undefined
   }) {
     const { projectId: id, root, runtimeTarget } = input
     const current = yield* targetSession(id, input.sessionId, input.harnessSession)
@@ -518,7 +518,7 @@ const make = Effect.gen(function* () {
     readonly model: string | undefined
     readonly pid: number | undefined
     readonly agent: string | undefined
-    readonly prompt: string | undefined
+    readonly prompt?: string | undefined
   }) {
     const { projectId, directory, terminal } = input
     const initial = yield* targetSession(projectId, input.sessionId, input.harnessSession)
