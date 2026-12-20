@@ -3,7 +3,7 @@ import { memoryPluginHost } from "@vibest/cli/fakes/plugin-host"
 import { makePlugins } from "@vibest/cli/fakes/session"
 import { Agents } from "@vibest/core/agent/registry"
 import { harnessesLayer, runtimesLayer, subscriptionsLayer } from "@vibest/core/fakes/harnesses"
-import { DefaultHarness, type StartInput } from "@vibest/core/plugin"
+import { Defaults, type StartInput } from "@vibest/core/plugin"
 import { Plugin } from "@vibest/plugin/builtin"
 import { Effect } from "effect"
 
@@ -165,7 +165,9 @@ describe("session start: harness, provider and model are one group", () => {
   it.effect("4. with no harness yet, the configured default when available, else claude", () =>
     Effect.gen(function* () {
       const started = (saved: string | undefined, input: StartInput = event) =>
-        host((h) => h.service.start(input)).pipe(Effect.provideService(DefaultHarness, Effect.succeed(saved)))
+        host((h) => h.service.start(input)).pipe(
+          Effect.provideService(Defaults, Effect.succeed({ defaultHarness: saved, defaultAgent: undefined })),
+        )
 
       const plain = yield* started(undefined)
       assert.strictEqual(plain.harness, "claude")

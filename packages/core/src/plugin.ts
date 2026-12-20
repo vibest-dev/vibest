@@ -77,13 +77,20 @@ export const builtinsNode = LayerNode.make({
   deps: [],
 })
 
-export const DefaultHarness = Context.Reference<Effect.Effect<string | undefined>>("@vibest/Plugins/DefaultHarness", {
-  defaultValue: () => Effect.undefined,
+export interface ConfiguredDefaults {
+  readonly defaultHarness: string | undefined
+  readonly defaultAgent: string | undefined
+}
+
+const NO_DEFAULTS: ConfiguredDefaults = { defaultHarness: undefined, defaultAgent: undefined }
+
+export const Defaults = Context.Reference<Effect.Effect<ConfiguredDefaults>>("@vibest/Plugins/Defaults", {
+  defaultValue: () => Effect.succeed(NO_DEFAULTS),
 })
 
-export const defaultHarnessNode = LayerNode.make({
-  service: DefaultHarness,
-  layer: Layer.succeed(DefaultHarness, Effect.undefined),
+export const defaultsNode = LayerNode.make({
+  service: Defaults,
+  layer: Layer.succeed(Defaults, Effect.succeed(NO_DEFAULTS)),
   deps: [],
 })
 
@@ -225,7 +232,7 @@ export const makeHost = (options: { readonly timeout?: Duration.Input } = {}) =>
     const subscriptions = yield* Subscriptions.Service
     const hooks = yield* Hooks.Service
     const agents = yield* Agents.Service
-    const configuredHarness = yield* DefaultHarness
+    const configured = yield* Defaults
 
     const setUp = Effect.fnUntraced(function* (candidate: Loaded, stats: Stats, contextFor: ContextFor) {
       const plugin = candidate.plugin
@@ -472,10 +479,16 @@ export const makeHost = (options: { readonly timeout?: Duration.Input } = {}) =>
 
       if (stopped !== undefined) return yield* refusal(stopped)
 
+      if (event.agent === undefined && input.parentSessionId === undefined)
+        event.agent = (yield* configured).defaultAgent
+
       if (event.agent === undefined)
         return yield* new SessionRefused({
           plugin: "vibest",
-          reason: "no plugin chose an agent; name one with --agent",
+          reason:
+            input.parentSessionId === undefined
+              ? "no default agent is set; run vibest onboard to choose one, or pass --agent"
+              : "no plugin chose an agent; name one with --agent",
         })
 
       return event.agent
@@ -556,7 +569,7 @@ export const makeHost = (options: { readonly timeout?: Duration.Input } = {}) =>
         if (stopped !== undefined) return yield* refusal(stopped)
 
         if (event.harness === undefined) {
-          event.harness = defaultHarness(yield* configuredHarness, event.harnesses)
+          event.harness = defaultHarness((yield* configured).defaultHarness, event.harnesses)
 
           if (event.harness !== undefined) decisions.harness = "default"
         }
@@ -689,7 +702,7 @@ export const activationNode = LayerNode.make({
     Activation,
     Effect.map(makeHost(), (host) => ({ host, opened: host.holdNow() })),
   ),
-  deps: [Agents.node, Hooks.node, Subscriptions.node, defaultHarnessNode],
+  deps: [Agents.node, Hooks.node, Subscriptions.node, defaultsNode],
 })
 
 export const layer = Layer.effect(

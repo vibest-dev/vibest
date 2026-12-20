@@ -4,6 +4,7 @@ import { makePlugins } from "@vibest/cli/fakes/session"
 import { Agents } from "@vibest/core/agent/registry"
 import { testIdentity } from "@vibest/core/fakes/db"
 import { harnessesLayer, runtimesLayer, subscriptionsLayer } from "@vibest/core/fakes/harnesses"
+import { Defaults } from "@vibest/core/plugin"
 import { agentPlugin } from "@vibest/plugin-builtins/agent"
 import { Effect } from "effect"
 
@@ -21,6 +22,7 @@ const started = (
   options: {
     readonly replaceCoordinator?: boolean
     readonly withoutAgent?: boolean
+    readonly defaultAgent?: string
   } = {},
 ) =>
   makePlugins(options.withoutAgent === true ? [] : [agentCandidate]).pipe(
@@ -70,25 +72,38 @@ const started = (
     Effect.provide(runtimesLayer),
     Effect.provide(Agents.layer),
     Effect.provide(memoryPluginHost),
+    Effect.provideService(Defaults, Effect.succeed({ defaultHarness: undefined, defaultAgent: options.defaultAgent })),
     Effect.scoped,
   )
 
 describe("session.agent.choose", () => {
-  it.effect("an entry with no agent named is coordinator, and a spawned session is general", () =>
+  it.effect("an entry with no agent named runs as defaultAgent, and a spawned session is general", () =>
     Effect.gen(function* () {
-      const entry = yield* started(facts())
-      const spawned = yield* started(facts("ses_parent"))
+      const entry = yield* started(facts(), { defaultAgent: "general" })
+      const spawned = yield* started(facts("ses_parent"), { defaultAgent: "coordinator" })
 
-      assert.strictEqual(entry.agent, "coordinator")
+      assert.strictEqual(entry.agent, "general")
       assert.strictEqual(entry.harness, "claude")
       assert.strictEqual(entry.decisions.harness, "default")
       assert.strictEqual(spawned.agent, "general")
     }),
   )
 
+  it.effect("an entry with no agent named and no defaultAgent is refused, naming vibest onboard", () =>
+    Effect.gen(function* () {
+      const refused = yield* Effect.flip(started(facts()))
+
+      assert.strictEqual(refused._tag, "SessionRefused")
+      assert.strictEqual(
+        "reason" in refused && refused.reason,
+        "no default agent is set; run vibest onboard to choose one, or pass --agent",
+      )
+    }),
+  )
+
   it.effect("the chosen agent's definition sets the harness before session.start.before", () =>
     Effect.gen(function* () {
-      const decision = yield* started(facts(), { replaceCoordinator: true })
+      const decision = yield* started(facts(), { replaceCoordinator: true, defaultAgent: "coordinator" })
 
       assert.strictEqual(decision.agent, "coordinator")
       assert.strictEqual(decision.harness, "pi")
@@ -98,7 +113,7 @@ describe("session.agent.choose", () => {
 
   it.effect("no plugin choosing an agent refuses the start with one plain reason", () =>
     Effect.gen(function* () {
-      const refused = yield* Effect.flip(started(facts(), { withoutAgent: true }))
+      const refused = yield* Effect.flip(started(facts("ses_parent"), { withoutAgent: true }))
 
       assert.strictEqual(refused._tag, "SessionRefused")
       assert.strictEqual("reason" in refused && refused.reason, "no plugin chose an agent; name one with --agent")

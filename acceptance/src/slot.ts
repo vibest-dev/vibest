@@ -163,7 +163,7 @@ export class Slot {
   private async writeConfig(plugins: ReadonlyArray<string>) {
     await fs.writeFile(
       path.join(this.vibestHome, "vibest.json"),
-      `${JSON.stringify({ defaultHarness: "pi", plugins }, null, 2)}\n`,
+      `${JSON.stringify({ defaultHarness: "pi", defaultAgent: "coordinator", plugins }, null, 2)}\n`,
     )
   }
 

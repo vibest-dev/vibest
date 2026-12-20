@@ -176,7 +176,7 @@ describe("bare vibest --detach and non-TTY session.claim", () => {
         const hcEnv = { HC_TERMINAL_ID: "t1", HC_TERMINAL_SOCKET: "/tmp/hc.sock" }
 
         for (const flag of ["--detach", "-d"]) {
-          const r = yield* d.run([flag], hcEnv)
+          const r = yield* d.run([flag, "--agent", "coordinator"], hcEnv)
           assert.strictEqual(r.code, 0, `${flag}: ${r.stderr}`)
           assert.include(r.stdout, "session ses_11111111111111111111111111 is starting in herdr-core t2")
         }

@@ -215,6 +215,10 @@ export class World {
     const w = new World(root, profile, login, words)
 
     for (const dir of [w.vibestHome, path.join(root, "tmp")]) await fsPromises.mkdir(dir, { mode: 0o700 })
+    await fsPromises.writeFile(
+      path.join(w.vibestHome, "vibest.json"),
+      `${JSON.stringify({ defaultAgent: "coordinator" })}\n`,
+    )
     await claudeShadow(w.config.claude, profile)
     await fsPromises.mkdir(w.config.pi, { mode: 0o700 })
     await shellsKeepingTheWorld(w.shellDir, w.configHome, login.BASH_ENV)
