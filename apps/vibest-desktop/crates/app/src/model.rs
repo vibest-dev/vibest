@@ -1,7 +1,7 @@
 //! What the views show, derived from a [`Snapshot`] the way apps/vibest-web/src/views/project-data.ts derives it: the
 //! project groups (one per project, merged across machines), each group's attention, issues, agent cards and focus.
 
-use vibest_api::types::{AttentionInfo, AttentionInfoResolvedAt, IssueInfo, SessionState};
+use vibest_api::types::{IssueInfo, SessionState};
 use vibest_state::focus::{AgentCards, Attention, Focus, OpenAsk, agent_cards, focus_of, merge_issues, open_attention};
 use vibest_state::groups::{ProjectGroup, ProjectMember, project_groups};
 use vibest_state::model::{Session, SessionReply};
@@ -76,10 +76,6 @@ pub fn project_data<'s>(snapshot: &'s Snapshot, group: &ProjectGroup) -> Project
 /// Open attention across every project, in sidebar order.
 pub fn open_asks<'g, 's>(snapshot: &'s Snapshot, groups: &'g [ProjectGroup]) -> Vec<OpenAsk<'g, 's>> {
     open_attention(groups, |member| attention_of(snapshot, member))
-}
-
-pub fn is_open(info: &AttentionInfo) -> bool {
-    matches!(info.resolved_at, AttentionInfoResolvedAt::Null)
 }
 
 /// The sidebar's machine badge: "On a, b" for a project only on other machines, "Also on a" when this one has it too.
