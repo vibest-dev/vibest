@@ -1,12 +1,59 @@
 import { expect, test } from "vitest"
 
 import type { PanelFile } from "./panel-file.ts"
-import { closeItem, keepOnly, openItem, panelChild, patchPanel, projectPanel } from "./panel-state.ts"
+import {
+  closeItem,
+  keepOnly,
+  openItem,
+  panelChild,
+  patchPanel,
+  projectPanel,
+  visibleFile,
+  withPullStates,
+} from "./panel-state.ts"
 
 const initial = projectPanel({}, "a")
 const a: PanelFile = { path: "/repo/a.md", on: null }
 const b: PanelFile = { path: "/repo/b.md", on: null }
 const c = { path: "/repo/b.md", on: "mini" }
+
+test("a pull request tab shows in the PRs child and closes back to the PR list", () => {
+  const pull: PanelFile = {
+    path: "https://github.com/shop/web/pull/25",
+    on: null,
+    pull: { number: 25, state: "merged" },
+  }
+
+  const panel = openItem(openItem(initial, "prs"), pull)
+
+  expect(panelChild(panel.active)).toBe("prs")
+  expect(visibleFile(panel)).toBeNull()
+  expect(closeItem(panel, pull).active).toBe("prs")
+})
+
+test("a refresh updates open pull request tabs without changing preview or selection", () => {
+  const kept: PanelFile = { path: "https://github.com/shop/web/pull/25", on: null, pull: { number: 25, state: "open" } }
+
+  const preview: PanelFile = {
+    path: "https://github.com/shop/web/pull/26",
+    on: null,
+    pull: { number: 26, state: "open" },
+  }
+
+  const panel = openItem(openItem(openItem(initial, kept), kept, true), preview)
+
+  const states = new Map([
+    [kept.path, "merged" as const],
+    [preview.path, "closed" as const],
+  ])
+
+  const next = withPullStates(panel, states)
+
+  expect(next.files.map((f) => f.pull?.state)).toEqual(["merged", "closed"])
+  expect(next.preview?.pull?.state).toBe("closed")
+  expect(next.active).toEqual(next.preview)
+  expect(withPullStates(next, states)).toBe(next)
+})
 
 test("returning to a file tab restores its project's last inspector counts", () => {
   const first = patchPanel({ a: openItem(initial, a) }, "a", { badges: { agents: 2, issues: 5 } })

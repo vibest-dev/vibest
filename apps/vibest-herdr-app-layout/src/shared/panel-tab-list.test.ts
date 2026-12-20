@@ -14,7 +14,7 @@ import {
 } from "./panel-tab-list.ts"
 
 test("only some tabs are open until the user opens more", () => {
-  expect(ALL_TABS.filter((tab) => !openTabs([]).includes(tab))).toEqual(["notes", "library", "files", "changes"])
+  expect(ALL_TABS.filter((tab) => !openTabs([]).includes(tab))).toEqual(["notes", "library", "files", "changes", "prs"])
   expect(openTabs([])).toEqual(["overview", "agents", "issues"])
   expect(openTabs(["files", "bogus", "agents", "files"])).toEqual(["overview", "files", "agents"])
   expect(openTabs(["agents", "overview"])).toEqual(["overview", "agents"])

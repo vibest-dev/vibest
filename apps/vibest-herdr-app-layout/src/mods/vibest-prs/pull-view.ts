@@ -1,0 +1,310 @@
+import { relativeTime } from "@vibest/state/vibest-model"
+import { h_flex, HoverCard, TextView, v_flex } from "gpui-base"
+import { type Context, div, type Element, svg } from "gpui-kit"
+
+import { controlName } from "../../shared/control-name.ts"
+import { button, readable, tabItem } from "../../shared/controls.ts"
+import { pullColor, PULL_LABELS, type PullState } from "../../shared/github-pull.ts"
+import { icon, iconButton, INLINE_ICON } from "../../shared/icon-button.ts"
+import { BODY, META, TITLE } from "../../shared/text-size.ts"
+import type { Theme } from "../../shared/theme-colors.ts"
+import {
+  CARD_INSET_X,
+  CARD_INSET_Y,
+  CONTROL_INSET_X,
+  HEADING_HEIGHT,
+  INLINE_GAP,
+  INLINE_GAP_TIGHT,
+  PANEL_INSET,
+  RADIUS,
+  SECTION_GAP,
+  cardTab,
+} from "../../shared/tokens.ts"
+import { type PullDetail, shownOf } from "./prs-data.ts"
+import { lineCounts, pullIcon } from "./view.ts"
+
+export type PullSection = "description" | "changes" | "commits" | "checks" | "reviews"
+
+export interface PullUi {
+  readonly now: number
+  readonly url: string
+  readonly number: number
+  readonly state: PullState
+  readonly detail: PullDetail | null
+  readonly notice: string
+  readonly section: PullSection
+  readonly select: (section: PullSection, cx: Context) => void
+  readonly refresh: (cx: Context) => void
+}
+
+const CARD_DELAY = 300
+
+const copy = (t: Theme, id: string, label: string, text: string, color = t.muted): Element =>
+  button(id, controlName("Copy", label))
+    .flex_none()
+    .min_w(0)
+    .px(INLINE_GAP_TIGHT)
+    .rounded(RADIUS)
+    .text_color(color)
+    .cursor_pointer()
+    .hover((el) => el.bg(t.hover).text_color(t.foreground))
+    .tooltip("Copy " + label)
+    .on_click((_, cx) => cx.write_to_clipboard(text))
+    .child(div().truncate().child(text))
+
+const partial =
+  (t: Theme, id: string, text: string) =>
+  (el: Element): Element =>
+    text ? el.child(readable(id, text).px(CONTROL_INSET_X).text_size(META).text_color(t.dim)) : el
+
+const fileRows = (t: Theme, detail: PullDetail, id: string): Element[] =>
+  detail.files.map((file) =>
+    h_flex()
+      .id(`${id}-${file.path}`)
+      .min_w(0)
+      .h(HEADING_HEIGHT)
+      .px(CONTROL_INSET_X)
+      .gap(INLINE_GAP)
+      .items_center()
+      .child(svg(icon("file-text")).size(INLINE_ICON).flex_none().text_color(t.muted))
+      .child(div().flex_1().min_w(0).truncate().text_color(t.foreground).child(file.path))
+      .child(lineCounts(t, file.additions, file.deletions, META)),
+  )
+
+const changedFilesCard = (t: Theme, detail: PullDetail): Element =>
+  v_flex()
+    .w(360)
+    .max_h(320)
+    .p(PANEL_INSET)
+    .rounded(RADIUS)
+    .border_1()
+    .border_color(t.border)
+    .shadow_md()
+    .bg(t.popover)
+    .text_size(BODY)
+    .child(
+      readable("pull-files-title", "Changed Files")
+        .px(CONTROL_INSET_X)
+        .py(CARD_INSET_Y)
+        .text_size(META)
+        .text_color(t.muted),
+    )
+    .child(
+      v_flex()
+        .id("pull-files-card")
+        .min_h(0)
+        .overflow_y_scrollbar()
+        .children(fileRows(t, detail, "pull-card-file")),
+    )
+    .map(partial(t, "pull-card-more", shownOf(detail.files.length, detail.fileCount, "files")))
+
+const sectionTab = (t: Theme, ui: PullUi, section: PullSection, label: string, extra?: Element): Element =>
+  tabItem("pull-section-" + section, label, ui.section === section)
+    .flex_none()
+    .on_click((_, cx) => ui.select(section, cx))
+    .child(
+      h_flex()
+        .h(HEADING_HEIGHT)
+        .px(CONTROL_INSET_X)
+        .gap(INLINE_GAP_TIGHT)
+        .items_center()
+        .text_size(BODY)
+        .map((el) => cardTab(t, el, ui.section === section))
+        .cursor_pointer()
+        .child(label)
+        .when(!!extra, (el) => el.child(extra!)),
+    )
+
+const sections = (t: Theme, ui: PullUi, detail: PullDetail): Element => {
+  const count = (text: string) => div().text_color(t.dim).child(text)
+  const changes = sectionTab(t, ui, "changes", "Changes", lineCounts(t, detail.additions, detail.deletions))
+
+  return h_flex()
+    .id("pull-sections")
+    .flex_none()
+    .gap(INLINE_GAP_TIGHT)
+    .items_center()
+    .overflow_x_scroll()
+    .child(sectionTab(t, ui, "description", "Description"))
+    .child(
+      detail.files.length
+        ? HoverCard.new("pull-changes-card")
+            .anchor("bottom_left")
+            .open_delay(CARD_DELAY)
+            .close_delay(0)
+            .trigger(changes)
+            .content(changedFilesCard(t, detail))
+        : changes,
+    )
+    .child(sectionTab(t, ui, "commits", "Commits", count(String(detail.commitCount))))
+    .child(sectionTab(t, ui, "checks", "Checks", count(`${detail.passed}/${detail.checkCount}`)))
+    .child(sectionTab(t, ui, "reviews", "Reviews", detail.reviewCount ? count(String(detail.reviewCount)) : undefined))
+}
+
+const markdown = (id: string, text: string): Element => TextView.markdown(id, text).selectable(true)
+
+const listRow = (t: Theme, id: string) =>
+  h_flex().id(id).min_w(0).min_h(HEADING_HEIGHT).px(CONTROL_INSET_X).gap(INLINE_GAP).items_center()
+
+const empty = (t: Theme, text: string): Element => readable("pull-empty", text).px(CONTROL_INSET_X).text_color(t.muted)
+
+const CHECK_MARKS = {
+  pass: { name: "check", tone: "ansi2" },
+  fail: { name: "x", tone: "ansi1" },
+  pending: { name: "minus", tone: "ansi3" },
+} as const
+
+const sectionNote = (section: PullSection, detail: PullDetail): string => {
+  if (section === "changes") return shownOf(detail.files.length, detail.fileCount, "files")
+
+  if (section === "commits") return shownOf(detail.commits.length, detail.commitCount, "commits")
+
+  if (section === "checks") return shownOf(detail.checks.length, detail.checkCount, "checks")
+
+  return section === "reviews" ? shownOf(detail.reviews.length, detail.reviewCount, "reviews") : ""
+}
+
+const sectionBody = (t: Theme, ui: PullUi, detail: PullDetail): Element[] => {
+  switch (ui.section) {
+    case "description":
+      return [detail.body.trim() ? markdown("pull-body", detail.body) : empty(t, "No description provided.")]
+    case "changes":
+      return detail.files.length ? fileRows(t, detail, "pull-file") : [empty(t, "No changed files.")]
+    case "commits":
+      return detail.commits.length
+        ? detail.commits.map((commit) =>
+            listRow(t, "pull-commit-" + commit.oid)
+              .child(div().flex_none().text_size(META).text_color(t.dim).child(commit.oid))
+              .child(div().flex_1().min_w(0).truncate().text_color(t.foreground).child(commit.headline))
+              .when(!!commit.author, (el) =>
+                el.child(div().flex_none().text_size(META).text_color(t.muted).child(commit.author!)),
+              )
+              .child(div().flex_none().text_size(META).text_color(t.dim).child(relativeTime(commit.at, ui.now))),
+          )
+        : [empty(t, "No commits.")]
+    case "checks":
+      return detail.checks.length
+        ? detail.checks.map((check, i) =>
+            listRow(t, "pull-check-" + i)
+              .child(
+                svg(icon(CHECK_MARKS[check.state].name))
+                  .size(INLINE_ICON)
+                  .flex_none()
+                  .text_color(t[CHECK_MARKS[check.state].tone]),
+              )
+              .child(div().flex_1().min_w(0).truncate().text_color(t.foreground).child(check.name)),
+          )
+        : [empty(t, "No checks.")]
+    case "reviews":
+      return detail.reviews.length
+        ? detail.reviews.map((review, i) =>
+            v_flex()
+              .id("pull-review-" + i)
+              .gap(INLINE_GAP_TIGHT)
+              .px(CONTROL_INSET_X)
+              .py(CARD_INSET_Y)
+              .child(
+                h_flex()
+                  .gap(INLINE_GAP)
+                  .items_center()
+                  .child(
+                    div()
+                      .font_semibold()
+                      .text_color(t.foreground)
+                      .child(review.author ?? "ghost"),
+                  )
+                  .child(div().text_color(t.muted).child(review.state))
+                  .child(div().text_size(META).text_color(t.dim).child(relativeTime(review.at, ui.now))),
+              )
+              .when(!!review.body.trim(), (el) => el.child(markdown("pull-review-body-" + i, review.body))),
+          )
+        : [empty(t, "No reviews yet.")]
+  }
+}
+
+export const pullView = (t: Theme, ui: PullUi): Element => {
+  const { detail } = ui
+  const state = detail?.state ?? ui.state
+  const color = pullColor(t, state)
+
+  const header = h_flex()
+    .flex_none()
+    .h(HEADING_HEIGHT + PANEL_INSET)
+    .gap(INLINE_GAP)
+    .items_center()
+    .child(
+      h_flex()
+        .flex_none()
+        .h(HEADING_HEIGHT)
+        .px(CONTROL_INSET_X)
+        .gap(INLINE_GAP_TIGHT)
+        .items_center()
+        .rounded_full()
+        .bg(`${color}26`)
+        .text_color(color)
+        .child(pullIcon(t, state))
+        .child(readable("pull-state", PULL_LABELS[state])),
+    )
+    .child(readable("pull-number", `#${ui.number}`).text_color(t.muted))
+    .child(div().flex_1())
+    .child(
+      iconButton(t, "pull-copy-link", "mods/vibest-prs/link.svg", "Copy link", (cx) =>
+        cx.write_to_clipboard(ui.url),
+      ).tooltip("Copy link"),
+    )
+    .child(
+      iconButton(t, "pull-open", "mods/vibest-prs/external-link.svg", "Open on GitHub", (cx) =>
+        cx.open_url(ui.url),
+      ).tooltip("Open on GitHub"),
+    )
+    .child(iconButton(t, "pull-refresh", "mods/vibest-agents/refresh-cw.svg", "Refresh", ui.refresh).tooltip("Refresh"))
+
+  const page = v_flex()
+    .id("pull")
+    .size_full()
+    .min_h(0)
+    .p(PANEL_INSET)
+    .gap(SECTION_GAP)
+    .bg(t.background)
+    .text_size(BODY)
+    .text_color(t.foreground)
+    .child(header)
+
+  if (!detail)
+    return page.child(
+      readable("pull-note", ui.notice || "Loading pull request…")
+        .px(CONTROL_INSET_X)
+        .text_color(t.muted),
+    )
+
+  return page
+    .child(readable("pull-title", detail.title).px(CONTROL_INSET_X).text_size(TITLE).font_semibold())
+    .child(
+      h_flex()
+        .flex_none()
+        .min_w(0)
+        .px(CARD_INSET_X - INLINE_GAP_TIGHT)
+        .gap(INLINE_GAP_TIGHT)
+        .items_center()
+        .text_size(BODY)
+        .when(!!detail.author, (el) => el.child(copy(t, "pull-author", "author", detail.author!, t.foreground)))
+        .child(copy(t, "pull-head", "head branch", detail.head))
+        .child(div().flex_none().text_color(t.dim).child("→"))
+        .child(copy(t, "pull-base", "base branch", detail.base)),
+    )
+    .when(!!ui.notice, (el) =>
+      el.child(readable("pull-note", ui.notice).px(CONTROL_INSET_X).text_size(META).text_color(t.muted)),
+    )
+    .child(sections(t, ui, detail))
+    .child(
+      v_flex()
+        .id("pull-section-body")
+        .flex_1()
+        .min_h(0)
+        .gap(INLINE_GAP_TIGHT)
+        .px(CONTROL_INSET_X)
+        .overflow_y_scrollbar()
+        .children(sectionBody(t, ui, detail))
+        .map(partial(t, "pull-more", sectionNote(ui.section, detail))),
+    )
+}
