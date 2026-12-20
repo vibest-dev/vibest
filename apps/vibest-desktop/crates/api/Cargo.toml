@@ -7,10 +7,19 @@ publish.workspace = true
 rust-version.workspace = true
 
 [dependencies]
+bytes = "1"
+http-body-util = "0.1"
+hyper = { version = "1", features = ["client", "http1"] }
+hyper-util = { version = "0.1", features = ["tokio"] }
 json-serde = "1"
 regress = "0.12"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+tokio = { version = "1", features = ["net", "rt"] }
+
+[dev-dependencies]
+hyper = { version = "1", features = ["server"] }
+tokio = { version = "1", features = ["macros"] }
 
 [build-dependencies]
 prettyplease = "0.2"

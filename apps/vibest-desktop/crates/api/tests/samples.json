@@ -1,0 +1,481 @@
+{
+  "answers": {
+    "GET /api/environment": {
+      "environmentId": "00000000-0000-4000-8000-000000000001",
+      "data": [],
+      "cursor": {}
+    },
+    "GET /api/project": {
+      "data": [
+        {
+          "projectId": "prj_000000000001TestTestTestTe",
+          "directory": "/work/vibest",
+          "archivedAt": null,
+          "repositories": [
+            {
+              "path": "/work/vibest",
+              "identity": "github.com/acme/vibest"
+            }
+          ]
+        }
+      ],
+      "cursor": {}
+    },
+    "GET /api/session": {
+      "data": [
+        {
+          "environmentId": "00000000-0000-4000-8000-000000000001",
+          "sessionId": "ses_000000000001TestTestTestTe",
+          "projectId": "prj_000000000001TestTestTestTe",
+          "parentSessionId": null,
+          "title": "Spec writer",
+          "agent": "general",
+          "harness": "pi",
+          "provider": null,
+          "model": null,
+          "runtime": "herdr",
+          "directory": "/work/vibest",
+          "terminal": null,
+          "to": [],
+          "task": null,
+          "execution": null,
+          "state": "running",
+          "createdAt": 1,
+          "activeAt": 40
+        },
+        {
+          "environmentId": "00000000-0000-4000-8000-000000000001",
+          "sessionId": "ses_000000000002TestTestTestTe",
+          "projectId": "prj_000000000001TestTestTestTe",
+          "parentSessionId": null,
+          "title": "Stuck helper",
+          "agent": "general",
+          "harness": "pi",
+          "provider": null,
+          "model": null,
+          "runtime": "herdr",
+          "directory": "/work/vibest",
+          "terminal": null,
+          "to": [],
+          "task": null,
+          "execution": null,
+          "state": "running",
+          "createdAt": 1,
+          "activeAt": 30
+        },
+        {
+          "environmentId": "00000000-0000-4000-8000-000000000001",
+          "sessionId": "ses_000000000003TestTestTestTe",
+          "projectId": "prj_000000000001TestTestTestTe",
+          "parentSessionId": null,
+          "title": "Runner",
+          "agent": "general",
+          "harness": "pi",
+          "provider": null,
+          "model": null,
+          "runtime": "herdr",
+          "directory": "/work/vibest",
+          "terminal": null,
+          "to": [],
+          "task": null,
+          "execution": {
+            "executionId": 1,
+            "outcome": "completed",
+            "summary": "Rebased onto main",
+            "endedAt": 15
+          },
+          "state": "running",
+          "createdAt": 1,
+          "activeAt": 20
+        },
+        {
+          "environmentId": "00000000-0000-4000-8000-000000000001",
+          "sessionId": "ses_000000000004TestTestTestTe",
+          "projectId": "prj_000000000001TestTestTestTe",
+          "parentSessionId": null,
+          "title": "Finisher",
+          "agent": "general",
+          "harness": "pi",
+          "provider": null,
+          "model": null,
+          "runtime": "herdr",
+          "directory": "/work/vibest",
+          "terminal": null,
+          "to": [],
+          "task": null,
+          "execution": null,
+          "state": "running",
+          "createdAt": 1,
+          "activeAt": 10
+        }
+      ],
+      "cursor": {},
+      "environments": []
+    },
+    "GET /api/session/status": {
+      "ses_000000000001TestTestTestTe": {
+        "environmentId": "00000000-0000-4000-8000-000000000001",
+        "sessionId": "ses_000000000001TestTestTestTe",
+        "status": "working",
+        "git": null
+      },
+      "ses_000000000002TestTestTestTe": {
+        "environmentId": "00000000-0000-4000-8000-000000000001",
+        "sessionId": "ses_000000000002TestTestTestTe",
+        "status": "blocked",
+        "git": null
+      },
+      "ses_000000000003TestTestTestTe": {
+        "environmentId": "00000000-0000-4000-8000-000000000001",
+        "sessionId": "ses_000000000003TestTestTestTe",
+        "status": "working",
+        "git": null
+      },
+      "ses_000000000004TestTestTestTe": {
+        "environmentId": "00000000-0000-4000-8000-000000000001",
+        "sessionId": "ses_000000000004TestTestTestTe",
+        "status": "idle",
+        "git": null
+      }
+    },
+    "GET /api/harness": {
+      "data": [],
+      "cursor": {}
+    },
+    "GET /api/server/ping": {
+      "version": "test"
+    },
+    "GET /api/attention": {
+      "data": [
+        {
+          "attentionId": "att_000000000001TestTestTestTe",
+          "projectId": "prj_000000000001TestTestTestTe",
+          "sessionId": "ses_000000000001TestTestTestTe",
+          "issueId": null,
+          "summary": "Approve the web UI spec?",
+          "ui": null,
+          "createdAt": 5,
+          "updatedAt": 5,
+          "resolvedAt": null
+        }
+      ],
+      "cursor": {}
+    },
+    "GET /api/issue": {
+      "data": [
+        {
+          "issueId": "iss_000000000001TestTestTestTe",
+          "projectId": "prj_000000000001TestTestTestTe",
+          "number": 1,
+          "title": "Live state",
+          "status": "in_progress",
+          "sessions": [
+            {
+              "environmentId": "00000000-0000-4000-8000-000000000001",
+              "sessionId": "ses_000000000003TestTestTestTe"
+            }
+          ],
+          "artifacts": [],
+          "createdAt": 1,
+          "updatedAt": 1
+        },
+        {
+          "issueId": "iss_000000000002TestTestTestTe",
+          "projectId": "prj_000000000001TestTestTestTe",
+          "number": 2,
+          "title": "Web UI spec",
+          "status": "in_review",
+          "sessions": [
+            {
+              "environmentId": "00000000-0000-4000-8000-000000000001",
+              "sessionId": "ses_000000000004TestTestTestTe"
+            }
+          ],
+          "artifacts": [],
+          "createdAt": 1,
+          "updatedAt": 1
+        }
+      ],
+      "cursor": {}
+    },
+    "POST /api/attention/resolve": {
+      "data": [
+        {
+          "attentionId": "att_000000000001TestTestTestTe",
+          "projectId": "prj_000000000001TestTestTestTe",
+          "sessionId": "ses_000000000001TestTestTestTe",
+          "issueId": null,
+          "summary": "Approve the web UI spec?",
+          "ui": null,
+          "createdAt": 5,
+          "updatedAt": 5,
+          "resolvedAt": 9
+        }
+      ],
+      "cursor": {}
+    },
+    "GET /api/automation": {
+      "data": [
+        {
+          "automationId": "aut_000000000001TestTestTestTe",
+          "name": "PR gate",
+          "projectId": "prj_000000000001TestTestTestTe",
+          "actor": {
+            "type": "user"
+          },
+          "trigger": {
+            "type": "every",
+            "every": "5m"
+          },
+          "timeZone": "UTC",
+          "action": {
+            "type": "prompt",
+            "prompt": "Check the PR"
+          },
+          "status": "active",
+          "nextDueAt": 4000000000000,
+          "runCount": 3,
+          "failures": 0,
+          "lastOutcome": "fired",
+          "createdAt": 1,
+          "updatedAt": 1
+        }
+      ],
+      "cursor": {}
+    },
+    "POST /api/automation/aut_000000000001TestTestTestTe/pause": {
+      "automationId": "aut_000000000001TestTestTestTe",
+      "name": "PR gate",
+      "projectId": "prj_000000000001TestTestTestTe",
+      "actor": {
+        "type": "user"
+      },
+      "trigger": {
+        "type": "every",
+        "every": "5m"
+      },
+      "timeZone": "UTC",
+      "action": {
+        "type": "prompt",
+        "prompt": "Check the PR"
+      },
+      "status": "paused",
+      "nextDueAt": 4000000000000,
+      "runCount": 3,
+      "failures": 0,
+      "lastOutcome": "fired",
+      "createdAt": 1,
+      "updatedAt": 1
+    },
+    "POST /api/session/{sessionId}/send": {
+      "sessionId": "ses_000000000001TestTestTestTe",
+      "environmentId": "00000000-0000-4000-8000-000000000001"
+    },
+    "GET /api/experimental/session/{sessionId}/transcript": {
+      "messages": [
+        {
+          "id": "m1",
+          "role": "user",
+          "metadata": {
+            "harness": "pi"
+          },
+          "parts": [
+            {
+              "type": "text",
+              "text": "Hi"
+            }
+          ]
+        },
+        {
+          "id": "m2",
+          "role": "assistant",
+          "metadata": {
+            "harness": "pi"
+          },
+          "parts": [
+            {
+              "type": "reasoning",
+              "text": "",
+              "providerMetadata": {
+                "vibest": {
+                  "ref": "r1",
+                  "size": 10
+                }
+              }
+            },
+            {
+              "type": "dynamic-tool",
+              "toolName": "read",
+              "toolCallId": "t1",
+              "input": {
+                "path": "a.ts"
+              },
+              "state": "output-available",
+              "output": "ok",
+              "callProviderMetadata": {
+                "vibest": {
+                  "ref": "t1",
+                  "size": 10,
+                  "title": "a.ts"
+                }
+              }
+            },
+            {
+              "type": "dynamic-tool",
+              "toolName": "bash",
+              "toolCallId": "t2",
+              "input": {
+                "path": "ls"
+              },
+              "state": "input-available",
+              "callProviderMetadata": {
+                "vibest": {
+                  "ref": "t2",
+                  "size": 10,
+                  "title": "ls"
+                }
+              }
+            },
+            {
+              "type": "data-vibest-edit",
+              "data": {
+                "path": "a.ts",
+                "added": 3,
+                "removed": 1
+              }
+            },
+            {
+              "type": "data-vibest-notice",
+              "data": {
+                "kind": "compacted",
+                "text": "Compacted"
+              }
+            },
+            {
+              "type": "text",
+              "text": "Done"
+            }
+          ]
+        }
+      ],
+      "cursor": {
+        "before": "b1",
+        "after": "a1"
+      },
+      "replaced": false
+    }
+  },
+  "events": [
+    {
+      "eventId": "evt_000000000001TestTestTestTe",
+      "createdAt": 1,
+      "environmentId": "00000000-0000-4000-8000-000000000001",
+      "type": "server.connected",
+      "data": {
+        "stream": "s1"
+      }
+    },
+    {
+      "eventId": "evt_000000000002TestTestTestTe",
+      "createdAt": 2,
+      "environmentId": "00000000-0000-4000-8000-000000000001",
+      "type": "session.transcript.changed",
+      "data": {
+        "sessionId": "ses_000000000001TestTestTestTe"
+      }
+    },
+    {
+      "eventId": "evt_000000000003TestTestTestTe",
+      "createdAt": 3,
+      "environmentId": "00000000-0000-4000-8000-000000000001",
+      "type": "issue.updated",
+      "data": {
+        "issue": {
+          "issueId": "iss_000000000001TestTestTestTe",
+          "projectId": "prj_000000000001TestTestTestTe",
+          "number": 1,
+          "title": "Live state",
+          "status": "in_progress",
+          "sessions": [
+            {
+              "environmentId": "00000000-0000-4000-8000-000000000001",
+              "sessionId": "ses_000000000003TestTestTestTe"
+            }
+          ],
+          "artifacts": [],
+          "createdAt": 1,
+          "updatedAt": 1
+        }
+      }
+    },
+    {
+      "eventId": "evt_000000000004TestTestTestTe",
+      "createdAt": 4,
+      "environmentId": "00000000-0000-4000-8000-000000000001",
+      "type": "session.updated",
+      "data": {
+        "session": {
+          "environmentId": "00000000-0000-4000-8000-000000000001",
+          "sessionId": "ses_000000000003TestTestTestTe",
+          "projectId": "prj_000000000001TestTestTestTe",
+          "parentSessionId": null,
+          "title": "Runner",
+          "agent": "general",
+          "harness": "pi",
+          "provider": null,
+          "model": null,
+          "runtime": "herdr",
+          "directory": "/work/vibest",
+          "terminal": null,
+          "to": [],
+          "task": null,
+          "execution": {
+            "executionId": 1,
+            "outcome": "completed",
+            "summary": "Rebased onto main",
+            "endedAt": 15
+          },
+          "state": "running",
+          "createdAt": 1,
+          "activeAt": 20
+        }
+      }
+    },
+    {
+      "eventId": "evt_000000000005TestTestTestTe",
+      "createdAt": 5,
+      "environmentId": "00000000-0000-4000-8000-000000000001",
+      "type": "session.execution.completed",
+      "durable": {
+        "aggregateId": "ses_000000000003TestTestTestTe",
+        "seq": 5,
+        "version": 1
+      },
+      "data": {
+        "sessionId": "ses_000000000003TestTestTestTe",
+        "executionId": 5,
+        "reply": "Done"
+      }
+    }
+  ],
+  "errors": {
+    "ProtocolRejectedEncoded": {
+      "_tag": "ProtocolRejected",
+      "message": "vibestd speaks protocol 69; this client speaks 68",
+      "action": "vibest upgrade",
+      "protocol": 69,
+      "version": "0.0.4",
+      "method": "session.list",
+      "callerProtocol": "68"
+    },
+    "SessionNotFoundEncoded": {
+      "_tag": "SessionNotFound",
+      "message": "No session ses_0000 in this environment",
+      "sessionId": "ses_0000"
+    },
+    "ServerStoppingEncoded": {
+      "_tag": "ServerStopping",
+      "method": "session.list"
+    }
+  }
+}
