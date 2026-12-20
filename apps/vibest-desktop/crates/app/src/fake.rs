@@ -37,6 +37,8 @@ pub struct FakeData {
     pub automations: HashMap<String, Vec<AutomationInfo>>,
     /// Screen text by session id.
     pub screens: HashMap<String, String>,
+    /// The last reply's text by session id.
+    pub replies: HashMap<String, String>,
     /// A2UI messages by attention id.
     pub uis: HashMap<String, Vec<Value>>,
     /// Every call, as `"lists <environment>"`, `"attention <environment> <project>"` and so on.
@@ -208,6 +210,11 @@ impl Api for FakeApi {
     async fn screen(&self, environment_id: &str, session_id: &str) -> Result<String, Error> {
         self.call(format!("screen {environment_id} {session_id}"));
         self.0.borrow().screens.get(session_id).cloned().ok_or_else(not_running)
+    }
+
+    async fn last_reply(&self, environment_id: &str, session_id: &str) -> Result<Option<String>, Error> {
+        self.call(format!("reply {environment_id} {session_id}"));
+        Ok(self.0.borrow().replies.get(session_id).cloned())
     }
 
     async fn attention_ui(

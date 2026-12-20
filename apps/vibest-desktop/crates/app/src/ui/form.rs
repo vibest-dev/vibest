@@ -37,7 +37,6 @@ pub enum Form {
         data: Data,
         fields: HashMap<String, Field>,
         _changes: Vec<Subscription>,
-        answered: bool,
     },
 }
 
@@ -144,18 +143,13 @@ fn mount(surface: Surface, key: &AskKey, window: &mut Window, cx: &mut Context<D
         data,
         fields,
         _changes: changes,
-        answered: false,
     }
 }
 
 /// The drawn form, or None when there is none to draw (still loading, or the summary stands).
 pub fn answer(desktop: &Desktop, key: &AskKey, project_id: &str, cx: &mut Context<Desktop>) -> Option<AnyElement> {
     let Some(Form::Drawn {
-        surface,
-        data,
-        fields,
-        answered,
-        ..
+        surface, data, fields, ..
     }) = desktop.forms.get(key)
     else {
         return None;
@@ -166,7 +160,6 @@ pub fn answer(desktop: &Desktop, key: &AskKey, project_id: &str, cx: &mut Contex
         project_id,
         fields,
         sending: desktop.busy.contains(key),
-        answered: *answered,
     };
     Some(ui.node(&tree, cx))
 }
@@ -180,7 +173,6 @@ struct Ui<'a> {
     project_id: &'a str,
     fields: &'a HashMap<String, Field>,
     sending: bool,
-    answered: bool,
 }
 
 fn grown(el: Div, grow: bool) -> Div {
@@ -286,7 +278,7 @@ impl Ui<'_> {
                 blocked,
                 reply,
             } => {
-                let disabled = blocked.is_some() || reply.is_none() || self.sending || self.answered;
+                let disabled = blocked.is_some() || reply.is_none() || self.sending;
                 let (key, project_id, reply) = (self.key.clone(), self.project_id.to_string(), reply.clone());
                 h_flex()
                     .gap(px(INLINE_GAP))
@@ -295,9 +287,6 @@ impl Ui<'_> {
                         pill(self.name(name), label.clone(), *primary, disabled, cx)
                             .when(!disabled, |el| {
                                 el.on_click(cx.listener(move |this, _, _, cx| {
-                                    if let Some(Form::Drawn { answered, .. }) = this.forms.get_mut(&key) {
-                                        *answered = true;
-                                    }
                                     this.resolve(key.clone(), project_id.clone(), reply.clone(), cx);
                                 }))
                             })

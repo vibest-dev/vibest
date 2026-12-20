@@ -76,6 +76,7 @@ pub struct Live<A> {
     api: A,
     retry: Duration,
     wake: Arc<Notify>,
+    reread: Arc<Notify>,
     snapshot: Snapshot,
     publish: watch::Sender<Arc<Snapshot>>,
 }
@@ -88,10 +89,17 @@ impl<A: Api> Live<A> {
             api,
             retry,
             wake,
+            reread: Arc::new(Notify::new()),
             snapshot: Snapshot::default(),
             publish,
         };
         (live, receive)
+    }
+
+    /// Wakes the loop to read every environment's automations again: creating, pausing, removing or running one
+    /// emits no event.
+    pub fn reread_automations(&self) -> Arc<Notify> {
+        self.reread.clone()
     }
 
     fn send(&self) {
@@ -113,8 +121,20 @@ impl<A: Api> Live<A> {
 
     async fn follow(&mut self, mut events: A::Events) {
         let mut ready = false;
-        while let Some(event) = events.next().await {
-            let Ok(event) = event else { return };
+        loop {
+            // `next` holds no half-read frame across an await, so a reread may cut it short.
+            let event = tokio::select! {
+                event = events.next() => event,
+                () = self.reread.notified(), if ready => {
+                    let environments: Vec<String> = self.snapshot.automations.keys().cloned().collect();
+                    for environment_id in environments {
+                        self.read_automations(&environment_id).await;
+                    }
+                    self.send();
+                    continue;
+                }
+            };
+            let Some(Ok(event)) = event else { return };
             let mut changed = !ready;
             if !ready {
                 match self.api.inventory().await {

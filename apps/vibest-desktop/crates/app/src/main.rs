@@ -35,9 +35,10 @@ fn follow<A: Api + Clone + 'static>(
         .build()
         .expect("tokio runtime");
     let (live, snapshots) = Live::new(api.clone(), RETRY, wake);
+    let automations = live.reread_automations();
     publish.send(snapshots).expect("the window waits for the snapshots");
     let local = tokio::task::LocalSet::new();
-    local.spawn_local(serve(api, calls));
+    local.spawn_local(serve(api, calls, automations));
     runtime.block_on(local.run_until(live.run()));
 }
 

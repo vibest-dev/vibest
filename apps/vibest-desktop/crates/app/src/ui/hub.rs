@@ -15,17 +15,17 @@ use vibest_state::focus::OpenAsk;
 use vibest_state::model::{environment_place, millis};
 
 use super::parts::{bar, color, drag_area, icon_button, id, pane, pill, tile};
-use super::{AskKey, Desktop, Page, Tab, form};
+use super::{AskKey, Desktop, Page, Read, Tab, form};
 use crate::live::now;
-use crate::model::{
-    ago, ask_key, ask_sections, asker, automation_row, issue_line, latest_reply, open_asks, project_data,
-};
+use crate::model::{ago, ask_key, ask_sections, ask_target, asker, automation_row, issue_line, open_asks};
 use crate::style::{BODY, CARD_INSET_X, INLINE_GAP, META, RADIUS, SECTION, SECTION_GAP, TITLE, palette};
 use crate::theme::Palette;
 
 const PAGE_X: f32 = 16.;
 const LIST_WIDTH: f32 = 320.;
 const TABLE_ROW: f32 = 52.;
+/// The last message scrolls past this height (herdr-app vibest-hub REPLY_MAX).
+const REPLY_MAX: f32 = 240.;
 
 fn one_line(text: &str) -> String {
     text.split_whitespace().collect::<Vec<_>>().join(" ")
@@ -113,13 +113,21 @@ pub fn attention(desktop: &mut Desktop, window: &mut Window, cx: &mut Context<De
                 (
                     ask_key(a.ask.environment_id, a.ask.info),
                     a.ask.info.project_id.as_str().to_string(),
+                    asker(a.group, a.ask.info, a.ask.environment_id).map(Read::of),
                     a.ask.info.ui.is_some(),
                 )
             })
     };
-    if let Some((key, project_id, true)) = &chosen {
-        form::follow(desktop, key, project_id, window, cx);
-    }
+    let chosen = chosen.map(|(key, project_id, asker, form)| {
+        // A form answers its session; with none to send the answer to, vibestd refuses it, so none is offered.
+        if let Some(asker) = asker {
+            if form {
+                form::follow(desktop, &key, &project_id, window, cx);
+            }
+            desktop.follow_reply(asker, cx);
+        }
+        key
+    });
     let desktop: &Desktop = desktop;
     let p = palette(cx);
     let open: Vec<OpenAsk> = open_asks(&desktop.snapshot, &desktop.groups)
@@ -128,7 +136,7 @@ pub fn attention(desktop: &mut Desktop, window: &mut Window, cx: &mut Context<De
         .collect();
     let body = match &chosen {
         None => quiet("Nothing needs you right now.", p),
-        Some((selected, ..)) => {
+        Some(selected) => {
             let sections = ask_sections(&open);
             let list: Vec<AnyElement> = sections
                 .iter()
@@ -297,13 +305,10 @@ fn detail(desktop: &Desktop, ask: &OpenAsk, cx: &mut Context<Desktop>) -> AnyEle
     let machine = place.label.unwrap_or_else(|| "This machine".into());
     let age = ago(millis(&info.updated_at) as i64, now());
     let session = asker(group, info, environment_id);
-    let issues = match &desktop.project {
-        Some(data) if desktop.current().is_some_and(|(g, _)| g.key == group.key) => data.issues.clone(),
-        _ => project_data(&desktop.snapshot, group).issues,
-    };
-    let issue = issue_line(&issues, info, environment_id);
+    let issue = issue_line(&desktop.snapshot, info, environment_id);
     let open = {
-        let (group_key, session_key) = (group.key.clone(), session.map(|s| s.key()));
+        let target = ask_target(group, info, environment_id).map(|s| s.key());
+        let (group_key, session_key) = (group.key.clone(), target);
         pill(
             format!("attention-open-{attention_id}"),
             "Open session",
@@ -315,6 +320,7 @@ fn detail(desktop: &Desktop, ask: &OpenAsk, cx: &mut Context<Desktop>) -> AnyEle
             if let Some(session_key) = &session_key {
                 this.sessions.insert(group_key.clone(), session_key.clone());
             }
+            this.panel_full = false;
             this.open(
                 Page::Project {
                     key: group_key.clone(),
@@ -326,7 +332,10 @@ fn detail(desktop: &Desktop, ask: &OpenAsk, cx: &mut Context<Desktop>) -> AnyEle
         .test_support()
     };
     let asked = session.map(|s| {
-        let reply = latest_reply(s, &desktop.snapshot.state.replies);
+        let reply = (desktop.reply.key == s.key())
+            .then(|| desktop.reply.text.clone())
+            .flatten()
+            .filter(|text| !text.trim().is_empty());
         let task = s.session.task.clone().filter(|t| !t.trim().is_empty());
         let harness = {
             let h = &s.session.harness;
@@ -359,7 +368,11 @@ fn detail(desktop: &Desktop, ask: &OpenAsk, cx: &mut Context<Desktop>) -> AnyEle
             .when_some(reply, |el, reply| {
                 el.child(part(
                     "Last message",
-                    prose(format!("attention-reply-{attention_id}"), reply, p),
+                    div()
+                        .id(id(format!("attention-reply-{attention_id}")))
+                        .max_h(px(REPLY_MAX))
+                        .overflow_y_scroll()
+                        .child(prose(format!("attention-reply-text-{attention_id}"), reply, p)),
                     p,
                 ))
             })
@@ -380,10 +393,21 @@ fn detail(desktop: &Desktop, ask: &OpenAsk, cx: &mut Context<Desktop>) -> AnyEle
                     .flex_1()
                     .text_size(px(BODY))
                     .text_color(color(p.muted))
-                    .child("No form for this one. Answer in the session, in your own words."),
+                    .child(match info.session_id {
+                        Some(_) => "No form for this one. Answer in the session, in your own words.",
+                        None => "No session asked this, so there is no one to answer. Resolve it once it is done.",
+                    }),
             )
             .into_any_element(),
     };
+    let refusal = desktop.refusals.get(&key).map(|why| {
+        div()
+            .id(id(format!("refusal-{attention_id}")))
+            .text_size(px(META + 1.))
+            .text_color(color(p.issue_blocked))
+            .child(format!("vibest refused: {why}"))
+            .test_support()
+    });
     // "Open session" sits with the session that asks, or with the answer when there is none.
     let (open_by_asker, open_by_answer) = match has_asker {
         true => (Some(open), None),
@@ -434,6 +458,7 @@ fn detail(desktop: &Desktop, ask: &OpenAsk, cx: &mut Context<Desktop>) -> AnyEle
                 .children(open_by_answer),
             p,
         ))
+        .children(refusal)
         .into_any_element()
 }
 

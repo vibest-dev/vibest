@@ -2,9 +2,10 @@
 //! tests and fixture mode. The shapes are the web client's `promiseApi` (apps/vibest-web/src/api.ts).
 
 use std::future::Future;
+use std::sync::Arc;
 
 use serde_json::Value;
-use tokio::sync::{mpsc, oneshot};
+use tokio::sync::{Notify, mpsc, oneshot};
 use vibest_api::types::{
     AttentionInfo, AttentionResolveInput, AutomationInfo, EnvironmentInfo, EnvironmentInfoKind, Event, IssueInfo,
 };
@@ -40,6 +41,9 @@ pub trait Api {
     fn automations(&self, environment_id: &str) -> impl Future<Output = Result<Vec<AutomationInfo>, Error>>;
     /// The text on a session's terminal screen (`session.read`).
     fn screen(&self, environment_id: &str, session_id: &str) -> impl Future<Output = Result<String, Error>>;
+    /// The whole text of a session's last reply (`session.get`), when it has one.
+    fn last_reply(&self, environment_id: &str, session_id: &str)
+    -> impl Future<Output = Result<Option<String>, Error>>;
     /// The A2UI messages an open attention item's ui compiles to.
     fn attention_ui(
         &self,
@@ -65,6 +69,13 @@ pub enum Call {
         session_id: String,
         reply: oneshot::Sender<Option<String>>,
     },
+    LastReply {
+        environment_id: String,
+        session_id: String,
+        reply: oneshot::Sender<Option<String>>,
+    },
+    /// Read every environment's automations again: creating, pausing or running one emits no event.
+    RefreshAutomations,
     AttentionUi {
         environment_id: String,
         project_id: String,
@@ -76,15 +87,25 @@ pub enum Call {
         project_id: String,
         attention_id: String,
         message: Option<String>,
-        reply: oneshot::Sender<bool>,
+        /// What vibestd said when it refused.
+        reply: oneshot::Sender<Result<(), String>>,
     },
 }
 
 /// Where the window sends its calls.
 pub type Calls = mpsc::UnboundedSender<Call>;
 
-/// Answers each call until every sender is gone. A failed read answers None, a failed resolve false.
-pub async fn serve<A: Api>(api: A, mut calls: mpsc::UnboundedReceiver<Call>) {
+/// What vibestd said when it refused a call.
+fn refusal(error: &Error) -> String {
+    match error {
+        Error::Api { message, .. } => message.clone(),
+        other => other.to_string(),
+    }
+}
+
+/// Answers each call until every sender is gone. A failed read answers None, a failed resolve its refusal;
+/// `automations` wakes the connection loop to read the automations again.
+pub async fn serve<A: Api>(api: A, mut calls: mpsc::UnboundedReceiver<Call>, automations: Arc<Notify>) {
     while let Some(call) = calls.recv().await {
         match call {
             Call::Screen {
@@ -94,6 +115,14 @@ pub async fn serve<A: Api>(api: A, mut calls: mpsc::UnboundedReceiver<Call>) {
             } => {
                 let _ = reply.send(api.screen(&environment_id, &session_id).await.ok());
             }
+            Call::LastReply {
+                environment_id,
+                session_id,
+                reply,
+            } => {
+                let _ = reply.send(api.last_reply(&environment_id, &session_id).await.ok().flatten());
+            }
+            Call::RefreshAutomations => automations.notify_one(),
             Call::AttentionUi {
                 environment_id,
                 project_id,
@@ -111,7 +140,7 @@ pub async fn serve<A: Api>(api: A, mut calls: mpsc::UnboundedReceiver<Call>) {
                 reply,
             } => {
                 let done = api.resolve(&environment_id, &project_id, &attention_id, message).await;
-                let _ = reply.send(done.is_ok());
+                let _ = reply.send(done.map_err(|e| refusal(&e)));
             }
         }
     }
@@ -223,6 +252,11 @@ impl Api for Client {
     async fn screen(&self, environment_id: &str, session_id: &str) -> Result<String, Error> {
         let screen = self.session_read(&target(environment_id, None), session_id).await?;
         Ok(screen.text)
+    }
+
+    async fn last_reply(&self, environment_id: &str, session_id: &str) -> Result<Option<String>, Error> {
+        let result = self.session_get(&target(environment_id, None), session_id).await?;
+        Ok(result.reply.and_then(|reply| reply.text))
     }
 
     async fn attention_ui(

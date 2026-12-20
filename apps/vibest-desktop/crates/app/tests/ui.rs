@@ -55,7 +55,7 @@ fn open_with_calls(
     let (calls, received) = mpsc::unbounded_channel();
     let mut desktop = None;
     let window = cx.open_window(size(px(1200.), px(760.)), |window, cx| {
-        let view = cx.new(|_| Desktop::new(snapshot, start, calls));
+        let view = cx.new(|cx| Desktop::new(snapshot, start, calls, cx));
         desktop = Some(view.clone());
         Root::new(view, window, cx)
     });
@@ -249,4 +249,65 @@ fn a_new_snapshot_redraws_the_window(cx: &mut TestAppContext) {
         assert!(window.try_find("tab-overview").is_some());
     })
     .unwrap();
+}
+
+#[gpui_kit::test]
+fn the_first_snapshot_reads_the_selected_session_screen(cx: &mut TestAppContext) {
+    let snapshot = snapshot_of("machines");
+    let (_, _, mut calls) = open_with_calls(cx, snapshot, no_start());
+    let screen = std::iter::from_fn(|| calls.try_recv().ok()).any(|call| matches!(call, Call::Screen { .. }));
+    assert!(
+        screen,
+        "the home page reads its first session's screen without another event"
+    );
+}
+
+#[gpui_kit::test]
+fn a_refused_resolve_shows_why_and_can_be_tried_again(cx: &mut TestAppContext) {
+    let snapshot = snapshot_of("attention");
+    let groups = model::groups(&snapshot);
+    let asks = model::open_asks(&snapshot, &groups);
+    let first = model::ask_sections(&asks)[0].asks[0].ask.info.attention_id.to_string();
+    let (window, _, mut calls) = open_with_calls(cx, snapshot.clone(), no_start());
+    let resolve = |window: &mut gpui_kit::Window, cx: &mut gpui_kit::App| {
+        window.render_frame(cx);
+        window.click(format!("resolve-{first}"), cx);
+    };
+    cx.update_window(window.into(), |_, window, cx| {
+        window.render_frame(cx);
+        window.click("attention", cx);
+        resolve(window, cx);
+    })
+    .unwrap();
+    let reply = std::iter::from_fn(|| calls.try_recv().ok())
+        .find_map(|call| match call {
+            Call::Resolve { reply, .. } => Some(reply),
+            _ => None,
+        })
+        .expect("a resolve call");
+    reply.send(Err("a1 is already resolved".into())).unwrap();
+    cx.run_until_parked();
+    cx.update_window(window.into(), |_, window, cx| {
+        window.render_frame(cx);
+        assert!(
+            window.try_find(format!("refusal-{first}")).is_some(),
+            "the refusal shows"
+        );
+        resolve(window, cx);
+    })
+    .unwrap();
+    let again = std::iter::from_fn(|| calls.try_recv().ok()).any(|call| matches!(call, Call::Resolve { .. }));
+    assert!(again, "the item can be resolved again");
+}
+
+#[gpui_kit::test]
+fn the_automation_page_reads_the_automations_again(cx: &mut TestAppContext) {
+    let (window, _, mut calls) = open_with_calls(cx, snapshot_of("machines"), no_start());
+    cx.update_window(window.into(), |_, window, cx| {
+        window.render_frame(cx);
+        window.click("automation", cx);
+    })
+    .unwrap();
+    let reread = std::iter::from_fn(|| calls.try_recv().ok()).any(|call| matches!(call, Call::RefreshAutomations));
+    assert!(reread);
 }

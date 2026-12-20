@@ -246,3 +246,31 @@ async fn reads_the_issues_of_a_project_added_after_the_lists() {
         })
         .await;
 }
+
+#[tokio::test]
+async fn reads_the_automations_again_when_asked() {
+    let api = FakeApi::from_state_fixture(&fixture("machines")).unwrap();
+    let (live, mut snapshots) = Live::new(api.clone(), Duration::from_secs(3600), Arc::new(Notify::new()));
+    let reread = live.reread_automations();
+    LocalSet::new()
+        .run_until(async move {
+            tokio::task::spawn_local(live.run());
+            let snapshot = until(&mut snapshots, |s| s.state.note.is_empty() && !s.automations.is_empty()).await;
+            let reads = || {
+                api.0
+                    .borrow()
+                    .calls
+                    .iter()
+                    .filter(|c| c.starts_with("automations "))
+                    .count()
+            };
+            let before = reads();
+            reread.notify_one();
+            tokio::time::timeout(Duration::from_secs(5), snapshots.changed())
+                .await
+                .unwrap()
+                .unwrap();
+            assert_eq!(reads(), before + snapshot.automations.len());
+        })
+        .await;
+}

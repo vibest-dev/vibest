@@ -11,6 +11,7 @@ mod sidebar;
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::time::Duration;
 
 use gpui_kit::assets::IconName;
 use gpui_kit::base::TestSupportExt as _;
@@ -23,12 +24,12 @@ use gpui_kit::{
     AnyElement, Context, Entity, InteractiveElement, IntoElement, ParentElement, Render, Styled, Subscription, Window,
     div, px,
 };
-use tokio::sync::watch;
+use tokio::sync::{oneshot, watch};
 use vibest_state::groups::ProjectGroup;
 use vibest_state::model::{Session, shown_status};
 
 use crate::api::{Call, Calls};
-use crate::live::{Problem, Snapshot};
+use crate::live::{Problem, Snapshot, now};
 use crate::model::{self, ProjectData, ask_key, open_asks, project_data};
 use crate::style::{BODY, EDGE, palette};
 
@@ -61,13 +62,32 @@ pub enum Page {
 /// An attention item: (environment id, attention id).
 pub type AskKey = (String, String);
 
-/// The selected session's terminal screen, read with `session.read` when the session changes.
+/// A read of one session (its terminal screen, or its last reply), read again when the session changes.
 #[derive(Default)]
 struct Screen {
     /// The session's key and what it last showed (its activity and status), to read again when that changes.
     key: String,
     stamp: String,
     text: Option<String>,
+}
+
+/// What reading a session needs: its key and what it last showed, to read again when that changes, and where to ask.
+struct Read {
+    key: String,
+    stamp: String,
+    environment_id: String,
+    session_id: String,
+}
+
+impl Read {
+    fn of(session: &Session) -> Self {
+        Self {
+            key: session.key(),
+            stamp: format!("{}:{:?}", session.active_at(), shown_status(session)),
+            environment_id: session.environment_id().into(),
+            session_id: session.id().into(),
+        }
+    }
 }
 
 pub struct Desktop {
@@ -102,6 +122,12 @@ pub struct Desktop {
     closed_issues: bool,
     show_finished: bool,
     search: Option<(Entity<InputState>, Subscription)>,
+    /// The last reply of the session the selected attention item asks from (`session.get`).
+    reply: Screen,
+    /// What vibestd said when it refused to resolve an item; the item stays open to try again.
+    refusals: HashMap<AskKey, String>,
+    /// When the Automation page reads its list again: the next run it shows falls due then.
+    due: Option<i64>,
     /// Each project group's favicon on this machine, looked up once per group.
     favicons: HashMap<String, Option<PathBuf>>,
 }
@@ -110,7 +136,7 @@ pub struct Desktop {
 pub const TITLE_BAR: f32 = 40.;
 
 impl Desktop {
-    pub fn new(snapshot: Arc<Snapshot>, start: Start, calls: Calls) -> Self {
+    pub fn new(snapshot: Arc<Snapshot>, start: Start, calls: Calls, cx: &mut Context<Self>) -> Self {
         let mut desktop = Self {
             snapshot,
             page: Page::Home,
@@ -135,9 +161,13 @@ impl Desktop {
             closed_issues: false,
             show_finished: false,
             search: None,
+            reply: Screen::default(),
+            refusals: HashMap::new(),
+            due: None,
             favicons: HashMap::new(),
         };
         desktop.derive();
+        desktop.follow_screen(cx);
         desktop
     }
 
@@ -179,7 +209,7 @@ impl Desktop {
             }
         })
         .detach();
-        Self::new(first, start, calls)
+        Self::new(first, start, calls, cx)
     }
 
     pub fn set(&mut self, snapshot: Arc<Snapshot>, cx: &mut Context<Self>) {
@@ -187,6 +217,7 @@ impl Desktop {
         self.snapshot = snapshot;
         self.derive();
         self.follow_screen(cx);
+        self.follow_due(cx);
         cx.notify();
     }
 
@@ -199,7 +230,45 @@ impl Desktop {
         self.show_finished = false;
         self.derive();
         self.follow_screen(cx);
+        if self.page == Page::Automation {
+            let _ = self.calls.send(Call::RefreshAutomations);
+            self.follow_due(cx);
+        }
         cx.notify();
+    }
+
+    /// On the Automation page, reads the list again when the next run it shows falls due.
+    fn follow_due(&mut self, cx: &mut Context<Self>) {
+        if self.page != Page::Automation {
+            return;
+        }
+        let now = now();
+        let next = self
+            .snapshot
+            .automations
+            .values()
+            .flatten()
+            .filter_map(|a| serde_json::to_value(a).ok()?["nextDueAt"].as_f64())
+            .map(|at| at as i64)
+            .filter(|at| *at > now)
+            .min();
+        let Some(due) = next else { return };
+        if self.due == Some(due) {
+            return;
+        }
+        self.due = Some(due);
+        cx.spawn(async move |this, cx| {
+            // A second on, so the run has started when the list is read.
+            let wait = Duration::from_millis((due - now) as u64 + 1000);
+            cx.background_executor().timer(wait).await;
+            let _ = this.update(cx, |desktop, _| {
+                if desktop.due == Some(due) && desktop.page == Page::Automation {
+                    desktop.due = None;
+                    let _ = desktop.calls.send(Call::RefreshAutomations);
+                }
+            });
+        })
+        .detach();
     }
 
     fn toggle_sidebar(&mut self, cx: &mut Context<Self>) {
@@ -239,11 +308,15 @@ impl Desktop {
         }
     }
 
-    /// The selected session of a project: the one chosen last, else its first tab.
+    /// The selected session of a project: the one chosen last (a tab, or the session an attention item opened, which
+    /// may be a subagent), else its first tab.
     fn selected_session<'g>(&self, group: &'g ProjectGroup) -> Option<&'g Session> {
-        let tabs = Self::tabs_of(group);
         let chosen = self.sessions.get(&group.key);
-        tabs.iter().find(|s| chosen == Some(&s.key())).or(tabs.first()).copied()
+        group
+            .sessions
+            .iter()
+            .find(|s| chosen == Some(&s.key()))
+            .or_else(|| Self::tabs_of(group).first().copied())
     }
 
     fn select_session(&mut self, group_key: String, session_key: String, cx: &mut Context<Self>) {
@@ -257,32 +330,66 @@ impl Desktop {
         let Some(session) = self.current().and_then(|(group, _)| self.selected_session(group)) else {
             return;
         };
-        let (key, stamp) = (
-            session.key(),
-            format!("{}:{:?}", session.active_at(), shown_status(session)),
+        let read = Read::of(session);
+        self.read_session(
+            |desktop| &mut desktop.screen,
+            read,
+            |environment_id, session_id, reply| Call::Screen {
+                environment_id,
+                session_id,
+                reply,
+            },
+            cx,
         );
-        let (environment_id, session_id) = (session.environment_id().to_string(), session.id().to_string());
-        if self.screen.key == key && self.screen.stamp == stamp {
-            return;
-        }
-        if self.screen.key != key {
-            self.screen.text = None;
-        }
-        let (reply, answer) = tokio::sync::oneshot::channel();
-        let call = Call::Screen {
+    }
+
+    /// Reads the last reply of the session an attention item asks from, when it changed since the last read.
+    fn follow_reply(&mut self, read: Read, cx: &mut Context<Self>) {
+        self.read_session(
+            |desktop| &mut desktop.reply,
+            read,
+            |environment_id, session_id, reply| Call::LastReply {
+                environment_id,
+                session_id,
+                reply,
+            },
+            cx,
+        );
+    }
+
+    /// Reads a session into `slot` when it changed since the slot's last read; an answer lands only when nothing
+    /// newer was asked meanwhile.
+    fn read_session(
+        &mut self,
+        slot: fn(&mut Self) -> &mut Screen,
+        read: Read,
+        call: fn(String, String, oneshot::Sender<Option<String>>) -> Call,
+        cx: &mut Context<Self>,
+    ) {
+        let Read {
+            key,
+            stamp,
             environment_id,
             session_id,
-            reply,
-        };
-        (self.screen.key, self.screen.stamp) = (key.clone(), stamp.clone());
-        if self.calls.send(call).is_err() {
+        } = read;
+        let screen = slot(self);
+        if screen.key == key && screen.stamp == stamp {
+            return;
+        }
+        if screen.key != key {
+            screen.text = None;
+        }
+        (screen.key, screen.stamp) = (key.clone(), stamp.clone());
+        let (reply, answer) = oneshot::channel();
+        if self.calls.send(call(environment_id, session_id, reply)).is_err() {
             return;
         }
         cx.spawn(async move |this, cx| {
             let text = answer.await.ok().flatten();
             let _ = this.update(cx, |desktop, cx| {
-                if desktop.screen.key == key && desktop.screen.stamp == stamp {
-                    desktop.screen.text = text;
+                let screen = slot(desktop);
+                if screen.key == key && screen.stamp == stamp {
+                    screen.text = text;
                     cx.notify();
                 }
             });
@@ -295,6 +402,7 @@ impl Desktop {
         if !self.busy.insert(key.clone()) {
             return;
         }
+        self.refusals.remove(&key);
         let (reply, answer) = tokio::sync::oneshot::channel();
         let call = Call::Resolve {
             environment_id: key.0.clone(),
@@ -306,13 +414,20 @@ impl Desktop {
         let _ = self.calls.send(call);
         cx.notify();
         cx.spawn(async move |this, cx| {
-            let done = answer.await.unwrap_or(false);
+            let done = answer
+                .await
+                .unwrap_or_else(|_| Err("vibest stopped before it answered.".into()));
             let _ = this.update(cx, |desktop, cx| {
                 desktop.busy.remove(&key);
-                if done {
-                    desktop.done.insert(key.clone());
-                    desktop.forms.remove(&key);
-                    desktop.derive();
+                match done {
+                    Ok(()) => {
+                        desktop.done.insert(key.clone());
+                        desktop.forms.remove(&key);
+                        desktop.derive();
+                    }
+                    Err(refusal) => {
+                        desktop.refusals.insert(key.clone(), refusal);
+                    }
                 }
                 cx.notify();
             });

@@ -201,17 +201,44 @@ pub fn asker<'g>(group: &'g ProjectGroup, info: &AttentionInfo, environment_id: 
     group.sessions.iter().find(|s| s.is(environment_id, id))
 }
 
-/// "I-1 · Launch film v2 · in review": the issue an attention item is about.
-pub fn issue_line(issues: &[PlacedIssue], info: &AttentionInfo, environment_id: &str) -> Option<String> {
-    let id = info.issue_id.as_ref()?;
-    let issue = issues
+/// The session "Open session" shows: the one that asks, else the project's first top-level session on the item's
+/// machine (herdr-app hub-format.ts attentionTarget).
+pub fn ask_target<'g>(group: &'g ProjectGroup, info: &AttentionInfo, environment_id: &str) -> Option<&'g Session> {
+    if info.session_id.is_some() {
+        return asker(group, info, environment_id);
+    }
+    group
+        .tops
         .iter()
-        .find(|i| i.environment_id == environment_id && i.issue.issue_id.as_str() == id.as_str())?;
-    let status = serde_json::to_value(issue.issue.status).ok()?;
+        .chain(group.sessions.iter().filter(|s| s.parent.is_none()))
+        .find(|s| s.environment_id() == environment_id && s.session.project_id.as_str() == info.project_id.as_str())
+}
+
+/// "I-1 · Launch film v2 · in review": the issue an attention item is about, as project_data would merge it.
+pub fn issue_line(snapshot: &Snapshot, info: &AttentionInfo, environment_id: &str) -> Option<String> {
+    let id = info.issue_id.as_ref()?;
+    let linked = |issue: &IssueInfo| issue.issue_id.as_str() == id.as_str();
+    let listed: Vec<IssueInfo> = snapshot
+        .issues
+        .get(&(environment_id.to_string(), info.project_id.as_str().to_string()))
+        .into_iter()
+        .flatten()
+        .filter(|i| linked(i))
+        .cloned()
+        .collect();
+    let updates: Vec<IssueInfo> = snapshot
+        .state
+        .issues
+        .iter()
+        .filter(|u| u.environment_id == environment_id && linked(&u.issue))
+        .map(|u| u.issue.clone())
+        .collect();
+    let issue = merge_issues(&listed, &updates).pop()?;
+    let status = serde_json::to_value(issue.status).ok()?;
     Some(format!(
         "I-{} · {} · {}",
-        issue.issue.number,
-        issue.issue.title,
+        issue.number,
+        issue.title,
         status.as_str().unwrap_or_default().replace('_', " ")
     ))
 }
