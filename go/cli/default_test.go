@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"os"
 	"path/filepath"
 	"reflect"
 	"strings"
@@ -307,6 +308,17 @@ func TestDefaultPromptGoesToLaunchAndClaim(t *testing.T) {
 	}
 	if _, ok := parsedBody(t, bodies["/api/session/claim"]).Get("prompt"); ok {
 		t.Fatal("a start without -- carries a prompt")
+	}
+}
+
+func TestBareVibestRefusesAnAgentsPromptBeforeTheServer(t *testing.T) {
+	env := isolatedEnv(t, "VIBEST_SESSION_ID=ses_caller")
+	got := invocation{bin: vibestBin, args: []string{"--", "-"}, env: env, stdin: []byte("fix the login page")}.run(t)
+	if got.Code != 1 || !strings.HasPrefix(got.Stderr, "Forbidden: bare vibest takes a prompt only from the user") || !strings.Contains(got.Stderr, "vibest run") || got.Stdout != "" {
+		t.Fatalf("%+v", got)
+	}
+	if _, err := os.Stat(filepath.Join(env[2][len("VIBEST_HOME="):], "vibest.sock")); err == nil {
+		t.Fatal("vibestd was started")
 	}
 }
 

@@ -35,6 +35,8 @@ func defaultCommand() *Command {
 	}
 }
 
+var agentPrompt = guidance("Forbidden", "bare vibest takes a prompt only from the user", "An agent starts work with vibest run and messages a session with vibest send.", "caller")
+
 type entryArgs struct {
 	Resume   *string
 	Continue bool
@@ -77,6 +79,9 @@ func defaultEntry(m *Matches) int {
 		Runtime:  m.Optional("runtime"),
 	}
 	if given, ok := m.Value("prompt"); ok {
+		if _, agent := sock.AgentSessionFromEnv(); agent {
+			return exitText(agentPrompt)
+		}
 		prompt, err := readTextInput(given, "prompt")
 		if err != nil {
 			return exitWith(err)
