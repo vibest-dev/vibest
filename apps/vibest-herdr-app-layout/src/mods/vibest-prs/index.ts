@@ -1,10 +1,10 @@
+import { relativeTime } from "@vibest/state/vibest-model"
 import { type AsyncContext, type Element, type Task, View } from "gpui-kit"
 import { checking, exec } from "herdr"
 
 import { findNode, WORKSPACE } from "../../shared/layout-tree.ts"
 import { liveLayout } from "../../shared/live-layout.ts"
 import { panelShows } from "../../shared/panel-tabs.ts"
-import { relativeTime } from "../../shared/session-ui.ts"
 import { themeColors } from "../../shared/theme-colors.ts"
 import { projectIssues, SharedVibestState, worktreeOwners } from "../../shared/vibest-source.ts"
 import { worktreePlace } from "../../shared/worktree-place.ts"

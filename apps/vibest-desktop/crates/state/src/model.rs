@@ -1,0 +1,279 @@
+//! vibest-model.ts and project-status.ts.
+
+use serde::Serialize;
+use vibest_api::types::{
+    EnvironmentInfo, EnvironmentInfoKind, EnvironmentInfoStatus, IssueInfo, ProjectInfo, SessionInfo,
+};
+
+pub use vibest_api::types::SessionStatusStatus as AgentStatus;
+
+use crate::harness::HarnessList;
+
+pub const NOT_CONNECTED: &str = "Not connected to vibest";
+pub const MODS_OUTDATED: &str = "The vibest mods need updating to match vibest";
+pub const REFUSED: &str = "vibest refused the connection";
+
+pub fn cannot_watch(note: &str) -> bool {
+    [NOT_CONNECTED, MODS_OUTDATED, REFUSED].contains(&note)
+}
+
+pub fn session_key(environment_id: &str, session_id: &str) -> String {
+    format!("{environment_id}:{session_id}")
+}
+
+/// A timestamp in milliseconds; Effect encodes a non-finite number as "Infinity", "-Infinity" or "NaN".
+pub fn millis(value: &impl Serialize) -> f64 {
+    match serde_json::to_value(value) {
+        Ok(serde_json::Value::Number(n)) => n.as_f64().unwrap_or(0.0),
+        Ok(serde_json::Value::String(s)) if s == "Infinity" => f64::INFINITY,
+        Ok(serde_json::Value::String(s)) if s == "-Infinity" => f64::NEG_INFINITY,
+        Ok(serde_json::Value::String(_)) => f64::NAN,
+        _ => 0.0,
+    }
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Project {
+    pub project: ProjectInfo,
+    pub environment_id: String,
+    pub changed_at: i64,
+}
+
+impl Project {
+    pub fn id(&self) -> &str {
+        &self.project.project_id
+    }
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Session {
+    pub session: SessionInfo,
+    pub local: bool,
+    pub parent: Option<String>,
+    pub address: Option<String>,
+    pub status: AgentStatus,
+    pub branch: String,
+}
+
+impl Session {
+    pub fn environment_id(&self) -> &str {
+        &self.session.environment_id
+    }
+
+    pub fn id(&self) -> &str {
+        &self.session.session_id
+    }
+
+    pub fn key(&self) -> String {
+        session_key(self.environment_id(), self.id())
+    }
+
+    pub fn is(&self, environment_id: &str, session_id: &str) -> bool {
+        self.environment_id() == environment_id && self.id() == session_id
+    }
+
+    pub fn active_at(&self) -> f64 {
+        millis(&self.session.active_at)
+    }
+}
+
+pub fn shown_status(s: &Session) -> AgentStatus {
+    if s.status == AgentStatus::Unknown && s.session.state == vibest_api::types::SessionState::Running {
+        AgentStatus::Working
+    } else {
+        s.status
+    }
+}
+
+pub fn running_in_hc(s: &Session) -> bool {
+    s.session.terminal.as_ref().is_some_and(|t| t.runtime.as_str() == "hc")
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TurnReply {
+    pub id: String,
+    pub created: i64,
+    pub reply: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SessionReply {
+    pub environment_id: String,
+    pub session_id: String,
+    pub reply: TurnReply,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct IssueUpdate {
+    pub issue: IssueInfo,
+    pub environment_id: String,
+}
+
+/// `WatchedState`: what the event stream and list reads build.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Watched {
+    pub projects: Vec<Project>,
+    pub sessions: Vec<Session>,
+    pub local_environment_id: Option<String>,
+    pub environments: Vec<EnvironmentInfo>,
+    pub local_kind: Option<EnvironmentInfoKind>,
+    pub note: String,
+    pub harnesses: Vec<HarnessList>,
+    pub issues: Vec<IssueUpdate>,
+    pub replies: Vec<SessionReply>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct EnvironmentPlace {
+    pub environment_id: String,
+    /// None for this machine.
+    pub label: Option<String>,
+    /// The hc machine name, when the environment shows one.
+    pub machine: Option<String>,
+}
+
+pub fn hc_machine(environment: &EnvironmentInfo) -> Option<String> {
+    environment
+        .here
+        .as_ref()?
+        .iter()
+        .find(|item| item.runtime == "hc")?
+        .as_
+        .clone()
+}
+
+pub fn environment_place(state: &Watched, environment_id: &str) -> EnvironmentPlace {
+    if state.local_environment_id.as_deref() == Some(environment_id) {
+        return EnvironmentPlace {
+            environment_id: environment_id.into(),
+            label: None,
+            machine: None,
+        };
+    }
+    let Some(environment) = state
+        .environments
+        .iter()
+        .find(|e| e.environment_id.as_str() == environment_id)
+    else {
+        return EnvironmentPlace {
+            environment_id: environment_id.into(),
+            label: Some(environment_id.into()),
+            machine: None,
+        };
+    };
+    let duplicate = state
+        .environments
+        .iter()
+        .any(|each| each.environment_id.as_str() != environment_id && each.name.as_str() == environment.name.as_str());
+    let name = environment.name.as_str();
+    EnvironmentPlace {
+        environment_id: environment_id.into(),
+        label: Some(if duplicate {
+            format!("{name} ({environment_id})")
+        } else {
+            name.into()
+        }),
+        machine: hc_machine(environment),
+    }
+}
+
+pub fn is_connected(environment: &EnvironmentInfo) -> bool {
+    environment.status == EnvironmentInfoStatus::Connected
+}
+
+fn rank(status: AgentStatus) -> u8 {
+    match status {
+        AgentStatus::Blocked => 5,
+        AgentStatus::Error => 4,
+        AgentStatus::Working => 3,
+        AgentStatus::Done => 2,
+        AgentStatus::Idle => 1,
+        AgentStatus::Unknown => 0,
+    }
+}
+
+/// The loudest status, never `Unknown`: `Idle` for none.
+pub fn loudest(statuses: impl IntoIterator<Item = AgentStatus>) -> AgentStatus {
+    statuses.into_iter().fold(AgentStatus::Idle, |best, status| {
+        if status != AgentStatus::Unknown && rank(status) > rank(best) {
+            status
+        } else {
+            best
+        }
+    })
+}
+
+pub fn project_status<'a>(sessions: impl IntoIterator<Item = &'a Session>, open_attention: usize) -> AgentStatus {
+    if open_attention > 0 {
+        AgentStatus::Blocked
+    } else {
+        loudest(sessions.into_iter().map(shown_status))
+    }
+}
+
+/// `STATUS_LABEL`: None where nothing is shown.
+pub fn status_label_of(status: AgentStatus) -> Option<&'static str> {
+    match status {
+        AgentStatus::Working => Some("Working"),
+        AgentStatus::Blocked => Some("Needs you"),
+        AgentStatus::Done => Some("Done"),
+        AgentStatus::Error => Some("Error"),
+        AgentStatus::Idle | AgentStatus::Unknown => None,
+    }
+}
+
+pub fn status_label(status: AgentStatus) -> &'static str {
+    status_label_of(status).unwrap_or("Idle")
+}
+
+pub fn is_busy(status: AgentStatus) -> bool {
+    matches!(status, AgentStatus::Working | AgentStatus::Blocked)
+}
+
+/// `STATUS_TONE`: the colour family a status is drawn in.
+pub fn status_tone(status: AgentStatus) -> &'static str {
+    match status {
+        AgentStatus::Idle => "idle",
+        AgentStatus::Working => "working",
+        AgentStatus::Blocked | AgentStatus::Error => "blocked",
+        AgentStatus::Done => "done",
+        AgentStatus::Unknown => "unknown",
+    }
+}
+
+pub fn relative_time(at: Option<i64>, now: i64) -> String {
+    let Some(at) = at else { return String::new() };
+    let minutes = (now - at).max(0) / 60_000;
+    match minutes {
+        0 => "now".into(),
+        1..60 => format!("{minutes}m"),
+        _ if minutes / 60 < 24 => format!("{}h", minutes / 60),
+        _ => format!("{}d", minutes / 60 / 24),
+    }
+}
+
+/// JavaScript's `localeCompare` for the names and ids it orders here: case-insensitive first, lowercase before
+/// uppercase on a tie.
+// ponytail: approximates ICU collation (no accents, punctuation weights); swap for icu_collator if titles need it.
+pub fn locale_compare(a: &str, b: &str) -> std::cmp::Ordering {
+    a.to_lowercase().cmp(&b.to_lowercase()).then_with(|| b.cmp(a))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn ranks_and_labels() {
+        assert_eq!(loudest([AgentStatus::Idle, AgentStatus::Working]), AgentStatus::Working);
+        assert_eq!(
+            loudest([AgentStatus::Working, AgentStatus::Blocked]),
+            AgentStatus::Blocked
+        );
+        assert_eq!(loudest([]), AgentStatus::Idle);
+        assert_eq!(status_label(AgentStatus::Unknown), "Idle");
+        assert_eq!(relative_time(Some(0), 59_999), "now");
+        assert_eq!(relative_time(Some(0), 3 * 3_600_000), "3h");
+        assert_eq!(relative_time(Some(0), 50 * 3_600_000), "2d");
+    }
+}

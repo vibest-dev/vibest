@@ -26,6 +26,7 @@
     "vibest/sql-boundary": "error",
     "vibest/no-module-let": "error",
     "vibest/no-src-tests": "error",
+    "vibest/no-view-style": "error",
     "vibest/no-live-platform-in-tests": "error",
     "vibest/no-silent-cut": "error",
     "vibest/no-effect-run": "error",
@@ -40,6 +41,7 @@
     "vibest/error-tag": "error",
     "vibest/path-verb": "error",
     "vibest/header-name": "error",
+    "vibest/service-key": "error",
     "vibest/actor-name": "error",
     "vibest/actor-of": "error",
     "vibest/entity-in-schema": "error",
@@ -184,6 +186,24 @@
       }
     },
     {
+      "files": ["packages/ui/src/**"],
+      "rules": {
+        "vibest/event-reads": "off"
+      }
+    },
+    {
+      "files": ["packages/ui/src/components/**", "packages/ui/src/hooks/**", "packages/ui/src/lib/**"],
+      "rules": {
+        "vibest/no-comments": "off",
+        "anti-slop/require-readable-spacing": "off",
+        "anti-slop/no-runtime-typeof": "off",
+        "anti-slop/no-known-value-widening": "off",
+        "anti-slop/no-unsafe-dictionary-type": "off",
+        "anti-slop/no-conditional-empty-object-spread": "off",
+        "typescript/consistent-type-assertions": "off"
+      }
+    },
+    {
       "files": ["**/test/**", "**/*.test.ts", "packages/*/fakes/**", "e2e/**", "replay/**"],
       "rules": {
         "typescript/consistent-type-assertions": "off"
@@ -192,6 +212,7 @@
   ],
   "ignorePatterns": [
     "apps/vibest-herdr-app-layout/types",
+    "apps/vibest-web/src/routeTree.gen.ts",
     "apps/vibest-herdr-app-layout/src/mods/vibest-sidebar/spaces.js",
     "dist",
     "node_modules",

@@ -1,3 +1,4 @@
+import type { VibestIssueStatus } from "@vibest/state/project-focus"
 import { type Element, svg } from "gpui-kit"
 
 import { readable } from "../../shared/controls.ts"
@@ -5,7 +6,6 @@ import { CHROME_ICON } from "../../shared/icon-button.ts"
 import { BODY } from "../../shared/text-size.ts"
 import type { Theme } from "../../shared/theme-colors.ts"
 import { PANEL_INSET } from "../../shared/tokens.ts"
-import type { VibestIssueStatus } from "../../shared/vibest-source.ts"
 import { issueTone, NO_PROJECT } from "./panel-data.ts"
 
 export const statusIcon = (t: Theme, status: VibestIssueStatus): Element =>

@@ -10,7 +10,7 @@ vibestd runs native event-driven automations (`at`, `every`, `cron`, and MCP `SE
 
 A code action names a file, not a path: `--code-file <file name>` (`action.codeFile`) is read by vibestd, not the CLI,
 from the codemode folder of the calling session (`~/.vibest/projects/<project>/sessions/<session>/codemode`, named in the
-session facts), or from the project's codemode folder (`~/.vibest/projects/<project>/codemode`) when the user calls with
+Session section), or from the project's codemode folder (`~/.vibest/projects/<project>/codemode`) when the user calls with
 no session. A name with a path separator is refused, and a missing file is refused with `CodeFileNotFound` naming the
 folder. The source is read once, at create or update, and kept with the automation, so `get` shows it as `action.code`
 next to `action.codeFile`, and archiving the session does not break the automation. `--code-args <json>`

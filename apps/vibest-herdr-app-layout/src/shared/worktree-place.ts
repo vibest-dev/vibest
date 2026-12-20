@@ -1,9 +1,9 @@
+import { activeProjectMember, projectGroups } from "@vibest/state/project-groups"
+import type { VibestState } from "@vibest/state/vibest-model"
 import { panes } from "herdr"
 
-import { activeProjectMember, projectGroups } from "./project-groups.ts"
 import { pagePlace, selected } from "./project-selection.ts"
 import { focusedVibestSession } from "./project-tabs-store.ts"
-import type { VibestState } from "./vibest-model.ts"
 import { repositoriesOf } from "./worktrees.ts"
 
 export const worktreePlace = (state: VibestState) => {

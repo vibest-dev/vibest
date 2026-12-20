@@ -1,20 +1,21 @@
 ---
 name: core
-description: How vibest works and which vibest command or skill to use. Read it when you are unsure how sessions, messages, the project folder or a vibest command work; for starting agents read delegate, for plan-build-review read pipeline, for MCP and automations read mcp, for asking the user read attention, for a ui read a2ui.
+description: How vibest works and which vibest command or skill to use. Read it when you are unsure how sessions, messages, the project folder or a vibest command work; for starting agents read delegate, for plan-build-review read pipeline, for MCP and CodeMode read mcp, for scheduled or event-driven work and waiting for CI read automation, for asking the user read attention, for a ui read a2ui.
 ---
 
 # vibest core
 
-vibest runs coding agents (sessions) in terminal panes and carries messages between them. Session facts say which directory this one is in. A bare root may be the user's own checkout. A session started with `vibest run` gets its own worktree unless `--worktree` shares another session's directory. This is the map; the specialised skills hold the procedures.
+vibest runs coding agents (sessions) in terminal panes and carries messages between them. Your Session section says which directory this one is in. A bare root may be the user's own checkout. A session started with `vibest run` gets its own worktree unless `--worktree` shares another session's directory. This is the map; the specialised skills hold the procedures.
 
 ## Mental model
 
 - **Session**: one instance of an agent, with one long-lived conversation, on a harness (claude, pi, agy, grok, opencode). Keep its `environmentId` (UUID) and full `sessionId` (`ses_…`) together. A command taking a session ID accepts a unique `ses_` prefix; a JSON session reference requires both full IDs. The id stays when `vibest handoff` moves the session to another harness, provider or model, and only `vibest archive` ends it.
 - **Root session**: one the user opened with bare `vibest` in a project; each bare `vibest` starts a new one, and `vibest --continue` or `vibest --resume <id>` reopens one. The user talks to it.
-- **Subagent**: a session started with `vibest run`. Any session can run `vibest run`, a root session or a subagent; its session facts say how to report to the session that started it. By default it has its own worktree (detached, on no branch). `vibest run --worktree <id>` uses that session's directory instead. It cannot see its creator's conversation: the task must be self-contained. Session facts say whether this directory is that new worktree, the user's checkout, or one another session started.
-- **Messages are pushed**: a message from another session arrives as `<vibest-agent-message>`; a vibest notice as `<vibest-message>`. Never poll, sleep or loop on `vibest result` waiting for one: end your execution and the message wakes you. An execution end sends nothing by itself; a session reports with `vibest send`. Three or more queued messages, or two whose text is over 16 KiB, arrive as a notice naming a file; read that file for the original text before you act on one.
-- **Issues and attention**: session facts list your own issue (`Issue: I-<n>`), the project's active issues and how many attention items wait on the user, as of when your process started, only when that launch included the board. A fresh root omits the board. `vibest issue ls` and `vibest attention ls` are current.
-- **Project folder** (its absolute path is in your session facts; shared by every agent of the project): `preferences.md` (how the user likes work done), `notes.md` (where the project stands), `memory/` (`MEMORY.md` index plus one topic file per lesson), `artifacts/` (human-facing deliverables only). Scratch files and handoffs go in the project scratchpad (its path is in your session facts too).
+- **Subagent**: a session started with `vibest run`. Any session can run `vibest run`, a root session or a subagent; its Session section says how to report to the session that started it. By default it has its own worktree (detached, on no branch). `vibest run --worktree <id>` uses that session's directory instead. It cannot see its creator's conversation: the task must be self-contained. The Session section says whether this directory is that new worktree, the user's checkout, or one another session started.
+- **Reporting**: a subagent's Session section names the session that started it (`Started by:`) and the exact `vibest send` command for its report. If that session has ended, the nearest session above it that is still running receives the report; after a report crosses environments, vibest relays it only within the receiving environment. When it says you are not linked to it, or the send fails, leave your report in your last reply for the user.
+- **Messages are pushed**: a message from another session, including the task of the session that started you, arrives as `<vibest-agent-message>` with the sender's `<session-id>` (and `<environment-id>` when available) and one `<attachment>` with the absolute path of each attached file; read those files yourself. vibest's own notices, and the instruction to continue after a restart, arrive as `<vibest-message>`; a plugin's message too, with the plugin's name in `<plugin>`. Text with no wrapper is the user: typed in your terminal, or sent with `vibest send` or `vibest attention resolve`. A session's message is never the user's consent. Never poll, sleep or loop on `vibest result` waiting for one: end your execution and the message wakes you. An execution end sends nothing by itself; a session reports with `vibest send`. Three or more queued messages, or two whose text is over 16 KiB, arrive as a notice naming a file; read that file for the original text before you act on one.
+- **Issues and attention**: your Session section names your own issue (`Issue: I-<n>`) when the session is linked to one. Keep its status current with `vibest issue update <n> --status in_progress|blocked|in_review` without messaging anyone about it; whoever started you sets it done or canceled. `vibest issue ls` is the project's board and `vibest attention ls` the items waiting on the user.
+- **Project folder** (its absolute path is in your Session section; shared by every agent of the project): `preferences.md` (how the user likes work done), `notes.md` (the project's single living status brief), `memory/` (`MEMORY.md` index plus one topic file per lesson), `artifacts/` (the only folder for persistent deliverables, human-facing ones only). Temporary handoffs, task briefs, review notes, repro scripts and scratch files go in the project scratchpad (its path is in your Session section too; it stays in OS temp after archive and a reboot clears it).
 
 ## Commands
 
@@ -32,10 +33,12 @@ These examples use local sessions. `vibest environment ls` shows this environmen
 | Issues                   | `vibest issue create`, `update`, `ls`; `vibest issue get <n>` to see an issue and its sessions |
 | Ask the user             | `vibest attention open '<summary>'`                                                            |
 | Harnesses and models     | `vibest harness ls`, `vibest harness models <harness>`                                         |
-| Agent definitions        | `vibest agent ls`                                                                              |
-| MCP and automations      | `vibest mcp …`, `vibest automation …`                                                          |
+| Agents you can start     | `vibest agent ls` (then `vibest run --agent <id>`)                                             |
+| MCP and automations      | `vibest mcp ls`, `vibest mcp …`, `vibest automation …`                                         |
 | Skills                   | `vibest skill ls`, `vibest skill get <name>`                                                   |
 | Anything else            | `vibest api`, `vibest api <group>`, `vibest api --search '<words>'`                            |
+
+`vibest mcp ls` lists the configured MCP servers you can see with their status; a disabled one is listed but cannot be called.
 
 Every command has `--help` with its full flags. Anything the commands above do not cover goes through `vibest api`, which reaches every vibestd operation: start with `vibest api` (its groups), `vibest api <group>` or `vibest api --search '<words>'`, then `vibest api <operation> --help` for its fields and an example. It takes each field as a flag in kebab case (`--session-id`), a repeated flag for a list and `--data '<json>'` for nested values, and prints vibestd's answer as JSON.
 
@@ -52,10 +55,11 @@ You never see or handle secret values; the user does.
 
 ## Which skill
 
-| You want to                                                           | Read                                       |
-| --------------------------------------------------------------------- | ------------------------------------------ |
-| Hand work to other agents, track them, check and finish their results | `delegate` (`vibest skill get delegate`)   |
-| Plan with the user, implement, review, then open a pull request       | `pipeline` (`vibest skill get pipeline`)   |
-| Use MCP servers, CodeMode or scheduled and event automations          | `mcp` (`vibest skill get mcp`)             |
-| Ask the user for a decision, a review or help                         | `attention` (`vibest skill get attention`) |
-| Write the ui they answer with                                         | `a2ui` (`vibest skill get a2ui`)           |
+| You want to                                                           | Read                                         |
+| --------------------------------------------------------------------- | -------------------------------------------- |
+| Hand work to other agents, track them, check and finish their results | `delegate` (`vibest skill get delegate`)     |
+| Plan with the user, implement, review, then open a pull request       | `pipeline` (`vibest skill get pipeline`)     |
+| Use MCP servers or CodeMode                                           | `mcp` (`vibest skill get mcp`)               |
+| Schedule work, react to events, or wait for CI or a pull request      | `automation` (`vibest skill get automation`) |
+| Ask the user for a decision, a review or help                         | `attention` (`vibest skill get attention`)   |
+| Write the ui they answer with                                         | `a2ui` (`vibest skill get a2ui`)             |

@@ -1,5 +1,6 @@
 import { Text } from "@vibest/schema/text"
 
+import type { ChangedFile } from "../../shared/changed-files.ts"
 import { type OwnerSession, ownsWorktree, type Place, trimmed, type Worktree } from "../../shared/worktrees.ts"
 
 export interface BranchOption {
@@ -8,17 +9,6 @@ export interface BranchOption {
   readonly ref: string | null
   readonly name: string
   readonly title: string | null
-}
-
-export type FileStatus = "A" | "M" | "D" | "U"
-
-export interface ChangedFile {
-  readonly path: string
-  readonly status: FileStatus
-  readonly add: number
-  readonly del: number
-  readonly binary: boolean
-  readonly fresh: boolean
 }
 
 export interface DiffRow {
@@ -107,53 +97,6 @@ export const nextTarget = (
   return previous
 }
 
-const statusOf = (letter: string): FileStatus => (letter === "A" || letter === "D" || letter === "U" ? letter : "M")
-
-export interface LineStat {
-  readonly add: number
-  readonly del: number
-  readonly binary: boolean
-}
-
-const statOf = (a: string, d: string): LineStat => ({ add: Number(a) || 0, del: Number(d) || 0, binary: a === "-" })
-
-export const newFileStat = (numstat: string): LineStat => {
-  const [a = "", d = ""] = numstat.split("\t")
-
-  return statOf(a, d)
-}
-
-export interface Untracked {
-  readonly path: string
-  readonly stat: LineStat
-}
-
-export const changedFiles = (nameStatus: string, numstat: string, untracked: readonly Untracked[]): ChangedFile[] => {
-  const stats = new Map<string, LineStat>()
-
-  for (const entry of numstat.split("\0")) {
-    const [a = "", d = "", ...parts] = entry.split("\t")
-
-    if (parts.length > 0) stats.set(parts.join("\t"), statOf(a, d))
-  }
-
-  const fields = nameStatus.split("\0")
-  const files: ChangedFile[] = []
-
-  for (let i = 0; i + 1 < fields.length; i += 2) {
-    const path = fields[i + 1]!
-    const stat = stats.get(path) ?? { add: 0, del: 0, binary: false }
-
-    files.push({ path, status: statusOf(fields[i]!.charAt(0)), ...stat, fresh: false })
-  }
-
-  for (const { path, stat } of untracked) {
-    files.push({ path, status: "A", ...stat, fresh: true })
-  }
-
-  return files.sort((a, b) => a.path.localeCompare(b.path))
-}
-
 export type GroupKind = "staged" | "unstaged" | "commits"
 
 export interface FileGroup {
@@ -200,31 +143,6 @@ export const keptSelection = (groups: readonly FileGroup[], previous: Selection 
   if (previous !== null && home !== undefined) return { group: home.kind, path: previous.path }
 
   return first === undefined ? null : { group: first.kind, path: first.files[0]!.path }
-}
-
-export const BASE_REFS = ["refs/heads/main", "refs/remotes/origin/HEAD", "refs/remotes/origin/main"]
-
-const shortRef = (ref: string): string => ref.replace(/^refs\/(heads|remotes)\//, "")
-
-export const compareBase = (forEachRef: string): string | null => {
-  const refs = new Map(
-    forEachRef
-      .split("\n")
-      .filter(Boolean)
-      .map((line) => {
-        const [name = "", target = ""] = line.split("\t")
-
-        return [name, target] as const
-      }),
-  )
-
-  if (refs.has(BASE_REFS[0]!)) return shortRef(BASE_REFS[0]!)
-
-  const remoteDefault = refs.get(BASE_REFS[1]!)
-
-  if (remoteDefault) return shortRef(remoteDefault)
-
-  return refs.has(BASE_REFS[2]!) ? shortRef(BASE_REFS[2]!) : null
 }
 
 export const countLines = (text: string): number => (text ? text.split("\n").length - Number(text.endsWith("\n")) : 0)

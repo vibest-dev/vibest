@@ -1,3 +1,4 @@
+import { harnessView } from "@vibest/state/harness-list"
 import { Checkbox, h_flex, v_flex } from "gpui-base"
 import { type AsyncContext, type Context, div, type Element, type FocusHandle, svg, View } from "gpui-kit"
 import { checking, closeOverlay, knownAgents, openOverlay, panes, props, run, setShared, shared, spaces } from "herdr"
@@ -5,7 +6,6 @@ import { checking, closeOverlay, knownAgents, openOverlay, panes, props, run, se
 import { executeContextAction } from "../../shared/context-menu.ts"
 import { environmentName } from "../../shared/control-name.ts"
 import { button } from "../../shared/controls.ts"
-import { harnessView } from "../../shared/harness-list.ts"
 import { harnessRowIcon, INLINE_ICON } from "../../shared/icon-button.ts"
 import { machineIcon } from "../../shared/machine-icons.ts"
 import { replacedMenu } from "../../shared/menu-overlay.ts"
@@ -404,7 +404,7 @@ export default class VibestNewMenu extends View {
         this.row(
           t,
           "new-menu-terminal",
-          svg("icons/shell.svg").size(16).flex_none().text_color(t.foreground),
+          harnessRowIcon("icons/shell.svg", true),
           "Terminal",
           () => this.startSpaceTerminal(spaceId),
           "T",
@@ -422,7 +422,7 @@ export default class VibestNewMenu extends View {
               this.row(
                 t,
                 `new-menu-agent-${row.key}`,
-                harnessRowIcon(row.icon, row.enabled ? t.muted : t.dim),
+                harnessRowIcon(row.icon, row.enabled),
                 row.label,
                 () => this.startSpaceAgent(spaceId, row.label, row.argv),
                 row.hint,
@@ -535,7 +535,7 @@ export default class VibestNewMenu extends View {
               this.row(
                 t,
                 `new-menu-harness-${row.harness}`,
-                harnessRowIcon(row.icon, row.enabled ? t.muted : t.dim),
+                harnessRowIcon(row.icon, row.enabled),
                 row.label,
                 () => this.startAgent(row.harness),
                 row.hint,

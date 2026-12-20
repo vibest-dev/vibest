@@ -1,5 +1,5 @@
-import { controlName, sessionName, withControlNames } from "../../shared/control-name.ts"
-import { githubPull } from "../../shared/github-pull.ts"
+import { isClosedIssue, ISSUE_ORDER } from "@vibest/state/project-focus"
+import type { VibestIssue, VibestIssueStatus } from "@vibest/state/project-focus"
 import {
   loudest,
   sessionKey,
@@ -8,9 +8,11 @@ import {
   type SessionRef,
   type VibestSession,
   type VibestState,
-} from "../../shared/vibest-model.ts"
-import type { VibestIssue, VibestIssueStatus } from "../../shared/vibest-source.ts"
-import { artifactRelPath, isClosedIssue, ISSUE_ORDER, type IssuesView } from "./panel-data.ts"
+} from "@vibest/state/vibest-model"
+
+import { controlName, sessionName, withControlNames } from "../../shared/control-name.ts"
+import { githubPull } from "../../shared/github-pull.ts"
+import { artifactRelPath, type IssuesView } from "./panel-data.ts"
 
 export type IssueTarget =
   | { readonly type: "file"; readonly rel: string }

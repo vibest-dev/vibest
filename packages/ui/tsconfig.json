@@ -1,0 +1,14 @@
+{
+  "extends": "@vibest/typescript/base.json",
+  "compilerOptions": {
+    "lib": ["ESNext", "DOM", "DOM.Iterable"],
+    "jsx": "react-jsx",
+    "types": ["vite/client"],
+    "paths": {
+      "@vibest/ui/*": ["./src/*"]
+    },
+    "exactOptionalPropertyTypes": false
+  },
+  "include": ["src", "test", "gallery", "*.ts"],
+  "exclude": ["test/tokens.test.ts"]
+}

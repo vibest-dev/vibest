@@ -1,10 +1,10 @@
+import { relativeTime } from "@vibest/state/vibest-model"
 import { h_flex, Scrollbar, v_flex } from "gpui-base"
 import { type Context, div, type Element, svg } from "gpui-kit"
 
 import { button, readable } from "../../shared/controls.ts"
 import { icon, iconButton, INLINE_ICON } from "../../shared/icon-button.ts"
 import { PANEL_ICONS } from "../../shared/panel-tab-list.ts"
-import { relativeTime } from "../../shared/session-ui.ts"
 import { BODY, META, SECTION } from "../../shared/text-size.ts"
 import type { Theme } from "../../shared/theme-colors.ts"
 import {

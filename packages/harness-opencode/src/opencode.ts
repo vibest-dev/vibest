@@ -35,11 +35,28 @@ export interface Message {
   readonly content?: ReadonlyArray<{ readonly type: string; readonly text?: string }>
 }
 
+export interface SystemPart {
+  readonly type: "text"
+  readonly text: string
+}
+
+export interface ContextEvent {
+  readonly system: Array<SystemPart>
+}
+
 export interface Context {
-  readonly options: { readonly session?: string; readonly model?: string; readonly resume?: boolean }
+  readonly options: {
+    readonly session?: string
+    readonly model?: string
+    readonly resume?: boolean
+    readonly systemBase64?: string
+  }
   readonly location: { readonly directory: string }
   readonly session: {
-    readonly hook: (name: "prompt", callback: (event: PromptEvent) => Promise<void>) => Promise<Registration>
+    readonly hook: {
+      (name: "prompt", callback: (event: PromptEvent) => Promise<void>): Promise<Registration>
+      (name: "context", callback: (event: ContextEvent) => void): Promise<Registration>
+    }
     readonly switchModel: (input: { readonly sessionID: string; readonly model: ModelRef }) => Promise<void>
     readonly interrupt: (input: { readonly sessionID: string }) => Promise<object>
     readonly prompt: (input: {

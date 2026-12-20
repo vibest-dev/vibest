@@ -1,3 +1,5 @@
+import { type ProjectGroup, projectGroups } from "@vibest/state/project-groups"
+import { FAVICONS, type MarkChoice } from "@vibest/state/project-mark"
 import { type AsyncContext, type Context } from "gpui-kit"
 import {
   appHome,
@@ -12,9 +14,7 @@ import {
   writeTextFile,
 } from "herdr"
 
-import { processContextAction } from "../../shared/context-menu.ts"
-import { type ProjectGroup, projectGroups } from "../../shared/project-groups.ts"
-import { FAVICONS, type MarkChoice } from "../../shared/project-mark.ts"
+import { confirmStop, processContextAction } from "../../shared/context-menu.ts"
 import {
   closeActiveTab,
   followProjects,
@@ -192,6 +192,8 @@ export class Projects implements ProjectsUi {
 
       return
     }
+
+    if (name === "confirm-stop") return confirmStop(this.cx)
 
     if (name === "recent") return switchRecentTab(groups, state.sessions, cx)
 

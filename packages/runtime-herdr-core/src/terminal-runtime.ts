@@ -209,7 +209,7 @@ type Core = {
 export class HcConnector extends Context.Service<
   HcConnector,
   { readonly connect: (socketPath: string) => Effect.Effect<HcClient> }
->()("vibest/HcConnector") {}
+>()("@vibest/runtime-herdr-core/HcConnector") {}
 
 export const make = (options: {
   readonly socket: string
@@ -283,6 +283,33 @@ export const make = (options: {
         core.busy.add(t.address)
     }
 
+    const placeOrphans = (core: Core) =>
+      core.hc.call("terminal.list", {}).pipe(
+        Effect.flatMap(({ terminals }) => {
+          const live = new Set(terminals.flatMap((t) => (t.state === "live" ? [t.address] : [])))
+
+          return Effect.forEach(
+            terminals,
+            (t) => {
+              const project = t.labels[LABEL.project]
+              const session = t.labels[LABEL.session]
+
+              return t.state === "live" &&
+                !t.address.includes("/") &&
+                !live.has(t.parent ?? t.address) &&
+                t.labels[LABEL.runtime] === KIND &&
+                !t.labels[LABEL.space] &&
+                project &&
+                session
+                ? core.hc.call("terminal.label", { terminal: t.address, labels: sessionPlace(project, session) })
+                : Effect.void
+            },
+            { discard: true },
+          )
+        }),
+        Effect.ignore,
+      )
+
     const onNotice = (socket: string, core: Core, notice: Notice): Effect.Effect<void, HcFailure> => {
       if (Predicate.isTagged(notice, "Subscribed"))
         return Effect.gen(function* () {
@@ -293,6 +320,7 @@ export const make = (options: {
           for (const t of notice.result.terminals) if (!core.busy.has(t.address)) yield* wake(core, t.address)
 
           if (socket === options.socket) yield* events.status({ status: "online" })
+          yield* placeOrphans(core)
         })
 
       if (Predicate.isTagged(notice, "Notification"))
@@ -315,7 +343,7 @@ export const make = (options: {
         return Effect.void
       }
 
-      if (EXIT_EVENTS.has(type)) return exited(socket, core, terminal)
+      if (EXIT_EVENTS.has(type)) return exited(socket, core, terminal).pipe(Effect.andThen(placeOrphans(core)))
 
       if (type === "status") {
         const state = agentStateOf(decodeStatus(data).status)
@@ -488,7 +516,10 @@ export const make = (options: {
                     [LABEL.runtime]: KIND,
                     ...(project !== undefined && { [LABEL.project]: project }),
                     ...(session !== undefined && { [LABEL.session]: session }),
-                    ...(project !== undefined && session !== undefined && sessionPlace(project, session)),
+                    ...(parent === undefined &&
+                      project !== undefined &&
+                      session !== undefined &&
+                      sessionPlace(project, session)),
                   },
                   no_notify: true,
                   ...(parent !== undefined ? { parent, outlive_parent: true } : { no_parent: true }),

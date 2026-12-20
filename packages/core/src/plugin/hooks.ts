@@ -90,7 +90,7 @@ export interface Interface {
   ) => ReadonlyArray<Entry<N>>
 }
 
-export class Service extends Context.Service<Service, Interface>()("vibest/PluginHooks") {}
+export class Service extends Context.Service<Service, Interface>()("@vibest/PluginHooks") {}
 
 export const layer = Layer.sync(Service, () => {
   let table: Table = {

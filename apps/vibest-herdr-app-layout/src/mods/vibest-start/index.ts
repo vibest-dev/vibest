@@ -1,3 +1,6 @@
+import { harnessProblem, harnessView } from "@vibest/state/harness-list"
+import { projectGroups } from "@vibest/state/project-groups"
+import { type EnvironmentPlace, type VibestHarness } from "@vibest/state/vibest-model"
 import { v_flex } from "gpui-base"
 import { type AsyncContext, type Context, div, type Element, svg, View } from "gpui-kit"
 import { checking, knownAgents, type Program, props } from "herdr"
@@ -5,16 +8,13 @@ import { checking, knownAgents, type Program, props } from "herdr"
 import { chevron } from "../../shared/card.ts"
 import { environmentName, withControlNames } from "../../shared/control-name.ts"
 import { button, readable } from "../../shared/controls.ts"
-import { harnessProblem, harnessView } from "../../shared/harness-list.ts"
 import { harnessVisual } from "../../shared/harness-visual.ts"
 import { harnessRowIcon, INLINE_ICON } from "../../shared/icon-button.ts"
 import { machineIcon } from "../../shared/machine-icons.ts"
-import { projectGroups } from "../../shared/project-groups.ts"
 import { chooseEnvironment, projectHomeKey, startPlace, startRequest, startTop } from "../../shared/session-ui.ts"
 import { BODY, META, TITLE } from "../../shared/text-size.ts"
 import { type Theme, themeColors } from "../../shared/theme-colors.ts"
 import { RADIUS } from "../../shared/tokens.ts"
-import { type EnvironmentPlace, type VibestHarness } from "../../shared/vibest-model.ts"
 import { SharedVibestState } from "../../shared/vibest-source.ts"
 
 const WIDTH = 320
@@ -122,7 +122,7 @@ export default class Start extends View {
       .text_color(usable ? t.foreground : t.dim)
       .when(usable, (el) => el.cursor_pointer().hover((s) => s.bg(t.hover)))
       .on_click((_, cx) => this.start(harness.id, cx))
-      .child(harnessRowIcon(icon, usable ? t.muted : t.dim))
+      .child(harnessRowIcon(icon, usable))
       .child(
         div()
           .flex_1()

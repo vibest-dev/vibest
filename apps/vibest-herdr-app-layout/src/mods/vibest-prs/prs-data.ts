@@ -1,5 +1,7 @@
+import type { VibestIssue } from "@vibest/state/project-focus"
+
 import { githubPull } from "../../shared/github-pull.ts"
-import type { VibestIssue, worktreeOwners } from "../../shared/vibest-source.ts"
+import type { worktreeOwners } from "../../shared/vibest-source.ts"
 import { ownsWorktree, type OwnerSession, type Place, type Worktree } from "../../shared/worktrees.ts"
 
 type Checks = "SUCCESS" | "FAILURE" | "ERROR" | "PENDING" | "EXPECTED"

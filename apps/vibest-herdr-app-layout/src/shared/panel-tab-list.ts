@@ -29,7 +29,7 @@ export const PANEL_LABELS = {
 } as const satisfies Record<PanelTab, string>
 
 export const PANEL_ICONS = {
-  overview: "monitor",
+  overview: "mods/vibest-panel-tabs/overview.svg",
   agents: "layers",
   issues: "circle-check",
   notes: "file-text",

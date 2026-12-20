@@ -1,12 +1,29 @@
 import net from "net"
 
-import type { Attention } from "@vibest/schema/attention"
-import type { Issue } from "@vibest/schema/issue"
 import type { Project } from "@vibest/schema/project"
 import { projectNotesPath } from "@vibest/schema/project-folder"
+import type { VibestAttention, VibestIssue, VibestIssueStatus } from "@vibest/state/project-focus"
+import {
+  type HarnessList,
+  type SessionRef,
+  type IssueUpdate,
+  type SessionReply,
+  type VibestState,
+} from "@vibest/state/vibest-model"
+import {
+  harnessListsOf,
+  issuesOf,
+  type Lists,
+  pendingEnvironments,
+  placed,
+  repliesOf,
+  viewOf,
+  watchState,
+} from "@vibest/state/watch-state"
 import type { AsyncContext } from "gpui-kit"
-import { appHome, home, readTextFile, setShared, shared } from "herdr"
+import { appHome, home, readTextFile, setShared, shared, terminals } from "herdr"
 
+import { httpClient } from "./http-client.ts"
 import { refusalFrom, VibestdError } from "./refusal.ts"
 import { type OperationId, type Payload, type RequestArgs, requestFor, type Success } from "./vibest-api.ts"
 import {
@@ -20,24 +37,8 @@ import {
   STATE,
   VibestFeed,
 } from "./vibest-feed.ts"
-import {
-  type HarnessList,
-  type SessionRef,
-  type IssueUpdate,
-  type SessionReply,
-  type VibestState,
-} from "./vibest-model.ts"
 import { SIGNAL } from "./view-state-slots.ts"
 import { LEASE_MS, leaseStep, parseLease, type WatchLease } from "./watch-lease.ts"
-import {
-  harnessListsOf,
-  issuesOf,
-  type Lists,
-  pendingEnvironments,
-  repliesOf,
-  viewOf,
-  watchState,
-} from "./watch-state.ts"
 
 interface FeedConfig {
   readonly home?: string
@@ -57,12 +58,6 @@ const server = async (): Promise<Server | null> => {
   return text === null || text.trim() === "" ? null : (JSON.parse(text).http ?? null)
 }
 
-export type VibestIssueStatus = Issue.Status
-
-export type VibestIssue = typeof Issue.Info.Encoded
-
-export type VibestAttention = typeof Attention.Info.Encoded & { readonly environmentId: string }
-
 export { VibestdError }
 
 const call = async <Id extends OperationId>(id: Id, ...args: RequestArgs<Id>): Promise<Success<Id> | null> => {
@@ -70,11 +65,10 @@ const call = async <Id extends OperationId>(id: Id, ...args: RequestArgs<Id>): P
 
   if (!d) throw new Error("vibestd is not running")
   const { path, init } = requestFor(auth(d), id, ...args)
-  const response = await fetch(`${d.url}${path}`, init)
-  const text = await response.text()
+  const { status, text } = await httpClient(() => net.connect("127.0.0.1", d.port)).send(path, init)
 
-  if (!response.ok)
-    throw refusalFrom(response.status, text.startsWith("{") ? JSON.parse(text) : text === "" ? null : { message: text })
+  if (status < 200 || status > 299)
+    throw refusalFrom(status, text.startsWith("{") ? JSON.parse(text) : text === "" ? null : { message: text })
 
   const reply: Success<Id> | null = text === "" ? null : JSON.parse(text)
 
@@ -188,6 +182,9 @@ const lists = async (environmentId: string, local: boolean): Promise<Lists> => {
 
 const LEASE = SIGNAL.watchLease
 
+const sessionTerminals = (): ReadonlyMap<string, string> =>
+  new Map(terminals().flatMap((t) => (t.labels?.["vibest.session"] ? [[t.labels["vibest.session"], t.address]] : [])))
+
 const host: FeedHost = {
   server,
   connect: (port) => net.connect("127.0.0.1", port),
@@ -221,7 +218,7 @@ export class SharedVibestState {
       this.value = viewOf(raw, CONNECTING)
     }
 
-    return this.value
+    return placed(this.value, sessionTerminals())
   }
 
   get harnesses(): readonly HarnessList[] {
@@ -269,7 +266,7 @@ export class WatchOwner {
   owning = false
 
   get state(): VibestState {
-    return watchState(this.owning ? this.feed.state : this.seen.state)
+    return watchState(this.owning ? placed(this.feed.state, sessionTerminals()) : this.seen.state)
   }
 
   get pendingEnvironments(): ReadonlySet<string> | null {

@@ -1,3 +1,6 @@
+import { isClosedIssue, issueLabel } from "@vibest/state/project-focus"
+import type { ProjectMember, ProjectGroup } from "@vibest/state/project-groups"
+import { relativeTime, shownStatus, STATUS_TONE } from "@vibest/state/vibest-model"
 import { h_flex, Input, v_flex } from "gpui-base"
 import { type Context, div, type Element, svg } from "gpui-kit"
 
@@ -5,8 +8,7 @@ import { chevron } from "../../shared/card.ts"
 import { controlName } from "../../shared/control-name.ts"
 import { button, readable } from "../../shared/controls.ts"
 import { CHROME_ICON, HIT_BOX, icon, iconButton, INLINE_ICON } from "../../shared/icon-button.ts"
-import type { ProjectMember, ProjectGroup } from "../../shared/project-groups.ts"
-import { peekSession, relativeTime } from "../../shared/session-ui.ts"
+import { peekSession } from "../../shared/session-ui.ts"
 import { BODY, META, SECTION } from "../../shared/text-size.ts"
 import type { Theme } from "../../shared/theme-colors.ts"
 import {
@@ -25,7 +27,6 @@ import {
   SECTION_GAP,
   TAG_INSET_X,
 } from "../../shared/tokens.ts"
-import { shownStatus, STATUS_TONE } from "../../shared/vibest-model.ts"
 import type { InspectorUi } from "./inspector-types.ts"
 import {
   type IssueChip,
@@ -36,7 +37,7 @@ import {
   type IssueText,
 } from "./issue-data.ts"
 import { issueMenu, issueStatus, sessionNote, statusFilter } from "./issue-menu.ts"
-import { isClosedIssue, ISSUES_NOT_LOADED, issueLabel, type ProjectBundle } from "./panel-data.ts"
+import { ISSUES_NOT_LOADED, type ProjectBundle } from "./panel-data.ts"
 import { noProject, statusIcon } from "./panel-parts.ts"
 
 const highlighted = (t: Theme, text: IssueText, active: number): Element => {

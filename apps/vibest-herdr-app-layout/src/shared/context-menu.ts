@@ -1,5 +1,7 @@
+import type { ProjectGroup } from "@vibest/state/project-groups"
+import { runningAgents, sameSession, type SessionRef, type VibestSession } from "@vibest/state/vibest-model"
 import type { AsyncContext } from "gpui-kit"
-import { exec, notify, run, setShared, shared, spaces, window } from "herdr"
+import { exec, notify, openOverlay, run, setShared, shared, spaces, window } from "herdr"
 
 import {
   type ContextMenuAction,
@@ -26,16 +28,15 @@ import {
   showPanelFile,
   showPanelTab,
 } from "./panel-tabs.ts"
-import type { ProjectGroup } from "./project-groups.ts"
 import { readProjectTabs } from "./project-tabs-store.ts"
 import { entryTabKey, isClosableEntry, projectTabList } from "./project-tabs.ts"
 import { closeCurrentProjectTab, closeStartTab, openProjectNewMenu, requestNewAgent, showTabs } from "./session-ui.ts"
-import { type VibestSession } from "./vibest-model.ts"
 import { stopSession } from "./vibest-source.ts"
 import { SIGNAL } from "./view-state-slots.ts"
 
 const CONTEXT_ACTION_KEY = SIGNAL.contextAction
 const FILES_ACTION_KEY = SIGNAL.filesAction
+const STOP_PENDING_KEY = SIGNAL.stopPending
 const MENU_WIDTH = 210
 
 const openContextMenu = (items: readonly ContextMenuItem[], subject: string): void => {
@@ -187,6 +188,24 @@ export const executeContextAction = (action: ContextMenuAction): void => {
   }
 }
 
+export const confirmStop = (cx: AsyncContext): void => {
+  const raw = shared(STOP_PENDING_KEY)
+
+  setShared(STOP_PENDING_KEY, null)
+
+  if (raw) stopSessions(JSON.parse(String(raw)), cx)
+}
+
+const stopSessions = (refs: readonly SessionRef[], cx: AsyncContext): void => {
+  cx.spawn(async () => {
+    for (const ref of refs) {
+      await stopSession(ref).catch(() => {
+        notify({ title: "Couldn't stop the session", level: "error" })
+      })
+    }
+  })
+}
+
 const copyToClipboard = async (text: string): Promise<void> => {
   if (window()?.platform === "macos") {
     await exec("sh", ["-c", 'printf %s "$1" | pbcopy', "copy", text])
@@ -238,12 +257,32 @@ export const processContextAction = (
       return
 
     case "stop-session": {
-      const session = action.session
+      const agents = runningAgents(sessions, action.session)
 
-      cx.spawn(async () => {
-        await stopSession(session).catch(() => {
-          notify({ title: "Couldn't stop the session", level: "error" })
-        })
+      if (agents.length === 0) return stopSessions([action.session], cx)
+
+      setShared(
+        STOP_PENDING_KEY,
+        JSON.stringify(
+          [...agents.map((s) => s.session), action.session].map(({ environmentId, sessionId }) => ({
+            environmentId,
+            sessionId,
+          })),
+        ),
+      )
+
+      const title = sessions.find((s) => sameSession(s.session, action.session))?.session.title || "this session"
+
+      openOverlay({
+        mod: "confirm",
+        kind: "dialog",
+        width: 420,
+        height: 185,
+        props: {
+          title: `Stop ${title}?`,
+          detail: `${agents.length === 1 ? "1 agent it started is" : `${agents.length} agents it started are`} still running: ${agents.map((s) => s.session.title || s.session.sessionId).join(", ")}. They stop too; a message resumes any of them.`,
+          command: { name: "vibest-sidebar.confirm-stop" },
+        },
       })
 
       return

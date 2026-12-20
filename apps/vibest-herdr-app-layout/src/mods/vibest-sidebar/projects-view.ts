@@ -1,22 +1,23 @@
-import { h_flex, v_flex } from "gpui-base"
-import { type Context, div, type Element, image, svg } from "gpui-kit"
+import { type ProjectGroup } from "@vibest/state/project-groups"
+import { chosenMark, type MarkChoice } from "@vibest/state/project-mark"
+import { projectStatus } from "@vibest/state/project-status"
+import { relativeTime, STATUS_LABEL, STATUS_TONE } from "@vibest/state/vibest-model"
+import { h_flex, HoverCard, v_flex } from "gpui-base"
+import { type Color, type Context, div, type Element, svg } from "gpui-kit"
 import { home } from "herdr"
 
 import { actionPill } from "../../shared/card.ts"
 import { openProjectContextMenu } from "../../shared/context-menu.ts"
 import { controlName, projectName } from "../../shared/control-name.ts"
 import { button, readable } from "../../shared/controls.ts"
-import { icon, iconButton, INLINE_ICON } from "../../shared/icon-button.ts"
+import { iconButton, INLINE_ICON } from "../../shared/icon-button.ts"
 import { machineIcon } from "../../shared/machine-icons.ts"
 import { lettersOn } from "../../shared/mark-style.ts"
-import { MARK, markDot, markTile } from "../../shared/mark-tile.ts"
-import { otherEnvironments, type ProjectGroup, type ProjectMember } from "../../shared/project-groups.ts"
-import { chosenMark, type MarkChoice } from "../../shared/project-mark.ts"
-import { projectStatus } from "../../shared/project-status.ts"
-import { openProject, openProjectNewMenu, relativeTime, type Selected, statusText } from "../../shared/session-ui.ts"
+import { appTile, markDot } from "../../shared/mark-tile.ts"
+import { openProject, openProjectNewMenu, type Selected } from "../../shared/session-ui.ts"
 import { BODY, META, SECTION } from "../../shared/text-size.ts"
 import type { Theme } from "../../shared/theme-colors.ts"
-import { CLEAR, RADIUS, RADIUS_SMALL } from "../../shared/tokens.ts"
+import { CLEAR, RADIUS } from "../../shared/tokens.ts"
 import type { MachineLinkRow } from "./machine-links.ts"
 import { projectCard } from "./project-card.ts"
 import type { ModsUpdate } from "./update-mods.ts"
@@ -44,6 +45,8 @@ const MODS_BUTTON: Record<ModsUpdate["step"], string> = {
 }
 
 const ROW = 32
+const CARD_WIDTH = 280
+const CARD_DELAY = 500
 const LINK_ROW = 44
 const HEADER = 32
 
@@ -66,7 +69,7 @@ export class ProjectsView {
       .flex_none()
       .border(1)
       .border_color(on ? t.border : CLEAR)
-      .when(on, (el) => el.bg(t.selected))
+      .when(on, (el) => el.bg(t.selected).shadow_xs())
       .when(!on, (el) => el.hover((s) => s.bg(t.hover)))
       .cursor_pointer()
       .on_click((_, cx) => onClick(cx))
@@ -83,42 +86,63 @@ export class ProjectsView {
       .child(text)
   }
 
-  mark(g: ProjectGroup): Element {
+  mark(g: ProjectGroup, badge: Color | null, ring: Color, status?: string): Element {
     const choice = this.ui.marks[g.key]
     const mark = chosenMark(g.label, choice)
 
-    if (!lettersOn()) return markDot(mark)
+    if (!lettersOn()) return markDot(mark.color, badge, ring, status)
 
-    const picture = choice ? null : this.ui.favicon(g)
-
-    if (picture !== null) return image(picture).size(MARK).flex_none().rounded(RADIUS_SMALL)
-
-    return markTile(mark)
+    return appTile(mark, choice ? null : this.ui.favicon(g), badge, ring, status)
   }
 
-  card(g: ProjectGroup): string {
+  card(g: ProjectGroup, tile: Element): Element {
+    const t = this.t
     const card = projectCard(g, home())
     const active = relativeTime(card.lastActive, Date.now())
+    const when = active === "now" ? "Active now" : `Active ${active} ago`
+    const tone = t[STATUS_TONE[projectStatus(g.sessions, 0)]]
 
-    return [
-      g.label,
-      ...card.places.map((place) => `${place.machine}: ${place.folder}`),
-      card.agents,
-      ...(active === "" ? [] : [active === "now" ? "Active now" : `Active ${active} ago`]),
-    ].join("\n")
-  }
-
-  elsewhere(g: ProjectGroup, members: readonly ProjectMember[]): Element {
-    const places = [...new Map(members.map((m) => [m.environmentId, m])).values()]
-    const [only] = places
-    const on = g.members.some((m) => m.label === null) ? "Also on" : "On"
-    const picture = places.length === 1 && only ? machineIcon(only.machine ?? only.environmentId) : icon("server")
-
-    return div()
-      .id(`on-${g.key}`)
-      .flex_none()
-      .tooltip(`${on} ${places.map((m) => m.label).join(", ")}`)
-      .child(svg(picture).size(INLINE_ICON).text_color(this.t.dim))
+    return v_flex()
+      .w(CARD_WIDTH)
+      .p(10)
+      .gap(8)
+      .rounded(RADIUS)
+      .border(1)
+      .border_color(t.border)
+      .bg(t.popover)
+      .shadow_md()
+      .child(
+        h_flex()
+          .gap(8)
+          .items_center()
+          .child(tile)
+          .child(
+            div().flex_1().min_w(0).truncate().text_size(BODY).font_medium().text_color(t.foreground).child(g.label),
+          )
+          .when(card.status !== null, (el) =>
+            el.child(div().flex_none().text_size(META).text_color(tone).child(card.status!)),
+          ),
+      )
+      .children(
+        card.places.map((place) =>
+          h_flex()
+            .gap(8)
+            .items_center()
+            .text_size(META)
+            .child(svg(machineIcon(place.iconMachine)).size(INLINE_ICON).flex_none().text_color(t.dim))
+            .child(div().flex_none().text_color(t.foreground).child(place.machine))
+            .child(div().flex_1().min_w(0).truncate().text_color(t.dim).child(place.folder)),
+        ),
+      )
+      .child(
+        div()
+          .pt(8)
+          .border_t(1)
+          .border_color(t.border)
+          .text_size(META)
+          .text_color(t.dim)
+          .child([card.agents, ...(active === "" ? [] : [when])].join(" · ")),
+      )
   }
 
   group(g: ProjectGroup, index: number): Element {
@@ -127,59 +151,48 @@ export class ProjectsView {
     const id = `group-${g.key}`
     const on = ui.selected?.group.key === g.key
     const hovered = ui.hovered === id
-    const elsewhere = otherEnvironments(g)
-    const status = statusText(t, projectStatus(g.sessions, 0))
+    const status = projectStatus(g.sessions, 0)
+    const label = STATUS_LABEL[status]
+    const tone = label === null ? null : t[STATUS_TONE[status]]
 
     const project = projectName(g)
 
     const row = this.row(id, controlName("Project", project), ROW, on, (cx) => openProject(g, cx))
-      .tooltip(this.card(g))
       .on_mouse_down("right", (_e, cx) => {
         cx.stop_propagation()
         openProjectContextMenu(g)
       })
-      .child(this.mark(g))
+      .child(this.mark(g, tone, on ? t.selected : t.chrome, label ?? undefined))
       .child(this.title(g.label, true).font_medium())
 
+    const tile = this.mark(g, null, t.popover)
+
+    const withCard = (trigger: Element): Element =>
+      HoverCard.new(`project-card-${g.key}`)
+        .anchor("left_center")
+        .open_delay(CARD_DELAY)
+        .close_delay(0)
+        .trigger(trigger)
+        .content(this.card(g, tile))
+
     if (ui.hints && index < 9) {
-      return row.child(
-        div()
-          .flex_none()
-          .text_size(META)
-          .text_color(t.dim)
-          .child(`⌃${index + 1}`),
+      return withCard(
+        row.child(
+          div()
+            .flex_none()
+            .text_size(META)
+            .text_color(t.dim)
+            .child(`⌃${index + 1}`),
+        ),
       )
     }
 
-    const plus = iconButton(t, `new-${g.key}`, "plus", controlName("New session in", project), () =>
-      openProjectNewMenu(g),
-    )
-
-    if (elsewhere.length === 0 && status === null) return row.when(hovered, (el) => el.child(plus))
-
-    return row.child(
-      h_flex()
-        .relative()
-        .flex_none()
-        .gap(8)
-        .items_center()
-        .when(elsewhere.length > 0, (el) => el.child(this.elsewhere(g, elsewhere)))
-        .when(status === null && hovered, (el) => el.child(plus))
-        .when(status !== null, (el) => el.child(status!))
-        .when(status !== null && hovered, (el) =>
-          el.child(
-            h_flex()
-              .absolute()
-              .top(0)
-              .bottom(0)
-              .left(0)
-              .right(0)
-              .justify_end()
-              .items_center()
-              .bg(on ? t.selected : t.hover)
-              .child(plus),
-          ),
+    return withCard(
+      row.when(hovered, (el) =>
+        el.child(
+          iconButton(t, `new-${g.key}`, "plus", controlName("New session in", project), () => openProjectNewMenu(g)),
         ),
+      ),
     )
   }
 

@@ -78,6 +78,8 @@ const DROPPED = new Set([
 
 const PASSED = (name: string) => !DROPPED.has(name)
 
+const ANSWER_HEADERS = ["etag", "last-modified", "cache-control", "accept-ranges", "content-range"]
+
 type CallerOf = (
   sessionStore: SessionStore.Interface,
   remoteStore: RemoteStore.Interface,
@@ -171,7 +173,16 @@ const make = (callerOf: CallerOf) =>
         Effect.gen(function* () {
           const contentType = Option.getOrUndefined(Headers.get(response.headers, "content-type"))
           const { status } = response
-          const options = { status, ...(contentType !== undefined && { contentType }) }
+
+          const headers = Object.fromEntries(
+            ANSWER_HEADERS.flatMap((name) => {
+              const value = Option.getOrUndefined(Headers.get(response.headers, name))
+
+              return value === undefined ? [] : [[name, value]]
+            }),
+          )
+
+          const options = { status, headers, ...(contentType !== undefined && { contentType }) }
 
           if (contentType !== undefined && STREAMED.test(contentType)) {
             if (status !== 200 || endpoint.identifier !== "event.subscribe")

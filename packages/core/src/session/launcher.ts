@@ -12,7 +12,6 @@ import { ChildProcessSpawner } from "effect/process"
 
 import { definitionIn, withProcess, type Launch } from "../agent/launch.ts"
 import { Agents } from "../agent/registry.ts"
-import { AttentionStore } from "../attention/store.ts"
 import { Bus } from "../bus.ts"
 import {
   type SessionRow,
@@ -39,20 +38,12 @@ import { Runtimes, type Runtime, type Terminal } from "../runtime/registry.ts"
 import { Secret } from "../secret/secret.ts"
 import { mainCheckout, repositoryDirectoryName } from "../worktree.ts"
 import { Git } from "../worktree/git.ts"
+import { WorktreeLocation } from "../worktree/location.ts"
 import { Executions, notStartedMessage, Pickup } from "./executions.ts"
 import { SessionLocks, terminalLock } from "./locks.ts"
 import { isUsageLimitError } from "./replies.ts"
 import { processKey, SessionStore } from "./store.ts"
-import {
-  boardOf,
-  configuredMcpServers,
-  projectText,
-  promptRevision,
-  type SystemPromptInput,
-  systemPrompt,
-  withTask,
-  writeSystemPrompt,
-} from "./system-prompt.ts"
+import { ownIssues, projectText, type SystemPromptInput, systemPrompt, withTask } from "./system-prompt.ts"
 import { Typed } from "./typed.ts"
 
 export * as Launcher from "./launcher.ts"
@@ -89,6 +80,7 @@ export const make = Effect.gen(function* () {
   const secureRandom = yield* SecureRandom.SecureRandom
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
   const git = yield* Git.Service
+  const location = yield* WorktreeLocation.Service
   const vibest = yield* VibestCommand
   const { launched } = yield* Executions.Service
   const { openFirst } = yield* Typed.Service
@@ -96,7 +88,6 @@ export const make = Effect.gen(function* () {
   const self = yield* Identity.Service
   const issueStore = yield* IssueStore.Service
   const secrets = yield* Secret.Service
-  const attentionStore = yield* AttentionStore.Service
 
   const provided = <A, E>(
     effect: Effect.Effect<
@@ -158,11 +149,8 @@ export const make = Effect.gen(function* () {
     [SECRETS_KEY_ENV]: "",
   })
 
-  const boardFor = Effect.fn("Launcher.boardFor")(function* (session: SessionRow) {
-    const issues = yield* issueStore.list(session.projectId)
-    const attention = yield* attentionStore.list(session.projectId, false)
-
-    return boardOf({ environmentId: self.id, sessionId: session.id }, issues, attention.length)
+  const issuesOf = Effect.fn("Launcher.issuesOf")(function* (session: SessionRow) {
+    return ownIssues({ environmentId: self.id, sessionId: session.id }, yield* issueStore.list(session.projectId))
   })
 
   const promptInputOf = Effect.fn("Launcher.promptInputOf")(function* (session: SessionRow) {
@@ -175,13 +163,14 @@ export const make = Effect.gen(function* () {
       directory !== "" &&
       projectDirectory !== undefined &&
       directory === projectDirectory &&
-      !directory.startsWith(`${layout.worktrees}/`)
+      !(yield* location.managed(directory, projectDirectory))
 
     const creatorLinked = creator !== undefined && (yield* inboxStore.maySend(session.id, creator.id, creator.remote))
 
     const definition = yield* definitionIn(agents, session.agent)
 
     return {
+      agent: definition.id,
       system: definition.system,
       id: session.id,
       checkout,
@@ -194,28 +183,13 @@ export const make = Effect.gen(function* () {
       projectDir: layout.project(session.projectId),
       scratchpadDir: layout.scratchpadDir(session.projectId),
       codemodeDir: layout.codemodeFolder(session.projectId, session.id),
-      agents: agents.all,
-      mcpServers: yield* configuredMcpServers(layout.mcpConfig, definition.mcpServers),
-      board: yield* boardFor(session),
+      issues: yield* issuesOf(session),
       ...(yield* projectText(layout.project(session.projectId))),
     } satisfies SystemPromptInput
   }, provided)
 
   const systemPromptOf = (session: SessionRow) =>
     Effect.map(promptInputOf(session), (input) => secrets.redact(systemPrompt(input)))
-
-  const revisionFile = (promptFile: string) => path.join(path.dirname(promptFile), "system-prompt.revision")
-
-  const promptChanged = Effect.fn("Launcher.promptChanged")(function* (promptFile: string, revision: string) {
-    const file = revisionFile(promptFile)
-    const previous = yield* fs.readFileString(file).pipe(Effect.orElseSucceed(() => undefined))
-    yield* fs.writeFileString(file, revision).pipe(Effect.ignore)
-
-    return previous !== revision
-  })
-
-  const promptChangedNotice = (promptFile: string) =>
-    `Your system prompt changed since this conversation began (for example after vibest upgrade). Read ${promptFile} before you continue: it holds your current instructions and session facts.`
 
   const launchOf = Effect.fn("Launcher.launchOf")(function* (
     session: SessionRow,
@@ -244,16 +218,12 @@ export const make = Effect.gen(function* () {
     yield* fs.makeDirectory(layout.scratchRoot, { recursive: true, mode: 0o700 }).pipe(Effect.ignore)
     yield* fs.makeDirectory(scratchpadDir, { recursive: true, mode: 0o700 }).pipe(Effect.ignore)
     yield* fs.makeDirectory(input.codemodeDir, { recursive: true }).pipe(Effect.ignore)
-    const systemPromptFile = yield* writeSystemPrompt(session.id, system)
-
-    if ((yield* promptChanged(systemPromptFile, promptRevision(input))) && resumeThis && adapter.systemPromptInPrompt)
-      yield* inboxStore.insertNoticeTo(session.id, promptChangedNotice(systemPromptFile))
 
     const launchInput = {
       worktreeDir: worktree,
       projectDir: layout.project(session.projectId),
       scratchpadDir,
-      systemPromptFile,
+      systemPrompt: system,
       provider: session.process?.provider ?? null,
       model: session.process?.model ?? null,
       harnessSessionId: id,
@@ -267,8 +237,7 @@ export const make = Effect.gen(function* () {
       harness: adapter.id,
       argv: PluginHarness.harnessArgv(adapter, launchInput, first),
       ...(first !== undefined && { prompt: first }),
-      system,
-      env: PluginHarness.harnessEnv(adapter, launchInput, caller),
+      ...PluginHarness.harnessEnv(adapter, launchInput, caller),
     } satisfies Launch
 
     return { launch, conversation: id }
@@ -584,7 +553,7 @@ export const make = Effect.gen(function* () {
 
 export type Interface = Effect.Success<typeof make>
 
-export class Service extends Context.Service<Service, Interface>()("vibest/Launcher") {}
+export class Service extends Context.Service<Service, Interface>()("@vibest/Launcher") {}
 
 export const layer = Layer.effect(Service, make)
 
@@ -595,13 +564,13 @@ export const node = LayerNode.make({
     Bus.node,
     Secret.node,
     Agents.node,
-    AttentionStore.node,
     ProjectStore.node,
     SessionStore.node,
     InboxStore.node,
     Executions.node,
     Typed.node,
     Git.node,
+    WorktreeLocation.node,
     Harness.node,
     Harnesses.node,
     Inbox.node,

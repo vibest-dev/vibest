@@ -187,6 +187,21 @@ const upstreamKey = process.env.FX_TCPA_KEY
 
 const STALL_MS = 120_000
 
+const SESSION_ID = /^ses_[0-9A-Za-z]{26}$/
+
+const sessionOf = (req: Request, body: Schema.Json) => {
+  const key = req.headers.get("x-api-key") ?? /^Bearer (.+)$/.exec(req.headers.get("authorization") ?? "")?.[1]
+  const tools = Predicate.isObject(body) ? (body as Schema.JsonObject).tools : undefined
+
+  return new URL(req.url).pathname.endsWith("/messages") &&
+    Array.isArray(tools) &&
+    tools.length > 0 &&
+    key !== undefined &&
+    SESSION_ID.test(key)
+    ? key
+    : undefined
+}
+
 const isCI = () => !["", "0", "false"].includes(process.env.CI ?? "")
 
 type Held = {
@@ -406,14 +421,13 @@ export const recordedModel = async (
       const raw = await req.text()
       const url = new URL(req.url)
 
-      const session = url.pathname.endsWith("/messages")
-        ? /You are session (ses_[0-9A-Za-z]{26})\./.exec(raw)?.[1]
-        : undefined
-
+      let session
       let normalized
 
       try {
-        normalized = substitutions().normalize(JSON.parse(raw) as Schema.Json, session, exit)
+        const parsed = JSON.parse(raw) as Schema.Json
+        session = sessionOf(req, parsed)
+        normalized = substitutions().normalize(parsed, session, exit)
       } catch (error) {
         miss(String(error))
 
@@ -502,7 +516,15 @@ export const recordedPi = async (dir: string, url: string) => {
   await piShadow(
     dir,
     "first-run",
-    { glm: { baseUrl: url, api: "anthropic-messages", models: ["glm-5.4"], maxTokens: 16_000 } },
+    {
+      glm: {
+        baseUrl: url,
+        api: "anthropic-messages",
+        models: ["glm-5.4"],
+        maxTokens: 16_000,
+        apiKey: '!printf %s "${VIBEST_SESSION_ID:-fake}"',
+      },
+    },
     { provider: "glm", model: "glm-5.4" },
   )
   const settings = path.join(dir, "settings.json")

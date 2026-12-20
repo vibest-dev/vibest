@@ -1,8 +1,9 @@
-import { type Color, type Context, type Element, image, svg } from "gpui-kit"
+import { type Context, type Element, svg } from "gpui-kit"
 
 import { button } from "./controls.ts"
 import type { Theme } from "./theme-colors.ts"
 import { RADIUS } from "./tokens.ts"
+import { toolTile } from "./tool-tile.ts"
 
 export const HIT_BOX = 24
 export const CHROME_ICON = 16
@@ -11,10 +12,10 @@ export const EMPTY_STATE_ICON = 20
 
 export const icon = (name: string): string => (name.endsWith(".svg") ? name : `mods/workspace-chrome/${name}.svg`)
 
-export const harnessRowIcon = (path: string, tone: Color): Element =>
-  path.endsWith(".svg")
-    ? svg(path).size(INLINE_ICON).flex_none().text_color(tone)
-    : image(path).size(INLINE_ICON).flex_none()
+const HARNESS_TILE = 20
+
+export const harnessRowIcon = (path: string, enabled: boolean): Element =>
+  toolTile(path, HARNESS_TILE).when(!enabled, (el) => el.opacity(0.45))
 
 export const iconButton = (
   t: Theme,

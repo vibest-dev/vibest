@@ -47,7 +47,7 @@ describe("conditional HTTP transport", () => {
     assert.notInclude(spec.info.description, "invalid bearer token")
     assert.notInclude(spec.info.description, "browser page")
 
-    for (const item of operations()) assert.deepStrictEqual(item.security, [{}, { bearer: [] }])
+    for (const item of operations()) assert.deepStrictEqual(item.security, [{}, { bearer: [] }, { cookie: [] }])
 
     assert.notInclude(JSON.stringify(operation("project.list").responses), "Unauthorized")
   })

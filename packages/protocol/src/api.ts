@@ -9,6 +9,7 @@ import { CredentialGroup, type CredentialEndpoint } from "./groups/credential.ts
 import { DebugGroup, type DebugEndpoint } from "./groups/debug.ts"
 import { EnvironmentGroup, type EnvironmentEndpoint } from "./groups/environment.ts"
 import { EventGroup, type EventEndpoint } from "./groups/event.ts"
+import { FsGroup, type FsEndpoint } from "./groups/fs.ts"
 import { GenerateGroup, type GenerateEndpoint } from "./groups/generate.ts"
 import { HarnessGroup, type HarnessEndpoint } from "./groups/harness.ts"
 import { HookGroup, type HookEndpoint } from "./groups/hook.ts"
@@ -24,6 +25,8 @@ import { SecretGroup, type SecretEndpoint } from "./groups/secret.ts"
 import { ServerGroup, type ServerEndpoint } from "./groups/server.ts"
 import { SessionGroup, type SessionEndpoint } from "./groups/session.ts"
 import { UsageGroup, type UsageEndpoint } from "./groups/usage.ts"
+import { VcsGroup, type VcsEndpoint } from "./groups/vcs.ts"
+import { WebGroup, type WebEndpoint } from "./groups/web.ts"
 import { WorktreeGroup, type WorktreeEndpoint } from "./groups/worktree.ts"
 import { DefectMiddleware, RemoteCallsMiddleware, SchemaErrorMiddleware } from "./middleware.ts"
 import { withContract } from "./openapi.ts"
@@ -52,6 +55,9 @@ const api = HttpApi.make("server")
   .add(RemoteGroup.middleware(RemoteCallsMiddleware).middleware(DefectMiddleware))
   .add(EventGroup.middleware(RemoteCallsMiddleware).middleware(DefectMiddleware))
   .add(DebugGroup.middleware(RemoteCallsMiddleware).middleware(DefectMiddleware))
+  .add(FsGroup.middleware(RemoteCallsMiddleware).middleware(DefectMiddleware))
+  .add(VcsGroup.middleware(RemoteCallsMiddleware).middleware(DefectMiddleware))
+  .add(WebGroup.middleware(RemoteCallsMiddleware).middleware(DefectMiddleware))
   .annotateMerge(
     OpenApi.annotations({
       title: "vibest HttpApi",
@@ -75,6 +81,7 @@ export type DefinedEndpoint =
   | CredentialEndpoint
   | DebugEndpoint
   | EventEndpoint
+  | FsEndpoint
   | GenerateEndpoint
   | HarnessEndpoint
   | HookEndpoint
@@ -91,4 +98,6 @@ export type DefinedEndpoint =
   | ServerEndpoint
   | SessionEndpoint
   | UsageEndpoint
+  | VcsEndpoint
+  | WebEndpoint
   | WorktreeEndpoint

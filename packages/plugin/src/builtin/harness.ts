@@ -1,4 +1,5 @@
 import type { SubscriptionAccount, SubscriptionLimit } from "@vibest/schema/subscription"
+import type { Transcript } from "@vibest/schema/transcript"
 import { Effect, Predicate, type Schema, type Types } from "effect"
 
 import type { Transform } from "./registration.ts"
@@ -7,7 +8,7 @@ export interface LaunchInput {
   readonly worktreeDir: string
   readonly projectDir: string
   readonly scratchpadDir?: string | undefined
-  readonly systemPromptFile: string
+  readonly systemPrompt: string
   readonly provider: string | null
   readonly model: string | null
   readonly harnessSessionId: string | null
@@ -63,6 +64,17 @@ export interface HarnessVersion {
   readonly update?: ReadonlyArray<string>
 }
 
+export interface TranscriptSource {
+  readonly userHome: string
+  readonly directory: string
+  readonly harnessSessionId: string
+}
+
+export interface TranscriptReader {
+  readonly path: (source: TranscriptSource) => string
+  readonly decode: Transcript.Decode
+}
+
 export interface HarnessDefinition {
   readonly id: string
   readonly binary: string
@@ -102,6 +114,7 @@ export interface HarnessDefinition {
     | { readonly text?: string }
     | undefined
   readonly harnessSessionIdOf?: (event: HarnessEvent) => string | undefined
+  readonly transcript?: TranscriptReader
 }
 
 export interface HarnessEditor {
@@ -129,7 +142,11 @@ export const harnessEnv = (
   definition: HarnessDefinition,
   input: LaunchInput,
   caller?: Readonly<Record<string, string>>,
-) => ({ ...definition.launchEnv?.(input), ...caller, ...input.env })
+) => {
+  const launchEnv = definition.launchEnv?.(input) ?? {}
+
+  return { launchEnv, env: { ...launchEnv, ...caller, ...input.env } }
+}
 
 export const hookPrompt: NonNullable<HarnessDefinition["prompt"]> = (event) => {
   if (event.type === "accepted") {

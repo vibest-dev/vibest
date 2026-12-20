@@ -30,7 +30,7 @@ export interface Interface {
   readonly decisions: (input: Schemas.DecisionRequest) => Effect.Effect<Schemas.DecisionResult, Error>
 }
 
-export class Service extends Context.Service<Service, Interface>()("vibest/Generate") {}
+export class Service extends Context.Service<Service, Interface>()("@vibest/Generate") {}
 
 const PROVIDER_SETTINGS = new Set(Object.keys(ConfigProvider.Settings.schema.fields))
 

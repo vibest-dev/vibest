@@ -1,4 +1,6 @@
 import type { AgentStatus } from "@vibest/schema/session"
+import { mainSession, type ProjectGroup } from "@vibest/state/project-groups"
+import { sameSession, type SessionRef, STATUS_TONE, STATUS_LABEL, type VibestSession } from "@vibest/state/vibest-model"
 import { type AsyncContext, type Context, type Element } from "gpui-kit"
 import { hc, notify, type PaneInfo, panes, run, setShared, shared, type SpaceInfo, spaces } from "herdr"
 
@@ -9,7 +11,6 @@ import { liveLayout } from "./live-layout.ts"
 import { openMenu } from "./menu-overlay.ts"
 import { clearPanelFocus, isPanelFocused, markPanelClosedNow, recentlyClosedPanel } from "./panel-focus.ts"
 import { closeActivePanelTab, setPanelMode, updatePanel } from "./panel-tabs.ts"
-import { mainSession, type ProjectGroup } from "./project-groups.ts"
 import { closeStartPage, type MainChild, type ProjectPage, type StartPlace, type StartRequest } from "./project-page.ts"
 import {
   memberKeyOf,
@@ -50,24 +51,9 @@ import {
 } from "./project-tabs.ts"
 import { META } from "./text-size.ts"
 import type { Theme } from "./theme-colors.ts"
-import { sameSession, type SessionRef, STATUS_TONE, STATUS_LABEL, type VibestSession } from "./vibest-model.ts"
 import { launch } from "./vibest-source.ts"
 import { SIGNAL } from "./view-state-slots.ts"
 import { viewState } from "./view-state.ts"
-
-export const relativeTime = (at: number | null, now: number): string => {
-  if (at === null) return ""
-
-  const minutes = Math.floor(Math.max(0, now - at) / 60_000)
-
-  if (minutes < 1) return "now"
-
-  if (minutes < 60) return `${minutes}m`
-
-  const hours = Math.floor(minutes / 60)
-
-  return hours < 24 ? `${hours}h` : `${Math.floor(hours / 24)}d`
-}
 
 export const statusText = (t: Theme, status: AgentStatus): Element | null => {
   const label = STATUS_LABEL[status]

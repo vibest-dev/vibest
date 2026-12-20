@@ -1,0 +1,42 @@
+{
+  "name": "@vibest/web",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite dev",
+    "build": "vite build",
+    "typecheck": "tsrs --noEmit --fast",
+    "test": "bun ./node_modules/vitest/vitest.mjs run --config vitest.config.ts apps/vibest-web",
+    "lint": "cd ../.. && oxlint apps/vibest-web"
+  },
+  "dependencies": {
+    "@tanstack/react-query": "5.108.9",
+    "@tanstack/react-router": "1.171.0",
+    "@vibest/protocol": "workspace:*",
+    "@vibest/schema": "workspace:*",
+    "@vibest/state": "workspace:*",
+    "@vibest/ui": "workspace:*",
+    "effect": "catalog:",
+    "lucide-react": "1.94.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "4.3.5",
+    "@tanstack/router-plugin": "1.170.1",
+    "@testing-library/dom": "10.4.2",
+    "@testing-library/react": "16.3.3",
+    "@testing-library/user-event": "14.6.15",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "@vibest/plugin-harnesses": "workspace:*",
+    "@vibest/typescript": "workspace:*",
+    "@vibest/vitest": "workspace:*",
+    "@vitejs/plugin-react": "6.3.1",
+    "happy-dom": "21.0.4",
+    "tailwindcss": "4.3.5",
+    "vite": "8.3.4",
+    "vitest": "catalog:"
+  }
+}

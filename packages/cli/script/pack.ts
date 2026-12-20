@@ -41,7 +41,7 @@ const targets: ReadonlyArray<PlatformTarget> = values.all
 const run = (argv: ReadonlyArray<string>, cwd: string) => {
   const res = Bun.spawnSync([...argv], { cwd, stdio: ["inherit", "inherit", "inherit"] })
 
-  if (res.exitCode !== 0) process.exit(res.exitCode)
+  if (res.exitCode !== 0) process.exit(res.exitCode ?? 1)
 }
 
 const stage = fs.mkdtempSync(path.join(os.tmpdir(), "vibest-pack-"))

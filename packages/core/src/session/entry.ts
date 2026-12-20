@@ -460,9 +460,7 @@ const make = Effect.gen(function* () {
         Effect.catchTag("HarnessUnavailable", (error) =>
           Effect.fail(new SessionLaunchFailed({ message: error.message })),
         ),
-        Effect.catchTag("SystemPromptDirUnsafe", (error) =>
-          Effect.fail(new SessionLaunchFailed({ message: error.message })),
-        ),
+        Effect.catchTag("LaunchDirUnsafe", (error) => Effect.fail(new SessionLaunchFailed({ message: error.message }))),
       )
 
       if (opened === undefined || claimedId === undefined) return yield* Effect.die("launch opened no terminal")
@@ -578,7 +576,7 @@ const make = Effect.gen(function* () {
             }),
           }),
         ).pipe(
-          Effect.catchTag("SystemPromptDirUnsafe", (error) =>
+          Effect.catchTag("LaunchDirUnsafe", (error) =>
             Effect.fail(new SessionLaunchFailed({ message: error.message })),
           ),
         )
@@ -619,7 +617,7 @@ const make = Effect.gen(function* () {
 
 export type Interface = Effect.Success<typeof make>
 
-export class Service extends Context.Service<Service, Interface>()("vibest/SessionLaunch") {}
+export class Service extends Context.Service<Service, Interface>()("@vibest/SessionLaunch") {}
 
 export const layer = Layer.effect(Service, make)
 

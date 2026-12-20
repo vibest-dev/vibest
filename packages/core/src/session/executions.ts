@@ -126,9 +126,9 @@ export const make = Effect.gen(function* () {
           })
 
     const taken = Effect.gen(function* () {
-      if ((yield* sessionStore.openExecution(session.id)) !== execution) return true
+      if (yield* sessionStore.executionTaken(session.id)) return true
 
-      return yield* sessionStore.executionTaken(session.id)
+      return (yield* sessionStore.openExecution(session.id)) !== execution
     })
 
     const process = (yield* sessionStore.getSession(session.id))?.process?.id
@@ -223,7 +223,7 @@ export const make = Effect.gen(function* () {
 
 export type Interface = Effect.Success<typeof make>
 
-export class Service extends Context.Service<Service, Interface>()("vibest/Executions") {}
+export class Service extends Context.Service<Service, Interface>()("@vibest/Executions") {}
 
 export const layer = Layer.effect(Service, make)
 

@@ -20,7 +20,7 @@ import { UpdateCheck } from "../update-check.ts"
 
 export * as ServerHandlers from "./server.ts"
 
-export class Identity extends Context.Service<Identity, Server.Identity>()("vibest/ServerIdentity") {}
+export class Identity extends Context.Service<Identity, Server.Identity>()("@vibest/server/ServerIdentity") {}
 
 export const identityNode = LayerNode.unbound(Identity)
 

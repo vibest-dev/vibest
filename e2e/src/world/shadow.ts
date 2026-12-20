@@ -124,6 +124,7 @@ export type PiProvider = {
   readonly models?: ReadonlyArray<string>
   readonly api?: string
   readonly maxTokens?: number
+  readonly apiKey?: string
 }
 
 const strings = (...values: ReadonlyArray<Schema.Json | undefined>): Array<string> =>
@@ -157,7 +158,7 @@ export const piShadow = async (
           name,
           {
             baseUrl: p.baseUrl,
-            apiKey: "fake",
+            apiKey: p.apiKey ?? "fake",
             api: p.api ?? "openai-completions",
             models: (p.models ?? ["m"]).map((id) => ({ id, contextWindow: 100_000, maxTokens: p.maxTokens ?? 1000 })),
           },

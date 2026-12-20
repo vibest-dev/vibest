@@ -1,0 +1,243 @@
+//! The generated types decode the recorded samples (tests/samples.json, from the web client's fixtures), and the client
+//! talks HTTP and SSE to an in-process fake vibestd on a temporary Unix socket: no vibestd, no ~/.vibest.
+
+use std::{
+    convert::Infallible,
+    path::PathBuf,
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicUsize, Ordering},
+    },
+};
+
+use bytes::Bytes;
+use http_body_util::Full;
+use hyper::{Request, Response, body::Incoming, service::service_fn};
+use hyper_util::rt::TokioIo;
+use serde_json::Value;
+use tokio::net::UnixListener;
+use vibest_api::{Client, Error, PROTOCOL, Target, TranscriptQuery, types::*};
+
+fn samples() -> Value {
+    serde_json::from_str(include_str!("samples.json")).unwrap()
+}
+
+fn decode<T: serde::de::DeserializeOwned>(value: &Value) -> T {
+    serde_json::from_value(value.clone()).unwrap_or_else(|e| panic!("{e}: {value}"))
+}
+
+#[test]
+fn decodes_recorded_answers() {
+    let samples = samples();
+    let answer = |key: &str| &samples["answers"][key];
+    let _: EnvironmentPage = decode(answer("GET /api/environment"));
+    let _: HarnessPage = decode(answer("GET /api/harness"));
+    let _: ServerInfo = decode(answer("GET /api/server/ping"));
+    let _: SessionStatuses = decode(answer("GET /api/session/status"));
+    let _: IssuePage = decode(answer("GET /api/issue"));
+    let _: AttentionResolvePage = decode(answer("POST /api/attention/resolve"));
+    let _: SessionAck = decode(answer("POST /api/session/{sessionId}/send"));
+    let projects: ProjectPage = decode(answer("GET /api/project"));
+    assert_eq!(projects.data[0].directory, "/work/vibest");
+    let sessions: SessionPage = decode(answer("GET /api/session"));
+    assert_eq!(sessions.data.len(), 4);
+    let attention: AttentionPage = decode(answer("GET /api/attention"));
+    assert_eq!(attention.data[0].summary.as_str(), "Approve the web UI spec?");
+    let automations: AutomationPage = decode(answer("GET /api/automation"));
+    assert_eq!(automations.data[0].name.as_str(), "PR gate");
+    let _: AutomationInfo = decode(answer("POST /api/automation/aut_000000000001TestTestTestTe/pause"));
+    let transcript: SessionTranscriptAnswer = decode(answer("GET /api/experimental/session/{sessionId}/transcript"));
+    let json = serde_json::to_value(&transcript).unwrap();
+    assert_eq!(json["messages"][1]["parts"].as_array().unwrap().len(), 6);
+}
+
+#[test]
+fn decodes_recorded_events() {
+    let events: Vec<Event> = decode(&samples()["events"]);
+    assert!(matches!(&events[0], Event::ServerConnected(e) if e.data.stream == "s1"));
+    assert!(matches!(&events[1], Event::SessionTranscriptChanged(_)));
+    assert!(matches!(&events[2], Event::IssueUpdated(e) if e.data.issue.title.as_str() == "Live state"));
+    assert!(matches!(&events[3], Event::SessionUpdated(_)));
+    assert!(matches!(&events[4], Event::SessionExecutionCompleted(_)));
+}
+
+#[test]
+fn decodes_recorded_error_tags() {
+    let samples = samples();
+    let error = |key: &str| &samples["errors"][key];
+    let rejected: ProtocolRejectedEncoded = decode(error("ProtocolRejectedEncoded"));
+    assert_eq!(rejected.action, "vibest upgrade");
+    let _: SessionNotFoundEncoded = decode(error("SessionNotFoundEncoded"));
+    let _: ServerStoppingEncoded = decode(error("ServerStoppingEncoded"));
+}
+
+#[derive(Debug)]
+struct Seen {
+    method: String,
+    uri: String,
+    headers: hyper::HeaderMap,
+}
+
+type Route = fn(&str, &str) -> (u16, &'static str, String);
+
+/// A fake vibestd: answers each request from `route(method, path)` and records what it was sent.
+async fn fake(route: Route) -> (Client, Arc<Mutex<Vec<Seen>>>) {
+    static NEXT: AtomicUsize = AtomicUsize::new(0);
+    let socket: PathBuf = std::env::temp_dir().join(format!(
+        "vibest-api-{}-{}.sock",
+        std::process::id(),
+        NEXT.fetch_add(1, Ordering::Relaxed)
+    ));
+    let _ = std::fs::remove_file(&socket);
+    let listener = UnixListener::bind(&socket).unwrap();
+    let seen = Arc::new(Mutex::new(vec![]));
+    let log = seen.clone();
+    tokio::spawn(async move {
+        loop {
+            let (stream, _) = listener.accept().await.unwrap();
+            let log = log.clone();
+            tokio::spawn(async move {
+                let service = service_fn(move |request: Request<Incoming>| {
+                    let log = log.clone();
+                    async move {
+                        let (status, content_type, body) = route(request.method().as_str(), request.uri().path());
+                        log.lock().unwrap().push(Seen {
+                            method: request.method().to_string(),
+                            uri: request.uri().to_string(),
+                            headers: request.headers().clone(),
+                        });
+                        let response = Response::builder()
+                            .status(status)
+                            .header("content-type", content_type)
+                            .body(Full::new(Bytes::from(body)))
+                            .unwrap();
+                        Ok::<_, Infallible>(response)
+                    }
+                });
+                let _ = hyper::server::conn::http1::Builder::new()
+                    .serve_connection(TokioIo::new(stream), service)
+                    .await;
+            });
+        }
+    });
+    (Client::new(socket), seen)
+}
+
+fn answer(key: &str) -> String {
+    samples()["answers"][key].to_string()
+}
+
+#[tokio::test]
+async fn sends_protocol_and_target_headers() {
+    let (client, seen) = fake(|method, path| match (method, path) {
+        ("GET", "/api/server/ping") => (200, "application/json", answer("GET /api/server/ping")),
+        ("GET", "/api/issue") => (200, "application/json", answer("GET /api/issue")),
+        _ => (404, "application/json", "{}".into()),
+    })
+    .await;
+    client.server_ping().await.unwrap();
+    let target = Target {
+        environment_id: Some("981fde06-f4b0-4c6f-be1b-ee0aa9d668cc".into()),
+        project_id: Some("prj_000000000001TestTestTestTe".into()),
+    };
+    let issues = client.issue_list(&target, Some("next page")).await.unwrap();
+    assert_eq!(issues.data.len(), 2);
+
+    let seen = seen.lock().unwrap();
+    assert_eq!(seen[0].headers["vibest-protocol"], PROTOCOL);
+    assert!(seen[0].headers.get("vibest-environment-id").is_none());
+    assert_eq!(seen[1].uri, "/api/issue?limit=500&cursor=next%20page");
+    assert_eq!(
+        seen[1].headers["vibest-environment-id"],
+        "981fde06-f4b0-4c6f-be1b-ee0aa9d668cc"
+    );
+    assert_eq!(seen[1].headers["vibest-project-id"], "prj_000000000001TestTestTestTe");
+    assert!(seen[1].headers.get("vibest-session-id").is_none());
+}
+
+#[tokio::test]
+async fn posts_json_and_reads_transcript_pages() {
+    let (client, seen) = fake(|method, path| match (method, path) {
+        ("POST", "/api/session/ses_000000000001TestTestTestTe/send") => {
+            (200, "application/json", answer("POST /api/session/{sessionId}/send"))
+        }
+        ("GET", "/api/experimental/session/ses_000000000001TestTestTestTe/transcript") => (
+            200,
+            "application/json",
+            answer("GET /api/experimental/session/{sessionId}/transcript"),
+        ),
+        ("DELETE", "/api/automation/aut_1") => (200, "text/plain", String::new()),
+        _ => (404, "application/json", "{}".into()),
+    })
+    .await;
+    let session = "ses_000000000001TestTestTestTe";
+    let input: SessionSendInput =
+        serde_json::from_value(serde_json::json!({ "text": "你好", "delivery": "steer" })).unwrap();
+    let ack = client.session_send(&Target::default(), session, &input).await.unwrap();
+    assert_eq!(ack.session_id.as_str(), session);
+    client
+        .session_transcript(&Target::default(), session, &TranscriptQuery::After("a1".into()))
+        .await
+        .unwrap();
+    client.automation_remove(&Target::default(), "aut_1").await.unwrap();
+
+    let seen = seen.lock().unwrap();
+    assert_eq!(seen[0].method, "POST");
+    assert_eq!(seen[0].headers["content-type"], "application/json");
+    assert_eq!(
+        seen[1].uri,
+        format!("/api/experimental/session/{session}/transcript?after=a1")
+    );
+    assert_eq!(seen[2].method, "DELETE");
+}
+
+#[tokio::test]
+async fn answers_the_error_tag() {
+    let (client, _) = fake(|_, _| {
+        (
+            409,
+            "application/json",
+            samples()["errors"]["ProtocolRejectedEncoded"].to_string(),
+        )
+    })
+    .await;
+    match client.session_list(&Target::default(), None).await {
+        Err(Error::Api {
+            status, tag, action, ..
+        }) => {
+            assert_eq!(
+                (status, tag.as_str(), action.as_deref()),
+                (409, "ProtocolRejected", Some("vibest upgrade"))
+            );
+        }
+        other => panic!("expected ProtocolRejected, got {other:?}"),
+    }
+}
+
+#[tokio::test]
+async fn a_missing_socket_is_a_connect_error() {
+    let client = Client::new(std::env::temp_dir().join("vibest-api-no-such.sock"));
+    assert!(matches!(client.server_ping().await, Err(Error::Connect(_))));
+}
+
+#[tokio::test]
+async fn streams_events_until_the_stream_ends_and_subscribes_again() {
+    let (client, seen) = fake(|_, path| {
+        assert_eq!(path, "/api/event");
+        let events = samples()["events"].as_array().unwrap().clone();
+        let body = format!(
+            "data: {}\n\n: keepalive\n\ndata: {}\n\nevent: effect/http-api/stream/failure\ndata: {{\"_tag\":\"Fail\"}}\n\n",
+            events[0], events[2]
+        );
+        (200, "text/event-stream", body)
+    })
+    .await;
+    for _ in 0..2 {
+        let mut events = client.event_subscribe().await.unwrap();
+        assert!(matches!(events.next().await, Some(Ok(Event::ServerConnected(_)))));
+        assert!(matches!(events.next().await, Some(Ok(Event::IssueUpdated(_)))));
+        assert!(matches!(events.next().await, Some(Err(Error::Stream(cause))) if cause.contains("Fail")));
+        assert!(events.next().await.is_none());
+    }
+    assert_eq!(seen.lock().unwrap().len(), 2);
+}

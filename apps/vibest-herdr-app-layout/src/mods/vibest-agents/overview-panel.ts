@@ -1,12 +1,20 @@
+import {
+  agentCards,
+  type FocusItem,
+  focusOf,
+  projectRows,
+  waitsForYou,
+  openIssueCount,
+} from "@vibest/state/project-focus"
+import type { ProjectMember } from "@vibest/state/project-groups"
 import { h_flex, v_flex } from "gpui-base"
 import { type Color, div, type Element, svg } from "gpui-kit"
 
 import { card, sectionLabel } from "../../shared/card.ts"
 import { controlName, sessionName } from "../../shared/control-name.ts"
 import { button, readable } from "../../shared/controls.ts"
-import { EMPTY_STATE_ICON, icon } from "../../shared/icon-button.ts"
+import { icon, INLINE_ICON } from "../../shared/icon-button.ts"
 import { showPanelTab } from "../../shared/panel-tabs.ts"
-import type { ProjectMember } from "../../shared/project-groups.ts"
 import { peekSession, type Selected } from "../../shared/session-ui.ts"
 import { BODY, META } from "../../shared/text-size.ts"
 import type { Theme } from "../../shared/theme-colors.ts"
@@ -15,20 +23,16 @@ import {
   CARD_PART_GAP,
   CARD_STACK_GAP,
   INLINE_GAP,
+  INLINE_GAP_TIGHT,
   PANEL_INSET,
+  raisedSurface,
+  RADIUS_SMALL,
   ROW_HEIGHT,
   SECTION_GAP,
 } from "../../shared/tokens.ts"
-import {
-  agentCards,
-  focusCardTarget,
-  type FocusItem,
-  focusOf,
-  overviewUnknown,
-  projectRows,
-  type ProjectBundle,
-  waitsForYou,
-} from "./panel-data.ts"
+import { branchLabel, changesLabel, shortFolder, syncLabel } from "./context-data.ts"
+import type { WorkContextState } from "./context.ts"
+import { focusCardTarget, overviewUnknown, type ProjectBundle } from "./panel-data.ts"
 import { paneText } from "./panel-parts.ts"
 
 const focusCard = (t: Theme, item: FocusItem): Element => {
@@ -64,40 +68,112 @@ const focusSection = (t: Theme, title: string, color: Color, items: readonly Foc
     .child(sectionLabel(title, color))
     .children(items.map((item) => focusCard(t, item)))
 
-const workingRow = (t: Theme, item: FocusItem): Element =>
-  div()
+const jump = (t: Theme, tab: "agents" | "issues", label: string): Element =>
+  button(`overview-${tab}`, "Show", label)
+    .h(ROW_HEIGHT)
+    .items_center()
+    .text_size(META)
+    .text_color(t.dim)
+    .hover((el) => el.text_color(t.foreground))
+    .cursor_pointer()
+    .on_click(() => showPanelTab(tab))
+    .child(label)
+
+const elsewhere = (t: Theme, working: number, openIssues: number): Element =>
+  h_flex()
+    .flex_none()
     .px(CARD_INSET_X)
-    .child(
-      (item.session?.address
-        ? button(`focus-working-${item.id}`, "Open session", sessionName(item.session.session)).on_click((_e, cx) => {
-            cx.stop_propagation()
-            peekSession(item.session!)
-          })
-        : h_flex().id(`focus-working-${item.id}`).role("group")
-      )
-        .h(ROW_HEIGHT)
-        .gap(INLINE_GAP)
-        .items_center()
-        .text_size(BODY)
-        .text_color(t.muted)
-        .hover((el) => el.text_color(t.foreground))
-        .cursor_pointer()
-        .child(
-          (item.session?.address ? div().child(item.title) : readable("title", item.title))
-            .flex_1()
-            .min_w(0)
-            .truncate(),
-        )
-        .when(item.detail !== "", (el) =>
-          el.child(div().flex_none().text_size(META).text_color(t.dim).child(item.detail)),
-        ),
+    .gap(INLINE_GAP)
+    .items_center()
+    .when(working > 0, (el) => el.child(jump(t, "agents", `${working} working`)))
+    .when(working > 0 && openIssues > 0, (el) => el.child(div().text_size(META).text_color(t.dim).child("·")))
+    .when(openIssues > 0, (el) =>
+      el.child(jump(t, "issues", openIssues === 1 ? "1 open issue" : `${openIssues} open issues`)),
     )
+
+const DETAIL_ROW = 28
+
+const detailRow = (
+  t: Theme,
+  id: string,
+  iconName: string,
+  value: string,
+  detail: Element,
+  open: (() => void) | null,
+): Element => {
+  const row =
+    open === null
+      ? h_flex().id(`context-${id}`)
+      : button(`context-${id}`, "Show", value)
+          .cursor_pointer()
+          .hover((el) => el.bg(t.hover))
+          .on_click(open)
+
+  return row
+    .flex_none()
+    .h(DETAIL_ROW)
+    .px(CARD_INSET_X - CARD_PART_GAP)
+    .rounded(RADIUS_SMALL)
+    .gap(INLINE_GAP)
+    .items_center()
+    .child(svg(icon(iconName)).size(INLINE_ICON).flex_none().text_color(t.dim))
+    .child(readable(`context-${id}-value`, value).flex_1().min_w(0).truncate().text_size(BODY).text_color(t.foreground))
+    .child(detail)
+}
+
+const dimText = (t: Theme, text: string): Element => div().flex_none().text_size(META).text_color(t.muted).child(text)
+
+const lineCounts = (t: Theme, add: number, del: number): Element =>
+  h_flex()
+    .flex_none()
+    .gap(INLINE_GAP_TIGHT)
+    .text_size(META)
+    .when(add > 0, (el) => el.child(div().text_color(t.ansi2).child(`+${add}`)))
+    .when(del > 0, (el) => el.child(div().text_color(t.ansi1).child(`−${del}`)))
+
+const contextSection = (t: Theme, member: ProjectMember, work: WorkContextState): Element => {
+  const root = member.project.project.directory
+  const directory = work.where?.directory ?? root
+  const c = work.context
+  const pending = member.machine === undefined ? "Folder unavailable" : work.failed ? "Not a git checkout" : "Loading…"
+
+  return raisedSurface(t, v_flex().flex_none().p(CARD_PART_GAP))
+    .child(
+      detailRow(
+        t,
+        "machine",
+        member.machine === null ? "monitor" : "server",
+        member.label ?? "This machine",
+        dimText(t, ""),
+        null,
+      ),
+    )
+    .child(
+      detailRow(
+        t,
+        "folder",
+        "folder",
+        shortFolder(directory, root),
+        dimText(t, directory === root ? "" : "worktree"),
+        null,
+      ),
+    )
+    .child(detailRow(t, "branch", "git-branch", c ? branchLabel(c) : pending, dimText(t, c ? syncLabel(c) : ""), null))
+    .when(c !== null, (el) =>
+      el.child(
+        detailRow(t, "changes", "git-compare", changesLabel(c!), lineCounts(t, c!.add, c!.del), () =>
+          showPanelTab("changes"),
+        ),
+      ),
+    )
+}
 
 export const overviewBody = (
   t: Theme,
   shown: Selected | null,
   member: ProjectMember | null,
   bundle: ProjectBundle | null,
+  work: WorkContextState,
 ): Element => {
   const unknown = overviewUnknown(member, bundle)
 
@@ -106,7 +182,7 @@ export const overviewBody = (
   const group = shown?.group
   const issues = bundle?.issues ?? []
   const attention = bundle?.attention ?? []
-  const cards = agentCards(projectRows(group), issues, attention)
+  const cards = agentCards(projectRows(group), issues)
   const focus = focusOf(cards, issues, attention)
 
   return v_flex()
@@ -116,27 +192,11 @@ export const overviewBody = (
     .p(PANEL_INSET)
     .gap(SECTION_GAP)
     .overflow_y_scrollbar()
-    .child(
-      waitsForYou(focus.status)
-        ? readable("attention", focus.headline).text_size(BODY).font_medium().text_color(t.foreground)
-        : v_flex()
-            .flex_none()
-            .items_center()
-            .gap(INLINE_GAP)
-            .py(SECTION_GAP)
-            .text_size(BODY)
-            .text_color(t.muted)
-            .child(svg(icon("circle-check")).size(EMPTY_STATE_ICON))
-            .child(readable("attention", focus.headline)),
+    .when(member !== null, (el) => el.child(contextSection(t, member!, work)))
+    .when(waitsForYou(focus.status), (el) =>
+      el.child(readable("attention", focus.headline).text_size(BODY).font_medium().text_color(t.foreground)),
     )
     .when(focus.needsYou.length > 0, (el) => el.child(focusSection(t, "Waiting for you", t.blocked, focus.needsYou)))
     .when(focus.toReview.length > 0, (el) => el.child(focusSection(t, "Ready to review", t.done, focus.toReview)))
-    .when(focus.working.length > 0, (el) =>
-      el.child(
-        v_flex()
-          .flex_none()
-          .child(sectionLabel("Working", t.dim))
-          .children(focus.working.map((item) => workingRow(t, item))),
-      ),
-    )
+    .child(elsewhere(t, focus.working.length, openIssueCount(issues)))
 }

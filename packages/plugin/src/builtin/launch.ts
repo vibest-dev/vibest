@@ -5,7 +5,7 @@ import type { Launch } from "./runtime.ts"
 
 export type { Launch } from "./runtime.ts"
 
-export class SystemPromptDirUnsafe extends Data.TaggedError("SystemPromptDirUnsafe")<{ readonly message: string }> {}
+export class LaunchDirUnsafe extends Data.TaggedError("LaunchDirUnsafe")<{ readonly message: string }> {}
 
 export interface LinkInfo {
   readonly symlink: boolean
@@ -17,14 +17,14 @@ export interface LinkInfo {
 export const UserPlatform = Context.Reference<{
   readonly uid: number | undefined
   readonly lstat: (path: string) => Promise<LinkInfo>
-}>("vibest/UserPlatform", {
+}>("@vibest/plugin/UserPlatform", {
   defaultValue: () => ({ uid: undefined, lstat: () => Promise.reject(new Error("no lstat on this platform")) }),
 })
 
 export const privateTmp = Effect.fn("privateTmp")(function* (tmpdir: string, fallbackParent: string) {
   const fs = yield* FileSystem.FileSystem
   const path = yield* Path.Path
-  const unsafe = (message: string) => new SystemPromptDirUnsafe({ message })
+  const unsafe = (message: string) => new LaunchDirUnsafe({ message })
 
   const user = yield* UserPlatform
 
@@ -47,7 +47,7 @@ export const privateTmp = Effect.fn("privateTmp")(function* (tmpdir: string, fal
   return dir
 })
 
-export const systemPromptRoot = Effect.gen(function* () {
+export const launchRoot = Effect.gen(function* () {
   return yield* privateTmp(
     Option.getOrElse(yield* Config.option(Config.String("TMPDIR")), () => ""),
     "/tmp",
@@ -63,36 +63,26 @@ const writeAtomic = Effect.fn("writeAtomic")(function* (file: string, content: s
   yield* fs.rename(tmp, file)
 })
 
-const promptFile = (id: string, name: string) =>
+const launchFile = (id: string, name: string) =>
   Effect.gen(function* () {
     const path = yield* Path.Path
 
-    return inside(path, yield* systemPromptRoot, id, name)
-  })
-
-export const systemPromptFile = (id: string) => promptFile(id, "system-prompt.md")
-
-export const writeSystemPrompt = (id: string, text: string) =>
-  Effect.gen(function* () {
-    const file = yield* systemPromptFile(id)
-    yield* writeAtomic(file, text)
-
-    return file
+    return inside(path, yield* launchRoot, id, name)
   })
 
 const writeFirstInput = (id: string, text: string) =>
   Effect.gen(function* () {
-    const file = yield* promptFile(id, "first-input.md")
+    const file = yield* launchFile(id, "first-input.md")
     yield* writeAtomic(file, text)
 
     return file
   })
 
-export const removeSystemPrompt = (id: string) =>
+export const removeLaunchFiles = (id: string) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem
     const path = yield* Path.Path
-    yield* fs.remove(inside(path, yield* systemPromptRoot, id), { recursive: true, force: true })
+    yield* fs.remove(inside(path, yield* launchRoot, id), { recursive: true, force: true })
   }).pipe(Effect.ignore)
 
 export const SHELL_HANDOFF: ReadonlyArray<string> = ["sh", "-c", '"$@"; exec "${SHELL:-/bin/sh}"', "sh"]
@@ -104,12 +94,14 @@ export const isShellHandoff = (launch: Launch) =>
 
 const IDENTITY_ENV = ["VIBEST_SESSION_ID", "VIBEST_PROCESS_ID", "VIBEST_HOME", "VIBEST_CLI_PATH"] as const
 
-const identityArgs = (env: Readonly<Record<string, string>>) =>
-  IDENTITY_ENV.flatMap((key) => {
-    const value = env[key]
+const prefixEnv = (launch: Launch) => [
+  ...IDENTITY_ENV.flatMap((key) => {
+    const value = launch.env[key]
 
     return value === undefined ? [] : [`${key}=${value}`]
-  })
+  }),
+  ...Object.entries(launch.launchEnv ?? {}).map(([key, value]) => `${key}=${value}`),
+]
 
 const TERMINAL_RESUME_TOKEN = "OSC7577_TOKEN"
 
@@ -128,7 +120,7 @@ export const launchLine = Effect.fn("launchLine")(function* (launch: Launch) {
       ? [...launch.argv]
       : messageFromFile(launch.argv.slice(0, -1), yield* writeFirstInput(id, launch.prompt))
 
-  const prefix = identityArgs(launch.env)
+  const prefix = prefixEnv(launch)
 
   return prefix.length === 0 ? argv : ["env", "-u", TERMINAL_RESUME_TOKEN, ...prefix, ...argv]
 })
@@ -140,7 +132,7 @@ export const typedLine = Effect.fn("typedLine")(function* (launch: Launch) {
   const id = launch.env.VIBEST_SESSION_ID
 
   if (id === undefined) return line
-  const script = yield* promptFile(id, "launch.sh")
+  const script = yield* launchFile(id, "launch.sh")
   yield* writeAtomic(script, `exec ${line}\n`)
 
   return shellLine(["sh", script])

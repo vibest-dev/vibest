@@ -8,7 +8,7 @@ export * as Stop from "./stop.ts"
 
 export const DRAIN_TIMEOUT = Duration.seconds(5)
 
-export class Shutdown extends Context.Service<Shutdown, Deferred.Deferred<void>>()("vibest/ServerShutdown") {}
+export class Shutdown extends Context.Service<Shutdown, Deferred.Deferred<void>>()("@vibest/server/ServerShutdown") {}
 
 export const shutdownNode = LayerNode.unbound(Shutdown)
 

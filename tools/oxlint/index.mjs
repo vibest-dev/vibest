@@ -16,6 +16,7 @@ import { headerName } from "./naming/header-name.mjs"
 import { idSuffix } from "./naming/id-suffix.mjs"
 import { notFoundTag } from "./naming/not-found-tag.mjs"
 import { pathVerb } from "./naming/path-verb.mjs"
+import { serviceKey } from "./naming/service-key.mjs"
 import { entityInSchema } from "./protocol/entity-in-schema.mjs"
 import { noEntityBuild } from "./protocol/no-entity-build.mjs"
 import { noComments } from "./source/no-comments.mjs"
@@ -26,6 +27,7 @@ import { noModuleLet } from "./source/no-module-let.mjs"
 import { noRestrictedDisable } from "./source/no-restricted-disable.mjs"
 import { noSilentCut } from "./source/no-silent-cut.mjs"
 import { noSrcTests } from "./source/no-src-tests.mjs"
+import { noViewStyle } from "./source/no-view-style.mjs"
 
 export default {
   meta: { name: "vibest" },
@@ -40,6 +42,7 @@ export default {
     "sql-boundary": sqlBoundary,
     "no-module-let": noModuleLet,
     "no-src-tests": noSrcTests,
+    "no-view-style": noViewStyle,
     "no-live-platform-in-tests": noLivePlatformInTests,
     "no-silent-cut": noSilentCut,
     "no-effect-run": noEffectRun,
@@ -54,6 +57,7 @@ export default {
     "error-tag": errorTag,
     "path-verb": pathVerb,
     "header-name": headerName,
+    "service-key": serviceKey,
     "actor-name": actorName,
     "actor-of": actorOf,
     "entity-in-schema": entityInSchema,

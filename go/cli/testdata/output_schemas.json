@@ -903,6 +903,575 @@
         ],
         "additionalProperties": false
       },
+      "WebOpened": {
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string",
+            "description": "A one-time link, valid for 60 seconds, that signs a browser in and opens next"
+          }
+        },
+        "required": [
+          "url"
+        ],
+        "additionalProperties": false
+      },
+      "WebOpenInput": {
+        "type": "object",
+        "properties": {
+          "next": {
+            "type": "string",
+            "description": "The web UI page to open after signing in: a path that starts with / but not // or /api, such as / (Home)"
+          }
+        },
+        "required": [
+          "next"
+        ],
+        "additionalProperties": false
+      },
+      "NotInRepositoryEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "NotInRepository"
+            ]
+          },
+          "message": {
+            "type": "string"
+          },
+          "action": {
+            "type": "string"
+          },
+          "actionBy": {
+            "$ref": "#/components/schemas/Error.ActionBy"
+          },
+          "path": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "_tag",
+          "path"
+        ],
+        "additionalProperties": false
+      },
+      "LocationNotFoundEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "LocationNotFound"
+            ]
+          },
+          "message": {
+            "type": "string"
+          },
+          "action": {
+            "type": "string"
+          },
+          "actionBy": {
+            "$ref": "#/components/schemas/Error.ActionBy"
+          },
+          "sessionId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "projectId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "_tag"
+        ],
+        "additionalProperties": false
+      },
+      "VcsDiffPage": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VcsFileDiff"
+            }
+          },
+          "cursor": {
+            "$ref": "#/components/schemas/PageCursor"
+          },
+          "location": {
+            "$ref": "#/components/schemas/LocationInfo"
+          }
+        },
+        "required": [
+          "data",
+          "cursor",
+          "location"
+        ],
+        "additionalProperties": false
+      },
+      "LocationInfo": {
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "session"
+                ]
+              },
+              "sessionId": {
+                "type": "string"
+              },
+              "directory": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "sessionId",
+              "directory"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "project"
+                ]
+              },
+              "projectId": {
+                "type": "string"
+              },
+              "directory": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "projectId",
+              "directory"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "folder"
+                ]
+              },
+              "projectId": {
+                "type": "string"
+              },
+              "directory": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "projectId",
+              "directory"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      },
+      "VcsFileDiff": {
+        "type": "object",
+        "properties": {
+          "file": {
+            "type": "string"
+          },
+          "patch": {
+            "type": "string"
+          },
+          "additions": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "Infinity",
+                  "-Infinity",
+                  "NaN"
+                ]
+              }
+            ]
+          },
+          "deletions": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "Infinity",
+                  "-Infinity",
+                  "NaN"
+                ]
+              }
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "added",
+              "deleted",
+              "modified"
+            ]
+          },
+          "more": {
+            "anyOf": [
+              {
+                "type": "boolean",
+                "enum": [
+                  true
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "allOf": [
+              {
+                "description": "An untracked folder listed as one entry (untracked=folders); list it to see its files"
+              }
+            ]
+          }
+        },
+        "required": [
+          "file",
+          "patch",
+          "additions",
+          "deletions",
+          "status"
+        ],
+        "additionalProperties": false
+      },
+      "VcsStatusPage": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VcsFileStatus"
+            }
+          },
+          "cursor": {
+            "$ref": "#/components/schemas/PageCursor"
+          },
+          "location": {
+            "$ref": "#/components/schemas/LocationInfo"
+          }
+        },
+        "required": [
+          "data",
+          "cursor",
+          "location"
+        ],
+        "additionalProperties": false
+      },
+      "VcsFileStatus": {
+        "type": "object",
+        "properties": {
+          "file": {
+            "type": "string"
+          },
+          "additions": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "Infinity",
+                  "-Infinity",
+                  "NaN"
+                ]
+              }
+            ]
+          },
+          "deletions": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "Infinity",
+                  "-Infinity",
+                  "NaN"
+                ]
+              }
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "added",
+              "deleted",
+              "modified"
+            ]
+          }
+        },
+        "required": [
+          "file",
+          "additions",
+          "deletions",
+          "status"
+        ],
+        "additionalProperties": false
+      },
+      "VcsBaseAnswer": {
+        "type": "object",
+        "properties": {
+          "location": {
+            "$ref": "#/components/schemas/LocationInfo"
+          },
+          "base": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/VcsBase"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "location",
+          "base"
+        ],
+        "additionalProperties": false
+      },
+      "VcsBase": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "ref": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "reflog",
+              "default"
+            ]
+          }
+        },
+        "required": [
+          "name",
+          "ref",
+          "source"
+        ],
+        "additionalProperties": false
+      },
+      "VcsInfo": {
+        "type": "object",
+        "properties": {
+          "location": {
+            "$ref": "#/components/schemas/LocationInfo"
+          },
+          "provider": {
+            "type": "string",
+            "enum": [
+              "git"
+            ]
+          },
+          "branch": {
+            "type": "object",
+            "properties": {
+              "current": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "default": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "location",
+          "provider",
+          "branch"
+        ],
+        "additionalProperties": false
+      },
+      "InvalidCursorEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "InvalidCursor"
+            ]
+          },
+          "message": {
+            "type": "string"
+          },
+          "action": {
+            "type": "string"
+          },
+          "actionBy": {
+            "$ref": "#/components/schemas/Error.ActionBy"
+          },
+          "cursor": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "_tag",
+          "cursor"
+        ],
+        "additionalProperties": false
+      },
+      "FileFindPage": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FileEntry"
+            }
+          },
+          "cursor": {
+            "$ref": "#/components/schemas/PageCursor"
+          },
+          "location": {
+            "$ref": "#/components/schemas/LocationInfo"
+          }
+        },
+        "required": [
+          "data",
+          "cursor",
+          "location"
+        ],
+        "additionalProperties": false
+      },
+      "FileEntry": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "file",
+              "directory"
+            ]
+          },
+          "size": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "Infinity",
+                  "-Infinity",
+                  "NaN"
+                ]
+              }
+            ]
+          },
+          "modifiedAt": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "Infinity",
+                  "-Infinity",
+                  "NaN"
+                ]
+              }
+            ]
+          }
+        },
+        "required": [
+          "path",
+          "type",
+          "size",
+          "modifiedAt"
+        ],
+        "additionalProperties": false
+      },
+      "FileNotFoundEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "FileNotFound"
+            ]
+          },
+          "message": {
+            "type": "string"
+          },
+          "action": {
+            "type": "string"
+          },
+          "actionBy": {
+            "$ref": "#/components/schemas/Error.ActionBy"
+          },
+          "path": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "_tag",
+          "path"
+        ],
+        "additionalProperties": false
+      },
       "HeapSnapshotUnwritableEncoded": {
         "type": "object",
         "properties": {
@@ -3458,34 +4027,6 @@
         },
         "required": [
           "data",
-          "cursor"
-        ],
-        "additionalProperties": false
-      },
-      "InvalidCursorEncoded": {
-        "type": "object",
-        "properties": {
-          "_tag": {
-            "type": "string",
-            "enum": [
-              "InvalidCursor"
-            ]
-          },
-          "message": {
-            "type": "string"
-          },
-          "action": {
-            "type": "string"
-          },
-          "actionBy": {
-            "$ref": "#/components/schemas/Error.ActionBy"
-          },
-          "cursor": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "_tag",
           "cursor"
         ],
         "additionalProperties": false
@@ -9681,6 +10222,556 @@
           }
         ]
       },
+      "TranscriptPartNotFoundEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "TranscriptPartNotFound"
+            ]
+          },
+          "message": {
+            "type": "string"
+          },
+          "action": {
+            "type": "string"
+          },
+          "actionBy": {
+            "$ref": "#/components/schemas/Error.ActionBy"
+          },
+          "part": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "_tag",
+          "part"
+        ],
+        "additionalProperties": false
+      },
+      "SessionTranscriptAnswer": {
+        "anyOf": [
+          {
+            "$ref": "#/components/schemas/SessionTranscript"
+          },
+          {
+            "$ref": "#/components/schemas/SessionTranscriptPartContent"
+          }
+        ]
+      },
+      "SessionTranscriptPartContent": {
+        "type": "object",
+        "properties": {
+          "part": {
+            "$ref": "#/components/schemas/SessionTranscriptPart"
+          }
+        },
+        "required": [
+          "part"
+        ],
+        "additionalProperties": false
+      },
+      "SessionTranscriptPart": {
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "text"
+                ]
+              },
+              "text": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "text"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "reasoning"
+                ]
+              },
+              "text": {
+                "type": "string"
+              },
+              "providerMetadata": {
+                "type": "object",
+                "properties": {
+                  "vibest": {
+                    "type": "object",
+                    "properties": {
+                      "ref": {
+                        "type": "string"
+                      },
+                      "size": {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                      }
+                    },
+                    "required": [
+                      "ref",
+                      "size"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "required": [
+                  "vibest"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "type",
+              "text",
+              "providerMetadata"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "dynamic-tool"
+                ]
+              },
+              "toolName": {
+                "type": "string"
+              },
+              "toolCallId": {
+                "type": "string"
+              },
+              "input": {},
+              "callProviderMetadata": {
+                "type": "object",
+                "properties": {
+                  "vibest": {
+                    "type": "object",
+                    "properties": {
+                      "ref": {
+                        "type": "string"
+                      },
+                      "size": {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                      },
+                      "title": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "ref",
+                      "size",
+                      "title"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "required": [
+                  "vibest"
+                ],
+                "additionalProperties": false
+              },
+              "state": {
+                "type": "string",
+                "enum": [
+                  "input-available"
+                ]
+              }
+            },
+            "required": [
+              "type",
+              "toolName",
+              "toolCallId",
+              "input",
+              "callProviderMetadata",
+              "state"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "dynamic-tool"
+                ]
+              },
+              "toolName": {
+                "type": "string"
+              },
+              "toolCallId": {
+                "type": "string"
+              },
+              "input": {},
+              "callProviderMetadata": {
+                "type": "object",
+                "properties": {
+                  "vibest": {
+                    "type": "object",
+                    "properties": {
+                      "ref": {
+                        "type": "string"
+                      },
+                      "size": {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                      },
+                      "title": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "ref",
+                      "size",
+                      "title"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "required": [
+                  "vibest"
+                ],
+                "additionalProperties": false
+              },
+              "state": {
+                "type": "string",
+                "enum": [
+                  "output-available"
+                ]
+              },
+              "output": {}
+            },
+            "required": [
+              "type",
+              "toolName",
+              "toolCallId",
+              "input",
+              "callProviderMetadata",
+              "state",
+              "output"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "dynamic-tool"
+                ]
+              },
+              "toolName": {
+                "type": "string"
+              },
+              "toolCallId": {
+                "type": "string"
+              },
+              "input": {},
+              "callProviderMetadata": {
+                "type": "object",
+                "properties": {
+                  "vibest": {
+                    "type": "object",
+                    "properties": {
+                      "ref": {
+                        "type": "string"
+                      },
+                      "size": {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                      },
+                      "title": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "ref",
+                      "size",
+                      "title"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "required": [
+                  "vibest"
+                ],
+                "additionalProperties": false
+              },
+              "state": {
+                "type": "string",
+                "enum": [
+                  "output-error"
+                ]
+              },
+              "errorText": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "toolName",
+              "toolCallId",
+              "input",
+              "callProviderMetadata",
+              "state",
+              "errorText"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "data-vibest-edit"
+                ]
+              },
+              "data": {
+                "type": "object",
+                "properties": {
+                  "path": {
+                    "type": "string"
+                  },
+                  "added": {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  },
+                  "removed": {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  }
+                },
+                "required": [
+                  "path",
+                  "added",
+                  "removed"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "type",
+              "data"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "data-vibest-session"
+                ]
+              },
+              "data": {
+                "type": "object",
+                "properties": {
+                  "sessionId": {
+                    "type": "string"
+                  },
+                  "environmentId": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "title": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "sessionId",
+                  "environmentId",
+                  "title"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "type",
+              "data"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "data-vibest-notice"
+                ]
+              },
+              "data": {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "compacted",
+                      "cleared",
+                      "unsupported"
+                    ]
+                  },
+                  "text": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "text"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "type",
+              "data"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      },
+      "SessionTranscript": {
+        "type": "object",
+        "properties": {
+          "messages": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VibestUIMessage"
+            }
+          },
+          "cursor": {
+            "type": "object",
+            "properties": {
+              "before": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "after": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "before",
+              "after"
+            ],
+            "additionalProperties": false
+          },
+          "replaced": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "messages",
+          "cursor",
+          "replaced"
+        ],
+        "additionalProperties": false
+      },
+      "VibestUIMessage": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "user",
+              "assistant"
+            ]
+          },
+          "metadata": {
+            "type": "object",
+            "properties": {
+              "harness": {
+                "type": "string"
+              },
+              "time": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "string",
+                    "enum": [
+                      "Infinity",
+                      "-Infinity",
+                      "NaN"
+                    ]
+                  }
+                ]
+              }
+            },
+            "required": [
+              "harness"
+            ],
+            "additionalProperties": false
+          },
+          "parts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SessionTranscriptPart"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "role",
+          "metadata",
+          "parts"
+        ],
+        "additionalProperties": false
+      },
       "SessionLog": {
         "type": "object",
         "properties": {
@@ -10657,34 +11748,6 @@
         },
         "additionalProperties": false
       },
-      "NotInRepositoryEncoded": {
-        "type": "object",
-        "properties": {
-          "_tag": {
-            "type": "string",
-            "enum": [
-              "NotInRepository"
-            ]
-          },
-          "message": {
-            "type": "string"
-          },
-          "action": {
-            "type": "string"
-          },
-          "actionBy": {
-            "$ref": "#/components/schemas/Error.ActionBy"
-          },
-          "path": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "_tag",
-          "path"
-        ],
-        "additionalProperties": false
-      },
       "SessionRunInput": {
         "type": "object",
         "properties": {
@@ -11592,6 +12655,12 @@
         "type": "http",
         "scheme": "bearer",
         "description": "Bearer token vibestd wrote at its start; required on the TCP listener, not used on the Unix socket (401 Unauthorized, WWW-Authenticate: Bearer)"
+      },
+      "cookie": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "vibest_web_<port>",
+        "description": "TCP only: the web UI's sign-in, set by GET /auth/enter with a one-time ticket from web.open (HttpOnly, SameSite=Strict, valid until vibestd stops)"
       }
     }
   },
@@ -12049,6 +13118,9 @@
     },
     "experimental.session.log": {
       "$ref": "#/components/schemas/SessionLog"
+    },
+    "experimental.session.transcript": {
+      "$ref": "#/components/schemas/SessionTranscriptAnswer"
     },
     "inbox.take": {
       "type": "object",
@@ -12913,6 +13985,50 @@
               },
               "required": [
                 "status"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "eventId",
+            "createdAt",
+            "environmentId",
+            "type",
+            "data"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "eventId": {
+              "type": "string",
+              "pattern": "^evt_[0-9a-f]{12}[0-9A-Za-z]{14}$"
+            },
+            "createdAt": {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
+            },
+            "environmentId": {
+              "$ref": "#/components/schemas/EnvironmentId"
+            },
+            "type": {
+              "type": "string",
+              "enum": [
+                "session.transcript.changed"
+              ]
+            },
+            "data": {
+              "type": "object",
+              "properties": {
+                "sessionId": {
+                  "type": "string",
+                  "pattern": "^ses_[0-9a-f]{12}[0-9A-Za-z]{14}$"
+                }
+              },
+              "required": [
+                "sessionId"
               ],
               "additionalProperties": false
             }
@@ -15686,6 +16802,24 @@
     },
     "debug.heapDump": {
       "$ref": "#/components/schemas/DebugHeapDump"
+    },
+    "fs.find": {
+      "$ref": "#/components/schemas/FileFindPage"
+    },
+    "vcs.get": {
+      "$ref": "#/components/schemas/VcsInfo"
+    },
+    "vcs.base": {
+      "$ref": "#/components/schemas/VcsBaseAnswer"
+    },
+    "vcs.status": {
+      "$ref": "#/components/schemas/VcsStatusPage"
+    },
+    "vcs.diff": {
+      "$ref": "#/components/schemas/VcsDiffPage"
+    },
+    "web.open": {
+      "$ref": "#/components/schemas/WebOpened"
     },
     "server.ping": {
       "$ref": "#/components/schemas/ServerInfo"

@@ -35,7 +35,7 @@ export interface Pipe {
 export class EnvironmentTransport extends Context.Service<
   EnvironmentTransport,
   (argv: ReadonlyArray<string>) => Effect.Effect<Pipe, Error, Scope.Scope>
->()("vibest/EnvironmentTransport") {}
+>()("@vibest/server/EnvironmentTransport") {}
 
 export const environmentTransportNode = LayerNode.unbound(EnvironmentTransport)
 

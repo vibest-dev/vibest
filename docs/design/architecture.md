@@ -189,7 +189,7 @@ modules' names, except a domain facade re-exporting its own domain, see below).
 | `harness-grok`           | The vibest Grok Build plugin (hooks posting to `vibest.sock`), loaded with `grok --no-leader --plugin-dir`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | `harness-opencode`       | The vibest OpenCode plugin (`server.mjs` reports, delivery and guard; `tui.mjs` submits the launch prompt), loaded through `OPENCODE_CONFIG_CONTENT`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
 
-Top-level `skills/` (`@vibest/skills`) holds the builtin Agent Skills (`a2ui`, `attention`, `core`, `delegate`, `mcp`, `pipeline`); platform packages (`@vibest/cli-<os>-<cpu>[-musl]`) are generated dynamically at pack time by `packages/cli/script/pack.ts`.
+Top-level `skills/` (`@vibest/skills`) holds the builtin Agent Skills (`a2ui`, `attention`, `automation`, `core`, `delegate`, `mcp`, `pipeline`); platform packages (`@vibest/cli-<os>-<cpu>[-musl]`) are generated dynamically at pack time by `packages/cli/script/pack.ts`.
 
 **Dependencies.** Oxlint's [`vibest/package-imports`](../../tools/oxlint/imports/package-imports.mjs) checks static
 imports, re-exports, dynamic `import()` and type queries against its dependency map. Its relative path check covers
@@ -249,11 +249,11 @@ AgentDefinition    Harness    Subscription    Environment
 - **Conversations.** The entry session has one active conversation per Project; `vibest --fresh` starts another and
   keeps the earlier ones (their harness session ids) so they can be resumed. Knowledge belongs to the Project, so
   every conversation and every subagent sees the same preferences and memory index.
-- **Project folder** (`projects/<project id>/`, named in each session's facts): `preferences.md` (how the user likes work done), `notes.md`
+- **Project folder** (`projects/<project id>/`, named in each session's Session section): `preferences.md` (how the user likes work done), `notes.md`
   (the single living status brief of the Project, not added to the system prompt), `memory/`, and `artifacts/` (reserved strictly for human-facing deliverables: agreed `pipeline` plans, UI mockups/playgrounds, diagrams, acceptance reports, explicit user-requested reports), read and written by every Agent of the Project with its own file tools. `preferences.md` is added to every agent's system prompt (16,000 characters).
   `memory/MEMORY.md` is the curated memory index loaded into every session's system prompt (capped at 100 lines and 8,000 bytes on a line boundary, with a truncation warning to compact under 70 lines; when `MEMORY.md` is missing and `memory/` holds `.md` topic files, vibest bootstraps `MEMORY.md` once newest-first up to 70 lines and 5,600 bytes). Topic files `memory/<name>.md` are not enumerated into the prompt; they are read and searched on demand with file tools. A subagent's `## Remember` section is a proposal: saving or updating a memory maintains both `memory/<name>.md` and its one-line entry in `memory/MEMORY.md`, updating or removing stale entries instead of only appending.
 - **Issues and attention** live in the database as project facts, not in the folder. An issue (`vibest issue`, I-1, I-2, …) is one piece of work with a status, the sessions on it and its artifacts. The attention queue (`vibest attention`) holds what needs the user: every open is its own item, an item may carry a ui its agent wrote (A2UI Express, compiled in a Bun Worker that ends after each call), the user's answer (`vibest attention resolve <id> <message>`) reaches it as a user message, and an item resolves by itself when the user messages that session, when its issue closes or when its session is archived. So the four places split: issues say what is being done, `notes.md` says where the project stands, `artifacts/` holds what a person reads, attention says what waits on a person.
-- **Project scratchpad** (named in each session's facts, `<os.tmpdir()>/vibest-<uid>/<project-id>/scratchpad`, `0700` parent): temporary folder in OS temp scoped at the project level (mirroring the project folder) and granted in harness directory permissions alongside the project folder. Holds all temporary agent-to-agent handoffs, `--file` task briefs, review notes, repro scripts, and scratch files, plus the files vibestd writes for the project's sessions: inbox backlogs and oversized tool output (MCP results, CodeMode values and logs, binary media; an automation writes to the project of the session that created it, and a call with no session to `~/.vibest/tool-output`), both kept 7 days. `vibest archive` leaves the scratchpad intact in OS temp so parent agents and users can still inspect it after archiving (cleaned naturally by OS reboot).
+- **Project scratchpad** (named in each session's Session section, `<os.tmpdir()>/vibest-<uid>/<project-id>/scratchpad`, `0700` parent): temporary folder in OS temp scoped at the project level (mirroring the project folder) and granted in harness directory permissions alongside the project folder. Holds all temporary agent-to-agent handoffs, `--file` task briefs, review notes, repro scripts, and scratch files, plus the files vibestd writes for the project's sessions: inbox backlogs and oversized tool output (MCP results, CodeMode values and logs, binary media; an automation writes to the project of the session that created it, and a call with no session to `~/.vibest/tool-output`), both kept 7 days. `vibest archive` leaves the scratchpad intact in OS temp so parent agents and users can still inspect it after archiving (cleaned naturally by OS reboot).
 - **Naming: session and harness session.** "Session" means only the vibest session (`ses_`), the one people and
   agents address. The harness's own conversation is always a **harness session** (a **carrier** in prose), never a
   bare session, in code, docs, help, skills and prompts. A carrier is the set of a session's process rows that share
@@ -482,7 +482,7 @@ How these modules keep the rules:
   `.worktreeinclude` files are in place before the harness starts. It is detached and made by vibest (a linked
   worktree of the main checkout would group away from the project's terminals); a multi-repository project gets one
   detached worktree per repository. A failed launch undoes its steps in reverse order, uninterruptibly, before the
-  failure becomes a notice: the terminal and the system prompt file. The worktree stays for `vibest archive` or a
+  failure becomes a notice: the terminal and the launch files. The worktree stays for `vibest archive` or a
   later start; the input ends `not_started` (a first task) or `failed` with the reason, so Dispatch does not retry it. A failed
   resume closes its terminal too. A terminal opens beside `--split`'s, else beside the entry session's when that runs in the same runtime. When a
   project's last live session ends, the entry session's terminal publishes the workspace alone; without a stored
@@ -546,7 +546,7 @@ How `packages/core/src/session/release.ts` and `processes.ts` keep this:
 
 - Every fact that guards a destructive step is asked right before that step, never reused from earlier: git state
   and who else still works in the directory are read again right before `git worktree remove`. Only a directory under vibest's worktrees root
-  is removed; a row with no directory recorded closes nothing and removes nothing.
+  (`~/.vibest/worktrees`, or the `worktree.directory` parent in vibest.json, as `WorktreeLocation.managed` decides) is removed; a row with no directory recorded closes nothing and removes nothing.
 - vibest never signals a process it found or recorded. The runtime's close sees a terminal's processes off (by
   contract; vibestd still proves it by cwd before the worktree goes), and a close that failed proves nothing. The
   only signal vibest sends is SIGTERM to one harness pid it was told (a restart, an entry session
@@ -754,8 +754,8 @@ Copied from omac `db.ts`, on the four tables of `schema.md`:
   same transaction. A migration changes the tables directly and never rebuilds them from the log. The
   conversation is the Project's entry session row. An Agent's status is live from the runtime (memory only); its
   task is its `task` inbox row. Facts are never deleted.
-- Files keep one writer each and are written to a temporary file and renamed (omac write model): system prompt
-  files by vibestd (the entry session's by `vibest`); never the user's harness configuration.
+- Files keep one writer each and are written to a temporary file and renamed (omac write model): launch files
+  (`first-input.md`, `launch.sh`) by vibestd (the entry session's by `vibest`); never the user's harness configuration.
 - Not stored: worktree branches and dirty state (asked from git), herdr panes and states (asked from herdr).
 - Events reach the reactions through one in-memory Bus (`core/bus.ts`): the Bus itself appends facts (`Bus.publish` inside `Bus.transaction`), applies each through the projector its domain registered
   (`bus.project`, from `project/`, `session/` and `remote/` `projector.ts`) and publishes a committed transaction's facts
@@ -1074,8 +1074,9 @@ decision or exit 2 as a block. vibest gives the session its id with `-s` and res
 typed without clearing the box first. `Ctrl+A Ctrl+K` follows the tracked open execution (`Typed.prompt` or `openFirst`) after an observed stop (that execution completed, failed, or was interrupted through its end hook within the stop wait; the terminal status is not read) from interrupt, a steered send, stop, or archive, and can erase a draft typed during that execution; an unobserved stop sends no keys (`Esc Esc` opens grok's rewind picker). Not clearing first does not keep a draft unsent. `Ctrl+C` interrupts.
 
 **OpenCode: a server plugin.** `@vibest/harness-opencode` is an OpenCode 2.4.5 plugin (`server.mjs`, `{ id, setup(ctx) }`)
-that every launch names in `OPENCODE_CONFIG_CONTENT` with the session's OpenCode id, the system prompt file as
-`instructions`, the plugin's `skills/` and the chosen model; OpenCode merges it over the user's own config, so vibest
+that every launch names in `OPENCODE_CONFIG_CONTENT` with the session's OpenCode id, the system prompt as its
+`systemBase64` option, base64 so OpenCode's `{env:…}`/`{file:…}` substitution never touches it (the plugin pushes it as one fixed text part onto every request's system on OpenCode's `context` hook),
+the plugin's `skills/` and the chosen model; OpenCode merges it over the user's own config, so vibest
 writes nothing under the user's OpenCode folders. vibest gives the session its id (`--session ses_<uuid>`) and resumes it
 with the same flag; `--standalone --auto` keeps the process out of OpenCode's background service and its approval
 prompts. The plugin reports ready and its pid, maps the `prompt` hook to accepted or typed input, reports
@@ -1104,8 +1105,9 @@ It draws a delivered message through Pi's message renderer and does not change h
 messages. Only the root TUI session participates; child modes do not. See the
 [Pi integration](../../packages/harness-pi/README.md) for the adapter.
 
-**Arguments and models.** herdr refuses launch arguments with newlines, so Pi and Claude read the system prompt from
-a file and agy and grok get it in front of their first prompt. A harness lists its models from the user's home, not the
+**Arguments and models.** Pi and Claude take the system prompt as `--append-system-prompt` text and grok as
+`--rules`; herdr refuses launch arguments with newlines, so a runtime that types the launch writes it into `launch.sh`
+(see runtime-port.md). agy gets it in front of its first prompt. A harness lists its models from the user's home, not the
 caller's directory (a worktree may be gone since). With a request the listing keeps stdin open, since a server may
 exit at EOF before it answers, and stops at the first output that holds a list. A model's provider null is the
 harness's default provider; `default` marks what it runs with no model given, as its own settings decide.
@@ -1293,7 +1295,7 @@ prompt from the entry session or from vibest's own delivery is ignored). Of the 
 - `server.stop` (the CLI, naming the instance from Ping): accepted, not exited; a client sends it once and
   watches Ping. `vibest upgrade` and `vibest server restart` replace vibestd with it: the old vibestd never starts the
   new one; the CLI starts it once the old one has stopped answering.
-- A restart in place types the entry session's harness command into its shell with the identity variables as an env prefix, so the shell does not keep them.
+- A restart in place types the entry session's harness command into its shell with the identity variables and the harness's `launchEnv` as an env prefix, so the shell does not keep them.
   `Session.Ready` is the integration saying the harness takes input, with the harness's own `pid` (or, with `conversation`, the
   conversation id a harness made for the session, the last report wins); vibestd hands over a
   first or restarted execution only after it, and answers with the session's current process id, which the
@@ -1365,25 +1367,28 @@ npm in its prefix. Its own entries:
   vibest.sock                vibestd's unified HttpApi Unix socket (0600)
   vibestd.json  vibestd.log   vibestd's start lock and record, and its log (bounded in place; see logging.md)
   projects/<project id>/     the project folder: preferences.md, notes.md, memory/, artifacts/
-  worktrees/<repository>/<name>/   isolated Workspaces (omac naming, `.worktreeinclude` copied)
+  worktrees/<repository>/<name>/   isolated Workspaces (omac naming, `.worktreeinclude` copied); `worktree.directory`
+                                   in vibest.json moves new ones to <directory>/<repository>/<name>/
 ```
 
-The system prompt each harness gets is not kept here. It is generated again from the session's row and the
-Project's files on every harness start (new, resume, restart, handoff to another harness) and written to
-`$TMPDIR/vibest-<uid>/<session id>/system-prompt.md` (`/tmp` without TMPDIR), the same private root as the project scratchpads and the agy and grok hook files, a directory
+The system prompt each harness gets is not stored by vibest. It is generated again from the session's row and the
+Project's files on every harness start (new, resume, restart, handoff to another harness) and handed over as text:
+Claude and Pi with `--append-system-prompt`, grok with `--rules`, OpenCode as its plugin's base64 `systemBase64`
+option, agy in its first message; no harness reads it from a file. A launch's own files (`first-input.md`, which holds
+agy's prompt with its first task, and `launch.sh`, which a typed launch quotes it in) go in `$TMPDIR/vibest-<uid>/<session id>/`
+(`/tmp` without TMPDIR), the same private root as the project scratchpads and the agy and grok hook files, a directory
 that must be the user's own with mode 0700 and no symlink, checked with one `lstat` that does not follow a link, so
-nothing can be swapped between two checks. Archive removes the session's directory once its processes have exited
-(they may still read the prompt or report an execution end); the system cleans the rest.
+nothing can be swapped between two checks. Archive removes the session's directory once its processes have exited;
+the system cleans the rest.
 
-The session facts carry a snapshot of the project board: the open issues the session is linked to (`Issue: I-<n>`),
-the active issues (todo, in_progress, blocked, in_review; at most
-15 lines) and the count of open attention items. Beside `system-prompt.md`, `system-prompt.revision` holds a hash
-of the prompt without that board, preferences and memory, which change on their own. Claude and Pi read the
-rewritten file on every resume. A harness that takes its system prompt in its first message (agy, grok) does not:
-when it resumes a conversation and the revision differs from the one written at its previous start (after
-`vibest upgrade` or an agent definition change), or no revision was written (a session started before revisions
-existed, or a cleaned temp directory), the session gets one vibest notice naming the rewritten file; the resume then
-writes the revision, so the next resume adds nothing. A fresh start writes the revision without a notice.
+Everything vibest adds to the system prompt sits in one `<vibest>` block: a one-line intro, then one `##` section
+per source. `## Role: <agent id>` holds the agent definition's prompt, its headings shifted so the shallowest is `###`.
+`## Session` holds `### You` (its id, the session that started it with the exact `vibest send` command for its report,
+the active issues it is linked to as `Issue: I-<n>`, its links), `### Where you work` (its directory, the project folder,
+scratchpad and codemode paths), `### Messages` (what each message wrapper means) and a pointer to the `core` skill.
+`## User preferences` and `## Project memory` hold the `preferences.md` snapshot and the `MEMORY.md` index. Lists that
+change (the project's issues, attention items, agents, MCP servers) and how-to prose live in the `core` and `mcp` skills
+and the commands they name. Every harness but agy gets the current prompt again on each start.
 
 `vibest project create` (`core/project/create.ts`) checks everything before it writes anything, and on failure or
 interruption removes only what it created. Each copy is independent (`--no-hardlinks`, no alternates), on the
@@ -1467,7 +1472,7 @@ Paths are in `anomalyco/opencode` at `f0944f0`. These are sources to read when i
 | Subscription limits (§3)                       | per-window meter (V2: `{ percent, limited, resetsAt }`)                                                        | `packages/schema/src/usage-limits.ts`                                                                                                              |
 | IDs (§3)                                       | prefixed branded IDs with sortable bodies and `create()`                                                       | `packages/schema/src/identifier.ts`, `session-id.ts`                                                                                               |
 | Global configuration (§7)                      | global directory only (vibest has no project tier)                                                             | `packages/core/src/config/discovery.ts`                                                                                                            |
-| Plugin entries (§7)                            | ordered `plugins` directives: name, path, `{ plugin, options }`, `-id` to remove; options on `context.options` | `packages/schema/src/config-file.ts`, `packages/core/src/plugin/sources.ts`                                                                        |
+| Plugin entries (§7)                            | ordered `plugins` directives: name, path, `{ plugin, options }`, `-id` to remove; options on `context.options` | `packages/schema/src/config/plugin.ts`, `packages/core/src/plugin/sources.ts`                                                                      |
 | Configuration through plugins (§7)             | configuration files projected into catalogs by builtin plugins                                                 | `packages/core/src/config/plugin/agent.ts`                                                                                                         |
 
 Where vibest differs: protocol, persistence, delivery, and the server come from omac (§15), not from OpenCode;

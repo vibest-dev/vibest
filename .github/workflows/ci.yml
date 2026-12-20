@@ -84,10 +84,48 @@ jobs:
           bun tools/verify/src/release-artifacts.ts "$(node -p 'require("./packages/schema/package.json").version')" \
             --from "$RUNNER_TEMP/libraries" --libraries
 
-  # The one status the "CI required on main" ruleset requires: every part passed. Skipped, as the parts are, for a pull
-  # request from someone not trusted.
+  # The desktop client (apps/vibest-desktop), a Cargo workspace outside turbo, so pnpm check pays no Rust build. Its API
+  # types are generated from packages/protocol/openapi.json at build time: a contract change that breaks the Rust side
+  # fails here, and so does a client state change that packages/state/fixtures records and the Rust port (crates/state)
+  # does not follow. The toolchain is rust-toolchain.toml's; the cache holds the registry and target, keyed by Cargo.lock.
+  desktop:
+    if: >-
+      github.event_name != 'pull_request' ||
+      (
+        github.event.pull_request.head.repo.full_name == github.repository &&
+        contains(fromJSON(vars.TRUSTED_PR_AUTHORS || '[]'), github.event.pull_request.user.login)
+      )
+    runs-on: macos-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: apps/vibest-desktop
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            apps/vibest-desktop/target
+          key: cargo-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('apps/vibest-desktop/Cargo.lock', 'apps/vibest-desktop/rust-toolchain.toml') }}
+          restore-keys: cargo-${{ runner.os }}-${{ runner.arch }}-
+      - uses: taiki-e/install-action@8ec25d6ca4de8cb6c8261af8377a9b9bab4fa112 # v2.91.5
+        with:
+          tool: cargo-deny@0.22.3
+      - run: cargo fmt --check
+      - run: cargo clippy --locked --all-targets -- -D warnings
+      - run: cargo deny --locked check
+      - run: cargo test --locked
+      - run: cargo build --locked --release
+
+  # The one status the "CI required on main" ruleset requires: every part and the desktop job passed. Skipped, as they
+  # are, for a pull request from someone not trusted.
   check:
-    needs: check-part
+    needs: [check-part, desktop]
     if: >-
       always() &&
       (
@@ -100,7 +138,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - run: test "${{ needs.check-part.result }}" = success
+      - run: test "${{ needs.check-part.result }}" = success && test "${{ needs.desktop.result }}" = success
 
   e2e-build:
     if: github.event_name == 'workflow_dispatch'

@@ -1,5 +1,6 @@
 import { BunFileSystem, BunPath } from "@effect/platform-bun"
 import { assert, it, layer } from "@effect/vitest"
+import { Config } from "@vibest/core/config"
 import { database, session } from "@vibest/core/fakes/db"
 import { tempDirectory } from "@vibest/core/fakes/directory"
 import { FakeGit } from "@vibest/core/fakes/fake-git"
@@ -13,6 +14,7 @@ import { ProjectStore } from "@vibest/core/project/store"
 import { SessionStore } from "@vibest/core/session/store"
 import { copyIncluded } from "@vibest/core/worktree"
 import { Git } from "@vibest/core/worktree/git"
+import { WorktreeLocation } from "@vibest/core/worktree/location"
 import { Layout } from "@vibest/schema/layout"
 import { Deferred, Effect, Exit, Fiber, FileSystem, Layer, Path } from "effect"
 import { ChildProcessSpawner } from "effect/process"
@@ -156,6 +158,7 @@ layer(FakeGit.layers.pipe(Layer.provideMerge(files)))("Git consumers", (it) => {
       assert.strictEqual(yield* sessions.sessionDirectory(outside), `${repo}-other`)
     }).pipe(
       Effect.provide(database(memorySqlOnly)),
+      Effect.provide(WorktreeLocation.layer.pipe(Layer.provide(Config.testLayer()))),
       Effect.provide(Layer.effect(Layout, tempDirectory("vibest-home-").pipe(Effect.flatMap(Layout.make)))),
     ),
   )

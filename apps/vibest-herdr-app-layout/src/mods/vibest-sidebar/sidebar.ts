@@ -1,8 +1,8 @@
+import type { ProjectGroup } from "@vibest/state/project-groups"
 import { type ScrollHandle, v_flex } from "gpui-base"
 import { type Context, type Element } from "gpui-kit"
 import { spaces } from "herdr"
 
-import type { ProjectGroup } from "../../shared/project-groups.ts"
 import { openProject, selectSpace, viewMode } from "../../shared/session-ui.ts"
 import { switchProjects, takeProjectSwitch } from "../../shared/switcher-signal.ts"
 import type { Theme } from "../../shared/theme-colors.ts"
@@ -86,7 +86,7 @@ export class SidebarView {
       .bg(t.chrome)
       .gap(4)
       .pb(BOTTOM)
-      .overflow_y_scrollbar()
+      .overflow_y_scroll()
       .track_scroll(scroll)
       .on_size_change((_size, cx) => {
         if (revealIndex >= 0) {

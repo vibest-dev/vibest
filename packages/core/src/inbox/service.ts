@@ -68,7 +68,7 @@ export interface Interface {
   readonly dropQueue: (session: SessionRow, reason: string) => Effect.Effect<void>
 }
 
-export class Service extends Context.Service<Service, Interface>()("vibest/Inbox") {}
+export class Service extends Context.Service<Service, Interface>()("@vibest/Inbox") {}
 
 const WAKE_CHARS = "abcdefghijklmnopqrstuvwxyz0123456789"
 

@@ -131,8 +131,8 @@ grok's background service. vibest never reads grok's own config or credential fi
 
 ## H17. A grok session runs on its reports
 
-`vibest run --harness grok -- <task>` starts `grok --no-leader -s <id> --trust --plugin-dir <vibest's grok plugin>` with the task after the
-system prompt. The launch passes `--trust`, so grok asks nothing about a new worktree and records its trust in
+`vibest run --harness grok -- <task>` starts `grok --no-leader -s <id> --trust --rules <system prompt> --plugin-dir <vibest's grok plugin>`
+with the task as its first prompt; an empty start sends no prompt. The launch passes `--trust`, so grok asks nothing about a new worktree and records its trust in
 `~/.grok/trusted_folders.toml` (as agy records its trust in its settings). vibest registers nothing in `~/.grok`: its
 `config.toml`, `hooks`, `installed-plugins` and `skills` stay as they were; what changes there is grok's own (that trust and its
 session state). The `--plugin-dir` value is vibest's grok plugin directory (basename `grok`). grok refuses
@@ -152,7 +152,7 @@ OpenCode's own config or credential files and never signs in.
 ## H19. An OpenCode session runs on vibest's plugin
 
 `vibest run --harness opencode -- <task>` starts `opencode --standalone --auto --session ses_<id>` with the task as `--prompt`. vibest's
-OpenCode plugin, the system prompt (as an instruction file), vibest's skills and a chosen `<provider>/<model>` reach OpenCode only
+OpenCode plugin, the system prompt (the plugin's `systemBase64` option, base64 so OpenCode expands no `{env:…}` or `{file:…}` in it; the plugin appends it to the system prompt of every model request), vibest's skills and a chosen `<provider>/<model>` reach OpenCode only
 through `OPENCODE_CONFIG_CONTENT` for that launch; a caller's `--env` (for example `OPENCODE_CONFIG` naming the user's own provider
 file) is merged by OpenCode itself. The plugin reports each prompt and each execution's end to vibestd: an execution completes with
 the text of OpenCode's last reply, fails naming OpenCode's error (`provider.rate-limit: …` counts as a usage limit), and is

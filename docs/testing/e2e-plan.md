@@ -76,7 +76,7 @@ run (tools/verify/README.md).
 | 9   | Self-heal                                                                                      | kill vibestd mid-execution, restart: execution ends `lost` or resumes; no blind replay                |
 | 10  | Startup failure                                                                                | bad model: a failed result with the error, no screen text; `vibest read <id>` shows the pane          |
 | 11  | Limits                                                                                         | `concurrency` max 2: the second subagent waits to start until the first is archived                   |
-| 12  | Root session                                                                                   | `vibest` in the parent workspace, `--resume` after its pane closes, system prompt file written        |
+| 12  | Root session                                                                                   | `vibest` in the parent workspace, `--resume` after its pane closes, system prompt as text, no file    |
 
 The pattern-level stories that combine these rows are in [e2e-user-stories.md](e2e-user-stories.md).
 
@@ -175,7 +175,7 @@ What the checks that drive real herdr panes rely on:
 - Pi renames its process to `pi` within a second of starting, and herdr then shows no argv for it: the S10 and S12 checks
   never read Pi's launch arguments. They find Pi by herdr's pane agent or the program's own name (argv0), not a shell or
   `vibest` naming it in its arguments; S84 proves the resume by the conversation the new process reports and the
-  earlier output on screen, and S10-launch by Pi listing the system prompt file in its loaded context.
+  earlier output on screen, and S10-launch by the system prompt the fake model receives in its first execution.
 - S10 runs one execution first: vibest resumes only a conversation the harness wrote. It prompts through herdr's
   `agent.prompt`, as vibest does; an enter typed into Pi's editor only adds a line. herdr marks a finished execution nobody
   looked at `done`. A keeps only its shell once what the harness's extensions started (Pi's update checks) has ended.

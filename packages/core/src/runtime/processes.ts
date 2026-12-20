@@ -38,7 +38,7 @@ export class ProcessPlatform extends Context.Service<
     readonly pid: number
     readonly uid: number | undefined
   }
->()("vibest/ProcessPlatform") {}
+>()("@vibest/ProcessPlatform") {}
 
 export const processPlatformNode = LayerNode.unbound(ProcessPlatform)
 
@@ -60,7 +60,7 @@ export interface Interface {
   readonly tree: (root: number) => Effect.Effect<ReadonlyArray<number> | undefined>
 }
 
-export class Service extends Context.Service<Service, Interface>()("vibest/Processes") {}
+export class Service extends Context.Service<Service, Interface>()("@vibest/Processes") {}
 
 export const layer = Layer.effect(
   Service,

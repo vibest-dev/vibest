@@ -1,13 +1,15 @@
+import type { ProjectMember } from "@vibest/state/project-groups"
 import { type AsyncContext, type Context, type Element, type FocusHandle, type KeyEvent, View } from "gpui-kit"
-import { checking, nextCommand } from "herdr"
+import { checking, nextCommand, panes } from "herdr"
 
 import { markPanelClosedNow, setPanelFocus } from "../../shared/panel-focus.ts"
 import { isInspectorTab } from "../../shared/panel-state.ts"
 import { closeActivePanelTab, panelShows, readPanel, updatePanel, showPanelFile } from "../../shared/panel-tabs.ts"
-import type { ProjectMember } from "../../shared/project-groups.ts"
 import { memberKeyOf, panelProject } from "../../shared/project-selection.ts"
+import { focusedVibestSession } from "../../shared/project-tabs-store.ts"
 import { themeColors } from "../../shared/theme-colors.ts"
 import { projectSnapshot, SharedVibestState } from "../../shared/vibest-source.ts"
+import { WorkContextState } from "./context.ts"
 import type { InspectorUi } from "./inspector-types.ts"
 import { IssueState } from "./issue-state.ts"
 import { Library } from "./library.ts"
@@ -23,6 +25,7 @@ import {
 import { inspectorBadges, inspectorView } from "./view.ts"
 
 const CLOCK_MS = 30_000
+const WORK_MS = 10_000
 
 const emptyBundle = (member: ProjectMember): ProjectBundle => ({
   memberKey: memberKeyOf(member),
@@ -44,6 +47,7 @@ export default class Agents extends View {
   cx: AsyncContext
   tab: InspectorTab
   library: Library
+  work: WorkContextState
   issues: IssueState
   handle: FocusHandle
   bundles: Map<string, ProjectBundle>
@@ -60,6 +64,7 @@ export default class Agents extends View {
     this.handle = cx.focus_handle()
     this.tab = "overview"
     this.library = new Library()
+    this.work = new WorkContextState()
     this.issues = new IssueState(cx)
     this.bundles = new Map()
     this.inFlight = new Set()
@@ -76,6 +81,10 @@ export default class Agents extends View {
           setPanelFocus("agents", true)
         }
       }
+    })
+
+    cx.timer.every(WORK_MS, (ticked) => {
+      if (this.tab === "overview" && panelShows("agents")) ticked.notify()
     })
 
     cx.timer.every(CLOCK_MS, (ticked) => {
@@ -146,7 +155,7 @@ export default class Agents extends View {
 
   render(): Element {
     const state = this.feed.state
-    const { chosen, member, key: nextKey } = panelProject(state)
+    const { chosen, member, key: nextKey, groups, sessions } = panelProject(state)
     const panel = readPanel(nextKey)
     const tab = panel.active
     const previousKey = this.activeMember ? memberKeyOf(this.activeMember) : null
@@ -190,6 +199,21 @@ export default class Agents extends View {
         updatePanel({ badges }, nextKey)
     }
 
+    if (!checking() && this.tab === "overview") {
+      const focus = focusedVibestSession(groups, sessions, panes())
+      const session = focus !== null && focus.group.key === chosen?.group.key ? focus.session : (chosen?.top ?? null)
+
+      const directory =
+        session !== null && session.session.environmentId === member?.environmentId
+          ? session.session.directory
+          : member?.project.project.directory
+
+      this.work.follow(
+        member && member.machine !== undefined && directory ? { directory, on: member.machine } : null,
+        this.cx,
+      )
+    }
+
     this.library.follow(tab === "library" ? bundle?.info?.directory : undefined, member?.machine, this.cx)
 
     const ui: InspectorUi = {
@@ -197,6 +221,7 @@ export default class Agents extends View {
       now: this.now,
       flipped,
       library: this.library,
+      work: this.work,
       issueFilter,
       issues: this.issues,
       toggleIssuesView: (cx) => {

@@ -164,6 +164,18 @@ export const make = Effect.gen(function* () {
           ),
     )
 
+  const userOnly = (method: string) =>
+    Effect.flatMap(Caller, (c) =>
+      callingSession(c) === undefined
+        ? Effect.void
+        : Effect.fail(
+            new Forbidden({
+              method,
+              message: `${method} shows the person's own files as they are, so only the user may call it: read files and git state in your own shell`,
+            }),
+          ),
+    )
+
   const sessionInOwnProject = (method: string, sessionId: string) =>
     Effect.flatMap(ownProject, (own) =>
       own === undefined
@@ -213,6 +225,7 @@ export const make = Effect.gen(function* () {
     runtimeFromCaller,
     ownProject,
     inOwnProject,
+    userOnly,
     sessionInOwnProject,
     self,
     mcpScope,
@@ -222,6 +235,6 @@ export const make = Effect.gen(function* () {
 
 export type Checks = Effect.Success<typeof make>
 
-export class Service extends Context.Service<Service, Checks>()("vibest/CallerChecks") {}
+export class Service extends Context.Service<Service, Checks>()("@vibest/server/CallerChecks") {}
 
 export const layer = Layer.effect(Service, make)

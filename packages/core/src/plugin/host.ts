@@ -13,6 +13,7 @@ import { Cause, Effect, FiberSet, FileSystem, Layer, Predicate, type PubSub, Sch
 
 import { Agents } from "../agent/registry.ts"
 import { Bus, type BusEvent } from "../bus.ts"
+import { Config } from "../config.ts"
 import { Admission } from "../dispatch/admission.ts"
 import { PlatformNode } from "../effect/platform.ts"
 import { Harnesses } from "../harness/registry.ts"
@@ -229,12 +230,13 @@ export const layer = Layer.effectDiscard(
 )
 
 export const node = LayerNode.make({
-  name: "vibest/PluginHost",
+  name: "@vibest/PluginHost",
   layer,
   deps: [
     activationNode,
     builtinsNode,
     pluginLoaderNode,
+    Config.node,
     Admission.node,
     Agents.node,
     Bus.node,

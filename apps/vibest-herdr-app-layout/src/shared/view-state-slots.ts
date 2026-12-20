@@ -1,7 +1,7 @@
-import type { EnvironmentKind } from "@vibest/schema/environment"
+import type { MarkChoice } from "@vibest/state/project-mark"
+import type { MachineKinds } from "@vibest/state/watch-state"
 
 import type { Panels } from "./panel-state.ts"
-import type { MarkChoice } from "./project-mark.ts"
 import { parseProjectTabs, type ProjectTabsState, serializeProjectTabs } from "./project-tabs.ts"
 
 export type Stored = string | readonly string[] | null
@@ -13,8 +13,6 @@ export interface Slot<T> {
 }
 
 export type { IssuesView } from "./panel-state.ts"
-
-export type MachineKinds = Readonly<Record<string, EnvironmentKind>>
 
 export type ProjectMarks = Readonly<Record<string, MarkChoice>>
 
@@ -96,6 +94,7 @@ export const SIGNAL = {
   contextAction: "vibest.environment.context-action",
   openMenu: "vibest.open-menu",
   filesAction: "vibest.files-action",
+  stopPending: "vibest.stop-pending",
   watchLease: "vibest.watch-lease",
   projectSwitch: "vibest.project-switch",
   switcherOpen: "vibest.switcher-open",

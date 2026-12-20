@@ -235,7 +235,7 @@ const shown = (o: Awaited<ReturnType<typeof openCodeWorld>>, id: string) =>
 
 const fullIntegration = (runtime: Runtime): Check => ({
   id: `H19-${runtime}`,
-  title: `OpenCode on ${runtime === "hc" ? "herdr-core" : "Rex"} with vibest's plugin: the first task completes with its reply; a send is delivered as the next execution; a shell call vibest's guard refuses does not run and the session goes on; after vibest stop a send resumes the same OpenCode session, which still has its history; vibest interrupt ends an execution interrupted through the plugin, and a send right after it is one turn with the interrupted message still in the history; a provider error fails the execution naming it, and the next send completes`,
+  title: `OpenCode on ${runtime === "hc" ? "herdr-core" : "Rex"} with vibest's plugin: the first task completes with its reply, and every request carries vibest's system prompt, also after a resume; a send is delivered as the next execution; a shell call vibest's guard refuses does not run and the session goes on; after vibest stop a send resumes the same OpenCode session, which still has its history; vibest interrupt ends an execution interrupted through the plugin, and a send right after it is one turn with the interrupted message still in the history; a provider error fails the execution naming it, and the next send completes`,
   run: async (w) => {
     const o = await openCodeWorld(w, runtime, `oc${runtime}`)
     const ids: Array<string> = []
@@ -291,6 +291,22 @@ const fullIntegration = (runtime: Runtime): Check => ({
           conversation,
         "the resumed session has another OpenCode session id",
       )
+
+      for (const task of ["oc-first", "oc-resume"]) {
+        const asked = o.model.requests.filter((m) => text(m[0]).includes("OpenCode") && lastUser(m).includes(task))
+        expect(
+          asked.length > 0 &&
+            asked.every((m) =>
+              m
+                .filter((part) => part.role === "system")
+                .map(text)
+                .join("\n")
+                .includes(`Session: ${id}`),
+            ),
+          `${task}: vibest's system prompt did not reach the model`,
+        )
+      }
+
       await o.send(id, "oc-hold")
       await until("the held request", () => o.model.requests.some((m) => text(m.at(-1)).includes("oc-hold")), 60_000)
       await w.ok(["interrupt", id], { cwd: o.repo, env: o.cliEnv, timeoutMs: 60_000 })

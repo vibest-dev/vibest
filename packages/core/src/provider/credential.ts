@@ -27,7 +27,7 @@ export interface Interface {
   ) => Effect.Effect<Schemas.Entry | undefined, E | ServiceUnavailable>
 }
 
-export class Service extends Context.Service<Service, Interface>()("vibest/Credential") {}
+export class Service extends Context.Service<Service, Interface>()("@vibest/Credential") {}
 
 const activateIn = (entries: ReadonlyArray<Schemas.Entry>, chosen: Schemas.Entry) =>
   entries.map((entry) =>

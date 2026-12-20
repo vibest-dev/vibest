@@ -1,7 +1,6 @@
 import type { Plugin as PublicPlugin } from "@vibest/plugin"
 import type { Plugin as EffectPlugin } from "@vibest/plugin/builtin"
 import { toBuiltin } from "@vibest/plugin/public/adapter"
-import { diagnose, type PluginEntry } from "@vibest/schema/config-file"
 import { messageOf } from "@vibest/schema/error"
 import { Layout } from "@vibest/schema/layout"
 import { LayerNode } from "@vibest/util/layer-node"
@@ -20,11 +19,12 @@ import {
 } from "effect"
 import { Digest } from "effect/crypto"
 
+import { Config } from "../config.ts"
+
 export class PluginLoader extends Context.Service<
   PluginLoader,
   {
     readonly prepare: Effect.Effect<void>
-    readonly parseJsonc: (text: string) => Schema.Json
     readonly graph: (entry: string) => {
       readonly files: ReadonlyArray<string>
       readonly unresolved: ReadonlyArray<string>
@@ -34,7 +34,7 @@ export class PluginLoader extends Context.Service<
     readonly rejections: Stream.Stream<unknown>
     readonly watch: (directory: string) => Stream.Stream<string, Error>
   }
->()("vibest/PluginLoader") {}
+>()("@vibest/PluginLoader") {}
 
 export const pluginLoaderNode = LayerNode.unbound(PluginLoader)
 
@@ -144,9 +144,8 @@ export const openSources = Effect.fnUntraced(function* (timeout: Duration.Input)
   const digest = yield* Digest.Digest
   const layout = yield* Layout
   const loader = yield* PluginLoader
+  const config = yield* Config.Service
   const imported = new Map<string, Imported>()
-  let lastPlugins: ReadonlyArray<PluginEntry> = []
-  let lastConcurrency: Schema.Json | undefined
   let diagnosedProblems: ReadonlyArray<string> = []
   let loggedProblems = ""
 
@@ -314,57 +313,23 @@ export const openSources = Effect.fnUntraced(function* (timeout: Duration.Input)
     )
 
   const readConfig = Effect.gen(function* () {
-    const read: { kind: "text"; text: string } | { kind: "missing" } | { kind: "unreadable"; message: string } =
-      yield* fs.readFileString(layout.config).pipe(
-        Effect.map((text) => ({ kind: "text" as const, text })),
-        Effect.catchTag(
-          "PlatformError",
-          (error): Effect.Effect<{ kind: "missing" } | { kind: "unreadable"; message: string }> =>
-            Predicate.isTagged(error.reason, "NotFound")
-              ? Effect.succeed({ kind: "missing" })
-              : Effect.succeed({ kind: "unreadable", message: messageOf(error) }),
-        ),
-      )
+    const loaded = yield* config.current
 
-    if (read.kind === "missing") {
-      lastPlugins = []
-      lastConcurrency = undefined
-      yield* publish([])
+    yield* publish(
+      loaded.unreadable === undefined
+        ? loaded.problems
+        : [
+            `${layout.config} could not be read (${loaded.unreadable}); the last valid plugins and concurrency are kept`,
+          ],
+    )
 
-      return
-    }
-
-    if (read.kind === "unreadable") {
-      yield* publish([
-        `${layout.config} could not be read (${read.message}); the last valid plugins and concurrency are kept`,
-      ])
-
-      return
-    }
-
-    const parsed = yield* Effect.try(() => loader.parseJsonc(read.text)).pipe(Effect.result)
-
-    if (Result.isFailure(parsed)) {
-      yield* publish([
-        `${layout.config} could not be read (${messageOf(parsed.failure)}); the last valid plugins and concurrency are kept`,
-      ])
-
-      return
-    }
-
-    const found = diagnose(parsed.success)
-
-    if (!found.pluginsInvalid) lastPlugins = found.plugins
-
-    if (!found.concurrencyInvalid) lastConcurrency = found.concurrency
-
-    yield* publish(found.problems)
+    return loaded
   })
 
   const operations = Effect.gen(function* () {
-    yield* readConfig
+    const loaded = yield* readConfig
     const problems = [...diagnosedProblems]
-    const paths = new Set([layout.config, layout.plugins])
+    const paths = new Set([layout.plugins])
     const listings = new Set([layout.plugins])
     const listed = yield* fs.readDirectory(layout.plugins).pipe(Effect.orElseSucceed((): ReadonlyArray<string> => []))
     const discovered: Array<Operation> = []
@@ -378,7 +343,7 @@ export const openSources = Effect.fnUntraced(function* (timeout: Duration.Input)
 
     const configured: Array<Operation> = []
 
-    for (const raw of lastPlugins) {
+    for (const raw of loaded.plugins) {
       const target = Predicate.isString(raw) ? raw : raw.plugin
       const options = Predicate.isString(raw) ? {} : (raw.options ?? {})
 
@@ -406,7 +371,7 @@ export const openSources = Effect.fnUntraced(function* (timeout: Duration.Input)
     }
 
     return {
-      concurrency: lastConcurrency,
+      concurrency: loaded.concurrency,
       operations: [...discovered, ...configured],
       watched: { paths, listings } satisfies Collected,
       problems,
@@ -418,7 +383,7 @@ export const openSources = Effect.fnUntraced(function* (timeout: Duration.Input)
       for (const file of imported.keys()) if (!paths.has(file)) imported.delete(file)
     })
 
-  return { operations, load, retain }
+  return { operations, load, retain, changes: config.changes.pipe(Stream.as(layout.config)) }
 })
 
 export const openWatcher = (changed: (path: string) => void) =>

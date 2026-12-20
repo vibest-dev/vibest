@@ -14,8 +14,8 @@ export interface Launch {
   readonly harness?: string
   readonly argv: ReadonlyArray<string>
   readonly prompt?: string
-  readonly system?: string
   readonly env: Readonly<Record<string, string>>
+  readonly launchEnv?: Readonly<Record<string, string>>
 }
 
 export type TerminalTarget = Readonly<Record<string, string>>

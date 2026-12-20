@@ -3,7 +3,7 @@ import { services } from "@vibest/cli/vibestd/platform.bun"
 import { launchLine } from "@vibest/core/agent/launch"
 import { tempDirectory } from "@vibest/core/fakes/directory"
 import { typedLine } from "@vibest/plugin/builtin/launch"
-import { Effect, FileSystem, Path } from "effect"
+import { ConfigProvider, Effect, FileSystem, Path } from "effect"
 
 const argvOf = (command: ReadonlyArray<string>) =>
   Effect.gen(function* () {
@@ -37,6 +37,11 @@ const argvScript = Effect.gen(function* () {
   return { dir, script }
 })
 
+const inFixture =
+  (dir: string) =>
+  <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+    effect.pipe(Effect.provide(ConfigProvider.layer(ConfigProvider.fromUnknown({ TMPDIR: dir }))))
+
 describe("launchLine", () => {
   it.effect("run through sh yields exactly launch.argv, including newlines, quotes and $", () =>
     Effect.gen(function* () {
@@ -51,10 +56,9 @@ describe("launchLine", () => {
         env: { VIBEST_SESSION_ID: id, VIBEST_PROCESS_ID: "4", VIBEST_HOME: dir },
       }
 
-      const line = yield* launchLine(launch)
+      const line = yield* launchLine(launch).pipe(inFixture(dir))
       assert.strictEqual(line[0], "env")
       assert.ok(line.includes("VIBEST_PROCESS_ID=4"))
-      assert.isFalse("systemPromptFile" in launch)
       assert.deepStrictEqual(yield* argvOf(line), launch.argv)
     }).pipe(Effect.provide(services)),
   )
@@ -69,13 +73,45 @@ describe("launchLine", () => {
         env: { VIBEST_SESSION_ID: "abcd1234-abcd-4abc-8abc-abcd1234abcd", VIBEST_HOME: dir },
       }
 
-      const child = Bun.spawn([...(yield* launchLine(launch))], {
+      const child = Bun.spawn([...(yield* launchLine(launch).pipe(inFixture(dir)))], {
         stdout: "pipe",
         env: { ...Bun.env, OSC7577_TOKEN: "t" },
       })
 
       assert.strictEqual(yield* Effect.promise(() => new Response(child.stdout).text()), "unset")
     }).pipe(Effect.provide(services)),
+  )
+
+  it.effect(
+    "launch.sh sets the harness's launchEnv but never writes a caller env value or PATH to disk (I-473, S1)",
+    () =>
+      Effect.gen(function* () {
+        const { dir, script } = yield* argvScript
+        const fs = yield* FileSystem.FileSystem
+        const launchEnv = { OPENCODE_CONFIG_CONTENT: '{"plugin":["vibest"]}' }
+
+        const launch = {
+          harness: "opencode",
+          argv: [script, "do the task"],
+          prompt: "do the task",
+          env: {
+            ...launchEnv,
+            API_KEY: "s3cret",
+            PATH: "/vibestd/bin",
+            VIBEST_SESSION_ID: "abcd1234-abcd-4abc-8abc-abcd1234abce",
+            VIBEST_HOME: dir,
+          },
+          launchEnv,
+        }
+
+        const line = yield* typedLine(launch).pipe(inFixture(dir))
+        const file = line.replace(/^sh /, "").replace(/^'|'$/g, "")
+        assert.isTrue(file.startsWith(`${dir}/`))
+        const saved = yield* fs.readFileString(file)
+        assert.include(saved, "OPENCODE_CONFIG_CONTENT=")
+        assert.notInclude(saved, "s3cret")
+        assert.notInclude(saved, "PATH=")
+      }).pipe(Effect.provide(services)),
   )
 
   it.effect(
@@ -92,7 +128,7 @@ describe("launchLine", () => {
           env: { VIBEST_SESSION_ID: "abcd1234-abcd-4abc-8abc-abcd1234abcd", VIBEST_HOME: dir },
         }
 
-        const line = yield* typedLine(launch)
+        const line = yield* typedLine(launch).pipe(inFixture(dir))
         assert.isBelow(new TextEncoder().encode(line).length, 1024)
         assert.deepStrictEqual(yield* argvOf(["sh", "-c", line]), launch.argv)
       }).pipe(Effect.provide(services)),

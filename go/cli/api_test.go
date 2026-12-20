@@ -35,6 +35,23 @@ func TestApiSendsFlagsAsTheFieldsTheyName(t *testing.T) {
 	}
 }
 
+func TestApiWritesABinaryAnswerToStdoutUnchanged(t *testing.T) {
+	called := callEndpoint(t, []string{"api", "fs.read", "--path", "artifacts/plan.md"}, nil, ok200(fullPing()), ok200("one\r\ntwo"))
+	if called.out.Code != 0 || called.out.Stdout != "one\r\ntwo" {
+		t.Fatalf("%+v", called.out)
+	}
+	if route := called.requests[len(called.requests)-1].Route; route != "/api/fs/read?path=artifacts%2Fplan.md" {
+		t.Fatalf("route %q", route)
+	}
+}
+
+func TestApiSendsALocationFlagAsItsBracketedQueryKey(t *testing.T) {
+	called := callEndpoint(t, []string{"api", "vcs.get", "--location[project]", "prj_1"}, nil, ok200(fullPing()), ok200(`{"location":{"type":"project","projectId":"prj_1","directory":"/r"},"provider":"git","branch":{}}`))
+	if route := called.requests[len(called.requests)-1].Route; called.out.Code != 0 || route != "/api/vcs?location[project]=prj_1" {
+		t.Fatalf("%+v %q", called.out, route)
+	}
+}
+
 func TestApiRepeatsArrayFlagsAndMergesDataUnderFlags(t *testing.T) {
 	got := apiCase(t, "api", "issue.create", "--title", "Ship", "--artifacts", "a", "--artifacts", "b", "--data", `{"title":"old","sessions":[`+firstRef+`,`+secondRef+`]}`)
 	if got.code != 0 {

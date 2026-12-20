@@ -47,7 +47,10 @@ var EndpointExperimentalRuntimeDoctor = Endpoint{ID: "experimental.runtime.docto
 var EndpointExperimentalServerConcurrency = Endpoint{ID: "experimental.server.concurrency", Method: "GET", Path: "/api/experimental/server/concurrency", SSE: false, JSON: true}
 var EndpointExperimentalServerRequests = Endpoint{ID: "experimental.server.requests", Method: "GET", Path: "/api/experimental/server/requests", SSE: false, JSON: true}
 var EndpointExperimentalSessionLog = Endpoint{ID: "experimental.session.log", Method: "GET", Path: "/api/experimental/session/{sessionId}/log", SSE: false, JSON: true}
+var EndpointExperimentalSessionTranscript = Endpoint{ID: "experimental.session.transcript", Method: "GET", Path: "/api/experimental/session/{sessionId}/transcript", SSE: false, JSON: true}
 var EndpointExperimentalUsageList = Endpoint{ID: "experimental.usage.list", Method: "GET", Path: "/api/experimental/usage", SSE: false, JSON: true}
+var EndpointFsFind = Endpoint{ID: "fs.find", Method: "GET", Path: "/api/fs/find", SSE: false, JSON: true}
+var EndpointFsRead = Endpoint{ID: "fs.read", Method: "GET", Path: "/api/fs/read", SSE: false, JSON: false}
 var EndpointHarnessList = Endpoint{ID: "harness.list", Method: "GET", Path: "/api/harness", SSE: false, JSON: true}
 var EndpointHarnessGet = Endpoint{ID: "harness.get", Method: "GET", Path: "/api/harness/{harness}", SSE: false, JSON: true}
 var EndpointHarnessModels = Endpoint{ID: "harness.models", Method: "GET", Path: "/api/harness/{harness}/model", SSE: false, JSON: true}
@@ -116,6 +119,11 @@ var EndpointSessionInterrupt = Endpoint{ID: "session.interrupt", Method: "POST",
 var EndpointSessionRead = Endpoint{ID: "session.read", Method: "GET", Path: "/api/session/{sessionId}/read", SSE: false, JSON: true}
 var EndpointSessionSend = Endpoint{ID: "session.send", Method: "POST", Path: "/api/session/{sessionId}/send", SSE: false, JSON: true}
 var EndpointSessionStop = Endpoint{ID: "session.stop", Method: "POST", Path: "/api/session/{sessionId}/stop", SSE: false, JSON: true}
+var EndpointVcsGet = Endpoint{ID: "vcs.get", Method: "GET", Path: "/api/vcs", SSE: false, JSON: true}
+var EndpointVcsBase = Endpoint{ID: "vcs.base", Method: "GET", Path: "/api/vcs/base", SSE: false, JSON: true}
+var EndpointVcsDiff = Endpoint{ID: "vcs.diff", Method: "GET", Path: "/api/vcs/diff", SSE: false, JSON: true}
+var EndpointVcsStatus = Endpoint{ID: "vcs.status", Method: "GET", Path: "/api/vcs/status", SSE: false, JSON: true}
+var EndpointWebOpen = Endpoint{ID: "web.open", Method: "POST", Path: "/api/web", SSE: false, JSON: true}
 var EndpointWorktreeList = Endpoint{ID: "worktree.list", Method: "GET", Path: "/api/worktree", SSE: false, JSON: true}
 
 var AllEndpoints = []Endpoint{
@@ -156,7 +164,10 @@ var AllEndpoints = []Endpoint{
 	EndpointExperimentalServerConcurrency,
 	EndpointExperimentalServerRequests,
 	EndpointExperimentalSessionLog,
+	EndpointExperimentalSessionTranscript,
 	EndpointExperimentalUsageList,
+	EndpointFsFind,
+	EndpointFsRead,
 	EndpointHarnessList,
 	EndpointHarnessGet,
 	EndpointHarnessModels,
@@ -225,6 +236,11 @@ var AllEndpoints = []Endpoint{
 	EndpointSessionRead,
 	EndpointSessionSend,
 	EndpointSessionStop,
+	EndpointVcsGet,
+	EndpointVcsBase,
+	EndpointVcsDiff,
+	EndpointVcsStatus,
+	EndpointWebOpen,
 	EndpointWorktreeList,
 }
 
@@ -261,7 +277,9 @@ var RouteExperimentalRuntimeDoctor = Route[ExperimentalRuntimeDoctorResponse]{En
 var RouteExperimentalServerConcurrency = Route[ExperimentalServerConcurrencyResponse]{EndpointExperimentalServerConcurrency}
 var RouteExperimentalServerRequests = Route[ExperimentalServerRequestsResponse]{EndpointExperimentalServerRequests}
 var RouteExperimentalSessionLog = Route[ExperimentalSessionLogResponse]{EndpointExperimentalSessionLog}
+var RouteExperimentalSessionTranscript = Route[ExperimentalSessionTranscriptResponse]{EndpointExperimentalSessionTranscript}
 var RouteExperimentalUsageList = Route[ExperimentalUsageListResponse]{EndpointExperimentalUsageList}
+var RouteFsFind = Route[FsFindResponse]{EndpointFsFind}
 var RouteHarnessList = Route[HarnessListResponse]{EndpointHarnessList}
 var RouteHarnessGet = Route[HarnessGetResponse]{EndpointHarnessGet}
 var RouteHarnessModels = Route[HarnessModelsResponse]{EndpointHarnessModels}
@@ -318,6 +336,11 @@ var RouteSessionInterrupt = Route[SessionInterruptResponse]{EndpointSessionInter
 var RouteSessionRead = Route[SessionReadResponse]{EndpointSessionRead}
 var RouteSessionSend = Route[SessionSendResponse]{EndpointSessionSend}
 var RouteSessionStop = Route[SessionStopResponse]{EndpointSessionStop}
+var RouteVcsGet = Route[VcsGetResponse]{EndpointVcsGet}
+var RouteVcsBase = Route[VcsBaseResponse]{EndpointVcsBase}
+var RouteVcsDiff = Route[VcsDiffResponse]{EndpointVcsDiff}
+var RouteVcsStatus = Route[VcsStatusResponse]{EndpointVcsStatus}
+var RouteWebOpen = Route[WebOpenResponse]{EndpointWebOpen}
 var RouteWorktreeList = Route[WorktreeListResponse]{EndpointWorktreeList}
 
 func (r Route[T]) Decode(data []byte) error {
@@ -389,8 +412,12 @@ func DecodeAnswer(id string, data []byte) (bool, error) {
 		return true, RouteExperimentalServerRequests.Decode(data)
 	case "experimental.session.log":
 		return true, RouteExperimentalSessionLog.Decode(data)
+	case "experimental.session.transcript":
+		return true, RouteExperimentalSessionTranscript.Decode(data)
 	case "experimental.usage.list":
 		return true, RouteExperimentalUsageList.Decode(data)
+	case "fs.find":
+		return true, RouteFsFind.Decode(data)
 	case "harness.list":
 		return true, RouteHarnessList.Decode(data)
 	case "harness.get":
@@ -503,6 +530,16 @@ func DecodeAnswer(id string, data []byte) (bool, error) {
 		return true, RouteSessionSend.Decode(data)
 	case "session.stop":
 		return true, RouteSessionStop.Decode(data)
+	case "vcs.get":
+		return true, RouteVcsGet.Decode(data)
+	case "vcs.base":
+		return true, RouteVcsBase.Decode(data)
+	case "vcs.diff":
+		return true, RouteVcsDiff.Decode(data)
+	case "vcs.status":
+		return true, RouteVcsStatus.Decode(data)
+	case "web.open":
+		return true, RouteWebOpen.Decode(data)
 	case "worktree.list":
 		return true, RouteWorktreeList.Decode(data)
 	}
@@ -2407,6 +2444,64 @@ func (v ExecutionAllocationFailedEncoded) MarshalJSON() ([]byte, error) {
 }
 
 func (v *ExecutionAllocationFailedEncoded) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type FileEntryType string
+
+const FileEntryTypeFile FileEntryType = "file"
+const FileEntryTypeDirectory FileEntryType = "directory"
+
+func (v FileEntryType) serdeEnum() serdeEnum {
+	return serdeEnum{name: "FileEntryType", variants: []string{"file", "directory"}}
+}
+
+func (v *FileEntryType) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type FileEntry struct {
+	Path       string        `json:"path"`
+	Type       FileEntryType `json:"type"`
+	Size       Float         `json:"size"`
+	ModifiedAt Float         `json:"modifiedAt"`
+}
+
+func (v FileEntry) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *FileEntry) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type FileFindPage struct {
+	Data     []FileEntry  `json:"data"`
+	Cursor   PageCursor   `json:"cursor"`
+	Location LocationInfo `json:"location"`
+}
+
+func (v FileFindPage) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *FileFindPage) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type FileNotFoundEncoded struct {
+	Tag      string         `json:"_tag"`
+	Message  *string        `json:"message,omitzero"`
+	Action   *string        `json:"action,omitzero"`
+	ActionBy *ErrorActionBy `json:"actionBy,omitzero"`
+	Path     string         `json:"path"`
+}
+
+func (v FileNotFoundEncoded) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *FileNotFoundEncoded) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
@@ -4520,6 +4615,88 @@ func (v IssueUpdateInput) MarshalJSON() ([]byte, error) {
 }
 
 func (v *IssueUpdateInput) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type LocationInfoSession struct {
+	SessionId string `json:"sessionId"`
+	Directory string `json:"directory"`
+}
+
+func (v LocationInfoSession) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *LocationInfoSession) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type LocationInfoProject struct {
+	ProjectId string `json:"projectId"`
+	Directory string `json:"directory"`
+}
+
+func (v LocationInfoProject) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *LocationInfoProject) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type LocationInfoFolder struct {
+	ProjectId string `json:"projectId"`
+	Directory string `json:"directory"`
+}
+
+func (v LocationInfoFolder) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *LocationInfoFolder) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type LocationInfo struct {
+	Session *LocationInfoSession
+	Project *LocationInfoProject
+	Folder  *LocationInfoFolder
+}
+
+func (v LocationInfo) MarshalJSON() ([]byte, error) {
+	switch {
+	case v.Session != nil:
+		return marshalTagged("type", "session", v.Session)
+	case v.Project != nil:
+		return marshalTagged("type", "project", v.Project)
+	case v.Folder != nil:
+		return marshalTagged("type", "folder", v.Folder)
+	}
+	return nil, emptyEnum("LocationInfo")
+}
+
+func (v LocationInfo) serdeEnum() serdeEnum {
+	return serdeEnum{name: "LocationInfo", tag: "type", variants: []string{"session", "project", "folder"}}
+}
+
+func (v *LocationInfo) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type LocationNotFoundEncoded struct {
+	Tag       string         `json:"_tag"`
+	Message   *string        `json:"message,omitzero"`
+	Action    *string        `json:"action,omitzero"`
+	ActionBy  *ErrorActionBy `json:"actionBy,omitzero"`
+	SessionId *string        `json:"sessionId,omitzero"`
+	ProjectId *string        `json:"projectId,omitzero"`
+}
+
+func (v LocationNotFoundEncoded) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *LocationNotFoundEncoded) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
@@ -7172,6 +7349,386 @@ func (v *SessionStatus) UnmarshalJSON(data []byte) error {
 
 type SessionStatuses = map[string]json.RawMessage
 
+type SessionTranscriptCursor struct {
+	Before *string `json:"before" vibest:"nullable"`
+	After  *string `json:"after" vibest:"nullable"`
+}
+
+func (v SessionTranscriptCursor) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *SessionTranscriptCursor) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type SessionTranscript struct {
+	Messages []VibestUIMessage       `json:"messages"`
+	Cursor   SessionTranscriptCursor `json:"cursor"`
+	Replaced bool                    `json:"replaced"`
+}
+
+func (v SessionTranscript) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *SessionTranscript) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type SessionTranscriptAnswer struct {
+	SessionTranscript            *SessionTranscript
+	SessionTranscriptPartContent *SessionTranscriptPartContent
+}
+
+func (v SessionTranscriptAnswer) MarshalJSON() ([]byte, error) {
+	switch {
+	case v.SessionTranscript != nil:
+		return json.Marshal(v.SessionTranscript)
+	case v.SessionTranscriptPartContent != nil:
+		return json.Marshal(v.SessionTranscriptPartContent)
+	}
+	return nil, emptyEnum("SessionTranscriptAnswer")
+}
+
+func (v SessionTranscriptAnswer) serdeEnum() serdeEnum {
+	return serdeEnum{name: "SessionTranscriptAnswer", untagged: true}
+}
+
+func (v *SessionTranscriptAnswer) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type SessionTranscriptPartType struct {
+	Type string `json:"type"`
+	Text string `json:"text"`
+}
+
+func (v SessionTranscriptPartType) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *SessionTranscriptPartType) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type SessionTranscriptPartType2ProviderMetadataVibest struct {
+	Ref  string `json:"ref"`
+	Size int64  `json:"size"`
+}
+
+func (v SessionTranscriptPartType2ProviderMetadataVibest) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *SessionTranscriptPartType2ProviderMetadataVibest) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type SessionTranscriptPartType2ProviderMetadata struct {
+	Vibest SessionTranscriptPartType2ProviderMetadataVibest `json:"vibest"`
+}
+
+func (v SessionTranscriptPartType2ProviderMetadata) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *SessionTranscriptPartType2ProviderMetadata) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type SessionTranscriptPartType2 struct {
+	Type             string                                     `json:"type"`
+	Text             string                                     `json:"text"`
+	ProviderMetadata SessionTranscriptPartType2ProviderMetadata `json:"providerMetadata"`
+}
+
+func (v SessionTranscriptPartType2) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *SessionTranscriptPartType2) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type SessionTranscriptPartType3CallProviderMetadataVibest struct {
+	Ref   string `json:"ref"`
+	Size  int64  `json:"size"`
+	Title string `json:"title"`
+}
+
+func (v SessionTranscriptPartType3CallProviderMetadataVibest) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *SessionTranscriptPartType3CallProviderMetadataVibest) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type SessionTranscriptPartType3CallProviderMetadata struct {
+	Vibest SessionTranscriptPartType3CallProviderMetadataVibest `json:"vibest"`
+}
+
+func (v SessionTranscriptPartType3CallProviderMetadata) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *SessionTranscriptPartType3CallProviderMetadata) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type SessionTranscriptPartType3 struct {
+	Type                 string                                         `json:"type"`
+	ToolName             string                                         `json:"toolName"`
+	ToolCallId           string                                         `json:"toolCallId"`
+	Input                json.RawMessage                                `json:"input"`
+	CallProviderMetadata SessionTranscriptPartType3CallProviderMetadata `json:"callProviderMetadata"`
+	State                string                                         `json:"state"`
+}
+
+func (v SessionTranscriptPartType3) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *SessionTranscriptPartType3) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type SessionTranscriptPartType4CallProviderMetadataVibest struct {
+	Ref   string `json:"ref"`
+	Size  int64  `json:"size"`
+	Title string `json:"title"`
+}
+
+func (v SessionTranscriptPartType4CallProviderMetadataVibest) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *SessionTranscriptPartType4CallProviderMetadataVibest) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type SessionTranscriptPartType4CallProviderMetadata struct {
+	Vibest SessionTranscriptPartType4CallProviderMetadataVibest `json:"vibest"`
+}
+
+func (v SessionTranscriptPartType4CallProviderMetadata) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *SessionTranscriptPartType4CallProviderMetadata) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type SessionTranscriptPartType4 struct {
+	Type                 string                                         `json:"type"`
+	ToolName             string                                         `json:"toolName"`
+	ToolCallId           string                                         `json:"toolCallId"`
+	Input                json.RawMessage                                `json:"input"`
+	CallProviderMetadata SessionTranscriptPartType4CallProviderMetadata `json:"callProviderMetadata"`
+	State                string                                         `json:"state"`
+	Output               json.RawMessage                                `json:"output"`
+}
+
+func (v SessionTranscriptPartType4) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *SessionTranscriptPartType4) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type SessionTranscriptPartType5CallProviderMetadataVibest struct {
+	Ref   string `json:"ref"`
+	Size  int64  `json:"size"`
+	Title string `json:"title"`
+}
+
+func (v SessionTranscriptPartType5CallProviderMetadataVibest) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *SessionTranscriptPartType5CallProviderMetadataVibest) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type SessionTranscriptPartType5CallProviderMetadata struct {
+	Vibest SessionTranscriptPartType5CallProviderMetadataVibest `json:"vibest"`
+}
+
+func (v SessionTranscriptPartType5CallProviderMetadata) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *SessionTranscriptPartType5CallProviderMetadata) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type SessionTranscriptPartType5 struct {
+	Type                 string                                         `json:"type"`
+	ToolName             string                                         `json:"toolName"`
+	ToolCallId           string                                         `json:"toolCallId"`
+	Input                json.RawMessage                                `json:"input"`
+	CallProviderMetadata SessionTranscriptPartType5CallProviderMetadata `json:"callProviderMetadata"`
+	State                string                                         `json:"state"`
+	ErrorText            string                                         `json:"errorText"`
+}
+
+func (v SessionTranscriptPartType5) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *SessionTranscriptPartType5) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type SessionTranscriptPartType6Data struct {
+	Path    string `json:"path"`
+	Added   int64  `json:"added"`
+	Removed int64  `json:"removed"`
+}
+
+func (v SessionTranscriptPartType6Data) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *SessionTranscriptPartType6Data) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type SessionTranscriptPartType6 struct {
+	Type string                         `json:"type"`
+	Data SessionTranscriptPartType6Data `json:"data"`
+}
+
+func (v SessionTranscriptPartType6) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *SessionTranscriptPartType6) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type SessionTranscriptPartType7Data struct {
+	SessionId     string  `json:"sessionId"`
+	EnvironmentID *string `json:"environmentId" vibest:"nullable"`
+	Title         *string `json:"title" vibest:"nullable"`
+}
+
+func (v SessionTranscriptPartType7Data) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *SessionTranscriptPartType7Data) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type SessionTranscriptPartType7 struct {
+	Type string                         `json:"type"`
+	Data SessionTranscriptPartType7Data `json:"data"`
+}
+
+func (v SessionTranscriptPartType7) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *SessionTranscriptPartType7) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type SessionTranscriptPartType8DataKind string
+
+const SessionTranscriptPartType8DataKindCompacted SessionTranscriptPartType8DataKind = "compacted"
+const SessionTranscriptPartType8DataKindCleared SessionTranscriptPartType8DataKind = "cleared"
+const SessionTranscriptPartType8DataKindUnsupported SessionTranscriptPartType8DataKind = "unsupported"
+
+func (v SessionTranscriptPartType8DataKind) serdeEnum() serdeEnum {
+	return serdeEnum{name: "SessionTranscriptPartType8DataKind", variants: []string{"compacted", "cleared", "unsupported"}}
+}
+
+func (v *SessionTranscriptPartType8DataKind) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type SessionTranscriptPartType8Data struct {
+	Kind SessionTranscriptPartType8DataKind `json:"kind"`
+	Text string                             `json:"text"`
+}
+
+func (v SessionTranscriptPartType8Data) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *SessionTranscriptPartType8Data) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type SessionTranscriptPartType8 struct {
+	Type string                         `json:"type"`
+	Data SessionTranscriptPartType8Data `json:"data"`
+}
+
+func (v SessionTranscriptPartType8) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *SessionTranscriptPartType8) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type SessionTranscriptPart struct {
+	Type  *SessionTranscriptPartType
+	Type2 *SessionTranscriptPartType2
+	Type3 *SessionTranscriptPartType3
+	Type4 *SessionTranscriptPartType4
+	Type5 *SessionTranscriptPartType5
+	Type6 *SessionTranscriptPartType6
+	Type7 *SessionTranscriptPartType7
+	Type8 *SessionTranscriptPartType8
+}
+
+func (v SessionTranscriptPart) MarshalJSON() ([]byte, error) {
+	switch {
+	case v.Type != nil:
+		return json.Marshal(v.Type)
+	case v.Type2 != nil:
+		return json.Marshal(v.Type2)
+	case v.Type3 != nil:
+		return json.Marshal(v.Type3)
+	case v.Type4 != nil:
+		return json.Marshal(v.Type4)
+	case v.Type5 != nil:
+		return json.Marshal(v.Type5)
+	case v.Type6 != nil:
+		return json.Marshal(v.Type6)
+	case v.Type7 != nil:
+		return json.Marshal(v.Type7)
+	case v.Type8 != nil:
+		return json.Marshal(v.Type8)
+	}
+	return nil, emptyEnum("SessionTranscriptPart")
+}
+
+func (v SessionTranscriptPart) serdeEnum() serdeEnum {
+	return serdeEnum{name: "SessionTranscriptPart", untagged: true}
+}
+
+func (v *SessionTranscriptPart) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type SessionTranscriptPartContent struct {
+	Part SessionTranscriptPart `json:"part"`
+}
+
+func (v SessionTranscriptPartContent) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *SessionTranscriptPartContent) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
 type Spilled struct {
 	Truncated  bool   `json:"truncated"`
 	OutputFile string `json:"outputFile"`
@@ -7215,6 +7772,22 @@ func (v StoredEvent) MarshalJSON() ([]byte, error) {
 }
 
 func (v *StoredEvent) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type TranscriptPartNotFoundEncoded struct {
+	Tag      string         `json:"_tag"`
+	Message  *string        `json:"message,omitzero"`
+	Action   *string        `json:"action,omitzero"`
+	ActionBy *ErrorActionBy `json:"actionBy,omitzero"`
+	Part     string         `json:"part"`
+}
+
+func (v TranscriptPartNotFoundEncoded) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *TranscriptPartNotFoundEncoded) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
@@ -7333,6 +7906,226 @@ func (v UsagePage) MarshalJSON() ([]byte, error) {
 }
 
 func (v *UsagePage) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type VcsBaseSource string
+
+const VcsBaseSourceReflog VcsBaseSource = "reflog"
+const VcsBaseSourceDefault VcsBaseSource = "default"
+
+func (v VcsBaseSource) serdeEnum() serdeEnum {
+	return serdeEnum{name: "VcsBaseSource", variants: []string{"reflog", "default"}}
+}
+
+func (v *VcsBaseSource) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type VcsBase struct {
+	Name   string        `json:"name"`
+	Ref    string        `json:"ref"`
+	Source VcsBaseSource `json:"source"`
+}
+
+func (v VcsBase) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *VcsBase) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type VcsBaseAnswer struct {
+	Location LocationInfo `json:"location"`
+	Base     *VcsBase     `json:"base" vibest:"nullable"`
+}
+
+func (v VcsBaseAnswer) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *VcsBaseAnswer) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type VcsDiffPage struct {
+	Data     []VcsFileDiff `json:"data"`
+	Cursor   PageCursor    `json:"cursor"`
+	Location LocationInfo  `json:"location"`
+}
+
+func (v VcsDiffPage) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *VcsDiffPage) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type VcsFileDiffStatus string
+
+const VcsFileDiffStatusAdded VcsFileDiffStatus = "added"
+const VcsFileDiffStatusDeleted VcsFileDiffStatus = "deleted"
+const VcsFileDiffStatusModified VcsFileDiffStatus = "modified"
+
+func (v VcsFileDiffStatus) serdeEnum() serdeEnum {
+	return serdeEnum{name: "VcsFileDiffStatus", variants: []string{"added", "deleted", "modified"}}
+}
+
+func (v *VcsFileDiffStatus) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type VcsFileDiff struct {
+	File      string            `json:"file"`
+	Patch     string            `json:"patch"`
+	Additions Float             `json:"additions"`
+	Deletions Float             `json:"deletions"`
+	Status    VcsFileDiffStatus `json:"status"`
+	More      *bool             `json:"more,omitzero"`
+}
+
+func (v VcsFileDiff) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *VcsFileDiff) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type VcsFileStatusStatus string
+
+const VcsFileStatusStatusAdded VcsFileStatusStatus = "added"
+const VcsFileStatusStatusDeleted VcsFileStatusStatus = "deleted"
+const VcsFileStatusStatusModified VcsFileStatusStatus = "modified"
+
+func (v VcsFileStatusStatus) serdeEnum() serdeEnum {
+	return serdeEnum{name: "VcsFileStatusStatus", variants: []string{"added", "deleted", "modified"}}
+}
+
+func (v *VcsFileStatusStatus) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type VcsFileStatus struct {
+	File      string              `json:"file"`
+	Additions Float               `json:"additions"`
+	Deletions Float               `json:"deletions"`
+	Status    VcsFileStatusStatus `json:"status"`
+}
+
+func (v VcsFileStatus) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *VcsFileStatus) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type VcsInfoBranch struct {
+	Current *string `json:"current,omitzero"`
+	Default *string `json:"default,omitzero"`
+}
+
+func (v VcsInfoBranch) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *VcsInfoBranch) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type VcsInfo struct {
+	Location LocationInfo  `json:"location"`
+	Provider string        `json:"provider"`
+	Branch   VcsInfoBranch `json:"branch"`
+}
+
+func (v VcsInfo) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *VcsInfo) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type VcsStatusPage struct {
+	Data     []VcsFileStatus `json:"data"`
+	Cursor   PageCursor      `json:"cursor"`
+	Location LocationInfo    `json:"location"`
+}
+
+func (v VcsStatusPage) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *VcsStatusPage) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type VibestUIMessageRole string
+
+const VibestUIMessageRoleUser VibestUIMessageRole = "user"
+const VibestUIMessageRoleAssistant VibestUIMessageRole = "assistant"
+
+func (v VibestUIMessageRole) serdeEnum() serdeEnum {
+	return serdeEnum{name: "VibestUIMessageRole", variants: []string{"user", "assistant"}}
+}
+
+func (v *VibestUIMessageRole) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type VibestUIMessageMetadata struct {
+	Harness string `json:"harness"`
+	Time    *Float `json:"time,omitzero"`
+}
+
+func (v VibestUIMessageMetadata) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *VibestUIMessageMetadata) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type VibestUIMessage struct {
+	Id       string                  `json:"id"`
+	Role     VibestUIMessageRole     `json:"role"`
+	Metadata VibestUIMessageMetadata `json:"metadata"`
+	Parts    []SessionTranscriptPart `json:"parts"`
+}
+
+func (v VibestUIMessage) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *VibestUIMessage) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type WebOpenInput struct {
+	Next string `json:"next"`
+}
+
+func (v WebOpenInput) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *WebOpenInput) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type WebOpened struct {
+	Url string `json:"url"`
+}
+
+func (v WebOpened) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *WebOpened) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
@@ -7561,6 +8354,7 @@ const EventSubscribeQueryTypesStringProjectRemoved EventSubscribeQueryTypesStrin
 const EventSubscribeQueryTypesStringSessionUpdated EventSubscribeQueryTypesString = "session.updated"
 const EventSubscribeQueryTypesStringSessionRemoved EventSubscribeQueryTypesString = "session.removed"
 const EventSubscribeQueryTypesStringSessionStatus EventSubscribeQueryTypesString = "session.status"
+const EventSubscribeQueryTypesStringSessionTranscriptChanged EventSubscribeQueryTypesString = "session.transcript.changed"
 const EventSubscribeQueryTypesStringEnvironmentUpdated EventSubscribeQueryTypesString = "environment.updated"
 const EventSubscribeQueryTypesStringRuntimeStatus EventSubscribeQueryTypesString = "runtime.status"
 const EventSubscribeQueryTypesStringHarnessUpdated EventSubscribeQueryTypesString = "harness.updated"
@@ -7590,7 +8384,7 @@ const EventSubscribeQueryTypesStringEnvironmentAdded EventSubscribeQueryTypesStr
 const EventSubscribeQueryTypesStringEnvironmentRemoved EventSubscribeQueryTypesString = "environment.removed"
 
 func (v EventSubscribeQueryTypesString) serdeEnum() serdeEnum {
-	return serdeEnum{name: "EventSubscribeQueryTypesString", variants: []string{"server.connected", "project.updated", "project.removed", "session.updated", "session.removed", "session.status", "environment.updated", "runtime.status", "harness.updated", "issue.updated", "project.created", "project.moved", "project.repositories.changed", "project.archived", "project.unarchived", "session.created", "session.handoff.done", "session.renamed", "session.directory.changed", "session.archived", "session.linked", "session.unlinked", "session.execution.started", "session.execution.completed", "session.execution.failed", "session.execution.interrupted", "session.execution.unresolved", "session.inbox.enqueued", "session.inbox.delivered", "session.inbox.failed", "session.inbox.dropped", "environment.added", "environment.removed"}}
+	return serdeEnum{name: "EventSubscribeQueryTypesString", variants: []string{"server.connected", "project.updated", "project.removed", "session.updated", "session.removed", "session.status", "session.transcript.changed", "environment.updated", "runtime.status", "harness.updated", "issue.updated", "project.created", "project.moved", "project.repositories.changed", "project.archived", "project.unarchived", "session.created", "session.handoff.done", "session.renamed", "session.directory.changed", "session.archived", "session.linked", "session.unlinked", "session.execution.started", "session.execution.completed", "session.execution.failed", "session.execution.interrupted", "session.execution.unresolved", "session.inbox.enqueued", "session.inbox.delivered", "session.inbox.failed", "session.inbox.dropped", "environment.added", "environment.removed"}}
 }
 
 func (v *EventSubscribeQueryTypesString) UnmarshalJSON(data []byte) error {
@@ -7605,6 +8399,7 @@ const EventSubscribeQueryTypesVariant2ItemProjectRemoved EventSubscribeQueryType
 const EventSubscribeQueryTypesVariant2ItemSessionUpdated EventSubscribeQueryTypesVariant2Item = "session.updated"
 const EventSubscribeQueryTypesVariant2ItemSessionRemoved EventSubscribeQueryTypesVariant2Item = "session.removed"
 const EventSubscribeQueryTypesVariant2ItemSessionStatus EventSubscribeQueryTypesVariant2Item = "session.status"
+const EventSubscribeQueryTypesVariant2ItemSessionTranscriptChanged EventSubscribeQueryTypesVariant2Item = "session.transcript.changed"
 const EventSubscribeQueryTypesVariant2ItemEnvironmentUpdated EventSubscribeQueryTypesVariant2Item = "environment.updated"
 const EventSubscribeQueryTypesVariant2ItemRuntimeStatus EventSubscribeQueryTypesVariant2Item = "runtime.status"
 const EventSubscribeQueryTypesVariant2ItemHarnessUpdated EventSubscribeQueryTypesVariant2Item = "harness.updated"
@@ -7634,7 +8429,7 @@ const EventSubscribeQueryTypesVariant2ItemEnvironmentAdded EventSubscribeQueryTy
 const EventSubscribeQueryTypesVariant2ItemEnvironmentRemoved EventSubscribeQueryTypesVariant2Item = "environment.removed"
 
 func (v EventSubscribeQueryTypesVariant2Item) serdeEnum() serdeEnum {
-	return serdeEnum{name: "EventSubscribeQueryTypesVariant2Item", variants: []string{"server.connected", "project.updated", "project.removed", "session.updated", "session.removed", "session.status", "environment.updated", "runtime.status", "harness.updated", "issue.updated", "project.created", "project.moved", "project.repositories.changed", "project.archived", "project.unarchived", "session.created", "session.handoff.done", "session.renamed", "session.directory.changed", "session.archived", "session.linked", "session.unlinked", "session.execution.started", "session.execution.completed", "session.execution.failed", "session.execution.interrupted", "session.execution.unresolved", "session.inbox.enqueued", "session.inbox.delivered", "session.inbox.failed", "session.inbox.dropped", "environment.added", "environment.removed"}}
+	return serdeEnum{name: "EventSubscribeQueryTypesVariant2Item", variants: []string{"server.connected", "project.updated", "project.removed", "session.updated", "session.removed", "session.status", "session.transcript.changed", "environment.updated", "runtime.status", "harness.updated", "issue.updated", "project.created", "project.moved", "project.repositories.changed", "project.archived", "project.unarchived", "session.created", "session.handoff.done", "session.renamed", "session.directory.changed", "session.archived", "session.linked", "session.unlinked", "session.execution.started", "session.execution.completed", "session.execution.failed", "session.execution.interrupted", "session.execution.unresolved", "session.inbox.enqueued", "session.inbox.delivered", "session.inbox.failed", "session.inbox.dropped", "environment.added", "environment.removed"}}
 }
 
 func (v *EventSubscribeQueryTypesVariant2Item) UnmarshalJSON(data []byte) error {
@@ -7746,6 +8541,18 @@ func (v EventSubscribeEventSessionStatusData) MarshalJSON() ([]byte, error) {
 }
 
 func (v *EventSubscribeEventSessionStatusData) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type EventSubscribeEventSessionTranscriptChangedData struct {
+	SessionId string `json:"sessionId"`
+}
+
+func (v EventSubscribeEventSessionTranscriptChangedData) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *EventSubscribeEventSessionTranscriptChangedData) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
@@ -9136,6 +9943,21 @@ func (v *EventSubscribeEventSessionStatus) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
+type EventSubscribeEventSessionTranscriptChanged struct {
+	EventId       string                                          `json:"eventId"`
+	CreatedAt     int64                                           `json:"createdAt"`
+	EnvironmentID EnvironmentID                                   `json:"environmentId"`
+	Data          EventSubscribeEventSessionTranscriptChangedData `json:"data"`
+}
+
+func (v EventSubscribeEventSessionTranscriptChanged) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *EventSubscribeEventSessionTranscriptChanged) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
 type EventSubscribeEventEnvironmentUpdated struct {
 	EventId       string                                    `json:"eventId"`
 	CreatedAt     int64                                     `json:"createdAt"`
@@ -9571,6 +10393,7 @@ type EventSubscribeEvent struct {
 	SessionUpdated              *EventSubscribeEventSessionUpdated
 	SessionRemoved              *EventSubscribeEventSessionRemoved
 	SessionStatus               *EventSubscribeEventSessionStatus
+	SessionTranscriptChanged    *EventSubscribeEventSessionTranscriptChanged
 	EnvironmentUpdated          *EventSubscribeEventEnvironmentUpdated
 	RuntimeStatus               *EventSubscribeEventRuntimeStatus
 	HarnessUpdated              *EventSubscribeEventHarnessUpdated
@@ -9614,6 +10437,8 @@ func (v EventSubscribeEvent) MarshalJSON() ([]byte, error) {
 		return marshalTagged("type", "session.removed", v.SessionRemoved)
 	case v.SessionStatus != nil:
 		return marshalTagged("type", "session.status", v.SessionStatus)
+	case v.SessionTranscriptChanged != nil:
+		return marshalTagged("type", "session.transcript.changed", v.SessionTranscriptChanged)
 	case v.EnvironmentUpdated != nil:
 		return marshalTagged("type", "environment.updated", v.EnvironmentUpdated)
 	case v.RuntimeStatus != nil:
@@ -9673,7 +10498,7 @@ func (v EventSubscribeEvent) MarshalJSON() ([]byte, error) {
 }
 
 func (v EventSubscribeEvent) serdeEnum() serdeEnum {
-	return serdeEnum{name: "EventSubscribeEvent", tag: "type", variants: []string{"server.connected", "project.updated", "project.removed", "session.updated", "session.removed", "session.status", "environment.updated", "runtime.status", "harness.updated", "issue.updated", "project.created", "project.moved", "project.repositories.changed", "project.archived", "project.unarchived", "session.created", "session.handoff.done", "session.renamed", "session.directory.changed", "session.archived", "session.linked", "session.unlinked", "session.execution.started", "session.execution.completed", "session.execution.failed", "session.execution.interrupted", "session.execution.unresolved", "session.inbox.enqueued", "session.inbox.delivered", "session.inbox.failed", "session.inbox.dropped", "environment.added", "environment.removed"}}
+	return serdeEnum{name: "EventSubscribeEvent", tag: "type", variants: []string{"server.connected", "project.updated", "project.removed", "session.updated", "session.removed", "session.status", "session.transcript.changed", "environment.updated", "runtime.status", "harness.updated", "issue.updated", "project.created", "project.moved", "project.repositories.changed", "project.archived", "project.unarchived", "session.created", "session.handoff.done", "session.renamed", "session.directory.changed", "session.archived", "session.linked", "session.unlinked", "session.execution.started", "session.execution.completed", "session.execution.failed", "session.execution.interrupted", "session.execution.unresolved", "session.inbox.enqueued", "session.inbox.delivered", "session.inbox.failed", "session.inbox.dropped", "environment.added", "environment.removed"}}
 }
 
 func (v *EventSubscribeEvent) UnmarshalJSON(data []byte) error {
@@ -9796,7 +10621,72 @@ func (v *ExperimentalSessionLogQuery) UnmarshalJSON(data []byte) error {
 
 type ExperimentalSessionLogResponse = SessionLog
 
+type ExperimentalSessionTranscriptQuery struct {
+	Before *string `json:"before,omitzero"`
+	After  *string `json:"after,omitzero"`
+	Part   *string `json:"part,omitzero"`
+	Limit  *string `json:"limit,omitzero"`
+}
+
+func (v ExperimentalSessionTranscriptQuery) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *ExperimentalSessionTranscriptQuery) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type ExperimentalSessionTranscriptResponse = SessionTranscriptAnswer
+
 type ExperimentalUsageListResponse = UsagePage
+
+type FsFindQueryType string
+
+const FsFindQueryTypeFile FsFindQueryType = "file"
+const FsFindQueryTypeDirectory FsFindQueryType = "directory"
+
+func (v FsFindQueryType) serdeEnum() serdeEnum {
+	return serdeEnum{name: "FsFindQueryType", variants: []string{"file", "directory"}}
+}
+
+func (v *FsFindQueryType) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type FsFindQuery struct {
+	LocationSession *string          `json:"location[session],omitzero"`
+	LocationProject *string          `json:"location[project],omitzero"`
+	LocationFolder  *string          `json:"location[folder],omitzero"`
+	Query           *string          `json:"query,omitzero"`
+	Type            *FsFindQueryType `json:"type,omitzero"`
+	Limit           *string          `json:"limit,omitzero"`
+	Cursor          *string          `json:"cursor,omitzero"`
+}
+
+func (v FsFindQuery) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *FsFindQuery) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type FsFindResponse = FileFindPage
+
+type FsReadQuery struct {
+	LocationSession *string `json:"location[session],omitzero"`
+	LocationProject *string `json:"location[project],omitzero"`
+	LocationFolder  *string `json:"location[folder],omitzero"`
+	Path            string  `json:"path"`
+}
+
+func (v FsReadQuery) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *FsReadQuery) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
 
 type HarnessListResponse = HarnessPage
 
@@ -10477,5 +11367,104 @@ type SessionSendRequest = SessionSendInput
 type SessionSendResponse = SessionAck
 
 type SessionStopResponse = SessionAck
+
+type VcsGetQuery struct {
+	LocationSession *string `json:"location[session],omitzero"`
+	LocationProject *string `json:"location[project],omitzero"`
+	LocationFolder  *string `json:"location[folder],omitzero"`
+}
+
+func (v VcsGetQuery) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *VcsGetQuery) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type VcsGetResponse = VcsInfo
+
+type VcsBaseQuery struct {
+	LocationSession *string `json:"location[session],omitzero"`
+	LocationProject *string `json:"location[project],omitzero"`
+	LocationFolder  *string `json:"location[folder],omitzero"`
+}
+
+func (v VcsBaseQuery) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *VcsBaseQuery) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type VcsBaseResponse = VcsBaseAnswer
+
+type VcsDiffQueryMode string
+
+const VcsDiffQueryModeWorking VcsDiffQueryMode = "working"
+const VcsDiffQueryModeBranch VcsDiffQueryMode = "branch"
+const VcsDiffQueryModeCommitted VcsDiffQueryMode = "committed"
+
+func (v VcsDiffQueryMode) serdeEnum() serdeEnum {
+	return serdeEnum{name: "VcsDiffQueryMode", variants: []string{"working", "branch", "committed"}}
+}
+
+func (v *VcsDiffQueryMode) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type VcsDiffQueryUntracked string
+
+const VcsDiffQueryUntrackedFiles VcsDiffQueryUntracked = "files"
+const VcsDiffQueryUntrackedFolders VcsDiffQueryUntracked = "folders"
+
+func (v VcsDiffQueryUntracked) serdeEnum() serdeEnum {
+	return serdeEnum{name: "VcsDiffQueryUntracked", variants: []string{"files", "folders"}}
+}
+
+func (v *VcsDiffQueryUntracked) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type VcsDiffQuery struct {
+	LocationSession *string                `json:"location[session],omitzero"`
+	LocationProject *string                `json:"location[project],omitzero"`
+	LocationFolder  *string                `json:"location[folder],omitzero"`
+	Mode            VcsDiffQueryMode       `json:"mode"`
+	Base            *string                `json:"base,omitzero"`
+	Context         *string                `json:"context,omitzero"`
+	Untracked       *VcsDiffQueryUntracked `json:"untracked,omitzero"`
+}
+
+func (v VcsDiffQuery) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *VcsDiffQuery) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type VcsDiffResponse = VcsDiffPage
+
+type VcsStatusQuery struct {
+	LocationSession *string `json:"location[session],omitzero"`
+	LocationProject *string `json:"location[project],omitzero"`
+	LocationFolder  *string `json:"location[folder],omitzero"`
+}
+
+func (v VcsStatusQuery) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *VcsStatusQuery) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type VcsStatusResponse = VcsStatusPage
+
+type WebOpenRequest = WebOpenInput
+
+type WebOpenResponse = WebOpened
 
 type WorktreeListResponse = WorktreePage

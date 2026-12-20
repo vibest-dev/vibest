@@ -13,6 +13,7 @@ import { Secret } from "@vibest/core/secret/secret"
 import { SessionNotFound, Session } from "@vibest/core/session"
 import { SessionLaunch } from "@vibest/core/session/entry"
 import { SessionStore } from "@vibest/core/session/store"
+import { Transcript } from "@vibest/core/session/transcript"
 import { VibestApi } from "@vibest/protocol/api"
 import { Forbidden } from "@vibest/protocol/errors"
 import { Caller } from "@vibest/protocol/middleware"
@@ -38,7 +39,14 @@ import { Routing } from "./remote.ts"
 
 export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", (handlers) =>
   Effect.gen(function* () {
-    const { project: scope, runtimeFromCaller, actor, actorOf, sessionInOwnProject } = yield* CallerChecks.Service
+    const {
+      project: scope,
+      runtimeFromCaller,
+      actor,
+      actorOf,
+      sessionInOwnProject,
+      userOnly,
+    } = yield* CallerChecks.Service
 
     const { reach, listScope } = yield* Routing
     const secrets = yield* Secret.Service
@@ -55,6 +63,7 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
     const edges = yield* Edges.Service
     const self = yield* Identity.Service
     const remoteStore = yield* RemoteStore.Service
+    const transcript = yield* Transcript.Service
 
     const startedByRemote = (
       scope: NonNullable<Parameters<typeof sessionStore.resolveSession>[1]>,
@@ -474,6 +483,23 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
             Effect.fail(new Forbidden({ method: "session.unlink", message: e.message })),
           ),
         ),
+      )
+      .handle("experimental.session.transcript", ({ params: { sessionId: id }, query }) =>
+        Effect.gen(function* () {
+          yield* userOnly("experimental.session.transcript")
+
+          const resolved = yield* sessionStore
+            .resolveSession(id)
+            .pipe(
+              Effect.catchTag("AmbiguousSession", (e) =>
+                Effect.fail(new SessionNotFound({ sessionId: id, message: e.message })),
+              ),
+            )
+
+          return query.part === undefined
+            ? yield* transcript.page(resolved, { ...query, limit: query.limit ?? DEFAULT_LIMIT })
+            : yield* transcript.part(resolved, query.part)
+        }),
       )
       .handle("experimental.session.log", ({ params: { sessionId: id }, query: { after, limit } }) =>
         Effect.gen(function* () {

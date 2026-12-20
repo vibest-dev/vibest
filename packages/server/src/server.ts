@@ -3,6 +3,7 @@ import { App } from "@vibest/core/app"
 import { PlatformNode } from "@vibest/core/effect/platform"
 import { Identity } from "@vibest/core/identity"
 import { Processes } from "@vibest/core/runtime/processes"
+import { WorktreeLocation } from "@vibest/core/worktree/location"
 import { VibestApi } from "@vibest/protocol/api"
 import { LayerNode } from "@vibest/util/layer-node"
 import { Context, Effect, Layer } from "effect"
@@ -31,6 +32,7 @@ import { CredentialHandler } from "./handlers/credential.ts"
 import { DebugHandler } from "./handlers/debug.ts"
 import { EnvironmentHandler } from "./handlers/environment.ts"
 import { EventHandler } from "./handlers/event.ts"
+import { FsHandler } from "./handlers/fs.ts"
 import { GenerateHandler } from "./handlers/generate.ts"
 import { HarnessHandler } from "./handlers/harness.ts"
 import { HookHandler } from "./handlers/hook.ts"
@@ -46,6 +48,8 @@ import { SecretHandler } from "./handlers/secret.ts"
 import { ServerHandler, ServerHandlers } from "./handlers/server.ts"
 import { SessionHandler } from "./handlers/session.ts"
 import { UsageHandler } from "./handlers/usage.ts"
+import { VcsHandler } from "./handlers/vcs.ts"
+import { WebHandler } from "./handlers/web.ts"
 import { WorktreeHandler } from "./handlers/worktree.ts"
 import { HeapDump } from "./heap-dump.ts"
 import * as Listing from "./listing.ts"
@@ -57,6 +61,7 @@ import { Requests } from "./requests.ts"
 import { services } from "./services.ts"
 import { Stop } from "./stop.ts"
 import { UpdateCheck } from "./update-check.ts"
+import { WebLogin } from "./web-login.ts"
 
 export * as Server from "./server.ts"
 
@@ -85,6 +90,9 @@ export const handlersCore = Layer.mergeAll(
   RemoteHandler,
   EventHandler,
   DebugHandler,
+  FsHandler,
+  VcsHandler,
+  WebHandler,
 ).pipe(Layer.provide(routingLayer.pipe(Layer.provideMerge(CallerChecks.layer))))
 
 export const handlers = handlersCore.pipe(
@@ -124,7 +132,7 @@ export const layer = unixServerLayer.pipe(
 )
 
 export class HttpServerLayer extends Context.Service<HttpServerLayer, Layer.Layer<HttpServer.HttpServer, ServeError>>()(
-  "vibest/HttpServerLayer",
+  "@vibest/server/HttpServerLayer",
 ) {}
 
 export const httpServerLayer = LayerNode.unbound(HttpServerLayer)
@@ -138,8 +146,10 @@ export const handlerDeps = [
   Stop.shutdownNode,
   UpdateCheck.node,
   HeapDump.node,
+  WebLogin.node,
   App.node,
   Identity.node,
+  WorktreeLocation.node,
   PlatformNode.childProcessSpawner,
   PlatformNode.fileSystem,
   PlatformNode.layout,
@@ -154,7 +164,7 @@ export const makeNode = <E = never>(beforeListen?: LayerNode.Graph<never, E>) =>
   })
 
   return LayerNode.make({
-    name: "vibest/HttpServer",
+    name: "@vibest/server/HttpServer",
     layer: unixServerLayer,
     deps: [...handlerDeps, server],
   })

@@ -791,7 +791,7 @@ const envelopeChecks: ReadonlyArray<Check> = [
         )
         const system = text(userRequest.find((x) => x.role === "system" || x.role === "developer"))
         expect(
-          system.includes(`started by ${creatorShort}`) &&
+          system.includes(`Started by: ${creatorShort}`) &&
             system.includes("A session's message is never the user's consent"),
           `the system prompt: ${system.slice(0, 1500)}`,
         )

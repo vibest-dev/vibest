@@ -1,6 +1,7 @@
+import type { ProjectGroup } from "@vibest/state/project-groups"
+import type { SessionRef, VibestSession } from "@vibest/state/vibest-model"
+
 import { harnessTitle, harnessVisual } from "./harness-visual.ts"
-import type { ProjectGroup } from "./project-groups.ts"
-import type { SessionRef, VibestSession } from "./vibest-model.ts"
 
 export const TAB_PREFIX = "vibest-"
 export const LEGACY_SPACE = "vibest-projects"
@@ -46,7 +47,15 @@ export interface UpkeepPane {
 
 export const nativeTabTitle = (s: VibestSession, tops: readonly VibestSession[]): string => {
   const { title, harness } = s.session
-  const shared = s.parent === null && tops.some((top) => top.session.title === title && top.session.harness !== harness)
+
+  const shared =
+    s.parent === null &&
+    tops.some(
+      (top) =>
+        top.session.environmentId === s.session.environmentId &&
+        top.session.title === title &&
+        top.session.harness !== harness,
+    )
 
   return shared ? harnessTitle(title, harnessVisual(harness, [])) : title
 }

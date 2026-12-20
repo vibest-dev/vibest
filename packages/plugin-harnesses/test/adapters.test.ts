@@ -31,7 +31,7 @@ const ADAPTERS = { pi, claude }
 const launchInput: Parameters<Harness.HarnessDefinition["launchArgs"]>[0] = {
   worktreeDir: "/h/.vibest/worktrees/abcd1234-abcd-4abc-8abc-abcd1234abcd",
   projectDir: "/h/.vibest/projects/0f5a8b2c-1d3e-4f60-8a7b-9c0d1e2f3a4b",
-  systemPromptFile: "/tmp/vibest/abcd1234-abcd-4abc-8abc-abcd1234abcd/system-prompt.md",
+  systemPrompt: "You are a vibest agent.\nFollow the rules.",
   provider: null,
   model: null,
   harnessSessionId: "uuid-1",
@@ -218,6 +218,38 @@ describe("HarnessAdapter", () => {
       { model: "gemini-3.8-flash-high", name: "Gemini 3.8 Flash (High)", default: false },
     ])
     assert.isUndefined(agyModels(["Fetching available models...", "Error: Please sign in to view available models."]))
+  })
+
+  it("claude and pi get vibest's system prompt as text after --append-system-prompt, new or resumed", () => {
+    for (const harness of [claude, pi])
+      for (const resume of [false, true]) {
+        const args = harness.launchArgs({ ...input, resume })
+        const at = args.indexOf("--append-system-prompt")
+        assert.deepStrictEqual(args.slice(at, at + 2), ["--append-system-prompt", input.systemPrompt])
+        assert.notInclude(args, "--append-system-prompt-file")
+      }
+  })
+
+  it("opencode gets vibest's system prompt base64-encoded in its plugin's options, so OpenCode expands no {env:} or {file:} in it", () => {
+    const systemPrompt = "Facts: {env:HOME} and {file:/etc/hosts} stay literal."
+    const content = opencode.launchEnv!({ ...input, systemPrompt }).OPENCODE_CONFIG_CONTENT!
+    assert.notInclude(content, "{env:")
+    assert.notInclude(content, "{file:")
+    const config = JSON.parse(content)
+    assert.strictEqual(Buffer.from(config.plugins[0].options.systemBase64, "base64").toString("utf8"), systemPrompt)
+    assert.notProperty(config, "instructions")
+  })
+
+  it("grok gets vibest's system prompt as its own appended rules on every start, so no first prompt has to carry it", () => {
+    assert.isFalse(grok.systemPromptInPrompt)
+
+    for (const resume of [false, true]) {
+      const args = grok.launchArgs({ ...input, resume })
+      assert.deepStrictEqual(args.slice(args.indexOf("--rules"), args.indexOf("--rules") + 2), [
+        "--rules",
+        input.systemPrompt,
+      ])
+    }
   })
 
   it("grok starts with its own session id, resumes with -r, never both, and loads vibest's plugin outside its background service", () => {

@@ -141,6 +141,10 @@ const ENTITIES = new Set([
 
 const RULES = ".agents/rules/http-api-and-naming.md"
 
+const AI_SDK_SCHEMAS = ["VibestUIMessage.", "SessionTranscriptPart."]
+
+const fixedByAiSdk = (at: string) => AI_SDK_SCHEMAS.some((prefix) => at.startsWith(prefix))
+
 const storedUnderOldName = new Set([
   "AutomationEventPosition.id",
   "AutomationInfo.tz",
@@ -369,6 +373,7 @@ const NUMBER_WORDS = new Set(["Infinity", "-Infinity", "NaN"])
 const ADD_GROUPS = new Set(["environment", "mcp", "project"])
 
 const NOT_FOUND_FIELDS = new Set([
+  "part",
   "codeFile",
   "known",
   "directory",
@@ -551,7 +556,9 @@ describe("naming rules R1 to R12", () => {
 
   it("R3: a resource's own id is <entity>Id, on the resource object too; id is never a field", () => {
     refuse(
-      pick(fields, ({ field }) => field === "id", where).filter((at) => !storedUnderOldName.has(at)),
+      pick(fields, ({ field }) => field === "id", where).filter(
+        (at) => !storedUnderOldName.has(at) && !fixedByAiSdk(at),
+      ),
       "R3",
     )
   })
@@ -563,7 +570,7 @@ describe("naming rules R1 to R12", () => {
         ({ field, value, where }) =>
           (field === "state" || field === "activity") && enumOf(value).length > 0 && where !== "SessionInfo.state",
         where,
-      ),
+      ).filter((at) => !fixedByAiSdk(at)),
       "R4",
     )
   })
@@ -671,7 +678,7 @@ describe("naming rules R1 to R12", () => {
   it("R10: enum values are snake_case; event types follow R11", () => {
     refuse(
       fields.flatMap(({ where, field, value }) =>
-        field === "_tag" || isStreamType({ where, field })
+        field === "_tag" || isStreamType({ where, field }) || fixedByAiSdk(where)
           ? []
           : pick(
               enumOf(value),
@@ -701,7 +708,7 @@ describe("naming rules R1 to R12", () => {
     )
   })
 
-  it("R12: create when vibest makes it, add when it registers what exists elsewhere, set for PUT by name, open only for attention, never info", () => {
+  it("R12: create when vibest makes it, add when it registers what exists elsewhere, set for PUT by name, open only for attention and the web UI, never info", () => {
     refuse(
       pick(
         operations,
@@ -709,7 +716,7 @@ describe("naming rules R1 to R12", () => {
           const [group = "", action = ""] = id.split(".")
 
           return (
-            (action === "open" && group !== "attention") ||
+            (action === "open" && group !== "attention" && group !== "web") ||
             (action === "add" && !ADD_GROUPS.has(group)) ||
             (action === "set" && method !== "put") ||
             action === "info"

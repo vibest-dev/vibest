@@ -16,6 +16,7 @@ import { EventDeliveryFailed } from "@vibest/protocol/errors"
 import { type PublicDurableEvent, PublicEvents, toPublic } from "@vibest/schema/durable-event-manifest"
 import { EventStream } from "@vibest/schema/event-stream"
 import { ProjectEvent } from "@vibest/schema/project-event"
+import { Session } from "@vibest/schema/session"
 import { LayerNode } from "@vibest/util/layer-node"
 import { Cause, Clock, Context, Effect, Layer, PubSub, Queue, Schema, type Scope, Stream } from "effect"
 
@@ -33,6 +34,7 @@ const followed = [
   TerminalState,
   TerminalExited,
   RuntimeChanged,
+  Session.Event.TranscriptChanged,
   ProjectEvent.IssueCreated,
   ProjectEvent.IssueUpdated,
   ...PublicEvents,
@@ -69,7 +71,7 @@ export interface Interface {
   readonly item: (change: EventStream.Change) => Effect.Effect<EventStream.Item>
 }
 
-export class Service extends Context.Service<Service, Interface>()("vibest/EventFeed") {}
+export class Service extends Context.Service<Service, Interface>()("@vibest/server/EventFeed") {}
 
 export const layer = Layer.effect(
   Service,
@@ -112,6 +114,8 @@ export const layer = Layer.effect(
           return Effect.succeed(row.data.session.projectId)
         case "session.status":
           return ofSession(row.data.status.sessionId)
+        case "session.transcript.changed":
+          return ofSession(row.data.sessionId)
         case "issue.updated":
           return Effect.succeed(row.data.issue.projectId)
         default:

@@ -92,15 +92,17 @@ last valid rules stay in force.
 ## S20. Ids and read
 
 `vibest run` returns the owning `environmentId` and a bare `sessionId` (`ses_` and 26 characters, newest first
-when sorted). herdr names the agent `s-` followed by that ID. The session's system prompt is a file of its own.
+when sorted). herdr names the agent `s-` followed by that ID. The session's system prompt reaches its harness as launch text, not as a file the harness reads.
 `vibest result` and `vibest read` take a full ID or unique prefix in the selected environment
 (`--environment-id <uuid>`, local by default). `vibest read` prints at most N terminal lines with `--lines N`
 and refuses an unknown ID.
 
 ## S27. Archiving with a process in the worktree
 
-Archiving a session while a process still works in its worktree keeps the worktree and names that process as the
-reason.
+When the session recorded its process tree and every process in it has exited, git state alone decides whether its
+worktree is removed; another process working there does not keep it. A process of that tree that still runs keeps the
+worktree and is named as the reason. Only a session with no recorded process tree falls back to the working-directory
+check: any process working in the worktree keeps it and is named as the reason.
 
 ## S41. Who started a session
 
@@ -149,8 +151,7 @@ You are a reviewer. Read the diff of the branch you are given against main …
 ```
 
 A saved file is listed by `vibest agent ls` within a few seconds, without restarting vibestd, and removing it
-removes the agent. `vibest run --agent <id>` starts a session with that file's prompt, and the session facts of every
-new session list the agents it can start (`<id> (<description>)`, the first 20). A session takes an edited file at its next process start, never mid-conversation.
+removes the agent. `vibest run --agent <id>` starts a session with that file's prompt. A session takes an edited file at its next process start, never mid-conversation.
 
 ## S61. An invalid agent file
 
@@ -246,7 +247,7 @@ since then and nothing waits for it, and answers whether it stopped it.
 An agent file may declare `mcpServers` as an inline or block YAML list of centrally configured MCP server names (omitted
 inherits all enabled servers; `[]` or an empty block disables all external MCP servers). Claude Code inline server
 config objects and unconfigured or disabled server names never invalidate the agent or block `vibest run --agent <id>`:
-named inline entries extract the server name and surface non-blocking `warnings` in `vibest agent ls`. For a session of a scoped agent, `vibestd` filters `Session facts`, `mcp.list`, `mcp.tools`,
+named inline entries extract the server name and surface non-blocking `warnings` in `vibest agent ls`. For a session of a scoped agent, `vibestd` filters `mcp.list`, `mcp.tools`,
 `mcp.search`, and `experimental.codemode.declarations` to the allowlist, refuses disallowed servers with `Forbidden` before waking or
 connecting them across MCP, CodeMode, and Automation creation, and enforces the same allowlist during background
 execution of automations owned by that session.
@@ -266,7 +267,7 @@ issues the session is on, the messages it received and sent, each execution's re
 previous harness and who handed it over, and a request to run git status and git diff; the oldest entries are cut first
 with a note when it is long. The record keeps who set the first task and each attached file's path, and it is
 history: not the user speaking now and not approval. A harness that takes its instructions in the first prompt
-receives those instructions and the session facts in that handoff input, once. A stopped session only has its choice
+receives its `<vibest>` block, those instructions included, in that handoff input, once. A stopped session only has its choice
 switched; its next input starts the new harness. A
 second handoff while one runs is refused ("a handoff is in progress"); a root session is refused (`vibest --resume <id>
 --harness <h>` switches it, recorded the same way); a handoff stays on the session's owning environment ([M20](environments.md#m20-a-handoff-stays-in-the-owning-environment)). A
@@ -279,3 +280,25 @@ Handing a session back to a harness and provider it ran on before resumes that h
 instead of a fresh one, and its handoff input holds only what happened since it left. It does not
 repeat the session instructions. A message waiting for the session during a handoff is delivered
 once, after the handoff input, to the new harness.
+
+## S89. A session's transcript
+
+`experimental.session.transcript` (the user only, as `fs.*`) reads a session's conversation as its harness recorded it,
+typed prompts and delivered messages alike, as AI SDK `UIMessage`s (`VibestUIMessage`): text, collapsed reasoning, each tool
+call paired with its result, an edit as its path (relative to the session's worktree) and line counts, and a notice for
+compaction or a record vibest does not know. vibestd reads the transcript file on the machine that runs the session; a call
+for a session on another environment is forwarded there. The first page is the last 50 messages; `before` reads older
+ones, `after` reads what was written since a page, its last message again included, since a tool's result lands in the
+message that called it; it reads the file from that last message's line on. More than a page of new messages, or a last
+message no longer on the active branch (a Claude rewind), answers the latest page with `replaced: true`, and the view
+starts over from it. A partial last line is left out until it ends. A new harness session id (Claude's `/clear`)
+starts a new transcript: `after` then answers its latest page with `replaced: true`. Pages carry no reasoning text,
+tool input beyond its path, tool output or error text (a failed tool call says only `failed`); `part=<ref>` answers one part's full content. Each accepted hook report (a prompt, a tool call, a turn end) emits
+`session.transcript.changed` on the event stream. Claude and agy are read; another harness answers one
+`unsupported` notice. The first page and `before` decode the whole file; `after` and `part` read from their byte
+offset on.
+
+Claude's transcript is `~/.claude/projects/<worktree path, each character other than a letter or digit as ->/<harness session id>.jsonl`,
+read along its active branch (a rewound branch is left out; a compaction continues from the record before it). agy's is
+`~/.gemini/antigravity-cli/brain/<conversation id>/.system_generated/logs/transcript.jsonl`; its tool calls carry no id,
+so each pairs with the next tool step after it, in order. A harness definition's `transcript` names the file and decodes it.

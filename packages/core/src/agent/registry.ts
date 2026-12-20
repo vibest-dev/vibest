@@ -80,7 +80,7 @@ export const make: Effect.Effect<AgentsDomain> = Effect.sync(() => {
 
 export type Interface = AgentsDomain
 
-export class Service extends Context.Service<Service, Interface>()("vibest/Agents") {}
+export class Service extends Context.Service<Service, Interface>()("@vibest/Agents") {}
 
 export const layer = Layer.effect(Service, make)
 

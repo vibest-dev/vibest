@@ -42,7 +42,7 @@ appending facts.
   pane's shell has them); a new terminal does not (a subagent resumed after its terminal closed starts without them), and the user passes `--env` again.
 - Each database holds the sessions, processes and terminals owned here. References to sessions elsewhere carry
   both IDs; the owning environment stores the session itself ([Multiple environments](multi-environment.md)).
-  No worktree table: a session records its directory. A directory under the vibest worktrees root is one vibest made; a name is reserved by
+  No worktree table: a session records its directory. A directory under `~/.vibest/worktrees` or the `worktree.directory` parent set in vibest.json is one vibest made; a name is reserved by
   an atomic `mkdir`. It can be removed when no other live session uses the same directory, then after the lsof and git
   checks.
 - Replies and messages reach the database through vibestd, never through files: there is no `results/` or `reports/`.
@@ -74,7 +74,7 @@ read-only lookups never create one.
 
 vibest's own worktrees are repaired before the move is recorded: a stop in between leaves the project where it was, so
 running `vibest project move` again repairs again (nothing left to do) before it records the move. Only worktrees under
-vibest's worktrees root are repaired (their `.git` file pointed at the new place, as `git worktree repair` would);
+`~/.vibest/worktrees` or the `worktree.directory` parent are repaired (their `.git` file pointed at the new place, as `git worktree repair` would);
 git's own repair would rewrite every worktree of the repository, the user's included.
 
 A project is archived softly (`project.archived`, `archived_at` set), never deleted: by `vibest project archive`, or by

@@ -1,6 +1,7 @@
+import { mockState, LOCAL, MINI, sessionOf } from "@vibest/state/fakes/vibest-mock"
+import { projectGroups } from "@vibest/state/project-groups"
 import { describe, expect, it } from "vitest"
 
-import { projectGroups } from "./project-groups.ts"
 import {
   isProjectSpace,
   isProjectTab,
@@ -12,7 +13,6 @@ import {
   spaceUpkeep,
   tabSessionRef,
 } from "./project-space.ts"
-import { mockState, LOCAL, MINI, sessionOf } from "./vibest-mock.ts"
 
 describe("project space", () => {
   it("knows a project's space, the old shared space and the session tabs on any machine", () => {
@@ -76,6 +76,13 @@ describe("project space", () => {
     expect(nativeTabTitle(pi, [pi, grok])).toBe("Pi · Vibest/shop")
     expect(nativeTabTitle(grok, [pi, grok])).toBe("Grok · Vibest/shop")
     expect(nativeTabTitle(pi, [pi])).toBe("Vibest/shop")
+  })
+
+  it("names a tab only from sessions on its own machine, so screens that see different peers agree", () => {
+    const pi = sessionOf({ title: "Vibest/shop", harness: "pi" })
+    const peer = sessionOf({ title: "Vibest/shop", harness: "grok", sessionId: "ses_2", environmentId: MINI })
+
+    expect(nativeTabTitle(pi, [pi, peer])).toBe("Vibest/shop")
   })
 
   it("keeps a shell in a plain space before moving its last pane into a project", () => {

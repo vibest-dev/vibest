@@ -27,8 +27,9 @@ Outside a vibest agent (no `VIBEST_SESSION_ID` in the environment) the hooks do 
 ## Use
 
 Nothing to install. The plugin ships inside `@vibest/cli` (`harnesses/grok`, written by its build from
-`src/plugin.ts`), and vibest starts each grok session with `grok --no-leader --trust --plugin-dir <that directory>`:
-loaded for that process only and trusted by grok, beside your own hooks and plugins. `--no-leader` keeps the session
+`src/plugin.ts`), and vibest starts each grok session with `grok --no-leader --trust --rules <system prompt> --plugin-dir <that directory>`:
+loaded for that process only and trusted by grok, beside your own hooks and plugins. `--rules` appends vibest's system
+prompt to grok's own on every start, so the first prompt carries only the task and an empty start sends nothing. `--no-leader` keeps the session
 out of grok's background service, which would ignore `--plugin-dir`. `--trust` lets grok run the hooks in a new
 worktree without asking; grok records that trust in `~/.grok/trusted_folders.toml`. vibest registers nothing in
 `~/.grok`: its `config.toml`, `hooks` and `installed-plugins` stay as they were; what changes there is grok's own (that

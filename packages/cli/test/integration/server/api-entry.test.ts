@@ -266,7 +266,6 @@ describe("vibest.sock", () => {
     "Launch with an exited child sessionId opens in the child worktree with the child system prompt",
     Effect.gen(function* () {
       const sessionStore = yield* SessionStore.Service
-      const fs = yield* FileSystem.FileSystem
       const herdr = yield* FakeRuntime
       const repo = yield* makeRepository
       const raw = yield* client
@@ -307,9 +306,8 @@ describe("vibest.sock", () => {
       const lastRun = runs.at(-1)
       assert.isDefined(lastRun)
       const promptFlagIndex = lastRun!.argv.indexOf("--append-system-prompt")
-      const promptPath = promptFlagIndex === -1 ? undefined : lastRun!.argv[promptFlagIndex + 1]
-      assert.isDefined(promptPath)
-      const promptText = yield* fs.readFileString(promptPath!)
+      const promptText = promptFlagIndex === -1 ? undefined : lastRun!.argv[promptFlagIndex + 1]
+      assert.isDefined(promptText)
       assert.notInclude(promptText, "do not edit files here")
     }),
   )

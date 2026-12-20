@@ -1,15 +1,23 @@
 import type { AgentStatus } from "@vibest/schema/session"
+import { type AgentCard, agentCards, type VibestIssue, firstBranch } from "@vibest/state/project-focus"
+import { groupAgents, type ProjectGroup } from "@vibest/state/project-groups"
+import {
+  relativeTime,
+  sessionKey,
+  shownStatus,
+  statusLabel,
+  STATUS_TONE,
+  type VibestState,
+} from "@vibest/state/vibest-model"
 import { h_flex, v_flex } from "gpui-base"
-import { div, type Element, image, svg } from "gpui-kit"
+import { div, type Element } from "gpui-kit"
 
 import { card, foldRow } from "../../shared/card.ts"
 import { sessionName } from "../../shared/control-name.ts"
 import { button, readable } from "../../shared/controls.ts"
 import { harnessVisual } from "../../shared/harness-visual.ts"
-import { CHROME_ICON } from "../../shared/icon-button.ts"
 import { showPanelTab } from "../../shared/panel-tabs.ts"
-import { groupAgents, type ProjectGroup } from "../../shared/project-groups.ts"
-import { peekSession, relativeTime, type Selected } from "../../shared/session-ui.ts"
+import { peekSession, type Selected } from "../../shared/session-ui.ts"
 import { BODY, META } from "../../shared/text-size.ts"
 import type { Theme } from "../../shared/theme-colors.ts"
 import {
@@ -24,36 +32,19 @@ import {
   TAG_HEIGHT,
   TAG_INSET_X,
 } from "../../shared/tokens.ts"
-import { sessionKey, shownStatus, statusLabel, STATUS_TONE, type VibestState } from "../../shared/vibest-model.ts"
-import type { VibestIssue } from "../../shared/vibest-source.ts"
+import { toolTile } from "../../shared/tool-tile.ts"
 import type { InspectorUi } from "./inspector-types.ts"
-import {
-  type AgentCard,
-  agentCards,
-  environmentNote,
-  type ProjectBundle,
-  projectOfflineEnvironments,
-} from "./panel-data.ts"
+import { environmentNote, type ProjectBundle, projectOfflineEnvironments } from "./panel-data.ts"
 import { statusIcon } from "./panel-parts.ts"
 
 const FINISHED = "agents-finished"
 
-const firstBranch = (branch: string): string => {
-  const [first = "", ...rest] = branch.split(",").map((b) => b.trim())
-
-  return rest.length > 0 ? `${first} +${rest.length}` : first
-}
-
 const statusText = (t: Theme, status: AgentStatus): Element =>
   readable("status", statusLabel(status)).flex_none().text_size(META).text_color(t[STATUS_TONE[status]])
 
-const agentIcon = (t: Theme, harness: string): Element => {
-  const visual = harnessVisual(harness, [])
+const AGENT_TILE = 20
 
-  return visual.tint
-    ? svg(visual.icon).size(CHROME_ICON).flex_none().text_color(t.muted)
-    : image(visual.icon).size(CHROME_ICON).flex_none()
-}
+const agentIcon = (harness: string): Element => toolTile(harnessVisual(harness, []).icon, AGENT_TILE)
 
 const cardAttribute = (t: Theme, text: string): Element =>
   div().flex_initial().min_w(0).truncate().text_size(META).text_color(t.dim).child(text)
@@ -97,7 +88,7 @@ const agentCard = (
       h_flex()
         .gap(INLINE_GAP)
         .items_center()
-        .child(agentIcon(t, s.session.harness))
+        .child(agentIcon(s.session.harness))
         .child(
           (s.address ? div().child(s.session.title) : readable("agent-title", s.session.title, name))
             .flex_initial()
@@ -109,10 +100,9 @@ const agentCard = (
         )
         .when(item.role !== null, (el) => el.child(cardAttribute(t, item.role ?? "")))
         .child(div().flex_1())
-        .child(statusText(t, item.asks.length > 0 ? "blocked" : shownStatus(s)))
+        .child(statusText(t, shownStatus(s)))
         .child(div().flex_none().text_size(META).text_color(t.dim).child(relativeTime(s.session.activeAt, now))),
     )
-    .children(item.asks.map((ask) => readable(ask.attentionId, ask.summary).text_size(BODY).text_color(t.foreground)))
     .when(placed, (el) =>
       el.child(
         h_flex()
@@ -147,7 +137,7 @@ export const agentsBody = (
 ): Element => {
   const group = shown?.group
   const rows = shown ? groupAgents(shown.group, shown.top) : []
-  const cards = agentCards(rows, bundle?.issues ?? [], bundle?.attention ?? [])
+  const cards = agentCards(rows, bundle?.issues ?? [])
   const offline = projectOfflineEnvironments(group, state.environments)
   const folding = cards.active.length > 0 && cards.finished.length > 1
   const finishedShown = !folding || ui.flipped.has(FINISHED)

@@ -1,7 +1,8 @@
+import { LOCAL, MINI, projectOf } from "@vibest/state/fakes/vibest-mock"
+import type { ProjectGroup } from "@vibest/state/project-groups"
 import { describe, expect, it } from "vitest"
 
-import type { ProjectGroup } from "../../shared/project-groups.ts"
-import { LOCAL, MINI, projectOf } from "../../shared/vibest-mock.ts"
+import type { PanelFile } from "../../shared/panel-file.ts"
 import {
   type ContextMenuItem,
   contextMenuHeight,
@@ -195,9 +196,8 @@ describe("vibest-context-menu items", () => {
     expect(
       labels(
         fileTreeContextItems({
-          fullPath: "/repo/src/index.ts",
+          file: { path: "/repo/src/index.ts", on: null },
           relPath: "src/index.ts",
-          on: null,
           isDir: false,
           isMac: true,
         }),
@@ -207,9 +207,8 @@ describe("vibest-context-menu items", () => {
     expect(
       labels(
         fileTreeContextItems({
-          fullPath: "/remote/src/index.ts",
+          file: { path: "/remote/src/index.ts", on: "mac-mini" },
           relPath: "src/index.ts",
-          on: "mac-mini",
           isDir: false,
           isMac: true,
         }),
@@ -219,14 +218,20 @@ describe("vibest-context-menu items", () => {
     expect(
       labels(
         fileTreeContextItems({
-          fullPath: "/repo/src",
+          file: { path: "/repo/src", on: null },
           relPath: "src",
-          on: null,
           isDir: true,
           isMac: true,
         }),
       ),
     ).toEqual(["Copy relative path", "Copy full path", "Reveal in Finder"])
+  })
+
+  it("opens a project-folder tree file with its project, so the tree keeps its root", () => {
+    const file: PanelFile = { path: "/store/notes.md", on: null, project: { label: "Demo", directory: "/store" } }
+    const open = fileTreeContextItems({ file, relPath: "notes.md", isDir: false, isMac: true })[0]
+
+    expect(open?.kind === "action" && open.action).toEqual({ kind: "open-file", file })
   })
 
   it("builds file toolbar popup items for Markdown preview/source, code soft-wrap, and local/remote paths", () => {

@@ -32,23 +32,26 @@ export type CallerIdentity =
       readonly declared?: Declared
     }
 
-export class Caller extends Context.Service<Caller, CallerIdentity>()("vibest/Caller") {}
+export class Caller extends Context.Service<Caller, CallerIdentity>()("@vibest/protocol/Caller") {}
 
 type CallerOf<Tag extends CallerIdentity["_tag"]> = Extract<CallerIdentity, { readonly _tag: Tag }>
 
-export class AgentCaller extends Context.Service<AgentCaller, CallerOf<"Session">>()("vibest/AgentCaller") {}
+export class AgentCaller extends Context.Service<AgentCaller, CallerOf<"Session">>()("@vibest/protocol/AgentCaller") {}
 
 export class AgentMiddleware extends HttpApiMiddleware.Service<
   AgentMiddleware,
   { requires: Caller; provides: AgentCaller }
->()("vibest/AgentMiddleware", { error: [Forbidden] }) {}
+>()("@vibest/protocol/AgentMiddleware", { error: [Forbidden] }) {}
 
-export class ProtocolMiddleware extends HttpApiMiddleware.Service<ProtocolMiddleware>()("vibest/ProtocolMiddleware", {
-  error: [ProtocolRejected],
-}) {}
+export class ProtocolMiddleware extends HttpApiMiddleware.Service<ProtocolMiddleware>()(
+  "@vibest/protocol/ProtocolMiddleware",
+  {
+    error: [ProtocolRejected],
+  },
+) {}
 
 export class CallerMiddleware extends HttpApiMiddleware.Service<CallerMiddleware, { provides: Caller }>()(
-  "vibest/CallerMiddleware",
+  "@vibest/protocol/CallerMiddleware",
   {
     error: [InvalidCaller, Forbidden, SessionNotFound],
   },
@@ -65,7 +68,7 @@ export class NoSuchSession extends GuidedError<NoSuchSession>()(
 ) {}
 
 export class StableCallerMiddleware extends HttpApiMiddleware.Service<StableCallerMiddleware, { provides: Caller }>()(
-  "vibest/StableCallerMiddleware",
+  "@vibest/protocol/StableCallerMiddleware",
   {
     error: [InvalidCaller, Forbidden, NoSuchSession],
   },
@@ -83,32 +86,35 @@ export class InvalidRequestError extends GuidedError<InvalidRequestError>()(
 ) {}
 
 export class StableSchemaErrorMiddleware extends HttpApiMiddleware.Service<StableSchemaErrorMiddleware>()(
-  "vibest/StableSchemaErrorMiddleware",
+  "@vibest/protocol/StableSchemaErrorMiddleware",
   {
     error: [InvalidRequestError],
   },
 ) {}
 
 export class RemoteCallsMiddleware extends HttpApiMiddleware.Service<RemoteCallsMiddleware>()(
-  "vibest/RemoteCallsMiddleware",
+  "@vibest/protocol/RemoteCallsMiddleware",
   {
     error: [InvalidCaller, ProtocolRejected],
   },
 ) {}
 
 export class AdmissionMiddleware extends HttpApiMiddleware.Service<AdmissionMiddleware>()(
-  "vibest/AdmissionMiddleware",
+  "@vibest/protocol/AdmissionMiddleware",
   {
     error: [ServerStopping],
   },
 ) {}
 
-export class DefectMiddleware extends HttpApiMiddleware.Service<DefectMiddleware>()("vibest/DefectMiddleware", {
-  error: [Unknown, EndpointNotFound, UnsupportedMediaType],
-}) {}
+export class DefectMiddleware extends HttpApiMiddleware.Service<DefectMiddleware>()(
+  "@vibest/protocol/DefectMiddleware",
+  {
+    error: [Unknown, EndpointNotFound, UnsupportedMediaType],
+  },
+) {}
 
 export class SchemaErrorMiddleware extends HttpApiMiddleware.Service<SchemaErrorMiddleware>()(
-  "vibest/SchemaErrorMiddleware",
+  "@vibest/protocol/SchemaErrorMiddleware",
   {
     error: [InvalidRequest],
   },

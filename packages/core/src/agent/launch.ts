@@ -10,15 +10,7 @@ import { Harnesses } from "../harness/registry.ts"
 import type { AgentsDomain } from "../plugin/domains.ts"
 import { type Runtime, type Terminal } from "../runtime/registry.ts"
 import { Secret } from "../secret/secret.ts"
-import {
-  configuredMcpServers,
-  projectText,
-  SystemPromptDirUnsafe,
-  systemPrompt,
-  systemPromptRoot,
-  writeSystemPrompt,
-  withTask,
-} from "../session/system-prompt.ts"
+import { launchRoot, LaunchDirUnsafe, projectText, systemPrompt, withTask } from "../session/system-prompt.ts"
 import { Agents, agentNotFound } from "./registry.ts"
 
 export { launchLine, type Launch }
@@ -73,7 +65,7 @@ export const definitionIn = (agents: AgentsDomain, id: string) => {
 export const definitionOf = (id: string) => Effect.flatMap(Agents.Service, (agents) => definitionIn(agents, id))
 
 const unsafeOnly = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
-  effect.pipe(Effect.catch((e) => (e instanceof SystemPromptDirUnsafe ? Effect.fail(e) : Effect.die(e))))
+  effect.pipe(Effect.catch((e) => (e instanceof LaunchDirUnsafe ? Effect.fail(e) : Effect.die(e))))
 
 export const withProcess = (launch: Launch, process: number | undefined): Launch =>
   process === undefined ? launch : { ...launch, env: { ...launch.env, [PROCESS_ID_ENV]: String(process) } }
@@ -112,7 +104,7 @@ export const sessionCommand = Effect.fn("sessionCommand")(function* <E, R>(input
 
   if (!(yield* harness.lookUp(input.harness))) return yield* unavailable(`${adapter.binary} is not on PATH`)
   const pluginDir = yield* harness.plugin(input.harness)
-  yield* unsafeOnly(systemPromptRoot)
+  yield* unsafeOnly(launchRoot)
 
   const env = {
     VIBEST_HOME: layout.home,
@@ -121,9 +113,6 @@ export const sessionCommand = Effect.fn("sessionCommand")(function* <E, R>(input
 
   const text = input.systemPrompt === undefined ? yield* projectText(layout.project(input.projectId)) : undefined
 
-  const mcpServers =
-    input.systemPrompt === undefined ? yield* configuredMcpServers(layout.mcpConfig, definition.mcpServers) : []
-
   const saved = yield* input.session
   const scratchpadDir = layout.scratchpadDir(saved.projectId)
   const codemodeDir = layout.codemodeFolder(saved.projectId, saved.sessionId)
@@ -131,20 +120,18 @@ export const sessionCommand = Effect.fn("sessionCommand")(function* <E, R>(input
   const promptText = (yield* Secret.Service).redact(
     input.systemPrompt ??
       systemPrompt({
+        agent: definition.id,
         system: definition.system,
         id: saved.sessionId,
         checkout: true,
         projectDir: layout.project(saved.projectId),
         scratchpadDir,
         codemodeDir,
-        agents: (yield* Agents.Service).all,
-        mcpServers,
         preferences: text?.preferences ?? "",
         memory: text?.memory ?? "",
       }),
   )
 
-  const promptPath = yield* unsafeOnly(writeSystemPrompt(saved.sessionId, promptText))
   const fs = yield* FileSystem.FileSystem
   yield* fs.makeDirectory(layout.artifacts(saved.projectId), { recursive: true }).pipe(Effect.ignore)
   yield* fs.makeDirectory(layout.scratchRoot, { recursive: true, mode: 0o700 }).pipe(Effect.ignore)
@@ -165,7 +152,7 @@ export const sessionCommand = Effect.fn("sessionCommand")(function* <E, R>(input
     worktreeDir: input.worktree ?? input.root,
     projectDir: layout.project(saved.projectId),
     scratchpadDir,
-    systemPromptFile: promptPath,
+    systemPrompt: promptText,
     provider: input.provider,
     model: input.model,
     harnessSessionId: saved.harnessSessionId,
@@ -179,8 +166,7 @@ export const sessionCommand = Effect.fn("sessionCommand")(function* <E, R>(input
     harness: input.harness,
     argv: PluginHarness.harnessArgv(adapter, launchInput, message),
     ...(message !== undefined && { prompt: message }),
-    system: promptText,
-    env: PluginHarness.harnessEnv(adapter, launchInput),
+    ...PluginHarness.harnessEnv(adapter, launchInput),
   }
 })
 

@@ -1,4 +1,4 @@
-import { ConcurrencyRule } from "@vibest/schema/config-file"
+import { ConfigConcurrency } from "@vibest/schema/config/concurrency"
 import { LayerNode } from "@vibest/util/layer-node"
 import { Context, Effect, Layer, Option, Predicate, Result, Schema, Stream, SubscriptionRef } from "effect"
 
@@ -54,7 +54,7 @@ export const rulesOf = (raw: Schema.Json | undefined): Rules => {
 
   raw.forEach((rule: Schema.Json, i: number) => {
     const label = `concurrency rule ${i + 1} ${JSON.stringify(rule)}`
-    const decoded = Schema.decodeUnknownResult(ConcurrencyRule, { onExcessProperty: "error" })(rule)
+    const decoded = Schema.decodeUnknownResult(ConfigConcurrency.Rule, { onExcessProperty: "error" })(rule)
 
     if (Result.isSuccess(decoded)) maxima.push(decoded.success.max)
     else problems.push(ruleProblem(rule, label))
@@ -86,7 +86,7 @@ export const make = Effect.gen(function* () {
 
 export type Interface = Effect.Success<typeof make>
 
-export class Service extends Context.Service<Service, Interface>()("vibest/Admission") {}
+export class Service extends Context.Service<Service, Interface>()("@vibest/Admission") {}
 
 export const layer = Layer.effect(Service, make)
 

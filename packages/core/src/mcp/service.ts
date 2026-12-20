@@ -45,7 +45,7 @@ export interface Interface {
   }) => Effect.Effect<Mcp.ReadResourceResult, Mcp.McpServerNotFound | Mcp.ToolCallError | Mcp.AuthError>
 }
 
-export class Service extends Context.Service<Service, Interface>()("vibest/Mcp") {}
+export class Service extends Context.Service<Service, Interface>()("@vibest/Mcp") {}
 
 export const node = LayerNode.unbound<Service, Interface, LayerNode.Error<typeof Bus.node> | ServiceUnavailable>(
   Service,

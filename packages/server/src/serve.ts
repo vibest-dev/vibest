@@ -141,7 +141,7 @@ export const run = (host: Host, replacements: Replacements) =>
     yield* ShutdownDeadline.install(host, releases, shutdown)
 
     const serverInfoWritten = LayerNode.make({
-      name: "vibest/ServerInfoWritten",
+      name: "@vibest/server/ServerInfoWritten",
       layer: Layer.effectDiscard(
         Effect.gen(function* () {
           const tcp = yield* TcpListener.Service
