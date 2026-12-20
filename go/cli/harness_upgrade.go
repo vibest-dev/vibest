@@ -84,7 +84,7 @@ func liveSessionsByHarness(client *api.Client) (map[string]int, error) {
 	return counts, nil
 }
 
-func methodName(method api.HarnessUpgradeMethod, id string) string {
+func upgradeMethodName(method api.HarnessUpgradeMethod, id string) string {
 	switch method {
 	case api.HarnessUpgradeMethodSelf:
 		return id + "'s own installer"
@@ -142,7 +142,7 @@ func (u harnessUpgrader) upgrade(id string, sessions int) (harnessUpgradeRow, er
 	}
 	plan := *info.Upgrade.Run
 	row.Method, row.Path, row.Command = new(string(plan.Method)), &plan.Path, shownStep(plan)
-	u.say(id + " " + versionText(info.Version) + " at " + plan.Path + ", installed by " + methodName(plan.Method, id))
+	u.say(id + " " + versionText(info.Version) + " at " + plan.Path + ", installed by " + upgradeMethodName(plan.Method, id))
 	u.say("Running: " + shownCommand(plan))
 	env := make([]string, len(plan.Env))
 	for i, pair := range plan.Env {
