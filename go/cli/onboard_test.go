@@ -52,6 +52,8 @@ func anyLine(lines []string, match func(string) bool) bool {
 	return false
 }
 
+const agentPage = `{"data":[{"agentId":"reviewer","description":"reviews","plugin":"p"},{"agentId":"general","description":"does the work itself","plugin":"vibest.agent"},{"agentId":"coordinator","description":"directs the work","plugin":"vibest.agent"}],"cursor":{},"invalid":[]}`
+
 type onboardHandler func(method, path, body string) (int, string)
 
 func statusLine(status int) string {
@@ -116,7 +118,7 @@ func onboardEnvIn(dir, releasesURL string) OnboardEnv {
 func saved(t *testing.T, home, key string) string {
 	t.Helper()
 	defaults := savedDefaults(home)
-	value, _ := setting(map[string]*string{"defaultHarness": defaults.DefaultHarness, "defaultRuntime": defaults.DefaultRuntime}[key])
+	value, _ := setting(map[string]*string{"defaultHarness": defaults.DefaultHarness, "defaultRuntime": defaults.DefaultRuntime, "defaultAgent": defaults.DefaultAgent}[key])
 	return value
 }
 
@@ -314,6 +316,8 @@ func TestOnboardRefusesNonInteractiveAndSavesRuntimeAndHarness(t *testing.T) {
 			return 204, ""
 		case method == "GET" && path == "/api/harness":
 			return 200, `{"data":[{"harnessId":"claude","binary":"claude","status":{"type":"available"},"listing":{"type":"pending"}},{"harnessId":"pi","binary":"pi","status":{"type":"available"},"listing":{"type":"pending"}}],"cursor":{}}`
+		case method == "GET" && path == "/api/agent":
+			return 200, agentPage
 		}
 		return 404, "{}"
 	})
@@ -322,18 +326,18 @@ func TestOnboardRefusesNonInteractiveAndSavesRuntimeAndHarness(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "vibest onboard asks questions") {
 		t.Fatalf("non-interactive: %v", err)
 	}
-	ui := newOnboardUI(true, "y\n2\n")
+	ui := newOnboardUI(true, "y\n2\n\n")
 	if err := runOnboardWith(onboardClient(socket), ui, env); err != nil {
 		t.Fatal(err)
 	}
-	if saved(t, env.Home, "defaultRuntime") != "hc" || saved(t, env.Home, "defaultHarness") != "pi" {
+	if saved(t, env.Home, "defaultRuntime") != "hc" || saved(t, env.Home, "defaultHarness") != "pi" || saved(t, env.Home, "defaultAgent") != "general" {
 		t.Fatal("defaults not saved")
 	}
 	if len(installed) != 1 {
 		t.Fatalf("installs %q", installed)
 	}
 	if !anyLine(ui.stdout, func(line string) bool {
-		return strings.Contains(line, "Runtime: Current terminal (herdr-core)") && strings.Contains(line, "Coding agent: pi") && strings.Contains(line, "Ready. Run vibest in any git repository to start.")
+		return strings.Contains(line, "Runtime: Current terminal (herdr-core)") && strings.Contains(line, "Coding agent: pi") && strings.Contains(line, "Default agent: general") && strings.Contains(line, "Ready. Run vibest in any git repository to start.")
 	}) {
 		t.Fatalf("summary %q", ui.stdout)
 	}
