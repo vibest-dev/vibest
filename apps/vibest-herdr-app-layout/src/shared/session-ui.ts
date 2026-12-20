@@ -60,7 +60,8 @@ import {
 } from "./project-tabs.ts"
 import { META } from "./text-size.ts"
 import type { Theme } from "./theme-colors.ts"
-import { launch, sendText } from "./vibest-source.ts"
+import type { Payload } from "./vibest-api.ts"
+import { launch } from "./vibest-source.ts"
 import { SIGNAL } from "./view-state-slots.ts"
 import { viewState } from "./view-state.ts"
 
@@ -221,11 +222,10 @@ export const startTop = async (request: StartRequest, harness: string, prompt: s
 
   setStart({ ...request, fresh: true, launched: null, attempt })
 
-  const launched = await launch(
-    place.projectId,
-    { harness, runtime: "hc", focus: false, harnessSession: "new" },
-    place.environmentId,
-  )
+  const base: Payload<"session.launch"> = { harness, runtime: "hc", focus: false, harnessSession: "new" }
+  const payload: Payload<"session.launch"> = prompt === "" ? base : { ...base, prompt }
+
+  const launched = await launch(place.projectId, payload, place.environmentId)
 
   const current = startRequest()
 
@@ -236,11 +236,6 @@ export const startTop = async (request: StartRequest, harness: string, prompt: s
     current.environmentId === launched.environmentId
   )
     setStart({ ...current, launched, attempt: undefined })
-
-  if (launched !== null && prompt !== "")
-    await sendText(launched, prompt).catch(() => {
-      notify({ title: "Couldn't send the first message", level: "error" })
-    })
 }
 
 const paneOf = (terminal: string): PaneInfo | undefined => panes().find((p) => p.terminal === terminal)
