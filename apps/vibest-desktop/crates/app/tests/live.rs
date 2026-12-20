@@ -198,3 +198,51 @@ async fn reconnects_to_a_vibestd_whose_stream_ended_and_reads_its_lists_again() 
         })
         .await;
 }
+
+#[tokio::test]
+async fn reads_the_issues_of_a_project_added_after_the_lists() {
+    let samples: Value = serde_json::from_str(include_str!("../../api/tests/samples.json")).unwrap();
+    let added = project(7);
+    let project_id = added["projectId"].as_str().unwrap().to_string();
+    let mut issue = samples["answers"]["GET /api/issue"]["data"][0].clone();
+    issue["projectId"] = project_id.clone().into();
+    let event = |kind: &str, data: Value| {
+        serde_json::from_value(serde_json::json!({
+            "type": kind, "eventId": "evt_000000000001FixtureFixture", "createdAt": 1,
+            "environmentId": LOCAL, "data": data,
+        }))
+        .unwrap()
+    };
+    let api = FakeApi::default();
+    {
+        let mut data = api.0.borrow_mut();
+        data.inventory = Some(vibest_desktop::api::Inventory {
+            local: LOCAL.into(),
+            environments: vec![],
+        });
+        data.issues.insert(
+            (LOCAL.into(), project_id.clone()),
+            vec![serde_json::from_value(issue).unwrap()],
+        );
+        data.streams.push_back(Stream::Events {
+            events: vec![
+                event("server.connected", serde_json::json!({ "stream": "s1" })),
+                event("project.updated", serde_json::json!({ "project": added })),
+            ],
+            open: true,
+        });
+    }
+    let (live, mut snapshots) = Live::new(api.clone(), Duration::from_secs(3600), Arc::new(Notify::new()));
+    LocalSet::new()
+        .run_until(async move {
+            tokio::task::spawn_local(live.run());
+            let snapshot = until(&mut snapshots, |s| {
+                s.issues
+                    .get(&(LOCAL.to_string(), project_id.clone()))
+                    .is_some_and(|i| i.len() == 1)
+            })
+            .await;
+            assert_eq!(snapshot.state.projects.len(), 1);
+        })
+        .await;
+}

@@ -82,11 +82,15 @@ pub fn config(t: &Theme, mode: ThemeMode) -> ThemeConfig {
     .expect("a Kit theme config")
 }
 
-/// Installs the light and dark themes and loads the one for the window's appearance; Kit follows the system after.
+/// Installs the light and dark themes, loads the one for the window's appearance, and loads the other whenever the
+/// system appearance changes.
 pub fn apply(window: &mut Window, cx: &mut App) {
     Kit::update(cx, |kit| {
         kit.light_theme = Rc::new(config(&LIGHT, ThemeMode::Light));
         kit.dark_theme = Rc::new(config(&DARK, ThemeMode::Dark));
     });
     Kit::sync_system_appearance(Some(window), cx);
+    window
+        .observe_window_appearance(|window, cx| Kit::sync_system_appearance(Some(window), cx))
+        .detach();
 }

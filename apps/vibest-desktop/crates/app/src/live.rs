@@ -146,7 +146,25 @@ impl<A: Api> Live<A> {
             _ => {}
         }
         apply_event(&mut self.snapshot.state, &event, now());
+        self.read_new_issues().await;
         true
+    }
+
+    /// Issues of projects that entered the live set after their environment's lists were read (`vibest project add`).
+    async fn read_new_issues(&mut self) {
+        let new: Vec<(String, String)> = self
+            .snapshot
+            .state
+            .projects
+            .iter()
+            .map(|p| (p.environment_id.clone(), p.id().to_string()))
+            .filter(|key| !self.snapshot.issues.contains_key(key))
+            .collect();
+        for (environment_id, project_id) in new {
+            if let Ok(issues) = self.api.issues(&environment_id, &project_id).await {
+                self.snapshot.issues.insert((environment_id, project_id), issues);
+            }
+        }
     }
 
     /// One environment's lists, then its projects' attention and issues.
