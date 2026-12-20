@@ -32,9 +32,8 @@ use crate::style::{
 use crate::theme::Palette;
 
 const PANEL_WIDTH: f32 = 480.;
-/// A session tab fits its title up to herdr-app's tab width, and shrinks to this when the strip is full.
+/// A session tab fits its title, up to herdr-app's tab width; the strip scrolls when the tabs do not fit.
 const TAB_WIDTH: f32 = 152.;
-const TAB_MIN_WIDTH: f32 = 72.;
 const PANEL_TAB_WIDTH: f32 = 128.;
 const COLUMN_WIDTH: f32 = 268.;
 const SCREEN_LINE: f32 = 18.;
@@ -73,8 +72,8 @@ fn session_tab(session: &Session, group: &ProjectGroup, active: bool, cx: &mut C
     let (group_key, session_key) = (group.key.clone(), session.key());
     let tab = h_flex()
         .id(id(format!("session-tab-{session_key}")))
+        .flex_none()
         .max_w(px(TAB_WIDTH))
-        .min_w(px(TAB_MIN_WIDTH))
         .h(px(TAB_HEIGHT))
         .pl(px(8.))
         .pr(px(4.))
