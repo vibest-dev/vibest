@@ -41,6 +41,7 @@
     "vibest/error-tag": "error",
     "vibest/path-verb": "error",
     "vibest/header-name": "error",
+    "vibest/service-key": "error",
     "vibest/actor-name": "error",
     "vibest/actor-of": "error",
     "vibest/entity-in-schema": "error",
