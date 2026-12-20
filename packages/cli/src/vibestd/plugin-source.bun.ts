@@ -129,12 +129,19 @@ const buildFailure = (logs: ReadonlyArray<BuildMessage | ResolveMessage>) =>
     })
     .join("\n")
 
-const unwrapEsModulesFromBundlerPrologue = (code: string) => {
+const BUNDLER_TO_ESM = "var __toESM = (mod, isNodeMode, target) => {"
+
+export const unwrapEsModulesFromBundlerPrologue = (code: string) => {
   const body = code.indexOf("\n// ")
   const prologue = body === -1 ? code : code.slice(0, body)
 
+  if (!prologue.includes(BUNDLER_TO_ESM) && code.includes("__toESM("))
+    throw new Error(
+      `Bun's CommonJS build no longer declares ${BUNDLER_TO_ESM}; plugin default imports would take the whole module. Update unwrapEsModulesFromBundlerPrologue for this Bun version`,
+    )
+
   const patched = prologue.replace(
-    "var __toESM = (mod, isNodeMode, target) => {",
+    BUNDLER_TO_ESM,
     "var __toESM = (mod, _isNodeMode, target) => {\n  var isNodeMode = false;",
   )
 
