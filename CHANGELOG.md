@@ -7,6 +7,15 @@ release. Each release lists what broke, who is affected and how to migrate under
 
 ### Breaking changes
 
+- **A new root session runs as `defaultAgent`, not `coordinator`** (users of bare `vibest`; plugin authors relying on
+  the built-in `vibest.agent` choice): vibest no longer picks `coordinator` for a root session. A new key
+  `defaultAgent` in `vibest.json` names the agent definition a root session runs as when `--agent` is not given and no
+  `agent.hook("experimental.choose.before")` chose one. `vibest onboard` asks for it after the harness and saves it; a
+  bare `vibest` without it asks once on an interactive terminal (`general` first and preselected) and saves the choice,
+  and without a terminal fails naming `vibest onboard`. A reopened session keeps its agent; `vibest run` still starts
+  `general`. Migrate: run `vibest onboard`, add `"defaultAgent": "coordinator"` to `vibest.json` to keep the old
+  behaviour, or pass `--agent`.
+
 - **Harness definitions declare `delivery`** (plugin authors): the optional `inbox?: "subscribe" | "poll"` is replaced
   by a required `delivery: "typed" | "pull"`. `pull`: the harness's own integration fetches its inbox (how is its own
   business); `typed`: vibestd types each message into its terminal through the runtime. A definition without it no
