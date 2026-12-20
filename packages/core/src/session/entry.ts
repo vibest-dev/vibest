@@ -75,6 +75,19 @@ export const sameTerminal = (current: SessionRow | undefined, runtime: string, t
 const ROOT_FIRST_INPUT =
   "The user has opened this conversation and has not given a task yet. Wait for the user's instructions."
 
+const firstTexts = (
+  existing: SessionRow | undefined,
+  decided: string,
+  message: string | undefined,
+  systemPromptInPrompt: boolean,
+) => {
+  const bootstrap = systemPromptInPrompt ? ROOT_FIRST_INPUT : undefined
+
+  return existing === undefined
+    ? { firstInput: decided === "" ? bootstrap : decided }
+    : { firstInput: bootstrap, message }
+}
+
 const firstStart = new SessionLaunchFailed({
   message:
     "no harness was chosen: pass --harness, for example `vibest --harness claude`, or run `vibest onboard` to save a default harness",
@@ -193,9 +206,10 @@ const make = Effect.gen(function* () {
     readonly provider: string | undefined
     readonly model: string | undefined
     readonly runtime: string | undefined
+    readonly prompt: string | undefined
   }) =>
     Effect.gen(function* () {
-      const facts = { directory: input.root, parentSessionId: undefined, prompt: "", files: [] }
+      const facts = { directory: input.root, parentSessionId: undefined, prompt: input.prompt ?? "", files: [] }
       const agent = input.agent ?? (yield* plugins.agent(facts, true))
 
       const stored = input.current?.process
@@ -327,6 +341,7 @@ const make = Effect.gen(function* () {
     readonly focus: boolean
     readonly runtime: string | undefined
     readonly agent: string | undefined
+    readonly prompt: string | undefined
   }) {
     const { projectId: id, root, runtimeTarget } = input
     const current = yield* targetSession(id, input.sessionId, input.harnessSession)
@@ -340,6 +355,7 @@ const make = Effect.gen(function* () {
       provider: input.provider,
       model: input.model,
       runtime: input.runtime,
+      prompt: current === undefined ? input.prompt : undefined,
     }).pipe(
       Effect.catchTag("HarnessUnavailable", (error) =>
         Effect.fail(new SessionLaunchFailed({ message: error.message })),
@@ -445,7 +461,7 @@ const make = Effect.gen(function* () {
                     routing: { decisions: decision.decisions, trace: decision.trace },
                     projectDirectory: root,
                     agent,
-                    firstInput: definition.systemPromptInPrompt ? ROOT_FIRST_INPUT : undefined,
+                    ...firstTexts(existing, decision.prompt, input.prompt, definition.systemPromptInPrompt),
                     ...(existing === undefined ? { sessionId } : { targetSessionId: existing.id }),
                   },
                 )
@@ -502,6 +518,7 @@ const make = Effect.gen(function* () {
     readonly model: string | undefined
     readonly pid: number | undefined
     readonly agent: string | undefined
+    readonly prompt: string | undefined
   }) {
     const { projectId, directory, terminal } = input
     const initial = yield* targetSession(projectId, input.sessionId, input.harnessSession)
@@ -515,6 +532,7 @@ const make = Effect.gen(function* () {
       provider: input.provider,
       model: input.model,
       runtime: input.runtime,
+      prompt: initial === undefined ? input.prompt : undefined,
     })
 
     if (decision.harness === undefined) return yield* firstStart
@@ -572,7 +590,7 @@ const make = Effect.gen(function* () {
                     pid: input.pid,
                     projectDirectory: directory,
                     agent,
-                    firstInput: definition.systemPromptInPrompt ? ROOT_FIRST_INPUT : undefined,
+                    ...firstTexts(existing, decision.prompt, input.prompt, definition.systemPromptInPrompt),
                     ...(existing !== undefined && { targetSessionId: existing.id }),
                   },
                 ),

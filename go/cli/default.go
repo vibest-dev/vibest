@@ -16,7 +16,7 @@ import (
 func defaultCommand() *Command {
 	return &Command{
 		Name:      "vibest",
-		About:     "In a project directory, start a new root session in this terminal and print its id. --continue reopens the root session you last opened; --resume <id> reopens that session",
+		About:     "In a project directory, start a new root session in this terminal and print its id. --continue reopens the root session you last opened; --resume <id> reopens that session. Text after -- is the new session's first prompt, or a message to the reopened one",
 		AfterHelp: "PATHS\n  Home      ~/.vibest (override with VIBEST_HOME)\n  Config    ~/.vibest/vibest.json\n  Worktrees ~/.vibest/worktrees (set worktree.directory in vibest.json)\n  Logs      ~/.vibest/vibestd.log\n\nFOR AI AGENTS\n  Skills matching this vibest ship inside it. SKIP if the relevant vibest skill is already in your context.\n  Otherwise read a skill instead of guessing flags:\n  vibest skill ls                    List built-in skills\n  vibest skill get core              Core workflow guide (routes to delegate, pipeline, mcp, automation, attention, a2ui)\n  vibest skill get <name>            Load a skill",
 		Args: []*Arg{
 			{ID: "resume", Long: "resume", Help: "Reopen this session (an id or unique prefix from vibest ls --stopped) in this terminal instead of starting a new one", ValueName: "id", Conflicts: []string{"continue"}},
@@ -28,6 +28,7 @@ func defaultCommand() *Command {
 			{ID: "runtime_session", Long: "runtime-session", Help: "The runtime's session to use, instead of the one this terminal is in. Bare vibest refuses it inside a runtime's terminal", ValueName: "runtime-session"},
 			{ID: "detach", Long: "detach", Short: 'd', Help: "Open the session in a new background pane without attaching to it", Action: SetTrue},
 			{ID: "runtime", Long: "runtime", Help: "The terminal runtime the session runs in. Overrides what this terminal's environment detects; required when none is detected", ValueName: "runtime"},
+			{ID: "prompt", Help: "The first prompt of the new session, which starts working on it right away; with --continue or --resume, a message to the reopened session. Literal text, or - for stdin", ValueName: "prompt", Last: true},
 		},
 		Run:    defaultEntry,
 		Prints: "nothing of its own: it opens or reopens a root session's harness in a terminal pane, or, with --help, this text",
@@ -44,6 +45,7 @@ type entryArgs struct {
 	Session  *string
 	Detach   bool
 	Runtime  *string
+	Prompt   *string
 }
 
 type entryOutcome struct {
@@ -73,6 +75,13 @@ func defaultEntry(m *Matches) int {
 		Session:  m.Optional("runtime_session"),
 		Detach:   m.Flag("detach"),
 		Runtime:  m.Optional("runtime"),
+	}
+	if given, ok := m.Value("prompt"); ok {
+		prompt, err := readTextInput(given, "prompt")
+		if err != nil {
+			return exitWith(err)
+		}
+		cmd.Prompt = &prompt
 	}
 	var outcome entryOutcome
 	err := runUserServer("", func(client *api.Client, ping api.PingResult, cwd string) error {
@@ -250,6 +259,7 @@ func launchEntry(client *api.Client, cmd entryArgs, ui Ui, ctx entryContext, run
 		CallerEnv:        ctx.CallerEnv,
 		RuntimeSessionId: cmd.Session,
 		Runtime:          new(runtime),
+		Prompt:           cmd.Prompt,
 	}
 	var opened api.SessionLaunchResponse
 	if err := client.PostJSON(api.EndpointSessionLaunch.Path, request, &opened); err != nil {
@@ -278,6 +288,7 @@ func claimEntry(client *api.Client, cmd entryArgs, ui Ui, ctx entryContext, plac
 		Provider:       cmd.Provider,
 		Model:          cmd.Model,
 		Pid:            new(api.Float(ctx.Pid)),
+		Prompt:         cmd.Prompt,
 	}
 	var started api.SessionClaimResponse
 	if err := client.PostJSON(api.EndpointSessionClaim.Path, request, &started); err != nil {

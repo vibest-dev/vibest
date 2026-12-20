@@ -59,6 +59,51 @@ describe("vibest.sock", () => {
     },
   )
 
+  const seenPrompt = { prompt: "" }
+  test(
+    "S10: text after -- is a new root session's first prompt and a message to a reopened one",
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient
+      const repo = yield* makeRepository
+      const c = yield* asCli(yield* client, repo)
+
+      const claim = (harnessSession: "new" | "continue", prompt: string) =>
+        c["server.session"]["session.claim"]({
+          headers: {},
+          payload: { agent: "general", harness: "pi", harnessSession, terminal: { id: "w1:prompt" }, prompt },
+        })
+
+      const started = yield* claim("new", "fix the login page")
+      assert.strictEqual(seenPrompt.prompt, "fix the login page")
+      assert.deepStrictEqual(started.command.args.slice(-2), ["--", "fix the login page"])
+
+      const reopened = yield* claim("continue", "and the tests")
+      assert.strictEqual(reopened.sessionId, started.sessionId)
+      assert.notInclude(reopened.command.args, "and the tests")
+
+      const inbox = yield* sql<{ text: string; sender: string }>`SELECT text, sender_type AS sender FROM inbox
+        WHERE recipient_session_id = ${started.sessionId} ORDER BY id`
+
+      assert.deepStrictEqual(inbox, [
+        { text: "fix the login page", sender: "user" },
+        { text: "and the tests", sender: "user" },
+      ])
+    }),
+    {
+      plugins: [
+        Plugin.define({
+          id: "see-prompt",
+          effect: (ctx) =>
+            ctx.session.hook("start.before", (e) =>
+              Effect.sync(() => {
+                seenPrompt.prompt = e.prompt
+              }),
+            ),
+        }),
+      ],
+    },
+  )
+
   test(
     "List shows the root session's live status from its pane, not a stored unknown",
     Effect.gen(function* () {

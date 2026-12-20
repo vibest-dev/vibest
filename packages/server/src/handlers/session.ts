@@ -239,6 +239,7 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
             focus: Predicate.isTagged(caller, "Tcp") ? false : (input.focus ?? true),
             runtime: input.runtime,
             agent: input.agent,
+            prompt: input.prompt === undefined ? undefined : secrets.redact(input.prompt),
           })
         }).pipe(
           Effect.catchTag("SessionRunning", (e) =>
@@ -288,7 +289,20 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
       )
       .handle(
         "session.claim",
-        ({ payload: { sessionId, harness, agent, harnessSession = "new", terminal, runtime, provider, model, pid } }) =>
+        ({
+          payload: {
+            sessionId,
+            harness,
+            agent,
+            harnessSession = "new",
+            terminal,
+            runtime,
+            provider,
+            model,
+            pid,
+            prompt,
+          },
+        }) =>
           Effect.gen(function* () {
             const { id, directory } = yield* scope("session.claim")
 
@@ -304,6 +318,7 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
               provider,
               model,
               pid,
+              prompt: prompt === undefined ? undefined : secrets.redact(prompt),
             })
           }).pipe(
             Effect.catchTag("SessionRunning", (e) =>

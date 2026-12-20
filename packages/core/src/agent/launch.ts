@@ -138,7 +138,13 @@ export const sessionCommand = Effect.fn("sessionCommand")(function* <E, R>(input
     ...(saved.process !== undefined && { [PROCESS_ID_ENV]: String(saved.process) }),
   }
 
-  const message = input.message ?? (saved.firstInput === undefined ? undefined : withTask(promptText, saved.firstInput))
+  const message =
+    input.message ??
+    (saved.firstInput === undefined
+      ? undefined
+      : adapter.systemPromptInPrompt
+        ? withTask(promptText, saved.firstInput)
+        : saved.firstInput)
 
   const launchInput = {
     worktreeDir: input.worktree ?? input.root,
