@@ -37,10 +37,11 @@ afterEach(async () => {
   mounted.length = 0
 })
 
-const memoryStore = () => {
+const memoryStore = (demoOnly = false) => {
   const saved: Credentials[] = []
 
   const store: CredentialStore = {
+    demoOnly,
     read: async () => saved.at(-1) ?? null,
     write: async (credentials) => {
       saved.push(credentials)
@@ -74,8 +75,8 @@ describe("phone app", () => {
     expect(saved).toEqual([{ url: "http://192.168.1.20:4096", token: "secret" }])
   })
 
-  it("opens the demo without a server", async () => {
-    const { saved, store } = memoryStore()
+  it("opens the demo without a server; the web preview offers only the demo", async () => {
+    const { saved, store } = memoryStore(true)
 
     render(
       <ThemeProvider>
@@ -86,6 +87,7 @@ describe("phone app", () => {
     )
 
     await userEvent.setup().click(await screen.findByRole("button", { name: "Try the demo" }))
+    expect(screen.queryByLabelText("Server URL")).toBeNull()
 
     expect(await screen.findByRole("button", { name: "vibest" })).toBeTruthy()
     expect(saved[0]?.url).toBe("demo")

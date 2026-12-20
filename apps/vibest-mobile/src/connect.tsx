@@ -38,17 +38,23 @@ export function Connect({ store, onConnected }: { store: CredentialStore; onConn
           Connect
         </Text>
         <Text style={[styles.lead, { color: theme.mutedForeground }]}>
-          Connect to a vibest server on your network, or look around in the demo.
+          {store.demoOnly
+            ? "The web preview runs the demo only. Connect to a server from the phone app."
+            : "Connect to a vibest server on your network, or look around in the demo."}
         </Text>
       </View>
-      <Section footer={error === "" ? "Pairing by QR code comes later." : error} title="Server">
-        <Field label="Server URL" onChange={setUrl} placeholder="http://192.168.1.20:4096" url value={url} />
-        <Field label="Token" onChange={setToken} secret value={token} />
-      </Section>
+      {store.demoOnly ? null : (
+        <Section footer={error === "" ? "Pairing by QR code comes later." : error} title="Server">
+          <Field label="Server URL" onChange={setUrl} placeholder="http://192.168.1.20:4096" url value={url} />
+          <Field label="Token" onChange={setToken} secret value={token} />
+        </Section>
+      )}
       <View style={styles.actions}>
-        <Button disabled={busy} onPress={() => save(url, token)}>
-          Connect
-        </Button>
+        {store.demoOnly ? null : (
+          <Button disabled={busy} onPress={() => save(url, token)}>
+            Connect
+          </Button>
+        )}
         <Ghost disabled={busy} onPress={() => save(DEMO_URL, "demo")}>
           Try the demo
         </Ghost>

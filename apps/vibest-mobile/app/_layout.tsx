@@ -4,7 +4,7 @@ import { LogBox } from "react-native"
 import { SafeAreaProvider } from "react-native-safe-area-context"
 
 import { Connection } from "../src/connection.tsx"
-import { deviceStore } from "../src/credentials.ts"
+import { deviceStore } from "../src/credentials"
 import { detailStack } from "../src/platform.ts"
 import { ThemeProvider, useTheme } from "../src/theme.ts"
 
