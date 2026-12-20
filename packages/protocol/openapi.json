@@ -20630,12 +20630,12 @@
         ]
       }
     },
-    "/api/experimental/attention/{attentionId}/ui": {
+    "/api/attention/{attentionId}/ui": {
       "get": {
         "tags": [
           "attention"
         ],
-        "operationId": "experimental.attention.ui",
+        "operationId": "attention.ui",
         "parameters": [
           {
             "name": "attentionId",

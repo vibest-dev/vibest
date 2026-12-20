@@ -13504,7 +13504,7 @@
     "attention.list": {
       "$ref": "#/components/schemas/AttentionPage"
     },
-    "experimental.attention.ui": {
+    "attention.ui": {
       "$ref": "#/components/schemas/AttentionUiMessages"
     },
     "attention.resolve": {

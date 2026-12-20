@@ -118,8 +118,8 @@ export const attentionUi = async (
   projectId: string,
   environmentId: string,
   attentionId: string,
-): Promise<Success<"experimental.attention.ui"> | null> =>
-  call("experimental.attention.ui", { params: { attentionId }, projectId, environmentId })
+): Promise<Success<"attention.ui"> | null> =>
+  call("attention.ui", { params: { attentionId }, projectId, environmentId })
 
 export interface ProjectSnapshot {
   readonly issues: VibestIssue[]

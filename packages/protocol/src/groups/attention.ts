@@ -45,7 +45,7 @@ const endpoints = HttpApiGroup.make("server.attention").add(
       },
     }),
   ),
-  HttpApiEndpoint.get("experimental.attention.ui", "/api/experimental/attention/:attentionId/ui", {
+  HttpApiEndpoint.get("attention.ui", "/api/attention/:attentionId/ui", {
     params: refParam,
     headers: ProjectHeaders,
     success: Attention.Messages,
