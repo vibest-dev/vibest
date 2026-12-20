@@ -56,7 +56,7 @@ export interface Interface {
   }
 }
 
-export class Service extends Context.Service<Service, Interface>()("vibest/Integrations") {}
+export class Service extends Context.Service<Service, Interface>()("@vibest/Integrations") {}
 
 const ATTEMPT_LIFETIME = Duration.minutes(10)
 

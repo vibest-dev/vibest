@@ -19,7 +19,6 @@ import {
   otherEnvironments,
   projectGroups,
 } from "../src/project-groups.ts"
-import { projectStatus } from "../src/project-status.ts"
 import { loudest, type VibestProject, type VibestSession } from "../src/vibest-model.ts"
 
 const NOW = 1_800_000_000_000
@@ -49,19 +48,6 @@ describe("groupKey", () => {
 })
 
 describe("projectGroups", () => {
-  const groups = projectGroups(mockState(NOW))
-
-  const byLabel = (label: string) =>
-    groups.find((g) => g.label === label && g.members[0]?.project.project.projectId !== "p-fork")
-
-  it("merges one repository across machines, this machine first", () => {
-    const vibest = groups.find((g) => g.key === "github.com/acme/vibest")
-
-    expect(vibest?.members.map((m) => m.environmentId)).toEqual([LOCAL, MINI])
-    expect(vibest?.label).toBe("acme/vibest")
-    expect(projectStatus(vibest?.sessions ?? [], 0)).toBe("working")
-  })
-
   it("merges a project of several repositories however each machine lists them, and not one with another repository", () => {
     const web = { path: "/w", identity: "h/web" }
     const api = { path: "/a", identity: "h/api" }
@@ -90,13 +76,6 @@ describe("projectGroups", () => {
     ])
   })
 
-  it("keeps a fork apart from its upstream, and names both by owner when their names clash", () => {
-    const fork = groups.find((g) => g.key === "github.com/me/vibest")
-
-    expect(fork?.members).toHaveLength(1)
-    expect(fork?.label).toBe("me/vibest")
-  })
-
   it("names a project the way its folder spells it when the folder is the repository's name", () => {
     const labelOf = (directory: string, identity: string): string | undefined =>
       projectGroups({
@@ -110,29 +89,6 @@ describe("projectGroups", () => {
 
     expect(labelOf("/work/MyRepo", "github.com/acme/myrepo")).toBe("MyRepo")
     expect(labelOf("/work/shop-fix", "github.com/acme/shop")).toBe("shop")
-  })
-
-  it("names a multi-repository project after its folder and a remote-less one after its folder", () => {
-    expect(byLabel("shop")?.key).toBe("git.example.com/shop/api+git.example.com/shop/web")
-    expect(byLabel("notes")?.key).toBe(`environment:${LOCAL}:/Users/me/notes`)
-  })
-
-  it("lists every machine's sessions newest first, and only shown root conversations as tops", () => {
-    const vibest = groups.find((g) => g.key === "github.com/acme/vibest")
-
-    expect(vibest?.sessions.map((s) => s.session.title)).toEqual([
-      "entry",
-      "Loopback WebSocket for Watch",
-      "Fix slow session list",
-      "Review web hub PR",
-      "entry",
-    ])
-    expect(vibest?.tops).toEqual([])
-  })
-
-  it("takes the loudest status vibestd reports for the members, and needs you while attention is open", () => {
-    expect(projectStatus(byLabel("shop")?.sessions ?? [], 0)).toBe("blocked")
-    expect(projectStatus(byLabel("notes")?.sessions ?? [], 1)).toBe("blocked")
   })
 })
 

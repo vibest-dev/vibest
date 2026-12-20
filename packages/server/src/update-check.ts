@@ -6,6 +6,6 @@ export * as UpdateCheck from "./update-check.ts"
 
 export type Interface = Effect.Effect<Server.Update>
 
-export class Service extends Context.Service<Service, Interface>()("vibest/UpdateCheck") {}
+export class Service extends Context.Service<Service, Interface>()("@vibest/server/UpdateCheck") {}
 
 export const node = LayerNode.unbound(Service)

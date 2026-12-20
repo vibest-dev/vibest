@@ -1,0 +1,181 @@
+//! The window in a headless GPUI test window, fed snapshots the connection loop makes from state fixtures through the
+//! fake Api: no vibestd, no ~/.vibest.
+
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::time::Duration;
+
+use gpui_kit::base::Root;
+use gpui_kit::test::TestWindowExt;
+use gpui_kit::{AppContext, Entity, TestAppContext, WindowHandle, px, size};
+use tokio::sync::Notify;
+use vibest_desktop::fake::FakeApi;
+use vibest_desktop::live::{Live, Problem, Snapshot};
+use vibest_desktop::model;
+use vibest_desktop::ui::{Desktop, Page, Start, Tab};
+
+/// What the connection loop shows once it has read every list of a fixture.
+fn snapshot_of(name: &str) -> Snapshot {
+    let path = format!(
+        "{}/../../../../packages/state/fixtures/{name}.json",
+        env!("CARGO_MANIFEST_DIR")
+    );
+    let fixture = serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap();
+    runtime.block_on(tokio::task::LocalSet::new().run_until(async {
+        let api = FakeApi::from_state_fixture(&fixture).unwrap();
+        let (live, mut snapshots) = Live::new(api, Duration::from_secs(3600), Arc::new(Notify::new()));
+        tokio::task::spawn_local(live.run());
+        loop {
+            snapshots.changed().await.unwrap();
+            if snapshots.borrow().state.note.is_empty() {
+                tokio::time::sleep(Duration::from_millis(20)).await;
+                return snapshots.borrow().clone();
+            }
+        }
+    }))
+}
+
+fn open(cx: &mut TestAppContext, snapshot: Snapshot, start: Start) -> (WindowHandle<Root>, Entity<Desktop>) {
+    cx.update(gpui_kit::init);
+    let mut desktop = None;
+    let window = cx.open_window(size(px(1100.), px(720.)), |window, cx| {
+        let view = cx.new(|_| Desktop::new(snapshot, start));
+        desktop = Some(view.clone());
+        Root::new(view, window, cx)
+    });
+    (window, desktop.unwrap())
+}
+
+fn no_start() -> Start {
+    Arc::new(|| {})
+}
+
+#[gpui_kit::test]
+fn the_sidebar_opens_a_project_merged_across_machines_and_its_tabs(cx: &mut TestAppContext) {
+    let snapshot = snapshot_of("machines");
+    let groups = model::groups(&snapshot);
+    let merged = groups
+        .iter()
+        .find(|g| g.members.len() > 1)
+        .expect("a project on two machines");
+    assert_eq!(model::elsewhere(merged).as_deref(), Some("Also on mac-mini"));
+    let key = merged.key.clone();
+    let (window, desktop) = open(cx, snapshot, no_start());
+    cx.update_window(window.into(), |_, window, cx| {
+        window.render_frame(cx);
+        window.click(format!("project-{key}"), cx);
+        assert_eq!(
+            desktop.read(cx).page(),
+            &Page::Project {
+                key: key.clone(),
+                tab: Tab::Overview
+            }
+        );
+        window.click("tab-agents", cx);
+        assert_eq!(
+            desktop.read(cx).page(),
+            &Page::Project {
+                key: key.clone(),
+                tab: Tab::Agents
+            }
+        );
+        window.click("tab-issues", cx);
+        assert_eq!(
+            desktop.read(cx).page(),
+            &Page::Project {
+                key: key.clone(),
+                tab: Tab::Issues
+            }
+        );
+    })
+    .unwrap();
+}
+
+#[gpui_kit::test]
+fn attention_lists_every_open_request(cx: &mut TestAppContext) {
+    let snapshot = snapshot_of("attention");
+    let groups = model::groups(&snapshot);
+    let open: Vec<String> = model::open_asks(&snapshot, &groups)
+        .iter()
+        .map(|a| a.ask.info.attention_id.to_string())
+        .collect();
+    assert!(open.len() > 1);
+    let (window, desktop) = open_window(cx, snapshot);
+    cx.update_window(window.into(), |_, window, cx| {
+        window.render_frame(cx);
+        window.click("attention", cx);
+        assert_eq!(desktop.read(cx).page(), &Page::Attention);
+        for id in &open {
+            assert!(window.try_find(format!("ask-{id}")).is_some(), "{id} is shown");
+        }
+    })
+    .unwrap();
+}
+
+fn open_window(cx: &mut TestAppContext, snapshot: Snapshot) -> (WindowHandle<Root>, Entity<Desktop>) {
+    open(cx, snapshot, no_start())
+}
+
+#[gpui_kit::test]
+fn start_vibest_runs_once_from_the_not_running_banner(cx: &mut TestAppContext) {
+    let started = Arc::new(AtomicUsize::new(0));
+    let count = started.clone();
+    let snapshot = Snapshot {
+        problem: Some(Problem::NotRunning),
+        ..Snapshot::default()
+    };
+    let (window, _) = open(
+        cx,
+        snapshot,
+        Arc::new(move || {
+            count.fetch_add(1, Ordering::Relaxed);
+        }),
+    );
+    cx.update_window(window.into(), |_, window, cx| {
+        window.render_frame(cx);
+        window.click("start-vibest", cx);
+    })
+    .unwrap();
+    assert_eq!(started.load(Ordering::Relaxed), 1);
+}
+
+#[gpui_kit::test]
+fn a_refusal_shows_what_to_run(cx: &mut TestAppContext) {
+    let snapshot = Snapshot {
+        problem: Some(Problem::Refused {
+            message: "vibest is newer than this app.".into(),
+            action: Some("vibest upgrade".into()),
+        }),
+        ..Snapshot::default()
+    };
+    let (window, _) = open_window(cx, snapshot);
+    cx.update_window(window.into(), |_, window, cx| {
+        window.render_frame(cx);
+        assert!(window.try_find("refused").is_some());
+        assert!(window.try_find("start-vibest").is_none());
+    })
+    .unwrap();
+}
+
+#[gpui_kit::test]
+fn the_title_bar_toggle_hides_and_shows_the_sidebar(cx: &mut TestAppContext) {
+    let snapshot = snapshot_of("machines");
+    let first = format!("project-{}", model::groups(&snapshot)[0].key);
+    let (window, _) = open_window(cx, snapshot);
+    cx.update_window(window.into(), |_, window, cx| {
+        window.render_frame(cx);
+        assert!(window.try_find(first.clone()).is_some());
+        window.click("toggle-sidebar", cx);
+        window.render_frame(cx);
+        assert!(window.try_find(first.clone()).is_none());
+        assert!(window.try_find("attention").is_none());
+        window.click("toggle-sidebar", cx);
+        window.render_frame(cx);
+        assert!(window.try_find(first.clone()).is_some());
+    })
+    .unwrap();
+}

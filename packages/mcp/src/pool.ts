@@ -52,7 +52,7 @@ export interface Interface {
   readonly activeSlotCount: Effect.Effect<number>
 }
 
-export class Service extends Context.Service<Service, Interface>()("@vibest/McpPool") {}
+export class Service extends Context.Service<Service, Interface>()("@vibest/mcp/McpPool") {}
 
 export const key = (input: {
   readonly config: Mcp.ServerConfig

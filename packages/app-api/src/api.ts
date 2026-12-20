@@ -39,23 +39,27 @@ const makeClient = HttpApiClient.make(WebApi)
 
 export type Client = Effect.Success<typeof makeClient>
 
-export class VibestClient extends Context.Service<VibestClient, Client>()("vibest/app/VibestClient") {}
+export class VibestClient extends Context.Service<VibestClient, Client>()("@vibest/app-api/VibestClient") {}
 
 export class LiveEvents extends Context.Service<
   LiveEvents,
   { readonly subscribe: Stream.Stream<EventStream.Item, unknown> }
->()("vibest/app/LiveEvents") {}
+>()("@vibest/app-api/LiveEvents") {}
 
-export class SignedOut extends Context.Service<SignedOut, { readonly expired: () => void }>()("vibest/app/SignedOut") {}
+export class SignedOut extends Context.Service<SignedOut, { readonly expired: () => void }>()(
+  "@vibest/app-api/SignedOut",
+) {}
 
 export interface Remote {
   readonly url?: string
   readonly token?: string
 }
 
-const Target = Context.Reference<Readonly<Record<string, string>>>("vibest/app/Target", { defaultValue: () => ({}) })
+const Target = Context.Reference<Readonly<Record<string, string>>>("@vibest/app-api/Target", {
+  defaultValue: () => ({}),
+})
 
-export const RemoteTarget = Context.Reference<Remote>("vibest/app/Remote", { defaultValue: () => ({}) })
+export const RemoteTarget = Context.Reference<Remote>("@vibest/app-api/Remote", { defaultValue: () => ({}) })
 
 const target = (environmentId: string, projectId?: string) => ({
   [ENVIRONMENT_ID_HEADER]: environmentId,

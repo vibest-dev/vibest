@@ -1,5 +1,4 @@
 import { ArchiveOutcome } from "@vibest/schema/archive"
-import { Layout } from "@vibest/schema/layout"
 import { RuntimeUnreachable } from "@vibest/schema/session"
 import { canonicalTarget } from "@vibest/schema/terminal"
 import { Clock, Duration, Effect, FileSystem, Option, Path } from "effect"
@@ -7,10 +6,12 @@ import { Clock, Duration, Effect, FileSystem, Option, Path } from "effect"
 import { awaitOn, Bus } from "../bus.ts"
 import { type SessionRow, runtimeOf, exitedAt } from "../database/rows.ts"
 import { listProjectRepositories, workspaceGit } from "../project/create.ts"
+import { ProjectStore } from "../project/store.ts"
 import { Processes, validPid } from "../runtime/processes.ts"
 import { agentState, formatTerminal, type Runtime, type Terminal } from "../runtime/registry.ts"
 import { gitState, mainCheckout, removeWorktree } from "../worktree.ts"
 import { Git } from "../worktree/git.ts"
+import { WorktreeLocation } from "../worktree/location.ts"
 import { SessionStore } from "./store.ts"
 import { removeLaunchFiles } from "./system-prompt.ts"
 
@@ -93,11 +94,12 @@ export interface ReleaseInput {
 
 export const make = Effect.gen(function* () {
   const sessionStore = yield* SessionStore.Service
-  const layout = yield* Layout
   const processes = yield* Processes.Service
   const fs = yield* FileSystem.FileSystem
   const path = yield* Path.Path
   const git = yield* Git.Service
+  const projectStore = yield* ProjectStore.Service
+  const location = yield* WorktreeLocation.Service
 
   const release = (input: ReleaseInput) =>
     Effect.gen(function* () {
@@ -191,14 +193,20 @@ export const make = Effect.gen(function* () {
         }
       }
 
-      const managedWorktree = worktree.startsWith(`${layout.worktrees}/`)
+      const projectDirectory = yield* projectStore.projectDirectory(session.projectId)
+      const roots = yield* location.roots(projectDirectory)
+      const managedWorktree = yield* location.managed(worktree, projectDirectory)
 
       const confirmed =
         pane === "kept"
           ? { state: "unknown" as const, why: "its terminal was not closed, so nothing is proven" }
-          : managedWorktree
-            ? yield* confirmExited
-            : { state: "exited" as const, why: "" }
+          : !managedWorktree
+            ? { state: "exited" as const, why: "" }
+            : owned === undefined
+              ? yield* confirmExited
+              : survivors.length > 0
+                ? { state: "alive" as const, why: `process ${survivors.join(", ")} of ${id} still runs` }
+                : { state: "exited" as const, why: "" }
 
       const ownState = (): ProcessState => {
         if (exitedAt(session) !== null) return "exited"
@@ -235,8 +243,7 @@ export const make = Effect.gen(function* () {
       const keepWorktree = Effect.gen(function* () {
         if (input.keepWorktree) return "worktree kept as asked (--keep-worktree)"
 
-        if (!worktree.startsWith(layout.worktrees + "/"))
-          return `${worktree} is not under ${layout.worktrees}; left alone`
+        if (!managedWorktree) return `${worktree} is not under ${roots.join(" or ")}; left alone`
 
         const sharing = (live: ReadonlyArray<string>) =>
           live.length > 0 ? `worktree kept: session ${live.join(", ")} still works in it` : undefined

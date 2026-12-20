@@ -1,7 +1,6 @@
 import { ID } from "@vibest/schema/id"
 import { Option, Schema } from "effect"
 
-export const ALLOCATION_LEAF = /^[0-9a-f]{4}$/
 export const ALLOCATION_NAME_ATTEMPTS = 16
 
 export const hostPlatform = Schema.decodeUnknownOption(

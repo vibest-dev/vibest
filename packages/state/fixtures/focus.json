@@ -1,0 +1,907 @@
+{
+  "description": "Agents ordered by their own status, the stuck first, the finished set apart, each with who started it, its role and its issues; the focus says first what waits for the person, then what is ready to review, then what is working; and says so when nothing needs the person.",
+  "steps": [
+    {
+      "inventory": {
+        "environmentId": "00000000-0000-4000-8000-000000000001",
+        "data": []
+      }
+    },
+    {
+      "event": {
+        "type": "server.connected",
+        "data": {
+          "stream": "s1"
+        },
+        "eventId": "evt_000000000001FixtureFixture",
+        "createdAt": 1,
+        "environmentId": "00000000-0000-4000-8000-000000000001"
+      },
+      "now": 1800000000000
+    },
+    {
+      "lists": {
+        "environmentId": "00000000-0000-4000-8000-000000000001",
+        "projects": [
+          {
+            "projectId": "prj_00000000000bFixtureFixture",
+            "directory": "/work/cards",
+            "archivedAt": null,
+            "repositories": [
+              {
+                "path": "/work/cards",
+                "identity": "h/cards"
+              }
+            ]
+          },
+          {
+            "projectId": "prj_00000000000cFixtureFixture",
+            "directory": "/work/focus",
+            "archivedAt": null,
+            "repositories": [
+              {
+                "path": "/work/focus",
+                "identity": "h/focus"
+              }
+            ]
+          },
+          {
+            "projectId": "prj_00000000000dFixtureFixture",
+            "directory": "/work/quiet",
+            "archivedAt": null,
+            "repositories": [
+              {
+                "path": "/work/quiet",
+                "identity": "h/quiet"
+              }
+            ]
+          },
+          {
+            "projectId": "prj_00000000000eFixtureFixture",
+            "directory": "/work/idle",
+            "archivedAt": null,
+            "repositories": [
+              {
+                "path": "/work/idle",
+                "identity": "h/idle"
+              }
+            ]
+          }
+        ],
+        "sessions": [
+          {
+            "environmentId": "00000000-0000-4000-8000-000000000001",
+            "sessionId": "ses_000000000015FixtureFixture",
+            "projectId": "prj_00000000000bFixtureFixture",
+            "parentSessionId": "ses_000000000063FixtureFixture",
+            "title": "Helper A",
+            "agent": "helper",
+            "harness": "pi",
+            "provider": null,
+            "model": null,
+            "runtime": "hc",
+            "directory": "/work",
+            "terminal": {
+              "runtime": "hc",
+              "target": {
+                "address": "t21"
+              }
+            },
+            "to": [],
+            "task": null,
+            "execution": null,
+            "state": "running",
+            "createdAt": 1799999700000,
+            "activeAt": 1799999700000
+          },
+          {
+            "environmentId": "00000000-0000-4000-8000-000000000001",
+            "sessionId": "ses_000000000016FixtureFixture",
+            "projectId": "prj_00000000000bFixtureFixture",
+            "parentSessionId": "ses_000000000063FixtureFixture",
+            "title": "Helper B",
+            "agent": "coordinator",
+            "harness": "pi",
+            "provider": null,
+            "model": null,
+            "runtime": "hc",
+            "directory": "/work",
+            "terminal": {
+              "runtime": "hc",
+              "target": {
+                "address": "t22"
+              }
+            },
+            "to": [],
+            "task": null,
+            "execution": null,
+            "state": "running",
+            "createdAt": 1799999940000,
+            "activeAt": 1799999940000
+          },
+          {
+            "environmentId": "00000000-0000-4000-8000-000000000001",
+            "sessionId": "ses_000000000017FixtureFixture",
+            "projectId": "prj_00000000000bFixtureFixture",
+            "parentSessionId": "ses_000000000016FixtureFixture",
+            "title": "Reviewer",
+            "agent": "coordinator",
+            "harness": "pi",
+            "provider": null,
+            "model": null,
+            "runtime": "hc",
+            "directory": "/work",
+            "terminal": {
+              "runtime": "hc",
+              "target": {
+                "address": "t23"
+              }
+            },
+            "to": [],
+            "task": null,
+            "execution": null,
+            "state": "running",
+            "createdAt": 1799999820000,
+            "activeAt": 1799999820000
+          },
+          {
+            "environmentId": "00000000-0000-4000-8000-000000000001",
+            "sessionId": "ses_000000000018FixtureFixture",
+            "projectId": "prj_00000000000bFixtureFixture",
+            "parentSessionId": "ses_000000000063FixtureFixture",
+            "title": "Helper D",
+            "agent": "coordinator",
+            "harness": "pi",
+            "provider": null,
+            "model": null,
+            "runtime": "hc",
+            "directory": "/work",
+            "terminal": {
+              "runtime": "hc",
+              "target": {
+                "address": "t24"
+              }
+            },
+            "to": [],
+            "task": null,
+            "execution": null,
+            "state": "running",
+            "createdAt": 1799999460000,
+            "activeAt": 1799999460000
+          },
+          {
+            "environmentId": "00000000-0000-4000-8000-000000000001",
+            "sessionId": "ses_00000000001fFixtureFixture",
+            "projectId": "prj_00000000000cFixtureFixture",
+            "parentSessionId": "ses_000000000063FixtureFixture",
+            "title": "Asker",
+            "agent": "coordinator",
+            "harness": "pi",
+            "provider": null,
+            "model": null,
+            "runtime": "hc",
+            "directory": "/work",
+            "terminal": {
+              "runtime": "hc",
+              "target": {
+                "address": "t31"
+              }
+            },
+            "to": [],
+            "task": null,
+            "execution": null,
+            "state": "running",
+            "createdAt": 1799999940000,
+            "activeAt": 1799999940000
+          },
+          {
+            "environmentId": "00000000-0000-4000-8000-000000000001",
+            "sessionId": "ses_000000000020FixtureFixture",
+            "projectId": "prj_00000000000cFixtureFixture",
+            "parentSessionId": "ses_000000000063FixtureFixture",
+            "title": "Stuck",
+            "agent": "coordinator",
+            "harness": "pi",
+            "provider": null,
+            "model": null,
+            "runtime": "hc",
+            "directory": "/work",
+            "terminal": {
+              "runtime": "hc",
+              "target": {
+                "address": "t32"
+              }
+            },
+            "to": [],
+            "task": null,
+            "execution": null,
+            "state": "running",
+            "createdAt": 1799999880000,
+            "activeAt": 1799999880000
+          },
+          {
+            "environmentId": "00000000-0000-4000-8000-000000000001",
+            "sessionId": "ses_000000000021FixtureFixture",
+            "projectId": "prj_00000000000cFixtureFixture",
+            "parentSessionId": "ses_000000000063FixtureFixture",
+            "title": "Finisher",
+            "agent": "coordinator",
+            "harness": "pi",
+            "provider": null,
+            "model": null,
+            "runtime": "hc",
+            "directory": "/work",
+            "terminal": {
+              "runtime": "hc",
+              "target": {
+                "address": "t33"
+              }
+            },
+            "to": [],
+            "task": null,
+            "execution": null,
+            "state": "running",
+            "createdAt": 1799999820000,
+            "activeAt": 1799999820000
+          },
+          {
+            "environmentId": "00000000-0000-4000-8000-000000000001",
+            "sessionId": "ses_000000000022FixtureFixture",
+            "projectId": "prj_00000000000cFixtureFixture",
+            "parentSessionId": "ses_000000000063FixtureFixture",
+            "title": "Old",
+            "agent": "coordinator",
+            "harness": "pi",
+            "provider": null,
+            "model": null,
+            "runtime": "hc",
+            "directory": "/work",
+            "terminal": {
+              "runtime": "hc",
+              "target": {
+                "address": "t34"
+              }
+            },
+            "to": [],
+            "task": null,
+            "execution": null,
+            "state": "running",
+            "createdAt": 1799999760000,
+            "activeAt": 1799999760000
+          },
+          {
+            "environmentId": "00000000-0000-4000-8000-000000000001",
+            "sessionId": "ses_000000000023FixtureFixture",
+            "projectId": "prj_00000000000cFixtureFixture",
+            "parentSessionId": "ses_000000000063FixtureFixture",
+            "title": "Runner",
+            "agent": "coordinator",
+            "harness": "pi",
+            "provider": null,
+            "model": null,
+            "runtime": "hc",
+            "directory": "/work",
+            "terminal": {
+              "runtime": "hc",
+              "target": {
+                "address": "t35"
+              }
+            },
+            "to": [],
+            "task": null,
+            "execution": null,
+            "state": "running",
+            "createdAt": 1799999700000,
+            "activeAt": 1799999700000
+          },
+          {
+            "environmentId": "00000000-0000-4000-8000-000000000001",
+            "sessionId": "ses_000000000029FixtureFixture",
+            "projectId": "prj_00000000000dFixtureFixture",
+            "parentSessionId": null,
+            "title": "Runner",
+            "agent": "coordinator",
+            "harness": "pi",
+            "provider": null,
+            "model": null,
+            "runtime": "hc",
+            "directory": "/work",
+            "terminal": {
+              "runtime": "hc",
+              "target": {
+                "address": "t41"
+              }
+            },
+            "to": [],
+            "task": null,
+            "execution": null,
+            "state": "running",
+            "createdAt": 1799999940000,
+            "activeAt": 1799999940000
+          },
+          {
+            "environmentId": "00000000-0000-4000-8000-000000000001",
+            "sessionId": "ses_00000000002aFixtureFixture",
+            "projectId": "prj_00000000000dFixtureFixture",
+            "parentSessionId": null,
+            "title": "Old",
+            "agent": "coordinator",
+            "harness": "pi",
+            "provider": null,
+            "model": null,
+            "runtime": "hc",
+            "directory": "/work",
+            "terminal": {
+              "runtime": "hc",
+              "target": {
+                "address": "t42"
+              }
+            },
+            "to": [],
+            "task": null,
+            "execution": null,
+            "state": "running",
+            "createdAt": 1799999880000,
+            "activeAt": 1799999880000
+          },
+          {
+            "environmentId": "00000000-0000-4000-8000-000000000001",
+            "sessionId": "ses_000000000033FixtureFixture",
+            "projectId": "prj_00000000000eFixtureFixture",
+            "parentSessionId": null,
+            "title": "Old",
+            "agent": "coordinator",
+            "harness": "pi",
+            "provider": null,
+            "model": null,
+            "runtime": "hc",
+            "directory": "/work",
+            "terminal": {
+              "runtime": "hc",
+              "target": {
+                "address": "t51"
+              }
+            },
+            "to": [],
+            "task": null,
+            "execution": null,
+            "state": "running",
+            "createdAt": 1799999940000,
+            "activeAt": 1799999940000
+          }
+        ],
+        "statuses": [
+          {
+            "environmentId": "00000000-0000-4000-8000-000000000001",
+            "sessionId": "ses_000000000015FixtureFixture",
+            "status": "idle",
+            "git": null
+          },
+          {
+            "environmentId": "00000000-0000-4000-8000-000000000001",
+            "sessionId": "ses_000000000016FixtureFixture",
+            "status": "working",
+            "git": null
+          },
+          {
+            "environmentId": "00000000-0000-4000-8000-000000000001",
+            "sessionId": "ses_000000000017FixtureFixture",
+            "status": "idle",
+            "git": null
+          },
+          {
+            "environmentId": "00000000-0000-4000-8000-000000000001",
+            "sessionId": "ses_000000000018FixtureFixture",
+            "status": "blocked",
+            "git": null
+          },
+          {
+            "environmentId": "00000000-0000-4000-8000-000000000001",
+            "sessionId": "ses_00000000001fFixtureFixture",
+            "status": "working",
+            "git": null
+          },
+          {
+            "environmentId": "00000000-0000-4000-8000-000000000001",
+            "sessionId": "ses_000000000020FixtureFixture",
+            "status": "blocked",
+            "git": null
+          },
+          {
+            "environmentId": "00000000-0000-4000-8000-000000000001",
+            "sessionId": "ses_000000000021FixtureFixture",
+            "status": "idle",
+            "git": null
+          },
+          {
+            "environmentId": "00000000-0000-4000-8000-000000000001",
+            "sessionId": "ses_000000000022FixtureFixture",
+            "status": "idle",
+            "git": null
+          },
+          {
+            "environmentId": "00000000-0000-4000-8000-000000000001",
+            "sessionId": "ses_000000000023FixtureFixture",
+            "status": "working",
+            "git": null
+          },
+          {
+            "environmentId": "00000000-0000-4000-8000-000000000001",
+            "sessionId": "ses_000000000029FixtureFixture",
+            "status": "working",
+            "git": null
+          },
+          {
+            "environmentId": "00000000-0000-4000-8000-000000000001",
+            "sessionId": "ses_00000000002aFixtureFixture",
+            "status": "idle",
+            "git": null
+          },
+          {
+            "environmentId": "00000000-0000-4000-8000-000000000001",
+            "sessionId": "ses_000000000033FixtureFixture",
+            "status": "idle",
+            "git": null
+          }
+        ],
+        "harnesses": []
+      },
+      "now": 1800000000000
+    }
+  ],
+  "issues": {
+    "00000000-0000-4000-8000-000000000001": [
+      {
+        "issueId": "iss_000000000002FixtureFixture",
+        "projectId": "prj_00000000000bFixtureFixture",
+        "number": 2,
+        "title": "Issue 2",
+        "status": "in_progress",
+        "sessions": [
+          {
+            "environmentId": "00000000-0000-4000-8000-000000000001",
+            "sessionId": "ses_000000000015FixtureFixture"
+          }
+        ],
+        "artifacts": [],
+        "createdAt": 1,
+        "updatedAt": 1
+      },
+      {
+        "issueId": "iss_000000000001FixtureFixture",
+        "projectId": "prj_00000000000bFixtureFixture",
+        "number": 1,
+        "title": "Issue 1",
+        "status": "in_progress",
+        "sessions": [
+          {
+            "environmentId": "00000000-0000-4000-8000-000000000001",
+            "sessionId": "ses_000000000016FixtureFixture"
+          }
+        ],
+        "artifacts": [],
+        "createdAt": 1,
+        "updatedAt": 1
+      },
+      {
+        "issueId": "iss_000000000003FixtureFixture",
+        "projectId": "prj_00000000000bFixtureFixture",
+        "number": 3,
+        "title": "Issue 3",
+        "status": "in_progress",
+        "sessions": [
+          {
+            "environmentId": "00000000-0000-4000-8000-000000000001",
+            "sessionId": "ses_000000000015FixtureFixture"
+          }
+        ],
+        "artifacts": [],
+        "createdAt": 1,
+        "updatedAt": 1
+      },
+      {
+        "issueId": "iss_000000000004FixtureFixture",
+        "projectId": "prj_00000000000cFixtureFixture",
+        "number": 4,
+        "title": "Issue 4",
+        "status": "in_progress",
+        "sessions": [
+          {
+            "environmentId": "00000000-0000-4000-8000-000000000001",
+            "sessionId": "ses_00000000001fFixtureFixture"
+          }
+        ],
+        "artifacts": [],
+        "createdAt": 1,
+        "updatedAt": 1
+      },
+      {
+        "issueId": "iss_000000000005FixtureFixture",
+        "projectId": "prj_00000000000cFixtureFixture",
+        "number": 5,
+        "title": "Issue 5",
+        "status": "in_review",
+        "sessions": [
+          {
+            "environmentId": "00000000-0000-4000-8000-000000000001",
+            "sessionId": "ses_000000000021FixtureFixture"
+          }
+        ],
+        "artifacts": [],
+        "createdAt": 1,
+        "updatedAt": 1
+      },
+      {
+        "issueId": "iss_000000000006FixtureFixture",
+        "projectId": "prj_00000000000cFixtureFixture",
+        "number": 6,
+        "title": "Issue 6",
+        "status": "done",
+        "sessions": [
+          {
+            "environmentId": "00000000-0000-4000-8000-000000000001",
+            "sessionId": "ses_000000000022FixtureFixture"
+          }
+        ],
+        "artifacts": [],
+        "createdAt": 1,
+        "updatedAt": 1
+      }
+    ]
+  },
+  "attention": {
+    "00000000-0000-4000-8000-000000000001": [
+      {
+        "attentionId": "att_000000000002FixtureFixture",
+        "projectId": "prj_00000000000cFixtureFixture",
+        "sessionId": "ses_00000000001fFixtureFixture",
+        "issueId": null,
+        "summary": "Which branch?",
+        "ui": null,
+        "createdAt": 1,
+        "updatedAt": 1,
+        "resolvedAt": null
+      }
+    ]
+  },
+  "expect": {
+    "note": "",
+    "sidebar": [
+      {
+        "key": "h/cards",
+        "label": "cards",
+        "mark": {
+          "text": "CS",
+          "color": "#8b7cf6"
+        },
+        "members": [
+          {
+            "environmentId": "00000000-0000-4000-8000-000000000001",
+            "projectId": "prj_00000000000bFixtureFixture",
+            "label": null,
+            "status": "blocked",
+            "statusLabel": "Needs you"
+          }
+        ],
+        "tops": [
+          "00000000-0000-4000-8000-000000000001:ses_000000000015FixtureFixture",
+          "00000000-0000-4000-8000-000000000001:ses_000000000016FixtureFixture",
+          "00000000-0000-4000-8000-000000000001:ses_000000000018FixtureFixture"
+        ],
+        "sessions": [
+          "00000000-0000-4000-8000-000000000001:ses_000000000016FixtureFixture",
+          "00000000-0000-4000-8000-000000000001:ses_000000000017FixtureFixture",
+          "00000000-0000-4000-8000-000000000001:ses_000000000015FixtureFixture",
+          "00000000-0000-4000-8000-000000000001:ses_000000000018FixtureFixture"
+        ]
+      },
+      {
+        "key": "h/focus",
+        "label": "focus",
+        "mark": {
+          "text": "FS",
+          "color": "#3fae6a"
+        },
+        "members": [
+          {
+            "environmentId": "00000000-0000-4000-8000-000000000001",
+            "projectId": "prj_00000000000cFixtureFixture",
+            "label": null,
+            "status": "blocked",
+            "statusLabel": "Needs you"
+          }
+        ],
+        "tops": [
+          "00000000-0000-4000-8000-000000000001:ses_00000000001fFixtureFixture",
+          "00000000-0000-4000-8000-000000000001:ses_000000000021FixtureFixture",
+          "00000000-0000-4000-8000-000000000001:ses_000000000022FixtureFixture",
+          "00000000-0000-4000-8000-000000000001:ses_000000000023FixtureFixture",
+          "00000000-0000-4000-8000-000000000001:ses_000000000020FixtureFixture"
+        ],
+        "sessions": [
+          "00000000-0000-4000-8000-000000000001:ses_00000000001fFixtureFixture",
+          "00000000-0000-4000-8000-000000000001:ses_000000000020FixtureFixture",
+          "00000000-0000-4000-8000-000000000001:ses_000000000021FixtureFixture",
+          "00000000-0000-4000-8000-000000000001:ses_000000000022FixtureFixture",
+          "00000000-0000-4000-8000-000000000001:ses_000000000023FixtureFixture"
+        ]
+      },
+      {
+        "key": "h/quiet",
+        "label": "quiet",
+        "mark": {
+          "text": "QT",
+          "color": "#22a99a"
+        },
+        "members": [
+          {
+            "environmentId": "00000000-0000-4000-8000-000000000001",
+            "projectId": "prj_00000000000dFixtureFixture",
+            "label": null,
+            "status": "working",
+            "statusLabel": "Working"
+          }
+        ],
+        "tops": [
+          "00000000-0000-4000-8000-000000000001:ses_00000000002aFixtureFixture",
+          "00000000-0000-4000-8000-000000000001:ses_000000000029FixtureFixture"
+        ],
+        "sessions": [
+          "00000000-0000-4000-8000-000000000001:ses_000000000029FixtureFixture",
+          "00000000-0000-4000-8000-000000000001:ses_00000000002aFixtureFixture"
+        ]
+      },
+      {
+        "key": "h/idle",
+        "label": "idle",
+        "mark": {
+          "text": "IE",
+          "color": "#22a99a"
+        },
+        "members": [
+          {
+            "environmentId": "00000000-0000-4000-8000-000000000001",
+            "projectId": "prj_00000000000eFixtureFixture",
+            "label": null,
+            "status": "idle",
+            "statusLabel": null
+          }
+        ],
+        "tops": [
+          "00000000-0000-4000-8000-000000000001:ses_000000000033FixtureFixture"
+        ],
+        "sessions": [
+          "00000000-0000-4000-8000-000000000001:ses_000000000033FixtureFixture"
+        ]
+      }
+    ],
+    "projects": {
+      "00000000-0000-4000-8000-000000000001:prj_00000000000bFixtureFixture": {
+        "cards": {
+          "active": [
+            {
+              "session": "00000000-0000-4000-8000-000000000001:ses_000000000018FixtureFixture",
+              "status": "blocked",
+              "role": "coordinator",
+              "startedBy": null,
+              "issues": []
+            },
+            {
+              "session": "00000000-0000-4000-8000-000000000001:ses_000000000016FixtureFixture",
+              "status": "working",
+              "role": "coordinator",
+              "startedBy": null,
+              "issues": [
+                1
+              ]
+            }
+          ],
+          "finished": [
+            {
+              "session": "00000000-0000-4000-8000-000000000001:ses_000000000017FixtureFixture",
+              "status": "idle",
+              "role": "coordinator",
+              "startedBy": "Helper B",
+              "issues": []
+            },
+            {
+              "session": "00000000-0000-4000-8000-000000000001:ses_000000000015FixtureFixture",
+              "status": "idle",
+              "role": "helper",
+              "startedBy": null,
+              "issues": [
+                2,
+                3
+              ]
+            }
+          ]
+        },
+        "focus": {
+          "status": "blocked",
+          "headline": "1 waiting for you",
+          "needsYou": [
+            {
+              "kind": "session",
+              "id": "00000000-0000-4000-8000-000000000001:ses_000000000018FixtureFixture",
+              "title": "Helper D is waiting for you",
+              "detail": "",
+              "session": "00000000-0000-4000-8000-000000000001:ses_000000000018FixtureFixture"
+            }
+          ],
+          "toReview": [],
+          "working": [
+            {
+              "kind": "session",
+              "id": "00000000-0000-4000-8000-000000000001:ses_000000000016FixtureFixture",
+              "title": "Helper B",
+              "detail": "I-1",
+              "session": "00000000-0000-4000-8000-000000000001:ses_000000000016FixtureFixture"
+            }
+          ]
+        }
+      },
+      "00000000-0000-4000-8000-000000000001:prj_00000000000cFixtureFixture": {
+        "cards": {
+          "active": [
+            {
+              "session": "00000000-0000-4000-8000-000000000001:ses_000000000020FixtureFixture",
+              "status": "blocked",
+              "role": "coordinator",
+              "startedBy": null,
+              "issues": []
+            },
+            {
+              "session": "00000000-0000-4000-8000-000000000001:ses_00000000001fFixtureFixture",
+              "status": "working",
+              "role": "coordinator",
+              "startedBy": null,
+              "issues": [
+                4
+              ]
+            },
+            {
+              "session": "00000000-0000-4000-8000-000000000001:ses_000000000023FixtureFixture",
+              "status": "working",
+              "role": "coordinator",
+              "startedBy": null,
+              "issues": []
+            }
+          ],
+          "finished": [
+            {
+              "session": "00000000-0000-4000-8000-000000000001:ses_000000000021FixtureFixture",
+              "status": "idle",
+              "role": "coordinator",
+              "startedBy": null,
+              "issues": [
+                5
+              ]
+            },
+            {
+              "session": "00000000-0000-4000-8000-000000000001:ses_000000000022FixtureFixture",
+              "status": "idle",
+              "role": "coordinator",
+              "startedBy": null,
+              "issues": [
+                6
+              ]
+            }
+          ]
+        },
+        "focus": {
+          "status": "blocked",
+          "headline": "2 waiting for you",
+          "needsYou": [
+            {
+              "kind": "attention",
+              "id": "att_000000000002FixtureFixture",
+              "title": "Which branch?",
+              "detail": "Asker",
+              "session": "00000000-0000-4000-8000-000000000001:ses_00000000001fFixtureFixture"
+            },
+            {
+              "kind": "session",
+              "id": "00000000-0000-4000-8000-000000000001:ses_000000000020FixtureFixture",
+              "title": "Stuck is waiting for you",
+              "detail": "",
+              "session": "00000000-0000-4000-8000-000000000001:ses_000000000020FixtureFixture"
+            }
+          ],
+          "toReview": [
+            {
+              "kind": "issue",
+              "id": "iss_000000000005FixtureFixture",
+              "title": "I-5 Issue 5",
+              "detail": "In review",
+              "session": "00000000-0000-4000-8000-000000000001:ses_000000000021FixtureFixture"
+            }
+          ],
+          "working": [
+            {
+              "kind": "session",
+              "id": "00000000-0000-4000-8000-000000000001:ses_000000000023FixtureFixture",
+              "title": "Runner",
+              "detail": "",
+              "session": "00000000-0000-4000-8000-000000000001:ses_000000000023FixtureFixture"
+            }
+          ]
+        }
+      },
+      "00000000-0000-4000-8000-000000000001:prj_00000000000dFixtureFixture": {
+        "cards": {
+          "active": [
+            {
+              "session": "00000000-0000-4000-8000-000000000001:ses_000000000029FixtureFixture",
+              "status": "working",
+              "role": "coordinator",
+              "startedBy": null,
+              "issues": []
+            }
+          ],
+          "finished": [
+            {
+              "session": "00000000-0000-4000-8000-000000000001:ses_00000000002aFixtureFixture",
+              "status": "idle",
+              "role": "coordinator",
+              "startedBy": null,
+              "issues": []
+            }
+          ]
+        },
+        "focus": {
+          "status": "working",
+          "headline": "Nothing needs you. 1 working",
+          "needsYou": [],
+          "toReview": [],
+          "working": [
+            {
+              "kind": "session",
+              "id": "00000000-0000-4000-8000-000000000001:ses_000000000029FixtureFixture",
+              "title": "Runner",
+              "detail": "",
+              "session": "00000000-0000-4000-8000-000000000001:ses_000000000029FixtureFixture"
+            }
+          ]
+        }
+      },
+      "00000000-0000-4000-8000-000000000001:prj_00000000000eFixtureFixture": {
+        "cards": {
+          "active": [],
+          "finished": [
+            {
+              "session": "00000000-0000-4000-8000-000000000001:ses_000000000033FixtureFixture",
+              "status": "idle",
+              "role": "coordinator",
+              "startedBy": null,
+              "issues": []
+            }
+          ]
+        },
+        "focus": {
+          "status": "idle",
+          "headline": "Nothing needs you",
+          "needsYou": [],
+          "toReview": [],
+          "working": []
+        }
+      }
+    },
+    "attention": [
+      {
+        "group": "h/focus",
+        "environmentId": "00000000-0000-4000-8000-000000000001",
+        "projectId": "prj_00000000000cFixtureFixture",
+        "attentionId": "att_000000000002FixtureFixture"
+      }
+    ],
+    "harnesses": [
+      {
+        "environmentId": "00000000-0000-4000-8000-000000000001",
+        "loading": false,
+        "failed": false,
+        "harnesses": []
+      }
+    ],
+    "replies": []
+  }
+}

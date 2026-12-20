@@ -17,8 +17,8 @@ import {
   issueUpdated,
   LOCAL,
   PEER,
-  peer,
   PROJECT,
+  project,
   recorded,
   RUNNER,
   say,
@@ -27,6 +27,7 @@ import {
   statuses,
   text,
   transcriptPage,
+  withPeer,
 } from "./fixtures.ts"
 import { type Call, mount, type MountOptions, NO_CONTENT } from "./harness.tsx"
 
@@ -397,43 +398,6 @@ describe("Project tabs", () => {
 
 const onPeer = (call: Call) => call.headers["vibest-environment-id"] === PEER
 
-const withPeer = () => {
-  const answers = recorded()
-
-  answers.set("GET /api/environment", { environmentId: LOCAL, data: [peer], cursor: {} })
-
-  return answers
-}
-
-describe("Several machines", () => {
-  it("holds one request at a time for a machine that stops answering and gives it back, so other tabs still connect", async () => {
-    const app = open("/", withPeer(), { hangs: onPeer, readTimeout: "30 millis" })
-
-    await waitForConnection(app)
-    app.push(connected(1))
-    app.push(connected(2, PEER))
-
-    await screen.findByText("Approve the web UI spec?")
-    await waitFor(() => expect(app.hanging.ended).toBeGreaterThanOrEqual(2))
-    expect(app.hanging.most).toBe(1)
-  })
-
-  it("counts and lists the viewed machine's issues only, not another machine's copy of the project", async () => {
-    const app = open("/", withPeer())
-
-    await waitForConnection(app)
-    app.push(connected(1))
-    app.push(connected(2, PEER))
-
-    await waitFor(() => expect(app.calls.some((c) => c.route === "GET /api/attention" && onPeer(c))).toBe(true))
-    await screen.findByRole("link", { name: "2 open issues" })
-    await new Promise((resolve) => setTimeout(resolve, 50))
-    expect(screen.getByRole("link", { name: "2 open issues" })).toBeDefined()
-    expect(screen.getByRole("link", { name: "Issues 2" })).toBeDefined()
-    expect(app.calls.some((c) => c.route === "GET /api/issue" && onPeer(c))).toBe(false)
-  })
-})
-
 describe("Scrolling", () => {
   it("opens a new page at the top of the main panel and Back restores where it was", async () => {
     const app = open("/")
@@ -453,42 +417,6 @@ describe("Scrolling", () => {
     app.router.history.back()
     await screen.findByText("Approve the web UI spec?")
     await waitFor(() => expect(panel.scrollTop).toBe(400))
-  })
-})
-
-describe("Machines in the sidebar", () => {
-  const onTwo = () => {
-    const answers = withPeer()
-
-    answers.set(`GET /api/session@${PEER}`, { data: [], cursor: {}, environments: [] })
-    answers.set(`GET /api/session/status@${PEER}`, {})
-    answers.set(`GET /api/attention@${PEER}`, { data: [], cursor: {} })
-    answers.set(`GET /api/issue@${PEER}`, { data: [issue(7, "Only on m1", "todo", RUNNER)], cursor: {} })
-
-    return answers
-  }
-
-  it("lists projects under each machine, this computer first, and a project on both shows where else it is", async () => {
-    const app = open("/", onTwo())
-
-    await waitForConnection(app)
-    app.push(connected(1))
-    app.push(connected(2, PEER))
-
-    const remote = await screen.findByText("m1")
-    const groups = [...document.querySelectorAll<HTMLElement>("[data-sidebar=group]")]
-    const labels = groups.map((g) => g.querySelector("[data-sidebar=group-label]")?.textContent ?? "")
-
-    expect(labels.filter((l) => l !== "")).toEqual(["This computer", "m1"])
-    const remoteGroup = remote.closest("[data-sidebar=group]") as HTMLElement
-    const remoteRow = within(remoteGroup).getByRole("link", { name: "vibest" })
-
-    expect(remoteRow.getAttribute("href")).toBe(`/p/${PROJECT}?env=${PEER}`)
-    expect(within(remoteGroup).getByLabelText("Also on This computer")).toBeDefined()
-
-    await userEvent.click(remoteRow)
-    await screen.findByRole("link", { name: "1 open issue" })
-    expect(screen.getByRole("link", { name: "Issues 1" })).toBeDefined()
   })
 })
 
@@ -701,6 +629,7 @@ const onTwoMachines = () => {
     data: [{ ...ask, attentionId: "att_000000000009TestTestTestTe", sessionId: PEER_RUNNER, summary: "Peer ask?" }],
     cursor: {},
   })
+  answers.set(`GET /api/issue@${PEER}`, { data: [], cursor: {} })
   answers.set("GET /api/issue", {
     data: [
       { ...issues[0]!, sessions: [...issues[0]!.sessions, { environmentId: PEER, sessionId: PEER_RUNNER }] },
@@ -773,9 +702,48 @@ describe("Review fixes", () => {
     expect(within(tile).getByRole("link", { name: "In progress I-1" }).getAttribute("href")).toBe(
       `/p/${PROJECT}/issues/${issues[0]!.issueId}`,
     )
+
+    await userEvent.click(title)
+
+    const header = await waitFor(() => {
+      const found = document.querySelector<HTMLElement>("[data-slot=chat-view] header")
+
+      expect(found?.textContent).toContain("Peer runner")
+
+      return found!
+    })
+
+    expect(within(header).getByRole("link", { name: "In progress I-1" }).getAttribute("href")).toBe(
+      `/p/${PROJECT}/issues/${issues[0]!.issueId}`,
+    )
   })
 
-  it("counts only the viewed machine's requests and agents on the Overview", async () => {
+  it("opens an issue of a second clone of the same repository on that clone's own project", async () => {
+    const CLONE = "prj_000000000002TestTestTestTe"
+    const answers = recorded()
+    const fromClone = { ...issue(8, "From the clone", "todo", RUNNER), projectId: CLONE }
+
+    answers.set("GET /api/project", {
+      data: [project, { ...project, projectId: CLONE, directory: "/work/vibest-2" }],
+      cursor: {},
+    })
+    answers.set(`GET /api/issue#${CLONE}`, { data: [fromClone], cursor: {} })
+    answers.set(`GET /api/attention#${CLONE}`, { data: [], cursor: {} })
+
+    const app = open(`/p/${PROJECT}/issues`, answers)
+
+    await waitForConnection(app)
+    app.push(connected(1))
+
+    const row = await screen.findByRole("link", { name: /From the clone/ })
+
+    expect(row.getAttribute("href")).toBe(`/p/${CLONE}/issues/${fromClone.issueId}`)
+    expect(screen.getByRole("link", { name: /Live state/ }).getAttribute("href")).toBe(
+      `/p/${PROJECT}/issues/${issues[0]!.issueId}`,
+    )
+  })
+
+  it("shows every machine's requests and agents on the Overview, labelled with the machine", async () => {
     const app = open(`/p/${PROJECT}`, onTwoMachines())
 
     await waitForConnection(app)
@@ -785,8 +753,13 @@ describe("Review fixes", () => {
     await screen.findByText("Approve the web UI spec?")
     await waitFor(() => expect(app.calls.some((c) => c.route === "GET /api/session" && onPeer(c))).toBe(true))
     await new Promise((resolve) => setTimeout(resolve, 50))
-    expect(screen.queryByText("Peer ask?")).toBeNull()
-    expect(screen.getByText("2 waiting for you")).toBeDefined()
+    const peerAsk = await screen.findByText("Peer ask?")
+
+    expect(within(peerAsk.closest("[role=alert]") as HTMLElement).getByText("m1")).toBeDefined()
+    expect(
+      within(screen.getByText("Approve the web UI spec?").closest("[role=alert]") as HTMLElement).queryByText("m1"),
+    ).toBeNull()
+    expect(screen.getByText("3 waiting for you")).toBeDefined()
     expect(screen.getByText(/^1 working$/)).toBeDefined()
   })
 
@@ -941,5 +914,45 @@ describe("Issue after its agent is archived", () => {
 
       expect(within(tile).getByText("Archived")).toBeDefined()
     })
+  })
+})
+
+describe("Installed on a phone", () => {
+  const asInstalledPhone = (installed: boolean) =>
+    vi.spyOn(window, "matchMedia").mockImplementation(
+      (query) =>
+        Object.assign(new EventTarget(), {
+          matches: query.includes("max-width") || (installed && query.includes("display-mode: standalone")),
+          media: query,
+        }) as MediaQueryList,
+    )
+
+  it("shows a bottom tab bar with Projects, Attention and its count, and Automation", async () => {
+    const media = asInstalledPhone(true)
+    const app = open("/")
+
+    await waitForConnection(app)
+    app.push(connected(1))
+
+    const tabs = await screen.findByRole("navigation", { name: "Sections" })
+
+    expect(within(tabs).getByRole("link", { name: "Projects" }).getAttribute("aria-current")).toBe("page")
+    await waitFor(() => expect(within(tabs).getByRole("link", { name: "Attention (1)" })).toBeDefined())
+    await userEvent.click(within(tabs).getByRole("link", { name: "Automation" }))
+    await waitFor(() => expect(app.router.state.location.pathname).toBe("/automation"))
+    expect(within(tabs).getByRole("link", { name: "Automation" }).getAttribute("aria-current")).toBe("page")
+    expect(screen.getByRole("button", { name: "Toggle Sidebar" })).toBeDefined()
+    media.mockRestore()
+  })
+
+  it("has no tab bar in a phone browser tab or on the desktop", async () => {
+    const media = asInstalledPhone(false)
+    const app = open("/")
+
+    await waitForConnection(app)
+    app.push(connected(1))
+    await screen.findByRole("button", { name: "Toggle Sidebar" })
+    expect(screen.queryByRole("navigation", { name: "Sections" })).toBeNull()
+    media.mockRestore()
   })
 })

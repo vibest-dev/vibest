@@ -10,13 +10,12 @@ import {
   type VibestState,
 } from "@vibest/state/vibest-model"
 import { h_flex, v_flex } from "gpui-base"
-import { div, type Element, image, svg } from "gpui-kit"
+import { div, type Element } from "gpui-kit"
 
 import { card, foldRow } from "../../shared/card.ts"
 import { sessionName } from "../../shared/control-name.ts"
 import { button, readable } from "../../shared/controls.ts"
 import { harnessVisual } from "../../shared/harness-visual.ts"
-import { CHROME_ICON } from "../../shared/icon-button.ts"
 import { showPanelTab } from "../../shared/panel-tabs.ts"
 import { peekSession, type Selected } from "../../shared/session-ui.ts"
 import { BODY, META } from "../../shared/text-size.ts"
@@ -33,6 +32,7 @@ import {
   TAG_HEIGHT,
   TAG_INSET_X,
 } from "../../shared/tokens.ts"
+import { toolTile } from "../../shared/tool-tile.ts"
 import type { InspectorUi } from "./inspector-types.ts"
 import { environmentNote, type ProjectBundle, projectOfflineEnvironments } from "./panel-data.ts"
 import { statusIcon } from "./panel-parts.ts"
@@ -42,13 +42,9 @@ const FINISHED = "agents-finished"
 const statusText = (t: Theme, status: AgentStatus): Element =>
   readable("status", statusLabel(status)).flex_none().text_size(META).text_color(t[STATUS_TONE[status]])
 
-const agentIcon = (t: Theme, harness: string): Element => {
-  const visual = harnessVisual(harness, [])
+const AGENT_TILE = 20
 
-  return visual.tint
-    ? svg(visual.icon).size(CHROME_ICON).flex_none().text_color(t.muted)
-    : image(visual.icon).size(CHROME_ICON).flex_none()
-}
+const agentIcon = (harness: string): Element => toolTile(harnessVisual(harness, []).icon, AGENT_TILE)
 
 const cardAttribute = (t: Theme, text: string): Element =>
   div().flex_initial().min_w(0).truncate().text_size(META).text_color(t.dim).child(text)
@@ -92,7 +88,7 @@ const agentCard = (
       h_flex()
         .gap(INLINE_GAP)
         .items_center()
-        .child(agentIcon(t, s.session.harness))
+        .child(agentIcon(s.session.harness))
         .child(
           (s.address ? div().child(s.session.title) : readable("agent-title", s.session.title, name))
             .flex_initial()

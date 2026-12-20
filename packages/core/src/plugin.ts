@@ -67,7 +67,7 @@ type Stats = Hooks.Stats
 
 type Loaded = Candidate & { readonly plugin: AnyPlugin }
 
-export const Builtins = Context.Reference<ReadonlyArray<Candidate>>("vibest/Plugins/Builtins", {
+export const Builtins = Context.Reference<ReadonlyArray<Candidate>>("@vibest/Plugins/Builtins", {
   defaultValue: () => [],
 })
 
@@ -77,7 +77,7 @@ export const builtinsNode = LayerNode.make({
   deps: [],
 })
 
-export const DefaultHarness = Context.Reference<Effect.Effect<string | undefined>>("vibest/Plugins/DefaultHarness", {
+export const DefaultHarness = Context.Reference<Effect.Effect<string | undefined>>("@vibest/Plugins/DefaultHarness", {
   defaultValue: () => Effect.undefined,
 })
 
@@ -681,7 +681,7 @@ export type Host = Effect.Success<ReturnType<typeof makeHost>>
 export class Activation extends Context.Service<
   Activation,
   { readonly host: Host; readonly opened: Effect.Effect<void> }
->()("vibest/Plugins/Activation") {}
+>()("@vibest/Plugins/Activation") {}
 
 export const activationNode = LayerNode.make({
   service: Activation,

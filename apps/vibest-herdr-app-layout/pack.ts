@@ -24,4 +24,4 @@ const tar = Bun.spawnSync(
   { stdio: ["inherit", "inherit", "inherit"] },
 )
 
-process.exit(tar.exitCode)
+process.exit(tar.exitCode ?? 1)

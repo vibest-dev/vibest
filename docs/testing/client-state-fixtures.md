@@ -1,0 +1,24 @@
+# Client state fixtures
+
+The web client and herdr-app read vibestd through `@vibest/state`; the desktop client reads it through its Rust port,
+`apps/vibest-desktop/crates/state`. Shared fixtures in `packages/state/fixtures/*.json` keep both computing the same
+thing.
+
+- **What a fixture holds.** A `description`, a sequence of wire `steps` (an `environment.list` inventory, an
+  `event.subscribe` event with the `now` it arrives at, or a list read for the environment whose `server.connected`
+  asked for it), each project's `issues` and `attention` reads by environment id, and `expect`: what a client shows
+  for the state the steps leave. Steps apply as `LiveStore` applies them: events in `ListOrder` order, held while a
+  list read is out and applied after it. `expect` holds the sidebar groups (key, label, mark, each member's status and
+  status label, tops, sessions), each project's agent cards and Overview focus (composed as the web's
+  `useProjectData`), the open attention in order across projects and machines, each environment's harness list, the turn replies and the
+  connection note.
+- **Where scenarios live.** `packages/state/script/fixtures.ts` builds every step from schema-checked wire values
+  (excess properties refused, as the Rust types refuse them) and computes `expect` with the TypeScript code.
+  `pnpm --filter @vibest/state fixtures` rewrites the files.
+- **What fails.** `packages/state/test/fixtures.test.ts` fails when a committed fixture differs from what the TypeScript
+  code computes, so a behaviour change rewrites the fixture in the same change. `cargo test` in
+  `apps/vibest-desktop` (the CI `desktop` job) fails when the Rust port computes anything else, so the port changes in
+  the same change too.
+- **What stays in vitest.** Fixtures cover projections a person sees. Tests of single functions (`groupKey`,
+  `mainSession`, `agentTree`, `extraLinks`, `mergeIssues`), of herdr-app's published view and of properties
+  checked over many inputs stay in `packages/state/test`.

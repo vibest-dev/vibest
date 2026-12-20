@@ -6,6 +6,7 @@ import { CodeModeRuntime } from "@vibest/codemode/service"
 import { App } from "@vibest/core/app"
 import { AttentionUi } from "@vibest/core/attention/ui"
 import { CodeMode } from "@vibest/core/codemode"
+import { Config } from "@vibest/core/config"
 import { PlatformNode } from "@vibest/core/effect/platform"
 import { Link } from "@vibest/core/environment/link"
 import { Identity } from "@vibest/core/identity"
@@ -17,7 +18,6 @@ import { Mcp } from "@vibest/mcp/index"
 import { McpOAuthCallback } from "@vibest/mcp/oauth-callback"
 import * as McpOAuthCallbackNode from "@vibest/mcp/oauth-callback.node"
 import { pre } from "@vibest/plugin-builtins"
-import { diagnose, parseConfigText } from "@vibest/schema/config-file"
 import { Rendered, renderError } from "@vibest/schema/guided-error"
 import { EmbeddedAssets, Layout, VibestCommand } from "@vibest/schema/layout"
 import { VibestApiTools } from "@vibest/server/codemode/vibest-api-tools"
@@ -31,7 +31,7 @@ import * as TcpListener from "@vibest/server/tcp-listener"
 import { UpdateCheck } from "@vibest/server/update-check"
 import { WebAssets } from "@vibest/server/web-assets"
 import { LayerNode } from "@vibest/util/layer-node"
-import { Cause, Console, Duration, Effect, Exit, FileSystem, Layer, Option, type Runtime, Schema } from "effect"
+import { Cause, Console, Duration, Effect, Exit, Layer, Option, type Runtime, Schema } from "effect"
 
 import { updater } from "../update-check.ts"
 import { VERSION } from "../version.ts"
@@ -51,7 +51,7 @@ const dropEnv = (names: ReadonlyArray<string>) => {
   for (const name of names) delete process.env[name]
 }
 
-export const platformNode = LayerNode.make({ name: "vibest/Platform", layer: services, deps: [] })
+export const platformNode = LayerNode.make({ name: "@vibest/cli/Platform", layer: services, deps: [] })
 
 export const replacements: LayerNode.Replacements = [
   PlatformNode.fileSystem.replace(platformNode),
@@ -62,7 +62,7 @@ export const replacements: LayerNode.Replacements = [
   PlatformNode.fetch.replace(platformNode),
   PlatformNode.sqlClientLayer.replace(
     LayerNode.make({
-      name: "vibest/Sqlite",
+      name: "@vibest/cli/Sqlite",
       layer: Layer.unwrap(
         Effect.map(Layout, (layout) => Layer.succeed(PlatformNode.SqlClientLayer, sqlite(layout.database))),
       ),
@@ -74,7 +74,7 @@ export const replacements: LayerNode.Replacements = [
   pluginLoaderNode.replace(PluginLoaderBun.layer),
   builtinsNode.replace(
     LayerNode.make({
-      name: "vibest/Builtins",
+      name: "@vibest/cli/Builtins",
       layer: Layer.effect(
         Builtins,
         Effect.flatMap(Layout, (layout) => pre(layout.home)),
@@ -84,20 +84,12 @@ export const replacements: LayerNode.Replacements = [
   ),
   defaultHarnessNode.replace(
     LayerNode.make({
-      name: "vibest/DefaultHarness",
+      name: "@vibest/cli/DefaultHarness",
       layer: Layer.effect(
         DefaultHarness,
-        Effect.gen(function* () {
-          const files = yield* FileSystem.FileSystem
-          const layout = yield* Layout
-
-          return files.readFileString(layout.config).pipe(
-            Effect.flatMap((text) => Effect.try(() => diagnose(parseConfigText(text)).defaultHarness)),
-            Effect.orElseSucceed(() => undefined),
-          )
-        }),
+        Effect.map(Config.Service, (config) => Effect.map(config.current, (loaded) => loaded.defaultHarness)),
       ),
-      deps: [PlatformNode.fileSystem, PlatformNode.layout],
+      deps: [Config.node],
     }),
   ),
   Runtimes.hostEnvNode.replace(Layer.succeed(Runtimes.HostEnv, { drop: dropEnv })),
@@ -105,7 +97,7 @@ export const replacements: LayerNode.Replacements = [
   McpOAuthCallback.node.replace(McpOAuthCallbackNode.layer),
   Server.httpServerLayer.replace(
     LayerNode.make({
-      name: "vibest/HttpServer/unix",
+      name: "@vibest/cli/HttpServer/Unix",
       layer: Layer.unwrap(
         Effect.map(Layout, (layout) => Layer.succeed(Server.HttpServerLayer, httpServer(layout.socket))),
       ),

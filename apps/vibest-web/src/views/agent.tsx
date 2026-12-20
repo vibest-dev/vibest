@@ -1,13 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { useNavigate } from "@tanstack/react-router"
 import { useApp, useLive } from "@vibest/app-api/context"
-import { cardOf, useGroup, useProjectData } from "@vibest/app-api/project-data"
 import { sessionKey } from "@vibest/app-api/queries"
 import { type Transcript as Loaded, useTranscript } from "@vibest/app-api/transcript"
 import type { Transcript as Schema } from "@vibest/schema/transcript"
-import { type AgentCard, firstBranch } from "@vibest/state/project-focus"
+import { type AgentCard, firstBranch, type VibestIssue } from "@vibest/state/project-focus"
 import type { ProjectMember } from "@vibest/state/project-groups"
-import { relativeTime, shownStatus } from "@vibest/state/vibest-model"
+import { relativeTime, shownStatus, statusLabel, type VibestSession } from "@vibest/state/vibest-model"
 import {
   AlertDialog,
   AlertDialogClose,
@@ -33,18 +32,31 @@ import {
   Message,
   SectionLabel,
   Stack,
+  TaskCard,
+  TaskPill,
+  TaskRow,
   Text,
   toastManager,
 } from "@vibest/ui"
 import type { Schema as EffectSchema } from "effect"
 import { Predicate } from "effect"
-import { BrainIcon, FilePenIcon, InfoIcon, WrenchIcon } from "lucide-react"
+import {
+  ArchiveIcon,
+  BrainIcon,
+  FilePenIcon,
+  GitBranchIcon,
+  GlobeIcon,
+  InfoIcon,
+  SparkleIcon,
+  SquareIcon,
+  WrenchIcon,
+} from "lucide-react"
 import { useEffect, useLayoutEffect, useRef, useState } from "react"
 import type * as React from "react"
 
 import { NotFound, StatusWord } from "./common.tsx"
-import { projectLink, rememberProject } from "./project-data.ts"
-import { IssueIcon, issueLink, latestReply, stateWord } from "./project.tsx"
+import { cardOf, issueOwner, ownerOf, projectLink, rememberProject, useGroup, useProjectData } from "./project-data.ts"
+import { agentLink, IssueIcon, issueLink, latestReply, stateWord } from "./project.tsx"
 
 const failed = (title: string) => (error: Error) => {
   toastManager.add({ title, description: error.message, type: "error" })
@@ -55,8 +67,15 @@ interface AgentProps {
   readonly member: ProjectMember
 }
 
+interface Edits {
+  readonly added: number
+  readonly removed: number
+  readonly partial: boolean
+}
+
 interface HeaderProps extends AgentProps {
-  readonly issuesOn: ProjectMember
+  readonly issuesOn: (issue: VibestIssue) => ProjectMember
+  readonly edits: Edits
 }
 
 const idsOf = ({ card }: AgentProps) => ({
@@ -64,7 +83,7 @@ const idsOf = ({ card }: AgentProps) => ({
   environmentId: card.session.session.environmentId,
 })
 
-export function AgentHeader({ card, member, issuesOn }: HeaderProps) {
+export function AgentHeader({ card, member, issuesOn, edits }: HeaderProps) {
   const { api } = useApp()
   const queryClient = useQueryClient()
   const navigate = useNavigate()
@@ -94,21 +113,85 @@ export function AgentHeader({ card, member, issuesOn }: HeaderProps) {
   })
 
   return (
-    <Stack gap="sm">
-      <Inline gap="sm" wrap>
-        <Text size="lg" weight="semibold">
-          {s.session.title}
-        </Text>
-        {word === null ? (
-          <StatusWord status={status} />
-        ) : (
-          <Text size="xs" tone="muted">
-            {word}
+    <Stack gap="xs">
+      <Inline gap="sm" justify="between" wrap>
+        <Inline gap="sm">
+          <Text size="lg" truncate weight="semibold">
+            {s.session.title}
           </Text>
-        )}
-        <Text size="xs" tone="muted">
-          {relativeTime(s.session.activeAt, Date.now())}
-        </Text>
+          {word === null ? (
+            <StatusWord status={status} />
+          ) : (
+            <Text size="xs" tone="muted">
+              {word}
+            </Text>
+          )}
+        </Inline>
+        <Inline data-slot="agent-header-meta" gap="sm" wrap>
+          {branch === "" ? null : (
+            <Inline gap="xs">
+              <Glyph icon={GitBranchIcon} />
+              <Text mono size="xs" tone="muted" truncate>
+                {branch}
+              </Text>
+            </Inline>
+          )}
+          {edits.added + edits.removed === 0 ? null : (
+            <Inline gap="xs">
+              {edits.partial ? (
+                <Text nowrap size="xs" tone="muted">
+                  In loaded messages
+                </Text>
+              ) : null}
+              <Text mono nowrap size="xs" tone="success">
+                +{edits.added}
+              </Text>
+              <Text mono nowrap size="xs" tone="destructive">
+                −{edits.removed}
+              </Text>
+            </Inline>
+          )}
+          {archived ? null : (
+            <>
+              <Button
+                aria-label="Stop"
+                disabled={stop.isPending || status !== "working"}
+                onClick={() => stop.mutate()}
+                size="icon-sm"
+                title="Stop"
+                variant="ghost"
+              >
+                <SquareIcon />
+              </Button>
+              <AlertDialog>
+                <AlertDialogTrigger
+                  render={<Button aria-label="Archive" size="icon-sm" title="Archive" variant="ghost" />}
+                >
+                  <ArchiveIcon />
+                </AlertDialogTrigger>
+                <AlertDialogPopup>
+                  <AlertDialogHeader>
+                    <AlertDialogTitle>Archive {s.session.title}?</AlertDialogTitle>
+                    <AlertDialogDescription>
+                      The agent is interrupted, its terminal closes and it leaves the list.
+                    </AlertDialogDescription>
+                  </AlertDialogHeader>
+                  <AlertDialogFooter>
+                    <AlertDialogClose render={<Button size="sm" variant="ghost" />}>Cancel</AlertDialogClose>
+                    <Button
+                      disabled={archive.isPending}
+                      onClick={() => archive.mutate()}
+                      size="sm"
+                      variant="destructive"
+                    >
+                      Archive
+                    </Button>
+                  </AlertDialogFooter>
+                </AlertDialogPopup>
+              </AlertDialog>
+            </>
+          )}
+        </Inline>
       </Inline>
       <Inline gap="sm" wrap>
         <Text size="xs" tone="muted">
@@ -119,53 +202,27 @@ export function AgentHeader({ card, member, issuesOn }: HeaderProps) {
             {card.role}
           </Text>
         )}
+        <Text size="xs" tone="muted">
+          {relativeTime(s.session.activeAt, Date.now())}
+        </Text>
         {card.issues.map((issue) => (
-          <Chip key={issue.issueId} render={issueLink(issuesOn, issue.issueId)}>
+          <Chip key={issue.issueId} render={issueLink(issuesOn(issue), issue.issueId)}>
             <IssueIcon status={issue.status} />
             I-{issue.number}
           </Chip>
         ))}
-        {branch === "" ? null : (
-          <Text mono size="xs" tone="muted" truncate>
-            {branch}
-          </Text>
-        )}
         {card.startedBy === null ? null : (
           <Text size="xs" tone="muted">
             from {card.startedBy}
           </Text>
         )}
-        {s.local ? null : <Chip>{member.label ?? s.session.environmentId}</Chip>}
+        {s.local ? null : (
+          <Chip>
+            <GlobeIcon />
+            {member.label ?? s.session.environmentId}
+          </Chip>
+        )}
       </Inline>
-      {archived ? null : (
-        <Inline gap="sm" wrap>
-          <Button
-            disabled={stop.isPending || status !== "working"}
-            onClick={() => stop.mutate()}
-            size="sm"
-            variant="outline"
-          >
-            Stop
-          </Button>
-          <AlertDialog>
-            <AlertDialogTrigger render={<Button size="sm" variant="outline" />}>Archive</AlertDialogTrigger>
-            <AlertDialogPopup>
-              <AlertDialogHeader>
-                <AlertDialogTitle>Archive {s.session.title}?</AlertDialogTitle>
-                <AlertDialogDescription>
-                  The agent is interrupted, its terminal closes and it leaves the list.
-                </AlertDialogDescription>
-              </AlertDialogHeader>
-              <AlertDialogFooter>
-                <AlertDialogClose render={<Button size="sm" variant="ghost" />}>Cancel</AlertDialogClose>
-                <Button disabled={archive.isPending} onClick={() => archive.mutate()} size="sm" variant="destructive">
-                  Archive
-                </Button>
-              </AlertDialogFooter>
-            </AlertDialogPopup>
-          </AlertDialog>
-        </Inline>
-      )}
     </Stack>
   )
 }
@@ -250,6 +307,108 @@ function PartContent({ where, partRef, version }: { where: Where; partRef: strin
   )
 }
 
+const OUTCOME = {
+  completed: "Done",
+  failed: "Failed",
+  interrupted: "Interrupted",
+  lost: "Lost",
+  not_started: "Not started",
+} as const
+
+const STATE = { stopped: "Stopped", archived: "Archived" } as const
+
+const elapsed = (ms: number) => {
+  const seconds = Math.max(0, Math.round(ms / 1000))
+
+  return seconds < 60 ? `${seconds}s` : `${Math.floor(seconds / 60)}m ${seconds % 60}s`
+}
+
+interface Delegation {
+  readonly sessions: readonly VibestSession[]
+  readonly memberOf: (session: VibestSession) => ProjectMember
+}
+
+function Helper({ title, child, delegation }: { title: string; child: VibestSession; delegation: Delegation }) {
+  const status = shownStatus(child)
+  const working = status === "working"
+  const execution = child.session.execution
+  const state = child.session.state
+  const queued = !working && state === "queued"
+  const finished = !working && !queued && execution?.outcome === "completed"
+  const took = elapsed((working ? Date.now() : child.session.activeAt) - child.session.createdAt)
+
+  const word = working
+    ? "Working"
+    : queued
+      ? "Queued"
+      : state === "archived" || state === "stopped"
+        ? STATE[state]
+        : finished
+          ? `Done in ${took}`
+          : execution?.outcome
+            ? OUTCOME[execution.outcome]
+            : statusLabel(status)
+
+  return (
+    <TaskCard
+      footer={working ? "Working…" : finished ? execution?.summary || "Finished" : word}
+      rows={
+        <TaskRow
+          chip={child.session.harness}
+          icon={<SparkleIcon />}
+          link={agentLink(delegation.memberOf(child), child.session.sessionId)}
+          time={took}
+          title={child.session.title}
+        />
+      }
+      state={working ? "working" : finished ? "done" : "stopped"}
+      status={word}
+      title={title}
+    />
+  )
+}
+
+function Launched({ launch, where, delegation }: { launch: Schema.Launch; where: Where; delegation: Delegation }) {
+  const { api } = useApp()
+  const environmentId = launch.environmentId ?? where.environmentId
+
+  const listed = delegation.sessions.find(
+    (s) => s.session.sessionId === launch.sessionId && s.session.environmentId === environmentId,
+  )
+
+  const fetched = useQuery({
+    queryKey: sessionKey(environmentId, launch.sessionId),
+    queryFn: () => api.session(launch.sessionId, environmentId),
+    enabled: listed === undefined,
+    staleTime: 0,
+  })
+
+  const session = fetched.data?.session
+
+  const child: VibestSession | undefined =
+    listed ??
+    (session && {
+      session,
+      local: false,
+      parent: session.parentSessionId,
+      address: null,
+      status: "unknown",
+      branch: "",
+    })
+
+  const title = launch.title ?? child?.session.title ?? "Delegated task"
+
+  return (
+    <>
+      <TaskPill>
+        <Glyph icon={SparkleIcon} />
+        {title}
+      </TaskPill>
+      {child === undefined ? null : <Helper child={child} delegation={delegation} title={title} />}
+    </>
+  )
+}
+
 function PartView({ part, role, where }: { part: Part; role: "user" | "assistant"; where: Where }) {
   switch (part.type) {
     case "text":
@@ -320,14 +479,38 @@ function PartView({ part, role, where }: { part: Part; role: "user" | "assistant
   }
 }
 
-function MessageView({ message, where }: { message: Schema.Message; where: Where }) {
-  return (
-    <ChatTurn role={message.role}>
-      {message.parts.map((part, i) => (
-        <PartView key={i} part={part} role={message.role} where={where} />
-      ))}
-    </ChatTurn>
-  )
+function MessageView({
+  message,
+  where,
+  delegation,
+}: {
+  message: Schema.Message
+  where: Where
+  delegation: Delegation
+}) {
+  const groups: Part[][] = []
+
+  for (const part of message.parts) {
+    const last = groups.at(-1)
+
+    if (part.type === "data-vibest-session" || last === undefined || last[0]!.type === "data-vibest-session")
+      groups.push([part])
+    else last.push(part)
+  }
+
+  return groups.map((parts, g) => {
+    const first = parts[0]!
+
+    return first.type === "data-vibest-session" ? (
+      <Launched delegation={delegation} key={g} launch={first.data} where={where} />
+    ) : (
+      <ChatTurn key={g} role={message.role}>
+        {parts.map((part, i) => (
+          <PartView key={i} part={part} role={message.role} where={where} />
+        ))}
+      </ChatTurn>
+    )
+  })
 }
 
 const noReader = (loaded: Loaded | null) =>
@@ -337,7 +520,13 @@ const noReader = (loaded: Loaded | null) =>
   loaded.messages.length === 1 &&
   loaded.messages[0]?.id === "unsupported"
 
-function useConversation(where: Where, title: string, readOnly: boolean, summary: React.ReactNode) {
+function useConversation(
+  where: Where,
+  title: string,
+  readOnly: boolean,
+  summary: React.ReactNode,
+  delegation: Delegation,
+) {
   const { api } = useApp()
   const { transcript, failed: unread, loadOlder, echo, unecho } = useTranscript(where.sessionId, where.environmentId)
   const [text, setText] = useState("")
@@ -383,7 +572,18 @@ function useConversation(where: Where, title: string, readOnly: boolean, summary
     if (el.scrollTop < 200) loadOlder()
   }
 
+  const edited = (transcript?.messages ?? []).flatMap((m) =>
+    m.parts.flatMap((part) => (part.type === "data-vibest-edit" ? [part.data] : [])),
+  )
+
+  const edits = {
+    added: edited.reduce((n, e) => n + e.added, 0),
+    removed: edited.reduce((n, e) => n + e.removed, 0),
+    partial: transcript !== null && transcript.before !== null,
+  }
+
   return {
+    edits,
     onScroll,
     scroller,
     footer: readOnly ? null : (
@@ -410,7 +610,7 @@ function useConversation(where: Where, title: string, readOnly: boolean, summary
           <Text tone="muted">No messages yet.</Text>
         ) : null}
         {transcript?.messages.map((message) => (
-          <MessageView key={message.id} message={message} where={where} />
+          <MessageView delegation={delegation} key={message.id} message={message} where={where} />
         ))}
         {transcript?.echoes.map((message, i) => (
           <ChatTurn key={i} role="user">
@@ -430,17 +630,19 @@ function Conversation({
   header,
   summary,
   readOnly,
+  delegation,
 }: {
   where: Where
   title: string
-  header: React.ReactNode
+  header: (edits: Edits) => React.ReactNode
   summary: React.ReactNode
   readOnly: boolean
+  delegation: Delegation
 }) {
-  const chat = useConversation(where, title, readOnly, summary)
+  const chat = useConversation(where, title, readOnly, summary, delegation)
 
   return (
-    <ChatView footer={chat.footer} header={header} onScroll={chat.onScroll} scrollRef={chat.scroller}>
+    <ChatView footer={chat.footer} header={header(chat.edits)} onScroll={chat.onScroll} scrollRef={chat.scroller}>
       {chat.body}
     </ChatView>
   )
@@ -484,11 +686,17 @@ export function AgentView({
       <NotFound description="This agent isn't listed on this machine, or it was archived." />
     )
 
-  const member = found.group.members.find((m) => m.environmentId === card.session.session.environmentId) ?? found.member
+  const member = ownerOf(found.group, card.session.session)
 
   return (
     <Conversation
-      header={<AgentHeader card={card} issuesOn={found.member} member={member} />}
+      header={(edits) => (
+        <AgentHeader card={card} edits={edits} issuesOn={issueOwner(found.group, issues)} member={member} />
+      )}
+      delegation={{
+        sessions: found.group.sessions,
+        memberOf: (s) => ownerOf(found.group, s.session),
+      }}
       key={sessionId}
       readOnly={card.session.session.state === "archived"}
       summary={<AgentSummary card={card} member={member} />}

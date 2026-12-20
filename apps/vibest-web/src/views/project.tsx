@@ -1,6 +1,5 @@
 import { Link } from "@tanstack/react-router"
 import { useLive } from "@vibest/app-api/context"
-import { type ProjectPlace, useGroup, useProjectData } from "@vibest/app-api/project-data"
 import {
   type AgentCard,
   firstBranch,
@@ -11,7 +10,7 @@ import {
   type VibestIssue,
   type VibestIssueStatus,
 } from "@vibest/state/project-focus"
-import type { ProjectMember } from "@vibest/state/project-groups"
+import type { ProjectGroup, ProjectMember } from "@vibest/state/project-groups"
 import { relativeTime, type SessionReply, shownStatus, type VibestSession } from "@vibest/state/vibest-model"
 import {
   Chip,
@@ -41,8 +40,17 @@ import {
 } from "lucide-react"
 import { useEffect } from "react"
 
-import { EmptyState, NotFound, Overview, StatusWord } from "./common.tsx"
-import { projectLink, rememberProject } from "./project-data.ts"
+import { EmptyState, MachineChip, NotFound, Overview, StatusWord } from "./common.tsx"
+import {
+  issueOwner,
+  ownerOf,
+  type PlacedIssue,
+  type ProjectPlace,
+  projectLink,
+  rememberProject,
+  useGroup,
+  useProjectData,
+} from "./project-data.ts"
 
 export type ProjectTab = "overview" | "agents" | "issues"
 
@@ -98,7 +106,7 @@ export function AgentTile({
 }: {
   card: AgentCard
   member: ProjectMember
-  issuesOn: ProjectMember
+  issuesOn: (issue: VibestIssue) => ProjectMember
   now: number
 }) {
   const s = card.session
@@ -137,7 +145,7 @@ export function AgentTile({
       {placed ? (
         <Inline gap="sm" wrap>
           {card.issues.map((issue) => (
-            <Chip key={issue.issueId} render={issueLink(issuesOn, issue.issueId)}>
+            <Chip key={issue.issueId} render={issueLink(issuesOn(issue), issue.issueId)}>
               <IssueIcon status={issue.status} />
               I-{issue.number}
             </Chip>
@@ -166,19 +174,18 @@ export function AgentTile({
 
 function AgentsTab({ place }: { place: ProjectPlace }) {
   const { group } = place
-  const { cards } = useProjectData(place)
+  const { cards, issues } = useProjectData(place)
   const now = Date.now()
 
-  const memberOf = (card: AgentCard) =>
-    group.members.find((m) => m.environmentId === card.session.session.environmentId) ?? group.members[0]!
+  const issuesOn = issueOwner(group, issues)
 
   const tiles = (list: readonly AgentCard[]) =>
     list.map((card) => (
       <AgentTile
         card={card}
-        issuesOn={place.member}
+        issuesOn={issuesOn}
         key={card.session.session.sessionId}
-        member={memberOf(card)}
+        member={ownerOf(group, card.session.session)}
         now={now}
       />
     ))
@@ -212,30 +219,30 @@ export const issueLink = (member: ProjectMember, issueId: string) => {
   return <Link params={{ ...link.params, issueId }} search={link.search} to="/p/$project/issues/$issueId" />
 }
 
-function IssueRows({ issues, member }: { issues: readonly VibestIssue[]; member: ProjectMember }) {
+function IssueRows({ issues, group }: { issues: readonly PlacedIssue[]; group: ProjectGroup }) {
   return (
     <List>
       {issues.map((issue) => (
-        <ListRow key={issue.issueId} render={issueLink(member, issue.issueId)}>
+        <ListRow key={issue.issueId} render={issueLink(ownerOf(group, issue), issue.issueId)}>
           <IssueIcon status={issue.status} />
           <Text nowrap tone="muted">
             I-{issue.number}
           </Text>
           <Text truncate>{issue.title}</Text>
-          {member.label === null ? null : <Chip>{member.label}</Chip>}
+          <MachineChip environmentId={issue.environmentId} group={group} />
         </ListRow>
       ))}
     </List>
   )
 }
 
-const byStatus = (issues: readonly VibestIssue[], closed: boolean) =>
+const byStatus = (issues: readonly PlacedIssue[], closed: boolean) =>
   ISSUE_ORDER.filter((status) => isClosedIssue(status) === closed)
     .map((status) => ({ status, issues: issues.filter((i) => i.status === status) }))
     .filter((section) => section.issues.length > 0)
 
 function IssuesTab({ place }: { place: ProjectPlace }) {
-  const { member } = place
+  const { group } = place
   const { issues, loading } = useProjectData(place)
 
   if (loading) return <Text tone="muted">Loading…</Text>
@@ -258,12 +265,12 @@ function IssuesTab({ place }: { place: ProjectPlace }) {
               {issueLabel(status)} {issues.length}
             </Text>
           </Inline>
-          <IssueRows issues={issues} member={member} />
+          <IssueRows group={group} issues={issues} />
         </Stack>
       ))}
       {closedCount > 0 ? (
         <Fold label={`${closedCount} closed`}>
-          <IssueRows issues={closed.flatMap((section) => section.issues)} member={member} />
+          <IssueRows group={group} issues={closed.flatMap((section) => section.issues)} />
         </Fold>
       ) : null}
     </Stack>
@@ -357,7 +364,7 @@ export function ProjectView({
         <Overview
           data={data}
           jumps={<Jumps place={found} />}
-          member={found.member}
+          group={found.group}
           {...(focusId !== undefined && { focusId })}
         />
       ) : null}

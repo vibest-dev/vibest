@@ -41,7 +41,7 @@ export const raisedSurface = (t: Theme, el: Box): Box =>
 export const cardTab = (t: Theme, el: Box, on: boolean): Box =>
   el
     .rounded(RADIUS)
-    .when(on, (s) => s.bg(t.border).text_color(t.foreground))
+    .when(on, (s) => s.bg(t.selected).border(1).border_color(t.border).text_color(t.foreground))
     .when(!on, (s) => s.text_color(t.muted).hover((h) => h.bg(t.hover).text_color(t.foreground)))
 
 export const quietSurface = (t: Theme, el: Box): Box =>

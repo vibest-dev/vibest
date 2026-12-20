@@ -38,6 +38,7 @@ import { Runtimes, type Runtime, type Terminal } from "../runtime/registry.ts"
 import { Secret } from "../secret/secret.ts"
 import { mainCheckout, repositoryDirectoryName } from "../worktree.ts"
 import { Git } from "../worktree/git.ts"
+import { WorktreeLocation } from "../worktree/location.ts"
 import { Executions, notStartedMessage, Pickup } from "./executions.ts"
 import { SessionLocks, terminalLock } from "./locks.ts"
 import { isUsageLimitError } from "./replies.ts"
@@ -79,6 +80,7 @@ export const make = Effect.gen(function* () {
   const secureRandom = yield* SecureRandom.SecureRandom
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
   const git = yield* Git.Service
+  const location = yield* WorktreeLocation.Service
   const vibest = yield* VibestCommand
   const { launched } = yield* Executions.Service
   const { openFirst } = yield* Typed.Service
@@ -161,7 +163,7 @@ export const make = Effect.gen(function* () {
       directory !== "" &&
       projectDirectory !== undefined &&
       directory === projectDirectory &&
-      !directory.startsWith(`${layout.worktrees}/`)
+      !(yield* location.managed(directory, projectDirectory))
 
     const creatorLinked = creator !== undefined && (yield* inboxStore.maySend(session.id, creator.id, creator.remote))
 
@@ -551,7 +553,7 @@ export const make = Effect.gen(function* () {
 
 export type Interface = Effect.Success<typeof make>
 
-export class Service extends Context.Service<Service, Interface>()("vibest/Launcher") {}
+export class Service extends Context.Service<Service, Interface>()("@vibest/Launcher") {}
 
 export const layer = Layer.effect(Service, make)
 
@@ -568,6 +570,7 @@ export const node = LayerNode.make({
     Executions.node,
     Typed.node,
     Git.node,
+    WorktreeLocation.node,
     Harness.node,
     Harnesses.node,
     Inbox.node,

@@ -91,7 +91,8 @@ describe("plugins: builtins follow the latest config", () => {
 
         const starting = yield* Effect.forkChild(plugins.start({ ...event, harnesses: [] }))
         release()
-        const decision = yield* TestClock.withLive(Fiber.join(starting).pipe(Effect.timeout("60 seconds")))
+        yield* until("the start", () => starting.pollUnsafe() !== undefined)
+        const decision = yield* Fiber.join(starting)
         assert.isFalse(
           decision.trace.some((t) => t.plugin === "harness-x"),
           "the removed builtin ran",

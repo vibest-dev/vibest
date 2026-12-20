@@ -113,7 +113,8 @@ export const graph = (entry: string, provided: ReadonlySet<string>) => {
   return { files: [...files], unresolved: [...unresolved] }
 }
 
-const AWAIT_OUTSIDE_ASYNC = /"await" can only be used inside an "async" function/
+const AWAIT_OUTSIDE_ASYNC =
+  /"await" can only be used inside an "async" function|Top-level await is currently not supported with the "cjs" output format/
 
 const PROVIDED = new Set(["effect", "@vibest/plugin"])
 

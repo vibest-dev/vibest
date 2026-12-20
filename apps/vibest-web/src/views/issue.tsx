@@ -1,6 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { useApp, useLive } from "@vibest/app-api/context"
-import { cardOf, useGroup, useProjectData } from "@vibest/app-api/project-data"
 import { issueKey, issuesKey } from "@vibest/app-api/queries"
 import { ISSUE_ORDER, issueLabel, type VibestIssueStatus } from "@vibest/state/project-focus"
 import {
@@ -21,7 +20,7 @@ import {
 import { useEffect } from "react"
 
 import { NotFound } from "./common.tsx"
-import { rememberProject } from "./project-data.ts"
+import { cardOf, issueOwner, ownerOf, rememberProject, useGroup, useProjectData } from "./project-data.ts"
 import { AgentTile, IssueIcon } from "./project.tsx"
 
 const STATUS_ITEMS = ISSUE_ORDER.map((value) => ({ value, label: issueLabel(value) }))
@@ -42,7 +41,7 @@ export function IssueView({
   const found = useGroup(projectId, environmentId)
   const note = useLive((s) => s.note)
   const local = useLive((s) => s.localEnvironmentId)
-  const { cards } = useProjectData(found)
+  const { cards, issues: placed } = useProjectData(found)
   const where = found?.member.environmentId ?? ""
   const updated = useLive((s) => s.issues.find((i) => i.environmentId === where && i.issueId === issueId))
 
@@ -133,12 +132,10 @@ export function IssueView({
           {linked.length === 0 ? <Text tone="muted">No agent works on this issue.</Text> : null}
           {linked.map((card) => (
             <AgentTile
+              issuesOn={(each) => (each.issueId === issueId ? found.member : issueOwner(found.group, placed)(each))}
               card={card}
               key={card.session.session.sessionId}
-              issuesOn={found.member}
-              member={
-                found.group.members.find((m) => m.environmentId === card.session.session.environmentId) ?? found.member
-              }
+              member={ownerOf(found.group, card.session.session)}
               now={now}
             />
           ))}

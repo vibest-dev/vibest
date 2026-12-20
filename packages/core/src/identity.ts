@@ -28,7 +28,7 @@ export class HostFacts extends Context.Service<
     readonly id: Effect.Effect<string | undefined>
     readonly pid: number
   }
->()("vibest/HostFacts") {}
+>()("@vibest/HostFacts") {}
 
 export const hostFactsNode = LayerNode.unbound(HostFacts)
 
@@ -38,7 +38,7 @@ export interface Interface {
   readonly saveFingerprint?: Effect.Effect<void, PlatformError.PlatformError>
 }
 
-export class Service extends Context.Service<Service, Interface>()("vibest/VibestdIdentity") {}
+export class Service extends Context.Service<Service, Interface>()("@vibest/VibestdIdentity") {}
 
 export const layer = Layer.effect(
   Service,

@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react"
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { Composer, type Delivery } from "@vibest/ui"
 import * as React from "react"
 import { afterEach, describe, expect, it, vi } from "vitest"
@@ -64,36 +64,41 @@ describe("Composer", () => {
     expect(onSend).not.toHaveBeenCalled()
   })
 
-  it("switches delivery between Queue and Steer", () => {
+  it("switches delivery between Queue and Steer from the + menu and shows the current one", async () => {
     const onDelivery = vi.fn()
     render(<Harness onDelivery={onDelivery} onSend={vi.fn()} />)
 
-    const queue = screen.getByRole("button", { name: "Queue" })
-    const steer = screen.getByRole("button", { name: "Steer" })
+    expect(screen.getByText("Queue")).toBeDefined()
+    fireEvent.click(screen.getByRole("button", { name: "Delivery" }))
 
-    expect(queue.getAttribute("aria-pressed")).toBe("true")
+    const steer = await screen.findByRole("menuitemradio", { name: "Steer the current turn" })
+
+    expect(
+      screen.getByRole("menuitemradio", { name: "Queue after the current turn" }).getAttribute("aria-checked"),
+    ).toBe("true")
     fireEvent.click(steer)
     expect(onDelivery).toHaveBeenCalledWith("steer")
-    expect(steer.getAttribute("aria-pressed")).toBe("true")
+    await waitFor(() => expect(screen.getByText("Steer")).toBeDefined())
   })
 
-  it("disabled turns off the message box, Send and the Queue/Steer switch", () => {
+  it("disabled turns off the message box, Send and the delivery menu", () => {
     const onDelivery = vi.fn()
     render(<Harness disabled onDelivery={onDelivery} onSend={vi.fn()} />)
 
-    fireEvent.click(screen.getByRole("button", { name: "Steer" }))
+    fireEvent.click(screen.getByRole("button", { name: "Delivery" }))
 
+    expect(screen.queryByRole("menuitemradio", { name: "Steer the current turn" })).toBeNull()
     expect(onDelivery).not.toHaveBeenCalled()
-    expect(screen.getByRole("button", { name: "Queue" }).getAttribute("aria-pressed")).toBe("true")
     expect(screen.getByRole("textbox", { name: "Message" }).hasAttribute("disabled")).toBe(true)
     expect(screen.getByRole("button", { name: "Send" }).hasAttribute("disabled")).toBe(true)
   })
 
-  it("caps the draft height so a long draft scrolls inside the box", () => {
+  it("grows with the draft up to a cap, so a long draft scrolls inside the bar", () => {
     render(<Harness onDelivery={vi.fn()} onSend={vi.fn()} />)
 
-    const control = screen.getByRole("textbox", { name: "Message" }).closest("[data-slot=textarea-control]")
+    const box = screen.getByRole("textbox", { name: "Message" })
 
-    expect(control?.className).toContain("[&_textarea]:max-h-32")
+    expect(box.className).toContain("field-sizing-content")
+    expect(box.className).toContain("max-h-40")
   })
 })

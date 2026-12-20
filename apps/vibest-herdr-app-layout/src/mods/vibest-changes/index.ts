@@ -3,16 +3,14 @@ import { ScrollHandle } from "gpui-base"
 import { type AsyncContext, type Context, type Element, View } from "gpui-kit"
 import { checking, exec, type FolderWatch, panes, readTextFile, watchFolder } from "herdr"
 
+import { git, READ, readChanged } from "../../shared/git-read.ts"
+import { BASE_REFS, compareBase } from "../../shared/git-refs.ts"
 import { panelShows } from "../../shared/panel-tabs.ts"
 import { focusedVibestSession } from "../../shared/project-tabs-store.ts"
 import { selected } from "../../shared/session-ui.ts"
 import { themeColors } from "../../shared/theme-colors.ts"
 import { SharedVibestState, worktreeOwners } from "../../shared/vibest-source.ts"
 import {
-  type ChangedFile,
-  changedFiles,
-  BASE_REFS,
-  compareBase,
   type FileGroup,
   fileGroups,
   type GroupKind,
@@ -23,7 +21,6 @@ import {
   displayColumns,
   hunkLines,
   newFileLines,
-  newFileStat,
   nextTarget,
   type OwnerSession,
   parseWorktrees,
@@ -40,16 +37,6 @@ import { changesView } from "./view.ts"
 const CHILD = "changes"
 const REFRESH_MS = 10_000
 const TICK_MS = 1000
-
-const READ = ["--no-optional-locks", "-c", "core.fsmonitor=false", "-c", "diff.autoRefreshIndex=false"]
-
-const git = async (cwd: string, on: string | null, args: readonly string[]): Promise<string> => {
-  const r = await exec("git", [...READ, ...args], { cwd, on })
-
-  if (r.code !== 0) throw new Error(r.stderr)
-
-  return r.stdout
-}
 
 interface Watched {
   readonly path: string
@@ -216,9 +203,9 @@ export default class Changes extends View {
         const working = branch.ref === null
 
         const [staged, unstaged, committed] = await Promise.all([
-          working ? this.changed(where, ["--cached"], false) : [],
-          working ? this.changed(where, [], true) : [],
-          commits === null ? [] : this.changed(where, commits.range, false),
+          working ? readChanged(where.path, where.on, ["--cached"], false) : [],
+          working ? readChanged(where.path, where.on, [], true) : [],
+          commits === null ? [] : readChanged(where.path, where.on, commits.range, false),
         ])
 
         if (this.target !== target) return
@@ -260,30 +247,6 @@ export default class Changes extends View {
     const count = Number(await git(path, on, ["rev-list", "--count", `${base}..${tip}`, "--"]))
 
     return count > 0 ? { count, range: [base, tip] } : null
-  }
-
-  async changed({ path, on }: Where, against: readonly string[], untracked: boolean): Promise<ChangedFile[]> {
-    const [names, stats, others] = await Promise.all([
-      git(path, on, ["diff", ...against, "--name-status", "-z", "--no-renames", "--"]),
-      git(path, on, ["diff", ...against, "--numstat", "-z", "--no-renames", "--"]),
-      untracked ? git(path, on, ["ls-files", "--others", "--exclude-standard", "-z"]) : "",
-    ])
-
-    const fresh = await Promise.all(
-      others
-        .split("\0")
-        .filter(Boolean)
-        .map(async (file) => {
-          const stat = await exec("git", [...READ, "diff", "--no-index", "--numstat", "--", "/dev/null", file], {
-            cwd: path,
-            on,
-          })
-
-          return { path: file, stat: newFileStat(stat.stdout) }
-        }),
-    )
-
-    return changedFiles(names, stats, fresh)
   }
 
   against(group: GroupKind): readonly string[] {

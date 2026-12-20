@@ -19,7 +19,7 @@ export const childProcessSpawner = LayerNode.unbound(ChildProcessSpawner.ChildPr
 export class SqlClientLayer extends Context.Service<
   SqlClientLayer,
   Layer.Layer<SqlClient.SqlClient, DatabaseOpenFailed | SchemaMismatch | SqlError.SqlError>
->()("vibest/SqlClientLayer") {}
+>()("@vibest/SqlClientLayer") {}
 
 export const sqlClientLayer = LayerNode.unbound(SqlClientLayer)
 

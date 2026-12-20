@@ -8,7 +8,7 @@ import type { PlatformError } from "effect/PlatformError"
 
 export * as HeapDump from "./heap-dump.ts"
 
-export class Snapshot extends Context.Service<Snapshot, () => Uint8Array>()("vibest/HeapSnapshot") {}
+export class Snapshot extends Context.Service<Snapshot, () => Uint8Array>()("@vibest/server/HeapSnapshot") {}
 
 export const snapshotNode = LayerNode.unbound(Snapshot)
 
@@ -18,7 +18,7 @@ export interface Interface {
   readonly write: (file: string | undefined) => Effect.Effect<{ readonly path: string }, Failure>
 }
 
-export class Service extends Context.Service<Service, Interface>()("vibest/HeapDump") {}
+export class Service extends Context.Service<Service, Interface>()("@vibest/server/HeapDump") {}
 
 const unwritable = (path: string, cause: string) =>
   new HeapSnapshotUnwritable({ path, cause, message: `heap snapshot not written to ${path}: ${cause}` })

@@ -6,6 +6,8 @@ import {
   type Focus,
   focusOf,
   mergeIssues,
+  type OpenAsk,
+  openAttention,
   projectRows,
   type VibestAttention,
   type VibestIssue,
@@ -48,10 +50,23 @@ export const useGroup = (projectId: string, environmentId?: string): ProjectPlac
   return null
 }
 
+export const ownerOf = (group: ProjectGroup, place: { projectId: string; environmentId: string }): ProjectMember =>
+  memberOf(group, place.projectId, place.environmentId) ?? group.members[0]!
+
+export type PlacedIssue = VibestIssue & { readonly environmentId: string }
+
+export const issueOwner =
+  (group: ProjectGroup, issues: readonly PlacedIssue[]) =>
+  (issue: VibestIssue): ProjectMember => {
+    const placed = issues.find((i) => i.issueId === issue.issueId && i.projectId === issue.projectId)
+
+    return placed ? ownerOf(group, placed) : group.members[0]!
+  }
+
 export interface ProjectData {
   readonly loading: boolean
   readonly attention: readonly VibestAttention[]
-  readonly issues: readonly VibestIssue[]
+  readonly issues: readonly PlacedIssue[]
   readonly cards: AgentCards
   readonly focus: Focus
 }
@@ -146,7 +161,7 @@ export const useProjectData = (place: ProjectPlace | null): ProjectData => {
             updates.filter(
               (u) => u.environmentId === viewed.environmentId && u.projectId === viewed.project.project.projectId,
             ),
-          )
+          ).map((issue) => ({ ...issue, environmentId: viewed.environmentId }))
 
     const cards = agentCards(projectRows(group ?? undefined), issues)
     const here = (card: AgentCard) => card.session.session.environmentId === viewed?.environmentId
@@ -154,6 +169,46 @@ export const useProjectData = (place: ProjectPlace | null): ProjectData => {
 
     return { loading, attention, issues, cards, focus: focusOf(local, issues, attention) }
   }, [group, viewed, updates, loading, asks.lists, listed.list])
+}
+
+export const useProjectGroupData = (place: ProjectPlace | null): ProjectData => {
+  const group = place?.group ?? null
+  const members = group?.members ?? []
+  const { api } = useApp()
+  const updates = useLive((s) => s.issues)
+
+  const asks = useQueries({
+    queries: members.map((m) => ({
+      queryKey: attentionKey(m.environmentId, m.project.project.projectId),
+      queryFn: () => api.attention(m.project.project.projectId, m.environmentId),
+    })),
+    combine: (results) => ({ pending: results.some((r) => r.isPending), lists: results.map((r) => r.data ?? []) }),
+  })
+
+  const listed = useQueries({
+    queries: members.map((m) => ({
+      queryKey: issuesKey(m.environmentId, m.project.project.projectId),
+      queryFn: () => api.issues(m.project.project.projectId, m.environmentId),
+    })),
+    combine: (results) => ({ pending: results.some((r) => r.isPending), lists: results.map((r) => r.data ?? []) }),
+  })
+
+  const loading = asks.pending || listed.pending
+
+  return useMemo(() => {
+    const attention = asks.lists.flat()
+
+    const issues = members.flatMap((m, i) =>
+      mergeIssues(
+        listed.lists[i] ?? [],
+        updates.filter((u) => u.environmentId === m.environmentId && u.projectId === m.project.project.projectId),
+      ).map((issue) => ({ ...issue, environmentId: m.environmentId })),
+    )
+
+    const cards = agentCards(projectRows(group ?? undefined), issues)
+
+    return { loading, attention, issues, cards, focus: focusOf(cards, issues, attention) }
+  }, [group, members, updates, loading, asks.lists, listed.lists])
 }
 
 export const cardOf = (
@@ -171,10 +226,7 @@ export const cardOf = (
   return [...active, ...finished][0]!
 }
 
-export interface OpenAsk {
-  readonly ask: VibestAttention
-  readonly group: ProjectGroup
-}
+export type { OpenAsk }
 
 export const useOpenAttention = (): { readonly loading: boolean; readonly open: readonly OpenAsk[] } => {
   const { api } = useApp()
@@ -186,12 +238,15 @@ export const useOpenAttention = (): { readonly loading: boolean; readonly open: 
       queryKey: attentionKey(m.environmentId, m.project.project.projectId),
       queryFn: () => api.attention(m.project.project.projectId, m.environmentId),
     })),
-    combine: (results) => ({
-      loading: results.some((r) => r.isPending),
-      open: results.flatMap((r, i) =>
-        (r.data ?? []).filter((ask) => ask.resolvedAt === null).map((ask) => ({ ask, group: members[i]!.group })),
-      ),
-    }),
+    combine: (results) => {
+      const key = (m: ProjectMember) => `${m.environmentId}:${m.project.project.projectId}`
+      const lists = new Map(members.map(({ member }, i) => [key(member), results[i]?.data]))
+
+      return {
+        loading: results.some((r) => r.isPending),
+        open: openAttention(groups, (member) => lists.get(key(member))),
+      }
+    },
   })
 }
 

@@ -4,6 +4,8 @@ import { ProjectFolder } from "./project-folder.ts"
 
 const SEGMENT = /^(?!\.\.?$)[^/\\\0]+$/
 
+export const ALLOCATION_LEAF = /^[0-9a-f]{4}$/
+
 export const inside = (path: Path.Path, root: string, ...segments: ReadonlyArray<string>) => {
   const escaping = segments.find((segment) => !SEGMENT.test(segment))
 
@@ -13,7 +15,7 @@ export const inside = (path: Path.Path, root: string, ...segments: ReadonlyArray
   return path.join(root, ...segments)
 }
 
-export const UserUid = Context.Reference<number | undefined>("vibest/UserUid", {
+export const UserUid = Context.Reference<number | undefined>("@vibest/schema/UserUid", {
   defaultValue: () => undefined,
 })
 
@@ -23,7 +25,7 @@ export interface EmbeddedAssetPaths {
 }
 
 export const EmbeddedAssets = Context.Reference<(home: string) => EmbeddedAssetPaths | undefined>(
-  "vibest/EmbeddedAssets",
+  "@vibest/schema/EmbeddedAssets",
   { defaultValue: () => () => undefined },
 )
 
@@ -55,7 +57,7 @@ export class Layout extends Context.Service<
     readonly codemodeFolder: (projectId: string, sessionId?: string) => string
     readonly scratchpadDir: (projectId: string) => string
   }
->()("vibest/Layout") {
+>()("@vibest/schema/Layout") {
   static readonly make = (home: string, scratchRoot?: string) =>
     Effect.gen(function* () {
       const path = yield* Path.Path
@@ -115,7 +117,7 @@ export class Layout extends Context.Service<
   )
 }
 
-export const VibestCommand = Context.Reference<ReadonlyArray<string>>("vibest/VibestCommand", {
+export const VibestCommand = Context.Reference<ReadonlyArray<string>>("@vibest/schema/VibestCommand", {
   defaultValue: () => ["vibest"],
 })
 

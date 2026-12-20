@@ -59,7 +59,12 @@ export const mount = (path: string, answers = recorded(), options: MountOptions 
       }
 
       const environment = request.headers["vibest-environment-id"]
-      const answer = answers.get(route + url.search) ?? answers.get(`${route}@${environment}`) ?? answers.get(route)
+
+      const answer =
+        answers.get(route + url.search) ??
+        answers.get(`${route}#${request.headers["vibest-project-id"]}`) ??
+        answers.get(`${route}@${environment}`) ??
+        answers.get(route)
 
       if (answer === NO_CONTENT)
         return Effect.succeed(HttpClientResponse.fromWeb(request, new Response(null, { status: 200 })))

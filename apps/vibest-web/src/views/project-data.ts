@@ -1,6 +1,21 @@
 import { useLive } from "@vibest/app-api/context"
+import { useProjectGroupData } from "@vibest/app-api/project-data"
 import type { ProjectGroup, ProjectMember } from "@vibest/state/project-groups"
 import { Schema } from "effect"
+
+export {
+  cardOf,
+  issueOwner,
+  memberOf,
+  ownerOf,
+  type PlacedIssue,
+  type ProjectData,
+  type ProjectPlace,
+  useGroup,
+  useGroups,
+  useOpenAttention,
+  useResolve,
+} from "@vibest/app-api/project-data"
 
 export const projectSearch = Schema.toStandardSchemaV1(Schema.Struct({ env: Schema.optional(Schema.String) }))
 
@@ -28,3 +43,5 @@ export const homeProject = (groups: readonly ProjectGroup[]): ProjectMember | un
 
   return members.find((m) => m.project.project.projectId === last) ?? groups[0]?.members[0]
 }
+
+export const useProjectData = useProjectGroupData

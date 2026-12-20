@@ -129,7 +129,7 @@ export class FakeRuntime extends Context.Service<
     readonly skipPromptUpdates: Ref.Ref<number>
     readonly events: R.RuntimeEvents<FakeTerminal>
   }
->()("test/FakeRuntime") {
+>()("@vibest/plugin/FakeRuntime") {
   static readonly make = (options: FakeRuntimeOptions) =>
     Effect.gen(function* () {
       const log: CallLog = {

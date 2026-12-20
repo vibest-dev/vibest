@@ -39,7 +39,7 @@ export interface Interface {
   readonly cleanup: (directory: string) => Effect.Effect<void>
 }
 
-export class Service extends Context.Service<Service, Interface>()("vibest/Spill") {}
+export class Service extends Context.Service<Service, Interface>()("@vibest/Spill") {}
 
 export const baseMime = (mimeType: string) => mimeType.split(";")[0]?.trim().toLowerCase() ?? ""
 

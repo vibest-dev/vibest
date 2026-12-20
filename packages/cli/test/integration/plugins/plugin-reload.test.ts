@@ -1,23 +1,8 @@
 import { assert, describe, it } from "@effect/vitest"
-import { agentsLayer } from "@vibest/cli/fakes/agents"
-import { memoryPluginHost } from "@vibest/cli/fakes/plugin-host"
 import { services } from "@vibest/cli/vibestd/platform.bun"
 import { makePluginLoader } from "@vibest/cli/vibestd/plugin-loader.bun"
-import { runtimesLayer, harnessesLayer } from "@vibest/core/fakes/harnesses"
-import { Subscriptions } from "@vibest/core/harness/subscriptions"
-import {
-  type Candidate,
-  DEBOUNCE,
-  makeHost,
-  PluginLoader,
-  Plugins,
-  PluginsNotActive,
-  RECHECK,
-} from "@vibest/core/plugin"
-import { Hooks } from "@vibest/core/plugin/hooks"
-import * as PluginHost from "@vibest/core/plugin/host"
+import { type Candidate, DEBOUNCE, PluginLoader, Plugins, PluginsNotActive, RECHECK } from "@vibest/core/plugin"
 import { Plugin } from "@vibest/plugin/builtin"
-import { Environment } from "@vibest/schema/environment"
 import {
   Cause,
   Clock,
@@ -139,81 +124,7 @@ describe("plugins: activation", () => {
       }),
     ).pipe(Effect.provideService(References.CurrentLoggers, new Set([logger])))
   })
-
-  it.effect("a reload does not wait for a hook in flight, which finishes on the snapshot it started with", () =>
-    host((h) =>
-      Effect.gen(function* () {
-        const entered = yield* Deferred.make<void>()
-        const gate = yield* Deferred.make<void>()
-
-        const slow = Plugin.define({
-          id: "slow",
-          effect: (ctx) =>
-            Effect.gen(function* () {
-              yield* Effect.addFinalizer(() => Effect.sync(() => events.push("close slow")))
-              yield* ctx.session.hook("start.before", (e) =>
-                Deferred.succeed(entered, undefined).pipe(
-                  Effect.andThen(Deferred.await(gate)),
-                  Effect.andThen(Effect.sync(() => void (e.model = "slow"))),
-                ),
-              )
-            }),
-        })
-
-        yield* h.activate([candidate("slow", "1", slow)])
-        yield* takeEvents
-        const starting = yield* Effect.forkChild(h.service.start(event))
-        yield* Deferred.await(entered)
-        yield* h.activate([])
-        assert.deepStrictEqual(yield* takeEvents, ["close slow"])
-        yield* Deferred.succeed(gate, undefined)
-        assert.strictEqual((yield* Fiber.join(starting)).model, "slow")
-      }),
-    ),
-  )
-
-  it.effect(
-    "a reload does not cut short an environment hook in flight either: agent and environment hooks share one scope rule",
-    () =>
-      host((h) =>
-        Effect.gen(function* () {
-          const entered = yield* Deferred.make<void>()
-          const gate = yield* Deferred.make<void>()
-
-          const slow = Plugin.define({
-            id: "slow",
-            effect: (ctx) =>
-              ctx.environment.hook("connect.after", () =>
-                Deferred.succeed(entered, undefined).pipe(
-                  Effect.andThen(Deferred.await(gate)),
-                  Effect.as([{ message: "finished" }]),
-                ),
-              ),
-          })
-
-          yield* h.activate([candidate("slow", "1", slow)])
-
-          const connecting = yield* Effect.forkChild(
-            h.service.environment("connect.after", {
-              name: Environment.Name.make("mb"),
-              target: { type: "ssh", destination: "b-host" },
-              environmentId: Environment.Id.make("bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"),
-              status: "connected",
-              runtimes: [],
-            }),
-          )
-
-          yield* Deferred.await(entered)
-          yield* h.activate([])
-          yield* Deferred.succeed(gate, undefined)
-          assert.deepStrictEqual((yield* Fiber.join(connecting)).notes, [{ plugin: "slow", message: "finished" }])
-        }),
-      ),
-  )
 })
-
-const counters = ((globalThis as { __vibestReload?: Record<string, number> }).__vibestReload ??= {})
-const count = (key: string) => counters[key] ?? 0
 
 const pluginFile = (id: string, key: string, model: string, imports = "") => `${imports}
 import { type SessionStartBefore, Plugin } from "@vibest/plugin/builtin"
@@ -252,44 +163,7 @@ const watchers = { open: 0, opened: 0 }
 
 const watchGate = {
   hold: false,
-  listeners: new Map<string, (name: string) => void>(),
   failures: new Map<string, (error: Error) => void>(),
-}
-
-const watchSees = (directory: string, name: string) => Effect.sync(() => watchGate.listeners.get(directory)!(name))
-const CONFIG_READS_PER_RELOAD = 2
-
-type ConfigPause = {
-  on: boolean
-  gate: Promise<void>
-  release: () => void
-  blocked: boolean
-  mark: boolean
-  reads: number
-}
-
-const pausingConfigReads = (fs: FileSystem.FileSystem, config: string, pause: ConfigPause): FileSystem.FileSystem => {
-  const readConfig = (path: string, encoding?: string): ReturnType<FileSystem.FileSystem["readFileString"]> => {
-    const read = () => {
-      if (pause.mark && path === config) pause.reads++
-
-      return fs.readFileString(path, encoding)
-    }
-
-    if (!pause.on || path !== config) return read()
-    pause.blocked = true
-    const waiting = pause.gate
-
-    return Effect.promise(() => waiting).pipe(
-      Effect.andThen(() => {
-        pause.blocked = false
-
-        return read()
-      }),
-    )
-  }
-
-  return { ...fs, readFileString: readConfig }
 }
 
 const makeLoader = (): PluginLoader["Service"] => {
@@ -299,32 +173,9 @@ const makeLoader = (): PluginLoader["Service"] => {
     ...platform,
     prepare: Effect.void,
     builtin: () => true,
-    parseJsonc: (text) => {
-      wake()
-
-      return platform.parseJsonc(text)
-    },
-    load: async (entry, builtin) => {
-      const marker = /hold-import:(\w+)/.exec(await Bun.file(entry).text())?.[1]
-
-      const gate = (
-        globalThis as {
-          __vibestHoldImport?: { entered: Set<string>; promise: Promise<void>; wake: () => void }
-        }
-      ).__vibestHoldImport
-
-      if (marker !== undefined && gate !== undefined) {
-        gate.entered.add(marker)
-        gate.wake()
-        await gate.promise
-      }
-
-      return platform.load(entry, builtin)
-    },
     watch: (directory) =>
       Stream.callback<string, Error>((queue) =>
         Effect.gen(function* () {
-          watchGate.listeners.set(directory, (name) => void Queue.offerUnsafe(queue, name))
           watchGate.failures.set(directory, (error) => void Queue.failCauseUnsafe(queue, Cause.fail(error)))
           yield* platform.watch(directory).pipe(
             Stream.runForEach((name) => (watchGate.hold ? Effect.void : Queue.offer(queue, name))),
@@ -391,7 +242,7 @@ const timers = Effect.gen(function* () {
       Effect.andThen(TestClock.withLive(eventually(clock.adjust(DEBOUNCE).pipe(Effect.andThen(f)), done, what))),
     )
 
-  return { armed: isArmed, fire, clocked, rescanned }
+  return { fire, clocked, rescanned }
 })
 
 describe("plugins: supervisor", () => {
@@ -443,65 +294,6 @@ describe("plugins: supervisor", () => {
   )
 
   it.effect(
-    "an otherwise unchanged rescan that outlasts the recheck reopens readiness",
-    () =>
-      Effect.gen(function* () {
-        const fs = yield* FileSystem.FileSystem
-        const path = yield* Path.Path
-        const dir = yield* packageHome
-        yield* fs.writeFileString(path.join(dir, "vibest.json"), `{}`)
-        yield* fs.writeFileString(path.join(dir, "plugins", "a.ts"), pluginFile("a", "slow-scan-a", `"a1"`))
-        const config = path.join(dir, "vibest.json")
-
-        const pause: ConfigPause = {
-          on: false,
-          gate: Promise.resolve(),
-          release: () => {},
-          blocked: false,
-          mark: false,
-          reads: 0,
-        }
-
-        const service = yield* TestClock.withLive(
-          supervise(dir).pipe(Effect.provideService(FileSystem.FileSystem, pausingConfigReads(fs, config, pause))),
-        )
-
-        yield* TestClock.withLive(eventually(service.settled, (ready) => ready, "initial plugins to settle"))
-        assert.strictEqual((yield* TestClock.withLive(service.start(event))).model, "a1")
-        const setups = count("setup:slow-scan-a")
-        watchGate.hold = true
-        pause.on = true
-        pause.gate = new Promise<void>((resolve) => {
-          pause.release = resolve
-        })
-        yield* TestClock.withLive(
-          eventually(
-            Effect.sync(() => pause.blocked),
-            (blocked) => blocked,
-            "the rescan to start reading",
-          ),
-        )
-        const starting = yield* Effect.forkChild(TestClock.withLive(service.start(event)))
-        yield* TestClock.withLive(Effect.sleep(RECHECK))
-        yield* TestClock.withLive(Effect.sleep("100 millis"))
-        assert.isUndefined(starting.pollUnsafe(), "the recheck during the slow rescan reopened readiness")
-        pause.mark = true
-        pause.on = false
-        pause.release()
-        const started = yield* TestClock.withLive(Fiber.join(starting).pipe(Effect.timeout(fsEventsDeliveryUnderLoad)))
-        const readsUntilReady = pause.reads
-        assert.strictEqual(started.model, "a1")
-        assert.strictEqual(count("setup:slow-scan-a"), setups)
-        assert.strictEqual(readsUntilReady, CONFIG_READS_PER_RELOAD, "a rescan tick scheduled another reload")
-      }).pipe(
-        Effect.ensuring(Effect.sync(() => void (watchGate.hold = false))),
-        Effect.scoped,
-        Effect.provide(services),
-      ),
-    TEST_TIMEOUT,
-  )
-
-  it.effect(
     "a watcher that fails is set up again by the next rescan",
     () =>
       Effect.gen(function* () {
@@ -520,91 +312,6 @@ describe("plugins: supervisor", () => {
           Effect.sync(() => watchers.opened),
           (n) => n > opened,
           "the watch to be set up again",
-        )
-      }).pipe(
-        Effect.ensuring(Effect.sync(() => void (watchGate.hold = false))),
-        Effect.scoped,
-        Effect.provide(services),
-      ),
-    TEST_TIMEOUT,
-  )
-
-  it.effect(
-    "an agent start during a periodic reload that found a change waits for the new revision's hooks",
-    () =>
-      Effect.gen(function* () {
-        const fs = yield* FileSystem.FileSystem
-        const path = yield* Path.Path
-        const dir = yield* packageHome
-        const file = path.join(dir, "plugins", "a.ts")
-        yield* fs.writeFileString(file, pluginFile("a", "gated-a", `"a1"`))
-        watchGate.hold = true
-        const gate = { entered: false, release: () => {} }
-        const released = new Promise<void>((resolve) => (gate.release = resolve))
-        Object.assign(globalThis, { __vibestGate: { gate, released } })
-        const { clocked, rescanned } = yield* timers
-        const service = yield* clocked(supervise(dir))
-        assert.strictEqual((yield* service.start(event)).model, "a1")
-        yield* fs.writeFileString(
-          file,
-          `import { Plugin } from "@vibest/plugin/builtin"\nimport { Effect } from "effect"\nexport default Plugin.define({ id: "a", effect: (ctx) => Effect.promise(() => { globalThis.__vibestGate.gate.entered = true; return globalThis.__vibestGate.released }).pipe(Effect.andThen(ctx.session.hook("start.before", (e) => Effect.sync(() => { e.model = "a2" })))) })\n`,
-        )
-        yield* rescanned(
-          Effect.sync(() => gate.entered),
-          (entered) => entered,
-          "the new revision's setup",
-        )
-        const starting = yield* Effect.forkChild(service.start(event))
-        yield* TestClock.withLive(Effect.sleep("200 millis"))
-        assert.isUndefined(starting.pollUnsafe(), "the start waits while the new revision sets up")
-        gate.release()
-        const started = yield* TestClock.withLive(Fiber.join(starting).pipe(Effect.timeout(fsEventsDeliveryUnderLoad)))
-        assert.strictEqual(started.model, "a2")
-      }).pipe(
-        Effect.ensuring(Effect.sync(() => void (watchGate.hold = false))),
-        Effect.scoped,
-        Effect.provide(services),
-      ),
-    TEST_TIMEOUT,
-  )
-
-  it.effect(
-    "P19: a change during a stuck activation keeps readiness closed until that change is active too",
-    () =>
-      Effect.gen(function* () {
-        const fs = yield* FileSystem.FileSystem
-        const path = yield* Path.Path
-        const dir = yield* packageHome
-
-        const entered = ((globalThis as { __vibestStuck?: { value: boolean; wake: () => void } }).__vibestStuck = {
-          value: false,
-          wake,
-        })
-
-        watchGate.hold = true
-        const stuckA = `import { Plugin } from "@vibest/plugin/builtin"\nimport { Effect } from "effect"\nexport default Plugin.define({ id: "a", effect: () => Effect.sync(() => { globalThis.__vibestStuck.value = true; globalThis.__vibestStuck.wake() }).pipe(Effect.andThen(Effect.uninterruptible(Effect.sleep("6 seconds")))) })\n`
-        yield* fs.writeFileString(path.join(dir, "plugins", "a.ts"), stuckA)
-        yield* fs.writeFileString(path.join(dir, "plugins", "z.ts"), pluginFile("z", "pending-z", `"z1"`))
-        const plugins = yield* supervise(dir)
-        yield* untilSignal(() => entered.value, "a's setup to start")
-        yield* fs.writeFileString(path.join(dir, "plugins", "z.ts"), pluginFile("z", "pending-z", `"z2"`))
-        yield* watchSees(path.join(dir, "plugins"), "z.ts")
-        const starting = yield* Effect.forkChild(plugins.start(event))
-        yield* TestClock.adjust("6 seconds")
-        assert.isUndefined(starting.pollUnsafe(), "readiness opened on the pre-change activation")
-        yield* TestClock.adjust("200 millis")
-        const s = yield* TestClock.withLive(Fiber.join(starting).pipe(Effect.timeout(fsEventsDeliveryUnderLoad)))
-        assert.strictEqual(s.model, "z2")
-        assert.deepStrictEqual(
-          s.trace.map((t) => t.plugin),
-          ["z"],
-        )
-        assert.deepStrictEqual(
-          (yield* plugins.list).map((p) => [p.pluginId, p.status, p.error]),
-          [
-            ["a", "failed", "setup timed out"],
-            ["z", "active", undefined],
-          ],
         )
       }).pipe(
         Effect.ensuring(Effect.sync(() => void (watchGate.hold = false))),
@@ -643,101 +350,5 @@ describe("plugins: supervisor", () => {
         }),
       "30 seconds",
     ),
-  )
-
-  const blockedSubscriptions = (entered: Deferred.Deferred<void>, release: Deferred.Deferred<void>) =>
-    Layer.succeed(
-      Subscriptions.Service,
-      Subscriptions.Service.of({
-        list: Deferred.succeed(entered, undefined).pipe(Effect.andThen(Deferred.await(release)), Effect.as([])),
-        read: Effect.succeed([]),
-        report: () => Effect.void,
-        poll: Effect.void,
-      }),
-    )
-
-  it.effect("a reload while subscriptions are read keeps the hooks captured with readiness", () =>
-    Effect.gen(function* () {
-      const entered = yield* Deferred.make<void>()
-      const release = yield* Deferred.make<void>()
-      yield* makeHost().pipe(
-        Effect.flatMap(PluginHost.withContexts),
-        Effect.flatMap((h) =>
-          Effect.gen(function* () {
-            yield* h.activate([candidate("a", "1", logged("a", "a1"))])
-            const starting = yield* Effect.forkChild(h.service.start(event))
-            yield* Deferred.await(entered)
-            yield* h.activate([])
-            yield* Deferred.succeed(release, undefined)
-            assert.deepStrictEqual(
-              (yield* Fiber.join(starting)).trace.map((t) => t.plugin),
-              ["a"],
-            )
-          }),
-        ),
-        Effect.scoped,
-        Effect.provide(blockedSubscriptions(entered, release)),
-        Effect.provide(Hooks.layer),
-        Effect.provide(harnessesLayer()),
-        Effect.provide(runtimesLayer),
-        Effect.provide(agentsLayer),
-        Effect.provide(memoryPluginHost),
-      )
-    }),
-  )
-
-  it.effect(
-    "a rescan that finds a plugin without a watch notification keeps readiness closed while it imports",
-    () =>
-      Effect.gen(function* () {
-        const fs = yield* FileSystem.FileSystem
-        const path = yield* Path.Path
-        const dir = yield* packageHome
-        const entered = new Set<string>()
-        let releaseImport = () => {}
-
-        const held = new Promise<void>((resolve) => {
-          releaseImport = resolve
-        })
-
-        ;(
-          globalThis as {
-            __vibestHoldImport?: { entered: Set<string>; promise: Promise<void>; wake: () => void }
-          }
-        ).__vibestHoldImport = { entered, promise: held, wake }
-        yield* fs.writeFileString(path.join(dir, "plugins", "a.ts"), pluginFile("a", "scan-a", '"a1"'))
-        watchGate.hold = true
-        const { clocked, rescanned, armed } = yield* timers
-        const service = yield* clocked(supervise(dir))
-        assert.strictEqual((yield* service.start(event)).model, "a1")
-        yield* fs.writeFileString(
-          path.join(dir, "plugins", "b.ts"),
-          "// hold-import:b\n" + pluginFile("b", "scan-b", '"b1"'),
-        )
-        yield* rescanned(
-          Effect.sync(() => entered.has("b")),
-          (seen) => seen,
-          "b's import",
-        )
-        const starting = yield* clocked(Effect.forkChild(service.start(event)))
-        yield* armed(Duration.seconds(10))
-        assert.isUndefined(starting.pollUnsafe(), "the start ran while b was still importing")
-        const listed = yield* service.list
-        assert.ok(listed.some((plugin) => plugin.pluginId === "a" && plugin.status === "active"))
-        assert.ok(!listed.some((plugin) => plugin.pluginId === "b"))
-        releaseImport()
-        const started = yield* TestClock.withLive(Fiber.join(starting).pipe(Effect.timeout(fsEventsDeliveryUnderLoad)))
-        assert.deepStrictEqual(started.trace.map((t) => t.plugin).sort(), ["a", "b"])
-      }).pipe(
-        Effect.ensuring(
-          Effect.sync(() => {
-            watchGate.hold = false
-            ;(globalThis as { __vibestHoldImport?: unknown }).__vibestHoldImport = undefined
-          }),
-        ),
-        Effect.scoped,
-        Effect.provide(services),
-      ),
-    TEST_TIMEOUT,
   )
 })

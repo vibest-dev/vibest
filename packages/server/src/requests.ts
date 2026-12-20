@@ -24,7 +24,7 @@ const lookup = () => {
 
 export const endpoint = lookup()
 
-const current = Context.Reference<{ route: string } | undefined>("vibest/Requests/current", {
+const current = Context.Reference<{ route: string } | undefined>("@vibest/server/Requests/Current", {
   defaultValue: () => undefined,
 })
 

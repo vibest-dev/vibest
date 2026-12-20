@@ -58,7 +58,7 @@ export interface Interface {
   readonly paused: (info: Automation.Info, reason: string, at: number, cause?: Cause) => Effect.Effect<void>
 }
 
-export class Service extends Context.Service<Service, Interface>()("vibest/AutomationNotice") {}
+export class Service extends Context.Service<Service, Interface>()("@vibest/AutomationNotice") {}
 
 export const make = Effect.gen(function* () {
   const sessions = yield* Session.Service

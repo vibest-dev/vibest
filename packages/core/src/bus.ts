@@ -148,7 +148,7 @@ interface TransactionBuffer {
   closed: boolean
 }
 
-const Buffer = Context.Reference<TransactionBuffer | undefined>("vibest/BusBuffer", { defaultValue: () => undefined })
+const Buffer = Context.Reference<TransactionBuffer | undefined>("@vibest/BusBuffer", { defaultValue: () => undefined })
 
 const REPLAY_PAGE = 1000
 
@@ -437,7 +437,7 @@ const make = Effect.gen(function* () {
 
 export type Interface = Effect.Success<typeof make>
 
-export class Service extends Context.Service<Service, Interface>()("vibest/Bus") {}
+export class Service extends Context.Service<Service, Interface>()("@vibest/Bus") {}
 
 export const layer = Layer.effect(Service, make)
 

@@ -20,6 +20,8 @@ applyStoredTheme()
 
 void live.start()
 
+if ("serviceWorker" in navigator) void navigator.serviceWorker.register("/sw.js")
+
 if (root)
   createRoot(root).render(
     <App

@@ -21,7 +21,7 @@ for (const harness of ["pi", "claude", "agy", "grok", "opencode"]) {
     { cwd: dir, stdio: ["inherit", "inherit", "inherit"] },
   )
 
-  if (exitCode !== 0) process.exit(exitCode)
+  if (exitCode !== 0) process.exit(exitCode ?? 1)
 
   if (harness === "grok") continue
   const skillsOut = path.join(outdir, harness, harness === "agy" ? "vibest/skills" : "skills")

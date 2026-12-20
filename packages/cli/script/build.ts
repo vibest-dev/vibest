@@ -26,7 +26,7 @@ const buildWeb = (): string => {
     stdio: ["inherit", "inherit", "inherit"],
   })
 
-  if (built.exitCode !== 0) process.exit(built.exitCode)
+  if (built.exitCode !== 0) process.exit(built.exitCode ?? 1)
 
   const dist = path.join(webApp, "dist")
 
@@ -73,7 +73,7 @@ export const buildGoEntrypoint = (outfile: string, target?: PlatformTarget): num
     },
   )
 
-  return built.exitCode
+  return built.exitCode ?? 1
 }
 
 const EXEC_ARGV = ["--smol", "--use-system-ca", "--no-warnings", "--"]
@@ -95,7 +95,7 @@ export const prepareAssetsArchive = (harnessesDir?: string, prebuilt = false) =>
 
       if (buildHarnesses.exitCode !== 0) {
         fs.rmSync(stageDir, { recursive: true, force: true })
-        process.exit(buildHarnesses.exitCode)
+        process.exit(buildHarnesses.exitCode ?? 1)
       }
     }
 

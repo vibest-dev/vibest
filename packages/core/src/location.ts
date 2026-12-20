@@ -19,7 +19,7 @@ export interface Interface {
   readonly resolve: (ref: LocationSchema.Ref | undefined) => Effect.Effect<Resolved, LocationNotFound>
 }
 
-export class Service extends Context.Service<Service, Interface>()("vibest/Location") {}
+export class Service extends Context.Service<Service, Interface>()("@vibest/Location") {}
 
 export const layer = Layer.effect(
   Service,

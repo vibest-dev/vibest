@@ -99,8 +99,10 @@ and refuses an unknown ID.
 
 ## S27. Archiving with a process in the worktree
 
-Archiving a session while a process still works in its worktree keeps the worktree and names that process as the
-reason.
+When the session recorded its process tree and every process in it has exited, git state alone decides whether its
+worktree is removed; another process working there does not keep it. A process of that tree that still runs keeps the
+worktree and is named as the reason. Only a session with no recorded process tree falls back to the working-directory
+check: any process working in the worktree keeps it and is named as the reason.
 
 ## S41. Who started a session
 

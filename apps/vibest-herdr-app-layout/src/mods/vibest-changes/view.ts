@@ -1,12 +1,13 @@
 import { Checkbox, h_flex, Popover, type ScrollHandle, Scrollbar, v_flex, v_virtual_list } from "gpui-base"
 import { type Color, type Context, div, type Element, svg } from "gpui-kit"
 
+import type { ChangedFile } from "../../shared/changed-files.ts"
 import { button, readable } from "../../shared/controls.ts"
 import { HIT_BOX, icon, iconButton, INLINE_ICON } from "../../shared/icon-button.ts"
 import { BODY, META, terminalFont, terminalFontSize } from "../../shared/text-size.ts"
 import type { Theme } from "../../shared/theme-colors.ts"
 import { CONTROL_INSET_X, INLINE_GAP, INLINE_GAP_TIGHT, PANEL_INSET, RADIUS } from "../../shared/tokens.ts"
-import type { BranchOption, ChangedFile, DiffRow, FileGroup, Selection } from "./changes-data.ts"
+import type { BranchOption, DiffRow, FileGroup, Selection } from "./changes-data.ts"
 
 const HEADER_H = 36
 const NO_BASE = "No main or origin/main to compare this branch's commits against"

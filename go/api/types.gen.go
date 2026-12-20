@@ -7609,23 +7609,10 @@ func (v *SessionTranscriptPartType6) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
-type SessionTranscriptPartType7DataKind string
-
-const SessionTranscriptPartType7DataKindCompacted SessionTranscriptPartType7DataKind = "compacted"
-const SessionTranscriptPartType7DataKindCleared SessionTranscriptPartType7DataKind = "cleared"
-const SessionTranscriptPartType7DataKindUnsupported SessionTranscriptPartType7DataKind = "unsupported"
-
-func (v SessionTranscriptPartType7DataKind) serdeEnum() serdeEnum {
-	return serdeEnum{name: "SessionTranscriptPartType7DataKind", variants: []string{"compacted", "cleared", "unsupported"}}
-}
-
-func (v *SessionTranscriptPartType7DataKind) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type SessionTranscriptPartType7Data struct {
-	Kind SessionTranscriptPartType7DataKind `json:"kind"`
-	Text string                             `json:"text"`
+	SessionId     string  `json:"sessionId"`
+	EnvironmentID *string `json:"environmentId" vibest:"nullable"`
+	Title         *string `json:"title" vibest:"nullable"`
 }
 
 func (v SessionTranscriptPartType7Data) MarshalJSON() ([]byte, error) {
@@ -7649,6 +7636,46 @@ func (v *SessionTranscriptPartType7) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
+type SessionTranscriptPartType8DataKind string
+
+const SessionTranscriptPartType8DataKindCompacted SessionTranscriptPartType8DataKind = "compacted"
+const SessionTranscriptPartType8DataKindCleared SessionTranscriptPartType8DataKind = "cleared"
+const SessionTranscriptPartType8DataKindUnsupported SessionTranscriptPartType8DataKind = "unsupported"
+
+func (v SessionTranscriptPartType8DataKind) serdeEnum() serdeEnum {
+	return serdeEnum{name: "SessionTranscriptPartType8DataKind", variants: []string{"compacted", "cleared", "unsupported"}}
+}
+
+func (v *SessionTranscriptPartType8DataKind) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type SessionTranscriptPartType8Data struct {
+	Kind SessionTranscriptPartType8DataKind `json:"kind"`
+	Text string                             `json:"text"`
+}
+
+func (v SessionTranscriptPartType8Data) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *SessionTranscriptPartType8Data) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type SessionTranscriptPartType8 struct {
+	Type string                         `json:"type"`
+	Data SessionTranscriptPartType8Data `json:"data"`
+}
+
+func (v SessionTranscriptPartType8) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *SessionTranscriptPartType8) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
 type SessionTranscriptPart struct {
 	Type  *SessionTranscriptPartType
 	Type2 *SessionTranscriptPartType2
@@ -7657,6 +7684,7 @@ type SessionTranscriptPart struct {
 	Type5 *SessionTranscriptPartType5
 	Type6 *SessionTranscriptPartType6
 	Type7 *SessionTranscriptPartType7
+	Type8 *SessionTranscriptPartType8
 }
 
 func (v SessionTranscriptPart) MarshalJSON() ([]byte, error) {
@@ -7675,6 +7703,8 @@ func (v SessionTranscriptPart) MarshalJSON() ([]byte, error) {
 		return json.Marshal(v.Type6)
 	case v.Type7 != nil:
 		return json.Marshal(v.Type7)
+	case v.Type8 != nil:
+		return json.Marshal(v.Type8)
 	}
 	return nil, emptyEnum("SessionTranscriptPart")
 }

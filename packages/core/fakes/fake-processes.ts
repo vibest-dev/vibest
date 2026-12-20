@@ -9,7 +9,7 @@ export class FakeProcesses extends Context.Service<
     readonly trackRunning: (pid: number) => Effect.Effect<void>
     readonly untrackRunning: (pid: number) => Effect.Effect<void>
     readonly setCwdUsers: (users: ReadonlyArray<number> | undefined) => Effect.Effect<void>
-    readonly setTree: (root: number, pids: ReadonlyArray<number>) => Effect.Effect<void>
+    readonly setTree: (root: number, pids: ReadonlyArray<number> | undefined) => Effect.Effect<void>
     readonly probed: Effect.Effect<ReadonlyArray<number>>
     readonly signaled: Effect.Effect<ReadonlyArray<number>>
     readonly setSignalDenied: (denied: boolean) => Effect.Effect<void>
@@ -26,14 +26,14 @@ export class FakeProcesses extends Context.Service<
     readonly cwdListings: Effect.Effect<number>
     readonly processes: Processes.Interface
   }
->()("test/FakeProcesses") {
+>()("@vibest/FakeProcesses") {
   static readonly layer = Layer.effect(
     FakeProcesses,
     Effect.gen(function* () {
       const states = yield* Ref.make(HashMap.empty<number, Liveness>())
       const running = yield* Ref.make(HashMap.empty<number, true>())
       const users = yield* Ref.make<ReadonlyArray<number> | undefined>([])
-      const trees = yield* Ref.make(HashMap.empty<number, ReadonlyArray<number>>())
+      const trees = yield* Ref.make(HashMap.empty<number, ReadonlyArray<number> | undefined>())
       const cwdDelay = yield* Ref.make<Duration.Input>(0)
       const listings = yield* Ref.make(0)
       const probed = yield* Ref.make<ReadonlyArray<number>>([])

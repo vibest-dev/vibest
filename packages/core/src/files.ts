@@ -28,7 +28,7 @@ const ENTRY_TYPES: Partial<Record<FileSystem.File.Type, FilesSchema.Entry["type"
   Directory: "directory",
 }
 
-export class Service extends Context.Service<Service, Interface>()("vibest/Files") {}
+export class Service extends Context.Service<Service, Interface>()("@vibest/Files") {}
 
 export const layer = Layer.effect(
   Service,

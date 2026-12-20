@@ -8,7 +8,7 @@ export interface Interface {
   readonly read: (path: string) => Effect.Effect<Option.Option<Uint8Array>>
 }
 
-export class Service extends Context.Service<Service, Interface>()("vibest/WebAssets") {}
+export class Service extends Context.Service<Service, Interface>()("@vibest/server/WebAssets") {}
 
 export const files = (list: () => Readonly<Record<string, string>>) =>
   Layer.effect(
