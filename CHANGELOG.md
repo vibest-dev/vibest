@@ -13,7 +13,10 @@ release. Each release lists what broke, who is affected and how to migrate under
   interactive terminal shows an agent picker with `defaultAgent`, else `general`, preselected; `vibest onboard` offers the
   choice and saves it as `defaultAgent`. For a root session the `experimental.choose.before` event now starts with `defaultAgent`, and the
   built-in hook sets `general` only when it is unset. Migrate: set `"defaultAgent": "coordinator"` (or pick it in
-  `vibest onboard`), pick `coordinator` in the picker, or pass `--agent coordinator` to keep the old behaviour.
+  `vibest onboard`), pick `coordinator` in the picker, or pass `--agent coordinator` to keep the old behaviour. Bare
+  `vibest` on a plain terminal no longer asks for a harness or saves one: it sends only `--harness` when given, and a start
+  with no harness from `--harness`, the agent definition or `defaultHarness` (else Claude) fails naming `--harness` and
+  `vibest onboard`; run `vibest onboard` to save `defaultHarness`.
 
 - **Harness definitions declare `delivery`** (plugin authors): the optional `inbox?: "subscribe" | "poll"` is replaced
   by a required `delivery: "typed" | "pull"`. `pull`: the harness's own integration fetches its inbox (how is its own

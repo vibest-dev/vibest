@@ -970,7 +970,7 @@ and the other sections still apply. `plugins` and `concurrency` keep the last va
 last allowlist that decoded. `providers` fails that call (`InvalidRequest`) and does not apply the bad value.
 `defaultHarness` is treated as unset ([§9](#9-harness-choice)). A missing file is an empty config,
 and `codemode` then uses its default allowlist. Any other read error keeps the last `plugins`, `concurrency` and
-`codemode` values and fails the `providers` call. An edit applies without a restart. `vibest onboard` and the plain-terminal onboarding write `defaultRuntime`, `defaultHarness` and `defaultAgent`, keeping the other
+`codemode` values and fails the `providers` call. An edit applies without a restart. `vibest onboard` writes `defaultRuntime`, `defaultHarness` and `defaultAgent`, and the plain-terminal onboarding writes only `defaultRuntime`, keeping the other
 keys; a file with comments is never rewritten. Peers are not configuration: `vibest environment add <name> <target>` and `vibest environment remove <uuid>`
 record them in the event log (`environment.added`, `environment.removed`). Agent definitions come from plugins and agent files,
 not `vibest.json`. Skills are builtin (§4.2).
