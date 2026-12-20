@@ -388,8 +388,7 @@ export const make = Effect.gen(function* () {
     const before = lastStatus.get(id)
     lastStatus.set(id, status.type)
 
-    if (before !== undefined && before !== "available" && status.type === "available")
-      yield* bus.publish(HarnessChanged, { harness: id })
+    if (before !== undefined && before !== status.type) yield* bus.publish(HarnessChanged, { harness: id })
   })
 
   const keptTarget = (file: string) =>
@@ -420,6 +419,7 @@ export const make = Effect.gen(function* () {
           (e) => new HarnessUnavailable({ harness: id, message: `${plan.file} was not written: ${e.message}` }),
         ),
       )
+      lastStatus.delete(id)
       yield* bus.publish(HarnessChanged, { harness: id })
     }),
     available: Effect.fn("Harness.available")((id) =>

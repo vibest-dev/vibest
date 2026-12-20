@@ -54,7 +54,7 @@ const versioned: HarnessPlugin.HarnessDefinition = {
   version: { min: "1.5.0" },
 }
 
-const world = () => {
+const world = (definition: HarnessPlugin.HarnessDefinition = versioned) => {
   const files = new Map<string, number>([["/shipped/versioned", 0]])
   const shipped = { version: "", real: "", stderr: "" }
   const counted = { probes: 0 }
@@ -82,7 +82,7 @@ const world = () => {
 
   const layer = Harness.layer.pipe(
     Layer.provideMerge(memoryBus),
-    Layer.provideMerge(harnessesLayer([versioned])),
+    Layer.provideMerge(harnessesLayer([definition])),
     Layer.provideMerge(Layer.effect(Layout, Layout.make("/home/vibest"))),
     Layer.provideMerge(Layer.succeed(EmbeddedAssets, () => ({ harnesses: "/shipped", skills: "/skills" }))),
     Layer.provideMerge(Layer.mergeAll(spawner.layer, pathsLayer(files), Path.layer)),
@@ -148,6 +148,39 @@ describe("harness minimum version", () => {
       assert.deepStrictEqual(
         (yield* PubSub.takeAll(changes)).map((event) => event.data),
         [{ harness: "versioned" }],
+      )
+    }).pipe(Effect.provide(w.layer))
+  })
+
+  it.effect("announces each change of status: outdated, then set up after the upgrade, then available", () => {
+    const registered = { now: false }
+
+    const w = world({
+      ...versioned,
+      setup: {
+        description: "Register the plugin",
+        file: () => "/home/.versioned/settings.json",
+        edit: () => (registered.now ? undefined : { after: "plugin\n" }),
+      },
+    })
+
+    w.install("1.4.9")
+
+    return Effect.gen(function* () {
+      const changes = yield* Effect.flatMap(Bus.Service, (bus) => bus.subscribe([HarnessChanged]))
+      assert.strictEqual((yield* harnessList)[0]!.status.type, "outdated")
+
+      w.install("1.5.0")
+      const setup = (yield* harnessGet("versioned")).status
+      assert.deepStrictEqual(setup.type === "setup" && setup.setup, ["vibest", "harness", "setup", "versioned"])
+      yield* harnessGet("versioned")
+
+      registered.now = true
+      assert.strictEqual((yield* harnessGet("versioned")).status.type, "available")
+      yield* harnessList
+      assert.deepStrictEqual(
+        (yield* PubSub.takeAll(changes)).map((event) => event.data),
+        [{ harness: "versioned" }, { harness: "versioned" }],
       )
     }).pipe(Effect.provide(w.layer))
   })
