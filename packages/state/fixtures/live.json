@@ -574,7 +574,13 @@
           },
           {
             "id": "claude",
-            "availability": "setup"
+            "availability": "setup",
+            "fix": [
+              "vibest",
+              "harness",
+              "setup",
+              "claude"
+            ]
           }
         ]
       },

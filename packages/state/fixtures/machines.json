@@ -875,7 +875,13 @@
         "harnesses": [
           {
             "id": "pi",
-            "availability": "outdated"
+            "availability": "outdated",
+            "fix": [
+              "vibest",
+              "harness",
+              "upgrade",
+              "pi"
+            ]
           }
         ]
       },

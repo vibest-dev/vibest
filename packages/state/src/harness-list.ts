@@ -9,7 +9,17 @@ import {
   type WatchedState,
 } from "./vibest-model.ts"
 
-const harnessOf = (info: HarnessInfo): VibestHarness => ({ id: info.harnessId, availability: info.status.type })
+const fixOf = (status: HarnessInfo["status"]) => {
+  if (status.type === "outdated") return status.update
+
+  return status.type === "setup" ? status.setup : undefined
+}
+
+const harnessOf = (info: HarnessInfo): VibestHarness => {
+  const fix = fixOf(info.status)
+
+  return { id: info.harnessId, availability: info.status.type, ...(fix !== undefined && { fix }) }
+}
 
 const upsert = (harnesses: readonly VibestHarness[], next: VibestHarness): VibestHarness[] =>
   harnesses.some((h) => h.id === next.id) ? harnesses.map((h) => (h.id === next.id ? next : h)) : [...harnesses, next]
@@ -67,3 +77,8 @@ const PROBLEMS: Readonly<Record<HarnessAvailability, string>> = {
 }
 
 export const harnessProblem = (availability: HarnessAvailability): string => PROBLEMS[availability]
+
+const FIXES: Partial<Record<HarnessAvailability, string>> = { outdated: "Update", setup: "Set up" }
+
+export const harnessFixLabel = (harness: VibestHarness): string | undefined =>
+  harness.fix === undefined ? undefined : FIXES[harness.availability]
