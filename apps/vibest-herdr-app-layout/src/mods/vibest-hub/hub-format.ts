@@ -1,7 +1,13 @@
 import type { Automation } from "@vibest/schema/automation"
 import type { VibestAttention } from "@vibest/state/project-focus"
 import { mainSession, type ProjectGroup } from "@vibest/state/project-groups"
-import { relativeTime } from "@vibest/state/vibest-model"
+import {
+  type IssueUpdate,
+  relativeTime,
+  sameSession,
+  type SessionRef,
+  type SessionReply,
+} from "@vibest/state/vibest-model"
 
 import type { HubAutomation } from "../../shared/hub-data.ts"
 import type { SessionOrStart } from "../../shared/project-page.ts"
@@ -100,3 +106,15 @@ export const projectLabel = (projectId: string, environmentId: string, groups: r
   groups.find((g) =>
     g.members.some((m) => m.environmentId === environmentId && m.project.project.projectId === projectId),
   )?.label ?? projectId
+
+export const chosenAttention = (keys: readonly string[], selected: string | null): string | null =>
+  selected !== null && keys.includes(selected) ? selected : (keys[0] ?? null)
+
+export const lastReplyId = (replies: readonly SessionReply[], ref: SessionRef): string | null => {
+  const mine = replies.filter((r) => sameSession(r, ref))
+
+  return mine.length === 0 ? null : mine[mine.length - 1]!.reply.id
+}
+
+export const issueUpdate = (updates: readonly IssueUpdate[], item: VibestAttention): IssueUpdate | null =>
+  updates.find((u) => u.environmentId === item.environmentId && u.issueId === item.issueId) ?? null

@@ -45,7 +45,10 @@ import {
   actionText,
   type AttentionGroup,
   attentionTarget,
+  chosenAttention,
   groupAttention,
+  issueUpdate,
+  lastReplyId,
   nextRun,
   projectLabel,
   STATUS_TEXT,
@@ -78,6 +81,17 @@ interface AskIssue {
   readonly number: number
   readonly title: string
   readonly status: string
+}
+
+interface AskedContext {
+  readonly key: string
+  readonly replyId: string | null
+  context: AskContext | null | "loading"
+}
+
+interface AskedIssue {
+  readonly key: string
+  value: AskIssue | null | "loading"
 }
 
 const askKey = (item: VibestAttention): string => `${item.environmentId}:${item.attentionId}`
@@ -120,8 +134,8 @@ export default class Hub extends View {
   tiles: ProjectTiles
   cx: AsyncContext
   uis: Map<string, ShownUi>
-  contexts: Map<string, AskContext | null | "loading">
-  issues: Map<string, AskIssue | null | "loading">
+  asked: AskedContext | null
+  issue: AskedIssue | null
   selected: string | null
   hovered: string | null
 
@@ -132,8 +146,8 @@ export default class Hub extends View {
     this.cx = cx
     this.tiles = new ProjectTiles(cx)
     this.uis = new Map()
-    this.contexts = new Map()
-    this.issues = new Map()
+    this.asked = null
+    this.issue = null
     this.selected = null
     this.hovered = null
 
@@ -229,11 +243,20 @@ export default class Hub extends View {
   contextOf(item: VibestAttention): AskContext | null | "loading" {
     if (item.sessionId === null || checking()) return null
 
-    const key = `${item.environmentId}:${item.sessionId}`
+    const key = askKey(item)
 
-    if (this.contexts.has(key)) return this.contexts.get(key)!
+    const replyId = lastReplyId(this.watch.seen.replies, {
+      sessionId: item.sessionId,
+      environmentId: item.environmentId,
+    })
 
-    this.contexts.set(key, "loading")
+    const known = this.asked?.key === key ? this.asked : null
+
+    if (known?.replyId === replyId) return known.context
+
+    const asked: AskedContext = { key, replyId, context: known === null ? "loading" : known.context }
+
+    this.asked = asked
     this.cx.spawn(async (task) => {
       const found = await sessionResult({ sessionId: item.sessionId!, environmentId: item.environmentId }).then(
         (result): AskContext | null =>
@@ -248,21 +271,29 @@ export default class Hub extends View {
         (): AskContext | null => null,
       )
 
-      this.contexts.set(key, found)
+      if (this.asked !== asked) return
+
+      asked.context = found
       task.notify()
     })
 
-    return "loading"
+    return asked.context
   }
 
   issueOfItem(item: VibestAttention): AskIssue | null | "loading" {
     if (item.issueId === null || checking()) return null
 
-    const key = `${item.environmentId}:${item.issueId}`
+    const update = issueUpdate(this.watch.seen.issues, item)
 
-    if (this.issues.has(key)) return this.issues.get(key)!
+    if (update !== null) return { number: update.number, title: update.title, status: update.status }
 
-    this.issues.set(key, "loading")
+    const key = askKey(item)
+
+    if (this.issue?.key === key) return this.issue.value
+
+    const pending: AskedIssue = { key, value: "loading" }
+
+    this.issue = pending
     this.cx.spawn(async (task) => {
       const found = await issueOf(item.projectId, item.environmentId, item.issueId!).then(
         (issue): AskIssue | null =>
@@ -270,7 +301,9 @@ export default class Hub extends View {
         (): AskIssue | null => null,
       )
 
-      this.issues.set(key, found)
+      if (this.issue !== pending) return
+
+      pending.value = found
       task.notify()
     })
 
@@ -518,7 +551,13 @@ export default class Hub extends View {
     if (sections.length === 0) return [this.quiet(t, "Nothing needs you right now.")]
 
     const items = sections.flatMap((section) => section.items.map((item) => ({ item, group: section.group })))
-    const chosen = items.find(({ item }) => askKey(item) === this.selected) ?? items[0]!
+
+    this.selected = chosenAttention(
+      items.map(({ item }) => askKey(item)),
+      this.selected,
+    )
+
+    const chosen = items.find(({ item }) => askKey(item) === this.selected)!
 
     return [
       h_flex()
