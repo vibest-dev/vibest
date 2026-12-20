@@ -7,6 +7,7 @@ import { Harness, harnessGet } from "@vibest/core/harness"
 import { type PlanInput, upgradePlan } from "@vibest/core/harness/upgrade"
 import type { Harness as HarnessPlugin } from "@vibest/plugin/builtin"
 import { EmbeddedAssets, Layout } from "@vibest/schema/layout"
+import type { HarnessUpgradeMethod, HarnessUpgradePlan } from "@vibest/schema/session"
 import { ConfigProvider, Effect, Layer, Path } from "effect"
 
 const CLAUDE_SELF = { args: ["update"], paths: ["/.local/share/claude/"] }
@@ -21,14 +22,12 @@ const plan = (real: string, options: Partial<Omit<PlanInput, "exists">> & { file
     exists: (file) => Effect.succeed((options.files ?? []).includes(file)),
   })
 
-const run = (method: string, argv: ReadonlyArray<string>, path: string, env: ReadonlyArray<object> = []) => ({
-  type: "run",
-  method,
-  argv,
-  env,
-  path,
-  cwd: "/u/.vibest",
-})
+const run = (
+  method: HarnessUpgradeMethod,
+  argv: ReadonlyArray<string>,
+  path: string,
+  env: ReadonlyArray<{ readonly name: string; readonly value: string }> = [],
+): HarnessUpgradePlan => ({ type: "run", method, argv, env, path, directory: "/u/.vibest" })
 
 describe("upgradePlan", () => {
   it.effect("upgrades each package manager's install with that manager, found from the real path", () =>
@@ -175,7 +174,7 @@ describe("harness upgrade plan", () => {
         argv: ["/bin/plugged", "update"],
         env: [],
         path: "/home/.plugged/1.0.0/plugged",
-        cwd: "/home/vibest",
+        directory: "/home/vibest",
       })
 
       w.install("/usr/local/lib/node_modules/plugged/cli.js", "1.1.0")

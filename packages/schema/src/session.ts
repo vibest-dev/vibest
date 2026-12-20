@@ -536,7 +536,7 @@ export const HarnessUpgradePlan = Schema.Union([
     env: Schema.Array(Schema.Struct({ name: Schema.String, value: Schema.String })).annotate({
       description: "Added to the client's environment for this run",
     }),
-    cwd: Schema.String,
+    directory: Schema.String.annotate({ description: "The directory to run it in: the vibest home" }),
   }),
   Schema.Struct({
     type: Schema.tag("unknown"),

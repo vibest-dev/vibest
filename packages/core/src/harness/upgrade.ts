@@ -11,7 +11,7 @@ export interface PlanInput {
   readonly exists: (file: string) => Effect.Effect<boolean>
 }
 
-type Run = Omit<Extract<HarnessUpgradePlan, { type: "run" }>, "type" | "path" | "cwd">
+type Run = Omit<Extract<HarnessUpgradePlan, { type: "run" }>, "type" | "path" | "directory">
 
 const packageAfter = (real: string, marker: string) => {
   const at = real.indexOf(marker)
@@ -126,7 +126,7 @@ export const upgradePlan = Effect.fn("HarnessUpgrade.plan")(function* (input: Pl
           path: real,
           fix: own === undefined ? `Update ${real} with the tool that installed it` : own.join(" "),
         }
-      : { type: "run", ...run, path: real, cwd: home }
+      : { type: "run", ...run, path: real, directory: home }
 
   return plan
 })

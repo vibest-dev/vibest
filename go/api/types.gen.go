@@ -3733,11 +3733,11 @@ func (v *HarnessUpgradePlanRunEnvItem) UnmarshalJSON(data []byte) error {
 }
 
 type HarnessUpgradePlanRun struct {
-	Method HarnessUpgradeMethod           `json:"method"`
-	Path   string                         `json:"path"`
-	Argv   []string                       `json:"argv"`
-	Env    []HarnessUpgradePlanRunEnvItem `json:"env"`
-	Cwd    string                         `json:"cwd"`
+	Method    HarnessUpgradeMethod           `json:"method"`
+	Path      string                         `json:"path"`
+	Argv      []string                       `json:"argv"`
+	Env       []HarnessUpgradePlanRunEnvItem `json:"env"`
+	Directory string                         `json:"directory"`
 }
 
 func (v HarnessUpgradePlanRun) MarshalJSON() ([]byte, error) {

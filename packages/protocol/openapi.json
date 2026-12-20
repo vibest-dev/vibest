@@ -31563,8 +31563,9 @@
                 },
                 "description": "Added to the client's environment for this run"
               },
-              "cwd": {
-                "type": "string"
+              "directory": {
+                "type": "string",
+                "description": "The directory to run it in: the vibest home"
               }
             },
             "required": [
@@ -31573,7 +31574,7 @@
               "path",
               "argv",
               "env",
-              "cwd"
+              "directory"
             ],
             "additionalProperties": false
           },

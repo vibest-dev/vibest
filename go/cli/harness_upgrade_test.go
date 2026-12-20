@@ -36,7 +36,7 @@ func (w *upgradeWorld) info(id string) (string, string) {
 	if w.upgraded[id] {
 		version = w.after[id]
 	}
-	return "200 OK", `{"harnessId":"` + id + `","binary":"` + id + `","version":"` + version + `",` + harnessListing + `,"upgrade":{"type":"run","method":"self","path":"/h/.` + id + `/` + version + `/` + id + `","argv":["/h/bin/` + id + `","update"],"env":[{"name":"PNPM_HOME","value":"/h/pnpm"},{"name":"PATH","value":"/h/pnpm:/usr/bin"}],"cwd":"/h/.vibest"}}`
+	return "200 OK", `{"harnessId":"` + id + `","binary":"` + id + `","version":"` + version + `",` + harnessListing + `,"upgrade":{"type":"run","method":"self","path":"/h/.` + id + `/` + version + `/` + id + `","argv":["/h/bin/` + id + `","update"],"env":[{"name":"PNPM_HOME","value":"/h/pnpm"},{"name":"PATH","value":"/h/pnpm:/usr/bin"}],"directory":"/h/.vibest"}}`
 }
 
 func (w *upgradeWorld) runner(step upgradeStep) (int, error) {

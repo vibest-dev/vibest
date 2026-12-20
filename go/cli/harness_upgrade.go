@@ -144,7 +144,7 @@ func (u harnessUpgrader) upgrade(id string, sessions int) (harnessUpgradeRow, er
 	for i, pair := range plan.Env {
 		env[i] = pair.Name + "=" + pair.Value
 	}
-	code, err := u.run(upgradeStep{Argv: plan.Argv, Env: env, Dir: plan.Cwd})
+	code, err := u.run(upgradeStep{Argv: plan.Argv, Env: env, Dir: plan.Directory})
 	again := "run vibest harness upgrade " + id + " again"
 	if err != nil {
 		row.State, row.Fix = "failed", "fix that, then "+again

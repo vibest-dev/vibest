@@ -209,7 +209,7 @@ conversation they open before the next execution, and that execution runs in it,
 ## H25. `vibest harness upgrade [<harness>]`
 
 vibestd works out how each installed harness was installed from the real path of the file it runs (after links) and puts
-the plan on `harness.get` and `harness.list` as `upgrade`: `{ type: "run", method, path, argv, env, cwd }` or
+the plan on `harness.get` and `harness.list` as `upgrade`: `{ type: "run", method, path, argv, env, directory }` or
 `{ type: "unknown", path, fix }`; a missing harness has none. The first match wins:
 
 | `method` | Real path                                         | Command                                                      |
@@ -223,7 +223,7 @@ the plan on `harness.get` and `harness.list` as `upgrade`: `{ type: "run", metho
 
 Anything else is `unknown`: vibest runs nothing and its fix is the harness's own update command, or "Update <path> with
 the tool that installed it". `vibest harness upgrade <harness>` prints the version and path, `Running: <command>`, runs
-the plan's argv with its env in its cwd (the vibest home) in this terminal with no timeout, then reads the harness again:
+the plan's argv with its env in its directory (the vibest home) in this terminal with no timeout, then reads the harness again:
 `<id> upgraded: <before> → <after>`, `<id>: already <version>`, `not upgraded` with the fix, or `failed` with the
 installer's exit code. When the version changed and sessions on the harness are running, it says they keep the old
 version until they end; it restarts nothing. With no harness it upgrades every installed one in `harness ls` order, goes
