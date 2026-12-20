@@ -1307,7 +1307,7 @@ importers:
     devDependencies:
       '@types/bun':
         specifier: 'catalog:'
-        version: 1.4.5
+        version: 1.5.0
       '@vibest/typescript':
         specifier: workspace:*
         version: link:../../tools/typescript
@@ -1353,7 +1353,7 @@ importers:
         version: 14.6.15(@testing-library/dom@10.4.2)
       '@types/bun':
         specifier: 'catalog:'
-        version: 1.4.5
+        version: 1.5.0
       '@types/markdown-it':
         specifier: 14.2.0
         version: 14.2.0

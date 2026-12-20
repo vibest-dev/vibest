@@ -26,7 +26,7 @@ const buildWeb = (): string => {
     stdio: ["inherit", "inherit", "inherit"],
   })
 
-  if (built.exitCode !== 0) process.exit(built.exitCode)
+  if (built.exitCode !== 0) process.exit(built.exitCode ?? 1)
 
   const dist = path.join(webApp, "dist")
 
