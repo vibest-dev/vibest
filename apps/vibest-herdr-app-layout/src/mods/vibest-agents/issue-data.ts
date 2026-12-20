@@ -120,11 +120,13 @@ const issueRow = (issue: VibestIssue, links: IssueLinks, mark: (s: string) => Is
     chips.find((c) => c.target.type === "pr") ??
     chips.find((c) => c.target.type === "session" && c.target.session?.address)
 
+  const named = withControlNames(chips, (chip) => controlName(chip.controlName, `for I-${issue.number}`))
+
   return {
     issue,
     title,
     subtitle,
-    chips: withControlNames(chips, (chip) => controlName(chip.controlName, `for I-${issue.number}`)),
+    chips: named.map((chip) => (chip.note ? { ...chip, controlName: `${chip.controlName}. ${chip.note}` } : chip)),
     target: target?.target,
   }
 }

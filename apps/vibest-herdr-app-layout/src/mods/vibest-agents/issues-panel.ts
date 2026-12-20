@@ -36,7 +36,7 @@ import {
   type IssueTarget,
   type IssueText,
 } from "./issue-data.ts"
-import { issueMenu, issueStatus, sessionNote, statusFilter } from "./issue-menu.ts"
+import { issueMenu, issueStatus, statusFilter } from "./issue-menu.ts"
 import { ISSUES_NOT_LOADED, type ProjectBundle } from "./panel-data.ts"
 import { noProject, statusIcon } from "./panel-parts.ts"
 
@@ -108,12 +108,10 @@ const chip = (
     .border_color(t.border)
     .text_size(META)
     .text_color(t.muted)
-    .tooltip(label.value)
+    .tooltip(note ? label.value + " · " + note : label.value)
     .when(enabled, (el) => el.cursor_pointer().hover((s) => s.bg(t.selected).text_color(t.foreground)))
     .child(mark)
     .child(highlighted(t, label, ui.issues.match))
-
-  if (note) return sessionNote(t, ui.issues, id, link, label.value, note)
 
   return link.on_click((_, cx) => {
     cx.stop_propagation()
@@ -262,7 +260,7 @@ const board = (t: Theme, groups: readonly IssueGroup[], ui: InspectorUi, active?
     .flex_1()
     .min_h(0)
     .min_w(0)
-    .overflow_x_scrollbar()
+    .overflow_scrollbar()
     .track_scroll(ui.issues.scroll)
     .gap(SECTION_GAP)
     .items_start()

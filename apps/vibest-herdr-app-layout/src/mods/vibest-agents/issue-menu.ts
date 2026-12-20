@@ -4,7 +4,7 @@ import { Checkbox, Input, Popover, v_flex } from "gpui-base"
 import { div, type Element, svg } from "gpui-kit"
 
 import { controlName } from "../../shared/control-name.ts"
-import { button, readable } from "../../shared/controls.ts"
+import { button } from "../../shared/controls.ts"
 import { CHROME_ICON, HIT_BOX, icon, INLINE_ICON } from "../../shared/icon-button.ts"
 import { BODY, META } from "../../shared/text-size.ts"
 import type { Theme } from "../../shared/theme-colors.ts"
@@ -116,15 +116,6 @@ const clickPopover = (id: string, state: IssueState, trigger: Element, content: 
 
   return popover(id, state, toggle, content)
 }
-
-export const sessionNote = (t: Theme, state: IssueState, id: string, link: Element, label: string, note: string) =>
-  clickPopover("note-" + id, state, link, () =>
-    menu(t)
-      .w(264)
-      .gap(INLINE_GAP)
-      .child(readable("session-title", label).font_semibold())
-      .child(readable("session-note", note).text_color(t.muted)),
-  )
 
 export const statusFilter = (t: Theme, state: IssueState) =>
   clickPopover(
