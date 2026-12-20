@@ -282,6 +282,9 @@ release. Each release lists what broke, who is affected and how to migrate under
 
 ### Changed
 
+- `vibest --help` lists the commands in groups: Session, Project, Tools and Others. Cobra's `help` command is no
+  longer listed (`vibest help <command>` still works), and `vibest web`'s line in the list is short; its page keeps
+  the details.
 - Entry sessions get `VIBEST_PROCESS` like every session vibestd opens a terminal for, and an entry session restarted
   in place gets the new process's. Before, an entry session had none, so agy's reports after a new conversation in
   the same entry session (the harness switched away and back, or a conversation that cannot be resumed) were dropped.
