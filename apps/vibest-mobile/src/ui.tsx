@@ -1,5 +1,3 @@
-import { Host, Picker, Text as SwiftText } from "@expo/ui/swift-ui"
-import { pickerStyle, tag } from "@expo/ui/swift-ui/modifiers"
 import { useLive } from "@vibest/app-api/context"
 import * as Haptics from "expo-haptics"
 import { Children, type ReactNode } from "react"
@@ -7,6 +5,7 @@ import { type ColorValue, Platform, Pressable, ScrollView, StyleSheet, Text, Tex
 
 import { Icon } from "./icon.tsx"
 import { GLASS, IOS } from "./platform.ts"
+import { SegmentedPicker } from "./segmented-picker"
 import { type Theme, useTheme } from "./theme.ts"
 
 const RADIUS = GLASS ? 26 : IOS ? 10 : 16
@@ -161,15 +160,16 @@ export function ListRow({
 }) {
   const theme = useTheme()
   const color = tone === undefined ? theme.foreground : tone === "tint" ? theme.tint : toneColor(theme, tone)
+  const lines = onPress === undefined ? undefined : 2
 
   const content = (
     <>
       <View style={styles.rowText}>
-        <Text numberOfLines={2} style={[styles.body, { color }]}>
+        <Text numberOfLines={lines} style={[styles.body, { color }]}>
           {title}
         </Text>
         {subtitle === undefined || subtitle === "" ? null : (
-          <Text numberOfLines={2} style={[styles.subhead, { color: theme.mutedForeground }]}>
+          <Text numberOfLines={lines} style={[styles.subhead, { color: theme.mutedForeground }]}>
             {subtitle}
           </Text>
         )}
@@ -304,23 +304,7 @@ export function Segment({
 }) {
   const theme = useTheme()
 
-  if (IOS) {
-    return (
-      <Host matchContents={{ vertical: true }} style={styles.picker}>
-        <Picker
-          modifiers={[pickerStyle("segmented")]}
-          onSelectionChange={(id: string) => onChange(id)}
-          selection={value}
-        >
-          {options.map((option) => (
-            <SwiftText key={option.id} modifiers={[tag(option.id)]}>
-              {option.label}
-            </SwiftText>
-          ))}
-        </Picker>
-      </Host>
-    )
-  }
+  if (IOS) return <SegmentedPicker onChange={onChange} options={options} value={value} />
 
   return (
     <View accessibilityRole="tablist" style={[styles.segment, { borderColor: theme.separator }]}>
@@ -379,7 +363,6 @@ const styles = StyleSheet.create({
   ghost: { minHeight: 44, justifyContent: "center", alignItems: "center", paddingHorizontal: 12 },
   input: { fontSize: 17, minHeight: 44, paddingHorizontal: 16, paddingVertical: 11 },
   inline: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8, flexWrap: "wrap" },
-  picker: { alignSelf: "stretch" },
   segment: { flexDirection: "row", borderRadius: 999, borderWidth: 1, overflow: "hidden" },
   segmentItem: { flex: 1, alignItems: "center", paddingVertical: 8 },
 })

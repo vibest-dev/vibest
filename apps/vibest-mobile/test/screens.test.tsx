@@ -197,9 +197,14 @@ describe("phone app", () => {
 
     const gate = await screen.findByRole("button", { name: "PR gate" })
 
-    await user.click(within(gate).getByRole("button", { name: "Pause" }))
-    expect(await within(gate).findByRole("button", { name: "Resume" })).toBeTruthy()
+    expect(within(gate).getByText("active")).toBeTruthy()
     list.unmount()
+
+    const detail = app.show(<AutomationDetail automationId={DEMO.gate} environmentId={DEMO_MACHINE} />)
+
+    await user.click(await screen.findByRole("button", { name: "Pause" }))
+    expect(await screen.findByRole("button", { name: "Resume" })).toBeTruthy()
+    detail.unmount()
 
     app.show(<AutomationDetail automationId={DEMO.digest} environmentId={DEMO_MACHINE} />)
     await screen.findByText("Summarise yesterday's merged PRs")

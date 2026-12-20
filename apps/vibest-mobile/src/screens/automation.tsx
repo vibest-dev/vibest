@@ -44,8 +44,6 @@ function AutomationCard({
   now: number
   onOpen: () => void
 }) {
-  const pause = usePause()
-
   const facts = [
     triggerText(item.trigger),
     runs(item.runCount),
@@ -61,25 +59,7 @@ function AutomationCard({
       onPress={onOpen}
       subtitle={[...(project === null ? [] : [project]), facts.join(" · ")].join("\n")}
       title={item.name}
-      trailing={
-        <View style={styles.trailing}>
-          <Status tone={AUTOMATION_TONE[item.status]}>{item.status}</Status>
-          {item.status === "done" ? null : (
-            <Ghost
-              disabled={pause.isPending}
-              onPress={() =>
-                pause.mutate({
-                  automationId: item.automationId,
-                  environmentId: item.environmentId,
-                  paused: item.status === "active",
-                })
-              }
-            >
-              {item.status === "active" ? "Pause" : "Resume"}
-            </Ghost>
-          )}
-        </View>
-      }
+      trailing={<Status tone={AUTOMATION_TONE[item.status]}>{item.status}</Status>}
     />
   )
 }
@@ -223,6 +203,5 @@ export function AutomationDetail({ automationId, environmentId }: { automationId
 }
 
 const styles = StyleSheet.create({
-  trailing: { alignItems: "flex-end" },
   block: { paddingHorizontal: 16, paddingVertical: 11 },
 })

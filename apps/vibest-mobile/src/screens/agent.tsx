@@ -14,6 +14,7 @@ import { type ReactNode, useEffect, useState } from "react"
 import { KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, TextInput, View } from "react-native"
 
 import { Icon } from "../icon.tsx"
+import { IOS } from "../platform.ts"
 import { useTheme } from "../theme.ts"
 import { Body, Ghost, Muted, Note, Row, Screen, Section, Segment, StaleBanner, Status, tap } from "../ui.tsx"
 
@@ -287,13 +288,13 @@ export function AgentScreen({
   return (
     <KeyboardAvoidingView
       behavior={Platform.OS === "ios" ? "padding" : undefined}
-      keyboardVerticalOffset={96}
+      keyboardVerticalOffset={0}
       style={[styles.fill, { backgroundColor: theme.background }]}
     >
       <LegendList
         alignItemsAtEnd
         contentContainerStyle={styles.list}
-        contentInsetAdjustmentBehavior="automatic"
+        {...(IOS ? { contentInsetAdjustmentBehavior: "automatic" as const } : {})}
         data={rows}
         estimatedItemSize={80}
         initialScrollAtEnd
@@ -336,6 +337,8 @@ export function AgentScreen({
           <View style={styles.compose}>
             <TextInput
               accessibilityLabel={`Message ${s.session.title}`}
+              autoCapitalize="none"
+              autoCorrect={false}
               multiline
               onChangeText={setText}
               placeholder={delivery === "steer" ? "Steer the current turn" : "Message"}
