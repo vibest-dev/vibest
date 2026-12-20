@@ -86,7 +86,8 @@ jobs:
 
   # The desktop client (apps/vibest-desktop), a Cargo workspace outside turbo, so pnpm check pays no Rust build. Its API
   # types are generated from packages/protocol/openapi.json at build time: a contract change that breaks the Rust side
-  # fails here. The toolchain is rust-toolchain.toml's; the cache holds the registry and target, keyed by Cargo.lock.
+  # fails here, and so does a client state change that packages/state/fixtures records and the Rust port (crates/state)
+  # does not follow. The toolchain is rust-toolchain.toml's; the cache holds the registry and target, keyed by Cargo.lock.
   desktop:
     if: >-
       github.event_name != 'pull_request' ||
