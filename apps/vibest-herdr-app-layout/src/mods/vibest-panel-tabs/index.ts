@@ -444,7 +444,9 @@ export default class PanelTabs extends View {
       })
       .when(noSidebar, (el) =>
         el.child(
-          iconButton(t, "panel-sidebar", "panel-left", "Show sidebar", () => run("layout.show", { id: "sidebar" })),
+          iconButton(t, "panel-sidebar", "mods/vibest-panel-tabs/panel-left.svg", "Show sidebar", () =>
+            run("layout.show", { id: "sidebar" }),
+          ),
         ),
       )
       .child(this.strip(t, tabs, view))

@@ -122,7 +122,7 @@ export default class Start extends View {
       .text_color(usable ? t.foreground : t.dim)
       .when(usable, (el) => el.cursor_pointer().hover((s) => s.bg(t.hover)))
       .on_click((_, cx) => this.start(harness.id, cx))
-      .child(harnessRowIcon(icon, usable ? t.muted : t.dim))
+      .child(harnessRowIcon(icon, usable))
       .child(
         div()
           .flex_1()

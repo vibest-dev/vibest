@@ -404,7 +404,7 @@ export default class VibestNewMenu extends View {
         this.row(
           t,
           "new-menu-terminal",
-          svg("icons/shell.svg").size(16).flex_none().text_color(t.foreground),
+          harnessRowIcon("icons/shell.svg", true),
           "Terminal",
           () => this.startSpaceTerminal(spaceId),
           "T",
@@ -422,7 +422,7 @@ export default class VibestNewMenu extends View {
               this.row(
                 t,
                 `new-menu-agent-${row.key}`,
-                harnessRowIcon(row.icon, row.enabled ? t.muted : t.dim),
+                harnessRowIcon(row.icon, row.enabled),
                 row.label,
                 () => this.startSpaceAgent(spaceId, row.label, row.argv),
                 row.hint,
@@ -535,7 +535,7 @@ export default class VibestNewMenu extends View {
               this.row(
                 t,
                 `new-menu-harness-${row.harness}`,
-                harnessRowIcon(row.icon, row.enabled ? t.muted : t.dim),
+                harnessRowIcon(row.icon, row.enabled),
                 row.label,
                 () => this.startAgent(row.harness),
                 row.hint,

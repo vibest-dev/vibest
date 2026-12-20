@@ -34,7 +34,7 @@ import {
   machineIcon,
 } from "../../shared/machine-icons.ts"
 import { lettersOn } from "../../shared/mark-style.ts"
-import { markDot, markTile } from "../../shared/mark-tile.ts"
+import { markDot, spaceTile } from "../../shared/mark-tile.ts"
 import { openMenu } from "../../shared/menu-overlay.ts"
 import { isProjectSpace } from "../../shared/project-space.ts"
 import { selectSpace, showTabs, viewMode } from "../../shared/session-ui.ts"
@@ -777,7 +777,7 @@ export default class Spaces {
       .rounded(RADIUS)
       .border(1)
       .border_color(on ? t.border : CLEAR)
-      .when(on, (el) => el.bg(t.selected))
+      .when(on, (el) => el.bg(t.selected).shadow_xs())
       .when(!on, (el) => el.hover((s) => s.bg(t.hover)))
       .cursor_pointer()
       .when(this.pressed === w.id && this.over !== w.id, (el) => el.opacity(0.5))
@@ -817,10 +817,9 @@ export default class Spaces {
           .when(Boolean(tree), (el) =>
             el.pl(16).child(svg("mods/workspace-chrome/branch.svg").size(INLINE_ICON).flex_none().text_color(t.dim)),
           )
-          .when(!tree, (el) => {
-            const mark = { text: projectMark(w.name).text, color: fill, fill: `${fill}24` }
-            return el.child(lettersOn() ? markTile(mark) : markDot(mark))
-          })
+          .when(!tree, (el) =>
+            el.child(lettersOn() ? spaceTile(fill, projectMark(w.name).text) : markDot(fill, null, t.chrome)),
+          )
           .child(
             div()
               .flex_initial()
@@ -860,7 +859,7 @@ export default class Spaces {
         .items_center()
         .border(1)
         .border_color(w.active && inSpaces() ? t.border : CLEAR)
-        .when(w.active && inSpaces(), (el) => el.bg(t.selected))
+        .when(w.active && inSpaces(), (el) => el.bg(t.selected).shadow_xs())
         .when(!w.active || !inSpaces(), (el) => el.hover((s) => s.bg(t.hover)))
         .cursor_pointer()
         .on_click(() => selectSpace(w.id))
