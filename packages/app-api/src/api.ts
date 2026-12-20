@@ -55,7 +55,7 @@ export interface Remote {
 
 const Target = Context.Reference<Readonly<Record<string, string>>>("vibest/app/Target", { defaultValue: () => ({}) })
 
-const RemoteTarget = Context.Reference<Remote>("vibest/app/Remote", { defaultValue: () => ({}) })
+export const RemoteTarget = Context.Reference<Remote>("vibest/app/Remote", { defaultValue: () => ({}) })
 
 const target = (environmentId: string, projectId?: string) => ({
   [ENVIRONMENT_ID_HEADER]: environmentId,

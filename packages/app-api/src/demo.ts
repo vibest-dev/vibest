@@ -9,7 +9,7 @@ import type { Transcript } from "@vibest/schema/transcript"
 import { Effect, Layer, Predicate, Queue, Schema, Stream } from "effect"
 import { HttpClient, HttpClientResponse, UrlParams } from "effect/http"
 
-import { type AppServices, clientLayer, LiveEvents, SignedOut } from "./api.ts"
+import { type AppServices, clientLayer, LiveEvents, RemoteTarget, SignedOut } from "./api.ts"
 
 export const DEMO_URL = "demo"
 
@@ -531,7 +531,11 @@ export const makeDemo = () => {
   const layer = (signedOut: SignedOut["Service"]): Layer.Layer<AppServices> =>
     Layer.merge(
       clientLayer.pipe(
-        Layer.provide([Layer.succeed(HttpClient.HttpClient, http), Layer.succeed(SignedOut, signedOut)]),
+        Layer.provide([
+          Layer.succeed(HttpClient.HttpClient, http),
+          Layer.succeed(SignedOut, signedOut),
+          Layer.succeed(RemoteTarget, { url: "http://demo" }),
+        ]),
       ),
       events,
     )
