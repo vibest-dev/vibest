@@ -17,7 +17,6 @@ import {
   issueUpdated,
   LOCAL,
   PEER,
-  peer,
   PROJECT,
   project,
   recorded,
@@ -28,6 +27,7 @@ import {
   statuses,
   text,
   transcriptPage,
+  withPeer,
 } from "./fixtures.ts"
 import { type Call, mount, type MountOptions, NO_CONTENT } from "./harness.tsx"
 
@@ -398,28 +398,6 @@ describe("Project tabs", () => {
 
 const onPeer = (call: Call) => call.headers["vibest-environment-id"] === PEER
 
-const withPeer = () => {
-  const answers = recorded()
-
-  answers.set("GET /api/environment", { environmentId: LOCAL, data: [peer], cursor: {} })
-
-  return answers
-}
-
-describe("Several machines", () => {
-  it("holds one request at a time for a machine that stops answering and gives it back, so other tabs still connect", async () => {
-    const app = open("/", withPeer(), { hangs: onPeer, readTimeout: "30 millis" })
-
-    await waitForConnection(app)
-    app.push(connected(1))
-    app.push(connected(2, PEER))
-
-    await screen.findByText("Approve the web UI spec?")
-    await waitFor(() => expect(app.hanging.ended).toBeGreaterThanOrEqual(2))
-    expect(app.hanging.most).toBe(1)
-  })
-})
-
 describe("Scrolling", () => {
   it("opens a new page at the top of the main panel and Back restores where it was", async () => {
     const app = open("/")
@@ -439,62 +417,6 @@ describe("Scrolling", () => {
     app.router.history.back()
     await screen.findByText("Approve the web UI spec?")
     await waitFor(() => expect(panel.scrollTop).toBe(400))
-  })
-})
-
-describe("Machines in the sidebar", () => {
-  const onTwo = () => {
-    const answers = withPeer()
-
-    answers.set(`GET /api/session@${PEER}`, { data: [], cursor: {}, environments: [] })
-    answers.set(`GET /api/session/status@${PEER}`, {})
-    answers.set(`GET /api/attention@${PEER}`, { data: [], cursor: {} })
-    answers.set(`GET /api/issue@${PEER}`, { data: [issue(7, "Only on m1", "todo", RUNNER)], cursor: {} })
-
-    return answers
-  }
-
-  it("lists every project once under Projects, with no section per machine", async () => {
-    const app = open("/", onTwo())
-
-    await waitForConnection(app)
-    app.push(connected(1))
-    app.push(connected(2, PEER))
-
-    await waitFor(() =>
-      expect(app.calls.some((c) => c.route === "GET /api/project" && c.headers["vibest-environment-id"] === PEER)).toBe(
-        true,
-      ),
-    )
-    const sidebar = document.querySelector("[data-slot=sidebar]") as HTMLElement
-    const labels = [...sidebar.querySelectorAll("[data-sidebar=group-label]")].map((l) => l.textContent)
-
-    expect(labels).toEqual(["Projects"])
-    expect(within(sidebar).queryByText("m1")).toBeNull()
-    expect(within(sidebar).queryByText("This computer")).toBeNull()
-    const list = sidebar.querySelector("[data-sidebar=content]") as HTMLElement
-    const rows = within(list).getAllByRole("link", { name: "vibest" })
-
-    expect(rows).toHaveLength(1)
-    expect(rows[0]!.getAttribute("href")).toBe(`/p/${PROJECT}`)
-    expect(within(list).getByLabelText("Also on m1")).toBeDefined()
-  })
-
-  it("merges the project's issues from every machine, so an issue only on m1 opens on m1", async () => {
-    const app = open(`/p/${PROJECT}/issues`, onTwo())
-
-    await waitForConnection(app)
-    app.push(connected(1))
-    app.push(connected(2, PEER))
-
-    const only = await screen.findByRole("link", { name: /Only on m1/ })
-
-    expect(only.getAttribute("href")).toBe(
-      `/p/${PROJECT}/issues/${issue(7, "Only on m1", "todo", RUNNER).issueId}?env=${PEER}`,
-    )
-    expect(within(only).getByText("m1")).toBeDefined()
-    expect(within(screen.getByRole("link", { name: /Live state/ })).queryByText("m1")).toBeNull()
-    expect(screen.getByRole("link", { name: "Issues 3" })).toBeDefined()
   })
 })
 
