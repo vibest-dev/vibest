@@ -16,19 +16,20 @@ name: Release
 # Started by hand, not by a push to main: the owner chooses when. The file name stays release.yml: npm trusted
 # publishing binds each package to it.
 # It never pushes to main. plan decides the commit and the version. The release gate is pnpm verify, whose stages run as
-# parallel jobs on that commit at its committed version (no job changes the tree): build builds once and packs what ships
-# (the linux-x64 curl archive and every npm tarball), checks the tarballs and records the SHA-256 of every file;
-# typecheck and test run the unit gates; e2e calls .github/workflows/e2e.yml, which downloads e2e-linux, for the curl and npm checks of
-# build's exact bytes. darwin
-# (macos-latest) builds the darwin-arm64 archive on the same commit and keeps it, checks build's tarballs, then checks that
-# archive with --version and --help and records its SHA-256, and starts the darwin-x64 archive's binaries under Rosetta.
-# It installs nothing and runs no E2E check. linux starts every Linux archive's binaries on a runner of their
-# architecture, the musl ones in Alpine. publish waits for every job and for the owner's approval
-# (environment `release`), checks those hashes, publishes exactly those npm tarballs and makes the GitHub Release from
-# exactly those archives (notes from release_notes, else CHANGELOG.md when it has this version, else GitHub's), whose
-# publishing creates the tag v<version> on that commit (GITHUB_TOKEN; no ruleset covers tags). The tag appears only with
-# a release whose files are all uploaded: install.sh and `vibest update` read tags from releases.atom, so a bare tag
-# would offer a version with nothing to download. Nothing is rebuilt after verify checked it.
+# parallel jobs on that commit at its committed version (no job changes the tree): every one of the 6 Unix targets is
+# compiled natively with Bun 1.5 AOT on its own platform — build compiles linux-x64 plus the wrapper, libraries,
+# herdr-app layout, install.sh and version; build-native compiles linux-arm64 (ubuntu-24.04-arm), darwin-arm64
+# (macos-latest) and darwin-x64 (macos-26-intel); build-musl compiles linux-x64-musl and linux-arm64-musl inside
+# Alpine containers and verifies both binaries and the missing-libstdc++ install.sh error. Each platform job smoke-tests
+# its own archive and records its SHA-256. typecheck and test run the unit gates; e2e calls .github/workflows/e2e.yml,
+# which downloads e2e-linux, for the curl and npm checks of build's exact bytes. assemble merges all 6 platform
+# artifacts, verifies every per-platform SHA-256, checks all 9 npm tarballs with release-artifacts.ts (writing
+# publish-order), generates github/SHA256SUMS, and records SHA256SUMS-assembled. publish waits for every job and for the
+# owner's approval (environment `release`), checks SHA256SUMS-assembled, publishes exactly those npm tarballs and makes
+# the GitHub Release from exactly those archives (notes from release_notes, else CHANGELOG.md when it has this version,
+# else GitHub's), whose publishing creates the tag v<version> on that commit (GITHUB_TOKEN; no ruleset covers tags). The
+# tag appears only with a release whose files are all uploaded: install.sh and `vibest update` read tags from
+# releases.atom, so a bare tag would offer a version with nothing to download. Nothing is rebuilt after verify checked it.
 # Recovery: a release that stopped partway is finished by re-running the failed publish job of the same run (its
 # artifacts are kept 90 days). It keeps what is already done when it is exactly what this run would do, and fails on
 # anything else. A new run builds new bytes: it refuses a version that is already tagged or on npm.
@@ -195,9 +196,10 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
 
   # The release gate is pnpm verify (tools/verify/src/verify.ts), whose stages run as parallel jobs on the same tree:
-  # this job builds once (build, archive, pack) and keeps the bytes that ship; typecheck and test are jobs of their own;
-  # e2e calls .github/workflows/e2e.yml for the curl and npm checks of those exact bytes.
-  # --no-cache everywhere, so every check runs.
+  # this job builds linux-x64 natively with Bun AOT along with the platform-independent packages (@vibest/cli wrapper,
+  # @vibest/schema, @vibest/plugin), herdr-app layout, install.sh and version; build-native and build-musl compile the
+  # other 5 targets natively in parallel; typecheck and test are jobs of their own; e2e calls .github/workflows/e2e.yml
+  # for the curl and npm checks of build's exact linux-x64 bytes. --no-cache everywhere, so every check runs.
   build:
     needs: plan
     if: >-
@@ -213,37 +215,33 @@ jobs:
           ref: ${{ needs.plan.outputs.sha }}
           persist-credentials: false
       - uses: ./.github/actions/setup
-      # What ships: the curl archives for all targets except darwin-arm64 (built natively on macOS), and every npm
-      # package tarball, packed once. The e2e jobs install from these files, not from anything they build.
+      # What ships from linux-x64: vibest-linux-x64.tar.gz, @vibest/cli-linux-x64, @vibest/cli, @vibest/schema and
+      # @vibest/plugin, packed once. The e2e jobs install from these files, not from anything they build.
       - run: >-
           pnpm run verify --no-cache --stage build,archive,pack
           --keep-archive "$RUNNER_TEMP/release/github" --packs "$RUNNER_TEMP/release/npm"
-          --exclude-archive darwin-arm64
-      # Checks the tarballs (one per published package; all 6 platform binaries are built here) without
-      # repacking them: what each holds, @vibest/cli with the linux-x64 binary installed from them and run.
-      # Writes their publish order, dependencies first.
-      - name: Check the tarballs
-        run: bun tools/verify/src/release-artifacts.ts "$VERSION" --from "$RUNNER_TEMP/release/npm"
-      # What install.sh downloads (releases/latest/download/...): an archive per platform (5 targets here, darwin-arm64
-      # from the darwin job), install.sh itself, and `version`, which `vibest update` reads. Beside them the herdr-app
-      # mods built from this commit (vibest-herdr-app-layout-<version>.tar.gz), which the sidebar's Update mods button
-      # installs (apps/vibest-herdr-app-layout/README.md).
-      - name: GitHub Release files
+      # What install.sh downloads (releases/latest/download/...): an archive per platform (linux-x64 here, the other 5
+      # from build-native and build-musl), install.sh itself, and `version`, which `vibest update` reads. Beside them
+      # the herdr-app mods built from this commit (vibest-herdr-app-layout-<version>.tar.gz), which the sidebar's Update
+      # mods button installs (apps/vibest-herdr-app-layout/README.md).
+      - name: GitHub Release files and linux-x64 smoke check
         run: |
           out="$RUNNER_TEMP/release/github"
           bun apps/vibest-herdr-app-layout/pack.ts "$VERSION" "$out"
           expected=$(printf '%s\n' \
-            vibest-darwin-x64.tar.gz \
             "vibest-herdr-app-layout-$VERSION.tar.gz" \
-            vibest-linux-arm64-musl.tar.gz \
-            vibest-linux-arm64.tar.gz \
-            vibest-linux-x64-musl.tar.gz \
             vibest-linux-x64.tar.gz)
           test "$(LC_ALL=C ls "$out")" = "$expected"
           check=$(mktemp -d) && tar -xzf "$out/vibest-linux-x64.tar.gz" -C "$check"
           test -x "$check/libexec/vibestd"
           test "$("$check/bin/vibest" --version)" = "vibest v$VERSION"
           "$check/bin/vibest" --help >/dev/null
+          set +e
+          said=$("$check/libexec/vibestd" --version 2>&1)
+          status=$?
+          set -e
+          test "$status" = 2
+          test "$said" = "vibestd takes no arguments; start it with vibest server start"
           mods=$(tar -tzf "$out/vibest-herdr-app-layout-$VERSION.tar.gz")
           grep -qx keys.json <<<"$mods"
           grep -qx layouts/vibest.json <<<"$mods"
@@ -251,15 +249,15 @@ jobs:
           cp packages/cli/install.sh "$out/install.sh"
           printf '%s\n' "$VERSION" > "$out/version"
       - uses: ./.github/actions/tree-unchanged
-      # The identity of every file publish ships, checked again before it ships them.
+      # The identity of every file this job built, verified again in assemble and publish.
       - name: Hashes
         run: |
           cd "$RUNNER_TEMP/release"
-          find npm github -type f | LC_ALL=C sort | xargs shasum -a 256 > SHA256SUMS-linux
-          { echo '```'; cat SHA256SUMS-linux; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          find npm github -type f | LC_ALL=C sort | xargs shasum -a 256 > SHA256SUMS-linux-x64
+          { echo '```'; cat SHA256SUMS-linux-x64; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       # Kept 90 days so a failed publish or install job can be re-run. e2e-linux is only the
-      # linux-x64 archive and the two CLI tarballs the install jobs download. Schema and plugin
-      # tarballs stay in the release artifact with everything else.
+      # linux-x64 archive and the two CLI tarballs the install jobs download. Schema, plugin,
+      # layout and metadata stay in release-linux-x64.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: e2e-linux
@@ -271,12 +269,202 @@ jobs:
           retention-days: 90
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: release
+          name: release-linux-x64
           path: |
             ${{ runner.temp }}/release
             !${{ runner.temp }}/release/github/vibest-linux-x64.tar.gz
             !${{ runner.temp }}/release/npm/vibest-cli-${{ env.VERSION }}.tgz
             !${{ runner.temp }}/release/npm/vibest-cli-linux-x64-${{ env.VERSION }}.tgz
+          if-no-files-found: error
+          retention-days: 90
+
+  # Native Bun AOT builds for Linux arm64 (glibc), macOS arm64, and macOS x64 (Intel): each runner compiles its own
+  # target natively, packs both @vibest/cli-<target> and vibest-<target>.tar.gz from the same vibestd bytes, validates
+  # the tarball manifest, smoke-tests both binaries natively, and records its SHA-256.
+  build-native:
+    name: build · ${{ matrix.target }}
+    needs: plan
+    if: >-
+      (github.actor == github.repository_owner || github.actor == 'iamdin') &&
+      (github.triggering_actor == github.repository_owner || github.triggering_actor == 'iamdin')
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { target: linux-arm64, runner: ubuntu-24.04-arm }
+          - { target: darwin-arm64, runner: macos-latest }
+          - { target: darwin-x64, runner: macos-26-intel }
+    env:
+      VERSION: ${{ needs.plan.outputs.version }}
+      TARGET: ${{ matrix.target }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ needs.plan.outputs.sha }}
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - name: Build and pack ${{ matrix.target }}
+        run: |
+          rm -rf packages/cli/dist/npm packages/cli/dist/github
+          TURBO_FORCE=true pnpm exec turbo run pack:npm --filter=@vibest/cli -- \
+            --target "$TARGET" --no-wrapper --archives dist/github
+          mkdir -p "$RUNNER_TEMP/release/npm" "$RUNNER_TEMP/release/github"
+          cp packages/cli/dist/npm/*.tgz "$RUNNER_TEMP/release/npm/"
+          cp packages/cli/dist/github/*.tar.gz "$RUNNER_TEMP/release/github/"
+      - name: Check platform tarball
+        run: bun tools/verify/src/release-artifacts.ts "$VERSION" --from "$RUNNER_TEMP/release/npm" --platform "$TARGET"
+      - name: Smoke check archive and record hashes
+        run: |
+          cd "$RUNNER_TEMP/release"
+          test "$(LC_ALL=C ls github)" = "vibest-$TARGET.tar.gz"
+          check=$(mktemp -d) && tar -xzf "github/vibest-$TARGET.tar.gz" -C "$check"
+          test -x "$check/libexec/vibestd"
+          test "$("$check/bin/vibest" --version)" = "vibest v$VERSION"
+          "$check/bin/vibest" --help >/dev/null
+          set +e
+          said=$("$check/libexec/vibestd" --version 2>&1)
+          status=$?
+          set -e
+          test "$status" = 2
+          test "$said" = "vibestd takes no arguments; start it with vibest server start"
+          find npm github -type f | LC_ALL=C sort | xargs shasum -a 256 > "SHA256SUMS-$TARGET"
+          { echo '```'; cat "SHA256SUMS-$TARGET"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - uses: ./.github/actions/tree-unchanged
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: release-${{ matrix.target }}
+          path: ${{ runner.temp }}/release
+          if-no-files-found: error
+          retention-days: 90
+
+  # Native Bun AOT builds for Linux musl (x64 and arm64): vibestd is compiled inside an Alpine container running the
+  # pinned musl Bun from mise.toml, paired with the static CGO_ENABLED=0 Go binary on the host, then verified in Alpine
+  # (bin/vibest in plain Alpine, libexec/vibestd with libstdc++ and libgcc, and install.sh without libstdc++).
+  build-musl:
+    name: build · ${{ matrix.target }}
+    needs: plan
+    if: >-
+      (github.actor == github.repository_owner || github.actor == 'iamdin') &&
+      (github.triggering_actor == github.repository_owner || github.triggering_actor == 'iamdin')
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { target: linux-x64-musl, bun_arch: x64, runner: ubuntu-latest }
+          - { target: linux-arm64-musl, bun_arch: aarch64, runner: ubuntu-24.04-arm }
+    env:
+      VERSION: ${{ needs.plan.outputs.version }}
+      TARGET: ${{ matrix.target }}
+      BUN_ARCH: ${{ matrix.bun_arch }}
+      ALPINE: alpine:3.22@sha256:49340b346798875b5592e5d420241f2f9cfba5f47e62ebb1446a1b34734e898f
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ needs.plan.outputs.sha }}
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - name: Build workspace dependencies, web app, and harnesses
+        run: |
+          TURBO_FORCE=true pnpm exec turbo run build --filter=@vibest/cli^... --filter=@vibest/web... --filter=go
+          bun packages/cli/script/build-harnesses.ts packages/cli/dist/harnesses
+      - name: Prepare Alpine runtime and Bun musl builder images
+        run: |
+          docker pull -q "$ALPINE"
+          printf 'FROM %s\nRUN apk add --no-cache libstdc++ libgcc\n' "$ALPINE" | docker build -q -t vibest-alpine-cxx -
+          BUN_VERSION=$(sed -n 's/^bun = "\([^"]*\)"$/\1/p' mise.toml)
+          test -n "$BUN_VERSION"
+          BUN_ZIP="bun-linux-${BUN_ARCH}-musl.zip"
+          BUN_URL="https://github.com/oven-sh/bun/releases/download/bun-v${BUN_VERSION}"
+          curl -fsSL "$BUN_URL/SHASUMS256.txt" -o "$RUNNER_TEMP/SHASUMS256.txt"
+          curl -fsSL "$BUN_URL/$BUN_ZIP" -o "$RUNNER_TEMP/$BUN_ZIP"
+          (cd "$RUNNER_TEMP" && grep "  $BUN_ZIP\$" SHASUMS256.txt | sha256sum -c -)
+          unzip -q -o "$RUNNER_TEMP/$BUN_ZIP" -d "$RUNNER_TEMP/bun-musl"
+          install -m 0755 "$RUNNER_TEMP/bun-musl/bun-linux-${BUN_ARCH}-musl/bun" "$RUNNER_TEMP/bun"
+          cat <<'EOF' | docker build -q -t vibest-alpine-bun -f - "$RUNNER_TEMP"
+          FROM vibest-alpine-cxx
+          RUN apk add --no-cache git ca-certificates
+          COPY bun /usr/local/bin/bun
+          EOF
+      - name: Compile vibestd natively in Alpine and pack ${{ matrix.target }}
+        run: |
+          docker run --rm \
+            -u "$(id -u):$(id -g)" \
+            -e HOME=/tmp \
+            -v "$PWD:$PWD" \
+            -w "$PWD/packages/cli" \
+            vibest-alpine-bun \
+            bun script/build.ts dist/vibestd-musl "bun-$TARGET" \
+              --prebuilt-harnesses dist/harnesses \
+              --prebuilt-web ../../apps/vibest-web/dist
+          mkdir -p "$RUNNER_TEMP/release/npm" "$RUNNER_TEMP/release/github"
+          bun packages/cli/script/pack.ts \
+            --target "$TARGET" \
+            --no-wrapper \
+            --prebuilt-vibestd dist/vibestd-musl \
+            --packs "$RUNNER_TEMP/release/npm" \
+            --archives "$RUNNER_TEMP/release/github"
+      - name: Check platform tarball
+        run: bun tools/verify/src/release-artifacts.ts "$VERSION" --from "$RUNNER_TEMP/release/npm" --platform "$TARGET"
+      - name: Start each musl binary in Alpine
+        run: |
+          failed=0
+          start() {
+            echo "::group::$TARGET: ${*#"$check/"}"
+            set +e
+            $run "$@" >"$RUNNER_TEMP/out" 2>&1
+            status=$?
+            set -e
+            cat "$RUNNER_TEMP/out"
+            echo "exit status $status"
+            echo "::endgroup::"
+            got=$(cat "$RUNNER_TEMP/out")
+          }
+          expect() {
+            if [ "$status" != "$1" ] || [ "$got" != "$2" ]; then
+              echo "::error::$TARGET: expected exit status $1 and the output above to be: $2"
+              failed=1
+            fi
+          }
+          check=$(mktemp -d) && tar -xzf "$RUNNER_TEMP/release/github/vibest-$TARGET.tar.gz" -C "$check"
+          run="docker run --rm -v $check:$check $ALPINE"
+          start "$check/bin/vibest" --version
+          expect 0 "vibest v$VERSION"
+          start "$check/bin/vibest" --help
+          if [ "$status" != 0 ]; then echo "::error::$TARGET: vibest --help exited $status"; failed=1; fi
+          run="docker run --rm -v $check:$check vibest-alpine-cxx"
+          start "$check/libexec/vibestd" --version
+          expect 2 "vibestd takes no arguments; start it with vibest server start"
+          exit "$failed"
+      - name: Run install.sh in Alpine with curl and without libstdc++, and expect the one line saying vibestd cannot start, naming apk add libstdc++ libgcc
+        run: |
+          check=$(mktemp -d)
+          cp packages/cli/install.sh "$RUNNER_TEMP/release/github/vibest-$TARGET.tar.gz" "$check/"
+          (cd "$check" && sha256sum vibest-*.tar.gz > SHA256SUMS)
+          set +e
+          said=$(docker run --rm -v "$check:/release" "$ALPINE" sh -c 'apk add -q --no-cache curl >/dev/null && ! test -e /usr/lib/libstdc++.so.6 && sh /release/install.sh --from /release' 2>&1)
+          status=$?
+          set -e
+          printf '%s\nexit status %s\n' "$said" "$status"
+          test "$status" = 1
+          test "$(printf '%s\n' "$said" | wc -l)" -eq 1
+          case "$said" in
+            "vibest: vibestd cannot start on this system (Error loading shared library libstdc++.so.6: "*"); on musl it needs libstdc++ and libgcc (on Alpine: apk add libstdc++ libgcc). Nothing was installed") ;;
+            *) exit 1 ;;
+          esac
+      - uses: ./.github/actions/tree-unchanged
+      - name: Hashes
+        run: |
+          cd "$RUNNER_TEMP/release"
+          find npm github -type f | LC_ALL=C sort | xargs shasum -a 256 > "SHA256SUMS-$TARGET"
+          { echo '```'; cat "SHA256SUMS-$TARGET"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: release-${{ matrix.target }}
+          path: ${{ runner.temp }}/release
           if-no-files-found: error
           retention-days: 90
 
@@ -326,16 +514,16 @@ jobs:
       artifact: e2e-linux
       release-gate: true
 
-  # On a GitHub-hosted arm64 Mac: build the darwin-arm64 archive on the same commit (Linux excludes it) and keep it,
-  # check build's npm tarballs again, then check the archive with --version and --help and record its SHA-256.
-  # No curl install, no npm install, and no E2E check: those run on Linux.
-  darwin:
-    needs: [plan, build]
+  # Collects all 6 native platform builds, checks every per-platform SHA-256, runs the full 9-package
+  # release-artifacts.ts check (writing npm/publish-order), writes github/SHA256SUMS, and uploads one verified artifact
+  # for publish. Runs on dry runs too, before approval.
+  assemble:
+    needs: [plan, build, build-native, build-musl]
     if: >-
       (github.actor == github.repository_owner || github.actor == 'iamdin') &&
       (github.triggering_actor == github.repository_owner || github.triggering_actor == 'iamdin')
-    runs-on: macos-latest
-    timeout-minutes: 45
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
     env:
       VERSION: ${{ needs.plan.outputs.version }}
     steps:
@@ -343,129 +531,89 @@ jobs:
         with:
           ref: ${{ needs.plan.outputs.sha }}
           persist-credentials: false
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
-        with:
-          name: release
-          path: ${{ runner.temp }}/release
+      - uses: ./.github/actions/setup
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: e2e-linux
           path: ${{ runner.temp }}/release
-      - uses: ./.github/actions/setup
-      - run: pnpm run verify --no-cache --stage build,archive --keep-archive "$RUNNER_TEMP/darwin/github"
-      - name: Check the tarballs
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: release-linux-x64
+          path: ${{ runner.temp }}/release
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: release-linux-arm64
+          path: ${{ runner.temp }}/release
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: release-linux-x64-musl
+          path: ${{ runner.temp }}/release
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: release-linux-arm64-musl
+          path: ${{ runner.temp }}/release
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: release-darwin-arm64
+          path: ${{ runner.temp }}/release
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: release-darwin-x64
+          path: ${{ runner.temp }}/release
+      - name: Check per-platform hashes and GitHub Release file set
+        run: |
+          cd "$RUNNER_TEMP/release"
+          shasum -a 256 -c \
+            SHA256SUMS-linux-x64 \
+            SHA256SUMS-linux-arm64 \
+            SHA256SUMS-linux-x64-musl \
+            SHA256SUMS-linux-arm64-musl \
+            SHA256SUMS-darwin-arm64 \
+            SHA256SUMS-darwin-x64
+          listed=$(cat \
+            SHA256SUMS-linux-x64 \
+            SHA256SUMS-linux-arm64 \
+            SHA256SUMS-linux-x64-musl \
+            SHA256SUMS-linux-arm64-musl \
+            SHA256SUMS-darwin-arm64 \
+            SHA256SUMS-darwin-x64 | sed 's/^[0-9a-f]*  //' | LC_ALL=C sort)
+          found=$(find npm github -type f | LC_ALL=C sort)
+          if [ "$listed" != "$found" ]; then echo "::error::the artifacts hold files no job checked"; diff <(echo "$listed") <(echo "$found"); exit 1; fi
+          expected=$(printf '%s\n' \
+            install.sh \
+            version \
+            vibest-darwin-arm64.tar.gz \
+            vibest-darwin-x64.tar.gz \
+            "vibest-herdr-app-layout-$VERSION.tar.gz" \
+            vibest-linux-arm64-musl.tar.gz \
+            vibest-linux-arm64.tar.gz \
+            vibest-linux-x64-musl.tar.gz \
+            vibest-linux-x64.tar.gz)
+          test "$(LC_ALL=C ls github)" = "$expected"
+      # Checks all 9 tarballs without repacking them, installs @vibest/cli + @vibest/cli-linux-x64 and runs vibest,
+      # and writes npm/publish-order (dependencies first).
+      - name: Check all 9 npm tarballs
         run: bun tools/verify/src/release-artifacts.ts "$VERSION" --from "$RUNNER_TEMP/release/npm"
-      - name: Check the archive and record its hash
+      # vibest update installs an archive only when its SHA-256 is the one SHA256SUMS lists (docs/features/update.md U15).
+      - name: Generate github/SHA256SUMS and SHA256SUMS-assembled
         run: |
-          cd "$RUNNER_TEMP/darwin"
-          test "$(ls github)" = vibest-darwin-arm64.tar.gz
-          check=$(mktemp -d) && tar -xzf github/vibest-darwin-arm64.tar.gz -C "$check"
-          test -x "$check/libexec/vibestd"
-          test "$("$check/bin/vibest" --version)" = "vibest v$VERSION"
-          "$check/bin/vibest" --help >/dev/null
-          test "$("$check/libexec/vibestd" --version 2>&1)" = "vibestd takes no arguments; start it with vibest server start"
-          shasum -a 256 github/vibest-darwin-arm64.tar.gz > SHA256SUMS-darwin
-          { echo '```'; cat SHA256SUMS-darwin; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
-      - name: Start the darwin-x64 binaries under Rosetta
-        run: |
-          check=$(mktemp -d) && tar -xzf "$RUNNER_TEMP/release/github/vibest-darwin-x64.tar.gz" -C "$check"
-          test "$(arch -x86_64 "$check/bin/vibest" --version)" = "vibest v$VERSION"
-          arch -x86_64 "$check/bin/vibest" --help >/dev/null
-          test "$(arch -x86_64 "$check/libexec/vibestd" --version 2>&1)" = "vibestd takes no arguments; start it with vibest server start"
+          cd "$RUNNER_TEMP/release/github"
+          shasum -a 256 vibest-*.tar.gz > SHA256SUMS
+          cat SHA256SUMS
+          cd "$RUNNER_TEMP/release"
+          rm -f SHA256SUMS-linux-x64 SHA256SUMS-linux-arm64 SHA256SUMS-linux-x64-musl SHA256SUMS-linux-arm64-musl SHA256SUMS-darwin-arm64 SHA256SUMS-darwin-x64
+          find npm github -type f | LC_ALL=C sort | xargs shasum -a 256 > SHA256SUMS-assembled
+          { echo '```'; cat SHA256SUMS-assembled; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - uses: ./.github/actions/tree-unchanged
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: release-darwin
-          path: ${{ runner.temp }}/darwin
+          name: release-assembled
+          path: ${{ runner.temp }}/release
           if-no-files-found: error
           retention-days: 90
 
-  # Every Linux archive build made is started once before publish, on a GitHub-hosted runner of its architecture: the
-  # glibc binaries directly, the musl ones in Alpine: vibest in plain Alpine, vibestd in Alpine with libstdc++ and libgcc,
-  # which Bun's musl build links dynamically. vibestd started with an argument says so and exits, which is enough to show
-  # it runs there.
-  linux:
-    name: linux · ${{ matrix.arch }}
-    needs: [plan, build]
-    if: >-
-      (github.actor == github.repository_owner || github.actor == 'iamdin') &&
-      (github.triggering_actor == github.repository_owner || github.triggering_actor == 'iamdin')
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: 15
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { arch: x64, runner: ubuntu-latest }
-          - { arch: arm64, runner: ubuntu-24.04-arm }
-    env:
-      VERSION: ${{ needs.plan.outputs.version }}
-      ARCH: ${{ matrix.arch }}
-    steps:
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
-        with:
-          name: release
-          path: ${{ runner.temp }}/release
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
-        if: matrix.arch == 'x64'
-        with:
-          name: e2e-linux
-          path: ${{ runner.temp }}/release
-      - name: Pull plain Alpine and build an Alpine image with libstdc++ and libgcc for the musl vibestd
-        run: |
-          docker pull -q alpine:3.22@sha256:49340b346798875b5592e5d420241f2f9cfba5f47e62ebb1446a1b34734e898f
-          printf 'FROM alpine:3.22@sha256:49340b346798875b5592e5d420241f2f9cfba5f47e62ebb1446a1b34734e898f\nRUN apk add --no-cache libstdc++ libgcc\n' | docker build -t vibest-alpine-cxx -
-      - name: Start each binary
-        run: |
-          failed=0
-          start() {
-            echo "::group::linux-$ARCH$libc: ${*#"$check/"}"
-            set +e
-            $run "$@" >"$RUNNER_TEMP/out" 2>&1
-            status=$?
-            set -e
-            cat "$RUNNER_TEMP/out"
-            echo "exit status $status"
-            echo "::endgroup::"
-            got=$(cat "$RUNNER_TEMP/out")
-          }
-          expect() {
-            if [ "$status" != "$1" ] || [ "$got" != "$2" ]; then
-              echo "::error::linux-$ARCH$libc: expected exit status $1 and the output above to be: $2"
-              failed=1
-            fi
-          }
-          for libc in "" -musl; do
-            check=$(mktemp -d) && tar -xzf "$RUNNER_TEMP/release/github/vibest-linux-$ARCH$libc.tar.gz" -C "$check"
-            run=""
-            if [ -n "$libc" ]; then run="docker run --rm -v $check:$check alpine:3.22@sha256:49340b346798875b5592e5d420241f2f9cfba5f47e62ebb1446a1b34734e898f"; fi
-            start "$check/bin/vibest" --version
-            expect 0 "vibest v$VERSION"
-            start "$check/bin/vibest" --help
-            if [ "$status" != 0 ]; then echo "::error::linux-$ARCH$libc: vibest --help exited $status"; failed=1; fi
-            if [ -n "$libc" ]; then run="docker run --rm -v $check:$check vibest-alpine-cxx"; fi
-            start "$check/libexec/vibestd" --version
-            expect 2 "vibestd takes no arguments; start it with vibest server start"
-          done
-          exit "$failed"
-      - name: Run install.sh in Alpine with curl and without libstdc++, and expect the one line saying vibestd cannot start, naming apk add libstdc++ libgcc
-        run: |
-          check=$(mktemp -d)
-          cp "$RUNNER_TEMP/release/github/install.sh" "$RUNNER_TEMP/release/github/vibest-linux-$ARCH-musl.tar.gz" "$check/"
-          (cd "$check" && sha256sum vibest-*.tar.gz > SHA256SUMS)
-          set +e
-          said=$(docker run --rm -v "$check:/release" alpine:3.22@sha256:49340b346798875b5592e5d420241f2f9cfba5f47e62ebb1446a1b34734e898f sh -c 'apk add -q --no-cache curl >/dev/null && ! test -e /usr/lib/libstdc++.so.6 && sh /release/install.sh --from /release' 2>&1)
-          status=$?
-          set -e
-          printf '%s\nexit status %s\n' "$said" "$status"
-          test "$status" = 1
-          test "$(printf '%s\n' "$said" | wc -l)" -eq 1
-          case "$said" in
-            "vibest: vibestd cannot start on this system (Error loading shared library libstdc++.so.6: "*"); on musl it needs libstdc++ and libgcc (on Alpine: apk add libstdc++ libgcc). Nothing was installed") ;;
-            *) exit 1 ;;
-          esac
-
   publish:
-    needs: [plan, build, darwin, linux, typecheck, test, e2e]
+    needs: [plan, assemble, typecheck, test, e2e]
     if: >-
       !inputs.dry_run &&
       (github.actor == github.repository_owner || github.actor == 'iamdin') &&
@@ -489,29 +637,15 @@ jobs:
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
-          name: release
+          name: release-assembled
           path: ${{ runner.temp }}/release
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
-        with:
-          name: e2e-linux
-          path: ${{ runner.temp }}/release
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
-        with:
-          name: release-darwin
-          path: ${{ runner.temp }}/release
-      - name: Check the files are the ones build and darwin checked
+      - name: Check the files are the ones assemble checked
         run: |
           cd "$RUNNER_TEMP/release"
-          shasum -a 256 -c SHA256SUMS-linux SHA256SUMS-darwin
-          listed=$(cat SHA256SUMS-linux SHA256SUMS-darwin | sed 's/^[0-9a-f]*  //' | LC_ALL=C sort)
+          shasum -a 256 -c SHA256SUMS-assembled
+          listed=$(sed 's/^[0-9a-f]*  //' SHA256SUMS-assembled | LC_ALL=C sort)
           found=$(find npm github -type f | LC_ALL=C sort)
           if [ "$listed" != "$found" ]; then echo "::error::the artifacts hold files no job checked"; diff <(echo "$listed") <(echo "$found"); exit 1; fi
-      # vibest update installs an archive only when its SHA-256 is the one SHA256SUMS lists (docs/features/update.md U15).
-      - name: SHA256SUMS
-        run: |
-          cd "$RUNNER_TEMP/release/github"
-          shasum -a 256 vibest-*.tar.gz > SHA256SUMS
-          cat SHA256SUMS
 
       # The commit the gates ran on, with GITHUB_TOKEN: nothing is pushed. CHANGELOG.md comes from it.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7

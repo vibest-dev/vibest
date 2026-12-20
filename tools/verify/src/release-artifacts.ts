@@ -3,15 +3,24 @@ import fs from "node:fs"
 import os from "node:os"
 import path from "node:path"
 
-import { detectPlatformTarget, PLATFORM_TARGETS } from "@vibest/cli/platform-target"
+import { detectPlatformTarget, findTarget, PLATFORM_TARGETS } from "@vibest/cli/platform-target"
 import { Predicate, Schema } from "effect"
 
-const [version, flag, flagDir, scope] = process.argv.slice(2)
+const [version, flag, flagDir, scope, scopeArg, extra] = process.argv.slice(2)
 
 const librariesOnly = scope === "--libraries"
+const platformOnly = scope === "--platform"
+const platformTarget = platformOnly && scopeArg ? findTarget(scopeArg) : undefined
 
-if (!version || flag !== "--from" || !flagDir || (scope !== undefined && !librariesOnly)) {
-  console.error("usage: bun tools/verify/src/release-artifacts.ts <version> --from <dir> [--libraries]")
+const validScope =
+  scope === undefined ||
+  (librariesOnly && scopeArg === undefined) ||
+  (platformOnly && platformTarget !== undefined && extra === undefined)
+
+if (!version || flag !== "--from" || !flagDir || !validScope) {
+  console.error(
+    "usage: bun tools/verify/src/release-artifacts.ts <version> --from <dir> [--libraries | --platform <target>]",
+  )
   process.exit(1)
 }
 
@@ -41,13 +50,18 @@ const libraries = ["@vibest/schema", "@vibest/plugin"]
 
 const published: ReadonlyArray<string> = librariesOnly
   ? libraries
-  : [...libraries, "@vibest/cli", ...PLATFORM_TARGETS.map((t) => `@vibest/cli-${t.id}`)]
+  : platformTarget
+    ? [`@vibest/cli-${platformTarget.id}`]
+    : [...libraries, "@vibest/cli", ...PLATFORM_TARGETS.map((t) => `@vibest/cli-${t.id}`)]
 
 const Dependencies = Schema.optional(Schema.Record(Schema.String, Schema.String))
 
 const Manifest = Schema.Struct({
   name: Schema.String,
   version: Schema.String,
+  os: Schema.optional(Schema.Array(Schema.String)),
+  cpu: Schema.optional(Schema.Array(Schema.String)),
+  libc: Schema.optional(Schema.Array(Schema.String)),
   files: Schema.optional(Schema.Array(Schema.String)),
   bin: Schema.optional(Schema.Union([Schema.String, Schema.Record(Schema.String, Schema.String)])),
   main: Schema.optional(Schema.String),
@@ -122,6 +136,21 @@ for (const tgz of fs.readdirSync(packs).filter((f) => f.endsWith(".tgz"))) {
   if (manifest.name.startsWith("@vibest/cli-")) {
     has("bin/vibest", "entrypoint binary")
     has("libexec/vibestd", "vibestd binary")
+
+    const expected = findTarget(manifest.name.slice("@vibest/cli-".length))
+
+    if (expected) {
+      if (manifest.os?.join(",") !== expected.os)
+        errors.push(`${manifest.name}: os is ${JSON.stringify(manifest.os)}, not [${JSON.stringify(expected.os)}]`)
+
+      if (manifest.cpu?.join(",") !== expected.cpu)
+        errors.push(`${manifest.name}: cpu is ${JSON.stringify(manifest.cpu)}, not [${JSON.stringify(expected.cpu)}]`)
+
+      const expectedLibc = expected.libc ? [expected.libc] : undefined
+
+      if (manifest.libc?.join(",") !== expectedLibc?.join(","))
+        errors.push(`${manifest.name}: libc is ${JSON.stringify(manifest.libc)}, not ${JSON.stringify(expectedLibc)}`)
+    }
   }
 
   if (libraries.includes(manifest.name)) {
@@ -184,6 +213,7 @@ const platform = tarballs.get(`@vibest/cli-${target}`)
 const cli = tarballs.get("@vibest/cli")
 
 if (librariesOnly) console.log("== --libraries: no install")
+else if (platformTarget) console.log(`== --platform ${platformTarget.id}: no install`)
 else if (!platform || !cli) errors.push(`no packed @vibest/cli or @vibest/cli-${target}`)
 else {
   const prefix = path.join(dir, "npm")
@@ -220,7 +250,7 @@ else {
   if (!helpSecond.includes("Usage:")) errors.push("installed vibest --help (2nd) did not print Usage:")
 }
 
-{
+if (!platformTarget) {
   const order: Array<string> = []
 
   const visit = (name: string, chain: ReadonlyArray<string>) => {
@@ -251,7 +281,7 @@ if (errors.length) {
 }
 
 console.log(
-  `release-artifacts: ${tarballs.size} packages checked${librariesOnly ? "" : `, vibest v${version} runs on ${target}`}`,
+  `release-artifacts: ${tarballs.size} packages checked${librariesOnly || platformTarget ? "" : `, vibest v${version} runs on ${target}`}`,
 )
 
 function escape(s: string) {

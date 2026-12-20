@@ -12,8 +12,6 @@ const buildServer = async (w: World, dir: string, vibestd: string, harnessesDir:
     process.execPath,
     require.resolve("@vibest/cli/build"),
     vibestd,
-    `bun-${process.platform}-${process.arch}`,
-    "--no-bytecode",
     "--prebuilt-harnesses",
     harnessesDir,
   ])

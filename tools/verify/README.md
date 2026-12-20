@@ -11,9 +11,10 @@ pnpm verify --elsewhere RX1     # leave these checks out, reported as not run (t
                                  # .github/e2e-elsewhere, which says why each is left out)
 pnpm verify --keep-archive <dir> # build this platform's release archive into <dir> and keep it: the Release workflow
                                  # publishes the archive the curl install was checked with
-pnpm verify --packs <dir>        # empty <dir>: pack every published package into it once and keep the tarballs; with
-                                 # tarballs in it: pack nothing. Either way the npm install takes @vibest/cli and this
-                                 # platform's binary package from <dir>, so the Release workflow publishes what it checked
+pnpm verify --packs <dir>        # empty <dir>: pack this host's CLI packages plus @vibest/schema and
+                                 # @vibest/plugin into it once and keep the tarballs; with tarballs in it: pack
+                                 # nothing. Either way the npm install takes @vibest/cli and this platform's
+                                 # binary package from <dir>, so the Release workflow publishes what it checked
 ```
 
 verify is a deterministic program: CI runs it and it passes or fails. It does not read the capability docs in
@@ -47,9 +48,11 @@ Areas: `vibestd`, `project`, `plugins`, `harness`, `integration`, `update`, `sta
 Nothing is published: no GitHub Release, no npm package, nothing in `~/.local`.
 
 `bun tools/verify/src/release-artifacts.ts <version> --from <dir>` is the Release workflow's check before Publish, on
-the tarballs `pnpm verify --packs <dir>` kept; it packs nothing. It checks `<dir>` holds exactly one tarball of each
-published package, that each holds what its package.json declares (files, bin, main, exports, the harness plugins) and
-`<version>`, installs `@vibest/cli` with this platform's binary package from them into an empty npm prefix and checks
-that `vibest --version` prints `<version>`. It writes `publish-order` (dependencies first), which the publish job
-publishes in that order, or checks an existing one. No harness, no model. With `--libraries` it checks only the
-`@vibest/schema` and `@vibest/plugin` tarballs and installs nothing; CI runs that on each pull request.
+the combined tarballs assembled from all six native platform builds; it packs nothing. It checks `<dir>` holds exactly
+one tarball of each published package, that each holds what its package.json declares (files, bin, main, exports, `os`,
+`cpu`, `libc`, the harness plugins) and `<version>`, installs `@vibest/cli` with this platform's binary package from
+them into an empty npm prefix and checks that `vibest --version` prints `<version>`. It writes `publish-order`
+(dependencies first), which the publish job publishes in that order, or checks an existing one. No harness, no model.
+With `--libraries` it checks only the `@vibest/schema` and `@vibest/plugin` tarballs and installs nothing; CI runs that
+on each pull request. With `--platform <target>` it checks one `@vibest/cli-<target>` tarball without installing or
+writing `publish-order`; each native platform build job in the Release workflow runs that before uploading.
