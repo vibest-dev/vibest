@@ -16,6 +16,8 @@ export const CONNECTING = "Connecting…"
 
 export const EXPIRED = "Session expired: open again from herdr-app or `vibest web`"
 
+export const TOKEN_REFUSED = "The token was refused. Connect again."
+
 export const RETRY_MS = 3000
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
@@ -34,6 +36,7 @@ export class LiveStore {
     readonly api: Api,
     readonly onEvent: (item: EventStream.Item) => void,
     readonly retryMs = RETRY_MS,
+    readonly expiredNote = EXPIRED,
   ) {}
 
   subscribe = (listener: () => void): (() => void) => {
@@ -61,7 +64,7 @@ export class LiveStore {
   signedOut(): void {
     this.expired = true
     this.abort.abort()
-    this.set({ ...this.state, note: EXPIRED })
+    this.set({ ...this.state, note: this.expiredNote })
   }
 
   stop(): void {
@@ -129,7 +132,11 @@ export class LiveStore {
       this.api.lists(id, local),
       !local && (!peer?.here || peer.status !== "connected") ? this.api.inventory() : undefined,
     ]).then(
-      ([rows, inventory]) => ({ ...rows, peer: inventory?.data.find((e) => e.environmentId === id) }),
+      ([rows, inventory]) => {
+        const found = inventory?.data.find((e) => e.environmentId === id)
+
+        return found === undefined ? rows : { ...rows, peer: found }
+      },
       (): null => null,
     )
 

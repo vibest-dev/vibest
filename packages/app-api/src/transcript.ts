@@ -1,7 +1,7 @@
 import type { Transcript as Schema } from "@vibest/schema/transcript"
 import { useCallback, useEffect, useRef, useState } from "react"
 
-import { useApp } from "../app.tsx"
+import { useApp } from "./context.ts"
 
 type Message = Schema.Message
 

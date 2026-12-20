@@ -38,16 +38,23 @@ const makeClient = HttpApiClient.make(WebApi)
 
 export type Client = Effect.Success<typeof makeClient>
 
-export class VibestClient extends Context.Service<VibestClient, Client>()("vibest/web/VibestClient") {}
+export class VibestClient extends Context.Service<VibestClient, Client>()("vibest/app/VibestClient") {}
 
 export class LiveEvents extends Context.Service<
   LiveEvents,
   { readonly subscribe: Stream.Stream<EventStream.Item, unknown> }
->()("vibest/web/LiveEvents") {}
+>()("vibest/app/LiveEvents") {}
 
-export class SignedOut extends Context.Service<SignedOut, { readonly expired: () => void }>()("vibest/web/SignedOut") {}
+export class SignedOut extends Context.Service<SignedOut, { readonly expired: () => void }>()("vibest/app/SignedOut") {}
 
-const Target = Context.Reference<Readonly<Record<string, string>>>("vibest/web/Target", { defaultValue: () => ({}) })
+export interface Remote {
+  readonly url?: string
+  readonly token?: string
+}
+
+const Target = Context.Reference<Readonly<Record<string, string>>>("vibest/app/Target", { defaultValue: () => ({}) })
+
+const RemoteTarget = Context.Reference<Remote>("vibest/app/Remote", { defaultValue: () => ({}) })
 
 const target = (environmentId: string, projectId?: string) => ({
   [ENVIRONMENT_ID_HEADER]: environmentId,
@@ -59,12 +66,23 @@ const on =
   <A, E, R>(effect: Effect.Effect<A, E, R>) =>
     Effect.provideService(effect, Target, headers)
 
-export const httpClient = (client: HttpClient.HttpClient, signedOut: SignedOut["Service"]) =>
+const withRemote = (request: HttpClientRequest.HttpClientRequest, remote: Remote) => {
+  const located = remote.url === undefined ? request : HttpClientRequest.prependUrl(request, remote.url)
+
+  return remote.token === undefined ? located : HttpClientRequest.bearerToken(located, remote.token)
+}
+
+export const httpClient = (client: HttpClient.HttpClient, signedOut: SignedOut["Service"], remote: Remote = {}) =>
   client.pipe(
     HttpClient.mapRequestEffect((request) =>
-      Effect.map(Target, (headers) =>
-        HttpClientRequest.setHeaders(request, { ...headers, [PROTOCOL_HEADER]: String(PROTOCOL) }),
-      ),
+      Effect.gen(function* () {
+        const headers = yield* Target
+
+        return HttpClientRequest.setHeaders(withRemote(request, remote), {
+          ...headers,
+          [PROTOCOL_HEADER]: String(PROTOCOL),
+        })
+      }),
     ),
     HttpClient.tap((response) => Effect.sync(() => (response.status === 401 ? signedOut.expired() : undefined))),
   )
@@ -72,7 +90,7 @@ export const httpClient = (client: HttpClient.HttpClient, signedOut: SignedOut["
 export const clientLayer = Layer.effect(
   VibestClient,
   Effect.gen(function* () {
-    const http = httpClient(yield* HttpClient.HttpClient, yield* SignedOut)
+    const http = httpClient(yield* HttpClient.HttpClient, yield* SignedOut, yield* RemoteTarget)
 
     return yield* HttpApiClient.makeWith(WebApi, { httpClient: http })
   }),
@@ -85,11 +103,20 @@ export const liveEventsLayer = Layer.effect(
   })),
 )
 
-export const browserLayer = (signedOut: SignedOut["Service"]) => {
-  const client = clientLayer.pipe(Layer.provide([FetchHttpClient.layer, Layer.succeed(SignedOut, signedOut)]))
+const fetchLayer = (signedOut: SignedOut["Service"], remote: Remote) => {
+  const client = clientLayer.pipe(
+    Layer.provide([FetchHttpClient.layer, Layer.succeed(SignedOut, signedOut), Layer.succeed(RemoteTarget, remote)]),
+  )
 
   return Layer.merge(client, liveEventsLayer.pipe(Layer.provide(client)))
 }
+
+export const browserLayer = (signedOut: SignedOut["Service"]) => fetchLayer(signedOut, {})
+
+export const remoteLayer = (
+  remote: { readonly url: string; readonly token: string },
+  signedOut: SignedOut["Service"],
+) => fetchLayer(signedOut, remote)
 
 const LIMIT = 500
 

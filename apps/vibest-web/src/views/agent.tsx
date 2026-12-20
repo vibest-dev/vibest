@@ -1,5 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { useNavigate } from "@tanstack/react-router"
+import { useApp, useLive } from "@vibest/app-api/context"
+import { cardOf, useGroup, useProjectData } from "@vibest/app-api/project-data"
+import { sessionKey } from "@vibest/app-api/queries"
+import { type Transcript as Loaded, useTranscript } from "@vibest/app-api/transcript"
 import type { Transcript as Schema } from "@vibest/schema/transcript"
 import { type AgentCard, firstBranch } from "@vibest/state/project-focus"
 import type { ProjectMember } from "@vibest/state/project-groups"
@@ -38,12 +42,9 @@ import { BrainIcon, FilePenIcon, InfoIcon, WrenchIcon } from "lucide-react"
 import { useEffect, useLayoutEffect, useRef, useState } from "react"
 import type * as React from "react"
 
-import { useApp, useLive } from "../app.tsx"
-import { sessionKey } from "../queries.ts"
 import { NotFound, StatusWord } from "./common.tsx"
-import { cardOf, projectLink, rememberProject, useGroup, useProjectData } from "./project-data.ts"
+import { projectLink, rememberProject } from "./project-data.ts"
 import { IssueIcon, issueLink, latestReply, stateWord } from "./project.tsx"
-import { type Transcript as Loaded, useTranscript } from "./transcript.ts"
 
 const failed = (title: string) => (error: Error) => {
   toastManager.add({ title, description: error.message, type: "error" })

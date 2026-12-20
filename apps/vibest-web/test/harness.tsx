@@ -1,13 +1,14 @@
 import { createMemoryHistory } from "@tanstack/react-router"
 import { render } from "@testing-library/react"
+import { type AppServices, clientLayer, LiveEvents, promiseApi, SignedOut } from "@vibest/app-api/api"
+import { newQueryClient } from "@vibest/app-api/context"
+import { LiveStore } from "@vibest/app-api/live"
+import { invalidateFor } from "@vibest/app-api/queries"
 import type { EventStream } from "@vibest/schema/event-stream"
 import { Cause, type Duration, Effect, Layer, ManagedRuntime, Predicate, Queue, Stream } from "effect"
 import { type HttpBody, HttpClient, HttpClientResponse, UrlParams } from "effect/http"
 
-import { type AppServices, clientLayer, LiveEvents, promiseApi, SignedOut } from "../src/api.ts"
-import { App, createAppRouter, newQueryClient } from "../src/app.tsx"
-import { LiveStore } from "../src/live.ts"
-import { invalidateFor } from "../src/queries.ts"
+import { App, createAppRouter, toasts } from "../src/app.tsx"
 import { recorded } from "./fixtures.ts"
 
 export interface Call {
@@ -99,7 +100,7 @@ export const mount = (path: string, answers = recorded(), options: MountOptions 
 
   void live.start()
 
-  const view = render(<App queryClient={queryClient} router={router} services={{ api, live }} />)
+  const view = render(<App queryClient={queryClient} router={router} services={{ api, live, notify: toasts }} />)
 
   const latest = () => connections.at(-1)
 

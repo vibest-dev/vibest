@@ -1,8 +1,8 @@
 import { cleanup, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
+import { EXPIRED } from "@vibest/app-api/live"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
-import { EXPIRED } from "../src/live.ts"
 import { latestReply } from "../src/views/project.tsx"
 import {
   ASK,

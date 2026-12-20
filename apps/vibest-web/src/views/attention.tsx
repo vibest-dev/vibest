@@ -1,8 +1,8 @@
+import { type OpenAsk, useOpenAttention } from "@vibest/app-api/project-data"
 import { Page, SectionLabel, Stack, Text } from "@vibest/ui"
 import { InboxIcon } from "lucide-react"
 
 import { AttentionCard, EmptyState } from "./common.tsx"
-import { type OpenAsk, useOpenAttention } from "./project-data.ts"
 
 const askerOf = ({ ask, group }: OpenAsk): string | null =>
   group.sessions.find((s) => s.session.sessionId === ask.sessionId && s.session.environmentId === ask.environmentId)

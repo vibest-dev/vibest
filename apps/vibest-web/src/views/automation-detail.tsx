@@ -1,5 +1,8 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { useNavigate } from "@tanstack/react-router"
+import { useApp } from "@vibest/app-api/context"
+import { useAutomations, useGroups, usePause } from "@vibest/app-api/project-data"
+import { automationsKey } from "@vibest/app-api/queries"
 import type { Automation } from "@vibest/schema/automation"
 import { relativeTime } from "@vibest/state/vibest-model"
 import {
@@ -24,11 +27,8 @@ import {
   toastManager,
 } from "@vibest/ui"
 
-import { useApp } from "../app.tsx"
-import { automationsKey } from "../queries.ts"
 import { triggerText } from "./automation.tsx"
 import { NotFound } from "./common.tsx"
-import { useAutomations, useGroups, usePause } from "./project-data.ts"
 
 const STATUS_TONE = { active: "info", paused: "warning", done: "muted" } as const
 

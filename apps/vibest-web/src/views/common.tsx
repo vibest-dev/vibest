@@ -1,4 +1,6 @@
 import { Link } from "@tanstack/react-router"
+import type { ProjectData } from "@vibest/app-api/project-data"
+import { useResolve } from "@vibest/app-api/project-data"
 import { type AgentStatus } from "@vibest/schema/session"
 import { type FocusItem, type VibestAttention, waitsForYou } from "@vibest/state/project-focus"
 import type { ProjectMember } from "@vibest/state/project-groups"
@@ -24,8 +26,7 @@ import {
 import { CircleAlertIcon, CircleCheckIcon, InboxIcon } from "lucide-react"
 import type * as React from "react"
 
-import type { ProjectData } from "./project-data.ts"
-import { projectLink, useAt, useResolve } from "./project-data.ts"
+import { projectLink, useAt } from "./project-data.ts"
 
 const TONE = { idle: "muted", working: "info", blocked: "warning", done: "success", unknown: "muted" } as const
 

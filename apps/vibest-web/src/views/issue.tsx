@@ -1,4 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import { useApp, useLive } from "@vibest/app-api/context"
+import { cardOf, useGroup, useProjectData } from "@vibest/app-api/project-data"
+import { issueKey, issuesKey } from "@vibest/app-api/queries"
 import { ISSUE_ORDER, issueLabel, type VibestIssueStatus } from "@vibest/state/project-focus"
 import {
   Inline,
@@ -17,10 +20,8 @@ import {
 } from "@vibest/ui"
 import { useEffect } from "react"
 
-import { useApp, useLive } from "../app.tsx"
-import { issueKey, issuesKey } from "../queries.ts"
 import { NotFound } from "./common.tsx"
-import { cardOf, rememberProject, useGroup, useProjectData } from "./project-data.ts"
+import { rememberProject } from "./project-data.ts"
 import { AgentTile, IssueIcon } from "./project.tsx"
 
 const STATUS_ITEMS = ISSUE_ORDER.map((value) => ({ value, label: issueLabel(value) }))

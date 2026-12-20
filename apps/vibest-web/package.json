@@ -13,6 +13,7 @@
   "dependencies": {
     "@tanstack/react-query": "5.108.9",
     "@tanstack/react-router": "1.171.0",
+    "@vibest/app-api": "workspace:*",
     "@vibest/protocol": "workspace:*",
     "@vibest/schema": "workspace:*",
     "@vibest/state": "workspace:*",

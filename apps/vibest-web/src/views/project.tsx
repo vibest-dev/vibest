@@ -1,4 +1,6 @@
 import { Link } from "@tanstack/react-router"
+import { useLive } from "@vibest/app-api/context"
+import { type ProjectPlace, useGroup, useProjectData } from "@vibest/app-api/project-data"
 import {
   type AgentCard,
   firstBranch,
@@ -39,9 +41,8 @@ import {
 } from "lucide-react"
 import { useEffect } from "react"
 
-import { useLive } from "../app.tsx"
 import { EmptyState, NotFound, Overview, StatusWord } from "./common.tsx"
-import { type ProjectPlace, projectLink, rememberProject, useGroup, useProjectData } from "./project-data.ts"
+import { projectLink, rememberProject } from "./project-data.ts"
 
 export type ProjectTab = "overview" | "agents" | "issues"
 

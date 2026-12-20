@@ -1,10 +1,11 @@
 import { Navigate } from "@tanstack/react-router"
+import { useLive } from "@vibest/app-api/context"
+import { useGroups } from "@vibest/app-api/project-data"
 import { Page } from "@vibest/ui"
 import { FolderIcon } from "lucide-react"
 
-import { useLive } from "../app.tsx"
 import { EmptyState } from "./common.tsx"
-import { homeProject, projectLink, useGroups } from "./project-data.ts"
+import { homeProject, projectLink } from "./project-data.ts"
 
 export function HomeView() {
   const groups = useGroups()

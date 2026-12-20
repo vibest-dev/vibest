@@ -1,4 +1,12 @@
 import { Link, Outlet, useMatches } from "@tanstack/react-router"
+import { useLive } from "@vibest/app-api/context"
+import {
+  HERE,
+  type MachineSection,
+  type ProjectPlace,
+  useMachineSections,
+  useOpenAttention,
+} from "@vibest/app-api/project-data"
 import { projectMark } from "@vibest/state/project-mark"
 import { projectStatus } from "@vibest/state/project-status"
 import { STATUS_LABEL } from "@vibest/state/vibest-model"
@@ -34,16 +42,8 @@ import {
 } from "@vibest/ui"
 import { InboxIcon, MonitorIcon, PlusIcon, TimerIcon } from "lucide-react"
 
-import { useLive } from "../app.tsx"
 import { StatusWord } from "./common.tsx"
-import {
-  HERE,
-  type MachineSection,
-  type ProjectPlace,
-  projectLink,
-  useMachineSections,
-  useOpenAttention,
-} from "./project-data.ts"
+import { projectLink } from "./project-data.ts"
 import { ProjectTabs } from "./project.tsx"
 
 function ProjectItem({ place, current }: { place: ProjectPlace; current: Current }) {
