@@ -17225,6 +17225,152 @@
       ],
       "additionalProperties": false
     },
+    "HarnessUpgrade": {
+      "type": "object",
+      "properties": {
+        "ok": {
+          "type": "boolean",
+          "description": "Every harness upgraded or already current; vibest harness upgrade exits 1 otherwise"
+        },
+        "harnesses": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "state": {
+                "type": "string",
+                "enum": [
+                  "upgraded",
+                  "current",
+                  "failed",
+                  "manual",
+                  "missing"
+                ]
+              },
+              "method": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "enum": [
+                      "mise",
+                      "bun",
+                      "pnpm",
+                      "npm",
+                      "brew",
+                      "self",
+                      "unknown"
+                    ]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "null when the harness is missing"
+              },
+              "path": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The file vibestd runs, after links; null when missing"
+              },
+              "command": {
+                "anyOf": [
+                  {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The command it runs, environment assignments first (NAME=value); null when it runs nothing"
+              },
+              "before": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "after": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "null when nothing ran, the run failed, or the version cannot be read"
+              },
+              "exitCode": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "string",
+                    "enum": [
+                      "Infinity",
+                      "-Infinity",
+                      "NaN"
+                    ]
+                  }
+                ]
+              },
+              "sessions": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "string",
+                    "enum": [
+                      "Infinity",
+                      "-Infinity",
+                      "NaN"
+                    ]
+                  }
+                ]
+              },
+              "fix": {
+                "type": "string",
+                "description": "For failed, manual and missing: what the user runs or does"
+              }
+            },
+            "required": [
+              "id",
+              "state",
+              "method",
+              "path",
+              "command",
+              "before",
+              "after",
+              "sessions"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": [
+        "ok",
+        "harnesses"
+      ],
+      "additionalProperties": false
+    },
     "ProjectCloned": {
       "type": "object",
       "properties": {

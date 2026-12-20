@@ -3,7 +3,7 @@ package cli
 func harnessCommand() *Command {
 	return &Command{
 		Name:      "harness",
-		About:     "Harnesses: list, models and setup",
+		About:     "Harnesses: list, models, setup and upgrade",
 		LongAbout: "The harnesses vibest runs",
 		Subcommands: []*Command{
 			{
@@ -34,6 +34,18 @@ func harnessCommand() *Command {
 				},
 				Run:    harnessSetup,
 				Prints: "plain text: the change each harness needs, asked in this terminal",
+			},
+			{
+				Name:      "upgrade",
+				About:     "Upgrade a harness the way it was installed",
+				LongAbout: "Upgrade a harness with the tool that installed it: npm, pnpm, bun, Homebrew or mise, found from the path of the file vibestd runs, or the harness's own updater (claude update, grok update, agy update, opencode upgrade) when the harness is where its own installer puts it. When vibest cannot tell, it runs nothing and prints the command to run. Prints the version before and after. Sessions already running keep the old version until they end. Leave the harness out to upgrade every installed one. Exits 1 when any harness was not upgraded",
+				Args: []*Arg{
+					{ID: "harness", Help: "Only this harness, as vibest harness ls names it", ValueName: "harness"},
+					{ID: "json", Long: "json", Help: "Print one JSON object instead of text; the installer's own output goes to stderr", Action: SetTrue},
+				},
+				Run:     harnessUpgrade,
+				Returns: []string{"HarnessUpgrade"},
+				Prints:  "plain text without --json: each harness's version and path, the command it runs, the installer's own output and the result, then the verdict alone on the last line when no harness is named",
 			},
 		},
 	}
