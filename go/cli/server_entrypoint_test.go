@@ -40,6 +40,7 @@ func TestUsageErrorsRenderNativelyWithExit2WithoutExecingCLI(t *testing.T) {
 		suggestion string
 	}{
 		{[]string{"sesion"}, "unknown command \"sesion\"", "session"},
+		{[]string{"sesion", "--help"}, "unknown command \"sesion\"", "session"},
 		{[]string{"fix the login page"}, "unknown command \"fix the login page\"", ""},
 		{[]string{"--", "fix", "the login page"}, "unexpected argument \"the login page\"", ""},
 		{[]string{"skill", "list"}, "unknown command \"list\"", ""},

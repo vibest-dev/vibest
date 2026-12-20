@@ -227,15 +227,13 @@ func toCobra(spec *Command, path []string, code *int) *cobra.Command {
 		return c
 	}
 	switch {
+	case path == nil:
 	case len(positionals) > 0:
 		c.Args = func(c *cobra.Command, words []string) error {
-			if path == nil && len(words) > 0 && c.ArgsLenAtDash() != 0 {
-				return unknownCommand(c, words[0])
-			}
 			_, err := positionalValues(positionals, words, c.ArgsLenAtDash())
 			return err
 		}
-	case path != nil:
+	default:
 		c.Args = cobra.NoArgs
 	}
 	c.RunE = func(c *cobra.Command, words []string) error {
@@ -293,17 +291,6 @@ func positionalValues(positionals []*Arg, words []string, dash int) (map[*Arg][]
 		}
 	}
 	return values, nil
-}
-
-func unknownCommand(c *cobra.Command, word string) error {
-	text := fmt.Sprintf("unknown command %q for %q", word, c.CommandPath())
-	if c.SuggestionsMinimumDistance <= 0 {
-		c.SuggestionsMinimumDistance = 2
-	}
-	if suggestions := c.SuggestionsFor(word); len(suggestions) > 0 {
-		text += "\n\nDid you mean this?\n\t" + strings.Join(suggestions, "\n\t") + "\n"
-	}
-	return errors.New(text)
 }
 
 func checkValue(arg *Arg, value string) error {
