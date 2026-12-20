@@ -5,7 +5,7 @@ import { Context, Duration, Effect, Layer, Schedule, Schema } from "effect"
 
 import { App } from "../app.ts"
 import { Bus } from "../bus.ts"
-import { archived, executionStateOf, exitedAt, isRoot, pidOf, type SessionRow, terminalOf } from "../database/rows.ts"
+import { archived, executionStateOf, exitedAt, pidOf, type SessionRow, terminalOf } from "../database/rows.ts"
 import { Harnesses, pulls } from "../harness/registry.ts"
 import { InboxStore } from "../inbox/store.ts"
 import { Processes } from "../runtime/processes.ts"
@@ -111,7 +111,8 @@ export const make = Effect.gen(function* () {
               if (execution !== undefined) yield* sessionStore.closeExecution(id, execution, "interrupted")
 
               if (!(yield* sessionStore.endProcess(id, "restart", session.process?.id))) return false
-              if (isRoot(session)) yield* inboxStore.sendOnce(id, continueText(version), { type: "vibest" })
+              if (yield* sessionStore.isRoot(id))
+                yield* inboxStore.sendOnce(id, continueText(version), { type: "vibest" })
 
               return true
             }),
