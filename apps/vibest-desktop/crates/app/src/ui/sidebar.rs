@@ -168,6 +168,7 @@ pub fn sidebar(desktop: &Desktop, cx: &mut Context<Desktop>) -> AnyElement {
     if !desktop.sidebar_open {
         return v_flex()
             .flex_none()
+            .h_full()
             .w(px(TRAFFIC_LIGHTS + 32.))
             .child(title_bar(false, cx))
             .into_any_element();
