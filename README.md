@@ -7,7 +7,7 @@ It runs inside herdr or Rex, the terminal you already use. You see that program'
 ## Install
 
 ```sh
-curl -fsSL https://github.com/vibest-dev/vibest/releases/download/v0.0.2-beta.17/install.sh | sh -s -- --beta
+curl -fsSL https://github.com/vibest-dev/vibest/releases/latest/download/install.sh | sh
 ```
 
 In your Git repository, type `vibest`.
