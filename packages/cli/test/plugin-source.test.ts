@@ -5,6 +5,7 @@ import path from "node:path"
 import { assert, it } from "@effect/vitest"
 
 import { makePluginLoader } from "../src/vibestd/plugin-loader.bun.ts"
+import { BUNDLER_TO_ESM, buildCommonJs } from "../src/vibestd/plugin-source.bun.ts"
 
 const write = async (file: string, text: string) => {
   await fs.mkdir(path.dirname(file), { recursive: true })
@@ -278,5 +279,16 @@ exports.default = import_node_path.default.basename("/plugins/prebundled.js");
 
   const loaded = Object.fromEntries(Object.entries(await makePluginLoader().load(entry, false)))
   assert.strictEqual(loaded.default, "prebundled.js")
+  await fs.rm(dir, { recursive: true })
+})
+
+it("Bun's CommonJS build of a default import still declares the __toESM that vibestd patches", async () => {
+  const dir = await folder()
+  const fixture = path.join(dir, "default-import.mts")
+  await write(fixture, 'import value from "dependency"\nexport default value\n')
+
+  const built = await buildCommonJs(fixture)
+  assert.isTrue(built.success)
+  assert.include(await built.outputs[0]!.text(), BUNDLER_TO_ESM)
   await fs.rm(dir, { recursive: true })
 })
