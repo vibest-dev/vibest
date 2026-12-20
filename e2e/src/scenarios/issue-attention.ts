@@ -187,13 +187,13 @@ const checks: ReadonlyArray<Check> = [
         expect(asked!.resolvedAt === null, "the worker's own answer resolved its item")
 
         const drawn = await w.json<{ type: string; messages: Array<unknown> }>(
-          ["api", "experimental.attention.ui", "--attention-id", asked!.attentionId],
+          ["api", "attention.ui", "--attention-id", asked!.attentionId],
           cwd,
         )
 
         expect(
           drawn.type === "a2ui" && JSON.stringify(drawn.messages).includes('"userMessage":"choose-a"'),
-          `experimental.attention.ui: ${JSON.stringify(drawn)}`,
+          `attention.ui: ${JSON.stringify(drawn)}`,
         )
 
         const [replied] = (

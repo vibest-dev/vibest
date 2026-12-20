@@ -14,6 +14,7 @@ var EndpointAgentList = Endpoint{ID: "agent.list", Method: "GET", Path: "/api/ag
 var EndpointAttentionList = Endpoint{ID: "attention.list", Method: "GET", Path: "/api/attention", SSE: false, JSON: true}
 var EndpointAttentionOpen = Endpoint{ID: "attention.open", Method: "POST", Path: "/api/attention", SSE: false, JSON: true}
 var EndpointAttentionResolve = Endpoint{ID: "attention.resolve", Method: "POST", Path: "/api/attention/resolve", SSE: false, JSON: true}
+var EndpointAttentionUi = Endpoint{ID: "attention.ui", Method: "GET", Path: "/api/attention/{attentionId}/ui", SSE: false, JSON: true}
 var EndpointAutomationList = Endpoint{ID: "automation.list", Method: "GET", Path: "/api/automation", SSE: false, JSON: true}
 var EndpointAutomationCreate = Endpoint{ID: "automation.create", Method: "POST", Path: "/api/automation", SSE: false, JSON: true}
 var EndpointAutomationGet = Endpoint{ID: "automation.get", Method: "GET", Path: "/api/automation/{automationId}", SSE: false, JSON: true}
@@ -33,7 +34,6 @@ var EndpointEnvironmentConnect = Endpoint{ID: "environment.connect", Method: "PO
 var EndpointEventSubscribe = Endpoint{ID: "event.subscribe", Method: "GET", Path: "/api/event", SSE: true, JSON: false}
 var EndpointExperimentalAgentOutdated = Endpoint{ID: "experimental.agent.outdated", Method: "GET", Path: "/api/experimental/agent/outdated", SSE: false, JSON: true}
 var EndpointExperimentalAgentRestart = Endpoint{ID: "experimental.agent.restart", Method: "POST", Path: "/api/experimental/agent/restart", SSE: false, JSON: false}
-var EndpointExperimentalAttentionUi = Endpoint{ID: "experimental.attention.ui", Method: "GET", Path: "/api/experimental/attention/{attentionId}/ui", SSE: false, JSON: true}
 var EndpointExperimentalCodemodeDeclarations = Endpoint{ID: "experimental.codemode.declarations", Method: "GET", Path: "/api/experimental/codemode/declarations", SSE: false, JSON: true}
 var EndpointExperimentalCodemodeExecute = Endpoint{ID: "experimental.codemode.execute", Method: "POST", Path: "/api/experimental/codemode/execute", SSE: false, JSON: true}
 var EndpointExperimentalEnvironmentLoad = Endpoint{ID: "experimental.environment.load", Method: "GET", Path: "/api/experimental/environment/load", SSE: false, JSON: true}
@@ -131,6 +131,7 @@ var AllEndpoints = []Endpoint{
 	EndpointAttentionList,
 	EndpointAttentionOpen,
 	EndpointAttentionResolve,
+	EndpointAttentionUi,
 	EndpointAutomationList,
 	EndpointAutomationCreate,
 	EndpointAutomationGet,
@@ -150,7 +151,6 @@ var AllEndpoints = []Endpoint{
 	EndpointEventSubscribe,
 	EndpointExperimentalAgentOutdated,
 	EndpointExperimentalAgentRestart,
-	EndpointExperimentalAttentionUi,
 	EndpointExperimentalCodemodeDeclarations,
 	EndpointExperimentalCodemodeExecute,
 	EndpointExperimentalEnvironmentLoad,
@@ -250,6 +250,7 @@ var RouteAgentList = Route[AgentListResponse]{EndpointAgentList}
 var RouteAttentionList = Route[AttentionListResponse]{EndpointAttentionList}
 var RouteAttentionOpen = Route[AttentionOpenResponse]{EndpointAttentionOpen}
 var RouteAttentionResolve = Route[AttentionResolveResponse]{EndpointAttentionResolve}
+var RouteAttentionUi = Route[AttentionUiResponse]{EndpointAttentionUi}
 var RouteAutomationList = Route[AutomationListResponse]{EndpointAutomationList}
 var RouteAutomationCreate = Route[AutomationCreateResponse]{EndpointAutomationCreate}
 var RouteAutomationGet = Route[AutomationGetResponse]{EndpointAutomationGet}
@@ -264,7 +265,6 @@ var RouteEnvironmentAdd = Route[EnvironmentAddResponse]{EndpointEnvironmentAdd}
 var RouteEnvironmentRemove = Route[EnvironmentRemoveResponse]{EndpointEnvironmentRemove}
 var RouteEnvironmentConnect = Route[EnvironmentConnectResponse]{EndpointEnvironmentConnect}
 var RouteExperimentalAgentOutdated = Route[ExperimentalAgentOutdatedResponse]{EndpointExperimentalAgentOutdated}
-var RouteExperimentalAttentionUi = Route[ExperimentalAttentionUiResponse]{EndpointExperimentalAttentionUi}
 var RouteExperimentalCodemodeDeclarations = Route[ExperimentalCodemodeDeclarationsResponse]{EndpointExperimentalCodemodeDeclarations}
 var RouteExperimentalCodemodeExecute = Route[ExperimentalCodemodeExecuteResponse]{EndpointExperimentalCodemodeExecute}
 var RouteExperimentalEnvironmentLoad = Route[ExperimentalEnvironmentLoadResponse]{EndpointExperimentalEnvironmentLoad}
@@ -358,6 +358,8 @@ func DecodeAnswer(id string, data []byte) (bool, error) {
 		return true, RouteAttentionOpen.Decode(data)
 	case "attention.resolve":
 		return true, RouteAttentionResolve.Decode(data)
+	case "attention.ui":
+		return true, RouteAttentionUi.Decode(data)
 	case "automation.list":
 		return true, RouteAutomationList.Decode(data)
 	case "automation.create":
@@ -386,8 +388,6 @@ func DecodeAnswer(id string, data []byte) (bool, error) {
 		return true, RouteEnvironmentConnect.Decode(data)
 	case "experimental.agent.outdated":
 		return true, RouteExperimentalAgentOutdated.Decode(data)
-	case "experimental.attention.ui":
-		return true, RouteExperimentalAttentionUi.Decode(data)
 	case "experimental.codemode.declarations":
 		return true, RouteExperimentalCodemodeDeclarations.Decode(data)
 	case "experimental.codemode.execute":
@@ -8300,6 +8300,8 @@ type AttentionResolveRequest = AttentionResolveInput
 
 type AttentionResolveResponse = AttentionResolvePage
 
+type AttentionUiResponse = AttentionUiMessages
+
 type AutomationListQuery struct {
 	Status         *AutomationStatus `json:"status,omitzero"`
 	ActorSessionId *string           `json:"actorSessionId,omitzero"`
@@ -10511,8 +10513,6 @@ func (v *EventSubscribeEvent) UnmarshalJSON(data []byte) error {
 type ExperimentalAgentOutdatedResponse = OutdatedAgentPage
 
 type ExperimentalAgentRestartRequest = AgentRestartInput
-
-type ExperimentalAttentionUiResponse = AttentionUiMessages
 
 type ExperimentalCodemodeDeclarationsQuery struct {
 	Server *string `json:"server,omitzero"`

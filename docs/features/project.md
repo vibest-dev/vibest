@@ -90,7 +90,7 @@ actions.
 An agent asks the user with `vibest attention open <summary>`, optionally with a ui it wrote as A2UI Express
 (`--ui <file>`, the `a2ui` skill says how to write it); every open is its own
 item, so an agent may have several open, and one that wants to replace an item resolves it and opens a new one. A ui that does not compile is refused with the compiler's message and nothing is
-recorded; `experimental.attention.ui` compiles an open item's ui into the A2UI messages a client draws, and a client that cannot draw
+recorded; `attention.ui` compiles an open item's ui into the A2UI messages a client draws, and a client that cannot draw
 them shows the summary. `vibest attention resolve <id> '<message>'` answers: it sends the message to the agent as the
 caller's (the user's, or a session's) and resolves the item, whose ui is then gone. Without a message an agent withdraws its own item, and
 anyone else dismisses it; `--all` dismisses every open item. An item also resolves when the user sends that agent a message or types into its terminal, when its issue
@@ -98,7 +98,7 @@ becomes done or canceled, and when its agent is archived; `vibest attention ls -
 when they were resolved. When an item of an agent ends without an answer because the user dismissed it or its issue
 closed, vibest tells that agent with a notice naming the item (its id and summary) and the reason; an item the agent
 withdrew itself, or one its archive resolved, is not told.
-The local interface lists a Project's items, reads their ui, resolves them and replies (`attention.list`, `experimental.attention.ui`,
+The local interface lists a Project's items, reads their ui, resolves them and replies (`attention.list`, `attention.ui`,
 `attention.resolve` with a message) by naming the Project's id; without an id `attention.list` lists every Project's items. From a repository that is no Project every attention command answers
 `ProjectNotFound` and records nothing (P14).
 In herdr-app, the Attention page lists every project's open items on the left and shows the chosen one on the right: the session that asked, its task and latest reply, and the item's ui, whose buttons answer it with `attention.resolve` and a message; each listed item can also be resolved without an answer. Overview shows attention items; an Agents card shows only its agent's own status. The Issues tab lists only issues and its badge counts open issues.
