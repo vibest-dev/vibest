@@ -37,6 +37,6 @@ it("writes a folder under home the way a shell prompt does", () => {
   expect(shortPath("/Users/meet/demo", "/Users/me")).toBe("/Users/meet/demo")
 })
 
-it("sends the typed text without surrounding blank lines", () => {
+it("launches with the typed text without surrounding blank lines", () => {
   expect(firstPrompt("\n  fix the tests \n")).toBe("fix the tests")
 })
