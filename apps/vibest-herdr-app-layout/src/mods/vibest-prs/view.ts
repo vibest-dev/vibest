@@ -41,6 +41,7 @@ export interface PullListUi {
   readonly now: number
   readonly groups: readonly PullGroup[]
   readonly total: number
+  readonly searched: string
   readonly notice: string
   readonly loading: boolean
   readonly manyRepositories: boolean
@@ -121,7 +122,7 @@ const heading = (t: Theme, ui: PullListUi, group: PullGroup): Element =>
     .child(chevron(!group.folded).text_color(t.dim))
     .child(pullIcon(t, group.state))
     .child(div().font_semibold().text_color(t.foreground).child(PULL_LABELS[group.state]))
-    .child(readable("count", String(group.rows.length)).text_size(META).text_color(t.dim))
+    .child(readable("count", group.count).text_size(META).text_color(t.dim))
 
 const menuBox = (t: Theme) =>
   v_flex()
@@ -354,5 +355,8 @@ export const pullListView = (t: Theme, ui: PullListUi): Element => {
       rows.length
         ? v_flex().id("prs-list").role("list").flex_1().min_h(0).gap(2).overflow_y_scrollbar().children(rows)
         : readable("prs-no-hits", "No matching pull requests").px(CONTROL_INSET_X),
+    )
+    .when(!!ui.searched, (el) =>
+      el.child(readable("prs-searched", ui.searched).px(CONTROL_INSET_X).text_size(META).text_color(t.dim)),
     )
 }

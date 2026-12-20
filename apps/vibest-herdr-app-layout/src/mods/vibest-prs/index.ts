@@ -5,17 +5,31 @@ import { checking, exec } from "herdr"
 import { githubPull, type PullState } from "../../shared/github-pull.ts"
 import { findNode, WORKSPACE } from "../../shared/layout-tree.ts"
 import { liveLayout } from "../../shared/live-layout.ts"
-import { visibleDoc } from "../../shared/panel-state.ts"
-import { panelShows, readPanel, showPanelFile } from "../../shared/panel-tabs.ts"
+import { setPanelFocus } from "../../shared/panel-focus.ts"
+import { visibleDoc, withPullStates } from "../../shared/panel-state.ts"
+import { panelShows, readPanel, showPanelFile, updatePanel } from "../../shared/panel-tabs.ts"
 import { themeColors } from "../../shared/theme-colors.ts"
 import { SharedVibestState } from "../../shared/vibest-source.ts"
 import { worktreePlace } from "../../shared/worktree-place.ts"
 import { GitHub, GitHubNotice, type GitHubPlace } from "./github.ts"
-import { pullAgents, type PullDetail, pullGroups, type PullRow } from "./prs-data.ts"
+import {
+  filtering,
+  keepAvailable,
+  pullAgents,
+  type PullDetail,
+  pullGroups,
+  type PullList,
+  searchedNote,
+  toggleFold,
+} from "./prs-data.ts"
 import { type PullSection, pullView } from "./pull-view.ts"
 import { type FilterMenu, pullListView } from "./view.ts"
 
 const REFRESH = 60_000
+
+const NONE = { loaded: 0, total: 0 }
+
+const EMPTY = { open: NONE, merged: NONE, closed: NONE }
 
 const visible = () => !checking() && panelShows("prs") && findNode(liveLayout(), WORKSPACE)?.active === "project-view"
 
@@ -25,20 +39,23 @@ class Feed<T> {
   next = 0
   notice = ""
 
-  load(cx: AsyncContext, read: () => Promise<T>, loaded: () => void): void {
+  load(cx: AsyncContext, read: () => Promise<T>, loaded: (value: T | null) => void): void {
     if (this.loading || Date.now() < this.next) return
     this.loading = true
     this.next = Date.now() + REFRESH
     cx.spawn(async (task) => {
+      let fresh: T | null = null
+
       try {
-        this.value = await read()
+        fresh = await read()
+        this.value = fresh
         this.notice = ""
       } catch (error) {
         this.notice = error instanceof GitHubNotice ? error.message : "Unable to read pull requests"
       }
 
       this.loading = false
-      loaded()
+      loaded(fresh)
       task.notify()
     })
   }
@@ -50,7 +67,7 @@ class Feed<T> {
 }
 
 class ProjectPulls {
-  readonly list = new Feed<PullRow[]>()
+  readonly list = new Feed<PullList>()
   readonly expanded = new Set<PullState>()
   readonly states = new Set<string>()
   readonly blockers = new Set<string>()
@@ -73,17 +90,24 @@ export default class PullRequests extends View {
   projects = new Map<string, ProjectPulls>()
   pages = new Map<string, PullPage>()
   search = InputState.new({ placeholder: "Search pull requests" })
+  searchFolds = new Set<PullState>()
   menu: FilterMenu = ""
   timer?: Task
 
   init(_props: Record<string, never>, cx: AsyncContext): void {
     this.cx = cx
-    this.search.on("change", (_, changed) => changed.notify())
+    this.search.on("change", (_, changed) => {
+      this.searchFolds.clear()
+      changed.notify()
+    })
+    this.search.on("focus", () => setPanelFocus("prs", true))
+    this.search.on("blur", () => setPanelFocus("prs", false))
   }
 
   close(): void {
     this.timer?.cancel()
     this.search.release()
+    setPanelFocus("prs", false)
   }
 
   schedule(): void {
@@ -105,7 +129,7 @@ export default class PullRequests extends View {
 
     if (!place?.github.length)
       return pullListView(t, {
-        ...this.listUi(new ProjectPulls(), [], now),
+        ...this.listUi(new ProjectPulls(), null, now),
         notice: "Select a GitHub project to see pull requests",
       })
 
@@ -120,7 +144,10 @@ export default class PullRequests extends View {
       page.feed.load(
         this.cx,
         () => this.github.detail(github, ref.repository, doc.pull!.number),
-        () => this.schedule(),
+        (detail) => {
+          if (detail) updatePanel(withPullStates(readPanel(), new Map([[detail.url, detail.state]])))
+          this.schedule()
+        },
       )
 
       return pullView(t, {
@@ -145,18 +172,27 @@ export default class PullRequests extends View {
     project.list.load(
       this.cx,
       () => this.github.list(github),
-      () => this.schedule(),
+      (list) => {
+        if (list) {
+          keepAvailable(project.agents, pullAgents(list.rows))
+          updatePanel(withPullStates(readPanel(), new Map(list.rows.map((row) => [row.url, row.state]))))
+        }
+
+        this.schedule()
+      },
     )
 
     return pullListView(t, {
-      ...this.listUi(project, project.list.value ?? [], now),
+      ...this.listUi(project, project.list.value, now),
       manyRepositories: place.github.length > 1,
       open: (row, keep) =>
         showPanelFile({ path: row.url, on: place.on, pull: { number: row.number, state: row.state } }, keep),
     })
   }
 
-  listUi(project: ProjectPulls, rows: readonly PullRow[], now: number) {
+  listUi(project: ProjectPulls, list: PullList | null, now: number) {
+    const loaded = list ?? { rows: [], totals: EMPTY }
+
     const filter = {
       query: this.search.value(),
       states: project.states,
@@ -166,8 +202,9 @@ export default class PullRequests extends View {
 
     return {
       now,
-      groups: pullGroups(rows, filter, project.expanded),
-      total: rows.length,
+      groups: pullGroups(loaded, filter, { expanded: project.expanded, search: this.searchFolds }),
+      total: loaded.rows.length,
+      searched: filtering(filter) ? searchedNote(loaded.totals) : "",
       notice: project.list.notice,
       loading: project.list.loading,
       manyRepositories: false,
@@ -176,14 +213,14 @@ export default class PullRequests extends View {
       states: project.states,
       blockers: project.blockers,
       agents: project.agents,
-      agentNames: pullAgents(rows),
+      agentNames: pullAgents(loaded.rows),
       setMenu: (menu: FilterMenu, cx: Context) => this.setMenu(menu, cx),
       toggleFilter: (kind: "states" | "blockers" | "agents", value: string, cx: Context) => {
         toggle(project[kind], value)
         cx.notify()
       },
       toggleGroup: (state: PullState, cx: Context) => {
-        toggle(project.expanded, state)
+        toggleFold({ expanded: project.expanded, search: this.searchFolds }, filter.query.trim() !== "", state)
         cx.notify()
       },
       open: () => {},

@@ -1,4 +1,5 @@
 import { sameFile, type PanelFile } from "./file-view.ts"
+import type { PullState } from "./github-pull.ts"
 import { ALL_TABS, closeTab, openTabs, pinnedFirst, type InspectorTab, type PanelTab } from "./panel-tab-list.ts"
 
 export type IssuesView = "board" | "list"
@@ -109,3 +110,22 @@ export const keepOnly = (state: PanelState, item: PanelItem): PanelState => ({
   open: pinnedFirst(isPanelTab(item) ? [item] : []),
   files: isPanelTab(item) ? [] : [item],
 })
+
+export const withPullStates = (state: PanelState, states: ReadonlyMap<string, PullState>): PanelState => {
+  const update = (file: PanelFile): PanelFile => {
+    const next = file.pull ? states.get(file.path) : undefined
+
+    return file.pull && next && next !== file.pull.state ? { ...file, pull: { ...file.pull, state: next } } : file
+  }
+
+  const files = state.files.map(update)
+
+  if (files.every((file, i) => file === state.files[i])) return state
+
+  return {
+    ...state,
+    files,
+    preview: state.preview && update(state.preview),
+    active: isPanelTab(state.active) ? state.active : update(state.active),
+  }
+}

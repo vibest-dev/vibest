@@ -20,7 +20,7 @@ import {
   SECTION_GAP,
   cardTab,
 } from "../../shared/tokens.ts"
-import type { PullDetail } from "./prs-data.ts"
+import { type PullDetail, shownOf } from "./prs-data.ts"
 import { lineCounts, pullIcon } from "./view.ts"
 
 export type PullSection = "description" | "changes" | "commits" | "checks" | "reviews"
@@ -51,6 +51,11 @@ const copy = (t: Theme, id: string, label: string, text: string, color = t.muted
     .tooltip("Copy " + label)
     .on_click((_, cx) => cx.write_to_clipboard(text))
     .child(div().truncate().child(text))
+
+const partial =
+  (t: Theme, id: string, text: string) =>
+  (el: Element): Element =>
+    text ? el.child(readable(id, text).px(CONTROL_INSET_X).text_size(META).text_color(t.dim)) : el
 
 const fileRows = (t: Theme, detail: PullDetail, id: string): Element[] =>
   detail.files.map((file) =>
@@ -91,6 +96,7 @@ const changedFilesCard = (t: Theme, detail: PullDetail): Element =>
         .overflow_y_scrollbar()
         .children(fileRows(t, detail, "pull-card-file")),
     )
+    .map(partial(t, "pull-card-more", shownOf(detail.files.length, detail.fileCount, "files")))
 
 const sectionTab = (t: Theme, ui: PullUi, section: PullSection, label: string, extra?: Element): Element =>
   tabItem("pull-section-" + section, label, ui.section === section)
@@ -131,10 +137,8 @@ const sections = (t: Theme, ui: PullUi, detail: PullDetail): Element => {
         : changes,
     )
     .child(sectionTab(t, ui, "commits", "Commits", count(String(detail.commitCount))))
-    .child(sectionTab(t, ui, "checks", "Checks", count(`${detail.passed}/${detail.checks.length}`)))
-    .child(
-      sectionTab(t, ui, "reviews", "Reviews", detail.reviews.length ? count(String(detail.reviews.length)) : undefined),
-    )
+    .child(sectionTab(t, ui, "checks", "Checks", count(`${detail.passed}/${detail.checkCount}`)))
+    .child(sectionTab(t, ui, "reviews", "Reviews", detail.reviewCount ? count(String(detail.reviewCount)) : undefined))
 }
 
 const markdown = (id: string, text: string): Element => TextView.markdown(id, text).selectable(true)
@@ -149,6 +153,16 @@ const CHECK_MARKS = {
   fail: { name: "x", tone: "ansi1" },
   pending: { name: "minus", tone: "ansi3" },
 } as const
+
+const sectionNote = (section: PullSection, detail: PullDetail): string => {
+  if (section === "changes") return shownOf(detail.files.length, detail.fileCount, "files")
+
+  if (section === "commits") return shownOf(detail.commits.length, detail.commitCount, "commits")
+
+  if (section === "checks") return shownOf(detail.checks.length, detail.checkCount, "checks")
+
+  return section === "reviews" ? shownOf(detail.reviews.length, detail.reviewCount, "reviews") : ""
+}
 
 const sectionBody = (t: Theme, ui: PullUi, detail: PullDetail): Element[] => {
   switch (ui.section) {
@@ -290,6 +304,7 @@ export const pullView = (t: Theme, ui: PullUi): Element => {
         .gap(INLINE_GAP_TIGHT)
         .px(CONTROL_INSET_X)
         .overflow_y_scrollbar()
-        .children(sectionBody(t, ui, detail)),
+        .children(sectionBody(t, ui, detail))
+        .map(partial(t, "pull-more", sectionNote(ui.section, detail))),
     )
 }

@@ -59,7 +59,7 @@ const repository = (name: string, index: number, fields: string) => {
 }
 
 const connection = (state: GitHubState) =>
-  `${state.toLowerCase()}: pullRequests(first: 100, states: ${state}, orderBy: {field: UPDATED_AT, direction: DESC}) { nodes { ...Row } }`
+  `${state.toLowerCase()}: pullRequests(first: 100, states: ${state}, orderBy: {field: UPDATED_AT, direction: DESC}) { totalCount nodes { ...Row } }`
 
 export const listQuery = (names: readonly string[]): string =>
   `query { ${names.map((name, i) => repository(name, i, (["OPEN", "MERGED", "CLOSED"] as const).map(connection).join(" "))).join(" ")} } ${ROW}`
@@ -85,10 +85,37 @@ const reply = <T>(json: string): T => {
   return parsed.data
 }
 
-export const pullRows = (json: string, repos: readonly GitHubRepository[], owners: readonly OwnerSession[]) => {
-  const data = reply<Record<string, Record<"open" | "merged" | "closed", { nodes: ListedPull[] }>>>(json)
+type Connection = "open" | "merged" | "closed"
 
-  return repos.flatMap(({ name, worktrees }, index) => {
+export interface Loaded {
+  readonly loaded: number
+  readonly total: number
+}
+
+export type PullTotals = Readonly<Record<Connection, Loaded>>
+
+export interface PullList {
+  readonly rows: readonly PullRow[]
+  readonly totals: PullTotals
+}
+
+const CONNECTIONS: readonly Connection[] = ["open", "merged", "closed"]
+
+export const pullRows = (
+  json: string,
+  repos: readonly GitHubRepository[],
+  owners: readonly OwnerSession[],
+): PullList => {
+  const data = reply<Record<string, Record<Connection, { totalCount: number; nodes: ListedPull[] }>>>(json)
+
+  const page = (index: number, c: Connection) => data[`r${index}`]![c]
+
+  const sum = (c: Connection): Loaded => ({
+    loaded: repos.reduce((n, _, i) => n + page(i, c).nodes.length, 0),
+    total: repos.reduce((n, _, i) => n + page(i, c).totalCount, 0),
+  })
+
+  const rows = repos.flatMap(({ name, worktrees }, index) => {
     const agent = (branch: string) => {
       const tree = worktrees.find((w) => w.branch === branch)
 
@@ -110,6 +137,8 @@ export const pullRows = (json: string, repos: readonly GitHubRepository[], owner
       agent: agent(pull.headRefName),
     }))
   })
+
+  return { rows, totals: { open: sum("open"), merged: sum("merged"), closed: sum("closed") } }
 }
 
 export interface PullFilter {
@@ -122,7 +151,48 @@ export interface PullFilter {
 export interface PullGroup {
   readonly state: PullState
   readonly rows: readonly PullRow[]
+  readonly count: string
   readonly folded: boolean
+}
+
+export interface Folds {
+  readonly expanded: ReadonlySet<PullState>
+  readonly search: ReadonlySet<PullState>
+}
+
+export const filtering = ({ query, states, blockers, agents }: PullFilter): boolean =>
+  query.trim() !== "" || states.size + blockers.size + agents.size > 0
+
+const connectionOf = (state: PullState): Connection => (state === "draft" ? "open" : state)
+
+const truncated = ({ loaded, total }: Loaded): boolean => loaded < total
+
+const groupCount = (state: PullState, shown: number, totals: PullTotals, filtered: boolean): string => {
+  const page = totals[connectionOf(state)]
+
+  if (filtered || !truncated(page)) return String(shown)
+
+  return state === "open" || state === "draft" ? `${shown}+` : `${shown} of ${page.total}`
+}
+
+export const searchedNote = (totals: PullTotals): string => {
+  const cut = CONNECTIONS.flatMap((c) => (truncated(totals[c]) ? [`${totals[c].loaded} ${c}`] : []))
+
+  return cut.length ? `Only the newest ${cut.join(", ")} pull requests were searched.` : ""
+}
+
+export const toggleFold = (
+  folds: { expanded: Set<PullState>; search: Set<PullState> },
+  searching: boolean,
+  state: PullState,
+) => {
+  const set = searching ? folds.search : folds.expanded
+
+  if (!set.delete(state)) set.add(state)
+}
+
+export const keepAvailable = (selected: Set<string>, available: readonly string[]): void => {
+  for (const value of selected) if (!available.includes(value)) selected.delete(value)
 }
 
 const matches = (row: PullRow, { query, states, blockers, agents }: PullFilter): boolean => {
@@ -136,15 +206,21 @@ const matches = (row: PullRow, { query, states, blockers, agents }: PullFilter):
   )
 }
 
-export const pullGroups = (rows: readonly PullRow[], filter: PullFilter, expanded: ReadonlySet<PullState>) => {
-  const shown = rows.filter((row) => matches(row, filter)).sort((a, b) => b.updatedAt - a.updatedAt)
+export const pullGroups = (list: PullList, filter: PullFilter, folds: Folds): PullGroup[] => {
+  const shown = list.rows.filter((row) => matches(row, filter)).sort((a, b) => b.updatedAt - a.updatedAt)
+  const searching = filter.query.trim() !== ""
+  const filtered = filtering(filter)
 
   return PULL_STATES.flatMap((state): PullGroup[] => {
-    const group = shown.filter((row) => row.state === state)
+    const rows = shown.filter((row) => row.state === state)
+    const folded = searching ? folds.search.has(state) : !folds.expanded.has(state)
 
-    return group.length ? [{ state, rows: group, folded: !expanded.has(state) && !filter.query.trim() }] : []
+    return rows.length ? [{ state, rows, count: groupCount(state, rows.length, list.totals, filtered), folded }] : []
   })
 }
+
+export const shownOf = (shown: number, total: number, noun: string): string =>
+  shown < total ? `Showing the first ${shown} of ${total} ${noun}.` : ""
 
 export const pullAgents = (rows: readonly PullRow[]): string[] =>
   [...new Set(rows.flatMap((row) => (row.agent === null ? [] : [row.agent])))].sort()
@@ -175,12 +251,12 @@ export const detailQuery = (name: string, number: number): string =>
     0,
     `pullRequest(number: ${number}) {
       number title url state isDraft body author { login } headRefName baseRefName additions deletions
-      files(first: 100) { nodes { path additions deletions } }
+      files(first: 100) { totalCount nodes { path additions deletions } }
       commits(first: 100) { totalCount nodes { commit { abbreviatedOid messageHeadline committedDate author { name user { login } } } } }
-      tip: commits(last: 1) { nodes { commit { statusCheckRollup { contexts(first: 100) { nodes {
+      tip: commits(last: 1) { nodes { commit { statusCheckRollup { contexts(first: 100) { totalCount nodes {
         __typename ... on CheckRun { name conclusion } ... on StatusContext { context state }
       } } } } } }
-      reviews(first: 100) { nodes { author { login } state body submittedAt } }
+      reviews(first: 100) { totalCount nodes { author { login } state body submittedAt } }
     }`,
   )} }`
 
@@ -196,7 +272,7 @@ interface DetailReply {
   readonly baseRefName: string
   readonly additions: number
   readonly deletions: number
-  readonly files: { nodes: { path: string; additions: number; deletions: number }[] }
+  readonly files: { totalCount: number; nodes: { path: string; additions: number; deletions: number }[] }
   readonly commits: {
     totalCount: number
     nodes: {
@@ -208,8 +284,11 @@ interface DetailReply {
       }
     }[]
   }
-  readonly tip: { nodes: { commit: { statusCheckRollup: { contexts: { nodes: CheckNode[] } } | null } }[] }
+  readonly tip: {
+    nodes: { commit: { statusCheckRollup: { contexts: { totalCount: number; nodes: CheckNode[] } } | null } }[]
+  }
   readonly reviews: {
+    totalCount: number
     nodes: { author: { login: string } | null; state: string; body: string; submittedAt: string | null }[]
   }
 }
@@ -227,7 +306,9 @@ export const pullDetail = (json: string) => {
 
   if (!pull) throw new Error("Pull request not found")
 
-  const checks = (pull.tip.nodes[0]?.commit.statusCheckRollup?.contexts.nodes ?? []).map((node) => ({
+  const contexts = pull.tip.nodes[0]?.commit.statusCheckRollup?.contexts
+
+  const checks = (contexts?.nodes ?? []).map((node) => ({
     name: (node.__typename === "CheckRun" ? node.name : node.context) ?? "",
     state: checkState(node),
   }))
@@ -244,6 +325,7 @@ export const pullDetail = (json: string) => {
     additions: pull.additions,
     deletions: pull.deletions,
     files: pull.files.nodes,
+    fileCount: pull.files.totalCount,
     commitCount: pull.commits.totalCount,
     commits: pull.commits.nodes.map(({ commit }) => ({
       oid: commit.abbreviatedOid,
@@ -252,7 +334,9 @@ export const pullDetail = (json: string) => {
       author: commit.author?.user?.login ?? commit.author?.name ?? null,
     })),
     checks,
+    checkCount: contexts?.totalCount ?? 0,
     passed: checks.filter((check) => check.state === "pass").length,
+    reviewCount: pull.reviews.totalCount,
     reviews: pull.reviews.nodes.map((review) => ({
       author: review.author?.login ?? null,
       state: REVIEW_LABELS.get(review.state) ?? review.state,

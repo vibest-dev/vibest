@@ -1,10 +1,21 @@
 import type { exec } from "herdr"
 import { describe, expect, it } from "vitest"
 
-import { githubRepositories } from "../../shared/github-pull.ts"
+import { githubRepositories, type PullState } from "../../shared/github-pull.ts"
 import { parseWorktrees } from "../../shared/worktrees.ts"
 import { GitHub, type GitHubPlace } from "./github.ts"
-import { detailQuery, listQuery, pullAgents, pullDetail, type PullFilter, pullGroups, pullRows } from "./prs-data.ts"
+import {
+  detailQuery,
+  keepAvailable,
+  listQuery,
+  pullAgents,
+  pullDetail,
+  type PullFilter,
+  pullGroups,
+  pullRows,
+  searchedNote,
+  toggleFold,
+} from "./prs-data.ts"
 
 const trees = `worktree /repo
 HEAD 1111111
@@ -36,6 +47,7 @@ const noPulls: (typeof pull)[] = []
 
 const listing = {
   open: {
+    totalCount: 2,
     nodes: [
       pull,
       {
@@ -49,8 +61,11 @@ const listing = {
       },
     ],
   },
-  merged: { nodes: [{ ...pull, number: 8, state: "MERGED", updatedAt: "2026-02-04T12:00:00Z", headRefName: "old" }] },
-  closed: { nodes: noPulls },
+  merged: {
+    totalCount: 640,
+    nodes: [{ ...pull, number: 8, state: "MERGED", updatedAt: "2026-02-04T12:00:00Z", headRefName: "old" }],
+  },
+  closed: { totalCount: 0, nodes: noPulls },
 }
 
 const json = JSON.stringify({ data: { r0: listing } })
@@ -76,7 +91,9 @@ describe("pull request list", () => {
   })
 
   it("reads state, line counts, blockers and the agent working on the head branch", () => {
-    const rows = pullRows(json, [{ name: "shop/web", worktrees: parseWorktrees(trees) }], owners)
+    const { rows, totals } = pullRows(json, [{ name: "shop/web", worktrees: parseWorktrees(trees) }], owners)
+
+    expect(totals.merged).toEqual({ loaded: 1, total: 640 })
 
     expect(rows.map((r) => [r.number, r.state])).toEqual([
       [12, "open"],
@@ -98,29 +115,54 @@ describe("pull request list", () => {
     expect(() => pullRows(JSON.stringify({ data: null, errors: [{ message: "Bad" }] }), repos, [])).toThrow("Bad")
   })
 
-  const rows = pullRows(json, repos, [])
+  const list = pullRows(json, repos, [])
   const none: PullFilter = { query: "", states: new Set(), blockers: new Set(), agents: new Set() }
+  const unfolded = { expanded: new Set<PullState>(), search: new Set<PullState>() }
 
   it("groups Open, Draft, Merged, Closed, skips empty groups and folds them until opened", () => {
-    const groups = pullGroups(rows, none, new Set(["merged"]))
+    const groups = pullGroups(list, none, { ...unfolded, expanded: new Set(["merged"]) })
 
-    expect(groups.map((g) => [g.state, g.rows.length, g.folded])).toEqual([
-      ["open", 1, true],
-      ["draft", 1, true],
-      ["merged", 1, false],
+    expect(groups.map((g) => [g.state, g.count, g.folded])).toEqual([
+      ["open", "1", true],
+      ["draft", "1", true],
+      ["merged", "1 of 640", false],
     ])
+  })
+
+  it("says when a search only covered the newest pull requests GitHub returned", () => {
+    expect(searchedNote(list.totals)).toBe("Only the newest 1 merged pull requests were searched.")
+    expect(pullGroups(list, { ...none, query: "discounts" }, unfolded).at(-1)?.count).toBe("1")
   })
 
   it("filters by search, status, blocker and agent", () => {
     const numbers = (filter: Partial<PullFilter>) =>
-      pullGroups(rows, { ...none, ...filter }, new Set()).flatMap((g) => g.rows.map((r) => r.number))
+      pullGroups(list, { ...none, ...filter }, unfolded).flatMap((g) => g.rows.map((r) => r.number))
 
     expect(numbers({ query: "#1" })).toEqual([12, 13])
     expect(numbers({ query: "DISCOUNTS" })).toEqual([12, 13, 8])
     expect(numbers({ states: new Set(["draft"]) })).toEqual([13])
     expect(numbers({ blockers: new Set(["conflicts"]) })).toEqual([12, 8])
     expect(numbers({ agents: new Set(["Nobody"]) })).toEqual([])
-    expect(pullGroups(rows, { ...none, query: "x" }, new Set()).every((g) => !g.folded)).toBe(true)
+  })
+
+  it("keeps search folds apart from the normal folds", () => {
+    const folds = { expanded: new Set<PullState>(["merged"]), search: new Set<PullState>() }
+    const folded = (query: string) => pullGroups(list, { ...none, query }, folds).map((g) => g.folded)
+
+    expect(folded("discounts")).toEqual([false, false, false])
+    toggleFold(folds, true, "open")
+    expect(folded("discounts")).toEqual([true, false, false])
+    expect(folded("")).toEqual([true, true, false])
+    toggleFold(folds, false, "open")
+    expect(folded("")).toEqual([false, true, false])
+    expect(folds.search).toEqual(new Set(["open"]))
+  })
+
+  it("drops a selected agent that no longer has a pull request", () => {
+    const agents = new Set(["Fix cart totals", "Gone"])
+
+    keepAvailable(agents, ["Fix cart totals"])
+    expect(agents).toEqual(new Set(["Fix cart totals"]))
   })
 })
 
@@ -137,7 +179,7 @@ describe("pull request page", () => {
     baseRefName: "main",
     additions: 137,
     deletions: 31,
-    files: { nodes: [{ path: "app/view.go", additions: 35, deletions: 26 }] },
+    files: { totalCount: 240, nodes: [{ path: "app/view.go", additions: 35, deletions: 26 }] },
     commits: {
       totalCount: 1,
       nodes: [
@@ -157,6 +199,7 @@ describe("pull request page", () => {
           commit: {
             statusCheckRollup: {
               contexts: {
+                totalCount: 3,
                 nodes: [
                   { __typename: "CheckRun", name: "test", conclusion: "SUCCESS" },
                   { __typename: "CheckRun", name: "lint", conclusion: null },
@@ -169,6 +212,7 @@ describe("pull request page", () => {
       ],
     },
     reviews: {
+      totalCount: 1,
       nodes: [{ author: { login: "kim" }, state: "APPROVED", body: "", submittedAt: "2026-02-02T00:00:00Z" }],
     },
   }
@@ -190,6 +234,9 @@ describe("pull request page", () => {
         { name: "ci/e2e", state: "fail" },
       ],
       passed: 1,
+      fileCount: 240,
+      checkCount: 3,
+      reviewCount: 1,
       reviews: [{ author: "kim", state: "Approved" }],
     })
     expect(detailQuery("shop/web", 25)).toContain("pullRequest(number: 25)")
@@ -217,7 +264,7 @@ describe("GitHub CLI", () => {
       return ok(command === "git" ? trees : json)
     })
 
-    const rows = await github.list(place)
+    const { rows } = await github.list(place)
 
     expect(calls).toEqual(["git worktree list", "gh api graphql"])
     expect(rows[0]?.agent).toBe("Fix cart totals")
