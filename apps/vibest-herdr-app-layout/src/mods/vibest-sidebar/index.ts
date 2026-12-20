@@ -1,6 +1,6 @@
 import { ScrollHandle } from "gpui-base"
 import { type AsyncContext, type Context, type Element, View } from "gpui-kit"
-import { checking, nextCommand } from "herdr"
+import { checking, nextCommand, window } from "herdr"
 
 import { hubCounts } from "../../shared/hub-data.ts"
 import { HUB_REFRESH_MS, HubFeed } from "../../shared/hub-feed.ts"
@@ -35,7 +35,7 @@ export default class Sidebar extends View {
     if (checking()) return
 
     cx.timer.every(HUB_REFRESH_MS, (tick) => {
-      if (hubPage() !== null || !findNode(liveLayout(), "sidebar")?.hidden)
+      if (window()?.visible !== false && (hubPage() !== null || !findNode(liveLayout(), "sidebar")?.hidden))
         this.hub.refresh(tick, this.projects.feed.state)
     })
     switcherClosed(null)

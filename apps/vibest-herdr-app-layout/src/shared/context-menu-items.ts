@@ -52,7 +52,7 @@ export interface ContextMenuSeparator {
 
 export type ContextMenuItem = ContextMenuActionItem | ContextMenuSeparator
 
-export const CONTEXT_ROW_H = MENU_ROW_H
+const CONTEXT_ROW_H = MENU_ROW_H
 const SEPARATOR_H = 9
 const MENU_PAD_Y = 12
 

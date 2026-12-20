@@ -1,13 +1,24 @@
 import type { VibestHarness } from "@vibest/state/vibest-model"
 import { describe, expect, it } from "vitest"
 
-import { chosenHarness, firstPrompt, shortPath } from "./composer.ts"
+import { chosenHarness, firstPrompt, shortPath, switchDraft } from "./composer.ts"
 
 const harnesses: VibestHarness[] = [
   { id: "codex", availability: "setup" },
   { id: "claude", availability: "available" },
   { id: "pi", availability: "available" },
 ]
+
+describe("switchDraft", () => {
+  it("keeps each project's draft apart when switching between start pages", () => {
+    const drafts = new Map<string, string>()
+
+    expect(switchDraft(drafts, null, "", "a")).toBe("")
+    expect(switchDraft(drafts, "a", "fix the login", "b")).toBe("")
+    expect(switchDraft(drafts, "b", "write docs", "a")).toBe("fix the login")
+    expect(switchDraft(drafts, "a", "fix the login page", "b")).toBe("write docs")
+  })
+})
 
 describe("chosenHarness", () => {
   it("keeps the picked harness while it can start", () => {

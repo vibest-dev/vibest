@@ -319,14 +319,18 @@ export const openTop = (group: ProjectGroup, top: VibestSession, cx: Context): v
   if (top.address) showMain(top.address, group, top, cx)
 }
 
-export const newTop = (group: ProjectGroup, fresh: boolean): void => {
+export const newTop = (
+  group: ProjectGroup,
+  fresh: boolean,
+  environmentId: string = group.members[0]!.environmentId,
+): void => {
   remember(group.key)
   showStart({
     key: group.key,
     label: group.label,
     fresh,
     places: startPlaces(group),
-    environmentId: group.members[0]!.environmentId,
+    environmentId,
     launched: null,
     originTab: activeTab(spaces()),
   })
@@ -465,20 +469,22 @@ export const focusProjectTab = (
 }
 
 export const openProjectAt = (group: ProjectGroup, wanted: SessionRef | null, cx: Context): void => {
-  clearPanelFocus()
-
   const restored = wanted ? group.sessions.find((s) => sameSession(s.session, wanted) && s.address !== null) : undefined
 
-  if (restored && !(restored.parent === null && group.tops.includes(restored))) {
-    showSession(restored, group)
+  openSessionOrStart(group, restored ?? mainSession(group.tops), group.members[0]!.environmentId, cx)
+}
 
-    return
-  }
+export const openSessionOrStart = (
+  group: ProjectGroup,
+  session: VibestSession | null,
+  environmentId: string,
+  cx: Context,
+): void => {
+  clearPanelFocus()
 
-  const top = restored ?? mainSession(group.tops)
-
-  if (top) openTop(group, top, cx)
-  else newTop(group, false)
+  if (session === null) newTop(group, false, environmentId)
+  else if (session.parent === null && group.tops.includes(session)) openTop(group, session, cx)
+  else showSession(session, group)
 }
 
 export const openProject = (group: ProjectGroup, cx: Context): void =>

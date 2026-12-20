@@ -185,8 +185,8 @@ fn rank(status: AgentStatus) -> u8 {
     match status {
         AgentStatus::Blocked => 5,
         AgentStatus::Error => 4,
-        AgentStatus::Working => 3,
-        AgentStatus::Done => 2,
+        AgentStatus::Done => 3,
+        AgentStatus::Working => 2,
         AgentStatus::Idle => 1,
         AgentStatus::Unknown => 0,
     }
@@ -270,6 +270,7 @@ mod tests {
             loudest([AgentStatus::Working, AgentStatus::Blocked]),
             AgentStatus::Blocked
         );
+        assert_eq!(loudest([AgentStatus::Working, AgentStatus::Done]), AgentStatus::Done);
         assert_eq!(loudest([]), AgentStatus::Idle);
         assert_eq!(status_label(AgentStatus::Unknown), "Idle");
         assert_eq!(relative_time(Some(0), 59_999), "now");

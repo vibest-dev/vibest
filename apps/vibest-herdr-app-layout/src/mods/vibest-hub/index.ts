@@ -3,18 +3,19 @@ import { type ProjectGroup, projectGroups } from "@vibest/state/project-groups"
 import { environmentPlace, relativeTime, type VibestState } from "@vibest/state/vibest-model"
 import { h_flex, v_flex } from "gpui-base"
 import { type AsyncContext, type Context, div, type Element, View } from "gpui-kit"
-import { checking, notify } from "herdr"
+import { checking, notify, run, window } from "herdr"
 
 import { actionPill } from "../../shared/card.ts"
 import { controlName, environmentName } from "../../shared/control-name.ts"
 import { button, readable } from "../../shared/controls.ts"
 import type { HubAutomation, HubData, HubPage } from "../../shared/hub-data.ts"
 import { HubFeed } from "../../shared/hub-feed.ts"
+import { iconButton } from "../../shared/icon-button.ts"
 import { findNode } from "../../shared/layout-tree.ts"
 import { liveLayout } from "../../shared/live-layout.ts"
 import { EDGE } from "../../shared/metrics.ts"
 import { ProjectTiles } from "../../shared/project-tile.ts"
-import { followView, hubPage, openProjectAt } from "../../shared/session-ui.ts"
+import { followView, hubPage, openSessionOrStart } from "../../shared/session-ui.ts"
 import { BAR_HEIGHT, BAR_PAD, barInset, showSidebarButton } from "../../shared/sidebar-toggle.ts"
 import { BODY, META, SECTION, TITLE } from "../../shared/text-size.ts"
 import { type Theme, themeColors } from "../../shared/theme-colors.ts"
@@ -27,7 +28,16 @@ import {
   SECTION_GAP,
 } from "../../shared/tokens.ts"
 import { type AutomationStep, stepAutomation, WatchOwner } from "../../shared/vibest-source.ts"
-import { actionText, groupAttention, nextRun, projectLabel, STATUS_TEXT, triggerLabel, oneLine } from "./hub-format.ts"
+import {
+  actionText,
+  attentionTarget,
+  groupAttention,
+  nextRun,
+  projectLabel,
+  STATUS_TEXT,
+  triggerLabel,
+  oneLine,
+} from "./hub-format.ts"
 
 const PAGE_WIDTH = 880
 const PAGE_TOP = 48
@@ -116,8 +126,6 @@ export default class Hub extends View {
   attentionRow(t: Theme, state: VibestState, group: ProjectGroup | null, item: VibestAttention, index: number) {
     const machine = environmentName(environmentPlace(state, item.environmentId), "This machine")
 
-    const session = item.sessionId === null ? null : { environmentId: item.environmentId, sessionId: item.sessionId }
-
     return button(`attention-${item.attentionId}`, controlName("Open", item.summary))
       .flex_col()
       .items_stretch()
@@ -130,7 +138,11 @@ export default class Hub extends View {
         el
           .cursor_pointer()
           .hover((s) => s.bg(t.hover))
-          .on_click((_e, cx) => openProjectAt(group!, session, cx)),
+          .on_click((_e, cx) => {
+            const target = attentionTarget(group!, item)
+
+            openSessionOrStart(group!, target.session, target.environmentId, cx)
+          }),
       )
       .child(div().truncate().text_size(BODY).text_color(t.foreground).child(oneLine(item.summary)))
       .child(
@@ -335,9 +347,17 @@ export default class Hub extends View {
           .flex_none()
           .h(BAR_HEIGHT)
           .pl(inset > 0 ? inset : EDGE)
+          .pr(EDGE)
           .pt(BAR_PAD)
           .items_center()
-          .when(sidebarHidden, (el) => el.child(showSidebarButton(t, "hub-toggle-sidebar"))),
+          .when(sidebarHidden, (el) => el.child(showSidebarButton(t, "hub-toggle-sidebar")))
+          .child(div().flex_1().h_full())
+          .when(Boolean(window()?.buttons), (el) =>
+            el
+              .child(iconButton(t, "hub-minimize", "minus", "Minimize window", () => run("window.minimize")))
+              .child(iconButton(t, "hub-maximize", "square", "Maximize window", () => run("window.maximize")))
+              .child(iconButton(t, "hub-close-window", "x", "Close window", () => run("window.close"))),
+          ),
       )
       .child(body)
   }

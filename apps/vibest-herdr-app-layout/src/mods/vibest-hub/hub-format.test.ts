@@ -1,10 +1,18 @@
 import type { VibestAttention } from "@vibest/state/project-focus"
 import type { ProjectGroup } from "@vibest/state/project-groups"
-import type { VibestProject } from "@vibest/state/vibest-model"
+import type { VibestProject, VibestSession } from "@vibest/state/vibest-model"
 import { describe, expect, it } from "vitest"
 
 import type { HubAutomation } from "../../shared/hub-data.ts"
-import { actionText, durationText, groupAttention, nextRun, triggerLabel, oneLine } from "./hub-format.ts"
+import {
+  actionText,
+  attentionTarget,
+  durationText,
+  groupAttention,
+  nextRun,
+  triggerLabel,
+  oneLine,
+} from "./hub-format.ts"
 
 const MINUTE = 60_000
 
@@ -51,6 +59,44 @@ const group = (key: string, label: string, environmentId: string, projectId: str
   ],
   tops: [],
   sessions: [],
+})
+
+describe("attentionTarget", () => {
+  const top = (sessionId: string, environmentId: string, projectId: string, local: boolean): VibestSession => ({
+    session: { sessionId, environmentId, projectId, parentSessionId: null } as VibestSession["session"],
+    local,
+    parent: null,
+    address: `${environmentId}/${sessionId}`,
+    status: "idle",
+    branch: "",
+  })
+
+  const localTop = top("ses_local", "env_local", "prj_app", true)
+  const miniTop = top("ses_mini", "env_mini", "prj_mini_app", false)
+  const local = group("h/app", "app", "env_local", "prj_app")
+  const mini = group("h/app", "app", "env_mini", "prj_mini_app")
+
+  const app: ProjectGroup = {
+    ...local,
+    members: [...local.members, ...mini.members],
+    tops: [localTop, miniTop],
+    sessions: [localTop, miniTop],
+  }
+
+  it("opens the conversation on the item's own machine when it names no session", () => {
+    expect(attentionTarget(app, ask("att_1", "prj_mini_app", "env_mini"))).toEqual({
+      session: miniTop,
+      environmentId: "env_mini",
+    })
+  })
+
+  it("opens the named session, and the start page on its machine when that session is gone", () => {
+    expect(attentionTarget(app, { ...ask("att_2", "prj_app"), sessionId: "ses_local" }).session).toBe(localTop)
+    expect(attentionTarget(app, { ...ask("att_3", "prj_mini_app", "env_mini"), sessionId: "ses_gone" })).toEqual({
+      session: null,
+      environmentId: "env_mini",
+    })
+  })
 })
 
 describe("triggerLabel", () => {

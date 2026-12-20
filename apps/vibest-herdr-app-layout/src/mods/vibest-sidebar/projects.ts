@@ -160,6 +160,8 @@ export class Projects implements ProjectsUi {
       return closeActiveTab(groups, state.sessions, cx)
 
     if (name === "close-pane") {
+      if (viewMode() === "hub") return
+
       const terminal = focused()?.terminal ?? null
 
       if (viewMode() === "space" || !state.sessions.some((s) => s.address === terminal)) run("pane.close")

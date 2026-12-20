@@ -27,7 +27,7 @@ import {
 } from "../../shared/tokens.ts"
 import { toolTile } from "../../shared/tool-tile.ts"
 import { SharedVibestState } from "../../shared/vibest-source.ts"
-import { chosenHarness, firstPrompt, shortPath, usable } from "./composer.ts"
+import { chosenHarness, firstPrompt, shortPath, switchDraft, usable } from "./composer.ts"
 
 const WIDTH = 720
 const MENU_WIDTH = 260
@@ -49,6 +49,7 @@ export default class Start extends View {
   picked: string | null
   menu: Menu
   focusedFor: string | null
+  drafts: Map<string, string>
   tiles: ProjectTiles
   cx: AsyncContext
 
@@ -61,6 +62,7 @@ export default class Start extends View {
     this.picked = null
     this.menu = null
     this.focusedFor = null
+    this.drafts = new Map()
     this.tiles = new ProjectTiles(cx)
     this.cx = cx
 
@@ -123,8 +125,11 @@ export default class Start extends View {
         () => false,
       )
 
-      if (started) this.input.set_value("")
-      else this.note = `Couldn't start ${harnessVisual(harness.id, this.known).label}`
+      if (started) {
+        this.drafts.delete(request.key)
+
+        if (this.focusedFor === request.key) this.input.set_value("")
+      } else this.note = `Couldn't start ${harnessVisual(harness.id, this.known).label}`
 
       this.starting = null
       task.notify()
@@ -254,8 +259,14 @@ export default class Start extends View {
     }
 
     if (!checking() && request && this.focusedFor !== request.key) {
+      const draft = switchDraft(this.drafts, this.focusedFor, this.input.value(), request.key)
+
       this.focusedFor = request.key
-      this.cx.spawn(async () => this.input.focus())
+      this.cx.spawn(async () => {
+        if (this.input.value() !== draft) this.input.set_value(draft)
+
+        this.input.focus()
+      })
     }
 
     const place = request ? (startPlace(request) ?? null) : null

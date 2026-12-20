@@ -410,7 +410,7 @@ const focus = (): Fixture => {
 
   return {
     description:
-      "Agents ordered by their own status, the stuck first, the finished set apart, each with who started it, its role and its issues; the focus says first what waits for the person, then what is ready to review, then what is working; and says so when nothing needs the person.",
+      "Agents ordered by their own status, the stuck first, the finished set apart, each with who started it, its role and its issues; the focus says first what waits for the person, then what is ready to review, then what is working; and says so when nothing needs the person; a project with one working and one done agent reads Done.",
     steps: [
       { inventory: { environmentId: LOCAL, data: [] } },
       connected(event, LOCAL),
@@ -446,7 +446,7 @@ const focus = (): Fixture => {
           status(34, "idle"),
           status(35, "working"),
           status(41, "working"),
-          status(42, "idle"),
+          status(42, "done"),
           status(51, "idle"),
         ],
       }),
