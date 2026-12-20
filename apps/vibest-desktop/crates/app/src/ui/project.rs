@@ -75,7 +75,6 @@ fn session_tab(session: &Session, group: &ProjectGroup, active: bool, cx: &mut C
         .id(id(format!("session-tab-{session_key}")))
         .max_w(px(TAB_WIDTH))
         .min_w(px(TAB_MIN_WIDTH))
-        .flex_shrink()
         .h(px(TAB_HEIGHT))
         .pl(px(8.))
         .pr(px(4.))
