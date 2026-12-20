@@ -26,8 +26,7 @@ Read `version` in `packages/cli/package.json` on the current `main` (`git fetch 
 | `x.y.z-beta.n` | `x.y.z-beta.<n+1>` (`0.0.4-beta.4` → `0.0.4-beta.5`) | `x.y.z` (`0.0.4-beta.4` → `0.0.4`) |
 | `x.y.z`        | `x.y.<z+1>-beta.1` (`0.0.3` → `0.0.4-beta.1`)        | `x.y.<z+1>` (`0.0.3` → `0.0.4`)    |
 
-The first beta after a stable is `beta.1`, not `beta.0`. Pass the computed version to bumpp exactly; do not use
-bumpp's `prerelease` or `patch` keywords, which compute differently.
+The first beta after a stable is `beta.1`, not `beta.0`. Pass the computed version to bumpp exactly.
 
 ## 2. The version PR
 
