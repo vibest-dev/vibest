@@ -579,7 +579,7 @@ const harness: ReadonlyArray<Check> = [
         unread !== undefined && usable(unread) && unread.version === undefined && unread.minVersion === "1.0.0",
         `unread: ${JSON.stringify(unread)}`,
       )
-      const doctor = await w.ok(["doctor"], { timeoutMs: 120_000 })
+      const doctor = (await w.vibest(["doctor"], { timeoutMs: 120_000 })).stdout
       expect(doctor.includes("oldie") && doctor.includes("too old"), `doctor: ${doctor}`)
       needs("pi", "herdr")
       await w.entry({ processEnv: { PATH: pathEnv } })

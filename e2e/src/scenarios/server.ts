@@ -297,11 +297,12 @@ const checks: ReadonlyArray<Check> = [
   },
   {
     id: "D14",
-    title: "D14 vibest doctor shows the requests vibestd answered since it started, with method, route and status",
+    title:
+      "D14 vibest doctor --verbose shows the requests vibestd answered since it started, with method, route and status",
     run: async (w) => {
       await w.ok(["server", "start"])
       await w.ok(["status"])
-      const doctor = await w.vibest(["doctor"])
+      const doctor = await w.vibest(["doctor", "--verbose"])
       const section = doctor.stdout.split("Requests since vibestd started (most frequent)\n")[1] ?? ""
       expect(/\d+ {2}GET \/api\/server\/ping 200\n/.test(section), `doctor shows no request counts: ${doctor.stdout}`)
     },

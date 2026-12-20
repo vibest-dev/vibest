@@ -205,7 +205,7 @@ const checks: ReadonlyArray<Check> = [
         await fs.writeFile(path.join(s.bEnv.VIBEST_HOME, "vibest.json"), JSON.stringify({ concurrency: [{ max: 1 }] }))
         await until(
           "B's vibest doctor to report the limit",
-          async () => /at most 1 live harness process/.test(await s!.okB(["doctor"])),
+          async () => /at most 1 live harness process /.test((await s!.onB(["doctor"])).stdout),
           30_000,
         )
         await s.okA(["environment", "add", "mb", "b-host"])

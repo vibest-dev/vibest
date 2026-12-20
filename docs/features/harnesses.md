@@ -22,11 +22,18 @@ after a failure) and lists again in the background when someone asks after that;
 
 ## H3. Doctor
 
-`vibest doctor` groups what it checks (harnesses, herdr, vibestd, plugins), puts a line saying how to fix each
-problem under it, and ends with a verdict: one line per harness, and a herdr line for each harness that can run. Each
-runtime shows its name and version (`herdr 0.9.5`, `herdr-core 0.1.22`). When one runtime is online with nothing failing,
-a runtime that is not installed or not started is a note, not a problem, so a machine with only one of them is
-`Ready.`; with none online, each is a problem. A check vibestd does not answer is named as not checked, and that report does not end `Ready.`. The command still exits 0; the verdict is the last line of the report.
+`vibest doctor` prints one fact per line as `Name: state`: the version, vibestd, the config file and the defaults
+(`not set` when unset), then a `Harnesses` section with one line per harness (`ready (10 models, default glm-5.4)`), a
+`Runtimes` section with one line per runtime with its name and version (`herdr 0.9.5`, `herdr-core 0.1.22`) and, for
+herdr, the state hook of each harness that can run on that same line, then the agents and plugins (built-in plugins
+counted, yours named). A problem is stated once, on its own line, with `Fix: <command or action>` on that same line. When
+one runtime is online with nothing failing, a runtime that is not installed or not started shows `not running
+(optional)` and is not an issue; likewise a harness that is not installed while another is ready shows `not installed
+(optional)`. A check vibestd does not answer is named as not checked and is an issue. The last line is the verdict:
+`✔ No issues found.`, or `✘ N issues: <short list>.` followed by `Run the Fix lines above.` when a fix is known. The
+command exits 1 when there is at least one issue and 0 otherwise. `--json` prints the same report as one JSON object
+(`ok`, `version`, `vibestd`, `defaults`, `harnesses`, `runtimes`, `agents`, `plugins`, `issues`); `--verbose` adds every
+runtime check and the request counts (D14).
 
 ## H5. A run inherits the caller's harness
 

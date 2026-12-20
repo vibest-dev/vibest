@@ -478,10 +478,10 @@ const checks: ReadonlyArray<Check> = [
           `vibest read did not show the session's block: ${blockText.slice(-800)}`,
         )
 
-        const doctor = await w.vibest(["doctor"], { env: rex.env })
+        const doctor = await w.vibest(["doctor", "--verbose"], { env: rex.env })
         expect(
-          doctor.stdout.includes(`✓ a Rex server answers at ${rex.socket}`) &&
-            /Runtime: rex [^\n]*\n\s+✓ a Rex server answers at [^\n]*\n\s+✓ it speaks API revision \d+/.test(
+          doctor.stdout.includes(`✔ a Rex server answers at ${rex.socket}`) &&
+            /\n- rex [^\n]*: online\n\s+✔ a Rex server answers at [^\n]*\n\s+✔ it speaks API revision \d+/.test(
               doctor.stdout,
             ),
           `vibest doctor does not report the Rex server: ${doctor.stdout}${doctor.stderr}`,
@@ -638,9 +638,9 @@ const checks: ReadonlyArray<Check> = [
           `vibest read did not show the session's block: ${blockText.slice(-800)}`,
         )
 
-        const doctor = await w.vibest(["doctor"], { env: rex.env })
+        const doctor = await w.vibest(["doctor", "--verbose"], { env: rex.env })
         expect(
-          /Runtime: rex [^\n]*\n\s+✓ a Rex server answers at [^\n]*\n\s+✓ it speaks API revision \d+/.test(
+          /\n- rex [^\n]*: online\n\s+✔ a Rex server answers at [^\n]*\n\s+✔ it speaks API revision \d+/.test(
             doctor.stdout,
           ),
           `vibest doctor does not report the Rex server: ${doctor.stdout}${doctor.stderr}`,

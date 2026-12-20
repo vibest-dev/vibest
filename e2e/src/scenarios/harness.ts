@@ -101,23 +101,20 @@ const checks: ReadonlyArray<Check> = [
         `harness setup pi reaches /api/experimental/harness/pi/setup: ${setup.code} ${setup.stderr}`,
       )
 
-      const out = await w.ok(["doctor"], { timeoutMs: 120_000 })
+      const out = (await w.vibest(["doctor"], { timeoutMs: 120_000 })).stdout
+      const herdr = /^- herdr [^\n]*$/m.exec(out)?.[0] ?? ""
 
       for (const h of HARNESSES) {
-        expect(new RegExp(`^  [✓✗] ${h} +\\d+ models|^  ✗ ${h} `, "m").test(out), `no agent line for ${h}:\n${out}`)
-        const vibestCanStartIt = new RegExp(`^  ✓ ${h} +\\d+ models`, "m").test(out)
+        expect(new RegExp(`^- ${h}: `, "m").test(out), `no agent line for ${h}:\n${out}`)
+        const vibestCanStartIt = new RegExp(`^- ${h}: ready \\(`, "m").test(out)
 
         if (vibestCanStartIt)
-          expect(
-            new RegExp(`^  [✓✗] ${h} +herdr can(not)? see its state`, "m").test(out),
-            `no herdr line for ${h}:\n${out}`,
-          )
+          expect(new RegExp(`state hooks: [^\\n]*\\b${h}\\b`).test(herdr), `no herdr hook for ${h}:\n${out}`)
       }
 
       expect(
-        /^Runtime: herdr .*\(where agents run\)$/m.test(out) &&
-          /^(Ready\.|\d+ problems?(?:; run the fix lines above)?\.)$/m.test(out),
-        `no herdr runtime section or verdict:\n${out}`,
+        herdr !== "" && /\n(✔ No issues found\.|✘ \d+ issues?: .+\.)\n?$/.test(out),
+        `no herdr runtime line or verdict:\n${out}`,
       )
     },
   },
