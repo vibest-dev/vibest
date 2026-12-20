@@ -72,7 +72,7 @@ const started = (
     Effect.provide(runtimesLayer),
     Effect.provide(Agents.layer),
     Effect.provide(memoryPluginHost),
-    Effect.provideService(Defaults, Effect.succeed({ defaultHarness: undefined, defaultAgent: options.defaultAgent })),
+    Effect.provideService(Defaults, Effect.succeed({ defaultHarness: "claude", defaultAgent: options.defaultAgent })),
     Effect.scoped,
   )
 

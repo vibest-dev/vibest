@@ -273,8 +273,8 @@ Harness, provider and model are one group, decided in this order on a new start:
 3. Hooks run in plugin order; a later hook sees earlier edits. A hook may change any field that is not fixed. A hook
    that changes the harness clears provider and model, and one that changes the provider clears the model, unless it
    sets them itself in the same callback (or they are fixed).
-4. With no harness after the hooks, core picks `defaultHarness` from `vibest.json` when it is available, else Claude
-   when it is available.
+4. With no harness after the hooks, core takes `defaultHarness` from `vibest.json`; there is no built-in default harness,
+   and with none the start fails.
 
 The routing record names who set each field: `flag`, `agent:<id>`, `parent`, `plugin:<id>`, `default` or `stored`.
 

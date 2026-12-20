@@ -19,7 +19,7 @@ import {
   Stream,
 } from "effect"
 
-import { defaultHarness, LAUNCH_FIELDS, launchGroup } from "./agent/launch.ts"
+import { LAUNCH_FIELDS, launchGroup } from "./agent/launch.ts"
 import { Agents, agentNotFound } from "./agent/registry.ts"
 import { Subscriptions } from "./harness/subscriptions.ts"
 import { errorMessage, Hooks } from "./plugin/hooks.ts"
@@ -567,7 +567,7 @@ export const makeHost = (options: { readonly timeout?: Duration.Input } = {}) =>
         if (stopped !== undefined) return yield* refusal(stopped)
 
         if (event.harness === undefined) {
-          event.harness = defaultHarness((yield* configured).defaultHarness, event.harnesses)
+          event.harness = (yield* configured).defaultHarness
 
           if (event.harness !== undefined) decisions.harness = "default"
         }

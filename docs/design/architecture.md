@@ -1132,9 +1132,8 @@ A **new session** (`vibest run` or a new entry session, root or child):
 3. **`session.start.before` hooks** run in plugin order and see the candidate. They may change any field that is not
    fixed. A hook that changes the harness clears provider and model, and one that changes the provider clears the
    model, unless that same hook sets them (or they were flags).
-4. **Default.** With no harness yet, core picks `defaultHarness` from `vibest.json` when that harness is available,
-   else Claude when it is. This is a core step, not a plugin, and cannot be removed. Nothing left fails with
-   `NoHarnessChosen`.
+4. **Default.** With no harness yet, core takes `defaultHarness` from `vibest.json`. There is no built-in default
+   harness. This is a core step, not a plugin, and cannot be removed. Nothing left fails with `NoHarnessChosen`.
 5. **Preflight.** The harness is available and accepts the provider and model.
 
 A **resume** (`vibest --continue`, `--resume`, the restart of an existing session) keeps the stored group; a

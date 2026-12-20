@@ -33,16 +33,15 @@ a runtime that is not installed or not started is a note, not a problem, so a ma
 A local `vibest run` without `--harness` starts with the caller's harness, provider and model as one group, unless the
 agent's definition names a harness. `session.start.before` hooks see that group; a hook that picks another harness
 takes none of the caller's provider or model. A flag provider that differs from the caller's takes no model from it.
-With nothing to inherit and no plugin picking a harness, the default applies (H7); when neither the default nor Claude
-can start, it fails saying there is no harness to inherit.
+With nothing to inherit and no plugin picking a harness, `defaultHarness` applies (H7); without one it fails saying
+there is no harness to inherit.
 
 ## H6. Which harness `vibest` starts
 
 `vibest --continue` or `vibest --resume <id>` reopens the session on the harness, provider and model it last used, and
 no plugin changes them. `--harness` naming another harness keeps neither its provider nor its model, and `--provider`
 naming another provider keeps no model. A new root session (bare `vibest`) without `--harness` runs on
-`defaultHarness` from `vibest.json` when that harness is available, else on Claude when Claude is available, and fails
-asking for `--harness` when neither is.
+`defaultHarness` from `vibest.json`, and fails asking for `--harness` or `vibest onboard` when none is saved.
 
 Entering a project checks only that a harness can start there (its binary on `PATH`, vibest's plugin folder for it) and
 lists no models, so it waits on no harness CLI; a harness that is installed but cannot answer (for example signed out)
@@ -50,11 +49,11 @@ is offered and fails when it starts. vibest never checks whether a harness is si
 root session opened on a signed-out harness shows that harness's own login screen, and a `vibest run` agent that never
 becomes ready fails saying the harness may be signed out and to sign in with its binary.
 
-## H7. The default harness is Claude
+## H7. There is no built-in default harness
 
-A bare `vibest` without `--harness` starts its root session on Claude when Claude is available and no `defaultHarness`
-names another. A user plugin that picks another harness wins over the default. When Claude cannot start the start fails
-saying no harness was chosen.
+A bare `vibest` without `--harness` starts its root session on `defaultHarness` from `vibest.json`. A user plugin that
+picks another harness wins over it. With no `defaultHarness` the start fails saying no harness was chosen, naming
+`--harness` and `vibest onboard`; vibest never falls back to Claude.
 
 ## H8. Every shipped harness is loaded
 

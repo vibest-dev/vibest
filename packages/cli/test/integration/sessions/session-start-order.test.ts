@@ -23,13 +23,6 @@ const launch = (d: { harness: unknown; provider: unknown; model: unknown }) => (
   model: d.model,
 })
 
-const withoutClaude = {
-  ...event,
-  harnesses: event.harnesses.map((h) =>
-    h.harnessId === "claude" ? { ...h, status: { type: "missing" as const, message: "not installed" } } : h,
-  ),
-}
-
 describe("session start: harness, provider and model are one group", () => {
   it.effect("1. explicit flags are fixed: a hook's write to them is ignored", () =>
     host((h) =>
@@ -162,7 +155,7 @@ describe("session start: harness, provider and model are one group", () => {
     ),
   )
 
-  it.effect("4. with no harness yet, the configured default when available, else claude", () =>
+  it.effect("4. with no harness yet, the configured default, else none: there is no built-in harness", () =>
     Effect.gen(function* () {
       const started = (saved: string | undefined, input: StartInput = event) =>
         host((h) => h.service.start(input)).pipe(
@@ -170,11 +163,11 @@ describe("session start: harness, provider and model are one group", () => {
         )
 
       const plain = yield* started(undefined)
-      assert.strictEqual(plain.harness, "claude")
-      assert.deepStrictEqual(plain.decisions, { harness: "default" })
-      assert.strictEqual((yield* started("pi")).harness, "pi")
-      assert.strictEqual((yield* started("missing")).harness, "claude")
-      assert.strictEqual((yield* started(undefined, withoutClaude)).harness, undefined)
+      assert.strictEqual(plain.harness, undefined)
+      assert.deepStrictEqual(plain.decisions, {})
+      const saved = yield* started("pi")
+      assert.strictEqual(saved.harness, "pi")
+      assert.deepStrictEqual(saved.decisions, { harness: "default" })
       assert.strictEqual((yield* started("pi", { ...event, harness: "agy" })).harness, "agy")
     }),
   )
