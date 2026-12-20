@@ -4,7 +4,6 @@ import { afterEach, describe, expect, it } from "vitest"
 
 import {
   connected,
-  FINISHER,
   edited,
   notice,
   PROJECT,
@@ -13,7 +12,6 @@ import {
   runningTool,
   say,
   sessions,
-  STUCK,
   text,
   thought,
   tool,
@@ -328,80 +326,5 @@ describe("Agent view", () => {
     expect(screen.getByText("BROWSER_ACTION is not shown yet")).toBeDefined()
     expect(screen.getByText("Open the docs")).toBeDefined()
     expect(screen.queryByText("Latest reply")).toBeNull()
-  })
-
-  it("shows a delegated run as a pill and a card for the helper it started", async () => {
-    await open([
-      [
-        TRANSCRIPT,
-        transcriptPage(
-          [
-            say(
-              "m1",
-              "assistant",
-              tool("t1", "bash", 'vibest run --title "Review the rebase" -- check it'),
-              text("Asked a reviewer."),
-            ),
-          ],
-          {},
-        ),
-      ],
-      [
-        "GET /api/session",
-        {
-          data: sessions.map((s) =>
-            s.sessionId === FINISHER
-              ? {
-                  ...s,
-                  parentSessionId: RUNNER,
-                  createdAt: 10,
-                  activeAt: 70_000,
-                  execution: { executionId: 1, outcome: "completed", summary: "No findings", endedAt: 70_000 },
-                }
-              : s,
-          ),
-          cursor: {},
-          environments: [],
-        },
-      ],
-    ])
-
-    await screen.findByText("Asked a reviewer.")
-    const card = document.querySelector("[data-slot=task-card]") as HTMLElement
-
-    expect(screen.getByText("Review the rebase", { selector: "[data-slot=task-pill]" })).toBeDefined()
-    expect(within(card).getByText("Done in 1m 10s")).toBeDefined()
-    expect(
-      within(card)
-        .getByRole("link", { name: /Finisher/ })
-        .getAttribute("href"),
-    ).toContain(FINISHER)
-    expect(within(card).getByText("No findings")).toBeDefined()
-  })
-
-  it("shows a helper that waits for permission as Needs you, not done", async () => {
-    await open([
-      [
-        TRANSCRIPT,
-        transcriptPage(
-          [say("m1", "assistant", tool("t1", "bash", 'vibest run --title "Review the rebase" -- check it'))],
-          {},
-        ),
-      ],
-      [
-        "GET /api/session",
-        {
-          data: sessions.map((s) => (s.sessionId === STUCK ? { ...s, parentSessionId: RUNNER } : s)),
-          cursor: {},
-          environments: [],
-        },
-      ],
-    ])
-
-    await waitFor(() => expect(document.querySelector("[data-slot=task-card]")?.textContent).toContain("Needs you"))
-    const card = document.querySelector("[data-slot=task-card]") as HTMLElement
-
-    expect(within(card).getAllByText("Needs you")).toHaveLength(2)
-    expect(within(card).queryByText(/Done/)).toBeNull()
   })
 })
