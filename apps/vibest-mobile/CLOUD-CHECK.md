@@ -32,6 +32,8 @@ xcrun simctl boot vibest-demo
 open -a Simulator
 ```
 
+Xcode 27 replaced Simulator.app with Device Hub, so `open -a Simulator` fails there; run `open -a "Device Hub"` or skip it, because `simctl` drives a booted device without a window.
+
 ## 5. Build and launch
 
 Option A, one command (Debug build, JavaScript served by Metro):
@@ -50,10 +52,12 @@ cd apps/vibest-mobile
 CI=1 npx expo prebuild --platform ios
 xcodebuild -workspace ios/vibest.xcworkspace -scheme vibest -configuration Release \
   -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
-  -derivedDataPath build CODE_SIGNING_ALLOWED=NO
+  -derivedDataPath build CODE_SIGN_IDENTITY=- CODE_SIGNING_REQUIRED=NO
 xcrun simctl install vibest-demo build/Build/Products/Release-iphonesimulator/vibest.app
 xcrun simctl launch vibest-demo dev.vibest.mobile
 ```
+
+The ad-hoc identity `-` needs no Apple account. Do not build with `CODE_SIGNING_ALLOWED=NO`: the unsigned app has no keychain access (error -34018), so reading the saved server hangs and the app stays on _Loading_.
 
 ## 6. Record
 
