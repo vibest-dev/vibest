@@ -215,10 +215,6 @@ export class World {
     const w = new World(root, profile, login, words)
 
     for (const dir of [w.vibestHome, path.join(root, "tmp")]) await fsPromises.mkdir(dir, { mode: 0o700 })
-    await fsPromises.writeFile(
-      path.join(w.vibestHome, "vibest.json"),
-      `${JSON.stringify({ defaultAgent: "coordinator" })}\n`,
-    )
     await claudeShadow(w.config.claude, profile)
     await fsPromises.mkdir(w.config.pi, { mode: 0o700 })
     await shellsKeepingTheWorld(w.shellDir, w.configHome, login.BASH_ENV)
@@ -276,7 +272,9 @@ export class World {
     return result
   }
 
-  withSession(args: ReadonlyArray<string>): ReadonlyArray<string> {
+  withSession(given: ReadonlyArray<string>): ReadonlyArray<string> {
+    const args = given[0] === "run" ? given : asCoordinator(given)
+
     const launch =
       args[0] === "run" ||
       args.length === 0 ||
@@ -849,13 +847,15 @@ export const exitStatusOf = (content: string) => (/^\d+\s*$/.test(content) ? Num
 const publishedStatus = (file: string) =>
   fs.existsSync(file) ? exitStatusOf(fs.readFileSync(file, "utf8")) : undefined
 
-const REOPEN = ["--agent", "--resume", "--continue"]
+const KEEPS_AGENT = ["--agent", "--resume", "--continue", "--help", "--version"]
 
-const entryFlags = (harness: string | undefined, extra: ReadonlyArray<string> = []) => [
-  ...(harness ? ["--harness", harness] : []),
-  ...(extra.some((flag) => REOPEN.includes(flag)) ? [] : ["--agent", "coordinator"]),
-  ...extra,
-]
+const asCoordinator = (args: ReadonlyArray<string>) =>
+  (args.length > 0 && !args[0]!.startsWith("-")) || args.some((flag) => KEEPS_AGENT.includes(flag))
+    ? args
+    : ["--agent", "coordinator", ...args]
+
+const entryFlags = (harness: string | undefined, extra: ReadonlyArray<string> = []) =>
+  asCoordinator([...(harness ? ["--harness", harness] : []), ...extra])
 
 export const until = async (what: string, ok: () => Promise<boolean> | boolean, timeoutMs = 10_000) => {
   for (const deadline = Date.now() + timeoutMs; !(await ok()); await Bun.sleep(100))

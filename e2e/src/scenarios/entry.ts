@@ -420,7 +420,7 @@ const checks: ReadonlyArray<Check> = [
         )
         const repo = await project(w, "s69")
         const env = { PI_CODING_AGENT_DIR: piAgentDir }
-        const plain = await w.run(repo, [binary, "--detach"], { env, timeoutMs: 60_000 })
+        const plain = await w.run(repo, [binary, "--detach", "--agent", "coordinator"], { env, timeoutMs: 60_000 })
         expect(
           plain.code === 0 && /session \S+ is starting in herdr-core/.test(plain.stdout),
           `vibest exited ${plain.code}: ${plain.stdout}${plain.stderr}`,
