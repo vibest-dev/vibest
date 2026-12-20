@@ -49,13 +49,13 @@ pub fn tabs(snapshot: &Snapshot, group: &ProjectGroup, tab: Tab, cx: &mut Contex
             .px_2()
             .gap_1p5()
             .rounded(radius)
-            .text_sm()
+            .text_size(px(15.))
             .text_color(if active { foreground } else { muted })
             .when(active, |item| item.bg(background).shadow_xs())
             .child(small_icon(icon, if active { foreground } else { muted }))
             .child(label)
             .when_some(count, |item, n| {
-                item.child(div().text_xs().text_color(muted).child(n.to_string()))
+                item.child(div().text_sm().text_color(muted).child(n.to_string()))
             })
             .on_click(cx.listener(move |this_, _, _, cx| {
                 this_.open(
@@ -110,7 +110,7 @@ pub fn page(desktop: &Desktop, group: &ProjectGroup, tab: Tab, cx: &mut Context<
 
 fn section_label(text: &str, tone: Hsla) -> impl IntoElement {
     div()
-        .text_xs()
+        .text_sm()
         .font_weight(FontWeight::MEDIUM)
         .text_color(tone)
         .child(text.to_string())
@@ -164,13 +164,13 @@ fn focus_tile(item: &FocusItem, group: &ProjectGroup, issues: &[PlacedIssue], cx
         .child(
             h_flex()
                 .gap_2()
-                .child(div().text_sm().child(item.title.clone()))
+                .child(div().text_size(px(15.)).child(item.title.clone()))
                 .when_some(label, |row, label| row.child(chip(label, cx))),
         )
         .when(!item.detail.is_empty(), |tile| {
             tile.child(
                 div()
-                    .text_xs()
+                    .text_sm()
                     .text_color(cx.theme().muted_foreground)
                     .truncate()
                     .child(item.detail.clone()),
@@ -189,7 +189,7 @@ fn overview(data: &ProjectData, group: &ProjectGroup, cx: &mut Context<Desktop>)
     );
     let headline = match waits_for_you(focus.status) {
         true => div()
-            .text_sm()
+            .text_size(px(15.))
             .font_weight(FontWeight::MEDIUM)
             .child(focus.headline.clone())
             .into_any_element(),
@@ -245,7 +245,7 @@ fn overview(data: &ProjectData, group: &ProjectGroup, cx: &mut Context<Desktop>)
             )
         })
         .when(!jumps.is_empty(), |page| {
-            page.child(div().text_xs().text_color(muted).child(jumps.join(" · ")))
+            page.child(div().text_sm().text_color(muted).child(jumps.join(" · ")))
         })
         .into_any_element()
 }
@@ -253,7 +253,7 @@ fn overview(data: &ProjectData, group: &ProjectGroup, cx: &mut Context<Desktop>)
 fn agent_tile(card: &AgentCard, snapshot: &Snapshot, group: &ProjectGroup, cx: &App) -> AnyElement {
     let s = &card.session;
     let muted = cx.theme().muted_foreground;
-    let small = |text: String| div().text_xs().text_color(muted).child(text);
+    let small = |text: String| div().text_sm().text_color(muted).child(text);
     let branch = first_branch(&s.branch);
     let machine = (!s.local).then(|| {
         label_of(group, s.environment_id())
@@ -276,7 +276,7 @@ fn agent_tile(card: &AgentCard, snapshot: &Snapshot, group: &ProjectGroup, cx: &
                         .min_w_0()
                         .child(
                             div()
-                                .text_sm()
+                                .text_size(px(15.))
                                 .font_weight(FontWeight::MEDIUM)
                                 .truncate()
                                 .child(s.session.title.clone()),
@@ -311,7 +311,7 @@ fn agent_tile(card: &AgentCard, snapshot: &Snapshot, group: &ProjectGroup, cx: &
             )
         })
         .when_some(latest_reply(s, &snapshot.state.replies), |tile, reply| {
-            tile.child(div().text_xs().text_color(muted).truncate().child(reply))
+            tile.child(div().text_sm().text_color(muted).truncate().child(reply))
         })
         .into_any_element()
 }
@@ -320,7 +320,7 @@ fn fold(id: &'static str, label: String, cx: &mut Context<Desktop>, toggle: fn(&
     div()
         .id(id)
         .test_support()
-        .text_xs()
+        .text_sm()
         .text_color(cx.theme().muted_foreground)
         .cursor_pointer()
         .child(label)
@@ -389,7 +389,7 @@ fn issue_rows<'i>(issues: impl Iterator<Item = &'i PlacedIssue>, group: &Project
                 .px_2()
                 .gap_2()
                 .rounded(cx.theme().radius)
-                .text_sm()
+                .text_size(px(15.))
                 .child(issue_icon(issue.status, cx))
                 .child(
                     div()
@@ -426,7 +426,7 @@ fn issues(desktop: &Desktop, data: &ProjectData, group: &ProjectGroup, cx: &mut 
                     .child(
                         h_flex().gap_2().child(issue_icon(*status, cx)).child(
                             div()
-                                .text_xs()
+                                .text_sm()
                                 .font_weight(FontWeight::MEDIUM)
                                 .text_color(muted)
                                 .child(format!("{} {}", issue_label(*status), list.len())),
@@ -488,7 +488,7 @@ pub fn attention(snapshot: &Snapshot, groups: &[ProjectGroup], cx: &mut Context<
     }
     page.child(
         div()
-            .text_xs()
+            .text_sm()
             .text_color(cx.theme().muted_foreground)
             .child(match open.len() {
                 1 => "1 open request".to_string(),

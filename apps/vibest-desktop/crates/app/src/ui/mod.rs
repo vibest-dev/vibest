@@ -14,8 +14,8 @@ use gpui_kit::component::empty::{Empty, EmptyDescription, EmptyHeader, EmptyMedi
 use gpui_kit::component::{ActiveTheme, Icon, Sizable, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
-    AnyElement, App, Context, FontWeight, Hsla, InteractiveElement, IntoElement, ParentElement, Render, SharedString,
-    StatefulInteractiveElement, Styled, Window, div, px,
+    AnyElement, App, Context, FontWeight, Hsla, InteractiveElement, IntoElement, MouseButton, ParentElement, Render,
+    SharedString, StatefulInteractiveElement, Styled, Window, WindowControlArea, div, px,
 };
 use tokio::sync::watch;
 use vibest_state::groups::ProjectGroup;
@@ -53,7 +53,14 @@ pub struct Desktop {
     start: Start,
     show_finished: bool,
     show_closed: bool,
+    sidebar_open: bool,
 }
+
+/// The window's title-bar row: the traffic lights sit in the sidebar and the card's header is level with them.
+pub const TITLE_BAR: f32 = 52.;
+/// The card's gap to the window edge.
+pub const MARGIN: f32 = 6.;
+const HEADER: f32 = TITLE_BAR - 2. * MARGIN;
 
 impl Desktop {
     pub fn new(snapshot: Snapshot, start: Start) -> Self {
@@ -64,6 +71,7 @@ impl Desktop {
             start,
             show_finished: false,
             show_closed: false,
+            sidebar_open: true,
         }
     }
 
@@ -96,6 +104,11 @@ impl Desktop {
         self.page = page;
         self.show_finished = false;
         self.show_closed = false;
+        cx.notify();
+    }
+
+    fn toggle_sidebar(&mut self, cx: &mut Context<Self>) {
+        self.sidebar_open = !self.sidebar_open;
         cx.notify();
     }
 
@@ -134,7 +147,7 @@ impl Desktop {
                     .into_any_element()
             }
         };
-        Some(div().px_6().pt_4().child(element).into_any_element())
+        Some(div().px_4().pb_2().child(element).into_any_element())
     }
 
     fn current<'g>(&self, groups: &'g [ProjectGroup]) -> Option<(&'g ProjectGroup, Tab)> {
@@ -145,24 +158,73 @@ impl Desktop {
         }
     }
 
-    fn top_bar(&self, groups: &[ProjectGroup], cx: &mut Context<Self>) -> impl IntoElement {
+    /// The card's header, level with the traffic lights: what is open on the left; the connection note, the project's
+    /// tabs and its folder on the right.
+    fn header(&self, groups: &[ProjectGroup], cx: &mut Context<Self>) -> impl IntoElement {
         let note = self.snapshot.state.note.clone();
         let muted = cx.theme().muted_foreground;
+        let current = self.current(groups);
+        let title = |mark: AnyElement, name: SharedString, crumb: Option<String>| {
+            h_flex()
+                .gap_2p5()
+                .min_w_0()
+                .child(mark)
+                .child(
+                    div()
+                        .text_size(px(15.))
+                        .font_weight(FontWeight::MEDIUM)
+                        .truncate()
+                        .child(name),
+                )
+                .when_some(crumb, |row, crumb| {
+                    row.child(div().text_color(muted).child("/"))
+                        .child(div().text_color(muted).truncate().child(crumb))
+                })
+        };
+        let left = match (&self.page, current) {
+            (Page::Attention, _) => {
+                let open = open_asks(&self.snapshot, groups).len();
+                Some(title(
+                    sidebar::glyph(IconName::Inbox, cx).into_any_element(),
+                    "Attention".into(),
+                    Some(format!("{open} open")),
+                ))
+            }
+            (_, Some((group, _))) => Some(title(
+                sidebar::avatar(&group.label).into_any_element(),
+                group.label.clone().into(),
+                model::elsewhere(group),
+            )),
+            _ => None,
+        };
+        let folder = current.and_then(|(group, _)| {
+            group
+                .members
+                .iter()
+                .find(|m| m.place.label.is_none())
+                .map(|m| std::path::PathBuf::from(&m.project.project.directory))
+        });
         h_flex()
-            .h(px(48.))
+            .h(px(HEADER))
             .flex_shrink_0()
-            .px_4()
+            .pl_3()
+            .pr_2()
             .gap_3()
-            .border_b_1()
-            .border_color(cx.theme().border)
-            .when_some(self.current(groups), |bar, (group, tab)| {
+            .children(left)
+            .child(drag_area().flex_1())
+            .when(!note.is_empty(), |bar| bar.child(div().text_color(muted).child(note)))
+            .when_some(current, |bar, (group, tab)| {
                 bar.child(project::tabs(&self.snapshot, group, tab, cx))
             })
-            .when(self.page == Page::Attention, |bar| {
-                bar.child(div().text_sm().font_weight(FontWeight::MEDIUM).child("Attention"))
-            })
-            .when(!note.is_empty(), |bar| {
-                bar.child(div().text_sm().text_color(muted).child(note))
+            .when_some(folder, |bar, folder| {
+                bar.child(
+                    Button::new("open-folder")
+                        .ghost()
+                        .small()
+                        .icon(IconName::FolderOpen)
+                        .tooltip("Open the project folder")
+                        .on_click(move |_, _, cx| cx.open_with_system(&folder)),
+                )
             })
     }
 
@@ -197,43 +259,58 @@ impl Render for Desktop {
         h_flex()
             .size_full()
             .bg(cx.theme().sidebar)
+            .text_size(px(14.))
             .text_color(cx.theme().foreground)
             .child(sidebar::sidebar(
-                &self.snapshot,
                 &groups,
                 &self.page,
                 selected.as_deref(),
                 open,
+                self.sidebar_open,
                 cx,
             ))
             .child(
-                v_flex()
-                    .flex_1()
-                    .min_w_0()
-                    .h_full()
-                    .my_2()
-                    .mr_2()
-                    .rounded(cx.theme().radius_lg)
-                    .border_1()
-                    .border_color(cx.theme().border)
-                    .bg(cx.theme().background)
-                    .overflow_hidden()
-                    .child(self.top_bar(&groups, cx))
-                    .children(self.banner(cx))
-                    .child(
-                        div().id("page").flex_1().overflow_y_scroll().child(
-                            v_flex()
-                                .w_full()
-                                .max_w(px(768.))
-                                .mx_auto()
-                                .px_6()
-                                .py_6()
-                                .gap_6()
-                                .child(self.body(&groups, cx)),
+                div().flex_1().min_w_0().h_full().py(px(MARGIN)).pr(px(MARGIN)).child(
+                    v_flex()
+                        .size_full()
+                        .rounded(px(12.))
+                        .border_1()
+                        .border_color(cx.theme().border)
+                        .bg(cx.theme().background)
+                        .shadow_xs()
+                        .overflow_hidden()
+                        .child(self.header(&groups, cx))
+                        .children(self.banner(cx))
+                        .child(
+                            div().id("page").flex_1().overflow_y_scroll().child(
+                                v_flex()
+                                    .w_full()
+                                    .max_w(px(800.))
+                                    .mx_auto()
+                                    .px_8()
+                                    .pt_4()
+                                    .pb_8()
+                                    .gap_6()
+                                    .child(self.body(&groups, cx)),
+                            ),
                         ),
-                    ),
+                ),
             )
     }
+}
+
+/// Blank title-bar room: drags the window, and a double click zooms it as the system title bar would.
+pub fn drag_area() -> gpui_kit::Div {
+    div()
+        .h_full()
+        .window_control_area(WindowControlArea::Drag)
+        .on_mouse_down(MouseButton::Left, |event, window, cx| {
+            cx.stop_propagation();
+            match event.click_count {
+                2 => window.titlebar_double_click(),
+                _ => window.start_window_move(),
+            }
+        })
 }
 
 /// The colour a status word is drawn in (common.tsx `statusTone`).
@@ -249,7 +326,10 @@ pub fn tone(status: AgentStatus, cx: &App) -> Hsla {
 }
 
 pub fn status_word(status: AgentStatus, cx: &App) -> impl IntoElement {
-    div().text_xs().text_color(tone(status, cx)).child(status_label(status))
+    div()
+        .text_size(px(13.))
+        .text_color(tone(status, cx))
+        .child(status_label(status))
 }
 
 pub fn empty_state(icon: IconName, title: &str, description: Option<&str>, cx: &App) -> AnyElement {

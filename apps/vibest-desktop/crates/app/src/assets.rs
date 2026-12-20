@@ -14,8 +14,10 @@ icon_assets!(
         CircleDotDashed,
         CircleX,
         Folder,
+        FolderOpen,
         Layers,
         Monitor,
+        PanelLeft,
         Users
     ]
 );

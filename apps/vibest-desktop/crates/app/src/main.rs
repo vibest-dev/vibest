@@ -3,14 +3,14 @@
 
 use std::sync::Arc;
 
-use gpui_kit::{AppContext, Bounds, TitlebarOptions, WindowBounds, WindowOptions, px, size};
+use gpui_kit::{AppContext, Bounds, TitlebarOptions, WindowBounds, WindowOptions, point, px, size};
 use tokio::sync::{Notify, watch};
 use vibest_desktop::api::{Api, Client};
 use vibest_desktop::assets::AppAssets;
 use vibest_desktop::fake::FakeApi;
 use vibest_desktop::live::{Live, RETRY, Snapshot};
 use vibest_desktop::style;
-use vibest_desktop::ui::{Desktop, Start};
+use vibest_desktop::ui::{Desktop, Start, TITLE_BAR};
 
 fn fixture() -> Option<serde_json::Value> {
     let args: Vec<String> = std::env::args().collect();
@@ -77,9 +77,12 @@ fn main() {
                 size(px(1100.), px(720.)),
                 cx,
             ))),
+            // The content runs under a transparent title bar; the traffic lights sit in the sidebar's top row
+            // (ui::TITLE_BAR high), centred on it.
             titlebar: Some(TitlebarOptions {
                 title: Some("vibest".into()),
-                ..Default::default()
+                appears_transparent: true,
+                traffic_light_position: Some(point(px(16.), px((TITLE_BAR - 14.) / 2.))),
             }),
             ..Default::default()
         };
