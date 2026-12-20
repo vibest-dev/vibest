@@ -193,6 +193,7 @@ export function AgentScreen({
   const { transcript, failed, loadOlder, echo, unecho } = useTranscript(sessionId, environmentId)
   const [text, setText] = useState("")
   const [delivery, setDelivery] = useState<Delivery>("queue")
+  const [sentAs, setSentAs] = useState<ReadonlyMap<string, Delivery>>(new Map())
   const session = card?.session.session
   const title = session?.title
 
@@ -219,12 +220,14 @@ export function AgentScreen({
     live !== undefined && (snapshot?.endedAt ?? 0) < live.reply.created ? live.reply.reply : (fromGet ?? summary)
 
   const send = useMutation({
-    mutationFn: (message: string) => api.sendToSession({ sessionId, environmentId, text: message, delivery }),
-    onMutate: (message) => {
+    mutationFn: ({ message, mode }: { message: string; mode: Delivery }) =>
+      api.sendToSession({ sessionId, environmentId, text: message, delivery: mode }),
+    onMutate: ({ message, mode }) => {
       if (!unsupported) echo(message)
+      setSentAs((known) => new Map(known).set(message, mode))
       setText("")
     },
-    onError: (_error, message) => {
+    onError: (_error, { message }) => {
       unecho(message)
       setText(message)
     },
@@ -308,7 +311,11 @@ export function AgentScreen({
         recycleItems={false}
         renderItem={({ item }) =>
           item.kind === "echo" ? (
-            <Bubble note={status === "working" && delivery === "queue" ? "Queued until the agent is free" : "Sent"}>
+            <Bubble
+              note={
+                status === "working" && sentAs.get(item.text) === "queue" ? "Queued until the agent is free" : "Sent"
+              }
+            >
               {item.text}
             </Bubble>
           ) : (
@@ -357,7 +364,7 @@ export function AgentScreen({
               hitSlop={6}
               onPress={() => {
                 tap()
-                send.mutate(text.trim())
+                send.mutate({ message: text.trim(), mode: delivery })
               }}
               style={[
                 styles.send,
