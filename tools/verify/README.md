@@ -54,5 +54,4 @@ one tarball of each published package, that each holds what its package.json dec
 them into an empty npm prefix and checks that `vibest --version` prints `<version>`. It writes `publish-order`
 (dependencies first), which the publish job publishes in that order, or checks an existing one. No harness, no model.
 With `--libraries` it checks only the `@vibest/schema` and `@vibest/plugin` tarballs and installs nothing; CI runs that
-on each pull request. With `--platform <target>` it checks one `@vibest/cli-<target>` tarball without installing or
-writing `publish-order`; each native platform build job in the Release workflow runs that before uploading.
+on each pull request.

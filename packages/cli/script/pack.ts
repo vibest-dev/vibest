@@ -16,6 +16,7 @@ const { values } = util.parseArgs({
     packs: { type: "string", default: "dist/npm" },
     archives: { type: "string" },
     "prebuilt-vibestd": { type: "string" },
+    "prebuilt-vibest": { type: "string" },
     target: { type: "string" },
   },
 })
@@ -23,6 +24,7 @@ const { values } = util.parseArgs({
 const packsDir = path.resolve(cliDir, values.packs)
 const archivesDir = values.archives ? path.resolve(cliDir, values.archives) : undefined
 const prebuiltVibestd = values["prebuilt-vibestd"] ? path.resolve(cliDir, values["prebuilt-vibestd"]) : undefined
+const prebuiltVibest = values["prebuilt-vibest"] ? path.resolve(cliDir, values["prebuilt-vibest"]) : undefined
 const targetId = values.target ?? detectPlatformTarget()
 const target = findTarget(targetId)
 
@@ -65,9 +67,15 @@ try {
 
   fs.chmodSync(cliPath, 0o755)
 
-  const goCode = buildGoEntrypoint(binPath, target)
+  if (prebuiltVibest !== undefined) {
+    fs.mkdirSync(path.dirname(binPath), { recursive: true })
+    fs.copyFileSync(prebuiltVibest, binPath)
+    fs.chmodSync(binPath, 0o755)
+  } else {
+    const goCode = buildGoEntrypoint(binPath, target)
 
-  if (goCode !== 0) process.exit(goCode)
+    if (goCode !== 0) process.exit(goCode)
+  }
 
   const licensePath = path.join(cliDir, "LICENSE")
   const noticePath = path.join(cliDir, "..", "..", "NOTICE")

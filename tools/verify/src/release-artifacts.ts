@@ -6,21 +6,12 @@ import path from "node:path"
 import { detectPlatformTarget, findTarget, PLATFORM_TARGETS } from "@vibest/cli/platform-target"
 import { Predicate, Schema } from "effect"
 
-const [version, flag, flagDir, scope, scopeArg, extra] = process.argv.slice(2)
+const [version, flag, flagDir, scope] = process.argv.slice(2)
 
 const librariesOnly = scope === "--libraries"
-const platformOnly = scope === "--platform"
-const platformTarget = platformOnly && scopeArg ? findTarget(scopeArg) : undefined
 
-const validScope =
-  scope === undefined ||
-  (librariesOnly && scopeArg === undefined) ||
-  (platformOnly && platformTarget !== undefined && extra === undefined)
-
-if (!version || flag !== "--from" || !flagDir || !validScope) {
-  console.error(
-    "usage: bun tools/verify/src/release-artifacts.ts <version> --from <dir> [--libraries | --platform <target>]",
-  )
+if (!version || flag !== "--from" || !flagDir || (scope !== undefined && !librariesOnly)) {
+  console.error("usage: bun tools/verify/src/release-artifacts.ts <version> --from <dir> [--libraries]")
   process.exit(1)
 }
 
@@ -50,9 +41,7 @@ const libraries = ["@vibest/schema", "@vibest/plugin"]
 
 const published: ReadonlyArray<string> = librariesOnly
   ? libraries
-  : platformTarget
-    ? [`@vibest/cli-${platformTarget.id}`]
-    : [...libraries, "@vibest/cli", ...PLATFORM_TARGETS.map((t) => `@vibest/cli-${t.id}`)]
+  : [...libraries, "@vibest/cli", ...PLATFORM_TARGETS.map((t) => `@vibest/cli-${t.id}`)]
 
 const Dependencies = Schema.optional(Schema.Record(Schema.String, Schema.String))
 
@@ -213,7 +202,6 @@ const platform = tarballs.get(`@vibest/cli-${target}`)
 const cli = tarballs.get("@vibest/cli")
 
 if (librariesOnly) console.log("== --libraries: no install")
-else if (platformTarget) console.log(`== --platform ${platformTarget.id}: no install`)
 else if (!platform || !cli) errors.push(`no packed @vibest/cli or @vibest/cli-${target}`)
 else {
   const prefix = path.join(dir, "npm")
@@ -250,7 +238,7 @@ else {
   if (!helpSecond.includes("Usage:")) errors.push("installed vibest --help (2nd) did not print Usage:")
 }
 
-if (!platformTarget) {
+{
   const order: Array<string> = []
 
   const visit = (name: string, chain: ReadonlyArray<string>) => {
@@ -281,7 +269,7 @@ if (errors.length) {
 }
 
 console.log(
-  `release-artifacts: ${tarballs.size} packages checked${librariesOnly || platformTarget ? "" : `, vibest v${version} runs on ${target}`}`,
+  `release-artifacts: ${tarballs.size} packages checked${librariesOnly ? "" : `, vibest v${version} runs on ${target}`}`,
 )
 
 function escape(s: string) {

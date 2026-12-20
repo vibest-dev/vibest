@@ -1,5 +1,10 @@
 name: Set up the toolchain
 description: Node, Bun and pnpm at the versions in mise.toml (which is in every turbo hash), Go at go.work's, and the workspace dependencies, in a checkout
+inputs:
+  only:
+    description: "A pnpm filter (such as @vibest/cli...): install only those packages' dependencies, and no Go. Empty: the whole workspace and Go"
+    required: false
+    default: ""
 runs:
   using: composite
   steps:
@@ -21,8 +26,11 @@ runs:
         key: pnpm-store-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-lock.yaml', 'mise.toml') }}
         restore-keys: pnpm-store-${{ runner.os }}-${{ runner.arch }}-
     - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
+      if: inputs.only == ''
       with:
         go-version-file: go.work
         cache-dependency-path: go/go.sum
-    - run: pnpm install --frozen-lockfile --prefer-offline
+    - run: pnpm install --frozen-lockfile --prefer-offline ${ONLY:+--filter "$ONLY"}
+      env:
+        ONLY: ${{ inputs.only }}
       shell: bash

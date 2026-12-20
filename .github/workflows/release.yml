@@ -16,13 +16,15 @@ name: Release
 # Started by hand, not by a push to main: the owner chooses when. The file name stays release.yml: npm trusted
 # publishing binds each package to it.
 # It never pushes to main. plan decides the commit and the version. The release gate is pnpm verify, whose stages run as
-# parallel jobs on that commit at its committed version (no job changes the tree): every one of the 6 Unix targets is
-# compiled natively with Bun 1.5 AOT on its own platform — build compiles linux-x64 plus the wrapper, libraries,
-# herdr-app layout, install.sh and version; build-native compiles linux-arm64 (ubuntu-24.04-arm), darwin-arm64
-# (macos-latest) and darwin-x64 (macos-26-intel); build-musl compiles linux-x64-musl and linux-arm64-musl inside
-# Alpine containers and verifies both binaries and the missing-libstdc++ install.sh error. Each platform job smoke-tests
-# its own archive and records its SHA-256. typecheck and test run the unit gates; e2e calls .github/workflows/e2e.yml,
-# which downloads e2e-linux, for the curl and npm checks of build's exact bytes. assemble merges all 6 platform
+# parallel Linux jobs on that commit at its committed version (no job changes the tree), each run once: build compiles
+# linux-x64 plus the wrapper, libraries, herdr-app layout, install.sh and version, and hands the platform-independent
+# inputs of the other 5 targets (web app, harness plugins, the cross-compiled Go entrypoints) to them as platform-inputs;
+# typecheck and test run the unit gates; e2e calls .github/workflows/e2e.yml, which downloads e2e-linux, for the curl
+# and npm checks of build's exact bytes. Bun 1.5 AOT cannot cross-compile, so the other 5 targets compile vibestd on
+# their own platform and only that: build-native for linux-arm64 (ubuntu-24.04-arm), darwin-arm64 (macos-latest) and
+# darwin-x64 (macos-26-intel), build-musl for linux-x64-musl and linux-arm64-musl inside Alpine containers. They install
+# only Bun, pnpm and @vibest/cli's dependencies, pack their own platform package and archive, start both binaries on
+# their platform (musl: also the missing-libstdc++ install.sh error) and record their SHA-256. assemble merges all 6 platform
 # artifacts, verifies every per-platform SHA-256, checks all 9 npm tarballs with release-artifacts.ts (writing
 # publish-order), generates github/SHA256SUMS, and records SHA256SUMS-assembled. publish waits for every job and for the
 # owner's approval (environment `release`), checks SHA256SUMS-assembled, publishes exactly those npm tarballs and makes
@@ -197,9 +199,10 @@ jobs:
 
   # The release gate is pnpm verify (tools/verify/src/verify.ts), whose stages run as parallel jobs on the same tree:
   # this job builds linux-x64 natively with Bun AOT along with the platform-independent packages (@vibest/cli wrapper,
-  # @vibest/schema, @vibest/plugin), herdr-app layout, install.sh and version; build-native and build-musl compile the
-  # other 5 targets natively in parallel; typecheck and test are jobs of their own; e2e calls .github/workflows/e2e.yml
-  # for the curl and npm checks of build's exact linux-x64 bytes. --no-cache everywhere, so every check runs.
+  # @vibest/schema, @vibest/plugin), herdr-app layout, install.sh and version, and uploads platform-inputs, from which
+  # build-native and build-musl compile the other 5 targets; typecheck and test are jobs of their own; e2e calls
+  # .github/workflows/e2e.yml for the curl and npm checks of build's exact linux-x64 bytes. --no-cache everywhere, so
+  # every check runs.
   build:
     needs: plan
     if: >-
@@ -220,6 +223,28 @@ jobs:
       - run: >-
           pnpm run verify --no-cache --stage build,archive,pack
           --keep-archive "$RUNNER_TEMP/release/github" --packs "$RUNNER_TEMP/release/npm"
+      # What the other 5 targets embed or ship besides their own vibestd, built once here: the web app and the harness
+      # plugins verify just built, and bin/vibest cross-compiled by Go. A tar keeps the executable bits.
+      - name: Platform inputs for the other 5 targets
+        run: |
+          in="$RUNNER_TEMP/platform"
+          mkdir -p "$in"
+          cp -R apps/vibest-web/dist "$in/web"
+          cp -R packages/cli/dist/harnesses "$in/harnesses"
+          bun -e '
+            import { buildGoEntrypoint } from "./packages/cli/script/build.ts"
+            import { PLATFORM_TARGETS } from "./packages/cli/script/platform-target.ts"
+            for (const t of PLATFORM_TARGETS)
+              if (t.id !== "linux-x64" && buildGoEntrypoint(process.env.RUNNER_TEMP + "/platform/go/" + t.id + "/vibest", t) !== 0)
+                process.exit(1)
+          '
+          tar -cf "$RUNNER_TEMP/platform-inputs.tar" -C "$in" .
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: platform-inputs
+          path: ${{ runner.temp }}/platform-inputs.tar
+          if-no-files-found: error
+          retention-days: 90
       # What install.sh downloads (releases/latest/download/...): an archive per platform (linux-x64 here, the other 5
       # from build-native and build-musl), install.sh itself, and `version`, which `vibest update` reads. Beside them
       # the herdr-app mods built from this commit (vibest-herdr-app-layout-<version>.tar.gz), which the sidebar's Update
@@ -278,12 +303,12 @@ jobs:
           if-no-files-found: error
           retention-days: 90
 
-  # Native Bun AOT builds for Linux arm64 (glibc), macOS arm64, and macOS x64 (Intel): each runner compiles its own
-  # target natively, packs both @vibest/cli-<target> and vibest-<target>.tar.gz from the same vibestd bytes, validates
-  # the tarball manifest, smoke-tests both binaries natively, and records its SHA-256.
+  # Native Bun AOT builds for Linux arm64 (glibc), macOS arm64, and macOS x64 (Intel): each runner compiles only its own
+  # vibestd from build's platform-inputs, packs both @vibest/cli-<target> and vibest-<target>.tar.gz from the same bytes,
+  # starts both binaries natively, and records its SHA-256. assemble checks the tarball with the other 8.
   build-native:
     name: build · ${{ matrix.target }}
-    needs: plan
+    needs: [plan, build]
     if: >-
       (github.actor == github.repository_owner || github.actor == 'iamdin') &&
       (github.triggering_actor == github.repository_owner || github.triggering_actor == 'iamdin')
@@ -305,17 +330,27 @@ jobs:
           ref: ${{ needs.plan.outputs.sha }}
           persist-credentials: false
       - uses: ./.github/actions/setup
-      - name: Build and pack ${{ matrix.target }}
+        with:
+          only: "@vibest/cli..."
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: platform-inputs
+          path: ${{ runner.temp }}
+      - name: Compile vibestd and pack ${{ matrix.target }}
         run: |
-          rm -rf packages/cli/dist/npm packages/cli/dist/github
-          TURBO_FORCE=true pnpm exec turbo run pack:npm --filter=@vibest/cli -- \
-            --target "$TARGET" --no-wrapper --archives dist/github
-          mkdir -p "$RUNNER_TEMP/release/npm" "$RUNNER_TEMP/release/github"
-          cp packages/cli/dist/npm/*.tgz "$RUNNER_TEMP/release/npm/"
-          cp packages/cli/dist/github/*.tar.gz "$RUNNER_TEMP/release/github/"
-      - name: Check platform tarball
-        run: bun tools/verify/src/release-artifacts.ts "$VERSION" --from "$RUNNER_TEMP/release/npm" --platform "$TARGET"
-      - name: Smoke check archive and record hashes
+          mkdir -p packages/cli/dist/platform
+          tar -xf "$RUNNER_TEMP/platform-inputs.tar" -C packages/cli/dist/platform
+          bun packages/cli/script/build.ts dist/vibestd-native "bun-$TARGET" \
+            --prebuilt-harnesses dist/platform/harnesses \
+            --prebuilt-web dist/platform/web
+          bun packages/cli/script/pack.ts \
+            --target "$TARGET" \
+            --no-wrapper \
+            --prebuilt-vibestd dist/vibestd-native \
+            --prebuilt-vibest "dist/platform/go/$TARGET/vibest" \
+            --packs "$RUNNER_TEMP/release/npm" \
+            --archives "$RUNNER_TEMP/release/github"
+      - name: Start both binaries and record hashes
         run: |
           cd "$RUNNER_TEMP/release"
           test "$(LC_ALL=C ls github)" = "vibest-$TARGET.tar.gz"
@@ -339,12 +374,13 @@ jobs:
           if-no-files-found: error
           retention-days: 90
 
-  # Native Bun AOT builds for Linux musl (x64 and arm64): vibestd is compiled inside an Alpine container running the
-  # pinned musl Bun from mise.toml, paired with the static CGO_ENABLED=0 Go binary on the host, then verified in Alpine
-  # (bin/vibest in plain Alpine, libexec/vibestd with libstdc++ and libgcc, and install.sh without libstdc++).
+  # Native Bun AOT builds for Linux musl (x64 and arm64): vibestd is compiled from build's platform-inputs inside an
+  # Alpine container running the pinned musl Bun from mise.toml, paired with build's static CGO_ENABLED=0 Go binary, then
+  # verified in Alpine (bin/vibest in plain Alpine, libexec/vibestd with libstdc++ and libgcc, and install.sh without
+  # libstdc++). assemble checks the tarball with the other 8.
   build-musl:
     name: build · ${{ matrix.target }}
-    needs: plan
+    needs: [plan, build]
     if: >-
       (github.actor == github.repository_owner || github.actor == 'iamdin') &&
       (github.triggering_actor == github.repository_owner || github.triggering_actor == 'iamdin')
@@ -367,10 +403,13 @@ jobs:
           ref: ${{ needs.plan.outputs.sha }}
           persist-credentials: false
       - uses: ./.github/actions/setup
-      - name: Build workspace dependencies, web app, and harnesses
-        run: |
-          TURBO_FORCE=true pnpm exec turbo run build --filter=@vibest/cli^... --filter=@vibest/web... --filter=go
-          bun packages/cli/script/build-harnesses.ts packages/cli/dist/harnesses
+        with:
+          only: "@vibest/cli..."
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: platform-inputs
+          path: ${{ runner.temp }}
+      - run: mkdir -p packages/cli/dist/platform && tar -xf "$RUNNER_TEMP/platform-inputs.tar" -C packages/cli/dist/platform
       - name: Prepare Alpine runtime and Bun musl builder images
         run: |
           docker pull -q "$ALPINE"
@@ -398,17 +437,16 @@ jobs:
             -w "$PWD/packages/cli" \
             vibest-alpine-bun \
             bun script/build.ts dist/vibestd-musl "bun-$TARGET" \
-              --prebuilt-harnesses dist/harnesses \
-              --prebuilt-web ../../apps/vibest-web/dist
+              --prebuilt-harnesses dist/platform/harnesses \
+              --prebuilt-web dist/platform/web
           mkdir -p "$RUNNER_TEMP/release/npm" "$RUNNER_TEMP/release/github"
           bun packages/cli/script/pack.ts \
             --target "$TARGET" \
             --no-wrapper \
             --prebuilt-vibestd dist/vibestd-musl \
+            --prebuilt-vibest "dist/platform/go/$TARGET/vibest" \
             --packs "$RUNNER_TEMP/release/npm" \
             --archives "$RUNNER_TEMP/release/github"
-      - name: Check platform tarball
-        run: bun tools/verify/src/release-artifacts.ts "$VERSION" --from "$RUNNER_TEMP/release/npm" --platform "$TARGET"
       - name: Start each musl binary in Alpine
         run: |
           failed=0
