@@ -3,6 +3,8 @@ import { describe, expect, it } from "vitest"
 import { environmentOf, LOCAL, MINI, mockState, sessionOf } from "../fakes/vibest-mock.ts"
 import {
   cannotWatch,
+  downEnvironments,
+  environmentDown,
   hiddenTerminalNote,
   MODS_OUTDATED,
   NOT_CONNECTED,
@@ -62,5 +64,20 @@ describe("hiddenTerminalNote", () => {
     const old = { ...state, environments: [{ ...mini, status: "needs_upgrade" as const, why }] }
 
     expect(hiddenTerminalNote(old, running.session)).toBe(why)
+  })
+})
+
+describe("environmentDown", () => {
+  it("says why a machine that is not connected is out of reach, and nothing for a connected or unknown one", () => {
+    const state = {
+      ...mockState(0),
+      localEnvironmentId: LOCAL,
+      environments: [environmentOf(MINI, "mini", "unreachable"), environmentOf(LOCAL, "here", "connected")],
+    }
+
+    expect(environmentDown(state, MINI)).toBe("mini is unreachable")
+    expect(environmentDown(state, LOCAL)).toBeNull()
+    expect(environmentDown(state, "gone")).toBeNull()
+    expect([...downEnvironments(state)]).toEqual([MINI])
   })
 })

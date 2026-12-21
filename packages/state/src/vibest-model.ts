@@ -95,18 +95,31 @@ export interface EnvironmentPlace {
 export const hcMachine = (environment: VibestEnvironment): string | undefined =>
   environment.here?.find((item) => item.runtime === "hc")?.as
 
+export const environmentDown = (state: VibestState, environmentId: string): string | null => {
+  const environment = state.environments.find((each) => each.environmentId === environmentId)
+
+  return environment && environment.status !== "connected"
+    ? (environment.why ?? `${environment.name} is ${environment.status.replaceAll("_", " ")}`)
+    : null
+}
+
+export const downEnvironments = (state: VibestState): ReadonlySet<string> =>
+  new Set(state.environments.filter((each) => each.status !== "connected").map((each) => each.environmentId))
+
 export const hiddenTerminalNote = (state: VibestState, session: VibestSession["session"]): string | null => {
   const terminal = session.terminal
 
   if (!terminal) return null
 
   const environmentId = terminal.environmentId ?? session.environmentId
-  const environment = state.environments.find((each) => each.environmentId === environmentId)
 
-  if (environment && environment.status !== "connected")
-    return environment.why ?? `${environment.name} is ${environment.status.replaceAll("_", " ")}`
-
-  return environment?.here?.find((item) => item.runtime === terminal.runtime)?.note ?? null
+  return (
+    environmentDown(state, environmentId) ??
+    state.environments
+      .find((each) => each.environmentId === environmentId)
+      ?.here?.find((item) => item.runtime === terminal.runtime)?.note ??
+    null
+  )
 }
 
 export const environmentPlace = (state: VibestState, environmentId: string): EnvironmentPlace => {

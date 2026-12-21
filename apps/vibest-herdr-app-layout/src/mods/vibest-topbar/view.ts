@@ -107,6 +107,7 @@ const tabElement = (t: Theme, tab: TopbarTab, ui: TopbarUi): Element => {
 
   const harness = tab.kind === "session" ? tab.harness : null
   const tabIcon = tab.kind === "session" && tab.label !== null ? machineIcon(tab.environmentId) : null
+  const down = tab.kind === "session" ? tab.down : null
 
   return tabItem(`ws-tab-${tab.key}`, tab.controlName, active)
     .w(TAB_WIDTH)
@@ -129,9 +130,23 @@ const tabElement = (t: Theme, tab: TopbarTab, ui: TopbarUi): Element => {
       el.child(badged(HARNESS_TILE, toolTile(harness!.icon, HARNESS_TILE), badge, active ? t.selected : t.background)),
     )
     .when(harness === null && badge !== null, (el) => el.child(div().size(DOT).flex_none().rounded_full().bg(badge!)))
-    .child(div().flex_1().min_w(0).truncate().child(tab.title))
+    .child(
+      div()
+        .flex_1()
+        .min_w(0)
+        .truncate()
+        .when(down !== null, (el) => el.text_color(t.dim))
+        .child(tab.title),
+    )
     .child(trailingSlot(t, tab, active, hovered, closable, tabIcon, ui))
-    .map((el) => h_flex().id(`ws-tab-wrap-${tab.key}`).flex_none().tooltip(tab.controlName).child(el))
+    .when(down !== null, (el) => el.opacity(0.6))
+    .map((el) =>
+      h_flex()
+        .id(`ws-tab-wrap-${tab.key}`)
+        .flex_none()
+        .tooltip(down === null ? tab.controlName : `${tab.controlName}: ${down}`)
+        .child(el),
+    )
 }
 
 export const topbarView = (t: Theme, state: TopbarState, win: TopbarWindow, ui: TopbarUi): Element =>

@@ -9,6 +9,7 @@ import {
   entryTabKey,
   findProjectForSession,
   lastActiveProjectTab,
+  type LiveProjectSession,
   parseProjectTabs,
   previousProjectTab,
   projectTabAtIndex,
@@ -140,6 +141,7 @@ describe("project-tabs", () => {
         },
       ],
       pendingEnvironments: new Set(),
+      downEnvironments: new Set(),
     })
 
     expect(projectTabList(synced, "proj-a").entries).toEqual([
@@ -185,6 +187,7 @@ describe("project-tabs", () => {
         },
       ],
       pendingEnvironments: new Set(),
+      downEnvironments: new Set(),
     })
 
     expect(projectTabList(pruned, "proj-a").entries).toEqual([])
@@ -206,9 +209,33 @@ describe("project-tabs", () => {
         },
       ],
       pendingEnvironments: new Set(),
+      downEnvironments: new Set(),
     })
 
     expect(projectTabList(pruned, "proj-a").entries).toEqual([])
+  })
+
+  it("lets a tab close while its machine is down, and does not bring back the cached session", () => {
+    const tabs = activateProjectTab(EMPTY_PROJECT_TABS, "repo", session("s1", "Remote", MINI))
+
+    const cached: LiveProjectSession = {
+      ...session("s1", "Remote", MINI),
+      projectKey: "repo",
+      isTop: true,
+      parentId: null,
+    }
+
+    const sync = (state: typeof tabs) =>
+      pruneProjectTabs(state, { sessions: [cached], pendingEnvironments: new Set(), downEnvironments: new Set([MINI]) })
+
+    const synced = sync(tabs)
+
+    expect(projectTabList(synced, "repo").entries).toEqual([{ ...session("s1", "Remote", MINI), running: false }])
+
+    const closed = closeProjectTab(synced, "repo", sessionTabKey({ environmentId: MINI, sessionId: "s1" })).next
+
+    expect(projectTabList(closed, "repo").entries).toEqual([])
+    expect(projectTabList(sync(closed), "repo").entries).toEqual([])
   })
 
   it("keeps an unavailable peer's tab until the inventory removes that owner", () => {
@@ -224,6 +251,7 @@ describe("project-tabs", () => {
         pruneProjectTabs(tabs, {
           sessions: [{ ...session("s1"), projectKey: "repo", isTop: true, parentId: null }],
           pendingEnvironments: pendingEnvironments(state, [{ environmentId: LOCAL, harnesses: [] }]),
+          downEnvironments: new Set(),
         }),
         "repo",
       ).entries.map((entry) => entry.environmentId)
@@ -268,6 +296,7 @@ describe("project-tabs", () => {
         },
       ],
       pendingEnvironments: new Set(),
+      downEnvironments: new Set(),
     })
 
     expect(projectTabList(pruned, "proj-agyx").entries).toEqual([session("ses_live", "main", MINI)])
@@ -314,6 +343,7 @@ describe("project-tabs", () => {
         },
       ],
       pendingEnvironments: new Set(),
+      downEnvironments: new Set(),
     })
 
     const list = projectTabList(pruned, "proj-a")
