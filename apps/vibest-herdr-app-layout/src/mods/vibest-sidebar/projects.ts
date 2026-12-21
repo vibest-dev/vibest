@@ -1,6 +1,6 @@
 import { type ProjectGroup, projectGroups } from "@vibest/state/project-groups"
 import { type AsyncContext, type Context } from "gpui-kit"
-import { checking, focused, notify, openOverlay, pickFolder, run } from "herdr"
+import { checking, focused, notify, openOverlay, pickFolder, run, spaces } from "herdr"
 
 import { confirmStop, processContextAction } from "../../shared/context-menu.ts"
 import { ProjectTiles } from "../../shared/project-tile.ts"
@@ -20,7 +20,7 @@ import {
 } from "../../shared/session-ui.ts"
 import { addProject, archiveProject, SharedVibestState, VibestdError } from "../../shared/vibest-source.ts"
 import { archiveFailure, archiveOffer } from "./archive-failure.ts"
-import { machineLinkRows } from "./machine-links.ts"
+import { machineLinkRows, upgradeCommand } from "./machine-links.ts"
 import type { ProjectsUi } from "./projects-view.ts"
 
 const HINT_MS = 2000
@@ -77,7 +77,8 @@ export class Projects implements ProjectsUi {
   }
 
   upgrade(argv: readonly string[]): void {
-    run("tab.new", { name: argv.join(" "), argv: [...argv] })
+    showTabs()
+    run(...upgradeCommand(spaces(), argv))
   }
 
   startAdded(groups: readonly ProjectGroup[]): void {

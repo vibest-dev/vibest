@@ -1,7 +1,7 @@
 import { environmentOf } from "@vibest/state/fakes/vibest-mock"
 import { describe, expect, it } from "vitest"
 
-import { machineLinkRows } from "./machine-links.ts"
+import { machineLinkRows, upgradeCommand } from "./machine-links.ts"
 
 describe("machineLinkRows", () => {
   it("shows no row for a connected or an offline environment", () => {
@@ -51,9 +51,24 @@ describe("machineLinkRows", () => {
     ])
 
     expect(rows.map((row) => row.upgrade)).toEqual([
-      ["vibest", "environment", "upgrade", "id-a"],
-      ["vibest", "upgrade"],
+      { argv: ["vibest", "environment", "upgrade", "id-a"], target: "a" },
+      { argv: ["vibest", "upgrade"], target: "this computer" },
       null,
+    ])
+  })
+
+  it("opens the upgrade on this computer even while a remote space is shown", () => {
+    const argv = ["vibest", "upgrade"]
+    const space = (id: string, machine: string | null, active: boolean) => ({ id, machine, active })
+
+    expect(upgradeCommand([space("s1", null, false), space("box/s2", "box", true)], argv)).toEqual([
+      "tab.new",
+      { space: "s1", name: "vibest upgrade", argv },
+    ])
+    expect(upgradeCommand([space("s1", null, false), space("s3", null, true)], argv)[1]).toMatchObject({ space: "s3" })
+    expect(upgradeCommand([space("box/s2", "box", true)], argv)).toEqual([
+      "space.new",
+      { machine: "", tab: "vibest upgrade", argv },
     ])
   })
 

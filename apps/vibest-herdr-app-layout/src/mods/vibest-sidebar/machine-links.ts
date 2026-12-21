@@ -8,7 +8,12 @@ export interface MachineLinkRow {
   readonly note: string
   readonly why: string
   readonly login: string | null
-  readonly upgrade: readonly string[] | null
+  readonly upgrade: Upgrade | null
+}
+
+export interface Upgrade {
+  readonly argv: readonly string[]
+  readonly target: string
 }
 
 const NOTES = {
@@ -17,8 +22,23 @@ const NOTES = {
   needs_upgrade: "Runs another vibest version",
 } as const satisfies Record<Shown, string>
 
-const upgradeArgv = (why: string): string[] | null =>
-  /\bvibest (environment upgrade \S+|upgrade)\b/.exec(why)?.[0].split(" ") ?? null
+const upgradeOf = (why: string, name: string): Upgrade | null => {
+  const argv = /\bvibest (environment upgrade \S+|upgrade)\b/.exec(why)?.[0].split(" ")
+
+  return argv ? { argv, target: argv[1] === "upgrade" ? "this computer" : name } : null
+}
+
+export const upgradeCommand = (
+  spaces: readonly { readonly id: string; readonly machine: string | null; readonly active: boolean }[],
+  argv: readonly string[],
+) => {
+  const local = spaces.find((s) => s.machine === null && s.active) ?? spaces.find((s) => s.machine === null)
+  const name = argv.join(" ")
+
+  return local
+    ? (["tab.new", { space: local.id, name, argv: [...argv] }] as const)
+    : (["space.new", { machine: "", tab: name, argv: [...argv] }] as const)
+}
 
 export const machineLinkRows = (environments: readonly VibestEnvironment[]): MachineLinkRow[] =>
   environments.flatMap(({ environmentId, name, status, why }): MachineLinkRow[] =>
@@ -31,7 +51,7 @@ export const machineLinkRows = (environments: readonly VibestEnvironment[]): Mac
             note: NOTES[status],
             why: why ?? "",
             login: status === "needs_login" ? loginCommand(environmentId) : null,
-            upgrade: status === "needs_upgrade" ? upgradeArgv(why ?? "") : null,
+            upgrade: status === "needs_upgrade" ? upgradeOf(why ?? "", name) : null,
           },
         ],
   )

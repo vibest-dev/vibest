@@ -247,11 +247,11 @@ export class ProjectsView {
           actionPill(
             t,
             `machine-upgrade-${row.environmentId}`,
-            controlName("Upgrade vibest on", row.name),
+            controlName("Upgrade vibest on", row.upgrade!.target),
             "Upgrade",
             true,
             false,
-            () => this.ui.upgrade(row.upgrade!),
+            () => this.ui.upgrade(row.upgrade!.argv),
           ),
         ),
       )
