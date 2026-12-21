@@ -3501,12 +3501,13 @@ func (v *HandoffRefusedEncoded) UnmarshalJSON(data []byte) error {
 }
 
 type HarnessInfo struct {
-	HarnessId  string         `json:"harnessId"`
-	Binary     string         `json:"binary"`
-	Version    *string        `json:"version,omitzero"`
-	MinVersion *string        `json:"minVersion,omitzero"`
-	Status     HarnessStatus  `json:"status"`
-	Listing    HarnessListing `json:"listing"`
+	HarnessId  string              `json:"harnessId"`
+	Binary     string              `json:"binary"`
+	Version    *string             `json:"version,omitzero"`
+	MinVersion *string             `json:"minVersion,omitzero"`
+	Status     HarnessStatus       `json:"status"`
+	Listing    HarnessListing      `json:"listing"`
+	Upgrade    *HarnessUpgradePlan `json:"upgrade,omitzero"`
 }
 
 func (v HarnessInfo) MarshalJSON() ([]byte, error) {
@@ -3633,7 +3634,7 @@ func (v *HarnessStatusMissing) UnmarshalJSON(data []byte) error {
 
 type HarnessStatusOutdated struct {
 	Message string   `json:"message"`
-	Update  []string `json:"update,omitzero"`
+	Update  []string `json:"update"`
 }
 
 func (v HarnessStatusOutdated) MarshalJSON() ([]byte, error) {
@@ -3645,7 +3646,8 @@ func (v *HarnessStatusOutdated) UnmarshalJSON(data []byte) error {
 }
 
 type HarnessStatusSetup struct {
-	Message string `json:"message"`
+	Message string   `json:"message"`
+	Setup   []string `json:"setup"`
 }
 
 func (v HarnessStatusSetup) MarshalJSON() ([]byte, error) {
@@ -3697,6 +3699,88 @@ func (v HarnessStatus) serdeEnum() serdeEnum {
 }
 
 func (v *HarnessStatus) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type HarnessUpgradeMethod string
+
+const HarnessUpgradeMethodMise HarnessUpgradeMethod = "mise"
+const HarnessUpgradeMethodBun HarnessUpgradeMethod = "bun"
+const HarnessUpgradeMethodPnpm HarnessUpgradeMethod = "pnpm"
+const HarnessUpgradeMethodNpm HarnessUpgradeMethod = "npm"
+const HarnessUpgradeMethodBrew HarnessUpgradeMethod = "brew"
+const HarnessUpgradeMethodSelf HarnessUpgradeMethod = "self"
+
+func (v HarnessUpgradeMethod) serdeEnum() serdeEnum {
+	return serdeEnum{name: "HarnessUpgradeMethod", variants: []string{"mise", "bun", "pnpm", "npm", "brew", "self"}}
+}
+
+func (v *HarnessUpgradeMethod) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type HarnessUpgradePlanRunEnvItem struct {
+	Name  string `json:"name"`
+	Value string `json:"value"`
+}
+
+func (v HarnessUpgradePlanRunEnvItem) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *HarnessUpgradePlanRunEnvItem) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type HarnessUpgradePlanRun struct {
+	Method    HarnessUpgradeMethod           `json:"method"`
+	Path      string                         `json:"path"`
+	Argv      []string                       `json:"argv"`
+	Env       []HarnessUpgradePlanRunEnvItem `json:"env"`
+	Directory string                         `json:"directory"`
+}
+
+func (v HarnessUpgradePlanRun) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *HarnessUpgradePlanRun) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type HarnessUpgradePlanUnknown struct {
+	Path string `json:"path"`
+	Fix  string `json:"fix"`
+}
+
+func (v HarnessUpgradePlanUnknown) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *HarnessUpgradePlanUnknown) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type HarnessUpgradePlan struct {
+	Run     *HarnessUpgradePlanRun
+	Unknown *HarnessUpgradePlanUnknown
+}
+
+func (v HarnessUpgradePlan) MarshalJSON() ([]byte, error) {
+	switch {
+	case v.Run != nil:
+		return marshalTagged("type", "run", v.Run)
+	case v.Unknown != nil:
+		return marshalTagged("type", "unknown", v.Unknown)
+	}
+	return nil, emptyEnum("HarnessUpgradePlan")
+}
+
+func (v HarnessUpgradePlan) serdeEnum() serdeEnum {
+	return serdeEnum{name: "HarnessUpgradePlan", tag: "type", variants: []string{"run", "unknown"}}
+}
+
+func (v *HarnessUpgradePlan) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 

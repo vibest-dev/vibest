@@ -2,7 +2,14 @@ import type { Harness as PluginHarness } from "@vibest/plugin/builtin"
 import { InvalidRequest } from "@vibest/schema/error"
 import { EmbeddedAssets, Layout, VibestCommand } from "@vibest/schema/layout"
 import { firstVersion, isOutdated } from "@vibest/schema/semver"
-import type { HarnessInfo, HarnessListing, HarnessModel, HarnessSetup, HarnessStatus } from "@vibest/schema/session"
+import type {
+  HarnessInfo,
+  HarnessListing,
+  HarnessModel,
+  HarnessSetup,
+  HarnessStatus,
+  HarnessUpgradePlan,
+} from "@vibest/schema/session"
 import { HarnessListingFailed, HarnessNotFound, HarnessUnavailable } from "@vibest/schema/session"
 import { LayerNode } from "@vibest/util/layer-node"
 import {
@@ -29,6 +36,7 @@ import { PlatformNode } from "./effect/platform.ts"
 import { writeAtomic } from "./effect/private-file.ts"
 import { ListingFailed, listModels, type Model } from "./harness/models.ts"
 import { Harnesses, unprovided } from "./harness/registry.ts"
+import { upgradePlan } from "./harness/upgrade.ts"
 import type { HarnessDefinition } from "./plugin/domains.ts"
 
 export * as Harness from "./harness.ts"
@@ -66,8 +74,12 @@ const pathIn = (env: string) =>
     .findLast((line) => line.startsWith("PATH="))
     ?.slice("PATH=".length)
 
-const tooOld = (id: string, installed: string, { min, update }: PluginHarness.HarnessVersion) =>
-  `${id} ${installed} is too old (requires >= ${min}). ${update === undefined ? `Update ${id} yourself` : `Run ${update.join(" ")}`}`
+const upgradeArgv = (id: string) => ["vibest", "harness", "upgrade", id]
+
+const setupArgv = (id: string) => ["vibest", "harness", "setup", id]
+
+const tooOld = (id: string, installed: string, { min }: PluginHarness.HarnessVersion) =>
+  `${id} ${installed} is too old (requires >= ${min}). Run ${upgradeArgv(id).join(" ")}`
 
 const modelCacheKey = (id: string, provider: string | null, env?: Readonly<Record<string, string>>) =>
   JSON.stringify([
@@ -93,6 +105,8 @@ export interface Interface {
   readonly lookUp: (id: string) => Effect.Effect<boolean>
   readonly path: Effect.Effect<string>
   readonly version: (id: string) => Effect.Effect<string | undefined>
+  readonly upgrade: (id: string) => Effect.Effect<HarnessUpgradePlan | undefined>
+  readonly seen: (id: string, status: HarnessStatus) => Effect.Effect<void>
   readonly plugin: (id: string) => Effect.Effect<string, HarnessUnavailable>
   readonly setup: (id: string) => Effect.Effect<HarnessSetup | undefined, HarnessUnavailable>
   readonly install: (id: string, reviewed: string | null) => Effect.Effect<void, HarnessUnavailable>
@@ -317,9 +331,8 @@ export const make = Effect.gen(function* () {
 
   const version = Effect.fn("Harness.version")(function* (id: string) {
     const definition = harnesses.find(id)
-    const declared = definition?.version
 
-    if (definition === undefined || declared === undefined) return undefined
+    if (definition === undefined) return undefined
     const stamp = yield* stampOf(definition.binary)
 
     if (stamp === "") return undefined
@@ -346,9 +359,36 @@ export const make = Effect.gen(function* () {
 
     const found = output === undefined ? undefined : firstVersion(output)
 
-    if (found !== undefined && !isOutdated(found, declared.min)) current.set(id, { stamp, version: found })
+    if (found !== undefined && !isOutdated(found, definition.version?.min)) current.set(id, { stamp, version: found })
 
     return found
+  })
+
+  const upgrade = Effect.fn("Harness.upgrade")(function* (id: string) {
+    const definition = harnesses.find(id)
+
+    if (definition === undefined) return undefined
+    const found = yield* located(definition.binary)
+
+    if (found === undefined) return undefined
+
+    return yield* upgradePlan({
+      located: found,
+      real: yield* fs.realPath(found).pipe(Effect.orElseSucceed(() => found)),
+      selfUpdate: definition.selfUpdate,
+      home: layout?.home ?? userHome,
+      path: runPath,
+      exists: (file) => fs.exists(file).pipe(Effect.orElseSucceed(() => false)),
+    })
+  })
+
+  const lastStatus = new Map<string, HarnessStatus["type"]>()
+
+  const seen = Effect.fn("Harness.seen")(function* (id: string, status: HarnessStatus) {
+    const before = lastStatus.get(id)
+    lastStatus.set(id, status.type)
+
+    if (before !== undefined && before !== status.type) yield* bus.publish(HarnessChanged, { harness: id })
   })
 
   const keptTarget = (file: string) =>
@@ -379,6 +419,7 @@ export const make = Effect.gen(function* () {
           (e) => new HarnessUnavailable({ harness: id, message: `${plan.file} was not written: ${e.message}` }),
         ),
       )
+      lastStatus.delete(id)
       yield* bus.publish(HarnessChanged, { harness: id })
     }),
     available: Effect.fn("Harness.available")((id) =>
@@ -401,6 +442,8 @@ export const make = Effect.gen(function* () {
     ),
     path: Effect.sync(() => runPath),
     version,
+    upgrade,
+    seen,
     plugin,
     models: Effect.fn("Harness.models")(function* (id, provider, env) {
       const key = modelCacheKey(id, provider, env)
@@ -469,7 +512,7 @@ const linkStable = (fs: FileSystem.FileSystem, path: Path.Path, link: string, ta
 
 export const layer = Layer.effect(Service, make)
 
-const statusOf = Effect.fn("Harness.statusOf")(function* (
+const currentStatus = Effect.fn("Harness.currentStatus")(function* (
   definition: HarnessDefinition,
   installed: string | undefined,
 ) {
@@ -488,7 +531,7 @@ const statusOf = Effect.fn("Harness.statusOf")(function* (
     const outdated: HarnessStatus = {
       type: "outdated",
       message: tooOld(id, installed, declared),
-      ...(declared.update !== undefined && { update: declared.update }),
+      update: upgradeArgv(id),
     }
 
     return outdated
@@ -511,10 +554,16 @@ const statusOf = Effect.fn("Harness.statusOf")(function* (
     Effect.catchTag("HarnessUnavailable", (e) => Effect.succeed(e.message)),
   )
 
-  const status: HarnessStatus = pending === undefined ? { type: "available" } : { type: "setup", message: pending }
+  const status: HarnessStatus =
+    pending === undefined ? { type: "available" } : { type: "setup", message: pending, setup: setupArgv(id) }
 
   return status
 })
+
+const statusOf = (definition: HarnessDefinition, installed: string | undefined) =>
+  Effect.tap(currentStatus(definition, installed), (status) =>
+    Effect.flatMap(Service, (harness) => harness.seen(definition.id, status)),
+  )
 
 const definitionOf = (id: string) => Effect.flatMap(Harnesses.Service, (harnesses) => harnesses.get(id))
 
@@ -535,6 +584,7 @@ export const startable = Effect.fn("Harness.startable")(function* (id: string, p
 const infoOf = Effect.fn("Harness.infoOf")(function* (definition: HarnessDefinition) {
   const harness = yield* Service
   const installed = yield* harness.version(definition.id)
+  const upgrade = yield* harness.upgrade(definition.id)
 
   const info: HarnessInfo = {
     harnessId: definition.id,
@@ -543,6 +593,7 @@ const infoOf = Effect.fn("Harness.infoOf")(function* (definition: HarnessDefinit
     ...(definition.version !== undefined && { minVersion: definition.version.min }),
     status: yield* statusOf(definition, installed),
     listing: yield* harness.listing(definition.id),
+    ...(upgrade !== undefined && { upgrade }),
   }
 
   return info

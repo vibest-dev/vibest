@@ -2370,6 +2370,9 @@
           },
           "listing": {
             "$ref": "#/components/schemas/Harness.Listing"
+          },
+          "upgrade": {
+            "$ref": "#/components/schemas/Harness.UpgradePlan"
           }
         },
         "required": [
@@ -2379,6 +2382,105 @@
           "listing"
         ],
         "additionalProperties": false
+      },
+      "Harness.UpgradePlan": {
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "run"
+                ]
+              },
+              "method": {
+                "$ref": "#/components/schemas/Harness.UpgradeMethod"
+              },
+              "path": {
+                "type": "string",
+                "description": "The file vibestd runs, after links"
+              },
+              "argv": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "Program first; run as given"
+              },
+              "env": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "name": {
+                      "type": "string"
+                    },
+                    "value": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "name",
+                    "value"
+                  ],
+                  "additionalProperties": false
+                },
+                "description": "Added to the client's environment for this run"
+              },
+              "directory": {
+                "type": "string",
+                "description": "The directory to run it in: the vibest home"
+              }
+            },
+            "required": [
+              "type",
+              "method",
+              "path",
+              "argv",
+              "env",
+              "directory"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "unknown"
+                ]
+              },
+              "path": {
+                "type": "string",
+                "description": "The file vibestd runs, after links"
+              },
+              "fix": {
+                "type": "string",
+                "description": "What to print: a command to run, or what to do"
+              }
+            },
+            "required": [
+              "type",
+              "path",
+              "fix"
+            ],
+            "additionalProperties": false
+          }
+        ],
+        "description": "How vibest harness upgrade upgrades it; absent when the harness is missing"
+      },
+      "Harness.UpgradeMethod": {
+        "type": "string",
+        "enum": [
+          "mise",
+          "bun",
+          "pnpm",
+          "npm",
+          "brew",
+          "self"
+        ]
       },
       "Harness.Listing": {
         "anyOf": [
@@ -2515,12 +2617,14 @@
                 "type": "array",
                 "items": {
                   "type": "string"
-                }
+                },
+                "description": "The vibest command that fixes this; a client may run it in a terminal"
               }
             },
             "required": [
               "type",
-              "message"
+              "message",
+              "update"
             ],
             "additionalProperties": false
           },
@@ -2535,11 +2639,19 @@
               },
               "message": {
                 "type": "string"
+              },
+              "setup": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "The vibest command that fixes this; a client may run it in a terminal"
               }
             },
             "required": [
               "type",
-              "message"
+              "message",
+              "setup"
             ],
             "additionalProperties": false
           },
@@ -17244,6 +17356,152 @@
         "agents",
         "plugins",
         "issues"
+      ],
+      "additionalProperties": false
+    },
+    "HarnessUpgrade": {
+      "type": "object",
+      "properties": {
+        "ok": {
+          "type": "boolean",
+          "description": "Every harness upgraded or already current; vibest harness upgrade exits 1 otherwise"
+        },
+        "harnesses": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "state": {
+                "type": "string",
+                "enum": [
+                  "upgraded",
+                  "current",
+                  "failed",
+                  "manual",
+                  "missing"
+                ]
+              },
+              "method": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "enum": [
+                      "mise",
+                      "bun",
+                      "pnpm",
+                      "npm",
+                      "brew",
+                      "self",
+                      "unknown"
+                    ]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "null when the harness is missing"
+              },
+              "path": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The file vibestd runs, after links; null when missing"
+              },
+              "command": {
+                "anyOf": [
+                  {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The command it runs, environment assignments first (NAME=value); null when it runs nothing"
+              },
+              "before": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "after": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "null when nothing ran, the run failed, or the version cannot be read"
+              },
+              "exitCode": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "string",
+                    "enum": [
+                      "Infinity",
+                      "-Infinity",
+                      "NaN"
+                    ]
+                  }
+                ]
+              },
+              "sessions": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "string",
+                    "enum": [
+                      "Infinity",
+                      "-Infinity",
+                      "NaN"
+                    ]
+                  }
+                ]
+              },
+              "fix": {
+                "type": "string",
+                "description": "For failed, manual and missing: what the user runs or does"
+              }
+            },
+            "required": [
+              "id",
+              "state",
+              "method",
+              "path",
+              "command",
+              "before",
+              "after",
+              "sessions"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": [
+        "ok",
+        "harnesses"
       ],
       "additionalProperties": false
     },

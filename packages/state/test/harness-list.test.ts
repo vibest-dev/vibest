@@ -2,7 +2,13 @@ import type { HarnessInfo } from "@vibest/schema/session"
 import { describe, expect, it } from "vitest"
 
 import { environmentOf, LOCAL, MINI, DEVBOX } from "../fakes/vibest-mock.ts"
-import { harnessChanged, harnessesConnected, harnessProblem, harnessView } from "../src/harness-list.ts"
+import {
+  harnessChanged,
+  harnessesConnected,
+  harnessFixLabel,
+  harnessProblem,
+  harnessView,
+} from "../src/harness-list.ts"
 import { MODS_OUTDATED, NOT_CONNECTED, REFUSED, type WatchedState } from "../src/vibest-model.ts"
 import { emptyState } from "../src/watch-state.ts"
 
@@ -70,6 +76,22 @@ describe("harness lists", () => {
     expect(view({ ...connected, note: REFUSED }, LOCAL).failed).toBe(true)
     expect(view(connected, DEVBOX).failed).toBe(true)
     expect(view(connected, "unknown").failed).toBe(true)
+  })
+
+  it("keeps the command that fixes an outdated harness or one that needs setup", () => {
+    const update = ["vibest", "harness", "upgrade", "claude"]
+    const setup = ["vibest", "harness", "setup", "agy"]
+
+    const listed = harnessesConnected(connected, LOCAL, [
+      info("claude", { type: "outdated", message: "too old", update }),
+      info("agy", { type: "setup", message: "not set up", setup }),
+    ])
+
+    const [claude, agy] = view(listed, LOCAL).harnesses
+    expect(claude).toEqual({ id: "claude", availability: "outdated", fix: update })
+    expect(agy).toEqual({ id: "agy", availability: "setup", fix: setup })
+    expect([harnessFixLabel(claude!), harnessFixLabel(agy!)]).toEqual(["Update", "Set up"])
+    expect(harnessFixLabel({ id: "pi", availability: "missing" })).toBeUndefined()
   })
 
   it("says in fixed words why a harness cannot start, and nothing for one that can", () => {

@@ -227,7 +227,10 @@ fn projections(fixture: &Fixture, state: &Watched) -> Value {
             let list: Vec<Value> = view
                 .harnesses
                 .iter()
-                .map(|h| json!({ "id": h.id, "availability": h.availability.as_str() }))
+                .map(|h| match &h.fix {
+                    Some(fix) => json!({ "id": h.id, "availability": h.availability.as_str(), "fix": fix }),
+                    None => json!({ "id": h.id, "availability": h.availability.as_str() }),
+                })
                 .collect();
             json!({ "environmentId": environment_id, "loading": view.loading, "failed": view.failed, "harnesses": list })
         })

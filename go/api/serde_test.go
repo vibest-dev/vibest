@@ -25,6 +25,7 @@ func TestDecodeErrorsMatchSerdeJSON(t *testing.T) {
 		"EventSubscribeEvent":              func() any { return new(EventSubscribeEvent) },
 		"GenerateNative":                   func() any { return new(GenerateNative) },
 		"HarnessListing":                   func() any { return new(HarnessListing) },
+		"HarnessInfo":                      func() any { return new(HarnessInfo) },
 		"AttentionInfo":                    func() any { return new(AttentionInfo) },
 		"ServerStopRequest":                func() any { return new(ServerStopRequest) },
 		"Value":                            func() any { return new(any) },

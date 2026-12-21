@@ -200,6 +200,8 @@ export const harnessLayer = (options: HarnessStandIn = {}) =>
     setup: () => Effect.succeed(undefined),
     install: () => Effect.void,
     version: (id) => Effect.succeed(options.versions?.[id]),
+    upgrade: () => Effect.succeed(undefined),
+    seen: () => Effect.void,
     models: (id, provider) =>
       Effect.succeed(
         options.unusable?.includes(id)

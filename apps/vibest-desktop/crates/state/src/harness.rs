@@ -29,6 +29,7 @@ impl Availability {
 pub struct Harness {
     pub id: String,
     pub availability: Availability,
+    pub fix: Option<Vec<String>>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -38,16 +39,17 @@ pub struct HarnessList {
 }
 
 fn harness_of(info: &HarnessInfo) -> Harness {
-    let availability = match info.status {
-        HarnessStatus::Available(_) => Availability::Available,
-        HarnessStatus::Missing(_) => Availability::Missing,
-        HarnessStatus::Outdated(_) => Availability::Outdated,
-        HarnessStatus::Setup(_) => Availability::Setup,
-        HarnessStatus::Plugin(_) => Availability::Plugin,
+    let (availability, fix) = match &info.status {
+        HarnessStatus::Available(_) => (Availability::Available, None),
+        HarnessStatus::Missing(_) => (Availability::Missing, None),
+        HarnessStatus::Outdated(outdated) => (Availability::Outdated, Some(outdated.update.clone())),
+        HarnessStatus::Setup(setup) => (Availability::Setup, Some(setup.setup.clone())),
+        HarnessStatus::Plugin(_) => (Availability::Plugin, None),
     };
     Harness {
         id: info.harness_id.clone(),
         availability,
+        fix,
     }
 }
 

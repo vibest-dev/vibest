@@ -71,6 +71,7 @@ export const grok: Harness.HarnessDefinition = {
   clearKeys: ["ctrl+a", "ctrl+k"],
   promptArgs: ["--"],
   checkProvider: noProvider("grok"),
+  selfUpdate: { args: ["update"], paths: ["/.grok/"] },
   launchArgs: (i) => [
     "--no-leader",
     ...(i.harnessSessionId === null ? [] : i.resume ? ["-r", i.harnessSessionId] : ["-s", i.harnessSessionId]),
