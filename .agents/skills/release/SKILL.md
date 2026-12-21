@@ -33,8 +33,7 @@ The first beta after a stable is `beta.1`, not `beta.0`. Pass the computed versi
 On a branch `chore/version-<version>` from `main`, run `pnpm bump <version>` from the repository root.
 
 - It runs bumpp in recursive mode: every workspace `package.json` that has a `version` field gets `<version>`
-  (`packages/cli`, `packages/plugin`, `packages/schema` and the private `acceptance`); the rest have none and are
-  skipped. Running it again on that version changes nothing. It does not tag, push, or commit.
+  (`packages/cli`, `packages/plugin` and `packages/schema`); the rest have none and are skipped. Running it again on that version changes nothing. It does not tag, push, or commit.
 - The release version is `packages/cli/package.json`; the plan refuses a plugin or schema version that differs.
 - `x.y.z-beta.n` is a beta and `x.y.z` is stable; the workflow refuses any other shape. A build from `main` follows the
   channel of the version it carries.
