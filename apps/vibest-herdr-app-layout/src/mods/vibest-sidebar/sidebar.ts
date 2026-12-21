@@ -80,11 +80,10 @@ export class SidebarView {
   ): Element {
     const t = this.t
 
-    return v_flex()
+    const lists = v_flex()
       .id("sidebar-lists")
-      .size_full()
+      .flex_1()
       .min_h(0)
-      .bg(t.chrome)
       .gap(4)
       .overflow_y_scroll()
       .track_scroll(scroll)
@@ -96,11 +95,19 @@ export class SidebarView {
       })
       .on_mouse_up("left", (_e, cx) => spaceList.clearPress(cx))
       .on_window_mouse_move((e, cx) => watchCtrl(e.modifiers.control, cx))
-      .child(v_flex().flex_none().gap(4).children(hubRows).child(header))
+      .child(header)
       .children(projectRows)
       .children(links)
       .child(spaceList.header)
       .children(spaceList.items)
       .child(div().flex_none().h(BOTTOM))
+
+    return v_flex()
+      .size_full()
+      .min_h(0)
+      .bg(t.chrome)
+      .gap(4)
+      .child(v_flex().flex_none().gap(4).children(hubRows))
+      .child(lists)
   }
 }
