@@ -1,5 +1,5 @@
 import { type ProjectGroup, projectGroups } from "@vibest/state/project-groups"
-import { hiddenTerminalNote, sameSession } from "@vibest/state/vibest-model"
+import { environmentDown, hiddenTerminalNote, sameSession } from "@vibest/state/vibest-model"
 import { ScrollHandle } from "gpui-base"
 import { type AsyncContext, type Context, type Element, View } from "gpui-kit"
 import { checking, nextCommand, notify, panes, spaces, window } from "herdr"
@@ -229,7 +229,7 @@ export default class Topbar extends View {
         if (tab.kind === "start" || focusProjectTab(tab.projectKey, tab.entry, groups, live.sessions, cx)) return
 
         const shown = live.sessions.find((s) => sameSession(s.session, tab.entry))
-        const note = shown ? hiddenTerminalNote(live, shown.session) : null
+        const note = shown ? hiddenTerminalNote(live, shown.session) : environmentDown(live, tab.entry.environmentId)
 
         if (note) notify({ title: note, level: "warning" })
       },
