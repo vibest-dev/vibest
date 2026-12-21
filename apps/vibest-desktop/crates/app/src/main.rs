@@ -35,10 +35,9 @@ fn follow<A: Api + Clone + 'static>(
         .build()
         .expect("tokio runtime");
     let (live, snapshots) = Live::new(api.clone(), RETRY, wake);
-    let automations = live.reread_automations();
     publish.send(snapshots).expect("the window waits for the snapshots");
     let local = tokio::task::LocalSet::new();
-    local.spawn_local(serve(api, calls, automations));
+    local.spawn_local(serve(api, calls));
     runtime.block_on(local.run_until(live.run()));
 }
 
@@ -105,16 +104,7 @@ fn main() {
         };
         gpui_kit::open_window(options, cx, move |window, cx| {
             style::apply(window, cx);
-            cx.new(|cx| {
-                let desktop = Desktop::watch(snapshots, start, calls, cx);
-                cx.observe_window_activation(window, |desktop: &mut Desktop, window, _| {
-                    if window.is_window_active() {
-                        desktop.activated();
-                    }
-                })
-                .detach();
-                desktop
-            })
+            cx.new(|cx| Desktop::watch(snapshots, start, calls, cx))
         })
         .detach();
         cx.on_window_closed(|cx, _| cx.quit()).detach();

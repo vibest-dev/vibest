@@ -301,18 +301,6 @@ fn a_refused_resolve_shows_why_and_can_be_tried_again(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
-fn the_automation_page_reads_the_automations_again(cx: &mut TestAppContext) {
-    let (window, _, mut calls) = open_with_calls(cx, snapshot_of("machines"), no_start());
-    cx.update_window(window.into(), |_, window, cx| {
-        window.render_frame(cx);
-        window.click("automation", cx);
-    })
-    .unwrap();
-    let reread = std::iter::from_fn(|| calls.try_recv().ok()).any(|call| matches!(call, Call::RefreshAutomations));
-    assert!(reread);
-}
-
-#[gpui_kit::test]
 fn open_session_is_offered_only_with_a_session_to_open(cx: &mut TestAppContext) {
     let snapshot = snapshot_of("attention");
     let groups = model::groups(&snapshot);
@@ -327,12 +315,4 @@ fn open_session_is_offered_only_with_a_session_to_open(cx: &mut TestAppContext) 
         assert!(window.try_find(format!("attention-open-{first}")).is_none());
     })
     .unwrap();
-}
-
-#[gpui_kit::test]
-fn the_window_reads_the_automations_again_when_it_is_active_again(cx: &mut TestAppContext) {
-    let (_, desktop, mut calls) = open_with_calls(cx, snapshot_of("machines"), no_start());
-    cx.update(|cx| desktop.update(cx, |desktop, _| desktop.activated()));
-    let reread = std::iter::from_fn(|| calls.try_recv().ok()).any(|call| matches!(call, Call::RefreshAutomations));
-    assert!(reread);
 }

@@ -296,29 +296,62 @@ async fn reads_the_issues_of_a_project_added_after_the_lists() {
 }
 
 #[tokio::test]
-async fn reads_the_automations_again_when_asked() {
-    let api = FakeApi::from_state_fixture(&fixture("machines")).unwrap();
+async fn applies_automation_rows_without_reading_automations_again() {
+    let fixture = fixture("attention");
+    let api = FakeApi::from_state_fixture(&fixture).unwrap();
+    let environment_id = fixture["attention"].as_object().unwrap().keys().next().unwrap().clone();
+    let automation = |id: &str, status: &str| {
+        serde_json::json!({
+            "automationId": id, "name": "PR gate", "projectId": "prj_000000000001TestTestTestTe",
+            "actor": {"type": "user"}, "trigger": {"type": "every", "every": "5m"}, "timeZone": "UTC",
+            "action": {"type": "prompt", "prompt": "Check the PR"}, "status": status, "nextDueAt": 4000000000000u64,
+            "runCount": 0, "failures": 0, "createdAt": 1, "updatedAt": 1,
+        })
+    };
+    let row = |kind: &str, data: Value| {
+        serde_json::from_value(serde_json::json!({
+            "type": kind,
+            "eventId": "evt_000000000099FixtureFixture",
+            "createdAt": 99,
+            "environmentId": environment_id,
+            "data": data,
+        }))
+        .unwrap()
+    };
+    let (kept, gone) = ("aut_000000000001TestTestTestTe", "aut_000000000002TestTestTestTe");
+    if let Some(Stream::Events { events, .. }) = api.0.borrow_mut().streams.front_mut() {
+        events.extend([
+            row(
+                "automation.updated",
+                serde_json::json!({ "automation": automation(kept, "active") }),
+            ),
+            row(
+                "automation.updated",
+                serde_json::json!({ "automation": automation(gone, "active") }),
+            ),
+            row(
+                "automation.removed",
+                serde_json::json!({ "automationId": gone, "projectId": "prj_000000000001TestTestTestTe" }),
+            ),
+            row(
+                "automation.updated",
+                serde_json::json!({ "automation": automation(kept, "paused") }),
+            ),
+        ]);
+    }
     let (live, mut snapshots) = Live::new(api.clone(), Duration::from_secs(3600), Arc::new(Notify::new()));
-    let reread = live.reread_automations();
     LocalSet::new()
         .run_until(async move {
             tokio::task::spawn_local(live.run());
-            let snapshot = until(&mut snapshots, |s| s.state.note.is_empty() && !s.automations.is_empty()).await;
-            let reads = || {
-                api.0
-                    .borrow()
-                    .calls
-                    .iter()
-                    .filter(|c| c.starts_with("automations "))
-                    .count()
-            };
-            let before = reads();
-            reread.notify_one();
-            tokio::time::timeout(Duration::from_secs(5), snapshots.changed())
-                .await
-                .unwrap()
-                .unwrap();
-            assert_eq!(reads(), before + snapshot.automations.len());
+            let snapshot = until(&mut snapshots, |s| {
+                s.automations
+                    .get(&environment_id)
+                    .is_some_and(|l| l.len() == 1 && serde_json::to_value(&l[0]).unwrap()["status"] == "paused")
+            })
+            .await;
+            assert_eq!(snapshot.automations[&environment_id][0].automation_id.as_str(), kept);
+            let calls = api.0.borrow().calls.clone();
+            assert_eq!(calls.iter().filter(|c| c.starts_with("automations ")).count(), 2);
         })
         .await;
 }

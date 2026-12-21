@@ -11,7 +11,6 @@ mod sidebar;
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::time::Duration;
 
 use gpui_kit::assets::IconName;
 use gpui_kit::base::TestSupportExt as _;
@@ -29,7 +28,7 @@ use vibest_state::groups::ProjectGroup;
 use vibest_state::model::{Session, shown_status};
 
 use crate::api::{Call, Calls};
-use crate::live::{Problem, Snapshot, now};
+use crate::live::{Problem, Snapshot};
 use crate::model::{self, ProjectData, ask_key, open_asks, project_data};
 use crate::style::{BODY, EDGE, palette};
 
@@ -70,18 +69,6 @@ struct Screen {
     stamp: String,
     text: Option<String>,
 }
-
-/// The next due run the Automation page follows: when, how often the list was read for it, and whether a read is
-/// already waiting.
-#[derive(Clone, Copy)]
-struct Due {
-    at: i64,
-    reads: u32,
-    waiting: bool,
-}
-
-/// How often the Automation page reads its list for one due run before it waits for another change.
-const DUE_READS: u32 = 5;
 
 /// What reading a session needs: its key and what it last showed, to read again when that changes, and where to ask.
 struct Read {
@@ -138,8 +125,6 @@ pub struct Desktop {
     reply: Screen,
     /// What vibestd said when it refused to resolve an item; the item stays open to try again.
     refusals: HashMap<AskKey, String>,
-    /// The next run the Automation page waits for, to read its list again.
-    due: Option<Due>,
     /// Each project group's favicon on this machine, looked up once per group.
     favicons: HashMap<String, Option<PathBuf>>,
 }
@@ -175,7 +160,6 @@ impl Desktop {
             search: None,
             reply: Screen::default(),
             refusals: HashMap::new(),
-            due: None,
             favicons: HashMap::new(),
         };
         desktop.derive();
@@ -229,7 +213,6 @@ impl Desktop {
         self.snapshot = snapshot;
         self.derive();
         self.follow_screen(cx);
-        self.follow_due(cx);
         cx.notify();
     }
 
@@ -242,65 +225,7 @@ impl Desktop {
         self.show_finished = false;
         self.derive();
         self.follow_screen(cx);
-        if self.page == Page::Automation {
-            let _ = self.calls.send(Call::RefreshAutomations);
-            self.follow_due(cx);
-        }
         cx.notify();
-    }
-
-    /// The window became active again: automations changed elsewhere (the CLI) reach no event, so read them again.
-    pub fn activated(&mut self) {
-        let _ = self.calls.send(Call::RefreshAutomations);
-    }
-
-    /// On the Automation page, reads the list again when the next run it shows falls due, then a few more times, further
-    /// apart, while that run has not moved its next due time on (it does so only once its action returns).
-    fn follow_due(&mut self, cx: &mut Context<Self>) {
-        if self.page != Page::Automation {
-            return;
-        }
-        let next = self
-            .snapshot
-            .automations
-            .values()
-            .flatten()
-            .filter_map(|a| {
-                let a = serde_json::to_value(a).ok()?;
-                (a["status"] == "active").then(|| a["nextDueAt"].as_f64()).flatten()
-            })
-            .map(|at| at as i64)
-            .min();
-        let Some(at) = next else { return };
-        let reads = match self.due {
-            Some(due) if due.at == at && (due.waiting || due.reads >= DUE_READS) => return,
-            Some(due) if due.at == at => due.reads,
-            _ => 0,
-        };
-        let now = now();
-        let wait = match at > now {
-            // A second on, so the run has started when the list is read.
-            true => at - now + 1000,
-            false => 5000 << reads.min(4),
-        };
-        self.due = Some(Due {
-            at,
-            reads: reads + 1,
-            waiting: true,
-        });
-        cx.spawn(async move |this, cx| {
-            cx.background_executor().timer(Duration::from_millis(wait as u64)).await;
-            let _ = this.update(cx, |desktop, _| {
-                let Some(due) = desktop.due.as_mut().filter(|due| due.at == at) else {
-                    return;
-                };
-                due.waiting = false;
-                if desktop.page == Page::Automation {
-                    let _ = desktop.calls.send(Call::RefreshAutomations);
-                }
-            });
-        })
-        .detach();
     }
 
     fn toggle_sidebar(&mut self, cx: &mut Context<Self>) {

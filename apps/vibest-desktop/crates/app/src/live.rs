@@ -1,6 +1,7 @@
 //! The connection to vibestd, as the web's LiveStore and its query invalidation do it (apps/vibest-web/src/live.ts,
 //! queries.ts): subscribe to the event stream, read the inventory, read an environment's lists on its
-//! `server.connected`, apply events through the state port, apply `attention.updated` rows to the attention read, and on
+//! `server.connected`, apply events through the state port, apply `attention.updated` and `automation.*` rows to
+//! their reads, and on
 //! stream end show "Reconnecting to vibest…", wait and start again. Each change is published as a shared [`Snapshot`];
 //! an event that changes nothing publishes nothing.
 //!
@@ -76,7 +77,6 @@ pub struct Live<A> {
     api: A,
     retry: Duration,
     wake: Arc<Notify>,
-    reread: Arc<Notify>,
     snapshot: Snapshot,
     publish: watch::Sender<Arc<Snapshot>>,
 }
@@ -89,17 +89,10 @@ impl<A: Api> Live<A> {
             api,
             retry,
             wake,
-            reread: Arc::new(Notify::new()),
             snapshot: Snapshot::default(),
             publish,
         };
         (live, receive)
-    }
-
-    /// Wakes the loop to read every environment's automations again: creating, pausing, removing or running one
-    /// emits no event.
-    pub fn reread_automations(&self) -> Arc<Notify> {
-        self.reread.clone()
     }
 
     fn send(&self) {
@@ -121,20 +114,7 @@ impl<A: Api> Live<A> {
 
     async fn follow(&mut self, mut events: A::Events) {
         let mut ready = false;
-        loop {
-            // `next` holds no half-read frame across an await, so a reread may cut it short.
-            let event = tokio::select! {
-                event = events.next() => event,
-                () = self.reread.notified(), if ready => {
-                    let environments: Vec<String> = self.snapshot.automations.keys().cloned().collect();
-                    for environment_id in environments {
-                        self.read_automations(&environment_id).await;
-                    }
-                    self.send();
-                    continue;
-                }
-            };
-            let Some(Ok(event)) = event else { return };
+        while let Some(Ok(event)) = events.next().await {
             let mut changed = !ready;
             if !ready {
                 match self.api.inventory().await {
@@ -165,7 +145,6 @@ impl<A: Api> Live<A> {
             Event::ServerConnected(e) => return self.read(&e.environment_id).await.then_some(true),
             Event::ProjectUpdated(e) => {
                 let (environment_id, project_id) = (e.environment_id.as_str(), e.data.project.project_id.as_str());
-                self.read_automations(environment_id).await;
                 // A project added after its environment's lists were read (`vibest project add`).
                 let key = (environment_id.to_string(), project_id.to_string());
                 if !self.snapshot.issues.contains_key(&key) {
@@ -182,6 +161,25 @@ impl<A: Api> Live<A> {
                 list.retain(|each| each.attention_id != item.attention_id);
                 if matches!(item.resolved_at, AttentionInfoResolvedAt::Null) {
                     list.insert(0, item.clone());
+                }
+                return Some(true);
+            }
+            Event::AutomationUpdated(e) => {
+                let item = &e.data.automation;
+                let list = self
+                    .snapshot
+                    .automations
+                    .entry(e.environment_id.to_string())
+                    .or_default();
+                match list.iter_mut().find(|each| each.automation_id == item.automation_id) {
+                    Some(each) => *each = item.clone(),
+                    None => list.push(item.clone()),
+                }
+                return Some(true);
+            }
+            Event::AutomationRemoved(e) => {
+                if let Some(list) = self.snapshot.automations.get_mut(e.environment_id.as_str()) {
+                    list.retain(|each| each.automation_id != e.data.automation_id);
                 }
                 return Some(true);
             }

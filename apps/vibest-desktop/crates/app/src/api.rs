@@ -2,10 +2,9 @@
 //! tests and fixture mode. The shapes are the web client's `promiseApi` (apps/vibest-web/src/api.ts).
 
 use std::future::Future;
-use std::sync::Arc;
 
 use serde_json::Value;
-use tokio::sync::{Notify, mpsc, oneshot};
+use tokio::sync::{mpsc, oneshot};
 use vibest_api::types::{
     AttentionInfo, AttentionResolveInput, AutomationInfo, EnvironmentInfo, EnvironmentInfoKind, Event, IssueInfo,
 };
@@ -74,8 +73,6 @@ pub enum Call {
         session_id: String,
         reply: oneshot::Sender<Option<String>>,
     },
-    /// Read every environment's automations again: creating, pausing or running one emits no event.
-    RefreshAutomations,
     AttentionUi {
         environment_id: String,
         project_id: String,
@@ -103,9 +100,8 @@ fn refusal(error: &Error) -> String {
     }
 }
 
-/// Answers each call until every sender is gone. A failed read answers None, a failed resolve its refusal;
-/// `automations` wakes the connection loop to read the automations again.
-pub async fn serve<A: Api>(api: A, mut calls: mpsc::UnboundedReceiver<Call>, automations: Arc<Notify>) {
+/// Answers each call until every sender is gone. A failed read answers None, a failed resolve its refusal.
+pub async fn serve<A: Api>(api: A, mut calls: mpsc::UnboundedReceiver<Call>) {
     while let Some(call) = calls.recv().await {
         match call {
             Call::Screen {
@@ -122,7 +118,6 @@ pub async fn serve<A: Api>(api: A, mut calls: mpsc::UnboundedReceiver<Call>, aut
             } => {
                 let _ = reply.send(api.last_reply(&environment_id, &session_id).await.ok().flatten());
             }
-            Call::RefreshAutomations => automations.notify_one(),
             Call::AttentionUi {
                 environment_id,
                 project_id,
