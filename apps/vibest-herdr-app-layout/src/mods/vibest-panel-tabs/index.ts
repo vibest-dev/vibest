@@ -53,12 +53,12 @@ import {
 import { ProjectPage } from "../../shared/project-page.ts"
 import { panelProject } from "../../shared/project-selection.ts"
 import { followMain, followView, syncProjectPage } from "../../shared/session-ui.ts"
+import { BAR_PAD } from "../../shared/sidebar-toggle.ts"
 import { BODY, META } from "../../shared/text-size.ts"
 import { type Theme, themeColors } from "../../shared/theme-colors.ts"
-import { cardTab } from "../../shared/tokens.ts"
+import { cardTab, MENU_PAD, MENU_ROW_H, TAB_HEIGHT } from "../../shared/tokens.ts"
 import { WatchOwner } from "../../shared/vibest-source.ts"
 
-const TAB_HEIGHT = 32
 const CLOSE_SLOT = 16
 
 const edgeFade = (t: Theme, side: "left" | "right") => {
@@ -433,6 +433,7 @@ export default class PanelTabs extends View {
       .min_w(0)
       .pl(noSidebar && lightsShown() ? LIGHTS_INSET : EDGE)
       .pr(EDGE)
+      .pt(BAR_PAD)
       .gap(GAP)
       .items_center()
       .overflow_hidden()
@@ -491,7 +492,7 @@ export default class PanelTabs extends View {
               mod: "vibest-panel-menu",
               kind: "popup",
               width: 160,
-              height: 8 + 32 * closed.length,
+              height: 2 * MENU_PAD + MENU_ROW_H * closed.length,
               props: { tabs: closed },
             }),
           ).tooltip("Add panel tab"),

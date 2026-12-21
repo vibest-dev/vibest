@@ -22,6 +22,9 @@ export const INLINE_GAP = 8
 export const INLINE_GAP_TIGHT = 4
 
 export const ROW_HEIGHT = 24
+export const TAB_HEIGHT = 28
+export const MENU_ROW_H = 30
+export const MENU_PAD = 5
 export const HEADING_HEIGHT = 28
 export const CARD_ROW_HEIGHT = 36
 export const TAG_HEIGHT = 20

@@ -1,17 +1,14 @@
 import { v_flex } from "gpui-base"
-import { type AsyncContext, div, type Element, type FocusHandle, svg, View } from "gpui-kit"
+import { type AsyncContext, type Element, type FocusHandle, svg, View } from "gpui-kit"
 import { closeOverlay, panes, props, terminals } from "herdr"
 
 import { executeContextAction } from "../../shared/context-menu.ts"
-import { button } from "../../shared/controls.ts"
 import { icon, INLINE_ICON } from "../../shared/icon-button.ts"
 import { replacedMenu } from "../../shared/menu-overlay.ts"
+import { menuHint, menuLabel, menuRow, menuSeparator, menuSurface } from "../../shared/menu.ts"
 import { isProjectTab } from "../../shared/project-space.ts"
-import { BODY, META } from "../../shared/text-size.ts"
 import { type Theme, themeColors } from "../../shared/theme-colors.ts"
-import { RADIUS } from "../../shared/tokens.ts"
 import {
-  CONTEXT_ROW_H,
   type ContextMenuActionItem,
   type ContextMenuItem,
   contextMenuHeight,
@@ -80,20 +77,8 @@ export default class VibestContextMenu extends View {
 
   row(t: Theme, item: ContextMenuActionItem, index: number, subject?: string): Element {
     const active = this.at === index
-    const hoverBg = t.border.length === 7 ? (`${t.border}cc` as const) : t.border
 
-    return button(`context-menu-${item.id}`, item.label, subject)
-      .role("menu_item")
-      .h(CONTEXT_ROW_H)
-      .px(8)
-      .gap(8)
-      .rounded(RADIUS)
-      .items_center()
-      .flex_none()
-      .text_color(t.foreground)
-      .cursor_pointer()
-      .when(active, (el) => el.bg(hoverBg))
-      .hover((s) => s.bg(hoverBg))
+    return menuRow(t, `context-menu-${item.id}`, item.label, active, true, subject)
       .on_hover((on, cx) => {
         if (on) {
           if (this.at === index) return
@@ -118,10 +103,8 @@ export default class VibestContextMenu extends View {
             .text_color(active ? t.foreground : t.muted),
         ),
       )
-      .child(div().flex_1().min_w(0).truncate().child(item.label))
-      .when(Boolean(item.shortcut), (el) =>
-        el.child(div().flex_none().text_size(META).text_color(t.dim).child(item.shortcut!)),
-      )
+      .child(menuLabel(item.label))
+      .when(Boolean(item.shortcut), (el) => el.child(menuHint(t, item.shortcut!)))
   }
 
   render(): Element {
@@ -131,14 +114,7 @@ export default class VibestContextMenu extends View {
 
     if (replacedMenu(props.menu)) this.close()
 
-    return v_flex()
-      .id("vibest-context-menu")
-      .role("menu")
-      .w_full()
-      .h(contextMenuHeight(items))
-      .bg(t.popover)
-      .p(5)
-      .text_size(BODY)
+    return menuSurface(t, v_flex().id("vibest-context-menu").w_full().h(contextMenuHeight(items)))
       .track_focus(this.handle)
       .on_key_down((e, cx) => {
         if (e.key === "escape") return this.close()
@@ -158,9 +134,7 @@ export default class VibestContextMenu extends View {
       })
       .children(
         items.map((item, idx) =>
-          item.kind === "separator"
-            ? div().id(`context-sep-${idx}`).h(1).mx(4).my(4).flex_none().bg(t.border)
-            : this.row(t, item, idx, props.subject),
+          item.kind === "separator" ? menuSeparator(t, `context-sep-${idx}`) : this.row(t, item, idx, props.subject),
         ),
       )
   }

@@ -129,14 +129,31 @@ const buildFailure = (logs: ReadonlyArray<BuildMessage | ResolveMessage>) =>
     })
     .join("\n")
 
+export const BUNDLER_TO_ESM = "var __toESM = (mod, isNodeMode, target) => {"
+
+const unwrapEsModulesFromBundlerPrologue = (code: string) => {
+  const body = code.indexOf("\n// ")
+  const prologue = body === -1 ? code : code.slice(0, body)
+
+  const patched = prologue.replace(
+    BUNDLER_TO_ESM,
+    "var __toESM = (mod, _isNodeMode, target) => {\n  var isNodeMode = false;",
+  )
+
+  return body === -1 ? patched : patched + code.slice(body)
+}
+
+export const buildCommonJs = (file: string) =>
+  Bun.build({ entrypoints: [file], format: "cjs", target: "bun", external: ["*"], throw: false })
+
 const compile = async (file: string, importer: (specifier: string) => Promise<object>) => {
-  const built = await Bun.build({ entrypoints: [file], format: "cjs", target: "bun", external: ["*"], throw: false })
+  const built = await buildCommonJs(file)
   const output = built.outputs[0]
 
   if (!built.success || output === undefined) throw new Error(buildFailure(built.logs))
 
   const script: vm.Script = Reflect.construct(vm.Script, [
-    (await output.text()).replace(/^\/\/ @bun[^\n]*\n/, ""),
+    unwrapEsModulesFromBundlerPrologue((await output.text()).replace(/^\/\/ @bun[^\n]*\n/, "")),
     { filename: file, importModuleDynamically: importer },
   ])
 

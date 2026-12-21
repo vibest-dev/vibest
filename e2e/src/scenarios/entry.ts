@@ -84,9 +84,13 @@ const readyConversation = async (w: World, what: string) => {
 }
 
 const execution = async (w: World, socket: string, pane: string, prompt: string, answer: string) => {
-  const id = liveEntry(w)!.id
-  const before = completed(w, id)
+  const before = completed(w, liveEntry(w)!.id)
   await typePrompt(socket, pane, prompt)
+  await answered(w, socket, pane, answer, before)
+}
+
+const answered = async (w: World, socket: string, pane: string, answer: string, before: number) => {
+  const id = liveEntry(w)!.id
   await until(`the answer ${answer} on screen`, async () => (await screen(socket, pane)).includes(answer), 60_000)
   await until("the root session's conversation", () => (liveEntry(w)?.conversation ?? null) !== null, 30_000)
   await until("the root session's execution completed", () => completed(w, id) > before, 60_000)
@@ -104,8 +108,9 @@ const exitEntry = async (w: World, socket: string, pane: string, id: string) => 
 const checks: ReadonlyArray<Check> = [
   {
     id: "S10-launch",
+    covers: ["S90"],
     title:
-      "`vibest` from a plain terminal in a subdirectory opens a root session in this run's herdr session at the repository root (the parent workspace), and its system prompt, appended to Pi's own as --append-system-prompt text, reaches the model naming the session and the project folder, with no system-prompt.md in its launch dir",
+      "`vibest -- <prompt>` from a plain terminal in a subdirectory opens a root session in this run's herdr session at the repository root (the parent workspace) that answers the prompt without any typing, and its system prompt, appended to Pi's own as --append-system-prompt text, reaches the model naming the session and the project folder, with no system-prompt.md in its launch dir",
     run: async (w) => {
       needs("pi", "herdr")
       const model = heldModel()
@@ -116,7 +121,8 @@ const checks: ReadonlyArray<Check> = [
         await w.freshServer({ env })
         const sub = path.join(w.repository, "src")
         await fs.mkdir(sub)
-        const out = await w.ok(["--harness", "pi", "--detach"], { cwd: sub, env, timeoutMs: 60_000 })
+        const argv = ["--harness", "pi", "--detach", "--", ask("launch")]
+        const out = await w.ok(argv, { cwd: sub, env, timeoutMs: 60_000 })
         expect(/^session \S+ is starting in /m.test(out), `vibest printed: ${out}`)
         const socket = socketOf(w, w.herdrSession)
         const { pane } = await piReady(w, "the launched root session")
@@ -127,7 +133,7 @@ const checks: ReadonlyArray<Check> = [
         expect(entry.directory === root, `root session directory ${entry.directory}, not ${root}`)
         const terminal = (JSON.parse(entry.runtime ?? "{}") as { id?: string }).id ?? ""
         expect(terminal.startsWith(`${w.herdrSession}/`), `root session terminal ${terminal}`)
-        await execution(w, socket, pane, ask("launch"), "done-launch")
+        await answered(w, socket, pane, "done-launch", 0)
         const info = await w.api<{ directory: string }>("/api/project/current")
         const system = model.systemOf("launch") ?? ""
         expect(system.includes(`Session: ${entry.id}`), `the model's system prompt does not name ${entry.id}`)

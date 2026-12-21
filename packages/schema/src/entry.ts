@@ -25,6 +25,10 @@ export const LaunchInput = Schema.Struct({
   callerEnv: Schema.optional(Schema.Record(Schema.String, Schema.String)),
   runtimeSessionId: Schema.optional(Schema.String),
   runtime: Schema.optional(Schema.String),
+  prompt: Schema.optional(Schema.String).annotate({
+    description:
+      "The person's text after -- on bare vibest: the first prompt of a new session, or a message queued to a reopened one",
+  }),
 }).annotate({ identifier: "EntryLaunchInput" })
 
 export type LaunchInput = typeof LaunchInput.Type
@@ -89,6 +93,10 @@ export const ClaimInput = Schema.Struct({
   provider: Schema.optional(Schema.String),
   model: Schema.optional(Schema.String),
   pid: Schema.optional(Schema.Number),
+  prompt: Schema.optional(Schema.String).annotate({
+    description:
+      "The person's text after -- on bare vibest: the first prompt of a new session, or a message queued to a reopened one",
+  }),
 }).annotate({ identifier: "EntryClaimInput" })
 
 export type ClaimInput = typeof ClaimInput.Type

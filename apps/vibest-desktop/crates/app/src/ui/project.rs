@@ -14,23 +14,16 @@ use vibest_state::focus::{
     AgentCard, FocusItem, FocusKind, ISSUE_ORDER, first_branch, is_closed_issue, issue_label, waits_for_you,
 };
 use vibest_state::groups::ProjectGroup;
-use vibest_state::model::{Session, relative_time, shown_status};
+use vibest_state::model::{Session, SessionReply, relative_time, shown_status};
 
 use super::{Desktop, Page, Tab, chip, empty_state, small_icon, status_word};
-use crate::live::Snapshot;
-use crate::model::{PlacedIssue, ProjectData, label_of, latest_reply, open_asks, project_data, state_word};
+use crate::live::{Snapshot, now};
+use crate::model::{PlacedIssue, ProjectData, label_of, latest_reply, open_asks, state_word};
 use crate::style::{color, tokens};
 
-fn now() -> i64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |d| d.as_millis() as i64)
-}
-
-pub fn tabs(snapshot: &Snapshot, group: &ProjectGroup, tab: Tab, cx: &mut Context<Desktop>) -> impl IntoElement {
-    let data = project_data(snapshot, group);
+pub fn tabs(group: &ProjectGroup, tab: Tab, data: &ProjectData, cx: &mut Context<Desktop>) -> impl IntoElement {
     let agents = data.cards.active.len() + data.cards.finished.len();
-    let issues = data.issues.iter().filter(|i| !is_closed_issue(i.issue.status)).count();
+    let issues = data.open_issues;
     let theme = cx.theme();
     let (muted, foreground, background, track) =
         (theme.muted_foreground, theme.foreground, theme.background, theme.muted);
@@ -99,12 +92,17 @@ pub fn tabs(snapshot: &Snapshot, group: &ProjectGroup, tab: Tab, cx: &mut Contex
         ))
 }
 
-pub fn page(desktop: &Desktop, group: &ProjectGroup, tab: Tab, cx: &mut Context<Desktop>) -> AnyElement {
-    let data = project_data(&desktop.snapshot, group);
+pub fn page(
+    desktop: &Desktop,
+    group: &ProjectGroup,
+    tab: Tab,
+    data: &ProjectData,
+    cx: &mut Context<Desktop>,
+) -> AnyElement {
     match tab {
-        Tab::Overview => overview(&data, group, cx),
-        Tab::Agents => agents(desktop, &data, group, cx),
-        Tab::Issues => issues(desktop, &data, group, cx),
+        Tab::Overview => overview(data, group, cx),
+        Tab::Agents => agents(desktop, data, group, cx),
+        Tab::Issues => issues(desktop, data, group, cx),
     }
 }
 
@@ -133,7 +131,7 @@ fn asker<'a>(group: &'a ProjectGroup, ask: &AttentionInfo, environment_id: &str)
 }
 
 /// An open request: what it asks, who asks and on which machine. Replying comes with the conversation pages.
-fn attention_card(ask: &AttentionInfo, environment_id: &str, group: &ProjectGroup, cx: &App) -> AnyElement {
+fn attention_card(ask: &AttentionInfo, environment_id: &str, group: &ProjectGroup) -> AnyElement {
     let from = asker(group, ask, environment_id).map(|s| s.session.title.clone());
     let mut detail = vec![];
     if let Some(label) = label_of(group, environment_id) {
@@ -142,7 +140,6 @@ fn attention_card(ask: &AttentionInfo, environment_id: &str, group: &ProjectGrou
     if let Some(from) = from {
         detail.push(format!("From {from}"));
     }
-    let _ = cx;
     let id = ElementId::Name(format!("ask-{}", ask.attention_id.as_str()).into());
     let alert = match detail.is_empty() {
         true => Alert::warning(id.clone(), ask.summary.to_string()),
@@ -193,7 +190,7 @@ fn overview(data: &ProjectData, group: &ProjectGroup, cx: &mut Context<Desktop>)
             .font_weight(FontWeight::MEDIUM)
             .child(focus.headline.clone())
             .into_any_element(),
-        false => empty_state(IconName::CircleCheck, &focus.headline, None, cx),
+        false => empty_state(IconName::CircleCheck, focus.headline.clone(), None),
     };
     let needs: Vec<AnyElement> = focus
         .needs_you
@@ -203,7 +200,7 @@ fn overview(data: &ProjectData, group: &ProjectGroup, cx: &mut Context<Desktop>)
                 .then(|| data.attention.iter().find(|a| a.info.attention_id.as_str() == item.id))
                 .flatten();
             match ask {
-                Some(ask) => attention_card(ask.info, ask.environment_id, group, cx),
+                Some(ask) => attention_card(&ask.info, &ask.environment_id, group),
                 None => focus_tile(item, group, &data.issues, cx),
             }
         })
@@ -213,7 +210,7 @@ fn overview(data: &ProjectData, group: &ProjectGroup, cx: &mut Context<Desktop>)
         .iter()
         .map(|item| focus_tile(item, group, &data.issues, cx))
         .collect();
-    let open = data.issues.iter().filter(|i| !is_closed_issue(i.issue.status)).count();
+    let open = data.open_issues;
     let working = focus.working.len();
     let mut jumps = vec![];
     if working > 0 {
@@ -250,7 +247,7 @@ fn overview(data: &ProjectData, group: &ProjectGroup, cx: &mut Context<Desktop>)
         .into_any_element()
 }
 
-fn agent_tile(card: &AgentCard, snapshot: &Snapshot, group: &ProjectGroup, cx: &App) -> AnyElement {
+fn agent_tile(card: &AgentCard, replies: &[SessionReply], now: i64, group: &ProjectGroup, cx: &App) -> AnyElement {
     let s = &card.session;
     let muted = cx.theme().muted_foreground;
     let small = |text: String| div().text_sm().text_color(muted).child(text);
@@ -289,7 +286,7 @@ fn agent_tile(card: &AgentCard, snapshot: &Snapshot, group: &ProjectGroup, cx: &
                         .gap_2()
                         .flex_shrink_0()
                         .child(state)
-                        .child(small(relative_time(Some(s.active_at() as i64), now()))),
+                        .child(small(relative_time(Some(s.active_at() as i64), now))),
                 ),
         )
         .when(placed, |tile| {
@@ -310,7 +307,7 @@ fn agent_tile(card: &AgentCard, snapshot: &Snapshot, group: &ProjectGroup, cx: &
                     .when_some(machine, |row, machine| row.child(chip(machine, cx))),
             )
         })
-        .when_some(latest_reply(s, &snapshot.state.replies), |tile, reply| {
+        .when_some(latest_reply(s, replies), |tile, reply| {
             tile.child(div().text_sm().text_color(muted).truncate().child(reply))
         })
         .into_any_element()
@@ -338,29 +335,30 @@ fn agents(desktop: &Desktop, data: &ProjectData, group: &ProjectGroup, cx: &mut 
             IconName::Users,
             "No agents",
             Some("Agents started in this project show up here."),
-            cx,
         );
     }
+    let now = now();
     let tiles = |list: &[AgentCard], cx: &App| -> Vec<AnyElement> {
         list.iter()
-            .map(|card| agent_tile(card, &desktop.snapshot, group, cx))
+            .map(|card| agent_tile(card, &desktop.snapshot.state.replies, now, group, cx))
             .collect()
     };
-    let folding = !cards.active.is_empty() && cards.finished.len() > 1;
-    let active = tiles(&cards.active, cx);
-    let finished = tiles(&cards.finished, cx);
-    let page = v_flex().gap_2().children(active);
-    match folding {
-        false => page.children(finished),
-        true => page
-            .child(fold(
-                "finished",
-                format!("{} finished", cards.finished.len()),
-                cx,
-                |this| this.show_finished = !this.show_finished,
-            ))
-            .when(desktop.show_finished, |page| page.children(finished)),
+    let page = v_flex().gap_2().children(tiles(&cards.active, cx));
+    if cards.active.is_empty() || cards.finished.len() < 2 {
+        return page.children(tiles(&cards.finished, cx)).into_any_element();
     }
+    // Folded finished agents are not built until they are shown.
+    let finished = match desktop.show_finished {
+        true => tiles(&cards.finished, cx),
+        false => vec![],
+    };
+    page.child(fold(
+        "finished",
+        format!("{} finished", cards.finished.len()),
+        cx,
+        |this| this.show_finished = !this.show_finished,
+    ))
+    .children(finished)
     .into_any_element()
 }
 
@@ -411,7 +409,6 @@ fn issues(desktop: &Desktop, data: &ProjectData, group: &ProjectGroup, cx: &mut 
             IconName::CircleDot,
             "No issues",
             Some("Issues filed in this project show up here."),
-            cx,
         );
     }
     let muted = cx.theme().muted_foreground;
@@ -442,7 +439,11 @@ fn issues(desktop: &Desktop, data: &ProjectData, group: &ProjectGroup, cx: &mut 
         .filter(|status| is_closed_issue(**status))
         .flat_map(|status| data.issues.iter().filter(move |i| i.issue.status == *status))
         .collect();
-    let rows = issue_rows(closed.iter().copied(), group, cx);
+    // Folded closed issues are not built until they are shown.
+    let rows = match desktop.show_closed {
+        true => Some(issue_rows(closed.iter().copied(), group, cx)),
+        false => None,
+    };
     v_flex()
         .gap_4()
         .children(sections)
@@ -450,7 +451,7 @@ fn issues(desktop: &Desktop, data: &ProjectData, group: &ProjectGroup, cx: &mut 
             page.child(fold("closed", format!("{} closed", closed.len()), cx, |this| {
                 this.show_closed = !this.show_closed
             }))
-            .when(desktop.show_closed, |page| page.child(rows))
+            .children(rows)
         })
         .into_any_element()
 }
@@ -462,7 +463,6 @@ pub fn attention(snapshot: &Snapshot, groups: &[ProjectGroup], cx: &mut Context<
             IconName::Inbox,
             "Nothing needs you",
             Some("Requests agents send you, in any project, show up here."),
-            cx,
         );
     }
     let warning = color(tokens(cx).colors.warning_foreground);
@@ -477,7 +477,7 @@ pub fn attention(snapshot: &Snapshot, groups: &[ProjectGroup], cx: &mut Context<
         let asks: Vec<AnyElement> = open
             .iter()
             .filter(|item| item.group.key == key)
-            .map(|item| attention_card(item.ask.info, item.ask.environment_id, item.group, cx))
+            .map(|item| attention_card(item.ask.info, item.ask.environment_id, item.group))
             .collect();
         let label = open
             .iter()

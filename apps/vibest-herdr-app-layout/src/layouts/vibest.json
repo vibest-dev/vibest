@@ -86,7 +86,7 @@
                   "id": "chat-tabs",
                   "type": "block",
                   "hidden": true,
-                  "size": { "px": 44 },
+                  "size": { "px": 34 },
                   "window_drag": true,
                   "content": { "mod": "vibest-panel-tabs" }
                 },
@@ -171,7 +171,7 @@
                   "id": "right-tabs",
                   "type": "block",
                   "size": {
-                    "px": 44
+                    "px": 34
                   },
                   "content": {
                     "mod": "vibest-panel-tabs"
@@ -296,6 +296,36 @@
                       }
                     }
                   ]
+                }
+              ]
+            }
+          ],
+          "padding": [6, 0]
+        },
+        {
+          "id": "hub-view",
+          "type": "column",
+          "resizable": false,
+          "background": "chrome",
+          "children": [
+            {
+              "id": "hub-card",
+              "type": "column",
+              "resizable": false,
+              "background": "background",
+              "border": {
+                "width": 1,
+                "color": "border"
+              },
+              "radius": 8,
+              "children": [
+                {
+                  "id": "hub",
+                  "type": "block",
+                  "window_drag": true,
+                  "content": {
+                    "mod": "vibest-hub"
+                  }
                 }
               ]
             }

@@ -30,8 +30,8 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # Linux runs the workspace build, including the darwin-arm64 cross-compile and the linux-x64 glibc package, and the
-  # suite. The host binary is an ELF. These jobs do not execute the macOS binary or an installed linux package.
+  # Linux runs the workspace build, including the native linux-x64 AOT vibestd binary and linux-x64 glibc package, and
+  # the suite. The host binary is an ELF. These jobs do not execute an installed linux package.
   # The turbo graph of build, typecheck, lint and test is split by package over parallel runners, so a cold run is
   # bounded by its slowest part, not by the sum. The first part runs every package not assigned to the other parts.
   check-part:

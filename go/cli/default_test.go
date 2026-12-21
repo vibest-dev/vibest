@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"os"
 	"path/filepath"
 	"reflect"
 	"strings"
@@ -263,6 +264,61 @@ func TestDefaultAgentPickerOnATerminalPreselectsTheDefaultAndIsSkippedOtherwise(
 		if (want == "" && ok) || (want != "" && agent != want) {
 			t.Fatalf("launch %d agent %v", i, agent)
 		}
+	}
+}
+
+func TestDefaultPromptGoesToLaunchAndClaim(t *testing.T) {
+	dir := testkit.TempDir(t)
+	var mu sync.Mutex
+	bodies := map[string]string{}
+	place := ""
+	socket := startOnboardServer(t, dir, func(method, path, body string) (int, string) {
+		mu.Lock()
+		defer mu.Unlock()
+		bodies[path] = body
+		switch {
+		case method == "POST" && path == "/api/session/attach":
+			return 200, place
+		case method == "POST" && path == "/api/session/launch":
+			return 200, `{"sessionId":"ses_new","projectId":"prj_1","runtime":"hc","terminal":{"id":"t1"},"location":"hc t1","attach":null}`
+		case method == "POST" && path == "/api/session/claim":
+			return 200, `{"sessionId":"ses_new","directory":"/repo/root","harnessSessionId":null,"projectId":"prj_1","command":{"file":"pi","args":["--","fix the login page"],"env":{}}}`
+		}
+		return 404, "{}"
+	})
+	ctx := entryContext{Here: "/repo/root", CallerEnv: map[string]string{}, Env: onboardEnvIn(dir, "http://127.0.0.1:1"), SuppressUpdateNotice: true, Pid: 1}
+	cases := []struct{ place, path string }{
+		{`{"projectId":"prj_1","directory":"/repo/root","place":{"type":"launch","runtime":"hc"},"running":null}`, "/api/session/launch"},
+		{`{"projectId":"prj_1","directory":"/repo/root","place":{"type":"terminal","runtime":"herdr","terminal":{"id":"p1"}},"running":null}`, "/api/session/claim"},
+	}
+	for _, c := range cases {
+		place = c.place
+		if _, err := runDefaultWith(onboardClient(socket), samplePing(""), entryArgs{Agent: new("general"), Prompt: new("fix the login page")}, newOnboardUI(true, ""), ctx); err != nil {
+			t.Fatalf("%s: %v", c.path, err)
+		}
+		if prompt, _ := parsedBody(t, bodies[c.path]).Get("prompt"); prompt != "fix the login page" {
+			t.Fatalf("%s prompt %v", c.path, sock.JSON(prompt))
+		}
+		if _, ok := parsedBody(t, bodies["/api/session/attach"]).Get("prompt"); ok {
+			t.Fatal("attach carries the prompt")
+		}
+	}
+	if _, err := runDefaultWith(onboardClient(socket), samplePing(""), entryArgs{Agent: new("general")}, newOnboardUI(true, ""), ctx); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := parsedBody(t, bodies["/api/session/claim"]).Get("prompt"); ok {
+		t.Fatal("a start without -- carries a prompt")
+	}
+}
+
+func TestBareVibestRefusesAnAgentsPromptBeforeTheServer(t *testing.T) {
+	env := isolatedEnv(t, "VIBEST_SESSION_ID=ses_caller")
+	got := invocation{bin: vibestBin, args: []string{"--", "-"}, env: env, stdin: []byte("fix the login page")}.run(t)
+	if got.Code != 1 || !strings.HasPrefix(got.Stderr, "Forbidden: bare vibest takes a prompt only from the user") || !strings.Contains(got.Stderr, "vibest run") || got.Stdout != "" {
+		t.Fatalf("%+v", got)
+	}
+	if _, err := os.Stat(filepath.Join(env[2][len("VIBEST_HOME="):], "vibest.sock")); err == nil {
+		t.Fatal("vibestd was started")
 	}
 }
 

@@ -62,6 +62,14 @@ export const PLATFORM_TARGETS: ReadonlyArray<PlatformTarget> = [
 
 export const findTarget = (id: string): PlatformTarget | undefined => PLATFORM_TARGETS.find((t) => t.id === id)
 
+export const assertNativeTarget = (target: PlatformTarget): void => {
+  const host = detectPlatformTarget()
+
+  if (target.id !== host) {
+    throw new Error(`Bun AOT compilation builds only for the host platform (${host}); cannot build ${target.id} here`)
+  }
+}
+
 const runText = (cmd: string, args: ReadonlyArray<string>): string => {
   try {
     const out = childProcess.spawnSync(cmd, [...args], { encoding: "utf8" })

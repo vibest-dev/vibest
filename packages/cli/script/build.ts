@@ -8,7 +8,13 @@ import type { BunPlugin } from "bun"
 
 import pkg from "../package.json" with { type: "json" }
 import { packFiles } from "./assets-archive.ts"
-import { detectPlatformTarget, findTarget, PLATFORM_TARGETS, type PlatformTarget } from "./platform-target.ts"
+import {
+  assertNativeTarget,
+  detectPlatformTarget,
+  findTarget,
+  PLATFORM_TARGETS,
+  type PlatformTarget,
+} from "./platform-target.ts"
 import { skillFiles } from "./skill-files.ts"
 
 const cliDir = path.dirname(import.meta.dir)
@@ -176,22 +182,18 @@ interface CompileOptions {
   readonly out: string
   readonly archivePath: string
   readonly webDir: string
-  readonly bytecode: boolean
-  readonly jitPolicy?: number | undefined
   readonly target?: Bun.Build.CompileTarget | undefined
 }
 
 type CompileObject = Exclude<NonNullable<Bun.BuildConfig["compile"]>, boolean | Bun.Build.CompileTarget>
 
-type ExtendedCompileOptions = CompileObject & {
-  jitPolicy?: number
-}
-
 const compileBinary = async (options: CompileOptions): Promise<number> => {
   fs.mkdirSync(path.dirname(options.out), { recursive: true })
 
-  const compile: ExtendedCompileOptions = {
+  const compile: CompileObject = {
     outfile: options.out,
+    aot: true,
+    aotAllowCodeFromDisk: true,
     autoloadBunfig: false,
     autoloadDotenv: false,
     autoloadTsconfig: false,
@@ -201,15 +203,11 @@ const compileBinary = async (options: CompileOptions): Promise<number> => {
 
   if (options.target) compile.target = options.target
 
-  if (options.jitPolicy !== undefined) compile.jitPolicy = options.jitPolicy
-
   const result = await Bun.build({
     entrypoints: [options.entry ?? path.join(cliDir, "src/main.ts"), ATTENTION_UI_WORKER],
     naming: { entry: "[name].[ext]" },
     tsconfig: path.join(cliDir, "tsconfig.json"),
     plugins: [embeddedAssetsPlugin(options.archivePath), embeddedWebPlugin(options.webDir)],
-    format: "esm",
-    bytecode: options.bytecode,
     define: {
       VIBEST_VERSION: JSON.stringify(pkg.version),
     },
@@ -259,16 +257,36 @@ export const buildBinaries = async (
   jobs: ReadonlyArray<BuildJob>,
   options: {
     readonly entry?: string
-    readonly noBytecode?: boolean
     readonly harnessesDir?: string
     readonly prebuiltHarnesses?: boolean
+    readonly webDir?: string | undefined
   } = {},
 ): Promise<number> => {
+  for (const job of jobs) {
+    if (job.target === undefined) continue
+    const matched = PLATFORM_TARGETS.find((t) => t.bunTarget === job.target)
+
+    if (!matched) {
+      console.error(`build: unknown bun target ${job.target}`)
+
+      return 1
+    }
+
+    assertNativeTarget(matched)
+  }
+
   const prepared = prepareAssetsArchive(options.harnessesDir, options.prebuiltHarnesses)
   const { archivePath } = prepared
 
   try {
-    const webDir = buildWeb()
+    let webDir: string
+
+    if (options.webDir) {
+      checkBrotli(options.webDir)
+      webDir = options.webDir
+    } else {
+      webDir = buildWeb()
+    }
 
     for (const job of jobs) {
       const code = await compileBinary({
@@ -276,8 +294,6 @@ export const buildBinaries = async (
         out: path.resolve(cliDir, job.outfile),
         archivePath,
         webDir,
-        bytecode: !options.noBytecode,
-        jitPolicy: options.noBytecode ? undefined : 100,
         target: job.target,
       })
 
@@ -297,8 +313,8 @@ if (import.meta.main) {
     args: process.argv.slice(2),
     allowPositionals: true,
     options: {
-      "no-bytecode": { type: "boolean", default: false },
       "prebuilt-harnesses": { type: "string" },
+      "prebuilt-web": { type: "string" },
     },
   })
 
@@ -306,11 +322,13 @@ if (import.meta.main) {
     ? path.resolve(cliDir, values["prebuilt-harnesses"])
     : undefined
 
+  const prebuiltWeb = values["prebuilt-web"] ? path.resolve(cliDir, values["prebuilt-web"]) : undefined
+
   if (positionals.length === 0) {
     const cliCode = await buildBinaries([{ outfile: "dist/vibestd" }], {
-      noBytecode: values["no-bytecode"],
       harnessesDir: prebuiltHarnesses ?? path.join(cliDir, "dist", "harnesses"),
       prebuiltHarnesses: prebuiltHarnesses !== undefined,
+      webDir: prebuiltWeb,
     })
 
     if (cliCode !== 0) process.exit(cliCode)
@@ -327,9 +345,9 @@ if (import.meta.main) {
   }
 
   const exitCode = await buildBinaries([{ outfile: outfile!, target: matched?.bunTarget }], {
-    noBytecode: values["no-bytecode"],
     harnessesDir: prebuiltHarnesses ?? path.join(cliDir, "dist", "harnesses"),
     prebuiltHarnesses: prebuiltHarnesses !== undefined,
+    webDir: prebuiltWeb,
   })
 
   process.exit(exitCode)

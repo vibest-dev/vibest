@@ -7,6 +7,18 @@ release. Each release lists what broke, who is affected and how to migrate under
 
 ### Breaking changes
 
+- **`vibest doctor` has a new, shorter report and exits 1 when it finds an issue** (anyone reading its output or exit
+  code, scripts included): the report is one fact per line (`Name: state`): version, vibestd, config file and the
+  defaults (`not set` when unset), a `Harnesses` and a `Runtimes` section with one line each, then the agents and
+  plugins (built-in plugins counted, yours named with `(yours)`). A problem is one line with `Fix: <command>` on that
+  line, a runtime that is not installed or not running while another works shows `not running (optional)` and is not an
+  issue, and the last line is `✔ No issues found.` or `✘ N issues: <short list>. Run the Fix lines above.`. It exits 1 with
+  `Failed: vibest doctor found N issues` on stderr when there is at least one issue, 0 otherwise. The request counts
+  moved behind the new `--verbose`, which also prints every runtime check. New `--json` prints the report as one
+  object (`ok`, `version`, `vibestd`, `defaults`, `harnesses`, `runtimes`, `agents`, `plugins`, `issues`), stated in
+  `vibest doctor --help`. Migrate: read `vibest doctor --json` instead of parsing the text, and treat exit 1 as "issues
+  found", not a failure to run.
+
 - **Bare `vibest` no longer starts `coordinator` by default** (users of bare `vibest`; plugin authors relying on the
   built-in `vibest.agent` choice): a new root session runs as `general` unless `--agent` or the new `vibest.json` key
   `defaultVibestAgent` names another; `vibest run` without `--agent` always starts `general`. Bare `vibest` starting a new
@@ -274,6 +286,10 @@ release. Each release lists what broke, who is affected and how to migrate under
 
 ### Added
 
+- **Bare `vibest` takes a first prompt after `--`**: `vibest -- "fix the login page"` starts a new root session that
+  starts working on that text at once, as `vibest run` takes its task (one argument, or `-` for stdin), with every other
+  bare `vibest` flag. `session.start.before` sees it as `prompt`. With `--continue` or `--resume <id>` the text is
+  sent to the reopened session as a message. `session.launch` and `session.claim` take an optional `prompt`.
 - Harness definitions take `readyOnStart: "integration"` (plugin authors): a process that starts a new conversation
   waits for the integration's ready report even when its `ready` is `runtime`. Cursor uses it, so on herdr its first
   task is no longer typed before cursor-agent has drawn its input box.
@@ -301,6 +317,9 @@ release. Each release lists what broke, who is affected and how to migrate under
 
 ### Changed
 
+- After `vibest upgrade` (or `vibest server restart`) restarts agents in place, only root sessions (no parent
+  session) get the "vibest upgrade is done … continue the interrupted work" message. A restarted child gets no message
+  and stays down until its next message, so an upgrade no longer wakes every child into a report to its parent.
 - `vibest --help` lists the commands in groups: Session, Project, Tools and Others. Cobra's `help` command is no
   longer listed (`vibest help <command>` still works), and `vibest web`'s line in the list is short; its page keeps
   the details.

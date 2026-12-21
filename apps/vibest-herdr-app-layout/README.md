@@ -83,12 +83,15 @@ root (row, padding 0 4)
    │     ├─ right-tabs     vibest-panel-tabs
    │     └─ right-body (row)
    │        └─ right-stack changes (vibest-changes) | prs (vibest-prs) | files (vibest-files) | agents (vibest-agents)
-   └─ space-view (column)  a herdr space
-      ├─ space-topbar      vibest-space-tabs: the space's tabs, window buttons
-      └─ space-body        space-terminals: the shown tab's terminals
+   ├─ space-view (column)  a herdr space
+   │  ├─ space-topbar      vibest-space-tabs: the space's tabs, window buttons
+   │  └─ space-body        space-terminals: the shown tab's terminals
+   └─ hub-view (column)    vibest-hub: the Attention or Automation page, across every project; Attention lists items
+                           by project and draws the chosen item's context and its A2UI form, which answers it
 ```
 
-Projects and spaces are two views of the workspace, never mixed: `project-view` has the project's conversations as
+Projects and spaces are two views of the workspace, never mixed (the sidebar's Attention and Automation rows open a
+third, `hub-view`, over either): `project-view` has the project's conversations as
 tabs (vibest sessions only: a plain terminal belongs to a space), the start page and the right panel;
 `space-view` has the space's own tabs and its terminals, and nothing of a project. They look the same (the same tab
 pills and cards), and share no top bar code. Which one shows follows
@@ -135,13 +138,16 @@ external, and copies `layouts/`, `themes/` and each `mod.json` beside them.
 Live vibest state comes from one connection to vibestd's event stream (`GET /api/event`), owned through a lease by whichever
 top bar holds it (`WatchOwner` in `src/shared/vibest-source.ts`), which publishes it as the herdr shared values
 `vibest.environment.state` (projects, sessions, environments), `vibest.environment.harnesses` (each environment's harnesses), `vibest.environment.issues`
-(the latest issue rows) and `vibest.environment.replies` (recent turn-end replies). The other mods read those values.
+(the latest issue rows), `vibest.environment.replies` (recent turn-end replies) and `vibest.hub` (every environment's open
+attention items and automations). The other mods read those values.
 Before applying events, the owner reads `environment.list`: the top-level `environmentId` identifies the local daemon,
 even with no projects, and `data` lists only peers. Each event carries its source `environmentId`. Sessions are keyed by
 `(environmentId, sessionId)`; environment names are display labels and need not be unique.
 On each `server.connected`, the owner reads that source's lists through vibestd (`project.list`, `session.list`,
-`session.status`, `harness.list` and, locally, `server.ping`). While a read is in flight, the owner buffers the source's
-updates and replays them in order after the lists (`ListOrder` in `watch-state.ts`). Nothing polls.
+`session.status`, `harness.list`, `attention.list`, `automation.list` and, locally, `server.ping`). While a read is in
+flight, the owner buffers the source's updates and replays them in order after the lists (`ListOrder` in
+`watch-state.ts`); `attention.updated`, `automation.updated` and `automation.removed` rows keep the Attention and
+Automation counts and pages current (`hubEvent` in `hub-data.ts`). Nothing polls.
 The vibestd home is `home` in `vibest.json` in the herdr-app home, or `~/.vibest`.
 
 On reload the app rebuilds its view from vibestd; it does not replay old launch requests. An empty daemon shows
@@ -217,7 +223,7 @@ pnpm --filter vibest-herdr-app-layout check   # herdr-app check on every dist/mo
 Each vibest release carries these mods as `vibest-herdr-app-layout-<version>.tar.gz`, built from the same commit as its
 vibestd and listed in the release's `SHA256SUMS`. vibest's installers never touch the herdr-app home.
 
-Updating: when vibestd refuses the mods' protocol, the sidebar shows an Update mods button in its bottom-right corner.
+Updating: when vibestd refuses the mods' protocol, the sidebar footer shows an Update layout button next to Settings.
 It reads `vibest --version`, downloads that release's archive and `SHA256SUMS`, checks the checksum, replaces every
 `vibest-*` mod, `vibest.*` layout and `vibest-*` theme in the herdr-app home whole, deletes the ones the archive no
 longer has and merges the archive's `keys.json` keeping your bindings; herdr-app reloads the mods. It never touches
@@ -228,7 +234,7 @@ First install: ask your coding agent in herdr-app to add `herdr.dev/layouts/vibe
 listing is the repository [vibest-dev/vibest-herdr-app-layout](https://github.com/vibest-dev/vibest-herdr-app-layout):
 its `RECIPE.md` and `preview.png` are written there by hand, and each release's publish job replaces its `keys.json`,
 `layouts/`, `mods/` and `themes/` with that release's archive, in a commit tagged `v<version>`. It may be older than your
-vibest; then Update mods brings it to your version. Never add it again to update it. To install by
+vibest; then Update layout brings it to your version. Never add it again to update it. To install by
 hand instead, unpack the release archive (or `bun pack.ts <version> <dir>`) into the herdr-app home
 (`$HERDR_APP_HOME`, default `~/.config/herdr-app`) and merge its `keys.json` into the home's. Then:
 

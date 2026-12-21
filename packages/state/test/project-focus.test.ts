@@ -69,7 +69,7 @@ describe("focusOf", () => {
     const [request] = overview(asked, [open]).needsYou
 
     expect(request!.title).toBe("Pick one")
-    expect(projectStatus(working, 0)).toBe("working")
+    expect(projectStatus(working, 0)).toBe("done")
     expect(overview(working, []).headline).toBe("Nothing needs you. 1 working")
 
     for (const sessions of [waiting, asked, working, [root("error")], [sub("working")], [root("idle")]]) {

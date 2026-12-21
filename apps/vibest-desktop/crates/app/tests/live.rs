@@ -28,7 +28,7 @@ fn fixture(name: &str) -> Value {
     serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap()
 }
 
-async fn until(receiver: &mut watch::Receiver<Snapshot>, done: impl Fn(&Snapshot) -> bool) -> Snapshot {
+async fn until(receiver: &mut watch::Receiver<Arc<Snapshot>>, done: impl Fn(&Snapshot) -> bool) -> Arc<Snapshot> {
     tokio::time::timeout(Duration::from_secs(5), async {
         loop {
             let snapshot = receiver.borrow_and_update().clone();
@@ -70,6 +70,54 @@ async fn reads_lists_attention_and_issues_then_reconnects_and_reads_again() {
             assert_eq!(calls.iter().filter(|c| c.starts_with("lists ")).count(), 4);
             assert_eq!(calls.iter().filter(|c| c.starts_with("attention ")).count(), 8);
             assert_eq!(calls.iter().filter(|c| c.starts_with("issues ")).count(), 8);
+        })
+        .await;
+}
+
+#[tokio::test]
+async fn applies_attention_rows_without_reading_attention_again() {
+    let fixture = fixture("attention");
+    let api = FakeApi::from_state_fixture(&fixture).unwrap();
+    let (environment_id, list) = fixture["attention"].as_object().unwrap().iter().next().unwrap();
+    let asked = list[0].clone();
+    let project_id = asked["projectId"].as_str().unwrap().to_string();
+    let row = |attention: Value| {
+        serde_json::from_value(serde_json::json!({
+            "type": "attention.updated",
+            "eventId": "evt_000000000099FixtureFixture",
+            "createdAt": 99,
+            "environmentId": environment_id,
+            "data": { "attention": attention },
+        }))
+        .unwrap()
+    };
+    let mut opened = asked.clone();
+    opened["attentionId"] = "att_000000000099FixtureFixture".into();
+    let mut resolved = asked.clone();
+    resolved["resolvedAt"] = 99.into();
+    if let Some(Stream::Events { events, .. }) = api.0.borrow_mut().streams.front_mut() {
+        events.extend([row(opened), row(resolved)]);
+    }
+    let wake = Arc::new(Notify::new());
+    let (live, mut snapshots) = Live::new(api.clone(), Duration::from_millis(10), wake);
+    let key = (environment_id.clone(), project_id);
+    LocalSet::new()
+        .run_until(async move {
+            tokio::task::spawn_local(live.run());
+            let snapshot = until(&mut snapshots, |s| {
+                s.attention.get(&key).is_some_and(|l| {
+                    l.first()
+                        .is_some_and(|a| a.attention_id.as_str() == "att_000000000099FixtureFixture")
+                })
+            })
+            .await;
+            let ids: Vec<&str> = snapshot.attention[&key]
+                .iter()
+                .map(|a| a.attention_id.as_str())
+                .collect();
+            assert!(!ids.contains(&asked["attentionId"].as_str().unwrap()));
+            let calls = api.0.borrow().calls.clone();
+            assert_eq!(calls.iter().filter(|c| c.starts_with("attention ")).count(), 4);
         })
         .await;
 }

@@ -227,12 +227,13 @@ func toCobra(spec *Command, path []string, code *int) *cobra.Command {
 		return c
 	}
 	switch {
+	case path == nil:
 	case len(positionals) > 0:
 		c.Args = func(c *cobra.Command, words []string) error {
 			_, err := positionalValues(positionals, words, c.ArgsLenAtDash())
 			return err
 		}
-	case path != nil:
+	default:
 		c.Args = cobra.NoArgs
 	}
 	c.RunE = func(c *cobra.Command, words []string) error {
@@ -284,6 +285,9 @@ func positionalValues(positionals []*Arg, words []string, dash int) (map[*Arg][]
 		}
 		if got > 0 && got < arg.Min {
 			return nil, fmt.Errorf("%s needs at least %d values", usageName(arg), arg.Min)
+		}
+		if arg.Max > 0 && got > arg.Max {
+			return nil, fmt.Errorf("unexpected argument %q", values[arg][arg.Max])
 		}
 	}
 	return values, nil

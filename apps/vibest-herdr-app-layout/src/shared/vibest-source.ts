@@ -24,6 +24,7 @@ import type { AsyncContext } from "gpui-kit"
 import { appHome, home, readTextFile, setShared, shared, terminals } from "herdr"
 
 import { httpClient } from "./http-client.ts"
+import type { HubAutomation, HubLists } from "./hub-data.ts"
 import { refusalFrom, VibestdError } from "./refusal.ts"
 import { type OperationId, type Payload, type RequestArgs, requestFor, type Success } from "./vibest-api.ts"
 import {
@@ -96,6 +97,30 @@ export const archiveProject = async (projectId: string, environmentId: string, f
 export const addProject = async (directory: string): Promise<string | null> =>
   (await call("project.add", { payload: { directory } }))?.projectId ?? null
 
+export const replyAttention = async (
+  projectId: string,
+  environmentId: string,
+  attentionId: string,
+  message: string,
+): Promise<void> => {
+  await call("attention.resolve", { payload: { attentionId, message }, projectId, environmentId })
+}
+
+export const resolveAttention = async (
+  projectId: string,
+  environmentId: string,
+  attentionId: string,
+): Promise<void> => {
+  await call("attention.resolve", { payload: { attentionId }, projectId, environmentId })
+}
+
+export const attentionUi = async (
+  projectId: string,
+  environmentId: string,
+  attentionId: string,
+): Promise<Success<"experimental.attention.ui"> | null> =>
+  call("experimental.attention.ui", { params: { attentionId }, projectId, environmentId })
+
 export interface ProjectSnapshot {
   readonly issues: VibestIssue[]
   readonly attention: VibestAttention[]
@@ -123,6 +148,9 @@ export const updateIssue = async (
   await call("issue.update", { params: { issueId }, projectId, environmentId, payload })
 }
 
+export const sessionResult = async ({ sessionId, environmentId }: SessionRef) =>
+  call("session.get", { params: { sessionId }, environmentId })
+
 export const linkedSession = async ({ sessionId, environmentId }: SessionRef) =>
   (await call("session.get", { params: { sessionId }, environmentId }))?.session
 
@@ -135,6 +163,9 @@ export const worktreeOwners = async (projectId: string, environmentId: string) =
     ) ?? []
   )
 }
+
+export const issueOf = async (projectId: string, environmentId: string, issueId: string) =>
+  (await call("issue.get", { params: { issueId }, projectId, environmentId }))?.issue ?? null
 
 export const projectIssues = (projectId: string, environmentId: string) =>
   everyPage((cursor) => call("issue.list", { query: { limit: "500", cursor }, projectId, environmentId }))
@@ -160,8 +191,18 @@ export const projectSnapshot = async (
 
 const LIMIT = "500"
 
-const lists = async (environmentId: string, local: boolean): Promise<Lists> => {
-  const [projects, sessions, statuses, harnesses, ping] = await Promise.all([
+export type AutomationStep = "pause" | "resume" | "run"
+
+export const stepAutomation = async (step: AutomationStep, { automationId, environmentId }: HubAutomation) => {
+  const request = { params: { automationId }, environmentId }
+
+  if (step === "pause") await call("automation.pause", request)
+  else if (step === "resume") await call("automation.resume", request)
+  else await call("automation.runNow", request)
+}
+
+const lists = async (environmentId: string, local: boolean): Promise<Lists & HubLists> => {
+  const [projects, sessions, statuses, harnesses, ping, attention, automations] = await Promise.all([
     everyPage((cursor) => call("project.list", { query: { limit: LIMIT, cursor }, environmentId })),
     everyPage((cursor) =>
       call("session.list", { query: { allProjects: "true", limit: LIMIT, cursor }, environmentId }),
@@ -169,6 +210,8 @@ const lists = async (environmentId: string, local: boolean): Promise<Lists> => {
     call("session.status", { environmentId }),
     call("harness.list", { environmentId }),
     local ? call("server.ping") : undefined,
+    everyPage((cursor) => call("attention.list", { query: { limit: LIMIT, cursor }, environmentId })),
+    everyPage((cursor) => call("automation.list", { query: { limit: LIMIT, cursor }, environmentId })),
   ])
 
   return {
@@ -177,6 +220,8 @@ const lists = async (environmentId: string, local: boolean): Promise<Lists> => {
     statuses: Object.values(statuses ?? {}),
     harnesses: harnesses?.data ?? [],
     ...(ping !== undefined && { localKind: ping?.kind ?? null }),
+    attention,
+    automations,
   }
 }
 

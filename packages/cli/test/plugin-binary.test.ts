@@ -190,3 +190,54 @@ export default Plugin.define({
     }
   },
 )
+
+it(
+  "the compiled binary loads user plugins with third-party CJS and ESM node_modules packages that import @vibest/plugin and effect",
+  { timeout: 60_000 },
+  async () => {
+    const home = await fs.mkdtemp(path.join(os.tmpdir(), "vibest-disk-plugins-"))
+
+    const files = {
+      "third-party/index.ts": `import { Plugin } from "@vibest/plugin"
+import cjsHelper from "cjs-helper"
+
+export default Plugin.define({
+  id: "third-party",
+  setup: async (ctx) => {
+    const esmHelper = await import("esm-helper")
+    if (cjsHelper.check() !== "cjs:SessionRefused:42") throw new Error("unexpected cjs result: " + cjsHelper.check())
+    if (esmHelper.check() !== "esm:SessionRefused:42") throw new Error("unexpected esm result: " + esmHelper.check())
+    await ctx.session.hook("start.before", () => {})
+  },
+})
+`,
+      "third-party/node_modules/cjs-helper/package.json": `{ "name": "cjs-helper", "version": "1.0.0", "main": "index.js" }`,
+      "third-party/node_modules/cjs-helper/index.js": `const { SessionRefused } = require("@vibest/plugin")
+const { Effect } = require("effect")
+module.exports = {
+  check: () => "cjs:" + new SessionRefused({ reason: "r" })._tag + ":" + Effect.runSync(Effect.succeed(42)),
+}
+`,
+      "third-party/node_modules/esm-helper/package.json": `{ "name": "esm-helper", "version": "1.0.0", "type": "module", "exports": "./index.mjs" }`,
+      "third-party/node_modules/esm-helper/index.mjs": `import { SessionRefused } from "@vibest/plugin"
+import { Effect } from "effect"
+export const check = () => "esm:" + new SessionRefused({ reason: "r" })._tag + ":" + Effect.runSync(Effect.succeed(42))
+`,
+    }
+
+    for (const [file, content] of Object.entries(files)) {
+      await fs.mkdir(path.dirname(path.join(home, "plugins", file)), { recursive: true })
+      await fs.writeFile(path.join(home, "plugins", file), content)
+    }
+
+    try {
+      await withVibestd(home, async (list) => {
+        const listed = await listUntil(list, (rows) => rows.some((p) => p.pluginId === "third-party"))
+        const thirdParty = listed.find((p) => p.pluginId === "third-party")
+        assert.deepStrictEqual([thirdParty?.status, thirdParty?.error], ["active", undefined])
+      })
+    } finally {
+      await fs.rm(home, { recursive: true, force: true })
+    }
+  },
+)

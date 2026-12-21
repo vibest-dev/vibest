@@ -261,6 +261,9 @@ importers:
 
   apps/vibest-herdr-app-layout:
     dependencies:
+      '@vibest/a2ui':
+        specifier: workspace:*
+        version: link:../../packages/a2ui
       '@vibest/protocol':
         specifier: workspace:*
         version: link:../../packages/protocol

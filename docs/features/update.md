@@ -51,9 +51,9 @@ the same harness. Moving the work to another harness or login is the creator's d
 ## U6. Restarting agents on an old integration
 
 `vibest server restart` onto another vibest offers to restart the agents still on an old integration, and restarts them
-in place: each harness process ends, vibest queues the same continue message as in
-U2, and the session resumes on it in a new
-pane on the same conversation, with a new harness process and the new integration version.
+in place: each harness process ends. A root session gets the same continue message as in U2 and resumes on it; a
+subagent gets no message and resumes on its next one. Either resumes in a new pane on the same conversation, with a new
+harness process and the new integration version.
 
 ## U11. An older release moves onto this version by install.sh
 
@@ -78,8 +78,8 @@ it is published.
 ## U12. This vibest replaces an older release's vibestd
 
 One `vibest upgrade` run by this vibest, while vibestd is an older release installed with `install.sh` whose link already runs this vibest (as an update leaves it), replaces that
-vibestd and restarts the agents on the old integration: the root session and the subagent keep their session and
-conversation, with a new harness process in a new pane, and the new vibestd is no child of a vibest process.
+vibestd and restarts the agents on the old integration: the root session and the subagent (on its next message) keep
+their session and conversation, with a new harness process in a new pane, and the new vibestd is no child of a vibest process.
 
 ## U14. A download that fails installs nothing
 
@@ -152,8 +152,8 @@ later `vibest upgrade --yes` still restarts that agent.
 Each release carries `vibest-herdr-app-layout-<version>.tar.gz`, listed in its `SHA256SUMS`: vibest's herdr-app mods
 (`mods/vibest-*`), layout (`layouts/vibest.*`), themes (`themes/vibest-*`) and `keys.json`, built from the same
 commit as that release's vibestd, so they send the protocol it accepts. Neither `install.sh`, npm nor `vibest upgrade`
-touches the herdr-app home. When vibestd refuses the mods' protocol, the sidebar notes "The vibest mods need updating
-to match vibest" and shows an Update mods button in its bottom-right corner. Clicking it reads `vibest --version`,
+touches the herdr-app home. When vibestd refuses the mods' protocol, the sidebar notes "The vibest layout needs updating
+to match vibest" and shows an Update layout button in its footer, next to Settings. Clicking it reads `vibest --version`,
 downloads that release's archive and `SHA256SUMS`, checks the checksum, replaces every `vibest-*` mod, `vibest.*`
 layout and `vibest-*` theme in the herdr-app home whole, deletes the ones the archive no longer has and merges the
 archive's `keys.json` keeping the person's bindings; herdr-app reloads the mods. It never touches `settings.json` or

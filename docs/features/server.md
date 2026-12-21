@@ -78,7 +78,7 @@ names it. With no vibestd running it says so and exits 0. An agent runs it as th
 
 ## D14. Request counts
 
-`vibest doctor` shows the requests vibestd answered since it started, most frequent first, each as a count with its method, route as the API declares it (`/api/session/:id`; a path no route matches counts as `(unmatched)`) and status.
+`vibest doctor --verbose` shows the requests vibestd answered since it started, most frequent first, each as a count with its method, route as the API declares it (`/api/session/:id`; a path no route matches counts as `(unmatched)`) and status.
 
 ## D15. Memory does not grow with use
 

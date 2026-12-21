@@ -3,7 +3,7 @@ import fs from "node:fs"
 import os from "node:os"
 import path from "node:path"
 
-import { detectPlatformTarget, PLATFORM_TARGETS } from "@vibest/cli/platform-target"
+import { detectPlatformTarget, findTarget, PLATFORM_TARGETS } from "@vibest/cli/platform-target"
 import { Predicate, Schema } from "effect"
 
 const [version, flag, flagDir, scope] = process.argv.slice(2)
@@ -48,6 +48,9 @@ const Dependencies = Schema.optional(Schema.Record(Schema.String, Schema.String)
 const Manifest = Schema.Struct({
   name: Schema.String,
   version: Schema.String,
+  os: Schema.optional(Schema.Array(Schema.String)),
+  cpu: Schema.optional(Schema.Array(Schema.String)),
+  libc: Schema.optional(Schema.Array(Schema.String)),
   files: Schema.optional(Schema.Array(Schema.String)),
   bin: Schema.optional(Schema.Union([Schema.String, Schema.Record(Schema.String, Schema.String)])),
   main: Schema.optional(Schema.String),
@@ -122,6 +125,21 @@ for (const tgz of fs.readdirSync(packs).filter((f) => f.endsWith(".tgz"))) {
   if (manifest.name.startsWith("@vibest/cli-")) {
     has("bin/vibest", "entrypoint binary")
     has("libexec/vibestd", "vibestd binary")
+
+    const expected = findTarget(manifest.name.slice("@vibest/cli-".length))
+
+    if (expected) {
+      if (manifest.os?.join(",") !== expected.os)
+        errors.push(`${manifest.name}: os is ${JSON.stringify(manifest.os)}, not [${JSON.stringify(expected.os)}]`)
+
+      if (manifest.cpu?.join(",") !== expected.cpu)
+        errors.push(`${manifest.name}: cpu is ${JSON.stringify(manifest.cpu)}, not [${JSON.stringify(expected.cpu)}]`)
+
+      const expectedLibc = expected.libc ? [expected.libc] : undefined
+
+      if (manifest.libc?.join(",") !== expectedLibc?.join(","))
+        errors.push(`${manifest.name}: libc is ${JSON.stringify(manifest.libc)}, not ${JSON.stringify(expectedLibc)}`)
+    }
   }
 
   if (libraries.includes(manifest.name)) {

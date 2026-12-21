@@ -43,6 +43,7 @@ const statusText = (t: Theme, status: AgentStatus): Element =>
   readable("status", statusLabel(status)).flex_none().text_size(META).text_color(t[STATUS_TONE[status]])
 
 const AGENT_TILE = 20
+const TAG_ICON = 12
 
 const agentIcon = (harness: string): Element => toolTile(harnessVisual(harness, []).icon, AGENT_TILE)
 
@@ -65,7 +66,7 @@ const issueTag = (t: Theme, issue: VibestIssue, agent: string): Element =>
       cx.stop_propagation()
       showPanelTab("issues")
     })
-    .child(statusIcon(t, issue.status))
+    .child(statusIcon(t, issue.status, TAG_ICON))
     .child(div().text_color(t.muted).child(`I-${issue.number}`))
 
 const agentCard = (

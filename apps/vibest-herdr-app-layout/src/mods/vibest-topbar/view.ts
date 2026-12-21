@@ -9,9 +9,10 @@ import { RIGHT_PANEL } from "../../shared/layout-tree.ts"
 import { machineIcon } from "../../shared/machine-icons.ts"
 import { badged } from "../../shared/mark-tile.ts"
 import { EDGE } from "../../shared/metrics.ts"
+import { showSidebarButton } from "../../shared/sidebar-toggle.ts"
 import { BODY } from "../../shared/text-size.ts"
 import type { Theme } from "../../shared/theme-colors.ts"
-import { cardTab, RADIUS_SMALL } from "../../shared/tokens.ts"
+import { cardTab, RADIUS_SMALL, TAB_HEIGHT } from "../../shared/tokens.ts"
 import { toolTile } from "../../shared/tool-tile.ts"
 import type { TopbarState, TopbarTab } from "./topbar-state.ts"
 
@@ -34,7 +35,6 @@ export interface TopbarUi {
 
 const CLOSE_BOX = 18
 const CLOSE_ICON = 12
-const TAB_HEIGHT = 28
 const TAB_WIDTH = 152
 const DOT = 8
 const HARNESS_TILE = 18
@@ -79,9 +79,20 @@ const trailingSlot = (
   active: boolean,
   hovered: boolean,
   closable: boolean,
+  machine: string | null,
   ui: TopbarUi,
 ): Element => {
   if (closable && hovered) return closeButton(t, tab, (cx) => ui.close(tab, cx))
+
+  if (machine !== null)
+    return div()
+      .size(CLOSE_BOX)
+      .flex_none()
+      .flex()
+      .items_center()
+      .justify_center()
+      .text_color(active ? t.muted : t.dim)
+      .child(svg(machine).size(INLINE_ICON))
 
   if (closable && active) return closeButton(t, tab, (cx) => ui.close(tab, cx))
 
@@ -118,16 +129,8 @@ const tabElement = (t: Theme, tab: TopbarTab, ui: TopbarUi): Element => {
       el.child(badged(HARNESS_TILE, toolTile(harness!.icon, HARNESS_TILE), badge, active ? t.selected : t.background)),
     )
     .when(harness === null && badge !== null, (el) => el.child(div().size(DOT).flex_none().rounded_full().bg(badge!)))
-    .when(tabIcon !== null, (el) =>
-      el.child(
-        svg(tabIcon)
-          .size(INLINE_ICON)
-          .flex_none()
-          .text_color(active ? t.muted : t.dim),
-      ),
-    )
     .child(div().flex_1().min_w(0).truncate().child(tab.title))
-    .child(trailingSlot(t, tab, active, hovered, closable, ui))
+    .child(trailingSlot(t, tab, active, hovered, closable, tabIcon, ui))
     .map((el) => h_flex().id(`ws-tab-wrap-${tab.key}`).flex_none().tooltip(tab.controlName).child(el))
 }
 
@@ -142,13 +145,7 @@ export const topbarView = (t: Theme, state: TopbarState, win: TopbarWindow, ui: 
     .items_center()
     .bg(t.background)
     .text_size(BODY)
-    .when(state.sidebarHidden, (el) =>
-      el.child(
-        iconButton(t, "toggle-sidebar", "mods/vibest-topbar/panel-left-open.svg", "Show sidebar", () =>
-          run("layout.toggle", { id: "sidebar" }),
-        ),
-      ),
-    )
+    .when(state.sidebarHidden, (el) => el.child(showSidebarButton(t, "toggle-sidebar")))
     .when(state.tabs.length > 0, (el) =>
       el.child(
         h_flex()

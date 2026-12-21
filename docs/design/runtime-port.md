@@ -205,8 +205,8 @@ the runtime owns its connections to its product.
   the ready timeout ends it `not_started`. Every harness has one: Claude, Pi and grok take `--` (Claude's
   `--allowedTools` would otherwise swallow the message), agy `--prompt-interactive`. A start never waits for a ready
   report first, and messages to a running process keep their own delivery (typed or pulled). When `vibest upgrade`
-  stops a process on an outdated integration, it queues the continue notice as an input; Dispatch resumes the same
-  harness session with it as the launch's first message, and the process continues the interrupted work. The entry session's first input (`ENTRY_FIRST_INPUT` in `session/entry.ts`, given to a harness that takes
+  stops a process on an outdated integration, it queues the continue notice as an input for a root session only; Dispatch resumes the same
+  harness session with it as the launch's first message, and the process continues the interrupted work. A child resumes on its next message. The entry session's first input (`ENTRY_FIRST_INPUT` in `session/entry.ts`, given to a harness that takes
   the system prompt in a prompt) is in its launch argv the same way: `startEntry` opens its execution with the
   process, and `entryCommand` builds the line with `Harness.harnessArgv`.
 - Every start names its process: every launch line is `env VIBEST_PROCESS_ID=<n> <identity pairs> <command>`

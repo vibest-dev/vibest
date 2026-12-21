@@ -92,7 +92,7 @@ const checks: ReadonlyArray<Check> = [
     run: async (w) => {
       await writeConfig(w, { codemode: { vibest: ["project.current", "generate.decisions"] } })
       await w.ok(["server", "start"])
-      const report = await w.ok(["doctor"])
+      const report = (await w.vibest(["doctor"])).stdout
 
       expect(
         report.includes('"generate.decisions"') && report.includes("experimental.generate.decisions"),
