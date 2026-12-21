@@ -1,12 +1,12 @@
 import { Link } from "@tanstack/react-router"
+import type { VibestAutomation } from "@vibest/app-api/api"
+import { useAutomations, useGroups, usePause } from "@vibest/app-api/project-data"
 import type { Automation } from "@vibest/schema/automation"
 import { relativeTime } from "@vibest/state/vibest-model"
 import { Button, Inline, Page, Stack, Text, Tile } from "@vibest/ui"
 import { TimerIcon } from "lucide-react"
 
-import type { VibestAutomation } from "../api.ts"
 import { EmptyState } from "./common.tsx"
-import { useAutomations, useGroups, usePause } from "./project-data.ts"
 
 export const triggerText = (trigger: typeof Automation.Trigger.Encoded): string => {
   switch (trigger.type) {

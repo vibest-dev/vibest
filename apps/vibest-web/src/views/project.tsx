@@ -1,4 +1,5 @@
 import { Link } from "@tanstack/react-router"
+import { useLive } from "@vibest/app-api/context"
 import {
   type AgentCard,
   firstBranch,
@@ -39,7 +40,6 @@ import {
 } from "lucide-react"
 import { useEffect } from "react"
 
-import { useLive } from "../app.tsx"
 import { EmptyState, MachineChip, NotFound, Overview, StatusWord } from "./common.tsx"
 import {
   issueOwner,

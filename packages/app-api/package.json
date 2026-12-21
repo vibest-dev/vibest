@@ -1,0 +1,30 @@
+{
+  "name": "@vibest/app-api",
+  "private": true,
+  "description": "The Effect HttpApi client, live event store and transcript pages shared by the web UI and the phone app.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "exports": {
+    "./*": "./src/*.ts"
+  },
+  "scripts": {
+    "typecheck": "tsrs --noEmit --fast",
+    "test": "bun ./node_modules/vitest/vitest.mjs run --config @vibest/vitest/config packages/app-api",
+    "lint": "cd ../.. && oxlint packages/app-api"
+  },
+  "dependencies": {
+    "@tanstack/react-query": "5.108.9",
+    "@vibest/protocol": "workspace:*",
+    "@vibest/schema": "workspace:*",
+    "@vibest/state": "workspace:*",
+    "effect": "catalog:",
+    "react": "19.3.1"
+  },
+  "devDependencies": {
+    "@types/react": "19.3.4",
+    "@vibest/a2ui": "workspace:*",
+    "@vibest/typescript": "workspace:*",
+    "@vibest/vitest": "workspace:*",
+    "vitest": "catalog:"
+  }
+}

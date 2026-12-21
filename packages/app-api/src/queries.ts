@@ -35,6 +35,8 @@ export const invalidateFor =
         client.removeQueries({ queryKey: automationsKey(item.environmentId), type: "inactive" })
         void client.invalidateQueries({ queryKey: ["attention", item.environmentId] })
         void client.invalidateQueries({ queryKey: ["issues", item.environmentId] })
+        void client.invalidateQueries({ queryKey: ["issue", item.environmentId] })
+        void client.invalidateQueries({ queryKey: ["session", item.environmentId] })
         void client.invalidateQueries({ queryKey: automationsKey(item.environmentId) })
 
         return

@@ -1,0 +1,18 @@
+{
+  "expo": {
+    "name": "vibest",
+    "slug": "vibest-mobile",
+    "scheme": "vibest",
+    "version": "0.0.1",
+    "orientation": "portrait",
+    "userInterfaceStyle": "automatic",
+    "ios": {
+      "bundleIdentifier": "dev.vibest.mobile",
+      "supportsTablet": true
+    },
+    "android": {
+      "package": "dev.vibest.mobile"
+    },
+    "plugins": ["expo-secure-store", "expo-router"]
+  }
+}

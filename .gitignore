@@ -1,6 +1,8 @@
 node_modules/
 apps/vibest-desktop/target/
 dist/
+.expo/
+
 go/vibest
 .turbo/
 .cache/

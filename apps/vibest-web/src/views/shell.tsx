@@ -1,4 +1,5 @@
 import { Link, Outlet, useMatches } from "@tanstack/react-router"
+import { useLive } from "@vibest/app-api/context"
 import { otherEnvironments, type ProjectGroup } from "@vibest/state/project-groups"
 import { projectMark } from "@vibest/state/project-mark"
 import { projectStatus } from "@vibest/state/project-status"
@@ -37,7 +38,6 @@ import {
 } from "@vibest/ui"
 import { FolderIcon, InboxIcon, MonitorIcon, PlusIcon, TimerIcon } from "lucide-react"
 
-import { useLive } from "../app.tsx"
 import { StatusWord } from "./common.tsx"
 import { projectLink, useGroups, useOpenAttention } from "./project-data.ts"
 import { ProjectTabs } from "./project.tsx"

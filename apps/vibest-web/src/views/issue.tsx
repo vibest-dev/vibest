@@ -1,4 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import { useApp, useLive } from "@vibest/app-api/context"
+import { issueKey, issuesKey } from "@vibest/app-api/queries"
 import { ISSUE_ORDER, issueLabel, type VibestIssueStatus } from "@vibest/state/project-focus"
 import {
   Inline,
@@ -17,8 +19,6 @@ import {
 } from "@vibest/ui"
 import { useEffect } from "react"
 
-import { useApp, useLive } from "../app.tsx"
-import { issueKey, issuesKey } from "../queries.ts"
 import { NotFound } from "./common.tsx"
 import { cardOf, issueOwner, ownerOf, rememberProject, useGroup, useProjectData } from "./project-data.ts"
 import { AgentTile, IssueIcon } from "./project.tsx"

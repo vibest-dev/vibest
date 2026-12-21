@@ -1,7 +1,7 @@
 import type { Transcript as Schema } from "@vibest/schema/transcript"
 import { useCallback, useEffect, useRef, useState } from "react"
 
-import { useApp } from "../app.tsx"
+import { useApp } from "./context.ts"
 
 type Message = Schema.Message
 
@@ -121,12 +121,10 @@ export const useTranscript = (sessionId: string, environmentId: string) => {
     readNewer()
 
     return live.hear((item) => {
-      if (
-        item.type === "session.transcript.changed" &&
-        item.environmentId === environmentId &&
-        item.data.sessionId === sessionId
-      )
-        readNewer()
+      if (item.environmentId !== environmentId) return
+
+      if (item.type === "server.connected") readNewer()
+      else if (item.type === "session.transcript.changed" && item.data.sessionId === sessionId) readNewer()
     })
   }, [live, readNewer, environmentId, sessionId])
 
@@ -137,7 +135,7 @@ export const useTranscript = (sessionId: string, environmentId: string) => {
 
     const at = known.echoes.lastIndexOf(text)
 
-    if (at !== -1) commit({ ...known, echoes: known.echoes.toSpliced(at, 1) })
+    if (at !== -1) commit({ ...known, echoes: known.echoes.filter((_, i) => i !== at) })
   }, [])
 
   return { transcript, failed, loadOlder, echo, unecho }

@@ -1,31 +1,13 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
+import type { QueryClient } from "@tanstack/react-query"
 import { createRouter, type RouterHistory, RouterProvider } from "@tanstack/react-router"
-import type { WatchedState } from "@vibest/state/vibest-model"
-import { createContext, useContext, useSyncExternalStore } from "react"
+import { AppProvider, type Notify, type Services } from "@vibest/app-api/context"
+import { toastManager } from "@vibest/ui"
 
-import type { Api } from "./api.ts"
-import type { LiveStore } from "./live.ts"
 import { routeTree } from "./routeTree.gen.ts"
 
-export interface AppServices {
-  readonly api: Api
-  readonly live: LiveStore
-}
-
-const AppContext = createContext<AppServices | null>(null)
-
-export const useApp = (): AppServices => {
-  const app = useContext(AppContext)
-
-  if (app === null) throw new Error("useApp outside App")
-
-  return app
-}
-
-export const useLive = <T,>(select: (state: WatchedState) => T): T => {
-  const { live } = useApp()
-
-  return useSyncExternalStore(live.subscribe, () => select(live.getSnapshot()))
+export const toasts: Notify = {
+  done: (title) => toastManager.add({ title, type: "success" }),
+  failed: (title, error) => toastManager.add({ title, description: String(error), type: "error" }),
 }
 
 const MAIN_SCROLL = "[data-scroll-restoration-id=main]"
@@ -45,23 +27,18 @@ declare module "@tanstack/react-router" {
   }
 }
 
-export const newQueryClient = () =>
-  new QueryClient({ defaultOptions: { queries: { staleTime: Number.POSITIVE_INFINITY, retry: 1 } } })
-
 export function App({
   services,
   queryClient,
   router,
 }: {
-  services: AppServices
+  services: Services
   queryClient: QueryClient
   router: ReturnType<typeof createAppRouter>
 }) {
   return (
-    <AppContext value={services}>
-      <QueryClientProvider client={queryClient}>
-        <RouterProvider router={router} />
-      </QueryClientProvider>
-    </AppContext>
+    <AppProvider queryClient={queryClient} services={services}>
+      <RouterProvider router={router} />
+    </AppProvider>
   )
 }

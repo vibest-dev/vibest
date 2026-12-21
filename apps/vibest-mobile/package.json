@@ -1,0 +1,53 @@
+{
+  "name": "@vibest/mobile",
+  "private": true,
+  "license": "Apache-2.0",
+  "main": "expo-router/entry",
+  "scripts": {
+    "dev": "expo start",
+    "web": "expo start --web",
+    "ios": "expo run:ios",
+    "android": "expo run:android",
+    "typecheck": "tsrs --noEmit --fast",
+    "test": "bun ./node_modules/vitest/vitest.mjs run --config vitest.config.ts apps/vibest-mobile",
+    "lint": "cd ../.. && oxlint apps/vibest-mobile"
+  },
+  "dependencies": {
+    "@expo/ui": "~58.2.0",
+    "@legendapp/list": "3.10.0",
+    "@tanstack/react-query": "5.108.9",
+    "@vibest/app-api": "workspace:*",
+    "@vibest/schema": "workspace:*",
+    "@vibest/state": "workspace:*",
+    "effect": "catalog:",
+    "expo": "58.1.4",
+    "expo-constants": "~58.0.16",
+    "expo-haptics": "~58.0.8",
+    "expo-linking": "~58.0.17",
+    "expo-router": "~58.1.1",
+    "expo-secure-store": "~58.0.3",
+    "expo-status-bar": "~58.0.3",
+    "expo-symbols": "~58.0.5",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "react-native": "0.88.2",
+    "react-native-safe-area-context": "~5.11.1",
+    "react-native-screens": "~4.31.0",
+    "react-native-web": "^0.21.2"
+  },
+  "devDependencies": {
+    "@expo/metro-runtime": "~58.0.17",
+    "@testing-library/dom": "10.4.2",
+    "@testing-library/react": "16.3.3",
+    "@testing-library/user-event": "14.6.15",
+    "@types/react": "19.3.4",
+    "@vibest/typescript": "workspace:*",
+    "@vibest/vitest": "workspace:*",
+    "@vitejs/plugin-react": "6.3.1",
+    "babel-preset-expo": "~58.0.26",
+    "happy-dom": "21.0.4",
+    "typescript": "7.0.2",
+    "vite": "8.3.4",
+    "vitest": "catalog:"
+  }
+}
