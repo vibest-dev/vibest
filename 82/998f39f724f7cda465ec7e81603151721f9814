@@ -1,0 +1,60 @@
+apps/vibest-herdr-app-layout/src/mods/vibest-sidebar/projects-view.ts
+  s_47466ee1d58135::t_8732257b23795e 33
+  s_47466ee1d58135::t_41ec000a11e106 245-257
+apps/vibest-herdr-app-layout/src/mods/vibest-sidebar/projects.ts
+  s_47466ee1d58135::t_cfbd5aafc6949f 79-82
+packages/server/src/environment/line.ts
+  s_47466ee1d58135::t_9551b02fcccd81 146,154-160
+  s_47466ee1d58135::t_b5454c4e9e68dd 145
+  s_47466ee1d58135::t_201544c47c75d0 147-153
+packages/cli/test/integration/server/event-relay.test.ts
+  s_47466ee1d58135::t_cc7d9646dfc352 1-3
+  s_47466ee1d58135::t_0465b6ff91628f 479
+  s_47466ee1d58135::t_201544c47c75d0 4,473-478,480-481,483-485,487-499,501-502,504-507,509-513
+  s_47466ee1d58135::t_b26cf14f34358f 482
+  s_47466ee1d58135::t_bf45e6a5a8b3f0 486,500,503,508,514-515
+apps/vibest-herdr-app-layout/src/mods/vibest-sidebar/machine-links.test.ts
+  s_47466ee1d58135::t_5ac826c443869c 36-37,50-52,58-59
+  s_47466ee1d58135::t_201544c47c75d0 38-49,53-57
+  s_47466ee1d58135::t_37b95c8ece06a4 31
+apps/vibest-herdr-app-layout/src/mods/vibest-sidebar/machine-links.ts
+  s_47466ee1d58135::t_1ce53d9d2de839 34
+  s_47466ee1d58135::t_1036407a67f4f6 11
+  s_47466ee1d58135::t_c9301c2f36ec83 20-22
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.0",
+  "base_commit_sha": "82998f39f724f7cda465ec7e81603151721f9814",
+  "prompts": {},
+  "sessions": {
+    "s_47466ee1d58135": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "cd3ac7c2-be26-448d-8845-846db417ec95",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  },
+  "trace_turns": {
+    "t_0465b6ff91628f": 63,
+    "t_05819192bbd588": 63,
+    "t_1036407a67f4f6": 63,
+    "t_182b868e41d554": 63,
+    "t_1ce53d9d2de839": 63,
+    "t_201544c47c75d0": 63,
+    "t_339d00f0862f01": 63,
+    "t_37b95c8ece06a4": 63,
+    "t_41ec000a11e106": 63,
+    "t_5ac826c443869c": 63,
+    "t_8732257b23795e": 63,
+    "t_b26cf14f34358f": 63,
+    "t_b5454c4e9e68dd": 63,
+    "t_bf45e6a5a8b3f0": 63,
+    "t_c9301c2f36ec83": 63,
+    "t_cc7d9646dfc352": 63,
+    "t_cfbd5aafc6949f": 63,
+    "t_e8d45c21032f23": 63
+  }
+}
