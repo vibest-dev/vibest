@@ -1,6 +1,6 @@
 //! The connection to vibestd, as the web's LiveStore and its query invalidation do it (apps/vibest-web/src/live.ts,
 //! queries.ts): subscribe to the event stream, read the inventory, read an environment's lists on its
-//! `server.connected`, apply events through the state port, refetch attention, issues and automations where the web does, and on
+//! `server.connected`, apply events through the state port, apply `attention.updated` rows to the attention read, and on
 //! stream end show "Reconnecting to vibest…", wait and start again. Each change is published as a shared [`Snapshot`];
 //! an event that changes nothing publishes nothing.
 //!
@@ -12,7 +12,7 @@ use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use tokio::sync::{Notify, watch};
-use vibest_api::types::{AttentionInfo, AutomationInfo, Event, IssueInfo};
+use vibest_api::types::{AttentionInfo, AttentionInfoResolvedAt, AutomationInfo, Event, IssueInfo};
 use vibest_state::Watched;
 use vibest_state::watch::{RECONNECTING, apply_event, apply_lists, empty_state, with_inventory};
 
@@ -165,7 +165,6 @@ impl<A: Api> Live<A> {
             Event::ServerConnected(e) => return self.read(&e.environment_id).await.then_some(true),
             Event::ProjectUpdated(e) => {
                 let (environment_id, project_id) = (e.environment_id.as_str(), e.data.project.project_id.as_str());
-                self.refresh_attention(environment_id, project_id).await;
                 self.read_automations(environment_id).await;
                 // A project added after its environment's lists were read (`vibest project add`).
                 let key = (environment_id.to_string(), project_id.to_string());
@@ -173,9 +172,18 @@ impl<A: Api> Live<A> {
                     self.read_issues(environment_id, project_id).await;
                 }
             }
-            Event::SessionUpdated(e) => {
-                self.refresh_attention(&e.environment_id, &e.data.session.project_id)
-                    .await
+            Event::AttentionUpdated(e) => {
+                let item = &e.data.attention;
+                let list = self
+                    .snapshot
+                    .attention
+                    .entry((e.environment_id.to_string(), item.project_id.to_string()))
+                    .or_default();
+                list.retain(|each| each.attention_id != item.attention_id);
+                if matches!(item.resolved_at, AttentionInfoResolvedAt::Null) {
+                    list.insert(0, item.clone());
+                }
+                return Some(true);
             }
             _ => {}
         }

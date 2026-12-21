@@ -2,10 +2,12 @@ import { Automation } from "@vibest/schema/automation"
 import { LayerNode } from "@vibest/util/layer-node"
 import { Context, Effect, Layer } from "effect"
 
+import { AutomationChanged, Bus } from "../bus.ts"
 import { Database } from "../database/database.ts"
 import {
   automationSql,
   type AutomationRow,
+  type Edit,
   type InsertAutomationRow,
   type ListFilter,
   type ResumePatch,
@@ -19,6 +21,10 @@ export * as AutomationStore from "./store.ts"
 export const make = Effect.gen(function* () {
   const { sql } = yield* Database.Service
   const queries = automationSql(sql)
+  const bus = yield* Bus.Service
+
+  const changed = (row: Pick<AutomationRow, "id" | "projectId">) =>
+    bus.publish(AutomationChanged, { automationId: row.id, projectId: row.projectId })
 
   const getRow = Effect.fn("AutomationStore.getRow")(queries.get, Effect.orDie)
 
@@ -50,6 +56,7 @@ export const make = Effect.gen(function* () {
     create: Effect.fn("AutomationStore.create")(function* (row: InsertAutomationRow) {
       yield* queries.insert(row).pipe(Effect.orDie)
       const inserted = yield* getRow(row.id)
+      yield* changed(row)
 
       return toInfo(inserted!)
     }),
@@ -59,6 +66,7 @@ export const make = Effect.gen(function* () {
 
       if (existing.status !== "active") return toInfo(existing)
       yield* queries.pause(existing.id, now).pipe(Effect.orDie)
+      yield* changed(existing)
 
       return toInfo(yield* requireRow(existing.id))
     }),
@@ -68,21 +76,34 @@ export const make = Effect.gen(function* () {
 
       if (existing.status !== "paused") return toInfo(existing)
       yield* queries.resume(existing.id, patch).pipe(Effect.orDie)
+      yield* changed(existing)
 
       return toInfo(yield* requireRow(existing.id))
     }),
 
-    edit: Effect.fn("AutomationStore.edit")(queries.edit, Effect.orDie),
+    edit: Effect.fn("AutomationStore.edit")(function* (
+      row: Pick<AutomationRow, "id" | "projectId">,
+      patch: Edit,
+      now: number,
+    ) {
+      yield* queries.edit(row.id, patch, now).pipe(Effect.orDie)
+      yield* changed(row)
+    }),
 
     remove: Effect.fn("AutomationStore.remove")(function* (id: string) {
       const existing = yield* requireRow(id)
       yield* queries.remove(existing.id).pipe(Effect.orDie)
+      yield* changed(existing)
     }),
 
-    settle: Effect.fn("AutomationStore.settle")(
-      (row: Pick<AutomationRow, "id" | "runCount">, patch: SettlePatch, options?: SettleOptions) =>
-        queries.settle(row, patch, options).pipe(Effect.orDie),
-    ),
+    settle: Effect.fn("AutomationStore.settle")(function* (
+      row: Pick<AutomationRow, "id" | "projectId" | "runCount">,
+      patch: SettlePatch,
+      options?: SettleOptions,
+    ) {
+      yield* queries.settle(row, patch, options).pipe(Effect.orDie)
+      yield* changed(row)
+    }),
 
     nextDue: Effect.fn("AutomationStore.nextDue")(queries.nextDue, Effect.orDie),
 
@@ -106,5 +127,5 @@ export const layer = Layer.effect(Service, make)
 export const node = LayerNode.make({
   service: Service,
   layer,
-  deps: [Database.node],
+  deps: [Database.node, Bus.node],
 })

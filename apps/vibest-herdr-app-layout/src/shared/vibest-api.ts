@@ -19,12 +19,15 @@ const routes = <const R extends { readonly [Id in keyof R]: Route<Id> }>(table: 
 
 const ROUTES = routes({
   "attention.list": ["GET", "/api/attention"],
+  "attention.resolve": ["POST", "/api/attention/resolve"],
+  "experimental.attention.ui": ["GET", "/api/experimental/attention/:attentionId/ui"],
   "automation.list": ["GET", "/api/automation"],
   "automation.pause": ["POST", "/api/automation/:automationId/pause"],
   "automation.resume": ["POST", "/api/automation/:automationId/resume"],
   "automation.runNow": ["POST", "/api/automation/:automationId/run-now"],
   "event.subscribe": ["GET", "/api/event"],
   "harness.list": ["GET", "/api/harness"],
+  "issue.get": ["GET", "/api/issue/:issueId"],
   "issue.list": ["GET", "/api/issue"],
   "issue.update": ["PATCH", "/api/issue/:issueId"],
   "environment.list": ["GET", "/api/environment"],

@@ -237,6 +237,33 @@ export const issueUpdated = (n: number, next: typeof Issue.Info.Encoded) =>
     data: { issue: next },
   })
 
+export const attentionUpdated = (n: number, next: typeof Attention.Info.Encoded) =>
+  decode({
+    eventId: `evt_${String(n).padStart(12, "0")}TestTestTestTe`,
+    createdAt: n,
+    environmentId: LOCAL,
+    type: "attention.updated",
+    data: { attention: next },
+  })
+
+export const automationUpdated = (n: number, next: typeof automation) =>
+  decode({
+    eventId: `evt_${String(n).padStart(12, "0")}TestTestTestTe`,
+    createdAt: n,
+    environmentId: LOCAL,
+    type: "automation.updated",
+    data: { automation: next },
+  })
+
+export const automationRemoved = (n: number, automationId: string) =>
+  decode({
+    eventId: `evt_${String(n).padStart(12, "0")}TestTestTestTe`,
+    createdAt: n,
+    environmentId: LOCAL,
+    type: "automation.removed",
+    data: { automationId, projectId: automation.projectId },
+  })
+
 export const sessionUpdated = (n: number, next: (typeof sessions)[number]) =>
   decode({
     eventId: `evt_${String(n).padStart(12, "0")}TestTestTestTe`,

@@ -330,6 +330,75 @@ describe("the event stream", () => {
   )
 
   test(
+    "an attention item arrives as an attention.updated row when it opens and again with resolvedAt when it is resolved",
+    Effect.gen(function* () {
+      const { repo, project, entryClient } = yield* withEntry
+      const { next } = yield* watching(repo)
+      yield* next(isSnapshot)
+
+      const opened = yield* entryClient["server.attention"]["attention.open"]({
+        headers: {},
+        payload: { summary: "pick a or b" },
+      })
+
+      const isRow = (e: WatchEvent): e is Of<"attention.updated"> =>
+        e.type === "attention.updated" && e.data.attention.attentionId === opened.attentionId
+
+      const open = yield* next(isRow)
+
+      assert.strictEqual(open.data.attention.projectId, project)
+      assert.isNull(open.data.attention.resolvedAt)
+
+      yield* entryClient["server.attention"]["attention.resolve"]({
+        headers: {},
+        payload: { attentionId: opened.attentionId },
+      })
+
+      const resolved = yield* next(isRow)
+
+      assert.isNotNull(resolved.data.attention.resolvedAt)
+    }),
+  )
+
+  test(
+    "an automation arrives as automation.updated rows when it is created and paused, and automation.removed when it is removed",
+    Effect.gen(function* () {
+      const { repo, project, entryClient } = yield* withEntry
+      const { next } = yield* watching(repo)
+      yield* next(isSnapshot)
+
+      const created = yield* entryClient["server.automation"]["automation.create"]({
+        headers: {},
+        payload: {
+          name: "on-the-stream",
+          trigger: { type: "every", every: "5 minutes" },
+          action: { type: "prompt", prompt: "tick" },
+        },
+      })
+
+      const isUpdated = (e: WatchEvent): e is Of<"automation.updated"> =>
+        e.type === "automation.updated" && e.data.automation.automationId === created.automationId
+
+      const first = yield* next(isUpdated)
+
+      assert.strictEqual(first.data.automation.projectId, project)
+      assert.strictEqual(first.data.automation.status, "active")
+
+      yield* entryClient["server.automation"]["automation.pause"]({ params: { automationId: created.automationId } })
+      assert.strictEqual((yield* next(isUpdated)).data.automation.status, "paused")
+
+      yield* entryClient["server.automation"]["automation.remove"]({ params: { automationId: created.automationId } })
+
+      const removed = yield* next(
+        (e): e is Of<"automation.removed"> =>
+          e.type === "automation.removed" && e.data.automationId === created.automationId,
+      )
+
+      assert.strictEqual(removed.data.projectId, project)
+    }),
+  )
+
+  test(
     "a root session's event stream carries its own project's rows, not another project's",
     Effect.gen(function* () {
       const { entryClient } = yield* withEntry

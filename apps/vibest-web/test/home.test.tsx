@@ -8,8 +8,11 @@ import {
   ASK,
   ask,
   ASKER,
+  attentionUpdated,
   AUTOMATION,
   automation,
+  automationRemoved,
+  automationUpdated,
   connected,
   FINISHER,
   issue,
@@ -122,20 +125,54 @@ describe("Home and Overview", () => {
     expect(screen.getByText("1 open request")).toBeDefined()
   })
 
-  it("reads automations again each time the Automation page opens", async () => {
+  it("applies automation rows from the stream to the Automation page without reading the list again", async () => {
+    const app = open("/automation")
+
+    await waitForConnection(app)
+    app.push(connected(1))
+    await screen.findByText("PR gate")
+
+    const reads = app.calls.filter((c) => c.route === "GET /api/automation").length
+
+    app.push(automationUpdated(2, { ...automation, name: "Nightly check", updatedAt: 2 }))
+    expect(await screen.findByText("Nightly check")).toBeDefined()
+
+    app.push(automationRemoved(3, AUTOMATION))
+    await waitFor(() => expect(screen.queryByText("Nightly check")).toBeNull())
+    expect(app.calls.filter((c) => c.route === "GET /api/automation")).toHaveLength(reads)
+  })
+
+  it("reads the automation list again after a reconnect instead of trusting a row applied to the old one", async () => {
     const answers = recorded()
     const app = open("/automation", answers)
 
     await waitForConnection(app)
     app.push(connected(1))
     await screen.findByText("PR gate")
-
-    answers.set("GET /api/automation", { data: [{ ...automation, name: "Nightly check" }], cursor: {} })
     await userEvent.click(screen.getByRole("link", { name: "Attention" }))
     await screen.findByText("1 open request")
+
+    app.drop()
+    await waitForConnection(app, 2)
+    answers.set("GET /api/automation", { data: [{ ...automation, name: "Nightly check" }], cursor: {} })
+    app.push(connected(2))
+    app.push(automationUpdated(3, { ...automation, name: "Row only", updatedAt: 3 }))
     await userEvent.click(screen.getByRole("link", { name: "Automation" }))
 
     expect(await screen.findByText("Nightly check")).toBeDefined()
+    expect(screen.queryByText("Row only")).toBeNull()
+  })
+
+  it("drops a request from Attention when its attention.updated row says it was resolved", async () => {
+    const app = open("/attention")
+
+    await waitForConnection(app)
+    app.push(connected(1))
+    await screen.findByText("Approve the web UI spec?")
+
+    app.push(attentionUpdated(2, { ...ask, updatedAt: 2, resolvedAt: 2 }))
+
+    await waitFor(() => expect(screen.queryByText("Approve the web UI spec?")).toBeNull())
   })
 
   it("lists automations and pauses one", async () => {

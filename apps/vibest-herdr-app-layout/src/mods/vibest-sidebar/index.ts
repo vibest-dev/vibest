@@ -1,11 +1,9 @@
 import { ScrollHandle } from "gpui-base"
 import { type AsyncContext, type Context, type Element, View } from "gpui-kit"
-import { checking, nextCommand, window } from "herdr"
+import { checking, nextCommand } from "herdr"
 
 import { hubCounts } from "../../shared/hub-data.ts"
-import { HUB_REFRESH_MS, HubFeed } from "../../shared/hub-feed.ts"
-import { findNode } from "../../shared/layout-tree.ts"
-import { liveLayout } from "../../shared/live-layout.ts"
+import { HubFeed } from "../../shared/hub-feed.ts"
 import { hubPage } from "../../shared/session-ui.ts"
 import { switcherClosed } from "../../shared/switcher-signal.ts"
 import { themeColors } from "../../shared/theme-colors.ts"
@@ -34,10 +32,6 @@ export default class Sidebar extends View {
 
     if (checking()) return
 
-    cx.timer.every(HUB_REFRESH_MS, (tick) => {
-      if (window()?.visible !== false && (hubPage() !== null || !findNode(liveLayout(), "sidebar")?.hidden))
-        this.hub.refresh(tick, this.projects.feed.state)
-    })
     switcherClosed(null)
     cx.spawn(async (task) => {
       for (;;) this.command(await nextCommand(), task)
@@ -66,8 +60,6 @@ export default class Sidebar extends View {
     const theme = themeColors()
     const projectsView = new ProjectsView(theme, this.projects)
     const parts = projectsView.section(frame.groups, frame.linkRows, frame.note)
-
-    if (!checking() && this.hub.data === null) this.hub.refresh(this.cx, this.projects.feed.state)
 
     const counts = hubCounts(this.hub.data)
     const page = hubPage()

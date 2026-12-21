@@ -1,6 +1,7 @@
 import { Schema } from "effect"
 
 import { GuidedError } from "./error.ts"
+import { ephemeral } from "./event.ts"
 import { generatedId, ProjectId } from "./id.ts"
 import { Issue } from "./issue.ts"
 import { Id as SessionId } from "./session-id.ts"
@@ -54,6 +55,10 @@ export const Info = Schema.Struct({
 }).annotate({ identifier: "AttentionInfo" })
 
 export type Info = typeof Info.Type
+
+export const Event = {
+  Updated: ephemeral({ type: "attention.updated", schema: { attention: Info } }),
+}
 
 export const OpenInput = Schema.Struct({
   summary: Schema.String.annotate({ description: "What the user needs to decide or do" }),

@@ -387,7 +387,7 @@ describe("Automation core", () => {
           assert.strictEqual(afterRun.runCount, 1)
           assert.deepStrictEqual(afterRun.state, { completed: true })
 
-          const staleRow = { id: created.automationId, runCount: 0 }
+          const staleRow = { id: created.automationId, projectId: created.projectId, runCount: 0 }
           yield* store.settle(
             staleRow,
             { runCount: 99, state: { clobbered: true }, timeUpdated: 999 },
