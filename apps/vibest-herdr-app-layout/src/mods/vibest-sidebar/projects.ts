@@ -76,6 +76,10 @@ export class Projects implements ProjectsUi {
     cx.notify()
   }
 
+  upgrade(argv: readonly string[]): void {
+    run("tab.new", { name: argv.join(" "), argv: [...argv] })
+  }
+
   startAdded(groups: readonly ProjectGroup[]): void {
     const group = groups.find((g) =>
       g.members.some(

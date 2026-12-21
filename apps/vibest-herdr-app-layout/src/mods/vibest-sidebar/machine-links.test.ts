@@ -28,7 +28,32 @@ describe("machineLinkRows", () => {
         note: "Needs a login",
         why: "ssh refused the key",
         login: "vibest environment login id-mac-mini",
+        upgrade: null,
       },
+    ])
+  })
+
+  it("offers the upgrade command the reason names for an environment on another version", () => {
+    const rows = machineLinkRows([
+      environmentOf(
+        "id-a",
+        "a",
+        "needs_upgrade",
+        "a runs a vibest too old to answer server.ping; run vibest environment upgrade id-a",
+      ),
+      environmentOf(
+        "id-b",
+        "b",
+        "needs_upgrade",
+        "b runs vibest 0.0.9 (generation 40, this environment 39); update this environment (vibest upgrade)",
+      ),
+      environmentOf("id-c", "c", "needs_upgrade", "install one release on both environments"),
+    ])
+
+    expect(rows.map((row) => row.upgrade)).toEqual([
+      ["vibest", "environment", "upgrade", "id-a"],
+      ["vibest", "upgrade"],
+      null,
     ])
   })
 
