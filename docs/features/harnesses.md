@@ -26,7 +26,7 @@ after a failure) and lists again in the background when someone asks after that;
 (`not set` when unset), then a `Harnesses` section with one line per harness (`ready (10 models, default glm-5.4)`), a
 `Runtimes` section with one line per runtime with its name and version (`herdr 0.9.5`, `herdr-core 0.1.22`) and, for
 herdr, the state hook of each harness that can run on that same line, then the agents and plugins (built-in plugins
-counted, yours named). A problem is stated once, on its own line, with `Fix: <command or action>` on that same line. When
+counted, yours named). A problem is stated once, on its own line, with `Fix: <command or action>` on that same line; an outdated harness's or one that needs setup's Fix is its status argv joined (`vibest harness upgrade <id>`, `vibest harness setup <id>`). When
 one runtime is online with nothing failing, a runtime that is not installed or not started shows `not running (optional)` and is not an issue; a runtime that runs but cannot be used (an incompatible version) is an issue. Every issue carries a `Fix:`, a signed-out harness says `not signed in. Fix: run <harness> once and sign in`. A check vibestd does not answer is named as not checked and is an issue. The last line is the verdict:
 `✔ No issues found.`, or `✘ N issues: <short list>. Run the Fix lines above.`. The
 command exits 1 when there is at least one issue and 0 otherwise. `--json` prints the same report as one JSON object
@@ -122,10 +122,10 @@ changed, the hooks act only inside vibest sessions (vibest's skills are listed i
 ## H15. A harness older than its minimum version cannot start
 
 A harness definition may declare a minimum version (`version.min`; claude 2.1.333, agy 1.5.20, opencode 2.4.5). vibestd reads the
-installed version from the harness's `--version` output (at most 3 seconds; a version at or above the minimum is kept, an older or unreadable one is read again next time, so an update behind a shim is seen); a
+installed version of every installed harness, whether or not it declares a minimum, from the harness's `--version` output (at most 3 seconds; a version at or above the minimum is kept, an older or unreadable one is read again next time, so an update behind a shim is seen); a
 harness below its minimum shows unavailable in `vibest harness ls` and `vibest doctor` as
-`<id> <installed> is too old (requires >= <min>). Run <update command>` (or `Update <id> yourself` when the harness
-names no update command), and a session on it does not start. A version that cannot be read does not block.
+`<id> <installed> is too old (requires >= <min>). Run vibest harness upgrade <id>`, with `status.update` the argv
+`["vibest", "harness", "upgrade", "<id>"]` (H25), and a session on it does not start. A version that cannot be read does not block.
 `vibest harness ls` shows `version` and `minVersion`.
 
 ## H16. Grok Build (grok)
@@ -150,7 +150,7 @@ run. Prompts and turn ends of grok's own subagents are not reported as the sessi
 
 ## H18. OpenCode (opencode)
 
-`opencode` appears in `vibest harness ls` with its version (at least 2.4.5; `opencode upgrade` updates it) and its models in
+`opencode` appears in `vibest harness ls` with its version (at least 2.4.5; `vibest harness upgrade opencode` updates it) and its models in
 `vibest harness models opencode`, read from `opencode models --standalone` as `<provider>/<model>`. vibest never reads or writes
 OpenCode's own config or credential files and never signs in.
 
@@ -205,3 +205,29 @@ before launch with the reason its models could not be listed.
 
 A Pi root session reports its conversation when it starts. `/new`, `/resume` and `/fork` in its TUI each report the
 conversation they open before the next execution, and that execution runs in it, in the same vibest session.
+
+## H25. `vibest harness upgrade [<harness>]`
+
+vibestd works out how each installed harness was installed from the real path of the file it runs (after links) and puts
+the plan on `harness.get` and `harness.list` as `upgrade`: `{ type: "run", method, path, argv, env, directory }` or
+`{ type: "unknown", path, fix }`; a missing harness has none. The first match wins:
+
+| `method` | Real path                                         | Command                                                      |
+| -------- | ------------------------------------------------- | ------------------------------------------------------------ |
+| `mise`   | `/mise/installs/<tool>/` (not `node`)             | `mise upgrade <tool>`                                        |
+| `bun`    | `<home>/install/global/node_modules/<pkg>/`       | `<home>/bin/bun add -g <pkg>@latest` with `BUN_INSTALL`      |
+| `pnpm`   | `/pnpm/global/` or `/.pnpm/`                      | `<PNPM_HOME>/pnpm add -g <pkg>@latest` with `PNPM_HOME`      |
+| `npm`    | `<prefix>/lib/node_modules/<pkg>/`                | `<prefix>/bin/npm install -g --prefix <prefix> <pkg>@latest` |
+| `brew`   | `/Cellar/<name>/` or `/Caskroom/<name>/`          | `brew upgrade <name>` or `brew upgrade --cask <name>`        |
+| `self`   | a fragment of the definition's `selfUpdate.paths` | the located binary with `selfUpdate.args` (`claude update`)  |
+
+Anything else is `unknown`: vibest runs nothing and its fix is the harness's own update command, or "Update <path> with
+the tool that installed it". `vibest harness upgrade <harness>` prints the version and path, `Running: <command>`, runs
+the plan's argv with its env in its directory (the vibest home) in this terminal with no timeout, then reads the harness again:
+`<id> upgraded: <before> → <after>`, `<id>: already <version>`, `not upgraded` with the fix, or `failed` with the
+installer's exit code. When the version changed and sessions on the harness are running, it says they keep the old
+version until they end; it restarts nothing. With no harness it upgrades every installed one in `harness ls` order, goes
+on after a failure, and ends with `N upgraded, N already current, N not upgraded`. `--json` prints one
+`HarnessUpgrade` object (`ok`, `harnesses[]` with `id`, `state`, `method`, `path`, `command`, `before`, `after`,
+`exitCode`, `sessions`, `fix`) and sends the installer's own output to stderr. It exits 0 when every harness upgraded
+or was already current (or none is installed) and 1 otherwise. vibest never asks the network for the newest version.

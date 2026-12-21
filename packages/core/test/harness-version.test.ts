@@ -1,13 +1,14 @@
 import { assert, describe, it } from "@effect/vitest"
+import { Bus, HarnessChanged } from "@vibest/core/bus"
 import { pathsLayer } from "@vibest/core/fakes/files"
 import { harnessesLayer } from "@vibest/core/fakes/harnesses"
 import * as FakeSpawner from "@vibest/core/fakes/spawner"
 import { memoryBus } from "@vibest/core/fakes/sqlite"
-import { Harness, startable } from "@vibest/core/harness"
+import { Harness, harnessGet, harnessList, startable } from "@vibest/core/harness"
 import type { Harness as HarnessPlugin } from "@vibest/plugin/builtin"
 import { EmbeddedAssets, Layout } from "@vibest/schema/layout"
 import { compareVersions, firstVersion } from "@vibest/schema/semver"
-import { ConfigProvider, Effect, Layer, Path } from "effect"
+import { ConfigProvider, Effect, Layer, Path, PubSub } from "effect"
 
 describe("compareVersions", () => {
   it("orders major, minor and patch numerically, and a pre-release before its release", () => {
@@ -50,10 +51,10 @@ const versioned: HarnessPlugin.HarnessDefinition = {
   promptArgs: [],
   launchArgs: () => [],
   models: { args: () => [], answer: () => [] },
-  version: { min: "1.5.0", update: ["versioned", "update"] },
+  version: { min: "1.5.0" },
 }
 
-const world = () => {
+const world = (definition: HarnessPlugin.HarnessDefinition = versioned) => {
   const files = new Map<string, number>([["/shipped/versioned", 0]])
   const shipped = { version: "", real: "", stderr: "" }
   const counted = { probes: 0 }
@@ -80,8 +81,8 @@ const world = () => {
   })
 
   const layer = Harness.layer.pipe(
-    Layer.provide(memoryBus),
-    Layer.provideMerge(harnessesLayer([versioned])),
+    Layer.provideMerge(memoryBus),
+    Layer.provideMerge(harnessesLayer([definition])),
     Layer.provideMerge(Layer.effect(Layout, Layout.make("/home/vibest"))),
     Layer.provideMerge(Layer.succeed(EmbeddedAssets, () => ({ harnesses: "/shipped", skills: "/skills" }))),
     Layer.provideMerge(Layer.mergeAll(spawner.layer, pathsLayer(files), Path.layer)),
@@ -109,7 +110,15 @@ describe("harness minimum version", () => {
       return Effect.gen(function* () {
         const harness = yield* Harness.Service
         const refused = yield* Effect.flip(startable("versioned", null))
-        assert.strictEqual(refused.message, "versioned 1.4.9 is too old (requires >= 1.5.0). Run versioned update")
+        assert.deepStrictEqual(refused.status, {
+          type: "outdated",
+          message: refused.message,
+          update: ["vibest", "harness", "upgrade", "versioned"],
+        })
+        assert.strictEqual(
+          refused.message,
+          "versioned 1.4.9 is too old (requires >= 1.5.0). Run vibest harness upgrade versioned",
+        )
         assert.strictEqual(yield* harness.version("versioned"), "1.4.9")
         assert.strictEqual(w.probeCount(), 2)
 
@@ -123,6 +132,58 @@ describe("harness minimum version", () => {
       }).pipe(Effect.provide(w.layer))
     },
   )
+
+  it.effect("announces a harness outdated since vibestd started once an upgrade makes it available", () => {
+    const w = world()
+    w.install("1.4.9")
+
+    return Effect.gen(function* () {
+      const changes = yield* Effect.flatMap(Bus.Service, (bus) => bus.subscribe([HarnessChanged]))
+      assert.strictEqual((yield* harnessList)[0]!.status.type, "outdated")
+
+      w.install("1.5.0")
+      assert.strictEqual((yield* harnessGet("versioned")).status.type, "available")
+      yield* startable("versioned", null)
+      yield* harnessList
+      assert.deepStrictEqual(
+        (yield* PubSub.takeAll(changes)).map((event) => event.data),
+        [{ harness: "versioned" }],
+      )
+    }).pipe(Effect.provide(w.layer))
+  })
+
+  it.effect("announces each change of status: outdated, then set up after the upgrade, then available", () => {
+    const registered = { now: false }
+
+    const w = world({
+      ...versioned,
+      setup: {
+        description: "Register the plugin",
+        file: () => "/home/.versioned/settings.json",
+        edit: () => (registered.now ? undefined : { after: "plugin\n" }),
+      },
+    })
+
+    w.install("1.4.9")
+
+    return Effect.gen(function* () {
+      const changes = yield* Effect.flatMap(Bus.Service, (bus) => bus.subscribe([HarnessChanged]))
+      assert.strictEqual((yield* harnessList)[0]!.status.type, "outdated")
+
+      w.install("1.5.0")
+      const setup = (yield* harnessGet("versioned")).status
+      assert.deepStrictEqual(setup.type === "setup" && setup.setup, ["vibest", "harness", "setup", "versioned"])
+      yield* harnessGet("versioned")
+
+      registered.now = true
+      assert.strictEqual((yield* harnessGet("versioned")).status.type, "available")
+      yield* harnessList
+      assert.deepStrictEqual(
+        (yield* PubSub.takeAll(changes)).map((event) => event.data),
+        [{ harness: "versioned" }, { harness: "versioned" }],
+      )
+    }).pipe(Effect.provide(w.layer))
+  })
 
   it.effect("sees an update behind a shim that never changes", () => {
     const w = world()

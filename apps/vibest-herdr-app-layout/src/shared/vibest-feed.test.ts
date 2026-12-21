@@ -107,7 +107,7 @@ it("uses the inventory owner when a peer connects first and there are no local p
   expect(feed.state.localEnvironmentId).toBe(LOCAL)
   expect(feed.state.environments).toEqual([peer])
   expect(written).toEqual([
-    "GET /api/event HTTP/1.0\r\nconnection: close\r\nauthorization: Bearer t\r\nvibest-protocol: 71\r\naccept: text/event-stream\r\n\r\n",
+    "GET /api/event HTTP/1.0\r\nconnection: close\r\nauthorization: Bearer t\r\nvibest-protocol: 72\r\naccept: text/event-stream\r\n\r\n",
   ])
 })
 

@@ -5,7 +5,9 @@ export type HarnessInfo = {
   minVersion?: string
   status:
     | { type: "available" }
-    | { type: "missing" | "outdated" | "setup" | "plugin"; message: string; update?: string[] }
+    | { type: "missing" | "plugin"; message: string }
+    | { type: "outdated"; message: string; update: string[] }
+    | { type: "setup"; message: string; setup: string[] }
   listing:
     | { type: "pending" }
     | { type: "listed"; listedAt: number }

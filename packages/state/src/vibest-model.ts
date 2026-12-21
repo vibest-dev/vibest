@@ -64,6 +64,7 @@ export type HarnessAvailability = HarnessStatus["type"]
 export interface VibestHarness {
   readonly id: string
   readonly availability: HarnessAvailability
+  readonly fix?: readonly string[]
 }
 
 export interface HarnessList {

@@ -453,15 +453,21 @@ export const HarnessModel = Schema.Struct({
 
 export type HarnessModel = typeof HarnessModel.Type
 
+const FIX_ARGV = "The vibest command that fixes this; a client may run it in a terminal"
+
 export const HarnessStatus = Schema.Union([
   Schema.Struct({ type: Schema.tag("available") }),
   Schema.Struct({ type: Schema.tag("missing"), message: Schema.String }),
   Schema.Struct({
     type: Schema.tag("outdated"),
     message: Schema.String,
-    update: Schema.optionalKey(Schema.Array(Schema.String)),
+    update: Schema.Array(Schema.String).annotate({ description: FIX_ARGV }),
   }),
-  Schema.Struct({ type: Schema.tag("setup"), message: Schema.String }),
+  Schema.Struct({
+    type: Schema.tag("setup"),
+    message: Schema.String,
+    setup: Schema.Array(Schema.String).annotate({ description: FIX_ARGV }),
+  }),
   Schema.Struct({ type: Schema.tag("plugin"), message: Schema.String }),
 ]).pipe(Schema.toTaggedUnion("type"), Schema.annotate({ identifier: "Harness.Status" }))
 
@@ -484,7 +490,7 @@ export class HarnessUnavailable extends GuidedError<HarnessUnavailable>()(
         }
       case "outdated":
         return {
-          action: `Ask the user to update ${e.harness}, or choose another harness (\`vibest harness ls\`).`,
+          action: `Ask the user to run \`vibest harness upgrade ${e.harness}\`, or choose another harness (\`vibest harness ls\`).`,
           actionBy: "user",
         }
       case "setup":
@@ -515,6 +521,32 @@ export const HarnessListing = Schema.Union([
 
 export type HarnessListing = typeof HarnessListing.Type
 
+export const HarnessUpgradeMethod = Schema.Literals(["mise", "bun", "pnpm", "npm", "brew", "self"]).annotate({
+  identifier: "Harness.UpgradeMethod",
+})
+
+export type HarnessUpgradeMethod = typeof HarnessUpgradeMethod.Type
+
+export const HarnessUpgradePlan = Schema.Union([
+  Schema.Struct({
+    type: Schema.tag("run"),
+    method: HarnessUpgradeMethod,
+    path: Schema.String.annotate({ description: "The file vibestd runs, after links" }),
+    argv: Schema.Array(Schema.String).annotate({ description: "Program first; run as given" }),
+    env: Schema.Array(Schema.Struct({ name: Schema.String, value: Schema.String })).annotate({
+      description: "Added to the client's environment for this run",
+    }),
+    directory: Schema.String.annotate({ description: "The directory to run it in: the vibest home" }),
+  }),
+  Schema.Struct({
+    type: Schema.tag("unknown"),
+    path: Schema.String.annotate({ description: "The file vibestd runs, after links" }),
+    fix: Schema.String.annotate({ description: "What to print: a command to run, or what to do" }),
+  }),
+]).pipe(Schema.toTaggedUnion("type"), Schema.annotate({ identifier: "Harness.UpgradePlan" }))
+
+export type HarnessUpgradePlan = typeof HarnessUpgradePlan.Type
+
 export const HarnessInfo = Schema.Struct({
   harnessId: Schema.String,
   binary: Schema.String,
@@ -522,6 +554,9 @@ export const HarnessInfo = Schema.Struct({
   minVersion: Schema.optionalKey(Schema.String),
   status: HarnessStatus,
   listing: HarnessListing,
+  upgrade: Schema.optionalKey(HarnessUpgradePlan).annotate({
+    description: "How vibest harness upgrade upgrades it; absent when the harness is missing",
+  }),
 }).annotate({ identifier: "Harness.Info" })
 
 export type HarnessInfo = typeof HarnessInfo.Type

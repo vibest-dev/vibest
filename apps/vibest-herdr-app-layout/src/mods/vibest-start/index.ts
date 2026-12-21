@@ -1,9 +1,9 @@
-import { harnessProblem, harnessView } from "@vibest/state/harness-list"
+import { harnessFixLabel, harnessProblem, harnessView } from "@vibest/state/harness-list"
 import { projectGroups } from "@vibest/state/project-groups"
 import { type EnvironmentPlace, type VibestHarness } from "@vibest/state/vibest-model"
 import { h_flex, Textarea, TextareaState, v_flex } from "gpui-base"
 import { type AsyncContext, type Context, div, type Element, svg, View } from "gpui-kit"
-import { checking, home, knownAgents, type Program, props } from "herdr"
+import { checking, home, knownAgents, type Program, props, run } from "herdr"
 
 import { actionPill } from "../../shared/card.ts"
 import { controlName, environmentName } from "../../shared/control-name.ts"
@@ -98,6 +98,12 @@ export default class Start extends View {
     cx.notify()
   }
 
+  runFix(harness: VibestHarness, cx: Context): void {
+    this.menu = null
+    run("tab.new", { name: harness.fix!.join(" "), argv: [...harness.fix!] })
+    cx.notify()
+  }
+
   harnesses(): readonly VibestHarness[] {
     const request = startRequest()
     const place = request ? (startPlace(request) ?? null) : null
@@ -151,7 +157,7 @@ export default class Start extends View {
     )
   }
 
-  harnessPicker(t: Theme, harnesses: readonly VibestHarness[], chosen: VibestHarness | null): Element {
+  harnessPicker(t: Theme, harnesses: readonly VibestHarness[], chosen: VibestHarness | null, local: boolean): Element {
     const visual = chosen === null ? null : harnessVisual(chosen.id, this.known)
 
     const trigger = selectButton(
@@ -164,16 +170,19 @@ export default class Start extends View {
 
     const items = harnesses.map((harness) => {
       const look = harnessVisual(harness.id, this.known)
-      const problem = harnessProblem(harness.availability)
+      const fix = local ? harnessFixLabel(harness) : undefined
+
+      const problem =
+        fix === undefined ? harnessProblem(harness.availability) : `${harnessProblem(harness.availability)} · ${fix}`
 
       return menuRow(
         t,
         `start-harness-${harness.id}`,
-        controlName("Select", look.label),
+        fix === undefined ? controlName("Select", look.label) : controlName(fix, look.label),
         harness.id === chosen?.id,
-        usable(harness),
+        usable(harness) || fix !== undefined,
       )
-        .on_click((_e, cx) => this.pickHarness(harness.id, cx))
+        .on_click((_e, cx) => (fix === undefined ? this.pickHarness(harness.id, cx) : this.runFix(harness, cx)))
         .child(harnessRowIcon(look.icon, usable(harness)))
         .child(menuLabel(look.label))
         .when(problem !== "", (el) => el.child(menuHint(t, problem)))
@@ -289,7 +298,9 @@ export default class Start extends View {
     const toolbar = h_flex()
       .gap(INLINE_GAP_TIGHT)
       .items_center()
-      .when(harnesses.length > 0, (el) => el.child(this.harnessPicker(t, harnesses, chosen)))
+      .when(harnesses.length > 0, (el) =>
+        el.child(this.harnessPicker(t, harnesses, chosen, place?.environmentId === this.feed.state.localEnvironmentId)),
+      )
       .when(place !== null && (request?.places.length ?? 0) > 1, (el) =>
         el.child(this.placePicker(t, request!.places, place!)),
       )

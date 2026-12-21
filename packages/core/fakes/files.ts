@@ -19,9 +19,10 @@ export const fileInfo = (mtime: number): FileSystem.File.Info => ({
 
 const noFiles = FileSystem.makeNoop({})
 
-export const pathsLayer = (paths: ReadonlyMap<string, number>) =>
+export const pathsLayer = (paths: ReadonlyMap<string, number>, links: ReadonlyMap<string, string> = new Map()) =>
   FileSystem.layerNoop({
     exists: (path) => Effect.sync(() => paths.has(path)),
+    realPath: (path) => Effect.sync(() => links.get(path) ?? path),
     stat: (path) =>
       Effect.suspend(() => {
         const mtime = paths.get(path)
