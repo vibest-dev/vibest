@@ -290,11 +290,11 @@ func checkHarness(client *api.Client, row api.HarnessInfo, log string) harnessCh
 		}
 		return harnessCheck{info: info, text: "ready (" + text + ")"}
 	case status.Outdated != nil:
-		return failed("outdated", status.Outdated.Message, "is outdated", orFix(strings.Join(status.Outdated.Update, " "), "update "+id))
+		return failed("outdated", status.Outdated.Message, "is outdated", strings.Join(status.Outdated.Update, " "))
 	case status.Missing != nil:
 		return failed("missing", status.Missing.Message, "is not installed", "install "+id+" so that "+row.Binary+" is on PATH")
 	case status.Setup != nil:
-		return failed("setup", status.Setup.Message, "needs setup", "vibest harness setup "+id)
+		return failed("setup", status.Setup.Message, "needs setup", strings.Join(status.Setup.Setup, " "))
 	}
 	return failed("plugin", status.Plugin.Message, "has a plugin problem", "see "+log)
 }

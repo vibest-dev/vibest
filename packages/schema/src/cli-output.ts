@@ -75,8 +75,43 @@ export const Doctor = Schema.Struct({
   issues: Schema.Array(DoctorIssue),
 })
 
+export const HarnessUpgrade = Schema.Struct({
+  ok: Schema.Boolean.annotate({
+    description: "Every harness upgraded or already current; vibest harness upgrade exits 1 otherwise",
+  }),
+  harnesses: Schema.Array(
+    Schema.Struct({
+      id: Schema.String,
+      state: Schema.Literals(["upgraded", "current", "failed", "manual", "missing"]),
+      method: Schema.NullOr(Schema.Literals(["mise", "bun", "pnpm", "npm", "brew", "self", "unknown"])).annotate({
+        description: "null when the harness is missing",
+      }),
+      path: Schema.NullOr(Schema.String).annotate({
+        description: "The file vibestd runs, after links; null when missing",
+      }),
+      command: Schema.NullOr(Schema.Array(Schema.String)).annotate({
+        description: "The command it runs, environment assignments first (NAME=value); null when it runs nothing",
+      }),
+      before: Schema.NullOr(Schema.String),
+      after: Schema.NullOr(Schema.String).annotate({
+        description: "null when nothing ran, the run failed, or the version cannot be read",
+      }),
+      exitCode: Schema.optionalKey(Schema.Number).annotate({
+        description: "The installer's exit code, when state is failed and it ran",
+      }),
+      sessions: Schema.Number.annotate({
+        description: "Live sessions on this harness; they keep the old version until they end",
+      }),
+      fix: Schema.optionalKey(Schema.String).annotate({
+        description: "For failed, manual and missing: what the user runs or does",
+      }),
+    }),
+  ),
+})
+
 export const CLI_OUTPUTS = {
   Doctor,
+  HarnessUpgrade,
   ProjectCloned: Cloned,
   SkillList: Schema.Struct({
     data: Schema.Array(Schema.Struct({ name: Schema.String, description: Schema.String })),

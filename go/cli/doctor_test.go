@@ -135,7 +135,7 @@ func TestDoctorQueriesServerFormatsAllSectionsAndExits1OnIssues(t *testing.T) {
 	}
 	routes := map[string]string{
 		"GET /api/server/ping":                                      `{"protocol":` + sock.Protocol + `,"version":"` + version + `","pid":7777,"instance":"inst_doc","capabilities":{"agents":true},"update":{"checked":1,"latest":"99.0.0","checking":false}}`,
-		"GET /api/harness":                                          `{"data":[{"harnessId":"claude","binary":"claude","status":{"type":"available"},"listing":{"type":"listed","listedAt":1}},{"harnessId":"pi","binary":"pi","version":"0.1.0","minVersion":"0.2.0","status":{"type":"outdated","message":"pi 0.1.0 is too old (requires >= 0.2.0). Run pi update","update":["pi","update"]},"listing":{"type":"pending"}},{"harnessId":"grok","binary":"grok","status":{"type":"available"},"listing":{"type":"failed","reason":"no_list","message":"grok gave no model list: Error: offline","listedAt":1,"retryAt":30001}},{"harnessId":"agy","binary":"agy","status":{"type":"missing","message":"agy is not on PATH"},"listing":{"type":"pending"}}],"cursor":{}}`,
+		"GET /api/harness":                                          `{"data":[{"harnessId":"claude","binary":"claude","status":{"type":"available"},"listing":{"type":"listed","listedAt":1}},{"harnessId":"pi","binary":"pi","version":"0.1.0","minVersion":"0.2.0","status":{"type":"outdated","message":"pi 0.1.0 is too old (requires >= 0.2.0). Run vibest harness upgrade pi","update":["vibest","harness","upgrade","pi"]},"listing":{"type":"pending"}},{"harnessId":"grok","binary":"grok","status":{"type":"available"},"listing":{"type":"failed","reason":"no_list","message":"grok gave no model list: Error: offline","listedAt":1,"retryAt":30001}},{"harnessId":"agy","binary":"agy","status":{"type":"missing","message":"agy is not on PATH"},"listing":{"type":"pending"}}],"cursor":{}}`,
 		"GET /api/harness/claude/model":                             `{"data":[{"modelId":"sonnet","name":"Sonnet","default":true}],"cursor":{}}`,
 		"POST /api/experimental/runtime/doctor":                     `{"data":[{"runtime":"hc","status":"online","name":"herdr-core 0.1.22","checks":[]},{"runtime":"rex","status":"offline","reason":"no answer","name":"rex","checks":[{"ok":false,"message":"no Rex server answers","fix":"open Rex"}]}],"cursor":{}}`,
 		"GET /api/experimental/server/concurrency":                  `{"max":3,"problems":["rules with harness or agent are not supported yet; it is not applied"],"unsupported":[]}`,
@@ -160,7 +160,7 @@ func TestDoctorQueriesServerFormatsAllSectionsAndExits1OnIssues(t *testing.T) {
 	}
 	for _, want := range []string{
 		"\nDefault agent: general · Default harness: not set · Default runtime: herdr-core\n",
-		"\nHarnesses\n- claude: ready (1 model, default sonnet)\n- pi: pi 0.1.0 is too old (requires >= 0.2.0). Run pi update. Fix: pi update\n- grok: Error: offline. Fix: run grok once and check that it starts\n- agy: agy is not on PATH. Fix: install agy so that agy is on PATH\n",
+		"\nHarnesses\n- claude: ready (1 model, default sonnet)\n- pi: pi 0.1.0 is too old (requires >= 0.2.0). Run vibest harness upgrade pi. Fix: vibest harness upgrade pi\n- grok: Error: offline. Fix: run grok once and check that it starts\n- agy: agy is not on PATH. Fix: install agy so that agy is on PATH\n",
 		"\nRuntimes\n- herdr-core 0.1.22: online\n- rex: not running (optional)\n",
 		"\nAgents: general\n- broken: unknown key color. Fix: fix or remove /tmp/broken.md\n",
 		"\nPlugins: 1 built-in\n- vibest.json key \"logLevel\" is unknown and ignored. Fix: edit " + h.home + "/vibest.json\n",
@@ -202,7 +202,7 @@ func TestDoctorQueriesServerFormatsAllSectionsAndExits1OnIssues(t *testing.T) {
 	if err := json.Unmarshal([]byte(asJSON.Stdout), &report); err != nil || asJSON.Code != 1 {
 		t.Fatalf("%v %+v", err, asJSON)
 	}
-	if report.OK || len(report.Issues) != 8 || report.Issues[0] != (doctorIssue{Subject: "pi", Message: "pi 0.1.0 is too old (requires >= 0.2.0). Run pi update", Fix: "pi update"}) {
+	if report.OK || len(report.Issues) != 8 || report.Issues[0] != (doctorIssue{Subject: "pi", Message: "pi 0.1.0 is too old (requires >= 0.2.0). Run vibest harness upgrade pi", Fix: "vibest harness upgrade pi"}) {
 		t.Fatalf("%+v", report)
 	}
 	if *report.Defaults["agent"] != "general" || report.Defaults["harness"] != nil || report.Plugins.Builtin != 1 || len(report.Plugins.Yours) != 0 {

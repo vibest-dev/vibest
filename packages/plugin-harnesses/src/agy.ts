@@ -152,7 +152,8 @@ const agyDefinition: Harness.HarnessDefinition = {
   clearKeys: ["ctrl+e", ...Array.from({ length: LINE_KILLS }, () => "ctrl+u")],
   startup: agyStartup,
   setup: agySetup,
-  version: { min: "1.5.20", update: ["agy", "update"] },
+  version: { min: "1.5.20" },
+  selfUpdate: { args: ["update"], paths: ["/.local/bin/agy"] },
   checkProvider: noProvider("agy"),
   launchArgs: (i) => [
     ...(i.resume && i.harnessSessionId ? ["--conversation", i.harnessSessionId] : []),

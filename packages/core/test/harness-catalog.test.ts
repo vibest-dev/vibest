@@ -31,6 +31,7 @@ const world = () => {
   const installed = new Map<string, () => FakeSpawner.Process>()
   const files = new Map<string, number>()
   const counted = new Map<string, number>()
+  const versionProbes = new Map<string, number>()
   const signedIn = { now: false }
 
   const install = (id: string, run: () => FakeSpawner.Process) => {
@@ -51,6 +52,13 @@ const world = () => {
     }
 
     const id = call.command.replace("/bin/", "")
+
+    if (call.args.includes("--version")) {
+      versionProbes.set(id, (versionProbes.get(id) ?? 0) + 1)
+
+      return installed.has(id) ? { stdout: `${id} 1.0.0\n` } : { exitCode: 127 }
+    }
+
     counted.set(id, (counted.get(id) ?? 0) + 1)
 
     return installed.get(id)?.() ?? { exitCode: 127 }
@@ -78,7 +86,7 @@ const world = () => {
     signedIn.now = true
   }
 
-  return { layer, probes, started, install, signIn }
+  return { layer, probes, versions: (id: string) => versionProbes.get(id) ?? 0, started, install, signIn }
 }
 
 const models = (id: string) => Effect.flatMap(Harness.Service, (harness) => harness.models(id, null))
@@ -188,7 +196,7 @@ describe("harness availability and models", () => {
       assert.strictEqual(old?.version, "1.0.0")
       assert.strictEqual(old?.status.type, "outdated")
       assert.include(old?.status.type === "outdated" ? old.status.message : "", "old 1.0.0 is too old")
-      assert.strictEqual(w.probes("old"), 1)
+      assert.strictEqual(w.versions("old"), 1)
     }).pipe(Effect.provide(w.layer))
   })
 

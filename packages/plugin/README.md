@@ -290,13 +290,21 @@ type HarnessEntry = {
   readonly status:
     | { readonly type: "available" }
     | { readonly type: "missing"; readonly message: string }
-    | { readonly type: "outdated"; readonly message: string; readonly update?: ReadonlyArray<string> }
-    | { readonly type: "setup"; readonly message: string }
+    | { readonly type: "outdated"; readonly message: string; readonly update: ReadonlyArray<string> }
+    | { readonly type: "setup"; readonly message: string; readonly setup: ReadonlyArray<string> }
     | { readonly type: "plugin"; readonly message: string }
 }
 ```
 
 `Session.HarnessInfo` is `harnessId` and `status`. A harness can start only when its `status.type` is `"available"`.
+`status.update` is always `["vibest", "harness", "upgrade", "<id>"]` and `status.setup` always
+`["vibest", "harness", "setup", "<id>"]`: the vibest command that fixes it, which a client may run in a terminal.
+
+A harness definition added with `ctx.harness.transform` declares how its own binary updates itself with
+`selfUpdate: { args, paths }`: `args` follow the binary (`["update"]`), and `paths` are fragments of the binary's real
+path that prove its own installer put it there (`["/.local/share/claude/"]`). `vibest harness upgrade` runs it only
+there; an install by npm, pnpm, bun, Homebrew or mise is upgraded by that tool with nothing declared. `version` holds
+only `min`; `version.update` is gone: move `version.update: [bin, ...args]` to `selfUpdate: { args, paths }`.
 
 ### `session.list` and `session.get`
 

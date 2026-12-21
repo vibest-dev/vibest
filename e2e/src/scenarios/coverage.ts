@@ -93,7 +93,7 @@ export default Plugin.define({
   id: "e2e.old-harness",
   effect: (ctx) =>
     ctx.harness.transform((editor) => {
-      editor.add({ ...base, id: "oldie", binary: "old-harness", version: { min: "9.0.0", update: ["old-harness", "update"] } })
+      editor.add({ ...base, id: "oldie", binary: "old-harness", version: { min: "9.0.0" } })
       editor.add({ ...base, id: "unread", binary: "unread-harness", integration: ${JSON.stringify(dir)}, version: { min: "1.0.0" } })
     }),
 })
@@ -570,7 +570,8 @@ const harness: ReadonlyArray<Check> = [
         oldie?.status.type === "outdated" &&
           tooOld?.includes("too old") === true &&
           tooOld.includes("9.0.0") &&
-          tooOld.includes("old-harness update") &&
+          tooOld.includes("vibest harness upgrade oldie") &&
+          oldie.status.update.join(" ") === "vibest harness upgrade oldie" &&
           oldie.version === "0.1.0" &&
           oldie.minVersion === "9.0.0",
         `oldie: ${JSON.stringify(oldie)}`,
