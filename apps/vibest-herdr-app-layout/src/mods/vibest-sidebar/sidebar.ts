@@ -75,7 +75,7 @@ export class SidebarView {
     links: readonly Element[],
     spaceList: SpaceList,
     scroll: ScrollHandle,
-    revealIndex: number,
+    onResize: (height: number, cx: Context) => void,
     watchCtrl: (held: boolean, cx: Context) => void,
   ): Element {
     const t = this.t
@@ -87,12 +87,7 @@ export class SidebarView {
       .gap(4)
       .overflow_y_scroll()
       .track_scroll(scroll)
-      .on_size_change((_size, cx) => {
-        if (revealIndex >= 0) {
-          scroll.scroll_to_item(revealIndex)
-          cx.notify()
-        }
-      })
+      .on_size_change((size, cx) => onResize(size.height, cx))
       .on_mouse_up("left", (_e, cx) => spaceList.clearPress(cx))
       .on_window_mouse_move((e, cx) => watchCtrl(e.modifiers.control, cx))
       .child(header)

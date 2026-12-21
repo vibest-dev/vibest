@@ -17,6 +17,7 @@ export default class Sidebar extends View {
   spaces: Spaces
   scroll: ScrollHandle
   revealedAt: number
+  listHeight: number
   cx: AsyncContext
   hub: HubFeed
 
@@ -27,6 +28,7 @@ export default class Sidebar extends View {
     this.spaces.init(undefined, cx)
     this.scroll = ScrollHandle.new()
     this.revealedAt = -1
+    this.listHeight = 0
     this.cx = cx
     this.hub = new HubFeed()
 
@@ -76,8 +78,19 @@ export default class Sidebar extends View {
       parts.links,
       spaceList,
       this.scroll,
-      revealIndex,
+      (height, cx) => this.resized(height, revealIndex, cx),
       (held, cx) => this.projects.watchCtrl(held, cx),
     )
+  }
+
+  resized(height: number, revealIndex: number, cx: Context): void {
+    if (height === this.listHeight) return
+
+    this.listHeight = height
+
+    if (revealIndex < 0) return
+
+    this.scroll.scroll_to_item(revealIndex)
+    cx.notify()
   }
 }
