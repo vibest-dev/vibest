@@ -75,32 +75,34 @@ export class SidebarView {
     links: readonly Element[],
     spaceList: SpaceList,
     scroll: ScrollHandle,
-    revealIndex: number,
+    onResize: (height: number, cx: Context) => void,
     watchCtrl: (held: boolean, cx: Context) => void,
   ): Element {
     const t = this.t
 
-    return v_flex()
+    const lists = v_flex()
       .id("sidebar-lists")
-      .size_full()
+      .flex_1()
       .min_h(0)
-      .bg(t.chrome)
       .gap(4)
       .overflow_y_scroll()
       .track_scroll(scroll)
-      .on_size_change((_size, cx) => {
-        if (revealIndex >= 0) {
-          scroll.scroll_to_item(revealIndex)
-          cx.notify()
-        }
-      })
+      .on_size_change((size, cx) => onResize(size.height, cx))
       .on_mouse_up("left", (_e, cx) => spaceList.clearPress(cx))
       .on_window_mouse_move((e, cx) => watchCtrl(e.modifiers.control, cx))
-      .child(v_flex().flex_none().gap(4).children(hubRows).child(header))
+      .child(header)
       .children(projectRows)
       .children(links)
       .child(spaceList.header)
       .children(spaceList.items)
       .child(div().flex_none().h(BOTTOM))
+
+    return v_flex()
+      .size_full()
+      .min_h(0)
+      .bg(t.chrome)
+      .gap(4)
+      .child(v_flex().flex_none().gap(4).children(hubRows))
+      .child(lists)
   }
 }
