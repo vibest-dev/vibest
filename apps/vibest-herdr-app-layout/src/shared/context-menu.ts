@@ -3,6 +3,7 @@ import { runningAgents, sameSession, type SessionRef, type VibestSession } from 
 import type { AsyncContext } from "gpui-kit"
 import { exec, notify, openOverlay, run, setShared, shared, spaces, window } from "herdr"
 
+import { confirmTitle, nameList } from "./confirm-text.ts"
 import {
   type ContextMenuAction,
   type ContextMenuItem,
@@ -279,8 +280,8 @@ export const processContextAction = (
         width: 420,
         height: 185,
         props: {
-          title: `Stop ${title}?`,
-          detail: `${agents.length === 1 ? "1 agent it started is" : `${agents.length} agents it started are`} still running: ${agents.map((s) => s.session.title || s.session.sessionId).join(", ")}. They stop too; a message resumes any of them.`,
+          title: confirmTitle("Stop", title),
+          detail: `${agents.length === 1 ? "1 agent it started is" : `${agents.length} agents it started are`} still running: ${nameList(agents.map((s) => s.session.title || s.session.sessionId))}. They stop too; a message resumes any of them.`,
           command: { name: "vibest-sidebar.confirm-stop" },
         },
       })
