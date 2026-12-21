@@ -1,5 +1,7 @@
 import { loginCommand, type VibestEnvironment } from "@vibest/state/vibest-model"
 
+import { isProjectSpace } from "../../shared/project-space.ts"
+
 type Shown = Exclude<VibestEnvironment["status"], "connected" | "unreachable">
 
 export interface MachineLinkRow {
@@ -32,7 +34,8 @@ export const upgradeCommand = (
   spaces: readonly { readonly id: string; readonly machine: string | null; readonly active: boolean }[],
   argv: readonly string[],
 ) => {
-  const local = spaces.find((s) => s.machine === null && s.active) ?? spaces.find((s) => s.machine === null)
+  const plain = spaces.filter((s) => s.machine === null && !isProjectSpace(s.id))
+  const local = plain.find((s) => s.active) ?? plain[0]
   const name = argv.join(" ")
 
   return local

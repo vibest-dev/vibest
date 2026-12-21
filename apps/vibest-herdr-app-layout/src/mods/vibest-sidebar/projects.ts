@@ -78,7 +78,9 @@ export class Projects implements ProjectsUi {
 
   upgrade(argv: readonly string[]): void {
     showTabs()
-    run(...upgradeCommand(spaces(), argv))
+    const [command, args] = upgradeCommand(spaces(), argv)
+
+    run(command, args)
   }
 
   startAdded(groups: readonly ProjectGroup[]): void {

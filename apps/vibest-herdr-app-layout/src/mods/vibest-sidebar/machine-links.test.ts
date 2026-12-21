@@ -72,6 +72,18 @@ describe("machineLinkRows", () => {
     ])
   })
 
+  it("opens the upgrade in a plain local space rather than the active project space", () => {
+    const argv = ["vibest", "upgrade"]
+    const space = (id: string, machine: string | null, active: boolean) => ({ id, machine, active })
+
+    expect(upgradeCommand([space("s1", null, false), space("vibest-prj_01af", null, true)], argv)[1]).toMatchObject({
+      space: "s1",
+    })
+    expect(upgradeCommand([space("vibest-prj_01af", null, true), space("vibest-projects", null, false)], argv)).toEqual(
+      ["space.new", { machine: "", tab: "vibest upgrade", argv }],
+    )
+  })
+
   it("keeps two environments with the same name apart", () => {
     const rows = machineLinkRows([environmentOf("a", "box", "connecting"), environmentOf("b", "box", "connecting")])
 
