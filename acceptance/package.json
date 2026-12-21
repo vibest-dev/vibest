@@ -1,6 +1,5 @@
 {
   "name": "@vibest/acceptance",
-  "version": "0.0.0",
   "private": true,
   "description": "Isolated slots for simulated-user acceptance: seed a fresh slot per check and remove it afterward. Not published.",
   "type": "module",
