@@ -3,14 +3,12 @@ use std::path::Path;
 use vibest_desktop::theme::{DARK, LIGHT, Rgba};
 
 #[test]
-fn themes_come_from_tokens_json() {
-    assert_eq!(LIGHT.colors.background, Rgba(0xffffffff));
-    assert_eq!(DARK.colors.background, Rgba(0x161616ff));
-    assert_eq!(LIGHT.colors.border, Rgba(0x00000014));
-    assert_eq!(LIGHT.radius.lg, 10.0);
-    assert_eq!(LIGHT.text.sm.size, 14.0);
-    assert_eq!(DARK.control_height.button.default, 32.0);
-    assert_eq!(LIGHT.font.mono.first(), Some(&"ui-monospace"));
+fn palettes_come_from_the_herdr_app_themes() {
+    assert_eq!(LIGHT.background, Rgba(0xffffffff));
+    assert_eq!(LIGHT.chrome, Rgba(0xf9f9f9ff));
+    assert_eq!(LIGHT.solid, Rgba(0x18181bff));
+    assert_eq!(DARK.background, Rgba(0x0d1117ff));
+    assert_eq!(DARK.issue_in_review, Rgba(0x4cb782ff));
 }
 
 fn sources(dir: &Path, found: &mut Vec<std::path::PathBuf>) {
@@ -33,7 +31,7 @@ fn no_colour_is_written_by_hand() {
         for pattern in ["rgb(", "hsla("] {
             assert!(
                 !text.contains(pattern),
-                "{} writes a colour by hand ({pattern}); add it to packages/ui/styles.css",
+                "{} writes a colour by hand ({pattern}); add it to the herdr-app vibest themes",
                 path.display()
             );
         }

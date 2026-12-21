@@ -116,6 +116,12 @@ impl Client {
         self.get(format!("/api/session/{}", encode(session_id)), target).await
     }
 
+    /// `session.read`: the text on the session's terminal screen.
+    pub async fn session_read(&self, target: &Target, session_id: &str) -> Result<SessionScreen, Error> {
+        self.get(format!("/api/session/{}/read", encode(session_id)), target)
+            .await
+    }
+
     pub async fn session_transcript(
         &self,
         target: &Target,
@@ -195,6 +201,15 @@ impl Client {
         input: &AttentionResolveInput,
     ) -> Result<AttentionResolvePage, Error> {
         self.post("/api/attention/resolve".into(), target, Some(input)).await
+    }
+
+    /// `experimental.attention.ui`: the A2UI messages an open item's ui compiles to.
+    pub async fn attention_ui(&self, target: &Target, attention_id: &str) -> Result<AttentionUiMessages, Error> {
+        self.get(
+            format!("/api/experimental/attention/{}/ui", encode(attention_id)),
+            target,
+        )
+        .await
     }
 
     pub async fn automation_list(&self, target: &Target, cursor: Option<&str>) -> Result<AutomationPage, Error> {

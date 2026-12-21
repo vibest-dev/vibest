@@ -8,7 +8,8 @@ use std::time::Duration;
 use gpui_kit::base::Root;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{AppContext, Entity, TestAppContext, WindowHandle, px, size};
-use tokio::sync::Notify;
+use tokio::sync::{Notify, mpsc};
+use vibest_desktop::api::Call;
 use vibest_desktop::fake::FakeApi;
 use vibest_desktop::live::{Live, Problem, Snapshot};
 use vibest_desktop::model;
@@ -40,14 +41,25 @@ fn snapshot_of(name: &str) -> Arc<Snapshot> {
 }
 
 fn open(cx: &mut TestAppContext, snapshot: Arc<Snapshot>, start: Start) -> (WindowHandle<Root>, Entity<Desktop>) {
+    let (window, desktop, _) = open_with_calls(cx, snapshot, start);
+    (window, desktop)
+}
+
+/// Opens the window and keeps what it asks the connection thread to do.
+fn open_with_calls(
+    cx: &mut TestAppContext,
+    snapshot: Arc<Snapshot>,
+    start: Start,
+) -> (WindowHandle<Root>, Entity<Desktop>, mpsc::UnboundedReceiver<Call>) {
     cx.update(gpui_kit::init);
+    let (calls, received) = mpsc::unbounded_channel();
     let mut desktop = None;
-    let window = cx.open_window(size(px(1100.), px(720.)), |window, cx| {
-        let view = cx.new(|_| Desktop::new(snapshot, start));
+    let window = cx.open_window(size(px(1200.), px(760.)), |window, cx| {
+        let view = cx.new(|cx| Desktop::new(snapshot, start, calls, cx));
         desktop = Some(view.clone());
         Root::new(view, window, cx)
     });
-    (window, desktop.unwrap())
+    (window, desktop.unwrap(), received)
 }
 
 fn no_start() -> Start {
@@ -112,6 +124,48 @@ fn attention_lists_every_open_request(cx: &mut TestAppContext) {
         for id in &open {
             assert!(window.try_find(format!("ask-{id}")).is_some(), "{id} is shown");
         }
+    })
+    .unwrap();
+}
+
+#[gpui_kit::test]
+fn the_check_resolves_the_selected_request_from_the_list(cx: &mut TestAppContext) {
+    let snapshot = snapshot_of("attention");
+    let groups = model::groups(&snapshot);
+    let asks = model::open_asks(&snapshot, &groups);
+    let first = model::ask_sections(&asks)[0].asks[0].ask.info.attention_id.to_string();
+    let (window, desktop, mut calls) = open_with_calls(cx, snapshot.clone(), no_start());
+    cx.update_window(window.into(), |_, window, cx| {
+        window.render_frame(cx);
+        window.click("attention", cx);
+        window.render_frame(cx);
+        window.click(format!("resolve-{first}"), cx);
+        assert_eq!(desktop.read(cx).page(), &Page::Attention);
+    })
+    .unwrap();
+    let resolved = std::iter::from_fn(|| calls.try_recv().ok()).find_map(|call| match call {
+        Call::Resolve {
+            attention_id, message, ..
+        } => Some((attention_id, message)),
+        _ => None,
+    });
+    assert_eq!(resolved, Some((first, None)));
+}
+
+#[gpui_kit::test]
+fn the_issues_tab_shows_the_board_and_switches_to_the_list(cx: &mut TestAppContext) {
+    let snapshot = snapshot_of("focus");
+    let key = model::groups(&snapshot)[0].key.clone();
+    let (window, _) = open_window(cx, snapshot);
+    cx.update_window(window.into(), |_, window, cx| {
+        window.render_frame(cx);
+        window.click(format!("project-{key}"), cx);
+        window.click("tab-issues", cx);
+        window.render_frame(cx);
+        assert!(window.try_find("issues-view").is_some());
+        window.click("issues-view", cx);
+        window.render_frame(cx);
+        assert!(window.try_find("issues-view").is_some());
     })
     .unwrap();
 }
@@ -193,6 +247,72 @@ fn a_new_snapshot_redraws_the_window(cx: &mut TestAppContext) {
         window.render_frame(cx);
         assert!(window.try_find(first.clone()).is_some());
         assert!(window.try_find("tab-overview").is_some());
+    })
+    .unwrap();
+}
+
+#[gpui_kit::test]
+fn the_first_snapshot_reads_the_selected_session_screen(cx: &mut TestAppContext) {
+    let snapshot = snapshot_of("machines");
+    let (_, _, mut calls) = open_with_calls(cx, snapshot, no_start());
+    let screen = std::iter::from_fn(|| calls.try_recv().ok()).any(|call| matches!(call, Call::Screen { .. }));
+    assert!(
+        screen,
+        "the home page reads its first session's screen without another event"
+    );
+}
+
+#[gpui_kit::test]
+fn a_refused_resolve_shows_why_and_can_be_tried_again(cx: &mut TestAppContext) {
+    let snapshot = snapshot_of("attention");
+    let groups = model::groups(&snapshot);
+    let asks = model::open_asks(&snapshot, &groups);
+    let first = model::ask_sections(&asks)[0].asks[0].ask.info.attention_id.to_string();
+    let (window, _, mut calls) = open_with_calls(cx, snapshot.clone(), no_start());
+    let resolve = |window: &mut gpui_kit::Window, cx: &mut gpui_kit::App| {
+        window.render_frame(cx);
+        window.click(format!("resolve-{first}"), cx);
+    };
+    cx.update_window(window.into(), |_, window, cx| {
+        window.render_frame(cx);
+        window.click("attention", cx);
+        resolve(window, cx);
+    })
+    .unwrap();
+    let reply = std::iter::from_fn(|| calls.try_recv().ok())
+        .find_map(|call| match call {
+            Call::Resolve { reply, .. } => Some(reply),
+            _ => None,
+        })
+        .expect("a resolve call");
+    reply.send(Err("a1 is already resolved".into())).unwrap();
+    cx.run_until_parked();
+    cx.update_window(window.into(), |_, window, cx| {
+        window.render_frame(cx);
+        assert!(
+            window.try_find(format!("refusal-{first}")).is_some(),
+            "the refusal shows"
+        );
+        resolve(window, cx);
+    })
+    .unwrap();
+    let again = std::iter::from_fn(|| calls.try_recv().ok()).any(|call| matches!(call, Call::Resolve { .. }));
+    assert!(again, "the item can be resolved again");
+}
+
+#[gpui_kit::test]
+fn open_session_is_offered_only_with_a_session_to_open(cx: &mut TestAppContext) {
+    let snapshot = snapshot_of("attention");
+    let groups = model::groups(&snapshot);
+    let asks = model::open_asks(&snapshot, &groups);
+    let first = model::ask_sections(&asks)[0].asks[0].ask.info.attention_id.to_string();
+    let (window, _) = open_window(cx, snapshot);
+    cx.update_window(window.into(), |_, window, cx| {
+        window.render_frame(cx);
+        window.click("attention", cx);
+        window.render_frame(cx);
+        assert!(window.try_find(format!("ask-{first}")).is_some());
+        assert!(window.try_find(format!("attention-open-{first}")).is_none());
     })
     .unwrap();
 }

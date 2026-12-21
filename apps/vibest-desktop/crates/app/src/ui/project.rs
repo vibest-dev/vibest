@@ -1,154 +1,639 @@
-//! A project's pages (project.tsx, common.tsx) and the Attention page (attention.tsx).
+//! A project (herdr-app vibest-topbar, vibest-panel-tabs, vibest-agents): its sessions as tabs over the selected
+//! session's terminal, and the panel beside it with Overview, Agents and Issues.
+//!
+//! The terminal is read-only: it shows the session's screen as vibestd reads it (`session.read`), read again when
+//! the session's activity or status changes. Typing into it needs a terminal vibestd does not serve.
 
 use gpui_kit::assets::IconName;
 use gpui_kit::base::TestSupportExt as _;
-use gpui_kit::component::alert::Alert;
-use gpui_kit::component::{ActiveTheme, h_flex, v_flex};
+use gpui_kit::component::input::{Input, InputEvent, InputState};
+use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
-    AnyElement, App, Context, ElementId, FontWeight, Hsla, InteractiveElement, IntoElement, ParentElement,
-    StatefulInteractiveElement, Styled, div, px,
+    AnyElement, App, AppContext as _, Context, Div, FontWeight, Hsla, InteractiveElement, IntoElement, ParentElement,
+    Stateful, StatefulInteractiveElement, Styled, Window, div, px, relative,
 };
-use vibest_api::types::{AttentionInfo, IssueStatus};
-use vibest_state::focus::{
-    AgentCard, FocusItem, FocusKind, ISSUE_ORDER, first_branch, is_closed_issue, issue_label, waits_for_you,
-};
+use vibest_api::types::IssueStatus;
+use vibest_state::focus::{AgentCard, FocusItem, FocusKind, first_branch, issue_label, waits_for_you};
 use vibest_state::groups::ProjectGroup;
-use vibest_state::model::{Session, SessionReply, relative_time, shown_status};
+use vibest_state::model::{Session, SessionReply, relative_time, shown_status, status_label_of};
 
-use super::{Desktop, Page, Tab, chip, empty_state, small_icon, status_word};
-use crate::live::{Snapshot, now};
-use crate::model::{PlacedIssue, ProjectData, label_of, latest_reply, open_asks, state_word};
-use crate::style::{color, tokens};
+use super::parts::{bar, color, drag_area, harness_tile, icon, icon_button, id, pane, tip, tone};
+use super::{Desktop, Page, Tab};
+use crate::live::now;
+use crate::model::{
+    IssueColumn, PlacedIssue, ProjectData, artifact_label, issue_columns, label_of, latest_reply, state_word,
+};
+use crate::style::{
+    BODY, CARD_INSET_X, CARD_INSET_Y, CARD_ROW_HEIGHT, CARD_STACK_GAP, CHROME_ICON, CONTROL_INSET_X, EDGE,
+    HEADING_HEIGHT, INLINE_GAP, INLINE_GAP_TIGHT, INLINE_ICON, META, MONO, RADIUS, SECTION, SECTION_GAP, TAB_HEIGHT,
+    palette,
+};
+use crate::theme::Palette;
 
-pub fn tabs(group: &ProjectGroup, tab: Tab, data: &ProjectData, cx: &mut Context<Desktop>) -> impl IntoElement {
-    let agents = data.cards.active.len() + data.cards.finished.len();
-    let issues = data.open_issues;
-    let theme = cx.theme();
-    let (muted, foreground, background, track) =
-        (theme.muted_foreground, theme.foreground, theme.background, theme.muted);
-    let radius = theme.radius;
-    let item = |id: &'static str,
-                this: Tab,
-                icon: IconName,
-                label: &'static str,
-                count: Option<usize>,
-                cx: &mut Context<Desktop>| {
-        let key = group.key.clone();
-        let active = this == tab;
-        h_flex()
-            .id(id)
-            .h(px(26.))
-            .px_2()
-            .gap_1p5()
-            .rounded(radius)
-            .text_size(px(15.))
-            .text_color(if active { foreground } else { muted })
-            .when(active, |item| item.bg(background).shadow_xs())
-            .child(small_icon(icon, if active { foreground } else { muted }))
-            .child(label)
-            .when_some(count, |item, n| {
-                item.child(div().text_sm().text_color(muted).child(n.to_string()))
-            })
-            .on_click(cx.listener(move |this_, _, _, cx| {
-                this_.open(
-                    Page::Project {
-                        key: key.clone(),
-                        tab: this,
-                    },
-                    cx,
-                )
-            }))
-            .test_support()
+const PANEL_WIDTH: f32 = 480.;
+/// A session tab fits its title, up to herdr-app's tab width; the strip scrolls when the tabs do not fit.
+const TAB_WIDTH: f32 = 152.;
+const PANEL_TAB_WIDTH: f32 = 128.;
+const COLUMN_WIDTH: f32 = 268.;
+const SCREEN_LINE: f32 = 18.;
+
+pub fn page(desktop: &mut Desktop, window: &mut Window, cx: &mut Context<Desktop>) -> AnyElement {
+    if desktop.search.is_none() {
+        let search = cx.new(|cx| InputState::new(window, cx).placeholder("Search issues"));
+        let changes = cx.subscribe(&search, |_, _, event: &InputEvent, cx| {
+            if matches!(event, InputEvent::Change) {
+                cx.notify();
+            }
+        });
+        desktop.search = Some((search, changes));
+    }
+    let desktop: &Desktop = desktop;
+    let Some((group, tab, data)) = desktop.project() else {
+        return div().into_any_element();
     };
+    let terminal = (!desktop.panel_full).then(|| terminal(desktop, group, cx));
+    let panel = desktop.panel_open.then(|| panel(desktop, group, tab, data, cx));
     h_flex()
-        .p_0p5()
-        .gap_0p5()
-        .rounded(radius)
-        .bg(track)
-        .child(item(
-            "tab-overview",
-            Tab::Overview,
-            IconName::Monitor,
-            "Overview",
-            None,
-            cx,
-        ))
-        .child(item(
-            "tab-agents",
-            Tab::Agents,
-            IconName::Layers,
-            "Agents",
-            Some(agents),
-            cx,
-        ))
-        .child(item(
-            "tab-issues",
-            Tab::Issues,
-            IconName::CircleCheck,
-            "Issues",
-            Some(issues),
-            cx,
-        ))
+        .flex_1()
+        .h_full()
+        .min_w_0()
+        .gap(px(EDGE))
+        .children(terminal)
+        .children(panel)
+        .into_any_element()
 }
 
-pub fn page(
+fn session_tab(session: &Session, group: &ProjectGroup, active: bool, cx: &mut Context<Desktop>) -> AnyElement {
+    let p = palette(cx);
+    let status = shown_status(session);
+    let badge = status_label_of(status).map(|_| tone(status, cx));
+    let hover = color(p.hover);
+    let (group_key, session_key) = (group.key.clone(), session.key());
+    let tab = h_flex()
+        .id(id(format!("session-tab-{session_key}")))
+        .flex_none()
+        .max_w(px(TAB_WIDTH))
+        .h(px(TAB_HEIGHT))
+        .pl(px(8.))
+        .pr(px(4.))
+        .gap(px(6.))
+        .items_center()
+        .rounded(px(RADIUS))
+        .border_1()
+        .border_color(if active {
+            color(p.border)
+        } else {
+            gpui_kit::transparent_black()
+        })
+        .when(active, |el| el.bg(color(p.selected)).text_color(color(p.foreground)))
+        .when(!active, |el| el.text_color(color(p.muted)).hover(move |s| s.bg(hover)))
+        .cursor_pointer()
+        .child(harness_tile(
+            &session.session.harness,
+            18.,
+            badge,
+            color(if active { p.selected } else { p.background }),
+        ))
+        .child(
+            div()
+                .flex_initial()
+                .min_w_0()
+                .pr(px(4.))
+                .truncate()
+                .child(session.session.title.clone()),
+        )
+        .on_click(cx.listener(move |this, _, _, cx| this.select_session(group_key.clone(), session_key.clone(), cx)));
+    tip(tab, session.session.title.clone())
+        .test_support()
+        .into_any_element()
+}
+
+fn terminal(desktop: &Desktop, group: &ProjectGroup, cx: &mut Context<Desktop>) -> AnyElement {
+    let p = palette(cx);
+    let selected = desktop.selected_session(group);
+    let mut shown = Desktop::tabs_of(group);
+    // A subagent an attention item opened gets a tab of its own while it is selected.
+    if let Some(session) = selected.filter(|s| !shown.iter().any(|t| t.key() == s.key())) {
+        shown.push(session);
+    }
+    let tabs: Vec<AnyElement> = shown
+        .into_iter()
+        .map(|s| session_tab(s, group, selected.is_some_and(|c| c.key() == s.key()), cx))
+        .collect();
+    let add = icon_button(
+        "new-session",
+        IconName::Plus,
+        "Start a session from a terminal in the project folder: vibest",
+        false,
+        cx,
+    );
+    let show_panel = (!desktop.panel_open).then(|| {
+        icon_button("show-panel", IconName::PanelRight, "Show panel", false, cx)
+            .on_click(cx.listener(|this, _, _, cx| {
+                this.panel_open = true;
+                cx.notify();
+            }))
+            .test_support()
+    });
+    let screen = match selected {
+        None => placeholder(
+            "No sessions yet",
+            "Start one from a terminal in the project folder: vibest".into(),
+            p,
+        ),
+        Some(session) => match &desktop.screen.text {
+            Some(text) if desktop.screen.key == session.key() => v_flex()
+                .id("terminal")
+                .flex_1()
+                .min_h_0()
+                .px(px(CARD_INSET_X))
+                .py(px(8.))
+                .overflow_y_scroll()
+                .font_family(MONO)
+                .text_size(px(13.))
+                .text_color(color(p.foreground))
+                .children(
+                    text.trim_end()
+                        .lines()
+                        .map(|line| div().h(px(SCREEN_LINE)).whitespace_nowrap().child(line.to_string())),
+                )
+                .into_any_element(),
+            _ => placeholder(
+                "Terminal",
+                format!(
+                    "{}'s screen shows here once vibest reads it. Typing into the session needs a terminal, which vibestd does not serve yet.",
+                    session.session.title
+                ),
+                p,
+            ),
+        },
+    };
+    pane(cx)
+        .flex_1()
+        .min_w(px(320.))
+        .child(
+            bar(cx)
+                .child(
+                    h_flex()
+                        .id("session-tabs")
+                        .flex_initial()
+                        .min_w_0()
+                        .h(px(TAB_HEIGHT))
+                        .gap(px(4.))
+                        .items_center()
+                        .overflow_x_scroll()
+                        .children(tabs),
+                )
+                .child(add)
+                .child(drag_area().flex_1().min_w(px(24.)))
+                .children(show_panel),
+        )
+        .child(screen)
+        .into_any_element()
+}
+
+/// A bounded placeholder where a pane has nothing to show.
+fn placeholder(title: &'static str, text: String, p: &Palette) -> AnyElement {
+    v_flex()
+        .flex_1()
+        .m(px(CARD_INSET_X))
+        .items_center()
+        .justify_center()
+        .gap(px(INLINE_GAP))
+        .rounded(px(RADIUS))
+        .border_1()
+        .border_color(color(p.border))
+        .bg(color(p.canvas))
+        .child(icon(IconName::SquareTerminal, 20., color(p.dim)))
+        .child(
+            div()
+                .text_size(px(BODY))
+                .font_weight(FontWeight::SEMIBOLD)
+                .text_color(color(p.foreground))
+                .child(title),
+        )
+        .child(
+            div()
+                .max_w(px(360.))
+                .px(px(CARD_INSET_X))
+                .text_center()
+                .text_size(px(META + 1.))
+                .text_color(color(p.muted))
+                .child(text),
+        )
+        .into_any_element()
+}
+
+/// A panel tab: an icon, and a label with a count when it has one (panel-tabs cardTab).
+fn panel_tab(
+    name: &'static str,
+    this: Tab,
+    glyph: IconName,
+    label: Option<(&'static str, usize)>,
+    current: Tab,
+    group: &ProjectGroup,
+    cx: &mut Context<Desktop>,
+) -> AnyElement {
+    let p = palette(cx);
+    let on = this == current;
+    let hover = color(p.hover);
+    let key = group.key.clone();
+    let tab = h_flex()
+        .id(name)
+        .flex_none()
+        .h(px(TAB_HEIGHT))
+        .gap(px(6.))
+        .px(px(8.))
+        .items_center()
+        .rounded(px(RADIUS))
+        .border_1()
+        .border_color(if on {
+            color(p.border)
+        } else {
+            gpui_kit::transparent_black()
+        })
+        .when(on, |el| el.bg(color(p.selected)).text_color(color(p.foreground)))
+        .when(!on, |el| el.text_color(color(p.muted)).hover(move |s| s.bg(hover)))
+        .cursor_pointer()
+        .child(icon(glyph, CHROME_ICON, color(if on { p.foreground } else { p.muted })))
+        .when_some(label, |el, (label, count)| {
+            el.w(px(PANEL_TAB_WIDTH))
+                .child(div().flex_1().child(label))
+                .when(count > 0, |el| {
+                    el.child(
+                        div()
+                            .text_size(px(META))
+                            .text_color(color(p.dim))
+                            .child(count.to_string()),
+                    )
+                })
+        })
+        .on_click(cx.listener(move |this_, _, _, cx| {
+            this_.open(
+                Page::Project {
+                    key: key.clone(),
+                    tab: this,
+                },
+                cx,
+            )
+        }));
+    let tab = match label {
+        Some(_) => tab,
+        None => tip(tab, "Overview"),
+    };
+    tab.test_support().into_any_element()
+}
+
+fn panel(
     desktop: &Desktop,
     group: &ProjectGroup,
     tab: Tab,
     data: &ProjectData,
     cx: &mut Context<Desktop>,
 ) -> AnyElement {
-    match tab {
+    let agent_count = data.cards.active.len() + data.cards.finished.len();
+    let tabs = [
+        panel_tab(
+            "tab-overview",
+            Tab::Overview,
+            IconName::LayoutDashboard,
+            None,
+            tab,
+            group,
+            cx,
+        ),
+        panel_tab(
+            "tab-agents",
+            Tab::Agents,
+            IconName::Layers,
+            Some(("Agents", agent_count)),
+            tab,
+            group,
+            cx,
+        ),
+        panel_tab(
+            "tab-issues",
+            Tab::Issues,
+            IconName::CircleCheck,
+            Some(("Issues", data.open_issues)),
+            tab,
+            group,
+            cx,
+        ),
+    ];
+    let full = desktop.panel_full;
+    let grow = icon_button(
+        "panel-full",
+        if full { IconName::Minimize } else { IconName::Maximize },
+        if full { "Show the terminal" } else { "Fill the window" },
+        false,
+        cx,
+    )
+    .on_click(cx.listener(|this, _, _, cx| {
+        this.panel_full = !this.panel_full;
+        cx.notify();
+    }));
+    let hide = icon_button("hide-panel", IconName::PanelRight, "Hide panel", true, cx)
+        .on_click(cx.listener(|this, _, _, cx| {
+            this.panel_open = false;
+            this.panel_full = false;
+            cx.notify();
+        }))
+        .test_support();
+    let body = match tab {
         Tab::Overview => overview(data, group, cx),
         Tab::Agents => agents(desktop, data, group, cx),
-        Tab::Issues => issues(desktop, data, group, cx),
+        Tab::Issues => issues(desktop, data, cx),
+    };
+    pane(cx)
+        .when(full, |el| el.flex_1())
+        .when(!full, |el| el.w(px(PANEL_WIDTH)).flex_none())
+        .child(
+            bar(cx)
+                .children(tabs)
+                .child(drag_area().flex_1())
+                .child(grow)
+                .child(hide),
+        )
+        .child(body)
+        .into_any_element()
+}
+
+fn issue_icon(status: IssueStatus, p: &Palette) -> impl IntoElement {
+    let (glyph, tone) = match status {
+        IssueStatus::Backlog => (IconName::CircleDashed, p.issue_backlog),
+        IssueStatus::Todo => (IconName::Circle, p.issue_todo),
+        IssueStatus::InProgress => (IconName::CircleDotDashed, p.issue_in_progress),
+        IssueStatus::InReview => (IconName::CircleDot, p.issue_in_review),
+        IssueStatus::Blocked => (IconName::CircleAlert, p.issue_blocked),
+        IssueStatus::Done => (IconName::CircleCheck, p.issue_done),
+        IssueStatus::Canceled => (IconName::CircleX, p.issue_canceled),
+    };
+    icon(glyph, CHROME_ICON, color(tone))
+}
+
+/// A column's or a list group's heading (issues-panel.ts heading).
+fn issue_heading(column: &IssueColumn, board: bool, p: &Palette) -> Div {
+    h_flex()
+        .flex_none()
+        .h(px(CARD_ROW_HEIGHT))
+        .px(px(CONTROL_INSET_X))
+        .gap(px(INLINE_GAP))
+        .items_center()
+        .rounded(px(RADIUS))
+        .bg(color(p.hover))
+        .text_size(px(SECTION + 1.))
+        .child(issue_icon(column.status, p))
+        .child(
+            div()
+                .font_weight(FontWeight::MEDIUM)
+                .text_color(color(p.foreground))
+                .child(issue_label(column.status)),
+        )
+        .child(
+            div()
+                .text_size(px(META))
+                .text_color(color(p.dim))
+                .child(column.issues.len().to_string()),
+        )
+        .when(board, |el| {
+            el.child(div().flex_1())
+                .child(icon(IconName::Eye, CHROME_ICON, color(p.muted)))
+        })
+}
+
+fn chips(issue: &PlacedIssue, board: bool, p: &Palette) -> Div {
+    h_flex()
+        .min_w_0()
+        .flex_wrap()
+        .gap(px(INLINE_GAP_TIGHT))
+        .when(!board, |el| el.justify_end())
+        .children(issue.issue.artifacts.iter().map(|artifact| {
+            h_flex()
+                .h(px(24.))
+                .px(px(6.))
+                .gap(px(INLINE_GAP_TIGHT))
+                .items_center()
+                .min_w_0()
+                .max_w(relative(1.))
+                .rounded_full()
+                .border_1()
+                .border_color(color(p.border))
+                .text_size(px(META))
+                .text_color(color(p.muted))
+                .child(icon(IconName::FileText, INLINE_ICON, color(p.muted)))
+                .child(div().min_w_0().truncate().child(artifact_label(artifact).to_string()))
+        }))
+}
+
+fn issue_card(issue: &PlacedIssue, board: bool, p: &Palette) -> Stateful<Div> {
+    let hover = color(if board { p.selected } else { p.hover });
+    let has_chips = !issue.issue.artifacts.is_empty();
+    v_flex()
+        .id(id(format!("issue-{}", issue.issue.issue_id.as_str())))
+        .w_full()
+        .min_w_0()
+        .flex_none()
+        .justify_center()
+        .min_h(px(42.))
+        .gap(px(INLINE_GAP_TIGHT))
+        .px(px(CONTROL_INSET_X))
+        .py(px(CARD_INSET_Y))
+        .rounded(px(RADIUS))
+        .text_color(color(p.foreground))
+        .when(board, |el| {
+            el.bg(color(p.background)).border_1().border_color(color(p.border))
+        })
+        .hover(move |s| s.bg(hover))
+        .child(
+            h_flex()
+                .items_center()
+                .gap(px(INLINE_GAP_TIGHT + 2.))
+                .child(issue_icon(issue.issue.status, p))
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .truncate()
+                        .text_size(px(BODY))
+                        .child(issue.issue.title.to_string()),
+                )
+                .when(!board && has_chips, |el| {
+                    el.child(chips(issue, board, p).max_w(relative(0.6)))
+                }),
+        )
+        .when(board && has_chips, |el| el.child(chips(issue, board, p)))
+}
+
+fn issues(desktop: &Desktop, data: &ProjectData, cx: &mut Context<Desktop>) -> AnyElement {
+    let p = palette(cx);
+    let body = v_flex()
+        .flex_1()
+        .min_h_0()
+        .p(px(EDGE))
+        .gap(px(CARD_STACK_GAP))
+        .text_size(px(BODY))
+        .text_color(color(p.muted));
+    if data.issues.is_empty() {
+        return body
+            .items_center()
+            .justify_center()
+            .child(
+                div()
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(color(p.foreground))
+                    .child("Nothing to track yet"),
+            )
+            .child(
+                div()
+                    .px(px(CARD_INSET_X))
+                    .text_center()
+                    .child("Ask your agent to create an issue and track its progress here."),
+            )
+            .into_any_element();
     }
+    let query = desktop
+        .search
+        .as_ref()
+        .map(|(search, _)| search.read(cx).value().to_string())
+        .unwrap_or_default();
+    let columns = issue_columns(&data.issues, &query, desktop.closed_issues);
+    let board = desktop.board;
+    let toolbar = h_flex()
+        .flex_none()
+        .h(px(CARD_ROW_HEIGHT))
+        .gap(px(INLINE_GAP_TIGHT))
+        .items_center()
+        .child(
+            h_flex()
+                .flex_1()
+                .max_w(px(320.))
+                .min_w_0()
+                .h(px(HEADING_HEIGHT + 4.))
+                .px(px(EDGE))
+                .items_center()
+                .gap(px(INLINE_GAP_TIGHT))
+                .rounded(px(RADIUS))
+                .border_1()
+                .border_color(color(p.border))
+                .child(icon(IconName::Search, INLINE_ICON, color(p.muted)))
+                .children(desktop.search.as_ref().map(|(search, _)| {
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .child(Input::new(search).appearance(false).text_size(px(BODY)))
+                })),
+        )
+        .child(div().flex_1())
+        .child(
+            icon_button(
+                "issues-filter",
+                IconName::ListFilter,
+                if desktop.closed_issues {
+                    "Hide closed issues"
+                } else {
+                    "Show closed issues"
+                },
+                desktop.closed_issues,
+                cx,
+            )
+            .on_click(cx.listener(|this, _, _, cx| {
+                this.closed_issues = !this.closed_issues;
+                cx.notify();
+            }))
+            .test_support(),
+        )
+        .child(
+            icon_button(
+                "issues-view",
+                if board { IconName::List } else { IconName::Columns3 },
+                if board { "Show issue list" } else { "Show issue board" },
+                false,
+                cx,
+            )
+            .on_click(cx.listener(|this, _, _, cx| {
+                this.board = !this.board;
+                cx.notify();
+            }))
+            .test_support(),
+        );
+    let content = match (columns.is_empty(), board) {
+        (true, _) => div().child("No matching issues").into_any_element(),
+        (false, true) => h_flex()
+            .id("issues-board")
+            .flex_1()
+            .min_h_0()
+            .min_w_0()
+            .overflow_x_scroll()
+            .gap(px(SECTION_GAP))
+            .items_start()
+            .children(columns.iter().map(|column| {
+                v_flex()
+                    .w(px(COLUMN_WIDTH))
+                    .flex_none()
+                    .max_h_full()
+                    .p(px(CARD_STACK_GAP))
+                    .gap(px(CARD_STACK_GAP))
+                    .rounded(px(RADIUS))
+                    .bg(color(p.hover))
+                    .child(issue_heading(column, true, p))
+                    .child(
+                        v_flex()
+                            .id(id(format!("issues-cards-{:?}", column.status)))
+                            .min_h_0()
+                            .gap(px(CARD_STACK_GAP))
+                            .overflow_y_scroll()
+                            .children(column.issues.iter().map(|issue| issue_card(issue, true, p))),
+                    )
+            }))
+            .into_any_element(),
+        (false, false) => v_flex()
+            .id("issues-list")
+            .flex_1()
+            .min_h_0()
+            .gap(px(2.))
+            .overflow_y_scroll()
+            .children(columns.iter().flat_map(|column| {
+                std::iter::once(issue_heading(column, false, p).into_any_element()).chain(
+                    column
+                        .issues
+                        .iter()
+                        .map(|issue| issue_card(issue, false, p).into_any_element()),
+                )
+            }))
+            .into_any_element(),
+    };
+    body.child(toolbar).child(content).into_any_element()
 }
 
 fn section_label(text: &str, tone: Hsla) -> impl IntoElement {
     div()
-        .text_sm()
+        .px(px(CARD_INSET_X))
+        .text_size(px(META))
         .font_weight(FontWeight::MEDIUM)
         .text_color(tone)
         .child(text.to_string())
 }
 
-fn tile(id: impl Into<ElementId>, cx: &App) -> gpui_kit::Stateful<gpui_kit::Div> {
+fn card(name: impl Into<String>, p: &Palette) -> Stateful<Div> {
     v_flex()
-        .id(id)
-        .gap_1()
-        .p_3()
-        .rounded(cx.theme().radius_lg)
+        .id(id(name))
+        .flex_none()
+        .gap(px(INLINE_GAP_TIGHT))
+        .px(px(CARD_INSET_X))
+        .py(px(CARD_INSET_Y + 2.))
+        .rounded(px(RADIUS))
         .border_1()
-        .border_color(cx.theme().border)
-        .bg(color(tokens(cx).colors.card))
+        .border_color(color(p.border))
+        .bg(color(p.selected))
 }
 
-fn asker<'a>(group: &'a ProjectGroup, ask: &AttentionInfo, environment_id: &str) -> Option<&'a Session> {
-    let id = ask.session_id.as_ref()?;
-    group.sessions.iter().find(|s| s.is(environment_id, id))
+fn small(text: impl Into<String>, p: &Palette) -> Div {
+    div().text_size(px(META)).text_color(color(p.muted)).child(text.into())
 }
 
-/// An open request: what it asks, who asks and on which machine. Replying comes with the conversation pages.
-fn attention_card(ask: &AttentionInfo, environment_id: &str, group: &ProjectGroup) -> AnyElement {
-    let from = asker(group, ask, environment_id).map(|s| s.session.title.clone());
-    let mut detail = vec![];
-    if let Some(label) = label_of(group, environment_id) {
-        detail.push(label.to_string());
-    }
-    if let Some(from) = from {
-        detail.push(format!("From {from}"));
-    }
-    let id = ElementId::Name(format!("ask-{}", ask.attention_id.as_str()).into());
-    let alert = match detail.is_empty() {
-        true => Alert::warning(id.clone(), ask.summary.to_string()),
-        false => Alert::warning(id.clone(), detail.join(" · ")).title(ask.summary.to_string()),
-    };
-    div().id(id).child(alert).test_support().into_any_element()
-}
-
-fn focus_tile(item: &FocusItem, group: &ProjectGroup, issues: &[PlacedIssue], cx: &App) -> AnyElement {
+fn focus_card(item: &FocusItem, group: &ProjectGroup, issues: &[PlacedIssue], p: &Palette) -> AnyElement {
     let environment_id = match item.kind {
         FocusKind::Issue => issues
             .iter()
@@ -156,344 +641,192 @@ fn focus_tile(item: &FocusItem, group: &ProjectGroup, issues: &[PlacedIssue], cx
             .map(|i| i.environment_id.clone()),
         _ => item.session.as_ref().map(|s| s.environment_id().to_string()),
     };
-    let label = environment_id.and_then(|e| label_of(group, &e).map(String::from));
-    tile(ElementId::Name(format!("focus-{}", item.id).into()), cx)
+    let machine = environment_id.and_then(|e| label_of(group, &e).map(String::from));
+    card(format!("focus-{}", item.id), p)
         .child(
             h_flex()
-                .gap_2()
-                .child(div().text_size(px(15.)).child(item.title.clone()))
-                .when_some(label, |row, label| row.child(chip(label, cx))),
+                .gap(px(INLINE_GAP))
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .truncate()
+                        .text_size(px(BODY))
+                        .child(item.title.clone()),
+                )
+                .when_some(machine, |row, machine| row.child(small(machine, p))),
         )
-        .when(!item.detail.is_empty(), |tile| {
-            tile.child(
-                div()
-                    .text_sm()
-                    .text_color(cx.theme().muted_foreground)
-                    .truncate()
-                    .child(item.detail.clone()),
-            )
+        .when(!item.detail.is_empty(), |el| {
+            el.child(small(item.detail.clone(), p).truncate())
         })
         .into_any_element()
 }
 
 fn overview(data: &ProjectData, group: &ProjectGroup, cx: &mut Context<Desktop>) -> AnyElement {
+    let p = palette(cx);
     let focus = &data.focus;
-    let c = &tokens(cx).colors;
-    let (warning, success, muted) = (
-        color(c.warning_foreground),
-        color(c.success_foreground),
-        color(c.muted_foreground),
-    );
-    let headline = match waits_for_you(focus.status) {
-        true => div()
-            .text_size(px(15.))
-            .font_weight(FontWeight::MEDIUM)
-            .child(focus.headline.clone())
-            .into_any_element(),
-        false => empty_state(IconName::CircleCheck, focus.headline.clone(), None),
-    };
     let needs: Vec<AnyElement> = focus
         .needs_you
         .iter()
-        .map(|item| {
-            let ask = (item.kind == FocusKind::Attention)
-                .then(|| data.attention.iter().find(|a| a.info.attention_id.as_str() == item.id))
-                .flatten();
-            match ask {
-                Some(ask) => attention_card(&ask.info, &ask.environment_id, group),
-                None => focus_tile(item, group, &data.issues, cx),
-            }
-        })
+        .map(|item| focus_card(item, group, &data.issues, p))
         .collect();
     let review: Vec<AnyElement> = focus
         .to_review
         .iter()
-        .map(|item| focus_tile(item, group, &data.issues, cx))
+        .map(|item| focus_card(item, group, &data.issues, p))
         .collect();
-    let open = data.open_issues;
-    let working = focus.working.len();
     let mut jumps = vec![];
-    if working > 0 {
-        jumps.push(format!("{working} working"));
+    if !focus.working.is_empty() {
+        jumps.push(format!("{} working", focus.working.len()));
     }
-    if open > 0 {
-        jumps.push(match open {
-            1 => "1 open issue".into(),
-            n => format!("{n} open issues"),
-        });
+    match data.open_issues {
+        0 => {}
+        1 => jumps.push("1 open issue".into()),
+        n => jumps.push(format!("{n} open issues")),
     }
     v_flex()
-        .gap_6()
-        .child(headline)
+        .id("overview")
+        .flex_1()
+        .min_h_0()
+        .overflow_y_scroll()
+        .p(px(EDGE))
+        .gap(px(SECTION_GAP * 2.))
+        .child(
+            div()
+                .px(px(CARD_INSET_X))
+                .pt(px(4.))
+                .text_size(px(BODY + 1.))
+                .font_weight(FontWeight::MEDIUM)
+                .text_color(color(if waits_for_you(focus.status) {
+                    p.foreground
+                } else {
+                    p.muted
+                }))
+                .child(focus.headline.clone()),
+        )
         .when(!needs.is_empty(), |page| {
             page.child(
                 v_flex()
-                    .gap_2()
-                    .child(section_label("Waiting for you", warning))
+                    .gap(px(CARD_STACK_GAP))
+                    .child(section_label("Waiting for you", color(p.blocked)))
                     .children(needs),
             )
         })
         .when(!review.is_empty(), |page| {
             page.child(
                 v_flex()
-                    .gap_2()
-                    .child(section_label("Ready to review", success))
+                    .gap(px(CARD_STACK_GAP))
+                    .child(section_label("Ready to review", color(p.done)))
                     .children(review),
             )
         })
         .when(!jumps.is_empty(), |page| {
-            page.child(div().text_sm().text_color(muted).child(jumps.join(" · ")))
+            page.child(small(jumps.join(" · "), p).px(px(CARD_INSET_X)))
         })
         .into_any_element()
 }
 
-fn agent_tile(card: &AgentCard, replies: &[SessionReply], now: i64, group: &ProjectGroup, cx: &App) -> AnyElement {
-    let s = &card.session;
-    let muted = cx.theme().muted_foreground;
-    let small = |text: String| div().text_sm().text_color(muted).child(text);
+fn agent_card(card_: &AgentCard, replies: &[SessionReply], now: i64, group: &ProjectGroup, cx: &App) -> AnyElement {
+    let p = palette(cx);
+    let s = &card_.session;
     let branch = first_branch(&s.branch);
     let machine = (!s.local).then(|| {
         label_of(group, s.environment_id())
             .unwrap_or(s.environment_id())
             .to_string()
     });
-    let placed = !card.issues.is_empty() || !branch.is_empty() || card.started_by.is_some() || machine.is_some();
+    let status = shown_status(s);
     let state = match state_word(s.session.state) {
-        Some(word) => small(word.into()).into_any_element(),
-        None => status_word(shown_status(s), cx).into_any_element(),
+        Some(word) => small(word, p).into_any_element(),
+        None => div()
+            .text_size(px(META))
+            .text_color(tone(status, cx))
+            .child(vibest_state::model::status_label(status))
+            .into_any_element(),
     };
-    tile(ElementId::Name(format!("agent-{}", s.key()).into()), cx)
+    let mut place = vec![];
+    place.extend(card_.issues.iter().map(|issue| format!("I-{}", issue.number)));
+    if !branch.is_empty() {
+        place.push(branch);
+    }
+    if let Some(from) = &card_.started_by {
+        place.push(format!("from {from}"));
+    }
+    place.extend(machine);
+    card(format!("agent-{}", s.key()), p)
         .child(
             h_flex()
-                .gap_2()
-                .justify_between()
+                .gap(px(INLINE_GAP))
+                .items_center()
+                .child(harness_tile(&s.session.harness, 18., None, color(p.selected)))
                 .child(
-                    h_flex()
-                        .gap_2()
+                    div()
+                        .flex_1()
                         .min_w_0()
-                        .child(
-                            div()
-                                .text_size(px(15.))
-                                .font_weight(FontWeight::MEDIUM)
-                                .truncate()
-                                .child(s.session.title.clone()),
-                        )
-                        .child(small(s.session.harness.clone()))
-                        .when_some(card.role.clone(), |row, role| row.child(small(role))),
+                        .truncate()
+                        .text_size(px(BODY))
+                        .font_weight(FontWeight::MEDIUM)
+                        .child(s.session.title.clone()),
                 )
-                .child(
-                    h_flex()
-                        .gap_2()
-                        .flex_shrink_0()
-                        .child(state)
-                        .child(small(relative_time(Some(s.active_at() as i64), now))),
-                ),
+                .child(state)
+                .child(small(relative_time(Some(s.active_at() as i64), now), p)),
         )
-        .when(placed, |tile| {
-            tile.child(
-                h_flex()
-                    .gap_2()
-                    .flex_wrap()
-                    .children(card.issues.iter().map(|issue| {
-                        h_flex()
-                            .gap_1()
-                            .child(issue_icon(issue.status, cx))
-                            .child(small(format!("I-{}", issue.number)))
-                    }))
-                    .when(!branch.is_empty(), |row| row.child(small(branch.clone())))
-                    .when_some(card.started_by.clone(), |row, from| {
-                        row.child(small(format!("from {from}")))
-                    })
-                    .when_some(machine, |row, machine| row.child(chip(machine, cx))),
-            )
+        .when(!place.is_empty(), |el| el.child(small(place.join(" · "), p)))
+        .when_some(latest_reply(s, replies), |el, reply| {
+            el.child(small(reply, p).truncate())
         })
-        .when_some(latest_reply(s, replies), |tile, reply| {
-            tile.child(div().text_sm().text_color(muted).truncate().child(reply))
-        })
-        .into_any_element()
-}
-
-fn fold(id: &'static str, label: String, cx: &mut Context<Desktop>, toggle: fn(&mut Desktop)) -> AnyElement {
-    div()
-        .id(id)
-        .test_support()
-        .text_sm()
-        .text_color(cx.theme().muted_foreground)
-        .cursor_pointer()
-        .child(label)
-        .on_click(cx.listener(move |this, _, _, cx| {
-            toggle(this);
-            cx.notify();
-        }))
         .into_any_element()
 }
 
 fn agents(desktop: &Desktop, data: &ProjectData, group: &ProjectGroup, cx: &mut Context<Desktop>) -> AnyElement {
+    let p = palette(cx);
     let cards = &data.cards;
+    let list = v_flex()
+        .id("agents")
+        .flex_1()
+        .min_h_0()
+        .overflow_y_scroll()
+        .p(px(EDGE))
+        .gap(px(CARD_STACK_GAP));
     if cards.active.is_empty() && cards.finished.is_empty() {
-        return empty_state(
-            IconName::Users,
-            "No agents",
-            Some("Agents started in this project show up here."),
-        );
+        return list
+            .items_center()
+            .justify_center()
+            .child(div().font_weight(FontWeight::SEMIBOLD).child("No agents"))
+            .child(small("Agents started in this project show up here.", p))
+            .into_any_element();
     }
     let now = now();
+    let replies = &desktop.snapshot.state.replies;
     let tiles = |list: &[AgentCard], cx: &App| -> Vec<AnyElement> {
         list.iter()
-            .map(|card| agent_tile(card, &desktop.snapshot.state.replies, now, group, cx))
+            .map(|card| agent_card(card, replies, now, group, cx))
             .collect()
     };
-    let page = v_flex().gap_2().children(tiles(&cards.active, cx));
+    let list = list.children(tiles(&cards.active, cx));
     if cards.active.is_empty() || cards.finished.len() < 2 {
-        return page.children(tiles(&cards.finished, cx)).into_any_element();
+        return list.children(tiles(&cards.finished, cx)).into_any_element();
     }
     // Folded finished agents are not built until they are shown.
     let finished = match desktop.show_finished {
         true => tiles(&cards.finished, cx),
         false => vec![],
     };
-    page.child(fold(
-        "finished",
-        format!("{} finished", cards.finished.len()),
-        cx,
-        |this| this.show_finished = !this.show_finished,
-    ))
-    .children(finished)
-    .into_any_element()
-}
-
-fn issue_icon(status: IssueStatus, cx: &App) -> impl IntoElement {
-    let c = &tokens(cx).colors;
-    let (icon, tone) = match status {
-        IssueStatus::Backlog => (IconName::CircleDashed, c.muted_foreground),
-        IssueStatus::Todo => (IconName::Circle, c.muted_foreground),
-        IssueStatus::InProgress => (IconName::CircleDot, c.success_foreground),
-        IssueStatus::InReview => (IconName::CircleDotDashed, c.info_foreground),
-        IssueStatus::Blocked => (IconName::CircleAlert, c.destructive_foreground),
-        IssueStatus::Done => (IconName::CircleCheck, c.muted_foreground),
-        IssueStatus::Canceled => (IconName::CircleX, c.muted_foreground),
-    };
-    small_icon(icon, color(tone))
-}
-
-fn issue_rows<'i>(issues: impl Iterator<Item = &'i PlacedIssue>, group: &ProjectGroup, cx: &App) -> AnyElement {
-    let muted = cx.theme().muted_foreground;
-    v_flex()
-        .children(issues.map(|placed| {
-            let issue = &placed.issue;
-            h_flex()
-                .id(ElementId::Name(format!("issue-{}", issue.issue_id.as_str()).into()))
-                .h(px(32.))
-                .px_2()
-                .gap_2()
-                .rounded(cx.theme().radius)
-                .text_size(px(15.))
-                .child(issue_icon(issue.status, cx))
-                .child(
-                    div()
-                        .text_color(muted)
-                        .flex_shrink_0()
-                        .child(format!("I-{}", issue.number)),
-                )
-                .child(div().flex_1().min_w_0().truncate().child(issue.title.to_string()))
-                .when_some(label_of(group, &placed.environment_id), |row, label| {
-                    row.child(chip(label.to_string(), cx))
-                })
-        }))
-        .into_any_element()
-}
-
-fn issues(desktop: &Desktop, data: &ProjectData, group: &ProjectGroup, cx: &mut Context<Desktop>) -> AnyElement {
-    if data.issues.is_empty() {
-        return empty_state(
-            IconName::CircleDot,
-            "No issues",
-            Some("Issues filed in this project show up here."),
-        );
-    }
-    let muted = cx.theme().muted_foreground;
-    let sections: Vec<AnyElement> = ISSUE_ORDER
-        .iter()
-        .filter(|status| !is_closed_issue(**status))
-        .filter_map(|status| {
-            let list: Vec<&PlacedIssue> = data.issues.iter().filter(|i| i.issue.status == *status).collect();
-            (!list.is_empty()).then(|| {
-                v_flex()
-                    .gap_1()
-                    .child(
-                        h_flex().gap_2().child(issue_icon(*status, cx)).child(
-                            div()
-                                .text_sm()
-                                .font_weight(FontWeight::MEDIUM)
-                                .text_color(muted)
-                                .child(format!("{} {}", issue_label(*status), list.len())),
-                        ),
-                    )
-                    .child(issue_rows(list.into_iter(), group, cx))
-                    .into_any_element()
-            })
-        })
-        .collect();
-    let closed: Vec<&PlacedIssue> = ISSUE_ORDER
-        .iter()
-        .filter(|status| is_closed_issue(**status))
-        .flat_map(|status| data.issues.iter().filter(move |i| i.issue.status == *status))
-        .collect();
-    // Folded closed issues are not built until they are shown.
-    let rows = match desktop.show_closed {
-        true => Some(issue_rows(closed.iter().copied(), group, cx)),
-        false => None,
-    };
-    v_flex()
-        .gap_4()
-        .children(sections)
-        .when(!closed.is_empty(), |page| {
-            page.child(fold("closed", format!("{} closed", closed.len()), cx, |this| {
-                this.show_closed = !this.show_closed
-            }))
-            .children(rows)
-        })
-        .into_any_element()
-}
-
-pub fn attention(snapshot: &Snapshot, groups: &[ProjectGroup], cx: &mut Context<Desktop>) -> AnyElement {
-    let open = open_asks(snapshot, groups);
-    if open.is_empty() {
-        return empty_state(
-            IconName::Inbox,
-            "Nothing needs you",
-            Some("Requests agents send you, in any project, show up here."),
-        );
-    }
-    let warning = color(tokens(cx).colors.warning_foreground);
-    let mut page = v_flex().gap_6();
-    let mut keys: Vec<&str> = vec![];
-    for item in &open {
-        if !keys.contains(&item.group.key.as_str()) {
-            keys.push(&item.group.key);
-        }
-    }
-    for key in keys {
-        let asks: Vec<AnyElement> = open
-            .iter()
-            .filter(|item| item.group.key == key)
-            .map(|item| attention_card(item.ask.info, item.ask.environment_id, item.group))
-            .collect();
-        let label = open
-            .iter()
-            .find(|i| i.group.key == key)
-            .map(|i| i.group.label.as_str())
-            .unwrap_or("");
-        page = page.child(v_flex().gap_2().child(section_label(label, warning)).children(asks));
-    }
-    page.child(
+    list.child(
         div()
-            .text_sm()
-            .text_color(cx.theme().muted_foreground)
-            .child(match open.len() {
-                1 => "1 open request".to_string(),
-                n => format!("{n} open requests"),
-            }),
+            .id("finished")
+            .px(px(CARD_INSET_X))
+            .py(px(4.))
+            .text_size(px(META + 1.))
+            .text_color(color(p.muted))
+            .cursor_pointer()
+            .child(format!("{} finished", cards.finished.len()))
+            .on_click(cx.listener(|this, _, _, cx| {
+                this.show_finished = !this.show_finished;
+                cx.notify();
+            }))
+            .test_support(),
     )
+    .children(finished)
     .into_any_element()
 }
