@@ -9,6 +9,7 @@
     "eval": "bun tools/eval/src/main.ts",
     "verify": "bun tools/verify/src/verify.ts",
     "build": "turbo run build",
+    "bump": "bumpp --recursive --no-commit --no-tag --no-push --yes --release",
     "check": "turbo run build typecheck lint test",
     "lint": "turbo run lint",
     "format": "oxfmt",
