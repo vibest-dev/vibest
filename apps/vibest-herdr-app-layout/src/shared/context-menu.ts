@@ -273,6 +273,7 @@ export const processContextAction = (
       )
 
       const title = sessions.find((s) => sameSession(s.session, action.session))?.session.title || "this session"
+      const names = nameList(agents.map((s) => s.session.title || s.session.sessionId))
 
       openOverlay({
         mod: "confirm",
@@ -281,7 +282,7 @@ export const processContextAction = (
         height: 185,
         props: {
           title: confirmTitle("Stop", title),
-          detail: `${agents.length === 1 ? "1 agent it started is" : `${agents.length} agents it started are`} still running: ${nameList(agents.map((s) => s.session.title || s.session.sessionId))}. They stop too; a message resumes any of them.`,
+          detail: `${agents.length === 1 ? "1 agent it started is" : `${agents.length} agents it started are`} still running${names ? `: ${names}` : ""}. They stop too; a message resumes any of them.`,
           command: { name: "vibest-sidebar.confirm-stop" },
         },
       })

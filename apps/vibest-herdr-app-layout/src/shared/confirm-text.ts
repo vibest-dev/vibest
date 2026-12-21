@@ -2,6 +2,7 @@ import { Text } from "@vibest/schema/text"
 
 const TITLE_WIDTH = 46
 const NAMES_SHOWN = 4
+const LIST_WIDTH = 60
 
 const WIDE: ReadonlyArray<readonly [number, number]> = [
   [0x1100, 0x115f],
@@ -17,6 +18,14 @@ const width = (char: string): number => {
   const code = char.codePointAt(0) ?? 0
 
   return WIDE.some(([from, to]) => code >= from && code <= to) ? 2 : 1
+}
+
+const textWidth = (text: string): number => {
+  let used = 0
+
+  for (const char of text) used += width(char)
+
+  return used
 }
 
 const fitting = (text: string, room: number): number => {
@@ -47,10 +56,14 @@ export const nameList = (names: readonly string[]): string => {
 
   for (const name of names) counts.set(name, (counts.get(name) ?? 0) + 1)
 
-  const { shown, more } = Text.cap(
-    [...counts].map(([name, count]) => (count === 1 ? name : `${name} ×${count}`)),
-    NAMES_SHOWN,
-  )
+  const entries = [...counts].map(([name, count]) => (count === 1 ? name : `${name} ×${count}`))
 
-  return more > 0 ? `${shown.join(", ")} and ${more} more` : shown.join(", ")
+  for (let shown = Math.min(entries.length, NAMES_SHOWN); shown > 0; shown--) {
+    const more = entries.length - shown
+    const list = entries.slice(0, shown).join(", ") + (more > 0 ? ` and ${more} more` : "")
+
+    if (textWidth(list) <= LIST_WIDTH) return list
+  }
+
+  return ""
 }
