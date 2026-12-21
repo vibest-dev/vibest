@@ -9,6 +9,7 @@ import {
   entryTabKey,
   findProjectForSession,
   lastActiveProjectTab,
+  type LiveProjectSession,
   parseProjectTabs,
   previousProjectTab,
   projectTabAtIndex,
@@ -216,7 +217,13 @@ describe("project-tabs", () => {
 
   it("lets a tab close while its machine is down, and does not bring back the cached session", () => {
     const tabs = activateProjectTab(EMPTY_PROJECT_TABS, "repo", session("s1", "Remote", MINI))
-    const cached = { ...session("s1", "Remote", MINI), projectKey: "repo", isTop: true, parentId: null }
+
+    const cached: LiveProjectSession = {
+      ...session("s1", "Remote", MINI),
+      projectKey: "repo",
+      isTop: true,
+      parentId: null,
+    }
 
     const sync = (state: typeof tabs) =>
       pruneProjectTabs(state, { sessions: [cached], pendingEnvironments: new Set(), downEnvironments: new Set([MINI]) })
