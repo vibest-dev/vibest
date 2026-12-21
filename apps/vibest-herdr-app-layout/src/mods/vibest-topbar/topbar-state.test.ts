@@ -1,6 +1,6 @@
 import { environmentOf, LOCAL, MINI, mockState, type SessionFields, sessionOf } from "@vibest/state/fakes/vibest-mock"
 import { projectGroups } from "@vibest/state/project-groups"
-import type { VibestSession } from "@vibest/state/vibest-model"
+import { downEnvironments, type VibestSession } from "@vibest/state/vibest-model"
 import { describe, expect, it } from "vitest"
 
 import {
@@ -123,7 +123,10 @@ describe("topbarState", () => {
   })
 
   it("marks a tab whose machine is down with the reason, and lets it close", () => {
-    const tabs = activateProjectTab(EMPTY_PROJECT_TABS, "proj-vibest", {
+    const state = { ...mockState(1), environments: [environmentOf(MINI, "mini", "unreachable", "mini did not answer")] }
+    const cached = makeSession({ environmentId: MINI, sessionId: "ses_away", title: "Relay" })
+
+    const opened = activateProjectTab(EMPTY_PROJECT_TABS, "proj-vibest", {
       kind: "session",
       environmentId: MINI,
       sessionId: "ses_away",
@@ -132,17 +135,33 @@ describe("topbarState", () => {
       running: true,
     })
 
-    const state = topbarState({
-      state: { ...mockState(1), environments: [environmentOf(MINI, "mini", "unreachable", "mini did not answer")] },
+    const tabs = pruneProjectTabs(opened, {
+      sessions: [
+        {
+          projectKey: "proj-vibest",
+          environmentId: MINI,
+          sessionId: "ses_away",
+          title: "Relay",
+          isTop: true,
+          running: true,
+          parentId: null,
+        },
+      ],
+      pendingEnvironments: new Set(),
+      downEnvironments: downEnvironments(state),
+    })
+
+    const drawn = topbarState({
+      state,
       layout: layout({ hidden: false, active: "agents" }),
       projectTabs: tabs,
       activeProjectKey: "proj-vibest",
       hasActiveGroup: true,
-      sessions: [],
+      sessions: [cached],
       start: null,
     })
 
-    expect(state.tabs.map((tab) => tab.kind === "session" && [tab.title, tab.down, tab.closable])).toEqual([
+    expect(drawn.tabs.map((tab) => tab.kind === "session" && [tab.title, tab.down, tab.closable])).toEqual([
       ["Relay", "mini did not answer", true],
     ])
   })
@@ -314,6 +333,7 @@ describe("topbarState", () => {
         },
       ],
       pendingEnvironments: new Set(),
+      downEnvironments: new Set(),
     })
 
     const drawn = topbarState({

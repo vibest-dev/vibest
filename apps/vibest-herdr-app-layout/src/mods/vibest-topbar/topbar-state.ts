@@ -122,7 +122,7 @@ export const topbarState = (input: TopbarStateInput): TopbarState => {
 
       if (live ? live.parent !== null : !entry.topLevel) continue
 
-      const down = live ? null : environmentDown(input.state, entry.environmentId)
+      const down = environmentDown(input.state, entry.environmentId)
 
       tabs.push({
         kind: "session",
@@ -135,7 +135,7 @@ export const topbarState = (input: TopbarStateInput): TopbarState => {
         harness: live ? harnessVisual(live.session.harness, []) : null,
         status: live?.status ?? "idle",
         active,
-        closable: down !== null || isClosableEntry(entry),
+        closable: isClosableEntry(entry),
         down,
         entry,
       })

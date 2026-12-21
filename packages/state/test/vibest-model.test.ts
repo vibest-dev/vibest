@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest"
 import { environmentOf, LOCAL, MINI, mockState, sessionOf } from "../fakes/vibest-mock.ts"
 import {
   cannotWatch,
+  downEnvironments,
   environmentDown,
   hiddenTerminalNote,
   MODS_OUTDATED,
@@ -77,5 +78,6 @@ describe("environmentDown", () => {
     expect(environmentDown(state, MINI)).toBe("mini is unreachable")
     expect(environmentDown(state, LOCAL)).toBeNull()
     expect(environmentDown(state, "gone")).toBeNull()
+    expect([...downEnvironments(state)]).toEqual([MINI])
   })
 })

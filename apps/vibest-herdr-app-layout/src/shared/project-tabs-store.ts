@@ -122,6 +122,7 @@ export interface SyncProjectTabsInput {
   readonly groups: readonly ProjectGroup[]
   readonly sessions: readonly VibestSession[]
   readonly pendingEnvironments: ReadonlySet<string> | null
+  readonly downEnvironments: ReadonlySet<string>
   readonly panes: readonly PaneInfo[]
   readonly pageActive: boolean
 }
@@ -151,11 +152,11 @@ export const syncProjectTabs = (input: SyncProjectTabsInput): SyncedProjectTabs 
     }
   }
 
-  const { pendingEnvironments } = input
+  const { pendingEnvironments, downEnvironments } = input
   const now = Date.now()
   const before = readProjectTabs()
 
-  let next = pruneProjectTabs(before, { sessions: liveSessions, pendingEnvironments })
+  let next = pruneProjectTabs(before, { sessions: liveSessions, pendingEnvironments, downEnvironments })
 
   const syncBefore = readSyncState()
   let syncNext = syncBefore

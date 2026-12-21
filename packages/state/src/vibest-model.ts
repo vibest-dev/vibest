@@ -103,6 +103,9 @@ export const environmentDown = (state: VibestState, environmentId: string): stri
     : null
 }
 
+export const downEnvironments = (state: VibestState): ReadonlySet<string> =>
+  new Set(state.environments.filter((each) => each.status !== "connected").map((each) => each.environmentId))
+
 export const hiddenTerminalNote = (state: VibestState, session: VibestSession["session"]): string | null => {
   const terminal = session.terminal
 

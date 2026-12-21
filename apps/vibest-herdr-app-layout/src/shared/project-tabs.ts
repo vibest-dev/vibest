@@ -32,6 +32,7 @@ export interface LiveProjectSession extends SessionRef {
 export interface PruneProjectTabsInput {
   readonly sessions: readonly LiveProjectSession[]
   readonly pendingEnvironments: ReadonlySet<string> | null
+  readonly downEnvironments: ReadonlySet<string>
 }
 
 export interface CloseProjectTabResult {
@@ -314,7 +315,7 @@ export const pruneProjectTabs = (state: ProjectTabsState, live: PruneProjectTabs
   const topsByProject = new Map<string, LiveProjectSession[]>()
 
   for (const session of live.sessions) {
-    if (!session.isTop || !session.running) continue
+    if (!session.isTop || !session.running || live.downEnvironments.has(session.environmentId)) continue
 
     const list = topsByProject.get(session.projectKey) ?? []
 
@@ -336,6 +337,17 @@ export const pruneProjectTabs = (state: ProjectTabsState, live: PruneProjectTabs
       const key = entryTabKey(entry)
 
       if (seen.has(key)) continue
+
+      if (live.downEnvironments.has(entry.environmentId)) {
+        seen.add(key)
+
+        const unreachable: SessionTabEntry = { ...entry, running: false }
+
+        if (entry.topLevel) topEntries.push(unreachable)
+        else extraEntries.push(unreachable)
+
+        continue
+      }
 
       const match = liveByKey.get(key)
 
