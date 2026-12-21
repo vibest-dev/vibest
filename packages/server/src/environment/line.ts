@@ -142,7 +142,22 @@ const make = Effect.gen(function* () {
       )
 
       const client = yield* HttpApiClient.makeWith(VibestApi, { httpClient: http, baseUrl: PIPE_BASE })
-      const ping = yield* opening(client["server.server"]["server.ping"]())
+
+      const ping = yield* opening(
+        client["server.server"]
+          ["server.ping"]()
+          .pipe(
+            Effect.catchTag("HttpClientError", (e) =>
+              e.response?.status === 404 ? Effect.succeed(null) : Effect.fail(e),
+            ),
+          ),
+      )
+
+      if (ping === null)
+        return yield* new EnvironmentDown({
+          message: `${name} runs a vibest too old to answer server.ping; ${install(savedId)}`,
+          stop: "mismatch",
+        })
 
       if (ping.generation !== GENERATION)
         return yield* new EnvironmentDown({

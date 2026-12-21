@@ -30,6 +30,7 @@ export interface ProjectsUi {
   addProject(): void
   readonly copiedLogin: string | null
   copyLogin(command: string, cx: Context): void
+  upgrade(argv: readonly string[]): void
 }
 
 const ROW = 32
@@ -238,6 +239,19 @@ export class ProjectsView {
             false,
             false,
             (cx) => this.ui.copyLogin(row.login!, cx),
+          ),
+        ),
+      )
+      .when(row.upgrade !== null, (el) =>
+        el.child(
+          actionPill(
+            t,
+            `machine-upgrade-${row.environmentId}`,
+            controlName("Upgrade vibest on", row.upgrade!.target),
+            "Upgrade",
+            true,
+            false,
+            () => this.ui.upgrade(row.upgrade!.argv),
           ),
         ),
       )

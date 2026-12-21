@@ -1,6 +1,6 @@
 import { type ProjectGroup, projectGroups } from "@vibest/state/project-groups"
 import { type AsyncContext, type Context } from "gpui-kit"
-import { checking, focused, notify, openOverlay, pickFolder, run } from "herdr"
+import { checking, focused, notify, openOverlay, pickFolder, run, spaces } from "herdr"
 
 import { confirmTitle } from "../../shared/confirm-text.ts"
 import { confirmStop, processContextAction } from "../../shared/context-menu.ts"
@@ -21,7 +21,7 @@ import {
 } from "../../shared/session-ui.ts"
 import { addProject, archiveProject, SharedVibestState, VibestdError } from "../../shared/vibest-source.ts"
 import { archiveFailure, archiveOffer } from "./archive-failure.ts"
-import { machineLinkRows } from "./machine-links.ts"
+import { machineLinkRows, upgradeCommand } from "./machine-links.ts"
 import type { ProjectsUi } from "./projects-view.ts"
 
 const HINT_MS = 2000
@@ -75,6 +75,13 @@ export class Projects implements ProjectsUi {
     cx.write_to_clipboard(command)
     this.copiedLogin = command
     cx.notify()
+  }
+
+  upgrade(argv: readonly string[]): void {
+    showTabs()
+    const [command, args] = upgradeCommand(spaces(), argv)
+
+    run(command, args)
   }
 
   startAdded(groups: readonly ProjectGroup[]): void {

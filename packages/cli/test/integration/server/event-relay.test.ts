@@ -1,3 +1,7 @@
+import fs from "node:fs/promises"
+import http from "node:http"
+import os from "node:os"
+
 import { assert, describe, it } from "@effect/vitest"
 import { machineName, Net, ssh } from "@vibest/cli/fakes/machines-fakes"
 import { services } from "@vibest/cli/vibestd/platform.bun"
@@ -463,6 +467,49 @@ describe("the event stream with remote environments", () => {
         )
 
         assert.include(refused31.data.environment.why ?? "", `this environment ${GENERATION}`)
+      }).pipe(Effect.scoped, Effect.provide(services)),
+  )
+
+  it.effect(
+    "an environment whose vibest is too old to answer server.ping is listed as needs_upgrade naming the upgrade",
+    () =>
+      Effect.gen(function* () {
+        const net = new Net()
+        const a = yield* makeStack(net)
+        const dir = yield* Effect.promise(() => fs.mkdtemp(`${os.tmpdir()}/vibest-ancient-`))
+        const socket = `${dir}/remote.sock`
+
+        const server = http.createServer((_req, res) => {
+          res.statusCode = 404
+          res.end("not found")
+        })
+
+        yield* Effect.acquireRelease(
+          Effect.callback<void>((resume) => {
+            server.listen(socket, () => resume(Effect.void))
+          }),
+          () => Effect.sync(() => server.close()),
+        )
+        const current = yield* fakeRemoteSocket({ generation: GENERATION, version: "0.0.2-dev", events: true })
+        net.route("ancient-host", current.socket)
+        yield* a.cli(
+          a.raw["server.environment"]["environment.add"]({
+            payload: { name: machineName("ancient-box"), target: ssh("ancient-host") },
+          }),
+        )
+
+        net.route("ancient-host", socket)
+        yield* net.cutAll("ancient-host")
+
+        const listed = yield* untilVirtual(
+          a.cli(a.raw["server.environment"]["environment.list"]({}).pipe(Effect.map((page) => page.data))),
+          (rows) => rows[0]?.status === "needs_upgrade",
+        )
+
+        assert.include(
+          listed[0]!.why ?? "",
+          `ancient-box runs a vibest too old to answer server.ping; run vibest environment upgrade ${current.remoteId}`,
+        )
       }).pipe(Effect.scoped, Effect.provide(services)),
   )
 
