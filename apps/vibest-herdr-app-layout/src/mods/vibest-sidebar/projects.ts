@@ -2,6 +2,7 @@ import { type ProjectGroup, projectGroups } from "@vibest/state/project-groups"
 import { type AsyncContext, type Context } from "gpui-kit"
 import { checking, focused, notify, openOverlay, pickFolder, run } from "herdr"
 
+import { confirmTitle } from "../../shared/confirm-text.ts"
 import { confirmStop, processContextAction } from "../../shared/context-menu.ts"
 import { ProjectTiles } from "../../shared/project-tile.ts"
 import {
@@ -110,7 +111,7 @@ export class Projects implements ProjectsUi {
             width: 420,
             height: 185,
             props: {
-              title: `Archive ${group.label}?`,
+              title: confirmTitle("Archive", group.label),
               detail: "It still has live sessions. Archive them too?",
               command: { name: "vibest-sidebar.confirm-archive" },
             },
