@@ -1,3 +1,5 @@
+import { AttentionStore } from "@vibest/core/attention/store"
+import { AutomationStore } from "@vibest/core/automation"
 import { type BusEvent } from "@vibest/core/bus"
 import { archived, terminalOf } from "@vibest/core/database/rows"
 import { ListScope } from "@vibest/core/environment/remote"
@@ -9,6 +11,7 @@ import { projectInfos } from "@vibest/core/project/info"
 import { ProjectStore } from "@vibest/core/project/store"
 import { Session } from "@vibest/core/session"
 import { SessionStore } from "@vibest/core/session/store"
+import { Automation } from "@vibest/schema/automation"
 import type { EventStream } from "@vibest/schema/event-stream"
 import { ProjectId } from "@vibest/schema/id"
 import { pageOf, sessionTie, type PageRequest, type Paged } from "@vibest/schema/page"
@@ -66,6 +69,8 @@ const make = Effect.gen(function* () {
   const harness = yield* Harness.Service
   const harnesses = yield* Harnesses.Service
   const issueStore = yield* IssueStore.Service
+  const attentionStore = yield* AttentionStore.Service
+  const automationStore = yield* AutomationStore.Service
   const infos = projectInfos(projects, projectStore)
 
   const filterOf = (scope: ListScope) =>
@@ -133,6 +138,28 @@ const make = Effect.gen(function* () {
       Effect.catchTag("IssueNotFound", () => Effect.succeed([])),
     )
 
+  const watchAttention = ({ projectId, attentionId }: { readonly projectId: string; readonly attentionId: string }) =>
+    attentionStore.get(projectId, attentionId).pipe(
+      Effect.map((attention) => [change({ type: "attention.updated", data: { attention } })]),
+      Effect.catchTags({ AttentionNotFound: () => Effect.succeed([]), AmbiguousAttention: () => Effect.succeed([]) }),
+    )
+
+  const watchAutomation = ({
+    automationId,
+    projectId,
+  }: {
+    readonly automationId: string
+    readonly projectId: string
+  }) =>
+    automationStore.get(automationId).pipe(
+      Effect.map((automation) => [change({ type: "automation.updated", data: { automation } })]),
+      Effect.catchTag("AutomationNotFound", () =>
+        Effect.succeed([
+          change({ type: "automation.removed", data: { automationId: Automation.ID.make(automationId), projectId } }),
+        ]),
+      ),
+    )
+
   const sessionsAt = (runtime: string, target: TerminalTarget) =>
     Effect.gen(function* () {
       const rows = yield* sessionStore.listSessions()
@@ -154,11 +181,20 @@ const make = Effect.gen(function* () {
       const statusIds = new Set<string>()
       const harnessIds = new Set<string>()
       const issues = new Map<string, { readonly projectId: string; readonly issueId: string }>()
+      const attention = new Map<string, { readonly projectId: string; readonly attentionId: string }>()
+      const automations = new Map<string, { readonly automationId: string; readonly projectId: string }>()
       const passed: Array<EventStream.Change> = []
 
       for (const event of events) {
         if (event.type === "project.issue.created" || event.type === "project.issue.updated")
           issues.set(event.data.issueId, event.data)
+        else if (
+          event.type === "project.attention.opened" ||
+          event.type === "project.attention.updated" ||
+          event.type === "project.attention.resolved"
+        )
+          attention.set(event.data.attentionId, event.data)
+        else if (event.type === "automation.changed") automations.set(event.data.automationId, event.data)
         else if (event.type === "session.changed") sessionIds.add(event.data.sessionId)
         else if (event.type === "harness.changed") harnessIds.add(event.data.harness)
         else if (event.type === "project.changed") projectIds.add(ProjectId.make(event.data.projectId))
@@ -186,6 +222,8 @@ const make = Effect.gen(function* () {
         ...(yield* Effect.forEach(projectIds, watchProject)).flat(),
         ...(yield* Effect.forEach(harnessIds, watchHarness)).flat(),
         ...(yield* Effect.forEach(issues.values(), watchIssue)).flat(),
+        ...(yield* Effect.forEach(attention.values(), watchAttention)).flat(),
+        ...(yield* Effect.forEach(automations.values(), watchAutomation)).flat(),
         ...passed,
       ]
     })
@@ -212,5 +250,7 @@ export const node = LayerNode.make({
     Harness.node,
     Harnesses.node,
     IssueStore.node,
+    AttentionStore.node,
+    AutomationStore.node,
   ],
 })

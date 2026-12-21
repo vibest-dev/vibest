@@ -181,9 +181,6 @@ export const useAutomations = (): { readonly loading: boolean; readonly automati
     queries: environments.map((environmentId) => ({
       queryKey: automationsKey(environmentId),
       queryFn: () => api.automations(environmentId),
-      staleTime: 0,
-      refetchOnMount: "always" as const,
-      refetchOnWindowFocus: "always" as const,
     })),
     combine: (results) => ({
       loading: results.some((r) => r.isPending),

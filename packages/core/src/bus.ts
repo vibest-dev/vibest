@@ -100,6 +100,14 @@ export const HarnessChanged = Event.ephemeral({
   },
 })
 
+export const AutomationChanged = Event.ephemeral({
+  type: "automation.changed",
+  schema: {
+    automationId: Schema.String,
+    projectId: Schema.String,
+  },
+})
+
 export const EphemeralDefinitions = Event.inventory(
   TerminalState,
   TerminalExited,
@@ -108,6 +116,7 @@ export const EphemeralDefinitions = Event.inventory(
   SessionChanged,
   ProjectChanged,
   HarnessChanged,
+  AutomationChanged,
   Session.Event.TranscriptChanged,
   McpEvent.StatusChanged,
   McpEvent.ToolsChanged,

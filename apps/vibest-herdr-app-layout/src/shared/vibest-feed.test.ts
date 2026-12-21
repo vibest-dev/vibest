@@ -1,11 +1,22 @@
 import type { Socket } from "net"
 
+import type { Attention } from "@vibest/schema/attention"
 import { LOCAL, MINI, environmentOf, sessionOf } from "@vibest/state/fakes/vibest-mock"
-import { type Lists, viewOf } from "@vibest/state/watch-state"
+import { type Item, type Lists, viewOf } from "@vibest/state/watch-state"
 import { expect, it } from "vitest"
 
+import type { HubData, HubLists } from "./hub-data.ts"
 import { VibestFeed, type FeedHost, STATE } from "./vibest-feed.ts"
-import { VIEW } from "./view-state-slots.ts"
+import { CACHE, VIEW } from "./view-state-slots.ts"
+
+const NO_LISTS: Lists & HubLists = {
+  projects: [],
+  sessions: [],
+  statuses: [],
+  harnesses: [],
+  attention: [],
+  automations: [],
+}
 
 interface FakeContext {
   readonly spawn: (task: (cx: FakeContext) => Promise<void>) => void
@@ -30,7 +41,7 @@ it("reads vibestd's address again after the connection drops and reconnects to i
     inventory: async () => ({ environmentId: LOCAL, data: [], cursor: {} }),
     read: () => "",
     write: () => undefined,
-    lists: async () => ({ projects: [], sessions: [], statuses: [], harnesses: [] }),
+    lists: async () => ({ ...NO_LISTS }),
   }
 
   const cx: FakeContext = {
@@ -80,7 +91,7 @@ it("uses the inventory owner when a peer connects first and there are no local p
     lists: async (environmentId, local) => {
       reads.push([environmentId, local])
 
-      return { projects: [], sessions: [], statuses: [], harnesses: [] }
+      return NO_LISTS
     },
   }
 
@@ -96,7 +107,7 @@ it("uses the inventory owner when a peer connects first and there are no local p
   expect(feed.state.localEnvironmentId).toBe(LOCAL)
   expect(feed.state.environments).toEqual([peer])
   expect(written).toEqual([
-    "GET /api/event HTTP/1.0\r\nconnection: close\r\nauthorization: Bearer t\r\nvibest-protocol: 71\r\naccept: text/event-stream\r\n\r\n",
+    "GET /api/event HTTP/1.0\r\nconnection: close\r\nauthorization: Bearer t\r\nvibest-protocol: 72\r\naccept: text/event-stream\r\n\r\n",
   ])
 })
 
@@ -137,7 +148,7 @@ it("starts against an empty daemon without consuming machine-keyed actions, tabs
     write: (key, value) => {
       stored.set(key, value)
     },
-    lists: async () => ({ projects: [], sessions: [], statuses: [], harnesses: [] }),
+    lists: async () => ({ ...NO_LISTS }),
   }
 
   const cx: FakeContext = { spawn: (task) => void task(cx), timer: { after: () => undefined }, notify: () => undefined }
@@ -160,7 +171,7 @@ it("starts against an empty daemon without consuming machine-keyed actions, tabs
 
 it("does not apply the lists a read of a dropped connection answers after the next connection read its own", async () => {
   const retries: Array<(cx: FakeContext) => void> = []
-  const answers: Array<(lists: Lists) => void> = []
+  const answers: Array<(lists: Lists & HubLists) => void> = []
   const reads = [[stream(connected(LOCAL)), null], [stream(connected(LOCAL))]]
 
   const socket = (bytes: Array<Uint8Array | null>): Socket => ({
@@ -185,7 +196,7 @@ it("does not apply the lists a read of a dropped connection answers after the ne
   }
 
   const feed = new VibestFeed(host, () => undefined)
-  const lists = (title: string): Lists => ({ projects: [], sessions: [SESSION(title)], statuses: [], harnesses: [] })
+  const lists = (title: string) => ({ ...NO_LISTS, sessions: [SESSION(title)] })
 
   feed.start(cx as never)
   await expect.poll(() => retries.length).toBe(1)
@@ -199,4 +210,83 @@ it("does not apply the lists a read of a dropped connection answers after the ne
   feed.stop()
 
   expect(feed.state.sessions.map((s) => s.session.title)).toEqual(["new"])
+})
+
+const ASK: typeof Attention.Info.Encoded = {
+  attentionId: "att_000000000001FixtureFixture",
+  projectId: "prj_000000000001FixtureFixture",
+  sessionId: null,
+  issueId: null,
+  summary: "pick a or b",
+  ui: null,
+  createdAt: 1,
+  updatedAt: 1,
+  resolvedAt: null,
+}
+
+const AUTOMATION = {
+  automationId: "aut_000000000001FixtureFixture",
+  name: "nightly",
+  projectId: "prj_000000000001FixtureFixture",
+  actor: { type: "user" as const },
+  trigger: { type: "every" as const, every: "5 minutes" },
+  timeZone: "UTC",
+  action: { type: "prompt" as const, prompt: "tick" },
+  status: "active" as const,
+  runCount: 0,
+  failures: 0,
+  createdAt: 1,
+  updatedAt: 1,
+}
+
+const row = (change: Pick<Item, "type" | "data">) =>
+  JSON.stringify({ environmentId: LOCAL, eventId: "evt_2", createdAt: 2, ...change })
+
+it("reads attention and automations with the lists, then applies their rows from the stream to the hub", async () => {
+  const stored = new Map<string, string>()
+  const frames = [stream(connected(LOCAL))]
+  const later: Uint8Array[] = []
+  let more: (bytes: Uint8Array) => void = (bytes) => void later.push(bytes)
+
+  const host: FeedHost = {
+    server: async () => ({ url: "http://test", port: 1000, token: "t" }),
+    connect: async () => ({
+      write: async () => undefined,
+      read: async () => frames.shift() ?? later.shift() ?? new Promise<Uint8Array>((resolve) => void (more = resolve)),
+      close: () => undefined,
+    }),
+    inventory: async () => ({ environmentId: LOCAL, data: [], cursor: {} }),
+    read: (key) => stored.get(key) ?? "",
+    write: (key, value) => void stored.set(key, value),
+    lists: async () => ({ ...NO_LISTS, attention: [ASK], automations: [AUTOMATION] }),
+  }
+
+  const hub = (): HubData => JSON.parse(stored.get(CACHE.hub) ?? "null")
+  const cx: FakeContext = { spawn: (task) => void task(cx), timer: { after: () => undefined }, notify: () => undefined }
+  const feed = new VibestFeed(host, () => undefined)
+
+  feed.start(cx as never)
+  await expect.poll(() => hub()?.attention.map((a) => a.attentionId)).toEqual([ASK.attentionId])
+  expect(hub().automations).toEqual([{ ...AUTOMATION, environmentId: LOCAL }])
+
+  more(
+    new TextEncoder().encode(
+      [
+        row({ type: "attention.updated", data: { attention: { ...ASK, updatedAt: 3, resolvedAt: 3 } } }),
+        row({ type: "automation.updated", data: { automation: { ...AUTOMATION, status: "paused", updatedAt: 3 } } }),
+      ]
+        .map((e) => `data: ${e}\n\n`)
+        .join(""),
+    ),
+  )
+  await expect.poll(() => hub().automations.map((a) => a.status)).toEqual(["paused"])
+  expect(hub().attention).toEqual([])
+
+  more(
+    new TextEncoder().encode(
+      `data: ${row({ type: "automation.removed", data: { automationId: AUTOMATION.automationId, projectId: AUTOMATION.projectId } })}\n\n`,
+    ),
+  )
+  await expect.poll(() => hub().automations).toEqual([])
+  feed.stop()
 })
