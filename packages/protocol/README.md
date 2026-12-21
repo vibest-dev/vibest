@@ -24,8 +24,9 @@ never edit by hand.
 durable?, data }`; `?types=` keeps only the named types (`server.connected` always comes). The first is
 `server.connected`, which carries only `{ stream }`, this stream's id. After it come rows as they commit
 (`project.updated`, `project.removed`, `session.updated`, `session.removed`, `session.status`, `environment.updated`,
-`harness.updated`, `issue.updated`) and the public stored facts (`durable` set). A client reads the current state from the list endpoints
-(`project.list`, `session.list`, `session.status`: every session's status in one map, `environment.list`, `harness.list`)
+`harness.updated`, `issue.updated`, `attention.updated`, `automation.updated`, `automation.removed`) and the public stored facts (`durable` set). A client reads the current state from the list endpoints
+(`project.list`, `session.list`, `session.status`: every session's status in one map, `environment.list`, `harness.list`,
+`issue.list`, `attention.list`, `automation.list`)
 once `server.connected` arrives, keeps the events that arrive while a read is in flight and applies them after its
 answer, in order, so an older row from a read never replaces a newer one from the stream. Each connected environment's events
 follow with its `environmentId`, starting with its own `server.connected`: the signal to read that environment's lists through the
