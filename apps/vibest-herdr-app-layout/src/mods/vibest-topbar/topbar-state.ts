@@ -1,5 +1,6 @@
 import type { ProjectGroup } from "@vibest/state/project-groups"
 import {
+  environmentDown,
   environmentPlace,
   sameSession,
   type SessionRef,
@@ -52,6 +53,7 @@ export interface TopbarSessionTab extends SessionRef {
   readonly status: string
   readonly active: boolean
   readonly closable: boolean
+  readonly down: string | null
   readonly entry: SessionTabEntry
 }
 
@@ -120,6 +122,8 @@ export const topbarState = (input: TopbarStateInput): TopbarState => {
 
       if (live ? live.parent !== null : !entry.topLevel) continue
 
+      const down = live ? null : environmentDown(input.state, entry.environmentId)
+
       tabs.push({
         kind: "session",
         key,
@@ -131,7 +135,8 @@ export const topbarState = (input: TopbarStateInput): TopbarState => {
         harness: live ? harnessVisual(live.session.harness, []) : null,
         status: live?.status ?? "idle",
         active,
-        closable: isClosableEntry(entry),
+        closable: down !== null || isClosableEntry(entry),
+        down,
         entry,
       })
     }
