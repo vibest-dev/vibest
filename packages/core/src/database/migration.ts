@@ -6,6 +6,7 @@ import { SqlClient, type SqlError } from "effect/sql"
 
 import { environmentMigration } from "./migration/20261213000000-environment.ts"
 import { executionCompletedMigration } from "./migration/20261214000000-execution-completed.ts"
+import { guestMigration } from "./migration/20261222000000-guest.ts"
 import {
   AUTOMATION_SCHEMA,
   BASELINE_MIGRATIONS,
@@ -24,7 +25,7 @@ export type Migration = {
   ) => Effect.Effect<void, SqlError.SqlError | DatabaseOpenFailed>
 }
 
-export const migrations: ReadonlyArray<Migration> = [environmentMigration, executionCompletedMigration]
+export const migrations: ReadonlyArray<Migration> = [environmentMigration, executionCompletedMigration, guestMigration]
 
 export const knownMigrations = (input: ReadonlyArray<Migration> = migrations): ReadonlySet<string> =>
   new Set([...BASELINE_MIGRATIONS, ...input.map((migration) => migration.id)])

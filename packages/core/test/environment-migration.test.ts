@@ -7,6 +7,7 @@ import {
   BASELINE_PROJECTION_SCHEMA,
   ENVIRONMENT_MIGRATION_ID,
   EXECUTION_COMPLETED_MIGRATION_ID,
+  GUEST_MIGRATION_ID,
   LOG_SCHEMA,
 } from "@vibest/core/database/schema.sql"
 import { memorySqlite } from "@vibest/core/fakes/sqlite"
@@ -97,7 +98,7 @@ const preserved = (sql: SqlClient.SqlClient) =>
     sql`SELECT * FROM automation`,
     sql`SELECT * FROM remote`,
     sql`SELECT * FROM kv WHERE key <> 'environment_id'`,
-    sql`SELECT * FROM migration WHERE id NOT IN (${ENVIRONMENT_MIGRATION_ID}, ${EXECUTION_COMPLETED_MIGRATION_ID}) ORDER BY id`,
+    sql`SELECT * FROM migration WHERE id NOT IN (${ENVIRONMENT_MIGRATION_ID}, ${EXECUTION_COMPLETED_MIGRATION_ID}, ${GUEST_MIGRATION_ID}) ORDER BY id`,
     sql`SELECT name, sql FROM sqlite_schema WHERE type = 'trigger' ORDER BY name`,
   ])
 
@@ -124,7 +125,7 @@ describe("environment migration", () => {
         const db = yield* SqlClient.SqlClient
         yield* open(L)
         assert.deepStrictEqual(yield* db`SELECT value FROM kv WHERE key = 'environment_id'`, [{ value: L }])
-        assert.strictEqual((yield* db`SELECT id FROM migration`).length, 20)
+        assert.strictEqual((yield* db`SELECT id FROM migration`).length, 21)
 
         return yield* schema(db)
       }).pipe(Effect.provide(Layer.fresh(memorySqlite)))
@@ -144,7 +145,7 @@ describe("environment migration", () => {
       yield* sql`INSERT INTO session_edge VALUES (${parent}, '', ${root})`
       yield* open(L)
       assert.deepStrictEqual(yield* sql`SELECT * FROM environment`, [
-        { environmentId: P, name: "same", target: "ssh", connectedAt: 7, createdAt: 1 },
+        { environmentId: P, name: "same", target: "ssh", connectedAt: 7, createdAt: 1, publicKey: null },
       ])
       assert.deepStrictEqual(
         yield* sql`SELECT * FROM session_edge ORDER BY from_session_id, to_environment_id, to_session_id`,

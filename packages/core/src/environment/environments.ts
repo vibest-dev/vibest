@@ -44,6 +44,7 @@ import type { EnvironmentRow } from "../remote/sql.ts"
 import { RemoteStore } from "../remote/store.ts"
 import { Runtimes } from "../runtime/registry.ts"
 import { SessionStore } from "../session/store.ts"
+import { InviteCode } from "./invite-code.ts"
 import { EXIT_WAIT, Link, EnvironmentDown, type EnvironmentRejected, unrejected } from "./link.ts"
 
 export * as Environments from "./environments.ts"
@@ -182,10 +183,10 @@ const make = Effect.gen(function* () {
       return fired.notes
     })
 
-  const coreNotes = ({ name, environmentId }: EnvironmentRow) =>
+  const coreNotes = ({ name, environmentId, address }: EnvironmentRow) =>
     Effect.map(Effect.zip(runtimes.all, reported(environmentId)), ([here, there]) =>
       there
-        .filter((r) => !here.some((h) => h.id === r.runtime && h.locate !== undefined))
+        .filter((r) => address.type !== "ssh" || !here.some((h) => h.id === r.runtime && h.locate !== undefined))
         .map((r): PluginNote => ({ message: cannotShow(name, shownKind(here, r.runtime)) })),
     )
 
@@ -206,7 +207,8 @@ const make = Effect.gen(function* () {
     const locate = here.find((r) => r.id === kind)?.locate
     const label = shownKind(here, kind)
 
-    if (row === undefined || locate === undefined) return { terminals: NONE, note: cannotShow(name, label) }
+    if (row === undefined || locate === undefined || row.address.type !== "ssh")
+      return { terminals: NONE, note: cannotShow(name, label) }
     const seen = yield* runtimes.at(environmentId)
     const status = seen?.find((r) => r.runtime === kind)
 
@@ -221,7 +223,10 @@ const make = Effect.gen(function* () {
               : `${kind} on ${name} is ${status.status}${status.reason ? ` (${status.reason})` : ""}`,
       }
 
-    const found = yield* locate({ environmentName: row.name, target: row.target, link: status.link }, sessions).pipe(
+    const found = yield* locate(
+      { environmentName: row.name, target: row.address.destination, link: status.link },
+      sessions,
+    ).pipe(
       Effect.catchCause((cause) =>
         Effect.succeed({
           missing: false,
@@ -370,8 +375,7 @@ const make = Effect.gen(function* () {
     Effect.gen(function* () {
       if (first !== undefined) yield* Effect.addFinalizer(() => Scope.close(first.scope, Exit.void))
 
-      const opened =
-        first?.opened ?? (yield* open(row.name, { type: "ssh", destination: row.target }, row.environmentId))
+      const opened = first?.opened ?? (yield* open(row.name, row.address, row.environmentId))
 
       if (opened.hello.environmentId !== row.environmentId)
         return yield* new EnvironmentDown({
@@ -680,14 +684,29 @@ const make = Effect.gen(function* () {
   ) => Effect.flatMap(link(environmentId), (found) => askLink(found, op, f))
 
   return {
-    add: Effect.fn("Environments.add")(function* (name: Environment.Name, target: Environment.Target) {
-      const problem = nameProblem(name) ?? targetProblem(target.destination)
+    add: Effect.fn("Environments.add")(function* (name: Environment.Name, target: Environment.Destination) {
+      const invite = target.type === "iroh" ? InviteCode.decode(target.code) : undefined
+
+      const problem =
+        nameProblem(name) ??
+        (target.type === "ssh"
+          ? targetProblem(target.destination)
+          : invite === undefined
+            ? "the invite code is damaged; copy the whole command that vibest environment invite printed"
+            : invite.environmentId === self.id
+              ? `${name} is this vibestd`
+              : undefined)
 
       if (problem !== undefined) return yield* failed(problem)
+      const saved = invite === undefined ? undefined : yield* remoteStore.environment(invite.environmentId)
 
+      if (saved !== undefined)
+        return yield* new EnvironmentAlreadyAdded({ name: saved.name, environmentId: saved.environmentId })
+
+      const route: Link.Route = target.type === "ssh" ? target : { type: "invite", invite: invite! }
       const pipe = yield* Scope.make()
 
-      const opened = yield* open(name, target).pipe(
+      const opened = yield* open(name, route).pipe(
         Scope.provide(pipe),
         Effect.timeoutOrElse({
           duration: ENVIRONMENT_TIMEOUT,
@@ -701,7 +720,7 @@ const make = Effect.gen(function* () {
               () =>
                 new EnvironmentUnavailable({
                   status: "needs_login",
-                  message: `${e.message}; set up a key or an agent so that ssh ${target.destination} logs in without a prompt, then add it again`,
+                  message: `${e.message}; set up a key or an agent so that ssh${target.type === "ssh" ? ` ${target.destination}` : ""} logs in without a prompt, then add it again`,
                 }),
             ),
             Match.orElse(() => new EnvironmentUnavailable({ status: "unreachable", message: e.message })),
@@ -711,7 +730,11 @@ const make = Effect.gen(function* () {
       )
 
       const id = opened.hello.environmentId
-      const added = id === self.id ? undefined : yield* remoteStore.addEnvironment({ name, target, environmentId: id })
+
+      const added =
+        id === self.id
+          ? undefined
+          : yield* remoteStore.addEnvironment({ name, target: opened.address, environmentId: id })
 
       if (added === undefined) {
         yield* Scope.close(pipe, Exit.void)

@@ -40,6 +40,7 @@ import { Context, Data, Duration, type Effect, type PlatformError, Schema, type 
 import type { Headers, HttpClientRequest } from "effect/http"
 
 import type { IdentityUnreadable } from "../identity.ts"
+import type { InviteCode } from "./invite-code.ts"
 
 export * as Link from "./link.ts"
 
@@ -146,10 +147,10 @@ export interface Link {
   readonly forward: (request: HttpClientRequest.HttpClientRequest) => Effect.Effect<Answer, Lost>
 }
 
-export type Address = { readonly type: "ssh"; readonly destination: string }
+export type Route = Environment.Address | { readonly type: "invite"; readonly invite: InviteCode.Invite }
 
 export interface Opened {
-  readonly address: Address
+  readonly address: Environment.Address
   readonly hello: Environment.Report
   readonly version: string
   readonly link: Link
@@ -158,7 +159,7 @@ export interface Opened {
 export interface Interface {
   readonly open: (
     name: Environment.Name,
-    address: Address,
+    route: Route,
     environmentId?: Environment.Id,
   ) => Effect.Effect<Opened, EnvironmentDown, Scope.Scope>
 }
