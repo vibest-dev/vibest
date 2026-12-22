@@ -72,15 +72,19 @@ describe("A machine that disconnects", () => {
       cursor: {},
     })
 
-    const app = open("/attention", answers)
+    let failing = false
+    const app = open("/automation", answers, { dropUnused: true, hangs: (call) => failing && onPeer(call) })
 
     await waitForConnection(app)
     app.push(connected(1))
     app.push(connected(2, PEER))
+    await screen.findByText("Peer gate")
+    await userEvent.click(screen.getByRole("link", { name: "Attention" }))
 
     const card = (await screen.findByText("Peer ask?")).closest("[role=alert]") as HTMLElement
 
     expect(within(card).getByRole("textbox", { name: "Reply" }).hasAttribute("disabled")).toBe(false)
+    failing = true
     app.push(environmentUpdated(3, { ...peer, status: "unreachable" }))
     expect(await within(card).findByText("disconnected")).toBeDefined()
     expect(within(card).getByRole("textbox", { name: "Reply" }).hasAttribute("disabled")).toBe(true)

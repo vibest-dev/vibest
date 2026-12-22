@@ -29,6 +29,7 @@ export const NO_CONTENT = {}
 export interface MountOptions {
   readonly hangs?: (call: Call) => boolean
   readonly readTimeout?: Duration.Input
+  readonly dropUnused?: boolean
 }
 
 export const mount = (path: string, answers = recorded(), options: MountOptions = {}) => {
@@ -103,6 +104,10 @@ export const mount = (path: string, answers = recorded(), options: MountOptions 
   const runtime = ManagedRuntime.make<AppServices, never>(Layer.merge(client, events))
   const api = promiseApi(runtime, options.readTimeout)
   const queryClient = newQueryClient()
+
+  if (options.dropUnused)
+    queryClient.setDefaultOptions({ queries: { ...queryClient.getDefaultOptions().queries, gcTime: 0 } })
+
   const live = new LiveStore(api, invalidateFor(queryClient), 10)
   const router = createAppRouter(createMemoryHistory({ initialEntries: [path] }))
 
