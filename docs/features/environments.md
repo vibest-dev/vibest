@@ -106,7 +106,10 @@ A connects to a different release if B speaks the same generation and offers the
 Otherwise a saved B is `needs_upgrade` in `vibest environment ls`. For a generation mismatch, `why` names B's
 release and the next step: `vibest environment upgrade <uuid>` when B is older, `vibest upgrade` here when B is
 newer, or install one release on both environments when the versions match. A missing optional operation fails
-only that call. An incompatible run starts nothing. A keeps trying and reconnects when B becomes compatible.
+only that call. An incompatible run starts nothing. A keeps trying and reconnects when B becomes compatible. An event
+A does not know yet is skipped on A's own stream, and the web UI, the phone app and the desktop app skip an event or a
+transcript part they do not know; everything else keeps arriving, a known one with new fields included. A direct read of a
+named environment (`--environment-id`) keeps unknown events and transcript parts. The CLI prints what A returns.
 Checked by `packages/cli/test/integration/server/environment-releases.test.ts` against a fake B that answers `server.ping` with
 another generation and version; no E2E check builds a second release for it.
 

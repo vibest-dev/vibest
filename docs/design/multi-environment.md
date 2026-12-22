@@ -149,7 +149,8 @@ list. A peer request cannot be forwarded again. Process and link operations mark
 at the receiving vibestd; see [M22](../features/environments.md#m22-routing-a-call-to-another-environment).
 
 Releases can differ within a generation. A checks B's
-`remote` list before using an operation; a missing operation does not break other calls. `server.ping` and
+`remote` list before using an operation; a missing operation does not break other calls. A skips an event of B it
+cannot read (`knownEvents`), so a new event type does not end the stream. `server.ping` and
 `server.stop` keep the parts an older release decides on.
 The upgrade handover and older harness `hook.executionEnd` bodies keep their separate
 [compatibility rules](../../.agents/rules/protocol-versioning.md).

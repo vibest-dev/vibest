@@ -1,8 +1,8 @@
-import { Effect, Layer, ManagedRuntime } from "effect"
+import { Effect, Layer, ManagedRuntime, Stream } from "effect"
 import { FetchHttpClient } from "effect/http"
 import { describe, expect, it } from "vitest"
 
-import { remoteLayer, VibestClient } from "../src/api.ts"
+import { LiveEvents, promiseApi, remoteLayer, VibestClient } from "../src/api.ts"
 
 describe("remote client", () => {
   it("sends every request to the server URL with the bearer token", async () => {
@@ -32,5 +32,45 @@ describe("remote client", () => {
     await runtime.dispose()
 
     expect(seen).toEqual([{ url: "http://192.168.1.5:4096/api/environment", auth: "Bearer secret" }])
+  })
+
+  it("skips a transcript part and an event it does not know", async () => {
+    const environmentId = "00000000-0000-4000-8000-000000000001"
+    const text = { type: "text", text: "hello" }
+
+    const page = {
+      messages: [
+        { id: "m1", role: "assistant", metadata: { harness: "pi" }, parts: [{ type: "invented", x: 1 }, text] },
+      ],
+      cursor: { before: null, after: null },
+      replaced: false,
+    }
+
+    const event = (type: string, data: Readonly<Record<string, string>>) =>
+      `data: ${JSON.stringify({ eventId: "evt_00000000000aRelayed0000000", createdAt: 1, environmentId, type, data })}\n\n`
+
+    const fetch: typeof globalThis.fetch = async (input) =>
+      String(input).endsWith("/api/event")
+        ? new Response(event("project.invented", {}) + event("server.connected", { stream: "s1" }), {
+            headers: { "content-type": "text/event-stream" },
+          })
+        : Response.json(page)
+
+    const runtime = ManagedRuntime.make(
+      remoteLayer({ url: "http://192.168.1.5:4096", token: "secret" }, { expired: () => undefined }).pipe(
+        Layer.provide(Layer.succeed(FetchHttpClient.Fetch, fetch)),
+      ),
+    )
+
+    const read = await promiseApi(runtime).transcript("ses_000000000001TestTestTestTe", environmentId)
+
+    const events = await runtime.runPromise(
+      Effect.flatMap(LiveEvents, (live) => Stream.runCollect(live.subscribe.pipe(Stream.take(1)))),
+    )
+
+    await runtime.dispose()
+
+    expect(read.messages[0]?.parts).toEqual([text])
+    expect(Array.from(events, (item) => item.type)).toEqual(["server.connected"])
   })
 })

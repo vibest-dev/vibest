@@ -7,7 +7,7 @@ built on it.
 
 ## 1. Principles
 
-1. **Simple, clear, extensible.** One interface, `RuntimeDefinition`: eight required members, the rest optional. The API
+1. **Simple, clear, extensible.** One interface, `RuntimeDefinition`: few required members, the rest optional. The API
    ships with vibest and has no version of its own: additions are optional members; a breaking change ships in a
    vibest release and plugins update with it. Core checks whether an optional
    member exists, never which runtime it is. One error type with a `code`.
