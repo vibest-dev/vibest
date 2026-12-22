@@ -79,7 +79,10 @@ export const queueForRemote = (
   Effect.gen(function* () {
     if (recipientSession === null) return false
 
-    if ((yield* sql`SELECT 1 FROM remote WHERE id = ${remote}`).length === 0) return false
+    const known = yield* sql`SELECT 1 FROM remote WHERE id = ${remote}
+      UNION ALL SELECT 1 FROM environment WHERE environment_id = ${remote}`
+
+    if (known.length === 0) return false
 
     if (
       row.type === "send" &&

@@ -323,8 +323,8 @@ export const make = Effect.gen(function* () {
     ),
 
     sentToPeer: Effect.fn("RemoteStore.sentToPeer")((id: string, peer: string, recipient: string) =>
-      sql`SELECT 1 ${deliverableOutbox(sql, local, peer)} AND o.session_id=${id}
-        AND coalesce(o.recipient_session_id,s.origin_session_id)=${recipient} AND o.type='send' LIMIT 1`.pipe(
+      sql`SELECT 1 FROM outbox WHERE environment_id=${peer} AND session_id=${id}
+        AND recipient_session_id=${recipient} AND type='send' LIMIT 1`.pipe(
         Effect.map((rows) => rows.length > 0),
         Effect.orDie,
       ),
