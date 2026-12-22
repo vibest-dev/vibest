@@ -24,14 +24,14 @@ Or do it yourself:
    vibest
    ```
 
-   The first run asks which coding agent to use when you have several. If it offers to install herdr-core, the program that runs the agents' terminals, answer `y`. If it asks which agent to run, press Enter. Then your coding agent opens in this terminal.
+   The first run asks which coding agent to use when you have several. If it offers to install herdr-core, the program that runs the agents' terminals, answer `y`. Then your coding agent opens in this terminal.
 
 ## Try it
 
 Type this to the agent:
 
 ```text
-Use `vibest run` to start two agents that only read this repository: one finds out how the code is organised, the other how to build and test it. When both have reported back, give me a short summary.
+Use vibest to start two agents that only read this repository: one finds out how the code is organised, the other how to build and test it. When both have reported back, give me a short summary.
 ```
 
 It starts the two agents, each in its own terminal and its own copy of the repository, and tells you they are running. Their reports arrive in the same conversation, and then it writes the summary; you do nothing in between.

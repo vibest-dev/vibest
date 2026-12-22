@@ -4,7 +4,7 @@ vibest lets one coding agent start others and work with them. You talk to one ag
 
 For example, you type one request:
 
-> Use `vibest run` to start two agents that only read this repository: one finds out how the code is organised, the other how to build and test it. When both have reported back, give me a short summary.
+> Use vibest to start two agents that only read this repository: one finds out how the code is organised, the other how to build and test it. When both have reported back, give me a short summary.
 
 ```text
 You
@@ -57,7 +57,7 @@ Or do it yourself:
    vibest
    ```
 
-   The first run asks which coding agent to use when you have several. If it offers to install herdr-core, the program that runs the agents' terminals, answer `y`. If it asks which agent to run, press Enter. Then your coding agent opens in this terminal.
+   The first run asks which coding agent to use when you have several. If it offers to install herdr-core, the program that runs the agents' terminals, answer `y`. Then your coding agent opens in this terminal.
 
 Then type the request from the example above. The [getting started guide](docs/getting-started.md) says what you will see and what to do next.
 

@@ -65,9 +65,9 @@ If they have no preference, skip this: the first run of `vibest` asks.
 
 Tell the person these things, in their language and in a few lines:
 
-1. Open a new terminal, go to a project that is a Git repository with at least one commit, and run `vibest`. If it offers to install herdr-core, the program that runs the agents' terminals, answer `y`. If it asks which agent to run, press Enter.
-2. Type this first, translated but with `vibest run` kept as it is:
+1. Open a new terminal, go to a project that is a Git repository with at least one commit, and run `vibest`. If it offers to install herdr-core, the program that runs the agents' terminals, answer `y`.
+2. Type this first, translated:
 
-   > Use `vibest run` to start two agents that only read this repository: one finds out how the code is organised, the other how to build and test it. When both have reported back, give me a short summary.
+   > Use vibest to start two agents that only read this repository: one finds out how the code is organised, the other how to build and test it. When both have reported back, give me a short summary.
 
 3. To come back later, run `vibest --continue` in the same project. The guide is at <https://github.com/vibest-dev/vibest/blob/main/docs/getting-started.md>.
