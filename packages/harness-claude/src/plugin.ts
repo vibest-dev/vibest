@@ -209,7 +209,7 @@ export function register(on: On) {
 
     if (reply.status === 409) {
       mismatched = true
-      host.status(`VIBEST: ${errorOf(reply.body) ?? "vibest was updated; run vibest upgrade"}`)
+      host.status(`VIBEST: ${errorOf(reply.body) ?? "vibest was updated; run vibest server restart --agents"}`)
     } else if (mismatched) {
       mismatched = false
       host.status(undefined)

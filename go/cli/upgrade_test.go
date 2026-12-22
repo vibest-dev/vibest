@@ -287,7 +287,7 @@ func TestUpdateReplacesRunningServerAndChecksOutdatedAgents(t *testing.T) {
 		case method == "POST" && route == "/api/server/stop":
 			stopped.Store(true)
 			return "200 OK", `{"instance":"inst_old"}`
-		case method == "GET" && route == "/api/experimental/agent/outdated":
+		case method == "GET" && route == "/api/experimental/agent/outdated?current=true":
 			return "200 OK", `{"data":[{"sessionId":"ses_old1","agent":"general","harness":"pi","integration":"0.0.0","working":false,"blocked":null}],"cursor":{}}`
 		case method == "POST" && route == "/api/experimental/agent/restart":
 			restarted.Store(true)
@@ -296,14 +296,50 @@ func TestUpdateReplacesRunningServerAndChecksOutdatedAgents(t *testing.T) {
 		return "404 Not Found", "{}"
 	})
 
-	out := h.run(t, []string{"upgrade", "--yes"}, "PATH=/usr/bin:/bin")
+	out := h.run(t, []string{"upgrade", "--agents"}, "PATH=/usr/bin:/bin")
 	if out.Code != 0 || h.sentinelRan() || !stopped.Load() || !restarted.Load() {
 		t.Fatalf("update: %+v", out)
 	}
-	for _, part := range []string{"Replaced vibestd; agents kept running", "Restarting ses_old1 in place once this command exits"} {
+	for _, part := range []string{"Replaced vibestd.\n", "Restarting 1 agent once this command exits."} {
 		if !strings.Contains(out.Stdout, part) {
 			t.Fatalf("stdout lacks %q: %s", part, out.Stdout)
 		}
+	}
+}
+
+func TestUpgradeAsksAboutTheAgentsOnlyAfterReplacingVibestd(t *testing.T) {
+	version := testVersion(t)
+	for _, replaces := range []bool{true, false} {
+		t.Run(fmt.Sprintf("replaces=%t", replaces), func(t *testing.T) {
+			h := harnessWithHomeAndWorkdir(t)
+			command, err := filepath.EvalSymlinks(h.bin)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var stopped, listed atomic.Bool
+			stopped.Store(!replaces)
+			spawnLifecycleRouter(t, h.sock, func(method, route string) (string, string) {
+				switch {
+				case method == "GET" && route == "/api/server/ping" && stopped.Load():
+					return "200 OK", `{"protocol":` + sock.Protocol + `,"version":"` + version + `","pid":2002,"instance":"inst_new","command":[` + sock.JSON(command) + `]}`
+				case method == "GET" && route == "/api/server/ping":
+					return "200 OK", `{"protocol":19,"version":"0.0.0","pid":1001,"instance":"inst_old","command":["/old/bin/vibest"]}`
+				case method == "POST" && route == "/api/server/stop":
+					stopped.Store(true)
+					return "200 OK", `{"instance":"inst_old"}`
+				case method == "GET" && route == "/api/experimental/agent/outdated?current=true":
+					listed.Store(true)
+					return "200 OK", `{"data":[{"sessionId":"ses_a","agent":"general","harness":"pi","integration":"0.0.0","working":true,"blocked":null},{"sessionId":"ses_b","agent":"general","harness":"pi","integration":"0.0.0","working":false,"blocked":null}],"cursor":{}}`
+				}
+				return "404 Not Found", "{}"
+			})
+
+			out := h.run(t, []string{"upgrade"}, "PATH=/usr/bin:/bin")
+			offer := "Replaced vibestd.\nNo agent was restarted: no terminal to ask on.\n"
+			if out.Code != 0 || listed.Load() != replaces || strings.HasSuffix(out.Stdout, offer) != replaces {
+				t.Fatalf("upgrade: %+v listed %t", out, listed.Load())
+			}
+		})
 	}
 }
 
@@ -325,7 +361,7 @@ func TestUpgradeRestartAgentsAfterPassesThePid(t *testing.T) {
 		switch {
 		case method == "GET" && route == "/api/server/ping":
 			return "200 OK", `{"protocol":` + sock.Protocol + `,"version":"` + version + `","pid":1001,"instance":"inst","command":["/bin/vibest"]}`
-		case method == "GET" && route == "/api/experimental/agent/outdated":
+		case method == "GET" && route == "/api/experimental/agent/outdated?current=true":
 			return "200 OK", `{"data":[{"sessionId":"ses_old1","agent":"general","harness":"pi","integration":"0.0.2-beta.17","working":false,"blocked":null}],"cursor":{}}`
 		case method == "POST" && route == "/api/experimental/agent/restart":
 			restartBody.Store(body)
@@ -335,7 +371,7 @@ func TestUpgradeRestartAgentsAfterPassesThePid(t *testing.T) {
 	})
 
 	out := h.run(t, []string{"upgrade", "--restart-agents-after", "4242", "--yes"}, "PATH=/usr/bin:/bin")
-	if out.Code != 0 || h.sentinelRan() || !strings.Contains(out.Stdout, "Restarting ses_old1 in place once this command exits") {
+	if out.Code != 0 || h.sentinelRan() || !strings.Contains(out.Stdout, "Restarting 1 agent once this command exits.") {
 		t.Fatalf("restart: %+v", out)
 	}
 	got, _ := restartBody.Load().(string)

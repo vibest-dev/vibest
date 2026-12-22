@@ -42,18 +42,44 @@ const OLD = "0.0.0-old"
 
 export const CONTINUE = "This agent was restarted by vibest"
 
-export const childToldToContinue = async (w: World, id: string, oldPid: number) => {
-  await until(
-    "the subagent's old harness ended for the restart",
+export const RESTARTING = /Restarting \d+ agents? once this command exits\./
+
+const continueRows = (w: World, id: string) =>
+  rows(w, "SELECT id FROM inbox WHERE recipient_session_id = ? AND text LIKE ?", id, `%${CONTINUE}%`).length
+
+const stoppedForRestart = (w: World, id: string, oldPid: number) =>
+  until(
+    `the old harness of ${id} ended for the restart`,
     () =>
       !alive(oldPid) &&
       rows(w, "SELECT id FROM process WHERE session_id = ? AND end_reason = 'restart'", id).length > 0,
     120_000,
   )
-  expect(
-    rows(w, "SELECT id FROM inbox WHERE recipient_session_id = ? AND text LIKE ?", id, `%${CONTINUE}%`).length === 1,
-    `the restarted subagent ${id} was not sent the continue message once`,
+
+export const childToldToContinue = async (w: World, id: string, oldPid: number) => {
+  await stoppedForRestart(w, id, oldPid)
+  expect(continueRows(w, id) === 1, `the interrupted subagent ${id} was not sent the continue message once`)
+}
+
+export const idle = (w: World, id: string) =>
+  until(
+    `${id} idle with no message waiting`,
+    () =>
+      rows(w, "SELECT id FROM execution WHERE session_id = ? AND outcome IS NULL", id).length === 0 &&
+      rows(w, "SELECT id FROM inbox WHERE recipient_session_id = ? AND status IN ('pending', 'delivering')", id)
+        .length === 0,
+    120_000,
   )
+
+export const idleStoppedThenWoken = async (
+  w: World,
+  id: string,
+  oldPid: number,
+  send: (args: ReadonlyArray<string>) => Promise<string>,
+) => {
+  await stoppedForRestart(w, id, oldPid)
+  expect(continueRows(w, id) === 0, `the idle session ${id} was sent the continue message`)
+  await send(["send", id, "--", ask("woken")])
 }
 
 const ensureRuntime = (args: ReadonlyArray<string>): ReadonlyArray<string> => {
@@ -96,8 +122,9 @@ export const oldInstall = async (w: World, name: string) => {
 
   const env = { PATH: `${bin}:${w.env().PATH}` }
 
-  const restart = async (cwd: string) => {
-    const pty = ["python3", "-I", path.join(import.meta.dirname, "..", "terminal.py"), wrapper, "server", "restart"]
+  const restart = async (cwd: string, ...flags: ReadonlyArray<string>) => {
+    const terminal = path.join(import.meta.dirname, "..", "terminal.py")
+    const pty = ["python3", "-I", terminal, wrapper, "server", "restart", ...flags]
     const r = await w.run(cwd, pty, { env, stdin: "y\ny\n", timeoutMs: 180_000 })
     const out = r.stdout.replace(/\r/g, "")
     expect(r.code === 0, `vibest server restart exited ${r.code}: ${out}${r.stderr}`)
@@ -176,7 +203,7 @@ const checks: ReadonlyArray<Check> = [
     id: "U2",
     covers: ["D8"],
     title:
-      "vibest upgrade: vibestd is replaced; No keeps an old Pi root session mid-execution (its old protocol is told to run vibest upgrade), Yes restarts it in a new pane on the same session and conversation, its inbox continues the execution, and messages still arrive; its Pi subagent is restarted in a new pane with the same continue message",
+      "vibest upgrade: vibestd is replaced; No keeps an old Pi root session mid-execution (its old protocol is told to run vibest server restart --agents), and that command restarts it in a new pane on the same session and conversation, its inbox continues the execution, and messages still arrive; its idle Pi subagent gets no continue message and resumes in a new pane on its next message",
     run: async (w) => {
       needs("pi", "herdr", "python3")
       const model = holdsSlowMessageModel()
@@ -185,7 +212,7 @@ const checks: ReadonlyArray<Check> = [
       try {
         const repo = await project(w, "restart")
         const agentDir = await piDir(w, "pi-restart", model.url)
-        const { old, wrapper, point, env } = await oldInstall(w, "restart")
+        const { old, wrapper, point, env, restart } = await oldInstall(w, "restart")
         const piEnv = `PI_CODING_AGENT_DIR=${agentDir}`
 
         const viaEntry = (args: ReadonlyArray<string>) =>
@@ -266,18 +293,12 @@ const checks: ReadonlyArray<Check> = [
 
         await point(binary)
 
-        const update = async (answer: string) => {
-          const pty = ["python3", "-I", path.join(import.meta.dirname, "..", "terminal.py"), wrapper, "upgrade"]
-          const r = await w.run(repo, pty, { env, stdin: `${answer}\n`, timeoutMs: 180_000 })
-          const out = r.stdout.replace(/\r/g, "")
-          expect(r.code === 0, `vibest upgrade (${answer}) exited ${r.code}: ${out}${r.stderr}`)
-
-          return out
-        }
-
-        const no = await update("n")
-        expect(no.includes("Replaced vibestd; agents kept running"), `vibestd was not replaced: ${no}`)
-        expect(no.includes("They keep the old integration"), `No did not keep the agent: ${no}`)
+        const pty = ["python3", "-I", path.join(import.meta.dirname, "..", "terminal.py"), wrapper, "upgrade"]
+        const declined = await w.run(repo, pty, { env, stdin: "n\n", timeoutMs: 180_000 })
+        const no = declined.stdout.replace(/\r/g, "")
+        expect(declined.code === 0, `vibest upgrade (n) exited ${declined.code}: ${no}${declined.stderr}`)
+        expect(no.includes("Replaced vibestd."), `vibestd was not replaced: ${no}`)
+        expect(no.includes("No agent was restarted."), `No did not keep the agent: ${no}`)
         const serverAfter = await w.serverPid()
         expect(serverAfter !== undefined && serverAfter !== serverBefore, `vibestd ${serverBefore} -> ${serverAfter}`)
         const kept = entryId()
@@ -298,18 +319,14 @@ const checks: ReadonlyArray<Check> = [
         const answer = (await refused.json()) as { message?: string; action?: string }
         expect(
           refused.status === 409 &&
-            (answer.action ?? "").includes("`vibest upgrade`") &&
-            /vibest upgrade/.test(answer.message ?? ""),
+            (answer.action ?? "").includes("`vibest server restart --agents`") &&
+            (answer.message ?? "").includes("run vibest server restart --agents to restart this agent"),
           `an old protocol's call got ${refused.status} ${JSON.stringify(answer)}`,
         )
 
-        const yes = await update("y")
-        expect(
-          yes.includes("Restarting ") && yes.includes(before.id) && yes.includes(zero),
-          `the agents were not handed to vibestd for a restart: ${yes}`,
-        )
-        expect((await w.serverPid()) === serverAfter, `vibestd changed again on the second update: ${yes}`)
-        await childToldToContinue(w, zero, subBefore.pid!)
+        const yes = await restart(repo, "--agents")
+        expect(RESTARTING.test(yes), `the agents were not handed to vibestd for a restart: ${yes}`)
+        await idleStoppedThenWoken(w, zero, subBefore.pid!, (args) => w.ok(args, { cwd: repo, env }))
         await until(
           "the subagent restarted on this integration",
           () => {
@@ -382,7 +399,7 @@ const checks: ReadonlyArray<Check> = [
     id: "U6",
     covers: ["D7"],
     title:
-      "vibest server restart onto another vibest: Yes to both questions replaces vibestd and restarts an old Pi subagent, whose continue message resumes it on the same conversation, as a new process in a new pane; a late execution end from the old process is dropped",
+      "vibest server restart onto another vibest: Yes to both questions replaces vibestd and stops an old idle Pi subagent without a continue message, and its next message resumes it on the same conversation, as a new process in a new pane; a late execution end from the old process is dropped",
     run: async (w) => {
       needs("pi", "herdr", "python3")
       const model = holdsSlowMessageModel()
@@ -431,6 +448,7 @@ const checks: ReadonlyArray<Check> = [
           },
           120_000,
         )
+        await idle(w, id)
         const before = sessionRow(id)!
 
         const processOf = () =>
@@ -443,16 +461,13 @@ const checks: ReadonlyArray<Check> = [
         await point(binary)
         const out = await restart(repo)
         expect(
-          /Restart (it|these \d+ agents) in place and continue (its conversation|their conversations)\? \[Y\/n\]/.test(
-            out,
-          ) &&
-            out.includes("Restarting ") &&
-            out.includes(id),
+          /Restart \d+ agents?\? .*\d+ idle resumes? on (its|their) next message\. \[(y\/N|Y\/n)\]/.test(out) &&
+            RESTARTING.test(out),
           `the subagent was not offered for a restart: ${out}`,
         )
         const serverAfter = await w.serverPid()
         expect(serverAfter !== undefined && serverAfter !== serverBefore, `vibestd ${serverBefore} -> ${serverAfter}`)
-        await childToldToContinue(w, id, before.pid!)
+        await idleStoppedThenWoken(w, id, before.pid!, (args) => w.ok(args, { cwd: repo, env }))
         await until(
           "the subagent restarted on this integration",
           () => {
@@ -595,10 +610,7 @@ const checks: ReadonlyArray<Check> = [
 
         await point(binary)
         const out = await restart(repo)
-        expect(
-          out.includes("Restarting ") && out.includes(id),
-          `the Claude subagent was not offered for a restart: ${out}`,
-        )
+        expect(RESTARTING.test(out), `the Claude subagent was not offered for a restart: ${out}`)
         await childToldToContinue(w, id, before.pid!)
 
         const outcomes = () =>

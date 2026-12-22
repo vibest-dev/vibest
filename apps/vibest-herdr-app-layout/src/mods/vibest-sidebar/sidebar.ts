@@ -11,6 +11,7 @@ import { sidebarRevealIndex } from "./sidebar-reveal.ts"
 import type { SpaceList } from "./spaces.js"
 
 const BOTTOM = 16
+const HUB_TOP = 8
 
 export const sidebarCommand = (name: string): boolean => {
   if (name === "switch") {
@@ -102,7 +103,7 @@ export class SidebarView {
       .min_h(0)
       .bg(t.chrome)
       .gap(4)
-      .child(v_flex().flex_none().gap(4).children(hubRows))
+      .child(v_flex().flex_none().pt(HUB_TOP).gap(4).children(hubRows))
       .child(lists)
   }
 }

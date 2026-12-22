@@ -8,7 +8,8 @@ import { HttpApi } from "effect/http-api"
 import { GO_ERRORS } from "../script/error-samples.ts"
 import { STABLE_CALLS } from "../src/access.ts"
 import { VibestApi } from "../src/api.ts"
-import { Unauthorized } from "../src/errors.ts"
+import { ProtocolRejected, Unauthorized } from "../src/errors.ts"
+import { protocolMismatch } from "../src/protocol.ts"
 
 const GUIDANCE = ["_tag", "message", "action", "actionBy"]
 
@@ -45,6 +46,32 @@ describe("errors", () => {
     })
 
     assert.deepStrictEqual(missing, [])
+  })
+
+  it("an older agent is told to restart the agents, a newer caller and another generation to upgrade", () => {
+    const rejected = (caller: number, generation?: number) => {
+      const error = new ProtocolRejected({
+        ...protocolMismatch(caller, 60, "9.9.9", "9.9.8"),
+        method: "session.list",
+        callerProtocol: String(caller),
+        ...(generation !== undefined && { generation }),
+      })
+
+      return [error.message, error.action]
+    }
+
+    const restart =
+      "Run `vibest server restart --agents`, which restarts vibestd and the agents on one version; session.list was not run."
+
+    const upgrade =
+      "Run `vibest upgrade`, which restarts vibestd and the agents on one version; session.list was not run."
+
+    assert.deepStrictEqual(rejected(59), [
+      "this agent runs vibest 9.9.8 (protocol 59), vibestd runs 9.9.9 (protocol 60); run vibest server restart --agents to restart this agent on it",
+      restart,
+    ])
+    assert.deepStrictEqual(rejected(61), ["vibestd is older (9.9.9); run vibest upgrade", upgrade])
+    assert.strictEqual(rejected(59, 41)[1], upgrade)
   })
 
   it("Unauthorized names the daemon file and bearer header, not a vibest-token or a credential", () => {
