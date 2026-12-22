@@ -35,11 +35,11 @@ func upgradeCommand() *Command {
 	return &Command{
 		Name:      "upgrade",
 		About:     "Upgrade vibest the way it was installed",
-		LongAbout: "Upgrade vibest the way it was installed. install.sh takes a GitHub release; the package manager that installed it (npm, pnpm or bun) installs that exact version from the registry it is configured to use. Then replaces the running vibestd and asks whether to restart agents still on the old version, keeping their conversations: a working agent is interrupted and told to continue, an idle one resumes on its next message. A stable install upgrades to the newest stable release; a beta install upgrades to the newest release of either channel",
+		LongAbout: "Upgrade vibest the way it was installed. install.sh takes a GitHub release; the package manager that installed it (npm, pnpm or bun) installs that exact version from the registry it is configured to use. Then replaces the running vibestd, unless it already runs that version, and asks whether to restart every running agent, keeping their conversations: a working agent is interrupted and told to continue, an idle one resumes on its next message. A stable install upgrades to the newest stable release; a beta install upgrades to the newest release of either channel",
 		Args: []*Arg{
 			{ID: "beta", Long: "beta", Help: "Upgrade to the newest release, beta or stable", Action: SetTrue, Conflicts: []string{"stable"}},
 			{ID: "stable", Long: "stable", Help: "Upgrade to the newest stable release only", Action: SetTrue},
-			{ID: "yes", Long: "yes", Help: "Restart agents still on the old version without asking. For a shell with no terminal", Action: SetTrue},
+			{ID: "yes", Long: "yes", Help: "Restart the agents without asking. For a shell with no terminal", Action: SetTrue},
 			{ID: "restart_agents_after", Long: "restart-agents-after", ValueName: "restart-agents-after", Hide: true, Validate: integerValue},
 			{ID: "installed_version", Long: "installed-version", ValueName: "installed-version", Hide: true},
 			{ID: "print_latest", Long: "print-latest", Action: SetTrue, Hide: true},
@@ -109,7 +109,7 @@ func runUpgrade(request upgradeRequest) error {
 		return errors.New("InvalidInput: Pass one of --beta and --stable; they choose opposite channels")
 	}
 	if request.restartAfter {
-		return restartAgents(Version, request.yes, restartForUpgrade, request.afterPid)
+		return restartAgents("Installed vibest "+Version+".", request.yes, request.afterPid)
 	}
 	home := homes.Vibest
 	progress := newProgressLine()
@@ -192,7 +192,7 @@ func runUpgrade(request upgradeRequest) error {
 		running = &ping
 	}
 	switch serverPlan(running, target.version, target.command) {
-	case planNone:
+	case planNone, planKeep:
 		return nil
 	case planReplace:
 		progress.clear()
@@ -209,11 +209,11 @@ func runUpgrade(request upgradeRequest) error {
 			childArgv = append(childArgv, "--yes")
 		}
 		if err := runInherit(childArgv); err != nil {
-			return errors.New("UpgradeFailed: The new vibest could not restart the agents: " + err.Error() + ". Installed vibest " + target.version + ", and vibestd runs it; to restart the agents still on the old integration, run vibest upgrade again")
+			return errors.New("UpgradeFailed: The new vibest could not restart the agents: " + err.Error() + ". Installed vibest " + target.version + ", and vibestd runs it; to restart the agents, run vibest server restart --agents")
 		}
 		return nil
 	}
-	return restartAgents(target.version, request.yes, restartForUpgrade, uint32(os.Getpid()))
+	return restartAgents("Installed vibest "+target.version+".", request.yes, uint32(os.Getpid()))
 }
 
 func replaceFailedError(target serverTarget, failed *replaceFailed, back *rollback, running *api.PingResult, home string) error {

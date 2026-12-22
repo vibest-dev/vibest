@@ -23,8 +23,8 @@ the running one is untouched.
 ## D4. Restart when idle
 
 `vibest server restart` with no agent working replaces vibestd: a new process answers on the same socket. It asks first;
-in a shell with no terminal it refuses and stops nothing, unless `--yes` is given, which replaces vibestd and restarts
-agents still on the old version without asking (every running agent with `--agents`, [U23](update.md#u23-restarting-every-agent)).
+in a shell with no terminal it refuses and stops nothing, unless `--yes` is given, which replaces vibestd without
+asking. Agents keep running; `--agents` also restarts them ([U23](update.md#u23-restarting-every-agent)).
 A refusal of the stop itself (work still finishing) stays a refusal with `--yes`.
 
 ## D5. Protocol version
@@ -42,7 +42,7 @@ A caller claiming an agent or a session that vibestd does not know is refused (a
 ## D7. Restart while agents work
 
 `vibest server restart` while agents work replaces vibestd. The agents keep running, queued messages are kept, and
-results and sends still arrive after the restart; agents on an old integration can be restarted, each in a new terminal on the same conversation, and each
+results and sends still arrive after the restart; with `--agents` the agents can be restarted, each in a new terminal on the same conversation, and each
 takes messages again once its harness reports ready, whether or not its terminal reports a status. A vibestd
 operation that has not finished refuses the restart and names itself.
 

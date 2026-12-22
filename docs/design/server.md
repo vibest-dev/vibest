@@ -54,7 +54,7 @@ with its status. The child runs only the restart offer, with `--yes` deciding as
 `<pid>` (the parent's) to `experimental.agent.restart` as `afterPid`, so an entry session whose terminal the user ran it in is restarted only once
 the outer command has exited. This hidden flag is a contract between versions: the old binary writes the call, the
 new one reads it, so every later version keeps accepting `--restart-agents-after <pid>` and `--yes` with this meaning.
-When vibestd still runs another version (a declined restart), the old process offers the restarts itself. A CLI older
+A CLI older
 than vibestd is told to run `vibest upgrade` again, or how to stop vibestd by hand to keep the older version.
 
 ## Log file
@@ -101,8 +101,8 @@ Middleware checks caller and protocol headers before a handler runs and never ca
 `client.annotate`, so a later request on the same socket starts clean. A session's project is the one on its row; a
 `vibest-project-id` that names another is refused, over RPC as over HTTP. The integration version
 and protocol a session's request carries are recorded on its row when they changed, whether or not the protocol
-matches and before the protocol check, so an agent left on an old integration is known and `vibest upgrade` restarts
-it (it stops the process and, when an execution was open, queues a continue input; Dispatch resumes the same harness session with it, or with the next message); the `vibest` CLI an agent runs sends no plugin version and records nothing. The harness session id (`harness_session_id`) is taken
+matches and before the protocol check, so an agent left on an old integration is known and a restart of the agents (`vibest upgrade`, `vibest server restart --agents`) moves
+it onto this one (it stops the process and, when an execution was open, queues a continue input; Dispatch resumes the same harness session with it, or with the next message); the `vibest` CLI an agent runs sends no plugin version and records nothing. The harness session id (`harness_session_id`) is taken
 from the session's own harness only, latest wins (a `/clear` changes it): a process of another harness under the same
 session id (an old entry session after a switch) changes nothing. ACCESS roles: `open` (protocol only), `session` (a
 session with an inbox), `agent` (a session or the command line), `owner` (the session that started the target, or the command

@@ -509,7 +509,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "U11",
     title:
-      "an older release installed with install.sh, running vibestd and Pi agents, moves onto this build by install.sh and then vibest server restart: the restart asks the older vibestd to stop with server.stop, vibestd answers with this version, the idle agents stop and their next message resumes them in new panes on the same sessions and conversations, sessions are still listed, and so are the issues the older release made",
+      "an older release installed with install.sh, running vibestd and Pi agents, moves onto this build by install.sh and then vibest server restart --agents: the restart asks the older vibestd to stop with server.stop, vibestd answers with this version, the idle agents stop and their next message resumes them in new panes on the same sessions and conversations, sessions are still listed, and so are the issues the older release made",
     run: async (w) => {
       needs("pi", "herdr")
       const model = holdsSlowMessageModel()
@@ -530,6 +530,7 @@ const checks: ReadonlyArray<Check> = [
           older.link,
           "server",
           "restart",
+          "--agents",
         ]
 
         const restarted = await w.run(agents.repo, pty, { env, stdin: "y\ny\n", timeoutMs: 180_000 })
@@ -537,7 +538,7 @@ const checks: ReadonlyArray<Check> = [
 
         expect(
           restarted.code === 0 && said.includes(`Replace vibestd ${OLDER_VERSION} `) && RESTARTING.test(said),
-          `vibest server restart exited ${restarted.code}: ${said}${restarted.stderr}`,
+          `vibest server restart --agents exited ${restarted.code}: ${said}${restarted.stderr}`,
         )
         await agents.restartedOnBuild()
       } finally {
@@ -579,7 +580,7 @@ const checks: ReadonlyArray<Check> = [
     id: "U21",
     covers: ["D8"],
     title:
-      "after vibest upgrade without --yes and no terminal, a Pi subagent of an older release that ends its held turn on the older integration has its execution completed with its reply (its end is not refused, nothing is lost); vibest upgrade --yes then restarts it",
+      "after vibest upgrade without --yes and no terminal, a Pi subagent of an older release that ends its held turn on the older integration has its execution completed with its reply (its end is not refused, nothing is lost); vibest server restart --agents --yes then restarts it",
     run: async (w, evidence) => {
       needs("pi", "herdr")
       const model = heldModel()
@@ -637,8 +638,14 @@ const checks: ReadonlyArray<Check> = [
         )
 
         await agents.bothIdle()
-        const yes = await w.vibest(["upgrade", "--yes"], { cwd: agents.repo, timeoutMs: 300_000 })
-        expect(yes.code === 0 && RESTARTING.test(out(yes)), `vibest upgrade --yes: ${yes.code} ${out(yes)}`)
+        const yes = await w.vibest(["server", "restart", "--agents", "--yes"], {
+          cwd: agents.repo,
+          timeoutMs: 300_000,
+        })
+        expect(
+          yes.code === 0 && RESTARTING.test(out(yes)),
+          `vibest server restart --agents --yes: ${yes.code} ${out(yes)}`,
+        )
         await agents.restartedOnBuild((args) => w.vibest(args, { cwd: agents.repo }))
         await fs.writeFile(path.join(evidence, "u21-executions.json"), JSON.stringify(executions(), null, 1))
       } finally {

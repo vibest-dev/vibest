@@ -23,7 +23,6 @@ const (
 	observePollInterval = 100 * time.Millisecond
 	startPollInterval   = 200 * time.Millisecond
 	heapDumpTimeout     = 300 * time.Second
-	agentsRefused       = "their calls to vibestd will be refused with a message that names vibest upgrade"
 )
 
 var stopRefusalTags = []string{
@@ -63,13 +62,13 @@ func serverCommand() *Command {
 			},
 			{
 				Name:  "restart",
-				About: "Replace the running vibestd with this vibest, after you confirm. May refuse while work is still finishing. Then asks whether to restart agents still on the old version (every running agent with --agents), keeping their conversations: a working agent is interrupted and told to continue, an idle one resumes on its next message",
+				About: "Replace the running vibestd with this vibest, after you confirm. May refuse while work is still finishing. Agents keep running; with --agents it then asks whether to restart them",
 				Args: []*Arg{
-					{ID: "agents", Long: "agents", Help: "Restart every running agent, not only those still on the old version. A working agent is interrupted and told to continue; an idle one resumes on its next message. Run by an agent session, only the agents of its project", Action: SetTrue},
-					{ID: "yes", Long: "yes", Help: "Replace vibestd and restart the agents without asking. For a shell with no terminal", Action: SetTrue},
+					{ID: "agents", Long: "agents", Help: "Then restart every running agent, keeping its conversation. A working agent is interrupted and told to continue; an idle one resumes on its next message. Run by an agent session, only the agents of its project", Action: SetTrue},
+					{ID: "yes", Long: "yes", Help: "Replace vibestd, and restart the agents with --agents, without asking. For a shell with no terminal", Action: SetTrue},
 				},
 				Run:    serverRestart,
-				Prints: "plain text: the old and the new vibestd, and how many agents restart",
+				Prints: "plain text: the old and the new vibestd, and with --agents how many agents restart",
 			},
 			{
 				Name:      "heap-dump",
@@ -166,14 +165,10 @@ func serverRestart(m *Matches) int {
 	if err != nil {
 		return exitWith(err)
 	}
-	caller := restartForServer
-	if m.Flag("agents") {
-		caller = restartEveryAgent
-	}
-	return exitWith(restartServer(serverTarget{version: Version, command: command}, m.Flag("yes"), caller))
+	return exitWith(restartServer(serverTarget{version: Version, command: command}, m.Flag("yes"), m.Flag("agents")))
 }
 
-func restartServer(target serverTarget, yes bool, caller restartCaller) error {
+func restartServer(target serverTarget, yes, agents bool) error {
 	home := homes.Vibest
 	var oldCommand []string
 	if ping, err := api.Unix(sock.SocketPathIn(home)).Ping(); err == nil {
@@ -194,7 +189,10 @@ func restartServer(target serverTarget, yes bool, caller restartCaller) error {
 		}
 		return errors.New("ReplaceFailed: " + failed.message + next)
 	}
-	return restartAgents(Version, yes, caller, uint32(os.Getpid()))
+	if !agents {
+		return nil
+	}
+	return restartAgents("Now running vibestd "+Version+".", yes, uint32(os.Getpid()))
 }
 
 func serverHeapDump(m *Matches) int {
@@ -506,14 +504,6 @@ func waitForNewServer(client *api.Client, oldInstance string, timeout time.Durat
 	}
 }
 
-type restartCaller int
-
-const (
-	restartForUpgrade restartCaller = iota
-	restartForServer
-	restartEveryAgent
-)
-
 func connectedCLIClient(home string) (*api.Client, error) {
 	socket := sock.SocketPathIn(home)
 	client := api.UnixWithHeaders(socket, api.UserHeaders(nil))
@@ -527,31 +517,22 @@ func connectedCLIClient(home string) (*api.Client, error) {
 	return client, nil
 }
 
-func restartAgents(version string, yes bool, caller restartCaller, afterPid uint32) error {
-	home := homes.Vibest
-	client, err := connectedCLIClient(home)
+func restartAgents(lead string, yes bool, afterPid uint32) error {
+	client, err := connectedCLIClient(homes.Vibest)
 	if err != nil {
 		return err
 	}
-	var query api.ExperimentalAgentOutdatedQuery
-	if caller == restartEveryAgent {
-		query.Current = new(api.ExperimentalAgentOutdatedQueryCurrentTrue)
-		if session, ok := sock.AgentSessionFromEnv(); ok {
-			client = client.WithHeaders(api.SessionHeaders(session))
-		}
+	if session, ok := sock.AgentSessionFromEnv(); ok {
+		client = client.WithHeaders(api.SessionHeaders(session))
 	}
+	query := api.ExperimentalAgentOutdatedQuery{Current: new(api.ExperimentalAgentOutdatedQueryCurrentTrue)}
 	var page api.ExperimentalAgentOutdatedResponse
 	if err := client.GetJSONQuery(api.EndpointExperimentalAgentOutdated.Path, query, &page); err != nil {
 		return err
 	}
 	listed := page.Data
 	if len(listed) == 0 {
-		switch caller {
-		case restartForServer:
-			WriteStdoutLine("No agent runs an old integration.")
-		case restartEveryAgent:
-			WriteStdoutLine("No agent is running.")
-		}
+		WriteStdoutLine("No agent is running.")
 		return nil
 	}
 	var restartable, blockedHarnesses []string
@@ -578,18 +559,17 @@ func restartAgents(version string, yes bool, caller restartCaller, afterPid uint
 		return nil
 	}
 	if !yes {
-		lead := restartLead(version, caller)
 		if !isInteractive() {
-			WriteStdoutLine(lead + " " + agentSummary(working, idle, caller) + " Not restarted without a terminal (vibest upgrade --yes restarts them); " + agentsRefused + " until then.")
+			line := lead + " " + agentCount(working+idle) + " running"
+			if working > 0 {
+				line += ", " + strconv.Itoa(working) + " working"
+			}
+			WriteStdoutLine(line + ". Not restarted without a terminal (vibest server restart --agents --yes restarts them).")
 			return nil
 		}
 		question, defaultYes := restartQuestion(working, idle)
 		if !askYesNo(lead+"\n"+question, defaultPromptTimeout, defaultYes) {
-			if caller == restartEveryAgent {
-				WriteStdoutLine("No agent was restarted.")
-			} else {
-				WriteStdoutLine("They keep the old integration; " + agentsRefused + ".")
-			}
+			WriteStdoutLine("No agent was restarted. To restart them later: vibest server restart --agents")
 			return nil
 		}
 	}
@@ -622,23 +602,4 @@ func restartQuestion(working, idle int) (question string, defaultYes bool) {
 	}
 	defaultYes = working == 0
 	return confirmPrompt("Restart "+agentCount(working+idle)+"? "+strings.Join(clauses, "; ")+".", defaultYes), defaultYes
-}
-
-func restartLead(version string, caller restartCaller) string {
-	if caller != restartForUpgrade {
-		return "Now running vibestd " + version + "."
-	}
-	return "Installed vibest " + version + "."
-}
-
-func agentSummary(working, idle int, caller restartCaller) string {
-	state := "still on the old integration"
-	if caller == restartEveryAgent {
-		state = "running"
-	}
-	summary := agentCount(working+idle) + " " + state
-	if working > 0 {
-		summary += ", " + strconv.Itoa(working) + " working"
-	}
-	return summary + "."
 }

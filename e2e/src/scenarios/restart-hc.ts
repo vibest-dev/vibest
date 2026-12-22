@@ -14,7 +14,7 @@ const checks: ReadonlyArray<Check> = [
     id: "U6-hc",
     covers: ["D7"],
     title:
-      "vibest server restart onto another vibest stops an old idle Pi root session, whose next message resumes it on the same session and conversation as a new process, stops its idle subagent too, shows idle once its harness reports ready, and a subagent result still reaches it",
+      "vibest server restart --agents onto another vibest stops an old idle Pi root session, whose next message resumes it on the same session and conversation as a new process, stops its idle subagent too, shows idle once its harness reports ready, and a subagent result still reaches it",
     run: async (w) => {
       needs("pi", "hc", "python3")
       const model = holdsSlowMessageModel()

@@ -204,7 +204,7 @@ func TestServerRestartChecksInteractiveTerminalBeforeStopping(t *testing.T) {
 }
 
 func TestServerRestartAgentsRestartsEveryAgentThatCanBe(t *testing.T) {
-	const outdated = "/api/experimental/agent/outdated"
+	const running = "/api/experimental/agent/outdated?current=true"
 	const old = `{"sessionId":"ses_old","agent":"general","harness":"pi","integration":"0.0.0","working":false,"blocked":null}`
 	const current = `{"sessionId":"ses_current","agent":"general","harness":"pi","integration":"0.0.1","working":true,"blocked":null}`
 	const blocked = `{"sessionId":"ses_blocked","agent":"general","harness":"pi","integration":"0.0.1","working":false,"blocked":"its conversation id is not known, so a restart would start a new conversation"}`
@@ -216,10 +216,9 @@ func TestServerRestartAgentsRestartsEveryAgentThatCanBe(t *testing.T) {
 		restarts []string
 		says     string
 	}{
-		{"every agent", []string{"--agents"}, map[string]string{outdated + "?current=true": old + "," + current + "," + blocked}, []string{"ses_old", "ses_current"}, "1 agent cannot restart in place (pi).\nRestarting 2 agents once this command exits.\n"},
-		{"no agent", []string{"--agents"}, map[string]string{outdated + "?current=true": ""}, nil, "No agent is running.\n"},
-		{"old integrations only", nil, map[string]string{outdated: old}, []string{"ses_old"}, "Restarting 1 agent once this command exits.\n"},
-		{"no old integration", nil, map[string]string{outdated: ""}, nil, "No agent runs an old integration.\n"},
+		{"every agent", []string{"--agents"}, map[string]string{running: old + "," + current + "," + blocked}, []string{"ses_old", "ses_current"}, "1 agent cannot restart in place (pi).\nRestarting 2 agents once this command exits.\n"},
+		{"no agent", []string{"--agents"}, map[string]string{running: ""}, nil, "No agent is running.\n"},
+		{"only vibestd without --agents", nil, nil, nil, ", instance inst_new.\n"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -260,22 +259,10 @@ func TestServerRestartAgentsRestartsEveryAgentThatCanBe(t *testing.T) {
 
 			out := h.run(t, append([]string{"server", "restart", "--yes"}, c.flags...))
 			router.stop()
-			if out.Code != 0 || out.Stderr != "" || !strings.Contains(out.Stdout, c.says) || !slices.Equal(restarted, c.restarts) {
+			if out.Code != 0 || out.Stderr != "" || !strings.HasSuffix(out.Stdout, c.says) || !slices.Equal(restarted, c.restarts) {
 				t.Fatalf("%+v restarted %v", out, restarted)
 			}
 		})
-	}
-}
-
-func TestRestartOfferSentencesStartWithACapital(t *testing.T) {
-	for caller, want := range map[restartCaller]string{
-		restartForUpgrade: "Installed vibest 1.0.0. 2 agents still on the old integration, 1 working.",
-		restartForServer:  "Now running vibestd 1.0.0. 2 agents still on the old integration, 1 working.",
-		restartEveryAgent: "Now running vibestd 1.0.0. 2 agents running, 1 working.",
-	} {
-		if got := restartLead("1.0.0", caller) + " " + agentSummary(1, 1, caller); got != want {
-			t.Fatalf("got %q, want %q", got, want)
-		}
 	}
 }
 
