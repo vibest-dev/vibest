@@ -30,6 +30,7 @@ never asks for a token or changes a pull request. The interface never shows vibe
 - `cmd-w` closes New session, a closable panel tab or a tab in a plain space. Closing New session returns to the
   project's previous conversation or, if none is running, its Overview. It does not close a running top-level session.
 - `cmd-shift-w` closes a pane in a plain space or a non-session pane.
+- `cmd-shift-b` shows or hides the right panel.
 - `cmd-d` and `cmd-shift-d` go to the program in the terminal. They do not split the pane.
 
 Herdr-app 0.1.21's command palette shows global shortcuts even when this layout overrides them. The Keybinds
