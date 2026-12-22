@@ -181,6 +181,9 @@ export const pinnedOwner = (sql: SqlClient.SqlClient) =>
 export const localSessionOf = (sender: InboxRow["sender"], local: Environment.Id) =>
   sender.type === "session" && sender.environmentId === local ? sender.sessionId : undefined
 
+export const sendingSession = (sender: InboxRow["sender"] | undefined) =>
+  sender?.type === "session" ? `${sender.environmentId}/${sender.sessionId}` : undefined
+
 export type ActorSql = {
   readonly senderType: string
   readonly senderSessionId: string | null

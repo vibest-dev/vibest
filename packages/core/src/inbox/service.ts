@@ -6,7 +6,7 @@ import { LayerNode } from "@vibest/util/layer-node"
 import { Context, Duration, Effect, Layer, Option, Predicate, Queue, Random, Scope, Stream } from "effect"
 
 import { Bus } from "../bus.ts"
-import { type NewInboxRow, type SessionRow, harnessIdOf, localSessionOf } from "../database/rows.ts"
+import { type NewInboxRow, type SessionRow, harnessIdOf, sendingSession } from "../database/rows.ts"
 import { Harnesses, pulls } from "../harness/registry.ts"
 import * as Reactor from "../reactor.ts"
 import { Drain } from "../runtime/drain.ts"
@@ -250,6 +250,9 @@ export const layer = Layer.effect(
       ),
     )
 
+    const notDelivered = (session: SessionRow, reason: string) =>
+      `A message to ${sessionLabel(session)} was not delivered: ${reason}`
+
     const undelivered = Effect.fn("Inbox.undelivered")((session: SessionRow, rows: Undelivered, reason: string) =>
       inboxStore
         .setInboxStatus(
@@ -260,34 +263,23 @@ export const layer = Layer.effect(
           undefined,
           reason,
         )
-        .pipe(
-          Effect.andThen(
-            Effect.forEach(
-              [
-                ...Map.groupBy(rows, (r) =>
-                  r.sender === undefined ? null : (localSessionOf(r.sender, sessionStore.environmentId) ?? null),
-                ),
-              ],
-              ([sender, group]) => {
-                const message = `A message to ${sessionLabel(session)} was not delivered: ${reason}\n\n${group.map((r) => r.text).join("\n\n")}`
-
-                return sender === null
-                  ? inboxStore.insertInbox({ sessionId: session.id, text: message })
-                  : inboxStore.insertNoticeTo(sender, message)
-              },
-              { discard: true },
-            ),
-          ),
-          Effect.asVoid,
-        ),
+        .pipe(Effect.andThen(inboxStore.tellSenders(session.id, rows, notDelivered(session, reason))), Effect.asVoid),
     )
 
     const lost = Effect.fn("Inbox.lost")(function* (session: SessionRow, rows: Undelivered, reason: string) {
       const creator = yield* sessionStore.nearestAlive(session.id)
-      const told = creator !== undefined && "local" in creator ? creator.local : undefined
+
+      const told =
+        creator === undefined
+          ? undefined
+          : sendingSession(
+              "local" in creator
+                ? { type: "session", environmentId: sessionStore.environmentId, sessionId: creator.local }
+                : { type: "session", environmentId: creator.remote, sessionId: creator.session },
+            )
 
       const others = rows.filter((r) => {
-        const sender = r.sender === undefined ? undefined : localSessionOf(r.sender, sessionStore.environmentId)
+        const sender = sendingSession(r.sender)
 
         return sender !== undefined && sender !== told
       })
@@ -316,13 +308,7 @@ export const layer = Layer.effect(
 
         if (task.length === 0) return
         yield* inboxStore.dropUnhandedTask(session.id, reason)
-
-        const message = `A message to ${sessionLabel(session)} was not delivered: ${reason}\n\n${task.map((row) => row.text).join("\n\n")}`
-        const sender = task[0]?.sender
-        const local = sender === undefined ? undefined : localSessionOf(sender, sessionStore.environmentId)
-
-        if (local === undefined) yield* inboxStore.insertInbox({ sessionId: session.id, text: message })
-        else yield* inboxStore.insertNoticeTo(local, message)
+        yield* inboxStore.tellSenders(session.id, task, notDelivered(session, reason))
       }),
     )
 

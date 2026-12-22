@@ -26,7 +26,8 @@ import {
   pendingBefore,
   queuedFrom,
   queueSend,
-  tellSender,
+  type Sent,
+  tellSenders,
   unhandedTaskWhere,
   untakenTask,
   waitingOn,
@@ -107,8 +108,8 @@ export const make = Effect.gen(function* () {
 
     sendOnce,
 
-    insertNoticeTo: Effect.fn("InboxStore.insertNoticeTo")((recipient: string, message: string) =>
-      tx(tellSender(sql, publish, random, recipient, message)).pipe(Effect.orDie),
+    tellSenders: Effect.fn("InboxStore.tellSenders")((recipient: string, sent: ReadonlyArray<Sent>, what: string) =>
+      tx(tellSenders(sql, publish, random, recipient, sent, what)).pipe(Effect.orDie),
     ),
 
     sentIn: Effect.fn("InboxStore.sentIn")((sessionId: string, execution: number) =>
