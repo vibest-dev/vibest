@@ -25,7 +25,8 @@ never asks for a token or changes a pull request. The interface never shows vibe
 
 ## Keyboard shortcuts (macOS)
 
-- `cmd-t` or `cmd-n` opens the new session menu in a project. Choose a harness to start a session.
+- `cmd-t` or `cmd-n` opens the new session menu in a project. Choose a harness to start a session. On Attention and
+  Automation it opens the menu of the project or space you came from.
 - `cmd-1` through `cmd-9` select a tab by position. `ctrl-1` through `ctrl-9` open a project by position in the sidebar.
 - `cmd-w` closes New session, a closable panel tab or a tab in a plain space. Closing New session returns to the
   project's previous conversation or, if none is running, its Overview. It does not close a running top-level session.
@@ -37,6 +38,7 @@ dialog lists both bindings. The layout binding wins over the global one.
 
 Herdr sends a mod's command only to a copy that is shown. The visible sidebar and top bar can be hidden, so
 `sidebar-keys` and `topbar-keys` (`"props": { "keys": true }`) stay shown and are the only copies that listen.
+`sidebar-keys` also carries out menu choices and opens a session once it has started.
 
 ## Files
 

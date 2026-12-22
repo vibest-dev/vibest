@@ -40,6 +40,7 @@ import {
   projectSpace,
   spaceUpkeep,
   TAB_PREFIX,
+  viewBelowHub,
 } from "./project-space.ts"
 import {
   activeFocus,
@@ -159,15 +160,7 @@ const leaveHub = (): void => {
   if (hubPage() !== null) setShared(SIGNAL.hubPage, null)
 }
 
-export const viewMode = (): ViewMode => {
-  if (hubPage() !== null) return "hub"
-
-  if (projectPageKey() !== null) return "project"
-
-  const active = spaces().find((s) => s.active)
-
-  return active !== undefined && isProjectSpace(active.id) ? "project" : "space"
-}
+export const viewMode = (): ViewMode => (hubPage() === null ? viewBelowHub(projectPageKey(), spaces()) : "hub")
 
 export const followView = (): boolean => {
   const child = VIEW_CHILD.get(viewMode())!
@@ -683,7 +676,6 @@ const keepSpaces = (groups: readonly ProjectGroup[], moving: Set<string>, cx: Co
 }
 
 export const followProjects = (groups: readonly ProjectGroup[], moving: Set<string>, cx: Context): void => {
-  followPendingLaunch(groups, cx)
   keepSpaces(groups, moving, cx)
 
   const start = startRequest()

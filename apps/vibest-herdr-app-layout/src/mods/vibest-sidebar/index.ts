@@ -1,12 +1,13 @@
 import { projectGroups } from "@vibest/state/project-groups"
 import { ScrollHandle } from "gpui-base"
 import { type AsyncContext, type Context, div, type Element, View } from "gpui-kit"
-import { checking, nextCommand } from "herdr"
+import { nextCommand } from "herdr"
 
+import { processContextAction } from "../../shared/context-menu.ts"
 import { hubCounts } from "../../shared/hub-data.ts"
 import { HubFeed } from "../../shared/hub-feed.ts"
 import { isKeyCopy } from "../../shared/key-copy.ts"
-import { hubPage } from "../../shared/session-ui.ts"
+import { followPendingLaunch, hubPage } from "../../shared/session-ui.ts"
 import { switcherClosed } from "../../shared/switcher-signal.ts"
 import { themeColors } from "../../shared/theme-colors.ts"
 import { ProjectsView } from "./projects-view.ts"
@@ -26,15 +27,18 @@ export default class Sidebar extends View {
   init(_props: Record<string, never>, cx: AsyncContext): void {
     this.projects = new Projects()
     this.projects.init(cx)
-    this.spaces = new Spaces()
-    this.spaces.init(undefined, cx)
     this.scroll = ScrollHandle.new()
     this.revealedAt = -1
     this.listHeight = 0
     this.cx = cx
     this.hub = new HubFeed()
 
-    if (checking() || !isKeyCopy()) return
+    if (!isKeyCopy()) {
+      this.spaces = new Spaces()
+      this.spaces.init(undefined, cx)
+
+      return
+    }
 
     switcherClosed(null)
     cx.spawn(async (task) => {
@@ -50,7 +54,12 @@ export default class Sidebar extends View {
 
   render(): Element {
     if (isKeyCopy()) {
-      followSwitch(projectGroups(this.projects.feed.state), this.cx)
+      const state = this.projects.feed.state
+      const groups = projectGroups(state)
+
+      followSwitch(groups, this.cx)
+      processContextAction(groups, state.sessions, this.cx)
+      followPendingLaunch(groups, this.cx)
 
       return div()
     }

@@ -3,7 +3,7 @@ import { type AsyncContext, type Context } from "gpui-kit"
 import { checking, focused, notify, openOverlay, pickFolder, run, spaces } from "herdr"
 
 import { confirmTitle } from "../../shared/confirm-text.ts"
-import { confirmStop, processContextAction } from "../../shared/context-menu.ts"
+import { confirmStop } from "../../shared/context-menu.ts"
 import { ProjectTiles } from "../../shared/project-tile.ts"
 import {
   closeActiveTab,
@@ -243,7 +243,6 @@ export class Projects implements ProjectsUi {
       const page = projectPageKey()
 
       if (page !== null && state.note === "" && !groups.some((g) => g.key === page)) showTabs()
-      processContextAction(groups, state.sessions, this.cx)
     }
 
     const linkRows = watching ? machineLinkRows(state.environments) : []

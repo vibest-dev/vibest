@@ -4,12 +4,12 @@ import { ScrollHandle } from "gpui-base"
 import { type AsyncContext, type Context, div, type Element, View } from "gpui-kit"
 import { checking, nextCommand, notify, panes, spaces, window } from "herdr"
 
-import { openTopbarTabContextMenu, processContextAction } from "../../shared/context-menu.ts"
+import { openTopbarTabContextMenu } from "../../shared/context-menu.ts"
 import { isKeyCopy } from "../../shared/key-copy.ts"
 import { findNode } from "../../shared/layout-tree.ts"
 import { liveLayout } from "../../shared/live-layout.ts"
 import { ProjectPage } from "../../shared/project-page.ts"
-import { isProjectSpace, tabSessionRef } from "../../shared/project-space.ts"
+import { isProjectSpace, tabSessionRef, viewBelowHub } from "../../shared/project-space.ts"
 import {
   activeFocus,
   readProjectTabs,
@@ -23,7 +23,6 @@ import {
   closeStartTab,
   focusProjectTab,
   followMain,
-  followPendingLaunch,
   followView,
   type MenuAnchor,
   newTop,
@@ -34,7 +33,6 @@ import {
   projectPageKey,
   startRequest,
   syncProjectPage,
-  viewMode,
 } from "../../shared/session-ui.ts"
 import { BAR_PAD, barInset } from "../../shared/sidebar-toggle.ts"
 import { themeColors } from "../../shared/theme-colors.ts"
@@ -75,7 +73,6 @@ export default class Topbar extends View {
   page: ProjectPage
   selectedIndex = -1
   feed: WatchOwner
-  cx: AsyncContext
 
   init(_props: Record<string, never>, cx: AsyncContext): void {
     this.hovered = null
@@ -85,7 +82,6 @@ export default class Topbar extends View {
     this.page = new ProjectPage()
     this.selectedIndex = -1
     this.feed = new WatchOwner()
-    this.cx = cx
 
     if (checking()) return
 
@@ -118,9 +114,10 @@ export default class Topbar extends View {
     const sidebarHidden = Boolean(findNode(tree ?? undefined, "sidebar")?.hidden)
     const at: MenuAnchor = fromKeyboard ? { x: sidebarHidden ? 16 : 264, y: 44 } : "pointer"
 
-    if (viewMode() === "space") return openSpaceNewMenu(at)
-
     const pageKey = projectPageKey()
+
+    if (viewBelowHub(pageKey, spaces()) === "space") return openSpaceNewMenu(at)
+
     const live = this.feed.state
     const groups = projectGroups(live)
     const allPanes = panes()
@@ -187,11 +184,7 @@ export default class Topbar extends View {
           pageActive: page !== null,
         })
 
-    if (!checking()) {
-      if (!followView()) followMain(page?.child ?? "terminals")
-      processContextAction(groups, live.sessions, this.cx)
-      followPendingLaunch(groups, this.cx)
-    }
+    if (!checking() && !followView()) followMain(page?.child ?? "terminals")
 
     const { key: activeProjectKey, group: activeGroup } = activeProject(page?.key ?? null, synced, groups)
 
