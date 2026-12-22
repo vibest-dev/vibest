@@ -139,7 +139,23 @@ describe("a Send retried with the same request across environments", () => {
           yield* until(a.run(inboxCount(entryId)), (n) => n === count)
           yield* until(b.run(outboxCount), (n) => n === 0)
           assert.strictEqual(yield* a.run(inboxCount(entryId)), count)
-        })
+        }).pipe(
+          Effect.catchTag("GaveUp", () =>
+            Effect.gen(function* () {
+              const dump = Effect.flatMap(SqlClient.SqlClient, (sql) =>
+                Effect.all({
+                  inbox: sql`SELECT recipient_session_id AS r, id, sender_type AS s, sender_session_id AS f, status, text FROM inbox`,
+                  outbox: sql`SELECT environment_id AS e, session_id AS s, recipient_session_id AS r, type, acked_at, text FROM outbox`,
+                  events: sql`SELECT position AS p, type, data FROM event ORDER BY position DESC LIMIT 40`,
+                }),
+              )
+
+              const seen = { count, entryId, middle, a: yield* a.run(dump), b: yield* b.run(dump) }
+
+              return assert.fail(JSON.stringify(seen, null, 1))
+            }),
+          ),
+        )
 
       const toCreator = "opaque:request"
       yield* sendTwice(middle, entryId, toCreator, a.id)
