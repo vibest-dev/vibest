@@ -64,7 +64,7 @@ export const AgentHandler = HttpApiBuilder.group(VibestApi, "server.agent", (han
       .handle("experimental.agent.outdated", ({ query }) =>
         Effect.gen(function* () {
           const own = yield* ownProject
-          const all = yield* sessions.outdated(query.current ?? false)
+          const all = yield* sessions.outdated(query.all ?? false)
 
           const data =
             own === undefined

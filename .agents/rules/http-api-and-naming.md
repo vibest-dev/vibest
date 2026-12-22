@@ -53,7 +53,7 @@
    - **R6 Time and quantity.** An instant is `<event>At` in epoch milliseconds, input too; a duration is `<name>Ms` as a
      number, or a string that carries its unit; a count is `<noun>Count`.
    - **R7 Filters.** A boolean filter names what it adds (`archived`, `resolved`, `allProjects`); `all` only acts on
-     every item (`attention.resolve`).
+     every item (`attention.resolve`), or lists every running agent (`experimental.agent.outdated`).
    - **R8 No abbreviations.** `query` not `q`, `directory` not `dir` or `cwd` (`workingDirectory` for a process's),
      `timeZone` not `tz`; a folder is `directory` in bodies and `_DIR` in the environment.
    - **R9 Error tags and fields.** No `Error` suffix, except `InvalidRequestError`, frozen on `server.ping` and

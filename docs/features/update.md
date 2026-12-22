@@ -31,7 +31,7 @@ is run from changes neither the version it finds nor what it installs.
 
 `vibest upgrade` replaces vibestd with the new version and restarts an old Pi root session that is mid-execution, in its own
 terminal: its harness process ends, the open execution ends interrupted, and vibest queues a message telling it to
-continue (`vibest upgrade is done and restarted this agent; …`), which resumes the same session and conversation with a new harness process, in a new terminal (the old one closed with its harness, S68); the next
+continue (`vibest restarted this agent; …`), which resumes the same session and conversation with a new harness process, in a new terminal (the old one closed with its harness, S68); the next
 execution takes that message and continues the work, and messages still arrive.
 
 ## U3. A refused stop leaves the old vibestd serving
@@ -51,17 +51,19 @@ the same harness. Moving the work to another harness or login is the creator's d
 ## U6. Restarting agents on an old integration
 
 `vibest server restart` onto another vibest offers to restart the agents still on an old integration, and restarts them
-in place: each harness process ends. A root session gets the same continue message as in U2 and resumes on it; a
-subagent gets no message and resumes on its next one. Either resumes in a new pane on the same conversation, with a new
-harness process and the new integration version.
+in place: each harness process ends. Every restarted agent, a root session or a
+subagent, working or idle, gets the same continue message as in U2 and resumes on it, in a new pane on the same
+conversation, with a new harness process and the new integration version.
 
 ## U23. Restarting every agent
 
-`vibest server restart --agents` replaces vibestd and then restarts every running agent of every project in place, whatever
-its integration version, the way U6 does: the same conversation, a new harness process, and for a root session the same
-continue message. It asks once for the agents, naming those that are working, whose turns the restart interrupts; `--yes`
+`vibest server restart --agents` replaces vibestd and then restarts every running agent in place, whatever its
+integration version, the way U6 does: the same conversation, a new harness process and the same continue message. A
+person restarts the agents of every project; when an agent session runs it, the agents restarted are those of that
+session's project. It asks once for the agents, naming those that are working, whose turns the restart interrupts; `--yes`
 skips the questions. An agent that cannot be restarted in place (its conversation id is not known, or its harness has no
-integration that reports its pid) is named with the reason and keeps running. With no agent running it says so. Without `--agents` only the agents of U6 are restarted.
+integration that reports its pid) is named with the reason and keeps running. With no agent running it says so. Without
+`--agents` only the agents of U6 are restarted.
 
 ## U11. An older release moves onto this version by install.sh
 
@@ -86,7 +88,7 @@ it is published.
 ## U12. This vibest replaces an older release's vibestd
 
 One `vibest upgrade` run by this vibest, while vibestd is an older release installed with `install.sh` whose link already runs this vibest (as an update leaves it), replaces that
-vibestd and restarts the agents on the old integration: the root session and the subagent (on its next message) keep
+vibestd and restarts the agents on the old integration: the root session and the subagent keep
 their session and conversation, with a new harness process in a new pane, and the new vibestd is no child of a vibest process.
 
 ## U14. A download that fails installs nothing

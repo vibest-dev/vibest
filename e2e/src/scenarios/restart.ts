@@ -40,31 +40,20 @@ export type Row = { id: string; harness_session_id: string | null; pid: number |
 
 const OLD = "0.0.0-old"
 
-export const CONTINUE_BY_HAND = "continue the interrupted work"
+export const CONTINUE = "vibest restarted this agent"
 
-export const resumeChild = async <Sent>(
-  w: World,
-  id: string,
-  oldPid: number,
-  send: (args: ReadonlyArray<string>) => Promise<Sent>,
-) => {
+export const childToldToContinue = async (w: World, id: string, oldPid: number) => {
   await until(
     "the subagent's old harness ended for the restart",
     () =>
       !alive(oldPid) &&
-      rows<{ reason: string | null }>(
-        w,
-        "SELECT end_reason AS reason FROM process WHERE session_id = ? ORDER BY id DESC LIMIT 1",
-        id,
-      )[0]?.reason === "restart",
+      rows(w, "SELECT id FROM process WHERE session_id = ? AND end_reason = 'restart'", id).length > 0,
     120_000,
   )
   expect(
-    rows(w, "SELECT id FROM inbox WHERE recipient_session_id = ? AND text LIKE '%vibest upgrade is done%'", id)
-      .length === 0,
-    `the restarted subagent ${id} was sent the continue message`,
+    rows(w, "SELECT id FROM inbox WHERE recipient_session_id = ? AND text LIKE ?", id, `%${CONTINUE}%`).length === 1,
+    `the restarted subagent ${id} was not sent the continue message once`,
   )
-  await send(["send", id, "--", CONTINUE_BY_HAND])
 }
 
 const ensureRuntime = (args: ReadonlyArray<string>): ReadonlyArray<string> => {
@@ -187,7 +176,7 @@ const checks: ReadonlyArray<Check> = [
     id: "U2",
     covers: ["D8"],
     title:
-      "vibest upgrade: vibestd is replaced; No keeps an old Pi root session mid-execution (its old protocol is told to run vibest upgrade), Yes restarts it in a new pane on the same session and conversation, its inbox continues the execution, and messages still arrive; its Pi subagent is stopped with no continue message and resumes in a new pane on the next message",
+      "vibest upgrade: vibestd is replaced; No keeps an old Pi root session mid-execution (its old protocol is told to run vibest upgrade), Yes restarts it in a new pane on the same session and conversation, its inbox continues the execution, and messages still arrive; its Pi subagent is restarted in a new pane with the same continue message",
     run: async (w) => {
       needs("pi", "herdr", "python3")
       const model = holdsSlowMessageModel()
@@ -320,7 +309,7 @@ const checks: ReadonlyArray<Check> = [
           `the agents were not handed to vibestd for a restart: ${yes}`,
         )
         expect((await w.serverPid()) === serverAfter, `vibestd changed again on the second update: ${yes}`)
-        await resumeChild(w, zero, subBefore.pid!, viaEntry)
+        await childToldToContinue(w, zero, subBefore.pid!)
         await until(
           "the subagent restarted on this integration",
           () => {
@@ -360,7 +349,7 @@ const checks: ReadonlyArray<Check> = [
         await reached(
           "the continue notice of the interrupted execution, with the earlier executions",
           (m) =>
-            /^user: .*"text":"(<vibest-message>\\n<message>\\n)?vibest upgrade is done and restarted this agent; do not run it again, continue the interrupted work\./.test(
+            /^user: .*"text":"(<vibest-message>\\n<message>\\n)?vibest restarted this agent; do not run the restart again\. Continue where you left off\./.test(
               m.at(-1)!,
             ) &&
             m.some((x) => x.includes("done-zero")) &&
@@ -393,7 +382,7 @@ const checks: ReadonlyArray<Check> = [
     id: "U6",
     covers: ["D7"],
     title:
-      "vibest server restart onto another vibest: Yes to both questions replaces vibestd and stops an old Pi subagent with no continue message; the next message resumes it on the same conversation, as a new process in a new pane; a late execution end from the old process is dropped",
+      "vibest server restart onto another vibest: Yes to both questions replaces vibestd and restarts an old Pi subagent, whose continue message resumes it on the same conversation, as a new process in a new pane; a late execution end from the old process is dropped",
     run: async (w) => {
       needs("pi", "herdr", "python3")
       const model = holdsSlowMessageModel()
@@ -463,7 +452,7 @@ const checks: ReadonlyArray<Check> = [
         )
         const serverAfter = await w.serverPid()
         expect(serverAfter !== undefined && serverAfter !== serverBefore, `vibestd ${serverBefore} -> ${serverAfter}`)
-        await resumeChild(w, id, before.pid!, ok)
+        await childToldToContinue(w, id, before.pid!)
         await until(
           "the subagent restarted on this integration",
           () => {
@@ -528,12 +517,11 @@ const checks: ReadonlyArray<Check> = [
     id: "U6-claude",
     covers: ["D7"],
     title:
-      "vibest server restart onto another vibest stops an old Claude subagent during its first execution with no continue message: the next message resumes the same conversation in a new pane and completes the execution",
+      "vibest server restart onto another vibest restarts an old Claude subagent during its first execution: the continue message resumes the same conversation in a new pane and completes the work",
     run: async (w) => {
       needs("claude", "pi", "herdr", "python3")
       const TASK = "first-execution-of-u6-claude"
       const DONE = "done-u6-claude"
-      const CONTINUE = CONTINUE_BY_HAND
       let held = 0
 
       const model = fakeAnthropic(async (r) => {
@@ -611,7 +599,7 @@ const checks: ReadonlyArray<Check> = [
           out.includes("Restarting ") && out.includes(id),
           `the Claude subagent was not offered for a restart: ${out}`,
         )
-        await resumeChild(w, id, before.pid!, ok)
+        await childToldToContinue(w, id, before.pid!)
 
         const outcomes = () =>
           rows<{ outcome: string | null; reply: string | null }>(

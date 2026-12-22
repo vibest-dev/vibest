@@ -216,8 +216,8 @@ func TestServerRestartAgentsRestartsEveryAgentThatCanBe(t *testing.T) {
 		restarts []string
 		says     string
 	}{
-		{"every agent", []string{"--agents"}, map[string]string{outdated + "?current=true": old + "," + current + "," + blocked}, []string{"ses_old", "ses_current"}, "ses_blocked cannot be restarted in place: its conversation id is not known, so a restart would start a new conversation.\nRestarting ses_old, ses_current in place once this command exits"},
-		{"no agent", []string{"--agents"}, map[string]string{outdated + "?current=true": ""}, nil, "No agent is running.\n"},
+		{"every agent", []string{"--agents"}, map[string]string{outdated + "?all=true": old + "," + current + "," + blocked}, []string{"ses_old", "ses_current"}, "ses_blocked cannot be restarted in place: its conversation id is not known, so a restart would start a new conversation.\nRestarting ses_old, ses_current in place once this command exits"},
+		{"no agent", []string{"--agents"}, map[string]string{outdated + "?all=true": ""}, nil, "No agent is running.\n"},
 		{"old integrations only", nil, map[string]string{outdated: old}, []string{"ses_old"}, "Restarting ses_old in place once this command exits"},
 		{"no old integration", nil, map[string]string{outdated: ""}, nil, "No agent runs an old integration.\n"},
 	}
@@ -264,6 +264,32 @@ func TestServerRestartAgentsRestartsEveryAgentThatCanBe(t *testing.T) {
 				t.Fatalf("%+v restarted %v", out, restarted)
 			}
 		})
+	}
+}
+
+func TestServerRestartAgentsActsAsTheAgentSessionThatRunsIt(t *testing.T) {
+	h := harnessWithHomeAndWorkdir(t)
+	command, err := filepath.EvalSymlinks(h.bin)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ping := func(instance string) *mockStep {
+		return ok200(`{"protocol":` + sock.Protocol + `,"version":"` + testVersion(t) + `","pid":1,"instance":"` + instance + `","command":[` + sock.JSON(command) + `]}`)
+	}
+	server := spawnScriptedServer(t, h.sock,
+		ping("inst_old"), ping("inst_old"), ok200(`{"instance":"inst_old"}`),
+		ping("inst_new"), ping("inst_new"), ping("inst_new"),
+		ok200(`{"data":[{"sessionId":"ses_a","agent":"general","harness":"pi","integration":"0.0.1","working":false,"blocked":null}],"cursor":{}}`),
+		reply("204 No Content", ""))
+	out := h.run(t, []string{"server", "restart", "--agents", "--yes"}, "VIBEST_SESSION_ID="+firstSessionID)
+	requests := server.wait(t)
+	if out.Code != 0 || len(requests) != 8 {
+		t.Fatalf("%+v %+v", out, requests)
+	}
+	for _, request := range requests[6:] {
+		if request.Headers[sock.HeaderSessionId] != firstSessionID {
+			t.Fatalf("%s sent session %q", request.Line, request.Headers[sock.HeaderSessionId])
+		}
 	}
 }
 

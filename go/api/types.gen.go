@@ -10689,21 +10689,21 @@ func (v *EventSubscribeEvent) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
-type ExperimentalAgentOutdatedQueryCurrent string
+type ExperimentalAgentOutdatedQueryAll string
 
-const ExperimentalAgentOutdatedQueryCurrentTrue ExperimentalAgentOutdatedQueryCurrent = "true"
-const ExperimentalAgentOutdatedQueryCurrentFalse ExperimentalAgentOutdatedQueryCurrent = "false"
+const ExperimentalAgentOutdatedQueryAllTrue ExperimentalAgentOutdatedQueryAll = "true"
+const ExperimentalAgentOutdatedQueryAllFalse ExperimentalAgentOutdatedQueryAll = "false"
 
-func (v ExperimentalAgentOutdatedQueryCurrent) serdeEnum() serdeEnum {
-	return serdeEnum{name: "ExperimentalAgentOutdatedQueryCurrent", variants: []string{"true", "false"}}
+func (v ExperimentalAgentOutdatedQueryAll) serdeEnum() serdeEnum {
+	return serdeEnum{name: "ExperimentalAgentOutdatedQueryAll", variants: []string{"true", "false"}}
 }
 
-func (v *ExperimentalAgentOutdatedQueryCurrent) UnmarshalJSON(data []byte) error {
+func (v *ExperimentalAgentOutdatedQueryAll) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
 type ExperimentalAgentOutdatedQuery struct {
-	Current *ExperimentalAgentOutdatedQueryCurrent `json:"current,omitzero"`
+	All *ExperimentalAgentOutdatedQueryAll `json:"all,omitzero"`
 }
 
 func (v ExperimentalAgentOutdatedQuery) MarshalJSON() ([]byte, error) {

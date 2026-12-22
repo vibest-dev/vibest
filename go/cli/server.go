@@ -66,7 +66,7 @@ func serverCommand() *Command {
 				Name:  "restart",
 				About: "Replace the running vibestd with this vibest, after you confirm. May refuse while work is still finishing. Then asks whether to restart agents still on the old version (every running agent with --agents), keeping their conversations",
 				Args: []*Arg{
-					{ID: "agents", Long: "agents", Help: "Restart every running agent of every project, not only those still on the old version. Interrupts the ones that are working", Action: SetTrue},
+					{ID: "agents", Long: "agents", Help: "Restart every running agent, not only those still on the old version, and tell each to continue. Run by an agent session, only the agents of its project. Interrupts the ones that are working", Action: SetTrue},
 					{ID: "yes", Long: "yes", Help: "Replace vibestd and restart the agents without asking. For a shell with no terminal", Action: SetTrue},
 				},
 				Run:    serverRestart,
@@ -535,7 +535,10 @@ func restartAgents(version string, yes bool, caller restartCaller, afterPid uint
 	}
 	var query api.ExperimentalAgentOutdatedQuery
 	if caller == restartEveryAgent {
-		query.Current = new(api.ExperimentalAgentOutdatedQueryCurrentTrue)
+		query.All = new(api.ExperimentalAgentOutdatedQueryAllTrue)
+		if session, ok := sock.AgentSessionFromEnv(); ok {
+			client = client.WithHeaders(api.SessionHeaders(session))
+		}
 	}
 	var page api.ExperimentalAgentOutdatedResponse
 	if err := client.GetJSONQuery(api.EndpointExperimentalAgentOutdated.Path, query, &page); err != nil {

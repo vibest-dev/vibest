@@ -25,8 +25,7 @@ export interface Outdated {
 
 export const AFTER_WAIT = Duration.seconds(10)
 
-export const CONTINUE =
-  "vibest upgrade is done and restarted this agent; do not run it again, continue the interrupted work."
+export const CONTINUE = "vibest restarted this agent; do not run the restart again. Continue where you left off."
 
 export const continueText = (version: string) => `${CONTINUE} vibest is now ${version}.`
 
@@ -63,14 +62,13 @@ export const make = Effect.gen(function* () {
       : undefined
   }
 
-  const outdated = Effect.fn("Update.outdated")(function* (includeCurrent: boolean) {
+  const outdated = Effect.fn("Update.outdated")(function* (all: boolean) {
     const rows = yield* sessionStore.listSessions()
 
     return rows
       .filter(
         (row) =>
-          (includeCurrent ||
-            (pulls(harnesses.find(row.choice.harness)) && !current(row.process?.integration ?? undefined))) &&
+          (all || (pulls(harnesses.find(row.choice.harness)) && !current(row.process?.integration ?? undefined))) &&
           !archived(row) &&
           exitedAt(row) === null &&
           (row.process?.placedAt ?? null) !== null &&
@@ -112,8 +110,7 @@ export const make = Effect.gen(function* () {
 
               if (!(yield* sessionStore.endProcess(id, "restart", session.process?.id))) return false
 
-              if (yield* sessionStore.isRoot(id))
-                yield* inboxStore.sendOnce(id, continueText(version), { type: "vibest" })
+              yield* inboxStore.sendOnce(id, continueText(version), { type: "vibest" })
 
               return true
             }),

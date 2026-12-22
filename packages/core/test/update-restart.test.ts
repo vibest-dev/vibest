@@ -39,7 +39,7 @@ const layer = Update.layer.pipe(
 
 describe("Update.restart", () => {
   it.effect(
-    "a restarted root session is told to continue; a restarted child, local or started from another environment, gets no message",
+    "every restarted session is told to continue: a root session, and a child, local or started from another environment",
     () =>
       Effect.gen(function* () {
         const store = yield* SessionStore.Service
@@ -81,45 +81,49 @@ describe("Update.restart", () => {
         const sent = yield* sql<{
           recipient: string
           text: string
-        }>`SELECT recipient_session_id AS recipient, text FROM inbox`
+        }>`SELECT recipient_session_id AS recipient, text FROM inbox ORDER BY id`
 
-        assert.deepStrictEqual(sent, [{ recipient: ROOT, text: noticeEnvelope(Update.continueText("9.9.9")) }])
+        assert.deepStrictEqual(
+          sent,
+          [ROOT, CHILD, REMOTE_CHILD].map((recipient) => ({
+            recipient,
+            text: noticeEnvelope(Update.continueText("9.9.9")),
+          })),
+        )
       }).pipe(Effect.provide(layer)),
   )
 })
 
 describe("Update.outdated", () => {
-  it.effect(
-    "lists agents on an old integration; with current, every live agent and why one cannot restart in place",
-    () =>
-      Effect.gen(function* () {
-        const store = yield* SessionStore.Service
-        const project = yield* projectOf("update")
+  it.effect("lists agents on an old integration; with all, every live agent and why one cannot restart in place", () =>
+    Effect.gen(function* () {
+      const store = yield* SessionStore.Service
+      const project = yield* projectOf("update")
 
-        for (const [id, harnessId, version] of [
-          [ROOT, PULLING_PI.id, "9.9.8"],
-          [CHILD, PULLING_PI.id, "9.9.9"],
-          [REMOTE_CHILD, PI.id, undefined],
-        ] as const) {
-          yield* store.insertSession(session(id, { harnessId, harnessSessionId: `conv-${id}` }), project)
-          yield* store.patchLive(id, { pid: 101 })
+      for (const [id, harnessId, version] of [
+        [ROOT, PULLING_PI.id, "9.9.8"],
+        [CHILD, PULLING_PI.id, "9.9.9"],
+        [REMOTE_CHILD, PI.id, undefined],
+      ] as const) {
+        yield* store.insertSession(session(id, { harnessId, harnessSessionId: `conv-${id}` }), project)
+        yield* store.patchLive(id, { pid: 101 })
 
-          if (version !== undefined) yield* store.noteIntegration(id, { version, protocol: PROTOCOL })
-        }
+        if (version !== undefined) yield* store.noteIntegration(id, { version, protocol: PROTOCOL })
+      }
 
-        const update = yield* Update.Service
+      const update = yield* Update.Service
 
-        const listed = (includeCurrent: boolean) =>
-          Effect.map(update.outdated(includeCurrent), (rows) =>
-            rows.map((row) => [row.sessionId, row.blocked === null] as const).sort(([a], [b]) => a.localeCompare(b)),
-          )
+      const listed = (all: boolean) =>
+        Effect.map(update.outdated(all), (rows) =>
+          rows.map((row) => [row.sessionId, row.blocked === null] as const).sort(([a], [b]) => a.localeCompare(b)),
+        )
 
-        assert.deepStrictEqual(yield* listed(false), [[ROOT, true]])
-        assert.deepStrictEqual(yield* listed(true), [
-          [ROOT, true],
-          [CHILD, true],
-          [REMOTE_CHILD, false],
-        ])
-      }).pipe(Effect.provide(layer)),
+      assert.deepStrictEqual(yield* listed(false), [[ROOT, true]])
+      assert.deepStrictEqual(yield* listed(true), [
+        [ROOT, true],
+        [CHILD, true],
+        [REMOTE_CHILD, false],
+      ])
+    }).pipe(Effect.provide(layer)),
   )
 })
