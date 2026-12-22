@@ -25,7 +25,8 @@ import { findNode, panelMode, RIGHT_STACK } from "../../shared/layout-tree.ts"
 import { lightsShown, liveLayout } from "../../shared/live-layout.ts"
 import { openMenu } from "../../shared/menu-overlay.ts"
 import { EDGE, LIGHTS_INSET } from "../../shared/metrics.ts"
-import { markPanelClosedNow, setPanelFocus } from "../../shared/panel-focus.ts"
+import { pressedBelow } from "../../shared/panel-focus-state.ts"
+import { clearPanelFocus, markPanelClosedNow, setPanelFocus } from "../../shared/panel-focus.ts"
 import { isPanelTab, panelChild, type PanelItem, type PanelState, visibleDoc } from "../../shared/panel-state.ts"
 import {
   activePanelTab,
@@ -440,6 +441,10 @@ export default class PanelTabs extends View {
       .on_mouse_down("left", (_e, cx) => {
         this.focusPanel()
         cx.notify()
+      })
+      .on_mouse_down_out((e) => {
+        if (!chat && pressedBelow(e.local_position, e.bounds)) setPanelFocus("panel", true)
+        else clearPanelFocus()
       })
       .on_key_down((e, cx) => {
         if (e.keystroke !== "cmd-w") return
