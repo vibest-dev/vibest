@@ -10,7 +10,7 @@ It runs inside herdr or Rex, the terminal you already use. You see that program'
 curl -fsSL https://github.com/vibest-dev/vibest/releases/download/v0.0.2-beta.17/install.sh | sh -s -- --beta
 ```
 
-Run `vibest onboard` once to pick your default agent, harness and runtime (or pass `--harness`), then type `vibest` in your Git repository.
+Type `vibest` in your Git repository. The first run picks your harness and runtime and saves them; `vibest config` shows and changes them.
 
 vibest is a public beta: anyone can install it. Until 1.0, the HTTP API, the CLI and the plugin API may still change incompatibly, and the release notes list every breaking change. Endpoints under `/api/experimental` change most.
 

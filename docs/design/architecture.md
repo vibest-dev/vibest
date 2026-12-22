@@ -970,7 +970,7 @@ and the other sections still apply. `plugins` and `concurrency` keep the last va
 last allowlist that decoded. `providers` fails that call (`InvalidRequest`) and does not apply the bad value.
 `defaultVibestHarness` is treated as unset ([§9](#9-harness-choice)). A missing file is an empty config,
 and `codemode` then uses its default allowlist. Any other read error keeps the last `plugins`, `concurrency` and
-`codemode` values and fails the `providers` call. An edit applies without a restart. `vibest onboard` writes `defaultVibestRuntime`, `defaultVibestHarness` and `defaultVibestAgent`, and the plain-terminal onboarding writes only `defaultVibestRuntime`, keeping the other
+`codemode` values and fails the `providers` call. An edit applies without a restart. `vibest config set` writes `defaultVibestRuntime`, `defaultVibestHarness` or `defaultVibestAgent`, and bare `vibest` the runtime and harness it chose, keeping the other
 keys; a file with comments is never rewritten. Peers are not configuration: `vibest environment add <name> <target>` and `vibest environment remove <uuid>`
 record them in the event log (`environment.added`, `environment.removed`). Agent definitions come from plugins and agent files,
 not `vibest.json`. Skills are builtin (§4.2).
@@ -1134,7 +1134,8 @@ A **new session** (`vibest run` or a new entry session, root or child):
    model, unless that same hook sets them (or they were flags).
 4. **Default.** With no harness yet, a bare `vibest` root session (the entry start, not a run or a session dispatched
    from another environment) takes `defaultVibestHarness` from `vibest.json`; a saved harness that cannot start fails with
-   its status message, with no fallback. Any other start takes no default. There is no built-in default harness. This is a core step, not a plugin, and cannot be removed. Nothing left fails with `NoHarnessChosen`.
+   its status message, with no fallback. With none saved the start fails before anything opens, and the CLI asks on an
+   interactive terminal ([S69](../features/entry.md#s69-the-first-run-asks-only-what-it-needs)). Any other start takes no default. There is no built-in default harness. This is a core step, not a plugin, and cannot be removed. Nothing left fails with `NoHarnessChosen`.
 5. **Preflight.** The harness is available and accepts the provider and model.
 
 A **resume** (`vibest --continue`, `--resume`, the restart of an existing session) keeps the stored group; a
@@ -1360,7 +1361,7 @@ npm in its prefix. Its own entries:
 
 ```
 ~/.vibest/                   (VIBEST_HOME overrides)
-  vibest.json                the plugin list and defaults (§7); only the CLI's onboarding writes it
+  vibest.json                the plugin list and defaults (§7); only the CLI writes it (bare `vibest`, `vibest config set`)
   plugins/                   plugin files and directories (§7), read only
   vibest.db                  the event log and read model (with its -wal and -shm files)
   identity.json              this environment's UUID, initial name and host fingerprint (machine_id)

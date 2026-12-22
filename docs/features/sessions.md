@@ -129,7 +129,7 @@ guard rules come from plugins, not from the definition. The agent of a new sessi
 environment that starts it. For a root session the event starts with `defaultVibestAgent` from `vibest.json`, and the builtin `vibest.agent` sets
 `general` when it is unset, so bare `vibest` starts `defaultVibestAgent`, else `general`, and `vibest run` always starts `general`, unless `--agent` names
 another registered id; `coordinator` runs only when chosen. Bare `vibest` starting a new session on an interactive terminal
-first offers the agent definitions as a picker (S69); a run on another environment sends the chosen id, which is looked up there. An
+first offers the agent definitions as a picker, except in the run that saves the default harness (S69); a run on another environment sends the chosen id, which is looked up there. An
 id that is not registered is refused with the registered ids listed (or, for an invalid file, its error), before any
 worktree or pane is made. A session may
 interrupt, read and archive only the sessions whose nearest unarchived creator it is; it sends along its links (S67).
