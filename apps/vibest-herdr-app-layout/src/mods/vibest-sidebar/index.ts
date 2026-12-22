@@ -7,7 +7,7 @@ import { processContextAction } from "../../shared/context-menu.ts"
 import { hubCounts } from "../../shared/hub-data.ts"
 import { HubFeed } from "../../shared/hub-feed.ts"
 import { isKeyCopy } from "../../shared/key-copy.ts"
-import { followPendingLaunch, hubPage } from "../../shared/session-ui.ts"
+import { followPendingLaunch, followProjects, followSpace, hubPage } from "../../shared/session-ui.ts"
 import { switcherClosed } from "../../shared/switcher-signal.ts"
 import { themeColors } from "../../shared/theme-colors.ts"
 import { ProjectsView } from "./projects-view.ts"
@@ -23,6 +23,7 @@ export default class Sidebar extends View {
   listHeight: number
   cx: AsyncContext
   hub: HubFeed
+  moving = new Set<string>()
 
   init(_props: Record<string, never>, cx: AsyncContext): void {
     this.projects = new Projects()
@@ -60,6 +61,8 @@ export default class Sidebar extends View {
       followSwitch(groups, this.cx)
       processContextAction(groups, state.sessions, this.cx)
       followPendingLaunch(groups, this.cx)
+      followProjects(groups, this.moving, this.cx)
+      followSpace()
 
       return div()
     }
