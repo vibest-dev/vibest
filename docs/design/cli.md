@@ -22,7 +22,7 @@ Every listing command is `ls` (`vibest ls` and `vibest <group> ls`), with no `li
 
 ## Questions
 
-A yes or no question ends in `[Y/n]` and Enter means yes, unless yes loses what cannot be recovered: overwriting or removing a saved secret asks `[y/N]`, as copying hc to another environment still does. No answer within 2 minutes means no; without a terminal nothing is asked and that also means no, except for the secret commands, which then go ahead.
+A yes or no question ends in `[Y/n]` and Enter means yes, unless yes can overwrite or remove a saved secret, which cannot be recovered: `vibest secret set` on a saved name, `vibest secret remove` and `vibest secret import` ask `[y/N]`. No answer within 2 minutes means no; without a terminal nothing is asked and that also means no, except for the secret commands, which then go ahead.
 
 ## Help
 
