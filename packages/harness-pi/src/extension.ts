@@ -14,7 +14,7 @@ import {
   connect,
   hookCall,
   HttpConnector,
-  makeClient,
+  withVibest,
   withHeaders,
 } from "@vibest/client/client"
 import { SocketConnector } from "@vibest/client/socket-connector"
@@ -43,8 +43,6 @@ import {
 import { deliveryText } from "./delivery-text.ts"
 import { Pi } from "./pi.ts"
 import { VERSION } from "./version.ts"
-
-const { withVibest } = makeClient({ version: VERSION })
 
 export const skillsDir = path.join(path.dirname(url.fileURLToPath(import.meta.url)), "skills")
 

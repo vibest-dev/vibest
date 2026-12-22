@@ -48,7 +48,7 @@ never starts its successor, and nothing crosses the restart beyond what the data
 agents keep running in their terminals meanwhile. A refused Stop leaves the old vibestd serving and starts nothing.
 
 After `vibest upgrade` installs another version and vibestd answers Ping with that version, the old process does not
-offer the agent restarts itself: across a protocol change vibestd refuses it (`IncompatibleServer`). It runs the
+offer the agent restarts itself: across a protocol change vibestd refuses it (`ProtocolRejected`). It runs the
 installed binary as `<installed vibest> upgrade --restart-agents-after <pid> [--yes]` on the same terminal and exits
 with its status. The child runs only the restart offer, with `--yes` deciding as for `vibest upgrade`, and passes
 `<pid>` (the parent's) to `experimental.agent.restart` as `afterPid`, so an entry session whose terminal the user ran it in is restarted only once

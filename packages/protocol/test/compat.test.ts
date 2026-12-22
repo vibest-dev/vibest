@@ -113,6 +113,36 @@ describe("contract diff: additive (Appendix A, additive 1-7)", () => {
     assert.deepStrictEqual(additive(base, next), ["session.run output.notes: new optional field"])
   })
 
+  it("3: a new event type and a new transcript part, which readers skip", () => {
+    const tagged = (...tags: ReadonlyArray<string>) => ({
+      anyOf: tags.map((tag) => object({ type: { type: "string", enum: [tag] } })),
+    })
+
+    const event = (...tags: ReadonlyArray<string>) =>
+      contract({
+        id: "event.subscribe",
+        access: "remote",
+        output: object({ data: { type: "string", contentSchema: tagged(...tags) } }),
+      })
+
+    const transcript = (...tags: ReadonlyArray<string>) =>
+      contract({
+        access: "remote",
+        output: object({ parts: { type: "array", items: { $ref: "#/components/schemas/SessionTranscriptPart" } } }),
+        components: { SessionTranscriptPart: tagged(...tags) },
+      })
+
+    for (const [old, next, where] of [
+      [event("a", "b"), event("a", "b", "c"), "event.subscribe output.data"],
+      [transcript("a", "b"), transcript("a", "b", "c"), "session.run output.parts[]"],
+    ] as const) {
+      assert.isFalse(check(old, next).fails)
+      assert.deepStrictEqual(additive(old, next), [
+        `${where} (type c): new variant, which a reader that does not know it skips`,
+      ])
+    }
+  })
+
   it("4: an input made optional, and an input type widened", () => {
     const old = contract({ input: object({ prompt: text, lines: { type: "number" } }) })
 
@@ -474,6 +504,17 @@ describe("contract diff: the verdict", () => {
         contract({ generation: 1, protocol: 2, input: object({ prompt: text, model: text }) }),
       ).fails,
     )
+  })
+
+  it("a new answer field of a remote-callable endpoint is optional, or the generation goes up", () => {
+    const at = (output: Schema, access: string, generation = 1) => contract({ access, output, generation })
+    const required = object({ id: text, notes: text })
+
+    assert.isTrue(check(at(object({ id: text }), "remote"), at(required, "remote")).fails)
+    assert.isFalse(check(at(object({ id: text }), "remote"), at(required, "remote", 2)).fails)
+    assert.isFalse(check(at(object({ id: text }), "remote"), at(object(required.properties, ["id"]), "remote")).fails)
+    assert.isTrue(check(at(object(required.properties, ["id"]), "remote"), at(required, "remote")).fails)
+    assert.isFalse(check(at(object({ id: text }), "cli"), at(required, "cli")).fails)
   })
 
   it("an identical contract and an additive one pass without a bump", () => {

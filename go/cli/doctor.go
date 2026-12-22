@@ -220,11 +220,14 @@ func (r *doctorReport) checkServer(home string, client *api.Client) *api.PingRes
 		running = "started, " + running
 	}
 	if !talksProtocol(*ping) {
-		r.Vibestd.State = "incompatible"
-		message := running + ", a build this vibest " + Version + " cannot talk to; nothing else is checked"
-		r.vibestdLine = withFix(message, "vibest server restart")
-		r.problem("vibestd runs a build this vibest cannot talk to", doctorIssue{Subject: "vibestd", Message: message, Fix: "vibest server restart"})
-		return ping
+		if err := client.GetJSON(api.EndpointHarnessList.Path, new(api.HarnessListResponse)); err != nil {
+			refusal, fix := firstLineAndNext(apiErrorLine(err))
+			message := running + ", which refuses this vibest " + Version + ", so nothing else is checked: " + strings.TrimPrefix(refusal, "ProtocolRejected: ")
+			r.Vibestd.State = "incompatible"
+			r.vibestdLine = withFix(message, fix)
+			r.problem("vibestd runs a build this vibest cannot talk to", doctorIssue{Subject: "vibestd", Message: message, Fix: fix})
+			return ping
+		}
 	}
 	r.vibestdLine = running
 	if ping.Version != Version {

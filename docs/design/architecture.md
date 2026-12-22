@@ -1231,14 +1231,14 @@ Plugins add subcommands through the `command` catalog.
 `<Tag>: <message>` on stderr; exit codes 0, 1 failure, 2 usage, 130 interrupted; text is a literal argument or
 `-` for stdin, empty text is `EmptyInput`, `@file` is not expanded.
 
-**Protocol** (`packages/protocol/src/api.ts`, `groups/*.ts`, `protocol.ts`, `server.ts`, `client.ts`): unified `effect/http-api` over the Unix socket (`vibest.sock`), with SSE (`text/event-stream`) for streaming endpoints (`event.subscribe`, `inbox.subscribe`) and the same API on vibestd's TCP listener (`127.0.0.1:<port>` with `authorization: Bearer <token>`). Request headers are declared once in `HEADERS` (`packages/schema/src/headers.ts`) and follow [identity-context.md](../../.agents/rules/identity-context.md) rule 2: the caller kind follows from `vibest-session-id` and `via`, structured values follow RFC 9651, and `authorization`, `user-agent` and `via` keep their RFC 9110 meaning. Local callers send `vibest-protocol`, with match exceptions for `server.ping`, `server.stop` and `hook.executionEnd`; peers send `via` and `vibest-generation` instead. Each command pings once first and stops with `IncompatibleServer` on a mismatch; the package version is informational. HTTP paths carry no version. An additive feature does not bump it,
+**Protocol** (`packages/protocol/src/api.ts`, `groups/*.ts`, `protocol.ts`, `server.ts`, `client.ts`): unified `effect/http-api` over the Unix socket (`vibest.sock`), with SSE (`text/event-stream`) for streaming endpoints (`event.subscribe`, `inbox.subscribe`) and the same API on vibestd's TCP listener (`127.0.0.1:<port>` with `authorization: Bearer <token>`). Request headers are declared once in `HEADERS` (`packages/schema/src/headers.ts`) and follow [identity-context.md](../../.agents/rules/identity-context.md) rule 2: the caller kind follows from `vibest-session-id` and `via`, structured values follow RFC 9651, and `authorization`, `user-agent` and `via` keep their RFC 9110 meaning. Local callers send `vibest-protocol`, with match exceptions for `server.ping`, `server.stop` and `hook.executionEnd`; peers send `via` and `vibest-generation` instead. On a mismatch vibestd refuses the call and the caller prints that refusal; the package version is informational. HTTP paths carry no version. An additive feature does not bump it,
 and no feature flag marks it: Ping's `capabilities` keeps the eleven flags of 0.0.2-beta.17, all true, for older
 callers, and nothing decides on them; a matching `PROTOCOL` says what vibestd serves. `Send` and `Run` take an
 optional `requestId`: `vibest send` and `vibest run` make one per invocation and send a call whose connection
 dropped once more with it, and vibestd answers a repeat as the first; never after an answer, a refusal included. A mismatch is
 answered with HTTP 409 and what vibestd speaks (protocol, package version), a message and the command to run (`protocol.ts`
 `protocolMismatch`, the command from `mismatchAction`): an older agent is told to run
-`vibest server restart --agents`, which restarts it on the running version, a newer caller that vibestd is older and to run `vibest upgrade`. Scoped endpoints need caller headers
+`vibest server restart --agents` in a new terminal, which restarts it on the running version, a newer caller that vibestd is older and to run `vibest upgrade`. Scoped endpoints need caller headers
 (`user` with a Project directory, or `agent` with `VIBEST_SESSION_ID`); the role comes from the stored row, and
 missing or mixed headers are `InvalidCaller`, never the user. The ACCESS table lists every endpoint, checked at
 compile time: open (integration notifications), subagent (`Report`), entry session or user (`Run`, `Send`,
@@ -1321,9 +1321,8 @@ prompt from the entry session or from vibest's own delivery is ignored). Of the 
 call itself carries its headers. The RPC protocol layer is built into the caller's scope: `Effect.provide` would
 close the socket as soon as the client is made. Its keep-alive ping timeout is a day, because the JSON-RPC
 serialization does not encode keep-alive pings and the default 5 s timeout would cut every longer call (an
-`Inbox.Subscribe` stream); a closed unix socket still fails the read at once. An incompatible vibestd that `vibest
-server restart` cannot replace is stopped by the user: vibest prints the PID check and `kill -TERM`, and never
-signals it.
+`Inbox.Subscribe` stream); a closed unix socket still fails the read at once. A vibestd too old to be
+asked to stop is stopped by the user: vibest prints the PID check and `kill -TERM`, and never signals it.
 
 **Server:** any caller's CLI starts vibestd, with the environment of [server lifecycle](server.md#lifecycle-and-replacement); replacement drains vibestd operations, not running agents.
 See [server lifecycle and replacement](server.md#lifecycle-and-replacement).

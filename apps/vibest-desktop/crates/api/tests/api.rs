@@ -161,11 +161,12 @@ async fn posts_json_and_reads_transcript_pages() {
         ("POST", "/api/session/ses_000000000001TestTestTestTe/send") => {
             (200, "application/json", answer("POST /api/session/{sessionId}/send"))
         }
-        ("GET", "/api/experimental/session/ses_000000000001TestTestTestTe/transcript") => (
-            200,
-            "application/json",
-            answer("GET /api/experimental/session/{sessionId}/transcript"),
-        ),
+        ("GET", "/api/experimental/session/ses_000000000001TestTestTestTe/transcript") => {
+            let mut page = samples()["answers"]["GET /api/experimental/session/{sessionId}/transcript"].clone();
+            let parts = page["messages"][1]["parts"].as_array_mut().unwrap();
+            parts.push(serde_json::json!({ "type": "invented", "x": 1 }));
+            (200, "application/json", page.to_string())
+        }
         ("DELETE", "/api/automation/aut_1") => (200, "text/plain", String::new()),
         _ => (404, "application/json", "{}".into()),
     })
@@ -175,10 +176,12 @@ async fn posts_json_and_reads_transcript_pages() {
         serde_json::from_value(serde_json::json!({ "text": "你好", "delivery": "steer" })).unwrap();
     let ack = client.session_send(&Target::default(), session, &input).await.unwrap();
     assert_eq!(ack.session_id.as_str(), session);
-    client
+    let transcript = client
         .session_transcript(&Target::default(), session, &TranscriptQuery::After("a1".into()))
         .await
         .unwrap();
+    let json = serde_json::to_value(&transcript).unwrap();
+    assert_eq!(json["messages"][1]["parts"].as_array().unwrap().len(), 6);
     client.automation_remove(&Target::default(), "aut_1").await.unwrap();
 
     let seen = seen.lock().unwrap();
@@ -226,7 +229,7 @@ async fn streams_events_until_the_stream_ends_and_subscribes_again() {
         assert_eq!(path, "/api/event");
         let events = samples()["events"].as_array().unwrap().clone();
         let body = format!(
-            "data: {}\n\n: keepalive\n\ndata: {}\n\nevent: effect/http-api/stream/failure\ndata: {{\"_tag\":\"Fail\"}}\n\n",
+            "data: {}\n\n: keepalive\n\ndata: {{\"type\":\"project.invented\"}}\n\ndata: {}\n\nevent: effect/http-api/stream/failure\ndata: {{\"_tag\":\"Fail\"}}\n\n",
             events[0], events[2]
         );
         (200, "text/event-stream", body)

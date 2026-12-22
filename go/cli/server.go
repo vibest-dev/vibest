@@ -504,12 +504,8 @@ func waitForNewServer(client *api.Client, oldInstance string, timeout time.Durat
 func connectedCLIClient(home string) (*api.Client, error) {
 	socket := sock.SocketPathIn(home)
 	client := api.UnixWithHeaders(socket, api.UserHeaders(nil))
-	ping, err := client.Ping()
-	if err != nil {
+	if _, err := client.Ping(); err != nil {
 		return nil, errors.New(requestErrorLine(err, socket))
-	}
-	if !pingMatchesProtocol(ping) {
-		return nil, errors.New(formatIncompatibleServer(socket, ping))
 	}
 	return client, nil
 }

@@ -2,7 +2,7 @@ import * as NodeChildProcessSpawner from "@effect/platform-node-shared/NodeChild
 import * as NodeFileSystem from "@effect/platform-node-shared/NodeFileSystem"
 import * as NodePath from "@effect/platform-node-shared/NodePath"
 import * as NodeSocket from "@effect/platform-node-shared/NodeSocket"
-import { Claim, claimHeaders, hookCall, HttpConnector, makeClient } from "@vibest/client/client"
+import { Claim, claimHeaders, hookCall, HttpConnector, withVibest } from "@vibest/client/client"
 import { SocketConnector } from "@vibest/client/socket-connector"
 import { nodeUnixHttpClient } from "@vibest/client/unix-http.node"
 import { Layout, VibestCommand } from "@vibest/schema/layout"
@@ -32,8 +32,6 @@ import { VERSION } from "./version.ts"
 const HARNESS = "opencode"
 
 const EXECUTION_ENDS = ["session.execution.succeeded", "session.execution.failed", "session.execution.interrupted"]
-
-const { withVibest } = makeClient({ version: VERSION })
 
 const encodeJson = Schema.encodeSync(Schema.fromJsonString(Schema.Unknown))
 
