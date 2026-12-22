@@ -151,7 +151,7 @@ var parityRoutes = []route{
 	answers(api.RouteProjectCreate, api.ProjectCreated{Directory: "/repo", Folders: []api.ProjectCreatedFoldersItem{}}),
 	answers(api.RouteProjectAdd, api.ProjectInfo{ProjectId: "prj_1", Directory: "/repo", Repositories: []api.ProjectRepository{}}),
 	answers(api.RouteProjectMove, api.ProjectMoved{ProjectId: "prj_1", From: "/old", To: "/repo", Repaired: []string{}, Manual: []string{}}),
-	answers(api.RouteProjectArchive, api.ProjectArchived{ProjectId: "prj_1", ArchivedSessionIds: []string{}, KeptWorktrees: []string{}, PausedAutomationIds: []string{}}),
+	answers(api.RouteProjectArchive, api.ProjectArchived{ProjectId: "prj_1", ArchivedSessionIds: []string{}, KeptWorktrees: []api.ProjectArchivedKeptWorktreesItem{}, PausedAutomationIds: []string{}}),
 	answers(api.RouteEnvironmentAdd, api.EnvironmentAdded{Environment: api.EnvironmentInfo{Name: "mini", EnvironmentID: peerEnvironmentID, Status: api.EnvironmentInfoStatusConnected, Target: api.EnvironmentTarget{Ssh: &api.EnvironmentTargetSsh{Destination: "mini.local"}}}, Notes: []api.EnvironmentAddedNotesItem{}}),
 	answers(api.RouteEnvironmentInvite, api.EnvironmentInvited{Code: "vbi1_abc", Name: "mini", ExpiresAt: 2}),
 	answers(api.RouteEnvironmentRevoke, api.EnvironmentRevoked{EnvironmentID: peerEnvironmentID, Name: "mini"}),
