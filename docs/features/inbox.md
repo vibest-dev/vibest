@@ -153,8 +153,8 @@ sender (or an archived session) is refused too; neither queues anything.
 
 ## S48. An undeliverable send goes back to its sender
 
-When the session a send was meant for ends before the message reaches it, the message is not delivered and its sender
-is told so in a notice that holds the message. The same holds when the send resumes an exited session and that start
+When the session a send was meant for ends before the message reaches it, the message is not delivered and a sending
+session on the same machine is told so in a notice that holds the message. The same holds when the send resumes an exited session and that start
 fails: the harness is not ready in 60 s, and the new process ends as failed to launch, or it exits before it takes the
 message, and the process ends as exited. The message ends as failed. A sender on the same machine that also started the
 session gets one notice, with the failure and its message.
