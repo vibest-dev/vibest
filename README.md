@@ -55,7 +55,7 @@ Or do it yourself:
    vibest
    ```
 
-   The first run asks which coding agent to use when you have several. If it offers to install herdr-core, the program that runs the agents' terminals, press Enter. Then your coding agent opens in this terminal.
+   If the first run offers to install herdr-core, the program that runs the agents' terminals, press Enter. When you have several coding agents, it then asks which one to open. Then your coding agent opens in this terminal.
 
 Then type this to the agent:
 

@@ -24,7 +24,7 @@ Or do it yourself:
    vibest
    ```
 
-   The first run asks which coding agent to use when you have several. If it offers to install herdr-core, the program that runs the agents' terminals, press Enter. Then your coding agent opens in this terminal.
+   If the first run offers to install herdr-core, the program that runs the agents' terminals, press Enter. When you have several coding agents, it then asks which one to open. Then your coding agent opens in this terminal.
 
 ## Try it
 
@@ -40,6 +40,6 @@ It starts the two agents, each in its own terminal and its own copy of the repos
 
 - **See the agents:** in another terminal in the same repository, `vibest ls` lists them and `vibest read <id>` prints what one agent's terminal shows.
 - **Get their changes:** an agent that changes files commits them to its own branch in your repository, and pushes it if there is an `origin`. Ask the first agent for the branch name and merge it.
-- **Come back later:** `vibest --continue` reopens your last session in this repository.
+- **Come back later:** `vibest --continue` reopens your last session in this repository. If it is still running, press Enter to move it to this terminal.
 - **Fix a problem:** `vibest doctor` names each problem and its fix. Ignore the lines about coding agents you do not use.
 - **Read more:** [the full documents](../README.md#documents).
