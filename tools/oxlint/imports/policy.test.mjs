@@ -116,8 +116,8 @@ describe("import policy", () => {
     })
   })
 
-  it("database migrations allow only effect, @vibest/schema/*, ../migration.ts, ../schema.sql.ts, and local helpers", () => {
-    const allowed = ["effect", "effect/sql", "@vibest/schema/id", "../migration.ts", "../schema.sql.ts", "./rewrite.ts"]
+  it("database migrations allow only effect, @vibest/schema/*, ../migration.ts, and local helpers", () => {
+    const allowed = ["effect", "effect/sql", "@vibest/schema/id", "../migration.ts", "./rewrite.ts"]
 
     const blocked = [
       "../database.ts",
@@ -146,5 +146,19 @@ describe("import policy", () => {
         ]),
       ]),
     )
+  })
+
+  it("a database migration takes DatabaseOpenFailed from ../schema.sql.ts, never a table definition", () => {
+    const taking = (name) => `import { ${name} } from "../schema.sql.ts"\nexport const v = ${name}\n`
+
+    expect(
+      scoped({
+        "packages/core/src/database/migration/error.ts": taking("DatabaseOpenFailed"),
+        "packages/core/src/database/migration/table.ts": taking("PROJECTION_SCHEMA"),
+      }),
+    ).toEqual({
+      "packages/core/src/database/migration/error.ts": [],
+      "packages/core/src/database/migration/table.ts": refused,
+    })
   })
 })

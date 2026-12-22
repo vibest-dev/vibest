@@ -11,7 +11,6 @@ import {
   AUTOMATION_SCHEMA,
   BASELINE_MIGRATIONS,
   DatabaseOpenFailed,
-  ENVIRONMENT_MIGRATION_ID,
   inspectSchema,
   LOG_SCHEMA,
   PROJECTION_SCHEMA,
@@ -53,14 +52,13 @@ const identityMismatch = () =>
 export const open = Effect.fn("Migration.open")(function* (
   environmentId: Environment.Id,
   input: ReadonlyArray<Migration> = migrations,
-  schema?: ReadonlyArray<string>,
 ) {
   if (!ID.test(environmentId)) return yield* identityMismatch()
   const sql = yield* SqlClient.SqlClient
   const known = knownMigrations(input)
   yield* sql.withTransaction(
     Effect.gen(function* () {
-      if ((yield* inspectSchema(known, schema)) === "empty") {
+      if ((yield* inspectSchema(known)) === "empty") {
         yield* installBaseline
         yield* sql`INSERT INTO kv (key, value) VALUES ('environment_id', ${environmentId})`
 
@@ -69,7 +67,7 @@ export const open = Effect.fn("Migration.open")(function* (
         const applied = new Set((yield* sql<{ id: string }>`SELECT id FROM migration`).map((row) => row.id))
         const [owner] = yield* sql<{ value: string }>`SELECT value FROM kv WHERE key = 'environment_id'`
 
-        if (applied.has(ENVIRONMENT_MIGRATION_ID) ? owner?.value !== environmentId : owner !== undefined)
+        if (applied.has(environmentMigration.id) ? owner?.value !== environmentId : owner !== undefined)
           return yield* identityMismatch()
 
         const pending = input.filter((migration) => !applied.has(migration.id))
@@ -82,7 +80,7 @@ export const open = Effect.fn("Migration.open")(function* (
         }
       }
 
-      yield* inspectSchema(known, schema)
+      yield* inspectSchema(known)
     }),
   )
 })

@@ -1,15 +1,8 @@
 import { assert, describe, it } from "@effect/vitest"
 import { knownMigrations, open } from "@vibest/core/database/migration"
 import { historicalEdge, historicalInbox, historicalSource } from "@vibest/core/database/migration/environment-history"
-import {
-  AUTOMATION_SCHEMA,
-  BASELINE_MIGRATIONS,
-  BASELINE_PROJECTION_SCHEMA,
-  ENVIRONMENT_MIGRATION_ID,
-  EXECUTION_COMPLETED_MIGRATION_ID,
-  GUEST_MIGRATION_ID,
-  LOG_SCHEMA,
-} from "@vibest/core/database/schema.sql"
+import { BASELINE_MIGRATIONS } from "@vibest/core/database/schema.sql"
+import { installReleased } from "@vibest/core/fakes/released-schemas"
 import { memorySqlite } from "@vibest/core/fakes/sqlite"
 import { Environment } from "@vibest/schema/environment"
 import { Effect, Exit, Layer, Logger, References } from "effect"
@@ -40,13 +33,8 @@ const snapshot = (sql: SqlClient.SqlClient) =>
   })
 
 const baseline = Effect.gen(function* () {
-  const sql = yield* SqlClient.SqlClient
+  const sql = yield* installReleased("0.0.2-beta.17", L)
   yield* sql`PRAGMA foreign_keys = ON`
-
-  for (const ddl of [...LOG_SCHEMA, ...BASELINE_PROJECTION_SCHEMA, ...AUTOMATION_SCHEMA]) yield* sql.unsafe(ddl)
-
-  for (const id of BASELINE_MIGRATIONS) yield* sql`INSERT INTO migration VALUES (${id}, 1)`
-  yield* sql`INSERT INTO kv VALUES ('event_log', ${Q})`
   yield* sql`INSERT INTO machine VALUES ('same', 'ssh', ${P}, 7, 1)`
   yield* sql`INSERT INTO remote VALUES (${Q}, 'same', 8, 'elsewhere')`
   yield* sql`INSERT INTO project VALUES (${project}, '/repo', NULL)`
@@ -98,7 +86,7 @@ const preserved = (sql: SqlClient.SqlClient) =>
     sql`SELECT * FROM automation`,
     sql`SELECT * FROM remote`,
     sql`SELECT * FROM kv WHERE key <> 'environment_id'`,
-    sql`SELECT * FROM migration WHERE id NOT IN (${ENVIRONMENT_MIGRATION_ID}, ${EXECUTION_COMPLETED_MIGRATION_ID}, ${GUEST_MIGRATION_ID}) ORDER BY id`,
+    sql`SELECT * FROM migration WHERE ${sql.in("id", BASELINE_MIGRATIONS)} ORDER BY id`,
     sql`SELECT name, sql FROM sqlite_schema WHERE type = 'trigger' ORDER BY name`,
   ])
 
@@ -111,7 +99,7 @@ describe("environment migration", () => {
       assert.deepStrictEqual(yield* preserved(sql), before)
       assert.deepStrictEqual(yield* sql`SELECT * FROM kv ORDER BY key`, [
         { key: "environment_id", value: L },
-        { key: "event_log", value: Q },
+        { key: "event_log", value: "log" },
       ])
       assert.strictEqual(BASELINE_MIGRATIONS.length, 18)
       assert.deepStrictEqual(
@@ -350,7 +338,7 @@ describe("environment migration", () => {
         assert.deepStrictEqual(yield* snapshot(sql), before)
         yield* sql`DROP TRIGGER fault`
         yield* open(L)
-        assert.strictEqual((yield* sql`SELECT 1 FROM migration WHERE id = ${ENVIRONMENT_MIGRATION_ID}`).length, 1)
+        assert.strictEqual((yield* sql`SELECT 1 FROM migration WHERE id = '20261213000000_environment'`).length, 1)
       }).pipe(Effect.provide(memorySqlite)),
     )
   }
@@ -366,12 +354,11 @@ describe("environment migration", () => {
       assert.isTrue(Exit.isFailure(yield* Effect.exit(open(L))))
       yield* sql`DELETE FROM kv WHERE key = 'environment_id'`
       assert.isTrue(Exit.isFailure(yield* Effect.exit(open(L))))
-      assert.deepStrictEqual(yield* sql`SELECT * FROM kv`, [{ key: "event_log", value: Q }])
+      assert.deepStrictEqual(yield* sql`SELECT * FROM kv`, [{ key: "event_log", value: "log" }])
     }).pipe(Effect.provide(memorySqlite)),
   )
 
   for (const change of [
-    "DROP INDEX inbox_transfer",
     "UPDATE inbox SET sender_key = 'unexpected' WHERE id = 4",
     "ALTER TABLE machine ADD COLUMN other TEXT",
     "DROP TRIGGER event_no_update",
