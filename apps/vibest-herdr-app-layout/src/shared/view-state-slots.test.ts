@@ -19,6 +19,7 @@ describe("view state slots", () => {
     expect(VIEW.projectMarks.parse("")).toEqual({})
     expect(VIEW.machineKinds.parse("")).toEqual({})
     expect(VIEW.machineIcons.parse(null)).toEqual({})
+    expect(VIEW.hubCounts.parse(null)).toEqual({ attention: 0, automation: 0 })
     expect(VIEW.foldedMachines.parse(null)).toEqual([])
     expect(VIEW.recentProjects.parse(null)).toEqual([])
     expect(VIEW.recentProjects.parse("local:ses_1")).toEqual([])
