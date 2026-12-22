@@ -1,8 +1,8 @@
-import { projectGroups } from "@vibest/state/project-groups"
 import type { Context } from "gpui-kit"
 import { exec, focused, panes, spaces, watchFolder } from "herdr"
 
 import { libraryRoots, treeRoot, type TreeRoot } from "../../shared/file-meta.ts"
+import { projectGroups } from "../../shared/hc-tabs.ts"
 import type { PanelFile } from "../../shared/panel-file.ts"
 import { visibleFile } from "../../shared/panel-state.ts"
 import { FILE_CHILD, panelShows, readPanel } from "../../shared/panel-tabs.ts"

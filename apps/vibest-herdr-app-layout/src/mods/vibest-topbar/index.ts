@@ -1,4 +1,4 @@
-import { type ProjectGroup, projectGroups } from "@vibest/state/project-groups"
+import type { ProjectGroup } from "@vibest/state/project-groups"
 import { downEnvironments, environmentDown, hiddenTerminalNote, sameSession } from "@vibest/state/vibest-model"
 import { pendingEnvironments } from "@vibest/state/watch-state"
 import { ScrollHandle } from "gpui-base"
@@ -6,6 +6,7 @@ import { type AsyncContext, type Context, div, type Element, View } from "gpui-k
 import { checking, nextCommand, notify, panes, spaces, window } from "herdr"
 
 import { openTopbarTabContextMenu } from "../../shared/context-menu.ts"
+import { projectGroups } from "../../shared/hc-tabs.ts"
 import { isKeyCopy } from "../../shared/key-copy.ts"
 import { findNode } from "../../shared/layout-tree.ts"
 import { liveLayout } from "../../shared/live-layout.ts"

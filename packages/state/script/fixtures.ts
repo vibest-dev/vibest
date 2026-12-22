@@ -31,7 +31,6 @@ import {
   type ListRead,
   type Lists,
   listsRead,
-  watchState,
   withInventory,
 } from "../src/watch-state.ts"
 
@@ -100,7 +99,7 @@ const itemOut = (item: FocusItem) => ({
 })
 
 export const projections = (fixture: Fixture, state: WatchedState) => {
-  const groups = projectGroups(watchState(state))
+  const groups = projectGroups(state)
 
   return {
     note: state.note,
