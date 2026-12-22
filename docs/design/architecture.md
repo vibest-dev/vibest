@@ -15,7 +15,8 @@ The daily experience, which every part of this document serves:
    `vibest --resume <id>` reopen an earlier one; every one of them has the Project's knowledge.
 2. You say what you want. The entry session decides how to split it, runs subagents with `vibest run`, and does not
    block: you keep talking while they work in panes beside it, grouped under the Project.
-3. A subagent tells the entry session what it found by sending a message when it decides to; the entry session checks it and reports. An execution end sends nothing.
+3. A subagent tells the entry session what it found by sending a message when it decides to; the entry session checks it and reports. The reply of an
+   execution is not forwarded; vibest itself writes only what the agent cannot say, such as that its execution failed.
 4. You can step into any subagent's pane, also after it finished, and keep talking to it. That exchange is an
    execution of the subagent (`vibest result` shows its reply); the entry session hears of it only when the subagent
    sends a message.
@@ -176,8 +177,9 @@ the stored facts in [schema.md](schema.md). The decisions behind them:
   itself; a typed harness gets them through the runtime. Core reads only that field.
 - **The first message goes with the launch command**, whatever the delivery, so a new process never has to be ready
   before it is given work. Pull and type are only for a process already running.
-- **A message that may have arrived is never sent again.** The agent could do the work twice. An unconfirmed hand-over
-  ends its execution `not_started` with a notice, and the creator decides.
+- **A message that may have arrived is never sent again.** The agent could do the work twice. Without a report that names
+  it, a message stays `delivering`, which is no failure and says nothing about the execution. Only an
+  execution whose start nothing reports in time ends `not_started`, with a notice.
 - **One lock per session.** Every operation on a session runs under it; different sessions proceed in parallel. What an
   integration reports of an execution is the exception: it is written as it arrives, so a reply never waits for a delivery or an archive that holds
   the lock. vibestd's own closes apply only while the execution is still open, so a reported end wins.
@@ -230,8 +232,8 @@ the CLI.
 ### 4.2 Skills
 
 vibest has only builtin skills, in [`skills/`](../../skills/); it loads no skill directory of the user or of a Project.
-Skills the user installed in a CLI stay that CLI's own. The build copies them into each harness's vibest plugin; an
-agent whose harness loads none reads them with `vibest skill get <name>`. A new flow is a new skill and needs no core change,
+Skills the user installed in a CLI stay that CLI's own. The build copies them into vibest's plugin for every
+harness but Grok Build, which loads no skills from a plugin; its agents read them with `vibest skill get <name>`. A new flow is a new skill and needs no core change,
 because every flow uses the same commands.
 
 ### 4.3 Rules (hook plugins)
