@@ -9,6 +9,7 @@ import {
   type SessionReply,
 } from "@vibest/state/vibest-model"
 
+import { sessionName } from "../../shared/control-name.ts"
 import type { HubAutomation } from "../../shared/hub-data.ts"
 import type { SessionOrStart } from "../../shared/project-page.ts"
 
@@ -45,10 +46,18 @@ export const STATUS_TEXT = new Map<HubAutomation["status"], string>([
   ["done", "Done"],
 ])
 
-export const nextRun = (automation: HubAutomation, now: number): string => {
-  if (automation.status !== "active" || automation.nextDueAt === undefined) return "—"
+export const ago = (at: number, now: number): string => {
+  const text = relativeTime(at, now)
 
-  const left = relativeTime(now, automation.nextDueAt)
+  return text === "now" ? text : `${text} ago`
+}
+
+export const nextRun = (automation: HubAutomation, now: number): string => {
+  const at = automation.retryAt ?? automation.nextDueAt
+
+  if (automation.status !== "active" || at === undefined) return "—"
+
+  const left = relativeTime(now, at)
 
   return left === "now" ? "Now" : `in ${left}`
 }
@@ -138,17 +147,52 @@ export const automationMeta = (automation: HubAutomation, now: number): string =
 
   if (automation.status === "paused") return `Paused · ${triggerLabel(automation.trigger)}`
 
-  return automation.lastRunAt === undefined ? "Done" : `Done · ran ${relativeTime(automation.lastRunAt, now)} ago`
+  return automation.lastRunAt === undefined ? "Done" : `Done · ran ${ago(automation.lastRunAt, now)}`
 }
 
-export const targetText = (automation: HubAutomation): string | null => {
+const counted = (count: number, noun: string): string => `${count} ${noun}${count === 1 ? "" : "s"}`
+
+export const runCounts = ({ runCount, failures }: HubAutomation): string => {
+  const successful = counted(runCount, "successful run")
+
+  return failures === 0 ? successful : `${successful} · ${counted(failures, "failure")} in a row`
+}
+
+export interface Creator {
+  readonly name: string
+  readonly opens: SessionOrStart | null
+}
+
+export const creatorOf = (automation: HubAutomation, group: ProjectGroup | null): Creator | null => {
+  if (automation.actor.type !== "session") return null
+
+  const { sessionId } = automation.actor
+  const ref = { environmentId: automation.environmentId, sessionId }
+  const known = group?.sessions.find((s) => sameSession(s.session, ref))
+  const target = group === null ? null : attentionTarget(group, { ...automation, sessionId })
+
+  return { name: known ? sessionName(known.session) : sessionId, opens: target?.session ? target : null }
+}
+
+const destination = ({ target }: HubAutomation, creator: Creator | null): string | null => {
+  if (target?.type === "run") return `starts a new ${target.agent} session each time`
+
+  if (target?.type === "send") return `sends to session ${target.sessionId}`
+
+  return creator === null ? null : `sends to ${creator.name}, the session that created it`
+}
+
+export const targetText = (automation: HubAutomation, creator: Creator | null): string | null => {
   if (automation.invalidTarget !== undefined) return `Can't send: ${automation.invalidTarget}`
 
-  if (automation.target === undefined) return null
+  const where = destination(automation, creator)
 
-  return automation.target.type === "send"
-    ? `Sends to session ${automation.target.sessionId}`
-    : `Starts a new ${automation.target.agent} session each run`
+  if (automation.action.type === "code")
+    return where === null
+      ? "Only when the code returns send, to the target the code names"
+      : `Only when the code returns send: ${where}. The code may name another target.`
+
+  return where === null ? null : where[0]!.toUpperCase() + where.slice(1)
 }
 
 export const fenced = (text: string, language = ""): string => {

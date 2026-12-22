@@ -1,6 +1,6 @@
 import type { VibestAttention } from "@vibest/state/project-focus"
 import { type ProjectGroup, projectGroups } from "@vibest/state/project-groups"
-import { environmentPlace, relativeTime, type VibestState } from "@vibest/state/vibest-model"
+import { environmentPlace, type VibestState } from "@vibest/state/vibest-model"
 import { h_flex, TextView, v_flex } from "gpui-base"
 import { type AsyncContext, type Context, div, type Element, View } from "gpui-kit"
 import { checking, notify, run, window } from "herdr"
@@ -43,10 +43,13 @@ import { drawnUi, mountUi, releaseUi, type ShownUi } from "./attention-card.ts"
 import { layout, type Surface, surfaceOf } from "./attention-ui.ts"
 import {
   actionText,
+  ago,
   attentionTarget,
   automationMeta,
   automationsInOrder,
   chosenAttention,
+  type Creator,
+  creatorOf,
   fenced,
   groupByProject,
   issueUpdate,
@@ -54,6 +57,7 @@ import {
   nextRun,
   oneLine,
   type ProjectSection,
+  runCounts,
   STATUS_TEXT,
   targetText,
   triggerLabel,
@@ -119,12 +123,6 @@ const STEP_VERB = new Map<AutomationStep, string>([
   ["resume", "resume"],
   ["run", "run"],
 ])
-
-const ago = (at: number, now: number): string => {
-  const text = relativeTime(at, now)
-
-  return text === "now" ? text : `${text} ago`
-}
 
 export default class Hub extends View {
   watch: WatchOwner
@@ -627,10 +625,10 @@ export default class Hub extends View {
       )
   }
 
-  autoActions(t: Theme, automation: HubAutomation, group: ProjectGroup | null): Element {
+  autoActions(t: Theme, automation: HubAutomation, group: ProjectGroup | null, creator: Creator | null): Element {
     const busy = this.busy.has(autoKey(automation))
     const paused = automation.status === "paused"
-    const creator = automation.actor.type === "session" ? automation.actor.sessionId : null
+    const opens = creator?.opens ?? null
 
     const toggle: { label: string; step: AutomationStep } = paused
       ? { label: "Resume", step: "resume" }
@@ -662,7 +660,7 @@ export default class Hub extends View {
           (cx) => this.step("run", automation, cx),
         ),
       )
-      .when(group !== null && creator !== null, (el) =>
+      .when(group !== null && opens !== null, (el) =>
         el.child(
           actionPill(
             t,
@@ -671,7 +669,7 @@ export default class Hub extends View {
             "Open creator session",
             false,
             false,
-            (cx) => openSessionOrStart(group!, attentionTarget(group!, { ...automation, sessionId: creator }), cx),
+            (cx) => openSessionOrStart(group!, opens!, cx),
           ),
         ),
       )
@@ -682,7 +680,8 @@ export default class Hub extends View {
     const machine = environmentName(environmentPlace(state, automation.environmentId), "This machine")
     const id = automation.automationId
     const action = automation.action
-    const target = targetText(automation)
+    const creator = creatorOf(automation, group)
+    const target = targetText(automation, creator)
 
     const prose = (key: string, text: string): Element =>
       div()
@@ -702,7 +701,9 @@ export default class Hub extends View {
 
     const when = [
       `${triggerLabel(automation.trigger)} · ${automation.timeZone}`,
-      automation.status === "active" ? `Next run ${nextRun(automation, now)}` : null,
+      automation.status === "active"
+        ? `${automation.retryAt === undefined ? "Next run" : "Next retry"} ${nextRun(automation, now)}`
+        : null,
       automation.expiresAt === undefined ? null : `Ends ${new Date(automation.expiresAt).toLocaleString()}`,
     ].filter((part) => part !== null)
 
@@ -710,10 +711,6 @@ export default class Hub extends View {
       automation.lastRunAt === undefined
         ? "Hasn't run yet"
         : `${ago(automation.lastRunAt, now)}${automation.lastOutcome ? ` · ${automation.lastOutcome}` : ""}`
-
-    const counts = `${automation.runCount} runs · ${automation.failures} failed${
-      automation.retryAt === undefined ? "" : ` · retries ${relativeTime(now, automation.retryAt)} from now`
-    }`
 
     const whatItDoes =
       action.type === "prompt"
@@ -762,7 +759,7 @@ export default class Hub extends View {
               ),
           )
           .child(div().text_size(SECTION).font_semibold().text_color(t.foreground).child(automation.name))
-          .child(this.autoActions(t, automation, group)),
+          .child(this.autoActions(t, automation, group, creator)),
       )
       .child(this.part(t, "When", v_flex().gap(2).children(when.map(line))))
       .when(target !== null, (el) => el.child(this.part(t, "Where", line(target!))))
@@ -774,7 +771,7 @@ export default class Hub extends View {
           v_flex()
             .gap(INLINE_GAP)
             .child(line(lastRun))
-            .child(note(counts))
+            .child(note(runCounts(automation)))
             .when(automation.lastOutput !== undefined && automation.lastOutput !== "", (el) =>
               el.child(block(`automation-output-${id}`, automation.lastOutput!)),
             ),
@@ -788,6 +785,9 @@ export default class Hub extends View {
             block(`automation-state-${id}`, JSON.stringify(automation.state, null, 2), "json"),
           ),
         ),
+      )
+      .when(creator !== null && creator.opens === null, (el) =>
+        el.child(this.part(t, "Created by", line(`${creator!.name} · can't be opened`))),
       )
       .child(note(`Created ${ago(automation.createdAt, now)} · ${id}`))
   }
