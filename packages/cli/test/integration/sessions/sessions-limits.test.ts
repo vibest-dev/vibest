@@ -1,15 +1,17 @@
 import { assert, describe } from "@effect/vitest"
 import { harnessOf, runInput, runWorking, sqlNotices, test, limited } from "@vibest/cli/fakes/sessions-helpers"
 import { harnessIdOf, exitedAt, executionStateOf } from "@vibest/core/database/rows"
-import { until, writeEnd } from "@vibest/core/fakes/observe"
+import { PI, PULLING_PI } from "@vibest/core/fakes/harnesses"
+import { processEnds, until, untilVirtual, writeEnd } from "@vibest/core/fakes/observe"
 import { makeRepository } from "@vibest/core/fakes/repository"
 import { Integration } from "@vibest/core/harness/integration"
 import { Subscriptions } from "@vibest/core/harness/subscriptions"
 import { InboxStore } from "@vibest/core/inbox/store"
 import { Session } from "@vibest/core/session"
+import { unwrapped } from "@vibest/core/session/replies"
 import { SessionStore } from "@vibest/core/session/store"
 import { FakeRuntime } from "@vibest/plugin/fakes/fake-runtime"
-import { Effect, HashMap } from "effect"
+import { Effect, HashMap, Ref } from "effect"
 import { SqlClient } from "effect/sql"
 import { TestClock } from "effect/testing"
 
@@ -53,6 +55,49 @@ describe.concurrent("Session", () => {
       const row = yield* until(sessionStore.getSession(id), (row) => row !== undefined && exitedAt(row) !== null)
       assert.strictEqual(executionStateOf(row!), "not_started")
     }),
+  )
+
+  test(
+    "a resume whose harness never becomes ready is a failed start: the message fails, and its sender, who also started the session, gets one notice for both",
+    Effect.gen(function* () {
+      const herdr = yield* FakeRuntime
+
+      const { id, sessions, sessionStore, inboxStore, entryId } = yield* runWorking(
+        yield* makeRepository,
+        PULLING_PI.id,
+      )
+
+      yield* writeEnd(id, PULLING_PI.id, { reply: "done", executionId: (yield* sessionStore.openExecution(id))! })
+      yield* sessionStore.noteConversation(id, "conversation-1")
+      yield* herdr.updateAgent(id, (a) => ({ ...a, alive: false }))
+      yield* sessions.check(id)
+      yield* until(sessionStore.getSession(id), (row) => row !== undefined && exitedAt(row) !== null)
+      yield* Ref.set(herdr.onStarted, () => Effect.void)
+      const before = (yield* sqlNotices(id)).length
+
+      yield* sessions.send(id, "RESUME-ME", {
+        type: "session",
+        environmentId: sessionStore.environmentId,
+        sessionId: entryId,
+      })
+      yield* untilVirtual(processEnds(id), (ends) => ends.length === 2, "5 seconds")
+      assert.deepStrictEqual(yield* processEnds(id), ["exited", "launch_failed"])
+      assert.deepStrictEqual(
+        (yield* inboxStore.inboxWithStatus(id, "failed")).map((row) => unwrapped(row.text)),
+        ["RESUME-ME"],
+      )
+      const sql = yield* SqlClient.SqlClient
+
+      const told = yield* sql<{ text: string }>`SELECT text FROM inbox
+        WHERE recipient_session_id = ${entryId} AND sender_type = 'vibest' AND instr(text, 'RESUME-ME') > 0`.pipe(
+        Effect.orDie,
+      )
+
+      assert.lengthOf(told, 1)
+      assert.include(told[0]!.text, "did not become ready")
+      assert.lengthOf(yield* sqlNotices(id), before + 1)
+    }),
+    { harnesses: [PI, PULLING_PI] },
   )
 
   test(
