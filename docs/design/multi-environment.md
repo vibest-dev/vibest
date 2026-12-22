@@ -195,7 +195,7 @@ a network. In order:
    to steps 2 and 3: remove that install on B, then run again.
 4. A third ssh call runs `vibest upgrade` on B, the one `vibest` its `PATH` now finds, with the hidden `--installed-version <version>`, an internal
    call between two vibests of the same version: it skips looking for a release and replaces B's vibestd the way a local
-   update does (U2, U12): agents keep running, and those on the old integration restart in place only when the person
+   update does (U2, U12): agents keep running, and restart in place only when the person
    answers yes in the terminal ssh gives them (`ssh -t`); without a terminal they keep running on the old one.
 5. A reconnects at once: `environment.connect` (`POST /api/environment/{environmentId}/connect`) restarts the supervisor without its
    backoff and answers once the environment leaves `connecting` (within 30 s).

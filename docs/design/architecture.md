@@ -135,7 +135,7 @@ manages it. Items marked planned are not built.
 
 The coordinator mode is the configuration of the default plugin `@vibest/plugin-coordinator` (planned as its own
 package; today the same behaviour is built into core and the builtin skills): a `coordinator` definition (run,
-message children, inspect tools), a `general` definition, the `delegate` and `pipeline` skills,
+message children, inspect tools), the `general`, `explorer`, `planner` and `reviewer` definitions, the `delegate`, `pipeline`, `deep-research`, `brainstorm`, `bug-hunt` and `swarm` skills,
 and the notice policy. A session reports to the session that started it; a message never falls back to
 the entry session.
 
@@ -189,7 +189,7 @@ modules' names, except a domain facade re-exporting its own domain, see below).
 | `harness-grok`           | The vibest Grok Build plugin (hooks posting to `vibest.sock`), loaded with `grok --no-leader --plugin-dir`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | `harness-opencode`       | The vibest OpenCode plugin (`server.mjs` reports, delivery and guard; `tui.mjs` submits the launch prompt), loaded through `OPENCODE_CONFIG_CONTENT`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
 
-Top-level `skills/` (`@vibest/skills`) holds the builtin Agent Skills (`a2ui`, `attention`, `automation`, `core`, `delegate`, `mcp`, `pipeline`); platform packages (`@vibest/cli-<os>-<cpu>[-musl]`) are generated dynamically at pack time by `packages/cli/script/pack.ts`.
+Top-level `skills/` (`@vibest/skills`) holds the builtin Agent Skills (`a2ui`, `attention`, `automation`, `brainstorm`, `bug-hunt`, `core`, `deep-research`, `delegate`, `mcp`, `pipeline`, `swarm`); platform packages (`@vibest/cli-<os>-<cpu>[-musl]`) are generated dynamically at pack time by `packages/cli/script/pack.ts`.
 
 **Dependencies.** Oxlint's [`vibest/package-imports`](../../tools/oxlint/imports/package-imports.mjs) checks static
 imports, re-exports, dynamic `import()` and type queries against its dependency map. Its relative path check covers
@@ -385,7 +385,7 @@ below it and subscribing to the events it handles itself:
 | `exits.ts` (`Exits`)           | recording a harness exit                                                                   |
 | `reconcile.ts` (`Reconcile`)   | checking a session against its runtime, timers, startup `republish` and `reconcile("all")` |
 | `release.ts`                   | stopping a harness and releasing its terminal and worktree                                 |
-| `update.ts` (`Update`)         | sessions whose integration is outdated; stopping them and queueing a `CONTINUE` input      |
+| `update.ts` (`Update`)         | sessions whose integration is outdated; stopping them, a `CONTINUE` input to the working   |
 | `entry.ts` (`EntrySession`)    | starting and resuming the entry session                                                    |
 
 `packages/core/src/session.ts` (`Session`) is the facade the server and the CLI call: it delegates to these modules and
@@ -428,8 +428,8 @@ How these modules keep the rules:
   admission limit. Pending input is an inbox row that is not delivered, failed or dropped and was enqueued after the
   session's latest `process.ended {reason: stopped}`, so a stop holds back what came before it and the next send
   wakes the session; an unexpected exit fails the queued sends (below), so it restarts nothing until the next input.
-  The entry session is opened by the user in a terminal and bypasses Dispatch, except that a `CONTINUE` after
-  `vibest upgrade` resumes it the same way. Nothing about waiting is stored: the wait queue is that query ordered by
+  The entry session is opened by the user in a terminal and bypasses Dispatch, except that a `CONTINUE` or
+  a message after `vibest upgrade` stopped it resumes it the same way. Nothing about waiting is stored: the wait queue is that query ordered by
   `created_at` (`waitQueue`, served by the partial index `session_waiting`), so after a vibestd restart
   sessions start in their original order with their original choice. Dispatch walks it at boot, on every
   `process.ended` (a freed slot, an exit), on every new inbox row (a send, a handoff input, an update's
@@ -660,16 +660,19 @@ entry session's integration delivers it as new input     ← back in the main co
 
 ### 4.2 Skills
 
-A skill is a `SKILL.md` instruction document for an Agent. vibest has only builtin skills, `delegate` and
-`pipeline` in `skills/`; it loads no skill directory of the user or of a Project. The build copies them into
-each harness's vibest plugin: Claude Code and agy load that plugin in every Agent, and each skill's
+A skill is a `SKILL.md` instruction document for an Agent. vibest has only builtin skills, in
+`skills/`; it loads no skill directory of the user or of a Project. The build copies them into each harness's vibest plugin: Claude Code and agy load that plugin in every Agent, and each skill's
 description says only the entry session uses it; Pi's vibest extension offers them (`resources_discover`) to the main
 Agent only. Skills the user installed in the CLI itself stay the CLI's own.
 
-| Skill    | The entry session…                                                                                                                                                                                                                                                                                                                                                                      |
-| -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| delegate | splits work, runs subagents, keeps talking with the user, checks each result when it arrives, reports                                                                                                                                                                                                                                                                                   |
-| pipeline | runs a read-only planner; shows the plan to the user and waits for agreement; passes the plan, verbatim, to a `kept` implementer; runs a read-only reviewer on the change and sends its comments back to the same implementer until the reviewer approves or the user decides (at most three reviews by default); then has the implementer open a pull request. All in one Run (`--in`) |
+| Skill         | The entry session…                                                                                                                                                                                                                                                                                                                                                           |
+| ------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| delegate      | splits work, runs subagents, keeps talking with the user, checks each result when it arrives, reports                                                                                                                                                                                                                                                                        |
+| pipeline      | runs a read-only planner; shows the plan to the user and waits for agreement; passes the plan, verbatim, to a `kept` implementer; runs a read-only reviewer linked with the implementer, and the two work directly until the reviewer approves or the user decides (at most three reviews by default); then has the implementer open a pull request. All in one Run (`--in`) |
+| deep-research | splits a large question between agents that are not linked; then links them and has them check each other's findings; writes the answer                                                                                                                                                                                                                                      |
+| brainstorm    | asks several planners the same question from different angles, not linked; shows the user the differences and one recommendation; the user chooses                                                                                                                                                                                                                           |
+| bug-hunt      | gives each agent one possible cause of a hard bug and links them; a second agent checks a proof before it counts; then one agent fixes the bug                                                                                                                                                                                                                               |
+| swarm         | gives each writer its own files and an interface, links all agents with each other, names one that merges the branches and runs the tests; steps in only for a decision, a blocked agent and the final check                                                                                                                                                                 |
 
 **Three ways to use them**, most used first:
 
@@ -677,7 +680,7 @@ Agent only. Skills the user installed in the CLI itself stay the CLI's own.
 2. Name it: invoke the skill in the CLI (`/pipeline …`) or say "do it as a pipeline".
 3. Rules that must hold every time go in plugins (§4.3).
 
-**Adding a flow** (a committee, racing, an advisor) is a new builtin skill in `skills/`. It needs no core
+**Adding a flow** (racing, an advisor) is a new builtin skill in `skills/`. It needs no core
 change, because every flow uses the same commands.
 
 ### 4.3 Rules (hook plugins)
@@ -877,8 +880,8 @@ directory and named in `vibest.json`, or named there twice, is one plugin, at it
 last mention; an activation latch gates `session.start.before` and `tool.hook("experimental.execute.before")`. It waits up to 10 s
 for the pending generation; if it is still not active `session.start.before` fails with `PluginsNotActive`, naming the
 plugins still loading, and `tool.hook("experimental.execute.before")` refuses the tool call, naming the plugins still loading, rather than running on the plugins already active. The hooks for that call are the ones
-active at the gate, so a reload during the reads that follow does not change them. Vibestd's plugin list (`GET /api/plugin`) reads the plugins
-already active and does not wait. Environment hooks keep their current reads. Builtin plugins activate while vibestd's layers are built, before it listens, so a request
+active at the gate, so a reload during the reads that follow does not change them. Vibestd's plugin list (`GET /api/plugin`) waits at the
+same gate for at most the same 10 s, then answers with the plugins active by then. Environment hooks keep their current reads. Builtin plugins activate while vibestd's layers are built, before it listens, so a request
 that routes to a builtin runtime never finds it unregistered. User plugins activate afterwards, in the background,
 and a start during that activation is refused rather than admitted without them. Choosing a place and reading the
 caller's runtime do not wait, so the first start waits once, at this gate. A builtin plugin's setup must not do I/O (it connects lazily, as `vibest.runtime-herdr`
@@ -970,7 +973,7 @@ and the other sections still apply. `plugins` and `concurrency` keep the last va
 last allowlist that decoded. `providers` fails that call (`InvalidRequest`) and does not apply the bad value.
 `defaultVibestHarness` is treated as unset ([§9](#9-harness-choice)). A missing file is an empty config,
 and `codemode` then uses its default allowlist. Any other read error keeps the last `plugins`, `concurrency` and
-`codemode` values and fails the `providers` call. An edit applies without a restart. `vibest onboard` writes `defaultVibestRuntime`, `defaultVibestHarness` and `defaultVibestAgent`, and the plain-terminal onboarding writes only `defaultVibestRuntime`, keeping the other
+`codemode` values and fails the `providers` call. An edit applies without a restart. `vibest config set` writes `defaultVibestRuntime`, `defaultVibestHarness` or `defaultVibestAgent`, and bare `vibest` the runtime and harness it chose, keeping the other
 keys; a file with comments is never rewritten. Peers are not configuration: `vibest environment add <name> <target>` and `vibest environment remove <uuid>`
 record them in the event log (`environment.added`, `environment.removed`). Agent definitions come from plugins and agent files,
 not `vibest.json`. Skills are builtin (§4.2).
@@ -1134,7 +1137,8 @@ A **new session** (`vibest run` or a new entry session, root or child):
    model, unless that same hook sets them (or they were flags).
 4. **Default.** With no harness yet, a bare `vibest` root session (the entry start, not a run or a session dispatched
    from another environment) takes `defaultVibestHarness` from `vibest.json`; a saved harness that cannot start fails with
-   its status message, with no fallback. Any other start takes no default. There is no built-in default harness. This is a core step, not a plugin, and cannot be removed. Nothing left fails with `NoHarnessChosen`.
+   its status message, with no fallback. With none saved the start fails before anything opens, and the CLI asks on an
+   interactive terminal ([S69](../features/entry.md#s69-the-first-run-asks-only-what-it-needs)). Any other start takes no default. There is no built-in default harness. This is a core step, not a plugin, and cannot be removed. Nothing left fails with `NoHarnessChosen`.
 5. **Preflight.** The harness is available and accepts the provider and model.
 
 A **resume** (`vibest --continue`, `--resume`, the restart of an existing session) keeps the stored group; a
@@ -1233,8 +1237,8 @@ callers, and nothing decides on them; a matching `PROTOCOL` says what vibestd se
 optional `requestId`: `vibest send` and `vibest run` make one per invocation and send a call whose connection
 dropped once more with it, and vibestd answers a repeat as the first; never after an answer, a refusal included. A mismatch is
 answered with HTTP 409 and what vibestd speaks (protocol, package version), a message and the command to run (`protocol.ts`
-`protocolMismatch`, the command in `MISMATCH_ACTION`): both ways it is `vibest upgrade`, which restarts the agents on
-the new version; an older caller is told vibest was updated, a newer one that vibestd is older. Scoped endpoints need caller headers
+`protocolMismatch`, the command from `mismatchAction`): an older agent is told to run
+`vibest server restart --agents`, which restarts it on the running version, a newer caller that vibestd is older and to run `vibest upgrade`. Scoped endpoints need caller headers
 (`user` with a Project directory, or `agent` with `VIBEST_SESSION_ID`); the role comes from the stored row, and
 missing or mixed headers are `InvalidCaller`, never the user. The ACCESS table lists every endpoint, checked at
 compile time: open (integration notifications), subagent (`Report`), entry session or user (`Run`, `Send`,
@@ -1310,7 +1314,8 @@ prompt from the entry session or from vibest's own delivery is ignored). Of the 
 - `Agents.Outdated` lists live sessions whose integration is not this vibestd's (`blocked`: why one cannot be
   restarted), or every running agent with `current`. `Agents.Restart` (`session/update.ts`) returns at once and, once process `after` exited, stops each of
   them: SIGTERM to the harness alone, an open execution closes `interrupted`, the process ends with reason `restart`,
-  and a `CONTINUE` input goes to its inbox. Dispatch then resumes the same harness session, entry sessions included.
+  and a `CONTINUE` input goes to its inbox only when an execution was open. Dispatch resumes the same harness session on
+  that input or on the next message, entry sessions included.
 
 **Client** (`packages/client`). One short connection per command; the Ping preflight is the only Ping, and the
 call itself carries its headers. The RPC protocol layer is built into the caller's scope: `Effect.provide` would
@@ -1360,7 +1365,7 @@ npm in its prefix. Its own entries:
 
 ```
 ~/.vibest/                   (VIBEST_HOME overrides)
-  vibest.json                the plugin list and defaults (§7); only the CLI's onboarding writes it
+  vibest.json                the plugin list and defaults (§7); only the CLI writes it (bare `vibest`, `vibest config set`)
   plugins/                   plugin files and directories (§7), read only
   vibest.db                  the event log and read model (with its -wal and -shm files)
   identity.json              this environment's UUID, initial name and host fingerprint (machine_id)

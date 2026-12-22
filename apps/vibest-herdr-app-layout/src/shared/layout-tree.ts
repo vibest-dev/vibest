@@ -41,6 +41,9 @@ export const panelMode = (root: LayoutNode | undefined): PanelMode => {
   return findNode(root, RIGHT_PANEL)?.hidden ? "hidden" : "split"
 }
 
+export const toggledPanelMode = (mode: PanelMode): PanelMode =>
+  mode === "split" || mode === "panel" ? "hidden" : "split"
+
 export const panelVisibility = (mode: PanelMode) => ({
   "workspace-main": mode !== "panel",
   "chat-tabs": mode === "chat",

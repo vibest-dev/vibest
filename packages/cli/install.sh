@@ -197,3 +197,4 @@ case ":$PATH:" in
   *":$bin:"*) ;;
   *) echo "Add $bin to your PATH to run vibest." ;;
 esac
+if [ -z "$previous$linked" ]; then echo "Run vibest in a Git repository to start."; fi

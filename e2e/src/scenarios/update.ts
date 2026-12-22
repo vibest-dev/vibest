@@ -28,7 +28,7 @@ import {
 import { installers, packageRegistry, runnerDir } from "../world/package-managers.ts"
 import { NEWER_VERSION, OLDER_VERSION, olderRelease, releaseBuild, THIS_COMMIT } from "../world/release-build.ts"
 import { dropHerdrSession, project } from "./inbox.ts"
-import { childToldToContinue, CONTINUE } from "./restart.ts"
+import { idle, idleStoppedThenWoken, RESTARTING } from "./restart.ts"
 
 export const out = (r: { stdout: string; stderr: string }) => `${r.stdout}${r.stderr}`.replace(/\r/g, "")
 
@@ -379,7 +379,13 @@ const olderAgents = async (w: World, tag: string, link: string, given: Record<st
     const vibestd = (JSON.parse(status.stdout) as { server: { version?: string } | null }).server
     expect(vibestd?.version === buildVersion, `vibest status after the update: ${out(status)}`)
 
-    await childToldToContinue(w, sub, before.sub.pid!)
+    for (const { id, pid } of [before.sub, before.entry])
+      await idleStoppedThenWoken(w, id, pid!, async (args) => {
+        const sent = await run(args)
+        expect(sent.code === 0, `vibest send to ${id} after the update: ${out(sent)}`)
+
+        return sent.stdout
+      })
 
     for (const [name, row, now, pane] of [
       ["subagent", before.sub, () => read("s.id = ?", sub), panes.sub],
@@ -412,7 +418,12 @@ const olderAgents = async (w: World, tag: string, link: string, given: Record<st
     )
   }
 
-  return { repo, vibest, before, restartedOnBuild }
+  const bothIdle = async () => {
+    await idle(w, sub)
+    await idle(w, before.entry.id)
+  }
+
+  return { repo, vibest, before, bothIdle, restartedOnBuild }
 }
 
 const checks: ReadonlyArray<Check> = [
@@ -498,7 +509,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "U11",
     title:
-      "an older release installed with install.sh, running vibestd and Pi agents, moves onto this build by install.sh and then vibest server restart: the restart asks the older vibestd to stop with server.stop, vibestd answers with this version, the agents restart in new panes on the same sessions and conversations, sessions are still listed, and so are the issues the older release made",
+      "an older release installed with install.sh, running vibestd and Pi agents, moves onto this build by install.sh and then vibest server restart: the restart asks the older vibestd to stop with server.stop, vibestd answers with this version, the idle agents stop and their next message resumes them in new panes on the same sessions and conversations, sessions are still listed, and so are the issues the older release made",
     run: async (w) => {
       needs("pi", "herdr")
       const model = holdsSlowMessageModel()
@@ -508,6 +519,7 @@ const checks: ReadonlyArray<Check> = [
         const older = await olderInstall(w, root)
         const env = { PATH: `${older.bin}:${w.env().PATH}` }
         const agents = await olderAgents(w, "u11", older.link, env, model.url)
+        await agents.bothIdle()
 
         await installThisOver(w, root, older)
 
@@ -524,11 +536,7 @@ const checks: ReadonlyArray<Check> = [
         const said = restarted.stdout.replace(/\r/g, "")
 
         expect(
-          restarted.code === 0 &&
-            said.includes(`Replace vibestd ${OLDER_VERSION} `) &&
-            said.includes("Restarting ") &&
-            said.includes(agents.before.entry.id) &&
-            said.includes(agents.before.sub.id),
+          restarted.code === 0 && said.includes(`Replace vibestd ${OLDER_VERSION} `) && RESTARTING.test(said),
           `vibest server restart exited ${restarted.code}: ${said}${restarted.stderr}`,
         )
         await agents.restartedOnBuild()
@@ -542,7 +550,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "U12",
     title:
-      "vibest upgrade run by this build replaces the vibestd of an older release installed with install.sh, once its link runs this build as an update leaves it, and restarts its agents in new panes on the same sessions and conversations",
+      "vibest upgrade run by this build replaces the vibestd of an older release installed with install.sh, once its link runs this build as an update leaves it, and stops its idle agents, whose next message resumes them in new panes on the same sessions and conversations",
     run: async (w) => {
       needs("pi", "herdr")
       const model = holdsSlowMessageModel()
@@ -552,18 +560,13 @@ const checks: ReadonlyArray<Check> = [
         const older = await olderInstall(w, root)
         const env = { PATH: `${older.bin}:${w.env().PATH}` }
         const agents = await olderAgents(w, "u12", older.link, env, model.url)
+        await agents.bothIdle()
         await installThisOver(w, root, older)
 
         const updated = await w.vibest(["upgrade", "--yes"], { cwd: agents.repo, timeoutMs: 300_000 })
         const said = out(updated)
         expect(updated.code === 0, `vibest upgrade exited ${updated.code}: ${said}`)
-        expect(
-          said.includes("Replaced vibestd; agents kept running") &&
-            said.includes("Restarting ") &&
-            said.includes(agents.before.entry.id) &&
-            said.includes(agents.before.sub.id),
-          `unexpected: ${said}`,
-        )
+        expect(said.includes("Replaced vibestd.") && RESTARTING.test(said), `unexpected: ${said}`)
         await agents.restartedOnBuild((args) => w.vibest(args, { cwd: agents.repo }))
       } finally {
         model.stop()
@@ -576,7 +579,7 @@ const checks: ReadonlyArray<Check> = [
     id: "U21",
     covers: ["D8"],
     title:
-      "after vibest upgrade without --yes and no terminal, a Pi subagent of an older release that ends its held turn on the older integration has its execution completed with its reply (its end is not refused, nothing is lost); vibest upgrade --yes then restarts it",
+      "after vibest upgrade without --yes and no terminal, a Pi subagent of an older release that ends its held turn on the older integration has its execution completed with its reply (its end is not refused, nothing is lost); vibest server restart --yes then restarts it",
     run: async (w, evidence) => {
       needs("pi", "herdr")
       const model = heldModel()
@@ -600,7 +603,7 @@ const checks: ReadonlyArray<Check> = [
         const kept = await w.vibest(["upgrade"], { cwd: agents.repo, timeoutMs: 300_000 })
         const said = out(kept)
         expect(
-          kept.code === 0 && said.includes("Replaced vibestd; agents kept running") && !said.includes("Restarting "),
+          kept.code === 0 && said.includes("Replaced vibestd.") && !said.includes("Restarting "),
           `vibest upgrade without --yes: ${kept.code} ${said}`,
         )
         const pid = row<{ pid: number | null }>(w, `SELECT s.pid FROM ${SESSIONS} s WHERE s.id = ?`, sub)?.pid
@@ -633,39 +636,16 @@ const checks: ReadonlyArray<Check> = [
           `the execution ends were answered: ${JSON.stringify(ends)}`,
         )
 
-        const yes = await w.vibest(["upgrade", "--yes"], { cwd: agents.repo, timeoutMs: 300_000 })
-        expect(
-          yes.code === 0 && out(yes).includes("Restarting ") && out(yes).includes(sub),
-          `vibest upgrade --yes: ${yes.code} ${out(yes)}`,
-        )
+        await agents.bothIdle()
+
+        const yes = await w.vibest(["server", "restart", "--yes"], {
+          cwd: agents.repo,
+          timeoutMs: 300_000,
+        })
+
+        expect(yes.code === 0 && RESTARTING.test(out(yes)), `vibest server restart --yes: ${yes.code} ${out(yes)}`)
         await agents.restartedOnBuild((args) => w.vibest(args, { cwd: agents.repo }))
-        await until(
-          "the continue notice to the subagent settled",
-          () =>
-            rows<{ status: string }>(
-              w,
-              "SELECT status FROM inbox WHERE recipient_session_id = ? AND text LIKE ?",
-              sub,
-              `%${CONTINUE}%`,
-            ).every((r) => r.status !== "pending"),
-          30_000,
-        ).catch(() => undefined)
-        await fs.writeFile(
-          path.join(evidence, "u21-continue.json"),
-          JSON.stringify(
-            {
-              executions: executions(),
-              continue: rows(
-                w,
-                "SELECT id, status FROM inbox WHERE recipient_session_id = ? AND text LIKE ?",
-                sub,
-                `%${CONTINUE}%`,
-              ),
-            },
-            null,
-            1,
-          ),
-        )
+        await fs.writeFile(path.join(evidence, "u21-executions.json"), JSON.stringify(executions(), null, 1))
       } finally {
         model.stop()
         await w.stopServer()
@@ -945,7 +925,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "U20",
     title:
-      "an older release installed by npm, running vibestd and Pi agents, is moved onto this build by npm install -g and then vibest upgrade: vibestd answers with this version and the agents restart in new panes on the same sessions and conversations",
+      "an older release installed by npm, running vibestd and Pi agents, is moved onto this build by npm install -g and then vibest upgrade: vibestd answers with this version, the idle agents stop and their next message resumes them in new panes on the same sessions and conversations",
     run: async (w) => {
       if (method !== "npm" || packs === undefined)
         throw new Skip("needs the npm install and its tarballs (pnpm verify)")
@@ -960,6 +940,7 @@ const checks: ReadonlyArray<Check> = [
       try {
         const env = { PATH: `${path.dirname(link)}:${w.env().PATH}`, npm_config_registry: release.url }
         const agents = await olderAgents(w, "u20", link, env, model.url)
+        await agents.bothIdle()
         await npmInstall(w, prefix, npmTarballs(packs, buildVersion))
 
         const updated = await agents.vibest(["upgrade", "--yes"], 300_000)
@@ -967,9 +948,8 @@ const checks: ReadonlyArray<Check> = [
         expect(
           updated.code === 0 &&
             said.includes(`Already up to date: vibest ${buildVersion}`) &&
-            said.includes("Replaced vibestd; agents kept running") &&
-            said.includes(agents.before.entry.id) &&
-            said.includes(agents.before.sub.id),
+            said.includes("Replaced vibestd.") &&
+            RESTARTING.test(said),
           `vibest upgrade exited ${updated.code}: ${said}`,
         )
         await agents.restartedOnBuild()

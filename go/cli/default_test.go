@@ -54,17 +54,17 @@ func TestCallerEnvKeepsRecognisedKeysOnly(t *testing.T) {
 
 func TestResolveRunningHandlesMoveCancelEOFAndNonInteractive(t *testing.T) {
 	running := &api.EntryAttachedRunning{SessionId: "sess-1", Harness: "claude", Location: "herdr w1:p1", Runtime: "herdr", Terminal: map[string]string{"id": "w1:p1"}}
-	if moved, err := resolveRunning(nil, newOnboardUI(false, "")); moved != nil || err != nil {
+	if moved, err := resolveRunning(nil, newScriptedUI(false, "")); moved != nil || err != nil {
 		t.Fatalf("none: %v %v", moved, err)
 	}
-	if moved, err := resolveRunning(running, newOnboardUI(true, "1\n")); err != nil || moved == nil || *moved != "sess-1" {
+	if moved, err := resolveRunning(running, newScriptedUI(true, "1\n")); err != nil || moved == nil || *moved != "sess-1" {
 		t.Fatalf("move: %v %v", moved, err)
 	}
 	for _, c := range []struct {
 		interactive bool
 		input       string
 	}{{true, "2\n"}, {true, ""}, {false, "1\n"}} {
-		_, err := resolveRunning(running, newOnboardUI(c.interactive, c.input))
+		_, err := resolveRunning(running, newScriptedUI(c.interactive, c.input))
 		if err == nil || !strings.Contains(err.Error(), "session sess-1 (claude) runs in herdr w1:p1") {
 			t.Fatalf("%+v: %v", c, err)
 		}
@@ -76,7 +76,7 @@ func TestDefaultAttachToClaimMovesSessionChdirsToItsOwnDirectoryAndPrintsNotices
 	type call struct{ path, body string }
 	var mu sync.Mutex
 	var seen []call
-	socket := startOnboardServer(t, dir, func(_, path, body string) (int, string) {
+	socket := startScriptedServer(t, dir, func(_, path, body string) (int, string) {
 		mu.Lock()
 		seen = append(seen, call{path, body})
 		mu.Unlock()
@@ -88,9 +88,9 @@ func TestDefaultAttachToClaimMovesSessionChdirsToItsOwnDirectoryAndPrintsNotices
 		}
 		return 404, "{}"
 	})
-	ctx := entryContext{Here: "/repo/root/sub", CallerEnv: map[string]string{"TERM": "xterm-256color"}, Env: onboardEnvIn(dir, "http://127.0.0.1:1"), Pid: 9999}
-	ui := newOnboardUI(true, "1\n")
-	outcome, err := runDefaultWith(onboardClient(socket), samplePing("99.0.0"), entryArgs{Resume: new("ses_o")}, ui, ctx)
+	ctx := entryContext{Here: "/repo/root/sub", CallerEnv: map[string]string{"TERM": "xterm-256color"}, Env: hostEnvIn(dir, "http://127.0.0.1:1"), Pid: 9999}
+	ui := newScriptedUI(true, "1\n")
+	outcome, err := runDefaultWith(userClient(socket), samplePing("99.0.0"), entryArgs{Resume: new("ses_o")}, ui, ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -131,10 +131,10 @@ func TestDefaultAttachToClaimMovesSessionChdirsToItsOwnDirectoryAndPrintsNotices
 
 func TestDefaultAttachToLaunchHandlesDetachAndHCAttachCommand(t *testing.T) {
 	dir := testkit.TempDir(t)
-	env := onboardEnvIn(dir, "http://127.0.0.1:1")
+	env := hostEnvIn(dir, "http://127.0.0.1:1")
 	hcPath := filepath.Join(env.BinDir, "hc")
 	testkit.WriteExecutable(t, hcPath, "#!/bin/sh\n")
-	socket := startOnboardServer(t, dir, func(_, path, _ string) (int, string) {
+	socket := startScriptedServer(t, dir, func(_, path, _ string) (int, string) {
 		switch path {
 		case "/api/session/attach":
 			return 200, `{"projectId":"prj_1","directory":"/repo/root","place":{"type":"launch","runtime":"hc"},"running":null}`
@@ -146,8 +146,8 @@ func TestDefaultAttachToLaunchHandlesDetachAndHCAttachCommand(t *testing.T) {
 		return 404, "{}"
 	})
 	ctx := entryContext{Here: "/repo/root", CallerEnv: map[string]string{}, Env: env, SuppressUpdateNotice: true, Pid: 123}
-	detachUI := newOnboardUI(false, "")
-	outcome, err := runDefaultWith(onboardClient(socket), samplePing(""), entryArgs{Detach: true}, detachUI, ctx)
+	detachUI := newScriptedUI(false, "")
+	outcome, err := runDefaultWith(userClient(socket), samplePing(""), entryArgs{Detach: true}, detachUI, ctx)
 	if err != nil || outcome.Exec {
 		t.Fatalf("detach: %+v %v", outcome, err)
 	}
@@ -157,7 +157,7 @@ func TestDefaultAttachToLaunchHandlesDetachAndHCAttachCommand(t *testing.T) {
 	if !anyLine(detachUI.stderr, func(line string) bool { return line == "session: claude" }) {
 		t.Fatalf("%q", detachUI.stderr)
 	}
-	outcome, err = runDefaultWith(onboardClient(socket), samplePing(""), entryArgs{}, newOnboardUI(true, "\n"), ctx)
+	outcome, err = runDefaultWith(userClient(socket), samplePing(""), entryArgs{Agent: new("general")}, newScriptedUI(true, ""), ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -171,7 +171,7 @@ func TestDefaultNoRuntimeDetectedFallsBackToChooseRuntimeAndSendsNoHarnessOfItsO
 	dir := testkit.TempDir(t)
 	var mu sync.Mutex
 	var launches []string
-	socket := startOnboardServer(t, dir, func(method, path, body string) (int, string) {
+	socket := startScriptedServer(t, dir, func(method, path, body string) (int, string) {
 		switch {
 		case method == "POST" && path == "/api/session/attach":
 			runtime, ok := parsedBody(t, body).Get("runtime")
@@ -191,18 +191,21 @@ func TestDefaultNoRuntimeDetectedFallsBackToChooseRuntimeAndSendsNoHarnessOfItsO
 		}
 		return 404, "{}"
 	})
-	env := onboardEnvIn(dir, "http://127.0.0.1:1")
+	env := hostEnvIn(dir, "http://127.0.0.1:1")
 	ctx := entryContext{Here: "/repo/root", CallerEnv: map[string]string{}, Env: env, SuppressUpdateNotice: true, Pid: 1}
-	_, err := runDefaultWith(onboardClient(socket), samplePing(""), entryArgs{}, newOnboardUI(false, ""), ctx)
-	if err == nil || !strings.Contains(err.Error(), "or run vibest onboard") {
+	_, err := runDefaultWith(userClient(socket), samplePing(""), entryArgs{}, newScriptedUI(false, ""), ctx)
+	if err == nil || !strings.Contains(err.Error(), "or save one with vibest config set defaultVibestRuntime <runtime>") {
 		t.Fatalf("non-tty: %v", err)
 	}
-	outcome, err := runDefaultWith(onboardClient(socket), samplePing(""), entryArgs{}, newOnboardUI(true, "2\ny\n3\n"), ctx)
+	if err := saveDefaults(env.Home, api.ConfigDefaults{DefaultVibestHarness: new("pi")}, newScriptedUI(false, "")); err != nil {
+		t.Fatal(err)
+	}
+	outcome, err := runDefaultWith(userClient(socket), samplePing(""), entryArgs{}, newScriptedUI(true, "2\n3\n"), ctx)
 	if err != nil || outcome.Exec {
 		t.Fatalf("%+v %v", outcome, err)
 	}
-	if saved(t, env.Home, "defaultVibestRuntime") != "rex" || saved(t, env.Home, "defaultVibestHarness") != "" || saved(t, env.Home, "defaultVibestAgent") != "" {
-		t.Fatal("only the runtime is saved")
+	if saved(t, env.Home, "defaultVibestRuntime") != "rex" || saved(t, env.Home, "defaultVibestHarness") != "pi" || saved(t, env.Home, "defaultVibestAgent") != "" {
+		t.Fatal("more than the runtime was saved")
 	}
 	if len(launches) != 1 {
 		t.Fatalf("%q", launches)
@@ -224,7 +227,7 @@ func TestDefaultAgentPickerOnATerminalPreselectsTheDefaultAndIsSkippedOtherwise(
 	var mu sync.Mutex
 	var launches []string
 	agentLists := 0
-	socket := startOnboardServer(t, dir, func(method, path, body string) (int, string) {
+	socket := startScriptedServer(t, dir, func(method, path, body string) (int, string) {
 		mu.Lock()
 		defer mu.Unlock()
 		switch {
@@ -239,23 +242,26 @@ func TestDefaultAgentPickerOnATerminalPreselectsTheDefaultAndIsSkippedOtherwise(
 		}
 		return 404, "{}"
 	})
-	env := onboardEnvIn(dir, "http://127.0.0.1:1")
+	env := hostEnvIn(dir, "http://127.0.0.1:1")
 	ctx := entryContext{Here: "/repo/root", CallerEnv: map[string]string{}, Env: env, SuppressUpdateNotice: true, Pid: 1}
-	start := func(cmd entryArgs, ui *onboardUI) {
+	if err := saveDefaults(env.Home, api.ConfigDefaults{DefaultVibestHarness: new("pi")}, newScriptedUI(false, "")); err != nil {
+		t.Fatal(err)
+	}
+	start := func(cmd entryArgs, ui *scriptedUI) {
 		t.Helper()
-		if _, err := runDefaultWith(onboardClient(socket), samplePing(""), cmd, ui, ctx); err != nil {
+		if _, err := runDefaultWith(userClient(socket), samplePing(""), cmd, ui, ctx); err != nil {
 			t.Fatal(err)
 		}
 	}
-	start(entryArgs{Detach: true}, newOnboardUI(false, ""))
-	start(entryArgs{Detach: true}, newOnboardUI(true, "\n"))
-	start(entryArgs{Detach: true, Agent: new("reviewer")}, newOnboardUI(true, ""))
-	if err := saveDefaults(env.Home, api.ConfigDefaults{DefaultVibestAgent: new("coordinator")}, newOnboardUI(false, "")); err != nil {
+	start(entryArgs{Detach: true}, newScriptedUI(false, ""))
+	start(entryArgs{Detach: true}, newScriptedUI(true, "\n"))
+	start(entryArgs{Detach: true, Agent: new("reviewer")}, newScriptedUI(true, ""))
+	if err := saveDefaults(env.Home, api.ConfigDefaults{DefaultVibestAgent: new("coordinator")}, newScriptedUI(false, "")); err != nil {
 		t.Fatal(err)
 	}
-	start(entryArgs{Detach: true}, newOnboardUI(true, "\n"))
-	start(entryArgs{Detach: true}, newOnboardUI(true, "3\n"))
-	start(entryArgs{Detach: true}, newOnboardUI(false, ""))
+	start(entryArgs{Detach: true}, newScriptedUI(true, "\n"))
+	start(entryArgs{Detach: true}, newScriptedUI(true, "3\n"))
+	start(entryArgs{Detach: true}, newScriptedUI(false, ""))
 	if agentLists != 3 || len(launches) != 6 {
 		t.Fatalf("listed %d times, launches %q", agentLists, launches)
 	}
@@ -272,7 +278,7 @@ func TestDefaultPromptGoesToLaunchAndClaim(t *testing.T) {
 	var mu sync.Mutex
 	bodies := map[string]string{}
 	place := ""
-	socket := startOnboardServer(t, dir, func(method, path, body string) (int, string) {
+	socket := startScriptedServer(t, dir, func(method, path, body string) (int, string) {
 		mu.Lock()
 		defer mu.Unlock()
 		bodies[path] = body
@@ -286,14 +292,14 @@ func TestDefaultPromptGoesToLaunchAndClaim(t *testing.T) {
 		}
 		return 404, "{}"
 	})
-	ctx := entryContext{Here: "/repo/root", CallerEnv: map[string]string{}, Env: onboardEnvIn(dir, "http://127.0.0.1:1"), SuppressUpdateNotice: true, Pid: 1}
+	ctx := entryContext{Here: "/repo/root", CallerEnv: map[string]string{}, Env: hostEnvIn(dir, "http://127.0.0.1:1"), SuppressUpdateNotice: true, Pid: 1}
 	cases := []struct{ place, path string }{
 		{`{"projectId":"prj_1","directory":"/repo/root","place":{"type":"launch","runtime":"hc"},"running":null}`, "/api/session/launch"},
 		{`{"projectId":"prj_1","directory":"/repo/root","place":{"type":"terminal","runtime":"herdr","terminal":{"id":"p1"}},"running":null}`, "/api/session/claim"},
 	}
 	for _, c := range cases {
 		place = c.place
-		if _, err := runDefaultWith(onboardClient(socket), samplePing(""), entryArgs{Agent: new("general"), Prompt: new("fix the login page")}, newOnboardUI(true, ""), ctx); err != nil {
+		if _, err := runDefaultWith(userClient(socket), samplePing(""), entryArgs{Agent: new("general"), Prompt: new("fix the login page")}, newScriptedUI(true, ""), ctx); err != nil {
 			t.Fatalf("%s: %v", c.path, err)
 		}
 		if prompt, _ := parsedBody(t, bodies[c.path]).Get("prompt"); prompt != "fix the login page" {
@@ -303,7 +309,7 @@ func TestDefaultPromptGoesToLaunchAndClaim(t *testing.T) {
 			t.Fatal("attach carries the prompt")
 		}
 	}
-	if _, err := runDefaultWith(onboardClient(socket), samplePing(""), entryArgs{Agent: new("general")}, newOnboardUI(true, ""), ctx); err != nil {
+	if _, err := runDefaultWith(userClient(socket), samplePing(""), entryArgs{Agent: new("general")}, newScriptedUI(true, ""), ctx); err != nil {
 		t.Fatal(err)
 	}
 	if _, ok := parsedBody(t, bodies["/api/session/claim"]).Get("prompt"); ok {
@@ -322,10 +328,10 @@ func TestBareVibestRefusesAnAgentsPromptBeforeTheServer(t *testing.T) {
 	}
 }
 
-func TestDefaultSessionLaunchFailedDoesNotStartOnboarding(t *testing.T) {
+func TestDefaultSessionLaunchFailedAsksForNoRuntime(t *testing.T) {
 	dir := testkit.TempDir(t)
 	doctors := 0
-	socket := startOnboardServer(t, dir, func(method, path, _ string) (int, string) {
+	socket := startScriptedServer(t, dir, func(method, path, _ string) (int, string) {
 		switch {
 		case method == "POST" && path == "/api/session/attach":
 			return 500, `{"_tag":"SessionLaunchFailed","message":"no runtime was detected in this environment; pass --runtime"}`
@@ -335,9 +341,9 @@ func TestDefaultSessionLaunchFailedDoesNotStartOnboarding(t *testing.T) {
 		}
 		return 404, "{}"
 	})
-	env := onboardEnvIn(dir, "http://127.0.0.1:1")
+	env := hostEnvIn(dir, "http://127.0.0.1:1")
 	ctx := entryContext{Here: "/repo/root", CallerEnv: map[string]string{}, Env: env, SuppressUpdateNotice: true, Pid: 1}
-	_, err := runDefaultWith(onboardClient(socket), samplePing(""), entryArgs{}, newOnboardUI(true, "1\ny\n"), ctx)
+	_, err := runDefaultWith(userClient(socket), samplePing(""), entryArgs{}, newScriptedUI(true, "1\ny\n"), ctx)
 	if err == nil || !strings.Contains(err.Error(), "SessionLaunchFailed") || doctors != 0 {
 		t.Fatalf("doctors %d: %v", doctors, err)
 	}
@@ -345,7 +351,7 @@ func TestDefaultSessionLaunchFailedDoesNotStartOnboarding(t *testing.T) {
 
 func TestDefaultRefusalsAndBinaryExecutionWithoutCLIFallback(t *testing.T) {
 	dir := testkit.TempDir(t)
-	startOnboardServer(t, dir, func(method, path, _ string) (int, string) {
+	startScriptedServer(t, dir, func(method, path, _ string) (int, string) {
 		switch {
 		case method == "GET" && path == "/api/server/ping":
 			version, _ := packageVersion()
@@ -356,16 +362,16 @@ func TestDefaultRefusalsAndBinaryExecutionWithoutCLIFallback(t *testing.T) {
 		return 404, "{}"
 	})
 	socket := filepath.Join(dir, "vibest.sock")
-	ctx := entryContext{Here: "/repo/root", CallerEnv: map[string]string{}, Env: onboardEnvIn(dir, "http://127.0.0.1:1"), SuppressUpdateNotice: true, Pid: 1}
-	_, err := runDefaultWith(onboardClient(socket), samplePing(""), entryArgs{Session: new("work")}, newOnboardUI(true, ""), ctx)
+	ctx := entryContext{Here: "/repo/root", CallerEnv: map[string]string{}, Env: hostEnvIn(dir, "http://127.0.0.1:1"), SuppressUpdateNotice: true, Pid: 1}
+	_, err := runDefaultWith(userClient(socket), samplePing(""), entryArgs{Session: new("work")}, newScriptedUI(true, ""), ctx)
 	if err == nil || !strings.Contains(err.Error(), "--runtime-session work names a runtime's session") {
 		t.Fatalf("session: %v", err)
 	}
-	_, err = runDefaultWith(onboardClient(socket), samplePing(""), entryArgs{Resume: new(" ")}, newOnboardUI(true, ""), ctx)
+	_, err = runDefaultWith(userClient(socket), samplePing(""), entryArgs{Resume: new(" ")}, newScriptedUI(true, ""), ctx)
 	if err == nil || !strings.Contains(err.Error(), "--resume needs a session id") {
 		t.Fatalf("empty: %v", err)
 	}
-	_, err = runDefaultWith(onboardClient(socket), samplePing(""), entryArgs{}, newOnboardUI(false, ""), ctx)
+	_, err = runDefaultWith(userClient(socket), samplePing(""), entryArgs{}, newScriptedUI(false, ""), ctx)
 	if err == nil || !strings.Contains(err.Error(), "taking over this herdr terminal requires an interactive TTY") {
 		t.Fatalf("tty: %v", err)
 	}

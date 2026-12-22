@@ -156,9 +156,9 @@ the runtime owns its connections to its product.
   removed; it connects through another variable, as hc uses `HC_SOCKET` rather than `HC_TERMINAL_SOCKET`.
 - The entry session (`vibest`) starts in that terminal. `vibest --runtime <id>` overrides the detection and, when this
   terminal is not that runtime's, opens one there. None detected and no `--runtime`: vibestd refuses, saying to pass
-  `--runtime`. The CLI then tries `defaultVibestRuntime` from vibest.json (written by `vibest onboard` or by the
-  plain-terminal onboarding), and on an interactive terminal without one it offers the runtimes found (or, with none,
-  to install herdr-core after a `[y/N]`) and asks vibestd again with that `--runtime`. So the order is `--runtime`,
+  `--runtime`. The CLI then tries `defaultVibestRuntime` from vibest.json (written by `vibest config set defaultVibestRuntime <runtime>` or by
+  this choice), and on an interactive terminal without one it offers the runtimes found (or, with none,
+  to install herdr-core with a `[Y/n]`, so Enter installs it) and asks vibestd again with that `--runtime`. So the order is `--runtime`,
   the caller's terminal, `defaultVibestRuntime`, the interactive choice. The prompts and the install run in the CLI only;
   vibestd never asks or installs. A terminal vibestd opened is marked `--in-parent` and already names `--runtime`; that name wins over
   another runtime's variables the shell inherited.
@@ -172,7 +172,7 @@ the runtime owns its connections to its product.
   already set stands.
 - vibest.json's `runtime` key is not a choice. vibestd ignores it and `vibest doctor` says to pass `--runtime` or set `defaultVibestRuntime`.
 - Core checks after the chain: the chosen runtime online in that environment, else refuses with the reason. vibest never
-  installs a runtime; only the CLI's onboarding does, after the user answers y.
+  installs a runtime; only the CLI's bare `vibest` does, after the user answers yes or presses Enter.
 
 ## 5. Agent state, one direction
 
@@ -205,7 +205,7 @@ the runtime owns its connections to its product.
   the ready timeout ends it `not_started`. Every harness has one: Claude, Pi and grok take `--` (Claude's
   `--allowedTools` would otherwise swallow the message), agy `--prompt-interactive`. A start never waits for a ready
   report first, and messages to a running process keep their own delivery (typed or pulled). When `vibest upgrade`
-  stops a process on an outdated integration, it queues the continue notice as an input; Dispatch resumes the same
+  stops a process on an outdated integration mid-execution, it queues the continue notice as an input; Dispatch resumes the same
   harness session with it as the launch's first message, and the process continues the interrupted work. The entry session's first input (`ENTRY_FIRST_INPUT` in `session/entry.ts`, given to a harness that takes
   the system prompt in a prompt) is in its launch argv the same way: `startEntry` opens its execution with the
   process, and `entryCommand` builds the line with `Harness.harnessArgv`.

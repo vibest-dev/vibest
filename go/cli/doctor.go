@@ -503,8 +503,9 @@ func (r *doctorReport) checkRuntimes(rows *api.ExperimentalRuntimeDoctorResponse
 		return
 	case len(rows.Data) == 0:
 		message := "none loaded; agents have nowhere to run"
-		r.runtimeLines = append(r.runtimeLines, "- "+withFix(message, "vibest onboard"))
-		r.problem("no runtime loaded", doctorIssue{Subject: "runtimes", Message: message, Fix: "vibest onboard"})
+		fix := "remove -vibest.runtime-herdr-core from plugins in " + r.config
+		r.runtimeLines = append(r.runtimeLines, "- "+withFix(message, fix))
+		r.problem("no runtime loaded", doctorIssue{Subject: "runtimes", Message: message, Fix: fix})
 		return
 	}
 	anyHealthy := slices.ContainsFunc(rows.Data, runtimeIsHealthy)
