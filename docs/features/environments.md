@@ -182,6 +182,14 @@ opened shows on A without reconnecting. When B's hc comes online, A mirrors B's 
 address; when it goes offline, A lists it offline and the row keeps B's address. A lost link leaves B's last reported
 statuses; the environment's own status shows the link.
 
+## M26. What the apps show of a disconnected environment
+
+While B is not `connected`, whatever the reason, herdr-app's vibest layout, the web UI, the phone app and the desktop app
+keep the attention items and automations they last read from B. Each is grey and says `disconnected`, still counts as
+waiting for the person, and cannot be answered, dismissed, paused, resumed, run or removed until B is back. Removing B
+takes its items and automations away. The rule is `isDisconnected` in `packages/state`; the `attention` fixture keeps the
+desktop's Rust copy equal ([client state fixtures](../testing/client-state-fixtures.md)).
+
 ## M10. Environment load
 
 `vibest status` reports local load. `vibest api experimental.environment.load --environment-id <uuid>` asks B for
