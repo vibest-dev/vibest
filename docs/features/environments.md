@@ -17,6 +17,32 @@ Both sides pick a network fetch URL (GitHub CLI default, then `upstream`, then `
 Matching handles different URL forms, case, ports, `www.`, SSH aliases and the SSH-over-443 hosts for GitHub,
 GitLab and Bitbucket. A checkout with no network remote cannot be used for a remote run.
 
+## M25. Adding an environment with an invite code
+
+For two machines with no SSH between them. The user runs `vibest environment invite` on B. It prints one command,
+`vibest environment add <B's name> <code>`, and a line saying the code gives control of B. The user runs that command on
+A and B is added as in M1, connected, over an encrypted peer-to-peer connection ([iroh](https://www.iroh.computer/)):
+direct when the networks allow it, through a relay server otherwise. `vibest environment add <name>` without a target
+asks for the code in the terminal, so it stays out of the shell's history; without a terminal it fails.
+
+- A code works once, within 10 minutes, and only while B's vibestd keeps running. A used, expired or wrong code is refused.
+- It pairs one direction: A reaches B. For the other direction, invite from A as well.
+- Only the user can invite or revoke. An agent's session, a CodeMode script and another environment are refused.
+- `vibest environment ls` on B lists A under `guests`. `vibest environment revoke <uuid>` there forgets A, closes its
+  connection at once and refuses the next one. `vibest environment remove <uuid>` on A forgets B only on A.
+- After either side restarts, A reconnects by itself and queued messages arrive as in M2.
+- `vibest environment upgrade`, `vibest environment login` and `--install` work over SSH only and say what to do instead.
+- B's terminals do not show in A's hc or herdr. `vibest read --environment-id <uuid>` still shows a session's screen.
+- vibest must already run on B: after B reboots, start it there first.
+
+`"relays": ["https://relay.example.com"]` in `vibest.json` uses your own iroh relay servers and no others; vibestd reads
+it when it starts. Without it, iroh's public relays and lookup service see both machines' public keys and network
+addresses, never the content. The two sides may use different relays.
+
+vibestd loads iroh and opens its network socket only when it has a guest, a live invite or an environment added by code.
+Checked by `packages/cli/test/integration/server/environment-invite.test.ts` over a fake iroh network; no test in the
+repository contacts a relay.
+
 ## M8. A remote execution end sends nothing
 
 An execution ending on B queues no message for A. `vibest result <id> --environment-id <uuid>` reads the reply from B.
@@ -218,7 +244,8 @@ including each `server.connected`. Read that source's lists again on reconnect.
 `session.run` rejects the routing header, even for self. It runs on A and takes placement from `environmentId` in
 the body. The CLI's `--environment-id` sets that field for `run`. Process-local calls (including `server.ping`,
 `server.stop`, `hook.*`, `inbox.*`, `session.attach`, `session.claim`, `debug.heapDump` and `experimental.agent.restart`)
-and link management (`environment.add`, `environment.connect`, `environment.remove`, `remote.*`) are not forwarded.
+and link management (`environment.add`, `environment.invite`, `environment.revoke`, `environment.connect`,
+`environment.remove`, `remote.*`) are not forwarded.
 
 ## M20. A handoff stays in the owning environment
 
