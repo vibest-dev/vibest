@@ -36,8 +36,8 @@ import {
   replyAttention,
   resolveAttention,
   sessionResult,
+  SharedVibestState,
   stepAutomation,
-  WatchOwner,
 } from "../../shared/vibest-source.ts"
 import { drawnUi, mountUi, releaseUi, type ShownUi } from "./attention-card.ts"
 import { layout, type Surface, surfaceOf } from "./attention-ui.ts"
@@ -125,7 +125,7 @@ const STEP_VERB = new Map<AutomationStep, string>([
 ])
 
 export default class Hub extends View {
-  watch: WatchOwner
+  feed: SharedVibestState
   hub: HubFeed
   busy: Set<string>
   tiles: ProjectTiles
@@ -138,7 +138,7 @@ export default class Hub extends View {
   hovered: string | null
 
   init(_props: Record<string, never>, cx: AsyncContext): void {
-    this.watch = new WatchOwner()
+    this.feed = new SharedVibestState()
     this.hub = new HubFeed()
     this.busy = new Set()
     this.cx = cx
@@ -149,13 +149,9 @@ export default class Hub extends View {
     this.selected = null
     this.selectedAutomation = null
     this.hovered = null
-
-    if (!checking()) this.watch.start(cx)
   }
 
   close(): void {
-    this.watch.release()
-
     for (const shown of this.uis.values()) releaseUi(shown)
   }
 
@@ -242,7 +238,7 @@ export default class Hub extends View {
 
     const key = askKey(item)
 
-    const replyId = lastReplyId(this.watch.seen.replies, {
+    const replyId = lastReplyId(this.feed.replies, {
       sessionId: item.sessionId,
       environmentId: item.environmentId,
     })
@@ -280,7 +276,7 @@ export default class Hub extends View {
   issueOfItem(item: VibestAttention): AskIssue | null | "loading" {
     if (item.issueId === null || checking()) return null
 
-    const update = issueUpdate(this.watch.seen.issues, item)
+    const update = issueUpdate(this.feed.issues, item)
 
     if (update !== null) return { number: update.number, title: update.title, status: update.status }
 
@@ -851,7 +847,7 @@ export default class Hub extends View {
     const t = themeColors()
     const page = hubPage() ?? "attention"
     const copy = PAGE_COPY.get(page)!
-    const state = this.watch.state
+    const state = this.feed.state
 
     if (!checking()) followView()
 

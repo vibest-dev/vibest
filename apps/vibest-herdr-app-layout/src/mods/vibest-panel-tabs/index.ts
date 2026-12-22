@@ -58,7 +58,6 @@ import { BAR_PAD } from "../../shared/sidebar-toggle.ts"
 import { BODY, META } from "../../shared/text-size.ts"
 import { type Theme, themeColors } from "../../shared/theme-colors.ts"
 import { cardTab, MENU_PAD, MENU_ROW_H, TAB_HEIGHT } from "../../shared/tokens.ts"
-import { WatchOwner } from "../../shared/vibest-source.ts"
 
 const CLOSE_SLOT = 16
 
@@ -111,22 +110,15 @@ export default class PanelTabs extends View {
   scroll: ScrollHandle
   selection = ""
   stripWidth = Number.POSITIVE_INFINITY
-  watch?: WatchOwner
   page = new ProjectPage()
 
   init(_props: Record<string, never>, cx: AsyncContext): void {
     this.handle = cx.focus_handle()
     this.scroll = ScrollHandle.new()
-
-    if (!checking() && panelMode(liveLayout()) === "panel") {
-      this.watch = new WatchOwner()
-      this.watch.start(cx)
-    }
   }
 
   close(): void {
     this.delay?.cancel()
-    this.watch?.release()
     this.scroll.release()
     setPanelFocus("panel-tabs", false)
     this.handle.release()

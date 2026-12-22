@@ -5,7 +5,6 @@ import { PROTOCOL } from "@vibest/schema/version"
 import { NOT_CONNECTED, refusalNote, type WatchedState } from "@vibest/state/vibest-model"
 import {
   applyEvent,
-  firstDelivery,
   harnessListsOf,
   issuesOf,
   ListOrder,
@@ -77,45 +76,37 @@ export class VibestFeed {
   state: WatchedState
   hub: HubData
   written: (Published & { readonly hub: HubData }) | null = null
-  run = 0
+  stopped = false
   order: ListOrder | null = null
 
-  constructor(
-    readonly host: FeedHost,
-    readonly delivered: () => void,
-  ) {
+  constructor(readonly host: FeedHost) {
     this.state = sharedWatched(host)
     this.hub = sharedHub(host)
   }
 
   start(cx: AsyncContext): void {
-    this.run += 1
-    this.state = sharedWatched(this.host)
-    this.hub = sharedHub(this.host)
-    this.written = null
-    this.set(cx, this.state, this.run)
-    this.follow(cx, this.run)
+    this.set(this.state)
+    this.follow(cx)
   }
 
   stop(): void {
-    this.run += 1
+    this.stopped = true
   }
 
-  follow(cx: AsyncContext, run: number): void {
-    if (run !== this.run) return
+  follow(cx: AsyncContext): void {
+    if (this.stopped) return
 
     cx.spawn(async (task) => {
-      await this.watch(task, run).catch(() => this.set(task, { ...this.state, note: NOT_CONNECTED }, run))
-      task.timer.after(RETRY_MS, (again) => this.follow(again, run))
+      await this.watch(task).catch(() => this.set({ ...this.state, note: NOT_CONNECTED }))
+      task.timer.after(RETRY_MS, (again) => this.follow(again))
     })
   }
 
-  set(cx: AsyncContext, state: WatchedState, run: number, hub = this.hub): void {
-    if (run !== this.run) return
+  set(state: WatchedState, hub = this.hub): void {
+    if (this.stopped) return
 
     const next = { ...published(state), hub }
     const before = this.written
-    const first = firstDelivery(this.state, state)
 
     if (next.view !== before?.view) this.host.write(STATE, next.view)
 
@@ -135,14 +126,10 @@ export class VibestFeed {
     this.state = state
     this.hub = hub
     this.written = next
-
-    if (first) this.delivered()
-
-    cx.notify()
   }
 
-  read(cx: AsyncContext, run: number, order: ListOrder, read: ListRead): void {
-    if (run !== this.run || order !== this.order || !order.current(read)) return
+  read(cx: AsyncContext, order: ListOrder, read: ListRead): void {
+    if (this.stopped || order !== this.order || !order.current(read)) return
 
     cx.spawn(async (task) => {
       const id = read.environmentId
@@ -157,10 +144,10 @@ export class VibestFeed {
         (): null => null,
       )
 
-      if (run !== this.run || order !== this.order || !order.current(read)) return
+      if (this.stopped || order !== this.order || !order.current(read)) return
 
       if (lists === null) {
-        task.timer.after(RETRY_MS, (again) => this.read(again, run, order, read))
+        task.timer.after(RETRY_MS, (again) => this.read(again, order, read))
 
         return
       }
@@ -169,18 +156,16 @@ export class VibestFeed {
 
       if (held !== null)
         this.set(
-          task,
           listsRead(this.state, read, lists, held, Date.now()),
-          run,
           held.reduce(hubEvent, hubListed(this.hub, id, lists)),
         )
     })
   }
 
-  async watch(cx: AsyncContext, run: number): Promise<void> {
+  async watch(cx: AsyncContext): Promise<void> {
     const d = await this.host.server()
 
-    if (!d) return this.set(cx, { ...this.state, note: NOT_CONNECTED }, run)
+    if (!d) return this.set({ ...this.state, note: NOT_CONNECTED })
 
     const { path, init } = requestFor(auth(d), "event.subscribe")
 
@@ -199,12 +184,12 @@ export class VibestFeed {
       for (;;) {
         const bytes = await socket.read()
 
-        if (run !== this.run) return
+        if (this.stopped) return
 
         if (bytes === null) {
           const note = sse.status === 200 ? RECONNECTING : refusalNote(sse.refusalTag())
 
-          return this.set(cx, { ...this.state, note }, run)
+          return this.set({ ...this.state, note })
         }
 
         const frames = sse.push(bytes)
@@ -212,8 +197,8 @@ export class VibestFeed {
         if (!initialized && sse.status === 200) {
           const inventory = await this.host.inventory()
 
-          if (run !== this.run) return
-          this.set(cx, withInventory(this.state, inventory), run, hubInventory(this.hub, inventory))
+          if (this.stopped) return
+          this.set(withInventory(this.state, inventory), hubInventory(this.hub, inventory))
           initialized = true
         }
 
@@ -222,7 +207,7 @@ export class VibestFeed {
         let hub = this.hub
 
         for (const frame of frames) {
-          if (frame.error) return this.set(cx, { ...state, note: RECONNECTING }, run)
+          if (frame.error) return this.set({ ...state, note: RECONNECTING })
 
           for (const item of frame.result ?? []) {
             const { apply, read } = order.arrive(item)
@@ -230,11 +215,11 @@ export class VibestFeed {
             state = apply.reduce((next, event) => applyEvent(next, event, now), state)
             hub = apply.reduce(hubEvent, hub)
 
-            if (read !== null) this.read(cx, run, order, read)
+            if (read !== null) this.read(cx, order, read)
           }
         }
 
-        if (state !== this.state || hub !== this.hub) this.set(cx, state, run, hub)
+        if (state !== this.state || hub !== this.hub) this.set(state, hub)
       }
     } finally {
       if (this.order === order) this.order = null
