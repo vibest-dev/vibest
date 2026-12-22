@@ -12,7 +12,7 @@ import {
   type ListRead,
   type Lists,
   listsRead,
-  NOTHING_PUBLISHED,
+  type Published,
   published,
   RECONNECTING,
   repliesOf,
@@ -22,7 +22,7 @@ import {
 import type { AsyncContext } from "gpui-kit"
 
 import { httpClient } from "./http-client.ts"
-import { type HubData, hubEvent, hubInventory, type HubLists, hubListed, NO_HUB } from "./hub-data.ts"
+import { hubCounts, type HubData, hubEvent, hubInventory, type HubLists, hubListed, NO_HUB } from "./hub-data.ts"
 import { SseResponse } from "./sse.ts"
 import { requestFor, type Success } from "./vibest-api.ts"
 import { CACHE, VIEW } from "./view-state-slots.ts"
@@ -75,9 +75,8 @@ const sharedHub = (host: FeedHost): HubData => {
 
 export class VibestFeed {
   state: WatchedState
-  written = NOTHING_PUBLISHED
   hub: HubData
-  hubWritten = ""
+  written: (Published & { readonly hub: HubData }) | null = null
   run = 0
   order: ListOrder | null = null
 
@@ -92,9 +91,8 @@ export class VibestFeed {
   start(cx: AsyncContext): void {
     this.run += 1
     this.state = sharedWatched(this.host)
-    this.written = NOTHING_PUBLISHED
     this.hub = sharedHub(this.host)
-    this.hubWritten = ""
+    this.written = null
     this.set(cx, this.state, this.run)
     this.follow(cx, this.run)
   }
@@ -115,26 +113,28 @@ export class VibestFeed {
   set(cx: AsyncContext, state: WatchedState, run: number, hub = this.hub): void {
     if (run !== this.run) return
 
-    const next = published(state)
-    const hubText = JSON.stringify(hub)
+    const next = { ...published(state), hub }
+    const before = this.written
     const first = firstDelivery(this.state, state)
 
-    if (next.view !== this.written.view) this.host.write(STATE, next.view)
+    if (next.view !== before?.view) this.host.write(STATE, next.view)
 
-    if (next.harnesses !== this.written.harnesses) this.host.write(HARNESSES, next.harnesses)
+    if (next.kinds !== before?.kinds) this.host.write(VIEW.machineKinds.key, next.kinds)
 
-    if (next.kinds !== this.written.kinds) this.host.write(VIEW.machineKinds.key, next.kinds)
+    if (next.harnesses !== before?.harnesses) this.host.write(HARNESSES, JSON.stringify(next.harnesses))
 
-    if (next.issues !== this.written.issues) this.host.write(ISSUES, next.issues)
+    if (next.issues !== before?.issues) this.host.write(ISSUES, JSON.stringify(next.issues))
 
-    if (next.replies !== this.written.replies) this.host.write(REPLIES, next.replies)
+    if (next.replies !== before?.replies) this.host.write(REPLIES, JSON.stringify(next.replies))
 
-    if (hubText !== this.hubWritten) this.host.write(CACHE.hub, hubText)
+    if (hub !== before?.hub) {
+      this.host.write(CACHE.hub, JSON.stringify(hub))
+      this.host.write(VIEW.hubCounts.key, JSON.stringify(hubCounts(hub)))
+    }
 
     this.state = state
-    this.written = next
     this.hub = hub
-    this.hubWritten = hubText
+    this.written = next
 
     if (first) this.delivered()
 

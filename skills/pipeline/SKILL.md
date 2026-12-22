@@ -10,7 +10,7 @@ Plan → the user agrees → implement → review until the reviewer approves �
 ## 1. Plan
 
 ```
-vibest run [--harness <harness>] --issue <n> --title 'Plan <topic>' -- 'Write an implementation plan for: <goal, paths, constraints>. Read the code. Send me the approach, the files to change, the steps, how to verify, and open questions. Do not modify files.'
+vibest run [--harness <harness>] --agent planner --issue <n> --title 'Plan <topic>' -- 'Write an implementation plan for: <goal, paths, constraints>. Read the code. Send me the approach, the files to change, the steps, how to verify, and open questions.'
 ```
 
 Create the issue first: `vibest issue create 'Pipeline: <topic>' --status in_progress` prints JSON; `<n>` is `.number`. `--issue <n>` puts each session of the pipeline on it. Keep both `environmentId` and `sessionId` from each `vibest run` result. The commands below use local session IDs (e.g. `ses_dd76e9ebaffeNVCBHFjryFYsB0` for `<planner id>`) because the reviewer shares the implementer's worktree. Tell the user the plan is being written and end your execution.
@@ -24,29 +24,27 @@ Show the plan in full, including open questions. Do not implement until the user
 Save the agreed plan, verbatim, with your file tool as `artifacts/pipeline-<topic>-plan.md` in the project folder (a new file name if that one exists), and link it: `vibest issue update <n> --add-artifact artifacts/pipeline-<topic>-plan.md`. Then:
 
 ```
-vibest run [--harness <harness>] --issue <n> --title 'Implement <topic>' --file <absolute plan path> -- 'Implement the attached plan exactly. Run the tests and typecheck, commit on a branch, push, and send me the branch and hash. Do not open a pull request.'
+vibest run [--harness <harness>] --issue <n> --title 'Implement <topic>' --file <absolute plan path> -- 'Implement the attached plan exactly. Run the tests and typecheck, commit on a branch, push, and send me the branch and hash. Do not open a pull request. A reviewer will then message you directly: fix its comments or answer why one is wrong, run the tests, commit, push, and send the hash to the reviewer, not to me.'
 ```
 
-Its session id is `<implementer id>`. The absolute plan path is the project folder named in your Session section plus `/artifacts/` and the file name; vibest copies the file for the session and names the copy in an `<attachment>` tag of the task's message, outside the task text. When it sends its message, check the diff and the tests yourself before review.
+Its session id is `<implementer id>`. The absolute plan path is the project folder named in your Session section plus `/artifacts/` and the file name; vibest copies the file for the session and names the copy in an `<attachment>` tag of the task's message, outside the task text. When it sends its message, check the diff and the tests yourself before review. For a large feature, do this step with the `swarm` skill; its integrator is then `<implementer id>`, and its task gets the last sentence above, with each fix going to the writer who owns the file.
 
 ## 4. Review
 
-`--worktree <implementer id>` is the review start on every runtime, including hc: the reviewer uses that directory. Archiving the reviewer never removes it. `--split <implementer id>` is optional, and only where that runtime can split: it opens a pane beside the implementer's. hc has no split, so a run that passes `--split` is refused there. Leave it out of the default recipe.
-Read-only here is the prompt you pass, plus the shared-worktree git rule the session already has: no commit, and nothing that moves HEAD, a branch, or the index.
+Start the reviewer in the implementer's directory and linked with it, so that the two work directly with each other:
 
 ```
-vibest run [--harness <harness>] --issue <n> --title 'Review <topic>' --worktree <implementer id> -- 'Review the change on this branch against the plan at <absolute plan path>. Run git diff main...HEAD. Do not modify files, commit, or move HEAD. Look for bugs, missing tests, and departures from the plan; run the tests. Send me a message that starts with "verdict: approve" or "verdict: changes requested", then each comment with file and line.'
+vibest run [--harness <harness>] --agent reviewer --issue <n> --title 'Review <topic>' --worktree <implementer id> --with '<implementer ref>' --file <absolute plan path> -- 'Review the change on this branch against the attached plan. Run git diff main...HEAD and the tests. Look for bugs, missing tests, and departures from the plan. Send your comments, each with file and line, to the implementer <implementer id>, not to me, and end your execution. It fixes them, pushes and messages you; then review again. Message me only when you approve, after 3 reviews without approval, or when a comment needs a judgment. Start that message with "verdict: approve" or "verdict: not approved", then sum up what was found, what was fixed and what is still open.'
 ```
 
-Its session id is `<reviewer id>`. Set `vibest issue update <n> --status in_review`.
+`<implementer ref>` is its JSON reference, as `delegate` shows. The session id of the new run is `<reviewer id>`. Set `vibest issue update <n> --status in_review`, tell the user in one line that the review started, and end your execution. Do not relay comments or report single reviews.
 
-## 5. Until approval
+`--worktree <implementer id>` works on every runtime, and archiving the reviewer never removes that directory. `--split <implementer id>` is optional: it opens a pane beside the implementer's, and hc, which has no split, refuses it.
 
-- `changes requested` → `vibest send <implementer id> -- '<the comments, verbatim. Fix them, run the tests, commit, push, and send me the hash.>'` When it sends its message, `vibest send <reviewer id> -- 'The implementer pushed <hash>. Review again. Same message format.'`
-- `approve` → open the pull request.
-- After 3 reviews without approval, or a judgment call, stop and show the open comments. The user decides: another review, accept, or change the plan.
+## 5. The reviewer's message
 
-One line to the user per review: the number, the verdict, what is being fixed.
+- `verdict: approve` → tell the user in one or two lines what was found and fixed, and open the pull request.
+- `verdict: not approved` → stop and show the user the open comments. The user decides: another review, accept, or change the plan. Send the decision with `vibest send <reviewer id> -- '<decision>'`, or to the implementer when it changes the code.
 
 ## 6. Pull request
 

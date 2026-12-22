@@ -125,7 +125,9 @@ export const ArchiveInput = Schema.Struct({ force: Schema.optional(Schema.Boolea
 export const Archived = Schema.Struct({
   projectId: ProjectId,
   archivedSessionIds: Schema.Array(SessionId),
-  keptWorktrees: Schema.Array(Schema.String),
+  keptWorktrees: Schema.Array(
+    Schema.Struct({ sessionId: SessionId, path: Schema.String, reasons: Schema.Array(Schema.String) }),
+  ),
   pausedAutomationIds: Schema.Array(Schema.String),
 }).annotate({ identifier: "ProjectArchived" })
 

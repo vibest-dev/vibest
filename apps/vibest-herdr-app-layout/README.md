@@ -27,15 +27,21 @@ never asks for a token or changes a pull request. The interface never shows vibe
 
 ## Keyboard shortcuts (macOS)
 
-- `cmd-t` or `cmd-n` opens the new session menu in a project. Choose a harness to start a session.
+- `cmd-t` or `cmd-n` opens the new session menu in a project. Choose a harness to start a session. On Attention and
+  Automation it opens the menu of the project or space you came from.
 - `cmd-1` through `cmd-9` select a tab by position. `ctrl-1` through `ctrl-9` open a project by position in the sidebar.
 - `cmd-w` closes New session, a closable panel tab or a tab in a plain space. Closing New session returns to the
   project's previous conversation or, if none is running, its Overview. It does not close a running top-level session.
 - `cmd-shift-w` closes a pane in a plain space or a non-session pane.
+- `cmd-shift-b` shows or hides the right panel. In full screen it leaves full screen.
 - `cmd-d` and `cmd-shift-d` go to the program in the terminal. They do not split the pane.
 
 Herdr-app 0.1.21's command palette shows global shortcuts even when this layout overrides them. The Keybinds
 dialog lists both bindings. The layout binding wins over the global one.
+
+Herdr sends a mod's command only to a copy that is shown. The visible sidebar and top bar can be hidden, so
+`sidebar-keys` and `topbar-keys` (`"props": { "keys": true }`) stay shown and are the only copies that listen.
+`sidebar-keys` also carries out menu choices and opens a session once it has started.
 
 ## Files
 
@@ -75,21 +81,23 @@ root (row, padding 0 4)
 │  ├─ sidebar-lists    vibest-sidebar: one scrolling list. Projects (merged by repository) and Spaces
 │  │                   (herdr spaces for quick terminals) are two parts of it
 │  └─ sidebar-footer   vibest-sidebar-footer: settings
-└─ workspace (stack: one view shows)
-   ├─ project-view (row)   a project's conversations
-   │  ├─ workspace-main (column, at least 320 px)
-   │  │  ├─ chat-tabs      vibest-panel-tabs: only when the chat is the full-screen tab
-   │  │  ├─ topbar         vibest-topbar: the project's tabs, the new-tab menu, panel toggles
-   │  │  └─ main (stack)   terminals | start | project-home (vibest-start)
-   │  └─ right-panel (column, 7/12 of the workspace by default, at least 364 px)
-   │     ├─ right-tabs     vibest-panel-tabs
-   │     └─ right-body (row)
-   │        └─ right-stack changes (vibest-changes) | prs (vibest-prs) | files (vibest-files) | agents (vibest-agents)
-   ├─ space-view (column)  a herdr space
-   │  ├─ space-topbar      vibest-space-tabs: the space's tabs, window buttons
-   │  └─ space-body        space-terminals: the shown tab's terminals
-   └─ hub-view (column)    vibest-hub: the Attention or Automation page, across every project; Attention lists items
-                           by project and draws the chosen item's context and its A2UI form, which answers it
+└─ workspace-frame (column): the workspace, then sidebar-keys and topbar-keys, 0 px copies of vibest-sidebar and
+   │                    vibest-topbar that take their commands and draw nothing
+   └─ workspace (stack: one view shows)
+      ├─ project-view (row)   a project's conversations
+      │  ├─ workspace-main (column, at least 320 px)
+      │  │  ├─ chat-tabs      vibest-panel-tabs: only when the chat is the full-screen tab
+      │  │  ├─ topbar         vibest-topbar: the project's tabs, the new-tab menu, panel toggles
+      │  │  └─ main (stack)   terminals | start | project-home (vibest-start)
+      │  └─ right-panel (column, 7/12 of the workspace by default, at least 364 px)
+      │     ├─ right-tabs     vibest-panel-tabs
+      │     └─ right-body (row)
+      │        └─ right-stack changes (vibest-changes) | prs (vibest-prs) | files (vibest-files) | agents (vibest-agents)
+      ├─ space-view (column)  a herdr space
+      │  ├─ space-topbar      vibest-space-tabs: the space's tabs, window buttons
+      │  └─ space-body        space-terminals: the shown tab's terminals
+      └─ hub-view (column)    vibest-hub: the Attention or Automation page, across every project; Attention lists items
+                              by project and draws the chosen item's context and its A2UI form, which answers it
 ```
 
 Projects and spaces are two views of the workspace, never mixed (the sidebar's Attention and Automation rows open a
@@ -140,8 +148,10 @@ external, and copies `layouts/`, `themes/` and each `mod.json` beside them.
 Live vibest state comes from one connection to vibestd's event stream (`GET /api/event`), owned through a lease by whichever
 top bar holds it (`WatchOwner` in `src/shared/vibest-source.ts`), which publishes it as the herdr shared values
 `vibest.environment.state` (projects, sessions, environments), `vibest.environment.harnesses` (each environment's harnesses), `vibest.environment.issues`
-(the latest issue rows), `vibest.environment.replies` (recent turn-end replies) and `vibest.hub` (every environment's open
-attention items and automations). The other mods read those values.
+(the latest issue rows), `vibest.environment.replies` (each session's latest turn-end reply), `vibest.hub` (every environment's
+open attention items and automations) and `vibest.hub-counts` (the two numbers the sidebar shows). The other mods read
+those values. The owner writes each value once when it starts and then only when that part changed (`VibestFeed.set` in
+`vibest-feed.ts`): herdr-app saves every shared value again on each write.
 Before applying events, the owner reads `environment.list`: the top-level `environmentId` identifies the local daemon,
 even with no projects, and `data` lists only peers. Each event carries its source `environmentId`. Sessions are keyed by
 `(environmentId, sessionId)`; environment names are display labels and need not be unique.

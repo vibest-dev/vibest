@@ -71,7 +71,7 @@ func TestDoctorRuntimeLinesStateEachRuntimeOnceWithItsFix(t *testing.T) {
 	}
 
 	none := runtimeReport()
-	if none.runtimeLines[0] != "- none loaded; agents have nowhere to run. Fix: vibest onboard" || none.verdict() != "✘ 1 issue: no runtime loaded. Run the Fix lines above." {
+	if none.runtimeLines[0] != "- none loaded; agents have nowhere to run. Fix: remove -vibest.runtime-herdr-core from plugins in "+pathJoin(unitHome, "vibest.json") || none.verdict() != "✘ 1 issue: no runtime loaded. Run the Fix lines above." {
 		t.Fatalf("%q %q", none.runtimeLines, none.verdict())
 	}
 }
@@ -145,7 +145,7 @@ func TestDoctorQueriesServerFormatsAllSectionsAndExits1OnIssues(t *testing.T) {
 		"GET /api/mcp":                                              `{"data":[],"cursor":{},"problems":["mcp.json mcpServers.docs is written for another tool; it is not loaded"]}`,
 		"GET /api/experimental/server/requests":                     `{"data":[{"method":"POST","route":"/api/inbox/take","status":204,"count":1200},{"method":"GET","route":"/api/session/:id","status":404,"count":3}],"cursor":{}}`,
 	}
-	startOnboardServer(t, h.home, func(method, path, _ string) (int, string) {
+	startScriptedServer(t, h.home, func(method, path, _ string) (int, string) {
 		if body, ok := routes[method+" "+path]; ok {
 			return 200, body
 		}
@@ -229,7 +229,7 @@ func doctorRoutes(version string) map[string]string {
 func runDoctorAgainst(t *testing.T, routes map[string]string) outcome {
 	t.Helper()
 	h := harnessWithHomeAndWorkdir(t)
-	startOnboardServer(t, h.home, func(method, path, _ string) (int, string) {
+	startScriptedServer(t, h.home, func(method, path, _ string) (int, string) {
 		if body, ok := routes[method+" "+path]; ok {
 			return 200, body
 		}

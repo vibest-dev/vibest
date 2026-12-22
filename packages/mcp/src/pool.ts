@@ -200,7 +200,6 @@ export const make = Effect.fn("McpPool.make")(function* (options?: { readonly ba
         name: input.name,
         config: input.config,
         directory: input.directory,
-        vibestHome: input.vibestHome,
         shared: true,
         clientInfo: input.clientInfo,
         services,

@@ -1,6 +1,6 @@
 import { expect, test } from "vitest"
 
-import { panelMode, panelVisibility } from "./layout-tree.ts"
+import { panelMode, panelVisibility, toggledPanelMode } from "./layout-tree.ts"
 
 test("full screen keeps a tab strip above either the chat or the panel", () => {
   const visible = (mode: Parameters<typeof panelVisibility>[0]) =>
@@ -17,4 +17,11 @@ test("full screen keeps a tab strip above either the chat or the panel", () => {
     const children = Object.entries(panelVisibility(mode)).map(([id, shown]) => ({ id, hidden: !shown }))
     expect(panelMode({ children })).toBe(mode)
   }
+})
+
+test("toggling the panel hides it from full-screen files and shows it beside a full-screen chat", () => {
+  expect(toggledPanelMode("panel")).toBe("hidden")
+  expect(toggledPanelMode("split")).toBe("hidden")
+  expect(toggledPanelMode("chat")).toBe("split")
+  expect(toggledPanelMode("hidden")).toBe("split")
 })

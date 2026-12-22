@@ -67,7 +67,7 @@ func setupHarnesses(client *api.Client, ui Ui, only *string) (int, error) {
 	}
 	for _, plan := range plans {
 		showPlan(plan, ui)
-		if !ui.AskConfirm("Apply this change to "+plan.File+"?", false) {
+		if !ui.AskConfirm("Apply this change to "+plan.File+"?", true) {
 			ui.WriteStdout(plan.File + " is unchanged; " + plan.Harness + " stays unavailable until you run vibest harness setup " + plan.Harness + ".")
 			continue
 		}

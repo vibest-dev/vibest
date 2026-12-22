@@ -13,7 +13,7 @@ import {
 } from "gpui-kit"
 import { checking, run, settings, spaces } from "herdr"
 
-import { openPanelTabContextMenu, processContextAction } from "../../shared/context-menu.ts"
+import { openPanelTabContextMenu } from "../../shared/context-menu.ts"
 import { controlName } from "../../shared/control-name.ts"
 import { readable, tabItem } from "../../shared/controls.ts"
 import { fileBadge, fileGlyph } from "../../shared/file-badge.ts"
@@ -356,10 +356,7 @@ export default class PanelTabs extends View {
       if (!followView()) followMain(page?.child ?? "terminals")
     }
 
-    const { chosen, member, key, groups, sessions } = panelProject()
-
-    if (!checking() && mode === "panel") processContextAction(groups, sessions, cx)
-
+    const { chosen, member, key } = panelProject()
     const state = readPanel(key)
     const { files, badges } = state
     const github = githubRepositories(member?.project.project.repositories ?? []).length > 0

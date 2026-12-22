@@ -9,7 +9,7 @@ import { harnessRowIcon, INLINE_ICON } from "../../shared/icon-button.ts"
 import { machineIcon } from "../../shared/machine-icons.ts"
 import { replacedMenu } from "../../shared/menu-overlay.ts"
 import { menuHeading, menuHint, menuLabel, menuRow, menuSeparator, menuSurface } from "../../shared/menu.ts"
-import type { StartPlace } from "../../shared/session-ui.ts"
+import { showTabs, type StartPlace } from "../../shared/session-ui.ts"
 import { META } from "../../shared/text-size.ts"
 import { type Theme, themeColors } from "../../shared/theme-colors.ts"
 import { CLEAR, CONTROL_INSET_X, RADIUS } from "../../shared/tokens.ts"
@@ -159,25 +159,30 @@ export default class VibestNewMenu extends View {
     this.close()
   }
 
-  startSpaceTerminal(spaceId: string | undefined): void {
+  closeToSpace(): void {
     this.close()
+    showTabs()
+  }
+
+  startSpaceTerminal(spaceId: string | undefined): void {
+    this.closeToSpace()
     run("tab.new", { space: spaceId })
   }
 
   startSpaceAgent(spaceId: string | undefined, name: string, argv: readonly string[]): void {
-    this.close()
+    this.closeToSpace()
     run("tab.new", { name, space: spaceId, argv: [...argv] })
   }
 
   startNewSpace(): void {
-    this.close()
+    this.closeToSpace()
     run("space.new")
   }
 
   openWorktreeDialog(action: "new" | "open", spaceId: string | undefined): void {
     const folder = panes().find((p) => p.focused)?.cwd
 
-    this.close()
+    this.closeToSpace()
     openOverlay({
       mod: "worktree",
       kind: "dialog",
