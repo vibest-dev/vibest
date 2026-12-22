@@ -82,6 +82,119 @@
         ],
         "additionalProperties": false
       },
+      "EnvironmentUpgradeFailedEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "EnvironmentUpgradeFailed"
+            ]
+          },
+          "message": {
+            "type": "string"
+          },
+          "action": {
+            "type": "string"
+          },
+          "actionBy": {
+            "$ref": "#/components/schemas/Error.ActionBy"
+          }
+        },
+        "required": [
+          "_tag",
+          "message"
+        ],
+        "additionalProperties": false
+      },
+      "InvalidCallerEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "InvalidCaller"
+            ]
+          },
+          "message": {
+            "type": "string"
+          },
+          "action": {
+            "type": "string"
+          },
+          "actionBy": {
+            "$ref": "#/components/schemas/Error.ActionBy"
+          },
+          "method": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "_tag",
+          "message",
+          "method"
+        ],
+        "additionalProperties": false
+      },
+      "ForbiddenEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "Forbidden"
+            ]
+          },
+          "message": {
+            "type": "string"
+          },
+          "action": {
+            "type": "string"
+          },
+          "actionBy": {
+            "$ref": "#/components/schemas/Error.ActionBy"
+          },
+          "method": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "_tag",
+          "message",
+          "method"
+        ],
+        "additionalProperties": false
+      },
+      "ServerUpgraded": {
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "version"
+        ],
+        "additionalProperties": false
+      },
+      "ServerUpgradeInput": {
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "string",
+            "description": "The vibest release to install"
+          },
+          "restartAgents": {
+            "type": "boolean",
+            "description": "Also restart the running agents on it"
+          }
+        },
+        "required": [
+          "version",
+          "restartAgents"
+        ],
+        "additionalProperties": false
+      },
       "ServerStoppingEncoded": {
         "type": "object",
         "properties": {
@@ -190,64 +303,6 @@
           "_tag",
           "expected",
           "actual"
-        ],
-        "additionalProperties": false
-      },
-      "InvalidCallerEncoded": {
-        "type": "object",
-        "properties": {
-          "_tag": {
-            "type": "string",
-            "enum": [
-              "InvalidCaller"
-            ]
-          },
-          "message": {
-            "type": "string"
-          },
-          "action": {
-            "type": "string"
-          },
-          "actionBy": {
-            "$ref": "#/components/schemas/Error.ActionBy"
-          },
-          "method": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "_tag",
-          "message",
-          "method"
-        ],
-        "additionalProperties": false
-      },
-      "ForbiddenEncoded": {
-        "type": "object",
-        "properties": {
-          "_tag": {
-            "type": "string",
-            "enum": [
-              "Forbidden"
-            ]
-          },
-          "message": {
-            "type": "string"
-          },
-          "action": {
-            "type": "string"
-          },
-          "actionBy": {
-            "$ref": "#/components/schemas/Error.ActionBy"
-          },
-          "method": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "_tag",
-          "message",
-          "method"
         ],
         "additionalProperties": false
       },
@@ -4415,6 +4470,19 @@
           "environmentId",
           "name",
           "notes"
+        ],
+        "additionalProperties": false
+      },
+      "EnvironmentUpgradeInput": {
+        "type": "object",
+        "properties": {
+          "restartAgents": {
+            "type": "boolean",
+            "description": "Also restart the agents running there on the new version"
+          }
+        },
+        "required": [
+          "restartAgents"
         ],
         "additionalProperties": false
       },
@@ -14018,6 +14086,9 @@
     "environment.connect": {
       "$ref": "#/components/schemas/EnvironmentInfo"
     },
+    "environment.upgrade": {
+      "$ref": "#/components/schemas/EnvironmentInfo"
+    },
     "environment.remove": {
       "$ref": "#/components/schemas/EnvironmentRemoved"
     },
@@ -17349,6 +17420,9 @@
     },
     "server.stop": {
       "$ref": "#/components/schemas/ServerStopped"
+    },
+    "server.upgrade": {
+      "$ref": "#/components/schemas/ServerUpgraded"
     },
     "Doctor": {
       "type": "object",
