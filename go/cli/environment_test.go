@@ -13,7 +13,7 @@ import (
 
 func TestEnvironmentLsAndRemovePrintTheBody(t *testing.T) {
 	h := newHarness(t, false)
-	environments := `{"data":[{"name":"mini","target":{"type":"ssh","destination":"u@mini"},"environmentId":"` + peerEnvironmentID + `","status":"connected","version":"0.1","runtimes":[{"runtime":"hc","status":"online"}],"here":[{"runtime":"hc","visible":true,"as":"mini"}],"notes":[]}],"cursor":{},"environmentId":"` + localEnvironmentID + `"}`
+	environments := `{"data":[{"name":"mini","target":{"type":"ssh","destination":"u@mini"},"environmentId":"` + peerEnvironmentID + `","status":"connected","version":"0.1","runtimes":[{"runtime":"hc","status":"online"}],"here":[{"runtime":"hc","visible":true,"as":"mini"}],"notes":[]}],"cursor":{},"environmentId":"` + localEnvironmentID + `","guests":[]}`
 	done := configServe(t, h.sock, 2, func(request testkit.Request) (string, string, string) {
 		switch request.Route {
 		case "/api/server/ping":
@@ -41,7 +41,7 @@ func TestEnvironmentLsAndRemovePrintTheBody(t *testing.T) {
 func TestEnvironmentAddPrintsTheEnvironmentAndItsNotes(t *testing.T) {
 	h := newHarness(t, false)
 	added := `{"environment":{"name":"mini","environmentId":"` + peerEnvironmentID + `","target":{"type":"ssh","destination":"user@host"},"status":"connected","version":"0.2.0"},"notes":[{"plugin":null,"message":"ok","fix":null},{"plugin":"vibest.hc","message":"warn","fix":"run hc"}]}`
-	page := `{"environmentId":"` + localEnvironmentID + `","data":[{"name":"mini","environmentId":"` + peerEnvironmentID + `","target":{"type":"ssh","destination":"user@host"},"status":"connected","runtimes":[{"runtime":"hc","status":"online"}]}],"cursor":{}}`
+	page := `{"environmentId":"` + localEnvironmentID + `","data":[{"name":"mini","environmentId":"` + peerEnvironmentID + `","target":{"type":"ssh","destination":"user@host"},"status":"connected","runtimes":[{"runtime":"hc","status":"online"}]}],"cursor":{},"guests":[]}`
 	out, reqs := h.mockScript(t, []string{"environment", "add", "mini", "user@host"}, ok200(pingWith("0.0.1", `"projectClone":true`)), ok200(added), ok200(page))
 	configWant(t, out, 0, added+"\n", "")
 	if len(reqs) != 3 || reqs[1].Method != "POST" || reqs[1].Route != "/api/environment" || reqs[1].Body != `{"name":"mini","target":{"type":"ssh","destination":"user@host"}}` || reqs[2].Method != "GET" || reqs[2].Route != "/api/environment" {
@@ -56,6 +56,24 @@ func TestEnvironmentAddPrintsTheEnvironmentAndItsNotes(t *testing.T) {
 	}
 }
 
+func TestEnvironmentAddTakesOneAddressOrOneCode(t *testing.T) {
+	h := newHarness(t, false)
+	for _, args := range [][]string{
+		{"--ssh", "user@host", "--invite", "vbi1_abc"},
+		{"user@host", "--invite", "vbi1_abc"},
+		{"user@host", "--ssh", "user@host"},
+	} {
+		out := h.run(t, append([]string{"environment", "add", "mini"}, args...))
+		if out.Code != 2 || !strings.HasPrefix(out.Stderr, "InvalidInput: give only one of --ssh <address>, <address> and --invite <code>\n") || strings.Contains(out.Stderr, "vbi1_") {
+			t.Errorf("%q: %+v", args, out)
+		}
+	}
+	for _, args := range [][]string{{"vbi1_abc"}, {"--ssh", "vbi1_abc"}} {
+		out := h.run(t, append([]string{"environment", "add", "mini"}, args...))
+		configWant(t, out, 1, "", "InvalidInput: that is an invite code, not an ssh address; run vibest environment add mini --invite <code>\n")
+	}
+}
+
 func TestEnvironmentLoginFindsTheSavedTargetByUUIDAndReconnectsLocally(t *testing.T) {
 	h := newHarness(t, false)
 	t.Setenv("PATH", h.dir)
@@ -63,7 +81,7 @@ func TestEnvironmentLoginFindsTheSavedTargetByUUIDAndReconnectsLocally(t *testin
 case "$*" in *' -- user@host exit') exit 0;; *) exit 1;; esac
 `)
 	peer := `{"name":"mini","environmentId":"` + peerEnvironmentID + `","target":{"type":"ssh","destination":"user@host"},"status":"connected"}`
-	page := `{"environmentId":"` + localEnvironmentID + `","data":[` + peer + `],"cursor":{}}`
+	page := `{"environmentId":"` + localEnvironmentID + `","data":[` + peer + `],"cursor":{},"guests":[]}`
 	out, reqs := h.mockScript(t, []string{"environment", "login", peerEnvironmentID}, ok200(fullPing()), ok200(page), ok200(peer))
 	if out.Code != 0 || len(reqs) != 3 || reqs[1].Route != "/api/environment" || reqs[2].Method != "POST" || reqs[2].Route != "/api/environment/"+peerEnvironmentID+"/connect" || reqs[2].Headers[sock.HeaderEnvironmentID] != "" {
 		t.Fatalf("%+v %+v", out, reqs)
@@ -119,8 +137,9 @@ func TestEnvironmentAddOffersHCOnlyWhenNoRuntimeIsOnline(t *testing.T) {
 		{name: "a runtime online there", added: answer("connected", `{"runtime":"herdr","status":"online"}`), hc: "/bin/hc", install: true, interactive: true},
 		{name: "not connected", added: answer("needs_login", ""), hc: "/bin/hc", install: true},
 		{name: "none, yes on a terminal", added: none, hc: "/bin/hc", interactive: true, input: "y\n", ran: true},
-		{name: "none, the default no on a terminal", added: none, hc: "/bin/hc", interactive: true, input: "\n", note: command},
-		{name: "none, no terminal, no --install", added: none, hc: "/bin/hc", note: command + " copies this machine's hc there, as vibest environment add mb u@b --install does when adding"},
+		{name: "none, Enter on a terminal", added: none, hc: "/bin/hc", interactive: true, input: "\n", ran: true},
+		{name: "none, no on a terminal", added: none, hc: "/bin/hc", interactive: true, input: "n\n", note: command},
+		{name: "none, no terminal, no --install", added: none, hc: "/bin/hc", note: command + " copies this machine's hc there, as vibest environment add mb --ssh u@b --install does when adding"},
 		{name: "none, --install", added: none, hc: "/bin/hc", install: true, ran: true},
 		{name: "none, no hc here to copy", added: none, install: true, note: hcInstallScript + ", then run " + command},
 	} {

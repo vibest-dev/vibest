@@ -6,7 +6,9 @@ import { type HcTerminal, KIND, LABEL } from "./terminal-runtime.ts"
 
 type Hc = Pick<HcClient, "call">
 
-type Event = VibestPlugin.Environment.Info
+type Event = VibestPlugin.Environment.Info & { readonly target: { readonly type: "ssh" } }
+
+const overSsh = (event: VibestPlugin.Environment.Info): event is Event => event.target.type === "ssh"
 
 type Held = ReadonlyMap<VibestPlugin.Environment.Id, Event>
 
@@ -353,7 +355,13 @@ export const mirror = (
 ): Effect.Effect<void, never, Scope.Scope> =>
   Effect.gen(function* () {
     const machines = lifecycle(hc, startFix)
-    yield* environment.hook("connect.after", machines.connect, { runtime: KIND })
-    yield* environment.hook("remove.after", machines.remove, { runtime: KIND })
+    yield* environment.hook(
+      "connect.after",
+      (event) => (overSsh(event) ? machines.connect(event) : Effect.succeed([])),
+      { runtime: KIND },
+    )
+    yield* environment.hook("remove.after", (event) => (overSsh(event) ? machines.remove(event) : Effect.succeed([])), {
+      runtime: KIND,
+    })
     yield* resets.pipe(Stream.runForEach(machines.reset), Effect.forkScoped)
   })
