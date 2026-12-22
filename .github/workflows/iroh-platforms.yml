@@ -4,7 +4,7 @@ name: Iroh platforms
 on:
   push:
     branches: [feat/environment-invite]
-    paths: [.github/workflows/iroh-platforms.yml]
+    paths: [.github/workflows/iroh-platforms.yml, packages/cli/script/build.ts]
 
 permissions:
   contents: read
