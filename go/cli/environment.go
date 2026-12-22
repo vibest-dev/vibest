@@ -47,7 +47,7 @@ func environmentCommand() *Command {
 					{ID: "name", Help: "A display name for this environment, not its routing ID", ValueName: "name", Required: true},
 					{ID: "address", Help: "The same as --ssh <address>", ValueName: "address"},
 					{ID: "ssh", Long: "ssh", Help: "Connect over ssh to this address: user@host, user@host:port, or a Host from the ssh config", ValueName: "address"},
-					{ID: "invite_code", Long: inviteCodeFlag, Help: "Connect with the code vibest environment invite printed on that machine. With only a name, add asks for the code in a terminal, which keeps it out of the shell history", ValueName: "code"},
+					{ID: "invite", Long: inviteFlag, Help: "Connect with the code vibest environment invite printed on that machine. With only a name, add asks for the code in a terminal, which keeps it out of the shell history", ValueName: "code"},
 					{ID: "install", Long: "install", Help: "With an ssh address only. Install without asking: when vibest is missing there or older than this one, this version of vibest (without a terminal, add fails instead); when the environment has no terminal runtime, this machine's hc, copied with hc machine add --install (without a terminal, add only names the command)", Action: SetTrue},
 				},
 				Run:    environmentAdd,
@@ -138,7 +138,7 @@ func environmentInvite(m *Matches) int {
 		if err != nil {
 			return 1, err
 		}
-		WriteStdoutLine("vibest environment add " + invited.Name + " --" + inviteCodeFlag + " " + invited.Code)
+		WriteStdoutLine("vibest environment add " + invited.Name + " --" + inviteFlag + " " + invited.Code)
 		notice("Run it on the other machine. The code gives control of this machine; it works once, within 10 minutes")
 		return 0, nil
 	})
@@ -150,7 +150,7 @@ func environmentRevoke(m *Matches) int {
 }
 
 const (
-	inviteCodeFlag   = "invite-code"
+	inviteFlag       = "invite"
 	inviteCodePrefix = "vbi1_"
 )
 
@@ -158,10 +158,10 @@ func environmentAddByCode(m *Matches, name string) int {
 	if m.Flag("install") {
 		return exitText("InvalidInput: --install works only with --ssh <address>; an invite code comes from a machine that already runs vibest")
 	}
-	code, given := m.Value("invite_code")
+	code, given := m.Value("invite")
 	if !given {
 		if !isTerminal(os.Stdin.Fd()) {
-			return exitText("InvalidInput: give --ssh <address>, or --" + inviteCodeFlag + " <code> with the code vibest environment invite prints on the other machine")
+			return exitText("InvalidInput: give --ssh <address>, or --" + inviteFlag + " <code> with the code vibest environment invite prints on the other machine")
 		}
 		typed, err := readSecret("Invite code (from vibest environment invite on " + name + ")")
 		if err != nil {
@@ -179,9 +179,9 @@ func environmentAdd(m *Matches) int {
 	}
 	target, overSSH := m.Value("ssh")
 	address, plain := m.Value("address")
-	_, byCode := m.Value("invite_code")
+	_, byCode := m.Value("invite")
 	if overSSH && plain || (overSSH || plain) && byCode {
-		return invalidInput(m, "give only one of --ssh <address>, <address> and --"+inviteCodeFlag+" <code>")
+		return invalidInput(m, "give only one of --ssh <address>, <address> and --"+inviteFlag+" <code>")
 	}
 	if plain {
 		target = address
@@ -190,7 +190,7 @@ func environmentAdd(m *Matches) int {
 		return environmentAddByCode(m, name)
 	}
 	if strings.HasPrefix(target, inviteCodePrefix) {
-		return exitText("InvalidInput: that is an invite code, not an ssh address; run vibest environment add " + name + " --" + inviteCodeFlag + " <code>")
+		return exitText("InvalidInput: that is an invite code, not an ssh address; run vibest environment add " + name + " --" + inviteFlag + " <code>")
 	}
 	payload := api.EnvironmentAddRequest{Name: name, Target: api.EnvironmentDestination{Ssh: &api.EnvironmentDestinationSsh{Destination: target}}}
 	return runVibest(m, func(client *api.Client, _ api.PingResult) (int, error) {

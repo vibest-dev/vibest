@@ -21,7 +21,7 @@ GitLab and Bitbucket. A checkout with no network remote cannot be used for a rem
 ## M25. Adding an environment with an invite code
 
 For two machines with no SSH between them. The user runs `vibest environment invite` on B. It prints one command,
-`vibest environment add <B's name> --invite-code <code>`, and a line saying the code gives control of B. The user runs that command on
+`vibest environment add <B's name> --invite <code>`, and a line saying the code gives control of B. The user runs that command on
 A and B is added as in M1, connected, over an encrypted peer-to-peer connection ([iroh](https://www.iroh.computer/)):
 direct when the networks allow it, through a relay server otherwise. `vibest environment add <name>` alone asks
 for the code in the terminal, so it stays out of the shell's history; without a terminal it fails. A code given as an SSH
