@@ -145,12 +145,11 @@ export default class Spaces {
     }
     this.folded = new Set(viewState.foldedMachines.get())
     this.refreshMachines(cx)
-    cx.timer.every(15000, (cx) => {
-      if (window()?.visible) this.refreshMachines(cx)
-    })
-    // Refresh only when the refs could have changed (see `due`).
     cx.timer.every(250, (cx) => {
-      if (window()?.visible) this.checkNew(cx)
+      if (!window()?.visible) return
+      if (Date.now() - this.machinesAt >= 15000) this.refreshMachines(cx)
+      // Refresh only when the refs could have changed (see `due`).
+      this.checkNew(cx)
     })
   }
 
@@ -220,6 +219,7 @@ export default class Spaces {
   }
 
   refreshMachines(cx) {
+    this.machinesAt = Date.now()
     cx.spawn(async (cx) => {
       try {
         const r = await hc(["machine", "ls", "--json"])

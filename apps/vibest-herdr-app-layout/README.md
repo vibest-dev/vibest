@@ -197,8 +197,8 @@ branch, else `origin/main`; without any of them the panel says the comparison is
 checkout on this machine, the panel reads it again every 2 to 3 seconds.
 
 Overview, Files, Changes and PRs read git, folders and GitHub only while their tab is on screen and the window is visible
-(`panelShows` in `panel-tabs.ts`); Spaces looks at git and the machines only while the window is visible. Each reads
-again when it comes back.
+(`panelShows` in `panel-tabs.ts`); Spaces looks at git and the machines only while the window is visible. When a tab
+or the window comes back, whatever is due or has changed in the meantime is read at once.
 
 The Agents panel reads the shown project's issues, project info (`issue.list`, `project.current`) and notes when the
 shown project changes, one of the panel's own tabs is opened, the project itself changes, or the connection to vibestd

@@ -44,10 +44,9 @@ import { type Theme, themeColors } from "../../shared/theme-colors.ts"
 import { panelDivider, RADIUS, RADIUS_SMALL } from "../../shared/tokens.ts"
 import { Breadcrumbs } from "./breadcrumbs.ts"
 import { REPO_FILES_LIMIT } from "./file-index.ts"
-import { Folder } from "./folder.ts"
+import { Folder, REFRESH_MS } from "./folder.ts"
 import { PER_FOLDER, TOTAL } from "./tree.ts"
 
-const REFRESH_MS = 10_000
 const TOOLBAR_H = 44
 const TREE_ROW_H = 29
 const TREE_INDENT = 16
@@ -806,7 +805,7 @@ export default class Files extends View {
     const folder = this.folder
 
     if (!checking() && panelShows(FILE_CHILD)) {
-      if (folder.moved() || folder.stale(REFRESH_MS)) folder.refresh(cx)
+      if (folder.moved() || folder.due()) folder.refresh(cx)
 
       if (this.filter.trim() !== "") folder.ensureAllFiles(cx)
     }
