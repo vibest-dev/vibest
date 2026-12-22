@@ -1,7 +1,7 @@
 import { AttentionStore } from "@vibest/core/attention/store"
 import { AutomationStore } from "@vibest/core/automation"
 import { type BusEvent } from "@vibest/core/bus"
-import { archived, terminalOf } from "@vibest/core/database/rows"
+import { archived } from "@vibest/core/database/rows"
 import { ListScope } from "@vibest/core/environment/remote"
 import { Harness, harnessGet } from "@vibest/core/harness"
 import { Harnesses } from "@vibest/core/harness/registry"
@@ -16,11 +16,15 @@ import type { EventStream } from "@vibest/schema/event-stream"
 import { ProjectId } from "@vibest/schema/id"
 import { pageOf, sessionTie, type PageRequest, type Paged } from "@vibest/schema/page"
 import type { Session as SessionSchema } from "@vibest/schema/session"
-import { canonicalTarget, type TerminalTarget } from "@vibest/schema/terminal"
 import { LayerNode } from "@vibest/util/layer-node"
 import { Context, Effect, Layer, Predicate } from "effect"
 
 export const change = (event: EventStream.Change): EventStream.Change => event
+
+export interface SlowRead {
+  readonly types: ReadonlyArray<EventStream.ViewType>
+  readonly read: Effect.Effect<ReadonlyArray<EventStream.Change>>
+}
 
 type Created = { readonly createdAt: number; readonly sessionId: string; readonly environmentId: string }
 
@@ -91,7 +95,12 @@ const make = Effect.gen(function* () {
   const listed = (scope: ListScope, stopped: boolean, unarchived = false, page?: PageRequest) =>
     sessions.list({ ...filterOf(scope), stopped, unarchived, ...(page !== undefined && { page }) })
 
-  const watchSession = (id: string, info: boolean) =>
+  const watchStatus = (id: SessionSchema.Id) =>
+    Effect.map(sessions.lastStatus(id), (status) =>
+      status === undefined ? [] : [change({ type: "session.status", data: { status } })],
+    )
+
+  const watchSession = (id: string) =>
     Effect.gen(function* () {
       const identity = yield* sessionStore.sessionIdentity(id)
 
@@ -106,13 +115,18 @@ const make = Effect.gen(function* () {
 
       if (row === undefined || archived(row)) return [removed]
 
-      const status = change({ type: "session.status", data: { status: yield* sessions.status(identity.id) } })
-
-      if (!info) return [status]
       const [session] = yield* sessions.list({ ids: [identity.id], stopped: true })
 
-      return session === undefined ? [status] : [change({ type: "session.updated", data: { session } }), status]
-    }).pipe(Effect.catchTag("SessionNotFound", () => Effect.succeed([])))
+      return session === undefined
+        ? []
+        : [change({ type: "session.updated", data: { session } }), ...(yield* watchStatus(identity.id))]
+    })
+
+  const readGit = (id: SessionSchema.Id) =>
+    sessions.status(id).pipe(
+      Effect.catchTag("SessionNotFound", () => Effect.void),
+      Effect.as([]),
+    )
 
   const watchProject = (id: ProjectId) =>
     Effect.gen(function* () {
@@ -160,25 +174,11 @@ const make = Effect.gen(function* () {
       ),
     )
 
-  const sessionsAt = (runtime: string, target: TerminalTarget) =>
-    Effect.gen(function* () {
-      const rows = yield* sessionStore.listSessions()
-      const wanted = canonicalTarget(target)
-
-      return rows
-        .filter((row) => {
-          const t = terminalOf(row)
-
-          return t !== null && t.runtime === runtime && canonicalTarget(t.target) === wanted
-        })
-        .map((row) => row.id)
-    })
-
   const watchDeltas = (events: ReadonlyArray<BusEvent>) =>
     Effect.gen(function* () {
       const projectIds = new Set<ProjectId>()
       const sessionIds = new Set<string>()
-      const statusIds = new Set<string>()
+      const gitIds = new Set<SessionSchema.Id>()
       const harnessIds = new Set<string>()
       const issues = new Map<string, { readonly projectId: string; readonly issueId: string }>()
       const attention = new Map<string, { readonly projectId: string; readonly attentionId: string }>()
@@ -196,12 +196,9 @@ const make = Effect.gen(function* () {
           attention.set(event.data.attentionId, event.data)
         else if (event.type === "automation.changed") automations.set(event.data.automationId, event.data)
         else if (event.type === "session.changed") sessionIds.add(event.data.sessionId)
+        else if (event.type === "session.git.changed") gitIds.add(event.data.sessionId)
         else if (event.type === "harness.changed") harnessIds.add(event.data.harness)
         else if (event.type === "project.changed") projectIds.add(ProjectId.make(event.data.projectId))
-        else if (event.type === "terminal.exited")
-          for (const id of yield* sessionsAt(event.data.runtime, event.data.terminal)) sessionIds.add(id)
-        else if (event.type === "terminal.state")
-          for (const id of yield* sessionsAt(event.data.runtime, event.data.terminal)) statusIds.add(id)
         else if (event.type === "session.transcript.changed")
           passed.push(change({ type: event.type, data: event.data }))
         else if (event.type === "runtime.changed") {
@@ -214,18 +211,30 @@ const make = Effect.gen(function* () {
         }
       }
 
-      for (const id of sessionIds) statusIds.delete(id)
-
-      return [
-        ...(yield* Effect.forEach(sessionIds, (id) => watchSession(id, true))).flat(),
-        ...(yield* Effect.forEach(statusIds, (id) => watchSession(id, false))).flat(),
-        ...(yield* Effect.forEach(projectIds, watchProject)).flat(),
-        ...(yield* Effect.forEach(harnessIds, watchHarness)).flat(),
+      const rows = [
+        ...(yield* Effect.forEach(sessionIds, watchSession)).flat(),
+        ...(yield* Effect.forEach(gitIds, watchStatus)).flat(),
         ...(yield* Effect.forEach(issues.values(), watchIssue)).flat(),
         ...(yield* Effect.forEach(attention.values(), watchAttention)).flat(),
         ...(yield* Effect.forEach(automations.values(), watchAutomation)).flat(),
         ...passed,
       ]
+
+      const slow = new Map<string, SlowRead>()
+
+      for (const row of rows)
+        if (row.type === "session.updated")
+          slow.set(row.data.session.sessionId, {
+            types: ["session.status"],
+            read: readGit(row.data.session.sessionId),
+          })
+
+      for (const id of projectIds)
+        slow.set(id, { types: ["project.updated", "project.removed"], read: watchProject(id) })
+
+      for (const id of harnessIds) slow.set(id, { types: ["harness.updated"], read: watchHarness(id) })
+
+      return { rows, slow }
     })
 
   const statuses = (scope: ListScope) => sessions.statuses(filterOf(scope))

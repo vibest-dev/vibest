@@ -72,8 +72,10 @@ describe.concurrent("Session", () => {
       yield* TestClock.adjust("10 seconds")
       assert.strictEqual((yield* sessions.inMemory).tracked, 2)
       assert.deepInclude(yield* sessionStore.getSession(id), { status: "idle" })
+      yield* sessions.status(id)
+      assert.strictEqual((yield* (yield* SessionLive.Service).size).gits, 1)
       yield* sessions.archive(id)
-      assert.strictEqual((yield* (yield* SessionLive.Service).size).statuses, entryStatuses)
+      assert.deepInclude(yield* (yield* SessionLive.Service).size, { statuses: entryStatuses, gits: 0 })
       yield* untilVirtual(sessions.inMemory, atMostEntryTracked)
     }),
     { hooked: ["pi"] },
