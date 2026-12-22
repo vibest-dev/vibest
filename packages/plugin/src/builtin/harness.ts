@@ -1,3 +1,4 @@
+import { shellQuote } from "@vibest/schema/layout"
 import type { SubscriptionAccount, SubscriptionLimit } from "@vibest/schema/subscription"
 import type { Transcript } from "@vibest/schema/transcript"
 import { Effect, Predicate, type Schema, type Types } from "effect"
@@ -94,6 +95,7 @@ export interface HarnessDefinition {
   readonly checkProvider?: (provider: string | null) => string | undefined
   readonly launchArgs: (input: LaunchInput) => ReadonlyArray<string>
   readonly launchEnv?: (input: LaunchInput) => Readonly<Record<string, string>>
+  readonly defaultEnv?: Readonly<Record<string, string>>
   readonly models: ModelLister
   readonly setup?: Setup
   readonly version?: HarnessVersion
@@ -131,7 +133,10 @@ export interface HarnessDomain {
   readonly transform: Transform<HarnessEditor>
 }
 
-const CLI_FIRST_ON_PATH = 'PATH=${VIBEST_CLI_PATH%/*}:$PATH exec "$@"'
+const CLI_FIRST_ON_PATH = "PATH=${VIBEST_CLI_PATH%/*}:$PATH "
+
+const setUnlessSet = ([key, value]: readonly [string, string]) =>
+  `[ -n "\${${key}+set}" ] || export ${key}=${shellQuote(value)}; `
 
 export const harnessArgv = (definition: HarnessDefinition, input: LaunchInput, message?: string) => {
   const argv = [
@@ -140,7 +145,12 @@ export const harnessArgv = (definition: HarnessDefinition, input: LaunchInput, m
     ...(message === undefined ? [] : [...definition.promptArgs, message]),
   ]
 
-  return input.env.VIBEST_CLI_PATH === undefined ? argv : ["sh", "-c", CLI_FIRST_ON_PATH, "sh", ...argv]
+  const before = [
+    ...Object.entries(definition.defaultEnv ?? {}).map(setUnlessSet),
+    ...(input.env.VIBEST_CLI_PATH === undefined ? [] : [CLI_FIRST_ON_PATH]),
+  ].join("")
+
+  return before === "" ? argv : ["sh", "-c", `${before}exec "$@"`, "sh", ...argv]
 }
 
 export const harnessEnv = (

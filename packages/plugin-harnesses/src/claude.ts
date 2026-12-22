@@ -93,6 +93,7 @@ export const claude: Harness.HarnessDefinition = {
   startup: claudeStartup,
   delivery: "pull",
   promptArgs: ["--"],
+  defaultEnv: { CLAUDE_BASH_MAINTAIN_PROJECT_WORKING_DIR: "1" },
   version: { min: "2.1.333" },
   selfUpdate: { args: ["update"], paths: ["/.local/share/claude/"] },
   checkProvider: noProvider("claude"),

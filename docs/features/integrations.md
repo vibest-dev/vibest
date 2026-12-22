@@ -26,6 +26,8 @@ Pi's `trust.json`. Any other folder is left to Pi.
 
 A real Claude session started by vibest runs vibest's plugin beside plugins installed in its configuration: an
 installed plugin's session-start hook runs too, and the reply is the execution's reply.
+Every Claude start, resume and restart sets `CLAUDE_BASH_MAINTAIN_PROJECT_WORKING_DIR=1` unless the person's environment, the
+session's `--env` or Claude's own settings set it, so a `cd` in one command does not move the session.
 
 ## I6. The user's harness configuration is untouched
 

@@ -67,6 +67,23 @@ describe("HarnessAdapter", () => {
     assert.strictEqual(run.stdout.toString().trim(), "/opt/vibest/bin:/usr/bin:/bin")
   })
 
+  it("claude returns to its start directory after each command, new or resumed, unless the person's environment says otherwise; pi's start does not change", () => {
+    const seen = (harness: Harness.HarnessDefinition, resume: boolean, own: Record<string, string>) => {
+      const env = { ...input.env, VIBEST_CLI_PATH: "/opt/vibest/bin/vibest" }
+      const argv = Harness.harnessArgv(harness, { ...input, resume, env })
+      const print = ["sh", "-c", 'printf %s "${CLAUDE_BASH_MAINTAIN_PROJECT_WORKING_DIR-unset}"']
+      const [file, ...args] = [...argv.slice(0, argv.indexOf(harness.binary)), ...print]
+
+      return childProcess.spawnSync(file!, args, { env: { PATH: "/usr/bin:/bin", ...env, ...own } }).stdout.toString()
+    }
+
+    for (const resume of [false, true]) {
+      assert.strictEqual(seen(claude, resume, {}), "1")
+      assert.strictEqual(seen(claude, resume, { CLAUDE_BASH_MAINTAIN_PROJECT_WORKING_DIR: "0" }), "0")
+      assert.strictEqual(seen(pi, resume, {}), "unset")
+    }
+  })
+
   it("claude gets its project folder through --settings additionalDirectories and Read/Edit rules, never --add-dir", () => {
     const argv = Harness.harnessArgv(claude, input, message)
     assert.notInclude(argv, "--add-dir")
