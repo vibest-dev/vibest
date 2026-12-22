@@ -1,38 +1,18 @@
 import { VibestApi } from "@vibest/protocol/api"
-import { MISMATCH_ACTION, protocolMismatch, sessionHeaders } from "@vibest/protocol/protocol"
+import { sessionHeaders } from "@vibest/protocol/protocol"
 import { PROJECT_HEADER, PROTOCOL_HEADER } from "@vibest/schema/headers"
-import { Layout, VibestCommand, shellQuote } from "@vibest/schema/layout"
+import { Layout } from "@vibest/schema/layout"
 import type { Server } from "@vibest/schema/server"
 import { PROTOCOL } from "@vibest/schema/version"
-import {
-  Cause,
-  Config,
-  Data,
-  Duration,
-  Effect,
-  Exit,
-  FileSystem,
-  Option,
-  Path,
-  Predicate,
-  Schedule,
-  Schema,
-  Stream,
-} from "effect"
+import { Cause, Config, Data, Duration, Effect, Exit, Option, Path, Predicate, Schema } from "effect"
 import { HttpApiClient } from "effect/http-api"
-import { ChildProcess, ChildProcessSpawner } from "effect/process"
 
 import { SocketConnector } from "./socket-connector.ts"
 import { applyRequestHeaders, HttpConnector, withHeaders } from "./unix-http.ts"
 
 export { HttpConnector, withHeaders, withStreamHeaders } from "./unix-http.ts"
 
-export type ClientServices =
-  | Layout
-  | Path.Path
-  | ChildProcessSpawner.ChildProcessSpawner
-  | SocketConnector.Service
-  | HttpConnector.Service
+export type ClientServices = Layout | Path.Path | SocketConnector.Service | HttpConnector.Service
 
 export const SHUTDOWN_DEADLINE = Duration.seconds(10)
 export const SHUTDOWN_FLUSH = Duration.millis(1_500)
@@ -50,40 +30,6 @@ export const stopByHand = (socket: string, pid: number | undefined) => {
     `To replace it, check that \`ps -p ${p} -o command=\` shows vibestd run by vibest (\`…/bin/vibest\` or \`…/libexec/vibestd\`)${pid === undefined ? " (its PID is in vibestd.json next to the socket, not verified)" : ""},`,
     `stop it yourself with \`kill -TERM ${p}\`, wait until \`vibest server status\` shows it stopped on ${socket}, then run: vibest server start`,
   ].join(" ")
-}
-
-export const described = (version: string, identity: Server.Identity) =>
-  `vibestd ${version || "unknown"} (pid ${identity.pid ?? "unknown"}, ${identity.command ? identity.command.map(shellQuote).join(" ") : "command unknown"})`
-
-export class IncompatibleServer extends Schema.TaggedError<IncompatibleServer>()("IncompatibleServer", {
-  socket: Schema.String,
-  serverVersion: Schema.String,
-  serverProtocol: Schema.NullOr(Schema.Number),
-  server: Schema.Struct({
-    pid: Schema.optional(Schema.Number),
-    instance: Schema.optional(Schema.String),
-    command: Schema.optional(Schema.Array(Schema.String)),
-    startedAt: Schema.optional(Schema.Number),
-  }),
-  client: Schema.Struct({ version: Schema.String, command: Schema.Array(Schema.String) }),
-}) {
-  override get message() {
-    const got = this.serverProtocol === null ? "no protocol" : `protocol ${this.serverProtocol}`
-    const self = `vibest ${this.client.version} (${this.client.command.map(shellQuote).join(" ")})`
-    const byHand = stopByHand(this.socket, this.server.pid).replace(/^To replace it, /, "")
-
-    if (this.serverProtocol !== null && this.serverProtocol > PROTOCOL)
-      return `${self} speaks protocol ${PROTOCOL}, older than ${described(this.serverVersion, this.server)} on ${this.socket}, which speaks ${got}. Run ${MISMATCH_ACTION} (again, if this was ${MISMATCH_ACTION}): the newest vibest finishes the update. To keep vibest ${this.client.version} instead (\`vibest server restart\` cannot, as vibestd refuses this older protocol): ${byHand}.`
-
-    const mismatch = protocolMismatch(
-      PROTOCOL,
-      this.serverProtocol ?? 0,
-      this.serverVersion || "unknown",
-      this.client.version,
-    )
-
-    return `${mismatch.message}. ${described(this.serverVersion, this.server)} on ${this.socket} speaks ${got}; ${self} speaks protocol ${PROTOCOL}. If \`vibest server restart\` cannot replace it: ${byHand}. A package-version difference alone does not require a restart.`
-  }
 }
 
 export const connect = (socket: string) =>
@@ -196,12 +142,6 @@ export const probe = (socket: string) =>
     Effect.orElseSucceed(() => false),
   )
 
-export const awaitServer = (socket: string) =>
-  probe(socket).pipe(
-    Effect.repeat({ until: (up) => up, schedule: Schedule.spaced("200 millis") }),
-    Effect.timeoutOrElse({ duration: SERVER_START_TIMEOUT, orElse: () => Effect.succeed(false) }),
-  )
-
 export const accepts = (socket: string) =>
   Effect.flatMap(SocketConnector.Service, (dial) => dial(socket)).pipe(
     Effect.flatMap((s) => s.reader),
@@ -211,133 +151,16 @@ export const accepts = (socket: string) =>
     Effect.timeoutOrElse({ duration: "1 second", orElse: () => Effect.succeed(true) }),
   )
 
-export const incompatibleServer = (
-  socket: string,
-  ping: Server.Info,
-  client: { readonly version: string; readonly command: ReadonlyArray<string> },
-) =>
-  ping.protocol === PROTOCOL
-    ? undefined
-    : new IncompatibleServer({
-        socket,
-        serverVersion: ping.version,
-        serverProtocol: ping.protocol ?? null,
-        server: { pid: ping.pid, instance: ping.instance, command: ping.command, startedAt: ping.startedAt },
-        client,
-      })
-
-export const spawnServer = (command: ReadonlyArray<string>) =>
+export const withVibest = <A, E, R>(claim: Claim, f: (client: VibestClient) => Effect.Effect<A, E, R>) =>
   Effect.gen(function* () {
     const layout = yield* Layout
-    const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
-    yield* Effect.gen(function* () {
-      const handle = yield* spawner.spawn(
-        ChildProcess.make(
-          "sh",
-          [
-            "-c",
-            'mkdir -p "$1" && log=$2 && shift 2 && { "$@" >>"$log" 2>&1 & }',
-            "sh",
-            layout.home,
-            layout.log,
-            ...command,
-            "server",
-            "start",
-          ],
-          {
-            cwd: "/",
-            detached: true,
-            extendEnv: true,
-            stdin: "ignore",
-            stdout: "ignore",
-            stderr: "pipe",
-          },
-        ),
-      )
+    const up = yield* pinged(layout.socket)
 
-      yield* handle.unref
-
-      const [said, code] = yield* Effect.all([Stream.mkString(Stream.decodeText(handle.stderr)), handle.exitCode], {
-        concurrency: "unbounded",
+    if (Option.isNone(up))
+      return yield* new ServerUnavailable({
+        socket: layout.socket,
+        message: `vibestd is unreachable on ${layout.socket} (not running, or this process may not connect to its socket); check it with vibest server status, or start it with vibest server start`,
       })
 
-      if (code !== 0)
-        return yield* Effect.fail(new Error(`vibestd was not started (exit ${code}): ${said.trim() || "no output"}`))
-    }).pipe(
-      Effect.scoped,
-      Effect.mapError((e) => new ServerUnavailable({ socket: layout.socket, message: e.message })),
-    )
-  })
-
-export const startServer = Effect.gen(function* () {
-  const layout = yield* Layout
-  const fs = yield* FileSystem.FileSystem
-
-  const logAt = yield* fs.stat(layout.log).pipe(
-    Effect.map((info) => Number(info.size)),
-    Effect.orElseSucceed(() => 0),
-  )
-
-  yield* spawnServer(yield* VibestCommand)
-
-  if (yield* awaitServer(layout.socket)) return
-  const bytes = yield* fs.readFile(layout.log).pipe(Effect.orElseSucceed(() => new Uint8Array()))
-  const from = bytes.length < logAt ? 0 : logAt
-  const text = Array.from(bytes.subarray(from), (b) => String.fromCharCode(b)).join("")
-
-  const tagged = text
-    .split("\n")
-    .map((line) => /^([A-Z][A-Za-z0-9]*): (.+)$/.exec(line.trim()))
-    .filter((m) => m !== null)
-    .at(-1)
-
-  return yield* new ServerUnavailable({
-    socket: layout.socket,
-    message: tagged ? `${tagged[1]}: ${tagged[2]}` : `vibestd did not come up; see ${layout.log}`,
-  })
-})
-
-const withVibest =
-  (version: string) =>
-  <A, E, R>(
-    claim: Claim,
-    f: (client: VibestClient, ping: Server.Info) => Effect.Effect<A, E, R>,
-    options?: { readonly start?: boolean },
-  ) =>
-    Effect.gen(function* () {
-      const layout = yield* Layout
-      const up = yield* pinged(layout.socket)
-
-      if (Option.isNone(up)) {
-        if (options?.start === false)
-          return yield* new ServerUnavailable({
-            socket: layout.socket,
-            message: `vibestd is unreachable on ${layout.socket} (not running, or this process may not connect to its socket); check it with vibest server status, or start it with vibest server start`,
-          })
-        yield* startServer
-      }
-
-      const reached = Option.isSome(up) ? up.value : Option.getOrUndefined(yield* pinged(layout.socket))
-
-      if (reached === undefined)
-        return yield* new ServerUnavailable({
-          socket: layout.socket,
-          message: `vibestd did not answer Ping on ${layout.socket}`,
-        })
-
-      const { client, ping } = reached
-
-      const incompatible = incompatibleServer(layout.socket, ping, { version, command: yield* VibestCommand })
-
-      if (incompatible) return yield* incompatible
-
-      return yield* withHeaders(f(client, ping), yield* claimHeaders(claim))
-    }).pipe(Effect.scoped)
-
-export interface ClientOptions {
-  readonly version: string
-}
-
-export const makeClient = (options: ClientOptions) => ({ withVibest: withVibest(options.version) })
-
-export type VibestClients = ReturnType<typeof makeClient>
+    return yield* withHeaders(f(up.value.client), yield* claimHeaders(claim))
+  }).pipe(Effect.scoped)

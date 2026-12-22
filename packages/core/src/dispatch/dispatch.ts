@@ -159,10 +159,9 @@ export const make = Effect.gen(function* () {
 
       if ((yield* inboxStore.untakenTask(id)) !== undefined) yield* sessionStore.endUnstarted(id, text)
       else {
-        const pending = yield* inboxStore.pendingInbox(id)
-
-        if (pending.length > 0) yield* inbox.undelivered(session, pending, error)
-        yield* launcher.notice(session, text)
+        const handed = process === undefined ? [] : yield* inboxStore.handedTo(id, process)
+        const rows = handed.length > 0 ? handed : yield* inboxStore.pendingInbox(id)
+        yield* launcher.notice(session, `${text}${yield* inbox.lost(session, rows, error)}`)
       }
 
       if (process !== undefined) yield* sessionStore.endProcess(id, "launch_failed", process)

@@ -366,7 +366,7 @@ const sendChecks: ReadonlyArray<Check> = [
         const notices = () =>
           rows<{ status: string; sender: string | null }>(
             w,
-            "SELECT status, about_session_id AS sender FROM inbox WHERE recipient_session_id = ? AND sender_type = 'vibest' AND instr(text, 'was not delivered') > 0",
+            "SELECT status, about_session_id AS sender FROM inbox WHERE recipient_session_id = ? AND sender_type = 'vibest' AND instr(text, 'Not delivered:') > 0",
             entryId,
           )
 
@@ -376,7 +376,7 @@ const sendChecks: ReadonlyArray<Check> = [
           60_000,
         )
         expect(notices().length === 1, `${notices().length} notices to the sender: ${JSON.stringify(notices())}`)
-        await until("the sender's model saw the notice", () => seen(entryModel).includes("was not delivered"), 60_000)
+        await until("the sender's model saw the notice", () => seen(entryModel).includes("Not delivered:"), 60_000)
       } finally {
         entryModel.stop()
         held.release()

@@ -2,9 +2,9 @@
   "openapi": "3.1.0",
   "info": {
     "title": "vibest HttpApi",
-    "version": "73",
+    "version": "75",
     "description": "On TCP, an Origin header is refused with 403 Forbidden, except from the web UI's own page: a call that carries its sign-in cookie, Host and Origin (when sent) 127.0.0.1:<port>, Sec-Fetch-Site: same-origin and vibest-protocol is the user, as a bearer call is. A closing listener answers 503 ServerStopping. An unknown environment is 404 EnvironmentNotFound. A local generation preflight that refuses the peer is EnvironmentIncompatible; a peer that refuses the protocol answers 409 ProtocolRejected. A forwarded call returns the peer's status and body without rewriting session IDs; prefer is not forwarded, and a Prefer: return=minimal spill is written on the caller. No HTTP answer is EnvironmentUnavailable.",
-    "x-vibest-generation": 42
+    "x-vibest-generation": 44
   },
   "paths": {
     "/api/project/location": {
@@ -13441,7 +13441,7 @@
           {
             "name": "vibest-protocol",
             "in": "header",
-            "required": false,
+            "required": true,
             "description": "The PROTOCOL of the caller's vibest install; another is refused with ProtocolRejected. An environment sends vibest-generation and via instead",
             "schema": {
               "type": "string"
@@ -13479,34 +13479,6 @@
             "in": "header",
             "required": false,
             "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "vibest-environment-id",
-            "in": "header",
-            "required": false,
-            "description": "The UUID of the destination environment; omit for a local call",
-            "schema": {
-              "type": "string",
-              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
-            }
-          },
-          {
-            "name": "vibest-generation",
-            "in": "header",
-            "required": false,
-            "description": "The GENERATION of the calling environment's vibestd, sent with via; another is refused with ProtocolRejected",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "via",
-            "in": "header",
-            "required": false,
-            "description": "1.1 <environmentId>: the environment a call between environments comes from",
             "schema": {
               "type": "string"
             }
@@ -13634,15 +13606,7 @@
           "required": true
         },
         "x-vibest-access": "agent",
-        "x-vibest-header-sets": [
-          [
-            "vibest-protocol"
-          ],
-          [
-            "vibest-generation",
-            "via"
-          ]
-        ]
+        "x-vibest-here": "process"
       }
     },
     "/api/experimental/codemode/declarations": {
@@ -27954,7 +27918,7 @@
             }
           }
         },
-        "description": "One live stream of every public event. Every event names its source in the top-level environmentId. The first event, server.connected, carries only this stream's id in data; then project, session, environment, harness, issue, attention and automation rows (*.updated, *.removed) and the public stored facts arrive as they commit. A client reads the current state from the list endpoints after server.connected, keeps the events that arrive while a read is in flight and applies them after its answer, in order. Each connected environment's events follow, starting with its own server.connected, the signal to read that environment's lists. An agent session's stream carries its own project's rows and facts only, beside the environment and harness rows, and no other environment's events. Volatile: a reader that falls behind is failed with EventDeliveryFailed and nothing is replayed; subscribe again and read again.",
+        "description": "One live stream of every public event. Every event names its source in the top-level environmentId. The first event, server.connected, carries only this stream's id in data; then project, session, environment, harness, issue, attention and automation rows (*.updated, *.removed) and the public stored facts arrive as they commit. A client reads the current state from the list endpoints after server.connected, keeps the events that arrive while a read is in flight and applies them after its answer, in order, and skips an event type it does not know. Each connected environment's events follow, starting with its own server.connected, the signal to read that environment's lists. An agent session's stream carries its own project's rows and facts only, beside the environment and harness rows, and no other environment's events. Volatile: a reader that falls behind is failed with EventDeliveryFailed and nothing is replayed; subscribe again and read again.",
         "summary": "Subscribe to events",
         "x-vibest-access": "agent",
         "x-vibest-header-sets": [
@@ -43460,7 +43424,28 @@
           "keptWorktrees": {
             "type": "array",
             "items": {
-              "type": "string"
+              "type": "object",
+              "properties": {
+                "sessionId": {
+                  "type": "string",
+                  "pattern": "^ses_[0-9a-f]{12}[0-9A-Za-z]{14}$"
+                },
+                "path": {
+                  "type": "string"
+                },
+                "reasons": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              },
+              "required": [
+                "sessionId",
+                "path",
+                "reasons"
+              ],
+              "additionalProperties": false
             }
           },
           "pausedAutomationIds": {

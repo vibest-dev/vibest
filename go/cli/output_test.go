@@ -71,7 +71,7 @@ func (d schemaDocument) printedAs(name, stdout string) error {
 		}
 		return nil
 	case !ok:
-		return fmt.Errorf("%s has no JSON Schema in testdata/output_schemas.json", name)
+		return fmt.Errorf("%s has no JSON Schema in openapi.json or testdata/output_schemas.json", name)
 	}
 	lines := []string{stdout}
 	if op != nil && op.Stream {

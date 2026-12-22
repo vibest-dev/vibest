@@ -170,8 +170,9 @@ const turnEnded = (state: WatchedState, event: Item): WatchedState => {
   if (reply === null) return state
 
   const next: SessionReply = { environmentId: event.environmentId, sessionId: event.durable.aggregateId, reply }
+  const others = state.replies.filter((each) => !sameSession(each, next))
 
-  return { ...state, replies: [...state.replies, next].slice(-RECENT_REPLIES) }
+  return { ...state, replies: [...others, next].slice(-RECENT_REPLIES) }
 }
 
 export const pendingEnvironments = (state: VibestState, lists: readonly HarnessList[]): ReadonlySet<string> | null => {
@@ -371,18 +372,10 @@ export class ListOrder {
 export const listsRead = (state: WatchedState, read: ListRead, lists: Lists, held: readonly Item[], now: number) =>
   held.reduce((next, event) => applyEvent(next, event, now), applyLists(state, read.environmentId, lists, now))
 
-export const firstDelivery = (before: WatchedState, after: WatchedState): boolean =>
-  before.note !== "" && after.note === ""
-
-export interface Published {
+export interface Published extends Pick<WatchedState, "harnesses" | "issues" | "replies"> {
   readonly view: string
-  readonly harnesses: string
   readonly kinds: string
-  readonly issues: string
-  readonly replies: string
 }
-
-export const NOTHING_PUBLISHED: Published = { view: "", harnesses: "", kinds: "", issues: "", replies: "" }
 
 export const kindsOf = (state: VibestState): MachineKinds =>
   Object.fromEntries([
@@ -418,10 +411,10 @@ export const published = (state: WatchedState): Published => {
 
   return {
     view: JSON.stringify(watchState(view)),
-    harnesses: JSON.stringify(harnesses),
     kinds: JSON.stringify(kindsOf(state)),
-    issues: JSON.stringify(issues),
-    replies: JSON.stringify(replies),
+    harnesses,
+    issues,
+    replies,
   }
 }
 

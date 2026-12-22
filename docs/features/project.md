@@ -91,9 +91,9 @@ An agent asks the user with `vibest attention open <summary>`, optionally with a
 (`--ui <file>`, the `a2ui` skill says how to write it); every open is its own
 item, so an agent may have several open, and one that wants to replace an item resolves it and opens a new one. A ui that does not compile is refused with the compiler's message and nothing is
 recorded; `experimental.attention.ui` compiles an open item's ui into the A2UI messages a client draws, and a client that cannot draw
-them shows the summary. `vibest attention resolve <id> '<message>'` answers: it sends the message to the agent as the
-caller's (the user's, or a session's) and resolves the item, whose ui is then gone. Without a message an agent withdraws its own item, and
-anyone else dismisses it; `--all` dismisses every open item. An item also resolves when the user sends that agent a message or types into its terminal, when its issue
+them shows the summary. `vibest attention resolve <id> '<message>'`, or a button of the item's ui, answers: it sends the message to the agent as the
+caller's (the user's, or a session's), under the first line `Re: <item id> "<summary>"`, and resolves only that item, whose ui is then gone; the agent's other items stay open. Without a message an agent withdraws its own item, and
+anyone else dismisses it; `--all` dismisses every open item. All open items of an agent resolve when the user sends it a plain message or types into its terminal (the wake line that vibestd types after an Esc, S86, is not the user's). An item also resolves when its issue
 becomes done or canceled, and when its agent is archived; `vibest attention ls --all` shows resolved items with
 when they were resolved. When an item of an agent ends without an answer because the user dismissed it or its issue
 closed, vibest tells that agent with a notice naming the item (its id and summary) and the reason; an item the agent
@@ -154,7 +154,9 @@ and `vibest issue create` outside any repository is refused.
 
 `vibest project archive` hides a Project: `vibest project ls` no longer shows it (`--all` does, with `archivedAt`),
 its active automations are paused, exited unarchived sessions are archived (keeping any worktree that has changes), and
-its repository and Project folder stay byte-identical. It is refused while the Project has a live session, and that refusal names those sessions; a session whose archive fails is the same refusal naming that session, and a refusal that names no reason still means nothing was archived. `--force`
-archives live sessions too and names any worktree kept because it has changes. `vibest` in the Project's directory, `vibest run`, `vibest project add` and `vibest project move`, creating an issue, or opening an attention item brings back the same Project with its memory, issues and history. A read does not: `vibest issue ls`, `vibest issue get`, `vibest attention ls`, `vibest api project.current` and `vibest api project.search` leave it archived and still return its data. When vibestd starts,
+its repository and Project folder stay byte-identical. It names each worktree vibest made that is still there, once, with
+the reason it was kept and the `vibest archive <id>` that removes it once the reason is gone (`keptWorktrees`); it never
+names the Project's own directory. It is refused while the Project has a live session, and that refusal names those sessions; a session whose archive fails is the same refusal naming that session, and a refusal that names no reason still means nothing was archived. `--force`
+archives live sessions too. `vibest` in the Project's directory, `vibest run`, `vibest project add` and `vibest project move`, creating an issue, or opening an attention item brings back the same Project with its memory, issues and history. A read does not: `vibest issue ls`, `vibest issue get`, `vibest attention ls`, `vibest api project.current` and `vibest api project.search` leave it archived and still return its data. When vibestd starts,
 a Project whose directory is gone (its parent still there) and that has no live session is archived the same way. An
 agent session archives, moves and lists only its own Project.

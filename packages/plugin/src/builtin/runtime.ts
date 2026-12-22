@@ -155,7 +155,6 @@ export interface RuntimeDefinition<T = TerminalTarget> {
   readonly agentStatus?: (terminal: T) => Effect.Effect<AgentStatus, RuntimeError>
   readonly harnessSessionId?: (terminal: T) => Effect.Effect<string | null, RuntimeError>
   readonly run?: (terminal: T, launch: Launch) => Effect.Effect<void, RuntimeError>
-  readonly focus?: (terminal: T) => Effect.Effect<void, RuntimeError>
   readonly present?: (terminal: T, info: Readonly<Record<string, string>>) => Effect.Effect<void, RuntimeError>
   readonly doctor?: (harnesses: ReadonlyArray<string>) => Effect.Effect<RuntimeReport>
   readonly attach?: (target: string | undefined, terminal?: T) => ReadonlyArray<string>
@@ -245,7 +244,6 @@ export const define = <T>(spec: TypedRuntimeDefinition<T>): RuntimeDefinition =>
     ...(spec.agentStatus !== undefined && { agentStatus: wrap(spec.agentStatus) }),
     ...(spec.harnessSessionId !== undefined && { harnessSessionId: wrap(spec.harnessSessionId) }),
     ...(spec.run !== undefined && { run: (raw, launch) => Effect.flatMap(decode(raw), (t) => spec.run!(t, launch)) }),
-    ...(spec.focus !== undefined && { focus: wrap(spec.focus) }),
     ...(spec.present !== undefined && {
       present: (raw, info) => Effect.flatMap(decode(raw), (t) => spec.present!(t, info)),
     }),

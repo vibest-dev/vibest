@@ -6,6 +6,8 @@ import { EXIT_WAIT, Link, EnvironmentDown, EnvironmentRejected, unrejected } fro
 import { Identity } from "@vibest/core/identity"
 import { VibestApi } from "@vibest/protocol/api"
 import type { ServerStopping, InvalidCaller, InvalidRequest, ProtocolRejected } from "@vibest/protocol/errors"
+import { EventReaderGroup, knownEvents } from "@vibest/protocol/groups/event"
+import { DefectMiddleware, RemoteCallsMiddleware, SchemaErrorMiddleware } from "@vibest/protocol/middleware"
 import { GENERATION, peerHeaders } from "@vibest/protocol/protocol"
 import {
   type Environment,
@@ -21,12 +23,16 @@ import { LayerNode } from "@vibest/util/layer-node"
 import { Effect, Layer, Match, Option, Predicate, type Schema, Stream } from "effect"
 import type * as Sse from "effect/encoding/Sse"
 import type { HttpClientError } from "effect/http"
-import { HttpApiClient } from "effect/http-api"
+import { HttpApi, HttpApiClient } from "effect/http-api"
 
 import { Iroh } from "./iroh.ts"
 import { Ssh } from "./ssh.ts"
 
 export * as Line from "./line.ts"
+
+const EventReaderApi = HttpApi.make("server")
+  .add(EventReaderGroup.middleware(RemoteCallsMiddleware).middleware(DefectMiddleware))
+  .middleware(SchemaErrorMiddleware)
 
 const LINE_CALLS = ["remote.hello", "remote.outbox", "remote.ack"]
 
@@ -159,6 +165,7 @@ const make = Effect.gen(function* () {
     Effect.gen(function* () {
       const address = route.type === "invite" ? yield* Iroh.redeem(iroh, name, route.invite, self) : route
       const { dialed, down, gone, opening, http, client, ping } = yield* reach(name, address, savedId)
+      const reader = yield* HttpApiClient.makeWith(EventReaderApi, { httpClient: http, baseUrl: PIPE_BASE })
 
       if (ping.generation !== GENERATION)
         return yield* new EnvironmentDown({
@@ -299,10 +306,12 @@ const make = Effect.gen(function* () {
         ack: (itemIds) => call(withHeaders(client["server.remote"]["remote.ack"]({ payload: { itemIds } }), peer())),
         events: (types) =>
           stream(
-            Stream.unwrap(
-              withHeaders(
-                client["server.event"]["event.subscribe"]({ query: types === undefined ? {} : { types } }),
-                peer(),
+            knownEvents(
+              Stream.unwrap(
+                withHeaders(
+                  reader["server.event"]["event.subscribe"]({ query: types === undefined ? {} : { types } }),
+                  peer(),
+                ),
               ),
             ),
           ),

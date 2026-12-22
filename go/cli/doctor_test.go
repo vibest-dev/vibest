@@ -21,7 +21,7 @@ func runtimeReport(rows ...api.RuntimeCheck) *doctorReport {
 
 func TestDoctorRuntimeLinesStateEachRuntimeOnceWithItsFix(t *testing.T) {
 	hcOnline := api.RuntimeCheck{Runtime: "hc", Status: "online", Name: "herdr-core 0.1.22", Checks: []api.RuntimeCheckChecksItem{}}
-	herdrMissing := api.RuntimeCheck{Runtime: "herdr", Status: "blocked", Reason: new("herdr is not installed"), Name: "herdr", Checks: []api.RuntimeCheckChecksItem{{Message: "herdr is not on PATH", Fix: new("install herdr: https://herdr.dev")}}}
+	herdrMissing := api.RuntimeCheck{Runtime: "herdr", Status: "offline", Reason: new("herdr is not on PATH"), Name: "herdr", Checks: []api.RuntimeCheckChecksItem{{Message: "herdr is not on PATH", Fix: new("install herdr: https://herdr.dev")}}}
 	hcOffline := api.RuntimeCheck{Runtime: "hc", Status: "offline", Reason: new("no herdr-core answers"), Name: "herdr-core", Checks: []api.RuntimeCheckChecksItem{{Message: "herdr-core is not running", Fix: new("hc server start")}}}
 
 	healthy := runtimeReport(hcOnline, herdrMissing)
@@ -33,10 +33,10 @@ func TestDoctorRuntimeLinesStateEachRuntimeOnceWithItsFix(t *testing.T) {
 	}
 
 	offline := runtimeReport(hcOffline, herdrMissing)
-	if got := strings.Join(offline.runtimeLines, "\n"); got != "- herdr-core: offline (herdr-core is not running). Fix: hc server start\n- herdr: blocked (herdr is not on PATH). Fix: install herdr: https://herdr.dev" {
+	if got := strings.Join(offline.runtimeLines, "\n"); got != "- herdr-core: offline (herdr-core is not running). Fix: hc server start\n- herdr: offline (herdr is not on PATH). Fix: install herdr: https://herdr.dev" {
 		t.Fatal(got)
 	}
-	if got := offline.verdict(); got != "✘ 2 issues: herdr-core offline; herdr blocked. Run the Fix lines above." {
+	if got := offline.verdict(); got != "✘ 2 issues: herdr-core offline; herdr offline. Run the Fix lines above." {
 		t.Fatal(got)
 	}
 

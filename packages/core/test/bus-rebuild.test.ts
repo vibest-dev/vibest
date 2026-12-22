@@ -1,6 +1,6 @@
 import { assert, describe, it } from "@effect/vitest"
 import { Bus, equalToReplay } from "@vibest/core/bus"
-import { open } from "@vibest/core/database/migration"
+import { knownMigrations, open } from "@vibest/core/database/migration"
 import { inspectSchema } from "@vibest/core/database/schema.sql"
 import { testIdentity } from "@vibest/core/fakes/db"
 import { memorySqlite } from "@vibest/core/fakes/sqlite"
@@ -92,7 +92,7 @@ describe("rebuild and open", () => {
         yield* sql`DELETE FROM inbox`
         yield* bus.rebuild
         assert.deepStrictEqual(yield* rowsOf(sql, "SELECT name FROM sqlite_schema WHERE name = 'answer'"), [])
-        assert.strictEqual(yield* inspectSchema(), "ready")
+        assert.strictEqual(yield* inspectSchema(knownMigrations()), "ready")
         assert.strictEqual(yield* equalToReplay(sql).pipe(Effect.provide(memory())), undefined)
         const [inbox] = yield* sql<{ n: number }>`SELECT count(*) AS n FROM inbox`
         assert.strictEqual(inbox!.n, 1)

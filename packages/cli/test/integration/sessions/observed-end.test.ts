@@ -1,5 +1,5 @@
 import { assert, describe } from "@effect/vitest"
-import { idleSession, runWorking, test } from "@vibest/cli/fakes/sessions-helpers"
+import { idleSession, inboxWithStatus, runWorking, test } from "@vibest/cli/fakes/sessions-helpers"
 import { exitedAt, executionStateOf } from "@vibest/core/database/rows"
 import { PULLING_CLAUDE } from "@vibest/core/fakes/harnesses"
 import { replyOf, eventsOf, until, writeEnd, yieldToIo } from "@vibest/core/fakes/observe"
@@ -55,7 +55,7 @@ describe("observed execution end", () => {
     "an interrupted end from a closed terminal is the exit: the execution fails as the harness exited and the queued send fails",
     Effect.gen(function* () {
       const herdr = yield* FakeRuntime
-      const { id, sessions, sessionStore, inboxStore } = yield* runWorking(yield* makeRepository, "claude")
+      const { id, sessions, sessionStore } = yield* runWorking(yield* makeRepository, "claude")
       yield* sessions.send(id, "queued")
       yield* herdr.updateAgent(id, (a) => ({ ...a, alive: false }))
       yield* (yield* Integration.Service).executionEnd(
@@ -66,7 +66,7 @@ describe("observed execution end", () => {
       assert.strictEqual(executionStateOf(row), "failed")
       assert.isNotNull(exitedAt(row))
       assert.deepStrictEqual(
-        (yield* inboxStore.inboxWithStatus(id, "failed")).map((r) => r.text),
+        (yield* inboxWithStatus(id, "failed")).map((r) => r.text),
         ["queued"],
       )
     }),
@@ -83,7 +83,7 @@ describe("observed execution end", () => {
       const who = { id, harness: "pulling-claude" as const, process: row.process?.id }
       const first = (yield* sessionStore.openExecution(id))!
       yield* integration.executionEnd(who, executionComplete("Turn 1 answer", first))
-      yield* inboxStore.insertSend(id, "Turn 2 question")
+      yield* inboxStore.sendOnce(id, "Turn 2 question")
       const taken = (yield* inbox.take(id, row.process?.id))!
       yield* integration.executionEnd(who, executionComplete("Late unkeyed background note"))
       assert.isUndefined(yield* sessionStore.openExecution(id))
@@ -107,7 +107,7 @@ describe("observed execution end", () => {
       const integration = yield* Integration.Service
       const { id, sessionStore, inboxStore, row } = yield* runWorking(yield* makeRepository, "pulling-claude")
       const who = { id, harness: "pulling-claude" as const, process: row.process?.id }
-      yield* inboxStore.insertSend(id, "WAITING")
+      yield* inboxStore.sendOnce(id, "WAITING")
       yield* integration.prompt(who, typedBody("typed while a turn runs"))
       yield* integration.executionEnd(who, executionComplete("Turn 1 answer", (yield* sessionStore.openExecution(id))!))
       assert.isDefined(yield* integration.prompt(who, typedBody("a typed question")))
@@ -127,7 +127,7 @@ describe("observed execution end", () => {
       const { id, sessionStore, inboxStore, row } = yield* runWorking(yield* makeRepository, "pulling-claude")
       const who = { id, harness: "pulling-claude" as const, process: row.process?.id }
       yield* integration.executionEnd(who, executionComplete("Turn 1 answer", (yield* sessionStore.openExecution(id))!))
-      yield* inboxStore.insertSend(id, "BATCH")
+      yield* inboxStore.sendOnce(id, "BATCH")
       const taken = (yield* inbox.take(id, row.process?.id))!
       yield* integration.prompt(who, typedBody("a typed question"))
       const typed = (yield* sessionStore.openExecution(id))!
@@ -153,7 +153,7 @@ describe("observed execution end", () => {
       const { id, sessionStore, inboxStore, row } = yield* runWorking(yield* makeRepository, "pulling-claude")
       const who = { id, harness: "pulling-claude" as const, process: row.process?.id }
       yield* integration.executionEnd(who, executionComplete("Turn 1 answer", (yield* sessionStore.openExecution(id))!))
-      yield* inboxStore.insertSend(id, "BATCH")
+      yield* inboxStore.sendOnce(id, "BATCH")
       const taken = (yield* inbox.take(id, row.process?.id))!
       yield* integration.prompt(who, acceptedBody({ messageIds: taken.messageIds, refused: true }))
       yield* integration.prompt(who, typedBody("an unrelated question"))
@@ -177,7 +177,7 @@ describe("observed execution end", () => {
       const { id, sessionStore, inboxStore, row } = yield* runWorking(yield* makeRepository, "pulling-claude")
       const who = { id, harness: "pulling-claude" as const, process: row.process?.id }
       yield* integration.executionEnd(who, executionComplete("Turn 1 answer", (yield* sessionStore.openExecution(id))!))
-      yield* inboxStore.insertSend(id, "Hold until stopped")
+      yield* inboxStore.sendOnce(id, "Hold until stopped")
       yield* inbox.take(id, row.process?.id)
       yield* integration.prompt(who, typedBody("Hold until stopped"))
       yield* integration.executionEnd(who, executionComplete("", undefined, true))
