@@ -42,7 +42,6 @@ const emptyBundle = (member: ProjectMember): ProjectBundle => ({
 
 export default class Agents extends View {
   now: number
-  startedAt: number
   feed: SharedVibestState
   cx: AsyncContext
   tab: InspectorTab
@@ -58,7 +57,6 @@ export default class Agents extends View {
 
   init(_props: Record<string, never>, cx: AsyncContext): void {
     this.now = Date.now()
-    this.startedAt = this.now
     this.feed = new SharedVibestState()
     this.cx = cx
     this.handle = cx.focus_handle()
@@ -96,8 +94,6 @@ export default class Agents extends View {
   refreshMember(member: ProjectMember): void {
     const key = memberKeyOf(member)
 
-    if (!mayRead(this.feed.state, this.feed.lease, member, this.startedAt, Date.now())) return
-
     if (this.inFlight.has(key)) {
       this.again.add(key)
 
@@ -120,7 +116,7 @@ export default class Agents extends View {
 
       this.inFlight.delete(key)
 
-      if (this.again.delete(key)) this.refreshMember(member)
+      if (this.again.delete(key) && mayRead(this.feed.state, this.feed.harnesses, member)) this.refreshMember(member)
 
       task.notify()
     })
@@ -165,7 +161,9 @@ export default class Agents extends View {
 
     this.activeMember = member
 
-    if (!checking() && member !== null) {
+    const canRead = !checking() && member !== null && mayRead(state, this.feed.harnesses, member)
+
+    if (canRead) {
       const existing = this.bundles.get(nextKey)
 
       if (!existing || opened || nextKey !== previousKey || member.project.changedAt !== this.seenChange) {
@@ -188,7 +186,6 @@ export default class Agents extends View {
       const showing = this.tab === "issues" && panelShows("agents")
 
       if (showing && bundle && member) {
-        const canRead = mayRead(state, this.feed.lease, member, this.startedAt, Date.now())
         this.issues.sync(member, bundle, state, canRead, issueFilter, focused)
       }
 

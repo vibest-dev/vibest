@@ -372,9 +372,6 @@ export class ListOrder {
 export const listsRead = (state: WatchedState, read: ListRead, lists: Lists, held: readonly Item[], now: number) =>
   held.reduce((next, event) => applyEvent(next, event, now), applyLists(state, read.environmentId, lists, now))
 
-export const firstDelivery = (before: WatchedState, after: WatchedState): boolean =>
-  before.note !== "" && after.note === ""
-
 export interface Published extends Pick<WatchedState, "harnesses" | "issues" | "replies"> {
   readonly view: string
   readonly kinds: string

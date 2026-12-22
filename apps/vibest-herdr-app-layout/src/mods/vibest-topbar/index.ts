@@ -1,5 +1,6 @@
 import { type ProjectGroup, projectGroups } from "@vibest/state/project-groups"
 import { downEnvironments, environmentDown, hiddenTerminalNote, sameSession } from "@vibest/state/vibest-model"
+import { pendingEnvironments } from "@vibest/state/watch-state"
 import { ScrollHandle } from "gpui-base"
 import { type AsyncContext, type Context, div, type Element, View } from "gpui-kit"
 import { checking, nextCommand, notify, panes, spaces, window } from "herdr"
@@ -38,7 +39,8 @@ import {
 } from "../../shared/session-ui.ts"
 import { BAR_PAD, barInset } from "../../shared/sidebar-toggle.ts"
 import { themeColors } from "../../shared/theme-colors.ts"
-import { WatchOwner } from "../../shared/vibest-source.ts"
+import type { VibestFeed } from "../../shared/vibest-feed.ts"
+import { SharedVibestState, startFeed } from "../../shared/vibest-source.ts"
 import {
   activeTopbarTab,
   projectAfterLastTab,
@@ -74,7 +76,8 @@ export default class Topbar extends View {
   shown: ShownConversation | null = null
   page: ProjectPage
   selectedIndex = -1
-  feed: WatchOwner
+  feed: SharedVibestState
+  owner: VibestFeed | null = null
 
   init(_props: Record<string, never>, cx: AsyncContext): void {
     this.hovered = null
@@ -83,12 +86,11 @@ export default class Topbar extends View {
     this.shown = null
     this.page = new ProjectPage()
     this.selectedIndex = -1
-    this.feed = new WatchOwner()
+    this.feed = new SharedVibestState()
 
-    if (checking()) return
+    if (checking() || !isKeyCopy()) return
 
-    if (!isKeyCopy()) return this.feed.start(cx)
-
+    this.owner = startFeed(cx)
     cx.spawn(async (task) => {
       for (;;) this.command(await nextCommand(), task)
     })
@@ -133,7 +135,7 @@ export default class Topbar extends View {
     const synced = syncProjectTabs({
       groups,
       sessions: live.sessions,
-      pendingEnvironments: this.feed.pendingEnvironments,
+      pendingEnvironments: pendingEnvironments(live, this.feed.harnesses),
       downEnvironments: downEnvironments(live),
       panes: allPanes,
       pageActive: pageKey !== null,
@@ -159,7 +161,7 @@ export default class Topbar extends View {
   }
 
   close(): void {
-    this.feed.release()
+    this.owner?.stop()
   }
 
   render(): Element {
@@ -186,7 +188,7 @@ export default class Topbar extends View {
       : syncProjectTabs({
           groups,
           sessions: live.sessions,
-          pendingEnvironments: this.feed.pendingEnvironments,
+          pendingEnvironments: pendingEnvironments(live, this.feed.harnesses),
           downEnvironments: downEnvironments(live),
           panes: allPanes,
           pageActive: page !== null,
