@@ -49,7 +49,7 @@ operation that has not finished refuses the restart and names itself.
 ## D8. Update with work in flight
 
 `vibest upgrade` while an agent is mid-execution replaces vibestd without cutting the execution off: the agent's execution keeps
-running and its reply arrives, also when it ends before an agent on an old integration is restarted (U21), and an agent on an old integration is restarted and continues its execution. The
+running and its reply arrives, also when it ends before an agent on an old integration is restarted (U21), and an agent on an old integration that is mid-execution is restarted and told to continue its work. The
 stop waits for unfinished vibestd operations and deliveries; if they do not settle, it refuses and names each
 blocker.
 

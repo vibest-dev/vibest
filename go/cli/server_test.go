@@ -216,9 +216,9 @@ func TestServerRestartAgentsRestartsEveryAgentThatCanBe(t *testing.T) {
 		restarts []string
 		says     string
 	}{
-		{"every agent", []string{"--agents"}, map[string]string{outdated + "?current=true": old + "," + current + "," + blocked}, []string{"ses_old", "ses_current"}, "Cannot restart ses_blocked in place: its conversation id is not known, so a restart would start a new conversation.\nRestarting ses_old, ses_current in place once this command exits"},
+		{"every agent", []string{"--agents"}, map[string]string{outdated + "?current=true": old + "," + current + "," + blocked}, []string{"ses_old", "ses_current"}, "1 agent cannot restart in place (pi).\nRestarting 2 agents once this command exits.\n"},
 		{"no agent", []string{"--agents"}, map[string]string{outdated + "?current=true": ""}, nil, "No agent is running.\n"},
-		{"old integrations only", nil, map[string]string{outdated: old}, []string{"ses_old"}, "Restarting ses_old in place once this command exits"},
+		{"old integrations only", nil, map[string]string{outdated: old}, []string{"ses_old"}, "Restarting 1 agent once this command exits.\n"},
 		{"no old integration", nil, map[string]string{outdated: ""}, nil, "No agent runs an old integration.\n"},
 	}
 	for _, c := range cases {
@@ -268,15 +268,30 @@ func TestServerRestartAgentsRestartsEveryAgentThatCanBe(t *testing.T) {
 }
 
 func TestRestartOfferSentencesStartWithACapital(t *testing.T) {
-	working := []string{"ses_b"}
-	ids := []string{"ses_a", "ses_b"}
 	for caller, want := range map[restartCaller]string{
-		restartForUpgrade: "Installed vibest 1.0.0. Agents still on the old integration: ses_a, ses_b. Working now: ses_b.",
-		restartForServer:  "Now running vibestd 1.0.0. Agents still on the old integration: ses_a, ses_b. Working now: ses_b.",
-		restartEveryAgent: "Now running vibestd 1.0.0. Running agents: ses_a, ses_b. Working now: ses_b.",
+		restartForUpgrade: "Installed vibest 1.0.0. 2 agents still on the old integration, 1 working.",
+		restartForServer:  "Now running vibestd 1.0.0. 2 agents still on the old integration, 1 working.",
+		restartEveryAgent: "Now running vibestd 1.0.0. 2 agents running, 1 working.",
 	} {
-		if got := restartLead("1.0.0", caller) + " " + agentList(ids, working, caller); got != want {
+		if got := restartLead("1.0.0", caller) + " " + agentSummary(1, 1, caller); got != want {
 			t.Fatalf("got %q, want %q", got, want)
+		}
+	}
+}
+
+func TestRestartQuestionSaysWhatHappensAndDefaultsToNoWhenItInterrupts(t *testing.T) {
+	for _, c := range []struct {
+		working, idle int
+		question      string
+		defaultYes    bool
+	}{
+		{2, 1, "Restart 3 agents? 2 working are interrupted and continue; 1 idle resumes on its next message. [y/N]: ", false},
+		{1, 0, "Restart 1 agent? 1 working is interrupted and continues. [y/N]: ", false},
+		{0, 2, "Restart 2 agents? 2 idle resume on their next message. [Y/n]: ", true},
+	} {
+		question, defaultYes := restartQuestion(c.working, c.idle)
+		if question != c.question || defaultYes != c.defaultYes {
+			t.Fatalf("got %q default yes %t, want %q %t", question, defaultYes, c.question, c.defaultYes)
 		}
 	}
 }

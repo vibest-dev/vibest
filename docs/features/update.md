@@ -51,18 +51,19 @@ the same harness. Moving the work to another harness or login is the creator's d
 ## U6. Restarting agents on an old integration
 
 `vibest server restart` onto another vibest offers to restart the agents still on an old integration, and restarts them
-in place: each harness process ends. Every restarted agent, a root session or a
-subagent, working or idle, gets the same continue message as in U2 and resumes on it, in a new pane on the same
-conversation, with a new harness process and the new integration version.
+in place: each harness process ends. The question counts the working agents, which the restart interrupts, and the idle
+ones; it defaults to No when at least one is working, to Yes otherwise. A working agent, a root session or a subagent,
+gets the same continue message as in U2 and resumes on it; an idle one gets none and resumes on its next message. Either
+resumes in a new pane on the same conversation, with a new harness process and the new integration version.
 
 ## U23. Restarting every agent
 
 `vibest server restart --agents` replaces vibestd and then restarts every running agent in place, whatever its
-integration version, the way U6 does: the same conversation, a new harness process and the same continue message. A
-person restarts the agents of every project; when an agent session runs it, the agents restarted are those of that
-session's project. It asks once for the agents, naming those that are working, whose turns the restart interrupts; `--yes`
+integration version, the way U6 does: the same conversation, a new harness process, and the continue message only for an
+agent that was working. A person restarts the agents of every project; when an agent session runs it, the agents
+restarted are those of that session's project. It asks once for the agents, counting those that are working, whose turns the restart interrupts; `--yes`
 skips the questions. An agent that cannot be restarted in place (its conversation id is not known, or its harness has no
-integration that reports its pid) is named with the reason and keeps running. With no agent running it says so. Without
+integration that reports its pid) keeps running; one line gives the number of such agents and their harnesses. With no agent running it says so. Without
 `--agents` only the agents of U6 are restarted.
 
 ## U11. An older release moves onto this version by install.sh

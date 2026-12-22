@@ -385,7 +385,7 @@ below it and subscribing to the events it handles itself:
 | `exits.ts` (`Exits`)           | recording a harness exit                                                                   |
 | `reconcile.ts` (`Reconcile`)   | checking a session against its runtime, timers, startup `republish` and `reconcile("all")` |
 | `release.ts`                   | stopping a harness and releasing its terminal and worktree                                 |
-| `update.ts` (`Update`)         | sessions whose integration is outdated; stopping them and queueing a `CONTINUE` input      |
+| `update.ts` (`Update`)         | sessions whose integration is outdated; stopping them, a `CONTINUE` input to the working   |
 | `entry.ts` (`EntrySession`)    | starting and resuming the entry session                                                    |
 
 `packages/core/src/session.ts` (`Session`) is the facade the server and the CLI call: it delegates to these modules and
@@ -428,8 +428,8 @@ How these modules keep the rules:
   admission limit. Pending input is an inbox row that is not delivered, failed or dropped and was enqueued after the
   session's latest `process.ended {reason: stopped}`, so a stop holds back what came before it and the next send
   wakes the session; an unexpected exit fails the queued sends (below), so it restarts nothing until the next input.
-  The entry session is opened by the user in a terminal and bypasses Dispatch, except that a `CONTINUE` after
-  `vibest upgrade` resumes it the same way. Nothing about waiting is stored: the wait queue is that query ordered by
+  The entry session is opened by the user in a terminal and bypasses Dispatch, except that a `CONTINUE` or
+  a message after `vibest upgrade` stopped it resumes it the same way. Nothing about waiting is stored: the wait queue is that query ordered by
   `created_at` (`waitQueue`, served by the partial index `session_waiting`), so after a vibestd restart
   sessions start in their original order with their original choice. Dispatch walks it at boot, on every
   `process.ended` (a freed slot, an exit), on every new inbox row (a send, a handoff input, an update's
@@ -1310,7 +1310,8 @@ prompt from the entry session or from vibest's own delivery is ignored). Of the 
 - `Agents.Outdated` lists live sessions whose integration is not this vibestd's (`blocked`: why one cannot be
   restarted), or every running agent with `current`. `Agents.Restart` (`session/update.ts`) returns at once and, once process `after` exited, stops each of
   them: SIGTERM to the harness alone, an open execution closes `interrupted`, the process ends with reason `restart`,
-  and a `CONTINUE` input goes to its inbox. Dispatch then resumes the same harness session, entry sessions included.
+  and a `CONTINUE` input goes to its inbox only when an execution was open. Dispatch resumes the same harness session on
+  that input or on the next message, entry sessions included.
 
 **Client** (`packages/client`). One short connection per command; the Ping preflight is the only Ping, and the
 call itself carries its headers. The RPC protocol layer is built into the caller's scope: `Effect.provide` would

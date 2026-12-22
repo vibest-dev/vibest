@@ -2,7 +2,6 @@ package cli
 
 import (
 	"errors"
-	"fmt"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -64,13 +63,13 @@ func serverCommand() *Command {
 			},
 			{
 				Name:  "restart",
-				About: "Replace the running vibestd with this vibest, after you confirm. May refuse while work is still finishing. Then asks whether to restart agents still on the old version (every running agent with --agents), keeping their conversations",
+				About: "Replace the running vibestd with this vibest, after you confirm. May refuse while work is still finishing. Then asks whether to restart agents still on the old version (every running agent with --agents), keeping their conversations: a working agent is interrupted and told to continue, an idle one resumes on its next message",
 				Args: []*Arg{
-					{ID: "agents", Long: "agents", Help: "Restart every running agent, not only those still on the old version, and tell each to continue. Run by an agent session, only the agents of its project. Interrupts the ones that are working", Action: SetTrue},
+					{ID: "agents", Long: "agents", Help: "Restart every running agent, not only those still on the old version. A working agent is interrupted and told to continue; an idle one resumes on its next message. Run by an agent session, only the agents of its project", Action: SetTrue},
 					{ID: "yes", Long: "yes", Help: "Replace vibestd and restart the agents without asking. For a shell with no terminal", Action: SetTrue},
 				},
 				Run:    serverRestart,
-				Prints: "plain text: the old and the new vibestd, and the agents restarted",
+				Prints: "plain text: the old and the new vibestd, and how many agents restart",
 			},
 			{
 				Name:      "heap-dump",
@@ -555,36 +554,37 @@ func restartAgents(version string, yes bool, caller restartCaller, afterPid uint
 		}
 		return nil
 	}
-	var ids, working, restartable []string
+	var restartable, blockedHarnesses []string
+	blocked, working, idle := 0, 0, 0
 	for _, item := range listed {
-		ids = append(ids, item.SessionId)
-		if item.Working {
-			working = append(working, item.SessionId)
+		switch {
+		case item.Blocked != nil:
+			blocked++
+			if !slices.Contains(blockedHarnesses, item.Harness) {
+				blockedHarnesses = append(blockedHarnesses, item.Harness)
+			}
+			continue
+		case item.Working:
+			working++
+		default:
+			idle++
 		}
-		if item.Blocked == nil {
-			restartable = append(restartable, item.SessionId)
-		}
+		restartable = append(restartable, item.SessionId)
 	}
-	for _, item := range listed {
-		if item.Blocked != nil {
-			WriteStdoutLine("Cannot restart " + item.SessionId + " in place: " + *item.Blocked + ".")
-		}
+	if blocked > 0 {
+		WriteStdoutLine(agentCount(blocked) + " cannot restart in place (" + strings.Join(blockedHarnesses, ", ") + ").")
 	}
 	if len(restartable) == 0 {
 		return nil
 	}
 	if !yes {
-		lead, list := restartLead(version, caller), agentList(ids, working, caller)
+		lead := restartLead(version, caller)
 		if !isInteractive() {
-			WriteStdoutLine(lead + " " + list + " Not restarted without a terminal (vibest upgrade --yes restarts them); " + agentsRefused + " until then.")
+			WriteStdoutLine(lead + " " + agentSummary(working, idle, caller) + " Not restarted without a terminal (vibest upgrade --yes restarts them); " + agentsRefused + " until then.")
 			return nil
 		}
-		target, conversation := "it", "its conversation"
-		if len(restartable) != 1 {
-			target, conversation = fmt.Sprintf("these %d agents", len(restartable)), "their conversations"
-		}
-		prompt := lead + " " + list + " Restart " + target + " in place and continue " + conversation + "? [Y/n]: "
-		if !askYesNo(prompt, defaultPromptTimeout, true) {
+		question, defaultYes := restartQuestion(working, idle)
+		if !askYesNo(lead+"\n"+question, defaultPromptTimeout, defaultYes) {
 			if caller == restartEveryAgent {
 				WriteStdoutLine("No agent was restarted.")
 			} else {
@@ -597,8 +597,31 @@ func restartAgents(version string, yes bool, caller restartCaller, afterPid uint
 	if err := client.PostNoContent(api.EndpointExperimentalAgentRestart.Path, api.ExperimentalAgentRestartRequest{SessionIds: restartable, AfterPid: &after}); err != nil {
 		return err
 	}
-	WriteStdoutLine("Restarting " + strings.Join(restartable, ", ") + " in place once this command exits (outcomes in " + home + "/vibestd.log).")
+	WriteStdoutLine("Restarting " + agentCount(len(restartable)) + " once this command exits.")
 	return nil
+}
+
+func agentCount(count int) string {
+	if count == 1 {
+		return "1 agent"
+	}
+	return strconv.Itoa(count) + " agents"
+}
+
+func restartQuestion(working, idle int) (question string, defaultYes bool) {
+	var clauses []string
+	if working == 1 {
+		clauses = append(clauses, "1 working is interrupted and continues")
+	} else if working > 1 {
+		clauses = append(clauses, strconv.Itoa(working)+" working are interrupted and continue")
+	}
+	if idle == 1 {
+		clauses = append(clauses, "1 idle resumes on its next message")
+	} else if idle > 1 {
+		clauses = append(clauses, strconv.Itoa(idle)+" idle resume on their next message")
+	}
+	defaultYes = working == 0
+	return confirmPrompt("Restart "+agentCount(working+idle)+"? "+strings.Join(clauses, "; ")+".", defaultYes), defaultYes
 }
 
 func restartLead(version string, caller restartCaller) string {
@@ -608,14 +631,14 @@ func restartLead(version string, caller restartCaller) string {
 	return "Installed vibest " + version + "."
 }
 
-func agentList(ids, working []string, caller restartCaller) string {
-	label := "Agents still on the old integration"
+func agentSummary(working, idle int, caller restartCaller) string {
+	state := "still on the old integration"
 	if caller == restartEveryAgent {
-		label = "Running agents"
+		state = "running"
 	}
-	list := label + ": " + strings.Join(ids, ", ") + "."
-	if len(working) > 0 {
-		list += " Working now: " + strings.Join(working, ", ") + "."
+	summary := agentCount(working+idle) + " " + state
+	if working > 0 {
+		summary += ", " + strconv.Itoa(working) + " working"
 	}
-	return list
+	return summary + "."
 }

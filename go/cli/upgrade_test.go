@@ -300,7 +300,7 @@ func TestUpdateReplacesRunningServerAndChecksOutdatedAgents(t *testing.T) {
 	if out.Code != 0 || h.sentinelRan() || !stopped.Load() || !restarted.Load() {
 		t.Fatalf("update: %+v", out)
 	}
-	for _, part := range []string{"Replaced vibestd; agents kept running", "Restarting ses_old1 in place once this command exits"} {
+	for _, part := range []string{"Replaced vibestd; agents kept running", "Restarting 1 agent once this command exits."} {
 		if !strings.Contains(out.Stdout, part) {
 			t.Fatalf("stdout lacks %q: %s", part, out.Stdout)
 		}
@@ -335,7 +335,7 @@ func TestUpgradeRestartAgentsAfterPassesThePid(t *testing.T) {
 	})
 
 	out := h.run(t, []string{"upgrade", "--restart-agents-after", "4242", "--yes"}, "PATH=/usr/bin:/bin")
-	if out.Code != 0 || h.sentinelRan() || !strings.Contains(out.Stdout, "Restarting ses_old1 in place once this command exits") {
+	if out.Code != 0 || h.sentinelRan() || !strings.Contains(out.Stdout, "Restarting 1 agent once this command exits.") {
 		t.Fatalf("restart: %+v", out)
 	}
 	got, _ := restartBody.Load().(string)

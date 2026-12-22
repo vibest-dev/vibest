@@ -42,18 +42,44 @@ const OLD = "0.0.0-old"
 
 export const CONTINUE = "This agent was restarted by vibest"
 
-export const childToldToContinue = async (w: World, id: string, oldPid: number) => {
-  await until(
-    "the subagent's old harness ended for the restart",
+export const RESTARTING = /Restarting \d+ agents? once this command exits\./
+
+const continueRows = (w: World, id: string) =>
+  rows(w, "SELECT id FROM inbox WHERE recipient_session_id = ? AND text LIKE ?", id, `%${CONTINUE}%`).length
+
+const stoppedForRestart = (w: World, id: string, oldPid: number) =>
+  until(
+    `the old harness of ${id} ended for the restart`,
     () =>
       !alive(oldPid) &&
       rows(w, "SELECT id FROM process WHERE session_id = ? AND end_reason = 'restart'", id).length > 0,
     120_000,
   )
-  expect(
-    rows(w, "SELECT id FROM inbox WHERE recipient_session_id = ? AND text LIKE ?", id, `%${CONTINUE}%`).length === 1,
-    `the restarted subagent ${id} was not sent the continue message once`,
+
+export const childToldToContinue = async (w: World, id: string, oldPid: number) => {
+  await stoppedForRestart(w, id, oldPid)
+  expect(continueRows(w, id) === 1, `the interrupted subagent ${id} was not sent the continue message once`)
+}
+
+export const idle = (w: World, id: string) =>
+  until(
+    `${id} idle with no message waiting`,
+    () =>
+      rows(w, "SELECT id FROM execution WHERE session_id = ? AND outcome IS NULL", id).length === 0 &&
+      rows(w, "SELECT id FROM inbox WHERE recipient_session_id = ? AND status IN ('pending', 'delivering')", id)
+        .length === 0,
+    120_000,
   )
+
+export const idleStoppedThenWoken = async (
+  w: World,
+  id: string,
+  oldPid: number,
+  send: (args: ReadonlyArray<string>) => Promise<unknown>,
+) => {
+  await stoppedForRestart(w, id, oldPid)
+  expect(continueRows(w, id) === 0, `the idle session ${id} was sent the continue message`)
+  await send(["send", id, "--", ask("woken")])
 }
 
 const ensureRuntime = (args: ReadonlyArray<string>): ReadonlyArray<string> => {
@@ -176,7 +202,7 @@ const checks: ReadonlyArray<Check> = [
     id: "U2",
     covers: ["D8"],
     title:
-      "vibest upgrade: vibestd is replaced; No keeps an old Pi root session mid-execution (its old protocol is told to run vibest upgrade), Yes restarts it in a new pane on the same session and conversation, its inbox continues the execution, and messages still arrive; its Pi subagent is restarted in a new pane with the same continue message",
+      "vibest upgrade: vibestd is replaced; No keeps an old Pi root session mid-execution (its old protocol is told to run vibest upgrade), Yes restarts it in a new pane on the same session and conversation, its inbox continues the execution, and messages still arrive; its idle Pi subagent gets no continue message and resumes in a new pane on its next message",
     run: async (w) => {
       needs("pi", "herdr", "python3")
       const model = holdsSlowMessageModel()
@@ -304,12 +330,9 @@ const checks: ReadonlyArray<Check> = [
         )
 
         const yes = await update("y")
-        expect(
-          yes.includes("Restarting ") && yes.includes(before.id) && yes.includes(zero),
-          `the agents were not handed to vibestd for a restart: ${yes}`,
-        )
+        expect(RESTARTING.test(yes), `the agents were not handed to vibestd for a restart: ${yes}`)
         expect((await w.serverPid()) === serverAfter, `vibestd changed again on the second update: ${yes}`)
-        await childToldToContinue(w, zero, subBefore.pid!)
+        await idleStoppedThenWoken(w, zero, subBefore.pid!, (args) => w.ok(args, { cwd: repo, env }))
         await until(
           "the subagent restarted on this integration",
           () => {
@@ -382,7 +405,7 @@ const checks: ReadonlyArray<Check> = [
     id: "U6",
     covers: ["D7"],
     title:
-      "vibest server restart onto another vibest: Yes to both questions replaces vibestd and restarts an old Pi subagent, whose continue message resumes it on the same conversation, as a new process in a new pane; a late execution end from the old process is dropped",
+      "vibest server restart onto another vibest: Yes to both questions replaces vibestd and stops an old idle Pi subagent without a continue message, and its next message resumes it on the same conversation, as a new process in a new pane; a late execution end from the old process is dropped",
     run: async (w) => {
       needs("pi", "herdr", "python3")
       const model = holdsSlowMessageModel()
@@ -431,6 +454,7 @@ const checks: ReadonlyArray<Check> = [
           },
           120_000,
         )
+        await idle(w, id)
         const before = sessionRow(id)!
 
         const processOf = () =>
@@ -443,16 +467,13 @@ const checks: ReadonlyArray<Check> = [
         await point(binary)
         const out = await restart(repo)
         expect(
-          /Restart (it|these \d+ agents) in place and continue (its conversation|their conversations)\? \[Y\/n\]/.test(
-            out,
-          ) &&
-            out.includes("Restarting ") &&
-            out.includes(id),
+          /Restart \d+ agents?\? .*\d+ idle resumes? on (its|their) next message\. \[(y\/N|Y\/n)\]/.test(out) &&
+            RESTARTING.test(out),
           `the subagent was not offered for a restart: ${out}`,
         )
         const serverAfter = await w.serverPid()
         expect(serverAfter !== undefined && serverAfter !== serverBefore, `vibestd ${serverBefore} -> ${serverAfter}`)
-        await childToldToContinue(w, id, before.pid!)
+        await idleStoppedThenWoken(w, id, before.pid!, (args) => w.ok(args, { cwd: repo, env }))
         await until(
           "the subagent restarted on this integration",
           () => {
@@ -595,10 +616,7 @@ const checks: ReadonlyArray<Check> = [
 
         await point(binary)
         const out = await restart(repo)
-        expect(
-          out.includes("Restarting ") && out.includes(id),
-          `the Claude subagent was not offered for a restart: ${out}`,
-        )
+        expect(RESTARTING.test(out), `the Claude subagent was not offered for a restart: ${out}`)
         await childToldToContinue(w, id, before.pid!)
 
         const outcomes = () =>
