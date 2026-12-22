@@ -1,19 +1,86 @@
 # vibest
 
-vibest is one coding agent working with many. You type `vibest`. That agent hands work to other agents on different harnesses, and they work side by side.
+vibest lets one coding agent start others and work with them. You talk to one agent in your terminal; it hands out parts of the work, the others report back to it, and it tells you the result.
 
-It runs inside herdr or Rex, the terminal you already use. You see that program's own window and panes. The sessions are a graph, with the main session at the top, not a tree.
+For example, you type one request:
 
-## Install
+> Use `vibest run` to start two agents that only read this repository: one finds out how the code is organised, the other how to build and test it. When both have reported back, give me a short summary.
 
-```sh
-curl -fsSL https://github.com/vibest-dev/vibest/releases/download/v0.0.2-beta.17/install.sh | sh -s -- --beta
+```mermaid
+flowchart LR
+  you(["You"]) -->|"one request"| first["The agent you talk to"]
+  first -->|"starts"| code["Agent 1: how the code is organised"]
+  first -->|"starts"| build["Agent 2: how to build and test it"]
+  code -.->|"reports back"| first
+  build -.->|"reports back"| first
 ```
 
-Run `vibest onboard` once to pick your default agent, harness and runtime (or pass `--harness`), then type `vibest` in your Git repository.
+## What it does
 
-vibest is a public beta: anyone can install it. Until 1.0, the HTTP API, the CLI and the plugin API may still change incompatibly, and the release notes list every breaking change. Endpoints under `/api/experimental` change most.
+- **One agent starts others.** You ask in plain words; the agent runs the commands.
+- **Each agent works apart.** It gets its own terminal, which you can type in, and its own Git worktree: a separate checkout of your repository.
+- **Agents message each other.** A message to a busy agent waits until that agent is idle.
+- **Different coding agents work together.** Claude Code, Pi, Antigravity (`agy`), Grok Build and OpenCode, each with your own sign-in.
+- **Sessions survive a restart.** `vibest --continue` reopens your last session with its conversation.
+- **Agents can run on other machines**, over SSH.
+- **Issues, automations, MCP servers and plugins** are there when you need them.
 
-[Opening a session](docs/features/entry.md) explains how to get started. Updates, other ways to install, and removing vibest are in [Distribution](docs/design/distribution.md).
+## What you need
 
-Developing vibest: [AGENTS.md](AGENTS.md).
+- macOS or Linux, on arm64 or x64, and Git.
+- One of the coding agents above, installed and signed in.
+- A terminal runtime, the program that runs the agents' terminals: herdr-core, herdr or Rex. The first run of `vibest` offers to install herdr-core when there is none.
+
+Agents run shell commands without asking you first, and there is no sandbox. Use vibest where you would let an agent work alone.
+
+## Get started
+
+Paste this into the coding agent you already use:
+
+```text
+Read https://raw.githubusercontent.com/vibest-dev/vibest/main/docs/install-with-an-agent.md and follow it to install vibest on this machine. Then tell me how to start using it.
+```
+
+Or do it yourself:
+
+1. Install vibest. If it says to add `~/.local/bin` to your PATH, do that and open a new terminal.
+
+   ```sh
+   curl -fsSL https://github.com/vibest-dev/vibest/releases/latest/download/install.sh | sh
+   ```
+
+2. Inside a Git repository, open your first session.
+
+   ```sh
+   vibest
+   ```
+
+   The first run asks which coding agent to use when you have several. If it offers to install herdr-core, the program that runs the agents' terminals, answer `y`. If it asks which agent to run, press Enter. Then your coding agent opens in this terminal.
+
+Then type the request from the example above. The [getting started guide](docs/getting-started.md) says what you will see and what to do next.
+
+## Documents
+
+| Document                                        | What is in it                                    |
+| ----------------------------------------------- | ------------------------------------------------ |
+| [Getting started](docs/getting-started.md)      | From nothing to a first result                   |
+| [Opening sessions](docs/features/entry.md)      | `vibest`, `--continue` and `--resume`            |
+| [Sessions](docs/features/sessions.md)           | Starting, reading, stopping and archiving agents |
+| [Messages](docs/features/inbox.md)              | How agents message each other                    |
+| [Coding agents](docs/features/harnesses.md)     | The supported coding agents and their models     |
+| [Other machines](docs/features/environments.md) | Running agents over SSH                          |
+| [Automations](docs/features/automation.md)      | Work on a schedule or an event                   |
+| [MCP](docs/features/mcp.md)                     | MCP servers and their tools                      |
+| [Plugins](docs/features/plugins.md)             | Changing how vibest works                        |
+| [Architecture](docs/design/architecture.md)     | How vibest is built                              |
+
+## Status
+
+vibest is a public beta. Until 1.0, the commands, the HTTP API and the plugin API may still change incompatibly; the [release notes](https://github.com/vibest-dev/vibest/releases) list every breaking change.
+
+- **Update:** `vibest upgrade`.
+- **Change your defaults:** `vibest config` prints them; `vibest config set harness <name>` changes the coding agent.
+- **Remove:** see [Uninstall](docs/design/distribution.md#uninstall).
+- **Report a problem:** open an [issue](https://github.com/vibest-dev/vibest/issues) with what you did, what happened and the output of `vibest doctor`.
+- **Contribute:** start with [AGENTS.md](AGENTS.md).
+- **License:** [Apache-2.0](LICENSE).
