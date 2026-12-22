@@ -213,7 +213,8 @@ On Unix and authenticated TCP, `vibest-environment-id` selects the destination b
 local; unknown, malformed or conflicting targets never fall back to local execution. A peer applies its own access
 checks to the forwarded caller. The header selects B for operations such as `issue.list`, `attention.resolve`
 and `experimental.environment.load`. HTTP event envelopes identify their source with `environmentId`,
-including each `server.connected`. Read that source's lists again on reconnect.
+including each `server.connected`. Read that source's lists again on reconnect, and only that source's: a client whose
+read of one environment is slow or fails retries that read alone and keeps following the events of the others.
 
 `session.run` rejects the routing header, even for self. It runs on A and takes placement from `environmentId` in
 the body. The CLI's `--environment-id` sets that field for `run`. Process-local calls (including `server.ping`,
