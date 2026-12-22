@@ -189,14 +189,15 @@ the file restores the builtin.
 keeps the agent it started with: `vibest --continue` or `vibest --resume <id>` reopens it as that agent, and naming
 another agent with either is refused and changes nothing.
 
-## S65. Agents from a plugin
+## S65. A built-in plugin adds agents
 
-A plugin registers agents with `ctx.agent.transform` (`editor.add`, and `editor.invalid` for a source it could not
-read), so a user can support another file format, for example Claude Code's `.claude/agents/<name>.md`. Where the formats
+vibest's built-in plugin context can register agents with `ctx.agent.transform` (`editor.add`, and `editor.invalid` for a source it could not
+read), also from another file format, for example Claude Code's `.claude/agents/<name>.md`. Where the formats
 differ, vibest's fields are the standard: such a plugin maps only what a definition has (`name` to the id,
 `description`, the body to the prompt) and drops the rest (Claude's `tools`, its `model` aliases), and every registered
 definition still passes vibest's own checks. `vibest agent
-list` names the plugin that added each agent; a plugin loaded later replaces an agent of the same id.
+ls` names the plugin that added each agent; a plugin loaded later replaces an agent of the same id. A user plugin cannot:
+agent definitions are not in the public plugin API. A user adds an agent as a file (S60).
 
 ## S57. Attaching files to a run
 

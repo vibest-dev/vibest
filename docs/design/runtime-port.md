@@ -11,8 +11,8 @@ built on it.
    ships with vibest and has no version of its own: additions are optional members; a breaking change ships in a
    vibest release and plugins update with it. Core checks whether an optional
    member exists, never which runtime it is. One error type with a `code`.
-2. **Runtimes are plugins, several at once.** A runtime plugin adds a `RuntimeDefinition` with an `id`
-   (`context.runtime.transform((editor) => editor.add(definition))`, beside `context.session.hook`); another plugin may
+2. **Runtimes are plugins, several at once.** A builtin runtime plugin adds a `RuntimeDefinition` with an `id`
+   (`context.runtime.transform((editor) => editor.add(definition))`, beside `context.session.hook`); another builtin plugin may
    replace it the same way (an `add` with the same `id`), and removing the plugin restores what it changed. It is a provider core calls, not a hook listener. herdr, herdr-core (`hc`) and rex ship as builtin
    runtime plugins; a new product is a new plugin, never a core change.
 3. **Environments are vibest's, terminals are the runtime's.** Every environment runs its own vibestd, and vibestds reach

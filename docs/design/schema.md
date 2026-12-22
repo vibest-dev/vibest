@@ -107,7 +107,7 @@ column name does not say:
   `project_repository.url` is `remote.origin.url` as git prints it; the repository identity is its normalized form, computed when matching and never stored.
 - `session.parent_session_id` names a local creator. For work started elsewhere, `origin_environment_id`,
   `origin_project_id` and `origin_session_id` name that origin. A user-opened root has neither a parent nor a remote
-  origin. `ended_at` is set when the session is archived or replaced by `vibest --fresh`.
+  origin. `ended_at` is set when the session is archived.
   Its latest execution is its highest execution id.
 - `session_edge` identifies each endpoint by both environment and session ID, including local endpoints. Unproven
   historical edges are held separately in `unresolved_edge` and grant no permission.
