@@ -45,7 +45,7 @@ If the output says to add `~/.local/bin` to PATH, show the person the line you w
 
 If Vibest was already installed, use `vibest` in place of `~/.local/bin/vibest` here and in step 4. The command starts Vibest's background server, `vibestd`, and prints a fix next to each problem. It can exit with status 1 here, and that alone is not a failure. Do not run the fixes yourself:
 
-- No terminal runtime (herdr-core, herdr, Rex) is running: expected on a new machine. The first run of `vibest` offers to install herdr-core.
+- No terminal runtime is running: expected on a new machine. The first run of `vibest` offers to install herdr-core.
 - A coding agent is not installed: ignore it, as long as another one is ready.
 - A coding agent is not signed in, is too old or needs setup: tell the person, with the fix it prints. They run it themselves, in a terminal.
 

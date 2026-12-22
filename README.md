@@ -2,7 +2,7 @@
 
 **The multi-agent harness for your terminal.**
 
-Run Claude Code, Grok Build, Pi, Antigravity and OpenCode as one system. Any agent can start others, message them and get their answers back. Open any agent's terminal and talk to it directly. Agents can run on other machines, and work carries on after a restart. Built on [herdr-core](https://github.com/herdrdev/herdr-core), which keeps every agent's terminal running in the background.
+Run Claude Code, Grok Build, Pi, Antigravity and OpenCode as one system. Any agent can start others, message them and get their answers back. Open any agent's terminal and talk to it directly. Agents can run on other machines, and sessions survive a restart. Built on [herdr-core](https://github.com/herdrdev/herdr-core), which keeps every agent's terminal running in the background.
 
 ```sh
 # What your agents run
@@ -17,7 +17,7 @@ vibest handoff ses_7f3a --harness claude   # same session, same worktree, anothe
 - **Inbox.** A message to a busy agent waits until its current turn ends.
 - **Durable sessions.** A local server, `vibestd`, keeps sessions, messages and replies in SQLite. Restart it and the queued messages are still there.
 - **Isolated work.** Each agent that another agent starts gets its own worktree, so parallel agents do not edit the same checkout.
-- **Terminals.** Agents run in herdr-core, so they keep working when you close the window. herdr and Rex work too.
+- **Terminals.** Agents run in herdr-core, so they keep working when you close the window.
 - **Handoff.** Move a running task to another coding agent. Its session, messages, replies and worktree stay.
 - **One CLI.** You open a session with `vibest`; agents drive each other with the same command.
 
@@ -25,7 +25,7 @@ vibest handoff ses_7f3a --harness claude   # same session, same worktree, anothe
 
 - macOS or Linux, on arm64 or x64, and Git.
 - One of the coding agents above, installed and signed in.
-- A terminal runtime: herdr-core, herdr or Rex. The first run of `vibest` offers to install herdr-core when there is none.
+- herdr-core. The first run of `vibest` offers to install it.
 
 Agents run shell commands without asking you first, and there is no sandbox. Use Vibest where you would let an agent work alone.
 
