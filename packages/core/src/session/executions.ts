@@ -131,7 +131,9 @@ export const make = Effect.gen(function* () {
       if (row?.process?.id !== process || (yield* running)) return Option.none<Pickup>()
       const started = (yield* Ref.get(seenRunning)) || (row?.process?.readyAt ?? null) !== null
 
-      return started ? Option.some(Pickup.Exited()) : Option.none<Pickup>()
+      if (!started) return Option.none<Pickup>()
+
+      return Option.some((yield* taken) ? Pickup.Taken() : Pickup.Exited())
     })
 
     const exitedHere = (event: BusEvent) =>

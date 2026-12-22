@@ -210,6 +210,8 @@ export const make = Effect.gen(function* () {
 
           if (Predicate.isTagged(pickup, "NotStarted")) return Effect.void
 
+          if (Predicate.isTagged(pickup, "Exited")) return inboxStore.returnClaimed(session.id, claimed, handedInto)
+
           return inboxStore.setInboxStatus(session.id, claimed, "delivered", "delivering", handedInto)
         }),
         Effect.catch((e: E) => {

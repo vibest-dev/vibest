@@ -204,7 +204,7 @@ What a fact means beyond its fields:
 - `session.inbox.enqueued` starts pending and carries no status; its `delivery` is `steer` when `vibest send --steer`
   queued it and `queue` otherwise; `session.inbox.delivery.started` is a reservation, not
   delivery, and is not written again for each wait; `session.inbox.delivery.returned` gives a claim the harness never
-  accepted back to pending; `session.inbox.delivered` hands the message as that execution's
+  accepted back to pending, and a resume's messages when its harness exited before it took them (that exit then fails them); `session.inbox.delivered` hands the message as that execution's
   input; `session.inbox.failed` is a recorded failure, not an unknown result; `session.inbox.dropped` ends local delivery
   responsibility (the entry session left, a waiting message withdrawn).
 - `remote.outbox.queued.recipientSessionId` names the session in the destination environment. For an older row without a recipient the matching origin can supply it.

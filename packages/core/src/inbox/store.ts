@@ -265,18 +265,19 @@ export const make = Effect.gen(function* () {
       ).pipe(Effect.orDie),
     ),
 
-    returnClaimed: Effect.fn("InboxStore.returnClaimed")((sessionId: string, ids: ReadonlyArray<number>) =>
-      tx(
-        Effect.gen(function* () {
-          const claimed = yield* claimedIds(sql, sessionId, ids)
-          const at = yield* now
+    returnClaimed: Effect.fn("InboxStore.returnClaimed")(
+      (sessionId: string, ids: ReadonlyArray<number>, execution?: number) =>
+        tx(
+          Effect.gen(function* () {
+            const claimed = yield* claimedIds(sql, sessionId, ids, execution)
+            const at = yield* now
 
-          for (const messageId of claimed)
-            yield* publish(SessionEvent.InboxDeliveryReturned, { sessionId, messageId }, { at })
+            for (const messageId of claimed)
+              yield* publish(SessionEvent.InboxDeliveryReturned, { sessionId, messageId }, { at })
 
-          return claimed
-        }),
-      ).pipe(Effect.orDie),
+            return claimed
+          }),
+        ).pipe(Effect.orDie),
     ),
 
     setInboxStatus: Effect.fn("InboxStore.setInboxStatus")(

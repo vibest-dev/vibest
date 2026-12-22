@@ -82,7 +82,8 @@ do. Any other message that arrives while that execution is still open stays out 
 
 A row is delivered only when a handoff report names its id. A take, a claim, launch arguments, a start report, a working
 terminal, or another input on the same execution do not. What those leave behind stays `delivering`: not delivered again,
-and not a failure. Withdrawal before launch drops that original message. A handoff that failed for a recorded reason is a
+and not a failure. Launch arguments of a resume that failed, or whose harness exited before it took them, are the
+exception: those messages failed (S48). Withdrawal before launch drops that original message. A handoff that failed for a recorded reason is a
 failure, and the two are different. An inbound transfer id is one receipt: a repeat of that inbound id does not enqueue another, also when an
 outbound row carries the same id. `vibest result` and the task line follow the message recorded with the session, not `sent` and not the
 earliest inbox row.
@@ -153,10 +154,10 @@ sender (or an archived session) is refused too; neither queues anything.
 ## S48. An undeliverable send goes back to its sender
 
 When the session a send was meant for ends before the message reaches it, the message is not delivered and its sender
-is told so in a notice that holds the message. The same holds when the send resumes an exited session and that start fails, for
-example because the harness is not ready in 60 s: the new process ends as failed to launch and the message as failed.
-One failure is one notice to each recipient: a sender that also started the session gets one notice with the failure and
-its message.
+is told so in a notice that holds the message. The same holds when the send resumes an exited session and that start
+fails: the harness is not ready in 60 s, and the new process ends as failed to launch, or it exits before it takes the
+message, and the process ends as exited. The message ends as failed. A sender on the same machine that also started the
+session gets one notice, with the failure and its message.
 
 ## S50. An execution that ends in an error tells its creator
 
