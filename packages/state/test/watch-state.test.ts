@@ -214,6 +214,16 @@ describe("events after the lists", () => {
     ).toBe("fix/a, main")
   })
 
+  it("leaves the projects as they are when a session changes or goes", () => {
+    const client = ready()
+    const { projects } = client.state
+
+    client.deliver(event("session.updated", `{"session":${JSON.stringify(SESSION("renamed"))}}`))
+    expect(client.state.projects).toBe(projects)
+    client.deliver(event("session.removed", '{"sessionId":"s1","projectId":"p1"}'))
+    expect(client.state.projects).toBe(projects)
+  })
+
   it("keeps a session's observed status when its row updates, and drops removed ones by id and machine", () => {
     const client = ready().deliver(event("session.updated", `{"session":${JSON.stringify(SESSION("renamed"))}}`))
 

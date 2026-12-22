@@ -4,11 +4,19 @@ import { checking, nextCommand, panes } from "herdr"
 
 import { markPanelClosedNow, setPanelFocus } from "../../shared/panel-focus.ts"
 import { isInspectorTab } from "../../shared/panel-state.ts"
-import { closeActivePanelTab, panelShows, readPanel, updatePanel, showPanelFile } from "../../shared/panel-tabs.ts"
+import {
+  closeActivePanelTab,
+  panelShownAt,
+  panelShows,
+  readPanel,
+  updatePanel,
+  showPanelFile,
+} from "../../shared/panel-tabs.ts"
 import { memberKeyOf, panelProject } from "../../shared/project-selection.ts"
 import { focusedVibestSession } from "../../shared/project-tabs-store.ts"
 import { themeColors } from "../../shared/theme-colors.ts"
 import { projectSnapshot, SharedVibestState } from "../../shared/vibest-source.ts"
+import { viewState } from "../../shared/view-state.ts"
 import { WorkContextState } from "./context.ts"
 import type { InspectorUi } from "./inspector-types.ts"
 import { IssueState } from "./issue-state.ts"
@@ -34,7 +42,6 @@ const emptyBundle = (member: ProjectMember): ProjectBundle => ({
   loading: true,
   issues: [],
   loadFailed: false,
-  attention: [],
   info: null,
   notes: null,
   loadedAt: 0,
@@ -54,6 +61,7 @@ export default class Agents extends View {
   again: Set<string>
   activeMember: ProjectMember | null
   seenChange: number
+  seenShown: number
 
   init(_props: Record<string, never>, cx: AsyncContext): void {
     this.now = Date.now()
@@ -69,6 +77,7 @@ export default class Agents extends View {
     this.again = new Set()
     this.activeMember = null
     this.seenChange = 0
+    this.seenShown = 0
 
     if (checking()) return
 
@@ -102,14 +111,12 @@ export default class Agents extends View {
 
     this.inFlight.add(key)
 
-    const existing = this.bundles.get(key) ?? emptyBundle(member)
-
-    this.bundles.set(key, { ...existing, loading: true })
+    this.bundles.set(key, { ...(this.bundles.get(key) ?? emptyBundle(member)), loading: true })
 
     this.cx.spawn(async (task) => {
       const next = await projectSnapshot(member.project.project.projectId, member.environmentId, member.machine).then(
-        (snap) => loadedBundle(existing, snap, Date.now()),
-        () => failedBundle(existing),
+        (snap) => loadedBundle(this.bundles.get(key)!, snap, Date.now()),
+        () => failedBundle(this.bundles.get(key)!),
       )
 
       this.bundles.set(key, next)
@@ -156,8 +163,10 @@ export default class Agents extends View {
     const tab = panel.active
     const previousKey = this.activeMember ? memberKeyOf(this.activeMember) : null
     const inspector = isInspectorTab(tab) ? tab : this.tab
-    const opened = this.tab !== inspector
+    const shownAt = panelShownAt()
+    const opened = this.tab !== inspector || shownAt !== this.seenShown
     this.tab = inspector
+    this.seenShown = shownAt
 
     this.activeMember = member
 
@@ -173,9 +182,10 @@ export default class Agents extends View {
       this.seenChange = member.project.changedAt
     }
 
-    const loaded = nextKey ? (this.bundles.get(nextKey) ?? null) : null
+    const projectId = member?.project.project.projectId
+    const bundle = withFeedIssues(this.bundles.get(nextKey) ?? null, projectId, this.feed.issues)
 
-    const bundle = withFeedIssues(loaded, member?.project.project.projectId, this.feed.issues)
+    if (bundle !== null) this.bundles.set(nextKey, bundle)
 
     const query = this.tab === "issues" ? this.issues.search.value().trim() : ""
     const flipped = query ? this.issues.searchFolds : new Set(panel.flipped)
@@ -219,6 +229,9 @@ export default class Agents extends View {
       flipped,
       library: this.library,
       work: this.work,
+      attention: viewState.attention
+        .get()
+        .filter((item) => item.projectId === projectId && item.environmentId === member?.environmentId),
       issueFilter,
       issues: this.issues,
       toggleIssuesView: (cx) => {

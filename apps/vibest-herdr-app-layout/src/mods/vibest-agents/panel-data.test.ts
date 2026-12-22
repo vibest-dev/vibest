@@ -1,11 +1,9 @@
-import { Attention } from "@vibest/schema/attention"
 import { Issue } from "@vibest/schema/issue"
 import { ProjectFolder, projectNotesPath } from "@vibest/schema/project-folder"
 import { LOCAL, MINI, environmentOf, projectOf, type SessionFields, sessionOf } from "@vibest/state/fakes/vibest-mock"
 import {
   agentCards,
   focusOf,
-  type VibestAttention,
   type VibestIssue,
   type VibestIssueStatus,
   openIssueCount,
@@ -321,19 +319,6 @@ describe("reloading a project's issues", () => {
     updatedAt: 0,
   }
 
-  const item: VibestAttention = {
-    environmentId: LOCAL,
-    attentionId: Attention.ID.make("att_000000000001AttentionAtten"),
-    projectId: "p",
-    sessionId: null,
-    issueId: null,
-    summary: "s",
-    ui: null,
-    createdAt: 0,
-    updatedAt: 0,
-    resolvedAt: null,
-  }
-
   const empty: ProjectBundle = {
     memberKey: "local:p",
     directory: "/d",
@@ -341,7 +326,6 @@ describe("reloading a project's issues", () => {
     loading: true,
     issues: [],
     loadFailed: false,
-    attention: [],
     info: null,
     notes: null,
     loadedAt: 0,
@@ -355,14 +339,14 @@ describe("reloading a project's issues", () => {
   })
 
   it("lets the overview speak once the shown project's issues are loaded", () => {
-    const shown = loadedBundle(empty, { issues: [], attention: [], info: null, notes: null }, 5)
+    const shown = loadedBundle(empty, { issues: [], info: null, notes: null }, 5)
 
     expect(overviewUnknown(here!, shown)).toBe("")
     expect(overviewUnknown(here!, { ...shown, loading: true })).toBe("")
   })
 
   it("says the issues could not be loaded instead of claiming nothing needs the person", () => {
-    const shown = loadedBundle(empty, { issues: [], attention: [], info: null, notes: null }, 5)
+    const shown = loadedBundle(empty, { issues: [], info: null, notes: null }, 5)
 
     expect(overviewUnknown(here!, failedBundle(empty))).toBe("Couldn't load issues")
     expect(overviewUnknown(here!, failedBundle(shown))).toBe("Couldn't load issues")
@@ -370,26 +354,18 @@ describe("reloading a project's issues", () => {
 
   it("waits for a project on another machine like one here", () => {
     expect(overviewUnknown(elsewhere!, null)).toBe("Loading…")
-    expect(
-      overviewUnknown(elsewhere!, loadedBundle(empty, { issues: [], attention: [], info: null, notes: null }, 5)),
-    ).toBe("")
+    expect(overviewUnknown(elsewhere!, loadedBundle(empty, { issues: [], info: null, notes: null }, 5))).toBe("")
   })
 
   it("says no project is selected when none is", () => {
     expect(overviewUnknown(null, null)).toBe("No vibest project selected.")
   })
 
-  it("keeps the shown issues, attention and notes when a reload fails", () => {
-    const shown = loadedBundle(empty, { issues: [issue], attention: [item], info: null, notes: "# Notes" }, 5)
+  it("keeps the shown issues and notes when a reload fails", () => {
+    const shown = loadedBundle(empty, { issues: [issue], info: null, notes: "# Notes" }, 5)
     const failed = failedBundle({ ...shown, loading: true })
 
-    expect([failed.issues, failed.attention, failed.notes, failed.loadFailed, failed.loading]).toEqual([
-      [issue],
-      [item],
-      "# Notes",
-      true,
-      false,
-    ])
+    expect([failed.issues, failed.notes, failed.loadFailed, failed.loading]).toEqual([[issue], "# Notes", true, false])
   })
 })
 
@@ -440,7 +416,6 @@ describe("a remote project's open panel", () => {
     loading: false,
     issues: [issue],
     loadFailed: false,
-    attention: [],
     info: {
       directory: "/remote/vibest/.vibest",
       preferences: "preferences.md",

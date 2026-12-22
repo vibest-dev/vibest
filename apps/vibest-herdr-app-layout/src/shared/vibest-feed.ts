@@ -21,10 +21,10 @@ import {
 import type { AsyncContext } from "gpui-kit"
 
 import { httpClient } from "./http-client.ts"
-import { hubCounts, type HubData, hubEvent, hubInventory, type HubLists, hubListed, NO_HUB } from "./hub-data.ts"
+import { hubCounts, type HubData, hubEvent, hubInventory, type HubLists, hubListed } from "./hub-data.ts"
 import { SseResponse } from "./sse.ts"
 import { requestFor, type Success } from "./vibest-api.ts"
-import { CACHE, VIEW } from "./view-state-slots.ts"
+import { VIEW } from "./view-state-slots.ts"
 
 const RETRY_MS = 3000
 
@@ -66,11 +66,10 @@ const sharedWatched = (host: FeedHost): WatchedState => ({
   note: CONNECTING,
 })
 
-const sharedHub = (host: FeedHost): HubData => {
-  const raw = host.read(CACHE.hub)
-
-  return raw === "" ? NO_HUB : JSON.parse(raw)
-}
+const sharedHub = (host: FeedHost): HubData => ({
+  attention: VIEW.attention.parse(host.read(VIEW.attention.key)),
+  automations: VIEW.hub.parse(host.read(VIEW.hub.key))?.automations ?? [],
+})
 
 export class VibestFeed {
   state: WatchedState
@@ -118,10 +117,12 @@ export class VibestFeed {
 
     if (next.replies !== before?.replies) this.host.write(REPLIES, JSON.stringify(next.replies))
 
-    if (hub !== before?.hub) {
-      this.host.write(CACHE.hub, JSON.stringify(hub))
-      this.host.write(VIEW.hubCounts.key, JSON.stringify(hubCounts(hub)))
-    }
+    if (hub.attention !== before?.hub.attention) this.host.write(VIEW.attention.key, JSON.stringify(hub.attention))
+
+    if (hub.automations !== before?.hub.automations)
+      this.host.write(VIEW.hub.key, JSON.stringify({ automations: hub.automations }))
+
+    if (hub !== before?.hub) this.host.write(VIEW.hubCounts.key, JSON.stringify(hubCounts(hub)))
 
     this.state = state
     this.hub = hub

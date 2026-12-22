@@ -4,7 +4,6 @@ import {
   type AgentCard,
   agentCards,
   type FocusItem,
-  type VibestAttention,
   type VibestIssue,
   type VibestIssueStatus,
   mergeIssues,
@@ -32,7 +31,6 @@ export interface ProjectBundle {
   readonly loading: boolean
   readonly issues: readonly VibestIssue[]
   readonly loadFailed: boolean
-  readonly attention: readonly VibestAttention[]
   readonly info: Project.Folder | null
   readonly notes: string | null
   readonly loadedAt: number
@@ -42,7 +40,6 @@ export const loadedBundle = (bundle: ProjectBundle, snap: ProjectSnapshot, now: 
   ...bundle,
   loading: false,
   issues: snap.issues,
-  attention: snap.attention,
   info: snap.info,
   notes: snap.notes,
   loadFailed: false,

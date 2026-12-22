@@ -151,9 +151,9 @@ external, and copies `layouts/`, `themes/` and each `mod.json` beside them.
 Live vibest state comes from one connection to vibestd's event stream (`GET /api/event`), held by `topbar-keys`, which is
 shown on every page (`startFeed` in `src/shared/vibest-source.ts`). It publishes the state as the herdr shared values
 `vibest.environment.state` (projects, sessions, environments), `vibest.environment.harnesses` (each environment's harnesses), `vibest.environment.issues`
-(the latest issue rows), `vibest.environment.replies` (each session's latest turn-end reply), `vibest.hub` (every environment's
-open attention items and automations) and `vibest.hub-counts` (the two numbers the sidebar shows). The other mods read
-those values. The owner writes each value once when it starts and then only when that part changed (`VibestFeed.set` in
+(the latest issue rows), `vibest.environment.replies` (each session's latest turn-end reply), `vibest.attention` (every environment's
+open attention items), `vibest.hub` (every environment's automations) and `vibest.hub-counts` (the two numbers the
+sidebar shows). The other mods read those values. The owner writes each value once when it starts and then only when that part changed (`VibestFeed.set` in
 `vibest-feed.ts`): herdr-app saves every shared value again on each write.
 Before applying events, the owner reads `environment.list`: the top-level `environmentId` identifies the local daemon,
 even with no projects, and `data` lists only peers. Each event carries its source `environmentId`. Sessions are keyed by
@@ -197,10 +197,11 @@ has checked out follow the worktrees and show only their commits. The list group
 Unstaged (new files included) and the branch's commits ahead of its base: local `main`, else `origin`'s default
 branch, else `origin/main`; without any of them the panel says the comparison is unavailable.
 
-The Agents panel reads the shown project's issues, attention items and project info (`issue.list`, `attention.list`,
-`project.current`) from vibestd's interface server, naming the project by its id, when the shown project changes,
-its tab opens, or its open attention count changes; `issue.updated` rows from the stream are applied to the issues read.
-The Issues tab lists only issues and its badge counts open issues. Overview and Agents still show attention items.
+The Agents panel reads the shown project's issues, project info (`issue.list`, `project.current`) and notes when the
+shown project changes, one of the panel's own tabs is opened, the project itself changes, or the connection to vibestd
+comes back. A session that starts, changes or ends reads nothing. `issue.updated` rows from the stream are applied to
+the issues read, and Overview takes the open attention items from `vibest.attention`. Notes edited while the Notes tab is
+open appear when the tab is opened again. The Issues tab lists only issues and its badge counts open issues.
 
 Library lists the project folder returned by `project.current` on its own machine: notes, preferences, artifacts and
 memory. It shows the five most recently modified files above a tree sortable by name, size or modification time.
