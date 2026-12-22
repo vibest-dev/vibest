@@ -196,23 +196,19 @@ const checks: ReadonlyArray<Check> = [
       try {
         const pid = await w.serverPid()
 
-        const file = await writeAgent(
-          w,
-          "reviewer.md",
-          "---\ndescription: reviews a change for real bugs\n---\nREVIEWER-MARK\n",
-        )
+        const file = await writeAgent(w, "auditor.md", "---\ndescription: audits a change\n---\nAUDITOR-MARK\n")
 
-        await listed(w, "reviewer listed", (l) =>
-          l.data.some((a) => a.agentId === "reviewer" && a.plugin === "vibest.agent-files"),
+        await listed(w, "auditor listed", (l) =>
+          l.data.some((a) => a.agentId === "auditor" && a.plugin === "vibest.agent-files"),
         )
         expect((await w.serverPid()) === pid, "vibestd restarted to list the file")
-        const id = await runId(w, { harness: "pi", flags: ["--agent", "reviewer"], prompt: ask("reviewer") })
-        await resultOf(w, id, "reviewer")
-        expect((await entry(w, id))?.agent === "reviewer", `the session's agent: ${JSON.stringify(await entry(w, id))}`)
-        const system = model.systemOf("reviewer") ?? ""
-        expect(ownPrompt(system, "REVIEWER-MARK"), "the prompt is not the file's own text")
+        const id = await runId(w, { harness: "pi", flags: ["--agent", "auditor"], prompt: ask("auditor") })
+        await resultOf(w, id, "auditor")
+        expect((await entry(w, id))?.agent === "auditor", `the session's agent: ${JSON.stringify(await entry(w, id))}`)
+        const system = model.systemOf("auditor") ?? ""
+        expect(ownPrompt(system, "AUDITOR-MARK"), "the prompt is not the file's own text")
         await fs.rm(file)
-        await listed(w, "reviewer gone", (l) => l.data.every((a) => a.agentId !== "reviewer"))
+        await listed(w, "auditor gone", (l) => l.data.every((a) => a.agentId !== "auditor"))
         await registersWhatIsOnDisk(w)
       } finally {
         model.stop()

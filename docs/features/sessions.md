@@ -125,7 +125,8 @@ refuses nothing.
 ## S42. Agent definitions
 
 Every session runs as an agent definition: an id, a description and a system prompt, optionally with a harness, provider, model and MCP servers;
-guard rules come from plugins, not from the definition. The agent of a new session is the one `--agent` names, else it is chosen once, by the `agent.hook("experimental.choose.before")` hooks on the
+guard rules come from plugins, not from the definition. The builtins are `general`, `coordinator`, `explorer` (read-only search),
+`planner` (a read-only plan) and `reviewer` (reads a diff for real bugs, changes nothing). The agent of a new session is the one `--agent` names, else it is chosen once, by the `agent.hook("experimental.choose.before")` hooks on the
 environment that starts it. For a root session the event starts with `defaultVibestAgent` from `vibest.json`, and the builtin `vibest.agent` sets
 `general` when it is unset, so bare `vibest` starts `defaultVibestAgent`, else `general`, and `vibest run` always starts `general`, unless `--agent` names
 another registered id; `coordinator` runs only when chosen. Bare `vibest` starting a new session on an interactive terminal
@@ -175,7 +176,7 @@ from the file.
 
 ## S63. Replacing a builtin agent
 
-A file whose id is a builtin's (`general.md`, `coordinator.md`) replaces it for every new start. The file is the whole
+A file whose id is a builtin's (`general.md`, `coordinator.md`, `explorer.md`, `planner.md`, `reviewer.md`) replaces it for every new start. The file is the whole
 definition: it does not keep the builtin's prompt. The rules every agent has still apply. Removing
 the file restores the builtin.
 
