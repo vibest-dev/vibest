@@ -25,6 +25,7 @@
     "ctrl-8": "vibest-sidebar.project:8",
     "ctrl-9": "vibest-sidebar.project:9",
     "cmd-d": "terminal",
-    "cmd-shift-d": "terminal"
+    "cmd-shift-d": "terminal",
+    "cmd-shift-b": "vibest-topbar.toggle-panel"
   }
 }
