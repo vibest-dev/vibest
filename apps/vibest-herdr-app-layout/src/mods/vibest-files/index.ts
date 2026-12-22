@@ -45,6 +45,7 @@ import { panelDivider, RADIUS, RADIUS_SMALL } from "../../shared/tokens.ts"
 import { Breadcrumbs } from "./breadcrumbs.ts"
 import { REPO_FILES_LIMIT } from "./file-index.ts"
 import { Folder } from "./folder.ts"
+import { copyPreview, previewCachePath } from "./image-preview.ts"
 import { PER_FOLDER, TOTAL } from "./tree.ts"
 
 const REFRESH_MS = 10_000
@@ -53,10 +54,6 @@ const TREE_ROW_H = 29
 const TREE_INDENT = 16
 const FILTER_LIMIT = 80
 const CHANGED_LIMIT = 60
-const PREVIEW_DIR = "cache/vibest-file-preview"
-
-const COPY_PREVIEW =
-  'src=$1; dst=$2; [ -f "$src" ] || exit 1; mkdir -p "${dst%/*}"; cmp -s "$src" "$dst" || cp "$src" "$dst"'
 
 const emptyLoaded = (message = ""): Loaded => ({
   state: null,
@@ -82,13 +79,6 @@ const rootLabelOf = (cwd: string | null): string => {
 
 const markColor = (t: Theme, mark: string): Color =>
   mark === "A" ? t.ansi2 : mark === "D" || mark === "U" ? t.ansi1 : (t.ansi3 ?? t.blocked)
-
-const previewCachePath = (filePath: string): string => {
-  const ext = (filePath.split(".").pop() ?? "img").toLowerCase().replace(/[^a-z0-9]/g, "")
-  const safe = filePath.replaceAll(/[^A-Za-z0-9]+/g, "_").slice(-80)
-
-  return `${PREVIEW_DIR}/${safe}.${ext || "img"}`
-}
 
 const tool = (t: Theme, id: string, name: string, label: string, click: (cx: Context) => void, on = false): Element =>
   iconButton(t, id, name, label, click, { on }).size(28).tooltip(label)
@@ -233,30 +223,21 @@ export default class Files extends View {
     this.folder.reveal(file.path, cx)
 
     if (isImageFile(file.path)) {
-      if (file.on !== null) {
-        this.loaded = emptyLoaded("Remote image preview is not available")
-
-        return
-      }
-
       const loaded = emptyLoaded("Loading image…")
 
       this.loaded = loaded
-      const relCache = previewCachePath(file.path)
+      const relCache = previewCachePath(file)
       const dest = `${appHome()}/${relCache}`
 
       cx.spawn(async (spawned) => {
         try {
-          const result = await exec("sh", ["-c", COPY_PREVIEW, "preview", file.path, dest])
+          const failure = await copyPreview(exec, file, dest)
 
           if (this.loaded !== loaded) return
 
-          if (result.code === 0) {
-            loaded.imagePath = relCache
-            loaded.message = ""
-          } else {
-            loaded.message = "Unable to load image preview"
-          }
+          loaded.message = failure
+
+          if (failure === "") loaded.imagePath = relCache
         } catch {
           if (this.loaded === loaded) loaded.message = "Unable to load image preview"
         } finally {
@@ -767,13 +748,7 @@ export default class Files extends View {
         .gap(12)
         .items_center()
         .justify_center()
-        .child(
-          div()
-            .p(8)
-            .rounded(RADIUS)
-            .bg(t.hover)
-            .child(image(this.loaded.imagePath).max_w_full().max_h(480).rounded(RADIUS_SMALL)),
-        )
+        .child(image(this.loaded.imagePath).max_w_full().max_h(480).rounded(RADIUS_SMALL))
         .child(
           v_flex()
             .gap(2)
