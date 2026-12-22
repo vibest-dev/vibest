@@ -84,17 +84,60 @@ jobs:
           bun tools/verify/src/release-artifacts.ts "$(node -p 'require("./packages/schema/package.json").version')" \
             --from "$RUNNER_TEMP/libraries" --libraries
 
-  # The desktop client (apps/vibest-desktop), a Cargo workspace outside turbo, so pnpm check pays no Rust build. Its API
-  # types are generated from packages/protocol/openapi.json at build time: a contract change that breaks the Rust side
-  # fails here, and so does a client state change that packages/state/fixtures records and the Rust port (crates/state)
-  # does not follow. The toolchain is rust-toolchain.toml's; the cache holds the registry and target, keyed by Cargo.lock.
-  desktop:
+  # Whether the desktop job has anything to check. The paths are what that job reads: its workspace, the API document and
+  # the themes its build scripts generate Rust from, the fixtures its tests replay, and this workflow, which defines it.
+  # A file outside apps/vibest-desktop that the Rust side starts to read is added here. A pull request is compared with
+  # the main it merges into. A push to main is compared with the last main commit whose CI passed, not with the push
+  # before it: a newer push cancels the running one, and its desktop changes would then never be checked on main.
+  changes:
     if: >-
       github.event_name != 'pull_request' ||
       (
         github.event.pull_request.head.repo.full_name == github.repository &&
         contains(fromJSON(vars.TRUSTED_PR_AUTHORS || '[]'), github.event.pull_request.user.login)
       )
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      desktop: ${{ steps.diff.outputs.desktop }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          filter: blob:none
+      - id: diff
+        if: github.event_name != 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          base=HEAD^1
+          if [ "$GITHUB_EVENT_NAME" = push ]; then
+            base=$(gh run list --workflow ci.yml --branch main --event push --status success --limit 1 \
+              --json headSha --jq '.[0].headSha')
+          fi
+          files=$(git diff --name-only "$base" HEAD -- \
+            apps/vibest-desktop \
+            packages/protocol/openapi.json \
+            packages/state/fixtures \
+            apps/vibest-herdr-app-layout/src/themes \
+            .github/workflows/ci.yml)
+          echo "Desktop files changed since $(git rev-parse "$base"):"
+          echo "${files:-none}"
+          echo "desktop=$([ -n "$files" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+
+  # The desktop client (apps/vibest-desktop), a Cargo workspace outside turbo, so pnpm check pays no Rust build. Its API
+  # types are generated from packages/protocol/openapi.json at build time: a contract change that breaks the Rust side
+  # fails here, and so does a client state change that packages/state/fixtures records and the Rust port (crates/state)
+  # does not follow. It runs only when changes finds one of its files changed, or when started by hand: GitHub often has
+  # no macOS runner to give, and cancels a job that waited for one. The toolchain is rust-toolchain.toml's; the cache
+  # holds the registry and target, keyed by Cargo.lock.
+  desktop:
+    needs: changes
+    if: needs.changes.outputs.desktop != 'false'
     runs-on: macos-latest
     timeout-minutes: 30
     defaults:
@@ -122,10 +165,10 @@ jobs:
       - run: cargo test --locked
       - run: cargo build --locked --release
 
-  # The one status the "CI required on main" ruleset requires: every part and the desktop job passed. Skipped, as they
-  # are, for a pull request from someone not trusted.
+  # The one status the "CI required on main" ruleset requires: every part passed, and the desktop job passed or
+  # was skipped because changes found nothing for it. Skipped, as they are, for a pull request from someone not trusted.
   check:
-    needs: [check-part, desktop]
+    needs: [check-part, changes, desktop]
     if: >-
       always() &&
       (
@@ -138,7 +181,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - run: test "${{ needs.check-part.result }}" = success && test "${{ needs.desktop.result }}" = success
+      - run: test "${{ needs.check-part.result }}" = success && test "${{ needs.changes.result }}" = success
+      - run: test "${{ needs.desktop.result }}" = "${{ needs.changes.outputs.desktop == 'false' && 'skipped' || 'success' }}"
 
   e2e-build:
     if: github.event_name == 'workflow_dispatch'
