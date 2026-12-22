@@ -42,6 +42,7 @@ import {
 import { drawnUi, mountUi, releaseUi, type ShownUi } from "./attention-card.ts"
 import { layout, type Surface, surfaceOf } from "./attention-ui.ts"
 import {
+  actionText,
   attentionTarget,
   automationMeta,
   automationsInOrder,
@@ -383,8 +384,7 @@ export default class Hub extends View {
     row: (item: T) => Element,
   ): Element {
     return v_flex()
-      .w(LIST_WIDTH)
-      .flex_none()
+      .w_full()
       .gap(SECTION_GAP)
       .children(
         sections.map((section) =>
@@ -592,30 +592,39 @@ export default class Hub extends View {
     ]
   }
 
-  autoRow(t: Theme, automation: HubAutomation, on: boolean): Element {
-    return button(`automation-${automation.automationId}`, controlName("Show", automation.name))
-      .flex_col()
-      .items_start()
-      .gap(2)
+  autoRow(t: Theme, automation: HubAutomation, on: boolean, wide: boolean): Element {
+    const name = div()
+      .truncate()
+      .text_size(BODY)
+      .text_color(automation.status === "done" ? t.muted : t.foreground)
+      .child(automation.name)
+
+    const meta = div().truncate().text_size(META).text_color(t.dim).child(automationMeta(automation, Date.now()))
+
+    return button(`automation-${automation.automationId}`, controlName(on ? "Close" : "Show", automation.name))
+      .w_full()
       .px(CARD_INSET_X)
       .py(LIST_ROW_Y)
       .rounded(RADIUS)
       .border(1)
       .border_color(on ? t.border : CLEAR)
+      .cursor_pointer()
       .when(on, (el) => el.bg(t.selected))
-      .when(!on, (el) => el.cursor_pointer().hover((s) => s.bg(t.hover)))
+      .when(!on, (el) => el.hover((s) => s.bg(t.hover)))
       .on_click((_e, cx) => {
-        this.selectedAutomation = autoKey(automation)
+        this.selectedAutomation = on ? null : autoKey(automation)
         cx.notify()
       })
-      .child(
-        div()
-          .truncate()
-          .text_size(BODY)
-          .text_color(automation.status === "done" ? t.muted : t.foreground)
-          .child(automation.name),
+      .when(!wide, (el) => el.flex_col().items_start().gap(2).child(name).child(meta))
+      .when(wide, (el) =>
+        el
+          .flex_row()
+          .items_center()
+          .gap(CARD_INSET_X)
+          .child(name.w(LIST_WIDTH).flex_none())
+          .child(div().flex_1().min_w(0).truncate().text_size(META).text_color(t.dim).child(actionText(automation)))
+          .child(meta.flex_none()),
       )
-      .child(div().truncate().text_size(META).text_color(t.dim).child(automationMeta(automation, Date.now())))
   }
 
   autoActions(t: Theme, automation: HubAutomation, group: ProjectGroup | null): Element {
@@ -737,7 +746,19 @@ export default class Hub extends View {
               .text_color(t.dim)
               .when(group !== null, (el) => el.child(this.tiles.tile(group!, null, t.background)))
               .child(
-                `${group?.label ?? "Unknown project"} · ${machine} · ${STATUS_TEXT.get(automation.status) ?? automation.status}`,
+                div()
+                  .flex_1()
+                  .min_w(0)
+                  .truncate()
+                  .child(
+                    `${group?.label ?? "Unknown project"} · ${machine} · ${STATUS_TEXT.get(automation.status) ?? automation.status}`,
+                  ),
+              )
+              .child(
+                iconButton(t, "automation-close", "x", "Close details", (cx) => {
+                  this.selectedAutomation = null
+                  cx.notify()
+                }),
               ),
           )
           .child(div().text_size(SECTION).font_semibold().text_color(t.foreground).child(automation.name))
@@ -778,12 +799,7 @@ export default class Hub extends View {
     const sections = groupByProject(automationsInOrder(data.automations), groups)
     const items = sections.flatMap((section) => section.items.map((item) => ({ item, group: section.group })))
 
-    this.selectedAutomation = chosenAttention(
-      items.map(({ item }) => autoKey(item)),
-      this.selectedAutomation,
-    )
-
-    const chosen = items.find(({ item }) => autoKey(item) === this.selectedAutomation)!
+    const chosen = items.find(({ item }) => autoKey(item) === this.selectedAutomation) ?? null
 
     return [
       h_flex()
@@ -795,24 +811,26 @@ export default class Hub extends View {
         .child(
           v_flex()
             .id("automation-list")
-            .w(LIST_WIDTH)
-            .flex_none()
+            .when(chosen === null, (el) => el.flex_1().min_w(0))
+            .when(chosen !== null, (el) => el.w(LIST_WIDTH).flex_none())
             .h_full()
             .overflow_y_scroll()
             .pb(PAGE_X)
             .child(
-              this.sectionList(t, sections, (item) => this.autoRow(t, item, autoKey(item) === this.selectedAutomation)),
+              this.sectionList(t, sections, (item) => this.autoRow(t, item, item === chosen?.item, chosen === null)),
             ),
         )
-        .child(
-          v_flex()
-            .id("automation-detail")
-            .flex_1()
-            .min_w(0)
-            .h_full()
-            .overflow_y_scroll()
-            .pb(PAGE_X)
-            .child(this.autoDetail(t, state, chosen.group, chosen.item)),
+        .when(chosen !== null, (el) =>
+          el.child(
+            v_flex()
+              .id("automation-detail")
+              .flex_1()
+              .min_w(0)
+              .h_full()
+              .overflow_y_scroll()
+              .pb(PAGE_X)
+              .child(this.autoDetail(t, state, chosen!.group, chosen!.item)),
+          ),
         ),
     ]
   }

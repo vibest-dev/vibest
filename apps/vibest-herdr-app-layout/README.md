@@ -88,7 +88,7 @@ root (row, padding 0 4)
    │  └─ space-body        space-terminals: the shown tab's terminals
    └─ hub-view (column)    vibest-hub: the Attention or Automation page, across every project; Attention lists items
                            by project and draws the chosen item's context and its A2UI form, which answers it;
-                           Automation lists automations by project (active, then paused, then done) and draws the
+                           Automation lists automations by project (active, then paused, then done); a click draws the
                            chosen one's trigger, prompt or CodeMode code, last run output and saved state
 ```
 

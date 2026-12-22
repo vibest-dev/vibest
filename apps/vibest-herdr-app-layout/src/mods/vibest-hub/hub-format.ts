@@ -112,11 +112,6 @@ export const attentionTarget = (
   return { session, environmentId: item.environmentId, fresh: true }
 }
 
-export const projectLabel = (projectId: string, environmentId: string, groups: readonly ProjectGroup[]): string =>
-  groups.find((g) =>
-    g.members.some((m) => m.environmentId === environmentId && m.project.project.projectId === projectId),
-  )?.label ?? projectId
-
 export const chosenAttention = (keys: readonly string[], selected: string | null): string | null =>
   selected !== null && keys.includes(selected) ? selected : (keys[0] ?? null)
 
