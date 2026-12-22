@@ -1,15 +1,15 @@
 # Vibest
 
-**Let your coding agents talk to each other.**
+**The multi-agent harness for your terminal.**
 
-Claude Code, Grok Build, Pi, Antigravity and OpenCode each work alone in their own terminal. Vibest gives every agent an address and an inbox. One agent can start another in its own Git worktree, send it work and get the answer back, across harnesses, machines and restarts.
+Run Claude Code, Grok Build, Pi, Antigravity and OpenCode as one system. Any agent can start others, message them and get their answers back. Open any agent's terminal and talk to it directly. Work carries on across machines and restarts.
 
 ```sh
-# Your agent runs these. You can run all but the first yourself.
+# What your agents run
 vibest run --harness grok --title 'Fix flaky login' -- 'Find out why the login test is flaky and fix it'
 vibest send ses_7f3a -- 'It only fails on Linux'
 vibest result ses_7f3a
-vibest handoff ses_7f3a --harness claude   # same session, same worktree, another agent
+vibest handoff ses_7f3a --harness claude   # same session, same worktree, another coding agent
 ```
 
 ## How it works
@@ -17,8 +17,8 @@ vibest handoff ses_7f3a --harness claude   # same session, same worktree, anothe
 - **Inbox.** A message to a busy agent waits until its current turn ends.
 - **Durable sessions.** A local server, `vibestd`, keeps sessions, messages and replies in SQLite. Restart it and the queued messages are still there.
 - **Isolated work.** Each agent that another agent starts gets its own worktree, so parallel agents do not edit the same checkout.
-- **Handoff.** Move a running task from Claude Code to Grok Build. The session, its messages and replies, and the worktree stay. The turn in progress is interrupted, and tool calls and their results do not carry over.
-- **One CLI.** You and your agents both use `vibest`. You open a session with `vibest`; an agent starts another with `vibest run`.
+- **Handoff.** Move a running task to another coding agent. Its session, messages, replies and worktree stay.
+- **One CLI.** You open a session with `vibest`; agents drive each other with the same command.
 
 ## What you need
 
