@@ -192,7 +192,7 @@ export default Plugin.define({
 )
 
 it(
-  "the compiled binary loads user plugins with third-party CJS and ESM node_modules packages that import @vibest/plugin and effect",
+  "the compiled binary loads user plugins with third-party CJS and ESM node_modules packages, one found only through its package.json exports, that import @vibest/plugin and effect",
   { timeout: 60_000 },
   async () => {
     const home = await fs.mkdtemp(path.join(os.tmpdir(), "vibest-disk-plugins-"))
@@ -218,8 +218,8 @@ module.exports = {
   check: () => "cjs:" + new SessionRefused({ reason: "r" })._tag + ":" + Effect.runSync(Effect.succeed(42)),
 }
 `,
-      "third-party/node_modules/esm-helper/package.json": `{ "name": "esm-helper", "version": "1.0.0", "type": "module", "exports": "./index.mjs" }`,
-      "third-party/node_modules/esm-helper/index.mjs": `import { SessionRefused } from "@vibest/plugin"
+      "third-party/node_modules/esm-helper/package.json": `{ "name": "esm-helper", "version": "1.0.0", "type": "module", "exports": "./dist/helper.mjs" }`,
+      "third-party/node_modules/esm-helper/dist/helper.mjs": `import { SessionRefused } from "@vibest/plugin"
 import { Effect } from "effect"
 export const check = () => "esm:" + new SessionRefused({ reason: "r" })._tag + ":" + Effect.runSync(Effect.succeed(42))
 `,
