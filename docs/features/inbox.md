@@ -46,6 +46,11 @@ is not lost: vibestd returns it to the queue and types only the line `vibest: yo
 random id it keeps for that session, and the turn that line starts takes every waiting message by that id as context,
 steers first. Any other prompt takes nothing.
 
+While the prompt box holds a draft, nothing is typed and the message stays queued: a half-written prompt is never sent
+for the person. The message arrives through the wake line once the box is empty. When the person sends the draft
+instead, it goes alone, and the message is delivered as usual: a steer in that turn, any other message after it. The
+last sent prompt, which Claude can put back into the box after an Esc, is not a draft and holds nothing.
+
 ## S80. A typed message does not clear the box first
 
 A harness that takes messages typed into its input box (agy, grok) gets nothing cleared before a message. That is

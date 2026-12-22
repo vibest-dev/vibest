@@ -71,6 +71,7 @@ const host = (env: Record<string, string> = SESSION, launch?: number) => {
     redraws: 0,
     answer: (_r: Request): Answer | Promise<Answer> => ({ status: 204 }),
     submit: async (_text: string): Promise<{ text: string; drop?: undefined } | { drop: string }> => ({ text: "x" }),
+    box: "",
   }
 
   const $ = {
@@ -104,6 +105,7 @@ const host = (env: Record<string, string> = SESSION, launch?: number) => {
 
         return state.submit(input.text)
       },
+      read: async () => ({ text: state.box, cursor: state.box.length }),
     },
     ui: { invalidate: () => void (state.redraws += 1), status: (t: string | undefined) => void statuses.push(t) },
     turn: { abort: async (input: { turnId?: string }) => void aborted.push(input.turnId) },
@@ -711,6 +713,52 @@ describe("Claude plugin inbox", () => {
       refusals.map((r) => r.body),
       [{ type: "accepted", messageIds: [1], refused: true }],
     )
+  })
+
+  it("a submit Claude refuses while the box holds a draft is reported with the draft, and the batch is asked for again once the box is empty", async () => {
+    const h = host()
+    const takes = [batch(1, [{ sender: { type: "vibest" }, text: "same" }], "first")]
+    h.state.answer = (r) => inbox(r, takes)
+    await h.start()
+    await h.tick()
+    h.state.submit = async () => ({ drop: "the session was stopped and nobody has sent input since" })
+    h.state.box = "half a sentence"
+    await h.draw()
+    takes.push(batch(1, [{ sender: { type: "vibest" }, text: "same" }], "first"))
+    await h.tick()
+    await h.tick()
+    assert.lengthOf(idleTakes(h), 1, "nothing is taken while the draft stays")
+    h.state.box = ""
+    await h.tick()
+    await h.draw()
+    assert.deepStrictEqual(
+      h.requests.filter((r) => r.url.endsWith("/api/hook/claude/prompt")).map((r) => r.body),
+      [
+        { type: "accepted", messageIds: [1], refused: true, draft: true },
+        { type: "accepted", messageIds: [1], refused: true },
+      ],
+    )
+  })
+
+  it("the last sent prompt that Claude puts back into the box is no draft", async () => {
+    const h = host()
+    const takes: Array<Answer> = []
+    h.state.answer = (r) => inbox(r, takes)
+    await h.start()
+    await h.prompt("fix the bug", { kind: "composer" })
+    await h.turnStart("fix the bug", "t1")
+    await h.executionComplete({ reason: "aborted", answer: "", turnId: "t1" })
+    await settle()
+    takes.push(batch(1, [{ sender: { type: "vibest" }, text: "same" }], "first"))
+    await h.tick()
+    h.state.submit = async () => ({ drop: "the session was stopped and nobody has sent input since" })
+    h.state.box = "fix the bug"
+    await h.draw()
+    assert.deepStrictEqual(h.requests.filter((r) => r.url.endsWith("/api/hook/claude/prompt")).at(-1)?.body, {
+      type: "accepted",
+      messageIds: [1],
+      refused: true,
+    })
   })
 
   it("a wake line typed after a draft Claude put back still takes the pending messages by its id", async () => {
