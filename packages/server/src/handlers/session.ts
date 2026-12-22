@@ -404,7 +404,7 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
             )
               return yield* new Forbidden({
                 method: "session.send",
-                message: "No message sent to the peer matches its delivery failure",
+                message: "No pending message matches the peer's delivery failure",
               })
 
             const target = yield* (

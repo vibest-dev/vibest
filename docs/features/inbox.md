@@ -162,8 +162,10 @@ When the session a send was meant for ends before the message reaches it, the me
 session, on this machine or another, is told so once, in a notice that holds the message. The same holds when the send resumes an exited session and that start
 fails: the harness is not ready in 60 s, and the new process ends as failed to launch, or it exits before it takes the
 message, and the process ends as exited. The message ends as failed. A sender that also started the session gets one
-notice, with the failure and its message; another session's message is never in the creator's notice. Checked between
-machines by `packages/cli/test/integration/server/machines-send.test.ts`.
+notice, with the failure and its message; another session's message is never in that notice. A notice for a session on
+another machine waits in the outbox until that machine connects, also after the session it is about is archived. When only
+the machine where the message failed connects to the sender's machine, the sender is not told: the failed session's
+creator gets the notice instead. Checked between machines by `packages/cli/test/integration/server/machines-send.test.ts`.
 
 ## S50. An execution that ends in an error tells its creator
 

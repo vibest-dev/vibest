@@ -1,19 +1,31 @@
-import { Environment, NoCommit, NoProject, PROMPT_MAX, PromptTooLarge } from "@vibest/schema/environment"
+import {
+  Environment,
+  NoCommit,
+  NoProject,
+  type OutboxItem,
+  PROMPT_MAX,
+  PromptTooLarge,
+} from "@vibest/schema/environment"
+import { EnvironmentEvent } from "@vibest/schema/environment-event"
 import { NoRuntime, Session as SessionSchema, SessionNotFound } from "@vibest/schema/session"
 import type { RemoteRunInput, SessionStart } from "@vibest/schema/session-event"
 import { LayerNode } from "@vibest/util/layer-node"
-import { Context, Effect, Layer } from "effect"
+import { Context, Effect, Layer, Option, Queue, Stream } from "effect"
 
+import { Bus } from "../bus.ts"
 import { archived } from "../database/rows.ts"
 import { Identity } from "../identity.ts"
 import { safeRepositoryDirectory, sameWorktreeBucket } from "../paths.ts"
 import { repositoryIdentity } from "../project/repository-url.ts"
+import type { OutboxRow } from "../remote/sql.ts"
 import { RemoteStore } from "../remote/store.ts"
 import { Session } from "../session.ts"
 import { SessionStore } from "../session/store.ts"
 import { Git } from "../worktree/git.ts"
 
 export * as Inbound from "./inbound.ts"
+
+export const OUTBOX_PAGE = 100
 
 type Wanted = {
   readonly folder?: string | undefined
@@ -42,9 +54,20 @@ const pinned = ({ wanted, row }: Paired) => ({
   commit: wanted.commit,
 })
 
+const outboxItem = (row: OutboxRow): OutboxItem => ({
+  itemId: row.id,
+  ...(row.requestId !== null && { requestId: row.requestId }),
+  sessionId: SessionSchema.Id.make(row.sessionId),
+  recipientSessionId: SessionSchema.Id.make(row.recipientSessionId),
+  type: row.type,
+  text: row.text,
+  ...(row.actor !== null && { actor: row.actor }),
+})
+
 const make = Effect.gen(function* () {
   const sessionStore = yield* SessionStore.Service
   const remoteStore = yield* RemoteStore.Service
+  const bus = yield* Bus.Service
   const sessions = yield* Session.Service
   const self = yield* Identity.Service
   const git = yield* Git.Service
@@ -266,6 +289,39 @@ const make = Effect.gen(function* () {
   return {
     run: place,
 
+    outbox: (remote: string): Stream.Stream<OutboxItem> =>
+      Stream.unwrap(
+        Effect.gen(function* () {
+          const subscription = yield* bus.subscribe([EnvironmentEvent.OutboxQueued])
+          const slot = yield* Queue.sliding<void>(1)
+          yield* Stream.fromSubscription(subscription).pipe(
+            Stream.filter((event) => event.data.environmentId === remote),
+            Stream.runForEach(() => Queue.offer(slot, undefined)),
+            Effect.forkScoped,
+          )
+          let cursor = 0
+
+          const pages = Stream.paginate(undefined, () =>
+            remoteStore.outboxOf(remote, cursor, OUTBOX_PAGE).pipe(
+              Effect.map((rows) => {
+                cursor = rows.at(-1)?.seq ?? cursor
+
+                return [
+                  rows.map(outboxItem),
+                  rows.length < OUTBOX_PAGE ? Option.none() : Option.some(undefined),
+                ] as const
+              }),
+            ),
+          )
+
+          return Stream.concat(Stream.make(undefined), Stream.fromQueue(slot)).pipe(
+            Stream.flatMap(() => pages, { concurrency: 1 }),
+          )
+        }),
+      ),
+
+    ack: Effect.fn("Inbound.ack")((remote: string, ids: ReadonlyArray<string>) => remoteStore.ackOutbox(remote, ids)),
+
     link: Effect.fn("Inbound.link")(applyEdges(sessionStore.linkSessions)),
 
     unlink: Effect.fn("Inbound.unlink")(applyEdges(sessionStore.unlinkSessions)),
@@ -281,5 +337,5 @@ export const layer = Layer.effect(Service, make)
 export const node = LayerNode.make({
   service: Service,
   layer: layer,
-  deps: [SessionStore.node, RemoteStore.node, Git.node, Session.node, Identity.node],
+  deps: [Bus.node, SessionStore.node, RemoteStore.node, Git.node, Session.node, Identity.node],
 })

@@ -294,35 +294,6 @@ const make = Effect.gen(function* () {
         yield* Effect.logInfo(`environment ${name}: ${entry.status}${entry.why ? ` (${entry.why})` : ""}`)
     })
 
-  const tellSender = (
-    link: Link.Link,
-    sender: Session.Id,
-    recipient: Session.Id,
-    message: Pick<Session.SendInput, "text" | "requestId">,
-  ) =>
-    Effect.gen(function* () {
-      const actor = yield* remoteStore.sessionActorOf(recipient)
-      const projectId = yield* sessionStore.projectOfSession(recipient)
-
-      yield* askLink(link, "session.send", (found) => found.send(sender, { ...message, actor }, { projectId }))
-    })
-
-  const push = (row: EnvironmentRow, link: Link.Link, item: OutboxItem) =>
-    Effect.gen(function* () {
-      if (yield* remoteStore.remoteKnown(row.environmentId)) return
-
-      yield* tellSender(link, item.recipientSessionId, item.sessionId, {
-        text: item.text,
-        requestId: item.itemId,
-      }).pipe(
-        Effect.catchIf(
-          (e) => !Predicate.isTagged(e, "EnvironmentUnavailable"),
-          (e) => Effect.logWarning(`${row.name}: could not give ${item.recipientSessionId} a notice: ${e.message}`),
-        ),
-      )
-      yield* remoteStore.ackOutbox(row.environmentId, [item.itemId])
-    })
-
   const receive = (row: EnvironmentRow, link: Link.Link, item: OutboxItem) =>
     Effect.gen(function* () {
       const name = (yield* remoteStore.nameForRemote(row.environmentId)) ?? row.name
@@ -360,14 +331,26 @@ const make = Effect.gen(function* () {
           `${name}: dropped a ${item.type} from ${sender} for session ${item.recipientSessionId}, which has no link to ${name}`,
         )
 
-        if (item.type === "send")
-          yield* tellSender(link, sender, item.recipientSessionId, {
-            text: `Your message to ${item.recipientSessionId} was not delivered: no link from ${sender} to ${item.recipientSessionId}; link them with vibest session link\n\n${item.text}`,
-          }).pipe(
+        if (item.type === "send") {
+          const actor = yield* remoteStore.sessionActorOf(item.recipientSessionId)
+
+          const projectId = yield* sessionStore.projectOfSession(item.recipientSessionId)
+
+          yield* askLink(link, "session.send", (found) =>
+            found.send(
+              sender,
+              {
+                text: `Your message to ${item.recipientSessionId} was not delivered: no link from ${sender} to ${item.recipientSessionId}; link them with vibest session link\n\n${item.text}`,
+                actor,
+              },
+              { projectId },
+            ),
+          ).pipe(
             Effect.catch((e) =>
               Effect.logWarning(`${name}: could not tell ${sender} that its message was not delivered: ${e.message}`),
             ),
           )
+        }
       }
 
       yield* link.ack([item.itemId])
@@ -420,12 +403,6 @@ const make = Effect.gen(function* () {
             ? Effect.failCause(cause)
             : Effect.logWarning(`${row.name}'s runtime status changes stopped reaching this vibestd`, cause),
         ),
-        Effect.forkScoped,
-      )
-
-      yield* remoteStore.outbox(row.environmentId).pipe(
-        Stream.runForEach((item) => push(row, link, item)),
-        Reactor.logFailure(`${row.name}: notices for its sessions stopped until it connects again`),
         Effect.forkScoped,
       )
 

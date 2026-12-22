@@ -358,17 +358,20 @@ export const tellSenders = (
 
     for (const group of Map.groupBy(sent, (row) => sendingSession(row.sender)).values()) {
       const sender = group[0]?.sender
+      const own = sender && localSessionOf(sender, local)
       const text = `${what}\n\n${group.map((row) => row.text).join("\n\n")}`
 
-      if (sender?.type !== "session") yield* insertInboxRow(sql, publish, random, { sessionId: recipient, text })
-      else if (sender.environmentId !== local)
-        yield* queueForRemote(sql, publish, random, sender.environmentId, sender.sessionId, {
-          sessionId: recipient,
-          text,
-          type: "notice",
-        })
-      else if (!(yield* noticeTo(sql, publish, sender.sessionId, text)))
-        yield* insertInboxRow(sql, publish, random, { sessionId: sender.sessionId, text })
+      const told =
+        own !== undefined
+          ? yield* noticeTo(sql, publish, own, text)
+          : sender?.type === "session" &&
+            (yield* queueForRemote(sql, publish, random, sender.environmentId, sender.sessionId, {
+              sessionId: recipient,
+              text,
+              type: "notice",
+            }))
+
+      if (!told) yield* insertInboxRow(sql, publish, random, { sessionId: own ?? recipient, text })
     }
   })
 

@@ -1,9 +1,9 @@
-import { Environment, type OutboxItem } from "@vibest/schema/environment"
+import { Environment } from "@vibest/schema/environment"
 import { EnvironmentEvent } from "@vibest/schema/environment-event"
 import { type SessionActor } from "@vibest/schema/event"
 import { SessionId } from "@vibest/schema/id"
 import { LayerNode } from "@vibest/util/layer-node"
-import { Context, Effect, Layer, Option, Queue, Stream } from "effect"
+import { Context, Effect, Layer } from "effect"
 import { SecureRandom } from "effect/crypto"
 
 import { Bus } from "../bus.ts"
@@ -16,7 +16,6 @@ import { noticeEnvelope, sessionEnvelope } from "../session/replies.ts"
 import { queryRemoteEdges } from "../session/sql-edges.ts"
 import { nearestAlive } from "../session/sql.ts"
 import {
-  type OutboxRow,
   remoteTransfer,
   deliverableOutbox,
   readEnvironments,
@@ -30,18 +29,6 @@ import {
 export * as RemoteStore from "./store.ts"
 
 export type { EnvironmentRow, GuestRow, OutboxRow, RemoteScope, RemoteStart } from "./sql.ts"
-
-const OUTBOX_PAGE = 100
-
-const outboxItem = (row: OutboxRow): OutboxItem => ({
-  itemId: row.id,
-  ...(row.requestId !== null && { requestId: row.requestId }),
-  sessionId: SessionId.make(row.sessionId),
-  recipientSessionId: SessionId.make(row.recipientSessionId),
-  type: row.type,
-  text: row.text,
-  ...(row.actor !== null && { actor: row.actor }),
-})
 
 interface KeyOf {
   readonly environmentId: Environment.Id
@@ -239,38 +226,6 @@ export const make = Effect.gen(function* () {
       outboxOf(sql, local, remoteId, after, limit).pipe(Effect.orDie),
     ),
 
-    outbox: (remoteId: string): Stream.Stream<OutboxItem> =>
-      Stream.unwrap(
-        Effect.gen(function* () {
-          const subscription = yield* bus.subscribe([EnvironmentEvent.OutboxQueued])
-          const slot = yield* Queue.sliding<void>(1)
-          yield* Stream.fromSubscription(subscription).pipe(
-            Stream.filter((event) => event.data.environmentId === remoteId),
-            Stream.runForEach(() => Queue.offer(slot, undefined)),
-            Effect.forkScoped,
-          )
-          let cursor = 0
-
-          const pages = Stream.paginate(undefined, () =>
-            outboxOf(sql, local, remoteId, cursor, OUTBOX_PAGE).pipe(
-              Effect.orDie,
-              Effect.map((rows) => {
-                cursor = rows.at(-1)?.seq ?? cursor
-
-                return [
-                  rows.map(outboxItem),
-                  rows.length < OUTBOX_PAGE ? Option.none() : Option.some(undefined),
-                ] as const
-              }),
-            ),
-          )
-
-          return Stream.concat(Stream.make(undefined), Stream.fromQueue(slot)).pipe(
-            Stream.flatMap(() => pages, { concurrency: 1 }),
-          )
-        }),
-      ),
-
     ackOutbox: Effect.fn("RemoteStore.ackOutbox")((remoteId: string, ids: ReadonlyArray<string>) =>
       (ids.length === 0
         ? Effect.void
@@ -323,8 +278,8 @@ export const make = Effect.gen(function* () {
     ),
 
     sentToPeer: Effect.fn("RemoteStore.sentToPeer")((id: string, peer: string, recipient: string) =>
-      sql`SELECT 1 FROM outbox WHERE environment_id=${peer} AND session_id=${id}
-        AND recipient_session_id=${recipient} AND type='send' LIMIT 1`.pipe(
+      sql`SELECT 1 ${deliverableOutbox(sql, local, peer)} AND o.session_id=${id}
+        AND coalesce(o.recipient_session_id,s.origin_session_id)=${recipient} AND o.type='send' LIMIT 1`.pipe(
         Effect.map((rows) => rows.length > 0),
         Effect.orDie,
       ),

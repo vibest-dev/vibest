@@ -431,7 +431,7 @@ describe("Environment ownership", () => {
       yield* remote.ackOutbox(Q, [id])
       assert.deepStrictEqual(yield* remote.outboxOf(P), rows)
       yield* remote.ackOutbox(P, [id])
-      assert.isTrue(yield* remote.sentToPeer(A, P, A))
+      assert.isFalse(yield* remote.sentToPeer(A, P, A))
       yield* send
       assert.deepStrictEqual(yield* remote.outboxOf(P), [])
       assert.isUndefined(yield* replay(sql))

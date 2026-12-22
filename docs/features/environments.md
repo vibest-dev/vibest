@@ -57,8 +57,6 @@ An execution ending on B queues no message for A. `vibest result <id> --environm
 A session B runs for A can return a queued message to a linked recipient on A even while A is down.
 B uses its outbox for that origin even if B also has a connection to A. A accepts the message once after
 reconnecting. A normal forward in the other direction needs a live connection: A does not save it to send later.
-A notice that a message could not be delivered ([S48](inbox.md#s48-an-undeliverable-send-goes-back-to-its-sender)) waits
-for the connection in both directions.
 `--steer` requires a live management call; it is not an outbox delivery mode.
 
 ## M3. Two origins on one B

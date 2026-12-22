@@ -2,6 +2,7 @@ import { assert, describe, it } from "@effect/vitest"
 import { inboxOf, peerRow, repoStack, twoMachines } from "@vibest/cli/fakes/machines-fakes"
 import { services } from "@vibest/cli/vibestd/platform.bun"
 import { withHeaders } from "@vibest/client/unix-http"
+import { Inbound } from "@vibest/core/environment/inbound"
 import { newSessionId, newUuid } from "@vibest/core/fakes/ids"
 import { until, untilVirtual } from "@vibest/core/fakes/observe"
 import { Inbox } from "@vibest/core/inbox"
@@ -16,11 +17,9 @@ const outboxCount = Effect.flatMap(SqlClient.SqlClient, (sql) =>
   sql`SELECT id FROM outbox WHERE acked_at IS NULL`.pipe(Effect.map((r) => r.length)),
 )
 
-const sendCount = (recipient: string) =>
+const inboxCount = (recipient: string) =>
   Effect.flatMap(SqlClient.SqlClient, (sql) =>
-    sql`SELECT id FROM inbox WHERE recipient_session_id = ${recipient} AND sender_type = 'session'`.pipe(
-      Effect.map((r) => r.length),
-    ),
+    sql`SELECT id FROM inbox WHERE recipient_session_id = ${recipient}`.pipe(Effect.map((r) => r.length)),
   )
 
 type Machine = Effect.Success<ReturnType<typeof repoStack>>
@@ -42,6 +41,9 @@ const exitBeforeTaking = (machine: Machine, sessionId: Session.Id, messages: num
 
     return yield* machine.run(Effect.flatMap(Inbox.Service, (inbox) => inbox.lost(session, pending, "it exited")))
   })
+
+const holding = (machine: Machine, sessionId: string, text: string) =>
+  Effect.map(machine.run(inboxOf(sessionId)), (rows) => rows.filter((row) => row.content.includes(text)))
 
 const linkedPair = Effect.gen(function* () {
   const { net, a, b, entryId, asEntry } = yield* twoMachines()
@@ -65,7 +67,7 @@ const linkedPair = Effect.gen(function* () {
 })
 
 describe("a message that another environment could not deliver", () => {
-  it.effect("goes back once to the session on A that sent it; the creator gets only its own", () =>
+  it.effect("goes back once to the session on A that sent it; nothing goes to B when that notice fails too", () =>
     Effect.gen(function* () {
       const { a, b, entryId, onA, onB } = yield* linkedPair
       yield* sendFrom(a, onA.sessionId, onB, "FROM-OTHER")
@@ -73,29 +75,59 @@ describe("a message that another environment could not deliver", () => {
       const forCreator = yield* exitBeforeTaking(b, onB.sessionId, 2)
       assert.include(forCreator, "FROM-CREATOR")
       assert.notInclude(forCreator, "FROM-OTHER")
-      yield* until(a.run(inboxOf(onA.sessionId)), (rows) => rows.some((row) => row.content.includes("FROM-OTHER")))
+      yield* until(holding(a, onA.sessionId, "FROM-OTHER"), (rows) => rows.length > 0)
       yield* until(b.run(outboxCount), (n) => n === 0)
-      const told = (yield* a.run(inboxOf(onA.sessionId))).filter((row) => row.content.includes("FROM-OTHER"))
-      assert.lengthOf(told, 1)
+      const told = yield* holding(a, onA.sessionId, "FROM-OTHER")
+      assert.deepStrictEqual(
+        told.map((row) => row.senderType),
+        ["vibest"],
+      )
       assert.include(told[0]!.content, "was not delivered: it exited")
-      assert.isFalse((yield* a.run(inboxOf(entryId))).some((row) => row.content.includes("FROM-OTHER")))
+      assert.lengthOf(yield* holding(a, entryId, "FROM-OTHER"), 0)
+
+      const onlyTheSend = yield* holding(b, onB.sessionId, "FROM-OTHER")
+      assert.deepStrictEqual(
+        onlyTheSend.map((row) => row.senderType),
+        ["session"],
+      )
+
+      yield* exitBeforeTaking(a, onA.sessionId, 1)
+      assert.strictEqual(yield* a.run(outboxCount), 0)
+      assert.deepStrictEqual(yield* holding(b, onB.sessionId, "FROM-OTHER"), onlyTheSend)
     }).pipe(Effect.scoped, Effect.provide(services)),
   )
 
-  it.effect("goes back once to the session on B that sent it, after B connects again", () =>
+  it.effect(
+    "goes back once A connects again, also when its session on B was archived; that session's sends do not",
+    () =>
+      Effect.gen(function* () {
+        const { net, a, b, onA, onB } = yield* linkedPair
+        yield* sendFrom(a, onA.sessionId, onB, "FROM-OTHER")
+        net.fail("b-host", 255, "ssh: connect to host b-host port 22: Connection refused")
+        yield* net.cutAll("b-host")
+        yield* sendFrom(b, onB.sessionId, onA, "CANCELLED")
+        assert.strictEqual(yield* exitBeforeTaking(b, onB.sessionId, 1), "")
+        yield* b.db.session.archive(onB.sessionId)
+        net.route("b-host", b.layout.socket)
+        yield* untilVirtual(holding(a, onA.sessionId, "FROM-OTHER"), (rows) => rows.length > 0)
+        yield* until(b.db.remote.outboxOf(a.id), (rows) => rows.length === 0)
+        assert.deepStrictEqual(
+          (yield* holding(a, onA.sessionId, "FROM-OTHER")).map((row) => row.senderType),
+          ["vibest"],
+        )
+        assert.lengthOf(yield* holding(a, onA.sessionId, "CANCELLED"), 0)
+      }).pipe(Effect.scoped, Effect.provide(services)),
+  )
+
+  it.effect("goes to the creator on A when it failed there and B does not connect to A", () =>
     Effect.gen(function* () {
-      const { net, a, b, onA, onB } = yield* linkedPair
+      const { a, b, entryId, onA, onB } = yield* linkedPair
       yield* sendFrom(b, onB.sessionId, onA, "FROM-B")
-      yield* until(b.run(outboxCount), (n) => n === 0)
-      net.fail("b-host", 255, "ssh: connect to host b-host port 22: Connection refused")
-      yield* net.cutAll("b-host")
       assert.strictEqual(yield* exitBeforeTaking(a, onA.sessionId, 1), "")
-      net.route("b-host", b.layout.socket)
-      yield* untilVirtual(b.run(inboxOf(onB.sessionId)), (rows) => rows.some((row) => row.content.includes("FROM-B")))
-      yield* until(a.run(outboxCount), (n) => n === 0)
-      const told = (yield* b.run(inboxOf(onB.sessionId))).filter((row) => row.content.includes("FROM-B"))
+      const told = yield* holding(a, entryId, "FROM-B")
       assert.lengthOf(told, 1)
       assert.include(told[0]!.content, "was not delivered: it exited")
+      assert.lengthOf(yield* holding(b, onB.sessionId, "FROM-B"), 0)
     }).pipe(Effect.scoped, Effect.provide(services)),
   )
 })
@@ -136,9 +168,9 @@ describe("a Send retried with the same request across environments", () => {
 
       const arrived = (count: number) =>
         Effect.gen(function* () {
-          yield* until(a.run(sendCount(entryId)), (n) => n === count)
+          yield* until(a.run(inboxCount(entryId)), (n) => n === count)
           yield* until(b.run(outboxCount), (n) => n === 0)
-          assert.strictEqual(yield* a.run(sendCount(entryId)), count)
+          assert.strictEqual(yield* a.run(inboxCount(entryId)), count)
         })
 
       const toCreator = "opaque:request"
@@ -170,6 +202,7 @@ describe("a Send retried with the same request across environments", () => {
 
         for (const recipient of recipients)
           yield* b.db.remote.sendToRemote(newSessionId(), remote, recipient, "x", newUuid())
+        const inbound = yield* b.run(Inbound.Service)
         const reads: Array<string> = []
 
         const countReads: Statement.Transformer = (statement) => {
@@ -180,7 +213,7 @@ describe("a Send retried with the same request across environments", () => {
           return Effect.succeed(statement)
         }
 
-        const sent = yield* b.db.remote
+        const sent = yield* inbound
           .outbox(remote)
           .pipe(
             Stream.take(recipients.length),
