@@ -28,10 +28,12 @@ never asks for a token or changes a pull request. The interface never shows vibe
 - `cmd-t` or `cmd-n` opens the new session menu in a project. Choose a harness to start a session. On Attention and
   Automation it opens the menu of the project or space you came from.
 - `cmd-1` through `cmd-9` select a tab by position. `ctrl-1` through `ctrl-9` open a project by position in the sidebar.
-- `cmd-w` closes New session, a closable panel tab or a tab in a plain space. Closing New session returns to the
-  project's previous conversation or, if none is running, its Overview. It does not close a running top-level session.
+- `cmd-w` closes New session, a closable panel tab or a tab in a plain space. It closes the panel tab when your last
+  click was in the right panel. Closing New session returns to the project's previous conversation or, if none is
+  running, its Overview. It does not close a running top-level session.
 - `cmd-shift-w` closes a pane in a plain space or a non-session pane.
-- `cmd-shift-b` shows or hides the right panel. In full screen it leaves full screen.
+- `cmd-shift-b` shows or hides the right panel of a project. In full screen it leaves full screen. It does nothing on
+  Attention, Automation and a plain space, which do not show that panel.
 - `cmd-d` and `cmd-shift-d` go to the program in the terminal. They do not split the pane.
 
 Herdr-app 0.1.21's command palette shows global shortcuts even when this layout overrides them. The Keybinds

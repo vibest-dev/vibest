@@ -1,3 +1,5 @@
+import type { Point, Size } from "gpui-kit"
+
 export interface PanelFocusMap {
   readonly [mod: string]: boolean
 }
@@ -44,6 +46,9 @@ export const updatePanelFocus = (current: PanelFocusMap, mod: string, focused: b
 
   return { next, changed: true }
 }
+
+export const pressedBelow = (at: Point | undefined, strip: Size | undefined): boolean =>
+  at !== undefined && strip !== undefined && at.x >= 0 && at.x <= strip.width && at.y >= strip.height
 
 export const anyPanelFocused = (map: PanelFocusMap): boolean => Object.values(map).some(Boolean)
 

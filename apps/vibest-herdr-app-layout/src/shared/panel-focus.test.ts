@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 
-import { anyPanelFocused, isRecentClose, parsePanelFocus, updatePanelFocus } from "./panel-focus-state.ts"
+import { anyPanelFocused, isRecentClose, parsePanelFocus, pressedBelow, updatePanelFocus } from "./panel-focus-state.ts"
 
 describe("panel focus state", () => {
   it("parses valid focus maps and ignores empty, false, or corrupt payloads", () => {
@@ -39,6 +39,15 @@ describe("panel focus state", () => {
 
     expect(none).toEqual({ next: {}, changed: true })
     expect(anyPanelFocused(none.next)).toBe(false)
+  })
+
+  it("tells a press in the panel under the tab strip from a press elsewhere", () => {
+    const strip = { width: 400, height: 34 }
+
+    expect(pressedBelow({ x: 120, y: 300 }, strip)).toBe(true)
+    expect(pressedBelow({ x: -50, y: 300 }, strip)).toBe(false)
+    expect(pressedBelow({ x: 120, y: -10 }, strip)).toBe(false)
+    expect(pressedBelow(undefined, strip)).toBe(false)
   })
 
   it("dedupes cmd-w within the recent close window", () => {

@@ -34,6 +34,7 @@ import {
   projectPageKey,
   startRequest,
   syncProjectPage,
+  viewMode,
 } from "../../shared/session-ui.ts"
 import { BAR_PAD, barInset } from "../../shared/sidebar-toggle.ts"
 import { themeColors } from "../../shared/theme-colors.ts"
@@ -99,7 +100,11 @@ export default class Topbar extends View {
 
     if (name === "new" || name === "new-menu") return this.openNewMenu(true)
 
-    if (name === "toggle-panel") return togglePanel()
+    if (name === "toggle-panel") {
+      if (viewMode() === "project") togglePanel()
+
+      return
+    }
 
     if (name === "recent") return switchRecentTab(groups, state.sessions, cx)
 
