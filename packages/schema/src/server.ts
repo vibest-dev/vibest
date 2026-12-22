@@ -69,3 +69,12 @@ export const RequestCount = Schema.Struct({
 export const StopInput = Schema.Struct({ instance: Schema.String }).annotate({ identifier: "ServerStopInput" })
 
 export const Stopped = Schema.Struct({ instance: Schema.String }).annotate({ identifier: "ServerStopped" })
+
+export const UpgradeInput = Schema.Struct({
+  version: Schema.String.annotate({ description: "The vibest release to install" }),
+  restartAgents: Schema.Boolean.annotate({ description: "Also restart the running agents on it" }),
+}).annotate({ identifier: "ServerUpgradeInput" })
+
+export type UpgradeInput = typeof UpgradeInput.Type
+
+export const Upgraded = Schema.Struct({ version: Schema.String }).annotate({ identifier: "ServerUpgraded" })

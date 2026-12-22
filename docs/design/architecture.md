@@ -419,6 +419,7 @@ those. The vibest install itself is not here ([distribution](distribution.md)). 
 | `identity.json`, `iroh.key`                      | this environment's UUID and name, and its key for [invite codes](multi-environment.md#invite-codes-and-iroh)             |
 | `secrets.enc`, `secrets.key`                     | the stored [secrets](secrets.md) and their key                                                                           |
 | `vibest.sock`, `vibestd.json`, `vibestd.log`     | vibestd's socket, its start lock and record, and its [log](logging.md)                                                   |
+| `upgrade.log`                                    | the output of the last upgrade [another environment asked for](multi-environment.md#updating-b-from-a)                   |
 | `cache/`, `harnesses`                            | the unpacked harness plugins and skills, and the link agy loads them by                                                  |
 | `tool-output/`, `heap/`                          | oversized output of calls outside a session, and heap dumps                                                              |
 | `projects/<project id>/`                         | the [Project folder](../features/project.md), read and written by the Project's agents                                   |

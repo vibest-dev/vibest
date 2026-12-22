@@ -151,7 +151,7 @@ at the receiving vibestd; see [M22](../features/environments.md#m22-routing-a-ca
 Releases can differ within a generation. A checks B's
 `remote` list before using an operation; a missing operation does not break other calls. A skips an event of B it
 cannot read (`knownEvents`), so a new event type does not end the stream. `server.ping` and
-`server.stop` keep the parts an older release decides on.
+`server.stop` keep the parts an older release decides on, and so does `server.upgrade`.
 The upgrade handover and older harness `hook.executionEnd` bodies keep their separate
 [compatibility rules](../../.agents/rules/protocol-versioning.md).
 
@@ -193,6 +193,17 @@ does not imply that B did nothing.
 
 ### Updating B from A
 
+A B added with an invite code upgrades itself. A's vibestd (`Environments.upgrade`) opens a separate connection, reads
+`server.ping` and calls `server.upgrade { version, restartAgents }` with A's own version. That call and `server.ping` stay the
+same across releases and skip the generation check, so a B of any later or earlier generation answers them
+([protocol-versioning rule 4](../../.agents/rules/protocol-versioning.md)). B's vibestd answers only a remote caller. It runs its own
+`vibest upgrade --to <version>` detached, with the output in `<home>/upgrade.log`, because that command stops vibestd before
+it is done (`packages/cli/src/upgrade.ts`). So a lost connection means "restarting", and A reads `server.ping` every second,
+until it reports the version (90 seconds), and reconnects (30 seconds); the error says which of the two is not confirmed. Only the user may
+call `environment.upgrade`, and it refuses a B added over SSH. An error answer carries the reason the command printed.
+`--to` takes a semantic version, installs only a newer one, and always from the source B's install records.
+
+A B added over SSH is upgraded over ssh instead, which also works when its vibestd does not run.
 `vibest environment upgrade <uuid>` follows `hc machine update` and herdr-core's `install()` (herdr-core’s `docs/machines.md`
 156-169, `crates/herdr-core/src/cli/machine.rs` 138-155, `crates/herdr-core/src/machines.rs` 501-585): the CLI, not
 vibestd, runs ssh to the saved target, so it works when the line is down, B speaks another generation or B's vibestd

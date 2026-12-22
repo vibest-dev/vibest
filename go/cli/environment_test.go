@@ -88,6 +88,30 @@ case "$*" in *' -- user@host exit') exit 0;; *) exit 1;; esac
 	}
 }
 
+func TestAnEnvironmentAddedByCodeIsUpgradedByItsOwnVibestd(t *testing.T) {
+	h := newHarness(t, false)
+	peer := func(status, version string) string {
+		return `{"name":"mini","environmentId":"` + peerEnvironmentID + `","target":{"type":"iroh"},"status":"` + status + `","version":"` + version + `"}`
+	}
+	page := `{"environmentId":"` + localEnvironmentID + `","data":[` + peer("needs_upgrade", "0.0.1") + `],"cursor":{},"guests":[]}`
+	now := peer("connected", testVersion(t))
+	out, reqs := h.mockScript(t, []string{"environment", "upgrade", peerEnvironmentID}, ok200(pingWith(testVersion(t), "")), ok200(page), ok200(now))
+	if out.Code != 0 || out.Stdout != now+"\n" || len(reqs) != 3 || reqs[2].Method != "POST" || reqs[2].Route != "/api/environment/"+peerEnvironmentID+"/upgrade" || reqs[2].Body != `{"restartAgents":false}` {
+		t.Fatalf("%+v %+v", out, reqs)
+	}
+}
+
+func TestAnUpgradeOverAnInviteNeedsVibestdOnTheVersionOfTheCommand(t *testing.T) {
+	h := newHarness(t, false)
+	page := `{"environmentId":"` + localEnvironmentID + `","data":[{"name":"mini","environmentId":"` + peerEnvironmentID + `","target":{"type":"iroh"},"status":"connected","version":"0.0.1"}],"cursor":{},"guests":[]}`
+	for version, next := range map[string]string{"0.0.1": "Run vibest server restart here first", "999.0.0": "Run vibest upgrade here first"} {
+		out, reqs := h.mockScript(t, []string{"environment", "upgrade", peerEnvironmentID}, ok200(pingWith(version, "")), ok200(page))
+		if out.Code != 1 || out.Stdout != "" || len(reqs) != 2 || !strings.Contains(out.Stderr, "vibestd here runs "+version) || !strings.Contains(out.Stderr, next) {
+			t.Fatalf("%s: %+v %+v", version, out, reqs)
+		}
+	}
+}
+
 func TestEnvironmentAddressRequiresALowercaseUUIDv4(t *testing.T) {
 	h := newHarness(t, false)
 	for _, args := range [][]string{

@@ -71,13 +71,13 @@ func environmentCommand() *Command {
 			},
 			{
 				Name:      "upgrade",
-				About:     "Install this vibest's version on an environment over ssh and restart its vibestd; its agents keep running",
-				LongAbout: "Install this vibest's exact version on an environment over its saved ssh target, then restart vibestd there the way vibest upgrade does, and reconnect. This environment sends the published release archive for that environment's platform over ssh, and that environment checks its SHA-256 against the release's before installing it. An environment keeps one vibest install: where bun or npm installed vibest, that package manager installs this version there from its npm registry instead; an environment with several vibest installs on PATH, or whose vibest is reached through a wrapper script (pnpm, a version manager's shim), is refused with nothing changed and told how to proceed. Works when the environments cannot talk to each other; a version with no published release is refused",
+				About:     "Install this vibest's version on an environment and restart its vibestd",
+				LongAbout: "Install this vibest's exact version on an environment, then restart vibestd there the way vibest upgrade does, and reconnect. An environment added by an invite code is upgraded only for the user, not for an agent, and must be online with vibestd running: it downloads that version itself, from where its vibest was installed, and in a terminal this command asks first whether to restart the agents running there. For one added over ssh, this environment sends the published release archive for that environment's platform over ssh, and that environment checks its SHA-256 against the release's before installing it. An environment keeps one vibest install: where bun or npm installed vibest, that package manager installs this version there from its npm registry instead; an environment with several vibest installs on PATH, or whose vibest is reached through a wrapper script (pnpm, a version manager's shim), is refused with nothing changed and told how to proceed. Over ssh it also works when vibestd there does not answer. Works when the environments cannot talk to each other because their releases differ; a version with no published release is refused",
 				Args: []*Arg{
 					environmentIDArg(),
 				},
 				Run:    environmentUpgrade,
-				Prints: "plain text: each step of the upgrade on that environment",
+				Prints: "the environment as one line of JSON; the steps of an upgrade over ssh go to stderr",
 			},
 			{
 				Name:      "login",

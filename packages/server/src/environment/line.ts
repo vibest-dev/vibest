@@ -14,9 +14,11 @@ import {
   EnvironmentIncompatible,
   type EnvironmentStatus,
   EnvironmentUnavailable,
+  EnvironmentUpgradeFailed,
 } from "@vibest/schema/environment"
 import { Layout } from "@vibest/schema/layout"
 import { compareVersions } from "@vibest/schema/semver"
+import type { Server } from "@vibest/schema/server"
 import { LayerNode } from "@vibest/util/layer-node"
 import { Effect, Layer, Match, Option, Predicate, type Schema, Stream } from "effect"
 import type * as Sse from "effect/encoding/Sse"
@@ -77,10 +79,8 @@ const make = Effect.gen(function* () {
   const { version: here } = yield* App.Service
   const layout = yield* Layout
 
-  const open = (name: Environment.Name, route: Link.Route, savedId?: Environment.Id) =>
+  const reach = (name: Environment.Name, address: Environment.Address, savedId?: Environment.Id) =>
     Effect.gen(function* () {
-      const address = route.type === "invite" ? yield* Iroh.redeem(iroh, name, route.invite, self) : route
-
       const dialed = yield* address.type === "ssh"
         ? Ssh.dial(spawn, layout.home, name, address.destination, savedId)
         : Iroh.dial(iroh, name, address)
@@ -122,7 +122,6 @@ const make = Effect.gen(function* () {
       )
 
       const client = yield* HttpApiClient.makeWith(VibestApi, { httpClient: http, baseUrl: PIPE_BASE })
-      const reader = yield* HttpApiClient.makeWith(EventReaderApi, { httpClient: http, baseUrl: PIPE_BASE })
 
       const ping = yield* opening(
         client["server.server"]
@@ -139,6 +138,34 @@ const make = Effect.gen(function* () {
           message: `${name} runs a vibest too old to answer server.ping; ${dialed.upgrade(savedId)}`,
           stop: "mismatch",
         })
+
+      return { dialed, down, gone, opening, http, client, ping }
+    })
+
+  const version = (name: Environment.Name, address: Environment.Address) =>
+    Effect.map(reach(name, address), ({ ping }) => ping.version).pipe(Effect.scoped)
+
+  const upgrade = (name: Environment.Name, address: Environment.Address, input: Server.UpgradeInput) =>
+    Effect.gen(function* () {
+      const { client, gone } = yield* reach(name, address)
+      const failed = (message: string) => Effect.fail(new EnvironmentUpgradeFailed({ message: `${name}: ${message}` }))
+
+      yield* withHeaders(client["server.server"]["server.upgrade"]({ payload: input }), peerHeaders(self.id)).pipe(
+        Effect.raceFirst(gone),
+        Effect.catch((e) =>
+          Predicate.isTagged(e, "EnvironmentDown") ||
+          (Predicate.isTagged(e, "HttpClientError") && e.response === undefined)
+            ? Effect.void
+            : failed(e.message),
+        ),
+      )
+    }).pipe(Effect.scoped)
+
+  const open = (name: Environment.Name, route: Link.Route, savedId?: Environment.Id) =>
+    Effect.gen(function* () {
+      const address = route.type === "invite" ? yield* Iroh.redeem(iroh, name, route.invite, self) : route
+      const { dialed, down, gone, opening, http, client, ping } = yield* reach(name, address, savedId)
+      const reader = yield* HttpApiClient.makeWith(EventReaderApi, { httpClient: http, baseUrl: PIPE_BASE })
 
       if (ping.generation !== GENERATION)
         return yield* new EnvironmentDown({
@@ -301,7 +328,7 @@ const make = Effect.gen(function* () {
       return { address, hello, version: ping.version, link } satisfies Link.Opened
     })
 
-  return Link.Service.of({ open })
+  return Link.Service.of({ open, version, upgrade })
 })
 
 export const layer = Layer.effect(Link.Service, make)

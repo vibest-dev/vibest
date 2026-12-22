@@ -3,6 +3,7 @@ import {
   type EnvironmentIncompatible,
   type EnvironmentNotFound,
   EnvironmentUnavailable,
+  type EnvironmentUpgradeFailed,
   type NoCommit,
   type NoProject,
   type OutboxItem,
@@ -19,6 +20,7 @@ import type { EventStream } from "@vibest/schema/event-stream"
 import type { InvalidCursor } from "@vibest/schema/page"
 import type { PluginsNotActive, SessionRefused } from "@vibest/schema/plugin"
 import type { ProjectNotFound } from "@vibest/schema/project"
+import type { Server } from "@vibest/schema/server"
 import type {
   AgentNotFound,
   AmbiguousSession,
@@ -163,6 +165,12 @@ export interface Interface {
     route: Route,
     environmentId?: Environment.Id,
   ) => Effect.Effect<Opened, EnvironmentDown, Scope.Scope>
+  readonly version: (name: Environment.Name, address: Environment.Address) => Effect.Effect<string, EnvironmentDown>
+  readonly upgrade: (
+    name: Environment.Name,
+    address: Environment.Address,
+    input: Server.UpgradeInput,
+  ) => Effect.Effect<void, EnvironmentDown | EnvironmentUpgradeFailed>
 }
 
 export class Service extends Context.Service<Service, Interface>()("@vibest/Link") {}

@@ -34,8 +34,10 @@ address is refused, and so are an address and a code together.
   connection at once and refuses the next one; A then shows B as `unreachable` and stops trying.
   `vibest environment remove <uuid>` on A forgets B only on A.
 - After either side restarts, A reconnects by itself and queued messages arrive as in M2.
-- `vibest environment upgrade`, `vibest environment login` and `--install` work over SSH only and say what to do instead.
-- B's terminals do not show in A's hc or herdr. `vibest read --environment-id <uuid>` still shows a session's screen.
+- `vibest environment upgrade <uuid>` works while B's vibestd runs (M21). `vibest environment login` and `--install` work over
+  SSH only and say what to do instead.
+- vibest adds a machine to A's hc or herdr over SSH only. B's hc terminals show on A once A's hc has that machine; herdr
+  cannot show them. `vibest read --environment-id <uuid>` shows a session's screen either way.
 - vibest must already run on B: after B reboots, start it there first.
 
 `"relays": ["https://relay.example.com"]` in `vibest.json` lists the only iroh relay servers this environment may use;
@@ -112,6 +114,24 @@ Checked by `packages/cli/test/integration/server/environment-releases.test.ts` a
 another generation and version; no E2E check builds a second release for it.
 
 ## M21. Updating B from A
+
+### B added with an invite code
+
+`vibest environment upgrade <uuid>`, run by the user (an agent session is refused), asks B's vibestd to upgrade itself
+to A's exact version, also when B speaks another generation. The command and A's vibestd must be the same version;
+otherwise nothing is sent and the command says what to run first. In a terminal it asks first whether to restart the
+agents running on B, where Enter means yes. B downloads that version from where its own vibest was installed (GitHub
+releases, or its npm registry) and replaces its vibestd as `vibest upgrade` there does; the connection drops, and A
+waits up to 90 seconds for B to answer with this version, then up to 30 seconds for the connection; the command fails
+and says which of the two is not confirmed. On success it prints the environment, connected, as one line of JSON. When B
+cannot upgrade (no published release, a development checkout, no free space), nothing else changes and the command shows
+what B said; `upgrade.log` in B's vibest home (`~/.vibest` by default) keeps the whole output. A B on a newer vibest is
+refused with `vibest upgrade` here as the next step. B must be online with its vibestd running: only a B added over SSH
+can be upgraded without that. Only an environment B accepted can ask, and only for a newer release from B's own source.
+Checked by `environment-releases.test.ts` and `environment-invite.test.ts` in `packages/cli/test/integration/server/`,
+and `go/cli/upgrade_test.go` for the install on B.
+
+### B added over SSH
 
 `vibest environment upgrade <uuid>`, run by the user, brings B to A's exact version over B's saved ssh target, also
 when B speaks another generation or B's vibestd does not answer: A sends B the published release archive for B's
@@ -251,10 +271,10 @@ including each `server.connected`. Read that source's lists again on reconnect.
 
 `session.run` rejects the routing header, even for self. It runs on A and takes placement from `environmentId` in
 the body. The CLI's `--environment-id` sets that field for `run`. Process-local calls (including `server.ping`,
-`server.stop`, `hook.*`, `inbox.*`, `session.attach`, `session.claim`, `debug.heapDump`, `experimental.agent.restart` and
-`experimental.codemode.execute`)
+`server.stop`, `server.upgrade`, `hook.*`, `inbox.*`, `session.attach`, `session.claim`, `debug.heapDump`,
+`experimental.agent.restart` and `experimental.codemode.execute`)
 and link management (`environment.add`, `environment.invite`, `environment.revoke`, `environment.connect`,
-`environment.remove`, `remote.*`) are not forwarded.
+`environment.upgrade`, `environment.remove`, `remote.*`) are not forwarded.
 
 ## M20. A handoff stays in the owning environment
 
