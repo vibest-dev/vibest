@@ -253,6 +253,7 @@ describe("target", () => {
         activeAt: 1,
         address,
       })
+
       const newer = sessionOf({ sessionId: "ses_newer", environmentId: MINI, directory: "/wt/newer", activeAt: 2 })
 
       return {
