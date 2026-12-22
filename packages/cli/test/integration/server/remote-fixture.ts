@@ -11,7 +11,7 @@ import { Identity } from "@vibest/core/identity"
 import type { Plugin } from "@vibest/plugin/builtin"
 import { REMOTE_CALLS } from "@vibest/protocol/access"
 import type { EventDeliveryFailed } from "@vibest/protocol/errors"
-import { EventGroup } from "@vibest/protocol/groups/event"
+import { EventReaderGroup } from "@vibest/protocol/groups/event"
 import { HarnessGroup } from "@vibest/protocol/groups/harness"
 import { RemoteGroup } from "@vibest/protocol/groups/remote"
 import { ServerGroup } from "@vibest/protocol/groups/server"
@@ -27,10 +27,9 @@ import {
   StableSchemaErrorMiddleware,
 } from "@vibest/protocol/middleware"
 import { Environment } from "@vibest/schema/environment"
-import type { EventStream } from "@vibest/schema/event-stream"
 import { Layout } from "@vibest/schema/layout"
 import { CallerGuardsLive } from "@vibest/server/gates"
-import { Effect, Layer, Stream } from "effect"
+import { Effect, Layer, Schema, Stream } from "effect"
 import { Etag, HttpPlatform, HttpRouter, type HttpServerResponse } from "effect/http"
 import { HttpApi, HttpApiBuilder } from "effect/http-api"
 
@@ -45,14 +44,20 @@ export const makeStack = (net: Net, plugins: ReadonlyArray<Plugin.Plugin> = []) 
     return { context, run, layout, raw, cli, id: (yield* run(Identity.Service)).id }
   })
 
-const FakeRemoteApi = HttpApi.make("fake-remote").add(ServerGroup).add(RemoteGroup).add(EventGroup).add(HarnessGroup)
+const decodeJson = Schema.decodeUnknownSync(Schema.Json)
+
+const FakeRemoteApi = HttpApi.make("fake-remote")
+  .add(ServerGroup)
+  .add(RemoteGroup)
+  .add(EventReaderGroup)
+  .add(HarnessGroup)
 
 export const fakeRemoteSocket = (options: {
   readonly generation?: number | undefined
   readonly version: string
   readonly events?: boolean
   readonly id?: string
-  readonly subscribe?: (id: Environment.Id) => Stream.Stream<EventStream.Item, EventDeliveryFailed>
+  readonly subscribe?: (id: Environment.Id) => Stream.Stream<unknown, EventDeliveryFailed>
   readonly harness?: (name: string) => HttpServerResponse.HttpServerResponse
 }) =>
   Effect.gen(function* () {
@@ -88,7 +93,9 @@ export const fakeRemoteSocket = (options: {
 
     const eventHandlers = HttpApiBuilder.group(FakeRemoteApi, "server.event", (handlers) =>
       handlers.handle("event.subscribe", () =>
-        Effect.succeed(options.subscribe ? options.subscribe(remoteId) : Stream.never),
+        Effect.succeed(
+          options.subscribe ? Stream.map(options.subscribe(remoteId), (item) => decodeJson(item)) : Stream.never,
+        ),
       ),
     )
 
