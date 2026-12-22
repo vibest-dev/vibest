@@ -90,6 +90,7 @@ export interface Link {
   readonly environmentId: Environment.Id
   readonly version: string
   readonly advice: string
+  readonly targetType: Environment.Target["type"]
   readonly offered: ReadonlySet<string>
   readonly exited: Effect.Effect<EnvironmentDown>
   readonly run: (

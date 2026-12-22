@@ -198,7 +198,13 @@ const make = Effect.gen(function* () {
               InvalidRequest: (e) => rejected(e.message),
               EnvironmentDown: (e) => unavailable(lost(e.message)),
               ProtocolRejected: (e) =>
-                Effect.fail(new EnvironmentIncompatible({ environmentId, message: `${name}: ${e.message}` })),
+                Effect.fail(
+                  new EnvironmentIncompatible({
+                    environmentId,
+                    targetType: address.type,
+                    message: `${name}: ${e.message}`,
+                  }),
+                ),
               ServerStopping: (e) => unavailable(`${name}: ${e.message}`),
               InvalidCaller: (e) => unavailable(`${name}: ${e.message}`, "connected"),
             }),
@@ -235,6 +241,7 @@ const make = Effect.gen(function* () {
         offered,
         version: ping.version,
         advice: advice(dialed.upgrade(environmentId), ping.version, here),
+        targetType: address.type,
         exited: dialed.ended,
         run: (input, caller) =>
           call(withHeaders(client["server.remote"]["remote.run"]({ payload: input }), peer(caller))),

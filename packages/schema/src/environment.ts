@@ -53,11 +53,14 @@ export const EnvironmentStatus = Schema.Literals([
 
 export type EnvironmentStatus = typeof EnvironmentStatus.Type
 
+const TargetType = Schema.Literals(["ssh", "iroh"])
+
 export class EnvironmentUnavailable extends GuidedError<EnvironmentUnavailable>()(
   "EnvironmentUnavailable",
   {
     environmentId: Schema.optional(Id),
     status: EnvironmentStatus,
+    targetType: Schema.optional(TargetType),
     message: Schema.String,
   },
   503,
@@ -65,10 +68,12 @@ export class EnvironmentUnavailable extends GuidedError<EnvironmentUnavailable>(
     if (e.environmentId === undefined)
       return e.status === "needs_login"
         ? { action: "Ask the user to set up SSH login, then add the environment again.", actionBy: "user" }
-        : {
-            action:
-              "Check the SSH destination, or make a new code there (`vibest environment invite`), and add the environment again.",
-          }
+        : e.targetType === "iroh"
+          ? {
+              action:
+                "Do what the message says and add the environment again; for a new code, ask the user to run `vibest environment invite` there.",
+            }
+          : { action: "Check the SSH destination and try adding the environment again." }
 
     switch (e.status) {
       case "needs_login":
@@ -77,9 +82,7 @@ export class EnvironmentUnavailable extends GuidedError<EnvironmentUnavailable>(
           actionBy: "user",
         }
       case "needs_upgrade":
-        return {
-          action: `Update ${e.environmentId} (\`vibest environment upgrade ${e.environmentId}\`; \`vibest upgrade\` on that machine when it was added by code).`,
-        }
+        return { action: `Update ${e.environmentId} (\`vibest environment upgrade ${e.environmentId}\`).` }
       case "connecting":
         return {
           action: `Retry in a few seconds; ${e.environmentId} is connecting. Check its effect there before retrying a write; \`vibest ls\` shows each environment's status.`,
@@ -100,14 +103,19 @@ export class EnvironmentIncompatible extends GuidedError<EnvironmentIncompatible
   "EnvironmentIncompatible",
   {
     environmentId: Schema.optional(Id),
+    targetType: Schema.optional(TargetType),
     message: Schema.String,
   },
   409,
   (e) => ({
     action:
-      e.environmentId === undefined
-        ? "Install the same version on both machines and add the environment again."
-        : `Update the side the message names (\`vibest upgrade\` here, \`vibest environment upgrade ${e.environmentId}\` or \`vibest upgrade\` there).`,
+      e.targetType === "iroh"
+        ? e.environmentId === undefined
+          ? "Install the same version on both machines (`vibest upgrade`), then use the code again."
+          : "Update the side the message names (`vibest upgrade` on that machine)."
+        : e.environmentId === undefined
+          ? "Install the same version on the SSH destination and add the environment again."
+          : `Update the side the message names (\`vibest upgrade\` here, \`vibest environment upgrade ${e.environmentId}\` there).`,
   }),
 ) {}
 

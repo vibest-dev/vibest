@@ -513,6 +513,7 @@ const make = Effect.gen(function* () {
     entry?.status === "needs_upgrade"
       ? new EnvironmentIncompatible({
           environmentId,
+          targetType: entry.row.address.type,
           message: entry.why ?? `${environmentId} runs another vibest generation`,
         })
       : new EnvironmentUnavailable({
@@ -617,6 +618,7 @@ const make = Effect.gen(function* () {
       : Effect.fail(
           new EnvironmentIncompatible({
             environmentId: link.environmentId,
+            targetType: link.targetType,
             message: `${link.name} runs vibest ${link.version}, which has no ${op}; ${link.advice}`,
           }),
         )
@@ -724,16 +726,19 @@ const make = Effect.gen(function* () {
         }),
         Effect.mapError((e) =>
           Match.value(e.stop).pipe(
-            Match.when("mismatch", () => new EnvironmentIncompatible({ message: e.message })),
+            Match.when("mismatch", () => new EnvironmentIncompatible({ targetType: target.type, message: e.message })),
             Match.when(
               "login",
               () =>
                 new EnvironmentUnavailable({
                   status: "needs_login",
+                  targetType: target.type,
                   message: `${e.message}; set up a key or an agent so that ssh${target.type === "ssh" ? ` ${target.destination}` : ""} logs in without a prompt, then add it again`,
                 }),
             ),
-            Match.orElse(() => new EnvironmentUnavailable({ status: "unreachable", message: e.message })),
+            Match.orElse(
+              () => new EnvironmentUnavailable({ status: "unreachable", targetType: target.type, message: e.message }),
+            ),
           ),
         ),
         Effect.onError(() => Scope.close(pipe, Exit.void)),

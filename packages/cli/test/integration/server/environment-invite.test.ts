@@ -289,7 +289,9 @@ describe("environments added by an invite code", () => {
       const { a, b } = yield* paired
       const { asEntry } = yield* entryOn(b)
       const environments = b.raw["server.environment"]
-      assert.strictEqual(failureTag(yield* Effect.exit(asEntry(environments["environment.invite"]()))), "Forbidden")
+      const refused = yield* Effect.flip(asEntry(environments["environment.invite"]()))
+      assert.strictEqual(refused._tag, "Forbidden")
+      assert.deepInclude(refused, { actionBy: "user" })
       assert.strictEqual(
         failureTag(
           yield* Effect.exit(asEntry(environments["environment.revoke"]({ params: { environmentId: a.id } }))),

@@ -16,6 +16,7 @@ import type { ACCESS } from "@vibest/protocol/access"
 import { Forbidden } from "@vibest/protocol/errors"
 import { Caller, type CallerIdentity } from "@vibest/protocol/middleware"
 import { Environment } from "@vibest/schema/environment"
+import type { ActionBy } from "@vibest/schema/error"
 import type { SessionActor, UserActor } from "@vibest/schema/event"
 import { PROJECT_HEADER } from "@vibest/schema/headers"
 import { SessionId } from "@vibest/schema/id"
@@ -61,6 +62,16 @@ export const oneRemoteMatch = <M>(
   local.length > 0 || remote.length > 1
     ? Effect.fail(new AmbiguousSession({ prefix, matches: [...local, ...remote.map(idOf)] }))
     : Effect.succeed(remote[0]!)
+
+interface UserOnly {
+  readonly why: string
+  readonly actionBy: ActionBy
+}
+
+const OWN_FILES: UserOnly = {
+  why: "shows the person's own files as they are, so only the user may call it: read files and git state in your own shell",
+  actionBy: "caller",
+}
 
 export const make = Effect.gen(function* () {
   const projectStore = yield* ProjectStore.Service
@@ -164,10 +175,7 @@ export const make = Effect.gen(function* () {
           ),
     )
 
-  const userOnly = (
-    method: string,
-    why = "shows the person's own files as they are, so only the user may call it: read files and git state in your own shell",
-  ) =>
+  const userOnly = (method: string, { why, actionBy }: UserOnly = OWN_FILES) =>
     Effect.flatMap(Caller, (c) =>
       callingSession(c) === undefined
         ? Effect.void
@@ -175,6 +183,7 @@ export const make = Effect.gen(function* () {
             new Forbidden({
               method,
               message: `${method} ${why}`,
+              actionBy,
             }),
           ),
     )
