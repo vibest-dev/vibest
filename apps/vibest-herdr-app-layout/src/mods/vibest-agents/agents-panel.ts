@@ -65,7 +65,7 @@ const issueTag = (t: Theme, issue: VibestIssue, agent: string): Element =>
       showPanelTab("issues")
     })
     .child(statusIcon(t, issue.status, TAG_ICON))
-    .child(div().text_color(t.muted).child(`I-${issue.number}`))
+    .child(`I-${issue.number}`)
 
 const agentCard = (t: Theme, item: AgentCard, now: number, group: ProjectGroup | undefined): Element => {
   const s = item.session
@@ -75,7 +75,8 @@ const agentCard = (t: Theme, item: AgentCard, now: number, group: ProjectGroup |
   const place = group?.members.find((m) => m.environmentId === s.session.environmentId)?.label
   const name = sessionName(s.session, place)
 
-  return card(t, id, `Open agent ${name}`, s.address ? () => peekSession(s) : null)
+  return card(t, id, `Open agent ${name}`, s.address ? () => peekSession(s) : null, t.hovered_tag ?? t.muted)
+    .text_color(t.muted)
     .gap(CARD_PART_GAP)
     .child(
       h_flex()
@@ -112,7 +113,6 @@ const agentCard = (t: Theme, item: AgentCard, now: number, group: ProjectGroup |
                 .rounded(RADIUS_SMALL)
                 .bg(t.hover)
                 .text_size(META)
-                .text_color(t.muted)
                 .child(place ?? s.session.environmentId),
             ),
           ),

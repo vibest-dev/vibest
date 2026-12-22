@@ -45,6 +45,7 @@ export const THEME_COLORS = [
 
 export type Theme = { readonly [K in (typeof THEME_COLORS)[number]]: Color } & {
   readonly [key: `issue_${string}`]: Color | undefined
+  readonly hovered_tag?: Color
 }
 
 export const isTheme = (colors: { readonly [key: string]: Color }): colors is Theme =>
