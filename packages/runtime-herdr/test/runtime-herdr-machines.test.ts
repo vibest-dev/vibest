@@ -334,7 +334,6 @@ describe("runtime-herdr machines: remote terminal targets", () => {
         runtime.read(terminal, 10),
         runtime.process(terminal),
         runtime.close(terminal),
-        runtime.focus!(terminal),
         runtime.run!(terminal, { argv: ["pi"], env: {} }),
         runtime.agentStatus!(terminal),
         runtime.harnessSessionId!(terminal),

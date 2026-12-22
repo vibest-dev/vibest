@@ -34,7 +34,6 @@ export interface FakeRuntimeOptions {
   readonly statusEvents?: boolean
   readonly noRun?: boolean
   readonly offline?: string
-  readonly noFocus?: boolean
   readonly splits?: boolean
   readonly screen?: string
   readonly sessionTerminals?: boolean
@@ -63,7 +62,6 @@ export interface RuntimeCalls {
   readonly close: { readonly terminal: string }
   readonly run: { readonly terminal: string; readonly argv: ReadonlyArray<string>; readonly env: ReadonlyArray<string> }
   readonly present: { readonly terminal: string; readonly info: Readonly<Record<string, string>> }
-  readonly focus: { readonly terminal: string }
 }
 
 type CallLog = { readonly [M in keyof RuntimeCalls]: Array<RuntimeCalls[M]> }
@@ -142,7 +140,6 @@ export class FakeRuntime extends Context.Service<
         close: [],
         run: [],
         present: [],
-        focus: [],
       }
 
       const callCount = yield* Ref.make(0)
@@ -612,9 +609,6 @@ export class FakeRuntime extends Context.Service<
         present: (terminal, info) =>
           call("present", { terminal: terminal.id, info: { ...info } }, terminal.id, Effect.void),
         attach: () => ["fake", "attach"],
-        ...(!options.noFocus && {
-          focus: (terminal: FakeTerminal) => call("focus", { terminal: terminal.id }, terminal.id, Effect.void),
-        }),
       })
 
       return FakeRuntime.of({
