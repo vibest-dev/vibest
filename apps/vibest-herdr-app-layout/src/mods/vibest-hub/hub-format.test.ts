@@ -18,6 +18,7 @@ import {
   oneLine,
   automationMeta,
   automationsInOrder,
+  type Creator,
   creatorOf,
   fenced,
   runCounts,
@@ -260,7 +261,7 @@ describe("automation detail text", () => {
     expect(runCounts(automation({ runCount: 1 }))).toBe("1 successful run")
   })
 
-  const creator = { name: "Triage bugs", opens: null }
+  const creator: Creator = { name: "Triage bugs", opens: null }
   const code = { type: "code", codeFile: "triage.ts", code: "x" } as const
 
   it("names where each run of a prompt goes, its creator when it has no target", () => {
@@ -281,7 +282,7 @@ describe("automation detail text", () => {
   })
 
   it("opens the creator only while it has a terminal, and still names it after", () => {
-    const made = automation({ actor: { type: "session", sessionId: "ses_1" } })
+    const made = automation({ actor: { type: "session", environmentId: "env_local", sessionId: "ses_1" } })
 
     const session = (address: string | null): VibestSession => ({
       session: {
