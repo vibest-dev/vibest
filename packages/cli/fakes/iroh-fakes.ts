@@ -6,6 +6,14 @@ import { Hex } from "effect/encoding"
 export const RELAY = "https://relay.example/"
 const BUFFERED = 1024
 
+const announced = (relay: string) => {
+  const url = new URL(relay)
+
+  if (!url.pathname.endsWith("/")) url.pathname += "/"
+
+  return url.href
+}
+
 const channel = () => {
   let controller: TransformStreamDefaultController<Uint8Array>
 
@@ -40,7 +48,7 @@ export class IrohNet {
 
       return {
         publicKey,
-        relay: Effect.succeed(relays[0] ?? RELAY),
+        relay: Effect.succeed(announced(relays[0] ?? RELAY)),
         incoming: Stream.fromQueue(arrivals),
         connect: (peer, protocol) =>
           Effect.gen({ self: this }, function* () {

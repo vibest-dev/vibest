@@ -21,6 +21,7 @@ declare function structuredClone<T>(value: T): T
 interface URL {
   readonly protocol: string
   readonly hostname: string
+  readonly port: string
   readonly pathname: string
   readonly search: string
 }

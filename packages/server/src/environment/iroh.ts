@@ -83,7 +83,9 @@ const failed = (error: { readonly message: string }) => new IrohFailed({ message
 
 const canonical = (url: string) =>
   Url.fromString(url).pipe(
-    Result.map(String),
+    Result.map(
+      ({ hostname, port, pathname }) => `${hostname.replace(/\.$/, "")}:${port}${pathname.replace(/\/?$/, "/")}`,
+    ),
     Result.getOrElse(() => url),
   )
 

@@ -12,7 +12,7 @@ import { VIA_HEADER, viaOf } from "@vibest/schema/headers"
 import { Layout } from "@vibest/schema/layout"
 import { Guests } from "@vibest/server/environment/guests"
 import { Iroh } from "@vibest/server/environment/iroh"
-import { Effect, FileSystem, Schema } from "effect"
+import { Effect, Exit, FileSystem, Schema } from "effect"
 import { HttpClientRequest } from "effect/http"
 import { TestClock } from "effect/testing"
 
@@ -257,17 +257,25 @@ describe("environments added by an invite code", () => {
     }).pipe(Effect.provide(services)),
   )
 
-  it.effect("relays are compared as URLs, and without relays any peer relay is dialed", () =>
+  it.effect.each([
+    ["https://own.example/iroh", "https://own.example/iroh", true],
+    ["https://own.example/iroh", "https://OWN.example.:443/iroh/", true],
+    ["https://own.example.", "https://own.example", true],
+    [undefined, "https://own.example/iroh", true],
+    ["https://own.example/iroh", "https://own.example/other", false],
+    ["https://own.example/iroh", "https://other.example/iroh", false],
+  ] as const)("with relays %s, a peer on %s is dialed: %s", ([ours, theirs, dialed]) =>
     Effect.gen(function* () {
       const net = new IrohNet()
       const a = yield* stackOn(net)
       const b = yield* stackOn(net)
-      const c = yield* stackOn(net)
-      yield* useRelays(a, "https://own.example/")
-      yield* useRelays(b, "https://OWN.example:443")
-      const first = yield* add(a, (yield* invite(b)).code)
-      const second = yield* add(c, (yield* invite(b)).code)
-      assert.deepStrictEqual([first.environment.status, second.environment.status], ["connected", "connected"])
+
+      if (ours !== undefined) yield* useRelays(a, ours)
+      yield* useRelays(b, theirs)
+      const { code } = yield* invite(b)
+      assert.match(InviteCode.decode(code)!.relay, /\/$/)
+      assert.strictEqual(Exit.isSuccess(yield* Effect.exit(add(a, code))), dialed)
+      assert.strictEqual(net.dialed.length > 0, dialed)
     }).pipe(Effect.provide(services)),
   )
 
