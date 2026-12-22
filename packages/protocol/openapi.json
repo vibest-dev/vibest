@@ -43055,7 +43055,28 @@
           "keptWorktrees": {
             "type": "array",
             "items": {
-              "type": "string"
+              "type": "object",
+              "properties": {
+                "sessionId": {
+                  "type": "string",
+                  "pattern": "^ses_[0-9a-f]{12}[0-9A-Za-z]{14}$"
+                },
+                "path": {
+                  "type": "string"
+                },
+                "reasons": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              },
+              "required": [
+                "sessionId",
+                "path",
+                "reasons"
+              ],
+              "additionalProperties": false
             }
           },
           "pausedAutomationIds": {
