@@ -2,9 +2,11 @@ package cli
 
 import (
 	"bufio"
+	"encoding/json"
 	"net"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -198,6 +200,70 @@ func TestServerRestartChecksInteractiveTerminalBeforeStopping(t *testing.T) {
 	refused := h.run(t, []string{"server", "restart", "--yes"})
 	if refused.Code != 1 || refused.Stderr != "ReplaceFailed: an execution is still finishing\n" {
 		t.Fatalf("non-tty restart --yes: %+v", refused)
+	}
+}
+
+func TestServerRestartAgentsRestartsEveryAgentThatCanBe(t *testing.T) {
+	const outdated = "/api/experimental/agent/outdated"
+	const old = `{"sessionId":"ses_old","agent":"general","harness":"pi","integration":"0.0.0","working":false,"blocked":null}`
+	const current = `{"sessionId":"ses_current","agent":"general","harness":"pi","integration":"0.0.1","working":true,"blocked":null}`
+	const blocked = `{"sessionId":"ses_blocked","agent":"general","harness":"pi","integration":"0.0.1","working":false,"blocked":"its conversation id is not known, so a restart would start a new conversation"}`
+
+	cases := []struct {
+		name     string
+		flags    []string
+		agents   map[string]string
+		restarts []string
+		says     string
+	}{
+		{"every agent", []string{"--agents"}, map[string]string{outdated + "?current=true": old + "," + current + "," + blocked}, []string{"ses_old", "ses_current"}, "ses_blocked cannot be restarted in place: its conversation id is not known, so a restart would start a new conversation.\nRestarting ses_old, ses_current in place once this command exits"},
+		{"no agent", []string{"--agents"}, map[string]string{outdated + "?current=true": ""}, nil, "No agent is running.\n"},
+		{"old integrations only", nil, map[string]string{outdated: old}, []string{"ses_old"}, "Restarting ses_old in place once this command exits"},
+		{"no old integration", nil, map[string]string{outdated: ""}, nil, "No agent runs an old integration.\n"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			h := harnessWithHomeAndWorkdir(t)
+			command, err := filepath.EvalSymlinks(h.bin)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var mu sync.Mutex
+			stopped := false
+			var restarted []string
+			router := listenLifecycle(t, h.sock, func(method, route, body string) (string, string) {
+				mu.Lock()
+				defer mu.Unlock()
+				instance := "inst_old"
+				if stopped {
+					instance = "inst_new"
+				}
+				if agents, ok := c.agents[route]; ok && method == "GET" {
+					return "200 OK", `{"data":[` + agents + `],"cursor":{}}`
+				}
+				switch method + " " + route {
+				case "GET /api/server/ping":
+					return "200 OK", `{"protocol":` + sock.Protocol + `,"version":"` + testVersion(t) + `","pid":1,"instance":"` + instance + `","command":[` + sock.JSON(command) + `]}`
+				case "POST /api/server/stop":
+					stopped = true
+					return "200 OK", `{"instance":"inst_old"}`
+				case "POST /api/experimental/agent/restart":
+					var sent api.ExperimentalAgentRestartRequest
+					if err := json.Unmarshal([]byte(body), &sent); err != nil || sent.AfterPid == nil {
+						t.Errorf("restart body %q: %v", body, err)
+					}
+					restarted = sent.SessionIds
+					return "204 No Content", ""
+				}
+				return "404 Not Found", "{}"
+			})
+
+			out := h.run(t, append([]string{"server", "restart", "--yes"}, c.flags...))
+			router.stop()
+			if out.Code != 0 || out.Stderr != "" || !strings.Contains(out.Stdout, c.says) || !slices.Equal(restarted, c.restarts) {
+				t.Fatalf("%+v restarted %v", out, restarted)
+			}
+		})
 	}
 }
 

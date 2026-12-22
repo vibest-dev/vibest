@@ -139,7 +139,7 @@ export interface Interface {
     readonly locks: number
     readonly reconciles: number
   }>
-  readonly outdated: Effect.Effect<ReadonlyArray<Outdated>>
+  readonly outdated: (includeCurrent: boolean) => Effect.Effect<ReadonlyArray<Outdated>>
   readonly restart: (ids: ReadonlyArray<string>, after: number | undefined) => Effect.Effect<void>
 }
 

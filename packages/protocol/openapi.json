@@ -8955,6 +8955,23 @@
         "operationId": "experimental.agent.outdated",
         "parameters": [
           {
+            "name": "current",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "true",
+                "false"
+              ],
+              "allOf": [
+                {
+                  "description": "Every other running agent too, whatever its integration"
+                }
+              ]
+            },
+            "required": false
+          },
+          {
             "name": "vibest-protocol",
             "in": "header",
             "required": false,

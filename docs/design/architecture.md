@@ -1308,7 +1308,7 @@ prompt from the entry session or from vibest's own delivery is ignored). Of the 
   restart or move ran with the terminal's first environment); a pid an earlier process reported is a late report
   from it and changes nothing.
 - `Agents.Outdated` lists live sessions whose integration is not this vibestd's (`blocked`: why one cannot be
-  restarted). `Agents.Restart` (`session/update.ts`) returns at once and, once process `after` exited, stops each of
+  restarted), and every other running agent too with `current`. `Agents.Restart` (`session/update.ts`) returns at once and, once process `after` exited, stops each of
   them: SIGTERM to the harness alone, an open execution closes `interrupted`, the process ends with reason `restart`,
   and a `CONTINUE` input goes to its inbox. Dispatch then resumes the same harness session, entry sessions included.
 

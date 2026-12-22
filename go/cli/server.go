@@ -64,9 +64,10 @@ func serverCommand() *Command {
 			},
 			{
 				Name:  "restart",
-				About: "Replace the running vibestd with this vibest, after you confirm. May refuse while work is still finishing. Then asks whether to restart agents still on the old version, keeping their conversations",
+				About: "Replace the running vibestd with this vibest, after you confirm. May refuse while work is still finishing. Then asks whether to restart agents still on the old version (every running agent with --agents), keeping their conversations",
 				Args: []*Arg{
-					{ID: "yes", Long: "yes", Help: "Replace vibestd and restart agents still on the old version without asking. For a shell with no terminal", Action: SetTrue},
+					{ID: "agents", Long: "agents", Help: "Restart every running agent of every project, not only those still on the old version. Interrupts the ones that are working", Action: SetTrue},
+					{ID: "yes", Long: "yes", Help: "Replace vibestd and restart the agents without asking. For a shell with no terminal", Action: SetTrue},
 				},
 				Run:    serverRestart,
 				Prints: "plain text: the old and the new vibestd, and the agents restarted",
@@ -166,10 +167,14 @@ func serverRestart(m *Matches) int {
 	if err != nil {
 		return exitWith(err)
 	}
-	return exitWith(restartServer(serverTarget{version: Version, command: command}, m.Flag("yes")))
+	caller := restartForServer
+	if m.Flag("agents") {
+		caller = restartEveryAgent
+	}
+	return exitWith(restartServer(serverTarget{version: Version, command: command}, m.Flag("yes"), caller))
 }
 
-func restartServer(target serverTarget, yes bool) error {
+func restartServer(target serverTarget, yes bool, caller restartCaller) error {
 	home := homes.Vibest
 	var oldCommand []string
 	if ping, err := api.Unix(sock.SocketPathIn(home)).Ping(); err == nil {
@@ -190,7 +195,7 @@ func restartServer(target serverTarget, yes bool) error {
 		}
 		return errors.New("ReplaceFailed: " + failed.message + next)
 	}
-	return restartAgents(Version, yes, restartForServer, uint32(os.Getpid()))
+	return restartAgents(Version, yes, caller, uint32(os.Getpid()))
 }
 
 func serverHeapDump(m *Matches) int {
@@ -506,6 +511,7 @@ type restartCaller int
 const (
 	restartForUpgrade restartCaller = iota
 	restartForServer
+	restartEveryAgent
 )
 
 func connectedCLIClient(home string) (*api.Client, error) {
@@ -527,19 +533,26 @@ func restartAgents(version string, yes bool, caller restartCaller, afterPid uint
 	if err != nil {
 		return err
 	}
+	var query api.ExperimentalAgentOutdatedQuery
+	if caller == restartEveryAgent {
+		query.Current = new(api.ExperimentalAgentOutdatedQueryCurrentTrue)
+	}
 	var page api.ExperimentalAgentOutdatedResponse
-	if err := client.GetJSON(api.EndpointExperimentalAgentOutdated.Path, &page); err != nil {
+	if err := client.GetJSONQuery(api.EndpointExperimentalAgentOutdated.Path, query, &page); err != nil {
 		return err
 	}
-	outdated := page.Data
-	if len(outdated) == 0 {
-		if caller == restartForServer {
+	listed := page.Data
+	if len(listed) == 0 {
+		switch caller {
+		case restartForServer:
 			WriteStdoutLine("No agent runs an old integration.")
+		case restartEveryAgent:
+			WriteStdoutLine("No agent is running.")
 		}
 		return nil
 	}
 	var ids, working, restartable []string
-	for _, item := range outdated {
+	for _, item := range listed {
 		ids = append(ids, item.SessionId)
 		if item.Working {
 			working = append(working, item.SessionId)
@@ -548,7 +561,7 @@ func restartAgents(version string, yes bool, caller restartCaller, afterPid uint
 			restartable = append(restartable, item.SessionId)
 		}
 	}
-	for _, item := range outdated {
+	for _, item := range listed {
 		if item.Blocked != nil {
 			WriteStdoutLine(item.SessionId + " cannot be restarted in place: " + *item.Blocked + ".")
 		}
@@ -557,7 +570,7 @@ func restartAgents(version string, yes bool, caller restartCaller, afterPid uint
 		return nil
 	}
 	if !yes {
-		lead, list := restartLead(version, caller), outdatedList(ids, working)
+		lead, list := restartLead(version, caller), agentList(ids, working, caller)
 		if !isInteractive() {
 			WriteStdoutLine(lead + " " + list + ". Not restarted without a terminal (vibest upgrade --yes restarts them); " + agentsRefused + " until then.")
 			return nil
@@ -568,7 +581,11 @@ func restartAgents(version string, yes bool, caller restartCaller, afterPid uint
 		}
 		prompt := lead + " " + list + ". Restart " + target + " in place and continue " + conversation + "? [Y/n]: "
 		if !askYesNo(prompt, defaultPromptTimeout, true) {
-			WriteStdoutLine("They keep the old integration; " + agentsRefused + ".")
+			if caller == restartEveryAgent {
+				WriteStdoutLine("No agent was restarted.")
+			} else {
+				WriteStdoutLine("They keep the old integration; " + agentsRefused + ".")
+			}
 			return nil
 		}
 	}
@@ -581,13 +598,13 @@ func restartAgents(version string, yes bool, caller restartCaller, afterPid uint
 }
 
 func restartLead(version string, caller restartCaller) string {
-	if caller == restartForServer {
+	if caller != restartForUpgrade {
 		return "vibestd " + version + " runs now."
 	}
 	return "vibest " + version + " installed."
 }
 
-func outdatedList(ids, working []string) string {
+func agentList(ids, working []string, caller restartCaller) string {
 	busy := ""
 	if len(working) > 0 {
 		verb := "are"
@@ -599,6 +616,9 @@ func outdatedList(ids, working []string) string {
 	noun, verb := "agents", "run"
 	if len(ids) == 1 {
 		noun, verb = "agent", "runs"
+	}
+	if caller == restartEveryAgent {
+		return fmt.Sprintf("%d %s %s (%s%s)", len(ids), noun, verb, strings.Join(ids, ", "), busy)
 	}
 	return fmt.Sprintf("%d %s still %s the old integration (%s%s)", len(ids), noun, verb, strings.Join(ids, ", "), busy)
 }

@@ -63,28 +63,28 @@ export const make = Effect.gen(function* () {
       : undefined
   }
 
-  const outdated = sessionStore.listSessions().pipe(
-    Effect.map((rows) =>
-      rows
-        .filter(
-          (row) =>
-            pulls(harnesses.find(row.choice.harness)) &&
-            !current(row.process?.integration ?? undefined) &&
-            !archived(row) &&
-            exitedAt(row) === null &&
-            (row.process?.placedAt ?? null) !== null &&
-            terminalOf(row) !== null,
-        )
-        .map((row): Outdated => ({
-          sessionId: row.id,
-          agent: row.agent,
-          harness: row.choice.harness,
-          integration: row.process?.integration?.version ?? null,
-          working: executionStateOf(row) === "open",
-          blocked: blockedOf(row) ?? null,
-        })),
-    ),
-  )
+  const outdated = Effect.fn("Update.outdated")(function* (includeCurrent: boolean) {
+    const rows = yield* sessionStore.listSessions()
+
+    return rows
+      .filter(
+        (row) =>
+          (includeCurrent ||
+            (pulls(harnesses.find(row.choice.harness)) && !current(row.process?.integration ?? undefined))) &&
+          !archived(row) &&
+          exitedAt(row) === null &&
+          (row.process?.placedAt ?? null) !== null &&
+          terminalOf(row) !== null,
+      )
+      .map((row): Outdated => ({
+        sessionId: row.id,
+        agent: row.agent,
+        harness: row.choice.harness,
+        integration: row.process?.integration?.version ?? null,
+        working: executionStateOf(row) === "open",
+        blocked: blockedOf(row) ?? null,
+      }))
+  })
 
   const stopOld = (id: string) =>
     locked(id)(
