@@ -6166,11 +6166,25 @@ func (v *ProjectArchiveRefusedEncoded) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
+type ProjectArchivedKeptWorktreesItem struct {
+	SessionId string   `json:"sessionId"`
+	Path      string   `json:"path"`
+	Reasons   []string `json:"reasons"`
+}
+
+func (v ProjectArchivedKeptWorktreesItem) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *ProjectArchivedKeptWorktreesItem) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
 type ProjectArchived struct {
-	ProjectId           string   `json:"projectId"`
-	ArchivedSessionIds  []string `json:"archivedSessionIds"`
-	KeptWorktrees       []string `json:"keptWorktrees"`
-	PausedAutomationIds []string `json:"pausedAutomationIds"`
+	ProjectId           string                             `json:"projectId"`
+	ArchivedSessionIds  []string                           `json:"archivedSessionIds"`
+	KeptWorktrees       []ProjectArchivedKeptWorktreesItem `json:"keptWorktrees"`
+	PausedAutomationIds []string                           `json:"pausedAutomationIds"`
 }
 
 func (v ProjectArchived) MarshalJSON() ([]byte, error) {
