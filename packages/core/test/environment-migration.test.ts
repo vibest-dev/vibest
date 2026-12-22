@@ -311,7 +311,7 @@ describe("environment migration", () => {
     Effect.gen(function* () {
       const sql = yield* baseline
       yield* open(L)
-      yield* sql`INSERT INTO environment VALUES (${Q}, 'same','new',1,1)`
+      yield* sql`INSERT INTO environment VALUES (${Q}, 'same','new',1,1,NULL)`
 
       const enqueue = (id: number, source: string) => sql`INSERT INTO inbox (recipient_session_id,id,sender_type,
         sender_session_id,source_environment_id,request_id,transfer_id,text,status)
@@ -330,7 +330,7 @@ describe("environment migration", () => {
 
       for (const invalid of [P.toUpperCase(), P.replace("4bbb", "5bbb"), P.replace("9bbb", "7bbb"), "x".repeat(36)]) {
         assert.isTrue(
-          Exit.isFailure(yield* Effect.exit(sql`INSERT INTO environment VALUES (${invalid},'bad','bad',1,1)`)),
+          Exit.isFailure(yield* Effect.exit(sql`INSERT INTO environment VALUES (${invalid},'bad','bad',1,1,NULL)`)),
         )
       }
     }).pipe(Effect.provide(memorySqlite)),

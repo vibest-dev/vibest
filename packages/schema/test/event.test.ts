@@ -154,7 +154,7 @@ describe("event primitives and manifest", () => {
 
   it("PublicEvents has 23 public events and zero process.*, automation.*, or internal events; DurableEvents has 93 versioned entries", () => {
     assert.strictEqual(PublicEvents.length, 23)
-    assert.strictEqual(AllDurableDefinitions.length, 40)
+    assert.strictEqual(AllDurableDefinitions.length, 42)
     assert.strictEqual(DurableEvents.size, 93)
 
     const publicTypes = PublicEvents.map((definition) => definition.type)

@@ -4,15 +4,20 @@ import { Deferred, Effect, Queue, Stream } from "effect"
 import { Hex } from "effect/encoding"
 
 export const RELAY = "https://relay.example/"
+const BUFFERED = 1024
 
 const channel = () => {
   let controller: TransformStreamDefaultController<Uint8Array>
 
-  const { readable, writable } = new TransformStream<Uint8Array, Uint8Array>({
-    start: (started) => {
-      controller = started
+  const { readable, writable } = new TransformStream<Uint8Array, Uint8Array>(
+    {
+      start: (started) => {
+        controller = started
+      },
     },
-  })
+    undefined,
+    { highWaterMark: BUFFERED },
+  )
 
   return { readable, writable, cut: () => controller.error(new Error("connection closed")) }
 }
