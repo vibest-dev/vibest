@@ -7,11 +7,11 @@ use bytes::Bytes;
 use http_body_util::{BodyExt, Full};
 use hyper::{Method, Request, Response, body::Incoming};
 use hyper_util::rt::TokioIo;
-use serde::{Deserialize, Serialize, de::DeserializeOwned};
+use serde::{Serialize, de::DeserializeOwned};
 use tokio::net::UnixStream;
 
 use crate::{
-    PROTOCOL,
+    EVENT_KINDS, PART_KINDS, PROTOCOL,
     sse::{Frame, SseReader},
     types::*,
 };
@@ -140,7 +140,7 @@ impl Client {
         let messages = answer.get_mut("messages").and_then(|m| m.as_array_mut());
         for message in messages.into_iter().flatten() {
             if let Some(parts) = message.get_mut("parts").and_then(|p| p.as_array_mut()) {
-                parts.retain(|part| SessionTranscriptPart::deserialize(part).is_ok());
+                parts.retain(|part| knows(PART_KINDS, part));
             }
         }
         serde_json::from_value(answer).map_err(Error::Decode)
@@ -360,9 +360,9 @@ impl Events {
                 if frame.event.as_deref() == Some(FAILURE_EVENT) {
                     return Some(Err(Error::Stream(frame.data)));
                 }
-                match serde_json::from_str(&frame.data) {
-                    Ok(event) => return Some(Ok(event)),
-                    Err(_) => continue,
+                match serde_json::from_str::<serde_json::Value>(&frame.data) {
+                    Ok(event) if !knows(EVENT_KINDS, &event) => continue,
+                    event => return Some(event.and_then(serde_json::from_value).map_err(Error::Decode)),
                 }
             }
             match self.body.frame().await? {
@@ -375,6 +375,12 @@ impl Events {
             }
         }
     }
+}
+
+fn knows(kinds: &[&[(&str, &str)]], value: &serde_json::Value) -> bool {
+    kinds
+        .iter()
+        .any(|kind| kind.iter().all(|(name, literal)| value[*name] == *literal))
 }
 
 fn json_body(input: &impl Serialize) -> Result<Vec<u8>, Error> {
