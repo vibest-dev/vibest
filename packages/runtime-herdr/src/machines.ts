@@ -74,6 +74,9 @@ export const mirrorOf = (rows: ReadonlyArray<Profile>, target: string, session: 
 
 const NONE: ReadonlyMap<string, Terminal> = new Map()
 
+export const overSshOnly = (name: string) =>
+  `herdr shows only machines added over SSH, so ${name}'s herdr agents cannot be shown here; vibest read <id> reads them`
+
 export const locate = (
   cli: Cli,
   remote: VibestPlugin.Runtime.Remote,
@@ -85,6 +88,8 @@ export const locate = (
 
     if (session === undefined)
       return { missing: false, terminals: NONE, note: `${remote.environmentName} gave no herdr link` }
+
+    if (target === undefined) return { missing: false, terminals: NONE, note: overSshOnly(remote.environmentName) }
     const rows = yield* profiles(cli)
     const profile = mirrorOf(rows, target, session)
 

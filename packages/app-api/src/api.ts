@@ -1,7 +1,7 @@
 import { AttentionGroup } from "@vibest/protocol/groups/attention"
 import { AutomationGroup } from "@vibest/protocol/groups/automation"
 import { EnvironmentGroup } from "@vibest/protocol/groups/environment"
-import { EventGroup } from "@vibest/protocol/groups/event"
+import { EventReaderGroup, knownEvents } from "@vibest/protocol/groups/event"
 import { HarnessGroup } from "@vibest/protocol/groups/harness"
 import { IssueGroup } from "@vibest/protocol/groups/issue"
 import { ProjectGroup } from "@vibest/protocol/groups/project"
@@ -14,13 +14,13 @@ import type { EventStream } from "@vibest/schema/event-stream"
 import { ENVIRONMENT_ID_HEADER, PROJECT_HEADER, PROTOCOL_HEADER } from "@vibest/schema/headers"
 import type { Issue } from "@vibest/schema/issue"
 import type { Delivery, Session } from "@vibest/schema/session"
-import type { Transcript } from "@vibest/schema/transcript"
+import { Transcript } from "@vibest/schema/transcript"
 import { PROTOCOL } from "@vibest/schema/version"
 import type { VibestAttention, VibestIssue, VibestIssueStatus } from "@vibest/state/project-focus"
 import type { VibestEnvironment } from "@vibest/state/vibest-model"
 import type { Lists } from "@vibest/state/watch-state"
 import { Context, type Duration, Effect, Layer, ManagedRuntime, Stream } from "effect"
-import { FetchHttpClient, HttpClient, HttpClientRequest } from "effect/http"
+import { FetchHttpClient, HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http"
 import { HttpApi, HttpApiClient } from "effect/http-api"
 
 export const WebApi = HttpApi.make("server")
@@ -31,7 +31,7 @@ export const WebApi = HttpApi.make("server")
   .add(AttentionGroup.middleware(RemoteCallsMiddleware).middleware(DefectMiddleware))
   .add(AutomationGroup.middleware(RemoteCallsMiddleware).middleware(DefectMiddleware))
   .add(EnvironmentGroup.middleware(RemoteCallsMiddleware).middleware(DefectMiddleware))
-  .add(EventGroup.middleware(RemoteCallsMiddleware).middleware(DefectMiddleware))
+  .add(EventReaderGroup.middleware(RemoteCallsMiddleware).middleware(DefectMiddleware))
   .middleware(SchemaErrorMiddleware)
   .add(ServerGroup)
 
@@ -104,7 +104,7 @@ export const clientLayer = Layer.effect(
 export const liveEventsLayer = Layer.effect(
   LiveEvents,
   Effect.map(VibestClient, (client) => ({
-    subscribe: Stream.unwrap(client["server.event"]["event.subscribe"]({ query: {} })),
+    subscribe: knownEvents(Stream.unwrap(client["server.event"]["event.subscribe"]({ query: {} }))),
   })),
 )
 
@@ -337,11 +337,14 @@ export const promiseApi = (
     transcript: (sessionId: string, environmentId: string, query: TranscriptQuery = {}): Promise<Transcript.Page> =>
       run(
         Effect.flatMap(VibestClient, (client) =>
-          client["server.session"]["experimental.session.transcript"]({ params: { sessionId }, query }),
+          client["server.session"]["experimental.session.transcript"]({
+            params: { sessionId },
+            query,
+            responseMode: "response-only",
+          }),
         ).pipe(
-          Effect.flatMap((answer) =>
-            "messages" in answer ? Effect.succeed(answer) : Effect.fail(new Error("expected a transcript page")),
-          ),
+          Effect.flatMap(HttpClientResponse.filterStatusOk),
+          Effect.flatMap(HttpClientResponse.schemaBodyJson(Transcript.KnownPage)),
           on(target(environmentId)),
         ),
       ),

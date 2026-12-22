@@ -72,7 +72,7 @@ describe("AttentionStore", () => {
           "InvalidAttention",
         )
 
-        yield* inbox.insertSend(ASKER, "call it b")
+        yield* inbox.sendOnce(ASKER, "call it b")
         assert.isNotNull((yield* attention.get(project, first.attentionId)).resolvedAt)
         assert.isNotNull((yield* attention.get(project, again.attentionId)).resolvedAt)
 
@@ -153,7 +153,7 @@ describe("AttentionStore", () => {
           [`Re: ${name.attentionId} "which name: a or b?"\nb`],
         )
 
-        yield* inbox.insertSend(ASKER, "merge it")
+        yield* inbox.sendOnce(ASKER, "merge it")
         assert.deepStrictEqual(yield* open, [])
       }).pipe(Effect.provide(memory())),
   )

@@ -11,6 +11,11 @@ import * as CallerChecks from "./caller.ts"
 
 const CONTROL = { why: "decides who controls this machine, so only the user may call it", actionBy: "user" } as const
 
+const REPLACES = {
+  why: "replaces vibestd on another machine, so only the user may start it",
+  actionBy: "user",
+} as const
+
 export const EnvironmentHandler = HttpApiBuilder.group(VibestApi, "server.environment", (handlers) =>
   Effect.gen(function* () {
     const environments = yield* Environments.Service
@@ -34,6 +39,11 @@ export const EnvironmentHandler = HttpApiBuilder.group(VibestApi, "server.enviro
       )
       .handle("experimental.environment.load", () => load.read())
       .handle("environment.connect", ({ params: { environmentId } }) => environments.connect(environmentId))
+      .handle("environment.upgrade", ({ params: { environmentId }, payload }) =>
+        userOnly("environment.upgrade", REPLACES).pipe(
+          Effect.andThen(environments.upgrade(environmentId, payload.restartAgents)),
+        ),
+      )
       .handle("environment.remove", ({ params: { environmentId } }) => environments.remove(environmentId))
   }),
 )

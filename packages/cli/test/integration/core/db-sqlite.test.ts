@@ -185,7 +185,7 @@ describe("a vibestd restart", () => {
           agent: "coordinator",
         })
 
-        yield* db.inbox.insertNoticeTo(sessionId, "a")
+        yield* db.inbox.sendOnce(sessionId, "a", { type: "vibest" })
 
         const [row] = yield* (yield* SqlClient.SqlClient)<{
           id: number

@@ -149,8 +149,9 @@ list. A peer request cannot be forwarded again. Process and link operations mark
 at the receiving vibestd; see [M22](../features/environments.md#m22-routing-a-call-to-another-environment).
 
 Releases can differ within a generation. A checks B's
-`remote` list before using an operation; a missing operation does not break other calls. `server.ping` and
-`server.stop` keep the parts an older release decides on.
+`remote` list before using an operation; a missing operation does not break other calls. A skips an event of B it
+cannot read (`knownEvents`), so a new event type does not end the stream. `server.ping` and
+`server.stop` keep the parts an older release decides on, and so does `server.upgrade`.
 The upgrade handover and older harness `hook.executionEnd` bodies keep their separate
 [compatibility rules](../../.agents/rules/protocol-versioning.md).
 
@@ -192,6 +193,17 @@ does not imply that B did nothing.
 
 ### Updating B from A
 
+A B added with an invite code upgrades itself. A's vibestd (`Environments.upgrade`) opens a separate connection, reads
+`server.ping` and calls `server.upgrade { version, restartAgents }` with A's own version. That call and `server.ping` stay the
+same across releases and skip the generation check, so a B of any later or earlier generation answers them
+([protocol-versioning rule 4](../../.agents/rules/protocol-versioning.md)). B's vibestd answers only a remote caller. It runs its own
+`vibest upgrade --to <version>` detached, with the output in `<home>/upgrade.log`, because that command stops vibestd before
+it is done (`packages/cli/src/upgrade.ts`). So a lost connection means "restarting", and A reads `server.ping` every second,
+until it reports the version (90 seconds), and reconnects (30 seconds); the error says which of the two is not confirmed. Only the user may
+call `environment.upgrade`, and it refuses a B added over SSH. An error answer carries the reason the command printed.
+`--to` takes a semantic version, installs only a newer one, and always from the source B's install records.
+
+A B added over SSH is upgraded over ssh instead, which also works when its vibestd does not run.
 `vibest environment upgrade <uuid>` follows `hc machine update` and herdr-core's `install()` (herdr-core’s `docs/machines.md`
 156-169, `crates/herdr-core/src/cli/machine.rs` 138-155, `crates/herdr-core/src/machines.rs` 501-585): the CLI, not
 vibestd, runs ssh to the saved target, so it works when the line is down, B speaks another generation or B's vibestd
@@ -306,7 +318,8 @@ started on A, but a link back to its own creator grants no such right. A failed 
 
 - B records `remote.outbox.queued` for a send or notice. An execution end alone queues nothing. B deduplicates
   send requests by sender and request ID, separate from the random transfer ID. `remote.outbox` streams eligible
-  pending rows in sequence order, then follows new commits. Archiving the sender makes its pending rows ineligible.
+  pending rows in sequence order, then follows new commits. Archiving the sender makes its pending sends
+  ineligible; its notices stay eligible.
 - A checks the source and actor. The recipient must have an edge to B or the sender an edge to that recipient.
   A logs unknown or ungranted deliveries and tries to report a rejected send. For an ended recipient, A can
   deliver to a living local ancestor; without one it records a drop. No peer request is routed through A to C.
@@ -314,6 +327,10 @@ started on A, but a link back to its own creator grants no such right. A failed 
   For a committed transfer, a retry after a lost acknowledgement matches `(source_environment_id, transfer_id)`,
   so it does not queue a second copy. Historical ambiguity can block acknowledgement. B records
   `remote.outbox.acked` and retains the acknowledged row.
+- A message that was accepted and then fails goes back to the session that sent it, by environment UUID and session ID,
+  as a notice in the outbox of the environment where it failed. Only an environment that has connected there reads that
+  outbox: when the message failed on A and B has never connected to A, the notice goes to the failed session's creator.
+  A root session has no creator, so then nobody is told.
 
 ## Lists and events
 

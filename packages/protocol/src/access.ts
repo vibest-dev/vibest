@@ -50,4 +50,4 @@ export const REMOTE_CALLS: ReadonlySet<string> = new Set(
     .map(([method]) => method),
 )
 
-export const STABLE_CALLS: ReadonlySet<string> = new Set(["server.ping", "server.stop"])
+export const STABLE_CALLS: ReadonlySet<string> = new Set(["server.ping", "server.stop", "server.upgrade"])

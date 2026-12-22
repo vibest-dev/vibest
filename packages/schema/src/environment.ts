@@ -109,13 +109,11 @@ export class EnvironmentIncompatible extends GuidedError<EnvironmentIncompatible
   409,
   (e) => ({
     action:
-      e.targetType === "iroh"
-        ? e.environmentId === undefined
+      e.environmentId !== undefined
+        ? `Update the side the message names (\`vibest upgrade\` here, \`vibest environment upgrade ${e.environmentId}\` there).`
+        : e.targetType === "iroh"
           ? "Install the same version on both machines (`vibest upgrade`), then use the code again."
-          : "Update the side the message names (`vibest upgrade` on that machine)."
-        : e.environmentId === undefined
-          ? "Install the same version on the SSH destination and add the environment again."
-          : `Update the side the message names (\`vibest upgrade\` here, \`vibest environment upgrade ${e.environmentId}\` there).`,
+          : "Install the same version on the SSH destination and add the environment again.",
   }),
 ) {}
 
@@ -140,6 +138,13 @@ export class EnvironmentInviteFailed extends GuidedError<EnvironmentInviteFailed
     action: "Check this machine's internet connection, then run `vibest environment invite` again.",
     actionBy: "user",
   }),
+) {}
+
+export class EnvironmentUpgradeFailed extends GuidedError<EnvironmentUpgradeFailed>()(
+  "EnvironmentUpgradeFailed",
+  { message: Schema.String },
+  409,
+  () => ({ action: "Fix what the message names, then run `vibest environment upgrade` again." }),
 ) {}
 
 export class GuestNotFound extends GuidedError<GuestNotFound>()(
@@ -273,6 +278,12 @@ export type Destination = typeof Destination.Type
 export const AddInput = Schema.Struct({ name: Name, target: Destination }).annotate({
   identifier: "EnvironmentAddInput",
 })
+
+export const UpgradeInput = Schema.Struct({
+  restartAgents: Schema.Boolean.annotate({ description: "Also restart the agents running there on the new version" }),
+}).annotate({ identifier: "EnvironmentUpgradeInput" })
+
+export type UpgradeInput = typeof UpgradeInput.Type
 
 export const Invited = Schema.Struct({
   code: Schema.String,

@@ -17,6 +17,7 @@ import { Kind } from "../environment/kind.ts"
 import { Requests } from "../requests.ts"
 import { Stop } from "../stop.ts"
 import { UpdateCheck } from "../update-check.ts"
+import { Upgrade } from "../upgrade.ts"
 
 export * as ServerHandlers from "./server.ts"
 
@@ -33,6 +34,7 @@ export const ServerHandler = HttpApiBuilder.group(VibestApi, "server.server", (h
     const { version } = yield* App.Service
     const { kind } = yield* Kind.HostKind
     const stopOnce = yield* Stop.stopOnce
+    const upgrade = yield* Upgrade.Service
 
     return handlers
       .handle("server.ping", () =>
@@ -77,6 +79,18 @@ export const ServerHandler = HttpApiBuilder.group(VibestApi, "server.server", (h
             return yield* new WrongInstance({ expected: instance, actual: identity.instance ?? null })
 
           return yield* stopOnce(instance, "server.stop")
+        }),
+      )
+      .handle("server.upgrade", ({ payload }) =>
+        Effect.gen(function* () {
+          if (!Predicate.isTagged(yield* Caller, "Remote"))
+            return yield* new Forbidden({
+              method: "server.upgrade",
+              message: "server.upgrade is called by another environment; here, run vibest upgrade",
+            })
+          yield* upgrade(payload)
+
+          return { version: payload.version }
         }),
       )
   }),

@@ -62,7 +62,8 @@ export const layer = Layer.effectDiscard(
       yield* bus.project(definition, (event) =>
         Effect.andThen(
           sql`UPDATE session SET ended_at = coalesce(ended_at, ${event.created}) WHERE id = ${event.data.sessionId}`,
-          sql`UPDATE outbox SET environment_id = '' WHERE session_id = ${event.data.sessionId} AND acked_at IS NULL`,
+          sql`UPDATE outbox SET environment_id = '' WHERE session_id = ${event.data.sessionId}
+            AND type = 'send' AND acked_at IS NULL`,
         ),
       )
     yield* bus.project(

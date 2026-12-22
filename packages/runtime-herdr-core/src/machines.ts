@@ -39,7 +39,7 @@ const settled = (hc: Hc, core: string) =>
     }
   })
 
-const hcThere = (event: Event) => event.runtimes?.find((r) => r.runtime === KIND)
+const hcThere = (event: VibestPlugin.Environment.Info) => event.runtimes?.find((r) => r.runtime === KIND)
 
 const inUse = (row: api.MachineView, held: Held) => {
   for (const peer of held.values()) {
@@ -292,6 +292,19 @@ const lifecycle = (hc: Hc, startFix: Effect.Effect<string>) => {
 
 const NONE: ReadonlyMap<string, Terminal> = new Map()
 
+const sshOnly = (name: string) =>
+  `vibest adds a machine to hc over SSH only, so ${name}'s hc agents are not shown here; vibest read <id> reads them`
+
+const unadded = (hc: Hc, event: VibestPlugin.Environment.Info) =>
+  Effect.gen(function* () {
+    const core = hcThere(event)?.link?.core
+
+    if (core === undefined) return []
+    const { machines } = yield* hc.call("machine.list", {})
+
+    return machines.some((row) => row.id === core) ? [] : [{ message: sshOnly(event.name) }]
+  }).pipe(Effect.orElseSucceed(() => []))
+
 export const locate = (
   hc: Hc,
   remote: VibestPlugin.Runtime.Remote,
@@ -305,7 +318,10 @@ export const locate = (
       return { missing: false, terminals: NONE, note: `${remote.environmentName} gave no hc link` }
     const row = (yield* hc.call("machine.list", {})).machines.find((r) => r.id === core)
 
-    if (row === undefined) return { missing: true, terminals: NONE }
+    if (row === undefined)
+      return remote.target === undefined
+        ? { missing: false, terminals: NONE, note: sshOnly(remote.environmentName) }
+        : { missing: true, terminals: NONE }
 
     if (row.state !== "connected") {
       const note = stateNote(remote.environmentName, row)
@@ -357,7 +373,7 @@ export const mirror = (
     const machines = lifecycle(hc, startFix)
     yield* environment.hook(
       "connect.after",
-      (event) => (overSsh(event) ? machines.connect(event) : Effect.succeed([])),
+      (event) => (overSsh(event) ? machines.connect(event) : unadded(hc, event)),
       { runtime: KIND },
     )
     yield* environment.hook("remove.after", (event) => (overSsh(event) ? machines.remove(event) : Effect.succeed([])), {

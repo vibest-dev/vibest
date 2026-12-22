@@ -3,17 +3,16 @@
 The agent runtime is where Agents' terminals live: herdr, herdr-core (`hc`) and rex today, tern and other products later. vibest owns the
 flow (who runs, where, what came back); a runtime owns the terminals in its own environment. The API is
 [`packages/plugin/src/builtin/runtime.ts`](../../packages/plugin/src/builtin/runtime.ts); `packages/runtime-herdr` is a runtime plugin
-built on it. This replaces the herdr-shaped `RuntimeClient` (architecture §10) and answers open
-question 3 (§12, §17).
+built on it.
 
 ## 1. Principles
 
-1. **Simple, clear, extensible.** One interface, `RuntimeDefinition`: eight required members, the rest optional. The API
+1. **Simple, clear, extensible.** One interface, `RuntimeDefinition`: few required members, the rest optional. The API
    ships with vibest and has no version of its own: additions are optional members; a breaking change ships in a
    vibest release and plugins update with it. Core checks whether an optional
    member exists, never which runtime it is. One error type with a `code`.
-2. **Runtimes are plugins, several at once.** A runtime plugin adds a `RuntimeDefinition` with an `id`
-   (`context.runtime.transform((editor) => editor.add(definition))`, beside `context.session.hook`); another plugin may
+2. **Runtimes are plugins, several at once.** A builtin runtime plugin adds a `RuntimeDefinition` with an `id`
+   (`context.runtime.transform((editor) => editor.add(definition))`, beside `context.session.hook`); another builtin plugin may
    replace it the same way (an `add` with the same `id`), and removing the plugin restores what it changed. It is a provider core calls, not a hook listener. herdr, herdr-core (`hc`) and rex ship as builtin
    runtime plugins; a new product is a new plugin, never a core change.
 3. **Environments are vibest's, terminals are the runtime's.** Every environment runs its own vibestd, and vibestds reach
@@ -58,7 +57,8 @@ is the shape; each `packages/runtime-*` shows how it implements one):
 - `present(terminal, info)`: the `label` given to `open`.
 - `attach(target, terminal?)`: none.
 - `link()`: other environments cannot show its terminals.
-- `locate(remote, sessions)`: remote rows say "cannot be shown here".
+- `locate(remote, sessions)`: remote rows say "cannot be shown here". `remote.target` is the SSH address, absent for an
+  environment added with an invite code; a runtime that needs it says so in the note.
 - `doctor(harnesses)`: `vibest doctor` shows the runtime's status only.
 - `sessionTerminals()`: core closes no terminal it did not see a harness exit from. With it, the runtime lists its live
   terminals that carry a session label (`{ terminal, sessionId, close }`); whenever the runtime comes online and when
@@ -99,7 +99,7 @@ first the current one, as soon as the stream is subscribed, then each change, an
 gives a runtime the stream, `publish` for terminal events and `status` that pushes only a different status. A runtime
 whose own connection is its source reports it: subscribed is online, a lost or refused connection is offline with the
 reason, a connected but incompatible product is blocked with the reason; it never polls. herdr reports once at start
-(on `PATH` online, otherwise blocked), and a herdr session restart as offline then online. On failure of the stream core
+(on `PATH` online, otherwise offline), and a herdr session restart as offline then online. On failure of the stream core
 marks the runtime offline, logs and resubscribes with capped exponential backoff, starting over after each status.
 `agentStatus` returning `not_found` means the agent is absent.
 
@@ -168,8 +168,7 @@ the runtime owns its connections to its product.
   such as hc, refuses `--split` and says so. `--worktree` does not choose
   the runtime: `--runtime` and `--runtime-session` still place the pane, and remote placement is refused because the directory stays here. The parent lookup includes the entry session, because
   `getSession` leaves the live entry row out. If the runtime that was chosen is not online, the start fails with the
-  runtime's reason. No other fallback. A user plugin on `session.start.before` may still return a `runtime`. A runtime
-  already set stands.
+  runtime's reason. No other fallback.
 - vibest.json's `runtime` key is not a choice. vibestd ignores it and `vibest doctor` says to pass `--runtime` or set `defaultVibestRuntime`.
 - Core checks after the chain: the chosen runtime online in that environment, else refuses with the reason. vibest never
   installs a runtime; only the CLI's bare `vibest` does, after the user answers yes or presses Enter.

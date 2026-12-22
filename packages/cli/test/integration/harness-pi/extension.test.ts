@@ -60,7 +60,7 @@ describe("pi-vibest", () => {
           { agent: "coordinator" },
         )
 
-        yield* inboxStore.insertNoticeTo(coord.sessionId, "survives the gap")
+        yield* inboxStore.sendOnce(coord.sessionId, "survives the gap", { type: "vibest" })
         const [notice] = yield* inboxStore.pendingInbox(coord.sessionId)
         const notes: Array<string> = []
 
@@ -245,7 +245,7 @@ describe("pi-vibest", () => {
           { reason: "startup" },
           { ...tuiStart, ui: { notify: (message: string) => notes.push(message) } },
         )
-        const report = (message: string) => inboxStore.insertNoticeTo(coord.sessionId, message)
+        const report = (message: string) => inboxStore.sendOnce(coord.sessionId, message, { type: "vibest" })
         const contents = Effect.sync(() => s.messages.map((m) => (m.message as { content: string }).content))
         yield* report("first")
         yield* until(contents, (c) => c.length === 1)
@@ -374,7 +374,7 @@ describe("pi-vibest", () => {
         { agent: "coordinator" },
       )
 
-      yield* inboxStore.insertNoticeTo(coord.sessionId, "<agent-result>one</agent-result>")
+      yield* inboxStore.sendOnce(coord.sessionId, "<agent-result>one</agent-result>", { type: "vibest" })
 
       const s = yield* session({
         VIBEST_SESSION_ID: coord.sessionId,
@@ -420,7 +420,9 @@ describe("pi-vibest", () => {
         (n) => n === 1,
       )
       yield* finishExecution(s, idsOf(s.messages[0]!.message))
-      yield* inboxStore.insertNoticeTo(coord.sessionId, "<vibest-agent-message>two</vibest-agent-message>")
+      yield* inboxStore.sendOnce(coord.sessionId, "<vibest-agent-message>two</vibest-agent-message>", {
+        type: "vibest",
+      })
       yield* until(
         Effect.sync(() => s.messages.length),
         (n) => n === 2,
@@ -525,7 +527,7 @@ describe("pi-vibest", () => {
         }>`SELECT started_at AS started FROM execution WHERE session_id = ${id} AND id = ${first}`.pipe(Effect.orDie),
         (rows) => rows[0]?.started !== null,
       )
-      yield* inboxStore.insertSend(id, "a steer", undefined, undefined, "steer")
+      yield* inboxStore.sendOnce(id, "a steer", undefined, undefined, "steer")
       yield* until(
         Effect.sync(() => s.messages.length),
         (n) => n === 1,
@@ -554,7 +556,7 @@ describe("pi-vibest", () => {
         (rows) => rows[0]?.outcome === "completed",
       )
       yield* TestClock.withLive(Effect.sleep("300 millis"))
-      yield* inboxStore.insertSend(id, "a follow-up")
+      yield* inboxStore.sendOnce(id, "a follow-up")
       yield* s.emit("input", { type: "input", text: "typed while Pi streams", source: "interactive" }, ctx)
       yield* TestClock.withLive(Effect.sleep("300 millis"))
       assert.deepStrictEqual(
@@ -648,7 +650,7 @@ describe("pi-vibest", () => {
       const initial = (yield* sessionStore.startExecution(id2, 1)).execution
       yield* sessionStore.closeExecution(id2, initial, "lost", { failure: { message: "gone" } })
       const inboxStore = yield* InboxStore.Service
-      yield* inboxStore.insertSend(id2, "pulled question")
+      yield* inboxStore.sendOnce(id2, "pulled question")
       const claimed = (yield* inboxStore.takeInbox(id2, undefined))!.map((row) => row.id)
       const process2 = (yield* sessionStore.currentProcessId(id2))!
       yield* sessionStore.patchLive(id2, { ready: 1 })

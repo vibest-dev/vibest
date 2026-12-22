@@ -1,3 +1,4 @@
+import { EnvironmentUpgradeFailed } from "@vibest/schema/environment"
 import { Server } from "@vibest/schema/server"
 import { HttpApiEndpoint, HttpApiGroup, OpenApi } from "effect/http-api"
 
@@ -47,6 +48,20 @@ const endpoints = HttpApiGroup.make("server.server").add(
     .middleware(StableCallerMiddleware)
     .middleware(StableSchemaErrorMiddleware)
     .pipe(described("Stop server", "cli", { here: "process" })),
+  HttpApiEndpoint.post("server.upgrade", "/api/server/upgrade", {
+    payload: Server.UpgradeInput,
+    success: Server.Upgraded,
+    error: [Forbidden, EnvironmentUpgradeFailed],
+  })
+    .middleware(StableCallerMiddleware)
+    .middleware(StableSchemaErrorMiddleware)
+    .pipe(
+      described("Upgrade this vibest to the calling environment's version", "remote", {
+        here: "process",
+        description:
+          "The connection ends when vibestd is replaced, so a caller that loses it reads server.ping until vibestd is back.",
+      }),
+    ),
 )
 
 export type ServerEndpoint = HttpApiGroup.Endpoints<typeof endpoints>
@@ -54,6 +69,6 @@ export type ServerEndpoint = HttpApiGroup.Endpoints<typeof endpoints>
 export const ServerGroup = endpoints.annotateMerge(
   OpenApi.annotations({
     title: "server",
-    description: "vibestd itself: ping, concurrency limit, recent requests, stop",
+    description: "vibestd itself: ping, concurrency limit, recent requests, stop, upgrade",
   }),
 )
