@@ -138,7 +138,6 @@ export const make = Effect.fn("Mcp.make")(function* (options?: Options) {
   const lastStatus = new Map<string, McpSchema.Status>()
 
   const ctx: EntryContext = {
-    vibestHome: layout.home,
     home: yield* McpStdio.home,
     configPath,
     fs,

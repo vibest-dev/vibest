@@ -1,13 +1,15 @@
 import type { Project } from "@vibest/schema/project"
 import { ProjectFolder } from "@vibest/schema/project-folder"
 import {
+  type AgentCard,
+  agentCards,
   type FocusItem,
   type VibestAttention,
   type VibestIssue,
   type VibestIssueStatus,
   mergeIssues,
 } from "@vibest/state/project-focus"
-import type { ProjectMember, ProjectGroup } from "@vibest/state/project-groups"
+import type { AgentRow, ProjectMember, ProjectGroup } from "@vibest/state/project-groups"
 import {
   type IssueUpdate,
   loginCommand,
@@ -63,6 +65,15 @@ export const withFeedIssues = (
         bundle,
         updates.filter((issue) => issue.projectId === projectId && issue.environmentId === bundle.environmentId),
       )
+
+export const steadyAgents = (rows: readonly AgentRow[], issues: readonly VibestIssue[]): AgentCard[] => {
+  const { active, finished } = agentCards(rows, issues)
+
+  return [...active, ...finished].sort(
+    ({ session: { session: a } }, { session: { session: b } }) =>
+      b.createdAt - a.createdAt || a.sessionId.localeCompare(b.sessionId),
+  )
+}
 
 export const artifactFile = (
   folder: Project.Folder,

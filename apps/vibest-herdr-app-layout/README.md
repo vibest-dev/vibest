@@ -148,8 +148,10 @@ external, and copies `layouts/`, `themes/` and each `mod.json` beside them.
 Live vibest state comes from one connection to vibestd's event stream (`GET /api/event`), owned through a lease by whichever
 top bar holds it (`WatchOwner` in `src/shared/vibest-source.ts`), which publishes it as the herdr shared values
 `vibest.environment.state` (projects, sessions, environments), `vibest.environment.harnesses` (each environment's harnesses), `vibest.environment.issues`
-(the latest issue rows), `vibest.environment.replies` (recent turn-end replies) and `vibest.hub` (every environment's open
-attention items and automations). The other mods read those values.
+(the latest issue rows), `vibest.environment.replies` (each session's latest turn-end reply), `vibest.hub` (every environment's
+open attention items and automations) and `vibest.hub-counts` (the two numbers the sidebar shows). The other mods read
+those values. The owner writes each value once when it starts and then only when that part changed (`VibestFeed.set` in
+`vibest-feed.ts`): herdr-app saves every shared value again on each write.
 Before applying events, the owner reads `environment.list`: the top-level `environmentId` identifies the local daemon,
 even with no projects, and `data` lists only peers. Each event carries its source `environmentId`. Sessions are keyed by
 `(environmentId, sessionId)`; environment names are display labels and need not be unique.

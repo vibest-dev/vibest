@@ -4,7 +4,8 @@ import type { VibestSession } from "@vibest/state/vibest-model"
 import type { PaneInfo, SpaceInfo } from "herdr"
 import { describe, expect, it } from "vitest"
 
-import { type FocusInfo, resolveActiveFocus, resolveFocusedVibestSession } from "./focus-target.ts"
+import { type FocusInfo, lastSelection, resolveActiveFocus, resolveFocusedVibestSession } from "./focus-target.ts"
+import { EMPTY_PROJECT_TABS, type ProjectTabsState, sessionTabKey } from "./project-tabs.ts"
 
 const makeSession = (overrides: SessionFields = {}): VibestSession =>
   sessionOf({
@@ -117,5 +118,27 @@ describe("resolveActiveFocus and resolveFocusedVibestSession", () => {
     const peek = makeFocus({ tab: "tb-a", pane: null, terminal: "t-peeked" })
 
     expect(resolveFocusedVibestSession([group], [a, b], panes, peek)?.session).toBe(a)
+  })
+})
+
+describe("lastSelection", () => {
+  const older = makeSession({ sessionId: "ses_old", activeAt: 1 })
+  const newer = makeSession({ sessionId: "ses_new", activeAt: 2 })
+  const first = { ...makeGroup(makeSession()), key: "first" }
+  const shown = { ...makeGroup(older), key: "shown", sessions: [older, newer], tops: [older, newer] }
+  const groups = [first, shown]
+
+  it("stays on the last opened project and its active tab, not the first project or the latest activity", () => {
+    const tabs: ProjectTabsState = {
+      byProject: { shown: { entries: [], activeKey: sessionTabKey(older.session), mru: [] } },
+    }
+
+    expect(lastSelection(groups, ["removed", "shown", "first"], tabs)).toEqual({ group: shown, top: older })
+  })
+
+  it("falls back to the project's main session, then to the first project", () => {
+    expect(lastSelection(groups, ["shown"], EMPTY_PROJECT_TABS)).toEqual({ group: shown, top: newer })
+    expect(lastSelection(groups, [], EMPTY_PROJECT_TABS)?.group).toBe(first)
+    expect(lastSelection([], ["shown"], EMPTY_PROJECT_TABS)).toBeNull()
   })
 })

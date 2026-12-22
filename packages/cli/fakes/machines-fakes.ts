@@ -21,7 +21,7 @@ import { Actor } from "@vibest/schema/event"
 import { Layout } from "@vibest/schema/layout"
 import { Project } from "@vibest/schema/project"
 import { Session as DomainSession } from "@vibest/schema/session"
-import type { Line } from "@vibest/server/environment/line"
+import type { Ssh } from "@vibest/server/environment/ssh"
 import { Array as Arr, Cause, Clock, Deferred, Effect, Exit, Layer, Option, Predicate, Schema, Stream } from "effect"
 import * as Socket from "effect/socket/Socket"
 import { SqlClient } from "effect/sql"
@@ -119,7 +119,7 @@ export class Net {
     return Effect.forEach(this.routes.get(host)?.pipes ?? [], (p) => p.cut, { discard: true })
   }
 
-  transport(_dial?: SocketConnector.Interface): Line.EnvironmentTransport["Service"] {
+  transport(_dial?: SocketConnector.Interface): Ssh.Spawn["Service"] {
     const { argv: seen, routes } = this
 
     return (argv) =>

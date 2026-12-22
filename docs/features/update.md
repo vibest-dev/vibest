@@ -53,7 +53,7 @@ the same harness. Moving the work to another harness or login is the creator's d
 
 `vibest server restart` onto another vibest replaces vibestd, then asks once and restarts the running agents in
 place: each harness process ends. The question counts the working agents, which the restart interrupts, and the idle
-ones; it defaults to No when at least one is working, to Yes otherwise. A working agent, a root session or a subagent,
+ones; Enter means yes, also when agents are working. A working agent, a root session or a subagent,
 gets the same continue message as in U2 and resumes on it; an idle one gets none and resumes on its next message. Either
 resumes in a new pane on the same conversation, with a new harness process and the new integration version.
 
@@ -85,7 +85,8 @@ it is published.
 ## U13. Installing a channel
 
 `install.sh` installs the newest stable release; when there is none it installs nothing and its message names
-`--beta`. `install.sh --beta` installs the newest release of either channel, beta or stable. Checked by
+`--beta`. `install.sh --beta` installs the newest release of either channel, beta or stable. A first
+install ends with `Run vibest in a Git repository to start.`; one that replaces a version does not print it. Checked by
 `packages/cli/test/install-sh.test.ts` against a release list on disk.
 
 ## U12. This vibest replaces an older release's vibestd

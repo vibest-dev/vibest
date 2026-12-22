@@ -65,7 +65,7 @@ describe("project archive", () => {
   )
 
   test(
-    "a project with only exited unarchived sessions archives without force, pauses automations and keeps dirty worktrees",
+    "a project with only exited unarchived sessions archives without force, pauses automations and lists each dirty worktree it keeps once, never the repository",
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem
       const git = yield* FakeGit
@@ -97,13 +97,27 @@ describe("project archive", () => {
         state: { branch: "feat/wip", pushed: false, saved: false, why: "1 uncommitted change" },
       })
 
+      const sharing = yield* entry["server.session"]["session.run"]({
+        payload: { agent: "general", callerEnv: {}, harness: "pi", prompt: "review", worktreeSessionId: childId },
+      })
+
+      const sharingId = SessionId.make(sharing.sessionId)
+      yield* until(sessionStore.getSession(sharingId), (row) => (row?.process?.placedAt ?? null) !== null)
+
       yield* sessionStore.endProcess(entryId, "exited")
       yield* sessionStore.endProcess(childId, "stopped")
+      yield* sessionStore.endProcess(sharingId, "stopped")
 
       const result = yield* cli["server.project"]["project.archive"]({ params: { projectId: projectId }, payload: {} })
       assert.strictEqual(result.projectId, projectId)
-      assert.deepStrictEqual([...result.archivedSessionIds].sort(), [entryId, childId].sort())
-      assert.isTrue(result.keptWorktrees.includes(childWorktree))
+      assert.deepStrictEqual([...result.archivedSessionIds].sort(), [entryId, childId, sharingId].sort())
+      assert.deepStrictEqual(result.keptWorktrees, [
+        {
+          sessionId: result.archivedSessionIds.findLast((id) => id !== entryId)!,
+          path: childWorktree,
+          reasons: ["worktree kept: 1 uncommitted change"],
+        },
+      ])
       assert.isTrue(yield* fs.exists(childWorktree))
       assert.deepStrictEqual(result.pausedAutomationIds, [automation.automationId])
       assert.strictEqual((yield* (yield* AutomationService.Service).get(automation.automationId)).status, "paused")

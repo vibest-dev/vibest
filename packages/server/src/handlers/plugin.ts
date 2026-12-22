@@ -9,7 +9,8 @@ export const PluginHandler = HttpApiBuilder.group(VibestApi, "server.plugin", (h
     const plugins = yield* Plugins.Service
 
     return handlers.handle("plugin.list", () =>
-      Effect.all({ data: plugins.list, problems: plugins.configProblems }).pipe(
+      plugins.settled.pipe(
+        Effect.andThen(Effect.all({ data: plugins.list, problems: plugins.configProblems })),
         Effect.map(({ data, problems }) => ({ ...pageReply({ data }), problems })),
       ),
     )

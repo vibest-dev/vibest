@@ -37,19 +37,37 @@ func environmentPath(endpoint api.Endpoint, id string) string {
 func environmentCommand() *Command {
 	return &Command{
 		Name:      "environment",
-		About:     "Environments vibestd reaches over ssh",
-		LongAbout: "Environments this vibestd connects to over ssh, so vibest run --environment-id <uuid> can run agents there",
+		About:     "Environments vibestd reaches over ssh or by an invite code",
+		LongAbout: "Environments this vibestd connects to over ssh or by an invite code, so vibest run --environment-id <uuid> can run agents there",
 		Subcommands: []*Command{
 			{
 				Name:  "add",
-				About: "Connect to an environment's vibestd over ssh and keep it",
+				About: "Connect to an environment's vibestd, over ssh or with an invite code, and keep it",
 				Args: []*Arg{
 					{ID: "name", Help: "A display name for this environment, not its routing ID", ValueName: "name", Required: true},
-					{ID: "target", Help: "An ssh target: user@host, user@host:port, or a Host from the ssh config", ValueName: "target", Required: true},
-					{ID: "install", Long: "install", Help: "Install without asking: when vibest is missing there or older than this one, this version of vibest (without a terminal, add fails instead); when the environment has no terminal runtime, this machine's hc, copied with hc machine add --install (without a terminal, add only names the command)", Action: SetTrue},
+					{ID: "address", Help: "The same as --ssh <address>", ValueName: "address"},
+					{ID: "ssh", Long: "ssh", Help: "Connect over ssh to this address: user@host, user@host:port, or a Host from the ssh config", ValueName: "address"},
+					{ID: "invite", Long: inviteFlag, Help: "Connect with the code vibest environment invite printed on that machine. With only a name, add asks for the code in a terminal, which keeps it out of the shell history", ValueName: "code"},
+					{ID: "install", Long: "install", Help: "With an ssh address only. Install without asking: when vibest is missing there or older than this one, this version of vibest; when the environment has no terminal runtime, this machine's hc, copied with hc machine add --install", Action: SetTrue},
 				},
 				Run:    environmentAdd,
 				Prints: "one line of JSON: the environment added and its notes",
+			},
+			{
+				Name:      "invite",
+				About:     "Print the command that connects another machine to this one, with no ssh between them",
+				LongAbout: "Makes an invite code and prints the vibest environment add command to run on the other machine, which can then run agents here. The code works once and within 10 minutes, and gives control of this machine: send it only to a machine you trust. Both machines need internet access. Only the user may run it",
+				Run:       environmentInvite,
+				Prints:    "one line: the command to run on the other machine",
+			},
+			{
+				Name:  "revoke",
+				About: "Stop a machine added by an invite code from connecting to this one, and close its connection at once. guests in vibest environment ls lists them. Only the user may run it",
+				Args: []*Arg{
+					environmentIDArg(),
+				},
+				Run:     environmentRevoke,
+				Returns: []string{"environment.revoke"},
 			},
 			{
 				Name:      "upgrade",
@@ -73,7 +91,7 @@ func environmentCommand() *Command {
 			},
 			{
 				Name:    "ls",
-				About:   "This environment's ID and the environments it connects to: their IDs, connection status, runtimes and whether their terminals are visible here. Use vibest api experimental.environment.load --environment-id <uuid> to read one environment's load",
+				About:   "This environment's ID, the environments it connects to (their IDs, connection status, runtimes and whether their terminals are visible here) and guests, the ones an invite code lets connect to it. Use vibest api experimental.environment.load --environment-id <uuid> to read one environment's load",
 				Run:     environmentLs,
 				Returns: []string{"environment.list"},
 			},
@@ -114,13 +132,67 @@ func environmentRemove(m *Matches) int {
 	return executeAnswer(m, "DELETE", environmentPath(api.EndpointEnvironmentRemove, id), nil)
 }
 
+func environmentInvite(m *Matches) int {
+	return runVibest(m, func(client *api.Client, _ api.PingResult) (int, error) {
+		_, invited, err := answerAs[api.EnvironmentInvited](client.Answer("POST", api.EndpointEnvironmentInvite.Path, nil, nil))
+		if err != nil {
+			return 1, err
+		}
+		WriteStdoutLine("vibest environment add " + invited.Name + " --" + inviteFlag + " " + invited.Code)
+		notice("Run it on the other machine. The code gives control of this machine; it works once, within 10 minutes")
+		return 0, nil
+	})
+}
+
+func environmentRevoke(m *Matches) int {
+	id, _ := m.Value("environmentId")
+	return executeAnswer(m, "DELETE", environmentPath(api.EndpointEnvironmentRevoke, id), nil)
+}
+
+const (
+	inviteFlag       = "invite"
+	inviteCodePrefix = "vbi1_"
+)
+
+func environmentAddByCode(m *Matches, name string) int {
+	if m.Flag("install") {
+		return exitText("InvalidInput: --install works only with --ssh <address>; an invite code comes from a machine that already runs vibest")
+	}
+	code, given := m.Value("invite")
+	if !given {
+		if !isTerminal(os.Stdin.Fd()) {
+			return exitText("InvalidInput: give --ssh <address>, or --" + inviteFlag + " <code> with the code vibest environment invite prints on the other machine")
+		}
+		typed, err := readSecret("Invite code (from vibest environment invite on " + name + ")")
+		if err != nil {
+			return exitWith(err)
+		}
+		code = strings.TrimSpace(typed)
+	}
+	return executeAnswer(m, "POST", api.EndpointEnvironmentAdd.Path, api.EnvironmentAddRequest{Name: name, Target: api.EnvironmentDestination{Iroh: &api.EnvironmentDestinationIroh{Code: code}}})
+}
+
 func environmentAdd(m *Matches) int {
 	name, _ := m.Value("name")
 	if name == "" {
 		return exitText("InvalidInput: environment name must not be empty")
 	}
-	target, _ := m.Value("target")
-	payload := api.EnvironmentAddRequest{Name: name, Target: api.EnvironmentTarget{Type: "ssh", Destination: target}}
+	target, overSSH := m.Value("ssh")
+	address, plain := m.Value("address")
+	_, byCode := m.Value("invite")
+	if overSSH && plain || (overSSH || plain) && byCode {
+		return invalidInput(m, "give only one of --ssh <address>, <address> and --"+inviteFlag+" <code>")
+	}
+	if plain {
+		target = address
+	}
+	if !overSSH && !plain {
+		return environmentAddByCode(m, name)
+	}
+	if strings.HasPrefix(target, inviteCodePrefix) {
+		return exitText("InvalidInput: that is an invite code, not an ssh address; run vibest environment add " + name + " --" + inviteFlag + " <code>")
+	}
+	payload := api.EnvironmentAddRequest{Name: name, Target: api.EnvironmentDestination{Ssh: &api.EnvironmentDestinationSsh{Destination: target}}}
 	return runVibest(m, func(client *api.Client, _ api.PingResult) (int, error) {
 		if m.Flag("install") {
 			if err := installIfBehind(target); err != nil {
@@ -144,7 +216,7 @@ func environmentAdd(m *Matches) int {
 				return 1, bridgeError(apiErrorLine(err) + "\n" + offer + "; " + urlErr.Error())
 			}
 			if !isInteractive() {
-				return 1, bridgeError(apiErrorLine(err) + "\n" + offer + "; vibest environment add " + name + " " + target + " --install installs vibest " + Version + " there")
+				return 1, bridgeError(apiErrorLine(err) + "\n" + offer + "; vibest environment add " + name + " --ssh " + target + " --install installs vibest " + Version + " there")
 			}
 			if !askConfirm(offer+". Install vibest "+Version+" there?", true) {
 				return 1, err
@@ -190,8 +262,8 @@ func offerHC(ui Ui, install bool, name, target string, listed api.EnvironmentInf
 		ui.WriteStderr("Note: " + name + " has no terminal runtime, and this machine has no hc to copy there: install herdr-core here with " + hcInstallScript + ", then run " + command)
 		return 0, nil
 	}
-	if !install && (!ui.IsInteractive() || !ui.AskConfirm(name+" has no terminal runtime. Install hc there?", false)) {
-		ui.WriteStderr("Note: " + name + " has no terminal runtime; " + command + " copies this machine's hc there, as vibest environment add " + name + " " + target + " --install does when adding")
+	if !install && (!ui.IsInteractive() || !ui.AskConfirm(name+" has no terminal runtime. Install hc there?", true)) {
+		ui.WriteStderr("Note: " + name + " has no terminal runtime; " + command + " copies this machine's hc there, as vibest environment add " + name + " --ssh " + target + " --install does when adding")
 		return 0, nil
 	}
 	if code := run(hc, "machine", "add", "--name", name, "--install", target); code != 0 {
@@ -201,7 +273,7 @@ func offerHC(ui Ui, install bool, name, target string, listed api.EnvironmentInf
 }
 
 func hcHere() string {
-	env := onboardEnvFromEnv()
+	env := currentHostEnv()
 	return findHCIn(env.PathEnv, env.BinDir)
 }
 

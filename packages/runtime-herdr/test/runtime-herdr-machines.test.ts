@@ -67,7 +67,7 @@ const profile = (extra: Partial<Profile> = {}): Profile => ({
   ...extra,
 })
 
-type Noted = Environment.Info & { readonly noted: Array<EnvironmentNote> }
+type Noted = Parameters<typeof Mirror.connect>[1] & { readonly noted: Array<EnvironmentNote> }
 
 const noting = (hook: typeof Mirror.connect) => (cli: Cli, event: Noted) =>
   hook(cli, event).pipe(Effect.map((notes) => void event.noted.push(...notes)))
