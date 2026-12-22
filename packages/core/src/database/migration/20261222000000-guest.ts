@@ -1,10 +1,16 @@
 import { Effect } from "effect"
 
 import type { Migration } from "../migration.ts"
-import { GUEST_MIGRATION_ID, GUEST_TABLE } from "../schema.sql.ts"
+
+const GUEST_TABLE = `CREATE TABLE guest (
+    environment_id TEXT PRIMARY KEY,
+    public_key     TEXT NOT NULL UNIQUE,
+    name           TEXT NOT NULL,
+    created_at     INTEGER NOT NULL
+  ) STRICT`
 
 export const guestMigration: Migration = {
-  id: GUEST_MIGRATION_ID,
+  id: "20261222000000_guest",
   up: (sql) =>
     Effect.gen(function* () {
       yield* sql.unsafe("ALTER TABLE environment ADD COLUMN public_key TEXT")
