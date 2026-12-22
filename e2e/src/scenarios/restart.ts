@@ -122,9 +122,9 @@ export const oldInstall = async (w: World, name: string) => {
 
   const env = { PATH: `${bin}:${w.env().PATH}` }
 
-  const restart = async (cwd: string) => {
+  const restart = async (cwd: string, ...flags: ReadonlyArray<string>) => {
     const terminal = path.join(import.meta.dirname, "..", "terminal.py")
-    const pty = ["python3", "-I", terminal, wrapper, "server", "restart"]
+    const pty = ["python3", "-I", terminal, wrapper, "server", "restart", ...flags]
     const r = await w.run(cwd, pty, { env, stdin: "y\ny\n", timeoutMs: 180_000 })
     const out = r.stdout.replace(/\r/g, "")
     expect(r.code === 0, `vibest server restart exited ${r.code}: ${out}${r.stderr}`)
@@ -203,7 +203,7 @@ const checks: ReadonlyArray<Check> = [
     id: "U2",
     covers: ["D8"],
     title:
-      "vibest upgrade: vibestd is replaced; No keeps an old Pi root session mid-execution (its old protocol is told to run vibest upgrade), and Yes to vibest server restart restarts it in a new pane on the same session and conversation, its inbox continues the execution, and messages still arrive; its idle Pi subagent gets no continue message and resumes in a new pane on its next message",
+      "vibest upgrade: vibestd is replaced; No keeps an old Pi root session mid-execution (its old protocol is told to run vibest server restart --agents), and that command restarts it in a new pane on the same session and conversation, its inbox continues the execution, and messages still arrive; its idle Pi subagent gets no continue message and resumes in a new pane on its next message",
     run: async (w) => {
       needs("pi", "herdr", "python3")
       const model = holdsSlowMessageModel()
@@ -319,12 +319,12 @@ const checks: ReadonlyArray<Check> = [
         const answer = (await refused.json()) as { message?: string; action?: string }
         expect(
           refused.status === 409 &&
-            (answer.action ?? "").includes("`vibest upgrade`") &&
-            /vibest upgrade/.test(answer.message ?? ""),
+            (answer.action ?? "").includes("`vibest server restart --agents`") &&
+            (answer.message ?? "").includes("run vibest server restart --agents to restart this agent"),
           `an old protocol's call got ${refused.status} ${JSON.stringify(answer)}`,
         )
 
-        const yes = await restart(repo)
+        const yes = await restart(repo, "--agents")
         expect(RESTARTING.test(yes), `the agents were not handed to vibestd for a restart: ${yes}`)
         await idleStoppedThenWoken(w, zero, subBefore.pid!, (args) => w.ok(args, { cwd: repo, env }))
         await until(

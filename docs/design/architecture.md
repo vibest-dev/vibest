@@ -1233,8 +1233,8 @@ callers, and nothing decides on them; a matching `PROTOCOL` says what vibestd se
 optional `requestId`: `vibest send` and `vibest run` make one per invocation and send a call whose connection
 dropped once more with it, and vibestd answers a repeat as the first; never after an answer, a refusal included. A mismatch is
 answered with HTTP 409 and what vibestd speaks (protocol, package version), a message and the command to run (`protocol.ts`
-`protocolMismatch`, the command in `MISMATCH_ACTION`): both ways it is `vibest upgrade`, which restarts the agents on
-the new version; an older caller is told vibest was updated, a newer one that vibestd is older. Scoped endpoints need caller headers
+`protocolMismatch`, the command from `mismatchAction`): an older agent is told to run
+`vibest server restart --agents`, which restarts it on the running version, a newer caller that vibestd is older and to run `vibest upgrade`. Scoped endpoints need caller headers
 (`user` with a Project directory, or `agent` with `VIBEST_SESSION_ID`); the role comes from the stored row, and
 missing or mixed headers are `InvalidCaller`, never the user. The ACCESS table lists every endpoint, checked at
 compile time: open (integration notifications), subagent (`Report`), entry session or user (`Run`, `Send`,

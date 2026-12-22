@@ -637,10 +637,12 @@ const checks: ReadonlyArray<Check> = [
         )
 
         await agents.bothIdle()
+
         const yes = await w.vibest(["server", "restart", "--yes"], {
           cwd: agents.repo,
           timeoutMs: 300_000,
         })
+
         expect(yes.code === 0 && RESTARTING.test(out(yes)), `vibest server restart --yes: ${yes.code} ${out(yes)}`)
         await agents.restartedOnBuild((args) => w.vibest(args, { cwd: agents.repo }))
         await fs.writeFile(path.join(evidence, "u21-executions.json"), JSON.stringify(executions(), null, 1))

@@ -35,12 +35,12 @@ func upgradeCommand() *Command {
 	return &Command{
 		Name:      "upgrade",
 		About:     "Upgrade vibest the way it was installed",
-		LongAbout: "Upgrade vibest the way it was installed. install.sh takes a GitHub release; the package manager that installed it (npm, pnpm or bun) installs that exact version from the registry it is configured to use. Then replaces the running vibestd, unless it already runs that version, and asks whether to restart the running agents, keeping their conversations: a working agent is interrupted and told to continue, an idle one resumes on its next message. A stable install upgrades to the newest stable release; a beta install upgrades to the newest release of either channel",
+		LongAbout: "Upgrade vibest the way it was installed. install.sh takes a GitHub release; the package manager that installed it (npm, pnpm or bun) installs that exact version from the registry it is configured to use. Then replaces the running vibestd, unless it already runs that version, and asks whether to restart the running agents, keeping their conversations: a working agent is interrupted and told to continue, an idle one resumes on its next message. Run by an agent session, only the agents of its project. A stable install upgrades to the newest stable release; a beta install upgrades to the newest release of either channel",
 		Args: []*Arg{
 			{ID: "beta", Long: "beta", Help: "Upgrade to the newest release, beta or stable", Action: SetTrue, Conflicts: []string{"stable"}},
 			{ID: "stable", Long: "stable", Help: "Upgrade to the newest stable release only", Action: SetTrue},
-			{ID: "agents", Long: "agents", Help: "Restart the running agents without asking", Action: SetTrue},
-			{ID: "yes", Long: "yes", Help: "Skip every question: restart the running agents. For a shell with no terminal", Action: SetTrue},
+			{ID: "agents", Long: "agents", Help: "Once vibestd is replaced, restart the running agents without asking. Does nothing when vibestd already runs that version", Action: SetTrue},
+			{ID: "yes", Long: "yes", Help: "Skip every question; the same as --agents here. For a shell with no terminal", Action: SetTrue},
 			{ID: "restart_agents_after", Long: "restart-agents-after", ValueName: "restart-agents-after", Hide: true, Validate: integerValue},
 			{ID: "installed_version", Long: "installed-version", ValueName: "installed-version", Hide: true},
 			{ID: "print_latest", Long: "print-latest", Action: SetTrue, Hide: true},
