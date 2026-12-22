@@ -21,7 +21,6 @@ const NO_LISTS: Lists & HubLists = {
 interface FakeContext {
   readonly spawn: (task: (cx: FakeContext) => Promise<void>) => void
   readonly timer: { readonly after: (ms: number, again: (cx: FakeContext) => void) => void }
-  readonly notify: () => void
 }
 
 it("reads vibestd's address again after the connection drops and reconnects to its new port", async () => {
@@ -47,10 +46,9 @@ it("reads vibestd's address again after the connection drops and reconnects to i
   const cx: FakeContext = {
     spawn: (task) => void task(cx),
     timer: { after: (_ms, again) => void retries.push(again) },
-    notify: () => undefined,
   }
 
-  const feed = new VibestFeed(host, () => undefined)
+  const feed = new VibestFeed(host)
 
   feed.start(cx as never)
   await expect.poll(() => retries.length).toBe(1)
@@ -95,8 +93,8 @@ it("uses the inventory owner when a peer connects first and there are no local p
     },
   }
 
-  const cx: FakeContext = { spawn: (task) => void task(cx), timer: { after: () => undefined }, notify: () => undefined }
-  const feed = new VibestFeed(host, () => undefined)
+  const cx: FakeContext = { spawn: (task) => void task(cx), timer: { after: () => undefined } }
+  const feed = new VibestFeed(host)
   feed.start(cx as never)
   await expect.poll(() => feed.state.note).toBe("")
   feed.stop()
@@ -151,8 +149,8 @@ it("starts against an empty daemon without consuming machine-keyed actions, tabs
     lists: async () => ({ ...NO_LISTS }),
   }
 
-  const cx: FakeContext = { spawn: (task) => void task(cx), timer: { after: () => undefined }, notify: () => undefined }
-  const feed = new VibestFeed(host, () => undefined)
+  const cx: FakeContext = { spawn: (task) => void task(cx), timer: { after: () => undefined } }
+  const feed = new VibestFeed(host)
 
   expect(feed.state.sessions).toEqual([])
   feed.start(cx as never)
@@ -192,10 +190,9 @@ it("does not apply the lists a read of a dropped connection answers after the ne
   const cx: FakeContext = {
     spawn: (task) => void task(cx),
     timer: { after: (_ms, again) => void retries.push(again) },
-    notify: () => undefined,
   }
 
-  const feed = new VibestFeed(host, () => undefined)
+  const feed = new VibestFeed(host)
   const lists = (title: string) => ({ ...NO_LISTS, sessions: [SESSION(title)] })
 
   feed.start(cx as never)
@@ -262,8 +259,8 @@ it("reads attention and automations with the lists, then applies their rows from
   }
 
   const hub = (): HubData => JSON.parse(stored.get(CACHE.hub) ?? "null")
-  const cx: FakeContext = { spawn: (task) => void task(cx), timer: { after: () => undefined }, notify: () => undefined }
-  const feed = new VibestFeed(host, () => undefined)
+  const cx: FakeContext = { spawn: (task) => void task(cx), timer: { after: () => undefined } }
+  const feed = new VibestFeed(host)
 
   feed.start(cx as never)
   await expect.poll(() => hub()?.attention.map((a) => a.attentionId)).toEqual([ASK.attentionId])
@@ -309,8 +306,8 @@ it("writes only the session state when a session's status changes", async () => 
     lists: async () => ({ ...NO_LISTS, sessions: [SESSION("entry")], attention: [ASK], automations: [AUTOMATION] }),
   }
 
-  const cx: FakeContext = { spawn: (task) => void task(cx), timer: { after: () => undefined }, notify: () => undefined }
-  const feed = new VibestFeed(host, () => undefined)
+  const cx: FakeContext = { spawn: (task) => void task(cx), timer: { after: () => undefined } }
+  const feed = new VibestFeed(host)
 
   feed.start(cx as never)
   await expect.poll(() => feed.state.note).toBe("")

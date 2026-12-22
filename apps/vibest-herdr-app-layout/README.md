@@ -39,7 +39,8 @@ dialog lists both bindings. The layout binding wins over the global one.
 
 Herdr sends a mod's command only to a copy that is shown. The visible sidebar and top bar can be hidden, so
 `sidebar-keys` and `topbar-keys` (`"props": { "keys": true }`) stay shown and are the only copies that listen.
-`sidebar-keys` also carries out menu choices and opens a session once it has started.
+`sidebar-keys` also carries out menu choices and opens a session once it has started. `topbar-keys` also holds the
+connection to vibestd (see vibest data).
 
 ## Files
 
@@ -145,8 +146,8 @@ external, and copies `layouts/`, `themes/` and each `mod.json` beside them.
 
 ## vibest data
 
-Live vibest state comes from one connection to vibestd's event stream (`GET /api/event`), owned through a lease by whichever
-top bar holds it (`WatchOwner` in `src/shared/vibest-source.ts`), which publishes it as the herdr shared values
+Live vibest state comes from one connection to vibestd's event stream (`GET /api/event`), held by `topbar-keys`, which is
+shown on every page (`startFeed` in `src/shared/vibest-source.ts`). It publishes the state as the herdr shared values
 `vibest.environment.state` (projects, sessions, environments), `vibest.environment.harnesses` (each environment's harnesses), `vibest.environment.issues`
 (the latest issue rows), `vibest.environment.replies` (each session's latest turn-end reply), `vibest.hub` (every environment's
 open attention items and automations) and `vibest.hub-counts` (the two numbers the sidebar shows). The other mods read
@@ -171,10 +172,9 @@ or with any repository missing an identity, the key changes from a machine name 
 and directory. Old marks and recent entries for these projects stay stored but no longer match. Opening a directory
 again records its new key in the recent list; it does not restore the old mark.
 
-The owner renews the lease every 5 seconds (`LEASE_MS`) and at once when a connection's first lists are applied, so a
-view that started just before it may read without waiting for the next renewal; an owner that went quiet is replaced
-within about 15 seconds. Every request carries the protocol number the mods were built with (`PROTOCOL` in
-`@vibest/schema/version`, a constant-only module), never the one in
+When the owner starts, it publishes the stored state with the note "Connecting…" and clears the note once the first
+lists are applied. After a lost connection it tries again every 3 seconds. Every request carries the protocol number
+the mods were built with (`PROTOCOL` in `@vibest/schema/version`, a constant-only module), never the one in
 `vibestd.json`. A stream that cannot be followed leaves one of three fixed notes (`vibest-model.ts`): vibestd is not
 running or not reachable, it refused the mods' protocol, or it refused for another reason; what vibestd wrote in its
 answer is never shown. A machine's harness changes come as `harness.updated`.
@@ -211,9 +211,8 @@ Notes asks `project.current` for the project folder and
 reads `<folder>/notes.md` through herdr, locally or using the hc machine alias for the project's environment.
 The local vibestd forwards requests for issues, attention and the project folder to the selected environment.
 The panel reads a project only while the live stream lists it there (`mayRead` in
-`panel-data.ts`): not while the shared state is one kept from before the stream delivered (connecting, disconnected,
-or no top bar holding the watch lease). vibestd answers `ProjectNotFound` for a directory it has no project for and
-records nothing.
+`panel-data.ts`): not while the shared state has a note (connecting, disconnected or refused). vibestd answers
+`ProjectNotFound` for a directory it has no project for and records nothing.
 
 Projects merge across machines as a view only (`project-groups.ts`): the key is each repository's identity, so a fork
 stays apart from its upstream; a project with several repositories uses all of them; one without a remote stays on its

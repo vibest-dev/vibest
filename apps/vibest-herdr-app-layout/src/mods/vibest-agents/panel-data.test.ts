@@ -244,29 +244,20 @@ describe("panel-data", () => {
 
   it("reads a project, on this machine or another, only from a live watch that lists it there", () => {
     const [local, remote] = group.members
-    const now = 1_000_000
-    const lease = { owner: "a", at: now }
     const live = { ...emptyState(""), projects: [local!.project, remote!.project] }
 
-    expect(mayRead(live, lease, local!, now - 1, now)).toBe(true)
-    expect(mayRead(live, lease, remote!, now - 1, now)).toBe(true)
-    expect(mayRead({ ...live, projects: [remote!.project] }, lease, local!, now - 1, now)).toBe(false)
-    expect(mayRead({ ...live, projects: [local!.project] }, lease, remote!, now - 1, now)).toBe(false)
+    expect(mayRead(live, local!)).toBe(true)
+    expect(mayRead(live, remote!)).toBe(true)
+    expect(mayRead({ ...live, projects: [remote!.project] }, local!)).toBe(false)
+    expect(mayRead({ ...live, projects: [local!.project] }, remote!)).toBe(false)
   })
 
-  it("reads nothing from a state the watch has not delivered: connecting, disconnected, or left by an earlier run", () => {
+  it("reads nothing while the watch is connecting, disconnected or refused", () => {
     const [local] = group.members
-    const now = 1_000_000
-    const lease = { owner: "a", at: now }
     const cached = { ...emptyState(""), projects: [local!.project] }
 
-    expect(mayRead({ ...cached, note: "Connecting…" }, lease, local!, now - 1, now)).toBe(false)
-    expect(mayRead({ ...cached, note: "Not connected to vibest" }, lease, local!, now - 1, now)).toBe(false)
-    expect(mayRead({ ...cached, note: MODS_OUTDATED }, lease, local!, now - 1, now)).toBe(false)
-    expect(mayRead({ ...cached, note: REFUSED }, lease, local!, now - 1, now)).toBe(false)
-    expect(mayRead(cached, null, local!, now - 1, now)).toBe(false)
-    expect(mayRead(cached, { owner: "a", at: now - 10 * 60_000 }, local!, now - 1, now)).toBe(false)
-    expect(mayRead(cached, { owner: "a", at: now - 5_000 }, local!, now - 1_000, now)).toBe(false)
+    for (const note of ["Connecting…", "Not connected to vibest", MODS_OUTDATED, REFUSED])
+      expect(mayRead({ ...cached, note }, local!)).toBe(false)
   })
 
   it("returns only disconnected machines that belong to the selected project group", () => {

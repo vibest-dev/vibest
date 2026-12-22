@@ -20,7 +20,6 @@ import {
 
 import type { PanelFile } from "../../shared/panel-file.ts"
 import type { ProjectSnapshot } from "../../shared/vibest-source.ts"
-import { leaseRenewedSince, type WatchLease } from "../../shared/watch-lease.ts"
 
 export type { InspectorTab } from "../../shared/panel-tabs.ts"
 
@@ -92,18 +91,11 @@ export const failedBundle = (bundle: ProjectBundle): ProjectBundle => ({
   loadFailed: true,
 })
 
-const isListed = (state: VibestState, member: ProjectMember): boolean =>
+export const mayRead = (state: VibestState, member: ProjectMember): boolean =>
+  state.note === "" &&
   state.projects.some(
     (p) => p.project.projectId === member.project.project.projectId && p.environmentId === member.environmentId,
   )
-
-export const mayRead = (
-  state: VibestState,
-  lease: WatchLease | null,
-  member: ProjectMember,
-  since: number,
-  now: number,
-): boolean => state.note === "" && leaseRenewedSince(lease, since, now) && isListed(state, member)
 
 export const NO_PROJECT = "No vibest project selected."
 

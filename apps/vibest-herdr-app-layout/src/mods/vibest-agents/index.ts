@@ -42,7 +42,6 @@ const emptyBundle = (member: ProjectMember): ProjectBundle => ({
 
 export default class Agents extends View {
   now: number
-  startedAt: number
   feed: SharedVibestState
   cx: AsyncContext
   tab: InspectorTab
@@ -58,7 +57,6 @@ export default class Agents extends View {
 
   init(_props: Record<string, never>, cx: AsyncContext): void {
     this.now = Date.now()
-    this.startedAt = this.now
     this.feed = new SharedVibestState()
     this.cx = cx
     this.handle = cx.focus_handle()
@@ -96,7 +94,7 @@ export default class Agents extends View {
   refreshMember(member: ProjectMember): void {
     const key = memberKeyOf(member)
 
-    if (!mayRead(this.feed.state, this.feed.lease, member, this.startedAt, Date.now())) return
+    if (!mayRead(this.feed.state, member)) return
 
     if (this.inFlight.has(key)) {
       this.again.add(key)
@@ -188,8 +186,7 @@ export default class Agents extends View {
       const showing = this.tab === "issues" && panelShows("agents")
 
       if (showing && bundle && member) {
-        const canRead = mayRead(state, this.feed.lease, member, this.startedAt, Date.now())
-        this.issues.sync(member, bundle, state, canRead, issueFilter, focused)
+        this.issues.sync(member, bundle, state, mayRead(state, member), issueFilter, focused)
       }
 
       setPanelFocus("agents", focused)
