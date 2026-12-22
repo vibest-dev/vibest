@@ -3,13 +3,19 @@
 
 use std::convert::Infallible;
 use std::path::PathBuf;
+use std::pin::Pin;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::task::{Context, Poll};
 use std::time::Duration;
 
 use bytes::Bytes;
 use http_body_util::Full;
-use hyper::{Request, Response, body::Incoming, service::service_fn};
+use hyper::{
+    Request, Response,
+    body::{Body, Frame, Incoming},
+    service::service_fn,
+};
 use hyper_util::rt::TokioIo;
 use serde_json::Value;
 use tokio::net::UnixListener;
@@ -173,7 +179,26 @@ async fn shows_not_running_and_a_refusal_and_retries_at_once_when_woken() {
         .await;
 }
 
-/// A fake vibestd answering `answer(path, connection)`, where `connection` counts event subscriptions.
+/// A response body that never ends when `open`.
+struct Reply {
+    text: Full<Bytes>,
+    open: bool,
+}
+
+impl Body for Reply {
+    type Data = Bytes;
+    type Error = Infallible;
+
+    fn poll_frame(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Option<Result<Frame<Bytes>, Infallible>>> {
+        match Pin::new(&mut self.text).poll_frame(cx) {
+            Poll::Ready(None) if self.open => Poll::Pending,
+            polled => polled,
+        }
+    }
+}
+
+/// A fake vibestd answering `answer(path, connection)`, where `connection` counts event subscriptions. The first event
+/// stream ends at once and the later ones stay open.
 async fn fake_vibestd(answer: fn(&str, usize) -> (&'static str, String)) -> Client {
     static NEXT: AtomicUsize = AtomicUsize::new(0);
     let socket: PathBuf = std::env::temp_dir().join(format!(
@@ -195,11 +220,15 @@ async fn fake_vibestd(answer: fn(&str, usize) -> (&'static str, String)) -> Clie
                         "/api/event" => subscriptions.fetch_add(1, Ordering::Relaxed) + 1,
                         _ => subscriptions.load(Ordering::Relaxed),
                     };
+                    let open = path == "/api/event" && count > 1;
                     async move {
                         let (content_type, body) = answer(&path, count);
                         let response = Response::builder()
                             .header("content-type", content_type)
-                            .body(Full::new(Bytes::from(body)))
+                            .body(Reply {
+                                text: Full::new(Bytes::from(body)),
+                                open,
+                            })
                             .unwrap();
                         Ok::<_, Infallible>(response)
                     }
