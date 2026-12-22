@@ -1,6 +1,6 @@
 ---
 name: core
-description: How vibest works and which vibest command or skill to use. Read it when you are unsure how sessions, messages, the project folder or a vibest command work; for starting agents read delegate, for plan-build-review read pipeline, for MCP and CodeMode read mcp, for scheduled or event-driven work and waiting for CI read automation, for asking the user read attention, for a ui read a2ui.
+description: How vibest works and which vibest command or skill to use. Read it when you are unsure how sessions, messages, the project folder or a vibest command work; for starting agents read delegate, for plan-build-review read pipeline, for a large question several agents research read deep-research, for one large piece of work split between agents that talk to each other read swarm, for MCP and CodeMode read mcp, for scheduled or event-driven work and waiting for CI read automation, for asking the user read attention, for a ui read a2ui.
 ---
 
 # vibest core
@@ -55,11 +55,13 @@ You never see or handle secret values; the user does.
 
 ## Which skill
 
-| You want to                                                           | Read                                         |
-| --------------------------------------------------------------------- | -------------------------------------------- |
-| Hand work to other agents, track them, check and finish their results | `delegate` (`vibest skill get delegate`)     |
-| Plan with the user, implement, review, then open a pull request       | `pipeline` (`vibest skill get pipeline`)     |
-| Use MCP servers or CodeMode                                           | `mcp` (`vibest skill get mcp`)               |
-| Schedule work, react to events, or wait for CI or a pull request      | `automation` (`vibest skill get automation`) |
-| Ask the user for a decision, a review or help                         | `attention` (`vibest skill get attention`)   |
-| Write the ui they answer with                                         | `a2ui` (`vibest skill get a2ui`)             |
+| You want to                                                           | Read                                               |
+| --------------------------------------------------------------------- | -------------------------------------------------- |
+| Hand work to other agents, track them, check and finish their results | `delegate` (`vibest skill get delegate`)           |
+| Plan with the user, implement, review, then open a pull request       | `pipeline` (`vibest skill get pipeline`)           |
+| Have several agents research a large question and check each other    | `deep-research` (`vibest skill get deep-research`) |
+| Split one large piece of work between agents that talk to each other  | `swarm` (`vibest skill get swarm`)                 |
+| Use MCP servers or CodeMode                                           | `mcp` (`vibest skill get mcp`)                     |
+| Schedule work, react to events, or wait for CI or a pull request      | `automation` (`vibest skill get automation`)       |
+| Ask the user for a decision, a review or help                         | `attention` (`vibest skill get attention`)         |
+| Write the ui they answer with                                         | `a2ui` (`vibest skill get a2ui`)                   |

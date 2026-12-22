@@ -272,6 +272,8 @@ const checks: ReadonlyArray<Check> = [
           `${h}/skills/a2ui/SKILL.md`,
           `${h}/skills/delegate/SKILL.md`,
           `${h}/skills/pipeline/SKILL.md`,
+          `${h}/skills/deep-research/SKILL.md`,
+          `${h}/skills/swarm/SKILL.md`,
           `${h}/skills/mcp/SKILL.md`,
         ]),
       ])
@@ -335,7 +337,10 @@ const checks: ReadonlyArray<Check> = [
         const ls = await vibest("skill", "ls")
         expect(ls.code === 0, `skill ls: ${ls.stderr}`)
         const names = (JSON.parse(ls.stdout) as { data: Array<{ name: string }> }).data.map((skill) => skill.name)
-        expect(names.join() === "a2ui,attention,automation,core,delegate,mcp,pipeline", `skills: ${names.join()}`)
+        expect(
+          names.join() === "a2ui,attention,automation,core,deep-research,delegate,mcp,pipeline,swarm",
+          `skills: ${names.join()}`,
+        )
 
         const core = await vibest("skill", "get", "core")
         expect(
