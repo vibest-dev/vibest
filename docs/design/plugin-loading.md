@@ -9,7 +9,8 @@ Builtin plugins load first, in the order of `pre` in `packages/plugin-builtins/s
 `vibest.runtime-rex`, `vibest.runtime-choice`, `vibest.agent-files`, then the optional `vibest.report-reminder` and `vibest.idle-stop` when `vibest.json` names their ids), then the plugins
 directory, then
 `vibest.json` in the order written. Registration order is detection order for runtime callers (herdr-core before
-herdr) and the order of `transform`s on a registry, so a user plugin sees and may change the builtin definitions.
+herdr), the order of `transform`s on a registry and the order hooks run in. Only the builtin context has `transform`: a
+user plugin cannot change a builtin definition; its hooks run after the builtin ones.
 Vibestd's plugin list (`GET /api/plugin`) lists them in that order.
 
 Builtin plugins and harness integrations are written like a user plugin: `packages/plugin-harnesses`,
@@ -22,14 +23,14 @@ and `vibest/no-restricted-disable` reports a disable comment for that rule. What
 ## A builtin that reads files
 
 `vibest.agent-files` reads `~/.vibest/agents/*.md` when it activates and registers each file through
-`ctx.agent.transform`, as a user plugin would; core knows only the agent registry and checks each added definition
+`ctx.agent.transform`; core knows only the agent registry and checks each added definition
 (id, description, prompt, `provider`/`model` only with `harness`). It sits after `vibest.agent`, so a file replaces a
-builtin of its id, and before user plugins, so a plugin replaces a file. To pick up an edited file without a loop of
+builtin of its id. To pick up an edited file without a loop of
 its own, a builtin may give its revision as an effect (`revise`) that answers the revision together with the plugin
 built from what it read: the plugin scan, which already rereads the sources every second, runs it (here one read of the
 folder, hashed) and reactivates the plugin when the revision changes, so the registered definitions are always the bytes
 that were hashed. Reactivation restarts the plugins after it in load order, as any changed plugin does. A file that cannot be registered goes to
-`editor.invalid({ id, source, error })`, which removes an earlier definition of that id (a later plugin may add it again), and which `vibest agent ls`, `vibest doctor` and the refusal of
+`editor.invalid({ id, source, error })`, which removes an earlier definition of that id, and which `vibest agent ls`, `vibest doctor` and the refusal of
 `vibest run --agent` report.
 
 ## Loading and watching

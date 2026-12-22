@@ -85,10 +85,6 @@ pub fn shown_status(s: &Session) -> AgentStatus {
     }
 }
 
-pub fn running_in_hc(s: &Session) -> bool {
-    s.session.terminal.as_ref().is_some_and(|t| t.runtime.as_str() == "hc")
-}
-
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TurnReply {
     pub id: String,

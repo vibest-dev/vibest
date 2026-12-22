@@ -31,11 +31,8 @@ pub trait Api {
     /// One environment's projects, sessions, statuses and harnesses (and this machine's kind when `local`).
     fn lists(&self, environment_id: &str, local: bool) -> impl Future<Output = Result<Lists, Error>>;
     fn issues(&self, environment_id: &str, project_id: &str) -> impl Future<Output = Result<Vec<IssueInfo>, Error>>;
-    fn attention(
-        &self,
-        environment_id: &str,
-        project_id: &str,
-    ) -> impl Future<Output = Result<Vec<AttentionInfo>, Error>>;
+    /// One environment's open attention, in every project.
+    fn attention(&self, environment_id: &str) -> impl Future<Output = Result<Vec<AttentionInfo>, Error>>;
     /// One environment's automations.
     fn automations(&self, environment_id: &str) -> impl Future<Output = Result<Vec<AutomationInfo>, Error>>;
     /// The text on a session's terminal screen (`session.read`).
@@ -226,8 +223,8 @@ impl Api for Client {
         .await
     }
 
-    async fn attention(&self, environment_id: &str, project_id: &str) -> Result<Vec<AttentionInfo>, Error> {
-        let to = &target(environment_id, Some(project_id));
+    async fn attention(&self, environment_id: &str) -> Result<Vec<AttentionInfo>, Error> {
+        let to = &target(environment_id, None);
         every_page(|cursor: Option<String>| async move {
             let page = self.attention_list(to, cursor.as_deref()).await?;
             Ok((page.data, page.cursor.next))

@@ -103,8 +103,6 @@ export const archived = (row: Pick<SessionRow, "endedAt">) => row.endedAt !== nu
 
 export const exitedAt = (row: Pick<SessionRow, "process">) => row.process?.endedAt ?? null
 
-export const isRoot = (row: Pick<SessionRow, "parentSessionId">) => row.parentSessionId === null
-
 export const sessionEnded = (row: SessionRow | undefined) =>
   row === undefined || exitedAt(row) !== null || archived(row)
 
@@ -182,6 +180,9 @@ export const pinnedOwner = (sql: SqlClient.SqlClient) =>
 
 export const localSessionOf = (sender: InboxRow["sender"], local: Environment.Id) =>
   sender.type === "session" && sender.environmentId === local ? sender.sessionId : undefined
+
+export const sendingSession = (sender: InboxRow["sender"] | undefined) =>
+  sender?.type === "session" ? `${sender.environmentId}/${sender.sessionId}` : undefined
 
 export type ActorSql = {
   readonly senderType: string

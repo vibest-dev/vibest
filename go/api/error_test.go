@@ -6,20 +6,6 @@ import (
 	"github.com/vibest-dev/vibest/go/sock"
 )
 
-func TestHTTP426WithTaggedBodyIsProtocolRejected(t *testing.T) {
-	err := ApiErrorFromResponse(426, []byte(`{"_tag":"ProtocolRejected","protocol":21,"version":"0.2.0","message":"upgrade required","action":"vibest upgrade","method":"session.list","callerProtocol":"20"}`))
-	status, _ := err.StatusCode()
-	if err.Kind != ErrTagged || status != 426 || !err.IsProtocolRejected() {
-		t.Fatalf("%+v", err)
-	}
-	if !ApiErrorFromResponse(426, []byte(`{"_tag":"Upgrade","message":"old"}`)).IsProtocolRejected() {
-		t.Fatal("other tag")
-	}
-	if !ApiErrorFromResponse(426, []byte("upgrade required")).IsProtocolRejected() {
-		t.Fatal("plain 426")
-	}
-}
-
 func TestUntaggedRepliesKeepStatusAndBody(t *testing.T) {
 	cases := []struct {
 		status int

@@ -1,7 +1,6 @@
 import {
   environmentPlace,
   type EnvironmentPlace,
-  runningInHc,
   sameSession,
   sessionKey,
   type SessionRef,
@@ -91,6 +90,11 @@ interface Gathered {
 }
 
 export const projectGroups = (state: VibestState): ProjectGroup[] => {
+  const listed = new Set(state.sessions.map((s) => sessionKey(s.session)))
+
+  const startedByListed = (s: VibestSession): boolean =>
+    s.parent !== null && listed.has(sessionKey({ environmentId: s.session.environmentId, sessionId: s.parent }))
+
   const sessionsOf = new Map<string, VibestSession[]>()
 
   for (const s of state.sessions) {
@@ -124,7 +128,7 @@ export const projectGroups = (state: VibestState): ProjectGroup[] => {
         key,
         label: labelOf(key, sorted[0]!.project),
         members: sorted,
-        tops: sessions.filter((s) => s.parent === null && runningInHc(s)).sort(steady),
+        tops: sessions.filter((s) => !startedByListed(s)).sort(steady),
         sessions: sessions.sort(recent),
       }
     }),

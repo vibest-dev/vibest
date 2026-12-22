@@ -1,7 +1,6 @@
 import os from "node:os"
 
 import { BunHttpServer, BunRuntime } from "@effect/platform-bun"
-import { Logging } from "@vibest/client/logging"
 import { CodeModeRuntime } from "@vibest/codemode/service"
 import { App } from "@vibest/core/app"
 import { AttentionUi } from "@vibest/core/attention/ui"
@@ -27,15 +26,18 @@ import { Line } from "@vibest/server/environment/line"
 import { Load } from "@vibest/server/environment/load"
 import { Ssh } from "@vibest/server/environment/ssh"
 import { HeapDump } from "@vibest/server/heap-dump"
+import { Logging } from "@vibest/server/logging"
 import * as Serve from "@vibest/server/serve"
 import * as Server from "@vibest/server/server"
 import * as TcpListener from "@vibest/server/tcp-listener"
 import { UpdateCheck } from "@vibest/server/update-check"
+import { Upgrade } from "@vibest/server/upgrade"
 import { WebAssets } from "@vibest/server/web-assets"
 import { LayerNode } from "@vibest/util/layer-node"
 import { Cause, Console, Duration, Effect, Exit, Layer, Option, type Runtime, Schema } from "effect"
 
 import { updater } from "../update-check.ts"
+import { upgrader } from "../upgrade.ts"
 import { VERSION } from "../version.ts"
 import * as AttentionUiWorker from "./attention-ui.bun.ts"
 import { materializeEmbedded } from "./embedded-assets.ts"
@@ -155,6 +157,13 @@ const root = [
       service: UpdateCheck.Service,
       layer: Layer.effect(UpdateCheck.Service, updater),
       deps: [PlatformNode.childProcessSpawner],
+    }),
+  ),
+  Upgrade.node.replace(
+    LayerNode.make({
+      service: Upgrade.Service,
+      layer: Layer.effect(Upgrade.Service, upgrader),
+      deps: [PlatformNode.childProcessSpawner, PlatformNode.fileSystem, PlatformNode.layout],
     }),
   ),
 ]

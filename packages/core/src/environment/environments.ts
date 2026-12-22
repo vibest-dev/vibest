@@ -8,10 +8,12 @@ import {
   type EnvironmentKind,
   type EnvironmentStatus,
   EnvironmentUnavailable,
+  EnvironmentUpgradeFailed,
   type OutboxItem,
   EnvironmentNotFound,
 } from "@vibest/schema/environment"
 import type { Status as RuntimeStatus } from "@vibest/schema/runtime"
+import { compareVersions } from "@vibest/schema/semver"
 import type { Session } from "@vibest/schema/session"
 import type { TerminalTarget } from "@vibest/schema/terminal"
 import { KeyedMutex } from "@vibest/util/keyed-mutex"
@@ -30,6 +32,7 @@ import {
   Match,
   Predicate,
   PubSub,
+  Schedule,
   Scope,
   Stream,
 } from "effect"
@@ -50,6 +53,7 @@ import { EXIT_WAIT, Link, EnvironmentDown, type EnvironmentRejected, unrejected 
 export * as Environments from "./environments.ts"
 
 const ENVIRONMENT_TIMEOUT = Duration.seconds(30)
+const RESTARTED_TIMEOUT = Duration.seconds(90)
 export const RETRY_FIRST = Duration.millis(250)
 const RETRY_MAX = Duration.seconds(30)
 export const LOGIN_RETRY = [Duration.minutes(2), Duration.minutes(5), Duration.minutes(10)] as const
@@ -132,7 +136,8 @@ const make = Effect.gen(function* () {
   const self = yield* Identity.Service
 
   const scope = yield* Effect.scope
-  const { open } = yield* Link.Service
+  const { open, version, upgrade } = yield* Link.Service
+  const { version: ours } = yield* App.Service
   const plugins = yield* Plugins.Service
   const runtimes = yield* Runtimes.Service
   const entries = new Map<Environment.Id, Entry>()
@@ -183,10 +188,10 @@ const make = Effect.gen(function* () {
       return fired.notes
     })
 
-  const coreNotes = ({ name, environmentId, address }: EnvironmentRow) =>
+  const coreNotes = ({ name, environmentId }: EnvironmentRow) =>
     Effect.map(Effect.zip(runtimes.all, reported(environmentId)), ([here, there]) =>
       there
-        .filter((r) => address.type !== "ssh" || !here.some((h) => h.id === r.runtime && h.locate !== undefined))
+        .filter((r) => !here.some((h) => h.id === r.runtime && h.locate !== undefined))
         .map((r): PluginNote => ({ message: cannotShow(name, shownKind(here, r.runtime)) })),
     )
 
@@ -207,8 +212,7 @@ const make = Effect.gen(function* () {
     const locate = here.find((r) => r.id === kind)?.locate
     const label = shownKind(here, kind)
 
-    if (row === undefined || locate === undefined || row.address.type !== "ssh")
-      return { terminals: NONE, note: cannotShow(name, label) }
+    if (row === undefined || locate === undefined) return { terminals: NONE, note: cannotShow(name, label) }
     const seen = yield* runtimes.at(environmentId)
     const status = seen?.find((r) => r.runtime === kind)
 
@@ -224,7 +228,11 @@ const make = Effect.gen(function* () {
       }
 
     const found = yield* locate(
-      { environmentName: row.name, target: row.address.destination, link: status.link },
+      {
+        environmentName: row.name,
+        target: row.address.type === "ssh" ? row.address.destination : undefined,
+        link: status.link,
+      },
       sessions,
     ).pipe(
       Effect.catchCause((cause) =>
@@ -659,6 +667,12 @@ const make = Effect.gen(function* () {
       Effect.timeoutOption(ENVIRONMENT_TIMEOUT),
     )
 
+  const reconnect = Effect.fn("Environments.reconnect")(function* (environmentId: Environment.Id) {
+    const changed = yield* PubSub.subscribe(changes)
+    yield* lock.withLock(environmentId)(start(environmentId))
+    yield* settled(environmentId, changed)
+  }, Effect.scoped)
+
   const dialing = (environmentId: Environment.Id) => {
     const entry = entries.get(environmentId)
 
@@ -794,14 +808,54 @@ const make = Effect.gen(function* () {
     connect: Effect.fn("Environments.connect")(function* (environmentId: Environment.Id) {
       yield* known(environmentId)
 
-      if (entries.get(environmentId)?.status !== "connected") {
-        const changed = yield* PubSub.subscribe(changes)
-        yield* lock.withLock(environmentId)(start(environmentId))
-        yield* settled(environmentId, changed)
-      }
+      if (entries.get(environmentId)?.status !== "connected") yield* reconnect(environmentId)
 
       return (yield* listing).find((info) => info.environmentId === environmentId)!
-    }, Effect.scoped),
+    }),
+
+    upgrade: Effect.fn("Environments.upgrade")(function* (environmentId: Environment.Id, restartAgents: boolean) {
+      const { name, address } = yield* known(environmentId)
+      const failed = (message: string) => Effect.fail(new EnvironmentUpgradeFailed({ message }))
+
+      if (address.type === "ssh")
+        return yield* failed(
+          `${name} was added over SSH; the command vibest environment upgrade ${environmentId} upgrades it over SSH`,
+        )
+
+      const unreached = (e: EnvironmentDown) => failed(e.message)
+      const log = `upgrade.log in the vibest home of ${name} (~/.vibest by default) says what happened there`
+
+      const theirs = yield* version(name, address).pipe(Effect.catchTag("EnvironmentDown", unreached))
+
+      if (compareVersions(theirs, ours) > 0)
+        return yield* failed(`${name} runs vibest ${theirs}, newer than ${ours} here; run vibest upgrade here`)
+
+      if (theirs !== ours) {
+        yield* upgrade(name, address, { version: ours, restartAgents }).pipe(
+          Effect.catchTag("EnvironmentDown", unreached),
+        )
+        yield* version(name, address).pipe(
+          Effect.orElseSucceed(() => undefined),
+          Effect.repeat({ until: (now) => now === ours, schedule: Schedule.spaced("1 second") }),
+          Effect.timeoutOrElse({
+            duration: RESTARTED_TIMEOUT,
+            orElse: () =>
+              failed(
+                `the upgrade of ${name} is not confirmed: it did not answer as vibest ${ours} within 90 seconds; ${log}`,
+              ),
+          }),
+        )
+      }
+
+      yield* reconnect(environmentId)
+      const now = (yield* listing).find((info) => info.environmentId === environmentId)!
+
+      return now.status === "connected"
+        ? now
+        : yield* failed(
+            `${name} runs vibest ${ours}, but the connection to it is not confirmed: it is ${now.status}${now.why === undefined ? "" : ` (${now.why})`}; ${log}`,
+          )
+    }),
 
     watchStates: Effect.gen(function* () {
       const subscription = yield* PubSub.subscribe(changes)

@@ -1,5 +1,4 @@
-import { CLI_OUTPUTS } from "@vibest/schema/cli-output"
-import { Predicate, Schema, SchemaAST } from "effect"
+import { Predicate, type Schema, SchemaAST } from "effect"
 import { OpenApi } from "effect/http-api"
 
 import { VibestApi } from "./api.ts"
@@ -87,22 +86,4 @@ export const all = (root: Json): ReadonlyMap<string, Stated> => {
     }
 
   return found
-}
-
-export const schemaDocument = (root: Json): Schema.JsonObject => {
-  const outputs: Record<string, Json> = {}
-  const definitions: Record<string, Json> = {}
-
-  for (const [operationId, one] of all(root)) if (one.schema !== undefined) outputs[operationId] = one.schema
-
-  for (const [name, schema] of Object.entries(CLI_OUTPUTS)) {
-    const document: Schema.JsonObject = JSON.parse(
-      JSON.stringify(Schema.toJsonSchemaDocument(schema, { onExcessProperty: "error" })),
-    )
-
-    outputs[name] = document.schema ?? {}
-    Object.assign(definitions, isObject(document.definitions) ? document.definitions : {})
-  }
-
-  return { components: member(root, "components") ?? {}, $defs: definitions, outputs }
 }

@@ -1,3 +1,4 @@
+import type { Attention } from "@vibest/schema/attention"
 import type { Environment } from "@vibest/schema/environment"
 import { type Actor, type ExecutionOutcome } from "@vibest/schema/event"
 import { sessionLabel } from "@vibest/schema/id"
@@ -14,6 +15,7 @@ import {
   localSessionOf,
   type NewInboxRow,
   pinnedOwner,
+  sendingSession,
   toInbox,
 } from "../database/rows.ts"
 import { queueForRemote, sessionActorOf } from "../remote/sql.ts"
@@ -229,6 +231,11 @@ export const queuedFrom = (sql: SqlClient.SqlClient, sender: Actor, request: str
     return before
   })
 
+export type Answered = Pick<Attention.Info, "attentionId" | "summary">
+
+const answer = (item: Answered, text: string) =>
+  `Re: ${item.attentionId} "${item.summary.replace(/\s+/g, " ")}"\n${text}`
+
 export const queueSend = (
   sql: SqlClient.SqlClient,
   publish: Bus.Interface["publish"],
@@ -237,6 +244,7 @@ export const queueSend = (
   text: string,
   request?: string,
   delivery?: Delivery,
+  answers?: Answered,
 ) =>
   Effect.gen(function* () {
     const local = yield* pinnedOwner(sql)
@@ -246,12 +254,14 @@ export const queueSend = (
       senderExecution: session === undefined ? undefined : yield* openExecution(sql, session),
       recipient,
       sender: session === undefined ? sender : yield* sessionActorOf(sql, session, local),
-      text: envelopeOf(sender, text),
+      text: envelopeOf(sender, answers === undefined ? text : answer(answers, text)),
       request,
       delivery,
     })
 
-    if (sender.type === "user")
+    if (answers !== undefined)
+      yield* resolveOpenAttention(sql, publish, sql`id = ${answers.attentionId}`, "replied", sender)
+    else if (sender.type === "user")
       yield* resolveOpenAttention(sql, publish, sql`session_id = ${recipient}`, "replied", sender)
 
     return (yield* inboxIn(sql, recipient, [id]))[0]!
@@ -333,23 +343,46 @@ export const insertInboxRow = (
     return (yield* inboxIn(sql, heir.local, [id]))[0]
   })
 
-export const tellSender = (
+export type Sent = { readonly text: string; readonly sender?: InboxRow["sender"] }
+
+export const tellSenders = (
   sql: SqlClient.SqlClient,
   publish: Bus.Interface["publish"],
   random: SecureRandom.SecureRandom["Service"],
-  sender: string,
-  content: string,
+  recipient: string,
+  sent: ReadonlyArray<Sent>,
+  what: string,
 ) =>
   Effect.gen(function* () {
-    if ((yield* sql`SELECT 1 FROM session WHERE id = ${sender}`).length === 0) return
+    const local = yield* pinnedOwner(sql)
 
-    if (yield* noticeTo(sql, publish, sender, content)) return
-    yield* insertInboxRow(sql, publish, random, { sessionId: sender, text: content })
+    for (const group of Map.groupBy(sent, (row) => sendingSession(row.sender)).values()) {
+      const sender = group[0]?.sender
+      const own = sender && localSessionOf(sender, local)
+      const text = `${what}\n\n${group.map((row) => row.text).join("\n\n")}`
+
+      const told =
+        own !== undefined
+          ? yield* noticeTo(sql, publish, own, text)
+          : sender?.type === "session" &&
+            (yield* queueForRemote(sql, publish, random, sender.environmentId, sender.sessionId, {
+              sessionId: recipient,
+              text,
+              type: "notice",
+            }))
+
+      if (!told) yield* insertInboxRow(sql, publish, random, { sessionId: own ?? recipient, text })
+    }
   })
 
-export const claimedIds = (sql: SqlClient.SqlClient, sessionId: string, ids?: ReadonlyArray<number>) =>
+export const claimedIds = (
+  sql: SqlClient.SqlClient,
+  sessionId: string,
+  ids?: ReadonlyArray<number>,
+  execution?: number,
+) =>
   sql<{ id: number }>`SELECT id FROM inbox
-    WHERE recipient_session_id = ${sessionId} AND status = 'delivering' AND recipient_execution_id IS NULL
+    WHERE recipient_session_id = ${sessionId} AND status = 'delivering' AND recipient_execution_id IS ${execution ?? null}
       AND EXISTS (SELECT 1 FROM session s WHERE s.id = recipient_session_id AND s.ended_at IS NULL)${
         ids === undefined ? sql`` : sql` AND ${sql.in("id", ids)}`
       } ORDER BY id`.pipe(Effect.map((rows) => rows.map((r) => r.id)))
@@ -438,14 +471,15 @@ export const settleExecution = (
     )
     const [row] = yield* sql<{ id: string; title: string }>`SELECT id, title FROM session WHERE id = ${sessionId}`
     const label = row === undefined ? sessionId : sessionLabel(row)
-    const local = yield* pinnedOwner(sql)
 
-    for (const [sender, group] of Map.groupBy(taken, (r) => localSessionOf(r.sender, local) ?? null)) {
-      const message = `A message to ${label} was delivered, but the execution it went into ${EXECUTION_ENDED[ended.outcome]} before replying:\n\n${group.map((r) => r.text).join("\n\n")}`
-
-      if (sender === null) yield* insertInboxRow(sql, bus.publish, random, { sessionId, text: message })
-      else yield* tellSender(sql, bus.publish, random, sender, message)
-    }
+    yield* tellSenders(
+      sql,
+      bus.publish,
+      random,
+      sessionId,
+      taken,
+      `A message to ${label} was delivered, but the execution it went into ${EXECUTION_ENDED[ended.outcome]} before replying:`,
+    )
   }).pipe(Effect.catchTag("SchemaError", Effect.die))
 
 export const confirmTask = (sql: SqlClient.SqlClient, bus: Bus.Interface, sessionId: string, execution: number) =>

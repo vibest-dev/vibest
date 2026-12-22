@@ -18,8 +18,8 @@ import (
 func authCommand() *Command {
 	return &Command{
 		Name:      "auth",
-		About:     "Model provider integrations and saved keys",
-		LongAbout: "Manage model provider integrations and the credentials saved for them. login calls integration.connectKey or integration.connectOAuth, remove calls credential.remove and activate calls credential.activate",
+		About:     "Sign-ins for model providers and MCP servers",
+		LongAbout: "Sign in to model providers and remote MCP servers. An MCP sign-in connects that server. A provider key is used by experimental.generate.decisions and by auth/<integration> placeholders in vibest secret write; agents do not use it, they sign in through their own harness. login calls integration.connectKey or integration.connectOAuth, remove calls credential.remove and activate calls credential.activate",
 		Subcommands: []*Command{
 			{
 				Name:    "ls",

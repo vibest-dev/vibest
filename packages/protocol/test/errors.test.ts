@@ -61,13 +61,13 @@ describe("errors", () => {
     }
 
     const restart =
-      "Run `vibest server restart --agents`, which restarts vibestd and the agents on one version; session.list was not run."
+      "Run `vibest server restart --agents` in a new terminal, which restarts vibestd and the agents on one version; session.list was not run."
 
     const upgrade =
       "Run `vibest upgrade`, which restarts vibestd and the agents on one version; session.list was not run."
 
     assert.deepStrictEqual(rejected(59), [
-      "this agent runs vibest 9.9.8 (protocol 59), vibestd runs 9.9.9 (protocol 60); run vibest server restart --agents to restart this agent on it",
+      "this agent runs vibest 9.9.8 (protocol 59), vibestd runs 9.9.9 (protocol 60); run vibest server restart --agents in a new terminal to restart the agents on it",
       restart,
     ])
     assert.deepStrictEqual(rejected(61), ["vibestd is older (9.9.9); run vibest upgrade", upgrade])

@@ -6,7 +6,9 @@ as working.
 ## S33. Agents in herdr-core
 
 A Pi root session and its sessions run in herdr-core: results and sends go both ways, status shows, and herdr-app labels
-each terminal with its project and task and shows which session started which.
+each terminal with its project and task and shows which session started which. The web and desktop clients show who
+started an agent on every runtime. In herdr-app's layout, whose tabs are herdr-core terminals, an agent with no such
+terminal gets no tab, and the agents it started lead tabs of their own.
 
 ## S34. Starting in the user's own terminal
 

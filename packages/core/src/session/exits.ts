@@ -2,15 +2,7 @@ import { sessionLabel, type SessionId } from "@vibest/schema/id"
 import { LayerNode } from "@vibest/util/layer-node"
 import { Context, Effect, Layer } from "effect"
 
-import {
-  type SessionRow,
-  harnessIdOf,
-  localSessionOf,
-  runtimeOf,
-  terminalOf,
-  exitedAt,
-  executionStateOf,
-} from "../database/rows.ts"
+import { type SessionRow, harnessIdOf, runtimeOf, terminalOf, exitedAt, executionStateOf } from "../database/rows.ts"
 import { Inbox } from "../inbox.ts"
 import { InboxStore } from "../inbox/store.ts"
 import type { Runtime } from "../runtime/registry.ts"
@@ -38,23 +30,10 @@ export const make = Effect.gen(function* () {
   const announceExit = (h: Runtime, session: SessionRow, execution: number | undefined) =>
     Effect.gen(function* () {
       const failed = yield* lastScreen(h, session, execution)
-      const queued = yield* inboxStore.pendingInbox(session.id)
-      const signed = queued.filter((r) => localSessionOf(r.sender, sessionStore.environmentId) !== undefined)
-      const unsigned = queued.filter((r) => !signed.includes(r))
-
-      if (signed.length > 0) yield* inbox.undelivered(session, signed, "it exited")
-      yield* inboxStore.setInboxStatus(
-        session.id,
-        unsigned.map((r) => r.id),
-        "failed",
-        undefined,
-        undefined,
-        "it exited",
-      )
-      const lost = unsigned.map((r) => r.text).join("\n\n")
+      const lost = yield* inbox.lost(session, yield* inboxStore.pendingInbox(session.id), "it exited")
 
       const text = (how: string) =>
-        `${sessionLabel(session)} (${harnessIdOf(session)}) exited${failed.how}${how}${failed.output}${lost === "" ? "" : `\n\nNot delivered:\n\n${lost}`}`
+        `${sessionLabel(session)} (${harnessIdOf(session)}) exited${failed.how}${how}${failed.output}${lost}`
 
       if (
         execution !== undefined &&

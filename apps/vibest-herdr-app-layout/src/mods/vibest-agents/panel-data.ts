@@ -4,23 +4,23 @@ import {
   type AgentCard,
   agentCards,
   type FocusItem,
-  type VibestAttention,
   type VibestIssue,
   type VibestIssueStatus,
   mergeIssues,
 } from "@vibest/state/project-focus"
 import type { AgentRow, ProjectMember, ProjectGroup } from "@vibest/state/project-groups"
 import {
+  type HarnessList,
   type IssueUpdate,
   loginCommand,
   type VibestEnvironment,
   type VibestSession,
   type VibestState,
 } from "@vibest/state/vibest-model"
+import { pendingEnvironments } from "@vibest/state/watch-state"
 
 import type { PanelFile } from "../../shared/panel-file.ts"
 import type { ProjectSnapshot } from "../../shared/vibest-source.ts"
-import { leaseRenewedSince, type WatchLease } from "../../shared/watch-lease.ts"
 
 export type { InspectorTab } from "../../shared/panel-tabs.ts"
 
@@ -31,7 +31,6 @@ export interface ProjectBundle {
   readonly loading: boolean
   readonly issues: readonly VibestIssue[]
   readonly loadFailed: boolean
-  readonly attention: readonly VibestAttention[]
   readonly info: Project.Folder | null
   readonly notes: string | null
   readonly loadedAt: number
@@ -41,7 +40,6 @@ export const loadedBundle = (bundle: ProjectBundle, snap: ProjectSnapshot, now: 
   ...bundle,
   loading: false,
   issues: snap.issues,
-  attention: snap.attention,
   info: snap.info,
   notes: snap.notes,
   loadFailed: false,
@@ -92,18 +90,22 @@ export const failedBundle = (bundle: ProjectBundle): ProjectBundle => ({
   loadFailed: true,
 })
 
-const isListed = (state: VibestState, member: ProjectMember): boolean =>
-  state.projects.some(
-    (p) => p.project.projectId === member.project.project.projectId && p.environmentId === member.environmentId,
+export const mayRead = (state: VibestState, lists: readonly HarnessList[], member: ProjectMember): boolean => {
+  const { environmentId } = member
+  const pending = pendingEnvironments(state, lists)
+
+  const unreachable = state.environments.some(
+    (e) => e.environmentId === environmentId && e.status !== "connected" && e.status !== "connecting",
   )
 
-export const mayRead = (
-  state: VibestState,
-  lease: WatchLease | null,
-  member: ProjectMember,
-  since: number,
-  now: number,
-): boolean => state.note === "" && leaseRenewedSince(lease, since, now) && isListed(state, member)
+  return (
+    pending !== null &&
+    (unreachable || !pending.has(environmentId)) &&
+    state.projects.some(
+      (p) => p.project.projectId === member.project.project.projectId && p.environmentId === environmentId,
+    )
+  )
+}
 
 export const NO_PROJECT = "No vibest project selected."
 

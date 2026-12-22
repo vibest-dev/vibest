@@ -28,10 +28,12 @@ never asks for a token or changes a pull request. The interface never shows vibe
 - `cmd-t` or `cmd-n` opens the new session menu in a project. Choose a harness to start a session. On Attention and
   Automation it opens the menu of the project or space you came from.
 - `cmd-1` through `cmd-9` select a tab by position. `ctrl-1` through `ctrl-9` open a project by position in the sidebar.
-- `cmd-w` closes New session, a closable panel tab or a tab in a plain space. Closing New session returns to the
-  project's previous conversation or, if none is running, its Overview. It does not close a running top-level session.
+- `cmd-w` closes New session, a closable panel tab or a tab in a plain space. It closes the panel tab when your last
+  click was in the right panel. Closing New session returns to the project's previous conversation or, if none is
+  running, its Overview. It does not close a running top-level session.
 - `cmd-shift-w` closes a pane in a plain space or a non-session pane.
-- `cmd-shift-b` shows or hides the right panel. In full screen it leaves full screen.
+- `cmd-shift-b` shows or hides the right panel of a project. In full screen it leaves full screen. It does nothing on
+  Attention, Automation and a plain space, which do not show that panel.
 - `cmd-d` and `cmd-shift-d` go to the program in the terminal. They do not split the pane.
 
 Herdr-app 0.1.21's command palette shows global shortcuts even when this layout overrides them. The Keybinds
@@ -39,7 +41,8 @@ dialog lists both bindings. The layout binding wins over the global one.
 
 Herdr sends a mod's command only to a copy that is shown. The visible sidebar and top bar can be hidden, so
 `sidebar-keys` and `topbar-keys` (`"props": { "keys": true }`) stay shown and are the only copies that listen.
-`sidebar-keys` also carries out menu choices and opens a session once it has started.
+`sidebar-keys` also carries out menu choices and opens a session once it has started. `topbar-keys` also holds the
+connection to vibestd (see vibest data).
 
 ## Files
 
@@ -95,7 +98,9 @@ root (row, padding 0 4)
       │  ├─ space-topbar      vibest-space-tabs: the space's tabs, window buttons
       │  └─ space-body        space-terminals: the shown tab's terminals
       └─ hub-view (column)    vibest-hub: the Attention or Automation page, across every project; Attention lists items
-                              by project and draws the chosen item's context and its A2UI form, which answers it
+                              by project and draws the chosen item's context and its A2UI form, which answers it;
+                              Automation lists automations by project (active, then paused, then done); a click draws
+                              the chosen one's trigger, prompt or CodeMode code, last run output and saved state
 ```
 
 Projects and spaces are two views of the workspace, never mixed (the sidebar's Attention and Automation rows open a
@@ -143,11 +148,13 @@ external, and copies `layouts/`, `themes/` and each `mod.json` beside them.
 
 ## vibest data
 
-Live vibest state comes from one connection to vibestd's event stream (`GET /api/event`), owned through a lease by whichever
-top bar holds it (`WatchOwner` in `src/shared/vibest-source.ts`), which publishes it as the herdr shared values
+Live vibest state comes from one connection to vibestd's event stream (`GET /api/event`), held by `topbar-keys`, which is
+shown on every page (`startFeed` in `src/shared/vibest-source.ts`). It publishes the state as the herdr shared values
 `vibest.environment.state` (projects, sessions, environments), `vibest.environment.harnesses` (each environment's harnesses), `vibest.environment.issues`
-(the latest issue rows), `vibest.environment.replies` (recent turn-end replies) and `vibest.hub` (every environment's open
-attention items and automations). The other mods read those values.
+(the latest issue rows), `vibest.environment.replies` (each session's latest turn-end reply), `vibest.attention` (every environment's
+open attention items), `vibest.hub` (every environment's automations) and `vibest.hub-counts` (the two numbers the
+sidebar shows). The other mods read those values. The owner writes each value once when it starts and then only when that part changed (`VibestFeed.set` in
+`vibest-feed.ts`): herdr-app saves every shared value again on each write.
 Before applying events, the owner reads `environment.list`: the top-level `environmentId` identifies the local daemon,
 even with no projects, and `data` lists only peers. Each event carries its source `environmentId`. Sessions are keyed by
 `(environmentId, sessionId)`; environment names are display labels and need not be unique.
@@ -167,10 +174,9 @@ or with any repository missing an identity, the key changes from a machine name 
 and directory. Old marks and recent entries for these projects stay stored but no longer match. Opening a directory
 again records its new key in the recent list; it does not restore the old mark.
 
-The owner renews the lease every 5 seconds (`LEASE_MS`) and at once when a connection's first lists are applied, so a
-view that started just before it may read without waiting for the next renewal; an owner that went quiet is replaced
-within about 15 seconds. Every request carries the protocol number the mods were built with (`PROTOCOL` in
-`@vibest/schema/version`, a constant-only module), never the one in
+When the owner starts, it publishes the stored state with the note "Connecting…" and clears the note once the first
+lists are applied. After a lost connection it tries again every 3 seconds. Every request carries the protocol number
+the mods were built with (`PROTOCOL` in `@vibest/schema/version`, a constant-only module), never the one in
 `vibestd.json`. A stream that cannot be followed leaves one of three fixed notes (`vibest-model.ts`): vibestd is not
 running or not reachable, it refused the mods' protocol, or it refused for another reason; what vibestd wrote in its
 answer is never shown. A machine's harness changes come as `harness.updated`.
@@ -191,10 +197,11 @@ has checked out follow the worktrees and show only their commits. The list group
 Unstaged (new files included) and the branch's commits ahead of its base: local `main`, else `origin`'s default
 branch, else `origin/main`; without any of them the panel says the comparison is unavailable.
 
-The Agents panel reads the shown project's issues, attention items and project info (`issue.list`, `attention.list`,
-`project.current`) from vibestd's interface server, naming the project by its id, when the shown project changes,
-its tab opens, or its open attention count changes; `issue.updated` rows from the stream are applied to the issues read.
-The Issues tab lists only issues and its badge counts open issues. Overview and Agents still show attention items.
+The Agents panel reads the shown project's issues, project info (`issue.list`, `project.current`) and notes when the
+shown project changes, one of the panel's own tabs is opened, the project itself changes, or the connection to vibestd
+comes back. A session that starts, changes or ends reads nothing. `issue.updated` rows from the stream are applied to
+the issues read, and Overview takes the open attention items from `vibest.attention`. Notes edited while the Notes tab is
+open appear when the tab is opened again. The Issues tab lists only issues and its badge counts open issues.
 
 Library lists the project folder returned by `project.current` on its own machine: notes, preferences, artifacts and
 memory. It shows the five most recently modified files above a tree sortable by name, size or modification time.
@@ -206,10 +213,10 @@ default tabs: the former shared panel selection did not record which project own
 Notes asks `project.current` for the project folder and
 reads `<folder>/notes.md` through herdr, locally or using the hc machine alias for the project's environment.
 The local vibestd forwards requests for issues, attention and the project folder to the selected environment.
-The panel reads a project only while the live stream lists it there (`mayRead` in
-`panel-data.ts`): not while the shared state is one kept from before the stream delivered (connecting, disconnected,
-or no top bar holding the watch lease). vibestd answers `ProjectNotFound` for a directory it has no project for and
-records nothing.
+The panel reads a project only while the live stream lists it there and the project's machine has returned its lists
+(`mayRead` in `panel-data.ts`): not while the shared state has a note (connecting, disconnected or refused). A machine
+that cannot be reached returns none, so the panel asks once and says that it could not load. vibestd answers
+`ProjectNotFound` for a directory it has no project for and records nothing.
 
 Projects merge across machines as a view only (`project-groups.ts`): the key is each repository's identity, so a fork
 stays apart from its upstream; a project with several repositories uses all of them; one without a remote stays on its

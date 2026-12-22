@@ -32,6 +32,7 @@ var EndpointEnvironmentRevoke = Endpoint{ID: "environment.revoke", Method: "DELE
 var EndpointEnvironmentInvite = Endpoint{ID: "environment.invite", Method: "POST", Path: "/api/environment/invite", SSE: false, JSON: true}
 var EndpointEnvironmentRemove = Endpoint{ID: "environment.remove", Method: "DELETE", Path: "/api/environment/{environmentId}", SSE: false, JSON: true}
 var EndpointEnvironmentConnect = Endpoint{ID: "environment.connect", Method: "POST", Path: "/api/environment/{environmentId}/connect", SSE: false, JSON: true}
+var EndpointEnvironmentUpgrade = Endpoint{ID: "environment.upgrade", Method: "POST", Path: "/api/environment/{environmentId}/upgrade", SSE: false, JSON: true}
 var EndpointEventSubscribe = Endpoint{ID: "event.subscribe", Method: "GET", Path: "/api/event", SSE: true, JSON: false}
 var EndpointExperimentalAgentOutdated = Endpoint{ID: "experimental.agent.outdated", Method: "GET", Path: "/api/experimental/agent/outdated", SSE: false, JSON: true}
 var EndpointExperimentalAgentRestart = Endpoint{ID: "experimental.agent.restart", Method: "POST", Path: "/api/experimental/agent/restart", SSE: false, JSON: false}
@@ -106,6 +107,7 @@ var EndpointSecretSet = Endpoint{ID: "secret.set", Method: "PUT", Path: "/api/se
 var EndpointSecretRemove = Endpoint{ID: "secret.remove", Method: "DELETE", Path: "/api/secret/{secret}", SSE: false, JSON: false}
 var EndpointServerPing = Endpoint{ID: "server.ping", Method: "GET", Path: "/api/server/ping", SSE: false, JSON: true}
 var EndpointServerStop = Endpoint{ID: "server.stop", Method: "POST", Path: "/api/server/stop", SSE: false, JSON: true}
+var EndpointServerUpgrade = Endpoint{ID: "server.upgrade", Method: "POST", Path: "/api/server/upgrade", SSE: false, JSON: true}
 var EndpointSessionList = Endpoint{ID: "session.list", Method: "GET", Path: "/api/session", SSE: false, JSON: true}
 var EndpointSessionAttach = Endpoint{ID: "session.attach", Method: "POST", Path: "/api/session/attach", SSE: false, JSON: true}
 var EndpointSessionClaim = Endpoint{ID: "session.claim", Method: "POST", Path: "/api/session/claim", SSE: false, JSON: true}
@@ -151,6 +153,7 @@ var AllEndpoints = []Endpoint{
 	EndpointEnvironmentInvite,
 	EndpointEnvironmentRemove,
 	EndpointEnvironmentConnect,
+	EndpointEnvironmentUpgrade,
 	EndpointEventSubscribe,
 	EndpointExperimentalAgentOutdated,
 	EndpointExperimentalAgentRestart,
@@ -225,6 +228,7 @@ var AllEndpoints = []Endpoint{
 	EndpointSecretRemove,
 	EndpointServerPing,
 	EndpointServerStop,
+	EndpointServerUpgrade,
 	EndpointSessionList,
 	EndpointSessionAttach,
 	EndpointSessionClaim,
@@ -269,6 +273,7 @@ var RouteEnvironmentRevoke = Route[EnvironmentRevokeResponse]{EndpointEnvironmen
 var RouteEnvironmentInvite = Route[EnvironmentInviteResponse]{EndpointEnvironmentInvite}
 var RouteEnvironmentRemove = Route[EnvironmentRemoveResponse]{EndpointEnvironmentRemove}
 var RouteEnvironmentConnect = Route[EnvironmentConnectResponse]{EndpointEnvironmentConnect}
+var RouteEnvironmentUpgrade = Route[EnvironmentUpgradeResponse]{EndpointEnvironmentUpgrade}
 var RouteExperimentalAgentOutdated = Route[ExperimentalAgentOutdatedResponse]{EndpointExperimentalAgentOutdated}
 var RouteExperimentalAttentionUi = Route[ExperimentalAttentionUiResponse]{EndpointExperimentalAttentionUi}
 var RouteExperimentalCodemodeDeclarations = Route[ExperimentalCodemodeDeclarationsResponse]{EndpointExperimentalCodemodeDeclarations}
@@ -327,6 +332,7 @@ var RouteSecretWriteFile = Route[SecretWriteFileResponse]{EndpointSecretWriteFil
 var RouteSecretGet = Route[SecretGetResponse]{EndpointSecretGet}
 var RouteServerPing = Route[ServerPingResponse]{EndpointServerPing}
 var RouteServerStop = Route[ServerStopResponse]{EndpointServerStop}
+var RouteServerUpgrade = Route[ServerUpgradeResponse]{EndpointServerUpgrade}
 var RouteSessionList = Route[SessionListResponse]{EndpointSessionList}
 var RouteSessionAttach = Route[SessionAttachResponse]{EndpointSessionAttach}
 var RouteSessionClaim = Route[SessionClaimResponse]{EndpointSessionClaim}
@@ -394,6 +400,8 @@ func DecodeAnswer(id string, data []byte) (bool, error) {
 		return true, RouteEnvironmentRemove.Decode(data)
 	case "environment.connect":
 		return true, RouteEnvironmentConnect.Decode(data)
+	case "environment.upgrade":
+		return true, RouteEnvironmentUpgrade.Decode(data)
 	case "experimental.agent.outdated":
 		return true, RouteExperimentalAgentOutdated.Decode(data)
 	case "experimental.attention.ui":
@@ -510,6 +518,8 @@ func DecodeAnswer(id string, data []byte) (bool, error) {
 		return true, RouteServerPing.Decode(data)
 	case "server.stop":
 		return true, RouteServerStop.Decode(data)
+	case "server.upgrade":
+		return true, RouteServerUpgrade.Decode(data)
 	case "session.list":
 		return true, RouteSessionList.Decode(data)
 	case "session.attach":
@@ -2602,6 +2612,33 @@ func (v EnvironmentUnavailableEncoded) MarshalJSON() ([]byte, error) {
 }
 
 func (v *EnvironmentUnavailableEncoded) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type EnvironmentUpgradeFailedEncoded struct {
+	Tag      string         `json:"_tag"`
+	Message  string         `json:"message"`
+	Action   *string        `json:"action,omitzero"`
+	ActionBy *ErrorActionBy `json:"actionBy,omitzero"`
+}
+
+func (v EnvironmentUpgradeFailedEncoded) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *EnvironmentUpgradeFailedEncoded) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type EnvironmentUpgradeInput struct {
+	RestartAgents bool `json:"restartAgents"`
+}
+
+func (v EnvironmentUpgradeInput) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *EnvironmentUpgradeInput) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
@@ -6166,11 +6203,25 @@ func (v *ProjectArchiveRefusedEncoded) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
+type ProjectArchivedKeptWorktreesItem struct {
+	SessionId string   `json:"sessionId"`
+	Path      string   `json:"path"`
+	Reasons   []string `json:"reasons"`
+}
+
+func (v ProjectArchivedKeptWorktreesItem) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *ProjectArchivedKeptWorktreesItem) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
 type ProjectArchived struct {
-	ProjectId           string   `json:"projectId"`
-	ArchivedSessionIds  []string `json:"archivedSessionIds"`
-	KeptWorktrees       []string `json:"keptWorktrees"`
-	PausedAutomationIds []string `json:"pausedAutomationIds"`
+	ProjectId           string                             `json:"projectId"`
+	ArchivedSessionIds  []string                           `json:"archivedSessionIds"`
+	KeptWorktrees       []ProjectArchivedKeptWorktreesItem `json:"keptWorktrees"`
+	PausedAutomationIds []string                           `json:"pausedAutomationIds"`
 }
 
 func (v ProjectArchived) MarshalJSON() ([]byte, error) {
@@ -6894,6 +6945,31 @@ func (v ServerUpdate) MarshalJSON() ([]byte, error) {
 }
 
 func (v *ServerUpdate) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type ServerUpgradeInput struct {
+	Version       string `json:"version"`
+	RestartAgents bool   `json:"restartAgents"`
+}
+
+func (v ServerUpgradeInput) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *ServerUpgradeInput) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type ServerUpgraded struct {
+	Version string `json:"version"`
+}
+
+func (v ServerUpgraded) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *ServerUpgraded) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
@@ -8666,6 +8742,10 @@ type EnvironmentInviteResponse = EnvironmentInvited
 type EnvironmentRemoveResponse = EnvironmentRemoved
 
 type EnvironmentConnectResponse = EnvironmentInfo
+
+type EnvironmentUpgradeRequest = EnvironmentUpgradeInput
+
+type EnvironmentUpgradeResponse = EnvironmentInfo
 
 type EventSubscribeQueryTypesString string
 
@@ -11622,6 +11702,10 @@ type ServerPingResponse = ServerInfo
 type ServerStopRequest = ServerStopInput
 
 type ServerStopResponse = ServerStopped
+
+type ServerUpgradeRequest = ServerUpgradeInput
+
+type ServerUpgradeResponse = ServerUpgraded
 
 type SessionListQueryStopped string
 

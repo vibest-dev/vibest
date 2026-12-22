@@ -10,11 +10,12 @@ import { Layout } from "@vibest/schema/layout"
 import { Server } from "@vibest/schema/server"
 import { readServerInfo } from "@vibest/server/serve"
 import { UpdateCheck } from "@vibest/server/update-check"
+import { Upgrade } from "@vibest/server/upgrade"
 import { commandOf, note } from "@vibest/vitest/reap"
 import { Effect, FileSystem, Layer, Option, Predicate, Schedule, type Schema, Stream } from "effect"
 import { ChildProcess, ChildProcessSpawner } from "effect/process"
 
-import { sessionFrom, type TestOptions } from "./session.ts"
+import { noUpgrade, sessionFrom, type TestOptions } from "./session.ts"
 
 export const VERSION = "0.0.0-local"
 
@@ -274,6 +275,7 @@ export const wire = Effect.gen(function* () {
 export const hostReplacements = [
   App.node.replace(Layer.succeed(App.Service, { version: VERSION })),
   UpdateCheck.node.replace(Layer.succeed(UpdateCheck.Service, Effect.succeed(Server.NOT_CHECKED))),
+  Upgrade.node.replace(noUpgrade),
 ]
 
 export const testLayer = (options: TestOptions = {}) => sessionFrom({ version: VERSION, ...options })

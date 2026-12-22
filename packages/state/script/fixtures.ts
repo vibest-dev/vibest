@@ -31,7 +31,6 @@ import {
   type ListRead,
   type Lists,
   listsRead,
-  watchState,
   withInventory,
 } from "../src/watch-state.ts"
 
@@ -100,7 +99,7 @@ const itemOut = (item: FocusItem) => ({
 })
 
 export const projections = (fixture: Fixture, state: WatchedState) => {
-  const groups = projectGroups(watchState(state))
+  const groups = projectGroups(state)
 
   return {
     note: state.note,
@@ -484,7 +483,7 @@ const live = (): Fixture => {
 
   return {
     description:
-      "Events that arrive while a list read is out are held and applied after it in order, so an older listed row never replaces a newer event; an environment going unreachable drops its harness list, and its reconnect reads again; a stopped session and a removed project leave the state; turn replies, issue updates and harness updates are kept.",
+      "Events that arrive while a list read is out are held and applied after it in order, so an older listed row never replaces a newer event; an environment going unreachable drops its harness list and keeps its asks, marked disconnected, and its reconnect reads again; a stopped session and a removed project leave the state; turn replies, issue updates and harness updates are kept.",
     steps: [
       {
         inventory: {
@@ -524,7 +523,11 @@ const live = (): Fixture => {
       },
       { event: event({ type: "project.removed", data: { projectId: id("prj", 8) } }), now: NOW + 4 },
       connected(event, MINI, NOW + 5),
-      lists(MINI, { harnesses: [harness("pi", AVAILABLE)] }, NOW + 5),
+      lists(
+        MINI,
+        { projects: [project(9, "/srv/asleep", ["h/asleep"])], harnesses: [harness("pi", AVAILABLE)] },
+        NOW + 5,
+      ),
       {
         event: event({
           type: "environment.updated",
@@ -547,7 +550,7 @@ const live = (): Fixture => {
       ),
     ],
     issues: {},
-    attention: {},
+    attention: { [MINI]: [ask(37, 9, null, "Restart the build?")] },
   }
 }
 
@@ -556,20 +559,13 @@ const attention = (): Fixture => {
 
   return {
     description:
-      "Open attention across projects and machines, in sidebar order: groups as their projects arrived, this machine's member before mac-mini's, each list in the order it was read; a resolved ask is left out, and the asks of a machine that disconnects stay, marked disconnected.",
+      "Open attention across projects and machines, in sidebar order: groups as their projects arrived, this machine's member before mac-mini's, each list in the order it was read; a resolved ask is left out.",
     steps: [
       { inventory: { environmentId: LOCAL, data: [environment(MINI, "mac-mini", "connected")] } },
       connected(event, MINI, NOW),
       lists(MINI, { projects: [project(23, "/srv/app", ["h/app"]), project(24, "/srv/tool", ["h/tool"])] }),
       connected(event, LOCAL, NOW),
       lists(LOCAL, { projects: [project(21, "/work/app", ["h/app"]), project(22, "/work/notes", [null])] }),
-      {
-        event: event({
-          type: "environment.updated",
-          data: { environment: environment(MINI, "mac-mini", "unreachable") },
-        }),
-        now: NOW,
-      },
     ],
     issues: {},
     attention: {

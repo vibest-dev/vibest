@@ -3,7 +3,7 @@ import { DIRECTORY_HEADER, ENVIRONMENT_ID_HEADER, PREFER_HEADER } from "@vibest/
 import { SPILL_BYTES } from "@vibest/schema/spill"
 import { OpenApi } from "effect/http-api"
 
-import { forwarded } from "../src/access.ts"
+import { forwarded, STABLE_CALLS } from "../src/access.ts"
 import { VibestApi } from "../src/api.ts"
 
 const METHODS = ["get", "post", "put", "patch", "delete"] as const
@@ -89,7 +89,7 @@ describe("conditional HTTP transport", () => {
     for (const item of operations()) {
       const json = item.responses[200]?.content?.["application/json"]
       const stream = item.responses[200]?.content?.["text/event-stream"]
-      const stable = item.operationId === "server.ping" || item.operationId === "server.stop"
+      const stable = STABLE_CALLS.has(item.operationId)
       const has = item.parameters.some((parameter) => parameter.name === PREFER_HEADER)
 
       assert.strictEqual(has, json !== undefined && stream === undefined && !stable, item.operationId)

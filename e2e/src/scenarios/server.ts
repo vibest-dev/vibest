@@ -2,12 +2,12 @@ import fs from "node:fs/promises"
 import http from "node:http"
 import path from "node:path"
 
-import { LOG_KEEP_BYTES, LOG_MAX_BYTES } from "@vibest/client/logging"
 import { Page } from "@vibest/protocol/page"
 import { PROTOCOL_HEADER } from "@vibest/schema/headers"
 import { Issue } from "@vibest/schema/issue"
 import type { Spilled } from "@vibest/schema/spill"
 import { PROTOCOL } from "@vibest/schema/version"
+import { LOG_KEEP_BYTES, LOG_MAX_BYTES } from "@vibest/server/logging"
 import { Predicate, Schema } from "effect"
 
 import type { Check } from "../check.ts"

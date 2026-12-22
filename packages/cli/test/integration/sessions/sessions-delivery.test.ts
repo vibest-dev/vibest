@@ -4,6 +4,7 @@ import {
   runInput,
   runWorking,
   idleSession,
+  inboxWithStatus,
   test,
   pick,
   sqlNotices,
@@ -73,7 +74,8 @@ describe.concurrent("Session", () => {
       yield* herdr.endExecution(id)
       yield* sessions.check(id)
       yield* sessions.check(id)
-      assert.strictEqual((yield* herdr.callsTo("send")).at(-1)!.text, "one\n\ntwo")
+      yield* until(herdr.callsTo("send"), (calls) => calls.at(-1)?.text === "one\n\ntwo")
+      yield* settled
       assert.deepStrictEqual(yield* inboxStore.pendingInbox(id), [])
       assert.strictEqual(executionStateOf((yield* sessionStore.getSession(id))!), "open")
       const sql = yield* SqlClient.SqlClient
@@ -443,6 +445,7 @@ describe.concurrent("Session", () => {
       for (let i = 0; i < 3; i++) {
         yield* TestClock.adjust("10 seconds")
         yield* sessions.check(id)
+        yield* settled
       }
 
       assert.deepStrictEqual(
@@ -451,7 +454,7 @@ describe.concurrent("Session", () => {
       )
       assert.deepStrictEqual(yield* inboxStore.pendingInbox(id), [])
       assert.deepStrictEqual(
-        (yield* inboxStore.inboxWithStatus(id, "delivering")).map((r) => r.text),
+        (yield* inboxWithStatus(id, "delivering")).map((r) => r.text),
         ["first", "second"],
       )
       const later = yield* notices
@@ -820,7 +823,7 @@ describe.concurrent("Session", () => {
       yield* settled
 
       const undeliveredNotices = Effect.map(sqlNotices(id), (rows) =>
-        rows.filter((message) => message.includes("was not delivered")),
+        rows.filter((message) => message.includes("Not delivered:")),
       )
 
       yield* sessions.send(id, "first")
@@ -852,6 +855,15 @@ describe.concurrent("Session", () => {
         Effect.map((rows) => rows.filter((r) => r.sender.type === "vibest")),
       )
 
+      const sendUnreachable = (text: string) =>
+        Effect.gen(function* () {
+          const asked = (yield* herdr.callsTo("state")).length
+          yield* Ref.set(herdr.reachable, false)
+          yield* sessions.send(id, text)
+          yield* until(herdr.callsTo("state"), (calls) => calls.length > asked)
+          yield* settled
+        })
+
       const held = yield* herdr.hold("state", id)
       yield* sessions.send(id, "first")
       yield* held.reached
@@ -865,19 +877,16 @@ describe.concurrent("Session", () => {
       yield* herdr.endExecution(id)
       yield* sessions.check(id)
       yield* settled
-      const again = yield* herdr.hold("state", id)
-      yield* sessions.send(id, "third")
-      yield* again.reached
-      yield* again.release("unreachable")
-      yield* until(inboxStore.pendingInbox(id), (rows) => rows.length === 1)
-      yield* TestClock.withLive(Effect.sleep("50 millis"))
+      yield* sendUnreachable("third")
       assert.deepStrictEqual(
         (yield* inboxStore.pendingInbox(id)).map((r) => r.text),
         ["third"],
       )
       assert.deepStrictEqual(yield* notices, [])
+      yield* Ref.set(herdr.reachable, true)
       yield* sessions.check(id)
-      assert.strictEqual((yield* herdr.callsTo("send")).at(-1)!.text, "third")
+      yield* until(herdr.callsTo("send"), (calls) => calls.at(-1)?.text === "third")
+      yield* settled
       assert.deepStrictEqual(yield* inboxStore.pendingInbox(id), [])
 
       yield* writeEnd(id, "pi", { failure: "model_not_found" }, 3000)
@@ -885,17 +894,15 @@ describe.concurrent("Session", () => {
       yield* sessions.check(id)
       assert.strictEqual(executionStateOf((yield* sessionStore.getSession(id))!), "failed")
       yield* settled
-      const failed = yield* herdr.hold("state", id)
-      yield* sessions.send(id, "retry")
-      yield* failed.reached
-      yield* failed.release("unreachable")
-      yield* until(inboxStore.pendingInbox(id), (rows) => rows.length === 1)
+      yield* sendUnreachable("retry")
       assert.deepStrictEqual(
         (yield* inboxStore.pendingInbox(id)).map((r) => r.text),
         ["retry"],
       )
+      yield* Ref.set(herdr.reachable, true)
       yield* sessions.check(id)
-      assert.strictEqual((yield* herdr.callsTo("send")).at(-1)!.text, "retry")
+      yield* until(herdr.callsTo("send"), (calls) => calls.at(-1)?.text === "retry")
+      yield* settled
       assert.deepStrictEqual(yield* inboxStore.pendingInbox(id), [])
     }),
     { hooked: ["pi"] },

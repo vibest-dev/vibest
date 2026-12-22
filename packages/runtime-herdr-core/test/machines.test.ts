@@ -229,6 +229,26 @@ describe("hc mirrors vibest's environments", () => {
     }),
   )
 
+  it.effect("an environment added by code shows once hc has that machine, and is not added until then", () =>
+    Effect.gen(function* () {
+      const byCode = { environmentName: "mb", target: undefined, link: linked }
+      const f = fake([])
+      const e = event(linked, { target: { type: "iroh" } })
+      yield* connect(f.hc, e)
+      assert.include(e.noted[0]?.message, "over SSH only")
+      const unseen = yield* locate(f.hc, byCode, asked(["s1"]), START)
+      assert.isFalse(unseen.missing)
+      assert.include(unseen.note, "over SSH only")
+      f.rows.push(row("mb", "core-new"))
+      const seen = event(linked, { target: { type: "iroh" } })
+      yield* connect(f.hc, seen)
+      assert.deepStrictEqual(seen.noted, [])
+      const shown = yield* locate(f.hc, byCode, asked(["s1"]), START)
+      assert.deepStrictEqual(shown.terminals.get("s1"), { address: "mb/t7" })
+      assert.strictEqual(f.added(), 0)
+    }),
+  )
+
   it.effect("remove leaves a same-target row alone when B reported runtimes but no hc", () =>
     Effect.gen(function* () {
       const f = fake([row("mine", "core-user")])

@@ -5,6 +5,7 @@ import {
   projectRows,
   waitsForYou,
   openIssueCount,
+  type VibestAttention,
 } from "@vibest/state/project-focus"
 import type { ProjectMember } from "@vibest/state/project-groups"
 import { h_flex, v_flex } from "gpui-base"
@@ -173,6 +174,7 @@ export const overviewBody = (
   shown: Selected | null,
   member: ProjectMember | null,
   bundle: ProjectBundle | null,
+  attention: readonly VibestAttention[],
   work: WorkContextState,
 ): Element => {
   const unknown = overviewUnknown(member, bundle)
@@ -181,7 +183,6 @@ export const overviewBody = (
 
   const group = shown?.group
   const issues = bundle?.issues ?? []
-  const attention = bundle?.attention ?? []
   const cards = agentCards(projectRows(group), issues)
   const focus = focusOf(cards, issues, attention)
 
