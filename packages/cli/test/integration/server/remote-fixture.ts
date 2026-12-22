@@ -93,7 +93,9 @@ export const fakeRemoteSocket = (options: {
 
     const eventHandlers = HttpApiBuilder.group(FakeRemoteApi, "server.event", (handlers) =>
       handlers.handle("event.subscribe", () =>
-        Effect.succeed(options.subscribe ? Stream.map(options.subscribe(remoteId), decodeJson) : Stream.never),
+        Effect.succeed(
+          options.subscribe ? Stream.map(options.subscribe(remoteId), (item) => decodeJson(item)) : Stream.never,
+        ),
       ),
     )
 

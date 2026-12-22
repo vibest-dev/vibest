@@ -46,7 +46,7 @@ const decodeItem = Schema.decodeUnknownOption(Schema.toCodecJson(EventStream.Ite
 
 export const knownEvents = <E, R>(events: Stream.Stream<Schema.Json, E, R>): Stream.Stream<EventStream.Item, E, R> =>
   events.pipe(
-    Stream.map(decodeItem),
+    Stream.map((item) => decodeItem(item)),
     Stream.filter(Option.isSome),
     Stream.map((item) => item.value),
   )
