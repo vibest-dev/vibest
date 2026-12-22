@@ -19,6 +19,7 @@ import (
 type scriptedUI struct {
 	interactive bool
 	input       *bufio.Reader
+	asked       strings.Builder
 	stdout      []string
 	stderr      []string
 }
@@ -35,7 +36,7 @@ func (u *scriptedUI) AskChoice(prompt string, choices []string) (int, bool) {
 
 func (u *scriptedUI) AskDefault(prompt string, choices []string, preselected int) (int, bool) {
 	return askChoiceUsing(prompt, choices, preselected, func(full string) (string, bool) {
-		return askLineWith(full, u.input, io.Discard)
+		return askLineWith(full, u.input, &u.asked)
 	})
 }
 

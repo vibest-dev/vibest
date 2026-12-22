@@ -121,7 +121,7 @@ func TestFirstRunTakesTheOnlyHarnessWithoutAPickerAndTheNextRunShowsThePicker(t 
 		t.Fatal(err)
 	}
 	w.started(t, "claude", "")
-	if strings.Join(ui.stdout, "\n") != "Default harness: claude (the only one found)\nsession ses_new is starting in hc t1" {
+	if strings.Join(ui.stdout, "\n") != "defaultVibestHarness: claude (the only one found)\nsession ses_new is starting in hc t1" {
 		t.Fatalf("stdout %q", ui.stdout)
 	}
 	if saved(t, w.env.Home, "defaultVibestHarness") != "claude" {
@@ -140,8 +140,12 @@ func TestFirstRunInARuntimesTerminalAsksAmongSeveralHarnessesAndKeepsTheOtherKey
 	w := newFirstRunWorld(t, map[string]string{"claude": available, "pi": available})
 	w.place = inHerdr
 	w.write(t, `{"plugins":["-vibest.idle-stop"],"providers":{}}`)
-	if err := w.run(entryArgs{}, newScriptedUI(true, "2\n")); err != nil {
+	ui := newScriptedUI(true, "2\n")
+	if err := w.run(entryArgs{}, ui); err != nil {
 		t.Fatal(err)
+	}
+	if got := ui.asked.String(); got != "Which coding agent should vibest open? (saved as defaultVibestHarness)\n  1. claude\n  2. pi\nChoose [1]: " {
+		t.Fatalf("asked %q", got)
 	}
 	w.started(t, "pi", "")
 	data, _ := os.ReadFile(filepath.Join(w.env.Home, "vibest.json"))

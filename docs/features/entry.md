@@ -56,13 +56,13 @@ that a first run happened. A file with comments is left as it is, saying what to
 
 **Runtime.** On an interactive terminal outside any runtime's terminal, without `--runtime`, it uses `defaultVibestRuntime`
 when that runtime is available; otherwise it looks for runtimes: none offers to install herdr-core (`hc`)
-and starts it, one is taken (`Default runtime: herdr-core (the only one found)`), several are offered as a numbered list
+and starts it, one is taken (`defaultVibestRuntime: herdr-core (the only one found)`), several are offered as a numbered list
 in detection order (herdr-core first), and the choice is saved as `defaultVibestRuntime`. herdr-core is started with
 `hc server start` when it is installed but stopped, and the session's terminal is attached into this terminal with `hc attach`.
 
 **Harness.** vibestd decides it (H6), so the CLI sends the start without one; when vibestd answers that no harness was chosen,
 nothing was opened, and on an interactive terminal, inside a runtime's terminal or not, the CLI takes the only usable
-harness (`Default harness: claude (the only one found)`) or asks among several, saves it as `defaultVibestHarness` and starts
+harness (`defaultVibestHarness: claude (the only one found)`) or asks among several (`Which coding agent should vibest open? (saved as defaultVibestHarness)`), saves it and starts
 again with it. A harness that needs a change outside vibest first is listed as `(needs setup)`; choosing it shows and
 asks that change as `vibest harness setup <harness>` does, for that harness only, and declining it starts and saves nothing.
 When none can start it fails naming what to install.
