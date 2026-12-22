@@ -286,7 +286,8 @@ manifest round-trips.
    non-empty file with an older pre-v2 layout (missing `kv`, `event_sequence`, or `event.aggregate_id`), or one whose
    known migrations are all applied but which is missing an object of the current schema, is refused (`SchemaMismatch`)
    without changing its bytes; the message gives the way out, moving it aside with its `-wal` and `-shm` files while
-   vibestd is stopped. An object a pending migration adds is not required yet. A file whose `migration` table records an id unknown
+   vibestd is stopped. A file with a pending migration is checked only
+   for its `application_id`, its log and its migration ids: its tables are those of an earlier release. A file whose `migration` table records an id unknown
    to this vibest is refused with "was migrated by a newer vibest (migration …): run vibest upgrade". A file whose
    `migration` table lacks one of the baseline ids was last opened by a vibest older than 0.0.2-beta.17, which this
    vibest cannot upgrade: it is refused, its bytes unchanged, with the way out (install 0.0.2-beta.17, start it once,
@@ -297,11 +298,14 @@ manifest round-trips.
    cannot open the upgraded file.
 3. Under the write lock, `open` rechecks the schema and owner. A migrated database must have a matching
    `environment_id`; an unmigrated baseline must not already claim one. A normal reopen does not replay the log.
-   Pending migrations run in order in one transaction, recording each marker and checking the resulting schema.
-   Failure rolls back the transaction. The triggers protecting ledger rows stay in place.
+   Pending migrations run in order in one transaction, recording each marker; then every object is compared with the
+   current schema. Failure rolls back the transaction. The triggers protecting ledger rows stay in place.
 4. A change after the baseline adds `packages/core/src/database/migration/<timestamp>-<name>.ts` with an ID and
-   `up(tx, environmentId)`, registered in `migration.ts`. Update `schema.sql.ts` for fresh files too. Change
-   working tables, never old facts. The one exception is `20261214000000_execution_completed`: it rebuilds `execution`
+   `up(tx, environmentId)`, registered in `migration.ts`. It contains the text of the tables it creates and
+   takes no table from `schema.sql.ts`, which describes today's tables (oxlint). Update `schema.sql.ts` for fresh files
+   too. `packages/core/fakes/released-schemas.ts` holds the tables of each released shape, named by the first release
+   that had it, and a test upgrades each to the tables of a fresh file; add the last released shape there with the
+   migration that changes it. Change working tables, never old facts. The one exception is `20261214000000_execution_completed`: it rebuilds `execution`
    with the `completed` outcome (was `succeeded`) and renames the stored type `session.execution.succeeded` to
    `session.execution.completed`, lifting `event_no_update` only inside that transaction. For the owner migration, see [identity and storage](multi-environment.md#identity-and-storage).
    There are no down migrations. The migration table, not `user_version`, determines pending migrations.
