@@ -3,14 +3,9 @@ import { services as platformServices } from "@vibest/cli/vibestd/platform.bun"
 import { sqlite } from "@vibest/cli/vibestd/sqlite.bun"
 import { Bus, equalToReplay } from "@vibest/core/bus"
 import { open } from "@vibest/core/database/migration"
-import {
-  AUTOMATION_SCHEMA,
-  BASELINE_MIGRATIONS,
-  BASELINE_PROJECTION_SCHEMA,
-  LOG_SCHEMA,
-} from "@vibest/core/database/schema.sql"
 import { databaseWithBusAndSql, session, testIdentity } from "@vibest/core/fakes/db"
 import { tempDirectory } from "@vibest/core/fakes/directory"
+import { installReleased } from "@vibest/core/fakes/released-schemas"
 import { memorySqlite, memorySqlOnly } from "@vibest/core/fakes/sqlite"
 import { InboxStore } from "@vibest/core/inbox/store"
 import { IssueStore } from "@vibest/core/issue/store"
@@ -114,12 +109,7 @@ describe("Environment ownership", () => {
       const historicalId = "dddddddd-dddd-4ddd-8ddd-dddddddddddd"
 
       const legacy = yield* Effect.gen(function* () {
-        const sql = yield* SqlClient.SqlClient
-
-        for (const ddl of [...LOG_SCHEMA, ...BASELINE_PROJECTION_SCHEMA, ...AUTOMATION_SCHEMA]) yield* sql.unsafe(ddl)
-
-        for (const id of BASELINE_MIGRATIONS) yield* sql`INSERT INTO migration VALUES (${id},1)`
-        yield* sql`INSERT INTO kv VALUES ('event_log',${Q})`
+        const sql = yield* installReleased("0.0.2-beta.17", L)
         const append = appendTo(sql)
         yield* append(A, "session.created.3", { ...created, sessionId: A })
         yield* append(B, "session.inbox.enqueued.3", {

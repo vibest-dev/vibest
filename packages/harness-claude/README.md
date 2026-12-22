@@ -37,7 +37,7 @@ vibestd's unix socket `<VIBEST_HOME>/vibest.sock`; the plugin runs no `vibest` p
   module reads the box again every second while it waits, and asks for the messages again once the draft is gone. A
   `prompt.edit` hook would tell it at once, but it would run on every key the person types. When a `composer` or
   `bridge` prompt is the wake line, the module takes with `{ wake: <id> }`; vibestd answers every pending message once, only for the id it typed, and their text is attached
-  as context and reported accepted. Any other prompt takes nothing. The submit has to come from inside a hook's call stack: a
+  as context and reported accepted; the line itself is not reported as a prompt the person typed. Any other prompt takes nothing. The submit has to come from inside a hook's call stack: a
   submit from a clock callback would skip this module's own `prompt.submit` hook as re-entry. The render hook awaits
   the submit before it returns: Claude Code reads the call against the hooks still running when it arrives, and under
   load a hook that returned at once had often settled first, so its own `prompt.submit` hook was skipped the same way

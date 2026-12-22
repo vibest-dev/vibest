@@ -588,16 +588,21 @@ export function register(on: On) {
       if (event.origin.kind === "composer" || event.origin.kind === "bridge") initialPending = undefined
 
       if (!(await identity(host).catch(() => undefined))) return next(event)
+      const typed = event.origin.kind === "composer" || event.origin.kind === "bridge"
+      const wake = typed ? WAKE.exec(event.text.trim())?.[1] : undefined
+
+      const woken =
+        wake === undefined ? undefined : await post(host, TAKE_ROUTE, { wake }, REPORT_TRY_MS).catch(() => undefined)
+
+      if (woken?.status === 200 && isTaken(woken.body)) {
+        void reportTaken(host, woken.body)
+
+        return next({ ...event, context: [...(event.context ?? []), woken.body.content] })
+      }
+
       void reportTyped(host, event.text, event.origin.kind)
-      const wake = WAKE.exec(event.text.trim())?.[1]
 
-      if (wake === undefined || (event.origin.kind !== "composer" && event.origin.kind !== "bridge")) return next(event)
-      const woken = await post(host, TAKE_ROUTE, { wake }, REPORT_TRY_MS).catch(() => undefined)
-
-      if (woken?.status !== 200 || !isTaken(woken.body)) return next(event)
-      void reportTaken(host, woken.body)
-
-      return next({ ...event, context: [...(event.context ?? []), woken.body.content] })
+      return next(event)
     }
 
     const person = event.origin.kind === "composer" || event.origin.kind === "bridge"
