@@ -56,7 +56,7 @@ same vibest: every session starts with `VIBEST_CLI_PATH` set to it and its direc
 
 ## I15. Built-in skills over the CLI
 
-`vibest skill ls` prints the built-in skills (`a2ui`, `attention`, `automation`, `core`, `deep-research`, `delegate`, `mcp`, `pipeline`, `swarm`) as JSON, `vibest skill get <name>`
+`vibest skill ls` prints the built-in skills (`a2ui`, `attention`, `automation`, `brainstorm`, `bug-hunt`, `core`, `deep-research`, `delegate`, `mcp`, `pipeline`, `swarm`) as JSON, `vibest skill get <name>`
 prints one as Markdown. They are the skills of this vibest's version: the binary embeds them at compile time from
 `skills/`. It counts as working when
 the built binary, run from a directory outside any repository with a fresh `VIBEST_HOME` and no vibestd, lists the
