@@ -5,6 +5,7 @@ import { withHeaders } from "@vibest/client/unix-http"
 import { newSessionId, newUuid } from "@vibest/core/fakes/ids"
 import { until, untilVirtual } from "@vibest/core/fakes/observe"
 import { Inbox } from "@vibest/core/inbox"
+import { FakeRuntime } from "@vibest/plugin/fakes/fake-runtime"
 import { sessionHeaders } from "@vibest/protocol/protocol"
 import { Environment } from "@vibest/schema/environment"
 import { ENVIRONMENT_ID_HEADER } from "@vibest/schema/headers"
@@ -102,6 +103,7 @@ describe("a Send retried with the same request across environments", () => {
   it.effect("reaches A once, to the creator and past an ended session, also after the ack", () =>
     Effect.gen(function* () {
       const { a, b, entryId, asEntry } = yield* twoMachines()
+      yield* (yield* a.run(FakeRuntime)).seedAgent("main-pane")
 
       const ran = yield* asEntry(
         a.raw["server.session"]["session.run"]({
