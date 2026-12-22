@@ -289,7 +289,7 @@ for result reporting.
 
 ## 6. Environments
 
-Vibest owns environment connections, not runtime plugins. `vibest environment add <name> <target>` opens an SSH
+Vibest owns environment connections, not runtime plugins. `vibest environment add <name> --ssh <address>` opens an SSH
 pipe, checks `server.ping` and exchanges `remote.hello`. `vibest environment ls` reports the serving UUID and the
 peers it connects to, including the last reported runtimes and whether their terminals are visible here.
 

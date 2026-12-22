@@ -4,7 +4,9 @@ import { Duration, Effect, Option, type Scope } from "effect"
 import { type Cli, mirrorOf, profiles, said, sameTarget } from "./machines.ts"
 import { KIND, REMOTE_SESSION } from "./terminal-runtime.ts"
 
-type Event = VibestPlugin.Environment.Info
+type Event = VibestPlugin.Environment.Info & { readonly target: { readonly type: "ssh" } }
+
+const overSsh = (event: VibestPlugin.Environment.Info): event is Event => event.target.type === "ssh"
 
 const labelFor = (name: string, session: string) => `${name}/${session}`
 
@@ -160,6 +162,10 @@ export const mirror = (
   cli: Cli,
 ): Effect.Effect<void, never, Scope.Scope> =>
   Effect.gen(function* () {
-    yield* environment.hook("connect.after", (event) => connect(cli, event), { runtime: KIND })
-    yield* environment.hook("remove.after", (event) => remove(cli, event), { runtime: KIND })
+    yield* environment.hook("connect.after", (event) => (overSsh(event) ? connect(cli, event) : Effect.succeed([])), {
+      runtime: KIND,
+    })
+    yield* environment.hook("remove.after", (event) => (overSsh(event) ? remove(cli, event) : Effect.succeed([])), {
+      runtime: KIND,
+    })
   })
