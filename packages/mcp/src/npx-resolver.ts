@@ -1,19 +1,18 @@
 import { PrivateFile } from "@vibest/core/effect/private-file"
-import { Clock, Config, Duration, Effect, FileSystem, Match, Option, Path, Predicate, Schema, Stream } from "effect"
+import { Config, Duration, Effect, FileSystem, Match, Option, Path, Predicate, Schema, Stream } from "effect"
 import { ChildProcess, ChildProcessSpawner } from "effect/process"
 
 export * as NpxResolver from "./npx-resolver.ts"
 
-const CACHE_VERSION = 2
-const CACHE_TTL_MS = 24 * 60 * 60 * 1000
+const CACHE_VERSION = 3
 const FORCE_CACHE_TIMEOUT = Duration.seconds(30)
 const NPM_CONFIG_TIMEOUT = Duration.seconds(5)
-const EXACT_PACKAGE_VERSION_RE = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z][0-9A-Za-z.-]*)?(?:\+[0-9A-Za-z][0-9A-Za-z.-]*)?$/
+
+const EXACT_PACKAGE_SPEC_RE =
+  /^((?:@[^/@]+\/)?[^/@]+)@=?[vV]?(\d+\.\d+\.\d+(?:-[0-9A-Za-z][0-9A-Za-z.-]*)?(?:\+[0-9A-Za-z][0-9A-Za-z.-]*)?)$/
 
 const NpxCacheEntrySchema = Schema.Struct({
   resolvedBin: Schema.String,
-  resolvedAt: Schema.Number,
-  packageVersion: Schema.optional(Schema.String),
   isJs: Schema.Boolean,
 })
 
@@ -55,9 +54,9 @@ interface ParsedInvocation {
   readonly extraArgs: ReadonlyArray<string>
 }
 
-interface ParsedPackageSpec {
+interface ExactPackageSpec {
   readonly packageName: string
-  readonly exactVersion?: string
+  readonly version: string
 }
 
 type PackageFlag = { readonly skip: number; readonly value?: string } | "invalid" | undefined
@@ -168,43 +167,10 @@ export const parseNpmExecArgs = (args: ReadonlyArray<string>): ParsedInvocation 
   return { packageSpec, binName, extraArgs: after.slice(1) }
 }
 
-export const parsePackageSpec = (spec: string): ParsedPackageSpec | undefined => {
-  const trimmed = spec.trim()
+const parseExactPackageSpec = (spec: string): ExactPackageSpec | undefined => {
+  const [, packageName, version] = EXACT_PACKAGE_SPEC_RE.exec(spec.trim()) ?? []
 
-  if (!trimmed) return undefined
-  let packageName: string
-  let requestedVersion: string | undefined
-
-  if (trimmed.startsWith("@")) {
-    const slashIndex = trimmed.indexOf("/")
-
-    if (slashIndex < 0) return undefined
-    const atIndex = trimmed.lastIndexOf("@")
-
-    if (atIndex > slashIndex) {
-      packageName = trimmed.slice(0, atIndex)
-      requestedVersion = trimmed.slice(atIndex + 1)
-    } else {
-      packageName = trimmed
-    }
-  } else {
-    const atIndex = trimmed.indexOf("@")
-
-    if (atIndex >= 0) {
-      packageName = trimmed.slice(0, atIndex)
-      requestedVersion = trimmed.slice(atIndex + 1)
-    } else {
-      packageName = trimmed
-    }
-  }
-
-  if (!packageName) return undefined
-  const normalizedVersion = requestedVersion?.replace(/^=/, "").replace(/^v/i, "")
-
-  const exactVersion =
-    normalizedVersion !== undefined && EXACT_PACKAGE_VERSION_RE.test(normalizedVersion) ? normalizedVersion : undefined
-
-  return { packageName, ...(exactVersion !== undefined && { exactVersion }) }
+  return packageName && version ? { packageName, version } : undefined
 }
 
 const defaultBinName = (packageName: string): string => {
@@ -269,8 +235,7 @@ const findCachedPackageDir = (
   fs: FileSystem.FileSystem,
   path: Path.Path,
   cacheDir: string,
-  packageName: string,
-  exactVersion?: string,
+  { packageName, version }: ExactPackageSpec,
 ): Effect.Effect<string | undefined> =>
   Effect.gen(function* () {
     const npxDir = path.join(cacheDir, "_npx")
@@ -291,18 +256,9 @@ const findCachedPackageDir = (
 
     for (const entry of withMtime.toSorted((a, b) => b.mtime - a.mtime)) {
       const pkgDir = path.join(npxDir, entry.name, "node_modules", ...packagePathParts)
-      const packageJsonPath = path.join(pkgDir, "package.json")
-      const exists = yield* fs.exists(packageJsonPath).pipe(Effect.orElseSucceed(() => false))
+      const parsed = yield* readPackageJson(fs, path.join(pkgDir, "package.json"))
 
-      if (!exists) continue
-
-      if (exactVersion !== undefined) {
-        const parsed = yield* readPackageJson(fs, packageJsonPath)
-
-        if (Option.isNone(parsed) || parsed.value.version !== exactVersion) continue
-      }
-
-      return pkgDir
+      if (Option.isSome(parsed) && parsed.value.version === version) return pkgDir
     }
 
     return undefined
@@ -312,15 +268,11 @@ const resolveFromNpmCache = (
   fs: FileSystem.FileSystem,
   path: Path.Path,
   cacheDir: string,
-  packageSpec: string,
-  now: number,
+  packageSpec: ExactPackageSpec,
   binName?: string,
 ): Effect.Effect<NpxCacheEntry | undefined> =>
   Effect.gen(function* () {
-    const parsedSpec = parsePackageSpec(packageSpec)
-
-    if (!parsedSpec) return undefined
-    const packageDir = yield* findCachedPackageDir(fs, path, cacheDir, parsedSpec.packageName, parsedSpec.exactVersion)
+    const packageDir = yield* findCachedPackageDir(fs, path, cacheDir, packageSpec)
 
     if (!packageDir) return undefined
     const parsedPkg = yield* readPackageJson(fs, path.join(packageDir, "package.json"))
@@ -333,10 +285,10 @@ const resolveFromNpmCache = (
     let binRel: string | undefined
 
     if (Predicate.isString(pkg.bin)) {
-      chosenBinName = defaultBinName(parsedSpec.packageName)
+      chosenBinName = defaultBinName(packageSpec.packageName)
       binRel = pkg.bin
     } else {
-      const candidates = buildBinCandidates(parsedSpec.packageName, binName)
+      const candidates = buildBinCandidates(packageSpec.packageName, binName)
 
       for (const candidate of candidates) {
         const value = pkg.bin[candidate]
@@ -376,12 +328,7 @@ const resolveFromNpmCache = (
 
     const isJs = yield* detectJsBinary(fs, path, resolvedBin)
 
-    return {
-      resolvedBin,
-      resolvedAt: now,
-      ...(pkg.version !== undefined && { packageVersion: pkg.version }),
-      isJs,
-    }
+    return { resolvedBin, isJs }
   })
 
 const detectNpmCacheDir = (
@@ -496,25 +443,21 @@ export const resolve = Effect.fn("NpxResolver.resolve")(function* (
   )
 
   if (!parsed) return undefined
-  const packageSpec = parsePackageSpec(parsed.packageSpec)
+  const packageSpec = parseExactPackageSpec(parsed.packageSpec)
+
+  if (!packageSpec) return undefined
   const cacheKey = JSON.stringify([options.command, parsed.packageSpec, parsed.binName ?? ""])
-  const now = yield* Clock.currentTimeMillis
   const cache = yield* loadCache(fs, path, options.vibestHome)
   const cached = cache?.entries[cacheKey]
 
-  if (
-    cached &&
-    now - cached.resolvedAt < CACHE_TTL_MS &&
-    (!packageSpec?.exactVersion || cached.packageVersion === packageSpec.exactVersion) &&
-    (yield* fs.exists(cached.resolvedBin).pipe(Effect.orElseSucceed(() => false)))
-  ) {
+  if (cached && (yield* fs.exists(cached.resolvedBin).pipe(Effect.orElseSucceed(() => false)))) {
     return { binPath: cached.resolvedBin, extraArgs: parsed.extraArgs, isJs: cached.isJs }
   }
 
   const npmCacheDir = yield* detectNpmCacheDir(options.spawner, options.npmCacheDir)
 
   if (!npmCacheDir) return undefined
-  const resolved = yield* resolveFromNpmCache(fs, path, npmCacheDir, parsed.packageSpec, now, parsed.binName)
+  const resolved = yield* resolveFromNpmCache(fs, path, npmCacheDir, packageSpec, parsed.binName)
 
   if (resolved) {
     yield* saveCacheEntry(fs, path, options.vibestHome, cacheKey, resolved)
@@ -525,7 +468,7 @@ export const resolve = Effect.fn("NpxResolver.resolve")(function* (
   if (options.populateOnMiss === false) return undefined
   yield* populateNpmCache(parsed.packageSpec, options.spawner)
 
-  const afterInstall = yield* resolveFromNpmCache(fs, path, npmCacheDir, parsed.packageSpec, now, parsed.binName)
+  const afterInstall = yield* resolveFromNpmCache(fs, path, npmCacheDir, packageSpec, parsed.binName)
 
   if (!afterInstall) return undefined
   yield* saveCacheEntry(fs, path, options.vibestHome, cacheKey, afterInstall)

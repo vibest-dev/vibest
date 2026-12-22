@@ -20,7 +20,7 @@ const files = Layer.mergeAll(BunFileSystem.layer, BunPath.layer)
 const decodeServerName = Schema.decodeUnknownSync(Mcp.ServerName)
 
 describe("NpxResolver", () => {
-  it("resolves cached _npx JS binary directly, caches in vibestHome, and invalidates on exact semver mismatch", async () => {
+  it("starts npm's cached copy only for an exact version; a tag, a range or no version stays with npx", async () => {
     await withTempDirAsync("vibest-mcp-unit-", async (root) => {
       const vibestHome = path.join(root, "vibest-home")
       const npmCache = path.join(root, "npm-cache")
@@ -72,6 +72,18 @@ describe("NpxResolver", () => {
       )
 
       expect(wrongVersion).toBeUndefined()
+
+      for (const spec of ["@acme/mcp-demo", "@acme/mcp-demo@latest", "@acme/mcp-demo@^1.2.0"]) {
+        const args = ["-y", spec, "--port", "8080"]
+
+        expect(
+          await Effect.runPromise(
+            NpxResolver.rewriteCommand({ command: "npx", args, vibestHome, npmCacheDir: npmCache }).pipe(
+              Effect.provide(files),
+            ),
+          ),
+        ).toEqual({ command: "npx", args, resolved: false })
+      }
     })
   })
 })
