@@ -1,3 +1,9 @@
+import { activeProjectMember } from "@vibest/state/project-groups"
+
+import type { FocusedVibestSession, Selected } from "./focus-target.ts"
+import { githubRepositories } from "./github-pull.ts"
+import type { StartPlace } from "./project-page.ts"
+
 export interface Worktree {
   readonly path: string
   readonly branch: string | null
@@ -49,4 +55,42 @@ export interface Place {
   readonly on: string | null
   readonly wanted: string
   readonly owners: readonly OwnerSession[]
+}
+
+export const placeIn = (chosen: Selected, focus: FocusedVibestSession | null, page: StartPlace | undefined) => {
+  const session = focus?.group.key === chosen.group.key ? focus.session : chosen.top
+
+  const member = page
+    ? chosen.group.members.find(
+        (m) => m.environmentId === page.environmentId && m.project.project.projectId === page.projectId,
+      )
+    : activeProjectMember(chosen.group, session)
+
+  if (!member || member.machine === undefined) return null
+
+  const { directory: root, repositories } = member.project.project
+  const wanted = session?.session.directory ?? root
+
+  const owners = chosen.group.sessions
+    .filter(
+      (s) =>
+        s.session.environmentId === member.environmentId && s.session.projectId === member.project.project.projectId,
+    )
+    .map((s) => ({ directory: s.session.directory, title: s.session.title }))
+
+  const project = JSON.stringify([member.environmentId, root, member.machine])
+
+  return {
+    session: session?.session,
+    projectId: member.project.project.projectId,
+    environmentId: member.environmentId,
+    project,
+    key: JSON.stringify([project, wanted]),
+    root,
+    repositories: repositoriesOf(repositories.map((r) => r.path)),
+    github: githubRepositories(repositories),
+    on: member.machine,
+    wanted,
+    owners,
+  }
 }
