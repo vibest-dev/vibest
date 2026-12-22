@@ -158,7 +158,7 @@ export default class Spaces {
     const sp = spaces()
     for (const s of sp) if (!this.shown.has(s.id)) this.born[s.id] ??= now
     const due = this.due(now, sp, panes())
-    if (due.size) this.refreshGit(due, cx)
+    if (due.size || this.pending.size) this.refreshGit(due, cx)
     if (sp.some((s) => !this.shown.has(s.id)) || this.orderingDue(now)) cx.notify()
   }
 
@@ -358,7 +358,8 @@ export default class Spaces {
           const mine = JSON.stringify([null, repo])
           const keys = Object.keys(this.git).filter((k) => this.git[k]?.repo === mine)
           if (!keys.length) break
-          this.refreshGit(keys, cx)
+          if (window()?.visible) this.refreshGit(keys, cx)
+          else for (const k of keys) this.pending.add(k)
           current = watchFolder(repo)
           this.watching.set(repo, current)
         }
