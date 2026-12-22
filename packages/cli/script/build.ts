@@ -185,7 +185,7 @@ const irohAddonPlugin = ({ os, cpu, libc }: PlatformTarget): BunPlugin => {
     name: "vibest-iroh-addon",
     setup(build) {
       build.onResolve({ filter: /^@number0\/iroh-/ }, ({ path }) =>
-        path === addon ? undefined : { path, external: true },
+        path === addon || path.startsWith(`${addon}/`) ? undefined : { path, external: true },
       )
     },
   }
