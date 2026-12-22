@@ -296,6 +296,16 @@ describe("runtime-herdr machines: locate", () => {
       }),
   )
 
+  it.effect("an environment added by code gets a note and herdr is not asked", () =>
+    Effect.gen(function* () {
+      const herdr = fake({}, [profile()])
+      const found = yield* locate(herdr.cli, { ...peer, target: undefined }, new Map([[SESSION, there]]))
+      assert.isFalse(found.missing)
+      assert.include(found.note!, "herdr shows only machines added over SSH")
+      assert.lengthOf(herdr.calls, 0)
+    }),
+  )
+
   it.effect("a disabled profile and a failing herdr give a note, not missing", () =>
     Effect.gen(function* () {
       const asked = new Map<string, HerdrTerminal>([[SESSION, there]])
