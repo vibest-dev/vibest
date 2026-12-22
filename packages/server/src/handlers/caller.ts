@@ -164,14 +164,17 @@ export const make = Effect.gen(function* () {
           ),
     )
 
-  const userOnly = (method: string) =>
+  const userOnly = (
+    method: string,
+    why = "shows the person's own files as they are, so only the user may call it: read files and git state in your own shell",
+  ) =>
     Effect.flatMap(Caller, (c) =>
       callingSession(c) === undefined
         ? Effect.void
         : Effect.fail(
             new Forbidden({
               method,
-              message: `${method} shows the person's own files as they are, so only the user may call it: read files and git state in your own shell`,
+              message: `${method} ${why}`,
             }),
           ),
     )

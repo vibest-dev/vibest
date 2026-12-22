@@ -1,0 +1,196 @@
+import { assert, describe, it } from "@effect/vitest"
+import { IrohNet } from "@vibest/cli/fakes/iroh-fakes"
+import { entryOn, failureTag, repoStack } from "@vibest/cli/fakes/machines-fakes"
+import { PIPE_BASE, pipeHttpClient } from "@vibest/client/pipe"
+import { InviteCode } from "@vibest/core/environment/invite-code"
+import { newUuid } from "@vibest/core/fakes/ids"
+import { until } from "@vibest/core/fakes/observe"
+import { GENERATION, peerHeaders } from "@vibest/protocol/protocol"
+import { Environment } from "@vibest/schema/environment"
+import { VIA_HEADER, viaOf } from "@vibest/schema/headers"
+import { Guests } from "@vibest/server/environment/guests"
+import { Iroh } from "@vibest/server/environment/iroh"
+import { Effect, Schema } from "effect"
+import { HttpClientRequest } from "effect/http"
+import { TestClock } from "effect/testing"
+
+type Stack = Effect.Success<ReturnType<typeof repoStack>>
+
+const NAME = Environment.Name.make("mb")
+const stackOn = (net: IrohNet) => repoStack(undefined, { iroh: net.bind })
+const invite = (on: Stack) => on.cli(on.raw["server.environment"]["environment.invite"]())
+const listed = (on: Stack) => on.cli(on.raw["server.environment"]["environment.list"]({}))
+
+const add = (on: Stack, code: string, name = NAME) =>
+  on.cli(on.raw["server.environment"]["environment.add"]({ payload: { name, target: { type: "iroh", code } } }))
+
+const revoke = (on: Stack, environmentId: Environment.Id) =>
+  on.cli(on.raw["server.environment"]["environment.revoke"]({ params: { environmentId } }))
+
+const paired = Effect.gen(function* () {
+  const net = new IrohNet()
+  const a = yield* stackOn(net)
+  const b = yield* stackOn(net)
+  const { code } = yield* invite(b)
+  yield* add(a, code)
+
+  return { net, a, b, code, peer: InviteCode.decode(code)! }
+})
+
+const keyOf = (fill: number) => new Uint8Array(32).fill(fill)
+
+const stranger = (net: IrohNet, fill = 7) => net.bind({ secretKey: keyOf(fill), relays: [] })
+
+const redeemAs = (
+  endpoint: Iroh.Endpoint,
+  invite: InviteCode.Invite,
+  input: { readonly environmentId?: string; readonly generation?: number; readonly secret?: string } = {},
+) =>
+  Effect.gen(function* () {
+    const connection = yield* endpoint.connect(invite, "redeem")
+    const socket = yield* connection.socket
+    const reader = yield* socket.reader
+    const writer = yield* socket.writer
+    yield* writer.write(
+      `${JSON.stringify({ secret: invite.secret, environmentId: newUuid(), name: "x", generation: GENERATION, ...input })}\n`,
+    )
+
+    return yield* Iroh.readLine(reader).pipe(
+      Effect.flatMap(Schema.decodeUnknownEffect(Iroh.Redeemed)),
+      Effect.map((answer) => answer.type),
+      Effect.catch(() => Effect.map(connection.closed, ({ refused }) => (refused ? "closed" : "lost"))),
+    )
+  }).pipe(Effect.scoped)
+
+describe("environments added by an invite code", () => {
+  it.effect("an invite pairs two environments and is spent; the target shows no key or relay", () =>
+    Effect.gen(function* () {
+      const { net, a, b, code } = yield* paired
+      const [environment] = (yield* listed(a)).data
+      assert.deepInclude(environment, { environmentId: b.id, name: NAME, status: "connected" })
+      assert.deepStrictEqual(environment!.target, { type: "iroh" })
+      const [guest] = (yield* until(listed(b), ({ guests }) => guests[0]?.connected === true)).guests
+      assert.strictEqual(guest!.environmentId, a.id)
+      const c = yield* stackOn(net)
+      const refused = yield* Effect.flip(add(c, code))
+      assert.strictEqual(refused._tag, "EnvironmentUnavailable")
+      assert.include(refused.message, "used, expired or wrong")
+      assert.strictEqual(failureTag(yield* Effect.exit(add(a, code))), "EnvironmentAlreadyAdded")
+      assert.strictEqual(failureTag(yield* Effect.exit(add(c, code.slice(0, 60)))), "EnvironmentFailed")
+    }),
+  )
+
+  it.effect("iroh starts only for a guest, a live invite or an environment added by code", () =>
+    Effect.gen(function* () {
+      const net = new IrohNet()
+      const b = yield* stackOn(net)
+      yield* listed(b)
+      assert.lengthOf(net.bound, 0)
+      yield* invite(b)
+      assert.lengthOf(net.bound, 1)
+    }),
+  )
+
+  it.effect("a guest is served only what names it in via, including server.stop and environment.invite", () =>
+    Effect.gen(function* () {
+      const { net, b, peer } = yield* paired
+      const guestId = Environment.Id.make(newUuid())
+      const endpoint = yield* stranger(net)
+      const { code } = yield* invite(b)
+      assert.strictEqual(yield* redeemAs(endpoint, InviteCode.decode(code)!, { environmentId: guestId }), "accepted")
+      const connection = yield* endpoint.connect(peer, "pipe")
+      const http = yield* Effect.flatMap(connection.socket, pipeHttpClient)
+
+      const status = (method: "GET" | "POST", path: string, headers: Readonly<Record<string, string>>) =>
+        http
+          .execute(HttpClientRequest.make(method)(`${PIPE_BASE}${path}`).pipe(HttpClientRequest.setHeaders(headers)))
+          .pipe(Effect.map((response) => response.status))
+
+      const calls = [
+        ["POST", "/api/server/stop"],
+        ["POST", "/api/environment/invite"],
+        ["POST", "/api/remote/hello"],
+        ["GET", "/api/environment"],
+      ] as const
+
+      const other = newUuid()
+
+      for (const [method, path] of calls)
+        for (const headers of [
+          {},
+          peerHeaders(other),
+          { ...peerHeaders(guestId), [VIA_HEADER]: `${viaOf(guestId)}, ${viaOf(other)}` },
+        ])
+          assert.strictEqual(yield* status(method, path, headers), 403, path)
+      assert.strictEqual(yield* status("POST", "/api/environment/invite", peerHeaders(guestId)), 403)
+      assert.strictEqual(yield* status("GET", "/api/server/ping", {}), 200)
+    }),
+  )
+
+  it.effect("a key that is no guest is closed before any request, and accepting goes on", () =>
+    Effect.gen(function* () {
+      const { net, b, peer } = yield* paired
+      const endpoint = yield* stranger(net)
+      const connection = yield* endpoint.connect(peer, "pipe")
+      assert.isTrue((yield* connection.closed).refused)
+      assert.strictEqual(yield* redeemAs(endpoint, peer), "closed")
+      const { code } = yield* invite(b)
+      assert.strictEqual(yield* redeemAs(endpoint, InviteCode.decode(code)!), "accepted")
+    }),
+  )
+
+  it.effect("a code needs its secret, its time and the same generation; a refused try does not spend it", () =>
+    Effect.gen(function* () {
+      const net = new IrohNet()
+      const b = yield* stackOn(net)
+      const endpoint = yield* stranger(net)
+      const live = InviteCode.decode((yield* invite(b)).code)!
+      assert.strictEqual(yield* redeemAs(endpoint, live, { secret: "00".repeat(32) }), "closed")
+      assert.strictEqual(yield* redeemAs(endpoint, live, { generation: GENERATION + 1 }), "mismatch")
+      assert.strictEqual(yield* redeemAs(endpoint, live), "accepted")
+      const late = InviteCode.decode((yield* invite(b)).code)!
+      yield* TestClock.adjust(Guests.INVITE_TTL)
+      assert.strictEqual(yield* redeemAs(yield* stranger(net, 8), late), "closed")
+    }),
+  )
+
+  it.effect("a guest's key and UUID stay together until it is revoked", () =>
+    Effect.gen(function* () {
+      const { net, a, b, peer } = yield* paired
+      const { code } = yield* invite(b)
+      const live = InviteCode.decode(code)!
+      assert.strictEqual(yield* redeemAs(yield* stranger(net), live, { environmentId: a.id }), "refused")
+      yield* revoke(b, a.id)
+      assert.strictEqual(yield* redeemAs(yield* stranger(net), live, { environmentId: a.id }), "accepted")
+      assert.strictEqual(live.publicKey, peer.publicKey)
+    }),
+  )
+
+  it.effect("revoke closes the connection at once and refuses the next one", () =>
+    Effect.gen(function* () {
+      const { a, b } = yield* paired
+      yield* until(listed(b), ({ guests }) => guests[0]?.connected === true)
+      assert.strictEqual((yield* revoke(b, a.id)).environmentId, a.id)
+      assert.lengthOf((yield* listed(b)).guests, 0)
+      const [lost] = (yield* until(listed(a), ({ data }) => data[0]?.status !== "connected")).data
+      assert.notStrictEqual(lost!.status, "connected")
+      assert.strictEqual(failureTag(yield* Effect.exit(revoke(b, a.id))), "GuestNotFound")
+    }),
+  )
+
+  it.effect("an agent session can neither invite nor revoke", () =>
+    Effect.gen(function* () {
+      const { a, b } = yield* paired
+      const { asEntry } = yield* entryOn(b)
+      const environments = b.raw["server.environment"]
+      assert.strictEqual(failureTag(yield* Effect.exit(asEntry(environments["environment.invite"]()))), "Forbidden")
+      assert.strictEqual(
+        failureTag(
+          yield* Effect.exit(asEntry(environments["environment.revoke"]({ params: { environmentId: a.id } }))),
+        ),
+        "Forbidden",
+      )
+      assert.lengthOf((yield* listed(b)).guests, 1)
+    }),
+  )
+})

@@ -5,19 +5,33 @@ import { pageReply } from "@vibest/schema/page"
 import { Effect } from "effect"
 import { HttpApiBuilder } from "effect/http-api"
 
+import { Guests } from "../environment/guests.ts"
 import { Load } from "../environment/load.ts"
+import * as CallerChecks from "./caller.ts"
+
+const CONTROL = "decides who controls this machine, so only the user may call it: ask the user to run it"
 
 export const EnvironmentHandler = HttpApiBuilder.group(VibestApi, "server.environment", (handlers) =>
   Effect.gen(function* () {
     const environments = yield* Environments.Service
     const load = yield* Load.Service
     const self = yield* Identity.Service
+    const guests = yield* Guests.Service
+    const { userOnly } = yield* CallerChecks.Service
 
     return handlers
       .handle("environment.list", () =>
-        Effect.map(environments.listing, (data) => ({ ...pageReply({ data }), environmentId: self.id })),
+        Effect.map(Effect.all([environments.listing, guests.list]), ([data, guests]) => ({
+          ...pageReply({ data }),
+          environmentId: self.id,
+          guests,
+        })),
       )
       .handle("environment.add", ({ payload: { name, target } }) => environments.add(name, target))
+      .handle("environment.invite", () => userOnly("environment.invite", CONTROL).pipe(Effect.andThen(guests.invite())))
+      .handle("environment.revoke", ({ params: { environmentId } }) =>
+        userOnly("environment.revoke", CONTROL).pipe(Effect.andThen(guests.revoke(environmentId))),
+      )
       .handle("experimental.environment.load", () => load.read())
       .handle("environment.connect", ({ params: { environmentId } }) => environments.connect(environmentId))
       .handle("environment.remove", ({ params: { environmentId } }) => environments.remove(environmentId))
