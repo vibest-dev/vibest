@@ -383,6 +383,8 @@ const olderAgents = async (w: World, tag: string, link: string, given: Record<st
       await idleStoppedThenWoken(w, id, pid!, async (args) => {
         const sent = await run(args)
         expect(sent.code === 0, `vibest send to ${id} after the update: ${out(sent)}`)
+
+        return sent.stdout
       })
 
     for (const [name, row, now, pane] of [

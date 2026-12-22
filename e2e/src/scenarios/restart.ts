@@ -75,7 +75,7 @@ export const idleStoppedThenWoken = async (
   w: World,
   id: string,
   oldPid: number,
-  send: (args: ReadonlyArray<string>) => Promise<unknown>,
+  send: (args: ReadonlyArray<string>) => Promise<string>,
 ) => {
   await stoppedForRestart(w, id, oldPid)
   expect(continueRows(w, id) === 0, `the idle session ${id} was sent the continue message`)
