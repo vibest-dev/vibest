@@ -250,6 +250,7 @@ export const dial = (
           message: refused
             ? `${name} no longer accepts this environment; remove it here, then add it again with a new code from vibest environment invite on ${name}`
             : `the connection to ${name} closed: ${message}`,
+          ...(refused && { stop: "refused" as const }),
         }),
     ),
     upgrade: () => `run vibest upgrade on ${name}`,

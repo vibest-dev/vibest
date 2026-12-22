@@ -52,11 +52,10 @@ const redeemAs = (
     const socket = yield* connection.socket
     const reader = yield* socket.reader
     const writer = yield* socket.writer
-    yield* writer.write(
-      `${JSON.stringify({ secret: invite.secret, environmentId: newUuid(), name: "x", generation: GENERATION, ...input })}\n`,
-    )
+    const asked = { secret: invite.secret, environmentId: newUuid(), name: "x", generation: GENERATION, ...input }
 
-    return yield* Iroh.readLine(reader).pipe(
+    return yield* writer.write(`${JSON.stringify(asked)}\n`).pipe(
+      Effect.andThen(Iroh.readLine(reader)),
       Effect.flatMap(Schema.decodeUnknownEffect(Iroh.Redeemed)),
       Effect.map((answer) => answer.type),
       Effect.catch(() => Effect.map(connection.closed, ({ refused }) => (refused ? "closed" : "lost"))),
@@ -174,7 +173,8 @@ describe("environments added by an invite code", () => {
       assert.strictEqual((yield* revoke(b, a.id)).environmentId, a.id)
       assert.lengthOf((yield* listed(b)).guests, 0)
       const [lost] = (yield* until(listed(a), ({ data }) => data[0]?.status !== "connected")).data
-      assert.notStrictEqual(lost!.status, "connected")
+      assert.strictEqual(lost!.status, "unreachable")
+      assert.include(lost!.why ?? "", "no longer accepts this environment")
       assert.strictEqual(failureTag(yield* Effect.exit(revoke(b, a.id))), "GuestNotFound")
     }).pipe(Effect.provide(services)),
   )

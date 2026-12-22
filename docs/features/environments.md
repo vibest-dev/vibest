@@ -29,7 +29,8 @@ asks for the code in the terminal, so it stays out of the shell's history; witho
 - It pairs one direction: A reaches B. For the other direction, invite from A as well.
 - Only the user can invite or revoke. An agent's session, a CodeMode script and another environment are refused.
 - `vibest environment ls` on B lists A under `guests`. `vibest environment revoke <uuid>` there forgets A, closes its
-  connection at once and refuses the next one. `vibest environment remove <uuid>` on A forgets B only on A.
+  connection at once and refuses the next one; A then shows B as `unreachable` and stops trying.
+  `vibest environment remove <uuid>` on A forgets B only on A.
 - After either side restarts, A reconnects by itself and queued messages arrive as in M2.
 - `vibest environment upgrade`, `vibest environment login` and `--install` work over SSH only and say what to do instead.
 - B's terminals do not show in A's hc or herdr. `vibest read --environment-id <uuid>` still shows a session's screen.

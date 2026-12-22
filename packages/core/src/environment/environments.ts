@@ -413,9 +413,12 @@ const make = Effect.gen(function* () {
           onFailure: (cause) => (Cause.hasInterruptsOnly(cause) ? Effect.interrupt : Effect.void),
         }),
         Effect.andThen(Effect.sleep(EXIT_WAIT)),
+        Effect.as(undefined),
       )
 
-      yield* link.exited.pipe(Effect.raceFirst(outbox))
+      const ended = yield* link.exited.pipe(Effect.raceFirst(outbox))
+
+      if (ended?.stop === "refused") return yield* ended
 
       return yield* new EnvironmentDown({ message: `${row.name} dropped the line`, held: true })
     }).pipe(Effect.scoped)
@@ -457,6 +460,8 @@ const make = Effect.gen(function* () {
           why: down.message,
           kind: down.stop === "different" ? undefined : kind,
         })
+
+        if (down.stop === "refused") return
         yield* Effect.sleep(backoff)
         backoff = Duration.min(Duration.times(backoff, 2), RETRY_MAX)
       }

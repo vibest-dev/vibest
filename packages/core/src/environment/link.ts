@@ -48,7 +48,7 @@ export const EXIT_WAIT = Duration.seconds(1)
 
 export class EnvironmentDown extends Schema.TaggedError<EnvironmentDown>()("EnvironmentDown", {
   message: Schema.String,
-  stop: Schema.optional(Schema.Literals(["mismatch", "different", "login"])),
+  stop: Schema.optional(Schema.Literals(["mismatch", "different", "login", "refused"])),
   held: Schema.optional(Schema.Boolean),
 }) {}
 
@@ -91,7 +91,7 @@ export interface Link {
   readonly version: string
   readonly advice: string
   readonly offered: ReadonlySet<string>
-  readonly exited: Effect.Effect<void>
+  readonly exited: Effect.Effect<EnvironmentDown>
   readonly run: (
     input: RemoteRunInput,
     caller: Caller,

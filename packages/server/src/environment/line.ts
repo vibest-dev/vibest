@@ -96,7 +96,9 @@ const make = Effect.gen(function* () {
       const gone = Effect.flatMap(dialed.ended, (reason) => Effect.fail(reason))
 
       const opening = <A, E extends { readonly message: string }>(call: Effect.Effect<A, E>) =>
-        Effect.raceFirst(call, gone).pipe(Effect.mapError((e) => new EnvironmentDown({ message: e.message })))
+        Effect.raceFirst(call, gone).pipe(
+          Effect.mapError((e) => (e instanceof EnvironmentDown ? e : new EnvironmentDown({ message: e.message }))),
+        )
 
       const http = yield* Effect.raceFirst(pipeHttpClient(dialed.socket), gone).pipe(
         Effect.catch((e) => {
@@ -233,7 +235,7 @@ const make = Effect.gen(function* () {
         offered,
         version: ping.version,
         advice: advice(dialed.upgrade(environmentId), ping.version, here),
-        exited: Effect.asVoid(dialed.ended),
+        exited: dialed.ended,
         run: (input, caller) =>
           call(withHeaders(client["server.remote"]["remote.run"]({ payload: input }), peer(caller))),
         link: (edges) => call(withHeaders(client["server.remote"]["remote.link"]({ payload: { edges } }), peer())),
