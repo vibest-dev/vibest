@@ -11,7 +11,6 @@ import { button, readable } from "../../shared/controls.ts"
 import { harnessVisual } from "../../shared/harness-visual.ts"
 import { projectGroups } from "../../shared/hc-tabs.ts"
 import type { HubAutomation, HubData, HubPage } from "../../shared/hub-data.ts"
-import { HubFeed } from "../../shared/hub-feed.ts"
 import { iconButton } from "../../shared/icon-button.ts"
 import { findNode } from "../../shared/layout-tree.ts"
 import { liveLayout } from "../../shared/live-layout.ts"
@@ -40,6 +39,7 @@ import {
   SharedVibestState,
   stepAutomation,
 } from "../../shared/vibest-source.ts"
+import { viewState } from "../../shared/view-state.ts"
 import { drawnUi, mountUi, releaseUi, type ShownUi } from "./attention-card.ts"
 import { layout, type Surface, surfaceOf } from "./attention-ui.ts"
 import {
@@ -125,9 +125,14 @@ const STEP_VERB = new Map<AutomationStep, string>([
   ["run", "run"],
 ])
 
+const hubData = (): HubData | null => {
+  const stored = viewState.hub.get()
+
+  return stored === null ? null : { ...stored, attention: viewState.attention.get() }
+}
+
 export default class Hub extends View {
   feed: SharedVibestState
-  hub: HubFeed
   busy: Set<string>
   tiles: ProjectTiles
   cx: AsyncContext
@@ -140,7 +145,6 @@ export default class Hub extends View {
 
   init(_props: Record<string, never>, cx: AsyncContext): void {
     this.feed = new SharedVibestState()
-    this.hub = new HubFeed()
     this.busy = new Set()
     this.cx = cx
     this.tiles = new ProjectTiles(cx)
@@ -875,7 +879,7 @@ export default class Hub extends View {
           .h_full()
           .gap(SECTION_GAP * 2)
           .child(blurb)
-          .children(this.content(t, page, this.hub.data, state)),
+          .children(this.content(t, page, hubData(), state)),
       )
 
     const sidebarHidden = Boolean(findNode(liveLayout(), "sidebar")?.hidden)

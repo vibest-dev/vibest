@@ -26,7 +26,7 @@ export type TerminalSchema<T> = Schema.Codec<T, TerminalTarget>
 
 export interface Remote {
   readonly environmentName: string
-  readonly target: string
+  readonly target: string | undefined
   readonly link: Readonly<Record<string, string>>
 }
 

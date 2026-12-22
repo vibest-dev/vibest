@@ -26,16 +26,43 @@ import {
   StableCallerMiddleware,
   StableSchemaErrorMiddleware,
 } from "@vibest/protocol/middleware"
-import { Environment } from "@vibest/schema/environment"
+import { Environment, type EnvironmentUpgradeFailed } from "@vibest/schema/environment"
 import { Layout } from "@vibest/schema/layout"
+import type { Server } from "@vibest/schema/server"
+import { Iroh } from "@vibest/server/environment/iroh"
 import { CallerGuardsLive } from "@vibest/server/gates"
 import { Effect, Layer, Schema, Stream } from "effect"
 import { Etag, HttpPlatform, HttpRouter, type HttpServerResponse } from "effect/http"
 import { HttpApi, HttpApiBuilder } from "effect/http-api"
 
-export const makeStack = (net: Net, plugins: ReadonlyArray<Plugin.Plugin> = []) =>
+export const irohOver =
+  (net: Net, host: string): Iroh.Bind["Service"] =>
+  () =>
+    Effect.succeed({
+      publicKey: "a".repeat(64),
+      relay: Effect.succeed("https://relay.example/"),
+      incoming: Stream.never,
+      connect: ({ publicKey }, protocol) =>
+        net
+          .transport()([host, "connect"])
+          .pipe(
+            Effect.map(({ socket, exited }) => ({
+              publicKey,
+              protocol,
+              socket: Effect.succeed(socket),
+              closed: Effect.map(exited, ({ stderr }) => ({ refused: false, message: stderr })),
+              refuse: () => Effect.void,
+            })),
+            Effect.mapError((e) => new Iroh.IrohFailed({ message: e.message })),
+          ),
+    })
+
+export const makeStack = (net: Net, plugins: ReadonlyArray<Plugin.Plugin> = [], iroh?: Iroh.Bind["Service"]) =>
   Effect.gen(function* () {
-    const context = yield* Layer.build(served({ transport: net.transport(), plugins }))
+    const context = yield* Layer.build(
+      served({ transport: net.transport(), plugins, ...(iroh !== undefined && { iroh }) }),
+    )
+
     const run = <A, E, R>(effect: Effect.Effect<A, E, R>) => Effect.provideContext(effect, context)
     const layout = yield* run(Layout)
     const raw = yield* connect(layout.socket)
@@ -55,6 +82,8 @@ const FakeRemoteApi = HttpApi.make("fake-remote")
 export const fakeRemoteSocket = (options: {
   readonly generation?: number | undefined
   readonly version: string
+  readonly upgrade?: (input: Server.UpgradeInput) => Effect.Effect<void, EnvironmentUpgradeFailed>
+  readonly hello?: Effect.Effect<void>
   readonly events?: boolean
   readonly id?: string
   readonly subscribe?: (id: Environment.Id) => Stream.Stream<unknown, EventDeliveryFailed>
@@ -75,6 +104,9 @@ export const fakeRemoteSocket = (options: {
           }),
         )
         .handle("server.stop", () => Effect.die("unused"))
+        .handle("server.upgrade", ({ payload }) =>
+          Effect.as((options.upgrade ?? (() => Effect.die("unused")))(payload), { version: payload.version }),
+        )
         .handle("experimental.server.concurrency", () => Effect.die("unused"))
         .handle("experimental.server.requests", () => Effect.die("unused")),
     )
@@ -82,7 +114,12 @@ export const fakeRemoteSocket = (options: {
     const remoteHandlers = HttpApiBuilder.group(FakeRemoteApi, "server.remote", (handlers) =>
       handlers
         .handle("remote.hello", () =>
-          Effect.succeed({ environmentId: remoteId, name: "legacy-box", version: options.version, runtimes: [] }),
+          Effect.as(options.hello ?? Effect.void, {
+            environmentId: remoteId,
+            name: "legacy-box",
+            version: options.version,
+            runtimes: [],
+          }),
         )
         .handle("remote.outbox", () => Effect.succeed(Stream.never))
         .handle("remote.ack", () => Effect.void)

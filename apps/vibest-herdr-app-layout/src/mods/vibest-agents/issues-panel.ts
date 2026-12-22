@@ -211,7 +211,7 @@ const heading = (t: Theme, g: IssueGroup, ui: InspectorUi): Element => {
     .gap(INLINE_GAP)
     .items_center()
     .rounded(RADIUS)
-    .bg(t.hover)
+    .when(!board || g.folded, (el) => el.bg(t.hover))
     .text_size(SECTION)
     .hover((s) => s.bg(hoverFill(t)))
     .cursor_pointer()

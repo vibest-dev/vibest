@@ -7,7 +7,7 @@ import type { AsyncContext, Context } from "gpui-kit"
 import { notify, readTextFile } from "herdr"
 
 import { isMarkdown } from "../../shared/file-editor.ts"
-import { issuesShownAt } from "../../shared/panel-tabs.ts"
+import { panelShownAt } from "../../shared/panel-tabs.ts"
 import { linkedSession, updateIssue } from "../../shared/vibest-source.ts"
 import { artifactHeading, IssueDetails, type IssueFilter } from "./issue-data.ts"
 import { type ProjectBundle } from "./panel-data.ts"
@@ -121,7 +121,7 @@ export class IssueState {
     }
 
     const details = this.details
-    details.show(issuesShownAt(), window.is_window_active(), focused)
+    details.show(panelShownAt(), window.is_window_active(), focused)
     details.setSessions(state)
 
     if (!canRead) return

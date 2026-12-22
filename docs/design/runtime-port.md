@@ -57,7 +57,8 @@ is the shape; each `packages/runtime-*` shows how it implements one):
 - `present(terminal, info)`: the `label` given to `open`.
 - `attach(target, terminal?)`: none.
 - `link()`: other environments cannot show its terminals.
-- `locate(remote, sessions)`: remote rows say "cannot be shown here".
+- `locate(remote, sessions)`: remote rows say "cannot be shown here". `remote.target` is the SSH address, absent for an
+  environment added with an invite code; a runtime that needs it says so in the note.
 - `doctor(harnesses)`: `vibest doctor` shows the runtime's status only.
 - `sessionTerminals()`: core closes no terminal it did not see a harness exit from. With it, the runtime lists its live
   terminals that carry a session label (`{ terminal, sessionId, close }`); whenever the runtime comes online and when

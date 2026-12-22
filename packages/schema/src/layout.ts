@@ -37,6 +37,7 @@ export class Layout extends Context.Service<
     readonly socket: string
     readonly serverInfo: string
     readonly log: string
+    readonly upgradeLog: string
     readonly identity: string
     readonly worktrees: string
     readonly projects: string
@@ -79,6 +80,7 @@ export class Layout extends Context.Service<
         socket: path.join(home, "vibest.sock"),
         serverInfo: path.join(home, "vibestd.json"),
         log: path.join(home, "vibestd.log"),
+        upgradeLog: path.join(home, "upgrade.log"),
         identity: path.join(home, "identity.json"),
         worktrees,
         projects,

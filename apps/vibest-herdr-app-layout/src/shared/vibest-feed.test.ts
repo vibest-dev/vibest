@@ -5,9 +5,9 @@ import { LOCAL, MINI, environmentOf, sessionOf } from "@vibest/state/fakes/vibes
 import { type Item, type Lists, viewOf } from "@vibest/state/watch-state"
 import { expect, it } from "vitest"
 
-import type { HubData, HubLists } from "./hub-data.ts"
+import type { HubLists } from "./hub-data.ts"
 import { VibestFeed, type FeedHost, HARNESSES, ISSUES, REPLIES, STATE } from "./vibest-feed.ts"
-import { CACHE, VIEW } from "./view-state-slots.ts"
+import { VIEW } from "./view-state-slots.ts"
 
 const NO_LISTS: Lists & HubLists = {
   projects: [],
@@ -262,16 +262,26 @@ it("reads attention and automations with the lists, then writes only what a row 
     lists: async () => ({ ...NO_LISTS, sessions: [SESSION("entry")], attention: [ASK], automations: [AUTOMATION] }),
   }
 
-  const hub = (): HubData => JSON.parse(stored.get(CACHE.hub) ?? "null")
+  const attention = () => VIEW.attention.parse(stored.get(VIEW.attention.key) ?? "")
+  const automations = () => VIEW.hub.parse(stored.get(VIEW.hub.key) ?? "")?.automations
   const cx: FakeContext = { spawn: (task) => void task(cx), timer: { after: () => undefined } }
   const feed = new VibestFeed(host)
 
   feed.start(cx as never)
-  await expect.poll(() => hub()?.attention.map((a) => a.attentionId)).toEqual([ASK.attentionId])
-  expect(hub().automations).toEqual([{ ...AUTOMATION, environmentId: LOCAL }])
+  await expect.poll(() => attention().map((a) => a.attentionId)).toEqual([ASK.attentionId])
+  expect(automations()).toEqual([{ ...AUTOMATION, environmentId: LOCAL }])
   await expect.poll(() => feed.state.note).toBe("")
   expect(written).toEqual(
-    new Set([STATE, HARNESSES, ISSUES, REPLIES, VIEW.machineKinds.key, CACHE.hub, VIEW.hubCounts.key]),
+    new Set([
+      STATE,
+      HARNESSES,
+      ISSUES,
+      REPLIES,
+      VIEW.machineKinds.key,
+      VIEW.attention.key,
+      VIEW.hub.key,
+      VIEW.hubCounts.key,
+    ]),
   )
   written.clear()
 
@@ -294,14 +304,14 @@ it("reads attention and automations with the lists, then writes only what a row 
         .join(""),
     ),
   )
-  await expect.poll(() => hub().automations.map((a) => a.status)).toEqual(["paused"])
-  expect(hub().attention).toEqual([])
+  await expect.poll(() => automations()?.map((a) => a.status)).toEqual(["paused"])
+  expect(attention()).toEqual([])
 
   more(
     new TextEncoder().encode(
       `data: ${row({ type: "automation.removed", data: { automationId: AUTOMATION.automationId, projectId: AUTOMATION.projectId } })}\n\n`,
     ),
   )
-  await expect.poll(() => hub().automations).toEqual([])
+  await expect.poll(automations).toEqual([])
   feed.stop()
 })

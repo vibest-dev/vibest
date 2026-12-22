@@ -137,9 +137,6 @@ const upsertSession = (list: readonly VibestSession[], next: VibestSession): Vib
 const upsertProject = (list: readonly VibestProject[], next: VibestProject): VibestProject[] =>
   upsert(list, next, sameProject(next.project.projectId, next.environmentId))
 
-const touched = (projects: readonly VibestProject[], projectId: string, where: string, now: number): VibestProject[] =>
-  projects.map((p) => (sameProject(projectId, where)(p) ? { ...p, changedAt: now } : p))
-
 const withoutEnvironment = (state: WatchedState, where: string): WatchedState => ({
   ...withoutHarnessList(state, where),
   projects: state.projects.filter((p) => p.environmentId !== where),
@@ -236,13 +233,11 @@ const apply: Handlers = {
     ...state,
     projects: upsertProject(state.projects, project(event.data.project, event.environmentId, now)),
   }),
-  "session.updated": (state, event, now) => {
+  "session.updated": (state, event) => {
     const s = event.data.session
-    const where = s.environmentId
 
     return {
       ...state,
-      projects: touched(state.projects, s.projectId, where, now),
       ...(gone(s) && { pastSessionEvents: pastSessionEvents(state, s, event.eventId) }),
       sessions: gone(s)
         ? state.sessions.filter((each) => !matching(s)(each))
@@ -250,12 +245,11 @@ const apply: Handlers = {
     }
   },
   "session.status": (state, event) => ({ ...state, sessions: withStatus(state.sessions, event.data.status) }),
-  "session.removed": (state, event, now) => {
+  "session.removed": (state, event) => {
     const ref = { sessionId: event.data.sessionId, environmentId: event.environmentId }
 
     return {
       ...state,
-      projects: touched(state.projects, event.data.projectId, event.environmentId, now),
       pastSessionEvents: pastSessionEvents(state, ref, event.eventId),
       sessions: state.sessions.filter((s) => !sameSession(s.session, ref)),
     }
