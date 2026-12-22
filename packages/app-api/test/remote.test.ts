@@ -12,7 +12,7 @@ describe("remote client", () => {
       seen.push({ url: String(input), auth: new Headers(init?.headers).get("authorization") })
 
       return new Response(
-        JSON.stringify({ environmentId: "00000000-0000-4000-8000-000000000001", data: [], cursor: {} }),
+        JSON.stringify({ environmentId: "00000000-0000-4000-8000-000000000001", data: [], guests: [], cursor: {} }),
         {
           status: 200,
           headers: { "content-type": "application/json" },

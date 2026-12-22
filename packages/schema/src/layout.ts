@@ -45,6 +45,7 @@ export class Layout extends Context.Service<
     readonly mcpConfig: string
     readonly secrets: string
     readonly secretKey: string
+    readonly irohKey: string
     readonly harnesses: string
     readonly cache: string
     readonly toolOutput: string
@@ -86,6 +87,7 @@ export class Layout extends Context.Service<
         mcpConfig: path.join(home, "mcp.json"),
         secrets: path.join(home, "secrets.enc"),
         secretKey: path.join(home, "secrets.key"),
+        irohKey: path.join(home, "iroh.key"),
         harnesses: path.join(home, "harnesses"),
         cache: path.join(home, "cache"),
         toolOutput: path.join(home, "tool-output"),
