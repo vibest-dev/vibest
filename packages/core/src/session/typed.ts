@@ -1,7 +1,7 @@
 import { NotReady, type Session } from "@vibest/schema/session"
 import { SessionEvent } from "@vibest/schema/session-event"
 import { LayerNode } from "@vibest/util/layer-node"
-import { Clock, Context, Duration, Effect, Layer, Ref, Schedule } from "effect"
+import { Clock, Context, Data, Duration, Effect, Layer, Predicate, Ref, Schedule } from "effect"
 
 import { Bus } from "../bus.ts"
 import { type SessionRow, harnessIdOf } from "../database/rows.ts"
@@ -17,7 +17,14 @@ import { SessionStore } from "./store.ts"
 
 export * as Typed from "./typed.ts"
 
-export const HANDOFF_UNPROVED = "unproved"
+export type Pickup = Data.TaggedEnum<{
+  Taken: {}
+  Exited: {}
+  Unproved: {}
+  NotStarted: { readonly message: string }
+}>
+
+export const Pickup = Data.taggedEnum<Pickup>()
 
 export const READY_TIMEOUT = Duration.seconds(60)
 export const CONFIRM_TIMEOUT = Duration.seconds(8)
@@ -28,7 +35,7 @@ export const confirmLeft = (since: number, now: number) => Duration.toMillis(CON
 export const notReadyMessage = (definition: HarnessDefinition) =>
   `did not become ready in ${Duration.format(READY_TIMEOUT)} (${definition.binary} may be signed out: sign in with ${definition.binary}; or a startup dialog vibest could not answer: open ${definition.binary} once in the repository and accept it)`
 
-export type Into<E> = (text: string, onHandover: Effect.Effect<void>) => Effect.Effect<string | undefined, E>
+export type Into<E> = (text: string, onHandover: Effect.Effect<void>) => Effect.Effect<Pickup, E>
 
 export const make = Effect.gen(function* () {
   const sessionStore = yield* SessionStore.Service
@@ -104,14 +111,14 @@ export const make = Effect.gen(function* () {
     yield* awaitReady(h, terminal, adapter, session.id)
     const open = yield* sessionStore.openExecution(session.id)
 
-    if (open !== undefined && open !== kept) return undefined
+    if (open !== undefined && open !== kept) return Pickup.Unproved()
 
     const begun =
       open === undefined
         ? yield* Effect.flatMap(Clock.currentTimeMillis, (at) => sessionStore.startExecution(session.id, at))
         : { execution: open, opened: true }
 
-    if (!begun.opened) return undefined
+    if (!begun.opened) return Pickup.Unproved()
     const execution = begun.execution
     const already = yield* sessionStore.executionWasAccepted(session.id, execution)
 
@@ -146,7 +153,7 @@ export const make = Effect.gen(function* () {
       ),
     )
 
-    return HANDOFF_UNPROVED
+    return Pickup.Unproved()
   }, Effect.scoped)
 
   const openFirst = Effect.fn("Typed.openFirst")(function* (id: string, onHandover: Effect.Effect<void>) {
@@ -196,16 +203,20 @@ export const make = Effect.gen(function* () {
           ),
         ),
       ).pipe(
-        Effect.flatMap((notStarted) => {
+        Effect.flatMap((pickup) => {
           if (claimedRows().length === 0 || handedInto === undefined) return Effect.void
 
-          if (notStarted === HANDOFF_UNPROVED) return inboxStore.settleEnded(session.id, handedInto)
+          if (Predicate.isTagged(pickup, "Unproved")) return inboxStore.settleEnded(session.id, handedInto)
 
-          if (notStarted) return Effect.void
+          if (Predicate.isTagged(pickup, "NotStarted")) return Effect.void
+
+          if (Predicate.isTagged(pickup, "Exited")) return inboxStore.returnClaimed(session.id, claimed, handedInto)
 
           return inboxStore.setInboxStatus(session.id, claimed, "delivered", "delivering", handedInto)
         }),
         Effect.catch((e: E) => {
+          if (session.process?.placedAt === null) return Effect.fail(e)
+
           if (e instanceof RuntimeError) {
             if (claimed.length === 0) return Effect.fail(e)
 
@@ -229,9 +240,7 @@ export const make = Effect.gen(function* () {
               )
           }
 
-          if (e instanceof NotReady) {
-            if (claimedRows().length > 0) return inbox.undelivered(session, claimedRows(), e.message)
-
+          if (e instanceof NotReady)
             return inboxStore
               .pendingInbox(session.id)
               .pipe(
@@ -239,7 +248,6 @@ export const make = Effect.gen(function* () {
                   ids.some((id) => pending.some((r) => r.id === id)) ? Effect.fail(e) : Effect.void,
                 ),
               )
-          }
 
           return Effect.fail(e)
         }),

@@ -1,6 +1,7 @@
 import type { MarkChoice } from "@vibest/state/project-mark"
 import type { MachineKinds } from "@vibest/state/watch-state"
 
+import type { HubCounts } from "./hub-data.ts"
 import type { Panels } from "./panel-state.ts"
 import { parseProjectTabs, type ProjectTabsState, serializeProjectTabs } from "./project-tabs.ts"
 
@@ -54,6 +55,7 @@ export const switchChoice = (
 
 const noKinds: MachineKinds = {}
 const noMarks: ProjectMarks = {}
+const noCounts: HubCounts = { attention: 0, automation: 0 }
 
 export const VIEW = {
   projectTabs: {
@@ -65,6 +67,7 @@ export const VIEW = {
   projectMarks: jsonSlot("vibest.project-marks", noMarks),
   machineKinds: jsonSlot("vibest.environment.machine-kinds", noKinds),
   machineIcons: jsonSlot("vibest.machine-icons", noKinds),
+  hubCounts: jsonSlot("vibest.hub-counts", noCounts),
   foldedMachines: {
     key: "machines.folded",
     parse: (stored) => {

@@ -215,6 +215,16 @@ export const make = Effect.gen(function* () {
       claimedIds(sql, sessionId, ids).pipe(Effect.orDie),
     ),
 
+    handedTo: Effect.fn("InboxStore.handedTo")((sessionId: string, process: number) =>
+      inboxWhere(
+        sql,
+        sql`m.recipient_session_id = ${sessionId} AND m.status = 'delivering'
+          AND m.id IS NOT (SELECT message_id FROM session WHERE id = ${sessionId})
+          AND m.recipient_execution_id IN (SELECT id FROM execution
+            WHERE session_id = ${sessionId} AND process_id = ${process})`,
+      ).pipe(Effect.orDie),
+    ),
+
     claimants: sql<{ session: string }>`SELECT DISTINCT recipient_session_id AS session FROM inbox
       WHERE status = 'delivering' AND recipient_execution_id IS NULL`.pipe(
       Effect.map((rows) => rows.map((r) => Session.Id.make(r.session))),
@@ -255,18 +265,19 @@ export const make = Effect.gen(function* () {
       ).pipe(Effect.orDie),
     ),
 
-    returnClaimed: Effect.fn("InboxStore.returnClaimed")((sessionId: string, ids: ReadonlyArray<number>) =>
-      tx(
-        Effect.gen(function* () {
-          const claimed = yield* claimedIds(sql, sessionId, ids)
-          const at = yield* now
+    returnClaimed: Effect.fn("InboxStore.returnClaimed")(
+      (sessionId: string, ids: ReadonlyArray<number>, execution?: number) =>
+        tx(
+          Effect.gen(function* () {
+            const claimed = yield* claimedIds(sql, sessionId, ids, execution)
+            const at = yield* now
 
-          for (const messageId of claimed)
-            yield* publish(SessionEvent.InboxDeliveryReturned, { sessionId, messageId }, { at })
+            for (const messageId of claimed)
+              yield* publish(SessionEvent.InboxDeliveryReturned, { sessionId, messageId }, { at })
 
-          return claimed
-        }),
-      ).pipe(Effect.orDie),
+            return claimed
+          }),
+        ).pipe(Effect.orDie),
     ),
 
     setInboxStatus: Effect.fn("InboxStore.setInboxStatus")(

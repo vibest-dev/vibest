@@ -334,6 +334,18 @@ describe.concurrent("an idle session takes its next batch", () => {
   )
 
   test(
+    "a refused take while the box holds a draft returns its rows to pending and types nothing",
+    Effect.gen(function* () {
+      const { sessions, inbox, entryId, sender } = yield* entryAsked
+      const herdr = yield* FakeRuntime
+      const { messageIds } = (yield* inbox.take(entryId, undefined))!
+      yield* sessions.refused(entryId, messageIds, true)
+      assert.isFalse((yield* herdr.callsTo("send")).some((c) => c.text?.startsWith(WAKE_LINE)))
+      assert.deepStrictEqual(yield* inboxStatuses(sender), ["pending"])
+    }),
+  )
+
+  test(
     "a late refusal of an accepted batch types nothing, and the refusal of the batch claimed after it types the wake line",
     Effect.gen(function* () {
       const { sessionStore, inboxStore, sessions, inbox, entryId, sender } = yield* entryAsked

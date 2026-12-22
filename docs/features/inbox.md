@@ -46,6 +46,11 @@ is not lost: vibestd returns it to the queue and types only the line `vibest: yo
 random id it keeps for that session, and the turn that line starts takes every waiting message by that id as context,
 steers first. Any other prompt takes nothing.
 
+While the prompt box holds a draft, nothing is typed and the message stays queued: a half-written prompt is never sent
+for the person. The message arrives through the wake line once the box is empty. When the person sends the draft
+instead, it goes alone, and the message is delivered as usual: a steer in that turn, any other message after it. The
+last sent prompt, which Claude can put back into the box after an Esc, is not a draft and holds nothing.
+
 ## S80. A typed message does not clear the box first
 
 A harness that takes messages typed into its input box (agy, grok) gets nothing cleared before a message. That is
@@ -82,7 +87,8 @@ do. Any other message that arrives while that execution is still open stays out 
 
 A row is delivered only when a handoff report names its id. A take, a claim, launch arguments, a start report, a working
 terminal, or another input on the same execution do not. What those leave behind stays `delivering`: not delivered again,
-and not a failure. Withdrawal before launch drops that original message. A handoff that failed for a recorded reason is a
+and not a failure. Launch arguments of a resume that failed, or whose harness exited before it took them, are the
+exception: those messages failed (S48). Withdrawal before launch drops that original message. A handoff that failed for a recorded reason is a
 failure, and the two are different. An inbound transfer id is one receipt: a repeat of that inbound id does not enqueue another, also when an
 outbound row carries the same id. `vibest result` and the task line follow the message recorded with the session, not `sent` and not the
 earliest inbox row.
@@ -152,8 +158,11 @@ sender (or an archived session) is refused too; neither queues anything.
 
 ## S48. An undeliverable send goes back to its sender
 
-When the session a send was meant for ends before the message reaches it, the message is not delivered and its sender
-is told so in a notice that holds the message.
+When the session a send was meant for ends before the message reaches it, the message is not delivered and a sending
+session on the same machine is told so in a notice that holds the message. The same holds when the send resumes an exited session and that start
+fails: the harness is not ready in 60 s, and the new process ends as failed to launch, or it exits before it takes the
+message, and the process ends as exited. The message ends as failed. A sender on the same machine that also started the
+session gets one notice, with the failure and its message.
 
 ## S50. An execution that ends in an error tells its creator
 

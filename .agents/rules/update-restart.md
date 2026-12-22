@@ -8,7 +8,7 @@
 6. A restart in place: SIGTERM to the harness pid only (never its process group; the integration reports the pid with its ready report), the open execution closed `interrupted`, the process ended with reason `restart`, and, only when an execution was open, the continue input queued as a message from vibest. Once the session has pending input (that one, or an idle session's next message) Dispatch resumes it like any session with pending input: the Launcher starts its harness on the same harness session in a new terminal, as a first start does ([runtime-boundary.md](runtime-boundary.md) 4). A root session is resumed the same way, because its latest process ended with `restart`. The harness is the terminal's foreground program: no wrapper loop.
 7. An agent whose harness no loaded plugin provides, whose harness has no integration that reports its pid and readiness (agy, grok), that never reported its pid, or whose harness session id is not known (a restart would start a new conversation) is not restarted; the command prints how many such agents there are and their harnesses, and a person restarts them by hand. Agents of a harness with no integration are among them.
 8. A usage limit restarts nothing: its execution ends failed and the harness keeps running in its terminal.
-9. A root session moved from another terminal (`vibest` there, answered y) ends the same way: SIGTERM to the pid it last reported, its terminal and shell kept, then it starts in the new terminal.
+9. A root session moved from another terminal (`vibest` there, answered y) ends the same way: SIGTERM to the pid it last reported, then it starts in the new terminal and core closes the old one ([runtime-boundary.md](runtime-boundary.md) 4).
 
 Status: in force.
 
