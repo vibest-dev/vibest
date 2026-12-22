@@ -2,9 +2,9 @@
   "openapi": "3.1.0",
   "info": {
     "title": "vibest HttpApi",
-    "version": "73",
+    "version": "74",
     "description": "On TCP, an Origin header is refused with 403 Forbidden, except from the web UI's own page: a call that carries its sign-in cookie, Host and Origin (when sent) 127.0.0.1:<port>, Sec-Fetch-Site: same-origin and vibest-protocol is the user, as a bearer call is. A closing listener answers 503 ServerStopping. An unknown environment is 404 EnvironmentNotFound. A local generation preflight that refuses the peer is EnvironmentIncompatible; a peer that refuses the protocol answers 409 ProtocolRejected. A forwarded call returns the peer's status and body without rewriting session IDs; prefer is not forwarded, and a Prefer: return=minimal spill is written on the caller. No HTTP answer is EnvironmentUnavailable.",
-    "x-vibest-generation": 42
+    "x-vibest-generation": 43
   },
   "paths": {
     "/api/project/location": {
@@ -43019,7 +43019,28 @@
           "keptWorktrees": {
             "type": "array",
             "items": {
-              "type": "string"
+              "type": "object",
+              "properties": {
+                "sessionId": {
+                  "type": "string",
+                  "pattern": "^ses_[0-9a-f]{12}[0-9A-Za-z]{14}$"
+                },
+                "path": {
+                  "type": "string"
+                },
+                "reasons": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              },
+              "required": [
+                "sessionId",
+                "path",
+                "reasons"
+              ],
+              "additionalProperties": false
             }
           },
           "pausedAutomationIds": {
