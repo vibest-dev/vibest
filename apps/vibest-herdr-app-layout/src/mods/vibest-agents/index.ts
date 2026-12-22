@@ -94,8 +94,6 @@ export default class Agents extends View {
   refreshMember(member: ProjectMember): void {
     const key = memberKeyOf(member)
 
-    if (!mayRead(this.feed.state, member)) return
-
     if (this.inFlight.has(key)) {
       this.again.add(key)
 
@@ -118,7 +116,7 @@ export default class Agents extends View {
 
       this.inFlight.delete(key)
 
-      if (this.again.delete(key)) this.refreshMember(member)
+      if (this.again.delete(key) && mayRead(this.feed.state, this.feed.harnesses, member)) this.refreshMember(member)
 
       task.notify()
     })
@@ -163,7 +161,9 @@ export default class Agents extends View {
 
     this.activeMember = member
 
-    if (!checking() && member !== null) {
+    const canRead = !checking() && member !== null && mayRead(state, this.feed.harnesses, member)
+
+    if (canRead) {
       const existing = this.bundles.get(nextKey)
 
       if (!existing || opened || nextKey !== previousKey || member.project.changedAt !== this.seenChange) {
@@ -186,7 +186,7 @@ export default class Agents extends View {
       const showing = this.tab === "issues" && panelShows("agents")
 
       if (showing && bundle && member) {
-        this.issues.sync(member, bundle, state, mayRead(state, member), issueFilter, focused)
+        this.issues.sync(member, bundle, state, canRead, issueFilter, focused)
       }
 
       setPanelFocus("agents", focused)
