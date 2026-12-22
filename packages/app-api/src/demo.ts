@@ -376,7 +376,7 @@ export const makeDemo = () => {
 
     switch (`${method} ${resource}${key === undefined ? "" : "/:id"}${action === undefined ? "" : `/${action}`}`) {
       case "GET environment":
-        return [200, { environmentId: DEMO_MACHINE, ...page([]) }]
+        return [200, { environmentId: DEMO_MACHINE, guests: [], ...page([]) }]
       case "GET project":
         return [200, page([project(DEMO.vibest, "/work/vibest"), project(DEMO.website, "/work/website")])]
       case "GET session":

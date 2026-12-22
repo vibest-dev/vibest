@@ -2,9 +2,9 @@
   "openapi": "3.1.0",
   "info": {
     "title": "vibest HttpApi",
-    "version": "72",
+    "version": "73",
     "description": "On TCP, an Origin header is refused with 403 Forbidden, except from the web UI's own page: a call that carries its sign-in cookie, Host and Origin (when sent) 127.0.0.1:<port>, Sec-Fetch-Site: same-origin and vibest-protocol is the user, as a bearer call is. A closing listener answers 503 ServerStopping. An unknown environment is 404 EnvironmentNotFound. A local generation preflight that refuses the peer is EnvironmentIncompatible; a peer that refuses the protocol answers 409 ProtocolRejected. A forwarded call returns the peer's status and body without rewriting session IDs; prefer is not forwarded, and a Prefer: return=minimal spill is written on the caller. No HTTP answer is EnvironmentUnavailable.",
-    "x-vibest-generation": 41
+    "x-vibest-generation": 42
   },
   "paths": {
     "/api/project/location": {
@@ -2135,6 +2135,20 @@
                                         "needs_upgrade",
                                         "unreachable"
                                       ]
+                                    },
+                                    "targetType": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "ssh",
+                                            "iroh"
+                                          ]
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
                                     }
                                   },
                                   "required": [
@@ -2166,6 +2180,20 @@
                                       "anyOf": [
                                         {
                                           "$ref": "#/components/schemas/EnvironmentId"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
+                                    "targetType": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "ssh",
+                                            "iroh"
+                                          ]
                                         },
                                         {
                                           "type": "null"
@@ -21524,7 +21552,7 @@
             }
           }
         },
-        "description": "environmentId identifies the serving environment. The data array lists only its peers.",
+        "description": "environmentId identifies the serving environment. The data array lists the environments it reaches; guests, those added by code that may connect to it.",
         "summary": "List environments",
         "x-vibest-access": "open",
         "x-vibest-header-sets": [
@@ -21735,6 +21763,351 @@
           "required": true
         },
         "x-vibest-access": "agent",
+        "x-vibest-here": "link"
+      }
+    },
+    "/api/environment/invite": {
+      "post": {
+        "tags": [
+          "environment"
+        ],
+        "operationId": "environment.invite",
+        "parameters": [
+          {
+            "name": "vibest-protocol",
+            "in": "header",
+            "required": true,
+            "description": "The PROTOCOL of the caller's vibest install; another is refused with ProtocolRejected. An environment sends vibest-generation and via instead",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "vibest-session-id",
+            "in": "header",
+            "required": false,
+            "description": "The calling session's id (optional parameter process); without it the caller is the user",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "vibest-harness",
+            "in": "header",
+            "required": false,
+            "description": "The calling harness (optional parameter session: its harness session)",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "vibest-app",
+            "in": "header",
+            "required": false,
+            "description": "The app the user acts through (optional parameter session)",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "vibest-directory",
+            "in": "header",
+            "required": false,
+            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "prefer",
+            "in": "header",
+            "required": false,
+            "description": "return=minimal (RFC 7240), optional: a buffered JSON 200 over 20 KiB may be the Spilled schema instead of the success schema; otherwise the success schema comes back whole. Event streams and errors are unchanged",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "security": [
+          {},
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "EnvironmentInvited",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnvironmentInvited"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "InvalidRequest",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequestEncoded"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden | InvalidCaller",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/ForbiddenEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/InvalidCallerEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "SessionNotFound | EndpointNotFound",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/SessionNotFoundEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/EndpointNotFoundEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "ProtocolRejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProtocolRejectedEncoded"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "UnsupportedMediaType",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnsupportedMediaTypeEncoded"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unknown",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnknownEncoded"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "EnvironmentInviteFailed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnvironmentInviteFailedEncoded"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Make a one-time code that lets another environment connect to this one",
+        "x-vibest-access": "user",
+        "x-vibest-here": "link"
+      }
+    },
+    "/api/environment/guest/{environmentId}": {
+      "delete": {
+        "tags": [
+          "environment"
+        ],
+        "operationId": "environment.revoke",
+        "parameters": [
+          {
+            "name": "environmentId",
+            "in": "path",
+            "schema": {
+              "$ref": "#/components/schemas/EnvironmentId"
+            },
+            "required": true
+          },
+          {
+            "name": "vibest-protocol",
+            "in": "header",
+            "required": true,
+            "description": "The PROTOCOL of the caller's vibest install; another is refused with ProtocolRejected. An environment sends vibest-generation and via instead",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "vibest-session-id",
+            "in": "header",
+            "required": false,
+            "description": "The calling session's id (optional parameter process); without it the caller is the user",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "vibest-harness",
+            "in": "header",
+            "required": false,
+            "description": "The calling harness (optional parameter session: its harness session)",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "vibest-app",
+            "in": "header",
+            "required": false,
+            "description": "The app the user acts through (optional parameter session)",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "vibest-directory",
+            "in": "header",
+            "required": false,
+            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "prefer",
+            "in": "header",
+            "required": false,
+            "description": "return=minimal (RFC 7240), optional: a buffered JSON 200 over 20 KiB may be the Spilled schema instead of the success schema; otherwise the success schema comes back whole. Event streams and errors are unchanged",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "security": [
+          {},
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "EnvironmentRevoked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnvironmentRevoked"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "InvalidRequest",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequestEncoded"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden | InvalidCaller",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/ForbiddenEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/InvalidCallerEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "GuestNotFound | SessionNotFound | EndpointNotFound",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/GuestNotFoundEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/SessionNotFoundEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/EndpointNotFoundEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "ProtocolRejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProtocolRejectedEncoded"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "UnsupportedMediaType",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnsupportedMediaTypeEncoded"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unknown",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnknownEncoded"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Stop an environment added by code from connecting to this one",
+        "x-vibest-access": "user",
         "x-vibest-here": "link"
       }
     },
@@ -32834,6 +33207,33 @@
         "additionalProperties": false
       },
       "EnvironmentTarget": {
+        "anyOf": [
+          {
+            "$ref": "#/components/schemas/EnvironmentSshTarget"
+          },
+          {
+            "$ref": "#/components/schemas/EnvironmentIrohTarget"
+          }
+        ],
+        "description": "How this vibestd reaches the environment"
+      },
+      "EnvironmentIrohTarget": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "iroh"
+            ]
+          }
+        },
+        "required": [
+          "type"
+        ],
+        "additionalProperties": false,
+        "description": "Added with an invite code; reached over iroh by its public key"
+      },
+      "EnvironmentSshTarget": {
         "type": "object",
         "properties": {
           "type": {
@@ -32852,8 +33252,7 @@
           "type",
           "destination"
         ],
-        "additionalProperties": false,
-        "description": "How this vibestd reaches the environment"
+        "additionalProperties": false
       },
       "SessionStatus": {
         "type": "object",
@@ -34341,6 +34740,20 @@
                 "type": "null"
               }
             ]
+          },
+          "targetType": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "ssh",
+                  "iroh"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
@@ -34386,12 +34799,141 @@
               "needs_upgrade",
               "unreachable"
             ]
+          },
+          "targetType": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "ssh",
+                  "iroh"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
           "_tag",
           "message",
           "status"
+        ],
+        "additionalProperties": false
+      },
+      "GuestNotFoundEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "GuestNotFound"
+            ]
+          },
+          "message": {
+            "type": "string"
+          },
+          "action": {
+            "type": "string"
+          },
+          "actionBy": {
+            "$ref": "#/components/schemas/Error.ActionBy"
+          },
+          "environmentId": {
+            "$ref": "#/components/schemas/EnvironmentId"
+          },
+          "known": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EnvironmentId"
+            }
+          }
+        },
+        "required": [
+          "_tag",
+          "message",
+          "environmentId",
+          "known"
+        ],
+        "additionalProperties": false
+      },
+      "EnvironmentRevoked": {
+        "type": "object",
+        "properties": {
+          "environmentId": {
+            "$ref": "#/components/schemas/EnvironmentId"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "environmentId",
+          "name"
+        ],
+        "additionalProperties": false
+      },
+      "EnvironmentInviteFailedEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "EnvironmentInviteFailed"
+            ]
+          },
+          "message": {
+            "type": "string"
+          },
+          "action": {
+            "type": "string"
+          },
+          "actionBy": {
+            "$ref": "#/components/schemas/Error.ActionBy"
+          }
+        },
+        "required": [
+          "_tag",
+          "message"
+        ],
+        "additionalProperties": false
+      },
+      "EnvironmentInvited": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string",
+            "pattern": "^(?!\\.\\.?$)[A-Za-z0-9._-]+$",
+            "allOf": [
+              {
+                "description": "This environment's name, to add it under on the other machine"
+              }
+            ]
+          },
+          "expiresAt": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "Infinity",
+                  "-Infinity",
+                  "NaN"
+                ]
+              }
+            ]
+          }
+        },
+        "required": [
+          "code",
+          "name",
+          "expiresAt"
         ],
         "additionalProperties": false
       },
@@ -34509,12 +35051,43 @@
             "pattern": "^(?!\\.\\.?$)[A-Za-z0-9._-]+$"
           },
           "target": {
-            "$ref": "#/components/schemas/EnvironmentTarget"
+            "$ref": "#/components/schemas/EnvironmentDestination"
           }
         },
         "required": [
           "name",
           "target"
+        ],
+        "additionalProperties": false
+      },
+      "EnvironmentDestination": {
+        "anyOf": [
+          {
+            "$ref": "#/components/schemas/EnvironmentSshTarget"
+          },
+          {
+            "$ref": "#/components/schemas/EnvironmentInviteTarget"
+          }
+        ]
+      },
+      "EnvironmentInviteTarget": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "iroh"
+            ]
+          },
+          "code": {
+            "type": "string",
+            "minLength": 1,
+            "description": "An invite code that vibest environment invite printed on the other machine"
+          }
+        },
+        "required": [
+          "type",
+          "code"
         ],
         "additionalProperties": false
       },
@@ -34532,14 +35105,58 @@
           },
           "environmentId": {
             "$ref": "#/components/schemas/EnvironmentId"
+          },
+          "guests": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EnvironmentGuest"
+            }
           }
         },
         "required": [
           "data",
           "cursor",
-          "environmentId"
+          "environmentId",
+          "guests"
         ],
         "additionalProperties": false
+      },
+      "EnvironmentGuest": {
+        "type": "object",
+        "properties": {
+          "environmentId": {
+            "$ref": "#/components/schemas/EnvironmentId"
+          },
+          "name": {
+            "type": "string"
+          },
+          "connected": {
+            "type": "boolean"
+          },
+          "createdAt": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "Infinity",
+                  "-Infinity",
+                  "NaN"
+                ]
+              }
+            ]
+          }
+        },
+        "required": [
+          "environmentId",
+          "name",
+          "connected",
+          "createdAt"
+        ],
+        "additionalProperties": false,
+        "description": "An environment that may connect to this one"
       },
       "UsagePage": {
         "type": "object",
@@ -42800,7 +43417,7 @@
     },
     {
       "name": "environment",
-      "description": "Other environments this vibestd reaches over ssh: list, add, load, connect, remove"
+      "description": "Other environments this vibestd reaches over ssh or by invite code: list, add, invite, revoke, load, connect, remove"
     },
     {
       "name": "remote",
