@@ -20,6 +20,9 @@ use vibest_desktop::fake::{FakeApi, Stream};
 use vibest_desktop::live::{Live, Problem, Snapshot};
 use vibest_state::watch::RECONNECTING;
 
+const LOCAL: &str = "00000000-0000-4000-8000-000000000001";
+const MINI: &str = "00000000-0000-4000-8000-000000000002";
+
 fn fixture(name: &str) -> Value {
     let path = format!(
         "{}/../../../../packages/state/fixtures/{name}.json",
@@ -43,7 +46,7 @@ async fn until(receiver: &mut watch::Receiver<Arc<Snapshot>>, done: impl Fn(&Sna
 }
 
 #[tokio::test]
-async fn reads_lists_attention_and_issues_then_reconnects_and_reads_again() {
+async fn reads_each_machine_once_and_again_after_a_reconnect() {
     let api = FakeApi::from_state_fixture(&fixture("attention")).unwrap();
     let events = match api.0.borrow_mut().streams.pop_front() {
         Some(Stream::Events { events, .. }) => events,
@@ -62,14 +65,36 @@ async fn reads_lists_attention_and_issues_then_reconnects_and_reads_again() {
         .run_until(async move {
             tokio::task::spawn_local(live.run());
             until(&mut snapshots, |s| s.state.note == RECONNECTING).await;
-            let snapshot = until(&mut snapshots, |s| s.state.note.is_empty() && s.attention.len() == 4).await;
+            api.0.borrow_mut().calls.clear();
+            let snapshot = until(&mut snapshots, |s| s.state.note.is_empty() && s.attention.len() == 2).await;
             assert_eq!(snapshot.state.projects.len(), 4);
             assert_eq!(snapshot.problem, None);
             let calls = api.0.borrow().calls.clone();
-            assert_eq!(calls.iter().filter(|c| *c == "subscribe").count(), 2);
-            assert_eq!(calls.iter().filter(|c| c.starts_with("lists ")).count(), 4);
-            assert_eq!(calls.iter().filter(|c| c.starts_with("attention ")).count(), 8);
-            assert_eq!(calls.iter().filter(|c| c.starts_with("issues ")).count(), 8);
+            let count = |call: &str| calls.iter().filter(|c| c.split(' ').next() == Some(call)).count();
+            assert_eq!(count("subscribe"), 1);
+            for read in ["lists", "attention", "automations"] {
+                assert_eq!(count(read), 2, "one {read} call per machine");
+            }
+            assert_eq!(count("issues"), 4);
+        })
+        .await;
+}
+
+#[tokio::test]
+async fn a_machine_that_fails_is_read_again_alone_while_the_others_stay_live() {
+    let api = FakeApi::from_state_fixture(&fixture("attention")).unwrap();
+    api.0.borrow_mut().failing.insert(MINI.into());
+    let (live, mut snapshots) = Live::new(api.clone(), Duration::from_millis(10), Arc::new(Notify::new()));
+    LocalSet::new()
+        .run_until(async move {
+            tokio::task::spawn_local(live.run());
+            let local = until(&mut snapshots, |s| s.state.note.is_empty()).await;
+            assert_eq!(local.attention.keys().collect::<Vec<_>>(), [LOCAL]);
+            api.0.borrow_mut().failing.clear();
+            until(&mut snapshots, |s| s.attention.contains_key(MINI)).await;
+            let calls = api.0.borrow().calls.clone();
+            assert_eq!(calls.iter().filter(|c| *c == "subscribe").count(), 1);
+            assert_eq!(calls.iter().filter(|c| **c == format!("lists {LOCAL}")).count(), 1);
         })
         .await;
 }
@@ -80,7 +105,6 @@ async fn applies_attention_rows_without_reading_attention_again() {
     let api = FakeApi::from_state_fixture(&fixture).unwrap();
     let (environment_id, list) = fixture["attention"].as_object().unwrap().iter().next().unwrap();
     let asked = list[0].clone();
-    let project_id = asked["projectId"].as_str().unwrap().to_string();
     let row = |attention: Value| {
         serde_json::from_value(serde_json::json!({
             "type": "attention.updated",
@@ -100,7 +124,7 @@ async fn applies_attention_rows_without_reading_attention_again() {
     }
     let wake = Arc::new(Notify::new());
     let (live, mut snapshots) = Live::new(api.clone(), Duration::from_millis(10), wake);
-    let key = (environment_id.clone(), project_id);
+    let key = environment_id.clone();
     LocalSet::new()
         .run_until(async move {
             tokio::task::spawn_local(live.run());
@@ -117,7 +141,7 @@ async fn applies_attention_rows_without_reading_attention_again() {
                 .collect();
             assert!(!ids.contains(&asked["attentionId"].as_str().unwrap()));
             let calls = api.0.borrow().calls.clone();
-            assert_eq!(calls.iter().filter(|c| c.starts_with("attention ")).count(), 4);
+            assert_eq!(calls.iter().filter(|c| c.starts_with("attention ")).count(), 2);
         })
         .await;
 }
@@ -188,8 +212,6 @@ async fn fake_vibestd(answer: fn(&str, usize) -> (&'static str, String)) -> Clie
     });
     Client::new(socket)
 }
-
-const LOCAL: &str = "00000000-0000-4000-8000-000000000001";
 
 fn project(n: u32) -> Value {
     serde_json::json!({

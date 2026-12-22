@@ -47,9 +47,11 @@ fn key(member: &ProjectMember) -> (String, String) {
 fn attention_of<'s>(snapshot: &'s Snapshot, member: &ProjectMember) -> Vec<Attention<'s>> {
     snapshot
         .attention
-        .get_key_value(&key(member))
-        .map(|((environment_id, _), list)| list.iter().map(|info| Attention { info, environment_id }).collect())
-        .unwrap_or_default()
+        .get_key_value(&member.place.environment_id)
+        .into_iter()
+        .flat_map(|(environment_id, list)| list.iter().map(move |info| Attention { info, environment_id }))
+        .filter(|ask| ask.info.project_id.as_str() == member.project.id())
+        .collect()
 }
 
 pub fn project_data(snapshot: &Snapshot, group: &ProjectGroup) -> ProjectData {
