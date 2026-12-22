@@ -303,7 +303,7 @@ it("writes only the session state when a session's status changes", async () => 
       read: async () => frames.shift() ?? new Promise<Uint8Array>((resolve) => void (more = resolve)),
       close: () => undefined,
     }),
-    inventory: async () => ({ environmentId: LOCAL, data: [], cursor: {} }),
+    inventory: async () => ({ environmentId: LOCAL, data: [], guests: [], cursor: {} }),
     read: () => "",
     write: (key) => void written.push(key),
     lists: async () => ({ ...NO_LISTS, sessions: [SESSION("entry")], attention: [ASK], automations: [AUTOMATION] }),
