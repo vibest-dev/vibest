@@ -593,13 +593,6 @@ export const fromPool = (
         }
       })
 
-    const focus: NonNullable<VibestPlugin.Runtime.RuntimeDefinition<HerdrTerminal>["focus"]> = (terminal) =>
-      Effect.gen(function* () {
-        const place = yield* at(terminal, "focus")
-        const h = yield* client(place.session)
-        yield* failWith(h.call("pane.focus", { pane_id: place.paneId })).pipe(Effect.asVoid)
-      })
-
     const close: VibestPlugin.Runtime.RuntimeDefinition<HerdrTerminal>["close"] = (terminal) =>
       Effect.gen(function* () {
         const place = yield* at(terminal, "close")
@@ -742,7 +735,6 @@ export const fromPool = (
       read,
       process,
       close,
-      focus,
       run,
       agentStatus,
       harnessSessionId,

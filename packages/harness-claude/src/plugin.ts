@@ -45,6 +45,7 @@ function nativeHost($: EngineInterface) {
     fetch: (socketPath: string, path: string, headers: Record<string, string>, body: string) =>
       $.http.fetch(`http://vibestd${path}`, { method: "POST", socketPath, headers, body }),
     submit: (text: string, wait?: false) => $.prompt.submit(wait === false ? { text, wait } : { text }),
+    promptBox: async () => (await $.prompt.read()).text,
     abort: (turnId: string) => $.turn.abort({ turnId }),
     redraw: () => $.ui.invalidate("ui.render"),
     after: (ms: number, fn: () => void) => $.clock.after(ms, fn),
@@ -125,6 +126,7 @@ export function register(on: On) {
   let processId: string | undefined
   let bound: number | undefined
   let woke = false
+  let lastSent = ""
   const steers = new WeakSet<Taken>()
   let initialPending: number | undefined
   let launchOpen = true
@@ -342,6 +344,26 @@ export function register(on: On) {
     host.after(pause, () => void ask(host))
   }
 
+  const holdsDraft = async (host: Host) => {
+    const box = (await host.promptBox()).trim()
+
+    return box !== "" && box !== lastSent.trim()
+  }
+
+  const askOnceDraftIsGone = (host: Host) => {
+    const look = async () => {
+      if (!woke) return
+
+      if (await holdsDraft(host)) askOnceDraftIsGone(host)
+      else {
+        woke = false
+        void ask(host)
+      }
+    }
+
+    host.after(RETRY_MS, () => void look())
+  }
+
   const reportTyped = (host: Host, text: string, origin: string) =>
     inOrder(() => {
       const typed = origin === "composer" || origin === "bridge"
@@ -445,17 +467,21 @@ export function register(on: On) {
       const line = shown(batch.detail)
       keep(line, batch)
       await host.submit(line, steer ? false : undefined).then(
-        (r) => {
+        async (r) => {
           draining = false
 
           if (r.drop !== undefined) {
             forget(line, batch)
             woke = true
+            const draft = await holdsDraft(host)
             void report(host, hookRoute("claude", "prompt"), {
               type: "accepted",
               messageIds: batch.messageIds,
               refused: true,
+              ...(draft && { draft: true }),
             })
+
+            if (draft) askOnceDraftIsGone(host)
           }
 
           if (queue.length > 0) host.redraw()
@@ -574,9 +600,11 @@ export function register(on: On) {
       return next({ ...event, context: [...(event.context ?? []), woken.body.content] })
     }
 
-    const fresh = (event.origin.kind === "composer" || event.origin.kind === "bridge") && event.turnId === undefined
+    const person = event.origin.kind === "composer" || event.origin.kind === "bridge"
 
-    if (!fresh) return handle()
+    if (person) lastSent = event.text
+
+    if (!person || event.turnId !== undefined) return handle()
     entering += 1
 
     try {

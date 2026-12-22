@@ -805,7 +805,7 @@ export const make = Effect.gen(function* () {
 
           yield* finishExecution(id, execution, { outcome: "not_started", failure: { message } })
 
-          if (!(yield* isRoot(id))) yield* insertInboxRow(sql, publish, random, { sessionId: id, text: message })
+          yield* insertInboxRow(sql, publish, random, { sessionId: id, text: message })
 
           return true
         }),
