@@ -2,7 +2,7 @@ import type { BiStream, Connection, Endpoint, Incoming } from "@number0/iroh"
 import { stdioSocket } from "@vibest/client/pipe"
 import { messageOf } from "@vibest/schema/error"
 import { Iroh } from "@vibest/server/environment/iroh"
-import { Cause, Effect, Stream } from "effect"
+import { Cause, Deferred, Effect, Stream } from "effect"
 
 const PROTOCOLS = { pipe: "vibest/pipe/1", redeem: "vibest/redeem/1" } as const
 const REFUSED = 403n
@@ -33,9 +33,11 @@ const socketOf = ({ send, recv }: BiStream) =>
     }),
   })
 
-const handshake = (
-  open: () => Promise<Connection>,
-  stream: (connection: Connection) => Promise<BiStream>,
+type Native = Pick<Connection, "alpn" | "close" | "closed"> & { readonly remoteId: () => { toString(): string } }
+
+export const handshake = <C extends Native>(
+  open: () => Promise<C>,
+  stream: (connection: C) => Promise<BiStream>,
 ): Iroh.Handshake =>
   Effect.acquireRelease(
     attempt(async (signal) => {
@@ -48,19 +50,26 @@ const handshake = (
     (connection) => Effect.sync(() => connection.close(0n, bytes("done"))),
     { interruptible: true },
   ).pipe(
-    Effect.map((connection) => ({
-      publicKey: connection.remoteId().toString(),
-      protocol: new TextDecoder().decode(connection.alpn()) === PROTOCOLS.redeem ? "redeem" : "pipe",
-      socket: Effect.flatMap(
-        attempt(() => stream(connection)),
-        socketOf,
-      ),
-      closed: Effect.map(
-        Effect.promise(() => connection.closed()),
-        (message) => ({ refused: message.includes(`(code ${REFUSED})`), message }),
-      ),
-      refuse: (message) => Effect.sync(() => connection.close(REFUSED, bytes(message))),
-    })),
+    Effect.map((connection) => {
+      const closed = Deferred.makeUnsafe<Effect.Success<Iroh.Connection["closed"]>>()
+
+      void connection
+        .closed()
+        .then((message) =>
+          Deferred.doneUnsafe(closed, Effect.succeed({ refused: message.includes(`(code ${REFUSED})`), message })),
+        )
+
+      return {
+        publicKey: connection.remoteId().toString(),
+        protocol: new TextDecoder().decode(connection.alpn()) === PROTOCOLS.redeem ? "redeem" : "pipe",
+        socket: Effect.flatMap(
+          attempt(() => stream(connection)),
+          socketOf,
+        ),
+        closed: Deferred.await(closed),
+        refuse: (message) => Effect.sync(() => connection.close(REFUSED, bytes(message))),
+      }
+    }),
   )
 
 const arrivals = (endpoint: Endpoint) => {
