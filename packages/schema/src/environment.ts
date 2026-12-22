@@ -31,7 +31,7 @@ export class EnvironmentNotFound extends GuidedError<EnvironmentNotFound>()(
   404,
   (e) =>
     e.known.length === 0
-      ? { action: "Add the environment (`vibest environment add <name> <target>`)." }
+      ? { action: "Add the environment (`vibest environment add --help` shows how)." }
       : { action: "Use one of the listed environment IDs." },
 ) {
   static of(environmentId: Id, known: ReadonlyArray<Id>) {

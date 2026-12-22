@@ -56,6 +56,24 @@ func TestEnvironmentAddPrintsTheEnvironmentAndItsNotes(t *testing.T) {
 	}
 }
 
+func TestEnvironmentAddTakesOneAddressOrOneCode(t *testing.T) {
+	h := newHarness(t, false)
+	for _, args := range [][]string{
+		{"--ssh", "user@host", "--invite-code", "vbi1_abc"},
+		{"user@host", "--invite-code", "vbi1_abc"},
+		{"user@host", "--ssh", "user@host"},
+	} {
+		out := h.run(t, append([]string{"environment", "add", "mini"}, args...))
+		if out.Code != 2 || !strings.HasPrefix(out.Stderr, "InvalidInput: give only one of --ssh <address>, <address> and --invite-code <code>\n") || strings.Contains(out.Stderr, "vbi1_") {
+			t.Errorf("%q: %+v", args, out)
+		}
+	}
+	for _, args := range [][]string{{"vbi1_abc"}, {"--ssh", "vbi1_abc"}} {
+		out := h.run(t, append([]string{"environment", "add", "mini"}, args...))
+		configWant(t, out, 1, "", "InvalidInput: that is an invite code, not an ssh address; run vibest environment add mini --invite-code <code>\n")
+	}
+}
+
 func TestEnvironmentLoginFindsTheSavedTargetByUUIDAndReconnectsLocally(t *testing.T) {
 	h := newHarness(t, false)
 	t.Setenv("PATH", h.dir)

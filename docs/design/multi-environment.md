@@ -67,8 +67,8 @@ is historical evidence, not a list of outstanding repairs. Do not edit the datab
 
 ## Registration and transport
 
-`vibest environment add <name> <target>` sends `environment.add` with a display name and
-`target: { type: "ssh", destination }`. Names allow ASCII letters, digits, dots, underscores and hyphens, except
+`vibest environment add <name> --ssh <address>` sends `environment.add` with a display name and
+`target: { type: "ssh", destination }`; a plain `<address>` in place of the flag is the same. Names allow ASCII letters, digits, dots, underscores and hyphens, except
 `.` and `..` alone. SSH destinations may include a user and port, not a password, whitespace, control characters
 or a leading hyphen. The limit is 1024 bytes.
 
@@ -96,8 +96,8 @@ the serving host with a 5 s cache; a routed read has a 3 s limit. It takes no de
 ### Invite codes and iroh
 
 `environment.invite` on B returns a code: B's iroh public key, its UUID, a 32-byte secret and the URL of its relay
-(`packages/core/src/environment/invite-code.ts`). B keeps the secret in memory for 10 minutes. `environment.add` on A with
-`target: { type: "iroh", code }` dials B on the ALPN `vibest/redeem/1` and sends the secret, A's UUID, name and
+(`packages/core/src/environment/invite-code.ts`). B keeps the secret in memory for 10 minutes. `environment.add` on A
+(`vibest environment add <name> --invite-code <code>`) with `target: { type: "iroh", code }` dials B on the ALPN `vibest/redeem/1` and sends the secret, A's UUID, name and
 generation. B compares the secret in constant time. A different generation is refused without spending the code. On
 success B stores A in `guest` (UUID, public key, name) and the code is spent; A stores B's public key in
 `environment.public_key` and B's relay URL in `environment.target`. Neither leaves through the API: the target of
@@ -236,7 +236,7 @@ a network. In order:
 5. A reconnects at once: `environment.connect` (`POST /api/environment/{environmentId}/connect`) restarts the supervisor without its
    backoff and answers once the environment leaves `connecting` (within 30 s).
 
-`vibest environment add <name> <target> --install` runs the installation and takeover before adding, when the probe finds no vibest or an older one,
+`vibest environment add <name> --ssh <address> --install` runs the installation and takeover before adding, when the probe finds no vibest or an older one,
 including a peer that already speaks this generation: a plain add would connect and leave that release. Without
 `--install`, add is tried first; when it fails and the probe finds no vibest or an older one, a terminal asks and
 otherwise the command fails naming `--install`, and nothing is recorded.
