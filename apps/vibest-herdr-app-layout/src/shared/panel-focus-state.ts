@@ -1,5 +1,7 @@
 import type { Point, Size } from "gpui-kit"
 
+import { type PanelMode, panelVisibility, RIGHT_PANEL } from "./layout-tree.ts"
+
 export interface PanelFocusMap {
   readonly [mod: string]: boolean
 }
@@ -49,6 +51,8 @@ export const updatePanelFocus = (current: PanelFocusMap, mod: string, focused: b
 
 export const pressedBelow = (at: Point | undefined, strip: Size | undefined): boolean =>
   at !== undefined && strip !== undefined && at.x >= 0 && at.x <= strip.width && at.y >= strip.height
+
+export const keepsPanelFocus = (mode: PanelMode): boolean => panelVisibility(mode)[RIGHT_PANEL]
 
 export const anyPanelFocused = (map: PanelFocusMap): boolean => Object.values(map).some(Boolean)
 

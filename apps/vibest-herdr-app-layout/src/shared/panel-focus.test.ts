@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vitest"
 
-import { anyPanelFocused, isRecentClose, parsePanelFocus, pressedBelow, updatePanelFocus } from "./panel-focus-state.ts"
+import {
+  anyPanelFocused,
+  isRecentClose,
+  keepsPanelFocus,
+  parsePanelFocus,
+  pressedBelow,
+  updatePanelFocus,
+} from "./panel-focus-state.ts"
 
 describe("panel focus state", () => {
   it("parses valid focus maps and ignores empty, false, or corrupt payloads", () => {
@@ -48,6 +55,13 @@ describe("panel focus state", () => {
     expect(pressedBelow({ x: -50, y: 300 }, strip)).toBe(false)
     expect(pressedBelow({ x: 120, y: -10 }, strip)).toBe(false)
     expect(pressedBelow(undefined, strip)).toBe(false)
+  })
+
+  it("forgets the click in the panel once the panel is hidden", () => {
+    expect(keepsPanelFocus("split")).toBe(true)
+    expect(keepsPanelFocus("panel")).toBe(true)
+    expect(keepsPanelFocus("hidden")).toBe(false)
+    expect(keepsPanelFocus("chat")).toBe(false)
   })
 
   it("dedupes cmd-w within the recent close window", () => {
