@@ -226,7 +226,7 @@ export class Projects implements ProjectsUi {
     })
   }
 
-  sync(onSwitch: (groups: readonly ProjectGroup[]) => void) {
+  sync() {
     const state = this.feed.state
     const groups = projectGroups(state)
 
@@ -235,7 +235,6 @@ export class Projects implements ProjectsUi {
 
     if (!checking()) {
       followProjects(groups, this.moving, this.cx)
-      onSwitch(groups)
       followSpace()
       this.tiles.find(groups)
 

@@ -1,10 +1,11 @@
 import { type ProjectGroup, projectGroups } from "@vibest/state/project-groups"
 import { downEnvironments, environmentDown, hiddenTerminalNote, sameSession } from "@vibest/state/vibest-model"
 import { ScrollHandle } from "gpui-base"
-import { type AsyncContext, type Context, type Element, View } from "gpui-kit"
+import { type AsyncContext, type Context, div, type Element, View } from "gpui-kit"
 import { checking, nextCommand, notify, panes, spaces, window } from "herdr"
 
 import { openTopbarTabContextMenu, processContextAction } from "../../shared/context-menu.ts"
+import { isKeyCopy } from "../../shared/key-copy.ts"
 import { findNode } from "../../shared/layout-tree.ts"
 import { liveLayout } from "../../shared/live-layout.ts"
 import { ProjectPage } from "../../shared/project-page.ts"
@@ -30,6 +31,8 @@ import {
   openSpaceNewMenu,
   selectTabIndex,
   switchRecentTab,
+  projectPageKey,
+  startRequest,
   syncProjectPage,
   viewMode,
 } from "../../shared/session-ui.ts"
@@ -86,7 +89,7 @@ export default class Topbar extends View {
 
     if (checking()) return
 
-    this.feed.start(cx)
+    if (!isKeyCopy()) return this.feed.start(cx)
 
     cx.spawn(async (task) => {
       for (;;) this.command(await nextCommand(), task)
@@ -117,8 +120,7 @@ export default class Topbar extends View {
 
     if (viewMode() === "space") return openSpaceNewMenu(at)
 
-    const allSpaces = spaces()
-    const page = syncProjectPage(this.page, allSpaces)
+    const pageKey = projectPageKey()
     const live = this.feed.state
     const groups = projectGroups(live)
     const allPanes = panes()
@@ -129,14 +131,14 @@ export default class Topbar extends View {
       pendingEnvironments: this.feed.pendingEnvironments,
       downEnvironments: downEnvironments(live),
       panes: allPanes,
-      pageActive: page !== null,
+      pageActive: pageKey !== null,
     })
 
-    const activeGroup = activeProject(page?.key ?? null, synced, groups).group
+    const activeGroup = activeProject(pageKey, synced, groups).group
 
     if (activeGroup !== null) {
       const defaultEnvironmentId =
-        page?.start?.environmentId ?? lastActiveProjectTab(synced.tabs, activeGroup.key)?.environmentId
+        startRequest()?.environmentId ?? lastActiveProjectTab(synced.tabs, activeGroup.key)?.environmentId
 
       openProjectNewMenu(activeGroup, defaultEnvironmentId, at)
     }
@@ -156,6 +158,8 @@ export default class Topbar extends View {
   }
 
   render(): Element {
+    if (isKeyCopy()) return div()
+
     const tree = liveLayout()
     const allSpaces = spaces()
     let page = checking() ? null : syncProjectPage(this.page, allSpaces)

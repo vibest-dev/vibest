@@ -1,9 +1,11 @@
+import { projectGroups } from "@vibest/state/project-groups"
 import { ScrollHandle } from "gpui-base"
-import { type AsyncContext, type Context, type Element, View } from "gpui-kit"
+import { type AsyncContext, type Context, div, type Element, View } from "gpui-kit"
 import { checking, nextCommand } from "herdr"
 
 import { hubCounts } from "../../shared/hub-data.ts"
 import { HubFeed } from "../../shared/hub-feed.ts"
+import { isKeyCopy } from "../../shared/key-copy.ts"
 import { hubPage } from "../../shared/session-ui.ts"
 import { switcherClosed } from "../../shared/switcher-signal.ts"
 import { themeColors } from "../../shared/theme-colors.ts"
@@ -32,7 +34,7 @@ export default class Sidebar extends View {
     this.cx = cx
     this.hub = new HubFeed()
 
-    if (checking()) return
+    if (checking() || !isKeyCopy()) return
 
     switcherClosed(null)
     cx.spawn(async (task) => {
@@ -47,7 +49,13 @@ export default class Sidebar extends View {
   }
 
   render(): Element {
-    const frame = this.projects.sync((groups) => followSwitch(groups, this.cx))
+    if (isKeyCopy()) {
+      followSwitch(projectGroups(this.projects.feed.state), this.cx)
+
+      return div()
+    }
+
+    const frame = this.projects.sync()
     const spaceList = this.spaces.render()
 
     const revealIndex = listRevealIndex(
