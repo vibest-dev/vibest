@@ -34,7 +34,6 @@ export interface ServerEntry {
 }
 
 export interface EntryContext {
-  readonly vibestHome: string
   readonly home: string
   readonly configPath: string
   readonly fs: FileSystem.FileSystem
@@ -237,7 +236,6 @@ export const createServerEntry = (
       name,
       config: config.pool !== false && config.protocol === undefined ? { ...config, protocol: "auto" } : config,
       directory,
-      vibestHome: ctx.vibestHome,
       clientInfo: ctx.clientInfo,
       mcpEvents: true,
       authProvider: ctx.authProvider(name, config),

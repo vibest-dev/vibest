@@ -27,7 +27,12 @@ export class Forbidden extends GuidedError<Forbidden>()(
     message: Schema.String,
   },
   403,
-  (e) => ({ action: `Change the call as the message says; ${e.method} refuses it as sent and nothing was done.` }),
+  (e) => ({
+    action:
+      e.actionBy === "user"
+        ? `Ask the user to run it; ${e.method} refused the call and nothing was done.`
+        : `Change the call as the message says; ${e.method} refuses it as sent and nothing was done.`,
+  }),
 ) {}
 
 export class EventDeliveryFailed extends GuidedError<EventDeliveryFailed>()(

@@ -21,6 +21,11 @@ export interface HubLists {
 
 export const NO_HUB: HubData = { attention: [], automations: [] }
 
+export interface HubCounts {
+  readonly attention: number
+  readonly automation: number
+}
+
 const newestFirst = (attention: readonly VibestAttention[]): VibestAttention[] =>
   [...attention].sort((a, b) => b.updatedAt - a.updatedAt)
 
@@ -98,7 +103,7 @@ export const hubEvent = (hub: HubData, event: Item): HubData => {
   }
 }
 
-export const hubCounts = (data: HubData | null) => ({
-  attention: data?.attention.length ?? 0,
-  automation: data?.automations.filter((a) => a.status === "active").length ?? 0,
+export const hubCounts = (hub: HubData): HubCounts => ({
+  attention: hub.attention.length,
+  automation: hub.automations.filter((a) => a.status === "active").length,
 })

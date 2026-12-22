@@ -135,6 +135,9 @@ fn turn_ended(
     if reply.trim().is_empty() {
         return;
     }
+    state
+        .replies
+        .retain(|r| r.environment_id != environment_id || r.session_id != session_id);
     state.replies.push(SessionReply {
         environment_id: environment_id.into(),
         session_id: session_id.into(),
