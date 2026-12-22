@@ -13,7 +13,7 @@ import {
   type VibestIssue,
 } from "@vibest/state/project-focus"
 import { type ProjectGroup, type ProjectMember, projectGroups } from "@vibest/state/project-groups"
-import type { VibestEnvironment, VibestSession } from "@vibest/state/vibest-model"
+import { isDisconnected, type VibestEnvironment, type VibestSession } from "@vibest/state/vibest-model"
 import { useMemo } from "react"
 
 import type { VibestAutomation } from "./api.ts"
@@ -260,6 +260,7 @@ export const useAutomations = (): { readonly loading: boolean; readonly automati
     queries: environments.map((environmentId) => ({
       queryKey: automationsKey(environmentId),
       queryFn: () => api.automations(environmentId),
+      gcTime: Number.POSITIVE_INFINITY,
     })),
     combine: (results) => ({
       loading: results.some((r) => r.isPending),
@@ -267,6 +268,9 @@ export const useAutomations = (): { readonly loading: boolean; readonly automati
     }),
   })
 }
+
+export const useDisconnected = (environmentId: string): boolean =>
+  useLive((state) => isDisconnected(state, environmentId))
 
 export const usePause = () => {
   const { api, notify } = useApp()

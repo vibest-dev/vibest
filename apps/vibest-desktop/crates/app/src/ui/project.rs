@@ -14,9 +14,10 @@ use gpui_kit::{
     Stateful, StatefulInteractiveElement, Styled, Window, div, px, relative,
 };
 use vibest_api::types::IssueStatus;
+use vibest_state::Watched;
 use vibest_state::focus::{AgentCard, FocusItem, FocusKind, first_branch, issue_label, waits_for_you};
 use vibest_state::groups::ProjectGroup;
-use vibest_state::model::{Session, SessionReply, relative_time, shown_status, status_label_of};
+use vibest_state::model::{Session, SessionReply, is_disconnected, relative_time, shown_status, status_label_of};
 
 use super::parts::{bar, color, drag_area, harness_tile, icon, icon_button, id, pane, tip, tone};
 use super::{Desktop, Page, Tab};
@@ -342,7 +343,7 @@ fn panel(
         }))
         .test_support();
     let body = match tab {
-        Tab::Overview => overview(data, group, cx),
+        Tab::Overview => overview(desktop, data, group, cx),
         Tab::Agents => agents(desktop, data, group, cx),
         Tab::Issues => issues(desktop, data, cx),
     };
@@ -633,15 +634,28 @@ fn small(text: impl Into<String>, p: &Palette) -> Div {
     div().text_size(px(META)).text_color(color(p.muted)).child(text.into())
 }
 
-fn focus_card(item: &FocusItem, group: &ProjectGroup, issues: &[PlacedIssue], p: &Palette) -> AnyElement {
+fn focus_card(item: &FocusItem, group: &ProjectGroup, data: &ProjectData, state: &Watched, p: &Palette) -> AnyElement {
     let environment_id = match item.kind {
-        FocusKind::Issue => issues
+        FocusKind::Issue => data
+            .issues
             .iter()
             .find(|i| i.issue.issue_id.as_str() == item.id)
-            .map(|i| i.environment_id.clone()),
-        _ => item.session.as_ref().map(|s| s.environment_id().to_string()),
+            .map(|i| i.environment_id.as_str()),
+        FocusKind::Attention => data
+            .attention
+            .iter()
+            .find(|a| a.info.attention_id.as_str() == item.id)
+            .map(|a| a.environment_id.as_str()),
+        FocusKind::Session => item.session.as_ref().map(|s| s.environment_id()),
     };
-    let machine = environment_id.and_then(|e| label_of(group, &e).map(String::from));
+    let disconnected =
+        matches!(item.kind, FocusKind::Attention) && environment_id.is_some_and(|e| is_disconnected(state, e));
+    let detail = match (disconnected, item.detail.as_str()) {
+        (true, "") => "disconnected".to_string(),
+        (true, detail) => format!("disconnected · {detail}"),
+        (false, detail) => detail.to_string(),
+    };
+    let machine = environment_id.and_then(|e| label_of(group, e).map(String::from));
     card(format!("focus-{}", item.id), p)
         .child(
             h_flex()
@@ -652,28 +666,28 @@ fn focus_card(item: &FocusItem, group: &ProjectGroup, issues: &[PlacedIssue], p:
                         .min_w_0()
                         .truncate()
                         .text_size(px(BODY))
+                        .when(disconnected, |el| el.text_color(color(p.dim)))
                         .child(item.title.clone()),
                 )
                 .when_some(machine, |row, machine| row.child(small(machine, p))),
         )
-        .when(!item.detail.is_empty(), |el| {
-            el.child(small(item.detail.clone(), p).truncate())
-        })
+        .when(!detail.is_empty(), |el| el.child(small(detail, p).truncate()))
         .into_any_element()
 }
 
-fn overview(data: &ProjectData, group: &ProjectGroup, cx: &mut Context<Desktop>) -> AnyElement {
+fn overview(desktop: &Desktop, data: &ProjectData, group: &ProjectGroup, cx: &mut Context<Desktop>) -> AnyElement {
     let p = palette(cx);
     let focus = &data.focus;
+    let state = &desktop.snapshot.state;
     let needs: Vec<AnyElement> = focus
         .needs_you
         .iter()
-        .map(|item| focus_card(item, group, &data.issues, p))
+        .map(|item| focus_card(item, group, data, state, p))
         .collect();
     let review: Vec<AnyElement> = focus
         .to_review
         .iter()
-        .map(|item| focus_card(item, group, &data.issues, p))
+        .map(|item| focus_card(item, group, data, state, p))
         .collect();
     let mut jumps = vec![];
     if !focus.working.is_empty() {

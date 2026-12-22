@@ -1,7 +1,7 @@
 import { LegendList } from "@legendapp/list/react-native"
 import { useMutation, useQuery } from "@tanstack/react-query"
 import { useApp, useLive } from "@vibest/app-api/context"
-import { cardOf, useGroup, useProjectData } from "@vibest/app-api/project-data"
+import { cardOf, useDisconnected, useGroup, useProjectData } from "@vibest/app-api/project-data"
 import { sessionKey } from "@vibest/app-api/queries"
 import { useTranscript } from "@vibest/app-api/transcript"
 import type { Delivery } from "@vibest/schema/session"
@@ -173,6 +173,7 @@ export function AgentScreen({
   const navigation = useNavigation()
   const found = useGroup(projectId, environmentId)
   const local = useLive((s) => s.localEnvironmentId)
+  const disconnected = useDisconnected(environmentId)
 
   const live = useLive((state) =>
     state.replies.findLast((r) => r.sessionId === sessionId && r.environmentId === environmentId),
@@ -249,6 +250,7 @@ export function AgentScreen({
   const branch = firstBranch(s.branch)
   const status = shownStatus(s)
   const archived = s.session.state === "archived"
+  const blocked = disconnected || send.isPending || text.trim() === ""
 
   const rows: readonly Line[] =
     transcript === null || unsupported
@@ -336,19 +338,22 @@ export function AgentScreen({
       />
       {archived ? null : (
         <View style={[styles.composer, { borderTopColor: theme.separator, backgroundColor: theme.bar }]}>
-          <Segment
-            onChange={(id) => setDelivery(id === "steer" ? "steer" : "queue")}
-            options={[
-              { id: "queue", label: "Queue" },
-              { id: "steer", label: "Steer" },
-            ]}
-            value={delivery}
-          />
+          {disconnected ? null : (
+            <Segment
+              onChange={(id) => setDelivery(id === "steer" ? "steer" : "queue")}
+              options={[
+                { id: "queue", label: "Queue" },
+                { id: "steer", label: "Steer" },
+              ]}
+              value={delivery}
+            />
+          )}
           <View style={styles.compose}>
             <TextInput
               accessibilityLabel={`Message ${s.session.title}`}
               autoCapitalize="none"
               autoCorrect={false}
+              editable={!disconnected}
               multiline
               onChangeText={setText}
               placeholder={delivery === "steer" ? "Steer the current turn" : "Message"}
@@ -359,17 +364,14 @@ export function AgentScreen({
             <Pressable
               accessibilityLabel="Send"
               accessibilityRole="button"
-              accessibilityState={{ disabled: send.isPending || text.trim() === "" }}
-              disabled={send.isPending || text.trim() === ""}
+              accessibilityState={{ disabled: blocked }}
+              disabled={blocked}
               hitSlop={6}
               onPress={() => {
                 tap()
                 send.mutate({ message: text.trim(), mode: delivery })
               }}
-              style={[
-                styles.send,
-                { backgroundColor: theme.tint, opacity: send.isPending || text.trim() === "" ? 0.35 : 1 },
-              ]}
+              style={[styles.send, { backgroundColor: theme.tint, opacity: blocked ? 0.35 : 1 }]}
             >
               <Icon
                 color={theme.onTint}

@@ -1,6 +1,6 @@
 import type { VibestAttention } from "@vibest/state/project-focus"
 import type { ProjectGroup } from "@vibest/state/project-groups"
-import { environmentPlace, type VibestState } from "@vibest/state/vibest-model"
+import { environmentPlace, isDisconnected, type VibestState } from "@vibest/state/vibest-model"
 import { h_flex, TextView, v_flex } from "gpui-base"
 import { type AsyncContext, type Context, div, type Element, View } from "gpui-kit"
 import { checking, notify, run, window } from "herdr"
@@ -238,7 +238,7 @@ export default class Hub extends View {
     return readable("hub-quiet", text).py(24).text_size(BODY).text_color(t.dim)
   }
 
-  contextOf(item: VibestAttention): AskContext | null | "loading" {
+  contextOf(item: VibestAttention, disconnected: boolean): AskContext | null | "loading" {
     if (item.sessionId === null || checking()) return null
 
     const key = askKey(item)
@@ -251,6 +251,8 @@ export default class Hub extends View {
     const known = this.asked?.key === key ? this.asked : null
 
     if (known?.replyId === replyId) return known.context
+
+    if (disconnected) return known?.context ?? null
 
     const asked: AskedContext = { key, replyId, context: known === null ? "loading" : known.context }
 
@@ -278,7 +280,7 @@ export default class Hub extends View {
     return asked.context
   }
 
-  issueOfItem(item: VibestAttention): AskIssue | null | "loading" {
+  issueOfItem(item: VibestAttention, disconnected: boolean): AskIssue | null | "loading" {
     if (item.issueId === null || checking()) return null
 
     const update = issueUpdate(this.feed.issues, item)
@@ -288,6 +290,8 @@ export default class Hub extends View {
     const key = askKey(item)
 
     if (this.issue?.key === key) return this.issue.value
+
+    if (disconnected) return null
 
     const pending: AskedIssue = { key, value: "loading" }
 
@@ -308,9 +312,15 @@ export default class Hub extends View {
     return "loading"
   }
 
-  listRow(t: Theme, item: VibestAttention, on: boolean): Element {
+  listRow(t: Theme, item: VibestAttention, on: boolean, disconnected: boolean): Element {
     const key = askKey(item)
     const busy = this.busy.has(key)
+
+    const facts = [
+      ...(disconnected ? ["disconnected"] : []),
+      ...(item.ui ? ["Form"] : []),
+      ago(item.updatedAt, Date.now()),
+    ]
 
     return button(`attention-${item.attentionId}`, controlName("Show", item.summary))
       .flex_row()
@@ -341,18 +351,12 @@ export default class Hub extends View {
               .max_h(LIST_TITLE_MAX)
               .overflow_hidden()
               .text_size(BODY)
-              .text_color(t.foreground)
+              .text_color(disconnected ? t.dim : t.foreground)
               .child(oneLine(item.summary)),
           )
-          .child(
-            div()
-              .truncate()
-              .text_size(META)
-              .text_color(t.dim)
-              .child(item.ui ? `Form · ${ago(item.updatedAt, Date.now())}` : ago(item.updatedAt, Date.now())),
-          ),
+          .child(div().truncate().text_size(META).text_color(t.dim).child(facts.join(" · "))),
       )
-      .when((on || this.hovered === key) && !busy, (el) =>
+      .when((on || this.hovered === key) && !busy && !disconnected, (el) =>
         el.child(
           iconButton(t, `attention-resolve-${item.attentionId}`, "check", controlName("Resolve", item.summary), (cx) =>
             this.resolve(item, cx),
@@ -472,23 +476,26 @@ export default class Hub extends View {
 
   askDetail(t: Theme, state: VibestState, group: ProjectGroup | null, item: VibestAttention): Element {
     const machine = environmentName(environmentPlace(state, item.environmentId), "This machine")
-    const context = this.contextOf(item)
-    const issue = this.issueOfItem(item)
+    const disconnected = isDisconnected(state, item.environmentId)
+    const context = this.contextOf(item, disconnected)
+    const issue = this.issueOfItem(item, disconnected)
 
     const issueLine =
       issue === null || issue === "loading"
         ? null
         : `I-${issue.number} · ${issue.title} · ${issue.status.replaceAll("_", " ")}`
 
-    const shown = this.uiOf(item)
+    const shown = disconnected ? null : this.uiOf(item)
     const tree = shown?.state === "drawn" ? layout(shown.surface, shown.data) : null
     const sending = this.busy.has(askKey(item))
 
     const prose = (id: string, text: string): Element =>
       div().text_size(BODY).text_color(t.foreground).child(TextView.markdown(id, text).raw_html(false).selectable(true))
 
+    const target = group === null ? null : attentionTarget(group, item)
+
     const open =
-      group === null
+      group === null || target === null || (disconnected && target.session === null)
         ? null
         : actionPill(
             t,
@@ -497,7 +504,7 @@ export default class Hub extends View {
             "Open session",
             false,
             false,
-            (cx) => openSessionOrStart(group, attentionTarget(group, item), cx),
+            (cx) => openSessionOrStart(group, target, cx),
           )
 
     const asker = this.askerPart(t, item, context, open, prose)
@@ -515,7 +522,11 @@ export default class Hub extends View {
                   .flex_1()
                   .text_size(BODY)
                   .text_color(t.muted)
-                  .child("No form for this one. Answer in the session, in your own words."),
+                  .child(
+                    disconnected
+                      ? `${machine} is disconnected. Answer when it is back.`
+                      : "No form for this one. Answer in the session, in your own words.",
+                  ),
               )
               .when(open !== null && context === null, (el) => el.child(open!))
 
@@ -534,7 +545,13 @@ export default class Hub extends View {
               .when(group !== null, (el) => el.child(this.tiles.tile(group!, null, t.background)))
               .child(`${group?.label ?? "Unknown project"} · ${machine} · ${ago(item.updatedAt, Date.now())}`),
           )
-          .child(div().text_size(SECTION).font_semibold().text_color(t.foreground).child(item.summary)),
+          .child(
+            div()
+              .text_size(SECTION)
+              .font_semibold()
+              .text_color(disconnected ? t.dim : t.foreground)
+              .child(item.summary),
+          ),
       )
       .when(issueLine !== null, (el) =>
         el.child(this.part(t, "Issue", div().text_size(BODY).text_color(t.foreground).child(issueLine!))),
@@ -575,7 +592,9 @@ export default class Hub extends View {
             .overflow_y_scroll()
             .pb(PAGE_X)
             .child(
-              this.sectionList(t, sections, (item) => this.listRow(t, item, askKey(item) === askKey(chosen.item))),
+              this.sectionList(t, sections, (item) =>
+                this.listRow(t, item, askKey(item) === askKey(chosen.item), isDisconnected(state, item.environmentId)),
+              ),
             ),
         )
         .child(
@@ -591,14 +610,18 @@ export default class Hub extends View {
     ]
   }
 
-  autoRow(t: Theme, automation: HubAutomation, on: boolean, wide: boolean): Element {
+  autoRow(t: Theme, automation: HubAutomation, on: boolean, wide: boolean, disconnected: boolean): Element {
     const name = div()
       .truncate()
       .text_size(BODY)
-      .text_color(automation.status === "done" ? t.muted : t.foreground)
+      .text_color(disconnected ? t.dim : automation.status === "done" ? t.muted : t.foreground)
       .child(automation.name)
 
-    const meta = div().truncate().text_size(META).text_color(t.dim).child(automationMeta(automation, Date.now()))
+    const facts = disconnected
+      ? `disconnected · ${triggerLabel(automation.trigger)}`
+      : automationMeta(automation, Date.now())
+
+    const meta = div().truncate().text_size(META).text_color(t.dim).child(facts)
 
     return button(`automation-${automation.automationId}`, controlName(on ? "Close" : "Show", automation.name))
       .w_full()
@@ -626,8 +649,14 @@ export default class Hub extends View {
       )
   }
 
-  autoActions(t: Theme, automation: HubAutomation, group: ProjectGroup | null, creator: Creator | null): Element {
-    const busy = this.busy.has(autoKey(automation))
+  autoActions(
+    t: Theme,
+    automation: HubAutomation,
+    group: ProjectGroup | null,
+    creator: Creator | null,
+    disconnected: boolean,
+  ): Element {
+    const blocked = disconnected || this.busy.has(autoKey(automation))
     const paused = automation.status === "paused"
     const opens = creator?.opens ?? null
 
@@ -645,7 +674,7 @@ export default class Hub extends View {
             controlName(toggle.label, automation.name),
             toggle.label,
             false,
-            busy,
+            blocked,
             (cx) => this.step(toggle.step, automation, cx),
           ),
         ),
@@ -657,7 +686,7 @@ export default class Hub extends View {
           controlName("Run now", automation.name),
           "Run now",
           false,
-          busy || automation.status === "done",
+          blocked || automation.status === "done",
           (cx) => this.step("run", automation, cx),
         ),
       )
@@ -679,6 +708,8 @@ export default class Hub extends View {
   autoDetail(t: Theme, state: VibestState, group: ProjectGroup | null, automation: HubAutomation): Element {
     const now = Date.now()
     const machine = environmentName(environmentPlace(state, automation.environmentId), "This machine")
+    const disconnected = isDisconnected(state, automation.environmentId)
+    const status = disconnected ? "disconnected" : (STATUS_TEXT.get(automation.status) ?? automation.status)
     const id = automation.automationId
     const action = automation.action
     const creator = creatorOf(automation, group)
@@ -702,7 +733,7 @@ export default class Hub extends View {
 
     const when = [
       `${triggerLabel(automation.trigger)} · ${automation.timeZone}`,
-      automation.status === "active"
+      automation.status === "active" && !disconnected
         ? `${automation.retryAt === undefined ? "Next run" : "Next retry"} ${nextRun(automation, now)}`
         : null,
       automation.expiresAt === undefined ? null : `Ends ${new Date(automation.expiresAt).toLocaleString()}`,
@@ -748,9 +779,7 @@ export default class Hub extends View {
                   .flex_1()
                   .min_w(0)
                   .truncate()
-                  .child(
-                    `${group?.label ?? "Unknown project"} · ${machine} · ${STATUS_TEXT.get(automation.status) ?? automation.status}`,
-                  ),
+                  .child(`${group?.label ?? "Unknown project"} · ${machine} · ${status}`),
               )
               .child(
                 iconButton(t, "automation-close", "x", "Close details", (cx) => {
@@ -759,8 +788,14 @@ export default class Hub extends View {
                 }),
               ),
           )
-          .child(div().text_size(SECTION).font_semibold().text_color(t.foreground).child(automation.name))
-          .child(this.autoActions(t, automation, group, creator)),
+          .child(
+            div()
+              .text_size(SECTION)
+              .font_semibold()
+              .text_color(disconnected ? t.dim : t.foreground)
+              .child(automation.name),
+          )
+          .child(this.autoActions(t, automation, group, creator, disconnected)),
       )
       .child(this.part(t, "When", v_flex().gap(2).children(when.map(line))))
       .when(target !== null, (el) => el.child(this.part(t, "Where", line(target!))))
@@ -818,7 +853,15 @@ export default class Hub extends View {
             .overflow_y_scroll()
             .pb(PAGE_X)
             .child(
-              this.sectionList(t, sections, (item) => this.autoRow(t, item, item === chosen?.item, chosen === null)),
+              this.sectionList(t, sections, (item) =>
+                this.autoRow(
+                  t,
+                  item,
+                  item === chosen?.item,
+                  chosen === null,
+                  isDisconnected(state, item.environmentId),
+                ),
+              ),
             ),
         )
         .when(chosen !== null, (el) =>

@@ -177,6 +177,14 @@ pub fn is_connected(environment: &EnvironmentInfo) -> bool {
     environment.status == EnvironmentInfoStatus::Connected
 }
 
+/// Another machine that is not connected now: its rows stay, marked, and cannot be answered.
+pub fn is_disconnected(state: &Watched, environment_id: &str) -> bool {
+    state
+        .environments
+        .iter()
+        .any(|e| e.environment_id.as_str() == environment_id && !is_connected(e))
+}
+
 fn rank(status: AgentStatus) -> u8 {
     match status {
         AgentStatus::Blocked => 5,

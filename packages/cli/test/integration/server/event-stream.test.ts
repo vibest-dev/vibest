@@ -341,11 +341,16 @@ describe("the event stream", () => {
       assert.strictEqual(ended.reason, "unreadable")
       failing = false
       const after = yield* feed.subscribe({})
-      const next = yield* Effect.forkScoped(Stream.runCollect(Stream.take(after, 2)))
+
+      const next = yield* after.pipe(
+        Stream.takeUntil((text) => text.includes('"type":"project.updated"')),
+        Stream.runCollect,
+        Effect.forkScoped,
+      )
+
       yield* bus.publish(ProjectChanged, { projectId: project })
-      const [snapshot, event] = yield* Fiber.join(next)
+      const [snapshot] = yield* Fiber.join(next)
       assert.include(snapshot, '"type":"server.connected"')
-      assert.include(event, '"type":"project.updated"')
     }).pipe(Effect.provide(EventFeed.layer.pipe(Layer.provide(Listing.layer)))),
   )
 

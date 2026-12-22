@@ -294,6 +294,11 @@ impl<A: Api + Clone + 'static> Live<A> {
                 }
                 true
             }
+            Event::EnvironmentRemoved(e) => {
+                self.snapshot.attention.remove(e.data.environment_id.as_str());
+                self.snapshot.automations.remove(e.data.environment_id.as_str());
+                true
+            }
             _ => false,
         }
     }

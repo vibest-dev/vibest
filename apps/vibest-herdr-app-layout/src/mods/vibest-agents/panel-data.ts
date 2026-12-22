@@ -116,9 +116,7 @@ export const ISSUES_NOT_LOADED = "Couldn't load issues"
 export const overviewUnknown = (member: ProjectMember | null, bundle: ProjectBundle | null): string => {
   if (member === null) return NO_PROJECT
 
-  if (bundle?.loadFailed) return ISSUES_NOT_LOADED
-
-  return bundle === null || bundle.loadedAt === 0 ? LOADING : ""
+  return bundle === null || (bundle.loadedAt === 0 && !bundle.loadFailed) ? LOADING : ""
 }
 
 export const issueTone = (status: VibestIssueStatus): `issue_${VibestIssueStatus}` => `issue_${status}`

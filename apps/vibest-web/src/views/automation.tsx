@@ -1,6 +1,6 @@
 import { Link } from "@tanstack/react-router"
 import type { VibestAutomation } from "@vibest/app-api/api"
-import { useAutomations, useGroups, usePause } from "@vibest/app-api/project-data"
+import { useAutomations, useDisconnected, useGroups, usePause } from "@vibest/app-api/project-data"
 import type { Automation } from "@vibest/schema/automation"
 import { relativeTime } from "@vibest/state/vibest-model"
 import { Button, Inline, Page, Stack, Text, Tile } from "@vibest/ui"
@@ -27,12 +27,13 @@ const runs = (count: number): string => (count === 1 ? "1 run" : `${count} runs`
 
 function AutomationTile({ item, project, now }: { item: VibestAutomation; project: string | null; now: number }) {
   const pause = usePause()
+  const disconnected = useDisconnected(item.environmentId)
 
   const facts = [
     triggerText(item.trigger),
     runs(item.runCount),
     ...(item.lastOutcome === undefined ? [] : [`last ${item.lastOutcome}`]),
-    ...(item.nextDueAt === undefined || item.status !== "active"
+    ...(item.nextDueAt === undefined || item.status !== "active" || disconnected
       ? []
       : [`next in ${relativeTime(now, item.nextDueAt)}`]),
   ]
@@ -49,6 +50,7 @@ function AutomationTile({ item, project, now }: { item: VibestAutomation; projec
                 to="/automation/$automationId"
               />
             }
+            tone={disconnected ? "muted" : "default"}
             truncate
             weight="medium"
           >
@@ -61,12 +63,12 @@ function AutomationTile({ item, project, now }: { item: VibestAutomation; projec
           )}
         </Inline>
         <Inline gap="sm">
-          <Text size="xs" tone={STATUS_TONE[item.status]}>
-            {item.status}
+          <Text size="xs" tone={disconnected ? "muted" : STATUS_TONE[item.status]}>
+            {disconnected ? "disconnected" : item.status}
           </Text>
           {item.status === "done" ? null : (
             <Button
-              disabled={pause.isPending}
+              disabled={pause.isPending || disconnected}
               onClick={() =>
                 pause.mutate({
                   automationId: item.automationId,

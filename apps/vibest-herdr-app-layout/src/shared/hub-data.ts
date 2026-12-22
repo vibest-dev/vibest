@@ -38,17 +38,14 @@ export const hubInventory = (
   hub: HubData,
   inventory: {
     readonly environmentId: string
-    readonly data: readonly { readonly environmentId: string; readonly status: string }[]
+    readonly data: readonly { readonly environmentId: string }[]
   },
 ): HubData => {
-  const here = new Set([
-    inventory.environmentId,
-    ...inventory.data.filter((e) => e.status === "connected").map((e) => e.environmentId),
-  ])
+  const known = new Set([inventory.environmentId, ...inventory.data.map((e) => e.environmentId)])
 
   return {
-    attention: hub.attention.filter((item) => here.has(item.environmentId)),
-    automations: hub.automations.filter((item) => here.has(item.environmentId)),
+    attention: hub.attention.filter((item) => known.has(item.environmentId)),
+    automations: hub.automations.filter((item) => known.has(item.environmentId)),
   }
 }
 
@@ -96,8 +93,6 @@ export const hubEvent = (hub: HubData, event: Item): HubData => {
       }
     case "environment.removed":
       return without(hub, event.data.environmentId)
-    case "environment.updated":
-      return event.data.environment.status === "connected" ? hub : without(hub, event.data.environment.environmentId)
     default:
       return hub
   }

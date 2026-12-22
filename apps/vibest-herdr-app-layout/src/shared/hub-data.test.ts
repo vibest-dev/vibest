@@ -47,22 +47,26 @@ it("an attention row moves an open item to the top and a resolved one leaves", (
   expect(resolved.attention.map((a) => a.summary)).toEqual(["ask 1"])
 })
 
-it("an inventory keeps only this machine's rows and those of environments connected now", () => {
+it("keeps the rows of a disconnected environment and drops those of a removed one", () => {
   const hub = hubListed(hubListed(NO_HUB, MINI, { attention: [ask(1, 5)], automations: [] }), LOCAL, {
     attention: [ask(2, 4)],
     automations: [],
   })
 
-  const gone = hubInventory(hub, { environmentId: LOCAL, data: [] })
+  const mini = {
+    environmentId: MINI,
+    name: "mini",
+    target: { type: "ssh", destination: "mini" },
+    status: "unreachable",
+  } as const
 
-  const unreachable = hubInventory(hub, {
+  const disconnected = hubInventory(hubEvent(hub, event("environment.updated", { environment: mini })), {
     environmentId: LOCAL,
-    data: [{ environmentId: MINI, status: "unreachable" }],
+    data: [mini],
   })
 
-  const connected = hubInventory(hub, { environmentId: LOCAL, data: [{ environmentId: MINI, status: "connected" }] })
+  const removed = hubInventory(hub, { environmentId: LOCAL, data: [] })
 
-  expect(gone.attention.map((a) => a.summary)).toEqual(["ask 2"])
-  expect(unreachable.attention.map((a) => a.summary)).toEqual(["ask 2"])
-  expect(connected.attention.map((a) => a.summary)).toEqual(["ask 1", "ask 2"])
+  expect(disconnected.attention.map((a) => a.summary)).toEqual(["ask 1", "ask 2"])
+  expect(removed.attention.map((a) => a.summary)).toEqual(["ask 2"])
 })

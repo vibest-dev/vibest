@@ -25,7 +25,7 @@ use gpui_kit::{
 };
 use tokio::sync::{oneshot, watch};
 use vibest_state::groups::ProjectGroup;
-use vibest_state::model::{Session, shown_status};
+use vibest_state::model::{Session, is_disconnected, shown_status};
 
 use crate::api::{Call, Calls};
 use crate::live::{Problem, Snapshot};
@@ -274,9 +274,14 @@ impl Desktop {
         cx.notify();
     }
 
-    /// Reads the selected session's screen when it changed since the last read.
+    /// Reads the selected session's screen when it changed since the last read, on a disconnected machine once it is
+    /// back.
     fn follow_screen(&mut self, cx: &mut Context<Self>) {
-        let Some(session) = self.current().and_then(|(group, _)| self.selected_session(group)) else {
+        let Some(session) = self
+            .current()
+            .and_then(|(group, _)| self.selected_session(group))
+            .filter(|s| !is_disconnected(&self.snapshot.state, s.environment_id()))
+        else {
             return;
         };
         let read = Read::of(session);

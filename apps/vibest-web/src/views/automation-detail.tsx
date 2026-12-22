@@ -1,7 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { useNavigate } from "@tanstack/react-router"
 import { useApp } from "@vibest/app-api/context"
-import { useAutomations, useGroups, usePause } from "@vibest/app-api/project-data"
+import { useAutomations, useDisconnected, useGroups, usePause } from "@vibest/app-api/project-data"
 import { automationsKey } from "@vibest/app-api/queries"
 import type { Automation } from "@vibest/schema/automation"
 import { relativeTime } from "@vibest/state/vibest-model"
@@ -68,6 +68,7 @@ export function AutomationDetailView({
   )
 
   const where = item?.environmentId ?? ""
+  const disconnected = useDisconnected(where)
 
   const failed = (title: string) => (error: Error) => {
     toastManager.add({ title, description: error.message, type: "error" })
@@ -111,11 +112,11 @@ export function AutomationDetailView({
     <Page>
       <Stack gap="md">
         <Inline gap="sm" wrap>
-          <Text size="lg" weight="semibold">
+          <Text size="lg" tone={disconnected ? "muted" : "default"} weight="semibold">
             {item.name}
           </Text>
-          <Text size="xs" tone={STATUS_TONE[item.status]}>
-            {item.status}
+          <Text size="xs" tone={disconnected ? "muted" : STATUS_TONE[item.status]}>
+            {disconnected ? "disconnected" : item.status}
           </Text>
           {project === undefined ? null : (
             <Text size="xs" tone="muted">
@@ -126,7 +127,7 @@ export function AutomationDetailView({
         <Inline gap="sm" wrap>
           {item.status === "done" ? null : (
             <Button
-              disabled={pause.isPending}
+              disabled={pause.isPending || disconnected}
               onClick={() => pause.mutate({ automationId, environmentId: where, paused: item.status === "active" })}
               size="sm"
               variant="outline"
@@ -135,12 +136,19 @@ export function AutomationDetailView({
             </Button>
           )}
           {item.status === "done" ? null : (
-            <Button disabled={runNow.isPending} onClick={() => runNow.mutate()} size="sm" variant="outline">
+            <Button
+              disabled={runNow.isPending || disconnected}
+              onClick={() => runNow.mutate()}
+              size="sm"
+              variant="outline"
+            >
               Run now
             </Button>
           )}
           <AlertDialog>
-            <AlertDialogTrigger render={<Button size="sm" variant="outline" />}>Remove</AlertDialogTrigger>
+            <AlertDialogTrigger disabled={disconnected} render={<Button size="sm" variant="outline" />}>
+              Remove
+            </AlertDialogTrigger>
             <AlertDialogPopup>
               <AlertDialogHeader>
                 <AlertDialogTitle>Remove {item.name}?</AlertDialogTitle>
@@ -168,7 +176,7 @@ export function AutomationDetailView({
             {relativeTime(item.lastRunAt, now)} ago{item.lastOutcome === undefined ? "" : `, ${item.lastOutcome}`}
           </Fact>
         )}
-        {item.nextDueAt === undefined || item.status !== "active" ? null : (
+        {item.nextDueAt === undefined || item.status !== "active" || disconnected ? null : (
           <Fact label="Next run">in {relativeTime(now, item.nextDueAt)}</Fact>
         )}
       </List>

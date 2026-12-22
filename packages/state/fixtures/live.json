@@ -1,5 +1,5 @@
 {
-  "description": "Events that arrive while a list read is out are held and applied after it in order, so an older listed row never replaces a newer event; an environment going unreachable drops its harness list, and its reconnect reads again; a stopped session and a removed project leave the state; turn replies, issue updates and harness updates are kept.",
+  "description": "Events that arrive while a list read is out are held and applied after it in order, so an older listed row never replaces a newer event; an environment going unreachable drops its harness list and keeps its asks, marked disconnected, and its reconnect reads again; a stopped session and a removed project leave the state; turn replies, issue updates and harness updates are kept.",
   "steps": [
     {
       "inventory": {
@@ -341,7 +341,19 @@
     {
       "lists": {
         "environmentId": "00000000-0000-4000-8000-000000000002",
-        "projects": [],
+        "projects": [
+          {
+            "projectId": "prj_000000000009FixtureFixture",
+            "directory": "/srv/asleep",
+            "archivedAt": null,
+            "repositories": [
+              {
+                "path": "/srv/asleep",
+                "identity": "h/asleep"
+              }
+            ]
+          }
+        ],
         "sessions": [],
         "statuses": [],
         "harnesses": [
@@ -502,10 +514,43 @@
     }
   ],
   "issues": {},
-  "attention": {},
+  "attention": {
+    "00000000-0000-4000-8000-000000000002": [
+      {
+        "attentionId": "att_000000000025FixtureFixture",
+        "projectId": "prj_000000000009FixtureFixture",
+        "sessionId": null,
+        "issueId": null,
+        "summary": "Restart the build?",
+        "ui": null,
+        "createdAt": 1,
+        "updatedAt": 1,
+        "resolvedAt": null
+      }
+    ]
+  },
   "expect": {
     "note": "",
     "sidebar": [
+      {
+        "key": "h/asleep",
+        "label": "asleep",
+        "mark": {
+          "text": "AP",
+          "color": "#3fae6a"
+        },
+        "members": [
+          {
+            "environmentId": "00000000-0000-4000-8000-000000000002",
+            "projectId": "prj_000000000009FixtureFixture",
+            "label": "mac-mini",
+            "status": "idle",
+            "statusLabel": null
+          }
+        ],
+        "tops": [],
+        "sessions": []
+      },
       {
         "key": "h/live",
         "label": "live",
@@ -531,6 +576,27 @@
       }
     ],
     "projects": {
+      "00000000-0000-4000-8000-000000000002:prj_000000000009FixtureFixture": {
+        "cards": {
+          "active": [],
+          "finished": []
+        },
+        "focus": {
+          "status": "blocked",
+          "headline": "1 waiting for you",
+          "needsYou": [
+            {
+              "kind": "attention",
+              "id": "att_000000000025FixtureFixture",
+              "title": "Restart the build?",
+              "detail": "",
+              "session": null
+            }
+          ],
+          "toReview": [],
+          "working": []
+        }
+      },
       "00000000-0000-4000-8000-000000000001:prj_000000000007FixtureFixture": {
         "cards": {
           "active": [],
@@ -563,7 +629,15 @@
         }
       }
     },
-    "attention": [],
+    "attention": [
+      {
+        "group": "h/asleep",
+        "environmentId": "00000000-0000-4000-8000-000000000002",
+        "projectId": "prj_000000000009FixtureFixture",
+        "attentionId": "att_000000000025FixtureFixture",
+        "disconnected": true
+      }
+    ],
     "harnesses": [
       {
         "environmentId": "00000000-0000-4000-8000-000000000001",

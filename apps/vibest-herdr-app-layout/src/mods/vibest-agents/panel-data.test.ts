@@ -353,11 +353,11 @@ describe("reloading a project's issues", () => {
     expect(overviewUnknown(here!, { ...shown, loading: true })).toBe("")
   })
 
-  it("says the issues could not be loaded instead of claiming nothing needs the person", () => {
+  it("lets the overview show what is known when the issues could not be loaded", () => {
     const shown = loadedBundle(empty, { issues: [], info: null, notes: null }, 5)
 
-    expect(overviewUnknown(here!, failedBundle(empty))).toBe("Couldn't load issues")
-    expect(overviewUnknown(here!, failedBundle(shown))).toBe("Couldn't load issues")
+    expect(overviewUnknown(here!, failedBundle(empty))).toBe("")
+    expect(overviewUnknown(here!, failedBundle(shown))).toBe("")
   })
 
   it("waits for a project on another machine like one here", () => {

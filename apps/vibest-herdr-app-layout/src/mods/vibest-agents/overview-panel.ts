@@ -8,6 +8,7 @@ import {
   type VibestAttention,
 } from "@vibest/state/project-focus"
 import type { ProjectMember } from "@vibest/state/project-groups"
+import { isDisconnected, type VibestState } from "@vibest/state/vibest-model"
 import { h_flex, v_flex } from "gpui-base"
 import { type Color, div, type Element, svg } from "gpui-kit"
 
@@ -33,11 +34,13 @@ import {
 } from "../../shared/tokens.ts"
 import { branchLabel, changesLabel, shortFolder, syncLabel } from "./context-data.ts"
 import type { WorkContextState } from "./context.ts"
-import { focusCardTarget, overviewUnknown, type ProjectBundle } from "./panel-data.ts"
+import { focusCardTarget, ISSUES_NOT_LOADED, overviewUnknown, type ProjectBundle } from "./panel-data.ts"
 import { paneText } from "./panel-parts.ts"
 
-const focusCard = (t: Theme, item: FocusItem): Element => {
+const focusCard = (t: Theme, item: FocusItem, disconnected: boolean): Element => {
   const target = focusCardTarget(item)
+  const unanswerable = disconnected && item.kind === "attention"
+  const detail = [unanswerable ? "disconnected" : "", item.detail].filter((part) => part !== "").join(" · ")
 
   const open =
     target === null
@@ -57,17 +60,23 @@ const focusCard = (t: Theme, item: FocusItem): Element => {
     .child(
       (target === null || item.kind === "session" ? readable("title", item.title) : div().child(item.title))
         .text_size(BODY)
-        .text_color(t.foreground),
+        .text_color(unanswerable ? t.dim : t.foreground),
     )
-    .when(item.detail !== "", (el) => el.child(div().truncate().text_size(META).text_color(t.dim).child(item.detail)))
+    .when(detail !== "", (el) => el.child(div().truncate().text_size(META).text_color(t.dim).child(detail)))
 }
 
-const focusSection = (t: Theme, title: string, color: Color, items: readonly FocusItem[]): Element =>
+const focusSection = (
+  t: Theme,
+  title: string,
+  color: Color,
+  items: readonly FocusItem[],
+  disconnected: boolean,
+): Element =>
   v_flex()
     .flex_none()
     .gap(CARD_STACK_GAP)
     .child(sectionLabel(title, color))
-    .children(items.map((item) => focusCard(t, item)))
+    .children(items.map((item) => focusCard(t, item, disconnected)))
 
 const jump = (t: Theme, tab: "agents" | "issues", label: string): Element =>
   button(`overview-${tab}`, "Show", label)
@@ -132,11 +141,17 @@ const lineCounts = (t: Theme, add: number, del: number): Element =>
     .when(add > 0, (el) => el.child(div().text_color(t.ansi2).child(`+${add}`)))
     .when(del > 0, (el) => el.child(div().text_color(t.ansi1).child(`−${del}`)))
 
-const contextSection = (t: Theme, member: ProjectMember, work: WorkContextState): Element => {
+const contextSection = (t: Theme, member: ProjectMember, work: WorkContextState, disconnected: boolean): Element => {
   const root = member.project.project.directory
   const directory = work.where?.directory ?? root
   const c = work.context
-  const pending = member.machine === undefined ? "Folder unavailable" : work.failed ? "Not a git checkout" : "Loading…"
+
+  const pending =
+    disconnected || member.machine === undefined
+      ? "Folder unavailable"
+      : work.failed
+        ? "Not a git checkout"
+        : "Loading…"
 
   return raisedSurface(t, v_flex().flex_none().p(CARD_PART_GAP))
     .child(
@@ -174,6 +189,7 @@ export const overviewBody = (
   shown: Selected | null,
   member: ProjectMember | null,
   bundle: ProjectBundle | null,
+  state: VibestState,
   attention: readonly VibestAttention[],
   work: WorkContextState,
 ): Element => {
@@ -181,6 +197,7 @@ export const overviewBody = (
 
   if (unknown !== "") return paneText(t, unknown)
 
+  const disconnected = member !== null && isDisconnected(state, member.environmentId)
   const group = shown?.group
   const issues = bundle?.issues ?? []
   const cards = agentCards(projectRows(group), issues)
@@ -193,11 +210,18 @@ export const overviewBody = (
     .p(PANEL_INSET)
     .gap(SECTION_GAP)
     .overflow_y_scrollbar()
-    .when(member !== null, (el) => el.child(contextSection(t, member!, work)))
+    .when(member !== null, (el) => el.child(contextSection(t, member!, work, disconnected)))
+    .when(!!bundle?.loadFailed, (el) =>
+      el.child(readable("load-error", ISSUES_NOT_LOADED).text_size(META).text_color(t.muted)),
+    )
     .when(waitsForYou(focus.status), (el) =>
       el.child(readable("attention", focus.headline).text_size(BODY).font_medium().text_color(t.foreground)),
     )
-    .when(focus.needsYou.length > 0, (el) => el.child(focusSection(t, "Waiting for you", t.blocked, focus.needsYou)))
-    .when(focus.toReview.length > 0, (el) => el.child(focusSection(t, "Ready to review", t.done, focus.toReview)))
+    .when(focus.needsYou.length > 0, (el) =>
+      el.child(focusSection(t, "Waiting for you", t.blocked, focus.needsYou, disconnected)),
+    )
+    .when(focus.toReview.length > 0, (el) =>
+      el.child(focusSection(t, "Ready to review", t.done, focus.toReview, disconnected)),
+    )
     .child(elsewhere(t, focus.working.length, openIssueCount(issues)))
 }

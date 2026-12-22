@@ -26,7 +26,7 @@ import { CircleAlertIcon, CircleCheckIcon, InboxIcon } from "lucide-react"
 import type * as React from "react"
 
 import type { PlacedIssue, ProjectData } from "./project-data.ts"
-import { useAt, useResolve } from "./project-data.ts"
+import { useAt, useDisconnected, useResolve } from "./project-data.ts"
 
 const TONE = { idle: "muted", working: "info", blocked: "warning", done: "success", unknown: "muted" } as const
 
@@ -95,16 +95,22 @@ export function AttentionCard({
   machine?: React.ReactNode
 }) {
   const resolve = useResolve()
+  const disconnected = useDisconnected(ask.environmentId)
   const at = useAt()(ask.projectId, ask.environmentId)
   const from = asker ?? "the agent"
 
   return (
-    <Alert variant="warning">
+    <Alert variant={disconnected ? "default" : "warning"}>
       <CircleAlertIcon />
-      <AlertTitle>{ask.summary}</AlertTitle>
+      <AlertTitle>
+        <Text tone={disconnected ? "muted" : "default"} weight="medium">
+          {ask.summary}
+        </Text>
+      </AlertTitle>
       <AlertDescription>
         <Inline gap="sm" wrap>
           {machine}
+          {disconnected ? <Chip>disconnected</Chip> : null}
           {asker === null || ask.sessionId === null ? null : (
             <Text
               render={
@@ -135,7 +141,7 @@ export function AttentionCard({
           )}
         </Inline>
         <ReplyBox
-          disabled={resolve.isPending}
+          disabled={resolve.isPending || disconnected}
           dismissDescription={
             ask.sessionId === null
               ? `“${ask.summary}” is resolved without an answer.`

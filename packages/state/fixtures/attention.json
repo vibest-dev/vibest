@@ -347,31 +347,36 @@
         "group": "h/app",
         "environmentId": "00000000-0000-4000-8000-000000000001",
         "projectId": "prj_000000000015FixtureFixture",
-        "attentionId": "att_00000000001fFixtureFixture"
+        "attentionId": "att_00000000001fFixtureFixture",
+        "disconnected": false
       },
       {
         "group": "h/app",
         "environmentId": "00000000-0000-4000-8000-000000000001",
         "projectId": "prj_000000000015FixtureFixture",
-        "attentionId": "att_000000000022FixtureFixture"
+        "attentionId": "att_000000000022FixtureFixture",
+        "disconnected": false
       },
       {
         "group": "h/app",
         "environmentId": "00000000-0000-4000-8000-000000000002",
         "projectId": "prj_000000000017FixtureFixture",
-        "attentionId": "att_000000000024FixtureFixture"
+        "attentionId": "att_000000000024FixtureFixture",
+        "disconnected": false
       },
       {
         "group": "h/tool",
         "environmentId": "00000000-0000-4000-8000-000000000002",
         "projectId": "prj_000000000018FixtureFixture",
-        "attentionId": "att_000000000023FixtureFixture"
+        "attentionId": "att_000000000023FixtureFixture",
+        "disconnected": false
       },
       {
         "group": "environment:00000000-0000-4000-8000-000000000001:/work/notes",
         "environmentId": "00000000-0000-4000-8000-000000000001",
         "projectId": "prj_000000000016FixtureFixture",
-        "attentionId": "att_000000000020FixtureFixture"
+        "attentionId": "att_000000000020FixtureFixture",
+        "disconnected": false
       }
     ],
     "harnesses": [

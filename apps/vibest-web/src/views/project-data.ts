@@ -11,6 +11,7 @@ export {
   type PlacedIssue,
   type ProjectData,
   type ProjectPlace,
+  useDisconnected,
   useGroup,
   useGroups,
   useOpenAttention,
