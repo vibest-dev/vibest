@@ -710,9 +710,6 @@ export const make = (options: {
         }),
       )
 
-    const focus: NonNullable<VibestPlugin.Runtime.RuntimeDefinition<RexTerminal>["focus"]> = (terminal) =>
-      rpc("session.focus_block", { session_id: terminal.session, block_id: terminal.block }).pipe(Effect.asVoid)
-
     const present: NonNullable<VibestPlugin.Runtime.RuntimeDefinition<RexTerminal>["present"]> = (terminal, info) => {
       const label = info["title"] || info["agent"]
 
@@ -813,7 +810,6 @@ export const make = (options: {
       agentStatus,
       close,
       run,
-      focus,
       present,
       doctor,
       link,

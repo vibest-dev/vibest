@@ -103,7 +103,7 @@ re-exporting its own domain, see below).
 | `a2ui`                                                                            | The attention ui: the components a ui may use, its compiler, and the generator of `skills/a2ui`.                                                                                                                                       |
 | `plugin`                                                                          | The plugin authoring API: the published one (`src/public/`) and the one for builtin plugins (`src/builtin/`).                                                                                                                          |
 | `protocol`                                                                        | The single `HttpApi`, caller and peer headers, tagged errors, the OpenAPI contract in `openapi.json`.                                                                                                                                  |
-| `client`                                                                          | The Effect `HttpApiClient` with the per-command preflight and auto-start.                                                                                                                                                              |
+| `client`                                                                          | The Effect `HttpApiClient` with the per-command preflight, and its HTTP connector over the Unix socket.                                                                                                                                |
 | `core`                                                                            | The agent engine: persistence and the event log, the Bus, sessions and their executions, the inbox, Dispatch, the plugin host, harness, runtime and agent catalogs.                                                                    |
 | `server`                                                                          | vibestd: the handlers, admission, the service graph roots, its two listeners (the Unix socket and TCP), the transport to other environments (over SSH or iroh, with forwarding and the event relay) and the update check.              |
 | `plugin-builtins`                                                                 | The builtin plugins in load order: the agent definitions, the guard, the harnesses, the runtimes, runtime choice, agent files and the optional plugins.                                                                                |
@@ -277,8 +277,8 @@ The tables, facts, opening and migrations are in [schema.md](schema.md), the rul
   vibest must not be damaged by looking at it.
 - **What another program knows better is asked, not stored:** branches and dirty state from git, an agent's live status from
   the runtime. Where a session's terminal is, is stored, so vibestd finds it again after a restart.
-- **Reactions go through one in-memory Bus.** Facts are published after their commit, signals (what a runtime observed) are
-  published only. Each reaction derives what to do from storage again, so a late or repeated event finds the work done or
+- **Reactions go through one in-memory Bus.** Facts are published after their commit; [signals](../../packages/core/src/bus.ts), such as a terminal's status or a changed git state,
+  are published only. Each reaction derives what to do from storage again, so a late or repeated event finds the work done or
   redoes it once, and one failing reaction stops nothing else.
 
 ## 7. Plugin architecture

@@ -13,6 +13,7 @@ import { Projectors } from "../reactor.ts"
 import { nextBatch } from "../runtime/batch.ts"
 import { fromOldProcess, isLiveSession, openExecution, wasTaken } from "../session/sql.ts"
 import {
+  type Answered,
   claimedIds,
   settleExecution,
   dropUnsent,
@@ -42,7 +43,14 @@ export const make = Effect.gen(function* () {
   const now = Clock.currentTimeMillis
 
   const sendOnce = Effect.fn("InboxStore.sendOnce")(
-    (recipient: string, text: string, sender: Actor = { type: "user" }, request?: string, delivery?: Delivery) =>
+    (
+      recipient: string,
+      text: string,
+      sender: Actor = { type: "user" },
+      request?: string,
+      delivery?: Delivery,
+      answers?: Answered,
+    ) =>
       tx(
         Effect.gen(function* () {
           const before = request === undefined ? undefined : yield* queuedFrom(sql, sender, request)
@@ -51,7 +59,10 @@ export const make = Effect.gen(function* () {
 
           if (!(yield* isLiveSession(sql, recipient))) return undefined
 
-          return { row: yield* queueSend(sql, publish, recipient, sender, text, request, delivery), queued: true }
+          return {
+            row: yield* queueSend(sql, publish, recipient, sender, text, request, delivery, answers),
+            queued: true,
+          }
         }),
       ).pipe(Effect.catchTags({ SqlError: Effect.die, SchemaError: Effect.die })),
   )
@@ -95,11 +106,6 @@ export const make = Effect.gen(function* () {
     ),
 
     sendOnce,
-
-    insertSend: Effect.fn("InboxStore.insertSend")(
-      (recipient: string, text: string, sender: Actor = { type: "user" }, request?: string, delivery?: Delivery) =>
-        sendOnce(recipient, text, sender, request, delivery).pipe(Effect.map((sent) => sent?.row)),
-    ),
 
     insertNoticeTo: Effect.fn("InboxStore.insertNoticeTo")((recipient: string, message: string) =>
       tx(tellSender(sql, publish, random, recipient, message)).pipe(Effect.orDie),
@@ -162,10 +168,6 @@ export const make = Effect.gen(function* () {
 
     pendingBefore: Effect.fn("InboxStore.pendingBefore")((sessionId: string, at: number) =>
       pendingBefore(sql, sessionId, at).pipe(Effect.orDie),
-    ),
-
-    inboxWithStatus: Effect.fn("InboxStore.inboxWithStatus")((sessionId: string, status: InboxStatus) =>
-      findSend(sql, sessionId, status).pipe(Effect.orDie),
     ),
 
     claim: Effect.fn("InboxStore.claim")((sessionId: string, ids: ReadonlyArray<number>, execution?: number) =>
@@ -308,20 +310,6 @@ export const make = Effect.gen(function* () {
                 moved.map((k) => k.id),
               )
         }).pipe(Effect.orDie),
-    ),
-
-    latestInbox: Effect.fn("InboxStore.latestInbox")((sessionId: string, which: "send" | "notice") =>
-      (which === "send"
-        ? inboxWhere(
-            sql,
-            sql`m.recipient_session_id = ${sessionId} AND m.sender_type != 'vibest' AND NOT EXISTS (SELECT 1 FROM session s WHERE s.id = m.recipient_session_id AND s.message_id = m.id)`,
-            sql`m.id DESC LIMIT 1`,
-          )
-        : inboxWhere(sql, sql`m.sender_type = 'vibest' AND m.about_session_id = ${sessionId}`, sql`m.id DESC LIMIT 1`)
-      ).pipe(
-        Effect.map((rows) => rows[0]),
-        Effect.orDie,
-      ),
     ),
   }
 })

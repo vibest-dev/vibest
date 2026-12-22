@@ -139,9 +139,9 @@ changed. `issue.sessions` exposes only full `{ environmentId, sessionId }` refer
 stay in the stored JSON, not in the public list. Issues sort by number; there is no manual order. An attention item is opened by
 `project.attention.opened`; every open is its own item, so a session may have several open. The opened event
 carries the item's `ui` (`{ type: "a2ui", source }`, from version 3; earlier versions decode with none), projected into `ui_type` and `ui_source`; the
-source is never compiled again from the log, and `resolved` clears both columns. `project.attention.resolved` closes an item with a reason, in the same transaction as its cause: `replied` (the
-user sends its session a message, `vibest attention resolve <id> <message>` included, or types into its terminal), `issue_closed` (its issue becomes done or
-canceled), `session_archived`, `withdrawn` (its own agent resolves it; an agent cannot resolve another session's item or pass `--all`) or `dismissed` (the user resolves it). A notice
+source is never compiled again from the log, and `resolved` clears both columns. `project.attention.resolved` closes an item with a reason, in the same transaction as its cause: `replied` (`vibest attention resolve <id> <message>`
+answers it, or the user sends its session a plain message or types into its terminal, which closes every open item of that session), `issue_closed` (its issue becomes done or
+canceled), `session_archived`, `withdrawn` (its own agent closes it by id without a message) or `dismissed` (anyone else, a person or another session, closes it without a message, or anyone passes `--all`). A notice
 that finds no living creator above its session opens an item for that session instead of being dropped, or is
 appended to that session's newest open item by `project.attention.updated` (summary only; its ui stays), the one writer
 of that event. An item of a session resolved as `dismissed` or `issue_closed` by anyone but that session queues a
@@ -268,7 +268,7 @@ manifest round-trips.
   with its transaction, so a fiber forked inside one must not append.
 - `createProject` looks the directory up inside its transaction and creates the project only when none has it: two
   first requests can both miss a lookup made outside it.
-- `insertSend` and `archive` each run in one transaction: a Send accepted before an archive wins, one after
+- `sendOnce` and `archive` each run in one transaction: a Send accepted before an archive wins, one after
   it is refused. A repeat of a request id returns the row it queued, checked before the archive (it was accepted).
 - An entry session moving to another terminal has no place, but its rows wait for it. Rows for an absent entry session are
   dropped only while it still has no place, so a launch that landed in between keeps them.
@@ -287,7 +287,8 @@ manifest round-trips.
    non-empty file with an older pre-v2 layout (missing `kv`, `event_sequence`, or `event.aggregate_id`), or one whose
    known migrations are all applied but which is missing an object of the current schema, is refused (`SchemaMismatch`)
    without changing its bytes; the message gives the way out, moving it aside with its `-wal` and `-shm` files while
-   vibestd is stopped. An object a pending migration adds is not required yet. A file whose `migration` table records an id unknown
+   vibestd is stopped. A file with a pending migration is checked only
+   for its `application_id`, its log and its migration ids: its tables are those of an earlier release. A file whose `migration` table records an id unknown
    to this vibest is refused with "was migrated by a newer vibest (migration …): run vibest upgrade". A file whose
    `migration` table lacks one of the baseline ids was last opened by a vibest older than 0.0.2-beta.17, which this
    vibest cannot upgrade: it is refused, its bytes unchanged, with the way out (install 0.0.2-beta.17, start it once,
@@ -298,11 +299,14 @@ manifest round-trips.
    cannot open the upgraded file.
 3. Under the write lock, `open` rechecks the schema and owner. A migrated database must have a matching
    `environment_id`; an unmigrated baseline must not already claim one. A normal reopen does not replay the log.
-   Pending migrations run in order in one transaction, recording each marker and checking the resulting schema.
-   Failure rolls back the transaction. The triggers protecting ledger rows stay in place.
+   Pending migrations run in order in one transaction, recording each marker; then every object is compared with the
+   current schema. Failure rolls back the transaction. The triggers protecting ledger rows stay in place.
 4. A change after the baseline adds `packages/core/src/database/migration/<timestamp>-<name>.ts` with an ID and
-   `up(tx, environmentId)`, registered in `migration.ts`. Update `schema.sql.ts` for fresh files too. Change
-   working tables, never old facts. The one exception is `20261214000000_execution_completed`: it rebuilds `execution`
+   `up(tx, environmentId)`, registered in `migration.ts`. It contains the text of the tables it creates and
+   takes no table from `schema.sql.ts`, which describes today's tables (oxlint). Update `schema.sql.ts` for fresh files
+   too. `packages/core/fakes/released-schemas.ts` holds the tables of each released shape, named by the first release
+   that had it, and a test upgrades each to the tables of a fresh file; add the last released shape there with the
+   migration that changes it. Change working tables, never old facts. The one exception is `20261214000000_execution_completed`: it rebuilds `execution`
    with the `completed` outcome (was `succeeded`) and renames the stored type `session.execution.succeeded` to
    `session.execution.completed`, lifting `event_no_update` only inside that transaction. For the owner migration, see [identity and storage](multi-environment.md#identity-and-storage).
    There are no down migrations. The migration table, not `user_version`, determines pending migrations.

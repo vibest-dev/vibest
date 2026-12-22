@@ -18,7 +18,6 @@ import {
   failureOf,
   pinnedOwner,
   limitFailure,
-  type ExecutionEnd,
   type ExecutionFailure,
   type Integration,
   type NewSession,
@@ -894,20 +893,6 @@ export const make = Effect.gen(function* () {
           return { status: end.status, closed: true }
         }),
       ).pipe(Effect.orDie),
-    ),
-
-    endExecution: Effect.fn("SessionStore.endExecution")(
-      (id: string, end: ExecutionEnd, notice: string | undefined, at?: number) =>
-        tx(
-          Effect.gen(function* () {
-            const stamp = at === undefined ? yield* now : Math.max(at, yield* now)
-            const execution = (yield* openExecution(sql, id)) ?? (yield* allocateExecution(sql, publish, id, stamp))
-            yield* finishExecution(id, execution, end, stamp)
-
-            if (notice !== undefined)
-              yield* insertInboxRow(sql, publish, random, { sessionId: id, text: notice }, stamp)
-          }),
-        ).pipe(Effect.orDie),
     ),
 
     latestReply: Effect.fn("SessionStore.latestReply")(session.latestReply),

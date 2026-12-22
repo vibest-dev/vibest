@@ -104,11 +104,11 @@ test(
     const inbox = yield* Inbox.Service
     const { id, entryId } = yield* idleSession(yield* makeRepository)
 
-    const item = yield* inboxStore.insertSend(entryId, "from child", {
+    const item = (yield* inboxStore.sendOnce(entryId, "from child", {
       type: "session",
       environmentId: sessionStore.environmentId,
       sessionId: id,
-    })
+    }))?.row
 
     yield* inbox.undelivered((yield* sessionStore.getSession(entryId))!, [item!], "definite refusal")
     assert.deepStrictEqual(
@@ -159,7 +159,7 @@ test(
     const inbox = yield* Inbox.Service
     const integration = yield* Integration.Service
     const { entryId } = yield* idleSession(yield* makeRepository)
-    yield* inboxStore.insertSend(entryId, "hello", { type: "user" })
+    yield* inboxStore.sendOnce(entryId, "hello", { type: "user" })
     const taken = yield* inbox.take(entryId, undefined)
     assert.deepStrictEqual(yield* inboxStatus(entryId, "hello"), [{ status: "delivering" }])
     yield* integration.prompt(
@@ -179,8 +179,8 @@ test(
     const sessions = yield* Session.Service
     const integration = yield* Integration.Service
     const { entryId } = yield* idleSession(yield* makeRepository)
-    yield* inboxStore.insertSend(entryId, "one", { type: "user" })
-    yield* inboxStore.insertSend(entryId, "two", { type: "user" })
+    yield* inboxStore.sendOnce(entryId, "one", { type: "user" })
+    yield* inboxStore.sendOnce(entryId, "two", { type: "user" })
     const taken = yield* inbox.take(entryId, undefined)
     yield* sessions.userPrompt(entryId, "an unrelated typed question")
     assert.deepStrictEqual(yield* inboxStatus(entryId, "one"), [{ status: "delivering" }])
