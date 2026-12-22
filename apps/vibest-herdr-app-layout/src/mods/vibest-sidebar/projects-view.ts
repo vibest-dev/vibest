@@ -22,6 +22,7 @@ import { projectCard } from "./project-card.ts"
 
 export interface ProjectsUi {
   readonly hovered: string | null
+  readonly lastHovered: string | null
   readonly selected: Selected | null
   readonly tiles: ProjectTiles
   readonly hints: boolean
@@ -79,7 +80,7 @@ export class ProjectsView {
     return this.ui.tiles.tile(g, badge, ring, status)
   }
 
-  card(g: ProjectGroup, tile: Element): Element {
+  card(g: ProjectGroup): Element {
     const t = this.t
     const card = projectCard(g, home())
     const active = relativeTime(card.lastActive, Date.now())
@@ -99,7 +100,7 @@ export class ProjectsView {
         h_flex()
           .gap(8)
           .items_center()
-          .child(tile)
+          .child(this.mark(g, null, t.popover))
           .child(
             div().flex_1().min_w(0).truncate().text_size(BODY).font_medium().text_color(t.foreground).child(g.label),
           )
@@ -148,15 +149,13 @@ export class ProjectsView {
       .child(this.mark(g, null, on ? t.selected : t.chrome))
       .child(this.title(g.label, true).font_medium())
 
-    const tile = this.mark(g, null, t.popover)
-
     const withCard = (trigger: Element): Element =>
       HoverCard.new(`project-card-${g.key}`)
         .anchor("left_center")
         .open_delay(CARD_DELAY)
         .close_delay(0)
         .trigger(trigger)
-        .content(this.card(g, tile))
+        .content(ui.lastHovered === id ? this.card(g) : div())
 
     if (ui.hints && index < 9) {
       return withCard(
