@@ -816,14 +816,16 @@ const make = Effect.gen(function* () {
     upgrade: Effect.fn("Environments.upgrade")(function* (environmentId: Environment.Id, restartAgents: boolean) {
       const { name, address } = yield* known(environmentId)
       const failed = (message: string) => Effect.fail(new EnvironmentUpgradeFailed({ message }))
-      const unreached = Effect.catchTag("EnvironmentDown", (e: EnvironmentDown) => failed(e.message))
-      const theirs = yield* version(name, address).pipe(unreached)
+      const unreached = (e: EnvironmentDown) => failed(e.message)
+      const theirs = yield* version(name, address).pipe(Effect.catchTag("EnvironmentDown", unreached))
 
       if (compareVersions(theirs, ours) > 0)
         return yield* failed(`${name} runs vibest ${theirs}, newer than ${ours} here; run vibest upgrade here`)
 
       if (theirs !== ours) {
-        yield* upgrade(name, address, { version: ours, restartAgents }).pipe(unreached)
+        yield* upgrade(name, address, { version: ours, restartAgents }).pipe(
+          Effect.catchTag("EnvironmentDown", unreached),
+        )
         yield* version(name, address).pipe(
           Effect.flatMap((now) =>
             now === ours
