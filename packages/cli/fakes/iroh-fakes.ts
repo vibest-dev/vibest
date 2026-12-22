@@ -24,6 +24,7 @@ const channel = () => {
 
 export class IrohNet {
   readonly bound: Array<ReadonlyArray<string>> = []
+  readonly dialed: Array<string> = []
   private readonly listening = new Map<string, Queue.Queue<Iroh.Handshake>>()
 
   readonly bind: Iroh.Bind["Service"] = ({ secretKey, relays }) =>
@@ -39,10 +40,11 @@ export class IrohNet {
 
       return {
         publicKey,
-        relay: Effect.succeed(RELAY),
+        relay: Effect.succeed(relays[0] ?? RELAY),
         incoming: Stream.fromQueue(arrivals),
         connect: (peer, protocol) =>
           Effect.gen({ self: this }, function* () {
+            this.dialed.push(peer.relay)
             const there = this.listening.get(peer.publicKey)
 
             if (there === undefined) return yield* new Iroh.IrohFailed({ message: "nobody answers" })

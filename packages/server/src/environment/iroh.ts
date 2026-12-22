@@ -79,6 +79,9 @@ export class Service extends Context.Service<Service, Interface>()("@vibest/serv
 
 const failed = (error: { readonly message: string }) => new IrohFailed({ message: error.message })
 
+const sameUrl = (one: string, other: string) =>
+  URL.canParse(one) && URL.canParse(other) && new URL(one).href === new URL(other).href
+
 const make = Effect.gen(function* () {
   const bind = yield* Bind
   const config = yield* Config.Service
@@ -107,7 +110,21 @@ const make = Effect.gen(function* () {
       if (relays === undefined || unreadable !== undefined)
         return yield* new IrohFailed({ message: `the relays in ${layout.config} cannot be read` })
 
-      return yield* bind({ secretKey: yield* secretKey, relays })
+      const endpoint = yield* bind({ secretKey: yield* secretKey, relays })
+
+      if (relays.length === 0) return endpoint
+
+      return {
+        ...endpoint,
+        connect: (peer, protocol) =>
+          relays.some((relay) => sameUrl(relay, peer.relay))
+            ? endpoint.connect(peer, protocol)
+            : Effect.fail(
+                new IrohFailed({
+                  message: `its relay ${peer.relay} is not in "relays" in ${layout.config}; add it there and run vibest server restart, or set the same relays on both machines and pair again`,
+                }),
+              ),
+      } satisfies Endpoint
     }),
     idleTimeToLive: IDLE,
   })

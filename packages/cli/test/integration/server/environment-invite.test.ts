@@ -1,5 +1,5 @@
 import { assert, describe, it } from "@effect/vitest"
-import { IrohNet } from "@vibest/cli/fakes/iroh-fakes"
+import { IrohNet, RELAY } from "@vibest/cli/fakes/iroh-fakes"
 import { entryOn, failureTag, repoStack } from "@vibest/cli/fakes/machines-fakes"
 import { services } from "@vibest/cli/vibestd/platform.bun"
 import { PIPE_BASE, pipeHttpClient } from "@vibest/client/pipe"
@@ -9,9 +9,10 @@ import { until } from "@vibest/core/fakes/observe"
 import { GENERATION, peerHeaders } from "@vibest/protocol/protocol"
 import { Environment } from "@vibest/schema/environment"
 import { VIA_HEADER, viaOf } from "@vibest/schema/headers"
+import { Layout } from "@vibest/schema/layout"
 import { Guests } from "@vibest/server/environment/guests"
 import { Iroh } from "@vibest/server/environment/iroh"
-import { Effect, Schema } from "effect"
+import { Effect, FileSystem, Schema } from "effect"
 import { HttpClientRequest } from "effect/http"
 import { TestClock } from "effect/testing"
 
@@ -37,6 +38,14 @@ const paired = Effect.gen(function* () {
 
   return { net, a, b, code, peer: InviteCode.decode(code)! }
 })
+
+const useRelays = (on: Stack, ...relays: ReadonlyArray<string>) =>
+  on.run(
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem
+      yield* fs.writeFileString((yield* Layout).config, JSON.stringify({ relays }))
+    }),
+  )
 
 const keyOf = (fill: number) => new Uint8Array(32).fill(fill)
 
@@ -222,6 +231,43 @@ describe("environments added by an invite code", () => {
       assert.strictEqual(refused._tag, "EnvironmentFailed")
       assert.include(refused.message, `answers as ${b.id}`)
       assert.lengthOf((yield* listed(a)).data, 0)
+    }).pipe(Effect.provide(services)),
+  )
+
+  it.effect("with relays set, a peer on another relay is not dialed, on redeeming or reconnecting", () =>
+    Effect.gen(function* () {
+      const net = new IrohNet()
+      const a = yield* stackOn(net)
+      const b = yield* stackOn(net)
+      yield* useRelays(a, "https://own.example/")
+      const { code } = yield* invite(b)
+      const refused = yield* Effect.flip(add(a, code))
+      assert.strictEqual(refused._tag, "EnvironmentUnavailable")
+      assert.include(refused.message, `its relay ${RELAY} is not in "relays"`)
+      const target = InviteCode.address(InviteCode.decode(code)!)
+      yield* a.db.remote.addEnvironment({ name: NAME, target, environmentId: b.id })
+
+      const again = yield* a.cli(
+        a.raw["server.environment"]["environment.connect"]({ params: { environmentId: b.id } }),
+      )
+
+      assert.strictEqual(again.status, "unreachable")
+      assert.include(again.why ?? "", `its relay ${RELAY} is not in "relays"`)
+      assert.lengthOf(net.dialed, 0)
+    }).pipe(Effect.provide(services)),
+  )
+
+  it.effect("relays are compared as URLs, and without relays any peer relay is dialed", () =>
+    Effect.gen(function* () {
+      const net = new IrohNet()
+      const a = yield* stackOn(net)
+      const b = yield* stackOn(net)
+      const c = yield* stackOn(net)
+      yield* useRelays(a, "https://own.example/")
+      yield* useRelays(b, "https://OWN.example:443")
+      const first = yield* add(a, (yield* invite(b)).code)
+      const second = yield* add(c, (yield* invite(b)).code)
+      assert.deepStrictEqual([first.environment.status, second.environment.status], ["connected", "connected"])
     }).pipe(Effect.provide(services)),
   )
 

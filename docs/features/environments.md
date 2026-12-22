@@ -36,9 +36,11 @@ asks for the code in the terminal, so it stays out of the shell's history; witho
 - B's terminals do not show in A's hc or herdr. `vibest read --environment-id <uuid>` still shows a session's screen.
 - vibest must already run on B: after B reboots, start it there first.
 
-`"relays": ["https://relay.example.com"]` in `vibest.json` uses your own iroh relay servers and no others; vibestd reads
-it when it starts. Without it, iroh's public relays and lookup service see both machines' public keys and network
-addresses, never the content. The two sides may use different relays.
+`"relays": ["https://relay.example.com"]` in `vibest.json` lists the only iroh relay servers this environment may use;
+vibestd reads it when it starts. An environment whose own relay is not in the list is not dialed, and the error names that
+relay: add it to the list, or set the same relays on both machines and pair again. Without `relays` this side dials any
+relay, and iroh's public relays and lookup service see both machines' public keys and network addresses, never the
+content.
 
 vibestd loads iroh and opens its network socket only when it has a guest, a live invite or an environment added by code.
 Checked by `packages/cli/test/integration/server/environment-invite.test.ts` over a fake iroh network; no test in the

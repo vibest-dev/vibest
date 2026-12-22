@@ -122,6 +122,7 @@ without one. `packages/cli/src/vibestd/iroh.bun.ts` is the only file that import
 
 With `relays` in `vibest.json` the endpoint starts from iroh's minimal preset with those relays only: it publishes nothing
 to iroh's lookup service and asks it nothing. A dials the public key with the saved relay URL, which is enough by itself.
+`Iroh` refuses to dial, for a code or a reconnection, when that URL is not one of `relays` (compared as parsed URLs).
 By default the lookup service stays on and the saved URL is a hint.
 
 ## Routing versus placement

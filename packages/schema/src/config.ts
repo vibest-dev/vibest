@@ -154,7 +154,7 @@ export const Info = Schema.Struct({
   relays: Schema.optional(
     Relays.annotate({
       description:
-        "Your own iroh relay servers (https URLs) for environments added by code, instead of iroh's public ones; read when vibestd starts",
+        "The only iroh relay servers (https URLs) this environment may use for environments added by code, its own and the other side's, instead of iroh's public ones; read when vibestd starts",
     }),
   ),
 })
