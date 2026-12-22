@@ -191,3 +191,17 @@ func (m *Matches) Optional(id string) *string {
 	}
 	return nil
 }
+
+func pathJoin(base, name string) string {
+	switch {
+	case strings.HasPrefix(name, "/") || base == "":
+		return name
+	case strings.HasSuffix(base, "/"):
+		return base + name
+	}
+	return base + "/" + name
+}
+
+func launchFailed(message string) string {
+	return "SessionLaunchFailed: " + message
+}

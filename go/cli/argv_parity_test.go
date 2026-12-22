@@ -204,6 +204,7 @@ func pingBody(version string) string {
 		Version:  version,
 		Pid:      new(api.Float(4242)),
 		Instance: new("inst_1"),
+		Runtimes: []api.ServerRuntime{{Kind: "hc", Status: "online"}},
 		Capabilities: map[string]bool{
 			"http": true, "requests": true, "watch": true, "remoteWatch": true, "events": true, "projects": true,
 			"projectClone": true, "load": true, "agents": true, "worktrees": true, "stop": true, "mcp": true,

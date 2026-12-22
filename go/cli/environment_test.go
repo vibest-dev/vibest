@@ -144,7 +144,7 @@ func TestEnvironmentAddOffersHCOnlyWhenNoRuntimeIsOnline(t *testing.T) {
 		{name: "none, no hc here to copy", added: none, install: true, note: hcInstallScript + ", then run " + command},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			ui := newOnboardUI(tc.interactive, tc.input)
+			ui := newScriptedUI(tc.interactive, tc.input)
 			var ran []string
 			code, err := offerHC(ui, tc.install, "mb", "u@b", tc.added, tc.hc, func(file string, args ...string) int {
 				ran = append([]string{file}, args...)
@@ -164,7 +164,7 @@ func TestEnvironmentAddOffersHCOnlyWhenNoRuntimeIsOnline(t *testing.T) {
 			}
 		})
 	}
-	ui := newOnboardUI(false, "")
+	ui := newScriptedUI(false, "")
 	if code, err := offerHC(ui, true, "mb", "u@b", none, "/bin/hc", func(string, ...string) int { return 3 }); code != 1 || err == nil || !strings.Contains(err.Error(), command) {
 		t.Fatalf("%d %v", code, err)
 	}

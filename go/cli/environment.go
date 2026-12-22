@@ -273,7 +273,7 @@ func offerHC(ui Ui, install bool, name, target string, listed api.EnvironmentInf
 }
 
 func hcHere() string {
-	env := onboardEnvFromEnv()
+	env := currentHostEnv()
 	return findHCIn(env.PathEnv, env.BinDir)
 }
 

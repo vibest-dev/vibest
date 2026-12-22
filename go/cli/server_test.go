@@ -266,19 +266,17 @@ func TestServerRestartRestartsEveryAgentThatCanBe(t *testing.T) {
 	}
 }
 
-func TestRestartQuestionSaysWhatHappensAndDefaultsToNoWhenItInterrupts(t *testing.T) {
+func TestRestartQuestionSaysWhatHappens(t *testing.T) {
 	for _, c := range []struct {
 		working, idle int
 		question      string
-		defaultYes    bool
 	}{
-		{2, 1, "Restart 3 agents? 2 working are interrupted and continue; 1 idle resumes on its next message. [y/N]: ", false},
-		{1, 0, "Restart 1 agent? 1 working is interrupted and continues. [y/N]: ", false},
-		{0, 2, "Restart 2 agents? 2 idle resume on their next message. [Y/n]: ", true},
+		{2, 1, "Restart 3 agents? 2 working are interrupted and continue; 1 idle resumes on its next message."},
+		{1, 0, "Restart 1 agent? 1 working is interrupted and continues."},
+		{0, 2, "Restart 2 agents? 2 idle resume on their next message."},
 	} {
-		question, defaultYes := restartQuestion(c.working, c.idle)
-		if question != c.question || defaultYes != c.defaultYes {
-			t.Fatalf("got %q default yes %t, want %q %t", question, defaultYes, c.question, c.defaultYes)
+		if question := restartQuestion(c.working, c.idle); question != c.question {
+			t.Fatalf("got %q, want %q", question, c.question)
 		}
 	}
 }

@@ -156,9 +156,9 @@ the runtime owns its connections to its product.
   removed; it connects through another variable, as hc uses `HC_SOCKET` rather than `HC_TERMINAL_SOCKET`.
 - The entry session (`vibest`) starts in that terminal. `vibest --runtime <id>` overrides the detection and, when this
   terminal is not that runtime's, opens one there. None detected and no `--runtime`: vibestd refuses, saying to pass
-  `--runtime`. The CLI then tries `defaultVibestRuntime` from vibest.json (written by `vibest onboard` or by the
-  plain-terminal onboarding), and on an interactive terminal without one it offers the runtimes found (or, with none,
-  to install herdr-core after a `[y/N]`) and asks vibestd again with that `--runtime`. So the order is `--runtime`,
+  `--runtime`. The CLI then tries `defaultVibestRuntime` from vibest.json (written by `vibest config set defaultVibestRuntime <runtime>` or by
+  this choice), and on an interactive terminal without one it offers the runtimes found (or, with none,
+  to install herdr-core with a `[Y/n]`, so Enter installs it) and asks vibestd again with that `--runtime`. So the order is `--runtime`,
   the caller's terminal, `defaultVibestRuntime`, the interactive choice. The prompts and the install run in the CLI only;
   vibestd never asks or installs. A terminal vibestd opened is marked `--in-parent` and already names `--runtime`; that name wins over
   another runtime's variables the shell inherited.
@@ -172,7 +172,7 @@ the runtime owns its connections to its product.
   already set stands.
 - vibest.json's `runtime` key is not a choice. vibestd ignores it and `vibest doctor` says to pass `--runtime` or set `defaultVibestRuntime`.
 - Core checks after the chain: the chosen runtime online in that environment, else refuses with the reason. vibest never
-  installs a runtime; only the CLI's onboarding does, after the user answers y.
+  installs a runtime; only the CLI's bare `vibest` does, after the user answers yes or presses Enter.
 
 ## 5. Agent state, one direction
 
