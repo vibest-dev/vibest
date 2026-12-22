@@ -1,12 +1,19 @@
 import { assert, describe } from "@effect/vitest"
-import { harnessOf, runInput, runWorking, sqlNotices, test, limited } from "@vibest/cli/fakes/sessions-helpers"
+import {
+  harnessOf,
+  inboxWithStatus,
+  runInput,
+  runWorking,
+  sqlNotices,
+  test,
+  limited,
+} from "@vibest/cli/fakes/sessions-helpers"
 import { harnessIdOf, exitedAt, executionStateOf, terminalOf } from "@vibest/core/database/rows"
 import { PI, PULLING_PI } from "@vibest/core/fakes/harnesses"
 import { processEnds, settled, until, untilVirtual, writeEnd } from "@vibest/core/fakes/observe"
 import { makeRepository } from "@vibest/core/fakes/repository"
 import { Integration } from "@vibest/core/harness/integration"
 import { Subscriptions } from "@vibest/core/harness/subscriptions"
-import { InboxStore } from "@vibest/core/inbox/store"
 import { Session } from "@vibest/core/session"
 import { unwrapped } from "@vibest/core/session/replies"
 import { SessionStore } from "@vibest/core/session/store"
@@ -19,7 +26,7 @@ import { TestClock } from "effect/testing"
 const exitedSession = Effect.gen(function* () {
   const herdr = yield* FakeRuntime
   const repo = yield* makeRepository
-  const { id, sessions, sessionStore, inboxStore, entryId } = yield* runWorking(repo, PULLING_PI.id)
+  const { id, sessions, sessionStore, entryId } = yield* runWorking(repo, PULLING_PI.id)
   yield* writeEnd(id, PULLING_PI.id, { reply: "done", executionId: (yield* sessionStore.openExecution(id))! })
   yield* sessionStore.noteConversation(id, "conversation-1")
   yield* herdr.updateAgent(id, (a) => ({ ...a, alive: false }))
@@ -29,7 +36,7 @@ const exitedSession = Effect.gen(function* () {
   const sendFrom = (sender: SessionId, text: string) =>
     sessions.send(id, text, { type: "session", environmentId: sessionStore.environmentId, sessionId: sender })
 
-  return { id, repo, herdr, sessions, sessionStore, inboxStore, entryId, sendFrom }
+  return { id, repo, herdr, sessions, sessionStore, entryId, sendFrom }
 })
 
 const noticesWith = (text: string) =>
@@ -44,14 +51,13 @@ describe.concurrent("Session", () => {
     Effect.gen(function* () {
       const herdr = yield* FakeRuntime
       const sessionStore = yield* SessionStore.Service
-      const inboxStore = yield* InboxStore.Service
       const opening = yield* herdr.hold("open")
       const { sessionId: id } = yield* (yield* Session.Service).run(yield* runInput(yield* makeRepository))
       yield* opening.reached
       yield* opening.release("rate_limit: usage limit reached")
       yield* until(sessionStore.getSession(id), (row) => row !== undefined && exitedAt(row) !== null)
       assert.include(
-        (yield* inboxStore.latestInbox(id, "notice"))!.text,
+        (yield* sqlNotices(id)).at(-1),
         "failed to start pi: rate_limit: usage limit reached (no reset time reported)",
       )
       assert.lengthOf(yield* herdr.callsTo("open"), 1)
@@ -83,14 +89,14 @@ describe.concurrent("Session", () => {
   test(
     "a resume whose harness never becomes ready is a failed start: the message fails, and its sender, who also started the session, gets one notice for both",
     Effect.gen(function* () {
-      const { id, herdr, inboxStore, entryId, sendFrom } = yield* exitedSession
+      const { id, herdr, entryId, sendFrom } = yield* exitedSession
       yield* Ref.set(herdr.onStarted, () => Effect.void)
       const before = (yield* sqlNotices(id)).length
       yield* sendFrom(entryId, "RESUME-ME")
       yield* untilVirtual(processEnds(id), (ends) => ends.length === 2, "5 seconds")
       assert.deepStrictEqual(yield* processEnds(id), ["exited", "launch_failed"])
       assert.deepStrictEqual(
-        (yield* inboxStore.inboxWithStatus(id, "failed")).map((row) => unwrapped(row.text)),
+        (yield* inboxWithStatus(id, "failed")).map((row) => unwrapped(row.text)),
         ["RESUME-ME"],
       )
       const told = yield* noticesWith("RESUME-ME")
@@ -107,7 +113,7 @@ describe.concurrent("Session", () => {
   test(
     "a resume whose harness exits before it takes its messages fails them: the session's creator gets one notice with the exit and its own message, another sender gets its message back",
     Effect.gen(function* () {
-      const { id, repo, herdr, sessions, sessionStore, inboxStore, entryId, sendFrom } = yield* exitedSession
+      const { id, repo, herdr, sessions, sessionStore, entryId, sendFrom } = yield* exitedSession
       const { sessionId: other } = yield* sessions.run(yield* runInput(repo))
       yield* until(sessionStore.getSession(other), (row) => (row?.process?.placedAt ?? null) !== null)
       yield* settled
@@ -131,7 +137,7 @@ describe.concurrent("Session", () => {
       yield* until(processEnds(id), (ends) => ends.length === 2)
       assert.deepStrictEqual(yield* processEnds(id), ["exited", "exited"])
       assert.deepStrictEqual(
-        (yield* inboxStore.inboxWithStatus(id, "failed")).map((row) => unwrapped(row.text)),
+        (yield* inboxWithStatus(id, "failed")).map((row) => unwrapped(row.text)),
         ["FROM-OTHER", "FROM-CREATOR"],
       )
       const toOther = yield* noticesWith("FROM-OTHER")
@@ -210,7 +216,6 @@ describe.concurrent("Session", () => {
         id: typeof aborted.id,
         sessions: typeof aborted.sessions,
         sessionStore: typeof aborted.sessionStore,
-        inboxStore: typeof aborted.inboxStore,
         error: string,
       ) =>
         Effect.gen(function* () {
@@ -220,17 +225,16 @@ describe.concurrent("Session", () => {
           const row = (yield* sessionStore.getSession(id))!
           assert.strictEqual(harnessIdOf(row), "pi")
           assert.strictEqual(executionStateOf(row), "failed")
-          const result = yield* inboxStore.latestInbox(id, "notice")
-          assert.include(result!.text, error)
-          assert.notInclude(result!.text, "usage limit:")
+          const notice = (yield* sqlNotices(id)).at(-1)
+          assert.include(notice, error)
+          assert.notInclude(notice, "usage limit:")
         })
 
-      yield* fail(aborted.id, aborted.sessions, aborted.sessionStore, aborted.inboxStore, "aborted")
+      yield* fail(aborted.id, aborted.sessions, aborted.sessionStore, "aborted")
       yield* fail(
         missing.id,
         missing.sessions,
         missing.sessionStore,
-        missing.inboxStore,
         "model_not_found: no model on a plan without usage limits",
       )
       yield* herdr.endExecution(lost.id)

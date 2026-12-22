@@ -2,6 +2,7 @@ import { assert, describe } from "@effect/vitest"
 import {
   runWorking,
   idleSession,
+  inboxWithStatus,
   sessionWorktree,
   test,
   executionAndSentCounts,
@@ -23,14 +24,14 @@ describe.concurrent("Session", () => {
     "an execution end that lands after the terminal died, with a send queued: the exit is recorded and fails the send; nothing resumes the session",
     Effect.gen(function* () {
       const herdr = yield* FakeRuntime
-      const { id, sessions, sessionStore, inboxStore } = yield* runWorking(yield* makeRepository)
+      const { id, sessions, sessionStore } = yield* runWorking(yield* makeRepository)
       yield* sessions.send(id, "queued")
       const placed = (yield* herdr.callsTo("open")).length
       yield* herdr.updateAgent(id, (a) => ({ ...a, alive: false }))
       yield* writeEnd(id, "pi", { reply: "", interrupted: true })
       yield* untilVirtual(sessionStore.getSession(id), (row) => (row ? exitedAt(row) : undefined) != null)
       assert.deepStrictEqual(
-        (yield* inboxStore.inboxWithStatus(id, "failed")).map((r) => r.text),
+        (yield* inboxWithStatus(id, "failed")).map((r) => r.text),
         ["queued"],
       )
       assert.lengthOf(yield* herdr.callsTo("open"), placed)
@@ -172,7 +173,7 @@ describe.concurrent("Session", () => {
     "interrupt that no end hook confirms: not confirmed, the execution stays open, so the late aborted turn.complete is delivered as an interrupted result",
     Effect.gen(function* () {
       const herdr = yield* FakeRuntime
-      const { id, sessions, sessionStore, inboxStore } = yield* runWorking(yield* makeRepository, "claude")
+      const { id, sessions, sessionStore } = yield* runWorking(yield* makeRepository, "claude")
       const interrupting = yield* Effect.forkChild(sessions.interrupt(id))
       yield* untilVirtual(
         Effect.sync(() => interrupting.pollUnsafe()),
@@ -184,7 +185,7 @@ describe.concurrent("Session", () => {
       yield* herdr.endExecution(id)
       yield* sessions.check(id)
       assert.strictEqual(executionStateOf((yield* sessionStore.getSession(id))!), "interrupted")
-      assert.isUndefined(yield* inboxStore.latestInbox(id, "notice"))
+      assert.deepStrictEqual(yield* sqlNotices(id), [])
     }),
     { interruptIgnored: true },
   )
