@@ -9,6 +9,8 @@ import (
 	"github.com/vibest-dev/vibest/go/internal/testkit"
 )
 
+const setOne = "Set one: vibest config set <agent|harness|runtime> <value>"
+
 func configServer(t *testing.T, dir string) string {
 	return startScriptedServer(t, dir, func(_, path, _ string) (int, string) {
 		switch path {
@@ -28,7 +30,7 @@ func TestConfigSetSavesEachKeyKeepsTheOthersAndRefusesUnknownValues(t *testing.T
 	client := userClient(configServer(t, dir))
 	home := hostEnvIn(dir, "").Home
 	config := filepath.Join(home, "vibest.json")
-	if got := strings.Join(configLines(home), "\n"); got != "agent    not set\nharness  not set\nruntime  not set" {
+	if got := strings.Join(configLines(home), "\n"); got != "agent    general (default)\nharness  not set\nruntime  not set\n"+setOne {
 		t.Fatalf("missing file: %q", got)
 	}
 	ui := newScriptedUI(false, "")
@@ -37,6 +39,9 @@ func TestConfigSetSavesEachKeyKeepsTheOthersAndRefusesUnknownValues(t *testing.T
 	}
 	if data, _ := os.ReadFile(config); string(data) != "{\n  \"defaultVibestHarness\": \"claude\"\n}\n" {
 		t.Fatalf("created %q", data)
+	}
+	if got := strings.Join(configLines(home), "\n"); got != "agent    general (default)\nharness  claude\nruntime  not set\n"+setOne {
+		t.Fatalf("only the harness saved: %q", got)
 	}
 	if err := os.WriteFile(config, []byte(`{"logLevel":"debug","defaultVibestHarness":"claude"}`), 0o644); err != nil {
 		t.Fatal(err)
@@ -53,7 +58,7 @@ func TestConfigSetSavesEachKeyKeepsTheOthersAndRefusesUnknownValues(t *testing.T
 	if data, _ := os.ReadFile(config); string(data) != saved {
 		t.Fatalf("saved %q", data)
 	}
-	if got := strings.Join(configLines(home), "\n"); got != "agent    reviewer\nharness  pi\nruntime  hc" {
+	if got := strings.Join(configLines(home), "\n"); got != "agent    reviewer\nharness  pi\nruntime  hc\n"+setOne {
 		t.Fatalf("shown %q", got)
 	}
 	for _, refused := range [][3]string{
