@@ -239,8 +239,9 @@ const AUTOMATION = {
 const row = (change: Pick<Item, "type" | "data">) =>
   JSON.stringify({ environmentId: LOCAL, eventId: "evt_2", createdAt: 2, ...change })
 
-it("reads attention and automations with the lists, then applies their rows from the stream to the hub", async () => {
+it("reads attention and automations with the lists, then writes only what a row from the stream changed", async () => {
   const stored = new Map<string, string>()
+  const written = new Set<string>()
   const frames = [stream(connected(LOCAL))]
   const later: Uint8Array[] = []
   let more: (bytes: Uint8Array) => void = (bytes) => void later.push(bytes)
@@ -254,8 +255,11 @@ it("reads attention and automations with the lists, then applies their rows from
     }),
     inventory: async () => ({ environmentId: LOCAL, data: [], cursor: {} }),
     read: (key) => stored.get(key) ?? "",
-    write: (key, value) => void stored.set(key, value),
-    lists: async () => ({ ...NO_LISTS, attention: [ASK], automations: [AUTOMATION] }),
+    write: (key, value) => {
+      stored.set(key, value)
+      written.add(key)
+    },
+    lists: async () => ({ ...NO_LISTS, sessions: [SESSION("entry")], attention: [ASK], automations: [AUTOMATION] }),
   }
 
   const hub = (): HubData => JSON.parse(stored.get(CACHE.hub) ?? "null")
@@ -265,6 +269,20 @@ it("reads attention and automations with the lists, then applies their rows from
   feed.start(cx as never)
   await expect.poll(() => hub()?.attention.map((a) => a.attentionId)).toEqual([ASK.attentionId])
   expect(hub().automations).toEqual([{ ...AUTOMATION, environmentId: LOCAL }])
+  await expect.poll(() => feed.state.note).toBe("")
+  expect(written).toEqual(
+    new Set([STATE, HARNESSES, ISSUES, REPLIES, VIEW.machineKinds.key, CACHE.hub, VIEW.hubCounts.key]),
+  )
+  written.clear()
+
+  const working = row({
+    type: "session.status",
+    data: { status: { environmentId: LOCAL, sessionId: "s1", status: "working", git: null } },
+  })
+
+  more(new TextEncoder().encode(`data: ${working}\n\n`))
+  await expect.poll(() => feed.state.sessions[0]?.status).toBe("working")
+  expect(written).toEqual(new Set([STATE]))
 
   more(
     new TextEncoder().encode(
@@ -286,44 +304,4 @@ it("reads attention and automations with the lists, then applies their rows from
   )
   await expect.poll(() => hub().automations).toEqual([])
   feed.stop()
-})
-
-it("writes only the session state when a session's status changes", async () => {
-  const written: string[] = []
-  const frames = [stream(connected(LOCAL))]
-  let more: (bytes: Uint8Array) => void = () => undefined
-
-  const host: FeedHost = {
-    server: async () => ({ url: "http://test", port: 1000, token: "t" }),
-    connect: async () => ({
-      write: async () => undefined,
-      read: async () => frames.shift() ?? new Promise<Uint8Array>((resolve) => void (more = resolve)),
-      close: () => undefined,
-    }),
-    inventory: async () => ({ environmentId: LOCAL, data: [], cursor: {} }),
-    read: () => "",
-    write: (key) => void written.push(key),
-    lists: async () => ({ ...NO_LISTS, sessions: [SESSION("entry")], attention: [ASK], automations: [AUTOMATION] }),
-  }
-
-  const cx: FakeContext = { spawn: (task) => void task(cx), timer: { after: () => undefined } }
-  const feed = new VibestFeed(host)
-
-  feed.start(cx as never)
-  await expect.poll(() => feed.state.note).toBe("")
-  expect(new Set(written)).toEqual(
-    new Set([STATE, HARNESSES, ISSUES, REPLIES, VIEW.machineKinds.key, CACHE.hub, VIEW.hubCounts.key]),
-  )
-  written.length = 0
-
-  const working = row({
-    type: "session.status",
-    data: { status: { environmentId: LOCAL, sessionId: "s1", status: "working", git: null } },
-  })
-
-  more(new TextEncoder().encode(`data: ${working}\n\n`))
-  await expect.poll(() => feed.state.sessions[0]?.status).toBe("working")
-  feed.stop()
-
-  expect(written).toEqual([STATE])
 })
