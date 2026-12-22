@@ -2,7 +2,7 @@ import net from "net"
 
 import type { Project } from "@vibest/schema/project"
 import { projectNotesPath } from "@vibest/schema/project-folder"
-import type { VibestAttention, VibestIssue, VibestIssueStatus } from "@vibest/state/project-focus"
+import type { VibestIssue, VibestIssueStatus } from "@vibest/state/project-focus"
 import {
   type HarnessList,
   type SessionRef,
@@ -112,7 +112,6 @@ export const attentionUi = async (
 
 export interface ProjectSnapshot {
   readonly issues: VibestIssue[]
-  readonly attention: VibestAttention[]
   readonly info: Project.Folder | null
   readonly notes: string | null
 }
@@ -164,9 +163,8 @@ export const projectSnapshot = async (
   environmentId: string,
   machine: string | null | undefined,
 ): Promise<ProjectSnapshot> => {
-  const [issues, attention, info] = await Promise.all([
+  const [issues, info] = await Promise.all([
     projectIssues(projectId, environmentId),
-    everyPage((cursor) => call("attention.list", { query: { limit: "500", cursor }, projectId, environmentId })),
     call("project.current", { projectId, environmentId }),
   ])
 
@@ -175,7 +173,7 @@ export const projectSnapshot = async (
       ? null
       : await readTextFile(projectNotesPath(info.directory), { on: machine })
 
-  return { issues, attention: attention.map((item) => ({ ...item, environmentId })), info, notes }
+  return { issues, info, notes }
 }
 
 const LIMIT = "500"

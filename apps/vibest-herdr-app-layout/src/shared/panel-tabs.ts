@@ -13,6 +13,7 @@ import { liveLayout } from "./live-layout.ts"
 import type { PanelFile } from "./panel-file.ts"
 import {
   closeItem,
+  isInspectorTab,
   keepOnly,
   openItem,
   type PanelItem,
@@ -29,7 +30,7 @@ export type { InspectorTab, PanelTab } from "./panel-tab-list.ts"
 
 export const readPanel = (key = panelProject().key): PanelState => projectPanel(viewState.panels.get(), key)
 
-export const issuesShownAt = (): number => Number(shared(SIGNAL.issuesShownAt) ?? 0)
+export const panelShownAt = (): number => Number(shared(SIGNAL.panelShownAt) ?? 0)
 
 export const updatePanel = (patch: Partial<PanelState>, key = panelProject().key): void => {
   viewState.panels.setIfChanged(patchPanel(viewState.panels.get(), key, patch))
@@ -54,7 +55,7 @@ export const setPanelMode = (mode: PanelMode): void => {
 export const togglePanel = (): void => setPanelMode(toggledPanelMode(panelMode(liveLayout())))
 
 const showItem = (item: PanelItem, keep = false): void => {
-  if (item === "issues") setShared(SIGNAL.issuesShownAt, String(Date.now()))
+  if (isInspectorTab(item)) setShared(SIGNAL.panelShownAt, String(Date.now()))
   updatePanel(openItem(readPanel(), item, keep))
 
   if (panelMode(liveLayout()) === "chat") setPanelMode("panel")

@@ -109,16 +109,6 @@ fn upsert_project(list: &mut Vec<Project>, project: &ProjectInfo, environment_id
     });
 }
 
-fn touch(state: &mut Watched, project_id: &str, environment_id: &str, now: i64) {
-    for p in state
-        .projects
-        .iter_mut()
-        .filter(|p| p.id() == project_id && p.environment_id == environment_id)
-    {
-        p.changed_at = now;
-    }
-}
-
 fn without_environment(state: &mut Watched, environment_id: &str) {
     without_harness_list(state, environment_id);
     state.projects.retain(|p| p.environment_id != environment_id);
@@ -210,7 +200,6 @@ pub fn apply_event(state: &mut Watched, event: &Event, now: i64) -> bool {
         Event::ProjectUpdated(e) => upsert_project(&mut state.projects, &e.data.project, &e.environment_id, now),
         Event::SessionUpdated(e) => {
             let s = &e.data.session;
-            touch(state, &s.project_id, &s.environment_id, now);
             if gone(s) {
                 state.sessions.retain(|each| !each.is(&s.environment_id, &s.session_id));
             } else {
@@ -224,7 +213,6 @@ pub fn apply_event(state: &mut Watched, event: &Event, now: i64) -> bool {
         }
         Event::SessionStatus(e) => with_status(&mut state.sessions, &e.data.status),
         Event::SessionRemoved(e) => {
-            touch(state, &e.data.project_id, &e.environment_id, now);
             state.sessions.retain(|s| !s.is(&e.environment_id, &e.data.session_id));
         }
         Event::ProjectRemoved(e) => {
