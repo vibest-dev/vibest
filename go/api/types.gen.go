@@ -2224,12 +2224,26 @@ func (v *EnvironmentHelloInput) UnmarshalJSON(data []byte) error {
 
 type EnvironmentID = string
 
+type EnvironmentIncompatibleEncodedTargetType string
+
+const EnvironmentIncompatibleEncodedTargetTypeSsh EnvironmentIncompatibleEncodedTargetType = "ssh"
+const EnvironmentIncompatibleEncodedTargetTypeIroh EnvironmentIncompatibleEncodedTargetType = "iroh"
+
+func (v EnvironmentIncompatibleEncodedTargetType) serdeEnum() serdeEnum {
+	return serdeEnum{name: "EnvironmentIncompatibleEncodedTargetType", variants: []string{"ssh", "iroh"}}
+}
+
+func (v *EnvironmentIncompatibleEncodedTargetType) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
 type EnvironmentIncompatibleEncoded struct {
-	Tag           string         `json:"_tag"`
-	Message       string         `json:"message"`
-	Action        *string        `json:"action,omitzero"`
-	ActionBy      *ErrorActionBy `json:"actionBy,omitzero"`
-	EnvironmentID *EnvironmentID `json:"environmentId,omitzero"`
+	Tag           string                                    `json:"_tag"`
+	Message       string                                    `json:"message"`
+	Action        *string                                   `json:"action,omitzero"`
+	ActionBy      *ErrorActionBy                            `json:"actionBy,omitzero"`
+	EnvironmentID *EnvironmentID                            `json:"environmentId,omitzero"`
+	TargetType    *EnvironmentIncompatibleEncodedTargetType `json:"targetType,omitzero"`
 }
 
 func (v EnvironmentIncompatibleEncoded) MarshalJSON() ([]byte, error) {
@@ -2560,13 +2574,27 @@ func (v *EnvironmentUnavailableEncodedStatus) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
+type EnvironmentUnavailableEncodedTargetType string
+
+const EnvironmentUnavailableEncodedTargetTypeSsh EnvironmentUnavailableEncodedTargetType = "ssh"
+const EnvironmentUnavailableEncodedTargetTypeIroh EnvironmentUnavailableEncodedTargetType = "iroh"
+
+func (v EnvironmentUnavailableEncodedTargetType) serdeEnum() serdeEnum {
+	return serdeEnum{name: "EnvironmentUnavailableEncodedTargetType", variants: []string{"ssh", "iroh"}}
+}
+
+func (v *EnvironmentUnavailableEncodedTargetType) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
 type EnvironmentUnavailableEncoded struct {
-	Tag           string                              `json:"_tag"`
-	Message       string                              `json:"message"`
-	Action        *string                             `json:"action,omitzero"`
-	ActionBy      *ErrorActionBy                      `json:"actionBy,omitzero"`
-	EnvironmentID *EnvironmentID                      `json:"environmentId,omitzero"`
-	Status        EnvironmentUnavailableEncodedStatus `json:"status"`
+	Tag           string                                   `json:"_tag"`
+	Message       string                                   `json:"message"`
+	Action        *string                                  `json:"action,omitzero"`
+	ActionBy      *ErrorActionBy                           `json:"actionBy,omitzero"`
+	EnvironmentID *EnvironmentID                           `json:"environmentId,omitzero"`
+	Status        EnvironmentUnavailableEncodedStatus      `json:"status"`
+	TargetType    *EnvironmentUnavailableEncodedTargetType `json:"targetType,omitzero"`
 }
 
 func (v EnvironmentUnavailableEncoded) MarshalJSON() ([]byte, error) {

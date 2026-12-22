@@ -2135,6 +2135,20 @@
                                         "needs_upgrade",
                                         "unreachable"
                                       ]
+                                    },
+                                    "targetType": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "ssh",
+                                            "iroh"
+                                          ]
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
                                     }
                                   },
                                   "required": [
@@ -2166,6 +2180,20 @@
                                       "anyOf": [
                                         {
                                           "$ref": "#/components/schemas/EnvironmentId"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
+                                    "targetType": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "ssh",
+                                            "iroh"
+                                          ]
                                         },
                                         {
                                           "type": "null"
@@ -34712,6 +34740,20 @@
                 "type": "null"
               }
             ]
+          },
+          "targetType": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "ssh",
+                  "iroh"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
@@ -34756,6 +34798,20 @@
               "needs_login",
               "needs_upgrade",
               "unreachable"
+            ]
+          },
+          "targetType": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "ssh",
+                  "iroh"
+                ]
+              },
+              {
+                "type": "null"
+              }
             ]
           }
         },
