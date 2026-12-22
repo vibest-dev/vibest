@@ -134,6 +134,31 @@ describe("AttentionStore", () => {
   )
 
   it.effect(
+    "an answer resolves only its own item and names it on the message's first line; a plain user message resolves the rest",
+    () =>
+      Effect.gen(function* () {
+        const attention = yield* AttentionStore.Service
+        const sessions = yield* SessionStore.Service
+        const inbox = yield* InboxStore.Service
+        const project = yield* projectOf("/r")
+        yield* sessions.insertSession(session(ASKER), project)
+        const name = yield* attention.open(project, ASKER, { summary: "which name:\na or b?" }, agent(ASKER))
+        const merge = yield* attention.open(project, ASKER, { summary: "merge?" }, agent(ASKER))
+        const open = Effect.map(attention.list(project, false), (items) => items.map((item) => item.attentionId))
+
+        yield* inbox.sendOnce(ASKER, "b", { type: "user" }, undefined, undefined, name)
+        assert.deepStrictEqual(yield* open, [merge.attentionId])
+        assert.deepStrictEqual(
+          (yield* inbox.pendingInbox(ASKER)).map((row) => row.text),
+          [`Re: ${name.attentionId} "which name: a or b?"\nb`],
+        )
+
+        yield* inbox.insertSend(ASKER, "merge it")
+        assert.deepStrictEqual(yield* open, [])
+      }).pipe(Effect.provide(memory())),
+  )
+
+  it.effect(
     "an agent withdraws its own item, untold; another's item it dismisses, and the dismissal tells that session who ended it",
     () =>
       Effect.gen(function* () {

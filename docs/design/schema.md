@@ -137,8 +137,8 @@ changed. `issue.sessions` exposes only full `{ environmentId, sessionId }` refer
 stay in the stored JSON, not in the public list. Issues sort by number; there is no manual order. An attention item is opened by
 `project.attention.opened`; every open is its own item, so a session may have several open. The opened event
 carries the item's `ui` (`{ type: "a2ui", source }`, from version 3; earlier versions decode with none), projected into `ui_type` and `ui_source`; the
-source is never compiled again from the log, and `resolved` clears both columns. `project.attention.resolved` closes an item with a reason, in the same transaction as its cause: `replied` (the
-user sends its session a message, `vibest attention resolve <id> <message>` included, or types into its terminal), `issue_closed` (its issue becomes done or
+source is never compiled again from the log, and `resolved` clears both columns. `project.attention.resolved` closes an item with a reason, in the same transaction as its cause: `replied` (`vibest attention resolve <id> <message>`
+answers it, or the user sends its session a plain message or types into its terminal, which closes every open item of that session), `issue_closed` (its issue becomes done or
 canceled), `session_archived`, `withdrawn` (its own agent resolves it; an agent cannot resolve another session's item or pass `--all`) or `dismissed` (the user resolves it). A notice
 that finds no living creator above its session opens an item for that session instead of being dropped, or is
 appended to that session's newest open item by `project.attention.updated` (summary only; its ui stays), the one writer

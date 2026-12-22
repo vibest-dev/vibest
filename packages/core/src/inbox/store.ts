@@ -13,6 +13,7 @@ import { Projectors } from "../reactor.ts"
 import { nextBatch } from "../runtime/batch.ts"
 import { fromOldProcess, isLiveSession, openExecution, wasTaken } from "../session/sql.ts"
 import {
+  type Answered,
   claimedIds,
   settleExecution,
   dropUnsent,
@@ -42,7 +43,14 @@ export const make = Effect.gen(function* () {
   const now = Clock.currentTimeMillis
 
   const sendOnce = Effect.fn("InboxStore.sendOnce")(
-    (recipient: string, text: string, sender: Actor = { type: "user" }, request?: string, delivery?: Delivery) =>
+    (
+      recipient: string,
+      text: string,
+      sender: Actor = { type: "user" },
+      request?: string,
+      delivery?: Delivery,
+      answers?: Answered,
+    ) =>
       tx(
         Effect.gen(function* () {
           const before = request === undefined ? undefined : yield* queuedFrom(sql, sender, request)
@@ -51,7 +59,10 @@ export const make = Effect.gen(function* () {
 
           if (!(yield* isLiveSession(sql, recipient))) return undefined
 
-          return { row: yield* queueSend(sql, publish, recipient, sender, text, request, delivery), queued: true }
+          return {
+            row: yield* queueSend(sql, publish, recipient, sender, text, request, delivery, answers),
+            queued: true,
+          }
         }),
       ).pipe(Effect.catchTags({ SqlError: Effect.die, SchemaError: Effect.die })),
   )
