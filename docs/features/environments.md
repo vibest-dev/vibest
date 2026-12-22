@@ -119,12 +119,12 @@ to A's exact version, also when B speaks another generation. The command and A's
 otherwise nothing is sent and the command says what to run first. In a terminal it asks first whether to restart the
 agents running on B, where Enter means yes. B downloads that version from where its own vibest was installed (GitHub
 releases, or its npm registry) and replaces its vibestd as `vibest upgrade` there does; the connection drops, and A
-waits up to two minutes in all for B to answer with this version and reconnects; after that the command says that the
-upgrade is not confirmed and names `upgrade.log` on B. The command prints the environment, connected, as JSON. When B
+waits up to 90 seconds for B to answer with this version, then up to 30 seconds for the connection; the command fails
+and says which of the two is not confirmed. On success it prints the environment, connected, as one line of JSON. When B
 cannot upgrade (no published release, a development checkout, no free space), nothing else changes and the command shows
-what B said; `~/.vibest/upgrade.log` on B keeps the whole output. A B on a newer vibest is refused with `vibest upgrade`
-here as the next step. B must be online with its vibestd running: only a B added over SSH can be upgraded without that.
-Only an environment B accepted can ask, and only for a newer release from B's own source.
+what B said; `upgrade.log` in B's vibest home (`~/.vibest` by default) keeps the whole output. A B on a newer vibest is
+refused with `vibest upgrade` here as the next step. B must be online with its vibestd running: only a B added over SSH
+can be upgraded without that. Only an environment B accepted can ask, and only for a newer release from B's own source.
 Checked by `environment-releases.test.ts` and `environment-invite.test.ts` in `packages/cli/test/integration/server/`,
 and `go/cli/upgrade_test.go` for the install on B.
 

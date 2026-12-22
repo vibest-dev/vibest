@@ -78,6 +78,7 @@ export const fakeRemoteSocket = (options: {
   readonly generation?: number | undefined
   readonly version: string
   readonly upgrade?: (input: Server.UpgradeInput) => Effect.Effect<void, EnvironmentUpgradeFailed>
+  readonly hello?: Effect.Effect<void>
   readonly events?: boolean
   readonly id?: string
   readonly subscribe?: (id: Environment.Id) => Stream.Stream<EventStream.Item, EventDeliveryFailed>
@@ -108,7 +109,12 @@ export const fakeRemoteSocket = (options: {
     const remoteHandlers = HttpApiBuilder.group(FakeRemoteApi, "server.remote", (handlers) =>
       handlers
         .handle("remote.hello", () =>
-          Effect.succeed({ environmentId: remoteId, name: "legacy-box", version: options.version, runtimes: [] }),
+          Effect.as(options.hello ?? Effect.void, {
+            environmentId: remoteId,
+            name: "legacy-box",
+            version: options.version,
+            runtimes: [],
+          }),
         )
         .handle("remote.outbox", () => Effect.succeed(Stream.never))
         .handle("remote.ack", () => Effect.void)

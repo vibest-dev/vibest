@@ -11,7 +11,7 @@ import { GENERATION } from "@vibest/protocol/protocol"
 import { Environment, EnvironmentUpgradeFailed } from "@vibest/schema/environment"
 import { ENVIRONMENT_ID_HEADER } from "@vibest/schema/headers"
 import type { Server } from "@vibest/schema/server"
-import { Clock, Effect } from "effect"
+import { Effect } from "effect"
 import { HttpServerResponse } from "effect/http"
 
 import { fakeRemoteSocket, irohOver, makeStack } from "./remote-fixture.ts"
@@ -85,9 +85,11 @@ describe("M12 different releases", () => {
       const asked: Array<Server.UpgradeInput> = []
       let refuse: string | undefined = "no space left"
       let replaces = true
+      let hello: Effect.Effect<void> = Effect.void
 
       const b = {
         id: newUuid(),
+        hello: Effect.suspend(() => hello),
         generation: GENERATION - 1,
         version: "0.0.0-alpha",
         events: true,
@@ -141,12 +143,16 @@ describe("M12 different releases", () => {
       ])
       replaces = false
       b.version = "0.0.0-alpha"
-      const before = yield* Clock.currentTimeMillis
       assert.include((yield* joinVirtual(Effect.flip(upgrade))).message, "the upgrade of mb is not confirmed")
-      assert.isAtMost((yield* Clock.currentTimeMillis) - before, 125_000)
+      replaces = true
+      hello = Effect.never
+      const unconnected = yield* joinVirtual(Effect.flip(upgrade))
+      assert.strictEqual(unconnected._tag, "EnvironmentUpgradeFailed")
+      assert.include(unconnected.message, `mb runs vibest ${VERSION}, but the connection to it is not confirmed`)
+      assert.include(unconnected.message, "upgrade.log in the vibest home of mb")
       b.version = "99.0.0"
       assert.include((yield* Effect.flip(upgrade)).message, "run vibest upgrade here")
-      assert.lengthOf(asked, 3)
+      assert.lengthOf(asked, 4)
     }).pipe(Effect.scoped, Effect.provide(services)),
   )
 })

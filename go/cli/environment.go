@@ -77,7 +77,7 @@ func environmentCommand() *Command {
 					environmentIDArg(),
 				},
 				Run:    environmentUpgrade,
-				Prints: "for an environment added by an invite code, the environment as one line of JSON; for one added over ssh, plain text: each step of the upgrade there",
+				Prints: "the environment as one line of JSON; the steps of an upgrade over ssh go to stderr",
 			},
 			{
 				Name:      "login",

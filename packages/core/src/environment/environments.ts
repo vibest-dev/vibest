@@ -53,7 +53,7 @@ import { EXIT_WAIT, Link, EnvironmentDown, type EnvironmentRejected, unrejected 
 export * as Environments from "./environments.ts"
 
 const ENVIRONMENT_TIMEOUT = Duration.seconds(30)
-const RESTARTED_TIMEOUT = Duration.subtract(Duration.minutes(2), ENVIRONMENT_TIMEOUT)
+const RESTARTED_TIMEOUT = Duration.seconds(90)
 export const RETRY_FIRST = Duration.millis(250)
 const RETRY_MAX = Duration.seconds(30)
 export const LOGIN_RETRY = [Duration.minutes(2), Duration.minutes(5), Duration.minutes(10)] as const
@@ -823,6 +823,7 @@ const make = Effect.gen(function* () {
         )
 
       const unreached = (e: EnvironmentDown) => failed(e.message)
+      const log = `upgrade.log in the vibest home of ${name} (~/.vibest by default) says what happened there`
 
       const theirs = yield* version(name, address).pipe(Effect.catchTag("EnvironmentDown", unreached))
 
@@ -840,15 +841,20 @@ const make = Effect.gen(function* () {
             duration: RESTARTED_TIMEOUT,
             orElse: () =>
               failed(
-                `the upgrade of ${name} is not confirmed: it did not answer as vibest ${ours} within 2 minutes; ~/.vibest/upgrade.log on ${name} says what happened there`,
+                `the upgrade of ${name} is not confirmed: it did not answer as vibest ${ours} within 90 seconds; ${log}`,
               ),
           }),
         )
       }
 
       yield* reconnect(environmentId)
+      const now = (yield* listing).find((info) => info.environmentId === environmentId)!
 
-      return (yield* listing).find((info) => info.environmentId === environmentId)!
+      return now.status === "connected"
+        ? now
+        : yield* failed(
+            `${name} runs vibest ${ours}, but the connection to it is not confirmed: it is ${now.status}${now.why === undefined ? "" : ` (${now.why})`}; ${log}`,
+          )
     }),
 
     watchStates: Effect.gen(function* () {

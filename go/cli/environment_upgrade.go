@@ -337,15 +337,9 @@ func upgradeOverInvite(client *api.Client, ping api.PingResult, peer api.Environ
 	restart := behind && isInteractive() && askConfirm("Also restart the agents running on "+peer.Name+"? They keep their conversations; a working one is interrupted and told to continue", true)
 	progress("Upgrading vibest on " + peer.Name + " to " + Version + "; that machine downloads it, which can take minutes…")
 	path := environmentPath(api.EndpointEnvironmentUpgrade, peer.EnvironmentID)
-	data, now, err := answerAs[api.EnvironmentUpgradeResponse](client.WithoutTimeout().Answer("POST", path, nil, api.EnvironmentUpgradeRequest{RestartAgents: restart}))
+	data, _, err := answerAs[api.EnvironmentUpgradeResponse](client.WithoutTimeout().Answer("POST", path, nil, api.EnvironmentUpgradeRequest{RestartAgents: restart}))
 	if err != nil {
 		return 1, err
-	}
-	if now.Status != api.EnvironmentInfoStatusConnected {
-		return 1, bridgeError("EnvironmentUpgradeFailed: vibest " + Version + " runs on " + peer.Name + ", which is " + string(now.Status) + ": " + valueOr(now.Why, "no reason given"))
-	}
-	if answered := valueOr(now.Version, "unknown"); answered != Version {
-		return 1, bridgeError("EnvironmentUpgradeFailed: " + peer.Name + " answers as vibest " + answered + ", not " + Version + "; ~/.vibest/upgrade.log on " + peer.Name + " says what happened there")
 	}
 	if behind && !restart {
 		progress("The agents running on " + peer.Name + " were not restarted; to restart them, run vibest server restart --agents there")
