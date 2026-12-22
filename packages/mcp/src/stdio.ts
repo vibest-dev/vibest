@@ -37,7 +37,6 @@ export interface Options {
   readonly args: ReadonlyArray<string>
   readonly cwd: string
   readonly environment: Readonly<Record<string, string>>
-  readonly vibestHome?: string | undefined
 }
 
 interface StdioState {
@@ -133,15 +132,11 @@ export const make = Effect.fn("McpStdio.make")(function* (options: Options) {
       state.phase = "starting"
       state.startup = run(
         Effect.gen(function* () {
-          const resolved =
-            options.vibestHome !== undefined
-              ? yield* NpxResolver.rewriteCommand({
-                  command: options.command,
-                  args: options.args,
-                  vibestHome: options.vibestHome,
-                  spawner,
-                }).pipe(Effect.provideService(FileSystem.FileSystem, fs), Effect.provideService(Path.Path, pathSvc))
-              : { command: options.command, args: options.args, resolved: false }
+          const resolved = yield* NpxResolver.rewriteCommand({
+            command: options.command,
+            args: options.args,
+            spawner,
+          }).pipe(Effect.provideService(FileSystem.FileSystem, fs), Effect.provideService(Path.Path, pathSvc))
 
           const handle = yield* spawner.spawn(
             ChildProcess.make(resolved.command, [...resolved.args], {
