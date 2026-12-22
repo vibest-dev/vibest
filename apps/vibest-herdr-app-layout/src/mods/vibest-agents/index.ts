@@ -123,7 +123,7 @@ export default class Agents extends View {
 
       this.inFlight.delete(key)
 
-      if (this.again.delete(key) && mayRead(this.feed.state, member)) this.refreshMember(member)
+      if (this.again.delete(key) && mayRead(this.feed.state, this.feed.harnesses, member)) this.refreshMember(member)
 
       task.notify()
     })
@@ -170,7 +170,7 @@ export default class Agents extends View {
 
     this.activeMember = member
 
-    const canRead = !checking() && member !== null && mayRead(state, member)
+    const canRead = !checking() && member !== null && mayRead(state, this.feed.harnesses, member)
 
     if (canRead) {
       const existing = this.bundles.get(nextKey)

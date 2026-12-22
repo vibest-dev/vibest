@@ -14,38 +14,28 @@ import {
   EnvironmentUnavailable,
 } from "@vibest/schema/environment"
 import { Layout } from "@vibest/schema/layout"
+import { compareVersions } from "@vibest/schema/semver"
 import { LayerNode } from "@vibest/util/layer-node"
-import { Context, Effect, Layer, Match, Option, Predicate, type Schema, type Scope, Stream } from "effect"
+import { Effect, Layer, Match, Option, Predicate, type Schema, Stream } from "effect"
 import type * as Sse from "effect/encoding/Sse"
 import type { HttpClientError } from "effect/http"
 import { HttpApiClient } from "effect/http-api"
-import type * as Socket from "effect/socket/Socket"
 
-import { advice, controlPath, install, sshArgv, wantsLogin } from "./ssh.ts"
+import { Iroh } from "./iroh.ts"
+import { Ssh } from "./ssh.ts"
 
 export * as Line from "./line.ts"
 
-export type PipeExit = { readonly code: number | undefined; readonly stderr: string }
-
-export interface Pipe {
-  readonly socket: Socket.Socket
-  readonly exited: Effect.Effect<PipeExit>
-}
-
-export class EnvironmentTransport extends Context.Service<
-  EnvironmentTransport,
-  (argv: ReadonlyArray<string>) => Effect.Effect<Pipe, Error, Scope.Scope>
->()("@vibest/server/EnvironmentTransport") {}
-
-export const environmentTransportNode = LayerNode.unbound(EnvironmentTransport)
-
 const LINE_CALLS = ["remote.hello", "remote.outbox", "remote.ack"]
 
-export const exitReason = (name: string, exit: PipeExit) => {
-  if (exit.code === 127) return `vibest is not installed on ${name}`
-  const last = exit.stderr.trim().split("\n").at(-1)?.trim()
+const advice = (upgrade: string, theirs: string, here: string) => {
+  const order = compareVersions(theirs, here)
 
-  return last || `ssh exited ${exit.code ?? "on a signal"}`
+  return order < 0
+    ? upgrade
+    : order > 0
+      ? "update this environment (vibest upgrade)"
+      : "install one release on both environments"
 }
 
 export type LineError =
@@ -75,69 +65,53 @@ export const isLineError = (e: unknown): e is LineError =>
   Predicate.hasProperty(e, "_tag") && Predicate.isString(e._tag) && Object.hasOwn(LINE_TAGS, e._tag)
 
 const make = Effect.gen(function* () {
-  const transport = yield* EnvironmentTransport
+  const spawn = yield* Ssh.Spawn
+  const iroh = yield* Iroh.Service
   const self = yield* Identity.Service
   const { version: here } = yield* App.Service
   const layout = yield* Layout
 
-  const open = (name: Environment.Name, target: string, savedId?: Environment.Id) =>
+  const open = (name: Environment.Name, route: Link.Route, savedId?: Environment.Id) =>
     Effect.gen(function* () {
-      const pipe = yield* transport(sshArgv(target, controlPath(layout.home, target))).pipe(
-        Effect.mapError((e) => new EnvironmentDown({ message: `cannot run ssh: ${e.message}` })),
-      )
+      const address = route.type === "invite" ? yield* Iroh.redeem(iroh, name, route.invite, self) : route
 
-      const lineDown = (exit: PipeExit) =>
-        exit.code === 127
-          ? new EnvironmentDown({ message: `${exitReason(name, exit)}; ${install(savedId)}`, stop: "mismatch" })
-          : wantsLogin(exit.stderr)
-            ? new EnvironmentDown({
-                message: `${target} wants a login typed by a person (a password or a code)`,
-                stop: "login",
-              })
-            : new EnvironmentDown({ message: exitReason(name, exit) })
-
-      const ended = pipe.exited.pipe(Effect.map((exit) => lineDown(exit).message))
+      const dialed = yield* address.type === "ssh"
+        ? Ssh.dial(spawn, layout.home, name, address.destination, savedId)
+        : Iroh.dial(iroh, name, address)
 
       const down = (cause: unknown) =>
-        ended.pipe(
+        dialed.ended.pipe(
           Effect.timeoutOption(EXIT_WAIT),
-          Effect.map((reason) =>
-            Option.getOrElse(reason, () =>
-              cause instanceof Error && cause.message !== "" ? cause.message : `the connection to ${name} failed`,
+          Effect.map(
+            Option.getOrElse(
+              () =>
+                new EnvironmentDown({
+                  message:
+                    cause instanceof Error && cause.message !== "" ? cause.message : `the connection to ${name} failed`,
+                }),
             ),
           ),
         )
 
-      const gone = Effect.flatMap(pipe.exited, (exit) => Effect.fail(lineDown(exit)))
+      const gone = Effect.flatMap(dialed.ended, (reason) => Effect.fail(reason))
 
       const opening = <A, E extends { readonly message: string }>(call: Effect.Effect<A, E>) =>
-        Effect.raceFirst(call, gone).pipe(Effect.mapError((e) => new EnvironmentDown({ message: e.message })))
+        Effect.raceFirst(call, gone).pipe(
+          Effect.mapError((e) => (e instanceof EnvironmentDown ? e : new EnvironmentDown({ message: e.message }))),
+        )
 
-      const http = yield* Effect.raceFirst(pipeHttpClient(pipe.socket), gone).pipe(
+      const http = yield* Effect.raceFirst(pipeHttpClient(dialed.socket), gone).pipe(
         Effect.catch((e) => {
           if (Predicate.isTagged(e, "EnvironmentDown")) return Effect.fail(e)
 
           if (Predicate.isTagged(e, "PipeIncompatible") && !e.message.startsWith("pipe closed"))
             return Effect.fail(
               new EnvironmentDown({
-                message: `${name} ${e.message}; check its shell startup files: nothing may print to stdout before vibest connect`,
+                message: `${name} ${e.message}; ${dialed.garbled}`,
               }),
             )
 
-          return pipe.exited.pipe(
-            Effect.timeoutOption(EXIT_WAIT),
-            Effect.flatMap((exit) =>
-              Effect.fail(
-                Option.match(exit, {
-                  onNone: () =>
-                    new EnvironmentDown({
-                      message: e instanceof Error && e.message !== "" ? e.message : `the connection to ${name} failed`,
-                    }),
-                  onSome: lineDown,
-                }),
-              ),
-            ),
-          )
+          return Effect.flatMap(down(e), (reason) => Effect.fail(reason))
         }),
       )
 
@@ -155,13 +129,13 @@ const make = Effect.gen(function* () {
 
       if (ping === null)
         return yield* new EnvironmentDown({
-          message: `${name} runs a vibest too old to answer server.ping; ${install(savedId)}`,
+          message: `${name} runs a vibest too old to answer server.ping; ${dialed.upgrade(savedId)}`,
           stop: "mismatch",
         })
 
       if (ping.generation !== GENERATION)
         return yield* new EnvironmentDown({
-          message: `${name} runs vibest ${ping.version} (generation ${ping.generation ?? "none"}, this environment ${GENERATION}); ${advice(savedId, ping.version, here)}`,
+          message: `${name} runs vibest ${ping.version} (generation ${ping.generation ?? "none"}, this environment ${GENERATION}); ${advice(dialed.upgrade(savedId), ping.version, here)}`,
           stop: "mismatch",
         })
 
@@ -170,7 +144,7 @@ const make = Effect.gen(function* () {
 
       if (lacking !== undefined)
         return yield* new EnvironmentDown({
-          message: `${name} runs vibest ${ping.version}, which has no ${lacking}; ${advice(savedId, ping.version, here)}`,
+          message: `${name} runs vibest ${ping.version}, which has no ${lacking}; ${advice(dialed.upgrade(savedId), ping.version, here)}`,
           stop: "mismatch",
         })
 
@@ -216,15 +190,21 @@ const make = Effect.gen(function* () {
             Match.tagsExhaustive({
               HttpClientError: (e) =>
                 e.response === undefined
-                  ? Effect.flatMap(down(e), (reason) => unavailable(lost(reason)))
+                  ? Effect.flatMap(down(e), (reason) => unavailable(lost(reason.message)))
                   : answered(e, e.response.status),
               SchemaError: (e) => unread(e.message),
-              Retry: (e) => Effect.flatMap(down(e), (reason) => unavailable(lost(reason))),
-              SseError: (e) => Effect.flatMap(down(e), (reason) => unavailable(lost(reason))),
+              Retry: (e) => Effect.flatMap(down(e), (reason) => unavailable(lost(reason.message))),
+              SseError: (e) => Effect.flatMap(down(e), (reason) => unavailable(lost(reason.message))),
               InvalidRequest: (e) => rejected(e.message),
               EnvironmentDown: (e) => unavailable(lost(e.message)),
               ProtocolRejected: (e) =>
-                Effect.fail(new EnvironmentIncompatible({ environmentId, message: `${name}: ${e.message}` })),
+                Effect.fail(
+                  new EnvironmentIncompatible({
+                    environmentId,
+                    targetType: address.type,
+                    message: `${name}: ${e.message}`,
+                  }),
+                ),
               ServerStopping: (e) => unavailable(`${name}: ${e.message}`),
               InvalidCaller: (e) => unavailable(`${name}: ${e.message}`, "connected"),
             }),
@@ -260,8 +240,9 @@ const make = Effect.gen(function* () {
         environmentId,
         offered,
         version: ping.version,
-        advice: advice(environmentId, ping.version, here),
-        exited: Effect.asVoid(pipe.exited),
+        advice: advice(dialed.upgrade(environmentId), ping.version, here),
+        targetType: address.type,
+        exited: dialed.ended,
         run: (input, caller) =>
           call(withHeaders(client["server.remote"]["remote.run"]({ payload: input }), peer(caller))),
         link: (edges) => call(withHeaders(client["server.remote"]["remote.link"]({ payload: { edges } }), peer())),
@@ -308,7 +289,7 @@ const make = Effect.gen(function* () {
           })),
       }
 
-      return { hello, version: ping.version, link } satisfies Link.Opened
+      return { address, hello, version: ping.version, link } satisfies Link.Opened
     })
 
   return Link.Service.of({ open })
@@ -319,5 +300,5 @@ export const layer = Layer.effect(Link.Service, make)
 export const node = LayerNode.make({
   service: Link.Service,
   layer,
-  deps: [environmentTransportNode, Identity.node, App.node, PlatformNode.layout],
+  deps: [Ssh.spawnNode, Iroh.node, Identity.node, App.node, PlatformNode.layout],
 })

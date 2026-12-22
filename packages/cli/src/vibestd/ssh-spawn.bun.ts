@@ -1,10 +1,10 @@
 import { stdioSocket } from "@vibest/client/pipe"
-import type { Line } from "@vibest/server/environment/line"
+import type { Ssh } from "@vibest/server/environment/ssh"
 import { Effect } from "effect"
 
 const theExitSaysWhyTheLineEnded = () => undefined
 
-export const transport: Line.EnvironmentTransport["Service"] = (argv) =>
+export const spawn: Ssh.Spawn["Service"] = (argv) =>
   Effect.acquireRelease(
     Effect.try({
       try: () => Bun.spawn([...argv], { stdin: "pipe", stdout: "pipe", stderr: "pipe", env: { ...process.env } }),

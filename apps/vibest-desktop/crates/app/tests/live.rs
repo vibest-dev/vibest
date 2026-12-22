@@ -214,7 +214,7 @@ async fn reconnects_to_a_vibestd_whose_stream_ended_and_reads_its_lists_again() 
             }
             "/api/environment" => (
                 "application/json",
-                serde_json::json!({ "cursor": {}, "environmentId": LOCAL, "data": [] }).to_string(),
+                serde_json::json!({ "cursor": {}, "environmentId": LOCAL, "data": [], "guests": [] }).to_string(),
             ),
             "/api/project" => (
                 "application/json",
