@@ -83,13 +83,13 @@ The user, or a session for a session it started.
 
 ### stop
 
-Process level. `vibest stop <id>` ends the session's process with reason `stopped`. The session and its worktree stay. Input that arrived before the stop is held back, and nothing starts the session again until the next `vibest send`, which resumes it. A session with no live process (still waiting for a slot, or already ended) is not stopped: one waiting for a slot answers "not running; archive it to cancel the queued start".
+Process level. `vibest stop <id>` ends the session's process with reason `stopped`. The session and its worktree stay. Input that arrived before the stop is held back, and nothing starts the session again until the next `vibest send`, which resumes it. A session with no live process (still waiting for a slot, or already ended) is not stopped: one waiting for a slot answers "not running; archive it with --yes to cancel the queued start".
 
 The user, or a session for a session it started.
 
 ### archive
 
-Session level. `vibest archive <id>` ends the session for good. It closes the terminal and removes a clean worktree. It keeps the record, the messages, the replies and the branch. A worktree with unsaved work stays, and the command says why. `--keep-worktree` keeps it anyway. Nothing about an archived session comes back; start a new one. `vibest ls --stopped` still lists it, as exited.
+Session level. `vibest archive <id>` ends the session for good. While the session has messages it has not taken, the archive is refused and lists them; `--yes` archives it and drops them. It closes the terminal and removes a clean worktree. It keeps the record, the messages, the replies and the branch. A worktree with unsaved work stays, and the command says why. `--keep-worktree` keeps it anyway. Nothing about an archived session comes back; start a new one. `vibest ls --stopped` still lists it, as exited.
 
 The user, or a session for a session it started.
 
@@ -97,11 +97,11 @@ The user, or a session for a session it started.
 
 ## Handoff
 
-`vibest handoff <id> [--harness <h>] [--provider <p>] [--model <m>]` hands this session over to another harness, provider or model; the session id and conversation continue. Leaving `--harness` out keeps the current harness, and then `--provider` and `--model` change only what is passed.
+`vibest handoff <id> [--harness <h>] [--provider <p>] [--model <m>]` hands this session over to another harness, provider or model; the session id and conversation continue. Leaving `--harness` out keeps the current harness, and `--model` alone keeps its provider; `--provider` alone does not keep the model, which belongs to the old provider.
 
-Make before break. The current process keeps running, untouched, while vibestd checks the new choice (`session.start.before`, preflight) and starts a new process in the same worktree, without taking another admission slot. When the new process fails to start or is not ready in time, it is ended with the reason, the command exits non-zero with that reason, and the session, its current process, inbox and edges are unchanged. When it is ready, vibestd writes `session.handoff.done` in one transaction with the switch, an open execution is recorded `interrupted` (reason handoff), and the old process ends with reason `handoff`. The new harness gets a handoff input built from vibestd's own records: the task, the issues the session is on, the messages it received and sent, each execution's reply or failure, and a note naming the previous harness and model that asks it to read `git status` and `git diff`. Handing back to a harness and provider the session ran on before resumes that harness session. A session with no live process takes the new choice at once; its next input starts it. A second handoff while one is in progress is refused. A handoff stays in the owning environment ([multi-environment.md](multi-environment.md)).
+Make before break. The current process keeps running, untouched, while vibestd checks the new choice (preflight) and starts a new process in the same worktree, without taking another admission slot. When the new process fails to start or is not ready in time, it is ended with the reason, the command exits non-zero with that reason, and the session, its current process, inbox and edges are unchanged. When it is ready, vibestd writes `session.handoff.done` in one transaction with the switch, an open execution is recorded `interrupted` (reason handoff), and the old process ends with reason `handoff`. The new harness gets a handoff input built from vibestd's own records: the task, the issues the session is on, the messages it received and sent, each execution's reply or failure, and a note naming the previous harness and model that asks it to read `git status` and `git diff`. Handing back to a harness and provider the session ran on before resumes that harness session, and its handoff input holds only what happened since it left. A session with no live process takes the new choice at once; its next input starts it. A second handoff while one is in progress is refused. A handoff stays in the owning environment ([multi-environment.md](multi-environment.md)).
 
-The user, or a session for a session it started. A plugin calls `ctx.session.handoff`. vibest never hands a session over on its own.
+The user, or a session for a session it started. vibest never hands a session over on its own, and a root session is switched with `vibest --resume <id> --harness <h>` instead.
 
 ## Commands
 

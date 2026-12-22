@@ -42,7 +42,7 @@ const entryAsked = Effect.gen(function* () {
   yield* herdr.seedAgent("test/coord")
   const { sessionId: id } = yield* sessions.run(yield* runInput(repo))
   yield* until(sessionStore.getSession(id), (row) => !!row && (row.process?.placedAt ?? null) !== null)
-  yield* inboxStore.insertSend(entry.sessionId, "a question", {
+  yield* inboxStore.sendOnce(entry.sessionId, "a question", {
     type: "session",
     environmentId: sessionStore.environmentId,
     sessionId: id,
@@ -229,11 +229,11 @@ describe.concurrent("an idle session takes its next batch", () => {
         const { messageIds: ids } = (yield* inbox.take(entryId, undefined))!
         const execution = (yield* sessionStore.acceptClaim(entryId, ids))!
 
-        const second = (yield* inboxStore.insertSend(entryId, "a second question", {
+        const second = (yield* inboxStore.sendOnce(entryId, "a second question", {
           type: "session",
           environmentId: sessionStore.environmentId,
           sessionId: sender,
-        }))!
+        }))!.row!
 
         assert.deepStrictEqual(yield* inboxStore.claim(entryId, [second.id], execution), [second.id])
         yield* end(sessionStore, entryId, execution)
@@ -291,7 +291,7 @@ describe.concurrent("an idle session takes its next batch", () => {
       yield* restartSessions
       yield* TestClock.adjust("1 second")
       yield* sessionStore.closeExecution(entryId, typed, "completed", {})
-      yield* inboxStore.insertSend(entryId, "a second question", {
+      yield* inboxStore.sendOnce(entryId, "a second question", {
         type: "session",
         environmentId: sessionStore.environmentId,
         sessionId: sender,
@@ -310,7 +310,7 @@ describe.concurrent("an idle session takes its next batch", () => {
     sender: string,
     text: string,
   ) =>
-    inboxStore.insertSend(
+    inboxStore.sendOnce(
       entryId,
       text,
       { type: "session", environmentId: sessionStore.environmentId, sessionId: SessionId.make(sender) },
@@ -353,7 +353,7 @@ describe.concurrent("an idle session takes its next batch", () => {
       const { messageIds: first } = (yield* inbox.take(entryId, undefined))!
       const execution = (yield* sessionStore.acceptClaim(entryId, first))!
       yield* sessionStore.closeExecution(entryId, execution, "completed", {})
-      yield* inboxStore.insertSend(entryId, "a second question", {
+      yield* inboxStore.sendOnce(entryId, "a second question", {
         type: "session",
         environmentId: sessionStore.environmentId,
         sessionId: sender,
@@ -484,7 +484,7 @@ describe.concurrent("an idle session takes its next batch", () => {
       const { id, sessionStore, inboxStore } = yield* idleSession(yield* makeRepository)
       const inbox = yield* Inbox.Service
       const held = yield* (yield* FakeRuntime).hold("state", id)
-      const row = yield* inboxStore.insertSend(id, "for typing")
+      const row = (yield* inboxStore.sendOnce(id, "for typing"))?.row
       yield* held.reached
 
       assert.strictEqual((yield* sessionStore.getSession(id))?.status, "idle")
@@ -559,8 +559,8 @@ describe.concurrent("an idle session takes its next batch", () => {
       const { sessionStore, inboxStore, inbox, entryId, sender } = yield* entryAsked
       const fs = yield* FileSystem.FileSystem
       const long = `plugin report\n${"x".repeat(200)}`
-      yield* inboxStore.insertSend(entryId, "a vibest notice", { type: "vibest" })
-      yield* inboxStore.insertSend(entryId, long, { type: "plugin", plugin: "watcher" })
+      yield* inboxStore.sendOnce(entryId, "a vibest notice", { type: "vibest" })
+      yield* inboxStore.sendOnce(entryId, long, { type: "plugin", plugin: "watcher" })
       const taken = (yield* inbox.take(entryId, undefined))!
       const file = /written to (\S+) so/.exec(taken.content)?.[1]
 
@@ -580,8 +580,8 @@ describe.concurrent("an idle session takes its next batch", () => {
     "two short non-user messages stay inline and a user message is never batched with them",
     Effect.gen(function* () {
       const { inboxStore, inbox, entryId } = yield* entryAsked
-      yield* inboxStore.insertSend(entryId, "a vibest notice", { type: "vibest" })
-      yield* inboxStore.insertSend(entryId, "from the user", { type: "user" })
+      yield* inboxStore.sendOnce(entryId, "a vibest notice", { type: "vibest" })
+      yield* inboxStore.sendOnce(entryId, "from the user", { type: "user" })
       const first = (yield* inbox.take(entryId, undefined))!
 
       assert.lengthOf(first.messageIds, 2)

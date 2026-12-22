@@ -4,6 +4,7 @@ import { projectOf } from "@vibest/core/fakes/directory"
 import { FakeProcesses } from "@vibest/core/fakes/fake-processes"
 import { PULLING_PI } from "@vibest/core/fakes/harnesses"
 import { settled, EXECUTIONS, until, writeEnd } from "@vibest/core/fakes/observe"
+import { findSend, inboxWhere } from "@vibest/core/inbox/sql"
 import { InboxStore } from "@vibest/core/inbox/store"
 import { Session } from "@vibest/core/session"
 import { unwrapped } from "@vibest/core/session/replies"
@@ -11,7 +12,7 @@ import { SessionStore } from "@vibest/core/session/store"
 import { FakeRuntime } from "@vibest/plugin/fakes/fake-runtime"
 import { KIND as RUNTIME } from "@vibest/runtime-herdr/terminal-runtime"
 import { SessionId } from "@vibest/schema/id"
-import type { HarnessId } from "@vibest/schema/session"
+import type { HarnessId, InboxStatus } from "@vibest/schema/session"
 import { Clock, Effect, Ref, type Scope } from "effect"
 import { SqlClient } from "effect/sql"
 
@@ -141,6 +142,22 @@ export const executionAndSentCounts = (sessionId: string) =>
     )
 
     return { executions: executions!.n, sent: sent!.n }
+  })
+
+export const inboxWithStatus = (sessionId: string, status: InboxStatus) =>
+  Effect.flatMap(SqlClient.SqlClient, (sql) => findSend(sql, sessionId, status)).pipe(Effect.orDie)
+
+export const latestSend = (sessionId: string) =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient
+
+    const rows = yield* inboxWhere(
+      sql,
+      sql`m.recipient_session_id = ${sessionId} AND m.sender_type != 'vibest'`,
+      sql`m.id DESC LIMIT 1`,
+    ).pipe(Effect.orDie)
+
+    return rows[0]
   })
 
 export const sqlNotices = (sessionId: string) =>

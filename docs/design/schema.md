@@ -268,7 +268,7 @@ manifest round-trips.
   with its transaction, so a fiber forked inside one must not append.
 - `createProject` looks the directory up inside its transaction and creates the project only when none has it: two
   first requests can both miss a lookup made outside it.
-- `insertSend` and `archive` each run in one transaction: a Send accepted before an archive wins, one after
+- `sendOnce` and `archive` each run in one transaction: a Send accepted before an archive wins, one after
   it is refused. A repeat of a request id returns the row it queued, checked before the archive (it was accepted).
 - An entry session moving to another terminal has no place, but its rows wait for it. Rows for an absent entry session are
   dropped only while it still has no place, so a launch that landed in between keeps them.

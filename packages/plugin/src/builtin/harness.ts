@@ -5,7 +5,6 @@ import { Effect, Predicate, type Schema, type Types } from "effect"
 import type { Transform } from "./registration.ts"
 
 export interface LaunchInput {
-  readonly worktreeDir: string
   readonly projectDir: string
   readonly scratchpadDir?: string | undefined
   readonly systemPrompt: string
@@ -14,7 +13,6 @@ export interface LaunchInput {
   readonly harnessSessionId: string | null
   readonly resume: boolean
   readonly pluginDir: string
-  readonly vibestArgv: ReadonlyArray<string>
   readonly env: Readonly<Record<string, string>>
 }
 

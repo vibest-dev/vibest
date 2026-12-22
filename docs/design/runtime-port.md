@@ -3,8 +3,7 @@
 The agent runtime is where Agents' terminals live: herdr, herdr-core (`hc`) and rex today, tern and other products later. vibest owns the
 flow (who runs, where, what came back); a runtime owns the terminals in its own environment. The API is
 [`packages/plugin/src/builtin/runtime.ts`](../../packages/plugin/src/builtin/runtime.ts); `packages/runtime-herdr` is a runtime plugin
-built on it. This replaces the herdr-shaped `RuntimeClient` (architecture §10) and answers open
-question 3 (§12, §17).
+built on it.
 
 ## 1. Principles
 
@@ -168,8 +167,7 @@ the runtime owns its connections to its product.
   such as hc, refuses `--split` and says so. `--worktree` does not choose
   the runtime: `--runtime` and `--runtime-session` still place the pane, and remote placement is refused because the directory stays here. The parent lookup includes the entry session, because
   `getSession` leaves the live entry row out. If the runtime that was chosen is not online, the start fails with the
-  runtime's reason. No other fallback. A user plugin on `session.start.before` may still return a `runtime`. A runtime
-  already set stands.
+  runtime's reason. No other fallback.
 - vibest.json's `runtime` key is not a choice. vibestd ignores it and `vibest doctor` says to pass `--runtime` or set `defaultVibestRuntime`.
 - Core checks after the chain: the chosen runtime online in that environment, else refuses with the reason. vibest never
   installs a runtime; only the CLI's bare `vibest` does, after the user answers yes or presses Enter.
