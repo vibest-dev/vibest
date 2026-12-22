@@ -34,7 +34,7 @@ vibest run [--harness <harness>] [--agent <id>] [--issue <n>] --title '<Title>' 
 
 ## Which skill or role
 
-Start with the smallest that works.
+Start with one agent, since a team costs several times as much and is usually only slightly better.
 
 - A small change → one `general`.
 - Finding where something is → one `explorer`.
@@ -42,7 +42,7 @@ Start with the smallest that works.
 - A large question with facts to find and check → `deep-research`.
 - Several reasonable ways to do something → `brainstorm`.
 - A bug whose cause nobody has found → `bug-hunt`.
-- One large piece of work in parts that must fit together → `swarm`.
+- Work that is too much for one agent, in parts that must fit together → `swarm`.
 - A change that needs an agreed plan and a review → `pipeline`, with `swarm` for the implementation when it is large.
 
 ## Issues, notes, artifacts, attention

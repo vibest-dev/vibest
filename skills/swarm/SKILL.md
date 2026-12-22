@@ -1,11 +1,13 @@
 ---
 name: swarm
-description: Split one large piece of work between several agents that talk to each other directly while they work. Use when the parts can be written separately but must fit together ("split this feature between agents", "have a team build it", "use a swarm", "开一个 swarm", "几个 agent 分工一起做，边做边沟通", "/swarm"). Not for independent parts, and not for parts that change the same files.
+description: Split one large piece of work between several agents that talk to each other directly while they work. Use when the user asks for it, or when the work is too much for one agent and its parts can be written separately but must fit together ("split this feature between agents", "have a team build it", "use a swarm", "开一个 swarm", "几个 agent 分工一起做，边做边沟通", "/swarm"). Not for independent parts or parts that change the same files.
 ---
 
 # Swarm
 
-Independent parts are plain parallel `vibest run`; parts that change the same files are one agent. The `delegate` skill has the run and link syntax. Do not poll. Use 3 agents unless the user gives a number: two writers and an integrator. In a team of two, one writer also integrates.
+A team costs several times as much as one agent and usually gives only a slightly better result. Use it when the user asks for it, or when one agent has too much to do in one go.
+
+The `delegate` skill has the run and link syntax. Do not poll. Use 3 agents unless the user gives a number: two writers and an integrator. In a team of two, one writer also integrates.
 
 ## 1. Split
 
@@ -38,4 +40,4 @@ Tell the user who does what and end your execution.
 
 ## 4. Finish
 
-Step in only for those messages and the final check: read the integrator's branch and run the proving check yourself, as `delegate` says. Then report to the user.
+Step in only for those messages and the final check of the integrator's branch, as `delegate` says. Then report to the user.
