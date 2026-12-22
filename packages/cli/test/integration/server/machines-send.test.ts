@@ -5,7 +5,6 @@ import { withHeaders } from "@vibest/client/unix-http"
 import { newSessionId, newUuid } from "@vibest/core/fakes/ids"
 import { until, untilVirtual } from "@vibest/core/fakes/observe"
 import { Inbox } from "@vibest/core/inbox"
-import { FakeRuntime } from "@vibest/plugin/fakes/fake-runtime"
 import { sessionHeaders } from "@vibest/protocol/protocol"
 import { Environment } from "@vibest/schema/environment"
 import { ENVIRONMENT_ID_HEADER } from "@vibest/schema/headers"
@@ -17,9 +16,11 @@ const outboxCount = Effect.flatMap(SqlClient.SqlClient, (sql) =>
   sql`SELECT id FROM outbox WHERE acked_at IS NULL`.pipe(Effect.map((r) => r.length)),
 )
 
-const inboxCount = (recipient: string) =>
+const sendCount = (recipient: string) =>
   Effect.flatMap(SqlClient.SqlClient, (sql) =>
-    sql`SELECT id FROM inbox WHERE recipient_session_id = ${recipient}`.pipe(Effect.map((r) => r.length)),
+    sql`SELECT id FROM inbox WHERE recipient_session_id = ${recipient} AND sender_type = 'session'`.pipe(
+      Effect.map((r) => r.length),
+    ),
   )
 
 type Machine = Effect.Success<ReturnType<typeof repoStack>>
@@ -103,7 +104,6 @@ describe("a Send retried with the same request across environments", () => {
   it.effect("reaches A once, to the creator and past an ended session, also after the ack", () =>
     Effect.gen(function* () {
       const { a, b, entryId, asEntry } = yield* twoMachines()
-      yield* (yield* a.run(FakeRuntime)).seedAgent("main-pane")
 
       const ran = yield* asEntry(
         a.raw["server.session"]["session.run"]({
@@ -136,26 +136,10 @@ describe("a Send retried with the same request across environments", () => {
 
       const arrived = (count: number) =>
         Effect.gen(function* () {
-          yield* until(a.run(inboxCount(entryId)), (n) => n === count)
+          yield* until(a.run(sendCount(entryId)), (n) => n === count)
           yield* until(b.run(outboxCount), (n) => n === 0)
-          assert.strictEqual(yield* a.run(inboxCount(entryId)), count)
-        }).pipe(
-          Effect.catchTag("GaveUp", () =>
-            Effect.gen(function* () {
-              const dump = Effect.flatMap(SqlClient.SqlClient, (sql) =>
-                Effect.all({
-                  inbox: sql`SELECT recipient_session_id AS r, id, sender_type AS s, sender_session_id AS f, status, text FROM inbox`,
-                  outbox: sql`SELECT environment_id AS e, session_id AS s, recipient_session_id AS r, type, acked_at, text FROM outbox`,
-                  events: sql`SELECT position AS p, type, data FROM event ORDER BY position DESC LIMIT 40`,
-                }),
-              )
-
-              const seen = { count, entryId, middle, a: yield* a.run(dump), b: yield* b.run(dump) }
-
-              return assert.fail(JSON.stringify(seen, null, 1))
-            }),
-          ),
-        )
+          assert.strictEqual(yield* a.run(sendCount(entryId)), count)
+        })
 
       const toCreator = "opaque:request"
       yield* sendTwice(middle, entryId, toCreator, a.id)
