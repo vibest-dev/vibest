@@ -1,8 +1,12 @@
+import { MINI, projectOf, sessionOf } from "@vibest/state/fakes/vibest-mock"
+import type { ProjectGroup } from "@vibest/state/project-groups"
 import { describe, expect, it } from "vitest"
 
 import { changedFiles } from "../../shared/changed-files.ts"
+import { lastSelection, resolveSelection } from "../../shared/focus-target.ts"
 import { compareBase } from "../../shared/git-refs.ts"
-import { type Place, parseWorktrees, repositoriesOf, type Worktree } from "../../shared/worktrees.ts"
+import { type ProjectTabsState, sessionTabKey } from "../../shared/project-tabs.ts"
+import { type Place, parseWorktrees, placeIn, repositoriesOf, type Worktree } from "../../shared/worktrees.ts"
 import {
   branchOptions,
   diffRows,
@@ -238,6 +242,50 @@ describe("target", () => {
     const again = nextTarget(first, place("/repo"), new Map())
 
     expect(again).toBe(first)
+  })
+
+  it("keeps the target, and so the chosen file, while the shown terminal is not matched to its session", () => {
+    const web = (address: string | null): ProjectGroup => {
+      const shown = sessionOf({
+        sessionId: "ses_shown",
+        environmentId: MINI,
+        directory: "/wt/shown",
+        activeAt: 1,
+        address,
+      })
+      const newer = sessionOf({ sessionId: "ses_newer", environmentId: MINI, directory: "/wt/newer", activeAt: 2 })
+
+      return {
+        key: "web",
+        label: "web",
+        members: [
+          {
+            environmentId: MINI,
+            label: "mini",
+            machine: "mini",
+            project: projectOf({ environmentId: MINI, directory: "/repo" }),
+          },
+        ],
+        tops: [shown, newer],
+        sessions: [shown, newer],
+      }
+    }
+
+    const activeKey = sessionTabKey({ environmentId: MINI, sessionId: "ses_shown" })
+    const tabs: ProjectTabsState = { byProject: { web: { entries: [], activeKey, mru: [] } } }
+    const other: ProjectGroup = { key: "other", label: "other", members: [], tops: [], sessions: [] }
+
+    const follow = (before: ReturnType<typeof nextTarget>, address: string | null) => {
+      const groups = [other, web(address)]
+      const chosen = resolveSelection(groups, new Set(["term_1"])) ?? lastSelection(groups, ["web"], tabs)
+
+      return nextTarget(before, placeIn(chosen!, null, undefined), new Map())
+    }
+
+    const first = follow(null, "term_1")
+
+    expect(first?.place.wanted).toBe("/wt/shown")
+    expect(follow(first, null)).toBe(first)
   })
 
   it("follows the focused session until the person picks a branch, then keeps the pick", () => {
