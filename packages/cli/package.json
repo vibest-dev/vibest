@@ -44,6 +44,7 @@
     "@effect/platform-node-shared": "catalog:",
     "@effect/sql-sqlite-bun": "catalog:",
     "@effect/vitest": "catalog:",
+    "@number0/iroh": "2.0.0",
     "@opencode/ai": "catalog:",
     "@types/bun": "catalog:",
     "@vibest/a2ui": "workspace:*",

@@ -177,6 +177,20 @@ const embeddedWebPlugin = (distDir: string): BunPlugin => ({
   },
 })
 
+const irohAddonPlugin = ({ os, cpu, libc }: PlatformTarget): BunPlugin => {
+  const addon = `@number0/iroh-${os}-${cpu}${libc === undefined ? "" : libc === "musl" ? "-musl" : "-gnu"}`
+  Bun.resolveSync(addon, path.dirname(fs.realpathSync(Bun.resolveSync("@number0/iroh", cliDir))))
+
+  return {
+    name: "vibest-iroh-addon",
+    setup(build) {
+      build.onResolve({ filter: /^@number0\/iroh-/ }, ({ path }) =>
+        path === addon ? undefined : { path, external: true },
+      )
+    },
+  }
+}
+
 interface CompileOptions {
   readonly entry?: string | undefined
   readonly out: string
@@ -203,11 +217,14 @@ const compileBinary = async (options: CompileOptions): Promise<number> => {
 
   if (options.target) compile.target = options.target
 
+  const platform =
+    PLATFORM_TARGETS.find((target) => target.bunTarget === options.target) ?? findTarget(detectPlatformTarget())!
+
   const result = await Bun.build({
     entrypoints: [options.entry ?? path.join(cliDir, "src/main.ts"), ATTENTION_UI_WORKER],
     naming: { entry: "[name].[ext]" },
     tsconfig: path.join(cliDir, "tsconfig.json"),
-    plugins: [embeddedAssetsPlugin(options.archivePath), embeddedWebPlugin(options.webDir)],
+    plugins: [embeddedAssetsPlugin(options.archivePath), embeddedWebPlugin(options.webDir), irohAddonPlugin(platform)],
     define: {
       VIBEST_VERSION: JSON.stringify(pkg.version),
     },

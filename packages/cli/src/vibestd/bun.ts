@@ -21,6 +21,7 @@ import { pre } from "@vibest/plugin-builtins"
 import { Rendered, renderError } from "@vibest/schema/guided-error"
 import { EmbeddedAssets, Layout, VibestCommand } from "@vibest/schema/layout"
 import { VibestApiTools } from "@vibest/server/codemode/vibest-api-tools"
+import { Iroh } from "@vibest/server/environment/iroh"
 import { Kind } from "@vibest/server/environment/kind"
 import { Line } from "@vibest/server/environment/line"
 import { Load } from "@vibest/server/environment/load"
@@ -41,6 +42,7 @@ import { materializeEmbedded } from "./embedded-assets.ts"
 import { layer as hostKind } from "./host-kind.ts"
 import { layer as hostSample } from "./host-sample.ts"
 import { hostId, selfCommand, server } from "./host.bun.ts"
+import { bind } from "./iroh.bun.ts"
 import { httpServer, services } from "./platform.bun.ts"
 import * as PluginLoaderBun from "./plugin-loader.bun.ts"
 import { processes } from "./processes.bun.ts"
@@ -71,6 +73,7 @@ export const replacements: LayerNode.Replacements = [
     }),
   ),
   Ssh.spawnNode.replace(Layer.succeed(Ssh.Spawn, spawn)),
+  Iroh.bindNode.replace(Layer.succeed(Iroh.Bind, bind)),
   Link.node.replace(Line.node),
   pluginLoaderNode.replace(PluginLoaderBun.layer),
   builtinsNode.replace(

@@ -1,0 +1,131 @@
+import type { BiStream, Connection, Endpoint, Incoming } from "@number0/iroh"
+import { stdioSocket } from "@vibest/client/pipe"
+import { messageOf } from "@vibest/schema/error"
+import { Iroh } from "@vibest/server/environment/iroh"
+import { Cause, Effect, Stream } from "effect"
+
+const PROTOCOLS = { pipe: "vibest/pipe/1", redeem: "vibest/redeem/1" } as const
+const REFUSED = 403n
+const CHUNK = 64 * 1024
+const CLOSE_WAIT = "2 seconds"
+
+const bytes = (text: string) => new TextEncoder().encode(text)
+
+const attempt = <A>(work: (signal: AbortSignal) => Promise<A>) =>
+  Effect.tryPromise({
+    try: work,
+    catch: (cause) => new Iroh.IrohFailed({ message: messageOf(cause).replaceAll(/\s+/g, " ").trim() }),
+  })
+
+const socketOf = ({ send, recv }: BiStream) =>
+  stdioSocket({
+    readable: new ReadableStream<Uint8Array>({
+      pull: async (controller) => {
+        const chunk = await recv.read(CHUNK)
+
+        if (chunk.length === 0) controller.close()
+        else controller.enqueue(chunk)
+      },
+    }),
+    writable: new WritableStream<Uint8Array>({
+      write: (chunk) => send.writeAll(chunk),
+      close: () => send.finish(),
+    }),
+  })
+
+const handshake = (
+  open: () => Promise<Connection>,
+  stream: (connection: Connection) => Promise<BiStream>,
+): Iroh.Handshake =>
+  Effect.acquireRelease(
+    attempt(async (signal) => {
+      const connection = await open()
+
+      if (signal.aborted) connection.close(0n, bytes("abandoned"))
+
+      return connection
+    }),
+    (connection) => Effect.sync(() => connection.close(0n, bytes("done"))),
+    { interruptible: true },
+  ).pipe(
+    Effect.map((connection) => ({
+      publicKey: connection.remoteId().toString(),
+      protocol: new TextDecoder().decode(connection.alpn()) === PROTOCOLS.redeem ? "redeem" : "pipe",
+      socket: Effect.flatMap(
+        attempt(() => stream(connection)),
+        socketOf,
+      ),
+      closed: Effect.map(
+        Effect.promise(() => connection.closed()),
+        (message) => ({ refused: message.includes(`(code ${REFUSED})`), message }),
+      ),
+      refuse: (message) => Effect.sync(() => connection.close(REFUSED, bytes(message))),
+    })),
+  )
+
+const arrivals = (endpoint: Endpoint) => {
+  let next: Promise<Incoming | null> | undefined
+
+  const pull = attempt(() => (next ??= endpoint.acceptNext())).pipe(
+    Effect.flatMap((incoming) => {
+      next = undefined
+
+      return incoming === null
+        ? Cause.done()
+        : Effect.succeed([
+            handshake(
+              async () => (await incoming.accept()).connect(),
+              (connection) => connection.acceptBi(),
+            ),
+          ] as const)
+    }),
+  )
+
+  return Stream.fromPull(Effect.succeed(pull)).pipe(Stream.catch(() => Stream.empty))
+}
+
+export const bind: Iroh.Bind["Service"] = ({ secretKey, relays }) =>
+  Effect.gen(function* () {
+    const iroh = yield* attempt(() => import("@number0/iroh"))
+
+    const endpoint = yield* Effect.acquireRelease(
+      attempt(async () => {
+        const builder = iroh.Endpoint.builder()
+
+        if (relays.length === 0) iroh.presetN0(builder)
+        else {
+          iroh.presetMinimal(builder)
+          builder.relayMode(iroh.RelayMode.customFromUrls([...relays]))
+        }
+
+        builder.secretKey(secretKey)
+        builder.alpns(Object.values(PROTOCOLS).map(bytes))
+
+        return builder.bind()
+      }),
+      (endpoint) => attempt(() => endpoint.close()).pipe(Effect.timeout(CLOSE_WAIT), Effect.ignore),
+    )
+
+    return {
+      publicKey: endpoint.id().toString(),
+      relay: attempt(() => endpoint.online()).pipe(
+        Effect.flatMap(() => {
+          const relay = endpoint.addr().relayUrl()
+
+          return relay === null
+            ? Effect.fail(new Iroh.IrohFailed({ message: "no relay server answered" }))
+            : Effect.succeed(relay)
+        }),
+      ),
+      connect: ({ publicKey, relay }, protocol) =>
+        handshake(
+          () =>
+            endpoint.connect(
+              new iroh.EndpointAddr(iroh.EndpointId.fromString(publicKey), relay),
+              bytes(PROTOCOLS[protocol]),
+            ),
+          (connection) => connection.openBi(),
+        ),
+      incoming: arrivals(endpoint),
+    }
+  })
