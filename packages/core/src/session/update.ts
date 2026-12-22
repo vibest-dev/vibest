@@ -110,7 +110,7 @@ export const make = Effect.gen(function* () {
 
               if (!(yield* sessionStore.endProcess(id, "restart", session.process?.id))) return false
 
-              yield* inboxStore.sendOnce(id, continueText(version), { type: "vibest" })
+              if (execution !== undefined) yield* inboxStore.sendOnce(id, continueText(version), { type: "vibest" })
 
               return true
             }),

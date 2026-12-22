@@ -142,7 +142,7 @@ const checks: ReadonlyArray<Check> = [
       {
         const before = (await running(w)).pid!
         {
-          const r = await w.tty(["server", "restart"], "y\n")
+          const r = await w.tty(["server", "restart"], "y\nn\n")
           expect(r.code === 0, `server restart exited ${r.code}: ${r.stdout}${r.stderr}`)
         }
 
@@ -188,7 +188,7 @@ const checks: ReadonlyArray<Check> = [
 
       {
         const before = await startWithHungPlugin(w)
-        const r = await w.tty(["server", "restart"], "y\n", { timeoutMs: 120_000 })
+        const r = await w.tty(["server", "restart"], "y\nn\n", { timeoutMs: 120_000 })
         expect(r.code === 0, `server restart exited ${r.code}: ${r.stdout}${r.stderr}`)
         await until("a new vibestd answers", async () => {
           const d = await running(w)
