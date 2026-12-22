@@ -48,7 +48,7 @@ func environmentCommand() *Command {
 					{ID: "address", Help: "The same as --ssh <address>", ValueName: "address"},
 					{ID: "ssh", Long: "ssh", Help: "Connect over ssh to this address: user@host, user@host:port, or a Host from the ssh config", ValueName: "address"},
 					{ID: "invite", Long: inviteFlag, Help: "Connect with the code vibest environment invite printed on that machine. With only a name, add asks for the code in a terminal, which keeps it out of the shell history", ValueName: "code"},
-					{ID: "install", Long: "install", Help: "With an ssh address only. Install without asking: when vibest is missing there or older than this one, this version of vibest (without a terminal, add fails instead); when the environment has no terminal runtime, this machine's hc, copied with hc machine add --install (without a terminal, add only names the command)", Action: SetTrue},
+					{ID: "install", Long: "install", Help: "With an ssh address only. Install without asking: when vibest is missing there or older than this one, this version of vibest; when the environment has no terminal runtime, this machine's hc, copied with hc machine add --install", Action: SetTrue},
 				},
 				Run:    environmentAdd,
 				Prints: "one line of JSON: the environment added and its notes",
@@ -216,7 +216,7 @@ func environmentAdd(m *Matches) int {
 				return 1, bridgeError(apiErrorLine(err) + "\n" + offer + "; " + urlErr.Error())
 			}
 			if !isInteractive() {
-				return 1, bridgeError(apiErrorLine(err) + "\n" + offer + "; vibest environment add " + name + " " + target + " --install installs vibest " + Version + " there")
+				return 1, bridgeError(apiErrorLine(err) + "\n" + offer + "; vibest environment add " + name + " --ssh " + target + " --install installs vibest " + Version + " there")
 			}
 			if !askConfirm(offer+". Install vibest "+Version+" there?", true) {
 				return 1, err
@@ -263,7 +263,7 @@ func offerHC(ui Ui, install bool, name, target string, listed api.EnvironmentInf
 		return 0, nil
 	}
 	if !install && (!ui.IsInteractive() || !ui.AskConfirm(name+" has no terminal runtime. Install hc there?", false)) {
-		ui.WriteStderr("Note: " + name + " has no terminal runtime; " + command + " copies this machine's hc there, as vibest environment add " + name + " " + target + " --install does when adding")
+		ui.WriteStderr("Note: " + name + " has no terminal runtime; " + command + " copies this machine's hc there, as vibest environment add " + name + " --ssh " + target + " --install does when adding")
 		return 0, nil
 	}
 	if code := run(hc, "machine", "add", "--name", name, "--install", target); code != 0 {

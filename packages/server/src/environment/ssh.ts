@@ -61,10 +61,10 @@ export const sshArgv = (target: string, control: string) => {
   ]
 }
 
-const upgrade = (environmentId: Environment.Id | undefined) =>
+const upgradeOf = (name: Environment.Name, target: string) => (environmentId: Environment.Id | undefined) =>
   environmentId !== undefined
     ? `run vibest environment upgrade ${environmentId}`
-    : "vibest environment add --install installs this version there"
+    : `vibest environment add ${name} --ssh ${target} --install installs this version there`
 
 const exitReason = (exit: PipeExit) =>
   exit.stderr.trim().split("\n").at(-1)?.trim() || `ssh exited ${exit.code ?? "on a signal"}`
@@ -83,7 +83,7 @@ export const dial = (
       ended: Effect.map(exited, (exit) =>
         exit.code === 127
           ? new EnvironmentDown({
-              message: `vibest is not installed on ${name}; ${upgrade(savedId)}`,
+              message: `vibest is not installed on ${name}; ${upgradeOf(name, target)(savedId)}`,
               stop: "mismatch",
             })
           : wantsLogin(exit.stderr)
@@ -93,7 +93,7 @@ export const dial = (
               })
             : new EnvironmentDown({ message: exitReason(exit) }),
       ),
-      upgrade,
+      upgrade: upgradeOf(name, target),
       garbled: "check its shell startup files: nothing may print to stdout before vibest connect",
     })),
   )
