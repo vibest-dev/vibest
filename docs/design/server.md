@@ -54,8 +54,10 @@ with its status. The child runs only the restart offer, with `--yes` deciding as
 `<pid>` (the parent's) to `experimental.agent.restart` as `afterPid`, so an entry session whose terminal the user ran it in is restarted only once
 the outer command has exited. This hidden flag is a contract between versions: the old binary writes the call, the
 new one reads it, so every later version keeps accepting `--restart-agents-after <pid>` and `--yes` with this meaning.
-A CLI older
-than vibestd is told to run `vibest upgrade` again, or how to stop vibestd by hand to keep the older version.
+A caller
+older than vibestd is told by vibestd to run `vibest server restart --agents` in a new terminal
+([protocol-versioning rule 3](../../.agents/rules/protocol-versioning.md)). A vibestd too old to be asked to stop is
+stopped by the user: `vibest server stop` prints the PID check and `kill -TERM`, and never signals it.
 
 ## Log file
 
