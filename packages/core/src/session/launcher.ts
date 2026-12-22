@@ -206,21 +206,12 @@ export const make = Effect.gen(function* () {
     const id = resumeThis || !relaunched ? known : yield* secureRandom.uuidV4()
     const env = { ...vibestEnv(session), ...(yield* cliEnv(vibest, adapter.id)) }
 
-    const worktree = yield* worktreeOf(session).pipe(
-      Effect.catchTag("SessionNotFound", (error) =>
-        projectStore
-          .projectDirectory(session.projectId)
-          .pipe(Effect.flatMap((dir) => (dir ? Effect.succeed(dir) : Effect.fail(error)))),
-      ),
-    )
-
     const scratchpadDir = layout.scratchpadDir(session.projectId)
     yield* fs.makeDirectory(layout.scratchRoot, { recursive: true, mode: 0o700 }).pipe(Effect.ignore)
     yield* fs.makeDirectory(scratchpadDir, { recursive: true, mode: 0o700 }).pipe(Effect.ignore)
     yield* fs.makeDirectory(input.codemodeDir, { recursive: true }).pipe(Effect.ignore)
 
     const launchInput = {
-      worktreeDir: worktree,
       projectDir: layout.project(session.projectId),
       scratchpadDir,
       systemPrompt: system,
@@ -229,7 +220,6 @@ export const make = Effect.gen(function* () {
       harnessSessionId: id,
       resume: resumeThis,
       pluginDir,
-      vibestArgv: vibest,
       env,
     }
 

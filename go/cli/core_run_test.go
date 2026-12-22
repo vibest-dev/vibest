@@ -123,10 +123,10 @@ func TestRunPostsFullPayloadBase64AttachmentsUUIDAndDropRetry(t *testing.T) {
 		}
 	}
 	_ = os.Remove(h.sock)
-	mismatchServer := spawnScriptedServer(t, h.sock, ok200(`{"protocol":999,"version":"9.0.0"}`))
+	mismatchServer := spawnScriptedServer(t, h.sock, ok200(`{"protocol":999,"version":"9.0.0"}`), reply("409 Conflict", protocolRejected))
 	mismatch := h.cmd("run", "-").with("VIBEST_SESSION_ID=ses_parent").input([]byte("preserved stdin")).run(t)
 	mismatchServer.wait(t)
-	if mismatch.Code != 1 || mismatch.Stdout != "" || !strings.HasPrefix(mismatch.Stderr, "IncompatibleServer: ") || !strings.Contains(mismatch.Stderr, "protocol 999") || h.sentinelRan() {
+	if mismatch.Code != 1 || mismatch.Stdout != "" || mismatch.Stderr != protocolRejectedText || h.sentinelRan() {
 		t.Errorf("%+v", mismatch)
 	}
 }

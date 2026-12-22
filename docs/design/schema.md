@@ -107,7 +107,7 @@ column name does not say:
   `project_repository.url` is `remote.origin.url` as git prints it; the repository identity is its normalized form, computed when matching and never stored.
 - `session.parent_session_id` names a local creator. For work started elsewhere, `origin_environment_id`,
   `origin_project_id` and `origin_session_id` name that origin. A user-opened root has neither a parent nor a remote
-  origin. `ended_at` is set when the session is archived or replaced by `vibest --fresh`.
+  origin. `ended_at` is set when the session is archived.
   Its latest execution is its highest execution id.
 - `session_edge` identifies each endpoint by both environment and session ID, including local endpoints. Unproven
   historical edges are held separately in `unresolved_edge` and grant no permission.
@@ -168,7 +168,7 @@ turn runs a harness that takes its inbox takes only them.
 - A send from a local agent session names the execution it had open (`senderExecutionId` on `session.inbox.enqueued`,
   `executionId` on `remote.outbox.queued`). `ctx.session.sentIn` counts those rows, including an outbox row whose session has
   since ended or been acknowledged, without counting the original delegation. Archiving a session stops offering
-  its pending outbox rows without deleting them. A send forwarded directly to another environment writes no local
+  its pending sends without deleting them; its notices are still offered. A send forwarded directly to another environment writes no local
   inbox fact and is not counted. A transfer uses the sender's item ID as `transferId`. An acknowledgement stops
   retries; it does not prove delivery to a harness. See [return messages](multi-environment.md#links-and-return-messages).
 - An execution end alone queues no reply. A notice goes to the nearest living creator, through the outbox for
@@ -268,7 +268,7 @@ manifest round-trips.
   with its transaction, so a fiber forked inside one must not append.
 - `createProject` looks the directory up inside its transaction and creates the project only when none has it: two
   first requests can both miss a lookup made outside it.
-- `insertSend` and `archive` each run in one transaction: a Send accepted before an archive wins, one after
+- `sendOnce` and `archive` each run in one transaction: a Send accepted before an archive wins, one after
   it is refused. A repeat of a request id returns the row it queued, checked before the archive (it was accepted).
 - An entry session moving to another terminal has no place, but its rows wait for it. Rows for an absent entry session are
   dropped only while it still has no place, so a launch that landed in between keeps them.

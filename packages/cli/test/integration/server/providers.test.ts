@@ -204,6 +204,37 @@ describe("models.dev catalog and vibest.json providers", () => {
   )
 
   it.live(
+    "a mistake in vibest.json providers leaves MCP servers and catalog providers to sign in to; only decisions name it",
+    () =>
+      Effect.gen(function* () {
+        const decisions = yield* decisionServer
+        const catalog = yield* catalogServer(`${decisions.url}/v1`)
+
+        yield* withCatalog(catalog.url, { local: { name: 3 } }, (cli) =>
+          Effect.gen(function* () {
+            const layout = yield* Layout
+
+            fs.writeFileSync(
+              layout.mcpConfig,
+              JSON.stringify({ mcpServers: { docs: { type: "remote", url: "http://127.0.0.1:9/mcp" } } }),
+            )
+            const listed = (yield* cli["server.integration"]["integration.list"]({})).data
+
+            assert.isTrue(listed.some((i) => i.name === "docs"))
+            yield* cli["server.integration"]["integration.connectKey"]({
+              params: { integrationId: Integration.ID.make("typesafe-ai") },
+              payload: { key: KEY },
+            })
+            assert.include(
+              String((yield* Effect.flip(decide(cli, "typesafe-ai", "judge-1"))).message),
+              "vibest.json providers",
+            )
+          }),
+        )
+      }).pipe(Effect.scoped),
+  )
+
+  it.live(
     "with the catalog unreachable, a provider from vibest.json is listed and answers",
     () =>
       Effect.gen(function* () {

@@ -2,6 +2,7 @@ import { assert, describe } from "@effect/vitest"
 import {
   rootOfProject,
   idleSession,
+  inboxWithStatus,
   nextProcess,
   sessionWorktree,
   runInput,
@@ -126,7 +127,7 @@ describe.concurrent("Session", () => {
       const repo = yield* makeRepository
       const entryId = yield* rootOfProject(repo)
       const address = { id: "test/coord" }
-      const waiting = (yield* inboxStore.insertSend(entryId, "waiting"))!
+      const waiting = (yield* inboxStore.sendOnce(entryId, "waiting"))!.row!
       assert.isTrue(yield* sessionStore.detachSession(entryId, RUNTIME, address))
       const first = (yield* sessionStore.currentProcessId(entryId))!
       const ended = () => Effect.map(sessionStore.getSession(entryId), (row) => row!.process!.endedAt)
@@ -137,11 +138,11 @@ describe.concurrent("Session", () => {
       assert.isNotNull(yield* ended())
       assert.strictEqual(yield* sessionStore.currentProcessId(entryId), first)
       assert.deepStrictEqual(
-        (yield* inboxStore.inboxWithStatus(entryId, "failed")).map((row) => row.id),
+        (yield* inboxWithStatus(entryId, "failed")).map((row) => row.id),
         [waiting.id],
       )
-      const after = (yield* inboxStore.insertSend(entryId, "after the exit"))!
-      yield* until(inboxStore.inboxWithStatus(entryId, "delivered"), (rows) => rows.some((row) => row.id === after.id))
+      const after = (yield* inboxStore.sendOnce(entryId, "after the exit"))!.row!
+      yield* until(inboxWithStatus(entryId, "delivered"), (rows) => rows.some((row) => row.id === after.id))
       const restarted = (yield* sessionStore.getSession(entryId))!.process!
       assert.notStrictEqual(restarted.id, first)
       assert.isNotNull(restarted.placedAt)
@@ -242,14 +243,14 @@ describe.concurrent("Session", () => {
       )
 
       yield* runtime.seedAgent("test/coord")
-      const message = (yield* inboxStore.insertSend(entryId, "for the new process"))!
+      const message = (yield* inboxStore.sendOnce(entryId, "for the new process"))!.row!
       yield* held.release()
       yield* Fiber.join(checking)
       const now = (yield* sessionStore.getSession(entryId))!
       assert.strictEqual(now.process!.id, next.process)
       assert.isNull(now.process!.endedAt)
       assert.notInclude(
-        (yield* inboxStore.inboxWithStatus(entryId, "dropped")).map((m) => m.id),
+        (yield* inboxWithStatus(entryId, "dropped")).map((m) => m.id),
         message.id,
       )
     }),
@@ -281,7 +282,7 @@ describe.concurrent("Session", () => {
       assert.strictEqual(executionStateOf((yield* sessionStore.getSession(id))!), "failed")
       assert.isNotNull(exitedAt((yield* sessionStore.getSession(id))!))
       assert.lengthOf(yield* inboxStore.pendingInbox(id), 0)
-      assert.lengthOf(yield* inboxStore.inboxWithStatus(id, "failed"), 1)
+      assert.lengthOf(yield* inboxWithStatus(id, "failed"), 1)
       assert.strictEqual(yield* opens(), before)
       const notices = yield* sqlNotices(id)
       assert.lengthOf(notices, 1)

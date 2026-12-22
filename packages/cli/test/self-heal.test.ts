@@ -59,7 +59,7 @@ layer(services)("server stop and ping socket handling", (it) => {
             yield* projectOf(seededProject),
           )
 
-          const queued = (yield* db.inbox.insertSend(seeded, "queued"))!
+          const queued = (yield* db.inbox.sendOnce(seeded, "queued"))!.row!
           yield* db.session.stopProcess(seeded, { type: "user" })
 
           return queued

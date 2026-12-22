@@ -9,13 +9,6 @@ import (
 	"github.com/vibest-dev/vibest/go/sock"
 )
 
-func checkProtocol(socket string, ping api.PingResult) error {
-	if pingMatchesProtocol(ping) {
-		return nil
-	}
-	return errors.New(formatIncompatibleServer(socket, ping))
-}
-
 func connectServerAt(socket string, headers api.CallerHeaders, startOnUnreachable bool) (*api.Client, api.PingResult, error) {
 	client := api.Unix(socket)
 	ping, err := client.Ping()
@@ -31,9 +24,6 @@ func connectServerAt(socket string, headers api.CallerHeaders, startOnUnreachabl
 		if ping, err = api.EnsureServer(options); err != nil {
 			return nil, api.PingResult{}, err
 		}
-	}
-	if err := checkProtocol(socket, ping); err != nil {
-		return nil, api.PingResult{}, err
 	}
 	return client.WithHeaders(headers), ping, nil
 }

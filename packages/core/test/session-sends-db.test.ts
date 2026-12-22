@@ -81,7 +81,7 @@ describe("sends from sessions", () => {
     memory(
       Effect.gen(function* () {
         const { db, project, entryId } = yield* setup
-        assert.isDefined(yield* db.inbox.insertSend(entryId, "hello", { type: "session", ...local(A) }))
+        assert.isDefined(yield* db.inbox.sendOnce(entryId, "hello", { type: "session", ...local(A) }))
         assert.deepStrictEqual(
           (yield* rootPending(db.session, db.inbox, project)).map((r) => [r.sender, r.recipient]),
           [[{ type: "session", ...local(A), agent: session(A).agent, title: session(A).name }, entryId]],

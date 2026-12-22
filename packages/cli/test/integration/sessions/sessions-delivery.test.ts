@@ -4,6 +4,7 @@ import {
   runInput,
   runWorking,
   idleSession,
+  inboxWithStatus,
   test,
   pick,
   sqlNotices,
@@ -453,7 +454,7 @@ describe.concurrent("Session", () => {
       )
       assert.deepStrictEqual(yield* inboxStore.pendingInbox(id), [])
       assert.deepStrictEqual(
-        (yield* inboxStore.inboxWithStatus(id, "delivering")).map((r) => r.text),
+        (yield* inboxWithStatus(id, "delivering")).map((r) => r.text),
         ["first", "second"],
       )
       const later = yield* notices

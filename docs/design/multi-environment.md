@@ -149,7 +149,8 @@ list. A peer request cannot be forwarded again. Process and link operations mark
 at the receiving vibestd; see [M22](../features/environments.md#m22-routing-a-call-to-another-environment).
 
 Releases can differ within a generation. A checks B's
-`remote` list before using an operation; a missing operation does not break other calls. `server.ping` and
+`remote` list before using an operation; a missing operation does not break other calls. A skips an event of B it
+cannot read (`knownEvents`), so a new event type does not end the stream. `server.ping` and
 `server.stop` keep the parts an older release decides on.
 The upgrade handover and older harness `hook.executionEnd` bodies keep their separate
 [compatibility rules](../../.agents/rules/protocol-versioning.md).
@@ -306,7 +307,8 @@ started on A, but a link back to its own creator grants no such right. A failed 
 
 - B records `remote.outbox.queued` for a send or notice. An execution end alone queues nothing. B deduplicates
   send requests by sender and request ID, separate from the random transfer ID. `remote.outbox` streams eligible
-  pending rows in sequence order, then follows new commits. Archiving the sender makes its pending rows ineligible.
+  pending rows in sequence order, then follows new commits. Archiving the sender makes its pending sends
+  ineligible; its notices stay eligible.
 - A checks the source and actor. The recipient must have an edge to B or the sender an edge to that recipient.
   A logs unknown or ungranted deliveries and tries to report a rejected send. For an ended recipient, A can
   deliver to a living local ancestor; without one it records a drop. No peer request is routed through A to C.
@@ -314,6 +316,10 @@ started on A, but a link back to its own creator grants no such right. A failed 
   For a committed transfer, a retry after a lost acknowledgement matches `(source_environment_id, transfer_id)`,
   so it does not queue a second copy. Historical ambiguity can block acknowledgement. B records
   `remote.outbox.acked` and retains the acknowledged row.
+- A message that was accepted and then fails goes back to the session that sent it, by environment UUID and session ID,
+  as a notice in the outbox of the environment where it failed. Only an environment that has connected there reads that
+  outbox: when the message failed on A and B has never connected to A, the notice goes to the failed session's creator.
+  A root session has no creator, so then nobody is told.
 
 ## Lists and events
 
