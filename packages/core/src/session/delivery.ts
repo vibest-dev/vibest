@@ -226,12 +226,14 @@ export const make = Effect.gen(function* () {
       .pipe(Effect.orDie)
   })
 
-  const refused = Effect.fn("Delivery.refused")(function* (id: Session.Id, ids: ReadonlyArray<number>) {
+  const refused = Effect.fn("Delivery.refused")(function* (id: Session.Id, ids: ReadonlyArray<number>, draft = false) {
     yield* locks.withLock(id)(
       Effect.gen(function* () {
         const session = yield* sessionStore.getSession(id)
 
         if (session === undefined || (yield* inboxStore.returnClaimed(id, ids)).length === 0) return
+
+        if (draft) return
         const h = yield* runtimes.route(runtimeOf(session))
         const terminal = terminalOf(session)?.target
 

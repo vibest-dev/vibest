@@ -350,8 +350,8 @@ Delivery follows omac `inbox.ts` and `sessions.ts` (copied):
   then, or opens one, and answers its id, which the integration's end report names. A prompt typed while a batch is
   claimed is an ordinary prompt and opens its own execution. A claim not accepted within the confirmation timeout of
   the session being idle ends in a `not_started` execution that holds its rows (still `delivering`) with the usual
-  notice; vibestd does the same at start to every claim it finds. A refused submit is reported by the claim's ids, and
-  vibestd types that batch into the terminal once. A
+  notice; vibestd does the same at start to every claim it finds. A refused submit is reported by the claim's ids:
+  vibestd returns the batch to the queue and types one wake line, or nothing while the prompt box holds a draft (S86). A
   process vibest starts, whatever its delivery, takes its first message in its launch argv (a new session's task, or the
   queued messages that resume a session with no process); pull and type are only for a process already running.
 - **Into a subagent** through herdr `agent.prompt`, text unchanged, then confirmed: within 8 s the state
@@ -974,7 +974,7 @@ last allowlist that decoded. `providers` fails that call (`InvalidRequest`) and 
 `defaultVibestHarness` is treated as unset ([§9](#9-harness-choice)). A missing file is an empty config,
 and `codemode` then uses its default allowlist. Any other read error keeps the last `plugins`, `concurrency` and
 `codemode` values and fails the `providers` call. An edit applies without a restart. `vibest config set` writes `defaultVibestRuntime`, `defaultVibestHarness` or `defaultVibestAgent`, and bare `vibest` the runtime and harness it chose, keeping the other
-keys; a file with comments is never rewritten. Peers are not configuration: `vibest environment add <name> <target>` and `vibest environment remove <uuid>`
+keys; a file with comments is never rewritten. Peers are not configuration: `vibest environment add` and `vibest environment remove <uuid>`
 record them in the event log (`environment.added`, `environment.removed`). Agent definitions come from plugins and agent files,
 not `vibest.json`. Skills are builtin (§4.2).
 
@@ -1196,7 +1196,7 @@ The Herdr TUI product projects vibest state onto herdr through herdr's APIs (her
 ## 12. Multiple environments
 
 One Vibest home owns one UUID, independent of hostnames and runtime labels. A registers B with
-`vibest environment add <name> <target>` and discovers its ID in `vibest environment ls`. A and B communicate
+`vibest environment add <name> --ssh <address>` and discovers its ID in `vibest environment ls`. A and B communicate
 over Vibest's SSH pipe. A runtime can mirror terminals, not transport requests.
 
 `vibest run --environment-id <uuid> -- <prompt>` sets placement in the local `session.run` body. B receives

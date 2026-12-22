@@ -133,7 +133,7 @@ export interface Interface {
     process?: number,
     newTurn?: boolean,
   ) => Effect.Effect<number | undefined>
-  readonly refused: (id: SessionSchema.Id, ids: ReadonlyArray<number>) => Effect.Effect<void>
+  readonly refused: (id: SessionSchema.Id, ids: ReadonlyArray<number>, draft?: boolean) => Effect.Effect<void>
   readonly inMemory: Effect.Effect<{
     readonly tracked: number
     readonly locks: number

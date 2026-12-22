@@ -391,6 +391,11 @@ describe("HarnessAdapter", () => {
         messageIds: [3, 4],
         refused: true,
       })
+      assert.deepStrictEqual(prompt({ type: "accepted", messageIds: [3], refused: true, draft: true }), {
+        messageIds: [3],
+        refused: true,
+        draft: true,
+      })
       assert.isUndefined(prompt({ type: "accepted" }))
     }
   })

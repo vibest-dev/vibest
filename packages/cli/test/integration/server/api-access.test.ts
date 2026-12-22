@@ -189,6 +189,8 @@ describe("vibest.sock access and endpoint coverage", () => {
             payload: { name: Environment.Name.make("m"), target: { type: "ssh", destination: "h" } },
           }),
         ],
+        ["environment.invite", c["server.environment"]["environment.invite"]()],
+        ["environment.revoke", c["server.environment"]["environment.revoke"]({ params: { environmentId: remoteId } })],
         ["experimental.environment.load", c["server.environment"]["experimental.environment.load"]({})],
         ["environment.list", c["server.environment"]["environment.list"]({})],
         [

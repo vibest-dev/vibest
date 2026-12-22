@@ -55,6 +55,7 @@ import { Vcs } from "@vibest/core/vcs"
 import { Git } from "@vibest/core/worktree/git"
 import { LayerNode } from "@vibest/util/layer-node"
 
+import { Guests } from "./environment/guests.ts"
 import { Load } from "./environment/load.ts"
 import { Relay } from "./environment/relay.ts"
 import { EventFeed } from "./event-feed.ts"
@@ -113,6 +114,7 @@ export const services = LayerNode.group([
   Inbound.node,
   SessionLaunch.node,
   Load.node,
+  Guests.node,
   Environments.node,
   Relay.node,
   Remote.node,

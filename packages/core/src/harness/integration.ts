@@ -122,7 +122,7 @@ const make = Effect.gen(function* () {
     if (prompt === undefined) return
 
     if ("messageIds" in prompt) {
-      if (prompt.refused) return yield* sessions.refused(who.id, prompt.messageIds)
+      if (prompt.refused) return yield* sessions.refused(who.id, prompt.messageIds, prompt.draft)
       const execution = yield* sessionStore.acceptClaim(who.id, prompt.messageIds)
 
       return execution === undefined ? undefined : { executionId: execution }
