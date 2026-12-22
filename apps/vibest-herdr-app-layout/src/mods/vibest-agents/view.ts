@@ -29,7 +29,7 @@ const inspectorBody = (
     case "overview":
       return overviewBody(t, shown, member, bundle, ui.work)
     case "agents":
-      return agentsBody(t, shown, bundle, state, now, ui)
+      return agentsBody(t, shown, bundle, state, now)
     case "issues":
       return issuesBody(t, shown?.group, member, bundle, ui)
     case "library":
