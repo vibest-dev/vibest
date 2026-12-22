@@ -728,7 +728,7 @@ describe("Claude plugin inbox", () => {
     assert.deepStrictEqual(entered.context, ["first"])
   })
 
-  it("after a refused submit it stops asking until a turn starts; the wake line vibestd types takes the pending messages by its id as context and reports them accepted", async () => {
+  it("after a refused submit it stops asking until a turn starts; the wake line vibestd types takes the pending messages by its id as context and reports them accepted, not a typed prompt", async () => {
     const h = host()
     const takes = [batch(1, [{ sender: { type: "vibest" }, text: "same" }], "first")]
     h.state.answer = (r) => {
@@ -756,7 +756,6 @@ describe("Claude plugin inbox", () => {
       h.requests.filter((r) => r.url.endsWith("/api/hook/claude/prompt")).map((r) => r.body),
       [
         { type: "accepted", messageIds: [1], refused: true },
-        { type: "input", text: "vibest: you have new messages [k7q2xa]" },
         { type: "accepted", messageIds: [1] },
       ],
     )
