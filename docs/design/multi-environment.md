@@ -314,6 +314,11 @@ started on A, but a link back to its own creator grants no such right. A failed 
   For a committed transfer, a retry after a lost acknowledgement matches `(source_environment_id, transfer_id)`,
   so it does not queue a second copy. Historical ambiguity can block acknowledgement. B records
   `remote.outbox.acked` and retains the acknowledged row.
+- A message that was accepted and then fails goes back to the session that sent it, by environment UUID and session ID,
+  as a notice in the outbox of the environment where it failed. When that environment is B, A reads it as above. When it
+  is A and B has not connected to A, A sends the notice with `session.send` once B is connected, with the item ID as
+  `requestId`, and records `remote.outbox.acked` after B's answer. B accepts it without a calling session only if its
+  own outbox holds a send from that recipient to the session the notice names, acknowledged or not.
 
 ## Lists and events
 

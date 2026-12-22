@@ -382,7 +382,7 @@ describe("server.stop over a real unix socket: only vibestd's own operations blo
       const { sessionId } = yield* idleMainWithWorker(repo, "claude")
       const inbox = yield* Inbox.Service
       const drain = yield* Drain.Service
-      yield* (yield* InboxStore.Service).insertNoticeTo(sessionId, "wait")
+      yield* (yield* InboxStore.Service).insertSend(sessionId, "wait", { type: "vibest" })
       const leave = drain.track("held short operation")
       const stopping = yield* Effect.forkScoped(stopFromCli(repo))
       yield* draining

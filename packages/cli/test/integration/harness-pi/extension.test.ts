@@ -60,7 +60,7 @@ describe("pi-vibest", () => {
           { agent: "coordinator" },
         )
 
-        yield* inboxStore.insertNoticeTo(coord.sessionId, "survives the gap")
+        yield* inboxStore.insertSend(coord.sessionId, "survives the gap", { type: "vibest" })
         const [notice] = yield* inboxStore.pendingInbox(coord.sessionId)
         const notes: Array<string> = []
 
@@ -245,7 +245,7 @@ describe("pi-vibest", () => {
           { reason: "startup" },
           { ...tuiStart, ui: { notify: (message: string) => notes.push(message) } },
         )
-        const report = (message: string) => inboxStore.insertNoticeTo(coord.sessionId, message)
+        const report = (message: string) => inboxStore.insertSend(coord.sessionId, message, { type: "vibest" })
         const contents = Effect.sync(() => s.messages.map((m) => (m.message as { content: string }).content))
         yield* report("first")
         yield* until(contents, (c) => c.length === 1)
@@ -374,7 +374,7 @@ describe("pi-vibest", () => {
         { agent: "coordinator" },
       )
 
-      yield* inboxStore.insertNoticeTo(coord.sessionId, "<agent-result>one</agent-result>")
+      yield* inboxStore.insertSend(coord.sessionId, "<agent-result>one</agent-result>", { type: "vibest" })
 
       const s = yield* session({
         VIBEST_SESSION_ID: coord.sessionId,
@@ -420,7 +420,9 @@ describe("pi-vibest", () => {
         (n) => n === 1,
       )
       yield* finishExecution(s, idsOf(s.messages[0]!.message))
-      yield* inboxStore.insertNoticeTo(coord.sessionId, "<vibest-agent-message>two</vibest-agent-message>")
+      yield* inboxStore.insertSend(coord.sessionId, "<vibest-agent-message>two</vibest-agent-message>", {
+        type: "vibest",
+      })
       yield* until(
         Effect.sync(() => s.messages.length),
         (n) => n === 2,
