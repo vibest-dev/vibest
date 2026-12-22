@@ -192,10 +192,10 @@ describe("Environment ownership", () => {
       const carrier = { harness: "pi", runtime: "test", actor: { type: "user" as const } }
       yield* sessions.switchCarrier(A, carrier, "handoff instructions", "interrupted")
       assert.deepStrictEqual(yield* sessions.waitQueue(A), [])
-      yield* inbox.insertSend(A, "ordinary", actor(P), undefined, "steer")
-      yield* inbox.insertSend(A, "retry", actor(P), "handoff:1")
-      yield* inbox.insertSend(A, "mixed", actor(P), "HaNdOfF:retry")
-      yield* inbox.insertSend(A, "not a handoff", { type: "vibest" }, "handoff:next")
+      yield* inbox.sendOnce(A, "ordinary", actor(P), undefined, "steer")
+      yield* inbox.sendOnce(A, "retry", actor(P), "handoff:1")
+      yield* inbox.sendOnce(A, "mixed", actor(P), "HaNdOfF:retry")
+      yield* inbox.sendOnce(A, "not a handoff", { type: "vibest" }, "handoff:next")
       yield* bus.transaction(
         bus.publish(
           SessionEvent.InboxEnqueued,
@@ -310,7 +310,7 @@ describe("Environment ownership", () => {
       })
       assert.lengthOf(yield* remote.environments, 2)
       assert.strictEqual((yield* sessions.runByRequest(projectId, token, undefined, { ...ref(P), projectId }))?.id, B)
-      assert.strictEqual((yield* Effect.flip(inbox.insertSend(A, "retry", actor(Q), "prior")))._tag, "RequestConflict")
+      assert.strictEqual((yield* Effect.flip(inbox.sendOnce(A, "retry", actor(Q), "prior")))._tag, "RequestConflict")
       assert.strictEqual(yield* remote.receiveRemoteItem(item(Q, "unknown")), "held")
       yield* sessions.linkSessions([{ from: ref(L), to: ref(Q) }])
       assert.strictEqual(yield* remote.receiveRemoteItem({ ...item(Q, "new"), requestId: "prior" }), "held")
@@ -375,7 +375,7 @@ describe("Environment ownership", () => {
       yield* sessions.insertSession(session(B), projectId)
       yield* sessions.linkSessions([A, B].map((id) => ({ from: ref(P), to: ref(L, id) })))
       const send = { ...item(P, "transfer"), requestId: "retry" }
-      yield* inbox.insertSend(A, send.text, actor(P), send.requestId)
+      yield* inbox.sendOnce(A, send.text, actor(P), send.requestId)
       assert.strictEqual(yield* remote.receiveRemoteItem(send), "duplicate")
       assert.strictEqual(yield* remote.receiveRemoteItem({ ...send, recipient: B }), "duplicate")
       assert.isEmpty(yield* inbox.pendingInbox(B))
