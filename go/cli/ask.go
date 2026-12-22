@@ -212,11 +212,6 @@ func askConfirmTimeout(prompt string, defaultYes bool, timeout time.Duration) bo
 	return parseConfirmAnswer(line, ok, defaultYes)
 }
 
-func askYesNo(question string, timeout time.Duration, defaultYes bool) bool {
-	line, ok := askLineTimeout(question, timeout)
-	return parseConfirmAnswer(line, ok, defaultYes)
-}
-
 func askConfirm(prompt string, defaultYes bool) bool {
 	return askConfirmTimeout(prompt, defaultYes, defaultPromptTimeout)
 }

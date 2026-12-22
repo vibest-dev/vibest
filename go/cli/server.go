@@ -429,7 +429,7 @@ func confirmReplace(old api.PingResult, oldPid uint64, oldPidKnown bool, target 
 		oldPidText = strconv.FormatUint(oldPid, 10)
 	}
 	question := "Replace vibestd " + oldVersion + " (pid " + oldPidText + ") with " + target.version + "?"
-	if !askConfirm(question, false) {
+	if !askConfirm(question, true) {
 		return &replaceFailed{outcomeDeclined, "Not confirmed; nothing was stopped"}
 	}
 	return nil
@@ -560,8 +560,7 @@ func restartAgents(confirmed bool, afterPid uint32) error {
 			WriteStdoutLine("No agent was restarted: no terminal to ask on.")
 			return nil
 		}
-		question, defaultYes := restartQuestion(working, idle)
-		if !askYesNo(question, defaultPromptTimeout, defaultYes) {
+		if !askConfirm(restartQuestion(working, idle), true) {
 			WriteStdoutLine("No agent was restarted.")
 			return nil
 		}
@@ -581,7 +580,7 @@ func agentCount(count int) string {
 	return strconv.Itoa(count) + " agents"
 }
 
-func restartQuestion(working, idle int) (question string, defaultYes bool) {
+func restartQuestion(working, idle int) string {
 	var clauses []string
 	if working == 1 {
 		clauses = append(clauses, "1 working is interrupted and continues")
@@ -593,6 +592,5 @@ func restartQuestion(working, idle int) (question string, defaultYes bool) {
 	} else if idle > 1 {
 		clauses = append(clauses, strconv.Itoa(idle)+" idle resume on their next message")
 	}
-	defaultYes = working == 0
-	return confirmPrompt("Restart "+agentCount(working+idle)+"? "+strings.Join(clauses, "; ")+".", defaultYes), defaultYes
+	return "Restart " + agentCount(working+idle) + "? " + strings.Join(clauses, "; ") + "."
 }

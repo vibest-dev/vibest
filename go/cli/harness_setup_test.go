@@ -80,7 +80,7 @@ func TestSetupHarnessesAppliesTheDiffOnlyOnYesAndRefusesNonInteractive(t *testin
 		return "404 Not Found", "{}"
 	})
 	client := api.Unix(socket)
-	for answer, calls := range map[string]int{"n": 0, "": 0, "y": 1} {
+	for answer, calls := range map[string]int{"n": 0, "": 1, "y": 1} {
 		mu.Lock()
 		installed = nil
 		mu.Unlock()
@@ -102,7 +102,19 @@ func TestSetupHarnessesAppliesTheDiffOnlyOnYesAndRefusesNonInteractive(t *testin
 			t.Fatalf("plan not shown: %q", ui.stdout)
 		}
 	}
+	mu.Lock()
+	installed = nil
+	mu.Unlock()
+	if _, err := setupHarnesses(client, &setupUI{interactive: true}, nil); err != nil {
+		t.Fatal(err)
+	}
 	_, err := setupHarnesses(client, &setupUI{answers: []string{"y"}}, nil)
+	mu.Lock()
+	unasked := len(installed)
+	mu.Unlock()
+	if unasked != 0 {
+		t.Fatalf("no answer or no terminal: %d installs", unasked)
+	}
 	if err == nil || !strings.Contains(err.Error(), "run vibest harness setup on an interactive terminal") {
 		t.Fatalf("non-interactive: %v", err)
 	}

@@ -146,7 +146,13 @@ const releasesOn = (root: string, latest: string, listed: ReadonlyArray<string>)
     const read = (name: string) =>
       fs.existsSync(path.join(share, name)) ? fs.readFileSync(path.join(share, name), "utf8").trim() : undefined
 
-    return { status: out.status, stderr: out.stderr, current: read("current"), releases: read("releases") }
+    return {
+      status: out.status,
+      stdout: out.stdout,
+      stderr: out.stderr,
+      current: read("current"),
+      releases: read("releases"),
+    }
   }
 }
 
@@ -159,6 +165,19 @@ it("install.sh installs the newest stable release, and with --beta the newest re
     assert.deepInclude(install(["--beta"]), { status: 0, current: "0.3.0-beta.10" })
     const stableNewest = releasesOn(path.join(root, "b"), "1.0.0", ["1.0.0", "1.0.0-beta.3"])
     assert.deepInclude(stableNewest(["--beta"]), { status: 0, current: "1.0.0" })
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true })
+  }
+})
+
+it("install.sh ends a first install with how to start, after the PATH line, and says nothing of it when it replaces a version", () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "vibest-install-"))
+
+  try {
+    const install = releasesOn(root, "0.2.0", ["0.2.0"])
+    const pathLine = `Add ${path.join(root, "install", "bin")} to your PATH to run vibest.\n`
+    assert.isTrue(install([]).stdout.endsWith(`${pathLine}Run vibest in a Git repository to start.\n`))
+    assert.isTrue(install([]).stdout.endsWith(pathLine))
   } finally {
     fs.rmSync(root, { recursive: true, force: true })
   }
