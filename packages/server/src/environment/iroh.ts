@@ -18,12 +18,14 @@ import {
   Path,
   Predicate,
   RcRef,
+  Result,
   Schema,
   type Scope,
   type Stream,
 } from "effect"
 import { SecureRandom } from "effect/crypto"
 import { Base64 } from "effect/encoding"
+import { Url } from "effect/http"
 import type * as Socket from "effect/socket/Socket"
 
 import type { Dialed } from "./dialed.ts"
@@ -79,8 +81,11 @@ export class Service extends Context.Service<Service, Interface>()("@vibest/serv
 
 const failed = (error: { readonly message: string }) => new IrohFailed({ message: error.message })
 
-const sameUrl = (one: string, other: string) =>
-  URL.canParse(one) && URL.canParse(other) && new URL(one).href === new URL(other).href
+const canonical = (url: string) =>
+  Url.fromString(url).pipe(
+    Result.map(String),
+    Result.getOrElse(() => url),
+  )
 
 const make = Effect.gen(function* () {
   const bind = yield* Bind
@@ -117,7 +122,7 @@ const make = Effect.gen(function* () {
       return {
         ...endpoint,
         connect: (peer, protocol) =>
-          relays.some((relay) => sameUrl(relay, peer.relay))
+          relays.some((relay) => canonical(relay) === canonical(peer.relay))
             ? endpoint.connect(peer, protocol)
             : Effect.fail(
                 new IrohFailed({
