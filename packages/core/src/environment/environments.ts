@@ -369,7 +369,9 @@ const make = Effect.gen(function* () {
   const connection = (row: EnvironmentRow, first: First | undefined) =>
     Effect.gen(function* () {
       if (first !== undefined) yield* Effect.addFinalizer(() => Scope.close(first.scope, Exit.void))
-      const opened = first?.opened ?? (yield* open(row.name, row.target, row.environmentId))
+
+      const opened =
+        first?.opened ?? (yield* open(row.name, { type: "ssh", destination: row.target }, row.environmentId))
 
       if (opened.hello.environmentId !== row.environmentId)
         return yield* new EnvironmentDown({
@@ -685,7 +687,7 @@ const make = Effect.gen(function* () {
 
       const pipe = yield* Scope.make()
 
-      const opened = yield* open(name, target.destination).pipe(
+      const opened = yield* open(name, target).pipe(
         Scope.provide(pipe),
         Effect.timeoutOrElse({
           duration: ENVIRONMENT_TIMEOUT,

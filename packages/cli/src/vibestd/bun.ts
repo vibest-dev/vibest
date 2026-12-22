@@ -24,6 +24,7 @@ import { VibestApiTools } from "@vibest/server/codemode/vibest-api-tools"
 import { Kind } from "@vibest/server/environment/kind"
 import { Line } from "@vibest/server/environment/line"
 import { Load } from "@vibest/server/environment/load"
+import { Ssh } from "@vibest/server/environment/ssh"
 import { HeapDump } from "@vibest/server/heap-dump"
 import * as Serve from "@vibest/server/serve"
 import * as Server from "@vibest/server/server"
@@ -37,7 +38,6 @@ import { updater } from "../update-check.ts"
 import { VERSION } from "../version.ts"
 import * as AttentionUiWorker from "./attention-ui.bun.ts"
 import { materializeEmbedded } from "./embedded-assets.ts"
-import { transport } from "./environment-transport.bun.ts"
 import { layer as hostKind } from "./host-kind.ts"
 import { layer as hostSample } from "./host-sample.ts"
 import { hostId, selfCommand, server } from "./host.bun.ts"
@@ -45,6 +45,7 @@ import { httpServer, services } from "./platform.bun.ts"
 import * as PluginLoaderBun from "./plugin-loader.bun.ts"
 import { processes } from "./processes.bun.ts"
 import { sqlite } from "./sqlite.bun.ts"
+import { spawn } from "./ssh-spawn.bun.ts"
 import { webFiles } from "./web-files.ts"
 
 const dropEnv = (names: ReadonlyArray<string>) => {
@@ -69,7 +70,7 @@ export const replacements: LayerNode.Replacements = [
       deps: [PlatformNode.layout],
     }),
   ),
-  Line.environmentTransportNode.replace(Layer.succeed(Line.EnvironmentTransport, transport)),
+  Ssh.spawnNode.replace(Layer.succeed(Ssh.Spawn, spawn)),
   Link.node.replace(Line.node),
   pluginLoaderNode.replace(PluginLoaderBun.layer),
   builtinsNode.replace(

@@ -146,7 +146,10 @@ export interface Link {
   readonly forward: (request: HttpClientRequest.HttpClientRequest) => Effect.Effect<Answer, Lost>
 }
 
+export type Address = { readonly type: "ssh"; readonly destination: string }
+
 export interface Opened {
+  readonly address: Address
   readonly hello: Environment.Report
   readonly version: string
   readonly link: Link
@@ -155,7 +158,7 @@ export interface Opened {
 export interface Interface {
   readonly open: (
     name: Environment.Name,
-    target: string,
+    address: Address,
     environmentId?: Environment.Id,
   ) => Effect.Effect<Opened, EnvironmentDown, Scope.Scope>
 }

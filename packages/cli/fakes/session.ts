@@ -49,8 +49,8 @@ import { Environment, type EnvironmentKind } from "@vibest/schema/environment"
 import { Layout } from "@vibest/schema/layout"
 import { Server } from "@vibest/schema/server"
 import { Kind } from "@vibest/server/environment/kind"
-import { Line } from "@vibest/server/environment/line"
 import { Load } from "@vibest/server/environment/load"
+import { Ssh } from "@vibest/server/environment/ssh"
 import { ServerHandlers } from "@vibest/server/handlers/server"
 import { HeapDump } from "@vibest/server/heap-dump"
 import { services } from "@vibest/server/services"
@@ -270,12 +270,11 @@ const startupReconciled = LayerNode.make({
   deps: [Reconcile.node],
 })
 
-const noTransport: Line.EnvironmentTransport["Service"] = () =>
-  Effect.fail(new Error("no machine transport in this test"))
+const noTransport: Ssh.Spawn["Service"] = () => Effect.fail(new Error("no machine transport in this test"))
 
 const defaultSsh = Layer.succeed(RepositoryUrl.Service, { hostName: (alias) => Effect.succeed(alias) })
 
-const defaultTransport = Layer.succeed(Line.EnvironmentTransport, noTransport)
+const defaultTransport = Layer.succeed(Ssh.Spawn, noTransport)
 
 const sessionsDecorated = (
   decorate: (
@@ -403,7 +402,7 @@ export const sessionLayer = (replacements: LayerNode.Replacements = [], plugins 
       Plugins.activationNode.replace(plugins.activation),
       PluginContexts.node.replace(plugins.host),
       RepositoryUrl.node.replace(defaultSsh),
-      Line.environmentTransportNode.replace(defaultTransport),
+      Ssh.spawnNode.replace(defaultTransport),
       Kind.hostKindNode.replace(Layer.succeed(Kind.HostKind, { kind: "server" })),
       Load.hostSampleNode.replace(
         Layer.succeed(Load.HostSample, {
@@ -426,8 +425,8 @@ export const sessionLayer = (replacements: LayerNode.Replacements = [], plugins 
 export const sshHosts = (hosts: Readonly<Record<string, string>> | undefined) =>
   Layer.succeed(RepositoryUrl.Service, { hostName: (alias: string) => Effect.succeed(hosts?.[alias] ?? alias) })
 
-export const transportLayer = (transport: Line.EnvironmentTransport["Service"] | undefined) =>
-  Layer.succeed(Line.EnvironmentTransport, transport ?? noTransport)
+export const transportLayer = (transport: Ssh.Spawn["Service"] | undefined) =>
+  Layer.succeed(Ssh.Spawn, transport ?? noTransport)
 
 export interface TestOptions extends FakeRuntimeOptions {
   readonly hooked?: ReadonlyArray<string>
@@ -448,7 +447,7 @@ export interface TestOptions extends FakeRuntimeOptions {
   readonly versions?: Readonly<Record<string, string>>
   readonly harnesses?: ReadonlyArray<HarnessDefinition>
   readonly sshHosts?: Readonly<Record<string, string>>
-  readonly transport?: Line.EnvironmentTransport["Service"]
+  readonly transport?: Ssh.Spawn["Service"]
   readonly sessions?: (
     sessions: Session.Interface,
     sessionStore: SessionStore.Interface,
@@ -492,7 +491,7 @@ export const sessionFrom = (options: TestOptions = {}) =>
       ...(options.projectStore === undefined ? [] : [projectStoreReplacement(options.projectStore)]),
       ...(options.crypto === undefined ? [] : [cryptoReplacement(options.crypto)]),
       RepositoryUrl.node.replace(sshHosts(options.sshHosts)),
-      Line.environmentTransportNode.replace(transportLayer(options.transport)),
+      Ssh.spawnNode.replace(transportLayer(options.transport)),
       ...(options.identity === undefined
         ? []
         : [ServerHandlers.identityNode.replace(Layer.succeed(ServerHandlers.Identity, options.identity))]),
