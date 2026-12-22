@@ -44,22 +44,22 @@ Reference implementations:
 
 ## 0. Fixed decisions
 
-| #   | Decision                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
-| --- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| D1  | The runtime (herdr first) runs panes and processes. What happens inside a CLI agent reaches vibest first through harness integrations (hooks, plugins, extensions); the runtime's state detection and screen reading are the fallback. Per-CLI differences live only in harness adapters.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
-| D2  | The core defines the domain (schema contracts, lifecycles, execution, and Dispatch, the vibestd component that starts, queues, resumes, delegates to other environments and hands off sessions). Implementations and rules are plugins, builtin by default. "Scheduler" means Automation only.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
-| D3  | The unit of work is the vibest **session** (`ses_`): one instance of an agent definition, with a stable id and one continuous conversation, started by `vibest run` and ended only by `vibest archive`. The harness session underneath it (the carrier) can be replaced with `vibest handoff` while the id and the conversation stay. A **Run** is one or more sessions working on one input. The core defines no orchestration patterns and no roles. Every session is controlled by the session (or the user) that started it. A flow over several subagents is a skill the entry session follows; there is no workflow engine or program controller. Plugins observe, refuse, transform, and enforce rules (such as "a writing subagent is done only when the tests pass"), and may hand a session off (`ctx.session.handoff`); they never start sessions or steer their work. |
-| D4  | `vibest` runs inside a Project directory and opens that Project's entry session; there is always exactly one, with one active conversation and earlier ones kept (`vibest --fresh`). There is no separate `launch` command: the entry session starts through the same path as every Agent, placed in the current terminal. `vibest run` starts subagents, and any session can run it (a terminal that is not a session is refused): a subagent may start its own subagents. A result reaches the entry session only when the subagent sends it with `vibest send`; `vibest result` shows a session's latest execution status and the most recently ended execution's reply, if any. Status: this describes today and the default mode; D13 and §1.1 plan an optional entry session, nested leads and routing as data.                                                             |
-| D5  | Plugins follow OpenCode V2: `{ id, effect }` or `{ id, setup }` with Promises.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
-| D6  | Products are composed per host from shared packages; hosts are fully isolated (no shared vibestd, database, or Runs). The Herdr TUI product comes first; the herdr-core desktop application comes after the base capabilities.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
-| D7  | Environment and multi-repository Project dimensions exist from the first commit; one environment and one repository are special cases. Several repositories are composed by copying them into one directory, never by symlinks (Node and other toolchains break on symlinked folders).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
-| D8  | In scope now: delegation (entry session and subagents); the `pipeline` skill (plan → implement → review → pull request); running sessions in other environments (one owner per session, §12); handing a session off to another harness, provider or model. Other multi-agent flows (committee, racing, advisor, …) are added later as skills, by us or by the user, without core changes. Out of scope: DynamicWorkflow and any workflow engine, work-item intake, several accounts per CLI (each CLI's own login is its one Subscription for now).                                                                                                                                                                                                                                                                                                                               |
-| D9  | Names are spelled out (`repository`, never `repo`).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
-| D10 | vibest keeps a **Subscription** for every supported harness in each environment, with its usage limits, and hands the current set to plugins in each Run's context. Plugins can route new sessions in `session.start.before` ([§9](#9-harness-choice)). After a usage limit the creator agent or a plugin decides; switching is an explicit `vibest handoff` or `ctx.session.handoff`, and vibest never switches on its own. Usage limits come only from official or CLI-provided sources; a Subscription is per (harness, provider, machine), provider empty for a single-login harness (Claude Code, agy, Grok Build) and set for Pi; vibest does not read a harness token or call a usage API, so a harness that offers no limits keeps an empty list (unknown, not full). Any vibest plugin may report a Subscription's limits.                                               |
-| D11 | Information comes through the best channel each CLI offers: hooks forward events and results where a CLI has them; an agent's own `vibest send` carries what it decides to say; reading the screen is last.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
-| D12 | Where omac's implementation is good, vibest copies its code and tests and refactors them (session → Agent and Run, inbox row → Message, plugin hooks → §7 kinds) instead of designing again.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
-| D13 | The engine knows one kind of session, described by an agent definition. Routing, permissions and whether a session may run others are data and plugin policy, never branches in the code. The coordinator mode (one entry session and its subagents) is the configuration of the default plugin (§1.1). Status: built for agent definitions (`coordinator` and `general` are definitions a builtin plugin registers; no code branch on either); the other planned parts of §1 are not.                                                                                                                                                                                                                                                                                                                                                                                            |
-| D14 | vibest is not bound to herdr. Core, schema, protocol, server, clients and harness integrations use the [runtime port](runtime-port.md#3-the-interface), not herdr types or SDKs. A built-in plugin registers a [`Runtime.RuntimeDefinition`](../../packages/plugin/src/builtin/runtime.ts) from `@vibest/plugin/builtin`. Core routes by runtime id and treats the [`TerminalTarget`](../../packages/schema/src/terminal.ts) as opaque. Supporting another terminal product requires a plugin, not a core change.                                                                                                                                                                                                                                                                                                                                                                 |
+| #   | Decision                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| --- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| D1  | The runtime (herdr first) runs panes and processes. What happens inside a CLI agent reaches vibest first through harness integrations (hooks, plugins, extensions); the runtime's state detection and screen reading are the fallback. Per-CLI differences live only in harness adapters.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| D2  | The core defines the domain (schema contracts, lifecycles, execution, and Dispatch, the vibestd component that starts, queues, resumes, delegates to other environments and hands off sessions). Implementations and rules are plugins, builtin by default. "Scheduler" means Automation only.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| D3  | The unit of work is the vibest **session** (`ses_`): one instance of an agent definition, with a stable id and one continuous conversation, started by `vibest run` and ended only by `vibest archive`. The harness session underneath it (the carrier) can be replaced with `vibest handoff` while the id and the conversation stay. The core defines no orchestration patterns and no roles. Every session is controlled by the session (or the user) that started it. A flow over several subagents is a skill the entry session follows; there is no workflow engine or program controller. Plugins observe, refuse, transform, and enforce rules (such as "a writing subagent is done only when the tests pass"), and may hand a session off (`ctx.session.handoff`); they never start sessions or steer their work. |
+| D4  | `vibest` runs inside a Project directory and opens that Project's entry session; there is always exactly one, with one active conversation and earlier ones kept (`vibest --fresh`). There is no separate `launch` command: the entry session starts through the same path as every Agent, placed in the current terminal. `vibest run` starts subagents, and any session can run it (a terminal that is not a session is refused): a subagent may start its own subagents. A result reaches the entry session only when the subagent sends it with `vibest send`; `vibest result` shows a session's latest execution status and the most recently ended execution's reply, if any. Status: this describes today and the default mode; D13 and §1.1 plan an optional entry session, nested leads and routing as data.     |
+| D5  | Plugins follow OpenCode V2: `{ id, effect }` or `{ id, setup }` with Promises.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| D6  | Products are composed per host from shared packages; hosts are fully isolated (no shared vibestd, database, or sessions). The Herdr TUI product comes first; the herdr-core desktop application comes after the base capabilities.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| D7  | Environment and multi-repository Project dimensions exist from the first commit; one environment and one repository are special cases. Several repositories are composed by copying them into one directory, never by symlinks (Node and other toolchains break on symlinked folders).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| D8  | In scope now: delegation (entry session and subagents); the `pipeline` skill (plan → implement → review → pull request); running sessions in other environments (one owner per session, §12); handing a session off to another harness, provider or model. Other multi-agent flows (committee, racing, advisor, …) are added later as skills, by us or by the user, without core changes. Out of scope: DynamicWorkflow and any workflow engine, work-item intake, several accounts per CLI (each CLI's own login is its one Subscription for now).                                                                                                                                                                                                                                                                       |
+| D9  | Names are spelled out (`repository`, never `repo`).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| D10 | vibest keeps a **Subscription** for every supported harness in each environment, with its usage limits, and hands the current set to plugins in `session.start.before`, where they can route new sessions ([§9](#9-harness-choice)). After a usage limit the creator agent or a plugin decides; switching is an explicit `vibest handoff` or `ctx.session.handoff`, and vibest never switches on its own. Usage limits come only from official or CLI-provided sources; a Subscription is per (harness, provider, machine), provider empty for a single-login harness (Claude Code, agy, Grok Build) and set for Pi; vibest does not read a harness token or call a usage API, so a harness that offers no limits keeps an empty list (unknown, not full). Any vibest plugin may report a Subscription's limits.          |
+| D11 | Information comes through the best channel each CLI offers: hooks forward events and results where a CLI has them; an agent's own `vibest send` carries what it decides to say; reading the screen is last.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| D12 | Where omac's implementation is good, vibest copies its code and tests and refactors them instead of designing again.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| D13 | The engine knows one kind of session, described by an agent definition. Routing, permissions and whether a session may run others are data and plugin policy, never branches in the code. The coordinator mode (one entry session and its subagents) is the configuration of the default plugin (§1.1). Status: built for agent definitions (`coordinator` and `general` are definitions a builtin plugin registers; no code branch on either); the other planned parts of §1 are not.                                                                                                                                                                                                                                                                                                                                    |
+| D14 | vibest is not bound to herdr. Core, schema, protocol, server, clients and harness integrations use the [runtime port](runtime-port.md#3-the-interface), not herdr types or SDKs. A built-in plugin registers a [`Runtime.RuntimeDefinition`](../../packages/plugin/src/builtin/runtime.ts) from `@vibest/plugin/builtin`. Core routes by runtime id and treats the [`TerminalTarget`](../../packages/schema/src/terminal.ts) as opaque. Supporting another terminal product requires a plugin, not a core change.                                                                                                                                                                                                                                                                                                         |
 
 ## 1. A multi-CLI agent engine
 
@@ -219,30 +219,14 @@ folder of the same name, and the facade re-exports its own domain's names; a one
 
 ## 3. Core domain
 
-```
-Project ──< Workspace ──< Agent ──< Message (inbox)
-Run ──< Agent (runID)
- └─ parentAgentID → the Project's entry session (absent when the user or a plugin started it)
+| Concept          | Meaning                                                                                                                                                                                                                                                                                                                                                        | Key fields                                                                                               |
+| ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| **Project**      | The directory vibest starts in. A single repository is a Project as it is. Several repositories become one Project with `vibest project create`, which makes a directory and copies each repository into it as a folder (`app/`, `sdk/`, each a local git clone). Only git repositories are composed; a plain directory can still be a Project, used in place. | `projectId`, `directory`, `repositories[] { path, identity }`, `archivedAt`                              |
+| **Harness**      | Adapter for one CLI, implementing the Harness contract (§8). The runtime maps its id to its own agent kind (herdr's kind for herdr).                                                                                                                                                                                                                           | `id`, `capabilities`, adapter functions                                                                  |
+| **Subscription** | A harness's login and usage limits in this environment.                                                                                                                                                                                                                                                                                                        | `harness`, `provider`, `account`, `limits`, `updatedAt`, `error?`                                        |
+| **Environment**  | One persistent execution context per Vibest home, with its own vibestd, database and UUID. A saved peer has an SSH destination and connection state.                                                                                                                                                                                                           | `environmentId`, `name`, `target`, `status`, `why?`, `kind?`, `version?`, `runtimes?`, `here?`, `notes?` |
 
-AgentDefinition    Harness    Subscription    Environment
-```
-
-| Concept             | Meaning                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              | Key fields                                                                                                                                                                                                                                                                                                                                                                |
-| ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Project**         | The directory vibest starts in. A single repository is a Project as it is. Several repositories become one Project with `vibest project create`, which makes a directory and copies each repository into it as a folder (`app/`, `sdk/`, each a local git clone). Only git repositories are composed; a plain directory can still be a Project, used in place.                                                                                                                                       | `id`, `name`, `directory`, `folders[] { name, source }`, `setupCommand?`, `entrySessionID`, `time { creation, update, archive? }`                                                                                                                                                                                                                                         |
-| **Workspace**       | The directory Agents run in, made by its Workspace type. `root` is the Project directory itself, where the entry session runs; `plugin-git` adds `isolated`, a git worktree of every repository in the Project (omac #82 rules), never symlinks. A Project without git repositories has only `root`. A Workspace made for an Agent is released with that Agent; one made with `vibest workspace create` (shared by several Agents) stays until `vibest workspace release`; `root` is never released. | `id`, `projectID`, `name`, `type`, `path`, `agentID?` (the Agent it was made for), `time { creation, release? }`                                                                                                                                                                                                                                                          |
-| **AgentDefinition** | What to run and how to introduce it.                                                                                                                                                                                                                                                                                                                                                                                                                                                                 | `id`, `description?`, `harness?`, `provider?`, `model?`, `arguments?`, `instructions?`, `mode` (`main` \| `subagent` \| `all`), `lifetime?` (`once` \| `kept`)                                                                                                                                                                                                            |
-| **Harness**         | Adapter for one CLI, implementing the Harness contract (§8). The runtime maps its id to its own agent kind (herdr's kind for herdr).                                                                                                                                                                                                                                                                                                                                                                 | `id`, `capabilities`, adapter functions                                                                                                                                                                                                                                                                                                                                   |
-| **Run**             | One or more subagents working on one input, started by `vibest run`.                                                                                                                                                                                                                                                                                                                                                                                                                                 | `id`, `projectID`, `parentAgentID?`, `input`, `status`, `outcome?`, `result?`, `acceptance[]`, `time { creation, start?, end? }`                                                                                                                                                                                                                                          |
-| **Agent**           | One running CLI agent: one runtime pane and the agent in it.                                                                                                                                                                                                                                                                                                                                                                                                                                         | `id`, `projectID`, `runID`, `workspaceID`, `definition`, `lifetime` (`once` \| `kept`), `previousAgentID?`, `harness`, `subscription`, `environmentId`, `labels { key → value }`, `terminal { runtime, target, environmentId? }`, `status` (`AgentStatus`), `outcome?` (`completed` \| `failed` \| `stopped` \| `replaced`), `result?`, `time { creation, start?, end? }` |
-| **Message**         | Text for an Agent: a task or follow-up for a subagent, or a result, report, or notice for the entry session. Accepting and delivering are separate.                                                                                                                                                                                                                                                                                                                                                  | `id`, `agentID`, `kind` (`task` \| `message` \| `result` \| `report` \| `notice`), `sender` (`user` \| Agent id \| plugin id), `text`, `details`, `status` (`pending` \| `delivering` \| `delivered` \| `failed` \| `dropped`), `outcome?` (for a task or message: `completed` \| `failed` \| `lost` \| `not_started` \| `interrupted`), `time { creation }`              |
-| **Subscription**    | A harness's login and usage limits in this environment.                                                                                                                                                                                                                                                                                                                                                                                                                                              | `harness`, `provider`, `account`, `limits`, `updatedAt`, `error?`                                                                                                                                                                                                                                                                                                         |
-| **Environment**     | One persistent execution context per Vibest home, with its own vibestd, database and UUID. A saved peer has an SSH destination and connection state.                                                                                                                                                                                                                                                                                                                                                 | `environmentId`, `name`, `target`, `status`, `why?`, `kind?`, `version?`, `runtimes?`, `here?`, `notes?`                                                                                                                                                                                                                                                                  |
-
-- **One controller per Run.** A Run is controlled by the entry session (or the user) that ran `vibest run`,
-  through `send`, `wait`, `stop`. Plugins only shape it through hooks (§7); the user can always stop any Run.
-- **Subscriptions in the Run context.** Every Run hook and the routing hook (`session.start.before`) receive the
-  current Subscriptions (Claude's 5-hour and weekly windows, …). The core only gathers and hands them
+- **Subscriptions in the routing hook.** `session.start.before` receives the current Subscriptions (Claude's 5-hour and weekly windows, …). The core only gathers and hands them
   over; plugins decide which harness to use and when to hand a session off. Waiting for a slot is Dispatch's
   admission limit (§3.2), not a plugin decision: a session with pending input and no live process starts in
   `created_at` order once the limit has room.
@@ -259,59 +243,32 @@ AgentDefinition    Harness    Subscription    Environment
   bare session, in code, docs, help, skills and prompts. A carrier is the set of a session's process rows that share
   one `harness_session_id` (the column's name); a session has at most one live carrier, and a handoff replaces it
   while the session id, inbox, executions and edges stay.
-- **Labels** are free key/value pairs for references outside vibest; grouping uses `runID`.
-- **Conventions (borrowed):** branded IDs with a type prefix and a sortable body (`prj_`, `wsp_`, `run_`,
-  `agt_`, `msg_`, `evt_`), each exposing `ID.create()`; one `time` struct per entity; archiving is a
-  timestamp; `status` is the live state and `outcome` the finished one; every domain module exports its schema,
+- **Conventions (borrowed):** branded IDs with a type prefix and a sortable body (`prj_`, `ses_`,
+  `evt_`, `att_`, `aut_`); archiving is a timestamp; `status` is the live state and `outcome` the finished one; every domain module exports its schema,
   events, and their inventory.
 - **Not borrowed:** OpenCode's coding-agent domain (tool permissions, models and providers, message parts, token
   accounting, compaction, fork, revert). The CLI agent owns its conversation.
 
 ### 3.1 Lifecycles
 
-**Run:** `queued → active → ended { completed | failed | stopped }`. Each time all its Agents are idle or ended,
-the Run's result so far goes to the entry session as one Message (the way a V2 subagent result wakes its parent).
-The Run ends when all its Agents have ended.
-
 **Agent status is `AgentStatus`.** It is what the harness last reported through OSC 7501, passed through by the runtime:
 `idle | working | blocked | done | error`, and `unknown` when nothing was ever reported. It is one of two independent
 fields with one writer each: `status` (OSC 7501) and the execution (the prompt hook opens it, the execution-end hook
 closes it as `completed`, `interrupted` or `failed`). Neither writes or reads the other's field, and vibest does not
-combine them; UI clients do. What herdr cannot know is told by other fields, not by extra statuses:
-
-| Question                                | Field                                                                        |
-| --------------------------------------- | ---------------------------------------------------------------------------- |
-| Accepted but not yet placed or started? | `time.start` absent (`status` is `unknown` until herdr reports)              |
-| Ended, and how?                         | `time.end` set; `outcome` is `completed`, `failed`, `stopped`, or `replaced` |
-| Replaced by a continuation?             | `outcome: replaced`; the continuation's `previousAgentID` points here        |
-
-`status`, Message `status`, and `outcome` are fixed enumerations: plugins observe them through hooks and cannot add
-or change values.
-
-**Agent lifetime** (`vibest run --once`, else the definition's `lifetime`, else the configuration default, which
-is `kept`). An Agent is reused by its id; one that may be needed again should be `kept` from the start:
-
-- `once`: the Agent ends `completed` when its execution ended normally (`completed`), it is idle, and no Message it sent or was
-  sent is pending (a message that ended dropped or failed no longer waits); a `failed` execution
-  (the harness or execution reported an error) keeps it. Ending closes the pane and releases its Workspace (§3.3).
-- `kept`: when the Agent answers, it stays `idle` with its pane open. `vibest send` continues the conversation,
-  and every new reply is readable with `vibest result`. `vibest stop <agent>` ends it, closes the pane, and releases
-  its Workspace.
+combine them; UI clients do.
 
 **Idle:** vibest does not model the CLI agent's internal loop. A piece of work ends
-when its integration reports the end of its work (Claude `Stop`, Pi `agent_settled`, …) and its inbox is empty;
-that is when the execution ends and the next Message is delivered. Every harness
+when its integration reports the end of its work (Claude `Stop`, Pi `agent_settled`, …); that is when the execution ends
+and the next message is delivered. Every harness
 reports its execution end; none is ended by the runtime's status. A harness whose readiness is the runtime's is ready for a message once the
 runtime shows its terminal at rest (`idle`, `done` or `error`; not blocked on a login or a dialog); until then its definition's startup step answers the dialogs it knows. An entry session whose harness does not pull its own inbox (agy, grok) takes
 queued messages by typing, like any other session of that harness.
 
-**Outcome of a task or message** (omac's execution states, copied): a Message vibest delivered is `completed` or
-`failed` by its execution, `lost` when its process exited with it open, `not_started` when delivery could not be confirmed (§3.2), `interrupted`
-by `vibest interrupt`. Text the user types into a subagent's pane is recorded as its own execution and
-opens no such Message; when that execution ends, the user's text and the subagent's reply go to the entry session as one
-`notice` (information, delivered with its next input, never a task it must act on).
+**Outcome of an execution:** `completed` or `failed` as its harness reports, `interrupted` when it was stopped, `lost`
+when its process exited with it open, `not_started` when delivery could not be confirmed (§3.2). Text the user types
+into a subagent's pane is an execution of its own.
 
-**Answers** come through the best channel (D11): the integration sends its execution-end event to vibestd, which writes the agent's last reply (the `reply` of the `execution.end` body the Claude, Pi and OpenCode integrations write, agy the transcript step its `Stop` names) in `session.execution.completed`; the projection keeps it as `execution.reply`, read with `vibest result` and shown as the summary in `vibest ls`. agy's reply is empty when that transcript is missing or not in the shape vibestd knows, and the execution still ends. Nothing is sent to anyone: an agent that has something to say runs `vibest send <id>`; `herdr agent read` is last.
+**Answers** come through the best channel (D11): the integration sends its execution-end event to vibestd, which writes the agent's last reply (the `reply` of the `execution.end` body the Claude, Pi and OpenCode integrations write, agy the transcript step its `Stop` names) in `session.execution.completed`; the projection keeps it as `execution.reply`, read with `vibest result` and shown as the summary in `vibest ls`. agy's reply is empty when that transcript is missing or not in the shape vibestd knows, and the execution still ends. Nothing is sent to anyone: an agent that has something to say runs `vibest send <id>`; reading the screen (`vibest read`) is last.
 
 The subagent's rules ask for a message whose first line is one sentence the recipient can relay, then the details, and an
 optional `## Remember`. The recipient gets it as:
@@ -364,10 +321,6 @@ Delivery follows omac `inbox.ts` and `sessions.ts` (copied):
 - **Exited agent.** Sending to a session whose process exited makes the message pending input, and Dispatch
   resumes its harness session with the adapter's resume arguments in its existing worktree; without a known harness
   session id it fails.
-- **Restart.** Started Agents (`time.start` set, no `time.end`) with no herdr agent end with `outcome: failed`; open Messages are checked again by the
-  rules above; orphan worktrees are logged, never deleted.
-- Decision points (`run.end`) are recorded before their hook runs;
-  after a restart an unfinished decision runs again, so plugin decisions must be idempotent.
 
 Session work lives in `packages/core/src/session/`, one `Context.Service` per module, each depending only on the ones
 below it and subscribing to the events it handles itself:
@@ -487,10 +440,9 @@ How these modules keep the rules:
   resume closes its terminal too. A terminal opens beside `--split`'s, else beside the entry session's when that runs in the same runtime. When a
   project's last live session ends, the entry session's terminal publishes the workspace alone; without a stored
   project directory its name cannot be given again and is left as it is (a known gap).
-- Starting the entry session (`launch.ts`): every check that can refuse the launch (harness, provider, binary, plugin,
+- Starting the entry session (`entry.ts`): every check that can refuse the launch (harness, provider, binary, plugin,
   temporary directory) runs before the entry session is recorded, since that supersedes the running entry
-  session's launch. The shell a launch opens at the root runs the command and then stays, so a failed start (or a
-  entry session the user quits) leaves its error and a shell, not a closing terminal. `VIBEST_HOME` is set last in its
+  session's launch. A failed start closes the terminal it opened. `VIBEST_HOME` is set last in its
   environment, so a caller's `--env` cannot point that shell at another vibestd.
 - On start: subscribe before writing anything, settle the deliveries a stop cut off, label terminals again (the
   runtime does not keep labels), then check every live session once. The same reconcile runs when a runtime
@@ -528,19 +480,11 @@ How an execution ends:
 
 ### 3.3 Ending and cleanup
 
-Copied from omac `remove.ts`, `processes.ts`, `worktree.ts`. `vibest interrupt <agent>` interrupts as the
-harness definition says (its interrupt keys, or an interrupt to its integration on the inbox stream) and waits 10 s for idle; the Agent and pane stay. `vibest stop <agent>`:
-
-1. interrupts if working, records a tombstone, and fails its pending Messages with one notice;
-2. records the pane's shell and foreground PIDs, then closes the pane; if the pane is the last one of a main
-   checkout's workspace, it is first moved alone into a new workspace, because closing it would close the
-   whole herdr worktree group;
-3. proves exit with signal 0 (every 100 ms, 30 times); `alive` or `unknown` (no PIDs recorded, or signal 0 could
-   not answer) keeps everything and a later
-   `vibest stop` checks again;
-4. removes a Workspace made for this Agent only when it is a listed worktree, no pane or process (lsof cwd scan)
-   is inside it, `git status` is clean, and HEAD is on a branch or remote ref; `git worktree remove` without
-   force; branches are never deleted.
+`vibest interrupt` interrupts as the harness definition says (its interrupt keys, or an interrupt to its integration on
+the inbox stream) and waits 10 s for the execution to end; the session and its terminal stay. What `vibest stop` and
+`vibest archive` end and keep is in [cli.md](cli.md#lifecycle). An archive removes a worktree only when vibest made it,
+it is a listed worktree, no process works in it, `git status` is clean and HEAD is on a branch or remote ref;
+`git worktree remove` runs without force, and branches are never deleted.
 
 How `packages/core/src/session/release.ts` and `processes.ts` keep this:
 
@@ -575,16 +519,13 @@ How `packages/core/src/session/release.ts` and `processes.ts` keep this:
   process on vibestd's machine; a remote one needs a runtime operation), and a pid reused by another program before
   vibest saw the harness exit would get the signal.
 
-Rows are never deleted. `vibest ls` lists Agents that have not exited; `vibest ls --stopped` and `vibest result <id>` still show an exited one.
+Rows are never deleted. `vibest ls` lists sessions that are not archived; `vibest ls --stopped` and `vibest result <id>` still show an archived one.
 
 An archive marks the session archived before anything is closed, so from then no Send, check or resume brings it
-back. A session keeps at most one terminal, because a harness that exits leaves the terminal's shell running in the
-worktree: an archive closes the terminal the row records even when its harness already exited, a resume types the
-harness into the terminal its previous process left, as a restart does, and opens a new terminal only when the runtime
-answers that one is gone, neither of them closes or types into a terminal that another
-session used after it (a newer entry session started in the same terminal, running or exited: the last process recorded
-at a terminal owns it), and the ownership check and the close run under a lock on the terminal that an entry session
-starting in place also takes, so the terminal cannot change hands between them, and a start whose harness
+back. A session keeps at most one terminal, closed when its harness exits
+([S68](../features/herdr-core.md#s68-a-terminal-belongs-to-its-harness-run)); a resume opens a new one. A terminal that
+a live process runs in is not closed for an ended one, and an archive holds a lock on the terminal that an entry session
+starting in place also takes, so the terminal cannot change hands while it closes. A start whose harness
 has an integration but never reported ready fails like a launch that could not open (its terminal closed; the worktree
 stays) instead of leaving a session that never ran. `vibest run` reserves its worktree name with an atomic `mkdir` at
 acceptance, and a refusal before the session is written removes it; a start cut off before its terminal was recorded
@@ -594,69 +535,14 @@ ends its process `launch_failed`, and the session's current process is again the
 
 The core knows no patterns. The one controller is the entry session, in the conversation with the user:
 
-- **Delegation** (§4.1) is the product: the entry session runs subagents and gets their results back.
+- **Delegation** is the product: a session runs subagents with `vibest run`, and they message it with what they found.
 - **Flows over several subagents** are skills (§4.2): instructions the entry session follows with the same commands
   (`run`, `send`, `read`, `stop`, `ls`), so the user sees and can step into every step.
 - **Rules that must hold every time** are plugins on hooks (§4.3), not programs: they refuse, transform, or
   decide at one hook point, and the result still goes to the entry session.
 
 There is no workflow engine. Someone who wants a fixed script writes it outside vibest, as an ordinary client of
-the CLI; the Runs it starts are controlled by whoever runs it.
-
-### 4.1 Delegation (supervisor and workers)
-
-The product, and the base of every skill; needs no plugin.
-
-```
-you ──chat──▶ entry session
-                │ vibest run "…" --agent worker        ← dispatched from the main conversation
-                ▼
-              Run ── worker Agent ── works; its integration forwards every step to vibest
-                │                    idle event with its last reply
-                ▼
-              vibest ends the Run and puts the result in the entry session's inbox
-                ▼
-entry session's integration delivers it as new input     ← back in the main conversation
-```
-
-- **Entry session.** The entry session is an ordinary Agent: one CLI conversation, in its own Run (started by the
-  user, no parent), with the same lifecycle, integration, hooks, and Messages as any other. Only three things
-  mark it: its definition has `mode: main`, `Project.entrySessionID` points to it, and so it may run `vibest run`.
-  `vibest` in a Project directory opens the Project's entry session in the `root` Workspace,
-  creating it on first use and resuming it if its pane is gone. The user chats with it like with any CLI agent.
-- **Workers.** Only the entry session runs `vibest run "…" --agent <definition>` (without `--agent`, the
-  default subagent definition from configuration). Every Agent's pane gets `VIBEST_SESSION_ID` at `tab.create`;
-  the server takes the caller's role from that Agent's stored row (§13) and refuses `run` from any other Agent,
-  so subagents never nest. (Today; §1.1 plans nesting, for example a lead that runs workers.) Run from a plain terminal,
-  the parent is still the entry session, so every result lands in the main conversation. A subagent may only
-  `report`.
-- **Several Agents in one Run.** `vibest run "…" --agent <definition> --in <run>` adds an Agent to a Run
-  the caller controls. When all its Agents have answered, the result reaches the main conversation once, as one
-  Message for the whole group.
-- **Ending or keeping.** `once` Agents end on their reply (pane closed, worktree removed); `kept` Agents
-  stay for follow-ups through `vibest send`, each reply returning to the entry session, until `vibest stop`
-  (§3.1).
-- **Commands for the entry session:** `run`, `send`, `read`, `stop`, `ls`, plus commands plugins add. Skills do
-  not block on `vibest wait` or `--wait`: a CLI's shell tool times out long before a worker finishes, so results
-  come back through the inbox (§3.2). `wait` is for scripts and the user.
-- **Defaults** are configuration: the definition of the entry session and the default subagent definition.
-- **The entry session does not edit files by default**: its guard rules refuse file edits (like omac's coordinator);
-  writes go to subagents.
-- **Where a subagent works** (`--workspace` overrides):
-  - In a Project with git repositories: a new `isolated` Workspace made for this Agent; a reviewer shares the
-    implementer's Workspace with `--worktree` and `--split`.
-  - Without git repositories: `root`, and only one writing subagent at a time; the next one
-    queues (the builtin harness choice refuses: one writing subagent at a time in such a Project).
-- **Stepping into a subagent's pane** is allowed, also after it answered (a `kept` Agent's pane stays open). It
-  is recorded as an execution the user typed; the exchange reaches the entry session as a `notice` (§3.1), so the main
-  Agent knows what the user did, without being asked to act on it.
-- **What the entry session knows.** `vibest ls` gives every live subagent's task text, status, and latest result
-  summary, so the entry session recovers the whole picture after compaction or a restart without relying on its
-  context.
-- **Subagent rules**: work on a detached HEAD, then branch, commit, and push when done;
-  destructive git or file actions need the user's quoted consent; never control terminal runtimes; temporary handoffs,
-  repro scripts, and scratch notes go to the project scratchpad (left in OS temp after archive), while
-  the project folder's `artifacts/` is reserved strictly for human-facing deliverables; the final reply format of §3.1.
+the CLI.
 
 ### 4.2 Skills
 
@@ -665,14 +551,14 @@ A skill is a `SKILL.md` instruction document for an Agent. vibest has only built
 description says only the entry session uses it; Pi's vibest extension offers them (`resources_discover`) to the main
 Agent only. Skills the user installed in the CLI itself stay the CLI's own.
 
-| Skill         | The entry session…                                                                                                                                                                                                                                                                                                                                                           |
-| ------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| delegate      | splits work, runs subagents, keeps talking with the user, checks each result when it arrives, reports                                                                                                                                                                                                                                                                        |
-| pipeline      | runs a read-only planner; shows the plan to the user and waits for agreement; passes the plan, verbatim, to a `kept` implementer; runs a read-only reviewer linked with the implementer, and the two work directly until the reviewer approves or the user decides (at most three reviews by default); then has the implementer open a pull request. All in one Run (`--in`) |
-| deep-research | splits a large question between agents that are not linked; then links them and has them check each other's findings; writes the answer                                                                                                                                                                                                                                      |
-| brainstorm    | asks several planners the same question from different angles, not linked; shows the user the differences and one recommendation; the user chooses                                                                                                                                                                                                                           |
-| bug-hunt      | gives each agent one possible cause of a hard bug and links them; a second agent checks a proof before it counts; then one agent fixes the bug                                                                                                                                                                                                                               |
-| swarm         | gives each writer its own files and an interface, links all agents with each other, names one that merges the branches and runs the tests; steps in only for a decision, a blocked agent and the final check                                                                                                                                                                 |
+| Skill         | The entry session…                                                                                                                                                                                                                                                                                                                             |
+| ------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| delegate      | splits work, runs subagents, keeps talking with the user, checks each result when it arrives, reports                                                                                                                                                                                                                                          |
+| pipeline      | runs a read-only planner; shows the plan to the user and waits for agreement; passes the plan, verbatim, to an implementer; runs a read-only reviewer linked with the implementer, and the two work directly until the reviewer approves or the user decides (at most three reviews by default); then has the implementer open a pull request. |
+| deep-research | splits a large question between agents that are not linked; then links them and has them check each other's findings; writes the answer                                                                                                                                                                                                        |
+| brainstorm    | asks several planners the same question from different angles, not linked; shows the user the differences and one recommendation; the user chooses                                                                                                                                                                                             |
+| bug-hunt      | gives each agent one possible cause of a hard bug and links them; a second agent checks a proof before it counts; then one agent fixes the bug                                                                                                                                                                                                 |
+| swarm         | gives each writer its own files and an interface, links all agents with each other, names one that merges the branches and runs the tests; steps in only for a decision, a blocked agent and the final check                                                                                                                                   |
 
 **Three ways to use them**, most used first:
 
@@ -686,8 +572,6 @@ change, because every flow uses the same commands.
 ### 4.3 Rules (hook plugins)
 
 A rule is an ordinary plugin on one hook (§7), installed in the vibest home.
-
-Rule state lives in `storage` and decisions are idempotent, because decision hooks run again after a restart.
 
 ## 5. Service composition
 
@@ -1172,7 +1056,6 @@ message to continue).
 | ------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
 | **Runtime**               | The plugin owns terminals and reports observations through [`RuntimeDefinition`](../../packages/plugin/src/builtin/runtime.ts). Core owns session state. See [runtime-port §3](runtime-port.md#3-the-interface) for the contract and fallbacks. | [herdr runtime](../../packages/runtime-herdr/src/terminal-runtime.ts)                   |
 | **Harness**               | §8                                                                                                                                                                                                                                              | `plugin-harnesses`                                                                      |
-| **Workspace type**        | create and release a directory for a Project in an environment                                                                                                                                                                                  | builtin `root`; `plugin-git` adds `isolated`                                            |
 | **Product**               | name, home, socket, environment prefix, executable name                                                                                                                                                                                         | —                                                                                       |
 | herdr connection          | one client per herdr session (current session inside herdr, a named headless session started by vibest outside it), protocol pinned in `@vibest/herdr-sdk` and checked by `ping` on every connect                                               | `packages/runtime-herdr/src/pool.ts` (omac `herdr-pool.ts`)                             |
 | **Environment transport** | Reach another vibestd through core’s `Link` interface                                                                                                                                                                                           | `packages/server/src/environment/line.ts` over SSH, independent of the terminal runtime |
@@ -1183,10 +1066,9 @@ The Herdr TUI product projects vibest state onto herdr through herdr's APIs (her
 
 - **Presenter** (Product side of the runtime) projects vibest events onto herdr:
   - pane metadata: `display_agent` (`reviewer · claude`), `state_labels` (`blocked` → `waiting for you`),
-    tokens `$definition`, `$run`, `$subscription`, `$machine`, plus labels;
-  - workspace tokens: Project name and live Run count, filling the gap that herdr groups only by Repository;
-  - `agent.view.set` views: this Run, everything needing the user in this Project;
-  - `notification.show` on results, `blocked`, and limits.
+    the session title, tokens `$definition` and `$session`;
+  - workspace tokens: `$project` (its name) and `$agents` (the count of live sessions), filling the gap that herdr groups
+    only by Repository.
 - **Sidebar layout** rows using these tokens are written to the user's herdr `config.toml` only under
   `.agents/rules/user-file-mutation-safety.md`.
 - **Mirrors** use herdr saved machines for terminal visibility only. Their labels are not Vibest routing IDs.
@@ -1207,25 +1089,7 @@ outbox, even with reciprocal registrations. See [Multiple environments](multi-en
 
 ## 13. Surfaces and protocol
 
-The commands, who calls them, and the lifecycle verbs are in [cli.md](cli.md). The list below is the older draft.
-
-```
-vibest project create <directory> --from <repository>…   copy repositories into a new Project directory
-vibest [--fresh] [--harness <h>]        in a Project directory: open its entry session here (create or resume it)
-vibest run [--agent <definition>] [--environment-id <uuid>] -- <prompt|->
-vibest send <agent> -- <text|->         queue; delivered when the agent is idle
-vibest interrupt <agent>                stop its current work, keep it
-vibest stop <run|agent>                 end it (§3.3)
-vibest wait | resume <run>
-vibest ls [--run …] [--all]             Runs and their Agents
-vibest read <agent> · attach <agent> · result <run|agent> · events [--run …]
-vibest send <agent> -- <text|->             from the user, the entry session or any subagent
-vibest status · server start | stop | status | restart · update · doctor
-vibest harness ls | models [<harness>] | usage
-vibest project | workspace | definition | subscription | environment …
-```
-
-Plugins add subcommands through the `command` catalog.
+The commands, who calls them, and the lifecycle verbs are in [cli.md](cli.md).
 
 **Conventions for agents** (omac `cli.ts`): queries print one JSON document on stdout; errors print
 `<Tag>: <message>` on stderr; exit codes 0, 1 failure, 2 usage, 130 interrupted; text is a literal argument or
@@ -1240,9 +1104,8 @@ answered with HTTP 409 and what vibestd speaks (protocol, package version), a me
 `protocolMismatch`, the command from `mismatchAction`): an older agent is told to run
 `vibest server restart --agents`, which restarts it on the running version, a newer caller that vibestd is older and to run `vibest upgrade`. Scoped endpoints need caller headers
 (`user` with a Project directory, or `agent` with `VIBEST_SESSION_ID`); the role comes from the stored row, and
-missing or mixed headers are `InvalidCaller`, never the user. The ACCESS table lists every endpoint, checked at
-compile time: open (integration notifications), subagent (`Report`), entry session or user (`Run`, `Send`,
-`Interrupt`, `Stop`, …, only on Runs of its Project), the CLI (`server.stop`). Socket mode 0600 is
+missing or mixed headers are `InvalidCaller`, never the user. The ACCESS table (`packages/protocol/src/access.ts`) gives
+every endpoint its access level (`packages/protocol/src/endpoint.ts`), checked at compile time. Socket mode 0600 is
 the authentication; roles prevent mistakes, not attackers.
 
 **HttpApi endpoints** (`packages/protocol/src/api.ts` and `groups/<domain>.ts`). Three middlewares: `ProtocolGate` (every endpoint except `server.ping` and `server.stop`),
@@ -1299,8 +1162,7 @@ prompt from the entry session or from vibest's own delivery is ignored). Of the 
 - `server.stop` (the CLI, naming the instance from Ping): accepted, not exited; a client sends it once and
   watches Ping. `vibest upgrade` and `vibest server restart` replace vibestd with it: the old vibestd never starts the
   new one; the CLI starts it once the old one has stopped answering.
-- A restart in place types the entry session's harness command into its shell with the identity variables and the harness's `launchEnv` as an env prefix, so the shell does not keep them.
-  `Session.Ready` is the integration saying the harness takes input, with the harness's own `pid` (or, with `conversation`, the
+- `Session.Ready` is the integration saying the harness takes input, with the harness's own `pid` (or, with `conversation`, the
   conversation id a harness made for the session, the last report wins); vibestd hands over a
   first or restarted execution only after it, and answers with the session's current process id, which the
   integration sends with its later reports, and with `executionId`, the execution the launch of that process opened
@@ -1372,7 +1234,7 @@ npm in its prefix. Its own entries:
   vibest.sock                vibestd's unified HttpApi Unix socket (0600)
   vibestd.json  vibestd.log   vibestd's start lock and record, and its log (bounded in place; see logging.md)
   projects/<project id>/     the project folder: preferences.md, notes.md, memory/, artifacts/
-  worktrees/<repository>/<name>/   isolated Workspaces (omac naming, `.worktreeinclude` copied); `worktree.directory`
+  worktrees/<repository>/<name>/   a session's worktree (omac naming, `.worktreeinclude` copied); `worktree.directory`
                                    in vibest.json moves new ones to <directory>/<repository>/<name>/
 ```
 
@@ -1399,10 +1261,10 @@ and the commands they name. Every harness but agy gets the current prompt again 
 interruption removes only what it created. Each copy is independent (`--no-hardlinks`, no alternates), on the
 source's branch, with the source's origin, `origin/*` refs and upstream; the local path it was cloned from is not
 kept as a remote, and uncommitted changes are not copied. A directory is a multi-repository project when it is not
-itself in a git checkout and its direct children are main checkouts; a directory of linked worktrees is a Workspace,
-whose project is the shared parent of those main checkouts (one level).
+itself in a git checkout and its direct children are main checkouts; the project of a directory of linked
+worktrees is the shared parent of their main checkouts (one level).
 
-An isolated Workspace (`core/worktree.ts`) is one detached worktree per repository; no branch is created, so a
+A session's worktree (`core/worktree.ts`) is one detached worktree per repository; no branch is created, so a
 leftover `refs/heads/vibest/<name>` cannot fail it. A worktree is recorded before `git worktree add`, so a failure
 or interrupt during the add still removes what git left. `.worktreeinclude` (gitignore syntax, the Claude Code
 convention) copies only paths git ignores both in the main checkout and in the worktree (a rule only the main
