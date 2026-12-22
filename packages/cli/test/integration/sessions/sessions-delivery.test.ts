@@ -854,6 +854,15 @@ describe.concurrent("Session", () => {
         Effect.map((rows) => rows.filter((r) => r.sender.type === "vibest")),
       )
 
+      const sendUnreachable = (text: string) =>
+        Effect.gen(function* () {
+          const asked = (yield* herdr.callsTo("state")).length
+          yield* Ref.set(herdr.reachable, false)
+          yield* sessions.send(id, text)
+          yield* until(herdr.callsTo("state"), (calls) => calls.length > asked)
+          yield* settled
+        })
+
       const held = yield* herdr.hold("state", id)
       yield* sessions.send(id, "first")
       yield* held.reached
@@ -867,17 +876,13 @@ describe.concurrent("Session", () => {
       yield* herdr.endExecution(id)
       yield* sessions.check(id)
       yield* settled
-      const again = yield* herdr.hold("state", id)
-      yield* sessions.send(id, "third")
-      yield* again.reached
-      yield* again.release("unreachable")
-      yield* until(inboxStore.pendingInbox(id), (rows) => rows.length === 1)
-      yield* TestClock.withLive(Effect.sleep("50 millis"))
+      yield* sendUnreachable("third")
       assert.deepStrictEqual(
         (yield* inboxStore.pendingInbox(id)).map((r) => r.text),
         ["third"],
       )
       assert.deepStrictEqual(yield* notices, [])
+      yield* Ref.set(herdr.reachable, true)
       yield* sessions.check(id)
       yield* until(herdr.callsTo("send"), (calls) => calls.at(-1)?.text === "third")
       yield* settled
@@ -888,15 +893,12 @@ describe.concurrent("Session", () => {
       yield* sessions.check(id)
       assert.strictEqual(executionStateOf((yield* sessionStore.getSession(id))!), "failed")
       yield* settled
-      const failed = yield* herdr.hold("state", id)
-      yield* sessions.send(id, "retry")
-      yield* failed.reached
-      yield* failed.release("unreachable")
-      yield* until(inboxStore.pendingInbox(id), (rows) => rows.length === 1)
+      yield* sendUnreachable("retry")
       assert.deepStrictEqual(
         (yield* inboxStore.pendingInbox(id)).map((r) => r.text),
         ["retry"],
       )
+      yield* Ref.set(herdr.reachable, true)
       yield* sessions.check(id)
       yield* until(herdr.callsTo("send"), (calls) => calls.at(-1)?.text === "retry")
       yield* settled
