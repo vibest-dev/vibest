@@ -117,6 +117,8 @@ export const parse = (text: string): Schema.Json => {
 
 const Setting = Schema.NonEmptyString
 
+const Relays = Schema.NonEmptyArray(Schema.String.check(Schema.isPattern(/^https:\/\/\S+$/)))
+
 export const Info = Schema.Struct({
   plugins: Schema.optional(
     Schema.Array(ConfigPlugin.Entry).annotate({
@@ -149,6 +151,12 @@ export const Info = Schema.Struct({
     ConfigCodemode.Info.annotate({ description: "CodeMode settings: vibest lists the vibest operations it offers" }),
   ),
   worktree: Schema.optional(ConfigWorktree.Info.annotate({ description: "Where vibest makes new worktrees" })),
+  relays: Schema.optional(
+    Relays.annotate({
+      description:
+        "Your own iroh relay servers (https URLs) for environments added by code, instead of iroh's public ones; read when vibestd starts",
+    }),
+  ),
 })
 
 export type Info = typeof Info.Type
@@ -192,6 +200,7 @@ export interface Diagnosed {
   readonly codemodeProblem: string | undefined
   readonly worktree: ConfigWorktree.Info | undefined
   readonly worktreeInvalid: boolean
+  readonly relays: ReadonlyArray<string> | undefined
   readonly problems: ReadonlyArray<string>
 }
 
@@ -212,6 +221,7 @@ const EMPTY: Diagnosed = {
   codemodeProblem: undefined,
   worktree: undefined,
   worktreeInvalid: false,
+  relays: [],
   problems: [],
 }
 
@@ -298,6 +308,7 @@ export const diagnose = (raw: Schema.Json): Diagnosed => {
       providersProblem: "vibest.json is not a JSON object, so its settings are not applied",
       codemodeProblem: "vibest.json is not a JSON object, so the codemode.vibest allowlist is not applied",
       worktreeInvalid: true,
+      relays: undefined,
       defaultVibestHarnessInvalid: true,
       defaultVibestRuntimeInvalid: true,
       defaultVibestAgentInvalid: true,
@@ -407,6 +418,11 @@ export const diagnose = (raw: Schema.Json): Diagnosed => {
     }
   }
 
+  const relays = raw.relays === undefined ? [] : success(Relays, raw.relays)
+
+  if (relays === undefined)
+    problems.push("vibest.json relays: expected a list of https URLs; environments added by code stay off")
+
   const defaultVibestHarness = settingOf(raw.defaultVibestHarness, "defaultVibestHarness", problems)
   const defaultVibestRuntime = settingOf(raw.defaultVibestRuntime, "defaultVibestRuntime", problems)
   const defaultVibestAgent = settingOf(raw.defaultVibestAgent, "defaultVibestAgent", problems)
@@ -428,6 +444,7 @@ export const diagnose = (raw: Schema.Json): Diagnosed => {
     codemodeProblem,
     worktree,
     worktreeInvalid,
+    relays,
     problems,
   }
 }

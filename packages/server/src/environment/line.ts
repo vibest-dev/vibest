@@ -21,6 +21,7 @@ import type * as Sse from "effect/encoding/Sse"
 import type { HttpClientError } from "effect/http"
 import { HttpApiClient } from "effect/http-api"
 
+import { Iroh } from "./iroh.ts"
 import { Ssh } from "./ssh.ts"
 
 export * as Line from "./line.ts"
@@ -65,13 +66,18 @@ export const isLineError = (e: unknown): e is LineError =>
 
 const make = Effect.gen(function* () {
   const spawn = yield* Ssh.Spawn
+  const iroh = yield* Iroh.Service
   const self = yield* Identity.Service
   const { version: here } = yield* App.Service
   const layout = yield* Layout
 
-  const open = (name: Environment.Name, address: Link.Address, savedId?: Environment.Id) =>
+  const open = (name: Environment.Name, route: Link.Route, savedId?: Environment.Id) =>
     Effect.gen(function* () {
-      const dialed = yield* Ssh.dial(spawn, layout.home, name, address.destination, savedId)
+      const address = route.type === "invite" ? yield* Iroh.redeem(iroh, name, route.invite, self) : route
+
+      const dialed = yield* address.type === "ssh"
+        ? Ssh.dial(spawn, layout.home, name, address.destination, savedId)
+        : Iroh.dial(iroh, name, address)
 
       const down = (cause: unknown) =>
         dialed.ended.pipe(
@@ -285,5 +291,5 @@ export const layer = Layer.effect(Link.Service, make)
 export const node = LayerNode.make({
   service: Link.Service,
   layer,
-  deps: [Ssh.spawnNode, Identity.node, App.node, PlatformNode.layout],
+  deps: [Ssh.spawnNode, Iroh.node, Identity.node, App.node, PlatformNode.layout],
 })

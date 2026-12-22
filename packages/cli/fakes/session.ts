@@ -48,6 +48,7 @@ import { FakeRuntime, type FakeRuntimeOptions } from "@vibest/plugin/fakes/fake-
 import { Environment, type EnvironmentKind } from "@vibest/schema/environment"
 import { Layout } from "@vibest/schema/layout"
 import { Server } from "@vibest/schema/server"
+import { Iroh } from "@vibest/server/environment/iroh"
 import { Kind } from "@vibest/server/environment/kind"
 import { Load } from "@vibest/server/environment/load"
 import { Ssh } from "@vibest/server/environment/ssh"
@@ -276,6 +277,8 @@ const defaultSsh = Layer.succeed(RepositoryUrl.Service, { hostName: (alias) => E
 
 const defaultTransport = Layer.succeed(Ssh.Spawn, noTransport)
 
+const noIroh: Iroh.Bind["Service"] = () => Effect.fail(new Iroh.IrohFailed({ message: "no iroh in this test" }))
+
 const sessionsDecorated = (
   decorate: (
     sessions: Session.Interface,
@@ -403,6 +406,7 @@ export const sessionLayer = (replacements: LayerNode.Replacements = [], plugins 
       PluginContexts.node.replace(plugins.host),
       RepositoryUrl.node.replace(defaultSsh),
       Ssh.spawnNode.replace(defaultTransport),
+      Iroh.bindNode.replace(Layer.succeed(Iroh.Bind, noIroh)),
       Kind.hostKindNode.replace(Layer.succeed(Kind.HostKind, { kind: "server" })),
       Load.hostSampleNode.replace(
         Layer.succeed(Load.HostSample, {
@@ -448,6 +452,7 @@ export interface TestOptions extends FakeRuntimeOptions {
   readonly harnesses?: ReadonlyArray<HarnessDefinition>
   readonly sshHosts?: Readonly<Record<string, string>>
   readonly transport?: Ssh.Spawn["Service"]
+  readonly iroh?: Iroh.Bind["Service"]
   readonly sessions?: (
     sessions: Session.Interface,
     sessionStore: SessionStore.Interface,
@@ -492,6 +497,7 @@ export const sessionFrom = (options: TestOptions = {}) =>
       ...(options.crypto === undefined ? [] : [cryptoReplacement(options.crypto)]),
       RepositoryUrl.node.replace(sshHosts(options.sshHosts)),
       Ssh.spawnNode.replace(transportLayer(options.transport)),
+      Iroh.bindNode.replace(Layer.succeed(Iroh.Bind, options.iroh ?? noIroh)),
       ...(options.identity === undefined
         ? []
         : [ServerHandlers.identityNode.replace(Layer.succeed(ServerHandlers.Identity, options.identity))]),
