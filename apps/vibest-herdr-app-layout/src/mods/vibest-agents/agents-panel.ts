@@ -1,7 +1,8 @@
 import type { AgentStatus } from "@vibest/schema/session"
-import { type AgentCard, agentCards, type VibestIssue, firstBranch } from "@vibest/state/project-focus"
+import { type AgentCard, type VibestIssue, firstBranch } from "@vibest/state/project-focus"
 import { groupAgents, type ProjectGroup } from "@vibest/state/project-groups"
 import {
+  isBusy,
   relativeTime,
   sessionKey,
   shownStatus,
@@ -12,7 +13,7 @@ import {
 import { h_flex, v_flex } from "gpui-base"
 import { div, type Element } from "gpui-kit"
 
-import { card, foldRow } from "../../shared/card.ts"
+import { card } from "../../shared/card.ts"
 import { sessionName } from "../../shared/control-name.ts"
 import { button, readable } from "../../shared/controls.ts"
 import { harnessVisual } from "../../shared/harness-visual.ts"
@@ -33,11 +34,8 @@ import {
   TAG_INSET_X,
 } from "../../shared/tokens.ts"
 import { toolTile } from "../../shared/tool-tile.ts"
-import type { InspectorUi } from "./inspector-types.ts"
-import { environmentNote, type ProjectBundle, projectOfflineEnvironments } from "./panel-data.ts"
+import { environmentNote, type ProjectBundle, projectOfflineEnvironments, steadyAgents } from "./panel-data.ts"
 import { statusIcon } from "./panel-parts.ts"
-
-const FINISHED = "agents-finished"
 
 const statusText = (t: Theme, status: AgentStatus): Element =>
   readable("status", statusLabel(status)).flex_none().text_size(META).text_color(t[STATUS_TONE[status]])
@@ -69,13 +67,7 @@ const issueTag = (t: Theme, issue: VibestIssue, agent: string): Element =>
     .child(statusIcon(t, issue.status, TAG_ICON))
     .child(div().text_color(t.muted).child(`I-${issue.number}`))
 
-const agentCard = (
-  t: Theme,
-  item: AgentCard,
-  quiet: boolean,
-  now: number,
-  group: ProjectGroup | undefined,
-): Element => {
+const agentCard = (t: Theme, item: AgentCard, now: number, group: ProjectGroup | undefined): Element => {
   const s = item.session
   const placed = item.issues.length > 0 || s.branch !== "" || item.startedBy !== null || !s.local
 
@@ -97,7 +89,7 @@ const agentCard = (
             .truncate()
             .text_size(BODY)
             .font_medium()
-            .text_color(quiet ? t.muted : t.foreground),
+            .text_color(isBusy(shownStatus(s)) ? t.foreground : t.muted),
         )
         .when(item.role !== null, (el) => el.child(cardAttribute(t, item.role ?? "")))
         .child(div().flex_1())
@@ -134,14 +126,10 @@ export const agentsBody = (
   bundle: ProjectBundle | null,
   state: VibestState,
   now: number,
-  ui: InspectorUi,
 ): Element => {
   const group = shown?.group
   const rows = shown ? groupAgents(shown.group, shown.top) : []
-  const cards = agentCards(rows, bundle?.issues ?? [])
   const offline = projectOfflineEnvironments(group, state.environments)
-  const folding = cards.active.length > 0 && cards.finished.length > 1
-  const finishedShown = !folding || ui.flipped.has(FINISHED)
 
   return v_flex()
     .id("agents-list")
@@ -158,15 +146,7 @@ export const agentsBody = (
           .text_color(t.muted),
       ),
     )
-    .children(cards.active.map((item) => agentCard(t, item, false, now, group)))
-    .when(folding, (el) =>
-      el.child(
-        foldRow(t, FINISHED, "Finished", `${cards.finished.length} finished`, finishedShown, (cx) =>
-          ui.toggleGroup(FINISHED, cx),
-        ),
-      ),
-    )
-    .when(finishedShown, (el) => el.children(cards.finished.map((item) => agentCard(t, item, true, now, group))))
+    .children(steadyAgents(rows, bundle?.issues ?? []).map((item) => agentCard(t, item, now, group)))
     .children(
       offline.map((m) =>
         div()
