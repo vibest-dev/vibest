@@ -20,7 +20,7 @@ describe("Issue detail on another machine", () => {
       sessions: [{ environmentId: PEER, sessionId: gone.sessionId }],
     }
 
-    answers.set("GET /api/environment", { environmentId: LOCAL, data: [peer], cursor: {} })
+    answers.set("GET /api/environment", { environmentId: LOCAL, data: [peer], guests: [], cursor: {} })
     answers.set(`GET /api/issue@${PEER}`, { data: [only], cursor: {} })
     answers.set(`GET /api/issue/${only.issueId}`, { issue: only, sessions: [{ ...gone, state: "archived" }] })
 

@@ -67,12 +67,15 @@ is historical evidence, not a list of outstanding repairs. Do not edit the datab
 
 ## Registration and transport
 
-`vibest environment add <name> <target>` sends `environment.add` with a display name and
-`target: { type: "ssh", destination }`. Names allow ASCII letters, digits, dots, underscores and hyphens, except
+`vibest environment add <name> --ssh <address>` sends `environment.add` with a display name and
+`target: { type: "ssh", destination }`; a plain `<address>` in place of the flag is the same. Names allow ASCII letters, digits, dots, underscores and hyphens, except
 `.` and `..` alone. SSH destinations may include a user and port, not a password, whitespace, control characters
 or a leading hyphen. The limit is 1024 bytes.
 
-A runs SSH to start `vibest connect` on B. That hidden CLI command joins stdin and stdout to B's Unix socket,
+The target is one of two transports; everything above the byte stream (handshake, reconnection, forwarding, outbox) is
+the same for both. `Ssh.dial` and `Iroh.dial` each return a `Dialed` (`packages/server/src/environment/dialed.ts`).
+
+Over SSH, A runs `vibest connect` on B. That hidden CLI command joins stdin and stdout to B's Unix socket,
 starting vibestd if necessary. The pipe carries the same HTTP API. In `packages/core/src/environment/`,
 `Environments` owns connections, `Remote` starts and lists work, `Inbound` admits it, and `Edges` changes links.
 Core defines `Link`; `packages/server/src/environment/line.ts` implements it. Only the environment modules use
@@ -86,9 +89,42 @@ can use the same label. A reuses the first connection. A target answering later 
 `unreachable`; A does not retarget old references. `vibest environment remove <uuid>` stops the supervisor and
 forgets the registration, not B's sessions or its pending messages.
 
-`environment.list` returns `{ environmentId, data, cursor }`. The outer ID belongs to the serving environment;
-`data` contains peers only. Read the owner even if there are no peers. `experimental.environment.load` measures
+`environment.list` returns `{ environmentId, data, guests, cursor }`. The outer ID belongs to the serving environment;
+`data` contains the peers it reaches and `guests` the ones an invite code lets in. Read the owner even if there are no peers. `experimental.environment.load` measures
 the serving host with a 5 s cache; a routed read has a 3 s limit. It takes no destination query field.
+
+### Invite codes and iroh
+
+`environment.invite` on B returns a code: B's iroh public key, its UUID, a 32-byte secret and the URL of its relay
+(`packages/core/src/environment/invite-code.ts`). B keeps the secret in memory for 10 minutes. `environment.add` on A
+(`vibest environment add <name> --invite <code>`) with `target: { type: "iroh", code }` dials B on the ALPN `vibest/redeem/1` and sends the secret, A's UUID, name and
+generation. B compares the secret in constant time. A different generation is refused without spending the code. On
+success B stores A in `guest` (UUID, public key, name) and the code is spent; A stores B's public key in
+`environment.public_key` and B's relay URL in `environment.target`. Neither leaves through the API: the target of
+such an environment reads `{ type: "iroh" }`.
+
+Every later connection uses the ALPN `vibest/pipe/1`. iroh proves the peer's public key. B looks it up in `guest`
+before it reads a byte and closes any other key with code 403. One UUID has one key and one key has one UUID across
+`guest` and `environment` together, checked in the transaction that writes either table. A conflict is refused and does
+not spend the code; the old entry must be removed or revoked first. A also refuses, and does not save, an environment
+whose `remote.hello` names another UUID than the code.
+
+`serve-pipe.ts` is B's end of the pipe. It forwards a request to B's own Unix socket only when the request has exactly one
+`via` and it names the guest's UUID; anything else gets `Forbidden`. The one exception is `GET /api/server/ping`, which A
+calls before the handshake: it goes through with every vibest header removed. So a guest is always a remote caller, with
+the access of any peer, and cannot pose as B's user, as a session or as another environment.
+
+`Guests` (`packages/server/src/environment/guests.ts`) owns invites, the accept loop and the live connections. It accepts
+only while there is a guest or a live invite. `environment.revoke` deletes the guest, then closes its connections; a
+connection registers itself before the guest lookup, so none slips between the two. `Iroh` owns the key
+(`<home>/iroh.key`, 0600, made on first use) and one shared endpoint, bound on first use and closed after a minute
+without one. `packages/cli/src/vibestd/iroh.bun.ts` is the only file that imports `@number0/iroh`, on demand.
+
+With `relays` in `vibest.json` the endpoint starts from iroh's minimal preset with those relays only: it publishes nothing
+to iroh's lookup service and asks it nothing. A dials the public key with the saved relay URL, which is enough by itself.
+`Iroh` refuses to dial, for a code or a reconnection, when that URL is not one of `relays`. It compares them as
+iroh does: a missing `/` at the end of the path, a trailing dot on the host and the default port make no difference.
+By default the lookup service stays on and the saved URL is a hint.
 
 ## Routing versus placement
 
@@ -112,7 +148,7 @@ is not a local session on B, even if their IDs coincide. A user without a projec
 list. A peer request cannot be forwarded again. Process and link operations marked `here` in the protocol stay
 at the receiving vibestd; see [M22](../features/environments.md#m22-routing-a-call-to-another-environment).
 
-The current contract is protocol 64, generation 34. Releases can differ within a generation. A checks B's
+Releases can differ within a generation. A checks B's
 `remote` list before using an operation; a missing operation does not break other calls. `server.ping` and
 `server.stop` keep the parts an older release decides on.
 The upgrade handover and older harness `hook.executionEnd` bodies keep their separate
@@ -200,7 +236,7 @@ a network. In order:
 5. A reconnects at once: `environment.connect` (`POST /api/environment/{environmentId}/connect`) restarts the supervisor without its
    backoff and answers once the environment leaves `connecting` (within 30 s).
 
-`vibest environment add <name> <target> --install` runs the installation and takeover before adding, when the probe finds no vibest or an older one,
+`vibest environment add <name> --ssh <address> --install` runs the installation and takeover before adding, when the probe finds no vibest or an older one,
 including a peer that already speaks this generation: a plain add would connect and leave that release. Without
 `--install`, add is tried first; when it fails and the probe finds no vibest or an older one, a terminal asks and
 otherwise the command fails naming `--install`, and nothing is recorded.
@@ -301,7 +337,7 @@ side after projection. B's typed errors are not rewritten into local identifiers
 
 A terminal mirror is optional. B reports runtime status and an opaque `link` in `remote.hello`. A's built-in
 runtime plugins subscribe to `environment.connect.after` and `environment.remove.after` with the registration's
-UUID, display name, SSH target and reported runtimes. A reconnect or runtime registry change can refresh a
+UUID, display name, target and reported runtimes. The hc and herdr plugins mirror over SSH and skip any other target. A reconnect or runtime registry change can refresh a
 mirror. Runtime hook failures become notes, not a different placement or a failed Vibest connection.
 
 Reads (`vibest ls`, `session.get`, `session.read`, `vibest environment ls`, peer events) only ask the matching runtime's

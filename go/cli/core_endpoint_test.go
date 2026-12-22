@@ -65,7 +65,7 @@ func TestSendRoutesTheBareSelectorAndKeepsTheCallingSession(t *testing.T) {
 	}
 }
 
-const localEnvironments = `{"environmentId":"` + localEnvironmentID + `","data":[],"cursor":{}}`
+const localEnvironments = `{"environmentId":"` + localEnvironmentID + `","data":[],"cursor":{},"guests":[]}`
 
 func TestIssueGetInThisEnvironmentKeepsTheCallerProject(t *testing.T) {
 	got := callEndpoint(t, []string{"issue", "get", "1", "--environment-id", localEnvironmentID}, nil,

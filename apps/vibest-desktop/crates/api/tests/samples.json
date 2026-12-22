@@ -3,6 +3,7 @@
     "GET /api/environment": {
       "environmentId": "00000000-0000-4000-8000-000000000001",
       "data": [],
+      "guests": [],
       "cursor": {}
     },
     "GET /api/project": {
