@@ -34,6 +34,9 @@ export const EnvironmentHandler = HttpApiBuilder.group(VibestApi, "server.enviro
       )
       .handle("experimental.environment.load", () => load.read())
       .handle("environment.connect", ({ params: { environmentId } }) => environments.connect(environmentId))
+      .handle("environment.upgrade", ({ params: { environmentId }, payload }) =>
+        environments.upgrade(environmentId, payload.restartAgents),
+      )
       .handle("environment.remove", ({ params: { environmentId } }) => environments.remove(environmentId))
   }),
 )

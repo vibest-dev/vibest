@@ -83,8 +83,8 @@
      Nothing is added for an extension nobody has asked for; the shape only must not have to break when one comes.
      No tool can judge a name's plainness or foresee a second kind, so R17 is a review rule.
 
-   Preserve the [frozen contracts](protocol-versioning.md) of `server.ping` and `server.stop`. Only `server.stop`
-   keeps `NoSuchSession` (`{ id, message }`) through `StableCallerMiddleware`.
+   Preserve the [frozen contracts](protocol-versioning.md) of `server.ping`, `server.stop` and `server.upgrade`. Only `server.stop` and
+   `server.upgrade` keep `NoSuchSession` (`{ id, message }`) through `StableCallerMiddleware`.
 
    Exceptions, following OpenCode: the bodies of `@opencode/schema` (`Model`, `Credential`, `Connection`, `Integration`,
    `Form`, `Generate`) are OpenCode's own and keep its names, `id` and `ID` casing included: `Model.Ref` (`providerID`),

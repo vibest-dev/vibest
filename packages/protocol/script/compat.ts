@@ -585,6 +585,7 @@ export interface Verdict {
 const FROZEN: ReadonlyMap<string, ReadonlyArray<string>> = new Map([
   ["server.ping", ["version", "protocol", "pid", "instance", "command", "capabilities", "update.latest", "generation"]],
   ["server.stop", []],
+  ["server.upgrade", ["version"]],
 ])
 
 const frozen = ({ endpoint, where }: Finding) => {
@@ -636,7 +637,7 @@ export const report = (old: Contract, next: Contract, { findings, fails }: Verdi
     )
 
   const verdict = findings.some(forbidden)
-    ? "FAIL: a part of server.ping or server.stop that an older release decides on changed (FROZEN; .agents/rules/protocol-versioning.md rule 4); only a new optional field may be added there, even with a PROTOCOL bump."
+    ? "FAIL: a part of server.ping, server.stop or server.upgrade that an older release decides on changed (FROZEN; .agents/rules/protocol-versioning.md rule 4); only a new optional field may be added there, even with a PROTOCOL bump."
     : breaking.length > 0 && !bumped
       ? "FAIL: breaking differences without a PROTOCOL bump. Make the change additive, or bump PROTOCOL in packages/schema/src/version.ts, run pnpm --filter @vibest/protocol contract and list these differences in the pull request."
       : fails
@@ -648,7 +649,7 @@ export const report = (old: Contract, next: Contract, { findings, fails }: Verdi
             : "PASS."
 
   return [
-    `Protocol ${old.protocol} -> ${next.protocol} (${bumped ? "bumped" : "not bumped"}), generation ${old.generation ?? "none"} -> ${next.generation ?? "none"}; ${breaking.length} breaking (${breaking.filter((finding) => marker(finding.endpoint) === " [remote]").length} on remote-callable endpoints) and ${findings.length - breaking.length} additive differences. [stable]: server.ping or server.stop; [remote]: remote-callable.`,
+    `Protocol ${old.protocol} -> ${next.protocol} (${bumped ? "bumped" : "not bumped"}), generation ${old.generation ?? "none"} -> ${next.generation ?? "none"}; ${breaking.length} breaking (${breaking.filter((finding) => marker(finding.endpoint) === " [remote]").length} on remote-callable endpoints) and ${findings.length - breaking.length} additive differences. [stable]: server.ping, server.stop or server.upgrade; [remote]: remote-callable.`,
     ...lines,
     "",
     verdict,

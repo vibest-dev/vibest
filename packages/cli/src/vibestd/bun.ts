@@ -31,11 +31,13 @@ import * as Serve from "@vibest/server/serve"
 import * as Server from "@vibest/server/server"
 import * as TcpListener from "@vibest/server/tcp-listener"
 import { UpdateCheck } from "@vibest/server/update-check"
+import { Upgrade } from "@vibest/server/upgrade"
 import { WebAssets } from "@vibest/server/web-assets"
 import { LayerNode } from "@vibest/util/layer-node"
 import { Cause, Console, Duration, Effect, Exit, Layer, Option, type Runtime, Schema } from "effect"
 
 import { updater } from "../update-check.ts"
+import { upgrader } from "../upgrade.ts"
 import { VERSION } from "../version.ts"
 import * as AttentionUiWorker from "./attention-ui.bun.ts"
 import { materializeEmbedded } from "./embedded-assets.ts"
@@ -155,6 +157,13 @@ const root = [
       service: UpdateCheck.Service,
       layer: Layer.effect(UpdateCheck.Service, updater),
       deps: [PlatformNode.childProcessSpawner],
+    }),
+  ),
+  Upgrade.node.replace(
+    LayerNode.make({
+      service: Upgrade.Service,
+      layer: Layer.effect(Upgrade.Service, upgrader),
+      deps: [PlatformNode.childProcessSpawner, PlatformNode.fileSystem, PlatformNode.layout],
     }),
   ),
 ]

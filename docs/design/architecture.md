@@ -1245,7 +1245,7 @@ compile time: open (integration notifications), subagent (`Report`), entry sessi
 `Interrupt`, `Stop`, …, only on Runs of its Project), the CLI (`server.stop`). Socket mode 0600 is
 the authentication; roles prevent mistakes, not attackers.
 
-**HttpApi endpoints** (`packages/protocol/src/api.ts` and `groups/<domain>.ts`). Three middlewares: `ProtocolGate` (every endpoint except `server.ping` and `server.stop`),
+**HttpApi endpoints** (`packages/protocol/src/api.ts` and `groups/<domain>.ts`). Three middlewares: `ProtocolGate` (every endpoint except `server.ping`, `server.stop` and `server.upgrade`),
 `CallerGate` on scoped methods (resolves the caller for that request only, from its headers and the stored row; a
 session never declares itself entry session), and `Admission` on methods that change something (see
 [drain admission](server.md#admission-while-draining)). Protocol-only methods take no caller: `Plugins`,
@@ -1370,6 +1370,7 @@ npm in its prefix. Its own entries:
   vibest.db                  the event log and read model (with its -wal and -shm files)
   identity.json              this environment's UUID, initial name and host fingerprint (machine_id)
   vibest.sock                vibestd's unified HttpApi Unix socket (0600)
+  upgrade.log                the output of the last upgrade another environment asked for
   vibestd.json  vibestd.log   vibestd's start lock and record, and its log (bounded in place; see logging.md)
   projects/<project id>/     the project folder: preferences.md, notes.md, memory/, artifacts/
   worktrees/<repository>/<name>/   isolated Workspaces (omac naming, `.worktreeinclude` copied); `worktree.directory`

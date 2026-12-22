@@ -43,6 +43,7 @@ func upgradeCommand() *Command {
 			{ID: "yes", Long: "yes", Help: "Skip every question; the same as --agents here. For a shell with no terminal", Action: SetTrue},
 			{ID: "restart_agents_after", Long: "restart-agents-after", ValueName: "restart-agents-after", Hide: true, Validate: integerValue},
 			{ID: "installed_version", Long: "installed-version", ValueName: "installed-version", Hide: true},
+			{ID: "to", Long: "to", ValueName: "to", Hide: true},
 			{ID: "print_latest", Long: "print-latest", Action: SetTrue, Hide: true},
 		},
 		Run:    upgradeRun,
@@ -54,7 +55,7 @@ type upgradeRequest struct {
 	beta, stable, yes bool
 	restartAfter      bool
 	afterPid          uint32
-	installed         string
+	installed, to     string
 }
 
 func upgradeRun(m *Matches) int {
@@ -65,7 +66,8 @@ func upgradeRun(m *Matches) int {
 		return exitWith(printLatest())
 	}
 	installed, _ := m.Value("installed_version")
-	request := upgradeRequest{beta: m.Flag("beta"), stable: m.Flag("stable"), yes: m.Flag("yes") || m.Flag("agents"), installed: installed}
+	to, _ := m.Value("to")
+	request := upgradeRequest{beta: m.Flag("beta"), stable: m.Flag("stable"), yes: m.Flag("yes") || m.Flag("agents"), installed: installed, to: to}
 	if pid, ok := m.Int("restart_agents_after"); ok {
 		if pid < 0 || pid > math.MaxUint32 {
 			return usageFailure("Error: invalid --restart-agents-after")
@@ -109,6 +111,9 @@ func runUpgrade(request upgradeRequest) error {
 	if request.beta && request.stable {
 		return errors.New("InvalidInput: Pass one of --beta and --stable; they choose opposite channels")
 	}
+	if request.to != "" && !update.IsSemver(request.to) {
+		return errors.New("UpgradeFailed: " + strconv.Quote(request.to) + " is not a vibest version")
+	}
 	if request.restartAfter {
 		return restartAgents(request.yes, request.afterPid)
 	}
@@ -150,6 +155,8 @@ func runUpgrade(request upgradeRequest) error {
 	}
 	switch {
 	case handedOver:
+	case method.Kind == update.InstallDevCheckout && request.to != "":
+		return errors.New("UpgradeFailed: This vibest (" + strings.Join(selfCmd, " ") + ") was not installed by npm or install.sh, so another environment cannot upgrade it; upgrade it on this machine the way it was installed")
 	case method.Kind == update.InstallDevCheckout:
 		WriteStdoutLine("This vibest (" + strings.Join(selfCmd, " ") + ") was not installed by npm or install.sh; nothing to install.")
 	case method.Kind == update.InstallNpm:
@@ -157,11 +164,13 @@ func runUpgrade(request upgradeRequest) error {
 		if err != nil {
 			return err
 		}
-		handover, err := installWithPackageManager(method, platform, selfExe, channel, client, progress)
+		handover, err := installWithPackageManager(method, platform, selfExe, channel, request.to, client, progress)
 		if err != nil {
 			return err
 		}
-		if handover != nil {
+		if handover != nil && request.to != "" {
+			target = serverTarget{version: request.to, command: []string{handover.entry}}
+		} else if handover != nil {
 			_ = lock.Close()
 			progress.clear()
 			return handOver(*handover, request.yes)
@@ -171,7 +180,7 @@ func runUpgrade(request upgradeRequest) error {
 		if err != nil {
 			return err
 		}
-		installed, installedBack, err := installCurl(method, platform, method.ShareDir, selfCmd, channel, client, progress)
+		installed, installedBack, err := installCurl(method, platform, method.ShareDir, selfCmd, channel, request.to, client, progress)
 		if err != nil {
 			return err
 		}
@@ -236,8 +245,15 @@ func detectedPlatform() (*update.PlatformTarget, error) {
 	return platform, nil
 }
 
-func latestRelease(method update.InstallMethod, platform *update.PlatformTarget, channel update.Channel) (update.ResolvedRelease, error) {
+func latestRelease(method update.InstallMethod, platform *update.PlatformTarget, channel update.Channel, to string) (update.ResolvedRelease, error) {
 	config := update.ReleaseConfigFor(method)
+	if to != "" && method.Kind == update.InstallNpm {
+		return update.ResolvedRelease{NpmVersion: to}, nil
+	}
+	if to != "" {
+		info := update.NewReleaseInfo(to, update.ChannelOf(to), strings.TrimRight(config.ReleasesURL, "/")+"/download/v"+to, platform)
+		return update.ResolvedRelease{Curl: &info}, nil
+	}
 	found, err := update.ResolveLatest(update.BuildHTTPClient(config.Timeout), method, channel, config, platform)
 	if err != nil {
 		return update.ResolvedRelease{}, errors.New("UpgradeFailed: " + err.Error())
@@ -258,7 +274,7 @@ func printLatest() error {
 	if err != nil {
 		return err
 	}
-	found, err := latestRelease(method, platform, update.ChannelOf(Version))
+	found, err := latestRelease(method, platform, update.ChannelOf(Version), "")
 	if err != nil {
 		return err
 	}
@@ -266,9 +282,9 @@ func printLatest() error {
 	return nil
 }
 
-func newerRelease(method update.InstallMethod, platform *update.PlatformTarget, channel update.Channel, progress *progressLine) (*update.ResolvedRelease, error) {
+func newerRelease(method update.InstallMethod, platform *update.PlatformTarget, channel update.Channel, to string, progress *progressLine) (*update.ResolvedRelease, error) {
 	progress.stage("Checking for a newer vibest…")
-	found, err := latestRelease(method, platform, channel)
+	found, err := latestRelease(method, platform, channel, to)
 	if err != nil {
 		return nil, err
 	}
@@ -299,8 +315,8 @@ func keptServer(client *api.Client) string {
 	return "no vibestd was running, and none was started"
 }
 
-func installWithPackageManager(method update.InstallMethod, platform *update.PlatformTarget, selfExe string, channel update.Channel, client *api.Client, progress *progressLine) (*handover, error) {
-	found, err := newerRelease(method, platform, channel, progress)
+func installWithPackageManager(method update.InstallMethod, platform *update.PlatformTarget, selfExe string, channel update.Channel, to string, client *api.Client, progress *progressLine) (*handover, error) {
+	found, err := newerRelease(method, platform, channel, to, progress)
 	if err != nil || found == nil {
 		return nil, err
 	}
@@ -345,8 +361,8 @@ func permissionFix(shown, output string) string {
 	return ""
 }
 
-func installCurl(method update.InstallMethod, platform *update.PlatformTarget, shareDir string, selfCmd []string, channel update.Channel, client *api.Client, progress *progressLine) (*serverTarget, *rollback, error) {
-	found, err := newerRelease(method, platform, channel, progress)
+func installCurl(method update.InstallMethod, platform *update.PlatformTarget, shareDir string, selfCmd []string, channel update.Channel, to string, client *api.Client, progress *progressLine) (*serverTarget, *rollback, error) {
+	found, err := newerRelease(method, platform, channel, to, progress)
 	if err != nil || found == nil || found.Curl == nil {
 		return nil, nil, err
 	}

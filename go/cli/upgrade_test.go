@@ -236,6 +236,31 @@ func TestUpdateHandlesDevCheckoutFlagConflictAndPinnedHTTPInstallFlows(t *testin
 	}
 }
 
+func TestUpgradeToInstallsExactlyThatVersion(t *testing.T) {
+	version := testVersion(t)
+	h := harnessWithHomeAndWorkdir(t)
+	for to, reason := range map[string]string{"998.0.0": "was not installed by npm or install.sh", "../latest": "is not a vibest version"} {
+		refused := h.run(t, []string{"upgrade", "--to", to}, "PATH=/usr/bin:/bin")
+		if refused.Code != 1 || !strings.Contains(refused.Stderr, reason) {
+			t.Fatalf("--to %s: %+v", to, refused)
+		}
+	}
+
+	layout := installCurlLayout(t, h.dir, version)
+	archiveName, archive, digest := releaseArchive(t, h.dir, "998", "998.0.0")
+	routes := releaseSource("999.0.0", nil)
+	routes["/releases/download/v998.0.0/"+archiveName] = archive
+	routes["/releases/download/v998.0.0/SHA256SUMS"] = []byte(digest + "  " + archiveName + "\n")
+	call := curlUpdate(t, h, layout, spawnFileServer(t, routes))
+	call.args = []string{"upgrade", "--to", "998.0.0"}
+	if out := call.run(t); out.Code != 0 {
+		t.Fatalf("--to: %+v", out)
+	}
+	if got := readTrimmed(t, filepath.Join(layout.share, "current")); got != "998.0.0" {
+		t.Fatalf("current: %q", got)
+	}
+}
+
 func TestUpdateRefusesVersionMismatchWithoutInstalling(t *testing.T) {
 	version := testVersion(t)
 	h := harnessWithHomeAndWorkdir(t)

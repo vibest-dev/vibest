@@ -289,10 +289,14 @@ func installOffer(target string) (string, there) {
 func environmentUpgrade(m *Matches) int {
 	id, _ := m.Value("environmentId")
 	return runVibest(m, func(client *api.Client, _ api.PingResult) (int, error) {
-		target, err := savedTarget(client, id, "EnvironmentUpgradeFailed", "run vibest upgrade on that machine")
+		peer, err := savedEnvironment(client, id)
 		if err != nil {
 			return 1, err
 		}
+		if peer.Target.Ssh == nil {
+			return upgradeOverInvite(client, peer)
+		}
+		target := peer.Target.Ssh.Destination
 		at, err := probe(target)
 		if err != nil {
 			return 1, bridgeError(err.Error())
@@ -321,13 +325,35 @@ func environmentUpgrade(m *Matches) int {
 	})
 }
 
+func upgradeOverInvite(client *api.Client, peer api.EnvironmentInfo) (int, error) {
+	behind := valueOr(peer.Version, "") != Version
+	restart := behind && isInteractive() && askConfirm("Also restart the agents running on "+peer.Name+"? They keep their conversations; a working one is interrupted and told to continue", true)
+	progress("Upgrading vibest on " + peer.Name + " to " + Version + "; that machine downloads it, which can take minutes…")
+	path := environmentPath(api.EndpointEnvironmentUpgrade, peer.EnvironmentID)
+	data, now, err := answerAs[api.EnvironmentUpgradeResponse](client.WithoutTimeout().Answer("POST", path, nil, api.EnvironmentUpgradeRequest{RestartAgents: restart}))
+	if err != nil {
+		return 1, err
+	}
+	if now.Status != api.EnvironmentInfoStatusConnected {
+		return 1, bridgeError("EnvironmentUpgradeFailed: vibest " + Version + " runs on " + peer.Name + ", which is " + string(now.Status) + ": " + valueOr(now.Why, "no reason given"))
+	}
+	if behind && !restart {
+		progress("The agents running on " + peer.Name + " were not restarted; to restart them, run vibest server restart --agents there")
+	}
+	return printAnswer(data)
+}
+
 func environmentLogin(m *Matches) int {
 	id, _ := m.Value("environmentId")
 	return runVibest(m, func(client *api.Client, _ api.PingResult) (int, error) {
-		target, err := savedTarget(client, id, "EnvironmentLoginFailed", "it needs no login; vibest environment ls says why it is not connected")
+		peer, err := savedEnvironment(client, id)
 		if err != nil {
 			return 1, err
 		}
+		if peer.Target.Ssh == nil {
+			return 1, bridgeError("EnvironmentLoginFailed: " + peer.Name + " was added by an invite code, not over ssh; it needs no login; vibest environment ls says why it is not connected")
+		}
+		target := peer.Target.Ssh.Destination
 		argv := []string{"-S", controlPath(target), "-o", "ControlMaster=auto", "-o", "ControlPersist=600", "-o", "BatchMode=no"}
 		host := target
 		if port := portTarget.FindStringSubmatch(target); port != nil {
@@ -360,18 +386,15 @@ func withoutEnv(env []string, key string) []string {
 	return kept
 }
 
-func savedTarget(client *api.Client, id, tag, instead string) (string, error) {
+func savedEnvironment(client *api.Client, id string) (api.EnvironmentInfo, error) {
 	var environments api.EnvironmentListResponse
 	if err := client.GetJSON(api.EndpointEnvironmentList.Path, &environments); err != nil {
-		return "", err
+		return api.EnvironmentInfo{}, err
 	}
 	for _, peer := range environments.Data {
 		if peer.EnvironmentID == id {
-			if peer.Target.Ssh == nil {
-				return "", bridgeError(tag + ": " + peer.Name + " was added by an invite code, not over ssh; " + instead)
-			}
-			return peer.Target.Ssh.Destination, nil
+			return peer, nil
 		}
 	}
-	return "", bridgeError(guidance("EnvironmentNotFound", "unknown environment "+strconv.Quote(id), "Run `vibest environment ls` and use a listed UUID.", "caller"))
+	return api.EnvironmentInfo{}, bridgeError(guidance("EnvironmentNotFound", "unknown environment "+strconv.Quote(id), "Run `vibest environment ls` and use a listed UUID.", "caller"))
 }

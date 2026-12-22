@@ -80,7 +80,7 @@ const declared = <Id extends string, Groups extends HttpApiGroup.Constraint>(api
   return operations
 }
 
-const STABLE = new Set(["server.ping", "server.stop"])
+const STABLE = new Set(["server.ping", "server.stop", "server.upgrade"])
 
 const spilled = JSON.parse(JSON.stringify(Schema.toJsonSchemaDocument(Spilled, { onExcessProperty: "error" }).schema))
 

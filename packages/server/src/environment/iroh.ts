@@ -277,6 +277,7 @@ export const dial = (
           ...(refused && { stop: "refused" as const }),
         }),
     ),
-    upgrade: () => `run vibest upgrade on ${name}`,
+    upgrade: (environmentId) =>
+      environmentId === undefined ? `run vibest upgrade on ${name}` : `run vibest environment upgrade ${environmentId}`,
     garbled: "install one release on both machines (vibest upgrade)",
   }))

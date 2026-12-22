@@ -88,6 +88,19 @@ case "$*" in *' -- user@host exit') exit 0;; *) exit 1;; esac
 	}
 }
 
+func TestAnEnvironmentAddedByCodeIsUpgradedByItsOwnVibestd(t *testing.T) {
+	h := newHarness(t, false)
+	peer := func(status, version string) string {
+		return `{"name":"mini","environmentId":"` + peerEnvironmentID + `","target":{"type":"iroh"},"status":"` + status + `","version":"` + version + `"}`
+	}
+	page := `{"environmentId":"` + localEnvironmentID + `","data":[` + peer("needs_upgrade", "0.0.1") + `],"cursor":{},"guests":[]}`
+	now := peer("connected", testVersion(t))
+	out, reqs := h.mockScript(t, []string{"environment", "upgrade", peerEnvironmentID}, ok200(fullPing()), ok200(page), ok200(now))
+	if out.Code != 0 || out.Stdout != now+"\n" || len(reqs) != 3 || reqs[2].Method != "POST" || reqs[2].Route != "/api/environment/"+peerEnvironmentID+"/upgrade" || reqs[2].Body != `{"restartAgents":false}` {
+		t.Fatalf("%+v %+v", out, reqs)
+	}
+}
+
 func TestEnvironmentAddressRequiresALowercaseUUIDv4(t *testing.T) {
 	h := newHarness(t, false)
 	for _, args := range [][]string{

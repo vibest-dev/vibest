@@ -7,6 +7,7 @@ import {
   EnvironmentLoad,
   EnvironmentUnavailable,
   EnvironmentNotFound,
+  EnvironmentUpgradeFailed,
   GuestNotFound,
 } from "@vibest/schema/environment"
 import { Schema } from "effect"
@@ -56,6 +57,17 @@ const endpoints = HttpApiGroup.make("server.environment").add(
     success: Environment.Info,
     error: [Forbidden, EnvironmentNotFound],
   }).pipe(described("Connect to an environment now", "agent", { here: "link" })),
+  HttpApiEndpoint.post("environment.upgrade", "/api/environment/:environmentId/upgrade", {
+    params: Schema.Struct({ environmentId: Environment.Id }),
+    payload: Environment.UpgradeInput,
+    success: Environment.Info,
+    error: [Forbidden, EnvironmentNotFound, EnvironmentUpgradeFailed],
+  }).pipe(
+    described("Upgrade an environment to this vibest's version and reconnect", "agent", {
+      here: "link",
+      description: "Answers once that environment is back on this version, which can take minutes.",
+    }),
+  ),
   HttpApiEndpoint.delete("environment.remove", "/api/environment/:environmentId", {
     params: Schema.Struct({ environmentId: Environment.Id }),
     success: Environment.Removed,
@@ -72,6 +84,6 @@ export const EnvironmentGroup = endpoints
     OpenApi.annotations({
       title: "environment",
       description:
-        "Other environments this vibestd reaches over ssh or by invite code: list, add, invite, revoke, load, connect, remove",
+        "Other environments this vibestd reaches over ssh or by invite code: list, add, invite, revoke, load, connect, upgrade, remove",
     }),
   )

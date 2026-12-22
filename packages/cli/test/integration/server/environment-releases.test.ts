@@ -1,12 +1,16 @@
 import { assert, describe, it } from "@effect/vitest"
+import { VERSION } from "@vibest/cli/fakes/fakes"
 import { MB, Net, ssh } from "@vibest/cli/fakes/machines-fakes"
 import { services } from "@vibest/cli/vibestd/platform.bun"
 import { cliHeaders } from "@vibest/client/client"
 import { withHeaders } from "@vibest/client/unix-http"
 import { newUuid } from "@vibest/core/fakes/ids"
 import { untilVirtual } from "@vibest/core/fakes/observe"
+import { RemoteStore } from "@vibest/core/remote/store"
 import { GENERATION } from "@vibest/protocol/protocol"
+import { Environment, EnvironmentUpgradeFailed } from "@vibest/schema/environment"
 import { ENVIRONMENT_ID_HEADER } from "@vibest/schema/headers"
+import type { Server } from "@vibest/schema/server"
 import { Effect } from "effect"
 import { HttpServerResponse } from "effect/http"
 
@@ -72,5 +76,59 @@ describe("M12 different releases", () => {
         yield* runsOn(same.socket)
         yield* listedAs("connected")
       }).pipe(Effect.scoped, Effect.provide(services)),
+  )
+
+  it.effect("environment.upgrade moves a B on another generation to A's version and reconnects", () =>
+    Effect.gen(function* () {
+      const net = new Net()
+      const a = yield* makeStack(net)
+      const asked: Array<Server.UpgradeInput> = []
+      let refuse: string | undefined = "no space left"
+
+      const b = {
+        id: newUuid(),
+        generation: GENERATION - 1,
+        version: "0.0.0-alpha",
+        events: true,
+        upgrade: (input: Server.UpgradeInput): Effect.Effect<void, EnvironmentUpgradeFailed> =>
+          Effect.suspend(() => {
+            asked.push(input)
+
+            if (refuse !== undefined) return Effect.fail(new EnvironmentUpgradeFailed({ message: refuse }))
+            b.version = input.version
+            b.generation = GENERATION
+
+            return Effect.void
+          }),
+      }
+
+      net.route("b-host", (yield* fakeRemoteSocket(b)).socket)
+      const environmentId = Environment.Id.make(b.id)
+      yield* a.run(
+        Effect.flatMap(RemoteStore.Service, (store) =>
+          store.addEnvironment({ name: MB, target: ssh("b-host"), environmentId }),
+        ),
+      )
+
+      const upgrade = a.cli(
+        a.raw["server.environment"]["environment.upgrade"]({
+          params: { environmentId },
+          payload: { restartAgents: true },
+        }),
+      )
+
+      const failed = yield* Effect.flip(upgrade)
+      assert.strictEqual(failed._tag, "EnvironmentUpgradeFailed")
+      assert.include(failed.message, "mb: no space left")
+      refuse = undefined
+      assert.deepInclude(yield* upgrade, { environmentId, status: "connected", version: VERSION })
+      assert.deepStrictEqual(asked, [
+        { version: VERSION, restartAgents: true },
+        { version: VERSION, restartAgents: true },
+      ])
+      b.version = "99.0.0"
+      assert.include((yield* Effect.flip(upgrade)).message, "run vibest upgrade here")
+      assert.lengthOf(asked, 2)
+    }).pipe(Effect.scoped, Effect.provide(services)),
   )
 })

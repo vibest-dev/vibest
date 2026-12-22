@@ -7,14 +7,14 @@ never edit by hand.
   `InvalidCaller`, `SessionNotFound`, `ServerStopping`, etc.), the same document vibestd serves at `GET /openapi.json`.
   `info.version` is `PROTOCOL` and `info.x-vibest-generation` is `GENERATION`. Each operation declares the request
   headers it reads as header parameters (`vibest-protocol` required where vibestd checks it; `server.ping`,
-  `server.stop` and `hook.executionEnd` are the exceptions), who may call it in `x-vibest-access` and, for an operation
+  `server.stop`, `server.upgrade` and `hook.executionEnd` are the exceptions), who may call it in `x-vibest-access` and, for an operation
   that is never sent to another environment, `x-vibest-here`. The `bearer` scheme stays optional: the Unix socket does not
   use it, and the TCP listener requires the token (`401 Unauthorized`). `info.description` names the other conditional
   failures (`403 Forbidden`, `503 ServerStopping`, `404 EnvironmentNotFound`, local `EnvironmentIncompatible` preflight versus
   peer `409 ProtocolRejected`, `EnvironmentUnavailable`). A buffered JSON 200 may take an optional `prefer` header;
   `return=minimal` can answer with the `Spilled` component instead of the success schema, which itself is unchanged;
-  `prefer` is not forwarded and the spill is written on the caller after localization. `server.ping` and `server.stop`
-  are unchanged. `vibest-directory` is raw UTF-8.
+  `prefer` is not forwarded and the spill is written on the caller after localization. `server.ping`, `server.stop`
+  and `server.upgrade` are unchanged. `vibest-directory` is raw UTF-8.
   Regenerate with `pnpm --filter @vibest/protocol contract`.
 - Wire: HTTP/1.1 over `~/.vibest/vibest.sock` (`0600`) and vibestd's TCP listener (`127.0.0.1:<port>` with `authorization: Bearer <token>`).
   Streaming endpoints (`GET /api/event`, `GET /api/remote/outbox`, `GET /api/inbox/subscribe`,

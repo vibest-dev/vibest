@@ -26,9 +26,10 @@ import {
   StableCallerMiddleware,
   StableSchemaErrorMiddleware,
 } from "@vibest/protocol/middleware"
-import { Environment } from "@vibest/schema/environment"
+import { Environment, type EnvironmentUpgradeFailed } from "@vibest/schema/environment"
 import type { EventStream } from "@vibest/schema/event-stream"
 import { Layout } from "@vibest/schema/layout"
+import type { Server } from "@vibest/schema/server"
 import { CallerGuardsLive } from "@vibest/server/gates"
 import { Effect, Layer, Stream } from "effect"
 import { Etag, HttpPlatform, HttpRouter, type HttpServerResponse } from "effect/http"
@@ -50,6 +51,7 @@ const FakeRemoteApi = HttpApi.make("fake-remote").add(ServerGroup).add(RemoteGro
 export const fakeRemoteSocket = (options: {
   readonly generation?: number | undefined
   readonly version: string
+  readonly upgrade?: (input: Server.UpgradeInput) => Effect.Effect<void, EnvironmentUpgradeFailed>
   readonly events?: boolean
   readonly id?: string
   readonly subscribe?: (id: Environment.Id) => Stream.Stream<EventStream.Item, EventDeliveryFailed>
@@ -70,6 +72,9 @@ export const fakeRemoteSocket = (options: {
           }),
         )
         .handle("server.stop", () => Effect.die("unused"))
+        .handle("server.upgrade", ({ payload }) =>
+          Effect.as((options.upgrade ?? (() => Effect.die("unused")))(payload), { version: payload.version }),
+        )
         .handle("experimental.server.concurrency", () => Effect.die("unused"))
         .handle("experimental.server.requests", () => Effect.die("unused")),
     )

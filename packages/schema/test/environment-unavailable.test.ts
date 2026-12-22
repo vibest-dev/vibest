@@ -20,14 +20,17 @@ describe("EnvironmentUnavailable", () => {
       new EnvironmentIncompatible({ environmentId, targetType, message: "another generation" }).action,
     ]
 
+    const known = `Update the side the message names (\`vibest upgrade\` here, \`vibest environment upgrade ${environmentId}\` there).`
+
     assert.deepStrictEqual(adding("ssh"), [
       "Check the SSH destination and try adding the environment again.",
       "Install the same version on the SSH destination and add the environment again.",
-      `Update the side the message names (\`vibest upgrade\` here, \`vibest environment upgrade ${environmentId}\` there).`,
+      known,
     ])
     assert.include(adding("iroh")[0], "vibest environment invite")
+    assert.strictEqual(adding("iroh")[2], known)
 
-    for (const action of adding("iroh")) assert.notMatch(action, /SSH|environment upgrade/)
+    for (const action of adding("iroh")) assert.notMatch(action, /SSH/)
   })
 
   it("no status promises a write was never sent or safe to repeat", () => {
