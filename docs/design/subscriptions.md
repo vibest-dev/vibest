@@ -2,7 +2,7 @@
 
 How the harness adapters fill a Subscription (architecture D10, §3, §8 Usage and Availability, §9), checked on
 one machine on 2026-10-31 against Claude Code 2.1.316 and Pi 1.4.0. Prototype parsers:
-`packages/core/src/subscriptions/` (not wired in). Answers open question 2 of the architecture: **an adapter
+`packages/core/src/subscriptions/` (not wired in). The source is **an adapter
 capability per harness.** No shared source exists: herdr 0.9.5 has no `agent-quota` plugin installed
 (`~/.config/herdr/plugins.json` lists only `session-label`), and none was found in the local herdr checkouts.
 

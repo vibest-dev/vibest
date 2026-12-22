@@ -3,8 +3,7 @@
 The agent runtime is where Agents' terminals live: herdr, herdr-core (`hc`) and rex today, tern and other products later. vibest owns the
 flow (who runs, where, what came back); a runtime owns the terminals in its own environment. The API is
 [`packages/plugin/src/builtin/runtime.ts`](../../packages/plugin/src/builtin/runtime.ts); `packages/runtime-herdr` is a runtime plugin
-built on it. This replaces the herdr-shaped `RuntimeClient` (architecture §10) and answers open
-question 3 (§12, §17).
+built on it.
 
 ## 1. Principles
 

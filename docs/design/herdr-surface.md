@@ -1,7 +1,6 @@
 # herdr surface for vibest (herdr 0.9.5)
 
-Findings for plan phases 4 (placement and presenter) and 9 (machines), and architecture
-§10, §11, §12, open questions 3 and 5. Checked on 2026-10-31 against the installed `herdr 0.9.5` (protocol 22)
+Findings for placement, the presenter and machines (architecture §10, §11, §12, §17). Checked on 2026-10-31 against the installed `herdr 0.9.5` (protocol 22)
 and the herdr source at tag `v0.9.5` (`/tmp/github.com/herdrdev/herdr`, docs in
 `docs/next/website/src/content/docs/`).
 
@@ -14,7 +13,7 @@ Testing note: inside herdr the shell has `HERDR_SOCKET_PATH` set, and the herdr 
 pass `--session`. (This happened once during this study and was reverted at once: `plugin unlink vibest` on the
 default server, the empty `plugins/config/vibest` directory removed, no plugin command ran.)
 
-## 1. Placement (phase 4)
+## 1. Placement
 
 | Question                                                                             | Answer                                                                                                                                                                                                                                           | Evidence                                                                                                                   |
 | ------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------- |
@@ -52,7 +51,7 @@ Notifications (`notification.show { title, body, position, sound: none|done|requ
 characters, body to 240. Verified: with no attached client herdr answers `{"shown": false, "reason":
 "no_foreground_client"}`, so vibest must not treat a notification as delivered.
 
-Agent view (`agent.view.set { source, filter, sort }`, open question 5): documented. One view per server; a
+Agent view (`agent.view.set { source, filter, sort }`, the open question of §17): documented. One view per server; a
 set atomically replaces the previous one whatever its owner; plugins must use `source = "plugin:<id>"`; the view
 ends when cleared, replaced, the plugin is disabled, or the server exits. `agent.view.clear` can be guarded by
 source. Filters can use `{"token": "run"}`, so "this Run" is expressible.
@@ -120,7 +119,7 @@ Install and enable (documented; never run against the user's config):
   and works with no server running. `link` creates `plugins/config/<id>` and `plugins/state/<id>`.
 - `enable`, `disable`, `unlink`, `uninstall`, `list`, `action list|invoke`, `log list`, `pane open|focus|close`.
 
-## 3. Machines (phase 9, open question 3)
+## 3. Machines
 
 Verified read-only against the user's saved machines (`herdr machine status --json`: both reachable):
 
@@ -177,7 +176,7 @@ need its own cleanup. Because env is lost on restart, the agent's identity must 
 - workspace: tokens `project`, `runs` (live Run count);
 - `notification.show` on results, `blocked`, limits, reading `shown`; when `false`, rely on the sidebar state;
 - republish all metadata on vibestd start, since herdr restores none of it;
-- agent view (open question 5): set only on an explicit user action (`plugin:vibest` source), clear with the
+- agent view (§17): set only on an explicit user action (`plugin:vibest` source), clear with the
   source guard, never set automatically; it is a shared single slot.
 
 **Machines.** Keep herdr labels, machine IDs and SSH profiles at the runtime boundary. Vibest routes by the
