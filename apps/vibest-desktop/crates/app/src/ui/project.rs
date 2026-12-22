@@ -112,7 +112,7 @@ fn session_tab(session: &Session, group: &ProjectGroup, active: bool, cx: &mut C
 fn terminal(desktop: &Desktop, group: &ProjectGroup, cx: &mut Context<Desktop>) -> AnyElement {
     let p = palette(cx);
     let selected = desktop.selected_session(group);
-    let mut shown = Desktop::tabs_of(group);
+    let mut shown: Vec<&Session> = group.tops.iter().collect();
     // A subagent an attention item opened gets a tab of its own while it is selected.
     if let Some(session) = selected.filter(|s| !shown.iter().any(|t| t.key() == s.key())) {
         shown.push(session);

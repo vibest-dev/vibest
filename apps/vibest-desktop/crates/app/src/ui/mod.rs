@@ -257,14 +257,6 @@ impl Desktop {
         Some((group, tab, self.project.as_ref()?))
     }
 
-    /// The sessions a project shows as tabs: its top-level sessions in herdr's terminals, else every top-level one.
-    fn tabs_of(group: &ProjectGroup) -> Vec<&Session> {
-        match group.tops.is_empty() {
-            false => group.tops.iter().collect(),
-            true => group.sessions.iter().filter(|s| s.parent.is_none()).collect(),
-        }
-    }
-
     /// The selected session of a project: the one chosen last (a tab, or the session an attention item opened, which
     /// may be a subagent), else its first tab.
     fn selected_session<'g>(&self, group: &'g ProjectGroup) -> Option<&'g Session> {
@@ -273,7 +265,7 @@ impl Desktop {
             .sessions
             .iter()
             .find(|s| chosen == Some(&s.key()))
-            .or_else(|| Self::tabs_of(group).first().copied())
+            .or_else(|| group.tops.first())
     }
 
     fn select_session(&mut self, group_key: String, session_key: String, cx: &mut Context<Self>) {

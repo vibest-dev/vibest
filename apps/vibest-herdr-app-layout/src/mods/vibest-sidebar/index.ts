@@ -1,9 +1,9 @@
-import { projectGroups } from "@vibest/state/project-groups"
 import { ScrollHandle } from "gpui-base"
 import { type AsyncContext, type Context, div, type Element, View } from "gpui-kit"
 import { nextCommand } from "herdr"
 
 import { processContextAction } from "../../shared/context-menu.ts"
+import { projectGroups } from "../../shared/hc-tabs.ts"
 import { isKeyCopy } from "../../shared/key-copy.ts"
 import { followPendingLaunch, followProjects, followSpace, hubPage } from "../../shared/session-ui.ts"
 import { switcherClosed } from "../../shared/switcher-signal.ts"

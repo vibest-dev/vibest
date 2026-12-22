@@ -14,6 +14,7 @@ import { harnessListsOf, issuesOf, type Lists, placed, repliesOf, viewOf } from 
 import type { AsyncContext } from "gpui-kit"
 import { appHome, home, readTextFile, setShared, shared, terminals } from "herdr"
 
+import { leadingInHc } from "./hc-tabs.ts"
 import { httpClient } from "./http-client.ts"
 import type { HubAutomation, HubLists } from "./hub-data.ts"
 import { refusalFrom, VibestdError } from "./refusal.ts"
@@ -245,7 +246,7 @@ export class SharedVibestState {
 
     if (raw !== this.raw) {
       this.raw = raw
-      this.value = viewOf(raw, CONNECTING)
+      this.value = leadingInHc(viewOf(raw, CONNECTING))
     }
 
     return placed(this.value, sessionTerminals())

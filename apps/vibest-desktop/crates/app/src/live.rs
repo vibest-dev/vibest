@@ -1,21 +1,20 @@
-//! The connection to vibestd, as the web's LiveStore and its query invalidation do it (apps/vibest-web/src/live.ts,
-//! queries.ts): subscribe to the event stream, read the inventory, read an environment's lists on its
-//! `server.connected`, apply events through the state port, apply `attention.updated` and `automation.*` rows to
-//! their reads, and on
-//! stream end show "Reconnecting to vibest…", wait and start again. Each change is published as a shared [`Snapshot`];
-//! an event that changes nothing publishes nothing.
-//!
-//! Events are taken from the stream one at a time and a read is awaited before the next event is taken, so events that
-//! arrive during a read wait in the stream and apply after it, in order: the hold-and-apply rule of `ListOrder`.
+//! The connection to vibestd, as herdr-app's VibestFeed keeps it: subscribe to the event stream, read the inventory,
+//! read a machine's lists and rows on its `server.connected`, apply events in `ListOrder` order (a machine's events wait
+//! for its read), and on stream end show "Reconnecting to vibest…", wait and start again. Every read runs in its own
+//! task, so a machine that is slow or fails is read again alone while the events of the others go on. Each change is
+//! published as a shared [`Snapshot`]; an event that changes nothing publishes nothing.
 
 use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use tokio::sync::{Notify, watch};
+use tokio::task::JoinSet;
 use vibest_api::types::{AttentionInfo, AttentionInfoResolvedAt, AutomationInfo, Event, IssueInfo};
 use vibest_state::Watched;
-use vibest_state::watch::{RECONNECTING, apply_event, apply_lists, empty_state, with_inventory};
+use vibest_state::watch::{
+    ListOrder, ListRead, Lists, RECONNECTING, apply_event, empty_state, lists_read, with_inventory,
+};
 
 use crate::api::{Api, Error, EventSource};
 
@@ -37,7 +36,8 @@ pub enum Problem {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Snapshot {
     pub state: Watched,
-    pub attention: HashMap<ProjectKey, Vec<AttentionInfo>>,
+    /// By environment id.
+    pub attention: HashMap<String, Vec<AttentionInfo>>,
     pub issues: HashMap<ProjectKey, Vec<IssueInfo>>,
     /// By environment id.
     pub automations: HashMap<String, Vec<AutomationInfo>>,
@@ -73,6 +73,50 @@ fn problem_of(error: &Error) -> Option<Problem> {
     }
 }
 
+/// What one machine answers on its `server.connected`.
+struct Machine {
+    lists: Lists,
+    attention: Vec<AttentionInfo>,
+    automations: Vec<AutomationInfo>,
+    issues: Vec<(ProjectKey, Vec<IssueInfo>)>,
+}
+
+/// A read that ended.
+enum Done {
+    Machine(ListRead, Result<Box<Machine>, Error>),
+    Issues(ProjectKey, Result<Vec<IssueInfo>, Error>),
+}
+
+/// The reads of one event stream; they end with it.
+type Reads = JoinSet<Done>;
+
+/// `reread` takes the machine's place in this one's runtimes from a new inventory.
+async fn read_machine<A: Api>(api: &A, environment_id: &str, local: bool, reread: bool) -> Result<Box<Machine>, Error> {
+    let mut lists = api.lists(environment_id, local).await?;
+    if reread {
+        lists.peer = api
+            .inventory()
+            .await?
+            .environments
+            .into_iter()
+            .find(|e| e.environment_id.as_str() == environment_id);
+    }
+    let attention = api.attention(environment_id).await?;
+    let automations = api.automations(environment_id).await?;
+    let mut issues = vec![];
+    for project in &lists.projects {
+        let project_id = project.project_id.to_string();
+        let listed = api.issues(environment_id, &project_id).await?;
+        issues.push(((environment_id.to_string(), project_id), listed));
+    }
+    Ok(Box::new(Machine {
+        lists,
+        attention,
+        automations,
+        issues,
+    }))
+}
+
 pub struct Live<A> {
     api: A,
     retry: Duration,
@@ -81,7 +125,7 @@ pub struct Live<A> {
     publish: watch::Sender<Arc<Snapshot>>,
 }
 
-impl<A: Api> Live<A> {
+impl<A: Api + Clone + 'static> Live<A> {
     /// `wake` cuts the wait before the next attempt short, after vibest was started.
     pub fn new(api: A, retry: Duration, wake: Arc<Notify>) -> (Self, watch::Receiver<Arc<Snapshot>>) {
         let (publish, receive) = watch::channel(Arc::default());
@@ -99,7 +143,7 @@ impl<A: Api> Live<A> {
         self.publish.send_replace(Arc::new(self.snapshot.clone()));
     }
 
-    /// Runs until every receiver is gone.
+    /// Runs until every receiver is gone, on a `LocalSet`.
     pub async fn run(mut self) {
         while !self.publish.is_closed() {
             match self.api.subscribe().await {
@@ -113,56 +157,123 @@ impl<A: Api> Live<A> {
     }
 
     async fn follow(&mut self, mut events: A::Events) {
+        let mut order = ListOrder::default();
+        let mut reads = Reads::new();
         let mut ready = false;
-        while let Some(Ok(event)) = events.next().await {
-            let mut changed = !ready;
-            if !ready {
-                match self.api.inventory().await {
-                    Ok(inventory) => {
-                        with_inventory(&mut self.snapshot.state, &inventory.local, &inventory.environments);
-                        self.snapshot.problem = None;
-                        ready = true;
+        loop {
+            let changed = tokio::select! {
+                event = events.next() => {
+                    let Some(Ok(event)) = event else { return };
+                    let mut changed = !ready;
+                    if !ready {
+                        match self.api.inventory().await {
+                            Ok(inventory) => {
+                                with_inventory(&mut self.snapshot.state, &inventory.local, &inventory.environments);
+                                self.snapshot.problem = None;
+                                ready = true;
+                            }
+                            Err(error) => {
+                                self.snapshot.problem = problem_of(&error);
+                                return;
+                            }
+                        }
                     }
-                    Err(error) => {
-                        self.snapshot.problem = problem_of(&error);
-                        return;
+                    let arrival = order.arrive(event);
+                    for event in &arrival.apply {
+                        changed |= self.apply_rows(event, &mut reads);
+                        changed |= apply_event(&mut self.snapshot.state, event, now());
                     }
+                    if let Some(read) = arrival.read {
+                        self.read(read, &mut reads);
+                    }
+                    changed
                 }
-            }
-            match self.arrive(event).await {
-                Some(arrived) => changed |= arrived,
-                None => return,
-            }
+                Some(done) = reads.join_next() => {
+                    self.settle(done.expect("a read does not panic"), &mut order, &mut reads)
+                }
+            };
             if changed {
                 self.send();
             }
         }
     }
 
-    /// Applies one event: whether it changed the snapshot, or None when a read failed and the stream should start again.
-    async fn arrive(&mut self, event: Event) -> Option<bool> {
-        match &event {
-            Event::ServerConnected(e) => return self.read(&e.environment_id).await.then_some(true),
-            Event::ProjectUpdated(e) => {
-                let (environment_id, project_id) = (e.environment_id.as_str(), e.data.project.project_id.as_str());
-                // A project added after its environment's lists were read (`vibest project add`).
-                let key = (environment_id.to_string(), project_id.to_string());
-                if !self.snapshot.issues.contains_key(&key) {
-                    self.read_issues(environment_id, project_id).await;
+    /// Reads one machine; a failed read ends after the wait before the next one.
+    fn read(&self, read: ListRead, reads: &mut Reads) {
+        let state = &self.snapshot.state;
+        let local = state.local_environment_id.as_ref() == Some(&read.environment_id);
+        let peer = state
+            .environments
+            .iter()
+            .find(|e| e.environment_id.as_str() == read.environment_id);
+        let reread = !local && peer.is_none_or(|p| p.here.is_none() || !vibest_state::is_connected(p));
+        let (api, retry) = (self.api.clone(), self.retry);
+        reads.spawn_local(async move {
+            let machine = read_machine(&api, &read.environment_id, local, reread).await;
+            if machine.is_err() {
+                tokio::time::sleep(retry).await;
+            }
+            Done::Machine(read, machine)
+        });
+    }
+
+    /// Applies a read that ended, then the events that waited for it: whether it changed the snapshot.
+    fn settle(&mut self, done: Done, order: &mut ListOrder, reads: &mut Reads) -> bool {
+        match done {
+            Done::Machine(read, Ok(machine)) => {
+                let Some(held) = order.settle(&read) else { return false };
+                let Machine {
+                    lists,
+                    attention,
+                    automations,
+                    issues,
+                } = *machine;
+                lists_read(&mut self.snapshot.state, &read, &lists, &held, now());
+                self.snapshot.issues.extend(issues);
+                self.snapshot.attention.insert(read.environment_id.clone(), attention);
+                self.snapshot.automations.insert(read.environment_id, automations);
+                for event in &held {
+                    self.apply_rows(event, reads);
                 }
+                true
+            }
+            Done::Machine(read, Err(_)) => {
+                if order.current(&read) {
+                    self.read(read, reads);
+                }
+                false
+            }
+            Done::Issues(key, Ok(issues)) => {
+                self.snapshot.issues.insert(key, issues);
+                true
+            }
+            Done::Issues(_, Err(_)) => false,
+        }
+    }
+
+    /// Applies an event to the rows read beside the state: whether it changed them.
+    fn apply_rows(&mut self, event: &Event, reads: &mut Reads) -> bool {
+        match event {
+            Event::ProjectUpdated(e) => {
+                // A project added after its environment's lists were read (`vibest project add`).
+                let key = (e.environment_id.to_string(), e.data.project.project_id.to_string());
+                if !self.snapshot.issues.contains_key(&key) {
+                    let api = self.api.clone();
+                    reads.spawn_local(async move {
+                        let issues = api.issues(&key.0, &key.1).await;
+                        Done::Issues(key, issues)
+                    });
+                }
+                false
             }
             Event::AttentionUpdated(e) => {
                 let item = &e.data.attention;
-                let list = self
-                    .snapshot
-                    .attention
-                    .entry((e.environment_id.to_string(), item.project_id.to_string()))
-                    .or_default();
+                let list = self.snapshot.attention.entry(e.environment_id.to_string()).or_default();
                 list.retain(|each| each.attention_id != item.attention_id);
                 if matches!(item.resolved_at, AttentionInfoResolvedAt::Null) {
                     list.insert(0, item.clone());
                 }
-                return Some(true);
+                true
             }
             Event::AutomationUpdated(e) => {
                 let item = &e.data.automation;
@@ -175,72 +286,15 @@ impl<A: Api> Live<A> {
                     Some(each) => *each = item.clone(),
                     None => list.push(item.clone()),
                 }
-                return Some(true);
+                true
             }
             Event::AutomationRemoved(e) => {
                 if let Some(list) = self.snapshot.automations.get_mut(e.environment_id.as_str()) {
                     list.retain(|each| each.automation_id != e.data.automation_id);
                 }
-                return Some(true);
+                true
             }
-            _ => {}
-        }
-        Some(apply_event(&mut self.snapshot.state, &event, now()))
-    }
-
-    /// One environment's lists, then its projects' attention and issues.
-    async fn read(&mut self, environment_id: &str) -> bool {
-        let state = &self.snapshot.state;
-        let local = state.local_environment_id.as_deref() == Some(environment_id);
-        let peer = state
-            .environments
-            .iter()
-            .find(|e| e.environment_id.as_str() == environment_id);
-        let reread = !local && peer.is_none_or(|p| p.here.is_none() || !vibest_state::is_connected(p));
-        let mut lists = match self.api.lists(environment_id, local).await {
-            Ok(lists) => lists,
-            Err(_) => return false,
-        };
-        if reread {
-            match self.api.inventory().await {
-                Ok(inventory) => {
-                    lists.peer = inventory
-                        .environments
-                        .into_iter()
-                        .find(|e| e.environment_id.as_str() == environment_id)
-                }
-                Err(_) => return false,
-            }
-        }
-        apply_lists(&mut self.snapshot.state, environment_id, &lists, now());
-        let projects: Vec<String> = lists.projects.iter().map(|p| p.project_id.to_string()).collect();
-        for project_id in projects {
-            self.refresh_attention(environment_id, &project_id).await;
-            self.read_issues(environment_id, &project_id).await;
-        }
-        self.read_automations(environment_id).await;
-        true
-    }
-
-    async fn read_automations(&mut self, environment_id: &str) {
-        if let Ok(automations) = self.api.automations(environment_id).await {
-            self.snapshot.automations.insert(environment_id.into(), automations);
-        }
-    }
-
-    async fn read_issues(&mut self, environment_id: &str, project_id: &str) {
-        if let Ok(issues) = self.api.issues(environment_id, project_id).await {
-            self.snapshot
-                .issues
-                .insert((environment_id.into(), project_id.into()), issues);
-        }
-    }
-
-    async fn refresh_attention(&mut self, environment_id: &str, project_id: &str) {
-        if let Ok(attention) = self.api.attention(environment_id, project_id).await {
-            self.snapshot
-                .attention
-                .insert((environment_id.into(), project_id.into()), attention);
+            _ => false,
         }
     }
 }
