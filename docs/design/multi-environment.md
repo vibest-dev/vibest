@@ -319,6 +319,7 @@ started on A, but a link back to its own creator grants no such right. A failed 
 - A message that was accepted and then fails goes back to the session that sent it, by environment UUID and session ID,
   as a notice in the outbox of the environment where it failed. Only an environment that has connected there reads that
   outbox: when the message failed on A and B has never connected to A, the notice goes to the failed session's creator.
+  A root session has no creator, so then nobody is told.
 
 ## Lists and events
 
