@@ -292,7 +292,10 @@ export default class PanelTabs extends View {
       .id("panel-tab-space")
       .on_mouse_move((event, cx) => {
         this.pointer = event.local_position.x / Number(settings().zoom ?? 1)
-        cx.notify()
+
+        const { hovered } = panelTabStrip(this.stripWidth, tabs.length, this.scroll.offset().x, null, this.pointer)
+
+        if (hovered !== this.hovered) cx.notify()
       })
       .on_scroll_wheel((event, cx) => {
         if (event.local_position) this.pointer = event.local_position.x / Number(settings().zoom ?? 1)

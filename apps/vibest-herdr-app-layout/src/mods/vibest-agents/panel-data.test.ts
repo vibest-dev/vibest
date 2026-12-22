@@ -128,9 +128,17 @@ describe("panel-data", () => {
 
     expect(
       issueResults(issues, links, filter).groups.map(
-        (g) => `${g.status}:${g.rows.map((t) => t.issue.number).join(",")}`,
+        (g) => `${g.status}:${g.folded ? `${g.count} folded` : g.rows.map((t) => t.issue.number).join(",")}`,
       ),
-    ).toEqual(["in_review:3", "blocked:5", "in_progress:4,8", "todo:6", "backlog:2", "done:1", "canceled:7"])
+    ).toEqual([
+      "in_review:3",
+      "blocked:5",
+      "in_progress:4,8",
+      "todo:6",
+      "backlog:2",
+      "done:1 folded",
+      "canceled:1 folded",
+    ])
     expect(openIssueCount(issues)).toBe(6)
   })
 
@@ -374,15 +382,14 @@ it("keeps empty columns and folds them and closed issues until shown", () => {
   const { groups } = issueResults(issues, links, { ...filter, view: "board" })
   expect(groups.filter((g) => g.rows.length).map((g) => [g.status, g.rows.map((row) => row.issue.number)])).toEqual([
     ["todo", [2]],
-    ["done", [1, 3]],
   ])
-  expect(groups.filter((g) => g.folded).map((g) => g.status)).toEqual([
-    "in_review",
-    "blocked",
-    "in_progress",
-    "backlog",
-    "done",
-    "canceled",
+  expect(groups.filter((g) => g.folded).map((g) => [g.status, g.count])).toEqual([
+    ["in_review", 0],
+    ["blocked", 0],
+    ["in_progress", 0],
+    ["backlog", 0],
+    ["done", 2],
+    ["canceled", 0],
   ])
 
   const shown = issueResults(issues, links, {
@@ -391,7 +398,9 @@ it("keeps empty columns and folds them and closed issues until shown", () => {
     flipped: new Set(["column-done", "column-todo"]),
   })
 
-  expect(shown.groups.filter((g) => !g.folded).map((g) => g.status)).toEqual(["done"])
+  expect(shown.groups.filter((g) => !g.folded).map((g) => [g.status, g.rows.map((row) => row.issue.number)])).toEqual([
+    ["done", [1, 3]],
+  ])
 })
 
 describe("focusCardTarget", () => {

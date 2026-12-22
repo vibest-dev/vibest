@@ -70,7 +70,7 @@ fonts, sizes, theme, colors and appearance. The vibest themes are optional; pick
 ```
 
 Settings > Look > Marks (`settings.json` `layouts.vibest.space_marks`, as in herdr's own layout) marks projects and
-spaces with a color dot (default) or a colored square with letters; a project's favicon shows in the letter style.
+spaces with a color dot (default) or a colored square with letters; a project's favicon is looked for and shown only in the letter style.
 The layout is titled Vibest in herdr-app's layout list.
 
 ## Layout
@@ -195,7 +195,13 @@ project's recorded owners (`worktree.list`), so stopped and archived sessions ca
 worktree shows its folder instead; picking a row still selects its exact checkout path. Local branches no worktree
 has checked out follow the worktrees and show only their commits. The list groups a checkout's changes into Staged,
 Unstaged (new files included) and the branch's commits ahead of its base: local `main`, else `origin`'s default
-branch, else `origin/main`; without any of them the panel says the comparison is unavailable.
+branch, else `origin/main`; without any of them the panel says the comparison is unavailable. While files change in a
+checkout on this machine, the panel reads it again every 2 to 3 seconds.
+
+Overview, Files, Changes and PRs read git, folders and GitHub only while their tab is on screen and the window is visible
+(`panelShows` in `panel-tabs.ts`); Spaces reads git and the machines only while the window is visible, and notes which
+repositories on this machine changed meanwhile. When a tab or the window comes back, whatever is due or has changed is
+read at once.
 
 The Agents panel reads the shown project's issues, project info (`issue.list`, `project.current`) and notes when the
 shown project changes, one of the panel's own tabs is opened, the project itself changes, or the connection to vibestd
