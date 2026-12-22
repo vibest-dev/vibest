@@ -37,7 +37,7 @@ import { SessionLocks } from "./locks.ts"
 import { RunCoordinator } from "./run-coordinator.ts"
 import { Sends } from "./sends.ts"
 import { SessionStore, requireSession } from "./store.ts"
-import { HANDOFF_UNPROVED, type Into, Typed } from "./typed.ts"
+import { type Into, Typed } from "./typed.ts"
 
 export * as Delivery from "./delivery.ts"
 
@@ -56,7 +56,7 @@ export const make = Effect.gen(function* () {
   const { interruptAgent } = yield* Executions.Service
   const typed = yield* Typed.Service
   const exits = yield* Exits.Service
-  const { notice, taskInput } = yield* Launcher.Service
+  const { taskInput } = yield* Launcher.Service
   const { send, admit } = yield* Sends.Service
   const reactor = yield* Reactor.make
   const { locked } = locks
@@ -78,12 +78,7 @@ export const make = Effect.gen(function* () {
 
     if (task !== undefined) {
       const first = yield* taskInput(session, task.text)
-
-      const notStarted = yield* into(first.text, first.onHandover)
-
-      if (notStarted === HANDOFF_UNPROVED) return
-
-      if (notStarted) yield* notice(session, notStarted)
+      yield* into(first.text, first.onHandover)
 
       return
     }
@@ -142,11 +137,11 @@ export const make = Effect.gen(function* () {
       if (stuck.length > 0 && session !== undefined) yield* inbox.undelivered(session, stuck, errorMessage(cause))
     })
 
-  type Wake = { readonly rows: ReadonlySet<number>; readonly ended: boolean }
+  type Wake = { readonly rows: ReadonlySet<number>; readonly queued: boolean }
 
   const due = (id: Session.Id, wake: Wake) =>
     Effect.gen(function* () {
-      if (wake.ended && (yield* inboxStore.hasQueued(id))) return true
+      if (wake.queued && (yield* inboxStore.hasQueued(id))) return true
 
       return wake.rows.size > 0 && (yield* inboxStore.pendingInbox(id)).some((r) => wake.rows.has(r.id))
     })
@@ -161,8 +156,13 @@ export const make = Effect.gen(function* () {
 
   const wakes = yield* RunCoordinator.make<string, Wake>({
     drain: (id, wake) => deliverWoken(Session.Id.make(id), wake),
-    merge: (pending, next) => ({ rows: new Set([...pending.rows, ...next.rows]), ended: pending.ended || next.ended }),
+    merge: (pending, next) => ({
+      rows: new Set([...pending.rows, ...next.rows]),
+      queued: pending.queued || next.queued,
+    }),
   })
+
+  const wake = (id: string) => wakes.wake(id, { rows: new Set(), queued: true })
 
   const interrupt = Effect.fn("Delivery.interrupt")(function* (id: Session.Id, only?: number, actor?: Actor) {
     const known = yield* requireSession(sessionStore, id)
@@ -239,13 +239,13 @@ export const make = Effect.gen(function* () {
 
   yield* reactor.on(
     [SessionEvent.ExecutionCompleted, SessionEvent.ExecutionInterrupted, SessionEvent.ExecutionUnresolved],
-    (event) => wakes.wake(event.data.sessionId, { rows: new Set(), ended: true }),
+    (event) => wake(event.data.sessionId),
   )
   yield* reactor.on([SessionEvent.InboxEnqueued], (event) =>
-    wakes.wake(event.data.sessionId, { rows: new Set([event.data.messageId]), ended: false }),
+    wakes.wake(event.data.sessionId, { rows: new Set([event.data.messageId]), queued: false }),
   )
 
-  return { deliverQueued, send, admit, interrupt, userPrompt, refused }
+  return { deliverQueued, wake, send, admit, interrupt, userPrompt, refused }
 })
 
 export type Interface = Effect.Success<typeof make>

@@ -3,7 +3,7 @@ import { sessionLabel } from "@vibest/schema/id"
 import { SessionLaunchFailed, NotReady } from "@vibest/schema/session"
 import { canonicalTarget } from "@vibest/schema/terminal"
 import { LayerNode } from "@vibest/util/layer-node"
-import { Context, Data, Duration, Effect, Layer, Option, Predicate, Ref } from "effect"
+import { Context, Duration, Effect, Layer, Option, Ref } from "effect"
 
 import { awaitEvent, awaitOn, Bus, type BusEvent, TerminalExited } from "../bus.ts"
 import { type SessionRow, harnessIdOf } from "../database/rows.ts"
@@ -14,22 +14,11 @@ import { alive, type Runtime, type Terminal } from "../runtime/registry.ts"
 import { SessionLive } from "./live.ts"
 import { Screen } from "./screen.ts"
 import { SessionStore } from "./store.ts"
-import { notReadyMessage, READY_TIMEOUT, STARTUP_DIALOG_POLL, Typed } from "./typed.ts"
+import { notReadyMessage, Pickup, READY_TIMEOUT, STARTUP_DIALOG_POLL, Typed } from "./typed.ts"
 
 export * as Executions from "./executions.ts"
 
 export const STOP_WAIT = Duration.seconds(10)
-
-export type Pickup = Data.TaggedEnum<{
-  Taken: {}
-  Exited: {}
-  NotStarted: { readonly message: string }
-}>
-
-export const Pickup = Data.taggedEnum<Pickup>()
-
-export const notStartedMessage = (pickup: Pickup) =>
-  Predicate.isTagged(pickup, "NotStarted") ? pickup.message : undefined
 
 const sameTerminal = (a: Terminal, b: Terminal) => canonicalTarget(a) === canonicalTarget(b)
 
