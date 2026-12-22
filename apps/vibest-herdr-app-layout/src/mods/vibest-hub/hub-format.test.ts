@@ -10,12 +10,16 @@ import {
   attentionTarget,
   chosenAttention,
   durationText,
-  groupAttention,
+  groupByProject,
   issueUpdate,
   lastReplyId,
   nextRun,
   triggerLabel,
   oneLine,
+  automationMeta,
+  automationsInOrder,
+  fenced,
+  targetText,
 } from "./hub-format.ts"
 
 const MINUTE = 60_000
@@ -152,7 +156,7 @@ it("describes a code automation by its file", () => {
 
 it("groups open items under the project they belong to, keeping their order", () => {
   const groups = [group("web", "Web", "env_local", "prj_1"), group("api", "API", "env_mini", "prj_2")]
-  const sections = groupAttention([ask("a", "prj_1"), ask("b", "prj_2", "env_mini"), ask("c", "prj_1")], groups)
+  const sections = groupByProject([ask("a", "prj_1"), ask("b", "prj_2", "env_mini"), ask("c", "prj_1")], groups)
 
   expect(sections.map((s) => [s.group?.label, s.items.map((i) => i.attentionId)])).toEqual([
     ["Web", ["a", "c"]],
@@ -225,5 +229,34 @@ describe("issueUpdate", () => {
     const item = { ...ask("att_1", "prj_1"), issueId: "iss_1" }
 
     expect(issueUpdate([update("iss_1", "in_progress", "env_other")], item)).toBeNull()
+  })
+})
+
+describe("automation detail text", () => {
+  it("lists active automations first, then paused, then done", () => {
+    const list = [
+      automation({ automationId: "aut_done", status: "done" }),
+      automation({ automationId: "aut_paused", status: "paused" }),
+      automation({ automationId: "aut_active" }),
+    ]
+
+    expect(automationsInOrder(list).map((a) => a.automationId)).toEqual(["aut_active", "aut_paused", "aut_done"])
+  })
+
+  it("says when an active one runs next, and when a done one last ran", () => {
+    expect(automationMeta(automation({ nextDueAt: 10 * MINUTE }), 0)).toBe("Every 5 minutes · in 10m")
+    expect(automationMeta(automation({ status: "done", lastRunAt: 0 }), 3 * MINUTE)).toBe("Done · ran 3m ago")
+  })
+
+  it("names where each run goes", () => {
+    expect(targetText(automation({ target: { type: "run", agent: "reviewer" } }))).toBe(
+      "Starts a new reviewer session each run",
+    )
+    expect(targetText(automation({}))).toBeNull()
+  })
+
+  it("fences code with a fence longer than any backticks inside it", () => {
+    expect(fenced("a ``` b", "js")).toBe("````js\na ``` b\n````")
+    expect(fenced("plain")).toBe("```\nplain\n```")
   })
 })

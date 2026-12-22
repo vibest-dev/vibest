@@ -58,23 +58,30 @@ export const oneLine = (text: string): string => text.replace(/\s+/g, " ").trim(
 export const actionText = ({ action }: HubAutomation): string =>
   action.type === "prompt" ? oneLine(action.prompt) : (action.codeFile ?? "Code")
 
-export interface AttentionGroup {
+interface Placed {
+  readonly environmentId: string
+  readonly projectId: string
+}
+
+export interface ProjectSection<T extends Placed> {
   readonly key: string
   readonly group: ProjectGroup | null
-  readonly items: readonly VibestAttention[]
+  readonly items: readonly T[]
 }
+
+export type AttentionGroup = ProjectSection<VibestAttention>
 
 const placeKey = (environmentId: string, projectId: string): string => `${environmentId}:${projectId}`
 
-export const groupAttention = (
-  items: readonly VibestAttention[],
+export const groupByProject = <T extends Placed>(
+  items: readonly T[],
   groups: readonly ProjectGroup[],
-): AttentionGroup[] => {
+): ProjectSection<T>[] => {
   const groupOf = new Map(
     groups.flatMap((g) => g.members.map((m) => [placeKey(m.environmentId, m.project.project.projectId), g] as const)),
   )
 
-  const byKey = new Map<string, { group: ProjectGroup | null; items: VibestAttention[] }>()
+  const byKey = new Map<string, { group: ProjectGroup | null; items: T[] }>()
 
   for (const item of items) {
     const group = groupOf.get(placeKey(item.environmentId, item.projectId)) ?? null
@@ -88,7 +95,10 @@ export const groupAttention = (
   return [...byKey].map(([key, value]) => ({ key, ...value }))
 }
 
-export const attentionTarget = (group: ProjectGroup, item: VibestAttention): SessionOrStart => {
+export const attentionTarget = (
+  group: ProjectGroup,
+  item: Placed & { readonly sessionId: string | null },
+): SessionOrStart => {
   const here = group.sessions.filter(
     (s) =>
       s.session.environmentId === item.environmentId && s.session.projectId === item.projectId && s.address !== null,
@@ -118,3 +128,37 @@ export const lastReplyId = (replies: readonly SessionReply[], ref: SessionRef): 
 
 export const issueUpdate = (updates: readonly IssueUpdate[], item: VibestAttention): IssueUpdate | null =>
   updates.find((u) => u.environmentId === item.environmentId && u.issueId === item.issueId) ?? null
+
+const STATUS_RANK = new Map<HubAutomation["status"], number>([
+  ["active", 0],
+  ["paused", 1],
+  ["done", 2],
+])
+
+export const automationsInOrder = (automations: readonly HubAutomation[]): HubAutomation[] =>
+  [...automations].sort((a, b) => STATUS_RANK.get(a.status)! - STATUS_RANK.get(b.status)!)
+
+export const automationMeta = (automation: HubAutomation, now: number): string => {
+  if (automation.status === "active") return `${triggerLabel(automation.trigger)} · ${nextRun(automation, now)}`
+
+  if (automation.status === "paused") return `Paused · ${triggerLabel(automation.trigger)}`
+
+  return automation.lastRunAt === undefined ? "Done" : `Done · ran ${relativeTime(automation.lastRunAt, now)} ago`
+}
+
+export const targetText = (automation: HubAutomation): string | null => {
+  if (automation.invalidTarget !== undefined) return `Can't send: ${automation.invalidTarget}`
+
+  if (automation.target === undefined) return null
+
+  return automation.target.type === "send"
+    ? `Sends to session ${automation.target.sessionId}`
+    : `Starts a new ${automation.target.agent} session each run`
+}
+
+export const fenced = (text: string, language = ""): string => {
+  const longest = Math.max(0, ...[...text.matchAll(/`+/g)].map((m) => m[0].length))
+  const fence = "`".repeat(Math.max(3, longest + 1))
+
+  return `${fence}${language}\n${text}\n${fence}`
+}
