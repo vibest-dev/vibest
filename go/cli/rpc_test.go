@@ -1,6 +1,8 @@
 package cli
 
 import (
+	"errors"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -29,6 +31,23 @@ func TestClassifyResponseReportsIncompatibleServerOn426And409ProtocolRejected(t 
 	for _, want := range []string{"9.9.9", "protocol 999", "vibest upgrade"} {
 		if !strings.HasPrefix(r409, "IncompatibleServer: ") || !strings.Contains(r409, want) {
 			t.Errorf("409: %s", r409)
+		}
+	}
+}
+
+func TestSharedConnectionErrorsStartWithACapitalAfterTheTag(t *testing.T) {
+	capital := regexp.MustCompile("^[A-Za-z]+: [A-Z][a-z]* ")
+	protocol := float64(sock.ProtocolNumber())
+	for _, line := range []string{
+		timedOut,
+		serverSilent("/tmp/vibest.sock"),
+		transportFailure(errors.New("EOF")),
+		formatIncompatibleServer("/tmp/vibest.sock", api.PingResult{Version: "0.0.1", Protocol: new(api.Float(protocol - 1))}),
+		formatIncompatibleServer("/tmp/vibest.sock", api.PingResult{Version: "9.9.9", Protocol: new(api.Float(protocol + 1))}),
+		formatIncompatibleServer("/tmp/vibest.sock", api.PingResult{Version: "9.9.9"}),
+	} {
+		if !capital.MatchString(line) || strings.Contains(line, ". vibest") {
+			t.Errorf("%s", line)
 		}
 	}
 }

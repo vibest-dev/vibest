@@ -150,16 +150,16 @@ func formatIncompatibleServer(socket string, ping api.PingResult) string {
 	serverDesc := described(ping)
 	if known && serverProtocol > protocol {
 		return guidance("IncompatibleServer",
-			fmt.Sprintf("%s speaks protocol %d, older than %s on %s, which speaks %s", selfDesc, protocol, serverDesc, socket, got),
+			fmt.Sprintf("This %s speaks protocol %d, older than %s on %s, which speaks %s", selfDesc, protocol, serverDesc, socket, got),
 			fmt.Sprintf("Run `%s` (again, if this was it): the newest vibest finishes the update and restarts the agents still on the old integration. To keep vibest %s instead (`vibest server restart` cannot, as vibestd refuses this older protocol): %s.", mismatchAction, Version, byHand),
 			"user")
 	}
-	mismatch := "vibestd is older (" + serverVer + ")"
+	mismatch := "The running vibestd is older (" + serverVer + ")"
 	if protocol <= serverProtocol {
-		mismatch = fmt.Sprintf("this agent runs vibest %s (protocol %d), vibestd runs %s (protocol %d)", Version, protocol, serverVer, serverProtocol)
+		mismatch = fmt.Sprintf("This agent runs vibest %s (protocol %d), vibestd runs %s (protocol %d)", Version, protocol, serverVer, serverProtocol)
 	}
 	return guidance("IncompatibleServer",
-		fmt.Sprintf("%s. %s on %s speaks %s; %s speaks protocol %d. A package-version difference alone does not require a restart", mismatch, serverDesc, socket, got, selfDesc, protocol),
+		fmt.Sprintf("%s. The %s on %s speaks %s; this %s speaks protocol %d. A package-version difference alone does not require a restart", mismatch, serverDesc, socket, got, selfDesc, protocol),
 		fmt.Sprintf("Run `%s`, which restarts vibestd and the agents on one version. If `vibest server restart` cannot replace it: %s.", mismatchAction, byHand),
 		"user")
 }
@@ -308,14 +308,14 @@ func transportFailure(err error) string {
 	if errno, ok := sock.ErrnoOf(err); ok {
 		cause = sock.ErrnoText(errno)
 	}
-	return guidance("ConnectionLost", "the connection to vibestd ended before its answer ("+cause+")", unknownEffect, "caller")
+	return guidance("ConnectionLost", "The connection to vibestd ended before its answer ("+cause+")", unknownEffect, "caller")
 }
 
 func serverSilent(socket string) string {
-	return guidance("ServerUnavailable", "vibestd did not answer on "+socket, "Run `vibest server status`; nothing was sent.", "caller")
+	return guidance("ServerUnavailable", "No answer from vibestd on "+socket, "Run `vibest server status`; nothing was sent.", "caller")
 }
 
-var timedOut = guidance("Timeout", "vibestd did not answer in time", unknownEffect, "caller")
+var timedOut = guidance("Timeout", "No answer from vibestd in time", unknownEffect, "caller")
 
 func apiErrorLine(err error) string {
 	apiErr, ok := asAPIError(err)

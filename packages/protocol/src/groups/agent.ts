@@ -8,6 +8,7 @@ import { described } from "../endpoint.ts"
 import { Forbidden } from "../errors.ts"
 import { CallerMiddleware, ProtocolMiddleware } from "../middleware.ts"
 import { Page } from "../page.ts"
+import { BooleanFromQuery } from "../schemas.ts"
 
 const endpoints = HttpApiGroup.make("server.agent").add(
   HttpApiEndpoint.get("agent.list", "/api/agent", {
@@ -15,6 +16,11 @@ const endpoints = HttpApiGroup.make("server.agent").add(
     error: [Forbidden, EnvironmentNotFound, EnvironmentUnavailable, EnvironmentIncompatible],
   }).pipe(described("List agent definitions", "open", { codemode: "default" })),
   HttpApiEndpoint.get("experimental.agent.outdated", "/api/experimental/agent/outdated", {
+    query: Schema.Struct({
+      current: Schema.optional(BooleanFromQuery).annotateKey({
+        description: "Also list agents on the current integration and those whose harness has no integration",
+      }),
+    }),
     success: Page("OutdatedAgentPage", Agent.Outdated),
     error: [Forbidden],
   })

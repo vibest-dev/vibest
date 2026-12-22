@@ -216,7 +216,7 @@ func ResolveCurlRelease(client *http.Client, config ReleaseConfig, channel Chann
 		}
 		version := strings.TrimSpace(text)
 		if !IsSemver(version) {
-			return ReleaseInfo{}, &Error{Kind: KindInvalidVersion, Message: url + " is not a semver version: " + debugString(version)}
+			return ReleaseInfo{}, &Error{Kind: KindInvalidVersion, Message: "Not a semver version at " + url + ": " + debugString(version)}
 		}
 		return NewReleaseInfo(version, ChannelOf(version), base, target), nil
 	}

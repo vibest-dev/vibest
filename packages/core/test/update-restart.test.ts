@@ -3,7 +3,7 @@ import { App } from "@vibest/core/app"
 import { databaseWithBusAndSql, session } from "@vibest/core/fakes/db"
 import { projectOf } from "@vibest/core/fakes/directory"
 import { FakeProcesses } from "@vibest/core/fakes/fake-processes"
-import { harnessesLayer, PULLING_PI } from "@vibest/core/fakes/harnesses"
+import { harnessesLayer, PI, PULLING_PI } from "@vibest/core/fakes/harnesses"
 import { memorySqlOnly } from "@vibest/core/fakes/sqlite"
 import { RemoteStore } from "@vibest/core/remote/store"
 import { Drain } from "@vibest/core/runtime/drain"
@@ -14,6 +14,7 @@ import { SessionStore } from "@vibest/core/session/store"
 import { Update } from "@vibest/core/session/update"
 import { Environment } from "@vibest/schema/environment"
 import { SessionId } from "@vibest/schema/id"
+import { PROTOCOL } from "@vibest/schema/version"
 import { Effect, Layer } from "effect"
 import { SqlClient } from "effect/sql"
 
@@ -31,14 +32,14 @@ const layer = Update.layer.pipe(
     ),
   ),
   Layer.provideMerge(FakeProcesses.layer),
-  Layer.provideMerge(harnessesLayer([PULLING_PI])),
+  Layer.provideMerge(harnessesLayer([PI, PULLING_PI])),
   Layer.provideMerge(Layer.succeed(App.Service, { version: "9.9.9" })),
   Layer.provideMerge(databaseWithBusAndSql(memorySqlOnly)),
 )
 
 describe("Update.restart", () => {
   it.effect(
-    "a restarted root session is told to continue; a restarted child, local or started from another environment, gets no message",
+    "every restarted session is told to continue: a root session, and a child, local or started from another environment",
     () =>
       Effect.gen(function* () {
         const store = yield* SessionStore.Service
@@ -80,9 +81,49 @@ describe("Update.restart", () => {
         const sent = yield* sql<{
           recipient: string
           text: string
-        }>`SELECT recipient_session_id AS recipient, text FROM inbox`
+        }>`SELECT recipient_session_id AS recipient, text FROM inbox ORDER BY id`
 
-        assert.deepStrictEqual(sent, [{ recipient: ROOT, text: noticeEnvelope(Update.continueText("9.9.9")) }])
+        assert.deepStrictEqual(
+          sent,
+          [ROOT, CHILD, REMOTE_CHILD].map((recipient) => ({
+            recipient,
+            text: noticeEnvelope(Update.continueText("9.9.9")),
+          })),
+        )
       }).pipe(Effect.provide(layer)),
+  )
+})
+
+describe("Update.outdated", () => {
+  it.effect("lists agents on an old integration; with all, every live agent and why one cannot restart in place", () =>
+    Effect.gen(function* () {
+      const store = yield* SessionStore.Service
+      const project = yield* projectOf("update")
+
+      for (const [id, harnessId, version] of [
+        [ROOT, PULLING_PI.id, "9.9.8"],
+        [CHILD, PULLING_PI.id, "9.9.9"],
+        [REMOTE_CHILD, PI.id, undefined],
+      ] as const) {
+        yield* store.insertSession(session(id, { harnessId, harnessSessionId: `conv-${id}` }), project)
+        yield* store.patchLive(id, { pid: 101 })
+
+        if (version !== undefined) yield* store.noteIntegration(id, { version, protocol: PROTOCOL })
+      }
+
+      const update = yield* Update.Service
+
+      const listed = (all: boolean) =>
+        Effect.map(update.outdated(all), (rows) =>
+          rows.map((row) => [row.sessionId, row.blocked === null] as const).sort(([a], [b]) => a.localeCompare(b)),
+        )
+
+      assert.deepStrictEqual(yield* listed(false), [[ROOT, true]])
+      assert.deepStrictEqual(yield* listed(true), [
+        [ROOT, true],
+        [CHILD, true],
+        [REMOTE_CHILD, false],
+      ])
+    }).pipe(Effect.provide(layer)),
   )
 })

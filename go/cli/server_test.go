@@ -2,9 +2,11 @@ package cli
 
 import (
 	"bufio"
+	"encoding/json"
 	"net"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -140,7 +142,7 @@ func TestServerStartAndRestartHandleRunningAndStoppedStates(t *testing.T) {
 	h := harnessWithHomeAndWorkdir(t)
 
 	stopped := h.run(t, []string{"server", "restart"})
-	if stopped.Code != 1 || h.sentinelRan() || !strings.Contains(stopped.Stderr, "ReplaceFailed: no vibestd answers on") {
+	if stopped.Code != 1 || h.sentinelRan() || !strings.Contains(stopped.Stderr, "ReplaceFailed: No vibestd answers on") {
 		t.Fatalf("restart when stopped: %+v", stopped)
 	}
 
@@ -165,13 +167,13 @@ func TestServerStartAndRestartHandleRunningAndStoppedStates(t *testing.T) {
 	upgradeOlder := h.run(t, []string{"upgrade"}, "PATH=/usr/bin:/bin")
 	router.stop()
 	_ = os.Remove(h.sock)
-	if upgradeOlder.Code != 1 || upgradeOlder.Stderr != sentence+"\n" || strings.Contains(upgradeOlder.Stdout, "vibestd replaced") || strings.Contains(upgradeOlder.Stdout, "up to date") {
+	if upgradeOlder.Code != 1 || upgradeOlder.Stderr != sentence+"\n" || strings.Contains(upgradeOlder.Stdout, "Replaced vibestd") || strings.Contains(upgradeOlder.Stdout, "up to date") {
 		t.Fatalf("upgrade over a vibestd before the update floor: %+v", upgradeOlder)
 	}
 
 	ping := `{"protocol":` + sock.Protocol + `,"version":"` + testVersion(t) + `","pid":4242,"instance":"inst_ok"}`
 	out, request := h.mockOne(t, []string{"server", "start"}, "200 OK", ping)
-	if out.Code != 0 || h.sentinelRan() || request.Route != "/api/server/ping" || out.Stdout != "vibestd is running on "+h.sock+"\n" {
+	if out.Code != 0 || h.sentinelRan() || request.Route != "/api/server/ping" || out.Stdout != "Running vibestd on "+h.sock+"\n" {
 		t.Fatalf("start when running: %+v %+v", out, request)
 	}
 }
@@ -191,13 +193,117 @@ func TestServerRestartChecksInteractiveTerminalBeforeStopping(t *testing.T) {
 	})
 
 	out := h.run(t, []string{"server", "restart"})
-	if out.Code != 1 || !strings.Contains(out.Stderr, "replacing vibestd needs a yes on a terminal, or --yes; nothing was stopped") || !strings.Contains(out.Stdout, "running: /old/bin/vibest") {
+	if out.Code != 1 || !strings.Contains(out.Stderr, "Replacing vibestd needs a yes on a terminal, or --yes; nothing was stopped") || !strings.Contains(out.Stdout, "Running: /old/bin/vibest") {
 		t.Fatalf("non-tty restart: %+v", out)
 	}
 
 	refused := h.run(t, []string{"server", "restart", "--yes"})
-	if refused.Code != 1 || refused.Stderr != "ReplaceFailed: an execution is still finishing\n" {
+	if refused.Code != 1 || refused.Stderr != "ReplaceFailed: The old vibestd did not stop: an execution is still finishing\n" {
 		t.Fatalf("non-tty restart --yes: %+v", refused)
+	}
+}
+
+func TestServerRestartAgentsRestartsEveryAgentThatCanBe(t *testing.T) {
+	const outdated = "/api/experimental/agent/outdated"
+	const old = `{"sessionId":"ses_old","agent":"general","harness":"pi","integration":"0.0.0","working":false,"blocked":null}`
+	const current = `{"sessionId":"ses_current","agent":"general","harness":"pi","integration":"0.0.1","working":true,"blocked":null}`
+	const blocked = `{"sessionId":"ses_blocked","agent":"general","harness":"pi","integration":"0.0.1","working":false,"blocked":"its conversation id is not known, so a restart would start a new conversation"}`
+
+	cases := []struct {
+		name     string
+		flags    []string
+		agents   map[string]string
+		restarts []string
+		says     string
+	}{
+		{"every agent", []string{"--agents"}, map[string]string{outdated + "?current=true": old + "," + current + "," + blocked}, []string{"ses_old", "ses_current"}, "Cannot restart ses_blocked in place: its conversation id is not known, so a restart would start a new conversation.\nRestarting ses_old, ses_current in place once this command exits"},
+		{"no agent", []string{"--agents"}, map[string]string{outdated + "?current=true": ""}, nil, "No agent is running.\n"},
+		{"old integrations only", nil, map[string]string{outdated: old}, []string{"ses_old"}, "Restarting ses_old in place once this command exits"},
+		{"no old integration", nil, map[string]string{outdated: ""}, nil, "No agent runs an old integration.\n"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			h := harnessWithHomeAndWorkdir(t)
+			command, err := filepath.EvalSymlinks(h.bin)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var mu sync.Mutex
+			stopped := false
+			var restarted []string
+			router := listenLifecycle(t, h.sock, func(method, route, body string) (string, string) {
+				mu.Lock()
+				defer mu.Unlock()
+				instance := "inst_old"
+				if stopped {
+					instance = "inst_new"
+				}
+				if agents, ok := c.agents[route]; ok && method == "GET" {
+					return "200 OK", `{"data":[` + agents + `],"cursor":{}}`
+				}
+				switch method + " " + route {
+				case "GET /api/server/ping":
+					return "200 OK", `{"protocol":` + sock.Protocol + `,"version":"` + testVersion(t) + `","pid":1,"instance":"` + instance + `","command":[` + sock.JSON(command) + `]}`
+				case "POST /api/server/stop":
+					stopped = true
+					return "200 OK", `{"instance":"inst_old"}`
+				case "POST /api/experimental/agent/restart":
+					var sent api.ExperimentalAgentRestartRequest
+					if err := json.Unmarshal([]byte(body), &sent); err != nil || sent.AfterPid == nil {
+						t.Errorf("restart body %q: %v", body, err)
+					}
+					restarted = sent.SessionIds
+					return "204 No Content", ""
+				}
+				return "404 Not Found", "{}"
+			})
+
+			out := h.run(t, append([]string{"server", "restart", "--yes"}, c.flags...))
+			router.stop()
+			if out.Code != 0 || out.Stderr != "" || !strings.Contains(out.Stdout, c.says) || !slices.Equal(restarted, c.restarts) {
+				t.Fatalf("%+v restarted %v", out, restarted)
+			}
+		})
+	}
+}
+
+func TestRestartOfferSentencesStartWithACapital(t *testing.T) {
+	working := []string{"ses_b"}
+	ids := []string{"ses_a", "ses_b"}
+	for caller, want := range map[restartCaller]string{
+		restartForUpgrade: "Installed vibest 1.0.0. Agents still on the old integration: ses_a, ses_b. Working now: ses_b.",
+		restartForServer:  "Now running vibestd 1.0.0. Agents still on the old integration: ses_a, ses_b. Working now: ses_b.",
+		restartEveryAgent: "Now running vibestd 1.0.0. Running agents: ses_a, ses_b. Working now: ses_b.",
+	} {
+		if got := restartLead("1.0.0", caller) + " " + agentList(ids, working, caller); got != want {
+			t.Fatalf("got %q, want %q", got, want)
+		}
+	}
+}
+
+func TestServerRestartAgentsActsAsTheAgentSessionThatRunsIt(t *testing.T) {
+	h := harnessWithHomeAndWorkdir(t)
+	command, err := filepath.EvalSymlinks(h.bin)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ping := func(instance string) *mockStep {
+		return ok200(`{"protocol":` + sock.Protocol + `,"version":"` + testVersion(t) + `","pid":1,"instance":"` + instance + `","command":[` + sock.JSON(command) + `]}`)
+	}
+	server := spawnScriptedServer(t, h.sock,
+		ping("inst_old"), ping("inst_old"), ok200(`{"instance":"inst_old"}`),
+		ping("inst_new"), ping("inst_new"), ping("inst_new"),
+		ok200(`{"data":[{"sessionId":"ses_a","agent":"general","harness":"pi","integration":"0.0.1","working":false,"blocked":null}],"cursor":{}}`),
+		reply("204 No Content", ""))
+	out := h.run(t, []string{"server", "restart", "--agents", "--yes"}, "VIBEST_SESSION_ID="+firstSessionID)
+	requests := server.wait(t)
+	if out.Code != 0 || len(requests) != 8 {
+		t.Fatalf("%+v %+v", out, requests)
+	}
+	for _, request := range requests[6:] {
+		if request.Headers[sock.HeaderSessionId] != firstSessionID {
+			t.Fatalf("%s sent session %q", request.Line, request.Headers[sock.HeaderSessionId])
+		}
 	}
 }
 
@@ -221,7 +327,7 @@ func TestServerStatusReportsRunningAndStoppedVibestd(t *testing.T) {
 func TestServerStopSendsStopAndWaitsUntilTheInstanceIsGone(t *testing.T) {
 	h := harnessWithHomeAndWorkdir(t)
 	notRunning := h.run(t, []string{"server", "stop"})
-	if notRunning.Code != 0 || notRunning.Stdout != "vibestd is not running on "+h.sock+"\n" {
+	if notRunning.Code != 0 || notRunning.Stdout != "No vibestd is running on "+h.sock+"\n" {
 		t.Fatalf("not running: %+v", notRunning)
 	}
 
@@ -244,7 +350,7 @@ func TestServerStopSendsStopAndWaitsUntilTheInstanceIsGone(t *testing.T) {
 	})
 	out := h.run(t, []string{"server", "stop"})
 	router.stop()
-	if out.Code != 0 || out.Stdout != "vibestd stopped on "+h.sock+"\n" || stopBody != "sent" {
+	if out.Code != 0 || out.Stdout != "Stopped vibestd on "+h.sock+"\n" || stopBody != "sent" {
 		t.Fatalf("stop: %+v", out)
 	}
 
@@ -252,7 +358,7 @@ func TestServerStopSendsStopAndWaitsUntilTheInstanceIsGone(t *testing.T) {
 	refused, _ := h.mockScript(t, []string{"server", "stop"},
 		ok200(`{"protocol":`+sock.Protocol+`,"version":"1.0.0","pid":1,"instance":"inst_old"}`),
 		reply("409 Conflict", `{"_tag":"ServerStopping","method":"server.stop"}`))
-	if refused.Code != 1 || !strings.HasPrefix(refused.Stderr, "StopFailed: vibestd not stopped: ") {
+	if refused.Code != 1 || !strings.HasPrefix(refused.Stderr, "StopFailed: Did not stop vibestd: ") {
 		t.Fatalf("refused: %+v", refused)
 	}
 }

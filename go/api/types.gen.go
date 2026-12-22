@@ -10689,6 +10689,31 @@ func (v *EventSubscribeEvent) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
+type ExperimentalAgentOutdatedQueryCurrent string
+
+const ExperimentalAgentOutdatedQueryCurrentTrue ExperimentalAgentOutdatedQueryCurrent = "true"
+const ExperimentalAgentOutdatedQueryCurrentFalse ExperimentalAgentOutdatedQueryCurrent = "false"
+
+func (v ExperimentalAgentOutdatedQueryCurrent) serdeEnum() serdeEnum {
+	return serdeEnum{name: "ExperimentalAgentOutdatedQueryCurrent", variants: []string{"true", "false"}}
+}
+
+func (v *ExperimentalAgentOutdatedQueryCurrent) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type ExperimentalAgentOutdatedQuery struct {
+	Current *ExperimentalAgentOutdatedQueryCurrent `json:"current,omitzero"`
+}
+
+func (v ExperimentalAgentOutdatedQuery) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *ExperimentalAgentOutdatedQuery) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
 type ExperimentalAgentOutdatedResponse = OutdatedAgentPage
 
 type ExperimentalAgentRestartRequest = AgentRestartInput

@@ -194,7 +194,7 @@ func TestUpdateHandlesDevCheckoutFlagConflictAndPinnedHTTPInstallFlows(t *testin
 
 	sameURL := spawnFileServer(t, releaseSource(version, nil))
 	same := curlUpdate(t, h, layout, sameURL).run(t)
-	if same.Code != 0 || same.Stdout != "Checking for a newer vibest…\nvibest "+version+" is up to date\n" {
+	if same.Code != 0 || same.Stdout != "Checking for a newer vibest…\nAlready up to date: vibest "+version+"\n" {
 		t.Fatalf("up to date: %+v", same)
 	}
 
@@ -219,7 +219,7 @@ func TestUpdateHandlesDevCheckoutFlagConflictAndPinnedHTTPInstallFlows(t *testin
 		t.Fatalf("pinned update: %+v", ok)
 	}
 	rest := ok.Stdout
-	for _, stage := range []string{"Checking for a newer vibest…", "Downloading vibest 999.0.0…", "Verifying vibest 999.0.0…", "Installing vibest 999.0.0…", "vibest 999.0.0 installed (was " + version + ")"} {
+	for _, stage := range []string{"Checking for a newer vibest…", "Downloading vibest 999.0.0…", "Verifying vibest 999.0.0…", "Installing vibest 999.0.0…", "Installed vibest 999.0.0 (was " + version + ")"} {
 		at := strings.Index(rest, stage)
 		if at < 0 {
 			t.Fatalf("missing stage %q in:\n%s", stage, ok.Stdout)
@@ -300,7 +300,7 @@ func TestUpdateReplacesRunningServerAndChecksOutdatedAgents(t *testing.T) {
 	if out.Code != 0 || h.sentinelRan() || !stopped.Load() || !restarted.Load() {
 		t.Fatalf("update: %+v", out)
 	}
-	for _, part := range []string{"vibestd replaced; agents kept running", "Restarting ses_old1 in place once this command exits"} {
+	for _, part := range []string{"Replaced vibestd; agents kept running", "Restarting ses_old1 in place once this command exits"} {
 		if !strings.Contains(out.Stdout, part) {
 			t.Fatalf("stdout lacks %q: %s", part, out.Stdout)
 		}

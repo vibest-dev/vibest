@@ -25,10 +25,10 @@ func TestResolvesAllSixUnixTargets(t *testing.T) {
 }
 
 func TestRejectsUnsupportedOSAndArch(t *testing.T) {
-	if _, err := ResolvePlatformTarget("windows", "x86_64", false, false); err == nil || err.Error() != "no vibest build for windows x86_64" {
+	if _, err := ResolvePlatformTarget("windows", "x86_64", false, false); err == nil || err.Error() != "No vibest build for windows x86_64" {
 		t.Fatalf("windows: %v", err)
 	}
-	if _, err := ResolvePlatformTarget("linux", "riscv64", false, false); err == nil || err.Error() != "no vibest build for linux riscv64" {
+	if _, err := ResolvePlatformTarget("linux", "riscv64", false, false); err == nil || err.Error() != "No vibest build for linux riscv64" {
 		t.Fatalf("riscv64: %v", err)
 	}
 }

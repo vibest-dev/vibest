@@ -25,10 +25,9 @@ export interface Outdated {
 
 export const AFTER_WAIT = Duration.seconds(10)
 
-export const CONTINUE =
-  "vibest upgrade is done and restarted this agent; do not run it again, continue the interrupted work."
+export const CONTINUE = "This agent was restarted by vibest; do not run the restart again. Continue where you left off."
 
-export const continueText = (version: string) => `${CONTINUE} vibest is now ${version}.`
+export const continueText = (version: string) => `${CONTINUE} Now running vibest ${version}.`
 
 const UPDATE_CLI_EXIT_POLL = Schedule.spaced("500 millis")
 
@@ -63,28 +62,27 @@ export const make = Effect.gen(function* () {
       : undefined
   }
 
-  const outdated = sessionStore.listSessions().pipe(
-    Effect.map((rows) =>
-      rows
-        .filter(
-          (row) =>
-            pulls(harnesses.find(row.choice.harness)) &&
-            !current(row.process?.integration ?? undefined) &&
-            !archived(row) &&
-            exitedAt(row) === null &&
-            (row.process?.placedAt ?? null) !== null &&
-            terminalOf(row) !== null,
-        )
-        .map((row): Outdated => ({
-          sessionId: row.id,
-          agent: row.agent,
-          harness: row.choice.harness,
-          integration: row.process?.integration?.version ?? null,
-          working: executionStateOf(row) === "open",
-          blocked: blockedOf(row) ?? null,
-        })),
-    ),
-  )
+  const outdated = Effect.fn("Update.outdated")(function* (all: boolean) {
+    const rows = yield* sessionStore.listSessions()
+
+    return rows
+      .filter(
+        (row) =>
+          (all || (pulls(harnesses.find(row.choice.harness)) && !current(row.process?.integration ?? undefined))) &&
+          !archived(row) &&
+          exitedAt(row) === null &&
+          (row.process?.placedAt ?? null) !== null &&
+          terminalOf(row) !== null,
+      )
+      .map((row): Outdated => ({
+        sessionId: row.id,
+        agent: row.agent,
+        harness: row.choice.harness,
+        integration: row.process?.integration?.version ?? null,
+        working: executionStateOf(row) === "open",
+        blocked: blockedOf(row) ?? null,
+      }))
+  })
 
   const stopOld = (id: string) =>
     locked(id)(
@@ -112,8 +110,7 @@ export const make = Effect.gen(function* () {
 
               if (!(yield* sessionStore.endProcess(id, "restart", session.process?.id))) return false
 
-              if (yield* sessionStore.isRoot(id))
-                yield* inboxStore.sendOnce(id, continueText(version), { type: "vibest" })
+              yield* inboxStore.sendOnce(id, continueText(version), { type: "vibest" })
 
               return true
             }),
