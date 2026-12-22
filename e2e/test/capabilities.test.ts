@@ -96,6 +96,10 @@ const provenElsewhere: ReadonlyArray<readonly [string, string]> = [
   ["U13", "packages/cli/test/install-sh.test.ts"],
   ["U18", "the npm leg of pnpm verify"],
   ["U20", "the npm leg of pnpm verify"],
+  [
+    "U23",
+    "go/cli/server_test.go and packages/core/test/update-restart.test.ts; the restart itself is the one U6 checks",
+  ],
 ]
 
 test("every capability id has a gate check that is not skipped, or is listed with where it is proven", async () => {
