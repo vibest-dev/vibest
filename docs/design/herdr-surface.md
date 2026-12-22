@@ -54,7 +54,7 @@ characters, body to 240. Verified: with no attached client herdr answers `{"show
 Agent view (`agent.view.set { source, filter, sort }`, the open question of §17): documented. One view per server; a
 set atomically replaces the previous one whatever its owner; plugins must use `source = "plugin:<id>"`; the view
 ends when cleared, replaced, the plugin is disabled, or the server exits. `agent.view.clear` can be guarded by
-source. Filters can use `{"token": "run"}`, so "this Run" is expressible.
+source. Filters can use a token.
 
 ## 2. herdr plugin API (herdr 0.9.5)
 
@@ -68,12 +68,10 @@ Manifest `herdr-plugin.toml` (documented):
   `width`/`height` for popups, `command`), `[[link_handlers]]` (`pattern` regex, `action`).
 - Unknown keys are ignored (no `deny_unknown_fields`). Commands are argv, never run through a shell.
 - **No keybindings in the manifest.** The user adds `[[keys.command]] type = "plugin_action" command =
-  "vibest.<action>"` to their own `config.toml` (§11 rule: only under the user-file mutation rule).
+  "vibest.<action>"` to their own `config.toml` (vibest edits such a file only under the [user-file mutation rule](../../.agents/rules/user-file-mutation-safety.md)).
 - **No command palette in herdr 0.9.5.** Plugin actions are reachable through keybindings, `herdr plugin action
   invoke`, and the API; `contexts` is stored metadata and herdr shows no action menu. (The
-  `command.invoke` API is the herdr-app client-shell catalog, not for plugins.) vibest's palette is therefore its
-  own popup pane listing the `command` catalog, as §11 already says.
-- Actions cannot open panes by themselves; an action command calls `herdr plugin pane open --plugin <id>
+  `command.invoke` API is the herdr-app client-shell catalog, not for plugins.)- Actions cannot open panes by themselves; an action command calls `herdr plugin pane open --plugin <id>
   --entrypoint <pane>`.
 - Popups run without an attached client (verified, `type: ok`); they get no `HERDR_PANE_ID` and return
   `ui_busy` while another herdr modal is open (documented).
@@ -158,26 +156,6 @@ reaching it after it is stopped and vibestd starts it again; `herdr --machine
 <control path> -o ControlMaster=auto -o ControlPersist=600 -T <target> …`, with options after the target too, and
 scripts on stdin through `/bin/sh -s`. The runtime plugin mirrors environments into saved herdr machines:
 [terminal views](multi-environment.md#terminals-in-other-environments).
-
-## 4. Recommendations
-
-**runtime-herdr placement.** Subagents open as **tabs in the Project workspace** (the entry session's workspace):
-`worktree` for the checkout is made by vibest (`plugin-git`), then `tab.create { workspace_id, cwd: worktree,
-label: "<definition> · <harness>", env }`, then `agent.start` into the root pane. Do not use herdr's
-`worktree.create`: it makes a separate grouped workspace, which splits the Project across sidebar rows and would
-need its own cleanup. Because env is lost on restart, the agent's identity must live in vibest's database
-(`runtime.address` = pane id, checked with `pane.get` cwd after a restart), never only in env.
-
-**Presenter.** Source `vibest` (with `seq`), no TTL for durable labels:
-
-- pane: `display_agent` = `<definition> · <harness>`, `title` = task summary, `state_labels.blocked` =
-  `waiting for you`, tokens `definition`, `run`, `subscription`, `machine` (≤ 8 tokens, leaving room for other
-  plugins inside the 32-per-pane cap; values pre-cut to 80 characters);
-- workspace: tokens `project`, `runs` (live Run count);
-- `notification.show` on results, `blocked`, limits, reading `shown`; when `false`, rely on the sidebar state;
-- republish all metadata on vibestd start, since herdr restores none of it;
-- agent view (§17): set only on an explicit user action (`plugin:vibest` source), clear with the
-  source guard, never set automatically; it is a shared single slot.
 
 **Machines.** Keep herdr labels, machine IDs and SSH profiles at the runtime boundary. Vibest routes by the
 environment UUID; a saved herdr machine is not a route for hooks or worktree operations.

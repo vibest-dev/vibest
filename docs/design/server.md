@@ -87,11 +87,11 @@ same graph. The HTTP server and the TCP listener list the whole services group (
 ## Admission while draining
 
 Changes are counted at the HTTP entry until they end, failed or interrupted ones too, and refused once a
-`server.stop` drains (`ServerStopping`, 503), except settlements of work already handed out: a
-hook's execution start (`Prompt`) or execution end (`ExecutionEnd`) and an inbox ack. While it drains these are still admitted;
+`server.stop` drains (`ServerStopping`, 503), except the reports of work already handed out: an
+execution's start (`hook.prompt`) and its end (`hook.executionEnd`). While it drains these are still admitted;
 after the Stop is accepted they are refused too. Refused while draining, a run's first execution would never show its
 pickup proof (its launch then holds the drain open) and an execution end would lose its result. An execution end is one
-transaction that writes the execution's `session.execution.completed` with its reply, without the session lock; a write that fails fails the request, so the caller sees a
+transaction that writes how the execution ended (completed, failed or interrupted) with its reply, without the session lock; a write that fails fails the request, so the caller sees a
 failure, not a silent retry. An execution start is written once, when the hook arrives, without the session's lock (held through a send's whole
 confirm): `prompt` accepts the open execution, so the pending send sees its pickup proof while it still waits.
 
