@@ -90,7 +90,7 @@ const firstTexts = (
 
 const firstStart = new SessionLaunchFailed({
   message:
-    "no harness was chosen: pass --harness, for example `vibest --harness claude`, or save a default with `vibest config set harness <harness>`",
+    "no harness was chosen: pass --harness, for example `vibest --harness claude`, or save a default with `vibest config set defaultVibestHarness <harness>`",
 })
 
 const make = Effect.gen(function* () {

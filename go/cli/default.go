@@ -223,7 +223,7 @@ func runDefaultWith(client *api.Client, ping api.PingResult, cmd entryArgs, ui U
 			return entryOutcome{}, err
 		}
 		if chosen == "" {
-			return entryOutcome{}, errors.New(launchFailed(message + "; or save one with vibest config set runtime <runtime>"))
+			return entryOutcome{}, errors.New(launchFailed(message + "; or save one with vibest config set defaultVibestRuntime <runtime>"))
 		}
 		if placed, err = sendAttach(client, cmd, ctx.CallerEnv, &chosen); err != nil {
 			return entryOutcome{}, err

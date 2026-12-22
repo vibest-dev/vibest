@@ -75,7 +75,7 @@ The picker comes before the start, so the CLI leaves it out only when it knows n
 user plugin it shows the picker, and asks for the harness after it when the plugin names none. With `--agent`, on a reopen (`--resume`,
 `--continue`), without a terminal or in that first run the session runs as `--agent`, its own agent, or `defaultVibestAgent`, else `general`.
 
-Without an interactive terminal nothing is asked: a start without a runtime fails naming `--runtime` and `vibest config set runtime <runtime>`,
-and one without a harness fails naming `--harness` and `vibest config set harness <harness>` (CFG3). It counts as working
+Without an interactive terminal nothing is asked: a start without a runtime fails naming `--runtime` and `vibest config set defaultVibestRuntime <runtime>`,
+and one without a harness fails naming `--harness` and `vibest config set defaultVibestHarness <harness>` (CFG3). It counts as working
 when a first run with one usable harness and one runtime asks nothing, `vibest.json` keeps its other keys, and the
 second bare `vibest` asks only the agent picker.

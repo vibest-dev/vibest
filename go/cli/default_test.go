@@ -194,7 +194,7 @@ func TestDefaultNoRuntimeDetectedFallsBackToChooseRuntimeAndSendsNoHarnessOfItsO
 	env := hostEnvIn(dir, "http://127.0.0.1:1")
 	ctx := entryContext{Here: "/repo/root", CallerEnv: map[string]string{}, Env: env, SuppressUpdateNotice: true, Pid: 1}
 	_, err := runDefaultWith(userClient(socket), samplePing(""), entryArgs{}, newScriptedUI(false, ""), ctx)
-	if err == nil || !strings.Contains(err.Error(), "or save one with vibest config set runtime <runtime>") {
+	if err == nil || !strings.Contains(err.Error(), "or save one with vibest config set defaultVibestRuntime <runtime>") {
 		t.Fatalf("non-tty: %v", err)
 	}
 	if err := saveDefaults(env.Home, api.ConfigDefaults{DefaultVibestHarness: new("pi")}, newScriptedUI(false, "")); err != nil {

@@ -20,7 +20,7 @@ func configCommand() *Command {
 				Name:  "set",
 				About: "Set one default in vibest.json and keep every other key. Asks nothing, so it works without a terminal and outside a git repository",
 				Args: []*Arg{
-					{ID: "key", Help: "The default to set, and the vibest.json key it writes: agent is defaultVibestAgent, harness is defaultVibestHarness, runtime is defaultVibestRuntime", ValueName: "key", Required: true, Choices: []string{"agent", "harness", "runtime"}},
+					{ID: "key", Help: "The vibest.json key to set", ValueName: "key", Required: true, Choices: []string{"defaultVibestAgent", "defaultVibestHarness", "defaultVibestRuntime"}},
 					{ID: "value", Help: "An agent (vibest agent ls), a harness (vibest harness ls) or a runtime: hc (herdr-core), rex, herdr or one a plugin adds", ValueName: "value", Required: true},
 				},
 				Run:    configSet,
@@ -45,10 +45,10 @@ func configLines(home string) []string {
 	}
 	return []string{
 		"Defaults (" + configShown(home) + "):",
-		"agent    " + agent,
-		"harness  " + shownSetting(settingOrNil(defaults.DefaultVibestHarness)),
-		"runtime  " + shownSetting(settingOrNil(defaults.DefaultVibestRuntime)),
-		"Set one: vibest config set <agent|harness|runtime> <value>",
+		"defaultVibestAgent    " + agent,
+		"defaultVibestHarness  " + shownSetting(settingOrNil(defaults.DefaultVibestHarness)),
+		"defaultVibestRuntime  " + shownSetting(settingOrNil(defaults.DefaultVibestRuntime)),
+		"Set one: vibest config set <key> <value>",
 	}
 }
 
@@ -69,26 +69,26 @@ func setDefault(client *api.Client, ui Ui, home, key, value string) error {
 		return errors.New("InvalidInput: unknown " + key + " " + value + "; one of: " + strings.Join(known, ", "))
 	}
 	if _, plain := readPlainSettings(pathJoin(home, "vibest.json")); !plain {
-		return errors.New("InvalidInput: " + configShown(home) + " has comments or is not plain JSON, so vibest config set cannot save the default " + key + " there: make it plain JSON and run it again, or edit the file yourself")
+		return errors.New("InvalidInput: " + configShown(home) + " has comments or is not plain JSON, so vibest config set cannot save " + key + " there: make it plain JSON and run it again, or edit the file yourself")
 	}
 	if err := saveDefaults(home, defaults, ui); err != nil {
 		return err
 	}
-	ui.WriteStdout("Default " + key + ": " + value + " (saved in " + configShown(home) + ")")
+	ui.WriteStdout(key + ": " + value + " (saved in " + configShown(home) + ")")
 	return nil
 }
 
 func defaultFor(client *api.Client, key, value string) ([]string, api.ConfigDefaults, error) {
 	var known []string
 	switch key {
-	case "agent":
+	case "defaultVibestAgent":
 		var page api.AgentListResponse
 		err := client.GetJSON(api.EndpointAgentList.Path, &page)
 		for _, row := range page.Data {
 			known = append(known, row.AgentId)
 		}
 		return known, api.ConfigDefaults{DefaultVibestAgent: &value}, err
-	case "harness":
+	case "defaultVibestHarness":
 		var page api.HarnessListResponse
 		err := client.GetJSON(api.EndpointHarnessList.Path, &page)
 		for _, row := range page.Data {

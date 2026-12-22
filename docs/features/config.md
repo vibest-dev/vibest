@@ -38,17 +38,17 @@ without a restart, archive removes that worktree, and an unmounted volume path r
 
 ## CFG3. `vibest config`
 
-`vibest config` prints the three defaults of a bare `vibest`, one per line: `agent`, `harness` and `runtime`, each with its value,
+`vibest config` prints the three defaults of a bare `vibest`, one per line by their `vibest.json` keys: `defaultVibestAgent`, `defaultVibestHarness` and `defaultVibestRuntime`, each with its value,
 under a line naming the file they are kept in.
 An unset agent shows `general (default)`, which is what a new session then runs as; an unset harness or runtime shows `not set`. The last
 line says how to change one. It reads the file and does not start vibestd.
 
 ```text
 Defaults (~/.vibest/vibest.json):
-agent    general (default)
-harness  claude
-runtime  not set
-Set one: vibest config set <agent|harness|runtime> <value>
+defaultVibestAgent    general (default)
+defaultVibestHarness  claude
+defaultVibestRuntime  not set
+Set one: vibest config set <key> <value>
 ```
 
 `vibest config set <key> <value>` sets one of them (`defaultVibestAgent`, `defaultVibestHarness`, `defaultVibestRuntime`) and keeps

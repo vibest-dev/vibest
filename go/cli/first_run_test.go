@@ -74,7 +74,7 @@ func (w *firstRunWorld) answer(method, path, body string) (int, string) {
 		w.starts = append(w.starts, body)
 		_, saved := setting(savedDefaults(w.env.Home).DefaultVibestHarness)
 		if !strings.Contains(body, `"harness":`) && !saved && !w.decides {
-			return 500, `{"_tag":"SessionLaunchFailed","message":"no harness was chosen: pass --harness, or save a default with vibest config set harness <harness>"}`
+			return 500, `{"_tag":"SessionLaunchFailed","message":"no harness was chosen: pass --harness, or save a default with vibest config set defaultVibestHarness <harness>"}`
 		}
 		if path == "/api/session/claim" {
 			return 200, `{"sessionId":"ses_new","directory":"/repo/root","harnessSessionId":null,"projectId":"prj_1","command":{"file":"pi","args":[],"env":{}}}`
@@ -237,7 +237,7 @@ func TestWithoutATerminalTheServersRefusalIsShownAndNothingIsAsked(t *testing.T)
 	}
 	message := string(source[strings.Index(string(source), "\""+noHarnessChosen)+1:])
 	message, _, _ = strings.Cut(message, "\"")
-	if !strings.HasPrefix(message, noHarnessChosen) || !strings.Contains(message, "--harness") || !strings.Contains(message, "vibest config set harness <harness>") {
+	if !strings.HasPrefix(message, noHarnessChosen) || !strings.Contains(message, "--harness") || !strings.Contains(message, "vibest config set defaultVibestHarness <harness>") {
 		t.Fatalf("vibestd says %q", message)
 	}
 }

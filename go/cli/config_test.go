@@ -9,7 +9,7 @@ import (
 	"github.com/vibest-dev/vibest/go/internal/testkit"
 )
 
-const setOne = "Set one: vibest config set <agent|harness|runtime> <value>"
+const setOne = "Set one: vibest config set <key> <value>"
 
 func configServer(t *testing.T, dir string) string {
 	return startScriptedServer(t, dir, func(_, path, _ string) (int, string) {
@@ -31,27 +31,27 @@ func TestConfigSetSavesEachKeyKeepsTheOthersAndRefusesUnknownValues(t *testing.T
 	home := hostEnvIn(dir, "").Home
 	config := filepath.Join(home, "vibest.json")
 	defaultsIn := "Defaults (" + configShown(home) + "):\n"
-	if got := strings.Join(configLines(home), "\n"); got != defaultsIn+"agent    general (default)\nharness  not set\nruntime  not set\n"+setOne {
+	if got := strings.Join(configLines(home), "\n"); got != defaultsIn+"defaultVibestAgent    general (default)\ndefaultVibestHarness  not set\ndefaultVibestRuntime  not set\n"+setOne {
 		t.Fatalf("missing file: %q", got)
 	}
 	ui := newScriptedUI(false, "")
-	if err := setDefault(client, ui, home, "harness", "claude"); err != nil {
+	if err := setDefault(client, ui, home, "defaultVibestHarness", "claude"); err != nil {
 		t.Fatal(err)
 	}
 	if data, _ := os.ReadFile(config); string(data) != "{\n  \"defaultVibestHarness\": \"claude\"\n}\n" {
 		t.Fatalf("created %q", data)
 	}
-	if got := strings.Join(configLines(home), "\n"); got != defaultsIn+"agent    general (default)\nharness  claude\nruntime  not set\n"+setOne {
+	if got := strings.Join(configLines(home), "\n"); got != defaultsIn+"defaultVibestAgent    general (default)\ndefaultVibestHarness  claude\ndefaultVibestRuntime  not set\n"+setOne {
 		t.Fatalf("only the harness saved: %q", got)
 	}
 	if err := os.WriteFile(config, []byte(`{"logLevel":"debug","defaultVibestHarness":"claude"}`), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	for _, set := range [][2]string{{"agent", "reviewer"}, {"harness", "pi"}, {"runtime", "hc"}} {
+	for _, set := range [][2]string{{"defaultVibestAgent", "reviewer"}, {"defaultVibestHarness", "pi"}, {"defaultVibestRuntime", "hc"}} {
 		if err := setDefault(client, ui, home, set[0], set[1]); err != nil {
 			t.Fatalf("%v: %v", set, err)
 		}
-		if want := "Default " + set[0] + ": " + set[1] + " (saved in " + configShown(home) + ")"; ui.stdout[len(ui.stdout)-1] != want {
+		if want := set[0] + ": " + set[1] + " (saved in " + configShown(home) + ")"; ui.stdout[len(ui.stdout)-1] != want {
 			t.Fatalf("stdout %q", ui.stdout)
 		}
 	}
@@ -59,13 +59,13 @@ func TestConfigSetSavesEachKeyKeepsTheOthersAndRefusesUnknownValues(t *testing.T
 	if data, _ := os.ReadFile(config); string(data) != saved {
 		t.Fatalf("saved %q", data)
 	}
-	if got := strings.Join(configLines(home), "\n"); got != defaultsIn+"agent    reviewer\nharness  pi\nruntime  hc\n"+setOne {
+	if got := strings.Join(configLines(home), "\n"); got != defaultsIn+"defaultVibestAgent    reviewer\ndefaultVibestHarness  pi\ndefaultVibestRuntime  hc\n"+setOne {
 		t.Fatalf("shown %q", got)
 	}
 	for _, refused := range [][3]string{
-		{"agent", "nosuch", "unknown agent nosuch; one of: reviewer, general, coordinator"},
-		{"harness", "nosuch", "unknown harness nosuch; one of: claude, pi"},
-		{"runtime", "nosuch", "unknown runtime nosuch; one of: hc, rex"},
+		{"defaultVibestAgent", "nosuch", "unknown defaultVibestAgent nosuch; one of: reviewer, general, coordinator"},
+		{"defaultVibestHarness", "nosuch", "unknown defaultVibestHarness nosuch; one of: claude, pi"},
+		{"defaultVibestRuntime", "nosuch", "unknown defaultVibestRuntime nosuch; one of: hc, rex"},
 	} {
 		if err := setDefault(client, ui, home, refused[0], refused[1]); err == nil || err.Error() != "InvalidInput: "+refused[2] {
 			t.Fatalf("%v: %v", refused, err)
@@ -88,11 +88,11 @@ func TestConfigReadsAFileWithCommentsAndConfigSetLeavesItAsItIs(t *testing.T) {
 	if err := os.WriteFile(config, []byte(commented), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if got := configLines(home)[1]; got != "agent    general" {
+	if got := configLines(home)[1]; got != "defaultVibestAgent    general" {
 		t.Fatalf("shown %q", got)
 	}
-	err := setDefault(client, newScriptedUI(false, ""), home, "harness", "pi")
-	if err == nil || !strings.Contains(err.Error(), "has comments or is not plain JSON, so vibest config set cannot save the default harness there") {
+	err := setDefault(client, newScriptedUI(false, ""), home, "defaultVibestHarness", "pi")
+	if err == nil || !strings.Contains(err.Error(), "has comments or is not plain JSON, so vibest config set cannot save defaultVibestHarness there") {
 		t.Fatalf("commented: %v", err)
 	}
 	if data, _ := os.ReadFile(config); string(data) != commented {

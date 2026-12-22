@@ -156,7 +156,7 @@ the runtime owns its connections to its product.
   removed; it connects through another variable, as hc uses `HC_SOCKET` rather than `HC_TERMINAL_SOCKET`.
 - The entry session (`vibest`) starts in that terminal. `vibest --runtime <id>` overrides the detection and, when this
   terminal is not that runtime's, opens one there. None detected and no `--runtime`: vibestd refuses, saying to pass
-  `--runtime`. The CLI then tries `defaultVibestRuntime` from vibest.json (written by `vibest config set runtime <runtime>` or by
+  `--runtime`. The CLI then tries `defaultVibestRuntime` from vibest.json (written by `vibest config set defaultVibestRuntime <runtime>` or by
   this choice), and on an interactive terminal without one it offers the runtimes found (or, with none,
   to install herdr-core after a `[y/N]`) and asks vibestd again with that `--runtime`. So the order is `--runtime`,
   the caller's terminal, `defaultVibestRuntime`, the interactive choice. The prompts and the install run in the CLI only;
