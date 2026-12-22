@@ -56,9 +56,9 @@ its `state`: `queued` (for a slot), `running` (an execution is open), `open`, `s
 status and the worktree's git state are read apart, with `session.status` (`vibest api session.status`, a map from session id to status,
 and the `session.status` event on the event stream): when one session's worktree cannot be read, its `git` is
 `{ type: "unknown", error }` (`git cannot read it` when the folder is gone), every session is still listed, and the others keep their git state.
-On the event stream a change's stored facts and its `session.updated` row go out at once. The session's `session.status` row follows
-when git has answered for its worktree, with the agent's status at that moment, so a slow repository holds back only its own
-sessions' `session.status`.
+On the event stream a change's stored facts, its `session.updated` row and its `session.status` row go out at once: the agent's
+status with the git state vibestd read last (`{ type: "unknown", error: "git has not answered yet" }` before the first answer). vibestd
+then asks git, and sends `session.status` again only when the answer differs, so a slow repository holds back only its own git state.
 After `vibest archive`, `vibest ls` omits the session unless `--stopped` is set, then lists it as `archived`.
 
 ## S6. Archiving

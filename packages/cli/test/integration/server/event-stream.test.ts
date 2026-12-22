@@ -219,37 +219,43 @@ describe("the event stream", () => {
   )
 
   test(
-    "a repository git is slow in holds back only its own session's status, which then carries the agent's latest one",
+    "an agent's status goes out at once with the last known git state, and again when a slow git answers something new",
     Effect.gen(function* () {
       const sessionStore = yield* SessionStore.Service
-      const { git } = yield* FakeGit
-      const slow = yield* withEntry
+      const { git, update } = yield* FakeGit
+      const { repo, entryId } = yield* withEntry
       const other = yield* entryAt("w1:p9")
-      const { next } = yield* watching(slow.repo)
+      const { next } = yield* watching(repo)
       yield* next(isSnapshot)
+
+      const statusOf = (id: string, matches: (status: Of<"session.status">["data"]["status"]) => boolean) =>
+        next(
+          (e): e is Of<"session.status"> =>
+            e.type === "session.status" && e.data.status.sessionId === id && matches(e.data.status),
+        ).pipe(Effect.map((e) => e.data.status))
+
+      yield* sessionStore.setStatus(entryId, "working")
+      const known = yield* statusOf(entryId, (status) => status.git?.type === "known")
 
       const answered = yield* Deferred.make<void>()
       const read = git.state
 
       Object.assign(git, {
-        state: (dir: string) =>
-          dir === slow.repo ? Deferred.await(answered).pipe(Effect.andThen(read(dir))) : read(dir),
+        state: (dir: string) => (dir === repo ? Deferred.await(answered).pipe(Effect.andThen(read(dir))) : read(dir)),
       })
 
-      const statusOf =
-        (id: string) =>
-        (e: WatchEvent): e is Of<"session.status"> =>
-          e.type === "session.status" && e.data.status.sessionId === id
-
-      yield* sessionStore.setStatus(slow.entryId, "working")
-      yield* next(
-        (e): e is Of<"session.updated"> => e.type === "session.updated" && e.data.session.sessionId === slow.entryId,
-      )
+      yield* update(repo, { branch: "fix/next" })
+      yield* sessionStore.setStatus(entryId, "blocked")
+      assert.deepStrictEqual(yield* statusOf(entryId, (status) => status.status === "blocked"), {
+        ...known,
+        status: "blocked",
+      })
       yield* sessionStore.setStatus(other.entryId, "working")
-      assert.strictEqual((yield* next(statusOf(other.entryId))).data.status.status, "working")
-      yield* sessionStore.setStatus(slow.entryId, "blocked")
+      yield* statusOf(other.entryId, (status) => status.git?.type === "known")
       yield* Deferred.succeed(answered, undefined)
-      assert.strictEqual((yield* next(statusOf(slow.entryId))).data.status.status, "blocked")
+      const changed = yield* statusOf(entryId, () => true)
+      assert.strictEqual(changed.status, "blocked")
+      assert.deepInclude(changed.git, { type: "known", branch: "fix/next" })
     }),
   )
 

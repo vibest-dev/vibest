@@ -2,9 +2,10 @@ import { messageOf } from "@vibest/schema/error"
 import type { Session as SessionSchema } from "@vibest/schema/session"
 import { Text } from "@vibest/schema/text"
 import { LayerNode } from "@vibest/util/layer-node"
-import { Context, Effect, FileSystem, Layer, Path } from "effect"
+import { Context, Effect, Equal, FileSystem, Layer, Path } from "effect"
 import { ChildProcessSpawner } from "effect/process"
 
+import { Bus, SessionGitChanged } from "../bus.ts"
 import { archived, exitedAt, type SessionRow, terminalOf } from "../database/rows.ts"
 import { PlatformNode } from "../effect/platform.ts"
 import { Identity } from "../identity.ts"
@@ -14,6 +15,7 @@ import { ProjectStore } from "../project/store.ts"
 import { Runtimes } from "../runtime/registry.ts"
 import { gitState } from "../worktree.ts"
 import { Git } from "../worktree/git.ts"
+import { SessionLive } from "./live.ts"
 import { SessionStore, type SessionFilter, requireSession } from "./store.ts"
 
 export * as Infos from "./infos.ts"
@@ -21,6 +23,8 @@ export * as Infos from "./infos.ts"
 const LIST_CONCURRENCY = 8
 
 const unreadableGit = (error: string): SessionSchema.Git => ({ type: "unknown", error })
+
+const UNREAD_GIT = unreadableGit("git has not answered yet")
 
 const knownGit = (state: Omit<Extract<SessionSchema.Git, { readonly type: "known" }>, "type"> | undefined) =>
   state === undefined ? unreadableGit("git cannot read it") : ({ type: "known", ...state } as const)
@@ -57,6 +61,8 @@ export const stateOf = (row: SessionRow, waiting: boolean): SessionSchema.State 
           : "open"
 
 export const make = Effect.gen(function* () {
+  const bus = yield* Bus.Service
+  const sessionLive = yield* SessionLive.Service
   const sessionStore = yield* SessionStore.Service
   const inboxStore = yield* InboxStore.Service
   const projectStore = yield* ProjectStore.Service
@@ -108,15 +114,25 @@ export const make = Effect.gen(function* () {
     Effect.provideService(Git.Service, git),
   )
 
-  const statusOf = (row: SessionRow) =>
-    gitOf(row).pipe(
-      Effect.map((sessionGit): SessionSchema.Status => ({
-        sessionId: row.id,
-        environmentId: self.id,
-        status: row.status,
-        git: sessionGit,
-      })),
-    )
+  const statusOf = (row: SessionRow, sessionGit: SessionSchema.Git | null): SessionSchema.Status => ({
+    sessionId: row.id,
+    environmentId: self.id,
+    status: row.status,
+    git: sessionGit,
+  })
+
+  const readStatus = (before: SessionRow) =>
+    Effect.gen(function* () {
+      const sessionGit = yield* gitOf(before)
+      const row = (yield* sessionStore.getSession(before.id)) ?? before
+
+      if (!archived(row) && !Equal.equals(sessionGit, yield* sessionLive.git(row.id))) {
+        yield* sessionLive.setGit(row.id, sessionGit)
+        yield* bus.publish(SessionGitChanged, { sessionId: row.id })
+      }
+
+      return statusOf(row, sessionGit)
+    })
 
   const infos = (rows: ReadonlyArray<SessionRow>, waiting: ReadonlySet<string>) =>
     Effect.gen(function* () {
@@ -171,11 +187,17 @@ export const make = Effect.gen(function* () {
     return { session, reply: (yield* sessionStore.latestReply(id)) ?? null }
   })
 
-  const status = Effect.fn("Session.status")(function* (id: SessionSchema.Id) {
-    const read = yield* statusOf(yield* requireSession(sessionStore, id))
-    const { status } = yield* requireSession(sessionStore, id)
+  const status = Effect.fn("Session.status")((id: SessionSchema.Id) =>
+    Effect.flatMap(requireSession(sessionStore, id), readStatus),
+  )
 
-    return { ...read, status }
+  const lastStatus = Effect.fn("Session.lastStatus")(function* (id: SessionSchema.Id) {
+    const row = yield* sessionStore.getSession(id)
+    const sessionGit = yield* sessionLive.git(id)
+
+    return row === undefined || archived(row)
+      ? undefined
+      : statusOf(row, sessionGit === undefined ? UNREAD_GIT : sessionGit)
   })
 
   const rowsOf = (filter: SessionFilter) =>
@@ -192,12 +214,12 @@ export const make = Effect.gen(function* () {
 
   const statuses = Effect.fn("Session.statuses")((filter: SessionFilter = {}) =>
     rowsOf(filter).pipe(
-      Effect.flatMap(({ rows }) => Effect.forEach(rows, statusOf, { concurrency: LIST_CONCURRENCY })),
+      Effect.flatMap(({ rows }) => Effect.forEach(rows, readStatus, { concurrency: LIST_CONCURRENCY })),
       Effect.map((all): SessionSchema.Statuses => Object.fromEntries(all.map((status) => [status.sessionId, status]))),
     ),
   )
 
-  return { get, result, status, list, statuses, sentIn: inboxStore.sentIn }
+  return { get, result, status, lastStatus, list, statuses, sentIn: inboxStore.sentIn }
 })
 
 export type Interface = Effect.Success<typeof make>
@@ -210,6 +232,8 @@ export const node = LayerNode.make({
   service: Service,
   layer,
   deps: [
+    Bus.node,
+    SessionLive.node,
     SessionStore.node,
     InboxStore.node,
     ProjectStore.node,

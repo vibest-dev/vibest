@@ -6,6 +6,7 @@ import {
   ProjectChanged,
   RuntimeChanged,
   SessionChanged,
+  SessionGitChanged,
 } from "@vibest/core/bus"
 import { PlatformNode } from "@vibest/core/effect/platform"
 import { identifierSequence } from "@vibest/core/identifier"
@@ -29,6 +30,7 @@ export const SUBSCRIBER_BUDGET = 2 * 1024 * 1024
 
 const followed = [
   SessionChanged,
+  SessionGitChanged,
   ProjectChanged,
   HarnessChanged,
   RuntimeChanged,

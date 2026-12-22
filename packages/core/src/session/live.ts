@@ -1,5 +1,5 @@
 import type { Actor } from "@vibest/schema/event"
-import type { AgentStatus } from "@vibest/schema/session"
+import type { AgentStatus, Git } from "@vibest/schema/session"
 import { LayerNode } from "@vibest/util/layer-node"
 import { Context, Effect, HashMap, Layer, Option, Ref, SynchronizedRef } from "effect"
 
@@ -26,6 +26,7 @@ const newTracked: Effect.Effect<Tracked> = Effect.all({
 export const make = Effect.gen(function* () {
   const tracked = yield* SynchronizedRef.make(HashMap.empty<string, Tracked>())
   const statuses = new Map<string, AgentStatus>()
+  const gits = new Map<string, Git | null>()
   const handing = new Set<string>()
 
   const track = Effect.fn("SessionLive.track")((id: string) =>
@@ -96,11 +97,22 @@ export const make = Effect.gen(function* () {
   const ended = Effect.fn("SessionLive.ended")((id: string) =>
     Effect.sync(() => {
       statuses.delete(id)
+      gits.delete(id)
     }),
   )
 
   const status = Effect.fn("SessionLive.status")((id: string): Effect.Effect<AgentStatus> =>
     Effect.sync(() => statuses.get(id) ?? "unknown"),
+  )
+
+  const git = Effect.fn("SessionLive.git")((id: string): Effect.Effect<Git | null | undefined> =>
+    Effect.sync(() => gits.get(id)),
+  )
+
+  const setGit = Effect.fn("SessionLive.setGit")((id: string, state: Git | null) =>
+    Effect.sync(() => {
+      gits.set(id, state)
+    }),
   )
 
   const interruption = (id: string) =>
@@ -155,6 +167,8 @@ export const make = Effect.gen(function* () {
     release,
     status,
     setStatus,
+    git,
+    setGit,
     forgetProcess,
     ended,
     beginHandoff,

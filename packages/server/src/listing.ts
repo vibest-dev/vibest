@@ -95,6 +95,11 @@ const make = Effect.gen(function* () {
   const listed = (scope: ListScope, stopped: boolean, unarchived = false, page?: PageRequest) =>
     sessions.list({ ...filterOf(scope), stopped, unarchived, ...(page !== undefined && { page }) })
 
+  const watchStatus = (id: SessionSchema.Id) =>
+    Effect.map(sessions.lastStatus(id), (status) =>
+      status === undefined ? [] : [change({ type: "session.status", data: { status } })],
+    )
+
   const watchSession = (id: string) =>
     Effect.gen(function* () {
       const identity = yield* sessionStore.sessionIdentity(id)
@@ -112,16 +117,16 @@ const make = Effect.gen(function* () {
 
       const [session] = yield* sessions.list({ ids: [identity.id], stopped: true })
 
-      return session === undefined ? [] : [change({ type: "session.updated", data: { session } })]
+      return session === undefined
+        ? []
+        : [change({ type: "session.updated", data: { session } }), ...(yield* watchStatus(identity.id))]
     })
 
-  const watchStatus = (id: SessionSchema.Id) =>
-    Effect.gen(function* () {
-      const status = yield* sessions.status(id)
-      const row = yield* sessionStore.getSession(id)
-
-      return row === undefined || archived(row) ? [] : [change({ type: "session.status", data: { status } })]
-    }).pipe(Effect.catchTag("SessionNotFound", () => Effect.succeed([])))
+  const readGit = (id: SessionSchema.Id) =>
+    sessions.status(id).pipe(
+      Effect.catchTag("SessionNotFound", () => Effect.void),
+      Effect.as([]),
+    )
 
   const watchProject = (id: ProjectId) =>
     Effect.gen(function* () {
@@ -173,6 +178,7 @@ const make = Effect.gen(function* () {
     Effect.gen(function* () {
       const projectIds = new Set<ProjectId>()
       const sessionIds = new Set<string>()
+      const gitIds = new Set<SessionSchema.Id>()
       const harnessIds = new Set<string>()
       const issues = new Map<string, { readonly projectId: string; readonly issueId: string }>()
       const attention = new Map<string, { readonly projectId: string; readonly attentionId: string }>()
@@ -190,6 +196,7 @@ const make = Effect.gen(function* () {
           attention.set(event.data.attentionId, event.data)
         else if (event.type === "automation.changed") automations.set(event.data.automationId, event.data)
         else if (event.type === "session.changed") sessionIds.add(event.data.sessionId)
+        else if (event.type === "session.git.changed") gitIds.add(event.data.sessionId)
         else if (event.type === "harness.changed") harnessIds.add(event.data.harness)
         else if (event.type === "project.changed") projectIds.add(ProjectId.make(event.data.projectId))
         else if (event.type === "session.transcript.changed")
@@ -206,6 +213,7 @@ const make = Effect.gen(function* () {
 
       const rows = [
         ...(yield* Effect.forEach(sessionIds, watchSession)).flat(),
+        ...(yield* Effect.forEach(gitIds, watchStatus)).flat(),
         ...(yield* Effect.forEach(issues.values(), watchIssue)).flat(),
         ...(yield* Effect.forEach(attention.values(), watchAttention)).flat(),
         ...(yield* Effect.forEach(automations.values(), watchAutomation)).flat(),
@@ -218,7 +226,7 @@ const make = Effect.gen(function* () {
         if (row.type === "session.updated")
           slow.set(row.data.session.sessionId, {
             types: ["session.status"],
-            read: watchStatus(row.data.session.sessionId),
+            read: readGit(row.data.session.sessionId),
           })
 
       for (const id of projectIds)
