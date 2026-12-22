@@ -6,8 +6,6 @@ import {
   ProjectChanged,
   RuntimeChanged,
   SessionChanged,
-  TerminalExited,
-  TerminalState,
 } from "@vibest/core/bus"
 import { PlatformNode } from "@vibest/core/effect/platform"
 import { identifierSequence } from "@vibest/core/identifier"
@@ -32,8 +30,6 @@ const followed = [
   SessionChanged,
   ProjectChanged,
   HarnessChanged,
-  TerminalState,
-  TerminalExited,
   RuntimeChanged,
   Session.Event.TranscriptChanged,
   ProjectEvent.IssueCreated,
