@@ -103,6 +103,9 @@ export const environmentDown = (state: VibestState, environmentId: string): stri
     : null
 }
 
+export const isDisconnected = (state: VibestState, environmentId: string): boolean =>
+  environmentDown(state, environmentId) !== null
+
 export const downEnvironments = (state: VibestState): ReadonlySet<string> =>
   new Set(state.environments.filter((each) => each.status !== "connected").map((each) => each.environmentId))
 

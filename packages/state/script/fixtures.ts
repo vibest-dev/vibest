@@ -22,7 +22,7 @@ import {
 import { projectGroups } from "../src/project-groups.ts"
 import { projectMark } from "../src/project-mark.ts"
 import { projectStatus } from "../src/project-status.ts"
-import { sessionKey, STATUS_LABEL, type WatchedState } from "../src/vibest-model.ts"
+import { isDisconnected, sessionKey, STATUS_LABEL, type WatchedState } from "../src/vibest-model.ts"
 import {
   applyEvent,
   emptyState,
@@ -174,6 +174,7 @@ export const projections = (fixture: Fixture, state: WatchedState) => {
       environmentId: ask.environmentId,
       projectId: ask.projectId,
       attentionId: ask.attentionId,
+      disconnected: isDisconnected(state, ask.environmentId),
     })),
     harnesses: [
       ...(state.localEnvironmentId === null ? [] : [state.localEnvironmentId]),
@@ -555,13 +556,20 @@ const attention = (): Fixture => {
 
   return {
     description:
-      "Open attention across projects and machines, in sidebar order: groups as their projects arrived, this machine's member before mac-mini's, each list in the order it was read; a resolved ask is left out.",
+      "Open attention across projects and machines, in sidebar order: groups as their projects arrived, this machine's member before mac-mini's, each list in the order it was read; a resolved ask is left out, and the asks of a machine that disconnects stay, marked disconnected.",
     steps: [
       { inventory: { environmentId: LOCAL, data: [environment(MINI, "mac-mini", "connected")] } },
       connected(event, MINI, NOW),
       lists(MINI, { projects: [project(23, "/srv/app", ["h/app"]), project(24, "/srv/tool", ["h/tool"])] }),
       connected(event, LOCAL, NOW),
       lists(LOCAL, { projects: [project(21, "/work/app", ["h/app"]), project(22, "/work/notes", [null])] }),
+      {
+        event: event({
+          type: "environment.updated",
+          data: { environment: environment(MINI, "mac-mini", "unreachable") },
+        }),
+        now: NOW,
+      },
     ],
     issues: {},
     attention: {
