@@ -11,8 +11,17 @@ import {
 import { AttentionStore } from "@vibest/core/attention/store"
 import { executionStateOf, exitedAt, terminalOf } from "@vibest/core/database/rows"
 import { rootPending, projectOf } from "@vibest/core/fakes/directory"
-import { AGY, FIRST_IN_ARGV, PI } from "@vibest/core/fakes/harnesses"
-import { replyOf, settled, EXECUTIONS, until, untilVirtual, writeEnd, yieldToIo } from "@vibest/core/fakes/observe"
+import { AGY, FIRST_IN_ARGV, PI, PULLING_PI } from "@vibest/core/fakes/harnesses"
+import {
+  replyOf,
+  settled,
+  EXECUTIONS,
+  processEnds,
+  until,
+  untilVirtual,
+  writeEnd,
+  yieldToIo,
+} from "@vibest/core/fakes/observe"
 import { makeRepository } from "@vibest/core/fakes/repository"
 import { Integration } from "@vibest/core/harness/integration"
 import { Harnesses } from "@vibest/core/harness/registry"
@@ -73,7 +82,8 @@ describe.concurrent("Session", () => {
       yield* herdr.endExecution(id)
       yield* sessions.check(id)
       yield* sessions.check(id)
-      assert.strictEqual((yield* herdr.callsTo("send")).at(-1)!.text, "one\n\ntwo")
+      yield* until(herdr.callsTo("send"), (calls) => calls.at(-1)?.text === "one\n\ntwo")
+      yield* settled
       assert.deepStrictEqual(yield* inboxStore.pendingInbox(id), [])
       assert.strictEqual(executionStateOf((yield* sessionStore.getSession(id))!), "open")
       const sql = yield* SqlClient.SqlClient
@@ -443,6 +453,7 @@ describe.concurrent("Session", () => {
       for (let i = 0; i < 3; i++) {
         yield* TestClock.adjust("10 seconds")
         yield* sessions.check(id)
+        yield* settled
       }
 
       assert.deepStrictEqual(
@@ -687,6 +698,46 @@ describe.concurrent("Session", () => {
   )
 
   test(
+    "a resume whose harness never becomes ready is a failed start: the message fails, and its sender, who also started the session, gets one notice for both",
+    Effect.gen(function* () {
+      const herdr = yield* FakeRuntime
+      const { id, sessions, sessionStore, inboxStore, entryId } = yield* runWorking(
+        yield* makeRepository,
+        PULLING_PI.id,
+      )
+      yield* writeEnd(id, PULLING_PI.id, { reply: "done", executionId: (yield* sessionStore.openExecution(id))! })
+      yield* sessionStore.noteConversation(id, "conversation-1")
+      yield* herdr.updateAgent(id, (a) => ({ ...a, alive: false }))
+      yield* sessions.check(id)
+      yield* until(sessionStore.getSession(id), (row) => row !== undefined && exitedAt(row) !== null)
+      yield* Ref.set(herdr.onStarted, () => Effect.void)
+      const before = (yield* sqlNotices(id)).length
+      yield* sessions.send(id, "RESUME-ME", {
+        type: "session",
+        environmentId: sessionStore.environmentId,
+        sessionId: entryId,
+      })
+      yield* untilVirtual(processEnds(id), (ends) => ends.length === 2, "5 seconds")
+      assert.deepStrictEqual(yield* processEnds(id), ["exited", "launch_failed"])
+      assert.deepStrictEqual(
+        (yield* inboxStore.inboxWithStatus(id, "failed")).map((row) => unwrapped(row.text)),
+        ["RESUME-ME"],
+      )
+      const sql = yield* SqlClient.SqlClient
+
+      const told = yield* sql<{ text: string }>`SELECT text FROM inbox
+        WHERE recipient_session_id = ${entryId} AND sender_type = 'vibest' AND instr(text, 'RESUME-ME') > 0`.pipe(
+        Effect.orDie,
+      )
+
+      assert.lengthOf(told, 1)
+      assert.include(told[0]!.text, "did not become ready")
+      assert.lengthOf(yield* sqlNotices(id), before + 1)
+    }),
+    { harnesses: [PI, PULLING_PI] },
+  )
+
+  test(
     "agy on a runtime with no status for it: the task is in its launch argv; a prompt hook without text starts that execution without setting a status or delivering anything else, and an unkeyed end finishes it",
     Effect.gen(function* () {
       const herdr = yield* FakeRuntime
@@ -820,7 +871,7 @@ describe.concurrent("Session", () => {
       yield* settled
 
       const undeliveredNotices = Effect.map(sqlNotices(id), (rows) =>
-        rows.filter((message) => message.includes("was not delivered")),
+        rows.filter((message) => message.includes("Not delivered:")),
       )
 
       yield* sessions.send(id, "first")
@@ -877,7 +928,8 @@ describe.concurrent("Session", () => {
       )
       assert.deepStrictEqual(yield* notices, [])
       yield* sessions.check(id)
-      assert.strictEqual((yield* herdr.callsTo("send")).at(-1)!.text, "third")
+      yield* until(herdr.callsTo("send"), (calls) => calls.at(-1)?.text === "third")
+      yield* settled
       assert.deepStrictEqual(yield* inboxStore.pendingInbox(id), [])
 
       yield* writeEnd(id, "pi", { failure: "model_not_found" }, 3000)
@@ -895,7 +947,8 @@ describe.concurrent("Session", () => {
         ["retry"],
       )
       yield* sessions.check(id)
-      assert.strictEqual((yield* herdr.callsTo("send")).at(-1)!.text, "retry")
+      yield* until(herdr.callsTo("send"), (calls) => calls.at(-1)?.text === "retry")
+      yield* settled
       assert.deepStrictEqual(yield* inboxStore.pendingInbox(id), [])
     }),
     { hooked: ["pi"] },

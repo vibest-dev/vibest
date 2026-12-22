@@ -213,6 +213,8 @@ export const make = Effect.gen(function* () {
           return inboxStore.setInboxStatus(session.id, claimed, "delivered", "delivering", handedInto)
         }),
         Effect.catch((e: E) => {
+          if (session.process?.placedAt === null) return Effect.fail(e)
+
           if (e instanceof RuntimeError) {
             if (claimed.length === 0) return Effect.fail(e)
 
@@ -236,9 +238,7 @@ export const make = Effect.gen(function* () {
               )
           }
 
-          if (e instanceof NotReady) {
-            if (claimedRows().length > 0) return inbox.undelivered(session, claimedRows(), e.message)
-
+          if (e instanceof NotReady)
             return inboxStore
               .pendingInbox(session.id)
               .pipe(
@@ -246,7 +246,6 @@ export const make = Effect.gen(function* () {
                   ids.some((id) => pending.some((r) => r.id === id)) ? Effect.fail(e) : Effect.void,
                 ),
               )
-          }
 
           return Effect.fail(e)
         }),
