@@ -146,11 +146,11 @@ const make = Effect.gen(function* () {
 
       yield* withHeaders(client["server.server"]["server.upgrade"]({ payload: input }), peerHeaders(self.id)).pipe(
         Effect.raceFirst(gone),
-        Effect.catchTag("EnvironmentDown", () => Effect.void),
-        Effect.catchTag("HttpClientError", (e) => (e.response === undefined ? Effect.void : failed(e.message))),
-        Effect.catchIf(
-          (e) => !Predicate.isTagged(e, "HttpClientError"),
-          (e) => failed(e.message),
+        Effect.catch((e) =>
+          Predicate.isTagged(e, "EnvironmentDown") ||
+          (Predicate.isTagged(e, "HttpClientError") && e.response === undefined)
+            ? Effect.void
+            : failed(e.message),
         ),
       )
     }).pipe(Effect.scoped)
