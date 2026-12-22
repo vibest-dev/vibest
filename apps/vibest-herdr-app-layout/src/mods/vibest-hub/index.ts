@@ -492,8 +492,10 @@ export default class Hub extends View {
     const prose = (id: string, text: string): Element =>
       div().text_size(BODY).text_color(t.foreground).child(TextView.markdown(id, text).raw_html(false).selectable(true))
 
+    const target = group === null ? null : attentionTarget(group, item)
+
     const open =
-      group === null
+      group === null || target === null || (disconnected && target.session === null)
         ? null
         : actionPill(
             t,
@@ -502,7 +504,7 @@ export default class Hub extends View {
             "Open session",
             false,
             false,
-            (cx) => openSessionOrStart(group, attentionTarget(group, item), cx),
+            (cx) => openSessionOrStart(group, target, cx),
           )
 
     const asker = this.askerPart(t, item, context, open, prose)
