@@ -11,7 +11,7 @@ import {
   svg,
   View,
 } from "gpui-kit"
-import { appHome, checking, exec, nextCommand, readTextFile } from "herdr"
+import { appHome, checking, exec, nextCommand, openOverlay, readTextFile } from "herdr"
 
 import { consumeFilesAction, openFileToolbarContextMenu, openFileTreeContextMenu } from "../../shared/context-menu.ts"
 import { button, readable } from "../../shared/controls.ts"
@@ -41,7 +41,7 @@ import {
 } from "../../shared/panel-tabs.ts"
 import { BODY, META, terminalFont, terminalFontSize } from "../../shared/text-size.ts"
 import { type Theme, themeColors } from "../../shared/theme-colors.ts"
-import { panelDivider, RADIUS, RADIUS_SMALL } from "../../shared/tokens.ts"
+import { panelDivider, RADIUS } from "../../shared/tokens.ts"
 import { Breadcrumbs } from "./breadcrumbs.ts"
 import { REPO_FILES_LIMIT } from "./file-index.ts"
 import { Folder } from "./folder.ts"
@@ -738,24 +738,26 @@ export default class Files extends View {
   viewer(file: PanelFile | null, t: Theme): Element {
     if (file === null) return this.emptyViewer(t)
 
-    if (this.loaded.imagePath !== null) {
-      return v_flex()
-        .id(`image-${this.key}`)
+    const shown = this.loaded.imagePath
+
+    if (shown !== null) {
+      return button(`image-${this.key}`, "Open image")
         .size_full()
-        .min_h(0)
-        .overflow_y_scrollbar()
-        .p(20)
-        .gap(12)
+        .p(12)
+        .flex()
         .items_center()
         .justify_center()
-        .child(image(this.loaded.imagePath).max_w_full().max_h(480).rounded(RADIUS_SMALL))
-        .child(
-          v_flex()
-            .gap(2)
-            .items_center()
-            .child(div().font_semibold().text_size(BODY).text_color(t.foreground).child(fileName(file.path)))
-            .child(div().text_size(META).text_color(t.dim).child(file.path)),
+        .cursor_pointer()
+        .on_click(() =>
+          openOverlay({
+            mod: "vibest-image",
+            kind: "dialog",
+            width: 0.92,
+            height: 0.92,
+            props: { image: shown, title: fileName(file.path) },
+          }),
         )
+        .child(image(shown).max_w_full().max_h_full())
     }
 
     if (this.loaded.markdown !== null && !this.mdSource) {
