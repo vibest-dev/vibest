@@ -545,6 +545,11 @@ describe("the TCP listener", () => {
           payload: { summary: "pick one" },
         })
 
+        const other = yield* entry["server.attention"]["attention.open"]({
+          headers: {},
+          payload: { summary: "and this one" },
+        })
+
         const headers = {
           [AUTHORIZATION_HEADER]: bearer(info.token),
           [PROTOCOL_HEADER]: String(PROTOCOL),
@@ -568,6 +573,11 @@ describe("the TCP listener", () => {
         })) as { readonly data: ReadonlyArray<{ readonly attentionId: string }> }
 
         assert.strictEqual(replied.data[0]?.attentionId, asked.attentionId)
+        const open = (yield* ok("GET", "/api/attention")) as typeof replied
+        assert.deepStrictEqual(
+          open.data.map((item) => item.attentionId),
+          [other.attentionId],
+        )
         assert.isArray(((yield* ok("GET", "/api/experimental/agent/outdated")) as { readonly data: unknown }).data)
         yield* ok("PUT", "/api/mcp/server/demo", { type: "local", command: ["echo"] })
         yield* ok("DELETE", "/api/mcp/server/demo")
