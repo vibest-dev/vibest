@@ -34,6 +34,7 @@ import {
   withFeedIssues,
   overviewUnknown,
   type ProjectBundle,
+  steadyAgents,
 } from "./panel-data.ts"
 
 const makeSession = (overrides: SessionFields = {}): VibestSession =>
@@ -525,5 +526,22 @@ describe("a remote project's open panel", () => {
       project: { directory: bundle.info!.directory, label: "vibest" },
     })
     expect(artifactFile(bundle.info!, "note.md", null, group.label).on).toBeNull()
+  })
+})
+
+describe("steadyAgents", () => {
+  const agent = (sessionId: string, createdAt: number, over: SessionFields = {}) => ({
+    session: makeSession({ sessionId, createdAt, parentSessionId: "ses_1", status: "done", ...over }),
+    depth: 0,
+  })
+
+  const ids = (rows: ReturnType<typeof agent>[]) => steadyAgents(rows, []).map((c) => c.session.session.sessionId)
+
+  it("keeps every agent in its place, newest first, when one starts working or was active last", () => {
+    const quiet = [agent("a", 1), agent("b", 2), agent("c", 3)]
+    const busy = [agent("a", 1, { status: "working", activeAt: 9000 }), agent("b", 2), agent("c", 3)]
+
+    expect(ids(quiet)).toEqual(["c", "b", "a"])
+    expect(ids(busy)).toEqual(["c", "b", "a"])
   })
 })
