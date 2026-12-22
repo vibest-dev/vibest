@@ -10,12 +10,19 @@ import {
   attentionTarget,
   chosenAttention,
   durationText,
-  groupAttention,
+  groupByProject,
   issueUpdate,
   lastReplyId,
   nextRun,
   triggerLabel,
   oneLine,
+  automationMeta,
+  automationsInOrder,
+  type Creator,
+  creatorOf,
+  fenced,
+  runCounts,
+  targetText,
 } from "./hub-format.ts"
 
 const MINUTE = 60_000
@@ -144,6 +151,12 @@ describe("nextRun", () => {
     expect(nextRun(automation({ nextDueAt: 0 }), 0)).toBe("Now")
     expect(nextRun(automation({ status: "paused", nextDueAt: 10 * MINUTE }), 0)).toBe("—")
   })
+
+  it("counts down to the retry of a failed run, whose own time has passed", () => {
+    expect(nextRun(automation({ nextDueAt: 0, retryAt: 6 * MINUTE }), MINUTE)).toBe("in 5m")
+    expect(nextRun(automation({ nextDueAt: 0, retryAt: MINUTE }), MINUTE / 2)).toBe("in <1m")
+    expect(nextRun(automation({ nextDueAt: 0, retryAt: MINUTE }), MINUTE)).toBe("Now")
+  })
 })
 
 it("describes a code automation by its file", () => {
@@ -152,7 +165,7 @@ it("describes a code automation by its file", () => {
 
 it("groups open items under the project they belong to, keeping their order", () => {
   const groups = [group("web", "Web", "env_local", "prj_1"), group("api", "API", "env_mini", "prj_2")]
-  const sections = groupAttention([ask("a", "prj_1"), ask("b", "prj_2", "env_mini"), ask("c", "prj_1")], groups)
+  const sections = groupByProject([ask("a", "prj_1"), ask("b", "prj_2", "env_mini"), ask("c", "prj_1")], groups)
 
   expect(sections.map((s) => [s.group?.label, s.items.map((i) => i.attentionId)])).toEqual([
     ["Web", ["a", "c"]],
@@ -225,5 +238,81 @@ describe("issueUpdate", () => {
     const item = { ...ask("att_1", "prj_1"), issueId: "iss_1" }
 
     expect(issueUpdate([update("iss_1", "in_progress", "env_other")], item)).toBeNull()
+  })
+})
+
+describe("automation detail text", () => {
+  it("lists active automations first, then paused, then done", () => {
+    const list = [
+      automation({ automationId: "aut_done", status: "done" }),
+      automation({ automationId: "aut_paused", status: "paused" }),
+      automation({ automationId: "aut_active" }),
+    ]
+
+    expect(automationsInOrder(list).map((a) => a.automationId)).toEqual(["aut_active", "aut_paused", "aut_done"])
+  })
+
+  it("says when an active one runs next, and when a done one last ran", () => {
+    expect(automationMeta(automation({ nextDueAt: 10 * MINUTE }), 0)).toBe("Every 5 minutes · in 10m")
+    expect(automationMeta(automation({ status: "done", lastRunAt: 0 }), 3 * MINUTE)).toBe("Done · ran 3m ago")
+    expect(automationMeta(automation({ status: "done", lastRunAt: 0 }), MINUTE / 2)).toBe("Done · ran now")
+  })
+
+  it("counts successful runs, and failures in a row while there are any", () => {
+    expect(runCounts(automation({ failures: 1 }))).toBe("0 successful runs · 1 failure in a row")
+    expect(runCounts(automation({ runCount: 1 }))).toBe("1 successful run")
+  })
+
+  const creator: Creator = { name: "Triage bugs", opens: null }
+  const code = { type: "code", codeFile: "triage.ts", code: "x" } as const
+
+  it("names where each run of a prompt goes, its creator when it has no target", () => {
+    expect(targetText(automation({ target: { type: "run", agent: "reviewer" } }), creator)).toBe(
+      "Starts a new reviewer session each time",
+    )
+    expect(targetText(automation({}), creator)).toBe("Sends to Triage bugs, the session that created it")
+    expect(targetText(automation({}), null)).toBeNull()
+  })
+
+  it("says that code sends only when it returns send, and may name another target", () => {
+    expect(targetText(automation({ action: code }), creator)).toBe(
+      "Only when the code returns send: sends to Triage bugs, the session that created it. The code may name another target.",
+    )
+    expect(targetText(automation({ action: code }), null)).toBe(
+      "Only when the code returns send, to the target the code names",
+    )
+  })
+
+  it("opens the creator only while it has a terminal, and still names it after", () => {
+    const made = automation({ actor: { type: "session", environmentId: "env_local", sessionId: "ses_1" } })
+
+    const session = (address: string | null): VibestSession => ({
+      session: {
+        sessionId: "ses_1",
+        environmentId: "env_local",
+        projectId: "prj_1",
+        title: "Triage bugs",
+      } as VibestSession["session"],
+      local: true,
+      parent: null,
+      address,
+      status: "idle",
+      branch: "",
+    })
+
+    const web = (address: string | null): ProjectGroup => ({
+      ...group("web", "Web", "env_local", "prj_1"),
+      sessions: [session(address)],
+    })
+
+    expect(creatorOf(made, web("term_1"))?.opens?.session?.address).toBe("term_1")
+    expect(creatorOf(made, web(null))).toEqual({ name: "Triage bugs", opens: null })
+    expect(creatorOf(made, group("web", "Web", "env_local", "prj_1"))).toEqual({ name: "ses_1", opens: null })
+    expect(creatorOf(automation({}), web("term_1"))).toBeNull()
+  })
+
+  it("fences code with a fence longer than any backticks inside it", () => {
+    expect(fenced("a ``` b", "js")).toBe("````js\na ``` b\n````")
+    expect(fenced("plain")).toBe("```\nplain\n```")
   })
 })

@@ -9,6 +9,7 @@ import {
   type SessionReply,
 } from "@vibest/state/vibest-model"
 
+import { sessionName } from "../../shared/control-name.ts"
 import type { HubAutomation } from "../../shared/hub-data.ts"
 import type { SessionOrStart } from "../../shared/project-page.ts"
 
@@ -45,12 +46,22 @@ export const STATUS_TEXT = new Map<HubAutomation["status"], string>([
   ["done", "Done"],
 ])
 
+export const ago = (at: number, now: number): string => {
+  const text = relativeTime(at, now)
+
+  return text === "now" ? text : `${text} ago`
+}
+
 export const nextRun = (automation: HubAutomation, now: number): string => {
-  if (automation.status !== "active" || automation.nextDueAt === undefined) return "—"
+  const at = automation.retryAt ?? automation.nextDueAt
 
-  const left = relativeTime(now, automation.nextDueAt)
+  if (automation.status !== "active" || at === undefined) return "—"
 
-  return left === "now" ? "Now" : `in ${left}`
+  if (at <= now) return "Now"
+
+  const left = relativeTime(now, at)
+
+  return left === "now" ? "in <1m" : `in ${left}`
 }
 
 export const oneLine = (text: string): string => text.replace(/\s+/g, " ").trim()
@@ -58,23 +69,30 @@ export const oneLine = (text: string): string => text.replace(/\s+/g, " ").trim(
 export const actionText = ({ action }: HubAutomation): string =>
   action.type === "prompt" ? oneLine(action.prompt) : (action.codeFile ?? "Code")
 
-export interface AttentionGroup {
+interface Placed {
+  readonly environmentId: string
+  readonly projectId: string
+}
+
+export interface ProjectSection<T extends Placed> {
   readonly key: string
   readonly group: ProjectGroup | null
-  readonly items: readonly VibestAttention[]
+  readonly items: readonly T[]
 }
+
+export type AttentionGroup = ProjectSection<VibestAttention>
 
 const placeKey = (environmentId: string, projectId: string): string => `${environmentId}:${projectId}`
 
-export const groupAttention = (
-  items: readonly VibestAttention[],
+export const groupByProject = <T extends Placed>(
+  items: readonly T[],
   groups: readonly ProjectGroup[],
-): AttentionGroup[] => {
+): ProjectSection<T>[] => {
   const groupOf = new Map(
     groups.flatMap((g) => g.members.map((m) => [placeKey(m.environmentId, m.project.project.projectId), g] as const)),
   )
 
-  const byKey = new Map<string, { group: ProjectGroup | null; items: VibestAttention[] }>()
+  const byKey = new Map<string, { group: ProjectGroup | null; items: T[] }>()
 
   for (const item of items) {
     const group = groupOf.get(placeKey(item.environmentId, item.projectId)) ?? null
@@ -88,7 +106,10 @@ export const groupAttention = (
   return [...byKey].map(([key, value]) => ({ key, ...value }))
 }
 
-export const attentionTarget = (group: ProjectGroup, item: VibestAttention): SessionOrStart => {
+export const attentionTarget = (
+  group: ProjectGroup,
+  item: Placed & { readonly sessionId: string | null },
+): SessionOrStart => {
   const here = group.sessions.filter(
     (s) =>
       s.session.environmentId === item.environmentId && s.session.projectId === item.projectId && s.address !== null,
@@ -102,11 +123,6 @@ export const attentionTarget = (group: ProjectGroup, item: VibestAttention): Ses
   return { session, environmentId: item.environmentId, fresh: true }
 }
 
-export const projectLabel = (projectId: string, environmentId: string, groups: readonly ProjectGroup[]): string =>
-  groups.find((g) =>
-    g.members.some((m) => m.environmentId === environmentId && m.project.project.projectId === projectId),
-  )?.label ?? projectId
-
 export const chosenAttention = (keys: readonly string[], selected: string | null): string | null =>
   selected !== null && keys.includes(selected) ? selected : (keys[0] ?? null)
 
@@ -118,3 +134,72 @@ export const lastReplyId = (replies: readonly SessionReply[], ref: SessionRef): 
 
 export const issueUpdate = (updates: readonly IssueUpdate[], item: VibestAttention): IssueUpdate | null =>
   updates.find((u) => u.environmentId === item.environmentId && u.issueId === item.issueId) ?? null
+
+const STATUS_RANK = new Map<HubAutomation["status"], number>([
+  ["active", 0],
+  ["paused", 1],
+  ["done", 2],
+])
+
+export const automationsInOrder = (automations: readonly HubAutomation[]): HubAutomation[] =>
+  [...automations].sort((a, b) => STATUS_RANK.get(a.status)! - STATUS_RANK.get(b.status)!)
+
+export const automationMeta = (automation: HubAutomation, now: number): string => {
+  if (automation.status === "active") return `${triggerLabel(automation.trigger)} · ${nextRun(automation, now)}`
+
+  if (automation.status === "paused") return `Paused · ${triggerLabel(automation.trigger)}`
+
+  return automation.lastRunAt === undefined ? "Done" : `Done · ran ${ago(automation.lastRunAt, now)}`
+}
+
+const counted = (count: number, noun: string): string => `${count} ${noun}${count === 1 ? "" : "s"}`
+
+export const runCounts = ({ runCount, failures }: HubAutomation): string => {
+  const successful = counted(runCount, "successful run")
+
+  return failures === 0 ? successful : `${successful} · ${counted(failures, "failure")} in a row`
+}
+
+export interface Creator {
+  readonly name: string
+  readonly opens: SessionOrStart | null
+}
+
+export const creatorOf = (automation: HubAutomation, group: ProjectGroup | null): Creator | null => {
+  if (automation.actor.type !== "session") return null
+
+  const { sessionId } = automation.actor
+  const ref = { environmentId: automation.environmentId, sessionId }
+  const known = group?.sessions.find((s) => sameSession(s.session, ref))
+  const target = group === null ? null : attentionTarget(group, { ...automation, sessionId })
+
+  return { name: known ? sessionName(known.session) : sessionId, opens: target?.session ? target : null }
+}
+
+const destination = ({ target }: HubAutomation, creator: Creator | null): string | null => {
+  if (target?.type === "run") return `starts a new ${target.agent} session each time`
+
+  if (target?.type === "send") return `sends to session ${target.sessionId}`
+
+  return creator === null ? null : `sends to ${creator.name}, the session that created it`
+}
+
+export const targetText = (automation: HubAutomation, creator: Creator | null): string | null => {
+  if (automation.invalidTarget !== undefined) return `Can't send: ${automation.invalidTarget}`
+
+  const where = destination(automation, creator)
+
+  if (automation.action.type === "code")
+    return where === null
+      ? "Only when the code returns send, to the target the code names"
+      : `Only when the code returns send: ${where}. The code may name another target.`
+
+  return where === null ? null : where[0]!.toUpperCase() + where.slice(1)
+}
+
+export const fenced = (text: string, language = ""): string => {
+  const longest = Math.max(0, ...[...text.matchAll(/`+/g)].map((m) => m[0].length))
+  const fence = "`".repeat(Math.max(3, longest + 1))
+
+  return `${fence}${language}\n${text}\n${fence}`
+}
