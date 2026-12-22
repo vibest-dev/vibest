@@ -55,7 +55,7 @@ separate confirm. A missing `vibest.json` means no value is set, the first saved
 that a first run happened. A file with comments is left as it is, saying what to add.
 
 **Runtime.** On an interactive terminal outside any runtime's terminal, without `--runtime`, it uses `defaultVibestRuntime`
-when that runtime is available; otherwise it looks for runtimes: none offers to install herdr-core (`hc`)
+when that runtime is available; otherwise it looks for runtimes: none offers to install herdr-core (`hc`), `[Y/n]` with yes as the default,
 and starts it, one is taken (`defaultVibestRuntime: hc (herdr-core, the only one found)`), several are offered as a numbered list
 (`defaultVibestRuntime (where agent terminals open):`) in detection order (`hc (herdr-core, current terminal)` first), and the choice is saved as `defaultVibestRuntime`. herdr-core is started with
 `hc server start` when it is installed but stopped, and the session's terminal is attached into this terminal with `hc attach`.

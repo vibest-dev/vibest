@@ -170,7 +170,7 @@ ln -s herdr-core "$HC_INSTALL_DIR/hc"
 		}
 		return 404, "{}"
 	})
-	ui := newScriptedUI(true, "y\n")
+	ui := newScriptedUI(true, "\n")
 	chosen, err := chooseRuntime(userClient(socket), ui, env)
 	if err != nil {
 		t.Fatal(err)
@@ -201,9 +201,9 @@ func TestChooseRuntimeDeclineMultiPickReuseAndNonInteractive(t *testing.T) {
 		return 404, "{}"
 	})
 	env := hostEnvIn(dir, "http://127.0.0.1:1")
-	declined := newScriptedUI(true, "\n")
+	declined := newScriptedUI(true, "n\n")
 	_, err := chooseRuntime(userClient(offline), declined, env)
-	if want := "defaultVibestRuntime (where agent terminals open): none was found. Install herdr-core (hc 0.1.22) into " + env.BinDir + " so vibest can run in this terminal? [y/N]: "; declined.asked.String() != want {
+	if want := "defaultVibestRuntime (where agent terminals open): none was found. Install herdr-core (hc 0.1.22) into " + env.BinDir + " so vibest can run in this terminal? [Y/n]: "; declined.asked.String() != want {
 		t.Fatalf("offered %q", declined.asked.String())
 	}
 	if err == nil || !strings.Contains(err.Error(), "releases.herdr.dev/core/install.sh") {

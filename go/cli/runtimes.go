@@ -264,7 +264,7 @@ func runInstallerScript(script []byte, env HostEnv) int {
 
 func installHC(client *api.Client, ui Ui, env HostEnv) (string, error) {
 	prompt := "defaultVibestRuntime (where agent terminals open): none was found. Install herdr-core (hc " + env.HCVersion + ") into " + env.BinDir + " so vibest can run in this terminal?"
-	if !ui.AskConfirm(prompt, false) {
+	if !ui.AskConfirm(prompt, true) {
 		return "", errors.New(launchFailed(noRuntimeHelp))
 	}
 	script, err := fetchInstallerScript(env.ReleasesURL + "/core/install.sh")
