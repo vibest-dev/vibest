@@ -12,6 +12,17 @@ export const projectSpace = (projectId: string): string => `${TAB_PREFIX}${proje
 
 export const isProjectSpace = (id: string): boolean => local(id).startsWith(TAB_PREFIX)
 
+export const viewBelowHub = (
+  pageKey: string | null,
+  spaces: readonly { readonly id: string; readonly active: boolean }[],
+): "project" | "space" => {
+  if (pageKey !== null) return "project"
+
+  const active = spaces.find((s) => s.active)
+
+  return active !== undefined && isProjectSpace(active.id) ? "project" : "space"
+}
+
 export const isProjectTab = (tab: string | null | undefined): boolean => local(tab ?? "").startsWith(TAB_PREFIX)
 
 export const moveCommand = (
