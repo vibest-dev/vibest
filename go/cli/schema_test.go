@@ -18,19 +18,42 @@ type schemaDocument struct {
 	outputs map[string]jsonSchema
 }
 
-func loadOutputSchemas(t *testing.T) schemaDocument {
-	data, err := os.ReadFile("testdata/output_schemas.json")
+func readJSONFile(t *testing.T, path string) map[string]any {
+	data, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	var root jsonSchema
-	if err := json.Unmarshal(data, &root); err != nil {
+	var value map[string]any
+	if err := json.Unmarshal(data, &value); err != nil {
 		t.Fatal(err)
 	}
-	outputs := map[string]jsonSchema{}
-	for name, schema := range root["outputs"].(map[string]any) {
-		outputs[name] = schema.(map[string]any)
+	return value
+}
+
+func answerSchema(operation map[string]any) jsonSchema {
+	content := object(object(object(operation["responses"])["200"])["content"])
+	if body := object(content["application/json"]); body != nil {
+		return object(body["schema"])
 	}
+	event := object(object(content["text/event-stream"])["schema"])
+	return object(object(object(event["properties"])["data"])["contentSchema"])
+}
+
+func loadOutputSchemas(t *testing.T) schemaDocument {
+	own := readJSONFile(t, "testdata/output_schemas.json")
+	contract := readJSONFile(t, "../../packages/protocol/openapi.json")
+	outputs := map[string]jsonSchema{}
+	for name, schema := range object(own["outputs"]) {
+		outputs[name] = object(schema)
+	}
+	for _, methods := range object(contract["paths"]) {
+		for _, operation := range object(methods) {
+			if schema := answerSchema(object(operation)); schema != nil {
+				outputs[object(operation)["operationId"].(string)] = schema
+			}
+		}
+	}
+	root := jsonSchema{"$defs": own["$defs"], "components": contract["components"]}
 	return schemaDocument{root: root, outputs: outputs}
 }
 
@@ -232,7 +255,11 @@ func TestEveryFixedShapeInTheOutputSchemasIsClosed(t *testing.T) {
 			}
 		}
 	}
-	walk(loadOutputSchemas(t).root, "#")
+	schemas := loadOutputSchemas(t)
+	walk(schemas.root, "#")
+	for name, schema := range schemas.outputs {
+		walk(schema, name)
+	}
 }
 
 func TestACLIOwnShapeRefusesAFieldItDoesNotState(t *testing.T) {
