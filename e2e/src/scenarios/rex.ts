@@ -341,7 +341,7 @@ const lifecycle = async (
   expect(replyOf(w, id).includes(CODEWORD), `the resumed session lost the codeword: ${replyOf(w, id)}`)
 
   const before = await w.serverPid()
-  const restarted = await w.tty(["server", "restart"], "y\n", { cwd: repo, env: rex.env, timeoutMs: 120_000 })
+  const restarted = await w.tty(["server", "restart"], "y\nn\n", { cwd: repo, env: rex.env, timeoutMs: 120_000 })
   expect(restarted.code === 0, `vibest server restart exited ${restarted.code}: ${restarted.stdout}${restarted.stderr}`)
   const after = await w.serverPid()
   expect(after !== undefined && after !== before, `vibestd was not replaced: ${before} -> ${after}`)

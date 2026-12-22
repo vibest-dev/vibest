@@ -73,7 +73,7 @@ export class IncompatibleServer extends Schema.TaggedError<IncompatibleServer>()
     const byHand = stopByHand(this.socket, this.server.pid).replace(/^To replace it, /, "")
 
     if (this.serverProtocol !== null && this.serverProtocol > PROTOCOL)
-      return `${self} speaks protocol ${PROTOCOL}, older than ${described(this.serverVersion, this.server)} on ${this.socket}, which speaks ${got}. Run ${MISMATCH_ACTION} (again, if this was ${MISMATCH_ACTION}): the newest vibest finishes the update and restarts the agents still on the old integration. To keep vibest ${this.client.version} instead (\`vibest server restart\` cannot, as vibestd refuses this older protocol): ${byHand}.`
+      return `${self} speaks protocol ${PROTOCOL}, older than ${described(this.serverVersion, this.server)} on ${this.socket}, which speaks ${got}. Run ${MISMATCH_ACTION} (again, if this was ${MISMATCH_ACTION}): the newest vibest finishes the update. To keep vibest ${this.client.version} instead (\`vibest server restart\` cannot, as vibestd refuses this older protocol): ${byHand}.`
 
     const mismatch = protocolMismatch(
       PROTOCOL,
