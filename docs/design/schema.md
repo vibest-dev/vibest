@@ -39,8 +39,7 @@ appending facts.
   projectors write the read model (oxlint rule `vibest/projector-writes`), and no query reads into a fact's payload
   (oxlint rule `vibest/no-payload-sql`).
 - `--env` values are never stored: not in the database, logs or telemetry. They reach the terminal only when it
-  opens. An in-place restart, a resume in the terminal the exit left, or a harness change in the same pane keeps them (the
-  pane's shell has them); a new terminal does not (a subagent resumed after its terminal closed starts without them), and the user passes `--env` again.
+  opens, so they last for that harness run: a restart, a resume or a handoff opens a new terminal and starts without them.
 - Each database holds the sessions, processes and terminals owned here. References to sessions elsewhere carry
   both IDs; the owning environment stores the session itself ([Multiple environments](multi-environment.md)).
   No worktree table: a session records its directory. A directory under `~/.vibest/worktrees` or the `worktree.directory` parent set in vibest.json is one vibest made; a name is reserved by
@@ -125,7 +124,9 @@ column name does not say:
 
 `environment`, `guest`, `remote` and `outbox` are in [multi-environment.md](multi-environment.md). The only foreign key is `event.aggregate_id` (to `event_sequence`), and there are no other
 triggers: the projectors keep the read model whole, and one live process and one open execution per session are
-unique indexes, so a fact that would break them fails its transaction.
+checked where a fact is projected, the first by the projector of `process.started` (a handoff may start its candidate
+beside the old process), the second by the unique index `execution_open`, so a fact that would break them fails its
+transaction.
 
 The session's `harness`, `provider`, `model` and `runtime` are its current choice, projected from
 `session.created`: what the session runs, even before its first process.
@@ -205,7 +206,7 @@ What a fact means beyond its fields:
 - `session.inbox.enqueued` starts pending and carries no status; its `delivery` is `steer` when `vibest send --steer`
   queued it and `queue` otherwise; `session.inbox.delivery.started` is a reservation, not
   delivery, and is not written again for each wait; `session.inbox.delivery.returned` gives a claim the harness never
-  accepted back to pending; `session.inbox.delivered` hands the message as that execution's
+  accepted back to pending, and a resume's messages when its harness exited before it took them (that exit then fails them); `session.inbox.delivered` hands the message as that execution's
   input; `session.inbox.failed` is a recorded failure, not an unknown result; `session.inbox.dropped` ends local delivery
   responsibility (the entry session left, a waiting message withdrawn).
 - `remote.outbox.queued.recipientSessionId` names the session in the destination environment. For an older row without a recipient the matching origin can supply it.

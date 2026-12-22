@@ -347,9 +347,14 @@ export const tellSender = (
     yield* insertInboxRow(sql, publish, random, { sessionId: sender, text: content })
   })
 
-export const claimedIds = (sql: SqlClient.SqlClient, sessionId: string, ids?: ReadonlyArray<number>) =>
+export const claimedIds = (
+  sql: SqlClient.SqlClient,
+  sessionId: string,
+  ids?: ReadonlyArray<number>,
+  execution?: number,
+) =>
   sql<{ id: number }>`SELECT id FROM inbox
-    WHERE recipient_session_id = ${sessionId} AND status = 'delivering' AND recipient_execution_id IS NULL
+    WHERE recipient_session_id = ${sessionId} AND status = 'delivering' AND recipient_execution_id IS ${execution ?? null}
       AND EXISTS (SELECT 1 FROM session s WHERE s.id = recipient_session_id AND s.ended_at IS NULL)${
         ids === undefined ? sql`` : sql` AND ${sql.in("id", ids)}`
       } ORDER BY id`.pipe(Effect.map((rows) => rows.map((r) => r.id)))

@@ -115,7 +115,7 @@ export interface HarnessDefinition {
     event: HarnessEvent,
   ) =>
     | { readonly executionId: number }
-    | { readonly messageIds: ReadonlyArray<number>; readonly refused?: true }
+    | { readonly messageIds: ReadonlyArray<number>; readonly refused?: true; readonly draft?: true }
     | { readonly text?: string }
     | undefined
   readonly harnessSessionIdOf?: (event: HarnessEvent) => string | undefined
@@ -157,7 +157,12 @@ export const hookPrompt: NonNullable<HarnessDefinition["prompt"]> = (event) => {
   if (event.type === "accepted") {
     const messageIds = Array.isArray(event.messageIds) ? event.messageIds.filter(Predicate.isNumber) : []
 
-    if (messageIds.length > 0) return { messageIds, ...(event.refused === true && { refused: true as const }) }
+    if (messageIds.length > 0)
+      return {
+        messageIds,
+        ...(event.refused === true && { refused: true as const }),
+        ...(event.draft === true && { draft: true as const }),
+      }
 
     return Predicate.isNumber(event.executionId) ? { executionId: event.executionId } : undefined
   }
