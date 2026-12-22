@@ -154,6 +154,7 @@ export const make = Effect.gen(function* () {
     return {
       tracked: HashMap.size(yield* SynchronizedRef.get(tracked)),
       statuses: statuses.size,
+      gits: gits.size,
       handing: handing.size,
     }
   })
