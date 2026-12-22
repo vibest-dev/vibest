@@ -132,6 +132,5 @@ export const claude: Harness.HarnessDefinition = {
   },
   prompt: Harness.hookPrompt,
   executionEnd: Harness.hookExecutionEnd,
-  guardAnswer: (reason) => (reason ? { deny: reason } : {}),
   transcript: { path: claudeTranscriptPath, decode: claudeTranscript },
 }
