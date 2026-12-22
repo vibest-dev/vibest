@@ -22808,8 +22808,8 @@
             }
           }
         },
-        "description": "Answers once that environment is back on this version, which can take minutes.",
-        "summary": "Upgrade an environment to this vibest's version and reconnect",
+        "description": "Answers once that environment is back on this version, which can take minutes. An environment added over SSH is refused: vibest environment upgrade upgrades it over SSH.",
+        "summary": "Upgrade an environment added by invite code to this vibest's version and reconnect",
         "requestBody": {
           "content": {
             "application/json": {
