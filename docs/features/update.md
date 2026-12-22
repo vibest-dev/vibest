@@ -31,7 +31,7 @@ is run from changes neither the version it finds nor what it installs.
 
 `vibest upgrade` replaces vibestd with the new version and restarts an old Pi root session that is mid-execution, in its own
 terminal: its harness process ends, the open execution ends interrupted, and vibest queues a message telling it to
-continue (`vibest restarted this agent; …`), which resumes the same session and conversation with a new harness process, in a new terminal (the old one closed with its harness, S68); the next
+continue ("vibest restarted this agent; …"), which resumes the same session and conversation with a new harness process, in a new terminal (the old one closed with its harness, S68); the next
 execution takes that message and continues the work, and messages still arrive.
 
 ## U3. A refused stop leaves the old vibestd serving
