@@ -98,7 +98,7 @@ first the current one, as soon as the stream is subscribed, then each change, an
 gives a runtime the stream, `publish` for terminal events and `status` that pushes only a different status. A runtime
 whose own connection is its source reports it: subscribed is online, a lost or refused connection is offline with the
 reason, a connected but incompatible product is blocked with the reason; it never polls. herdr reports once at start
-(on `PATH` online, otherwise blocked), and a herdr session restart as offline then online. On failure of the stream core
+(on `PATH` online, otherwise offline), and a herdr session restart as offline then online. On failure of the stream core
 marks the runtime offline, logs and resubscribes with capped exponential backoff, starting over after each status.
 `agentStatus` returning `not_found` means the agent is absent.
 
