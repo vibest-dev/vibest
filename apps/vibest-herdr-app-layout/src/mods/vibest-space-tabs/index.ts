@@ -1,5 +1,5 @@
 import { ScrollHandle } from "gpui-base"
-import { type AsyncContext, type Context, type Element, View } from "gpui-kit"
+import { type Context, type Element, View } from "gpui-kit"
 import { checking, panes, run, spaces, window } from "herdr"
 
 import { openTopbarTabContextMenu } from "../../shared/context-menu.ts"
@@ -8,7 +8,6 @@ import { liveLayout } from "../../shared/live-layout.ts"
 import { followView, openSpaceNewMenu, showTabs } from "../../shared/session-ui.ts"
 import { BAR_PAD, barInset } from "../../shared/sidebar-toggle.ts"
 import { themeColors } from "../../shared/theme-colors.ts"
-import { WatchOwner } from "../../shared/vibest-source.ts"
 import { spaceTabsState } from "./space-tabs-state.ts"
 import { type SpaceTabsUi, spaceTabsView } from "./view.ts"
 
@@ -16,19 +15,11 @@ export default class SpaceTabs extends View {
   hovered: string | null = null
   scroll: ScrollHandle
   selectedIndex = -1
-  watch: WatchOwner
 
-  init(_props: Record<string, never>, cx: AsyncContext): void {
+  init(): void {
     this.hovered = null
     this.scroll = ScrollHandle.new()
     this.selectedIndex = -1
-    this.watch = new WatchOwner()
-
-    if (!checking()) this.watch.start(cx)
-  }
-
-  close(): void {
-    this.watch.release()
   }
 
   render(): Element {

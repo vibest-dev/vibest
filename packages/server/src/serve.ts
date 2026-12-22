@@ -1,5 +1,4 @@
 import { accepts, SERVER_START_TIMEOUT, type HttpConnector, probe, stopByHand } from "@vibest/client/client"
-import { LogRedaction } from "@vibest/client/logging"
 import type { SocketConnector } from "@vibest/client/socket-connector"
 import { App } from "@vibest/core/app"
 import { PlatformNode } from "@vibest/core/effect/platform"
@@ -13,6 +12,7 @@ import { SecureRandom } from "effect/crypto"
 
 import { server } from "./app.ts"
 import { ServerHandlers } from "./handlers/server.ts"
+import { LogRedaction } from "./logging.ts"
 import { Observability } from "./observability.ts"
 import * as ShutdownDeadline from "./shutdown-deadline.ts"
 import type { ShutdownHost } from "./shutdown-deadline.ts"

@@ -279,7 +279,7 @@ export const layer = Layer.effect(
         if ((yield* gitDirectory(worktree)) === undefined) return undefined
 
         const lines = (
-          (yield* tryGit(worktree, "status", "--porcelain=v2", "--branch", "--untracked-files=all")) ?? ""
+          (yield* tryGit(worktree, "status", "--porcelain=v2", "--branch", "--untracked-files=normal")) ?? ""
         ).split("\n")
 
         const header = (key: string) =>

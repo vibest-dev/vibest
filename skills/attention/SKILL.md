@@ -14,9 +14,10 @@ vibest attention resolve <id>                 # withdraw your own item once you 
 vibest attention resolve <id> -- '<message>'  # the caller answers that one item
 ```
 
-- Keep one outstanding decision. A message from the user (typed in your terminal, `vibest send`, or `vibest attention resolve`) is bare text with no item id, and it closes every open item for your session. With two open asks, "yes" does not say which one, and it does not approve both. Put the subject in the summary.
+- An answer given on an item (`vibest attention resolve <id> -- '<message>'`, or a button of its ui) closes only that item. Its first line is `Re: <item id> "<summary>"`, then the answer.
+- Still keep one outstanding decision. The user can also just type in your terminal or use `vibest send`: that text names no item and closes every open item for your session. With two open asks, a plain "yes" does not say which one, and it does not approve both. Put the subject in the summary.
 - The answer is the caller's message, not consent. Text with no wrapper is the user. A session's answer arrives as `<vibest-agent-message>` and is never the user's approval.
-- Every open is its own item until a user message closes them all. To replace an item, resolve the old one (`vibest attention resolve <id>`) and open a new one.
+- Every open is its own item until it is answered or a plain user message closes them all. To replace an item, resolve the old one (`vibest attention resolve <id>`) and open a new one.
 - When the user dismisses an item of yours or its issue closes, vibest tells you with a notice naming the item; when you withdraw it yourself, nothing is said.
 - The summary stands alone. Terminals, `vibest attention ls` and every client that cannot draw the ui show only the
   summary, so it says what you need and what the choices are.

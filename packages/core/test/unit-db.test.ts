@@ -153,7 +153,7 @@ describe("Db", () => {
           assert.strictEqual(again!.input, "")
 
           yield* db.session.insertSession(session("ses_bbbbbbbbbbbb0000000000000B"), yield* projectOf("r"))
-          const sent = yield* db.inbox.insertSend("ses_bbbbbbbbbbbb0000000000000B", "ping")
+          const sent = (yield* db.inbox.sendOnce("ses_bbbbbbbbbbbb0000000000000B", "ping"))?.row
           yield* db.session.startExecution("ses_bbbbbbbbbbbb0000000000000B", 3)
           yield* db.inbox.setInboxStatus("ses_bbbbbbbbbbbb0000000000000B", [sent!.id], "delivered")
           const [sendExecution] = yield* execution("ses_bbbbbbbbbbbb0000000000000B")
@@ -161,15 +161,15 @@ describe("Db", () => {
           assert.strictEqual(sendExecution!.input, "ping")
 
           yield* db.session.insertSession(session("ses_cccccccccccc0000000000000C"), yield* projectOf("r"))
-          const first = yield* db.inbox.insertSend("ses_cccccccccccc0000000000000C", "add a test")
-          const second = yield* db.inbox.insertSend("ses_cccccccccccc0000000000000C", "also update the readme")
+          const first = (yield* db.inbox.sendOnce("ses_cccccccccccc0000000000000C", "add a test"))?.row
+          const second = (yield* db.inbox.sendOnce("ses_cccccccccccc0000000000000C", "also update the readme"))?.row
           yield* db.session.startExecution("ses_cccccccccccc0000000000000C", 4)
           yield* db.inbox.setInboxStatus("ses_cccccccccccc0000000000000C", [first!.id, second!.id], "delivered")
           const [merged] = yield* execution("ses_cccccccccccc0000000000000C")
           assert.strictEqual(merged!.inboxId, second!.id)
           assert.strictEqual(merged!.input, "add a test\n\nalso update the readme")
           yield* complete(db, "ses_cccccccccccc0000000000000C")
-          const third = yield* db.inbox.insertSend("ses_cccccccccccc0000000000000C", "and the docs")
+          const third = (yield* db.inbox.sendOnce("ses_cccccccccccc0000000000000C", "and the docs"))?.row
           yield* db.session.startExecution("ses_cccccccccccc0000000000000C", 6)
           yield* db.inbox.setInboxStatus("ses_cccccccccccc0000000000000C", [third!.id], "delivered")
           const [next] = yield* execution("ses_cccccccccccc0000000000000C")
@@ -192,13 +192,13 @@ describe("Db", () => {
           const first = (yield* db.session.startExecution(child, 2)).execution
           yield* complete(db, child)
           const second = (yield* db.session.startExecution(child, 2)).execution
-          yield* db.inbox.insertSend(parent, "done", {
+          yield* db.inbox.sendOnce(parent, "done", {
             type: "session",
             environmentId: db.session.environmentId,
             sessionId: Session.Id.make(child),
           })
           yield* complete(db, child)
-          yield* db.inbox.insertSend(parent, "between executions", {
+          yield* db.inbox.sendOnce(parent, "between executions", {
             type: "session",
             environmentId: db.session.environmentId,
             sessionId: Session.Id.make(child),
@@ -220,10 +220,13 @@ describe("Db", () => {
           const [x, y] = ["ses_aaaaaaaaaaaa0000000000000A", "ses_bbbbbbbbbbbb0000000000000B"]
           yield* db.session.insertSession(session(x), yield* projectOf("r"))
           yield* db.session.insertSession(session(y), yield* projectOf("r"))
-          const first = yield* db.inbox.insertSend(x, "remind", { type: "plugin", plugin: "p" }, "r1")
-          assert.deepStrictEqual(yield* db.inbox.insertSend(y, "remind", { type: "plugin", plugin: "p" }, "r1"), first)
-          assert.isDefined(yield* db.inbox.insertSend(y, "remind", { type: "plugin", plugin: "other" }, "r1"))
-          assert.isDefined(yield* db.inbox.insertSend(y, "typed", { type: "user" }, "r1"))
+          const first = (yield* db.inbox.sendOnce(x, "remind", { type: "plugin", plugin: "p" }, "r1"))!
+          assert.deepStrictEqual(yield* db.inbox.sendOnce(y, "remind", { type: "plugin", plugin: "p" }, "r1"), {
+            ...first,
+            queued: false,
+          })
+          assert.isDefined(yield* db.inbox.sendOnce(y, "remind", { type: "plugin", plugin: "other" }, "r1"))
+          assert.isDefined(yield* db.inbox.sendOnce(y, "typed", { type: "user" }, "r1"))
           assert.isTrue(yield* db.inbox.queuedFrom({ type: "user" }, "r1"))
           assert.deepStrictEqual(
             yield* sql<{
@@ -358,7 +361,7 @@ describe("Db", () => {
         assert.strictEqual(working.status, "working")
         assert.strictEqual(executionStateOf(working), "open")
         assert.strictEqual(working.openExecution?.allocatedAt, 5)
-        yield* db.session.endExecution(id, { outcome: "completed", failure: { message: "late" } }, undefined)
+        yield* db.session.closeExecution(id, open, "completed", { failure: { message: "late" } })
         assert.strictEqual(executionStateOf((yield* db.session.getSession(id))!), "completed")
         const ended = (yield* db.session.latestReply(id))!.executionId
         assert.isFalse(yield* db.session.closeExecution(id, ended, "interrupted"))
@@ -394,8 +397,9 @@ describe("Db", () => {
 
         const execution = (summary: string) =>
           Effect.gen(function* () {
-            yield* db.session.startExecution(child, 1)
-            yield* db.session.endExecution(child, { outcome: "failed", failure: { message: summary } }, summary)
+            const { execution: open } = yield* db.session.startExecution(child, 1)
+            yield* db.session.closeExecution(child, open, "failed", { failure: { message: summary } })
+            yield* db.inbox.insertInbox({ sessionId: child, text: summary })
           })
 
         yield* execution("one")
@@ -536,7 +540,7 @@ describe("Db", () => {
         task: "from parent",
         parentSessionId: parentBrief,
       })
-      yield* db.inbox.insertSend("ses_aaaaaaaaaaaa0000000000000A", "later send")
+      yield* db.inbox.sendOnce("ses_aaaaaaaaaaaa0000000000000A", "later send")
       yield* execution("ses_aaaaaaaaaaaa0000000000000A", 1, {
         at: 10,
         outcome: "completed",
@@ -691,7 +695,7 @@ describe("Db", () => {
         const execution = yield* db.session.openExecution(id)
         yield* db.session.closeExecution(id, execution!, "completed", {})
         assert.isFalse(yield* db.inbox.waitingOn(id))
-        yield* db.inbox.insertSend(id, "queued", { type: "user" })
+        yield* db.inbox.sendOnce(id, "queued", { type: "user" })
         assert.isTrue(yield* db.inbox.waitingOn(id))
       }),
     ),

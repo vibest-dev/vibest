@@ -51,5 +51,4 @@ export const opencode: Harness.HarnessDefinition = {
   models: { args: () => ["models", "--standalone"], answer: opencodeModels },
   prompt: Harness.hookPrompt,
   executionEnd: Harness.hookExecutionEnd,
-  guardAnswer: (reason) => (reason ? { deny: reason } : {}),
 }

@@ -72,7 +72,7 @@ describe("AttentionStore", () => {
           "InvalidAttention",
         )
 
-        yield* inbox.insertSend(ASKER, "call it b")
+        yield* inbox.sendOnce(ASKER, "call it b")
         assert.isNotNull((yield* attention.get(project, first.attentionId)).resolvedAt)
         assert.isNotNull((yield* attention.get(project, again.attentionId)).resolvedAt)
 
@@ -130,6 +130,31 @@ describe("AttentionStore", () => {
 
         assert.deepStrictEqual([orphaned?.sessionId, orphaned?.summary], [ORPHAN, "ORPHAN hit its usage limit"])
         assert.isUndefined(yield* equalToReplay(sql).pipe(Effect.provide(replaying())))
+      }).pipe(Effect.provide(memory())),
+  )
+
+  it.effect(
+    "an answer resolves only its own item and names it on the message's first line; a plain user message resolves the rest",
+    () =>
+      Effect.gen(function* () {
+        const attention = yield* AttentionStore.Service
+        const sessions = yield* SessionStore.Service
+        const inbox = yield* InboxStore.Service
+        const project = yield* projectOf("/r")
+        yield* sessions.insertSession(session(ASKER), project)
+        const name = yield* attention.open(project, ASKER, { summary: "which name:\na or b?" }, agent(ASKER))
+        const merge = yield* attention.open(project, ASKER, { summary: "merge?" }, agent(ASKER))
+        const open = Effect.map(attention.list(project, false), (items) => items.map((item) => item.attentionId))
+
+        yield* inbox.sendOnce(ASKER, "b", { type: "user" }, undefined, undefined, name)
+        assert.deepStrictEqual(yield* open, [merge.attentionId])
+        assert.deepStrictEqual(
+          (yield* inbox.pendingInbox(ASKER)).map((row) => row.text),
+          [`Re: ${name.attentionId} "which name: a or b?"\nb`],
+        )
+
+        yield* inbox.sendOnce(ASKER, "merge it")
+        assert.deepStrictEqual(yield* open, [])
       }).pipe(Effect.provide(memory())),
   )
 

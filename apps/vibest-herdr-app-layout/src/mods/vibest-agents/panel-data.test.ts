@@ -10,15 +10,16 @@ import {
   type VibestIssueStatus,
   openIssueCount,
 } from "@vibest/state/project-focus"
-import { activeProjectMember, type ProjectGroup } from "@vibest/state/project-groups"
+import { activeProjectMember, type ProjectGroup, type ProjectMember } from "@vibest/state/project-groups"
 import {
   MODS_OUTDATED,
   REFUSED,
   sessionKey,
   type VibestEnvironment,
   type VibestSession,
+  type WatchedState,
 } from "@vibest/state/vibest-model"
-import { emptyState } from "@vibest/state/watch-state"
+import { applyLists, emptyState, withInventory } from "@vibest/state/watch-state"
 import { describe, expect, it } from "vitest"
 
 import { type IssueLinks, type IssueFilter, IssueDetails, issueResults, artifactHeading } from "./issue-data.ts"
@@ -242,31 +243,45 @@ describe("panel-data", () => {
     expect(groups.find((g) => g.status === "canceled")?.rows[0]?.title.matches[0]?.index).toBe(1)
   })
 
-  it("reads a project, on this machine or another, only from a live watch that lists it there", () => {
+  describe("mayRead", () => {
     const [local, remote] = group.members
-    const now = 1_000_000
-    const lease = { owner: "a", at: now }
-    const live = { ...emptyState(""), projects: [local!.project, remote!.project] }
 
-    expect(mayRead(live, lease, local!, now - 1, now)).toBe(true)
-    expect(mayRead(live, lease, remote!, now - 1, now)).toBe(true)
-    expect(mayRead({ ...live, projects: [remote!.project] }, lease, local!, now - 1, now)).toBe(false)
-    expect(mayRead({ ...live, projects: [local!.project] }, lease, remote!, now - 1, now)).toBe(false)
-  })
+    const inventory = (status: VibestEnvironment["status"]) =>
+      withInventory(
+        { ...emptyState("Connecting…"), localEnvironmentId: LOCAL, projects: [local!.project, remote!.project] },
+        { environmentId: LOCAL, data: [environmentOf(MINI, "mac-mini", status)] },
+      )
 
-  it("reads nothing from a state the watch has not delivered: connecting, disconnected, or left by an earlier run", () => {
-    const [local] = group.members
-    const now = 1_000_000
-    const lease = { owner: "a", at: now }
-    const cached = { ...emptyState(""), projects: [local!.project] }
+    const answered = (state: WatchedState, member: ProjectMember, projects = [member.project.project]) =>
+      applyLists(state, member.environmentId, { projects, sessions: [], statuses: [], harnesses: [] }, 1)
 
-    expect(mayRead({ ...cached, note: "Connecting…" }, lease, local!, now - 1, now)).toBe(false)
-    expect(mayRead({ ...cached, note: "Not connected to vibest" }, lease, local!, now - 1, now)).toBe(false)
-    expect(mayRead({ ...cached, note: MODS_OUTDATED }, lease, local!, now - 1, now)).toBe(false)
-    expect(mayRead({ ...cached, note: REFUSED }, lease, local!, now - 1, now)).toBe(false)
-    expect(mayRead(cached, null, local!, now - 1, now)).toBe(false)
-    expect(mayRead(cached, { owner: "a", at: now - 10 * 60_000 }, local!, now - 1, now)).toBe(false)
-    expect(mayRead(cached, { owner: "a", at: now - 5_000 }, local!, now - 1_000, now)).toBe(false)
+    it.each([
+      ["this Mac", local!, remote!],
+      ["the other machine", remote!, local!],
+    ])("reads a project on another machine once both have answered, %s first", (_name, first, second) => {
+      const once = answered(inventory("connected"), first)
+      const both = answered(once, second)
+
+      expect(mayRead(once, once.harnesses, remote!)).toBe(false)
+      expect(mayRead(both, both.harnesses, remote!)).toBe(true)
+      expect(mayRead(both, both.harnesses, local!)).toBe(true)
+    })
+
+    it("asks a machine that cannot be reached, so the panel says it could not load", () => {
+      const live = answered(inventory("unreachable"), local!)
+
+      expect(mayRead(live, live.harnesses, remote!)).toBe(true)
+    })
+
+    it("reads nothing for a project its machine does not list, or while the watch has a note", () => {
+      const live = answered(answered(inventory("connected"), local!), remote!)
+      const gone = answered(live, local!, [])
+
+      expect(mayRead(gone, gone.harnesses, local!)).toBe(false)
+
+      for (const note of ["Connecting…", "Not connected to vibest", MODS_OUTDATED, REFUSED])
+        expect(mayRead({ ...live, note }, live.harnesses, local!)).toBe(false)
+    })
   })
 
   it("returns only disconnected machines that belong to the selected project group", () => {

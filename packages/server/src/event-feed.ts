@@ -6,12 +6,12 @@ import {
   ProjectChanged,
   RuntimeChanged,
   SessionChanged,
-  TerminalExited,
-  TerminalState,
+  SessionGitChanged,
 } from "@vibest/core/bus"
 import { PlatformNode } from "@vibest/core/effect/platform"
 import { identifierSequence } from "@vibest/core/identifier"
 import { Identity } from "@vibest/core/identity"
+import { RunCoordinator } from "@vibest/core/session/run-coordinator"
 import { SessionStore } from "@vibest/core/session/store"
 import { EventDeliveryFailed } from "@vibest/protocol/errors"
 import { type PublicDurableEvent, PublicEvents, toPublic } from "@vibest/schema/durable-event-manifest"
@@ -30,10 +30,9 @@ export const SUBSCRIBER_BUDGET = 2 * 1024 * 1024
 
 const followed = [
   SessionChanged,
+  SessionGitChanged,
   ProjectChanged,
   HarnessChanged,
-  TerminalState,
-  TerminalExited,
   RuntimeChanged,
   Session.Event.TranscriptChanged,
   ProjectEvent.IssueCreated,
@@ -177,33 +176,45 @@ export const layer = Layer.effect(
         for (const subscriber of Array.from(subscribers)) fail(subscriber, "unreadable", message)
       })
 
-    const publishBatch = (batch: ReadonlyArray<BusEvent>) =>
-      Effect.suspend(() =>
-        subscribers.size === 0
-          ? Effect.void
-          : listing
-              .watchDeltas(
-                batch.filter((event) => event.type !== "runtime.changed" || event.data.environmentId === self.id),
-              )
-              .pipe(
-                Effect.flatMap((changes) => Effect.forEach(changes, item)),
-                Effect.tap(() =>
-                  Effect.forEach(
-                    batch.flatMap((event) => factOf(event) ?? []),
-                    publishFact,
-                    { discard: true },
-                  ),
-                ),
-                Effect.flatMap((rows) => Effect.forEach(rows, publish, { discard: true })),
-                Effect.catchCause((cause) =>
-                  Cause.hasInterruptsOnly(cause)
-                    ? Effect.failCause(cause)
-                    : Effect.logError("The event feed could not read a change", cause).pipe(
-                        Effect.andThen(failAll("vibestd could not read a change")),
-                      ),
-                ),
+    const orFailAll = <E>(read: Effect.Effect<void, E>) =>
+      read.pipe(
+        Effect.catchCause((cause) =>
+          Cause.hasInterruptsOnly(cause)
+            ? Effect.failCause(cause)
+            : Effect.logError("The event feed could not read a change", cause).pipe(
+                Effect.andThen(failAll("vibestd could not read a change")),
               ),
+        ),
       )
+
+    const publishRows = (changes: ReadonlyArray<EventStream.Change>) =>
+      Effect.forEach(changes, (change) => Effect.flatMap(item(change), publish), { discard: true })
+
+    const wanted = (types: ReadonlyArray<string>) =>
+      Array.from(subscribers).some((subscriber) => types.some((type) => selected(subscriber, type)))
+
+    const slowReads = yield* RunCoordinator.make<string, Listing.SlowRead>({
+      drain: (_, { types, read }) => (wanted(types) ? orFailAll(Effect.flatMap(read, publishRows)) : Effect.void),
+      merge: (_, next) => next,
+    })
+
+    const publishBatch = (batch: ReadonlyArray<BusEvent>) =>
+      Effect.gen(function* () {
+        if (subscribers.size === 0) return
+
+        yield* Effect.forEach(
+          batch.flatMap((event) => factOf(event) ?? []),
+          publishFact,
+          { discard: true },
+        )
+
+        const { rows, slow } = yield* listing.watchDeltas(
+          batch.filter((event) => event.type !== "runtime.changed" || event.data.environmentId === self.id),
+        )
+
+        yield* publishRows(rows)
+        yield* Effect.forEach(slow, ([id, read]) => slowReads.wake(id, read), { discard: true })
+      }).pipe(orFailAll)
 
     const subscription = yield* bus.subscribe(followed)
 

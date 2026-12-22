@@ -32,11 +32,12 @@ describe("vibest.sock legacy and edge cases", () => {
 
       const id = SessionId.make(ran.sessionId)
 
-      yield* until(
+      const row = yield* until(
         sessionStore.getSession(id),
         (row) => (row?.process?.placedAt ?? null) !== null && row?.openExecution !== null,
       )
-      yield* sessionStore.endExecution(id, { outcome: "lost" }, undefined)
+
+      yield* sessionStore.closeExecution(id, row!.openExecution!.id, "lost")
       const got = yield* cli["server.session"]["session.get"]({ params: { sessionId: id } })
       assert.strictEqual(got.reply?.outcome, "lost")
       assert.strictEqual(got.reply?.endedAt, null)
@@ -74,10 +75,8 @@ describe("vibest.sock legacy and edge cases", () => {
         (listening) => Effect.sync(() => listening.close()),
       )
 
-      const refused = yield* withVibest(
-        Claim.cli({}),
-        (client) => client["server.session"]["session.list"]({ headers: {}, query: {} }),
-        { start: false },
+      const refused = yield* withVibest(Claim.cli({}), (client) =>
+        client["server.session"]["session.list"]({ headers: {}, query: {} }),
       ).pipe(Effect.provideService(Layout, layout), Effect.flip)
 
       assert.instanceOf(refused, ProtocolRejected)

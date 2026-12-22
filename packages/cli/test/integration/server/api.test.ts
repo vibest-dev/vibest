@@ -1,6 +1,7 @@
 import { assert, describe } from "@effect/vitest"
 import { authed, VERSION } from "@vibest/cli/fakes/fakes"
 import { test, client, asCli, asClaimedEntry, asEntry, asSession, failureTag } from "@vibest/cli/fakes/rpc-helpers"
+import { latestSend } from "@vibest/cli/fakes/sessions-helpers"
 import { cliHeaders, protocolHeaders } from "@vibest/client/client"
 import { withHeaders } from "@vibest/client/unix-http"
 import { executionStateOf } from "@vibest/core/database/rows"
@@ -573,7 +574,6 @@ describe("vibest.sock", () => {
     "a session sends only as itself; an unknown session is refused",
     Effect.gen(function* () {
       const sessionStore = yield* SessionStore.Service
-      const inboxStore = yield* InboxStore.Service
       const repo = yield* makeRepository
       const raw = yield* client
       const c = yield* asCli(raw, repo)
@@ -698,7 +698,7 @@ describe("vibest.sock", () => {
         params: { sessionId: launch.sessionId },
         payload: { text: "half way" },
       })
-      const sent = yield* inboxStore.latestInbox(launch.sessionId, "send")
+      const sent = yield* latestSend(launch.sessionId)
       assert.strictEqual(
         sent!.text,
         `<vibest-agent-message>\n<session-id>${id}</session-id>\n<environment-id>${(yield* Identity.Service).id}</environment-id>\n<message>\nhalf way\n</message>\n</vibest-agent-message>`,
@@ -712,7 +712,7 @@ describe("vibest.sock", () => {
         }),
         { environmentId: (yield* Identity.Service).id, sessionId: launch.sessionId },
       )
-      const fromUser = yield* inboxStore.latestInbox(launch.sessionId, "send")
+      const fromUser = yield* latestSend(launch.sessionId)
       assert.deepInclude(fromUser, { text: "from the user", sender: { type: "user" } })
       yield* withHeaders(
         raw["server.hook"]["hook.ready"]({
