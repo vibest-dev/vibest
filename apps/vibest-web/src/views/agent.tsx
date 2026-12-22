@@ -55,7 +55,16 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react"
 import type * as React from "react"
 
 import { NotFound, StatusWord } from "./common.tsx"
-import { cardOf, issueOwner, ownerOf, projectLink, rememberProject, useGroup, useProjectData } from "./project-data.ts"
+import {
+  cardOf,
+  issueOwner,
+  ownerOf,
+  projectLink,
+  rememberProject,
+  useDisconnected,
+  useGroup,
+  useProjectData,
+} from "./project-data.ts"
 import { agentLink, IssueIcon, issueLink, latestReply, stateWord } from "./project.tsx"
 
 const failed = (title: string) => (error: Error) => {
@@ -528,6 +537,7 @@ function useConversation(
   delegation: Delegation,
 ) {
   const { api } = useApp()
+  const disconnected = useDisconnected(where.environmentId)
   const { transcript, failed: unread, loadOlder, echo, unecho } = useTranscript(where.sessionId, where.environmentId)
   const [text, setText] = useState("")
   const [delivery, setDelivery] = useState<Delivery>("queue")
@@ -589,7 +599,7 @@ function useConversation(
     footer: readOnly ? null : (
       <Composer
         delivery={delivery}
-        disabled={send.isPending}
+        disabled={send.isPending || disconnected}
         onDeliveryChange={setDelivery}
         onSend={() => send.mutate(text.trim())}
         onValueChange={setText}
