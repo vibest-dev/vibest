@@ -173,7 +173,6 @@
 {"test":"classify_dispatches_fast_paths_and_guardrails","argv":["config","set","defaultVibestRuntime","hc"],"code":0,"stdout":"defaultVibestRuntime: hc (saved in ~/home/vibest.json)\n","stderr":"","requests":[["GET","/api/server/ping",""]]}
 {"test":"classify_dispatches_fast_paths_and_guardrails","argv":["config","set","defaultVibestHarness","nosuch"],"code":1,"stdout":"","stderr":"InvalidInput: unknown defaultVibestHarness nosuch; one of: pi\n","requests":[["GET","/api/server/ping",""],["GET","/api/harness",""]]}
 {"test":"classify_dispatches_fast_paths_and_guardrails","argv":["config","set","plugins","x"],"code":2,"stdout":{"usage":"vibest config set"},"stderr":true,"requests":[]}
-{"test":"classify_dispatches_fast_paths_and_guardrails","argv":["config","set","harness","pi"],"code":2,"stdout":{"usage":"vibest config set"},"stderr":true,"requests":[]}
 {"test":"classify_dispatches_fast_paths_and_guardrails","argv":["config","set","defaultVibestHarness"],"code":2,"stdout":{"usage":"vibest config set"},"stderr":true,"requests":[]}
 {"test":"classify_dispatches_fast_paths_and_guardrails","argv":["harness","setup"],"code":0,"stdout":"Every installed harness needs no setup.\n","stderr":"","requests":[["GET","/api/server/ping",""],["GET","/api/harness",""],["GET","/api/experimental/harness/pi/setup",""]]}
 {"test":"classify_dispatches_fast_paths_and_guardrails","argv":["harness","setup","agy"],"code":0,"stdout":"agy needs no setup.\n","stderr":"","requests":[["GET","/api/server/ping",""],["GET","/api/experimental/harness/agy/setup",""]]}

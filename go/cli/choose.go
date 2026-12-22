@@ -10,10 +10,6 @@ import (
 
 const noHarnessHelp = "no harness can start on this machine: install Claude Code (claude), Pi (pi), agy or Grok Build (grok), or finish its setup (vibest doctor says what is missing), then run vibest again"
 
-func onlyOne(key, name string, ui Ui) {
-	ui.WriteStdout(key + ": " + name + " (the only one found)")
-}
-
 func indexOf(ids []string, id string) int {
 	for i, entry := range ids {
 		if entry == id {
@@ -57,13 +53,13 @@ func chooseRuntime(client *api.Client, ui Ui, env HostEnv) (string, error) {
 	}
 	picked := found[0]
 	if len(found) == 1 {
-		onlyOne("defaultVibestRuntime", runtimeName(picked), ui)
+		ui.WriteStdout("defaultVibestRuntime: " + runtimeNoted(picked, "the only one found"))
 	} else {
 		labels := make([]string, len(found))
 		for i, kind := range found {
 			labels[i] = runtimeLabel(kind)
 		}
-		index, ok := ui.AskDefault("Default runtime (where agent terminals open):", labels, 0)
+		index, ok := ui.AskDefault("defaultVibestRuntime (where agent terminals open):", labels, 0)
 		if !ok {
 			return "", errors.New(launchFailed("no runtime chosen; pass --runtime"))
 		}
@@ -130,7 +126,7 @@ func chooseHarness(client *api.Client, ui Ui, home string) (string, error) {
 	}
 	picked := found[0]
 	if len(found) == 1 {
-		onlyOne("defaultVibestHarness", picked.HarnessId, ui)
+		ui.WriteStdout("defaultVibestHarness: " + picked.HarnessId + " (the only one found)")
 	} else {
 		index, ok := ui.AskDefault("Which coding agent should vibest open? (saved as defaultVibestHarness)", labels, 0)
 		if !ok {

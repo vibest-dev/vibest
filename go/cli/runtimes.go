@@ -74,9 +74,16 @@ func runtimeName(kind string) string {
 	return kind
 }
 
+func runtimeNoted(kind, note string) string {
+	if name := runtimeName(kind); name != kind {
+		note = name + ", " + note
+	}
+	return kind + " (" + note + ")"
+}
+
 func runtimeLabel(kind string) string {
 	if kind == hcRuntime {
-		return "herdr-core (current terminal)"
+		return runtimeNoted(kind, "current terminal")
 	}
 	return kind
 }
@@ -256,7 +263,7 @@ func runInstallerScript(script []byte, env HostEnv) int {
 }
 
 func installHC(client *api.Client, ui Ui, env HostEnv) (string, error) {
-	prompt := "Default runtime (where agent terminals open): none was found. Install herdr-core (hc " + env.HCVersion + ") into " + env.BinDir + " so vibest can run in this terminal?"
+	prompt := "defaultVibestRuntime (where agent terminals open): none was found. Install herdr-core (hc " + env.HCVersion + ") into " + env.BinDir + " so vibest can run in this terminal?"
 	if !ui.AskConfirm(prompt, false) {
 		return "", errors.New(launchFailed(noRuntimeHelp))
 	}

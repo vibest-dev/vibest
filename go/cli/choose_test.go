@@ -41,7 +41,7 @@ func (u *scriptedUI) AskDefault(prompt string, choices []string, preselected int
 }
 
 func (u *scriptedUI) AskConfirm(prompt string, defaultYes bool) bool {
-	return askConfirmWith(prompt, defaultYes, u.input, io.Discard)
+	return askConfirmWith(prompt, defaultYes, u.input, &u.asked)
 }
 
 func (u *scriptedUI) WriteStdout(line string) { u.stdout = append(u.stdout, line) }
@@ -201,7 +201,11 @@ func TestChooseRuntimeDeclineMultiPickReuseAndNonInteractive(t *testing.T) {
 		return 404, "{}"
 	})
 	env := hostEnvIn(dir, "http://127.0.0.1:1")
-	_, err := chooseRuntime(userClient(offline), newScriptedUI(true, "\n"), env)
+	declined := newScriptedUI(true, "\n")
+	_, err := chooseRuntime(userClient(offline), declined, env)
+	if want := "defaultVibestRuntime (where agent terminals open): none was found. Install herdr-core (hc 0.1.22) into " + env.BinDir + " so vibest can run in this terminal? [y/N]: "; declined.asked.String() != want {
+		t.Fatalf("offered %q", declined.asked.String())
+	}
 	if err == nil || !strings.Contains(err.Error(), "releases.herdr.dev/core/install.sh") {
 		t.Fatalf("decline: %v", err)
 	}
@@ -220,7 +224,11 @@ func TestChooseRuntimeDeclineMultiPickReuseAndNonInteractive(t *testing.T) {
 	if chosen, err := chooseRuntime(userClient(multi), newScriptedUI(false, ""), multiEnv); err != nil || chosen != "" {
 		t.Fatalf("non-interactive: %q %v", chosen, err)
 	}
-	picked, err := chooseRuntime(userClient(multi), newScriptedUI(true, "2\n\n"), multiEnv)
+	several := newScriptedUI(true, "2\n\n")
+	picked, err := chooseRuntime(userClient(multi), several, multiEnv)
+	if want := "defaultVibestRuntime (where agent terminals open):\n  1. hc (herdr-core, current terminal)\n  2. rex\n  3. herdr\nChoose [1]: "; several.asked.String() != want {
+		t.Fatalf("asked %q", several.asked.String())
+	}
 	if err != nil || picked != "rex" {
 		t.Fatalf("pick: %q %v", picked, err)
 	}
@@ -230,5 +238,29 @@ func TestChooseRuntimeDeclineMultiPickReuseAndNonInteractive(t *testing.T) {
 	reused, err := chooseRuntime(userClient(multi), newScriptedUI(true, ""), multiEnv)
 	if err != nil || reused != "rex" {
 		t.Fatalf("reuse: %q %v", reused, err)
+	}
+}
+
+func TestChooseRuntimeTakesTheOnlyOneAndShowsTheValueItSaves(t *testing.T) {
+	for kind, line := range map[string]string{
+		"hc":  "defaultVibestRuntime: hc (herdr-core, the only one found)",
+		"rex": "defaultVibestRuntime: rex (the only one found)",
+	} {
+		dir := testkit.TempDir(t)
+		socket := startScriptedServer(t, dir, func(_, path, _ string) (int, string) {
+			if path == "/api/experimental/runtime/doctor" {
+				return 200, `{"data":[{"runtime":"` + kind + `","status":"online","name":"` + kind + `","checks":[]}],"cursor":{}}`
+			}
+			return 404, "{}"
+		})
+		env := hostEnvIn(dir, "http://127.0.0.1:1")
+		ui := newScriptedUI(true, "")
+		chosen, err := chooseRuntime(userClient(socket), ui, env)
+		if err != nil || chosen != kind || saved(t, env.Home, "defaultVibestRuntime") != kind {
+			t.Fatalf("%s: %q %v", kind, chosen, err)
+		}
+		if strings.Join(ui.stdout, "\n") != line {
+			t.Fatalf("stdout %q", ui.stdout)
+		}
 	}
 }

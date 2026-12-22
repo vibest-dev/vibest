@@ -56,8 +56,8 @@ that a first run happened. A file with comments is left as it is, saying what to
 
 **Runtime.** On an interactive terminal outside any runtime's terminal, without `--runtime`, it uses `defaultVibestRuntime`
 when that runtime is available; otherwise it looks for runtimes: none offers to install herdr-core (`hc`)
-and starts it, one is taken (`defaultVibestRuntime: herdr-core (the only one found)`), several are offered as a numbered list
-in detection order (herdr-core first), and the choice is saved as `defaultVibestRuntime`. herdr-core is started with
+and starts it, one is taken (`defaultVibestRuntime: hc (herdr-core, the only one found)`), several are offered as a numbered list
+(`defaultVibestRuntime (where agent terminals open):`) in detection order (`hc (herdr-core, current terminal)` first), and the choice is saved as `defaultVibestRuntime`. herdr-core is started with
 `hc server start` when it is installed but stopped, and the session's terminal is attached into this terminal with `hc attach`.
 
 **Harness.** vibestd decides it (H6), so the CLI sends the start without one; when vibestd answers that no harness was chosen,
