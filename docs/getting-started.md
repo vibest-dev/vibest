@@ -18,7 +18,7 @@ Or do it yourself:
    curl -fsSL https://github.com/vibest-dev/vibest/releases/latest/download/install.sh | sh
    ```
 
-2. Inside a Git repository, open your first session.
+2. Run `vibest` in a Git repository to start.
 
    ```sh
    vibest

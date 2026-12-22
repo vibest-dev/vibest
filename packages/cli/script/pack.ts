@@ -104,6 +104,13 @@ try {
     fs.copyFileSync(licensePath, path.join(wrapperDir, "LICENSE"))
     fs.copyFileSync(noticePath, path.join(wrapperDir, "NOTICE"))
 
+    const readme = fs.readFileSync(path.join(cliDir, "..", "..", "README.md"), "utf8")
+    const relativeLink = /\]\((?!https?:|#)/g
+    fs.writeFileSync(
+      path.join(wrapperDir, "README.md"),
+      readme.replace(relativeLink, "](https://github.com/vibest-dev/vibest/blob/main/"),
+    )
+
     const optionalDependencies = Object.fromEntries(PLATFORM_TARGETS.map((t) => [`@vibest/cli-${t.id}`, pkg.version]))
 
     const wrapperManifest = {
@@ -113,7 +120,7 @@ try {
       license: pkg.license,
       repository: pkg.repository,
       bin: { vibest: "./bin/vibest" },
-      files: ["bin", "LICENSE", "NOTICE"],
+      files: ["bin", "README.md", "LICENSE", "NOTICE"],
       type: "module",
       exports: { "./package.json": "./package.json" },
       publishConfig: { access: "public" },

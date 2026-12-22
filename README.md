@@ -6,13 +6,11 @@ For example, you type one request:
 
 > Use `vibest run` to start two agents that only read this repository: one finds out how the code is organised, the other how to build and test it. When both have reported back, give me a short summary.
 
-```mermaid
-flowchart LR
-  you(["You"]) -->|"one request"| first["The agent you talk to"]
-  first -->|"starts"| code["Agent 1: how the code is organised"]
-  first -->|"starts"| build["Agent 2: how to build and test it"]
-  code -.->|"reports back"| first
-  build -.->|"reports back"| first
+```text
+You
+ └─ the agent you talk to                         → gives you the summary
+     ├─ agent 1: how the code is organised        → reports back
+     └─ agent 2: how to build and test it         → reports back
 ```
 
 ## What it does
@@ -43,13 +41,17 @@ Read https://raw.githubusercontent.com/vibest-dev/vibest/main/docs/install-with-
 
 Or do it yourself:
 
-1. Install vibest. If it says to add `~/.local/bin` to your PATH, do that and open a new terminal.
+1. Install vibest, with the install script or with npm. If the script says to add `~/.local/bin` to your PATH, do that and open a new terminal.
 
    ```sh
    curl -fsSL https://github.com/vibest-dev/vibest/releases/latest/download/install.sh | sh
    ```
 
-2. Inside a Git repository, open your first session.
+   ```sh
+   npm i -g @vibest/cli
+   ```
+
+2. Run `vibest` in a Git repository to start.
 
    ```sh
    vibest
