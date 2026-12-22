@@ -82,7 +82,8 @@ it is published.
 ## U13. Installing a channel
 
 `install.sh` installs the newest stable release; when there is none it installs nothing and its message names
-`--beta`. `install.sh --beta` installs the newest release of either channel, beta or stable. Checked by
+`--beta`. `install.sh --beta` installs the newest release of either channel, beta or stable. A first
+install ends with `Run vibest in a Git repository to start.`; one that replaces a version does not print it. Checked by
 `packages/cli/test/install-sh.test.ts` against a release list on disk.
 
 ## U12. This vibest replaces an older release's vibestd
