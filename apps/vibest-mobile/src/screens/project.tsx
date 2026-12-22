@@ -1,4 +1,10 @@
-import { type ProjectPlace, useGroup, useOpenAttention, useProjectData } from "@vibest/app-api/project-data"
+import {
+  type ProjectPlace,
+  useDisconnected,
+  useGroup,
+  useOpenAttention,
+  useProjectData,
+} from "@vibest/app-api/project-data"
 import { useSeen } from "@vibest/app-api/seen"
 import {
   firstBranch,
@@ -48,6 +54,7 @@ function Overview({
   onAgent: (session: VibestSession) => void
 }) {
   const data = useProjectData(place)
+  const disconnected = useDisconnected(place.member.environmentId)
 
   if (data.loading) return <Note>Loading…</Note>
 
@@ -61,19 +68,23 @@ function Overview({
   return (
     <>
       <Section footer={counts === "" ? undefined : counts} title={data.focus.headline}>
-        {data.focus.needsYou.map((item) => (
-          <ListRow
-            chevron
-            key={item.id}
-            onPress={() => {
-              if (item.kind === "issue") onIssue(item.id)
-              else if (item.session) onAgent(item.session)
-            }}
-            subtitle={item.detail}
-            title={item.title}
-            tone={waitsForYou(data.focus.status) ? "warning" : undefined}
-          />
-        ))}
+        {data.focus.needsYou.map((item) => {
+          const unanswerable = disconnected && item.kind === "attention"
+
+          return (
+            <ListRow
+              chevron
+              key={item.id}
+              onPress={() => {
+                if (item.kind === "issue") onIssue(item.id)
+                else if (item.session) onAgent(item.session)
+              }}
+              subtitle={unanswerable ? ["disconnected", item.detail].filter(Boolean).join(" · ") : item.detail}
+              title={item.title}
+              tone={unanswerable ? "idle" : waitsForYou(data.focus.status) ? "warning" : undefined}
+            />
+          )
+        })}
       </Section>
       {data.focus.toReview.length === 0 ? null : (
         <Section title="To review">
