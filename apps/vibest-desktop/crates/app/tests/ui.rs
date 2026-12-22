@@ -294,6 +294,38 @@ fn the_first_snapshot_reads_the_selected_session_screen(cx: &mut TestAppContext)
 }
 
 #[gpui_kit::test]
+fn a_disconnected_machines_screen_is_read_once_it_is_back(cx: &mut TestAppContext) {
+    let back = snapshot_of("machines");
+    let mut gone = Snapshot::clone(&back);
+    for environment in &mut gone.state.environments {
+        environment.status = EnvironmentInfoStatus::Unreachable;
+    }
+    let groups = model::groups(&back);
+    let (group, there) = groups
+        .iter()
+        .find_map(|g| g.tops.iter().find(|s| !s.local).map(|s| (g, s)))
+        .expect("a session on another machine");
+    let (window, desktop, mut calls) = open_with_calls(cx, Arc::new(gone), no_start());
+    let mut asked = || {
+        std::iter::from_fn(|| calls.try_recv().ok())
+            .any(|call| matches!(call, Call::Screen { session_id, .. } if session_id == there.id()))
+    };
+    cx.update_window(window.into(), |_, window, cx| {
+        window.render_frame(cx);
+        window.click(format!("project-{}", group.key), cx);
+        window.render_frame(cx);
+        window.click(format!("session-tab-{}", there.key()), cx);
+    })
+    .unwrap();
+    assert!(!asked(), "nothing is read from a disconnected machine");
+    cx.update_window(window.into(), |_, _, cx| {
+        desktop.update(cx, |desktop, cx| desktop.set(back.clone(), cx));
+    })
+    .unwrap();
+    assert!(asked(), "the screen is read after the reconnect");
+}
+
+#[gpui_kit::test]
 fn a_refused_resolve_shows_why_and_can_be_tried_again(cx: &mut TestAppContext) {
     let snapshot = snapshot_of("attention");
     let groups = model::groups(&snapshot);
