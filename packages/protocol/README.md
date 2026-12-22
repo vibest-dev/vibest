@@ -28,7 +28,9 @@ durable?, data }`; `?types=` keeps only the named types (`server.connected` alwa
 (`project.list`, `session.list`, `session.status`: every session's status in one map, `environment.list`, `harness.list`,
 `issue.list`, `attention.list`, `automation.list`)
 once `server.connected` arrives, keeps the events that arrive while a read is in flight and applies them after its
-answer, in order, so an older row from a read never replaces a newer one from the stream. Each connected environment's events
+answer, in order, so an older row from a read never replaces a newer one from the stream. A row that needs git or a harness's
+CLI (`session.status`, `project.updated`, `project.removed`, `harness.updated`) follows when that has answered; rows about one
+session, project or harness keep their order. Each connected environment's events
 follow with its `environmentId`, starting with its own `server.connected`: the signal to read that environment's lists through the
 local vibestd with the `vibest-environment-id` header. When the client stops reading, the stream fails with `EventDeliveryFailed`
 instead of buffering without bound; on that or any other end, subscribe again and read again. One session's stored facts are read a page at a time with

@@ -21,6 +21,11 @@ import { Context, Effect, Layer, Predicate } from "effect"
 
 export const change = (event: EventStream.Change): EventStream.Change => event
 
+export interface SlowRead {
+  readonly types: ReadonlyArray<EventStream.ViewType>
+  readonly read: Effect.Effect<ReadonlyArray<EventStream.Change>>
+}
+
 type Created = { readonly createdAt: number; readonly sessionId: string; readonly environmentId: string }
 
 const byCreation = (a: Created, b: Created) =>
@@ -105,10 +110,17 @@ const make = Effect.gen(function* () {
 
       if (row === undefined || archived(row)) return [removed]
 
-      const status = change({ type: "session.status", data: { status: yield* sessions.status(identity.id) } })
       const [session] = yield* sessions.list({ ids: [identity.id], stopped: true })
 
-      return session === undefined ? [status] : [change({ type: "session.updated", data: { session } }), status]
+      return session === undefined ? [] : [change({ type: "session.updated", data: { session } })]
+    })
+
+  const watchStatus = (id: SessionSchema.Id) =>
+    Effect.gen(function* () {
+      const status = yield* sessions.status(id)
+      const row = yield* sessionStore.getSession(id)
+
+      return row === undefined || archived(row) ? [] : [change({ type: "session.status", data: { status } })]
     }).pipe(Effect.catchTag("SessionNotFound", () => Effect.succeed([])))
 
   const watchProject = (id: ProjectId) =>
@@ -192,15 +204,29 @@ const make = Effect.gen(function* () {
         }
       }
 
-      return [
+      const rows = [
         ...(yield* Effect.forEach(sessionIds, watchSession)).flat(),
-        ...(yield* Effect.forEach(projectIds, watchProject)).flat(),
-        ...(yield* Effect.forEach(harnessIds, watchHarness)).flat(),
         ...(yield* Effect.forEach(issues.values(), watchIssue)).flat(),
         ...(yield* Effect.forEach(attention.values(), watchAttention)).flat(),
         ...(yield* Effect.forEach(automations.values(), watchAutomation)).flat(),
         ...passed,
       ]
+
+      const slow = new Map<string, SlowRead>()
+
+      for (const row of rows)
+        if (row.type === "session.updated")
+          slow.set(row.data.session.sessionId, {
+            types: ["session.status"],
+            read: watchStatus(row.data.session.sessionId),
+          })
+
+      for (const id of projectIds)
+        slow.set(id, { types: ["project.updated", "project.removed"], read: watchProject(id) })
+
+      for (const id of harnessIds) slow.set(id, { types: ["harness.updated"], read: watchHarness(id) })
+
+      return { rows, slow }
     })
 
   const statuses = (scope: ListScope) => sessions.statuses(filterOf(scope))

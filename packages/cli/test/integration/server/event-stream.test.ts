@@ -24,30 +24,33 @@ import { Layout } from "@vibest/schema/layout"
 import { EdgeDirected } from "@vibest/schema/session"
 import { EventFeed, SUBSCRIBER_BUDGET } from "@vibest/server/event-feed"
 import * as Listing from "@vibest/server/listing"
-import { Effect, Fiber, Layer, Queue, type Scope, Stream } from "effect"
+import { Deferred, Effect, Fiber, Layer, Queue, type Scope, Stream } from "effect"
 
 const test = <E>(name: string, program: Effect.Effect<void, E, TestServices | Project.Service | Scope.Scope>) =>
   rpcTest(name, program, { sshHosts: { work: "Git.Internal.Example" } })
 
-const withEntry = Effect.gen(function* () {
-  const sessionStore = yield* SessionStore.Service
-  const herdr = yield* FakeRuntime
-  const repo = yield* makeRepository
-  const project = yield* projectOf(repo)
-  yield* herdr.addPane("w1:p8", "ws", repo)
-  yield* herdr.seedAgent("w1:p8")
+const entryAt = (pane: string) =>
+  Effect.gen(function* () {
+    const sessionStore = yield* SessionStore.Service
+    const herdr = yield* FakeRuntime
+    const repo = yield* makeRepository
+    const project = yield* projectOf(repo)
+    yield* herdr.addPane(pane, "ws", repo)
+    yield* herdr.seedAgent(pane)
 
-  const started = yield* sessionStore.startRoot(
-    project,
-    "pi",
-    { runtime: "herdr", target: { id: "w1:p8" } },
-    { agent: "coordinator", projectDirectory: repo },
-  )
+    const started = yield* sessionStore.startRoot(
+      project,
+      "pi",
+      { runtime: "herdr", target: { id: pane } },
+      { agent: "coordinator", projectDirectory: repo },
+    )
 
-  const entryClient = authed(yield* client, sessionHeaders({ sessionId: started.sessionId, projectId: project }))
+    const entryClient = authed(yield* client, sessionHeaders({ sessionId: started.sessionId, projectId: project }))
 
-  return { repo, project, entryId: started.sessionId, entryClient }
-})
+    return { repo, project, entryId: started.sessionId, entryClient }
+  })
+
+const withEntry = entryAt("w1:p8")
 
 type WatchEvent = EventStream.Item
 
@@ -212,6 +215,41 @@ describe("the event stream", () => {
       yield* sessionStore.setStatus(entryId, "working")
       const first = yield* Queue.take(events).pipe(Effect.timeout("20 seconds"), Effect.orDie)
       assert.strictEqual(first.type, "session.status")
+    }),
+  )
+
+  test(
+    "a repository git is slow in holds back only its own session's status, which then carries the agent's latest one",
+    Effect.gen(function* () {
+      const sessionStore = yield* SessionStore.Service
+      const { git } = yield* FakeGit
+      const slow = yield* withEntry
+      const other = yield* entryAt("w1:p9")
+      const { next } = yield* watching(slow.repo)
+      yield* next(isSnapshot)
+
+      const answered = yield* Deferred.make<void>()
+      const read = git.state
+
+      Object.assign(git, {
+        state: (dir: string) =>
+          dir === slow.repo ? Deferred.await(answered).pipe(Effect.andThen(read(dir))) : read(dir),
+      })
+
+      const statusOf =
+        (id: string) =>
+        (e: WatchEvent): e is Of<"session.status"> =>
+          e.type === "session.status" && e.data.status.sessionId === id
+
+      yield* sessionStore.setStatus(slow.entryId, "working")
+      yield* next(
+        (e): e is Of<"session.updated"> => e.type === "session.updated" && e.data.session.sessionId === slow.entryId,
+      )
+      yield* sessionStore.setStatus(other.entryId, "working")
+      assert.strictEqual((yield* next(statusOf(other.entryId))).data.status.status, "working")
+      yield* sessionStore.setStatus(slow.entryId, "blocked")
+      yield* Deferred.succeed(answered, undefined)
+      assert.strictEqual((yield* next(statusOf(slow.entryId))).data.status.status, "blocked")
     }),
   )
 

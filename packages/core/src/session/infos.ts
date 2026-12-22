@@ -171,9 +171,12 @@ export const make = Effect.gen(function* () {
     return { session, reply: (yield* sessionStore.latestReply(id)) ?? null }
   })
 
-  const status = Effect.fn("Session.status")((id: SessionSchema.Id) =>
-    requireSession(sessionStore, id).pipe(Effect.flatMap(statusOf)),
-  )
+  const status = Effect.fn("Session.status")(function* (id: SessionSchema.Id) {
+    const read = yield* statusOf(yield* requireSession(sessionStore, id))
+    const { status } = yield* requireSession(sessionStore, id)
+
+    return { ...read, status }
+  })
 
   const rowsOf = (filter: SessionFilter) =>
     Effect.gen(function* () {
