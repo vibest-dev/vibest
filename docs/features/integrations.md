@@ -26,6 +26,8 @@ Pi's `trust.json`. Any other folder is left to Pi.
 
 A real Claude session started by vibest runs vibest's plugin beside plugins installed in its configuration: an
 installed plugin's session-start hook runs too, and the reply is the execution's reply.
+Every Claude start, resume and restart sets `CLAUDE_BASH_MAINTAIN_PROJECT_WORKING_DIR=1`, so a `cd` in one command does not
+carry over to the next.
 
 ## I6. The user's harness configuration is untouched
 
@@ -56,7 +58,7 @@ same vibest: every session starts with `VIBEST_CLI_PATH` set to it and its direc
 
 ## I15. Built-in skills over the CLI
 
-`vibest skill ls` prints the built-in skills (`a2ui`, `attention`, `automation`, `core`, `delegate`, `mcp`, `pipeline`) as JSON, `vibest skill get <name>`
+`vibest skill ls` prints the built-in skills (`a2ui`, `attention`, `automation`, `brainstorm`, `bug-hunt`, `core`, `deep-research`, `delegate`, `mcp`, `pipeline`, `swarm`) as JSON, `vibest skill get <name>`
 prints one as Markdown. They are the skills of this vibest's version: the binary embeds them at compile time from
 `skills/`. It counts as working when
 the built binary, run from a directory outside any repository with a fresh `VIBEST_HOME` and no vibestd, lists the

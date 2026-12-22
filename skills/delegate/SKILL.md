@@ -1,9 +1,11 @@
 ---
 name: delegate
-description: Hand work to subagents with `vibest run` and keep talking with the user while they work. Use for any request to change, fix, build, investigate, research, test or verify code ("fix this bug", "add X", "look into why Y", "do these three things", "have an agent check it"), and whenever a task splits into independent parts that can run at the same time.
+description: Hand work to subagents with `vibest run` and keep talking with the user while they work. Use for any request to change, fix, build, investigate, research, test or verify code ("fix this bug", "add X", "look into why Y", "do these three things", "have an agent check it"), and whenever a task splits into independent parts that can run at the same time. When the agents need each other, or you compare what they say, use brainstorm, bug-hunt, deep-research, swarm or pipeline.
 ---
 
 # Delegate
+
+This skill hands work to one agent, or to several that do not need each other. For agents that work together, see Which skill or role.
 
 You direct subagents. You stay with the user. An agent messages you when it finishes, asks or is blocked; vibest notifies you only of what the agent cannot say; an idle agent sends nothing. Do not poll, sleep, or loop on `vibest result`.
 
@@ -19,9 +21,9 @@ vibest run [--harness <harness>] [--agent <id>] [--issue <n>] --title '<Title>' 
 
 - `vibest environment ls` gives this environment's `environmentId` and lists peers in `data`. Choose by UUID, not display name. `vibest run --environment-id <uuid> …` starts the agent there. In `session.run`, placement is `environmentId` in the request body, not a routing header. Keep `--worktree`, `--split`, `--env` and `--runtime-session` local.
 - For a session in another environment, use `vibest result --environment-id <uuid> <id>`. Pass the same flag to `send`, `read`, `interrupt`, `stop`, `archive` and `handoff`. Acknowledgments can include a `message`.
-- For links, pass each reference as one quoted JSON object with both full IDs, even locally: `'{"environmentId":"00000000-0000-4000-8000-000000000001","sessionId":"ses_0123456789abABCDEFGHIJKLMN"}'`. Use one per `run --from` (may send to the new session), `--to` (may receive from it) or `--with` (both ways). `vibest session link` and `unlink` take the same objects as positional arguments and after `--to`.
+- For links, pass each reference as one quoted JSON object with both full IDs, even locally: `'{"environmentId":"00000000-0000-4000-8000-000000000001","sessionId":"ses_0123456789abABCDEFGHIJKLMN"}'`. Use one per `run --from` (may send to the new session), `--to` (may receive from it) or `--with` (both ways). `vibest session link '<ref 1>' '<ref 2>' '<ref 3>'` links sessions that already run, all with each other; with `--to '<ref>'` only in that direction, and `vibest session unlink` takes the same arguments. A new session finds its links in its Session section. A running one is not told: send it the other's ID and what to message it about. Link two agents when one needs the other's answer or result and you would only pass it on; do not link agents whose answers must be independent.
 - `--env KEY=VALUE` goes to this start only and is never saved: a run that would wait for a free slot is refused, and a later resume starts without it. Use `vibest secret` placeholders for anything the session needs again.
-- `--agent <id>`: pick the agent whose description fits the piece of work (`vibest agent ls` lists them). Without it the session is `general`.
+- `--agent <id>`: pick the role whose description fits the piece of work (`vibest agent ls` lists them). Without it the session is `general`. A user adds a role, or replaces a built-in one, with a file `~/.vibest/agents/<id>.md`.
 - Leave `--harness` out to use the agent's own harness when it has one, else your own harness, provider and model; name one (`pi`, `claude`, `agy`, `grok`, `opencode`, or any harness a plugin adds; `vibest harness ls`) to switch.
 - Always pass `--title`: three to six words, verb first, first letter capitalised, no kebab-case, saying what is done rather than how ("Fix login redirect loop"). The user's language is fine.
 - `vibest run` gives the session its own new worktree, detached and on no branch, unless `--worktree <session>` uses that session's directory. Your Session section says which directory mode this is; obey it.
@@ -29,6 +31,19 @@ vibest run [--harness <harness>] [--agent <id>] [--issue <n>] --title '<Title>' 
 - A subagent cannot see this conversation. Say what to achieve, where (paths, lines), what done means, and how to verify it. For code: run the tests and typecheck, commit, and send the branch and hash.
 - Long material: write it with your file tool to `<name>.md` in the project scratchpad named in your Session section (a new file name if that one exists) and attach it with `--file <absolute path>` (repeat the flag for each file): vibest copies each file into the child session's private folder and names each copy in an `<attachment>` tag of the task's envelope, and the agent reads it itself. Keep the prompt short; the material goes in the file. Reserve the project folder's `artifacts/` strictly for human-facing deliverables (agreed `pipeline` plans, UI mockups, diagrams, acceptance reports, explicit user-requested reports).
 - If the user approved a specific action, quote their exact words.
+
+## Which skill or role
+
+Start with one agent, since a team costs several times as much and is usually only slightly better.
+
+- A small change → one `general`.
+- Finding where something is → one `explorer`.
+- Reading a pull request → one `reviewer`.
+- A large question with facts to find and check → `deep-research`.
+- Several reasonable ways to do something → `brainstorm`.
+- A bug whose cause nobody has found → `bug-hunt`.
+- Work that is too much for one agent, in parts that must fit together → `swarm`.
+- A change that needs an agreed plan and a review → `pipeline`, with `swarm` for the implementation when it is large.
 
 ## Issues, notes, artifacts, attention
 
@@ -59,7 +74,7 @@ Then say what changed, the evidence, and the branch.
 ## Follow up
 
 - More work on the same change → `vibest send <id> -- '<message>'`. It waits until the session is idle and does not interrupt the execution.
-- Correction while it is working → `vibest send --steer <id> -- '<correction>'`: it reads it at its next tool call and keeps working. To stop it, `vibest interrupt <id>`, then send the new task.
+- Correction while it is working → `vibest send --steer <id> -- '<correction>'`: it reads it at its next tool call and keeps working. agy and grok cannot take it that way: your steer interrupts them first, and one from a linked agent that did not start them is refused, so that agent sends without `--steer`. To stop it, `vibest interrupt <id>`, then send the new task.
 - A new set of eyes, or a wrong approach → a new `vibest run`.
 - A usage limit, or a harness that cannot go on → `vibest handoff <id> --harness <harness>` (or `--provider`, `--model`). The same session continues there: its id, worktree, issues, links and messages stay, and the new harness gets its task, messages and replies so far, and reads the worktree for the changes. If the new harness cannot start, the command fails with the reason and the session stays where it was; try another.
 - Pause a running agent → `vibest stop <id>`: its harness ends, and the next `vibest send` resumes it. A session still waiting to start cannot be stopped; `vibest archive --yes <id>` cancels it and drops its task.

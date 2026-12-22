@@ -151,7 +151,7 @@ func formatIncompatibleServer(socket string, ping api.PingResult) string {
 	if known && serverProtocol > protocol {
 		return guidance("IncompatibleServer",
 			fmt.Sprintf("This %s speaks protocol %d, older than %s on %s, which speaks %s", selfDesc, protocol, serverDesc, socket, got),
-			fmt.Sprintf("Run `%s` (again, if this was it): the newest vibest finishes the update and restarts the agents still on the old integration. To keep vibest %s instead (`vibest server restart` cannot, as vibestd refuses this older protocol): %s.", mismatchAction, Version, byHand),
+			fmt.Sprintf("Run `%s` (again, if this was it): the newest vibest finishes the update. To keep vibest %s instead (`vibest server restart` cannot, as vibestd refuses this older protocol): %s.", mismatchAction, Version, byHand),
 			"user")
 	}
 	mismatch := "The running vibestd is older (" + serverVer + ")"

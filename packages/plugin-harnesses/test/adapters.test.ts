@@ -67,6 +67,13 @@ describe("HarnessAdapter", () => {
     assert.strictEqual(run.stdout.toString().trim(), "/opt/vibest/bin:/usr/bin:/bin")
   })
 
+  it("claude starts with the variable that returns it to its start directory after each command, new or resumed", () => {
+    for (const resume of [false, true])
+      assert.deepStrictEqual(Harness.harnessEnv(claude, { ...input, resume }).launchEnv, {
+        CLAUDE_BASH_MAINTAIN_PROJECT_WORKING_DIR: "1",
+      })
+  })
+
   it("claude gets its project folder through --settings additionalDirectories and Read/Edit rules, never --add-dir", () => {
     const argv = Harness.harnessArgv(claude, input, message)
     assert.notInclude(argv, "--add-dir")

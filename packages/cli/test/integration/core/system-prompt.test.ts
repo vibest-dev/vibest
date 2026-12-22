@@ -3,7 +3,7 @@ import { services } from "@vibest/cli/vibestd/platform.bun"
 import { testIdentity } from "@vibest/core/fakes/db"
 import { tempDirectory } from "@vibest/core/fakes/directory"
 import { demoteHeadings, ownIssues, projectText, systemPrompt } from "@vibest/core/session/system-prompt"
-import { coordinator, general } from "@vibest/plugin-builtins/agent"
+import { coordinator, explorer, general, planner, reviewer } from "@vibest/plugin-builtins/agent"
 import { Session } from "@vibest/schema/session"
 import { Deferred, Effect, Fiber, FileSystem, Path } from "effect"
 
@@ -52,8 +52,8 @@ describe("systemPrompt: one <vibest> block holds the intro, the definition body,
     assert.notInclude(facts({ system: "  \n" }), "## Role")
   })
 
-  it("renders the built-in coordinator and general as Role, Session, User preferences and Project memory, with no heading inside a section above ###, also from headed preferences and memory", () => {
-    for (const definition of [coordinator, general]) {
+  it("renders every built-in agent as Role, Session, User preferences and Project memory, with no heading inside a section above ###, also from headed preferences and memory", () => {
+    for (const definition of [coordinator, general, explorer, planner, reviewer]) {
       const prompt = facts({
         agent: definition.id,
         system: definition.system,

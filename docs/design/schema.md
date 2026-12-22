@@ -24,7 +24,8 @@ appending facts.
 - `migration`: the ids of the incremental schema migrations applied to this file.
 - The read model, one purpose per table: `project`, `project_repository`, `session`, `session_edge`, `process` (one harness
   run of a session), `execution` (one input a session handled until it ended), `inbox` (text for a session, and whether it
-  was delivered), `environment` (saved destinations), `remote` (incoming peers), `outbox` (return messages and notices).
+  was delivered), `environment` (saved destinations), `guest` (environments an
+  invite code lets connect here), `remote` (incoming peers), `outbox` (return messages and notices).
 
 ## Rules
 
@@ -122,7 +123,7 @@ column name does not say:
   partial `IN (...)` index is not used for `status = 'pending'`.
 - `attention.session_id` is the session that asked (its answer goes there); null is the user's own item.
 
-`environment`, `remote` and `outbox` are in [multi-environment.md](multi-environment.md). The only foreign key is `event.aggregate_id` (to `event_sequence`), and there are no other
+`environment`, `guest`, `remote` and `outbox` are in [multi-environment.md](multi-environment.md). The only foreign key is `event.aggregate_id` (to `event_sequence`), and there are no other
 triggers: the projectors keep the read model whole, and one live process and one open execution per session are
 unique indexes, so a fact that would break them fails its transaction.
 
@@ -292,7 +293,7 @@ manifest round-trips.
    then run vibest upgrade) and never the advice to move it aside.
 2. An empty file gets the current schema directly, a fresh `kv.event_log` UUID, the owner UUID and every known
    migration marker. The 18 baseline IDs from 0.0.2-beta.17 (`BASELINE_MIGRATIONS`) are frozen. The first
-   incremental migration is `20261213000000_environment`; `20261214000000_execution_completed` follows. Older binaries that do not recognize a migration
+   incremental migration is `20261213000000_environment`; `20261214000000_execution_completed` and `20261222000000_guest` follow. Older binaries that do not recognize a migration
    cannot open the upgraded file.
 3. Under the write lock, `open` rechecks the schema and owner. A migrated database must have a matching
    `environment_id`; an unmigrated baseline must not already claim one. A normal reopen does not replay the log.
@@ -315,8 +316,8 @@ manifest round-trips.
 - Open execution of a session: `execution_open`. Live process and pid: `session.process_id`, or `process_live`.
 - Session by terminal: `process_terminal`, joined to `session.process_id`.
 - Stopping for an update: live sessions (`session_live`), their live process, compare the integration. Order:
-  SIGTERM, then one transaction writes an open execution `interrupted`, `process.ended` (restart) and a `CONTINUE`
-  inbox row, which Dispatch resumes as a new `process.started` on the same harness session. A refused SIGTERM writes nothing.
+  SIGTERM, then one transaction writes an open execution `interrupted`, `process.ended` (restart) and, only when an
+  execution was open, a `CONTINUE` inbox row, which Dispatch resumes as a new `process.started` on the same harness session. A refused SIGTERM writes nothing.
 - Waiting to start: local sessions not archived with pending input and no live process, by `created_at`
   (`session_waiting`).
 - `ls`: sessions by project, the first `task` row, the latest execution and live process as above. `result`: the
@@ -335,8 +336,8 @@ manifest round-trips.
   integration reporting that this execution's input was submitted, or a typed send that both wrote the batch and
   was accepted. A session that never launches does not receive its first message.
 - Stopping for an update: the end events are written after SIGTERM, so a crash before it leaves the old process
-  running; `process.ended` and the `CONTINUE` row are written in one transaction, so a crash never leaves the
-  session stopped without the input that resumes it.
+  running; `process.ended` and the `CONTINUE` row are written in one transaction, so a crash never leaves an
+  interrupted session stopped without the input that resumes it.
 - Skipped options within one harness change, per-session locks, paste and ack waits: lost with the process; an
   open execution stays open until the harness's execution end, an interrupt, or the process exit (lost) ends it.
 - An execution start an integration reports is that execution's `session.execution.started`, written once. An execution end is `session.execution.completed`, `session.execution.failed`

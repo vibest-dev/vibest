@@ -46,7 +46,8 @@ never takes `defaultVibestHarness`, which applies only to a root session (H7).
 `vibest --continue` or `vibest --resume <id>` reopens the session on the harness, provider and model it last used, and
 no plugin changes them. `--harness` naming another harness keeps neither its provider nor its model, and `--provider`
 naming another provider keeps no model. A new root session (bare `vibest`) without `--harness` runs on
-`defaultVibestHarness` from `vibest.json`, and fails asking for `--harness` or `vibest onboard` when none is saved.
+`defaultVibestHarness` from `vibest.json`. When none is saved, an interactive terminal takes the only usable harness or asks,
+and saves it (S69); any other start fails (H7).
 
 Entering a project checks only that a harness can start there (its binary on `PATH`, vibest's plugin folder for it) and
 lists no models, so it waits on no harness CLI; a harness that is installed but cannot answer (for example signed out)
@@ -57,8 +58,8 @@ becomes ready fails saying the harness may be signed out and to sign in with its
 ## H7. There is no built-in default harness
 
 A bare `vibest` without `--harness` starts its root session on `defaultVibestHarness` from `vibest.json`. A user plugin that
-picks another harness wins over it. With no `defaultVibestHarness` the start fails saying no harness was chosen, naming
-`--harness` and `vibest onboard`; vibest never falls back to Claude. A saved `defaultVibestHarness` that cannot start (missing,
+picks another harness wins over it. With no `defaultVibestHarness`, a start without an interactive terminal fails saying no harness was chosen, naming
+`--harness` and `vibest config set defaultVibestHarness <harness>`, and an interactive one asks (S69); vibest never falls back to Claude. A saved `defaultVibestHarness` that cannot start (missing,
 not set up, or older than its minimum, H15) fails with that harness's status message, and no other harness is tried.
 
 ## H8. Every shipped harness is loaded
@@ -113,7 +114,7 @@ the session goes on. Ceiling: agy runs the tool when the hook cannot start or pa
 ## H13. agy loads vibest's plugin for the session only
 
 An agy session vibest starts loads vibest's hooks and skills from `~/.vibest/harnesses/agy`, a versionless link to the
-install's `harnesses/agy` that vibestd keeps current. agy loads it once `vibest harness setup agy` (or `vibest onboard`)
+install's `harnesses/agy` that vibestd keeps current. agy loads it once `vibest harness setup agy` (or choosing agy on the first run, S69)
 has added that folder to `~/.gemini/config/plugins.json`, after showing the change and the user answering `y`; until
 then `vibest harness ls` shows agy unavailable, naming the command. The launch adds no folder to agy's workspace
 (`--settings {"allowNonWorkspaceAccess":true}` reaches the project folder and scratchpad), agy's other settings are not

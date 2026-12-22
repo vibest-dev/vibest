@@ -189,3 +189,11 @@ func saveDefaults(home string, set api.ConfigDefaults, ui Ui) error {
 	}
 	return nil
 }
+
+func configShown(home string) string {
+	config := pathJoin(home, "vibest.json")
+	if rest, ok := strings.CutPrefix(config, homes.User+"/"); ok && homes.User != "" {
+		return "~/" + rest
+	}
+	return config
+}

@@ -441,7 +441,7 @@ describe("environment add, ls and rm", () => {
         )
         assert.include(
           missing.message,
-          "vibest is not installed on mb; vibest environment add --install installs this version there",
+          "vibest is not installed on mb; vibest environment add mb --ssh bare-host --install installs this version there",
         )
 
         net.route("b-host", b.layout.socket)
@@ -570,7 +570,7 @@ describe("another environment's vibestd runs agents here", () => {
         call(
           b.raw["server.remote"]["remote.run"]({
             payload: {
-              agent: "reviewer",
+              agent: "nosuch",
               title: "x",
               start: { repository: REMOTE, commit: COMMIT },
               prompt: "x",
@@ -580,7 +580,7 @@ describe("another environment's vibestd runs agents here", () => {
         ),
       )
 
-      assert.include(refused.message, "reviewer")
+      assert.include(refused.message, "nosuch")
       assert.deepStrictEqual(
         (yield* call(b.raw["server.session"]["session.list"]({ headers: {}, query: {} }))).data,
         [],

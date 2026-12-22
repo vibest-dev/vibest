@@ -35,3 +35,24 @@ When the directory does not exist, vibest creates it only if its parent exists; 
 `worktree.directory in vibest.json resolves to <path>, which does not exist and cannot be created (is its volume
 mounted?)` and does not fall back to `~/.vibest/worktrees`. Working means a run lands in the configured directory
 without a restart, archive removes that worktree, and an unmounted volume path refuses the run with that message.
+
+## CFG3. `vibest config`
+
+`vibest config` prints the three defaults of a bare `vibest`, one per line by their `vibest.json` keys: `defaultVibestAgent`, `defaultVibestHarness` and `defaultVibestRuntime`, each with its value,
+under a line naming the file they are kept in.
+An unset agent shows `general (default)`, which is what a new session then runs as; an unset harness or runtime shows `not set`. The last
+line says how to change one. It reads the file and does not start vibestd.
+
+```text
+Defaults (~/.vibest/vibest.json):
+defaultVibestAgent    general (default)
+defaultVibestHarness  claude
+defaultVibestRuntime  not set
+Set one: vibest config set <key> <value>
+```
+
+`vibest config set <key> <value>` sets one of them (`defaultVibestAgent`, `defaultVibestHarness`, `defaultVibestRuntime`) and keeps
+every other key. It asks nothing, so it works without a terminal and outside a git repository, for a user or an agent. It refuses
+another key, and a value that is not a known agent, harness or runtime, listing the valid ones; a known harness or runtime that is
+not installed is accepted. A file with comments is refused and left as it is. Working means each key is saved beside the
+others and each refusal changes nothing.

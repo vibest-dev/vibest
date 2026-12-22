@@ -1,6 +1,8 @@
 import { GuidedError } from "@vibest/schema/error"
 import { Schema } from "effect"
 
+import { MISMATCH_ACTION, mismatchAction } from "./protocol.ts"
+
 export const Blocker = Schema.Struct({ id: Schema.String, reason: Schema.String })
 
 export type Blocker = typeof Blocker.Type
@@ -18,9 +20,16 @@ export class ProtocolRejected extends GuidedError<ProtocolRejected>()(
     callerGeneration: Schema.optional(Schema.NullOr(Schema.String)),
   },
   409,
-  (e) => ({
-    action: `Run \`vibest upgrade\`, which restarts vibestd and the agents on one version; ${e.method} was not run.`,
-  }),
+  (e) => {
+    const command =
+      e.generation === undefined
+        ? mismatchAction(e.callerProtocol === null ? undefined : Number(e.callerProtocol), e.protocol)
+        : MISMATCH_ACTION
+
+    return {
+      action: `Run \`${command}\`, which restarts vibestd and the agents on one version; ${e.method} was not run.`,
+    }
+  },
 ) {}
 
 export {

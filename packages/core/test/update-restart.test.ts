@@ -39,7 +39,7 @@ const layer = Update.layer.pipe(
 
 describe("Update.restart", () => {
   it.effect(
-    "every restarted session is told to continue: a root session, and a child, local or started from another environment",
+    "tells only the sessions it interrupts to continue, a root session or a child of another environment; an idle one is only stopped",
     () =>
       Effect.gen(function* () {
         const store = yield* SessionStore.Service
@@ -68,6 +68,8 @@ describe("Update.restart", () => {
           yield* store.patchLive(id, { pid })
         }
 
+        for (const id of [ROOT, REMOTE_CHILD]) yield* store.startExecution(id, 1)
+
         yield* (yield* Update.Service).restart([ROOT, CHILD, REMOTE_CHILD], undefined)
 
         const ended = Effect.forEach([ROOT, CHILD, REMOTE_CHILD], (id) =>
@@ -85,7 +87,7 @@ describe("Update.restart", () => {
 
         assert.deepStrictEqual(
           sent,
-          [ROOT, CHILD, REMOTE_CHILD].map((recipient) => ({
+          [ROOT, REMOTE_CHILD].map((recipient) => ({
             recipient,
             text: noticeEnvelope(Update.continueText("9.9.9")),
           })),
