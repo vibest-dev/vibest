@@ -30,14 +30,40 @@ import { Environment, type EnvironmentUpgradeFailed } from "@vibest/schema/envir
 import type { EventStream } from "@vibest/schema/event-stream"
 import { Layout } from "@vibest/schema/layout"
 import type { Server } from "@vibest/schema/server"
+import { Iroh } from "@vibest/server/environment/iroh"
 import { CallerGuardsLive } from "@vibest/server/gates"
 import { Effect, Layer, Stream } from "effect"
 import { Etag, HttpPlatform, HttpRouter, type HttpServerResponse } from "effect/http"
 import { HttpApi, HttpApiBuilder } from "effect/http-api"
 
-export const makeStack = (net: Net, plugins: ReadonlyArray<Plugin.Plugin> = []) =>
+export const irohOver =
+  (net: Net, host: string): Iroh.Bind["Service"] =>
+  () =>
+    Effect.succeed({
+      publicKey: "a".repeat(64),
+      relay: Effect.succeed("https://relay.example/"),
+      incoming: Stream.never,
+      connect: ({ publicKey }, protocol) =>
+        net
+          .transport()([host, "connect"])
+          .pipe(
+            Effect.map(({ socket, exited }) => ({
+              publicKey,
+              protocol,
+              socket: Effect.succeed(socket),
+              closed: Effect.map(exited, ({ stderr }) => ({ refused: false, message: stderr })),
+              refuse: () => Effect.void,
+            })),
+            Effect.mapError((e) => new Iroh.IrohFailed({ message: e.message })),
+          ),
+    })
+
+export const makeStack = (net: Net, plugins: ReadonlyArray<Plugin.Plugin> = [], iroh?: Iroh.Bind["Service"]) =>
   Effect.gen(function* () {
-    const context = yield* Layer.build(served({ transport: net.transport(), plugins }))
+    const context = yield* Layer.build(
+      served({ transport: net.transport(), plugins, ...(iroh !== undefined && { iroh }) }),
+    )
+
     const run = <A, E, R>(effect: Effect.Effect<A, E, R>) => Effect.provideContext(effect, context)
     const layout = yield* run(Layout)
     const raw = yield* connect(layout.socket)

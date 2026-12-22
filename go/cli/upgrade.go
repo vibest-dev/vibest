@@ -168,12 +168,10 @@ func runUpgrade(request upgradeRequest) error {
 		if err != nil {
 			return err
 		}
-		if handover != nil && request.to != "" {
-			target = serverTarget{version: request.to, command: []string{handover.entry}}
-		} else if handover != nil {
+		if handover != nil {
 			_ = lock.Close()
 			progress.clear()
-			return handOver(*handover, request.yes)
+			return handOver(*handover, request.to, request.yes)
 		}
 	case method.Kind == update.InstallCurl:
 		platform, err := detectedPlatform()
@@ -464,8 +462,11 @@ func installedVibest(method update.InstallMethod, selfExe string) (string, bool)
 	return "", false
 }
 
-func handOver(h handover, yes bool) error {
+func handOver(h handover, to string, yes bool) error {
 	argv := []string{h.entry, "upgrade"}
+	if to != "" {
+		argv = append(argv, "--installed-version", to)
+	}
 	if yes {
 		argv = append(argv, "--yes")
 	}

@@ -288,13 +288,13 @@ func installOffer(target string) (string, there) {
 
 func environmentUpgrade(m *Matches) int {
 	id, _ := m.Value("environmentId")
-	return runVibest(m, func(client *api.Client, _ api.PingResult) (int, error) {
+	return runVibest(m, func(client *api.Client, ping api.PingResult) (int, error) {
 		peer, err := savedEnvironment(client, id)
 		if err != nil {
 			return 1, err
 		}
 		if peer.Target.Ssh == nil {
-			return upgradeOverInvite(client, peer)
+			return upgradeOverInvite(client, ping, peer)
 		}
 		target := peer.Target.Ssh.Destination
 		at, err := probe(target)
@@ -325,7 +325,14 @@ func environmentUpgrade(m *Matches) int {
 	})
 }
 
-func upgradeOverInvite(client *api.Client, peer api.EnvironmentInfo) (int, error) {
+func upgradeOverInvite(client *api.Client, ping api.PingResult, peer api.EnvironmentInfo) (int, error) {
+	if ping.Version != Version {
+		first := "vibest server restart"
+		if update.CompareVersions(ping.Version, Version) > 0 {
+			first = "vibest upgrade"
+		}
+		return 1, bridgeError("EnvironmentUpgradeFailed: this command is vibest " + Version + ", but vibestd here runs " + ping.Version + ", and " + peer.Name + " gets the version vibestd here runs. Run " + first + " here first, then run this again. Nothing was sent to " + peer.Name)
+	}
 	behind := valueOr(peer.Version, "") != Version
 	restart := behind && isInteractive() && askConfirm("Also restart the agents running on "+peer.Name+"? They keep their conversations; a working one is interrupted and told to continue", true)
 	progress("Upgrading vibest on " + peer.Name + " to " + Version + "; that machine downloads it, which can take minutes…")
@@ -336,6 +343,9 @@ func upgradeOverInvite(client *api.Client, peer api.EnvironmentInfo) (int, error
 	}
 	if now.Status != api.EnvironmentInfoStatusConnected {
 		return 1, bridgeError("EnvironmentUpgradeFailed: vibest " + Version + " runs on " + peer.Name + ", which is " + string(now.Status) + ": " + valueOr(now.Why, "no reason given"))
+	}
+	if answered := valueOr(now.Version, "unknown"); answered != Version {
+		return 1, bridgeError("EnvironmentUpgradeFailed: " + peer.Name + " answers as vibest " + answered + ", not " + Version + "; ~/.vibest/upgrade.log on " + peer.Name + " says what happened there")
 	}
 	if behind && !restart {
 		progress("The agents running on " + peer.Name + " were not restarted; to restart them, run vibest server restart --agents there")

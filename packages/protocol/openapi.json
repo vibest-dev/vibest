@@ -22820,7 +22820,7 @@
           },
           "required": true
         },
-        "x-vibest-access": "agent",
+        "x-vibest-access": "user",
         "x-vibest-here": "link"
       }
     },

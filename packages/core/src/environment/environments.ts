@@ -53,7 +53,7 @@ import { EXIT_WAIT, Link, EnvironmentDown, type EnvironmentRejected, unrejected 
 export * as Environments from "./environments.ts"
 
 const ENVIRONMENT_TIMEOUT = Duration.seconds(30)
-const RESTARTED = { schedule: Schedule.spaced("1 second"), times: 120 }
+const RESTARTED_TIMEOUT = Duration.subtract(Duration.minutes(2), ENVIRONMENT_TIMEOUT)
 export const RETRY_FIRST = Duration.millis(250)
 const RETRY_MAX = Duration.seconds(30)
 export const LOGIN_RETRY = [Duration.minutes(2), Duration.minutes(5), Duration.minutes(10)] as const
@@ -816,7 +816,14 @@ const make = Effect.gen(function* () {
     upgrade: Effect.fn("Environments.upgrade")(function* (environmentId: Environment.Id, restartAgents: boolean) {
       const { name, address } = yield* known(environmentId)
       const failed = (message: string) => Effect.fail(new EnvironmentUpgradeFailed({ message }))
+
+      if (address.type === "ssh")
+        return yield* failed(
+          `${name} was added over SSH; the command vibest environment upgrade ${environmentId} upgrades it over SSH`,
+        )
+
       const unreached = (e: EnvironmentDown) => failed(e.message)
+
       const theirs = yield* version(name, address).pipe(Effect.catchTag("EnvironmentDown", unreached))
 
       if (compareVersions(theirs, ours) > 0)
@@ -827,13 +834,15 @@ const make = Effect.gen(function* () {
           Effect.catchTag("EnvironmentDown", unreached),
         )
         yield* version(name, address).pipe(
-          Effect.flatMap((now) =>
-            now === ours
-              ? Effect.void
-              : Effect.fail(new EnvironmentDown({ message: `${name} still runs vibest ${now}, not ${ours}` })),
-          ),
-          Effect.retry(RESTARTED),
-          Effect.catchTag("EnvironmentDown", (e) => failed(`${e.message}; ~/.vibest/upgrade.log on ${name} says why`)),
+          Effect.orElseSucceed(() => undefined),
+          Effect.repeat({ until: (now) => now === ours, schedule: Schedule.spaced("1 second") }),
+          Effect.timeoutOrElse({
+            duration: RESTARTED_TIMEOUT,
+            orElse: () =>
+              failed(
+                `the upgrade of ${name} is not confirmed: it did not answer as vibest ${ours} within 2 minutes; ~/.vibest/upgrade.log on ${name} says what happened there`,
+              ),
+          }),
         )
       }
 

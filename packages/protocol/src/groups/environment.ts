@@ -63,9 +63,10 @@ const endpoints = HttpApiGroup.make("server.environment").add(
     success: Environment.Info,
     error: [Forbidden, EnvironmentNotFound, EnvironmentUpgradeFailed],
   }).pipe(
-    described("Upgrade an environment to this vibest's version and reconnect", "agent", {
+    described("Upgrade an environment added by invite code to this vibest's version and reconnect", "user", {
       here: "link",
-      description: "Answers once that environment is back on this version, which can take minutes.",
+      description:
+        "Answers once that environment is back on this version, which can take minutes. An environment added over SSH is refused: vibest environment upgrade upgrades it over SSH.",
     }),
   ),
   HttpApiEndpoint.delete("environment.remove", "/api/environment/:environmentId", {

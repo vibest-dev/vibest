@@ -198,7 +198,8 @@ same across releases and skip the generation check, so a B of any later or earli
 ([protocol-versioning rule 4](../../.agents/rules/protocol-versioning.md)). B's vibestd answers only a remote caller. It runs its own
 `vibest upgrade --to <version>` detached, with the output in `<home>/upgrade.log`, because that command stops vibestd before
 it is done (`packages/cli/src/upgrade.ts`). So a lost connection means "restarting", and A reads `server.ping` every second,
-for up to two minutes, until it reports the version. An error answer carries the reason the command printed.
+until it reports the version, and reconnects: two minutes in all, then the answer is "not confirmed". Only the user may
+call `environment.upgrade`, and it refuses a B added over SSH. An error answer carries the reason the command printed.
 `--to` takes a semantic version, installs only a newer one, and always from the source B's install records.
 
 A B added over SSH is upgraded over ssh instead, which also works when its vibestd does not run.

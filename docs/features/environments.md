@@ -114,15 +114,17 @@ another generation and version; no E2E check builds a second release for it.
 
 ### B added with an invite code
 
-`vibest environment upgrade <uuid>` asks B's vibestd to upgrade itself to A's exact version, also when B speaks another
-generation. In a terminal it asks first whether to restart the agents running on B, where Enter means yes. B downloads
-that version from where its own vibest was installed (GitHub releases, or its npm registry) and replaces its vibestd
-as `vibest upgrade` there does; the connection drops, and A waits up to two minutes for B to answer with this version
-and reconnects. The command prints the environment, connected. When B cannot upgrade (no published release, a
-development checkout, no free space), nothing else changes and the command shows what B said; `~/.vibest/upgrade.log` on B
-keeps the whole output. A B on a newer vibest is refused with `vibest upgrade` here as the next step. B's vibestd must be
-running: when it is not, start it there. Only an environment B accepted can ask, and only for a newer release from B's
-own source.
+`vibest environment upgrade <uuid>`, run by the user (an agent session is refused), asks B's vibestd to upgrade itself
+to A's exact version, also when B speaks another generation. The command and A's vibestd must be the same version;
+otherwise nothing is sent and the command says what to run first. In a terminal it asks first whether to restart the
+agents running on B, where Enter means yes. B downloads that version from where its own vibest was installed (GitHub
+releases, or its npm registry) and replaces its vibestd as `vibest upgrade` there does; the connection drops, and A
+waits up to two minutes in all for B to answer with this version and reconnects; after that the command says that the
+upgrade is not confirmed and names `upgrade.log` on B. The command prints the environment, connected, as JSON. When B
+cannot upgrade (no published release, a development checkout, no free space), nothing else changes and the command shows
+what B said; `~/.vibest/upgrade.log` on B keeps the whole output. A B on a newer vibest is refused with `vibest upgrade`
+here as the next step. B must be online with its vibestd running: only a B added over SSH can be upgraded without that.
+Only an environment B accepted can ask, and only for a newer release from B's own source.
 Checked by `environment-releases.test.ts` and `environment-invite.test.ts` in `packages/cli/test/integration/server/`,
 and `go/cli/upgrade_test.go` for the install on B.
 

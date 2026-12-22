@@ -5,16 +5,16 @@ import { services } from "@vibest/cli/vibestd/platform.bun"
 import { cliHeaders } from "@vibest/client/client"
 import { withHeaders } from "@vibest/client/unix-http"
 import { newUuid } from "@vibest/core/fakes/ids"
-import { untilVirtual } from "@vibest/core/fakes/observe"
+import { joinVirtual, untilVirtual } from "@vibest/core/fakes/observe"
 import { RemoteStore } from "@vibest/core/remote/store"
 import { GENERATION } from "@vibest/protocol/protocol"
 import { Environment, EnvironmentUpgradeFailed } from "@vibest/schema/environment"
 import { ENVIRONMENT_ID_HEADER } from "@vibest/schema/headers"
 import type { Server } from "@vibest/schema/server"
-import { Effect } from "effect"
+import { Clock, Effect } from "effect"
 import { HttpServerResponse } from "effect/http"
 
-import { fakeRemoteSocket, makeStack } from "./remote-fixture.ts"
+import { fakeRemoteSocket, irohOver, makeStack } from "./remote-fixture.ts"
 
 describe("M12 different releases", () => {
   it.effect(
@@ -81,9 +81,10 @@ describe("M12 different releases", () => {
   it.effect("environment.upgrade moves a B on another generation to A's version and reconnects", () =>
     Effect.gen(function* () {
       const net = new Net()
-      const a = yield* makeStack(net)
+      const a = yield* makeStack(net, [], irohOver(net, "b-host"))
       const asked: Array<Server.UpgradeInput> = []
       let refuse: string | undefined = "no space left"
+      let replaces = true
 
       const b = {
         id: newUuid(),
@@ -95,8 +96,8 @@ describe("M12 different releases", () => {
             asked.push(input)
 
             if (refuse !== undefined) return Effect.fail(new EnvironmentUpgradeFailed({ message: refuse }))
-            b.version = input.version
-            b.generation = GENERATION
+
+            if (replaces) Object.assign(b, { version: input.version, generation: GENERATION })
 
             return Effect.void
           }),
@@ -104,18 +105,30 @@ describe("M12 different releases", () => {
 
       net.route("b-host", (yield* fakeRemoteSocket(b)).socket)
       const environmentId = Environment.Id.make(b.id)
+      const overSsh = Environment.Id.make(newUuid())
       yield* a.run(
         Effect.flatMap(RemoteStore.Service, (store) =>
-          store.addEnvironment({ name: MB, target: ssh("b-host"), environmentId }),
+          Effect.andThen(
+            store.addEnvironment({
+              name: MB,
+              target: { type: "iroh", publicKey: "b".repeat(64), relay: "https://relay.example/" },
+              environmentId,
+            }),
+            store.addEnvironment({ name: Environment.Name.make("mc"), target: ssh("c-host"), environmentId: overSsh }),
+          ),
         ),
       )
 
-      const upgrade = a.cli(
-        a.raw["server.environment"]["environment.upgrade"]({
-          params: { environmentId },
-          payload: { restartAgents: true },
-        }),
-      )
+      const upgradeOf = (environmentId: Environment.Id) =>
+        a.cli(
+          a.raw["server.environment"]["environment.upgrade"]({
+            params: { environmentId },
+            payload: { restartAgents: true },
+          }),
+        )
+
+      const upgrade = upgradeOf(environmentId)
+      assert.include((yield* Effect.flip(upgradeOf(overSsh))).message, "mc was added over SSH")
 
       const failed = yield* Effect.flip(upgrade)
       assert.strictEqual(failed._tag, "EnvironmentUpgradeFailed")
@@ -126,9 +139,14 @@ describe("M12 different releases", () => {
         { version: VERSION, restartAgents: true },
         { version: VERSION, restartAgents: true },
       ])
+      replaces = false
+      b.version = "0.0.0-alpha"
+      const before = yield* Clock.currentTimeMillis
+      assert.include((yield* joinVirtual(Effect.flip(upgrade))).message, "the upgrade of mb is not confirmed")
+      assert.isAtMost((yield* Clock.currentTimeMillis) - before, 125_000)
       b.version = "99.0.0"
       assert.include((yield* Effect.flip(upgrade)).message, "run vibest upgrade here")
-      assert.lengthOf(asked, 2)
+      assert.lengthOf(asked, 3)
     }).pipe(Effect.scoped, Effect.provide(services)),
   )
 })

@@ -330,7 +330,7 @@ describe("environments added by an invite code", () => {
     }).pipe(Effect.provide(services)),
   )
 
-  it.effect("an agent session can neither invite nor revoke", () =>
+  it.effect("an agent session can neither invite, revoke nor upgrade", () =>
     Effect.gen(function* () {
       const { a, b } = yield* paired
       const { asEntry } = yield* entryOn(b)
@@ -344,6 +344,15 @@ describe("environments added by an invite code", () => {
         ),
         "Forbidden",
       )
+
+      const upgrade = environments["environment.upgrade"]({
+        params: { environmentId: a.id },
+        payload: { restartAgents: true },
+      })
+
+      const notStarted = yield* Effect.flip(asEntry(upgrade))
+      assert.strictEqual(notStarted._tag, "Forbidden")
+      assert.include(notStarted.message, "only the user may start it")
       assert.lengthOf((yield* listed(b)).guests, 1)
     }).pipe(Effect.provide(services)),
   )
