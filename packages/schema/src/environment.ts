@@ -31,7 +31,7 @@ export class EnvironmentNotFound extends GuidedError<EnvironmentNotFound>()(
   404,
   (e) =>
     e.known.length === 0
-      ? { action: "Add the environment (`vibest environment add <name> <target>`)." }
+      ? { action: "Add the environment (`vibest environment add --help` shows how)." }
       : { action: "Use one of the listed environment IDs." },
 ) {
   static of(environmentId: Id, known: ReadonlyArray<Id>) {
@@ -53,11 +53,14 @@ export const EnvironmentStatus = Schema.Literals([
 
 export type EnvironmentStatus = typeof EnvironmentStatus.Type
 
+const TargetType = Schema.Literals(["ssh", "iroh"])
+
 export class EnvironmentUnavailable extends GuidedError<EnvironmentUnavailable>()(
   "EnvironmentUnavailable",
   {
     environmentId: Schema.optional(Id),
     status: EnvironmentStatus,
+    targetType: Schema.optional(TargetType),
     message: Schema.String,
   },
   503,
@@ -65,7 +68,12 @@ export class EnvironmentUnavailable extends GuidedError<EnvironmentUnavailable>(
     if (e.environmentId === undefined)
       return e.status === "needs_login"
         ? { action: "Ask the user to set up SSH login, then add the environment again.", actionBy: "user" }
-        : { action: "Check the SSH destination and try adding the environment again." }
+        : e.targetType === "iroh"
+          ? {
+              action:
+                "Do what the message says and add the environment again; for a new code, ask the user to run `vibest environment invite` there.",
+            }
+          : { action: "Check the SSH destination and try adding the environment again." }
 
     switch (e.status) {
       case "needs_login":
@@ -95,14 +103,19 @@ export class EnvironmentIncompatible extends GuidedError<EnvironmentIncompatible
   "EnvironmentIncompatible",
   {
     environmentId: Schema.optional(Id),
+    targetType: Schema.optional(TargetType),
     message: Schema.String,
   },
   409,
   (e) => ({
     action:
-      e.environmentId === undefined
-        ? "Install the same version on the SSH destination and add the environment again."
-        : `Update the side the message names (\`vibest upgrade\` here, \`vibest environment upgrade ${e.environmentId}\` there).`,
+      e.targetType === "iroh"
+        ? e.environmentId === undefined
+          ? "Install the same version on both machines (`vibest upgrade`), then use the code again."
+          : "Update the side the message names (`vibest upgrade` on that machine)."
+        : e.environmentId === undefined
+          ? "Install the same version on the SSH destination and add the environment again."
+          : `Update the side the message names (\`vibest upgrade\` here, \`vibest environment upgrade ${e.environmentId}\` there).`,
   }),
 ) {}
 
@@ -118,6 +131,31 @@ export class EnvironmentAlreadyAdded extends GuidedError<EnvironmentAlreadyAdded
     action: `Use environment ID ${e.environmentId}.`,
   }),
 ) {}
+
+export class EnvironmentInviteFailed extends GuidedError<EnvironmentInviteFailed>()(
+  "EnvironmentInviteFailed",
+  { message: Schema.String },
+  503,
+  () => ({
+    action: "Check this machine's internet connection, then run `vibest environment invite` again.",
+    actionBy: "user",
+  }),
+) {}
+
+export class GuestNotFound extends GuidedError<GuestNotFound>()(
+  "GuestNotFound",
+  { environmentId: Id, known: Schema.Array(Id), message: Schema.String },
+  404,
+  () => ({ action: "Use the ID of a guest that `vibest environment ls` lists.", actionBy: "user" }),
+) {
+  static of(environmentId: Id, known: ReadonlyArray<Id>) {
+    return new GuestNotFound({
+      environmentId,
+      known,
+      message: `${environmentId} is not a guest here; ${known.length === 0 ? "there are none" : "guests: " + known.join(", ")}`,
+    })
+  }
+}
 
 export const ENVIRONMENT_KINDS = ["server", "cloud", "linux", "desktop", "laptop", "mac-mini", "mac-studio"] as const
 
@@ -151,14 +189,33 @@ export const Shown = Schema.Struct({
 
 export type Shown = typeof Shown.Type
 
-export const Target = Schema.Struct({
+export const SshTarget = Schema.Struct({
   type: Schema.Literal("ssh"),
   destination: Schema.NonEmptyString.annotate({
     description: "An ssh destination: user@host, user@host:port, or a Host from the ssh config",
   }),
-}).annotate({ identifier: "EnvironmentTarget", description: "How this vibestd reaches the environment" })
+}).annotate({ identifier: "EnvironmentSshTarget" })
+
+export const Target = Schema.Union([
+  SshTarget,
+  Schema.Struct({ type: Schema.Literal("iroh") }).annotate({
+    identifier: "EnvironmentIrohTarget",
+    description: "Added with an invite code; reached over iroh by its public key",
+  }),
+]).annotate({ identifier: "EnvironmentTarget", description: "How this vibestd reaches the environment" })
 
 export type Target = typeof Target.Type
+
+export const Address = Schema.Union([
+  SshTarget,
+  Schema.Struct({
+    type: Schema.Literal("iroh"),
+    publicKey: Schema.NonEmptyString,
+    relay: Schema.NonEmptyString,
+  }),
+])
+
+export type Address = typeof Address.Type
 
 export const Info = Schema.Struct({
   name: Name,
@@ -201,9 +258,44 @@ export const Removed = Schema.Struct({ environmentId: Id, name: Name, notes: Sch
 
 export type Removed = typeof Removed.Type
 
-export const AddInput = Schema.Struct({ name: Name, target: Target }).annotate({
+export const Destination = Schema.Union([
+  SshTarget,
+  Schema.Struct({
+    type: Schema.Literal("iroh"),
+    code: Schema.NonEmptyString.annotate({
+      description: "An invite code that vibest environment invite printed on the other machine",
+    }),
+  }).annotate({ identifier: "EnvironmentInviteTarget" }),
+]).annotate({ identifier: "EnvironmentDestination" })
+
+export type Destination = typeof Destination.Type
+
+export const AddInput = Schema.Struct({ name: Name, target: Destination }).annotate({
   identifier: "EnvironmentAddInput",
 })
+
+export const Invited = Schema.Struct({
+  code: Schema.String,
+  name: Name.annotateKey({ description: "This environment's name, to add it under on the other machine" }),
+  expiresAt: Schema.Number,
+}).annotate({ identifier: "EnvironmentInvited" })
+
+export type Invited = typeof Invited.Type
+
+export const Guest = Schema.Struct({
+  environmentId: Id,
+  name: Schema.String,
+  connected: Schema.Boolean,
+  createdAt: Schema.Number,
+}).annotate({ identifier: "EnvironmentGuest", description: "An environment that may connect to this one" })
+
+export type Guest = typeof Guest.Type
+
+export const Revoked = Schema.Struct({ environmentId: Id, name: Schema.String }).annotate({
+  identifier: "EnvironmentRevoked",
+})
+
+export type Revoked = typeof Revoked.Type
 
 export const HelloInput = Schema.Struct({
   environmentId: Id,

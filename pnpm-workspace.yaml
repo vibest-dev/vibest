@@ -33,6 +33,9 @@ overrides:
   "@effect/platform-node-shared": "catalog:"
 # pnpm 11+ waits 24h before installing a new release by default; our own just-published packages would be blocked.
 minimumReleaseAge: 0
+supportedArchitectures:
+  # vibestd for musl is compiled in Alpine from the node_modules a glibc host installed.
+  libc: [glibc, musl]
 allowBuilds:
   # Transitive dependencies of @earendil-works/pi-coding-agent, which @vibest/harness-pi only uses for types: their scripts are not needed.
   "@google/genai": false

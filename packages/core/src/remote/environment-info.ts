@@ -21,7 +21,7 @@ export interface View {
 export const info = (state: State): Environment.Info => ({
   name: state.row.name,
   environmentId: state.row.environmentId,
-  target: { type: "ssh", destination: state.row.target },
+  target: state.row.address.type === "ssh" ? state.row.address : { type: "iroh" },
   status: state.status,
   ...(state.why !== undefined && state.status !== "connected" && { why: state.why }),
   ...(state.kind !== undefined && { kind: state.kind }),
