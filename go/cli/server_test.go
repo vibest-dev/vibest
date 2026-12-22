@@ -216,8 +216,8 @@ func TestServerRestartAgentsRestartsEveryAgentThatCanBe(t *testing.T) {
 		restarts []string
 		says     string
 	}{
-		{"every agent", []string{"--agents"}, map[string]string{outdated + "?all=true": old + "," + current + "," + blocked}, []string{"ses_old", "ses_current"}, "Cannot restart ses_blocked in place: its conversation id is not known, so a restart would start a new conversation.\nRestarting ses_old, ses_current in place once this command exits"},
-		{"no agent", []string{"--agents"}, map[string]string{outdated + "?all=true": ""}, nil, "No agent is running.\n"},
+		{"every agent", []string{"--agents"}, map[string]string{outdated + "?current=true": old + "," + current + "," + blocked}, []string{"ses_old", "ses_current"}, "Cannot restart ses_blocked in place: its conversation id is not known, so a restart would start a new conversation.\nRestarting ses_old, ses_current in place once this command exits"},
+		{"no agent", []string{"--agents"}, map[string]string{outdated + "?current=true": ""}, nil, "No agent is running.\n"},
 		{"old integrations only", nil, map[string]string{outdated: old}, []string{"ses_old"}, "Restarting ses_old in place once this command exits"},
 		{"no old integration", nil, map[string]string{outdated: ""}, nil, "No agent runs an old integration.\n"},
 	}
