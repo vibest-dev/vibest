@@ -1,9 +1,9 @@
-import { projectGroups } from "@vibest/state/project-groups"
 import { ScrollHandle } from "gpui-base"
 import { type AsyncContext, type Context, div, type Element, View } from "gpui-kit"
 import { nextCommand } from "herdr"
 
 import { processContextAction } from "../../shared/context-menu.ts"
+import { projectGroups } from "../../shared/hc-tabs.ts"
 import { hubCounts } from "../../shared/hub-data.ts"
 import { HubFeed } from "../../shared/hub-feed.ts"
 import { isKeyCopy } from "../../shared/key-copy.ts"

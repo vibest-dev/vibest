@@ -18,11 +18,11 @@ import {
   placed,
   repliesOf,
   viewOf,
-  watchState,
 } from "@vibest/state/watch-state"
 import type { AsyncContext } from "gpui-kit"
 import { appHome, home, readTextFile, setShared, shared, terminals } from "herdr"
 
+import { leadingInHc } from "./hc-tabs.ts"
 import { httpClient } from "./http-client.ts"
 import type { HubAutomation, HubLists } from "./hub-data.ts"
 import { refusalFrom, VibestdError } from "./refusal.ts"
@@ -260,7 +260,7 @@ export class SharedVibestState {
 
     if (raw !== this.raw) {
       this.raw = raw
-      this.value = viewOf(raw, CONNECTING)
+      this.value = leadingInHc(viewOf(raw, CONNECTING))
     }
 
     return placed(this.value, sessionTerminals())
@@ -311,7 +311,7 @@ export class WatchOwner {
   owning = false
 
   get state(): VibestState {
-    return watchState(this.owning ? placed(this.feed.state, sessionTerminals()) : this.seen.state)
+    return this.owning ? leadingInHc(placed(this.feed.state, sessionTerminals())) : this.seen.state
   }
 
   get pendingEnvironments(): ReadonlySet<string> | null {

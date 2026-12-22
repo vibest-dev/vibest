@@ -1,8 +1,9 @@
-import { activeProjectMember, projectGroups } from "@vibest/state/project-groups"
+import { activeProjectMember } from "@vibest/state/project-groups"
 import type { VibestState } from "@vibest/state/vibest-model"
 import { panes } from "herdr"
 
 import { githubRepositories } from "./github-pull.ts"
+import { projectGroups } from "./hc-tabs.ts"
 import { pagePlace, selected } from "./project-selection.ts"
 import { focusedVibestSession } from "./project-tabs-store.ts"
 import { repositoriesOf } from "./worktrees.ts"

@@ -9,7 +9,6 @@ use vibest_state::focus::{
 };
 use vibest_state::groups::{ProjectGroup, ProjectMember, project_groups};
 use vibest_state::model::{Session, SessionReply, relative_time};
-use vibest_state::watch::watch_state;
 
 use crate::live::Snapshot;
 
@@ -37,7 +36,7 @@ pub struct ProjectData {
 }
 
 pub fn groups(snapshot: &Snapshot) -> Vec<ProjectGroup> {
-    project_groups(&watch_state(&snapshot.state))
+    project_groups(&snapshot.state)
 }
 
 fn key(member: &ProjectMember) -> (String, String) {
@@ -212,7 +211,6 @@ pub fn ask_target<'g>(group: &'g ProjectGroup, info: &AttentionInfo, environment
     group
         .tops
         .iter()
-        .chain(group.sessions.iter().filter(|s| s.parent.is_none()))
         .find(|s| s.environment_id() == environment_id && s.session.project_id.as_str() == info.project_id.as_str())
 }
 

@@ -396,18 +396,6 @@ export const kindsOf = (state: VibestState): MachineKinds =>
     }),
   ])
 
-export const leading = (sessions: readonly VibestSession[]): VibestSession[] => {
-  const holding = new Set(sessions.flatMap((s) => (runningInHc(s) ? [sessionKey(s.session)] : [])))
-
-  return sessions.map((s) =>
-    s.parent === null || holding.has(sessionKey({ environmentId: s.session.environmentId, sessionId: s.parent }))
-      ? s
-      : { ...s, parent: null },
-  )
-}
-
-export const watchState = <S extends VibestState>(state: S): S => ({ ...state, sessions: leading(state.sessions) })
-
 export const placed = <S extends VibestState>(state: S, live: ReadonlyMap<string, string>): S => ({
   ...state,
   sessions: state.sessions.map((s) => (runningInHc(s) ? { ...s, address: live.get(s.session.sessionId) ?? null } : s)),
@@ -417,7 +405,7 @@ export const published = (state: WatchedState): Published => {
   const { harnesses, issues, replies, ...view } = state
 
   return {
-    view: JSON.stringify(watchState(view)),
+    view: JSON.stringify(view),
     harnesses: JSON.stringify(harnesses),
     kinds: JSON.stringify(kindsOf(state)),
     issues: JSON.stringify(issues),

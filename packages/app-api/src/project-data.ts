@@ -14,7 +14,6 @@ import {
 } from "@vibest/state/project-focus"
 import { type ProjectGroup, type ProjectMember, projectGroups } from "@vibest/state/project-groups"
 import type { VibestEnvironment, VibestSession } from "@vibest/state/vibest-model"
-import { watchState } from "@vibest/state/watch-state"
 import { useMemo } from "react"
 
 import type { VibestAutomation } from "./api.ts"
@@ -24,7 +23,7 @@ import { attentionKey, automationsKey, issuesKey } from "./queries.ts"
 export const useGroups = (): readonly ProjectGroup[] => {
   const state = useLive((s) => s)
 
-  return useMemo(() => projectGroups(watchState(state)), [state])
+  return useMemo(() => projectGroups(state), [state])
 }
 
 export const memberOf = (group: ProjectGroup, projectId: string, environmentId?: string): ProjectMember | undefined =>

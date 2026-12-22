@@ -9,9 +9,7 @@ use vibest_api::types::{
 };
 
 use crate::harness::{harness_changed, harnesses_connected, without_harness_list};
-use crate::model::{
-    AgentStatus, IssueUpdate, Project, Session, SessionReply, TurnReply, Watched, running_in_hc, session_key,
-};
+use crate::model::{AgentStatus, IssueUpdate, Project, Session, SessionReply, TurnReply, Watched};
 
 pub const RECONNECTING: &str = "Reconnecting to vibest…";
 pub const RECENT_ISSUES: usize = 100;
@@ -440,31 +438,6 @@ pub fn lists_read(state: &mut Watched, read: &ListRead, lists: &Lists, held: &[E
     apply_lists(state, &read.environment_id, lists, now);
     for event in held {
         apply_event(state, event, now);
-    }
-}
-
-/// Sessions whose parent is not running in hc lead their own tree.
-pub fn leading(sessions: &[Session]) -> Vec<Session> {
-    let holding: HashSet<String> = sessions.iter().filter(|s| running_in_hc(s)).map(Session::key).collect();
-    sessions
-        .iter()
-        .map(|s| {
-            let mut s = s.clone();
-            if s.parent
-                .as_ref()
-                .is_some_and(|parent| !holding.contains(&session_key(s.environment_id(), parent)))
-            {
-                s.parent = None;
-            }
-            s
-        })
-        .collect()
-}
-
-pub fn watch_state(state: &Watched) -> Watched {
-    Watched {
-        sessions: leading(&state.sessions),
-        ..state.clone()
     }
 }
 

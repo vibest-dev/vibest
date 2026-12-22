@@ -522,7 +522,9 @@
             "statusLabel": "Done"
           }
         ],
-        "tops": [],
+        "tops": [
+          "00000000-0000-4000-8000-000000000001:ses_000000000001FixtureFixture"
+        ],
         "sessions": [
           "00000000-0000-4000-8000-000000000001:ses_000000000001FixtureFixture"
         ]
