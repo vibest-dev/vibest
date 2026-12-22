@@ -40,7 +40,6 @@ export interface Input {
   readonly name: string
   readonly config: Mcp.ServerConfig
   readonly directory: string
-  readonly vibestHome?: string | undefined
   readonly shared?: boolean | undefined
   readonly clientInfo?: Implementation | undefined
   readonly mcpEvents?: boolean | undefined
@@ -183,7 +182,6 @@ export const make = (input: Input): Connection => {
         server: input.name,
         config,
         directory: input.directory,
-        vibestHome: input.vibestHome,
         authProvider,
         baseFetch: input.baseFetch,
         clientInfo: input.clientInfo,
