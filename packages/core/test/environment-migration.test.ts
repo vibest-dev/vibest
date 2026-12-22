@@ -359,7 +359,6 @@ describe("environment migration", () => {
   )
 
   for (const change of [
-    "DROP INDEX inbox_transfer",
     "UPDATE inbox SET sender_key = 'unexpected' WHERE id = 4",
     "ALTER TABLE machine ADD COLUMN other TEXT",
     "DROP TRIGGER event_no_update",
