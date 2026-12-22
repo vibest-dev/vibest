@@ -47,7 +47,7 @@ and `vibest doctor --verbose` shows the most frequent ones.
 ## The file
 
 One file, `vibestd.log` in the vibest home, shared by every process that writes to it and only appended to: vibestd's
-file logger (`packages/client/src/logging.ts`), the standard output and error of a vibestd started in the background
+file logger (`packages/server/src/logging.ts`), the standard output and error of a vibestd started in the background
 (the starter opens the file in append mode, so a crash or import error lands there too), and `vibest harness hook`
 when a report does not reach vibestd. Every line is logfmt: `timestamp`, `level`, `run`, `message`, then the
 structured fields, spans and annotations; the hook writes `run=hook`. vibestd's file logger hands each line to one writer fiber that
@@ -69,7 +69,5 @@ The threshold is `INFO` and has no setting.
   lines, an idle hour writes a few kilobytes.
 - One file per vibest home, `vibestd.log`, not one per channel under a log directory: the vibest home is already the
   unit of isolation (E2E gives each run its own).
-- The module lives in `@vibest/client`, not a util package, because the vibestd entry point may import only the
-  client, schema, protocol and server packages.
 - The run id is eight hex digits from Effect's `Random` instead of a sliced UUID, so tests can seed it.
 - `vibest harness hook` is Go and appends its own logfmt line instead of using the Effect logger.
