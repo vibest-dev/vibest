@@ -103,8 +103,6 @@ export const archived = (row: Pick<SessionRow, "endedAt">) => row.endedAt !== nu
 
 export const exitedAt = (row: Pick<SessionRow, "process">) => row.process?.endedAt ?? null
 
-export const isRoot = (row: Pick<SessionRow, "parentSessionId">) => row.parentSessionId === null
-
 export const sessionEnded = (row: SessionRow | undefined) =>
   row === undefined || exitedAt(row) !== null || archived(row)
 

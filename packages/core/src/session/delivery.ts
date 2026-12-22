@@ -9,7 +9,6 @@ import { Bus } from "../bus.ts"
 import {
   type SessionRow,
   harnessIdOf,
-  isRoot,
   runtimeOf,
   terminalOf,
   exitedAt,
@@ -99,10 +98,8 @@ export const make = Effect.gen(function* () {
     if (archived(session))
       return yield* new SessionNotFound({ sessionId: id, message: `${id} was archived; run a new session` })
 
-    const localRoot = isRoot(session) && !(yield* sessionStore.startedByRemote(id))
-
     if (
-      (localRoot && exitedAt(session) === null && inbox.pulls(harnessIdOf(session))) ||
+      ((yield* sessionStore.isRoot(id)) && exitedAt(session) === null && inbox.pulls(harnessIdOf(session))) ||
       executionStateOf(session) === "open" ||
       session.status === "blocked" ||
       session.process === null ||

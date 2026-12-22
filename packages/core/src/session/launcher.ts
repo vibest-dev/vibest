@@ -120,7 +120,7 @@ export const make = Effect.gen(function* () {
           Effect.gen(function* () {
             const closed = yield* sessionStore.closeExecution(session.id, execution, status, { failure })
 
-            if (closed && !(yield* sessionStore.isRoot(session.id))) yield* notice(session, message)
+            if (closed) yield* notice(session, message)
 
             return closed
           }),
