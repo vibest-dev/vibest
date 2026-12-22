@@ -1,6 +1,6 @@
 ---
 name: swarm
-description: Split one large piece of work between several agents that talk to each other directly while they work. Use when the parts can be written separately but must fit together, or when a hard bug has several possible causes ("split this feature between agents", "have a team build it", "use a swarm", "put several agents on this bug", "开一个 swarm", "几个 agent 分工一起做，边做边沟通", "/swarm"). Not for independent parts, and not for parts that change the same files.
+description: Split one large piece of work between several agents that talk to each other directly while they work. Use when the parts can be written separately but must fit together ("split this feature between agents", "have a team build it", "use a swarm", "开一个 swarm", "几个 agent 分工一起做，边做边沟通", "/swarm"). Not for independent parts, and not for parts that change the same files.
 ---
 
 # Swarm
@@ -39,7 +39,3 @@ Tell the user who does what and end your execution.
 ## 4. Finish
 
 Step in only for those messages and the final check: read the integrator's branch and run the proving check yourself, as `delegate` says. Then report to the user.
-
-## A hard bug
-
-Skip the split and the integrator. Start each agent on a different possible cause, connect them the same way, and add to the message: "Tell the others as soon as you find something that matters to them." The one who proves the cause tells you and the others; then one agent fixes it.
