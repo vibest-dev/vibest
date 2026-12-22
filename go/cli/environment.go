@@ -37,19 +37,35 @@ func environmentPath(endpoint api.Endpoint, id string) string {
 func environmentCommand() *Command {
 	return &Command{
 		Name:      "environment",
-		About:     "Environments vibestd reaches over ssh",
-		LongAbout: "Environments this vibestd connects to over ssh, so vibest run --environment-id <uuid> can run agents there",
+		About:     "Environments vibestd reaches over ssh or by an invite code",
+		LongAbout: "Environments this vibestd connects to over ssh or by an invite code, so vibest run --environment-id <uuid> can run agents there",
 		Subcommands: []*Command{
 			{
 				Name:  "add",
-				About: "Connect to an environment's vibestd over ssh and keep it",
+				About: "Connect to an environment's vibestd, over ssh or with an invite code, and keep it",
 				Args: []*Arg{
 					{ID: "name", Help: "A display name for this environment, not its routing ID", ValueName: "name", Required: true},
-					{ID: "target", Help: "An ssh target: user@host, user@host:port, or a Host from the ssh config", ValueName: "target", Required: true},
-					{ID: "install", Long: "install", Help: "Install without asking: when vibest is missing there or older than this one, this version of vibest (without a terminal, add fails instead); when the environment has no terminal runtime, this machine's hc, copied with hc machine add --install (without a terminal, add only names the command)", Action: SetTrue},
+					{ID: "target", Help: "An ssh target (user@host, user@host:port, or a Host from the ssh config), or the code vibest environment invite printed on that machine; without one, add asks for the code", ValueName: "target"},
+					{ID: "install", Long: "install", Help: "Over ssh only. Install without asking: when vibest is missing there or older than this one, this version of vibest (without a terminal, add fails instead); when the environment has no terminal runtime, this machine's hc, copied with hc machine add --install (without a terminal, add only names the command)", Action: SetTrue},
 				},
 				Run:    environmentAdd,
 				Prints: "one line of JSON: the environment added and its notes",
+			},
+			{
+				Name:      "invite",
+				About:     "Print the command that connects another machine to this one, with no ssh between them",
+				LongAbout: "Makes an invite code and prints the vibest environment add command to run on the other machine, which can then run agents here. The code works once and within 10 minutes, and gives control of this machine: send it only to a machine you trust. Both machines need internet access. Only the user may run it",
+				Run:       environmentInvite,
+				Prints:    "one line: the command to run on the other machine",
+			},
+			{
+				Name:  "revoke",
+				About: "Stop a machine added by an invite code from connecting to this one, and close its connection at once. guests in vibest environment ls lists them. Only the user may run it",
+				Args: []*Arg{
+					environmentIDArg(),
+				},
+				Run:     environmentRevoke,
+				Returns: []string{"environment.revoke"},
 			},
 			{
 				Name:      "upgrade",
@@ -73,7 +89,7 @@ func environmentCommand() *Command {
 			},
 			{
 				Name:    "ls",
-				About:   "This environment's ID and the environments it connects to: their IDs, connection status, runtimes and whether their terminals are visible here. Use vibest api experimental.environment.load --environment-id <uuid> to read one environment's load",
+				About:   "This environment's ID, the environments it connects to (their IDs, connection status, runtimes and whether their terminals are visible here) and guests, the ones an invite code lets connect to it. Use vibest api experimental.environment.load --environment-id <uuid> to read one environment's load",
 				Run:     environmentLs,
 				Returns: []string{"environment.list"},
 			},
@@ -114,13 +130,52 @@ func environmentRemove(m *Matches) int {
 	return executeAnswer(m, "DELETE", environmentPath(api.EndpointEnvironmentRemove, id), nil)
 }
 
+func environmentInvite(m *Matches) int {
+	return runVibest(m, func(client *api.Client, _ api.PingResult) (int, error) {
+		_, invited, err := answerAs[api.EnvironmentInvited](client.Answer("POST", api.EndpointEnvironmentInvite.Path, nil, nil))
+		if err != nil {
+			return 1, err
+		}
+		WriteStdoutLine("vibest environment add " + invited.Name + " " + invited.Code)
+		notice("Run it on the other machine. The code gives control of this machine; it works once, within 10 minutes")
+		return 0, nil
+	})
+}
+
+func environmentRevoke(m *Matches) int {
+	id, _ := m.Value("environmentId")
+	return executeAnswer(m, "DELETE", environmentPath(api.EndpointEnvironmentRevoke, id), nil)
+}
+
+const inviteCodePrefix = "vbi1_"
+
+func environmentAddByCode(m *Matches, name, code string) int {
+	if m.Flag("install") {
+		return exitText("InvalidInput: --install works over ssh; an invite code comes from a machine that already runs vibest")
+	}
+	return executeAnswer(m, "POST", api.EndpointEnvironmentAdd.Path, api.EnvironmentAddRequest{Name: name, Target: api.EnvironmentDestination{Iroh: &api.EnvironmentDestinationIroh{Code: code}}})
+}
+
 func environmentAdd(m *Matches) int {
 	name, _ := m.Value("name")
 	if name == "" {
 		return exitText("InvalidInput: environment name must not be empty")
 	}
-	target, _ := m.Value("target")
-	payload := api.EnvironmentAddRequest{Name: name, Target: api.EnvironmentTarget{Type: "ssh", Destination: target}}
+	target, given := m.Value("target")
+	if !given {
+		if !isTerminal(os.Stdin.Fd()) {
+			return exitText("InvalidInput: give an ssh target, or the code vibest environment invite prints on the other machine")
+		}
+		code, err := readSecret("Invite code (from vibest environment invite on " + name + ")")
+		if err != nil {
+			return exitWith(err)
+		}
+		return environmentAddByCode(m, name, strings.TrimSpace(code))
+	}
+	if strings.HasPrefix(target, inviteCodePrefix) {
+		return environmentAddByCode(m, name, target)
+	}
+	payload := api.EnvironmentAddRequest{Name: name, Target: api.EnvironmentDestination{Ssh: &api.EnvironmentDestinationSsh{Destination: target}}}
 	return runVibest(m, func(client *api.Client, _ api.PingResult) (int, error) {
 		if m.Flag("install") {
 			if err := installIfBehind(target); err != nil {

@@ -289,7 +289,7 @@ func installOffer(target string) (string, there) {
 func environmentUpgrade(m *Matches) int {
 	id, _ := m.Value("environmentId")
 	return runVibest(m, func(client *api.Client, _ api.PingResult) (int, error) {
-		target, err := savedTarget(client, id)
+		target, err := savedTarget(client, id, "EnvironmentUpgradeFailed", "run vibest upgrade on that machine")
 		if err != nil {
 			return 1, err
 		}
@@ -324,7 +324,7 @@ func environmentUpgrade(m *Matches) int {
 func environmentLogin(m *Matches) int {
 	id, _ := m.Value("environmentId")
 	return runVibest(m, func(client *api.Client, _ api.PingResult) (int, error) {
-		target, err := savedTarget(client, id)
+		target, err := savedTarget(client, id, "EnvironmentLoginFailed", "it needs no login; vibest environment ls says why it is not connected")
 		if err != nil {
 			return 1, err
 		}
@@ -360,14 +360,17 @@ func withoutEnv(env []string, key string) []string {
 	return kept
 }
 
-func savedTarget(client *api.Client, id string) (string, error) {
+func savedTarget(client *api.Client, id, tag, instead string) (string, error) {
 	var environments api.EnvironmentListResponse
 	if err := client.GetJSON(api.EndpointEnvironmentList.Path, &environments); err != nil {
 		return "", err
 	}
 	for _, peer := range environments.Data {
 		if peer.EnvironmentID == id {
-			return peer.Target.Destination, nil
+			if peer.Target.Ssh == nil {
+				return "", bridgeError(tag + ": " + peer.Name + " was added by an invite code, not over ssh; " + instead)
+			}
+			return peer.Target.Ssh.Destination, nil
 		}
 	}
 	return "", bridgeError(guidance("EnvironmentNotFound", "unknown environment "+strconv.Quote(id), "Run `vibest environment ls` and use a listed UUID.", "caller"))

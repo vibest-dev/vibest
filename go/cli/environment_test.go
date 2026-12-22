@@ -13,7 +13,7 @@ import (
 
 func TestEnvironmentLsAndRemovePrintTheBody(t *testing.T) {
 	h := newHarness(t, false)
-	environments := `{"data":[{"name":"mini","target":{"type":"ssh","destination":"u@mini"},"environmentId":"` + peerEnvironmentID + `","status":"connected","version":"0.1","runtimes":[{"runtime":"hc","status":"online"}],"here":[{"runtime":"hc","visible":true,"as":"mini"}],"notes":[]}],"cursor":{},"environmentId":"` + localEnvironmentID + `"}`
+	environments := `{"data":[{"name":"mini","target":{"type":"ssh","destination":"u@mini"},"environmentId":"` + peerEnvironmentID + `","status":"connected","version":"0.1","runtimes":[{"runtime":"hc","status":"online"}],"here":[{"runtime":"hc","visible":true,"as":"mini"}],"notes":[]}],"cursor":{},"environmentId":"` + localEnvironmentID + `","guests":[]}`
 	done := configServe(t, h.sock, 2, func(request testkit.Request) (string, string, string) {
 		switch request.Route {
 		case "/api/server/ping":
@@ -41,7 +41,7 @@ func TestEnvironmentLsAndRemovePrintTheBody(t *testing.T) {
 func TestEnvironmentAddPrintsTheEnvironmentAndItsNotes(t *testing.T) {
 	h := newHarness(t, false)
 	added := `{"environment":{"name":"mini","environmentId":"` + peerEnvironmentID + `","target":{"type":"ssh","destination":"user@host"},"status":"connected","version":"0.2.0"},"notes":[{"plugin":null,"message":"ok","fix":null},{"plugin":"vibest.hc","message":"warn","fix":"run hc"}]}`
-	page := `{"environmentId":"` + localEnvironmentID + `","data":[{"name":"mini","environmentId":"` + peerEnvironmentID + `","target":{"type":"ssh","destination":"user@host"},"status":"connected","runtimes":[{"runtime":"hc","status":"online"}]}],"cursor":{}}`
+	page := `{"environmentId":"` + localEnvironmentID + `","data":[{"name":"mini","environmentId":"` + peerEnvironmentID + `","target":{"type":"ssh","destination":"user@host"},"status":"connected","runtimes":[{"runtime":"hc","status":"online"}]}],"cursor":{},"guests":[]}`
 	out, reqs := h.mockScript(t, []string{"environment", "add", "mini", "user@host"}, ok200(pingWith("0.0.1", `"projectClone":true`)), ok200(added), ok200(page))
 	configWant(t, out, 0, added+"\n", "")
 	if len(reqs) != 3 || reqs[1].Method != "POST" || reqs[1].Route != "/api/environment" || reqs[1].Body != `{"name":"mini","target":{"type":"ssh","destination":"user@host"}}` || reqs[2].Method != "GET" || reqs[2].Route != "/api/environment" {
@@ -63,7 +63,7 @@ func TestEnvironmentLoginFindsTheSavedTargetByUUIDAndReconnectsLocally(t *testin
 case "$*" in *' -- user@host exit') exit 0;; *) exit 1;; esac
 `)
 	peer := `{"name":"mini","environmentId":"` + peerEnvironmentID + `","target":{"type":"ssh","destination":"user@host"},"status":"connected"}`
-	page := `{"environmentId":"` + localEnvironmentID + `","data":[` + peer + `],"cursor":{}}`
+	page := `{"environmentId":"` + localEnvironmentID + `","data":[` + peer + `],"cursor":{},"guests":[]}`
 	out, reqs := h.mockScript(t, []string{"environment", "login", peerEnvironmentID}, ok200(fullPing()), ok200(page), ok200(peer))
 	if out.Code != 0 || len(reqs) != 3 || reqs[1].Route != "/api/environment" || reqs[2].Method != "POST" || reqs[2].Route != "/api/environment/"+peerEnvironmentID+"/connect" || reqs[2].Headers[sock.HeaderEnvironmentID] != "" {
 		t.Fatalf("%+v %+v", out, reqs)
