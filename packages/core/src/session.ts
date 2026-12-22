@@ -1,4 +1,5 @@
 import type { ArchiveOutcome } from "@vibest/schema/archive"
+import type { Forbidden } from "@vibest/schema/error"
 import type { Actor } from "@vibest/schema/event"
 import type { Issue } from "@vibest/schema/issue"
 import type { SessionRefused, PluginsNotActive } from "@vibest/schema/plugin"
@@ -90,6 +91,7 @@ export interface Interface {
     | SessionNotFound
     | AmbiguousSession
     | LinkRefused
+    | Forbidden
     | Issue.IssueNotFound
     | Issue.AmbiguousIssue
   >
