@@ -206,7 +206,7 @@ export default class Agents extends View {
         updatePanel({ badges }, nextKey)
     }
 
-    if (!checking() && this.tab === "overview") {
+    if (this.tab === "overview" && panelShows("agents")) {
       const focus = focusedVibestSession(groups, sessions, panes())
       const session = focus !== null && focus.group.key === chosen?.group.key ? focus.session : (chosen?.top ?? null)
 

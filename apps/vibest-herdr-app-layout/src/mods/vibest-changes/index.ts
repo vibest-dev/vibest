@@ -32,6 +32,7 @@ import { changesView } from "./view.ts"
 const CHILD = "changes"
 const REFRESH_MS = 10_000
 const TICK_MS = 1000
+const WATCH_MS = 2000
 
 interface Watched {
   readonly path: string
@@ -66,6 +67,7 @@ export default class Changes extends View {
   loading = false
   error: string | null = null
   at = 0
+  touched = false
   watched: Watched | null = null
   diffX: ScrollHandle
 
@@ -86,7 +88,7 @@ export default class Changes extends View {
   }
 
   due(): boolean {
-    return this.at === 0 || Date.now() - this.at > REFRESH_MS
+    return this.at === 0 || Date.now() - this.at > (this.touched ? WATCH_MS : REFRESH_MS)
   }
 
   follow(place: Place | null): void {
@@ -120,6 +122,7 @@ export default class Changes extends View {
 
     this.loading = true
     this.at = Date.now()
+    this.touched = false
 
     this.cx.spawn(async (task) => {
       try {
@@ -245,7 +248,7 @@ export default class Changes extends View {
           watched.pending = watchFolder(path)
           const changed = await watched.pending
 
-          if (changed.length > 0 && this.watched === watched && panelShows(CHILD)) this.refresh()
+          if (changed.length > 0) this.touched = true
         }
       } catch {
         if (this.watched === watched) this.watched = null

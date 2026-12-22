@@ -1,4 +1,4 @@
-import { run, setShared, shared } from "herdr"
+import { run, setShared, shared, window } from "herdr"
 
 import {
   findNode,
@@ -8,6 +8,7 @@ import {
   RIGHT_PANEL,
   RIGHT_STACK,
   toggledPanelMode,
+  WORKSPACE,
 } from "./layout-tree.ts"
 import { liveLayout } from "./live-layout.ts"
 import type { PanelFile } from "./panel-file.ts"
@@ -38,11 +39,17 @@ export const updatePanel = (patch: Partial<PanelState>, key = panelProject().key
 
 export const FILE_CHILD = "files"
 
-export const panelShows = (child: string): boolean => {
+export const panelOpen = (child: string): boolean => {
   const root = liveLayout()
 
-  return findNode(root, RIGHT_PANEL)?.hidden !== true && findNode(root, RIGHT_STACK)?.active === child
+  return (
+    findNode(root, WORKSPACE)?.active === "project-view" &&
+    findNode(root, RIGHT_PANEL)?.hidden !== true &&
+    findNode(root, RIGHT_STACK)?.active === child
+  )
 }
+
+export const panelShows = (child: string): boolean => Boolean(window()?.visible) && panelOpen(child)
 
 export const setPanelMode = (mode: PanelMode): void => {
   const root = liveLayout()
