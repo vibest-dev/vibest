@@ -22,12 +22,12 @@
     "#a5a5a5"
   ],
   "colors": {
-    "canvas": "#f9f9f9",
-    "chrome": "#f9f9f9",
+    "canvas": "#f2f1f1",
+    "chrome": "#f2f1f1",
     "surface": "#ffffff",
     "popover": "#ffffff",
     "raised": "#ffffff",
-    "hover": "#f0f0f1",
+    "hover": "#1f23280f",
     "selected": "#ffffff",
     "border": "#e7e9eb",
     "input": "#d4d4d8",
