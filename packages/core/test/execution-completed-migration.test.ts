@@ -3,11 +3,11 @@ import { open } from "@vibest/core/database/migration"
 import {
   AUTOMATION_SCHEMA,
   BASELINE_MIGRATIONS,
+  BEFORE_GUEST_SCHEMA,
   ENVIRONMENT_MIGRATION_ID,
   EXECUTION_COMPLETED_MIGRATION_ID,
   EXECUTION_TABLE,
   LOG_SCHEMA,
-  PROJECTION_SCHEMA,
   SUCCEEDED_EXECUTION_TABLE,
 } from "@vibest/core/database/schema.sql"
 import { memorySqlite } from "@vibest/core/fakes/sqlite"
@@ -21,7 +21,7 @@ const OUTCOMES = ["succeeded", "failed", "interrupted", "lost", "not_started", n
 
 const beforeMigration = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient
-  const projections = PROJECTION_SCHEMA.map((ddl) => (ddl === EXECUTION_TABLE ? SUCCEEDED_EXECUTION_TABLE : ddl))
+  const projections = BEFORE_GUEST_SCHEMA.map((ddl) => (ddl === EXECUTION_TABLE ? SUCCEEDED_EXECUTION_TABLE : ddl))
 
   for (const ddl of [...LOG_SCHEMA, ...projections, ...AUTOMATION_SCHEMA]) yield* sql.unsafe(ddl)
 
