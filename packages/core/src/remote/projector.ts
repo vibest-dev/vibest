@@ -12,11 +12,24 @@ export const layer = Layer.effectDiscard(
     const sql = yield* SqlClient.SqlClient
 
     for (const definition of [EnvironmentEvent.Added, EnvironmentEvent.HistoricalAdded])
-      yield* bus.project(
-        definition,
-        ({ data, created }) => sql`INSERT INTO environment (name,target,environment_id,connected_at,created_at)
-        VALUES (${data.name},${data.target.destination},${"environmentId" in data ? data.environmentId : data.machineId},${created},${created})`,
-      )
+      yield* bus.project(definition, ({ data, created }) => {
+        const [target, publicKey] =
+          data.target.type === "ssh" ? [data.target.destination, null] : [data.target.relay, data.target.publicKey]
+
+        return sql`INSERT INTO environment (name,target,public_key,environment_id,connected_at,created_at)
+        VALUES (${data.name},${target},${publicKey},${"environmentId" in data ? data.environmentId : data.machineId},${created},${created})`
+      })
+
+    yield* bus.project(
+      EnvironmentEvent.GuestAdded,
+      ({ data, created }) => sql`INSERT INTO guest (environment_id, public_key, name, created_at)
+        VALUES (${data.environmentId}, ${data.publicKey}, ${data.name}, ${created})
+        ON CONFLICT (environment_id) DO UPDATE SET name = excluded.name`,
+    )
+    yield* bus.project(
+      EnvironmentEvent.GuestRemoved,
+      ({ data }) => sql`DELETE FROM guest WHERE environment_id=${data.environmentId}`,
+    )
 
     yield* bus.project(
       EnvironmentEvent.Connected,

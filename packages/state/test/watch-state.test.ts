@@ -304,13 +304,13 @@ describe("events after the lists", () => {
     expect(client.state.harnesses).toHaveLength(1)
   })
 
-  it("keeps the latest of each issue and the recent turn replies, ignoring facts it does not fold", () => {
+  it("keeps the latest of each issue and of each session's replies, ignoring facts it does not fold", () => {
     const ISSUE = (title: string) =>
       `{"issue":{"issueId":"iss_1","projectId":"p1","number":1,"title":"${title}","status":"todo","sessions":[],"artifacts":[]}}`
 
-    const ended = (id: string, reply: string, environmentId = LOCAL): Item =>
+    const ended = (id: string, reply: string, environmentId = LOCAL, sessionId = "s1"): Item =>
       JSON.parse(
-        `{"type":"session.execution.completed","environmentId":"${environmentId}","eventId":"${id}","createdAt":3,"durable":{"aggregateId":"s1","seq":1,"version":1},"data":{"sessionId":"s1","executionId":1,"reply":"${reply}"}}`,
+        `{"type":"session.execution.completed","environmentId":"${environmentId}","eventId":"${id}","createdAt":3,"durable":{"aggregateId":"${sessionId}","seq":1,"version":1},"data":{"sessionId":"${sessionId}","executionId":1,"reply":"${reply}"}}`,
       )
 
     const client = ready()
@@ -320,7 +320,8 @@ describe("events after the lists", () => {
       event("issue.updated", ISSUE("one")),
       event("issue.updated", ISSUE("two")),
       event("issue.updated", ISSUE("remote"), MINI),
-      ended("evt_a", "Done."),
+      ended("evt_a", "Working on it."),
+      ended("evt_b", "Done."),
       ended("evt_a", "Remote.", MINI),
       JSON.parse(
         `{"type":"session.renamed",${envelope()},"durable":{"aggregateId":"s1","seq":2,"version":1},"data":{"sessionId":"s1","title":"x"}}`,
@@ -332,12 +333,13 @@ describe("events after the lists", () => {
       [MINI, "remote"],
     ])
     expect(client.state.replies).toEqual([
-      { environmentId: LOCAL, sessionId: "s1", reply: { id: "evt_a", created: 3, reply: "Done." } },
+      { environmentId: LOCAL, sessionId: "s1", reply: { id: "evt_b", created: 3, reply: "Done." } },
       { environmentId: MINI, sessionId: "s1", reply: { id: "evt_a", created: 3, reply: "Remote." } },
     ])
     expect(client.state.sessions).toEqual(sessions)
     expect(
-      client.deliver(...Array.from({ length: RECENT_REPLIES + 5 }, (_, i) => ended(`evt_${i}`, "r"))).state.replies,
+      client.deliver(...Array.from({ length: RECENT_REPLIES + 5 }, (_, i) => ended(`evt_${i}`, "r", LOCAL, `s${i}`)))
+        .state.replies,
     ).toHaveLength(RECENT_REPLIES)
   })
 
@@ -356,9 +358,9 @@ describe("events after the lists", () => {
 
     expect({
       ...viewOf(view, "x"),
-      harnesses: harnessListsOf(harnesses),
-      issues: issuesOf(issues),
-      replies: repliesOf(replies),
+      harnesses: harnessListsOf(JSON.stringify(harnesses)),
+      issues: issuesOf(JSON.stringify(issues)),
+      replies: repliesOf(JSON.stringify(replies)),
     }).toEqual(ready().state)
     expect(viewOf("", "Connecting…")).toMatchObject({ projects: [], note: "Connecting…" })
     expect(harnessListsOf("")).toEqual([])

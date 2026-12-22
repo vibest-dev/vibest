@@ -214,7 +214,7 @@ const checks: ReadonlyArray<Check> = [
         expect(
           refused.code !== 0 &&
             refused.stderr.includes(`runs vibest ${OLDER_VERSION}, older than this vibest ${buildVersion}`) &&
-            refused.stderr.includes("vibest environment add mb b-host --install"),
+            refused.stderr.includes("vibest environment add mb --ssh b-host --install"),
           `environment add to an older B: ${refused.code} ${refused.stderr}${refused.stdout}`,
         )
         expect((await listed()).length === 0, "a refused add was recorded")
