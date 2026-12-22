@@ -2,7 +2,6 @@ import { assert, describe, it } from "@effect/vitest"
 import { peerRow, repoStack, twoMachines } from "@vibest/cli/fakes/machines-fakes"
 import { services } from "@vibest/cli/vibestd/platform.bun"
 import { withHeaders } from "@vibest/client/unix-http"
-import { Inbound } from "@vibest/core/environment/inbound"
 import { newSessionId, newUuid } from "@vibest/core/fakes/ids"
 import { until } from "@vibest/core/fakes/observe"
 import { sessionHeaders } from "@vibest/protocol/protocol"
@@ -90,7 +89,6 @@ describe("a Send retried with the same request across environments", () => {
 
         for (const recipient of recipients)
           yield* b.db.remote.sendToRemote(newSessionId(), remote, recipient, "x", newUuid())
-        const inbound = yield* b.run(Inbound.Service)
         const reads: Array<string> = []
 
         const countReads: Statement.Transformer = (statement) => {
@@ -101,7 +99,7 @@ describe("a Send retried with the same request across environments", () => {
           return Effect.succeed(statement)
         }
 
-        const sent = yield* inbound
+        const sent = yield* b.db.remote
           .outbox(remote)
           .pipe(
             Stream.take(recipients.length),
