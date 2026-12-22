@@ -86,7 +86,7 @@ The [getting started guide](docs/getting-started.md) says what you will see and 
 Vibest is a public beta. Until 1.0, the commands, the HTTP API and the plugin API may still change incompatibly; the [release notes](https://github.com/vibest-dev/vibest/releases) list every breaking change.
 
 - **Update:** `vibest upgrade`.
-- **Change your defaults:** `vibest config` prints them; `vibest config set harness <name>` changes the coding agent.
+- **Change your defaults:** `vibest config` prints them; `vibest config set defaultVibestHarness <harness>` changes the coding agent.
 - **Remove:** see [Uninstall](docs/design/distribution.md#uninstall).
 - **Report a problem:** open an [issue](https://github.com/vibest-dev/vibest/issues) with what you did, what happened and the output of `vibest doctor`.
 - **Contribute:** start with [AGENTS.md](AGENTS.md).

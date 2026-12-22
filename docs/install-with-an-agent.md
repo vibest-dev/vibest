@@ -56,7 +56,7 @@ Stop if the command does not run, if `vibestd` is not running, or if no coding a
 If more than one coding agent is ready, ask the person which one Vibest should open. When they name one, set it, with `claude`, `pi`, `agy`, `grok` or `opencode` as the value:
 
 ```sh
-~/.local/bin/vibest config set harness <harness>
+~/.local/bin/vibest config set defaultVibestHarness <harness>
 ```
 
 If they have no preference, skip this: the first run of `vibest` asks.
