@@ -13441,7 +13441,7 @@
           {
             "name": "vibest-protocol",
             "in": "header",
-            "required": false,
+            "required": true,
             "description": "The PROTOCOL of the caller's vibest install; another is refused with ProtocolRejected. An environment sends vibest-generation and via instead",
             "schema": {
               "type": "string"
@@ -13479,34 +13479,6 @@
             "in": "header",
             "required": false,
             "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "vibest-environment-id",
-            "in": "header",
-            "required": false,
-            "description": "The UUID of the destination environment; omit for a local call",
-            "schema": {
-              "type": "string",
-              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
-            }
-          },
-          {
-            "name": "vibest-generation",
-            "in": "header",
-            "required": false,
-            "description": "The GENERATION of the calling environment's vibestd, sent with via; another is refused with ProtocolRejected",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "via",
-            "in": "header",
-            "required": false,
-            "description": "1.1 <environmentId>: the environment a call between environments comes from",
             "schema": {
               "type": "string"
             }
@@ -13634,15 +13606,7 @@
           "required": true
         },
         "x-vibest-access": "agent",
-        "x-vibest-header-sets": [
-          [
-            "vibest-protocol"
-          ],
-          [
-            "vibest-generation",
-            "via"
-          ]
-        ]
+        "x-vibest-here": "process"
       }
     },
     "/api/experimental/codemode/declarations": {

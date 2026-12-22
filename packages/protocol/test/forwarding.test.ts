@@ -12,6 +12,7 @@ describe("forwarding to another environment", () => {
       "environment.remove": "link",
       "environment.revoke": "link",
       "experimental.agent.restart": "process",
+      "experimental.codemode.execute": "process",
       "hook.executionEnd": "process",
       "hook.guard": "process",
       "hook.prompt": "process",
