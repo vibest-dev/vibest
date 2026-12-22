@@ -24,7 +24,7 @@ func defaultCommand() *Command {
 			{ID: "harness", Long: "harness", Help: "The harness for the session. Leave it out to keep a reopened session's harness; a new session uses defaultVibestHarness. When nothing names one, an interactive terminal takes the only usable harness or asks, and saves it; without a terminal the start fails", ValueName: "harness"},
 			{ID: "provider", Long: "provider", Help: "The provider for --model. Used only when you pass it; leaving it out does not keep the previous one", ValueName: "provider"},
 			{ID: "model", Long: "model", Help: "The model for the session. Used only when you pass it; leaving it out does not keep the previous model", ValueName: "model"},
-			{ID: "agent", Long: "agent", Help: "The agent definition a new session runs as (see vibest agent ls). Leave it out to pick one on an interactive terminal, with defaultVibestAgent (else general) preselected; in the run that saves your default harness, and without a terminal, there is no picker and a new session uses defaultVibestAgent, else general. A reopened session keeps the agent it started with", ValueName: "agent"},
+			{ID: "agent", Long: "agent", Help: "The agent definition a new session runs as (see vibest agent ls). Leave it out to pick one on an interactive terminal, with defaultVibestAgent (else general) preselected. There is no picker without a terminal, or in the run that chooses and saves your default harness with no user plugin loaded; a new session then uses defaultVibestAgent, else general. A reopened session keeps the agent it started with", ValueName: "agent"},
 			{ID: "runtime_session", Long: "runtime-session", Help: "The runtime's session to use, instead of the one this terminal is in. Bare vibest refuses it inside a runtime's terminal", ValueName: "runtime-session"},
 			{ID: "detach", Long: "detach", Short: 'd', Help: "Open the session in a new background pane without attaching to it", Action: SetTrue},
 			{ID: "runtime", Long: "runtime", Help: "The terminal runtime the session runs in. Overrides what this terminal's environment detects; required when none is detected", ValueName: "runtime"},
@@ -218,7 +218,7 @@ func runDefaultWith(client *api.Client, ping api.PingResult, cmd entryArgs, ui U
 		if cmd.Runtime != nil || !detected {
 			return entryOutcome{}, err
 		}
-		chosen, err := chooseRuntime(client, ui, ctx.Env, true)
+		chosen, err := chooseRuntime(client, ui, ctx.Env)
 		if err != nil {
 			return entryOutcome{}, err
 		}
@@ -249,7 +249,7 @@ func runDefaultWith(client *api.Client, ping api.PingResult, cmd entryArgs, ui U
 	if cmd.Agent == nil && harnessSession == api.EntryHarnessSessionNew && ui.IsInteractive() {
 		savesFirstHarness := false
 		if cmd.Harness == nil {
-			if savesFirstHarness, err = nothingDecidesHarness(client, ctx.Env.Home); err != nil {
+			if savesFirstHarness, err = willSaveHarness(client, ctx.Env.Home); err != nil {
 				return entryOutcome{}, err
 			}
 		}

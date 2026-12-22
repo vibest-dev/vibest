@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/vibest-dev/vibest/go/api"
 	"github.com/vibest-dev/vibest/go/internal/testkit"
 )
 
@@ -18,11 +19,15 @@ func configServer(t *testing.T, dir string) string {
 			return 200, agentPage
 		case "/api/harness":
 			return 200, `{"data":[` + harnessRow("claude", `{"type":"missing","message":"claude is not on PATH"}`) + "," + harnessRow("pi", available) + `],"cursor":{}}`
-		case "/api/experimental/runtime/doctor":
-			return 200, `{"data":[{"runtime":"hc","status":"offline","name":"hc","checks":[]},{"runtime":"rex","status":"online","name":"rex","checks":[]}],"cursor":{}}`
 		}
 		return 404, "{}"
 	})
+}
+
+func configPing() api.PingResult {
+	ping := samplePing("")
+	ping.Runtimes = []api.ServerRuntime{{Kind: "hc", Status: "offline"}, {Kind: "rex", Status: "online"}}
+	return ping
 }
 
 func TestConfigSetSavesEachKeyKeepsTheOthersAndRefusesUnknownValues(t *testing.T) {
@@ -35,7 +40,7 @@ func TestConfigSetSavesEachKeyKeepsTheOthersAndRefusesUnknownValues(t *testing.T
 		t.Fatalf("missing file: %q", got)
 	}
 	ui := newScriptedUI(false, "")
-	if err := setDefault(client, ui, home, "defaultVibestHarness", "claude"); err != nil {
+	if err := setDefault(client, configPing(), ui, home, "defaultVibestHarness", "claude"); err != nil {
 		t.Fatal(err)
 	}
 	if data, _ := os.ReadFile(config); string(data) != "{\n  \"defaultVibestHarness\": \"claude\"\n}\n" {
@@ -48,7 +53,7 @@ func TestConfigSetSavesEachKeyKeepsTheOthersAndRefusesUnknownValues(t *testing.T
 		t.Fatal(err)
 	}
 	for _, set := range [][2]string{{"defaultVibestAgent", "reviewer"}, {"defaultVibestHarness", "pi"}, {"defaultVibestRuntime", "hc"}} {
-		if err := setDefault(client, ui, home, set[0], set[1]); err != nil {
+		if err := setDefault(client, configPing(), ui, home, set[0], set[1]); err != nil {
 			t.Fatalf("%v: %v", set, err)
 		}
 		if want := set[0] + ": " + set[1] + " (saved in " + configShown(home) + ")"; ui.stdout[len(ui.stdout)-1] != want {
@@ -67,7 +72,7 @@ func TestConfigSetSavesEachKeyKeepsTheOthersAndRefusesUnknownValues(t *testing.T
 		{"defaultVibestHarness", "nosuch", "unknown defaultVibestHarness nosuch; one of: claude, pi"},
 		{"defaultVibestRuntime", "nosuch", "unknown defaultVibestRuntime nosuch; one of: hc, rex"},
 	} {
-		if err := setDefault(client, ui, home, refused[0], refused[1]); err == nil || err.Error() != "InvalidInput: "+refused[2] {
+		if err := setDefault(client, configPing(), ui, home, refused[0], refused[1]); err == nil || err.Error() != "InvalidInput: "+refused[2] {
 			t.Fatalf("%v: %v", refused, err)
 		}
 	}
@@ -91,7 +96,7 @@ func TestConfigReadsAFileWithCommentsAndConfigSetLeavesItAsItIs(t *testing.T) {
 	if got := configLines(home)[1]; got != "defaultVibestAgent    general" {
 		t.Fatalf("shown %q", got)
 	}
-	err := setDefault(client, newScriptedUI(false, ""), home, "defaultVibestHarness", "pi")
+	err := setDefault(client, configPing(), newScriptedUI(false, ""), home, "defaultVibestHarness", "pi")
 	if err == nil || !strings.Contains(err.Error(), "has comments or is not plain JSON, so vibest config set cannot save defaultVibestHarness there") {
 		t.Fatalf("commented: %v", err)
 	}

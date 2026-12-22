@@ -877,8 +877,8 @@ directory and named in `vibest.json`, or named there twice, is one plugin, at it
 last mention; an activation latch gates `session.start.before` and `tool.hook("experimental.execute.before")`. It waits up to 10 s
 for the pending generation; if it is still not active `session.start.before` fails with `PluginsNotActive`, naming the
 plugins still loading, and `tool.hook("experimental.execute.before")` refuses the tool call, naming the plugins still loading, rather than running on the plugins already active. The hooks for that call are the ones
-active at the gate, so a reload during the reads that follow does not change them. Vibestd's plugin list (`GET /api/plugin`) reads the plugins
-already active and does not wait. Environment hooks keep their current reads. Builtin plugins activate while vibestd's layers are built, before it listens, so a request
+active at the gate, so a reload during the reads that follow does not change them. Vibestd's plugin list (`GET /api/plugin`) waits at the
+same gate for at most the same 10 s, then answers with the plugins active by then. Environment hooks keep their current reads. Builtin plugins activate while vibestd's layers are built, before it listens, so a request
 that routes to a builtin runtime never finds it unregistered. User plugins activate afterwards, in the background,
 and a start during that activation is refused rather than admitted without them. Choosing a place and reading the
 caller's runtime do not wait, so the first start waits once, at this gate. A builtin plugin's setup must not do I/O (it connects lazily, as `vibest.runtime-herdr`

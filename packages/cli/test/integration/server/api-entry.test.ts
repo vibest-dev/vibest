@@ -537,6 +537,40 @@ describe("vibest.sock", () => {
   )
 
   test(
+    "session.launch and session.claim with no harness fail SessionLaunchFailed, no harness was chosen, and open nothing",
+    Effect.gen(function* () {
+      const sessionStore = yield* SessionStore.Service
+      const herdr = yield* FakeRuntime
+      const repo = yield* makeRepository
+      const c = yield* asCli(yield* client, repo)
+
+      const launched = yield* Effect.flip(
+        c["server.session"]["session.launch"]({
+          headers: {},
+          payload: { callerEnv: {}, harnessSession: "new", focus: false, runtime: "herdr" },
+        }),
+      )
+
+      const claimed = yield* Effect.flip(
+        c["server.session"]["session.claim"]({
+          headers: {},
+          payload: { harnessSession: "new", runtime: "herdr", terminal: { id: "test/p1" } },
+        }),
+      )
+
+      for (const failed of [launched, claimed]) {
+        assert.ok(Predicate.isTagged(failed, "SessionLaunchFailed"), failed._tag)
+        assert.match(failed.message, /^no harness was chosen: /)
+        assert.include(failed.message, "--harness")
+        assert.include(failed.message, "vibest config set defaultVibestHarness <harness>")
+      }
+
+      assert.isUndefined((yield* sessionStore.lastOpenedRoot(yield* projectOf(repo)))?.id)
+      assert.deepStrictEqual(yield* herdr.callsTo("open"), [])
+    }),
+  )
+
+  test(
     "session.attach with detach: true resolves to launch even inside a runtime terminal",
     Effect.gen(function* () {
       const repo = yield* makeRepository

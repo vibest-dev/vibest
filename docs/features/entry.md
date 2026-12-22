@@ -71,8 +71,8 @@ When none can start it fails naming what to install.
 `--agent` shows the agent definitions (`vibest agent ls`, with descriptions) as a picker with `defaultVibestAgent`, else `general`,
 preselected, so Enter starts it; the pick is not saved. The run that chooses and saves the default harness shows no picker.
 The picker comes before the start, so the CLI leaves it out only when it knows nothing will name a harness: no `--harness`, no
-`defaultVibestHarness`, no harness in the definition of the agent it would start, and no user plugin loaded; with a
-user plugin it shows the picker, and asks for the harness after it when the plugin names none. With `--agent`, on a reopen (`--resume`,
+`defaultVibestHarness`, no harness in the definition of the agent it would start, no user plugin loaded, and a `vibest.json` it can save to; with a
+user plugin, or a file with comments, it shows the picker, and asks for the harness after it when nothing names one. With `--agent`, on a reopen (`--resume`,
 `--continue`), without a terminal or in that first run the session runs as `--agent`, its own agent, or `defaultVibestAgent`, else `general`.
 
 Without an interactive terminal nothing is asked: a start without a runtime fails naming `--runtime` and `vibest config set defaultVibestRuntime <runtime>`,

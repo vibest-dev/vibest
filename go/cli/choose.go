@@ -23,10 +23,10 @@ func indexOf(ids []string, id string) int {
 	return -1
 }
 
-func chooseRuntime(client *api.Client, ui Ui, env HostEnv, reuse bool) (string, error) {
+func chooseRuntime(client *api.Client, ui Ui, env HostEnv) (string, error) {
 	saved, _ := setting(savedDefaults(env.Home).DefaultVibestRuntime)
 	interactive := ui.IsInteractive()
-	if reuse && saved != "" && !interactive {
+	if saved != "" && !interactive {
 		if err := ensureRuntime(client, saved, env); err != nil {
 			return "", err
 		}
@@ -36,7 +36,7 @@ func chooseRuntime(client *api.Client, ui Ui, env HostEnv, reuse bool) (string, 
 	if err != nil {
 		return "", err
 	}
-	if reuse && indexOf(found, saved) >= 0 {
+	if indexOf(found, saved) >= 0 {
 		if err := ensureRuntime(client, saved, env); err != nil {
 			return "", err
 		}
@@ -63,7 +63,7 @@ func chooseRuntime(client *api.Client, ui Ui, env HostEnv, reuse bool) (string, 
 		for i, kind := range found {
 			labels[i] = runtimeLabel(kind)
 		}
-		index, ok := ui.AskDefault("Default runtime (where agent terminals open):", labels, max(indexOf(found, saved), 0))
+		index, ok := ui.AskDefault("Default runtime (where agent terminals open):", labels, 0)
 		if !ok {
 			return "", errors.New(launchFailed("no runtime chosen; pass --runtime"))
 		}
@@ -78,8 +78,11 @@ func chooseRuntime(client *api.Client, ui Ui, env HostEnv, reuse bool) (string, 
 	return picked, nil
 }
 
-func nothingDecidesHarness(client *api.Client, home string) (bool, error) {
+func willSaveHarness(client *api.Client, home string) (bool, error) {
 	if _, saved := setting(savedDefaults(home).DefaultVibestHarness); saved {
+		return false, nil
+	}
+	if _, plain := readPlainSettings(pathJoin(home, "vibest.json")); !plain {
 		return false, nil
 	}
 	var plugins api.PluginListResponse

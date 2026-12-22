@@ -171,7 +171,7 @@ ln -s herdr-core "$HC_INSTALL_DIR/hc"
 		return 404, "{}"
 	})
 	ui := newScriptedUI(true, "y\n")
-	chosen, err := chooseRuntime(userClient(socket), ui, env, true)
+	chosen, err := chooseRuntime(userClient(socket), ui, env)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -201,7 +201,7 @@ func TestChooseRuntimeDeclineMultiPickReuseAndNonInteractive(t *testing.T) {
 		return 404, "{}"
 	})
 	env := hostEnvIn(dir, "http://127.0.0.1:1")
-	_, err := chooseRuntime(userClient(offline), newScriptedUI(true, "\n"), env, true)
+	_, err := chooseRuntime(userClient(offline), newScriptedUI(true, "\n"), env)
 	if err == nil || !strings.Contains(err.Error(), "releases.herdr.dev/core/install.sh") {
 		t.Fatalf("decline: %v", err)
 	}
@@ -217,17 +217,17 @@ func TestChooseRuntimeDeclineMultiPickReuseAndNonInteractive(t *testing.T) {
 		return 404, "{}"
 	})
 	multiEnv := hostEnvIn(multiDir, "http://127.0.0.1:1")
-	if chosen, err := chooseRuntime(userClient(multi), newScriptedUI(false, ""), multiEnv, true); err != nil || chosen != "" {
+	if chosen, err := chooseRuntime(userClient(multi), newScriptedUI(false, ""), multiEnv); err != nil || chosen != "" {
 		t.Fatalf("non-interactive: %q %v", chosen, err)
 	}
-	picked, err := chooseRuntime(userClient(multi), newScriptedUI(true, "2\n\n"), multiEnv, true)
+	picked, err := chooseRuntime(userClient(multi), newScriptedUI(true, "2\n\n"), multiEnv)
 	if err != nil || picked != "rex" {
 		t.Fatalf("pick: %q %v", picked, err)
 	}
 	if saved(t, multiEnv.Home, "defaultVibestRuntime") != "rex" {
 		t.Fatal("rex not saved")
 	}
-	reused, err := chooseRuntime(userClient(multi), newScriptedUI(true, ""), multiEnv, true)
+	reused, err := chooseRuntime(userClient(multi), newScriptedUI(true, ""), multiEnv)
 	if err != nil || reused != "rex" {
 		t.Fatalf("reuse: %q %v", reused, err)
 	}

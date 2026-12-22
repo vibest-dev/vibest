@@ -210,6 +210,21 @@ func TestTheAgentPickerStaysWhenSomethingElseNamesTheHarness(t *testing.T) {
 	definition.started(t, "", "general")
 }
 
+func TestAFileWithCommentsKeepsThePickerOnEveryRun(t *testing.T) {
+	w := newFirstRunWorld(t, map[string]string{"claude": available, "pi": available})
+	commented := "// mine\n{ \"logLevel\": \"debug\" }\n"
+	w.write(t, commented)
+	for _, run := range []struct{ answers, harness, agent string }{{"\n2\n", "pi", "general"}, {"3\n1\n", "claude", "reviewer"}} {
+		if err := w.run(entryArgs{}, newScriptedUI(true, run.answers)); err != nil {
+			t.Fatal(err)
+		}
+		w.started(t, run.harness, run.agent)
+		if data, _ := os.ReadFile(filepath.Join(w.env.Home, "vibest.json")); string(data) != commented {
+			t.Fatalf("changed %q", data)
+		}
+	}
+}
+
 func TestAHarnessIsStillAskedForWhenAPluginLeavesItOpenOrAnAgentIsNamed(t *testing.T) {
 	w := newFirstRunWorld(t, map[string]string{"claude": available, "pi": available})
 	w.plugins = routerPlugin
@@ -234,14 +249,5 @@ func TestWithoutATerminalTheServersRefusalIsShownAndNothingIsAsked(t *testing.T)
 	}
 	if saved(t, w.env.Home, "defaultVibestHarness") != "" {
 		t.Fatal("a harness was saved")
-	}
-	source, err := os.ReadFile("../../packages/core/src/session/entry.ts")
-	if err != nil {
-		t.Fatal(err)
-	}
-	message := string(source[strings.Index(string(source), "\""+noHarnessChosen)+1:])
-	message, _, _ = strings.Cut(message, "\"")
-	if !strings.HasPrefix(message, noHarnessChosen) || !strings.Contains(message, "--harness") || !strings.Contains(message, "vibest config set defaultVibestHarness <harness>") {
-		t.Fatalf("vibestd says %q", message)
 	}
 }

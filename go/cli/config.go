@@ -55,13 +55,13 @@ func configLines(home string) []string {
 func configSet(m *Matches) int {
 	key, _ := m.Value("key")
 	value, _ := m.Value("value")
-	return runUserCommand("config set", func(client *api.Client, _ api.PingResult, _ string) error {
-		return setDefault(client, TerminalUI{}, homes.Vibest, key, value)
+	return runUserCommand("config set", func(client *api.Client, ping api.PingResult, _ string) error {
+		return setDefault(client, ping, TerminalUI{}, homes.Vibest, key, value)
 	})
 }
 
-func setDefault(client *api.Client, ui Ui, home, key, value string) error {
-	known, defaults, err := defaultFor(client, key, value)
+func setDefault(client *api.Client, ping api.PingResult, ui Ui, home, key, value string) error {
+	known, defaults, err := defaultFor(client, ping, key, value)
 	if err != nil {
 		return err
 	}
@@ -78,7 +78,7 @@ func setDefault(client *api.Client, ui Ui, home, key, value string) error {
 	return nil
 }
 
-func defaultFor(client *api.Client, key, value string) ([]string, api.ConfigDefaults, error) {
+func defaultFor(client *api.Client, ping api.PingResult, key, value string) ([]string, api.ConfigDefaults, error) {
 	var known []string
 	switch key {
 	case "defaultVibestAgent":
@@ -96,10 +96,9 @@ func defaultFor(client *api.Client, key, value string) ([]string, api.ConfigDefa
 		}
 		return known, api.ConfigDefaults{DefaultVibestHarness: &value}, err
 	default:
-		rows, err := runtimeDoctor(client)
-		for _, row := range rows {
-			known = append(known, row.Runtime)
+		for _, runtime := range ping.Runtimes {
+			known = append(known, runtime.Kind)
 		}
-		return known, api.ConfigDefaults{DefaultVibestRuntime: &value}, err
+		return known, api.ConfigDefaults{DefaultVibestRuntime: &value}, nil
 	}
 }
