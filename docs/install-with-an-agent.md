@@ -1,12 +1,12 @@
-# Install vibest with an agent
+# Install Vibest with an agent
 
-You are a coding agent, and a person asked you to install vibest on this machine. Follow the steps in order and talk to the person in their own language.
+You are a coding agent, and a person asked you to install Vibest on this machine. Follow the steps in order and talk to the person in their own language.
 
 ## Rules
 
 - Never use `sudo`.
 - Never read or ask for passwords, keys or tokens. The person signs in to things themselves.
-- Ask before you change anything outside the vibest install: `~/.local/share/vibest`, `~/.local/bin/vibest` and `~/.vibest`.
+- Ask before you change anything outside the Vibest install: `~/.local/share/vibest`, `~/.local/bin/vibest` and `~/.vibest`.
 - When a step fails, stop and show the person the command and its full error. Do not try another way.
 - Never run `vibest` without a command: it takes over the terminal it is started in. The person runs it.
 
@@ -33,7 +33,7 @@ Show the person this command:
 curl -fsSL https://github.com/vibest-dev/vibest/releases/latest/download/install.sh | sh
 ```
 
-Tell them that it downloads the newest stable release from GitHub, checks its checksum, and writes only to `~/.local/share/vibest` and `~/.local/bin/vibest`. Tell them too that the agents vibest starts run shell commands without asking first, and without a sandbox. Run the command only after they say yes to it; being asked to install vibest is not that yes.
+Tell them that it downloads the newest stable release from GitHub, checks its checksum, and writes only to `~/.local/share/vibest` and `~/.local/bin/vibest`. Tell them too that the agents Vibest starts run shell commands without asking first, and without a sandbox. Run the command only after they say yes to it; being asked to install Vibest is not that yes.
 
 If the output says to add `~/.local/bin` to PATH, show the person the line you would add and the shell startup file it goes in, and add it only if they agree.
 
@@ -43,7 +43,7 @@ If the output says to add `~/.local/bin` to PATH, show the person the line you w
 ~/.local/bin/vibest doctor
 ```
 
-If vibest was already installed, use `vibest` in place of `~/.local/bin/vibest` here and in step 4. The command starts vibest's background server, `vibestd`, and prints a fix next to each problem. It can exit with status 1 here, and that alone is not a failure. Do not run the fixes yourself:
+If Vibest was already installed, use `vibest` in place of `~/.local/bin/vibest` here and in step 4. The command starts Vibest's background server, `vibestd`, and prints a fix next to each problem. It can exit with status 1 here, and that alone is not a failure. Do not run the fixes yourself:
 
 - No terminal runtime (herdr-core, herdr, Rex) is running: expected on a new machine. The first run of `vibest` offers to install herdr-core.
 - A coding agent is not installed: ignore it, as long as another one is ready.
@@ -53,7 +53,7 @@ Stop if the command does not run, if `vibestd` is not running, or if no coding a
 
 ## 4. Set the coding agent
 
-If more than one coding agent is ready, ask the person which one vibest should open. When they name one, set it, with `claude`, `pi`, `agy`, `grok` or `opencode` as the value:
+If more than one coding agent is ready, ask the person which one Vibest should open. When they name one, set it, with `claude`, `pi`, `agy`, `grok` or `opencode` as the value:
 
 ```sh
 ~/.local/bin/vibest config set harness <harness>
@@ -68,6 +68,6 @@ Tell the person these things, in their language and in a few lines:
 1. Open a new terminal, go to a project that is a Git repository with at least one commit, and run `vibest`. If it offers to install herdr-core, the program that runs the agents' terminals, answer `y`.
 2. Type this first, translated:
 
-   > Use vibest to start two agents that only read this repository: one finds out how the code is organised, the other how to build and test it. When both have reported back, give me a short summary.
+   > Use Vibest to start two agents that only read this repository: one finds out how the code is organised, the other how to build and test it. When both have reported back, give me a short summary.
 
 3. To come back later, run `vibest --continue` in the same project. The guide is at <https://github.com/vibest-dev/vibest/blob/main/docs/getting-started.md>.
