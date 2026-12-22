@@ -135,7 +135,7 @@ manages it. Items marked planned are not built.
 
 The coordinator mode is the configuration of the default plugin `@vibest/plugin-coordinator` (planned as its own
 package; today the same behaviour is built into core and the builtin skills): a `coordinator` definition (run,
-message children, inspect tools), a `general` definition, the `delegate` and `pipeline` skills,
+message children, inspect tools), the `general`, `explorer`, `planner` and `reviewer` definitions, the `delegate`, `pipeline`, `deep-research`, `brainstorm`, `bug-hunt` and `swarm` skills,
 and the notice policy. A session reports to the session that started it; a message never falls back to
 the entry session.
 
@@ -189,7 +189,7 @@ modules' names, except a domain facade re-exporting its own domain, see below).
 | `harness-grok`           | The vibest Grok Build plugin (hooks posting to `vibest.sock`), loaded with `grok --no-leader --plugin-dir`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | `harness-opencode`       | The vibest OpenCode plugin (`server.mjs` reports, delivery and guard; `tui.mjs` submits the launch prompt), loaded through `OPENCODE_CONFIG_CONTENT`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
 
-Top-level `skills/` (`@vibest/skills`) holds the builtin Agent Skills (`a2ui`, `attention`, `automation`, `core`, `delegate`, `mcp`, `pipeline`); platform packages (`@vibest/cli-<os>-<cpu>[-musl]`) are generated dynamically at pack time by `packages/cli/script/pack.ts`.
+Top-level `skills/` (`@vibest/skills`) holds the builtin Agent Skills (`a2ui`, `attention`, `automation`, `brainstorm`, `bug-hunt`, `core`, `deep-research`, `delegate`, `mcp`, `pipeline`, `swarm`); platform packages (`@vibest/cli-<os>-<cpu>[-musl]`) are generated dynamically at pack time by `packages/cli/script/pack.ts`.
 
 **Dependencies.** Oxlint's [`vibest/package-imports`](../../tools/oxlint/imports/package-imports.mjs) checks static
 imports, re-exports, dynamic `import()` and type queries against its dependency map. Its relative path check covers
@@ -660,16 +660,19 @@ entry session's integration delivers it as new input     ← back in the main co
 
 ### 4.2 Skills
 
-A skill is a `SKILL.md` instruction document for an Agent. vibest has only builtin skills, `delegate` and
-`pipeline` in `skills/`; it loads no skill directory of the user or of a Project. The build copies them into
-each harness's vibest plugin: Claude Code and agy load that plugin in every Agent, and each skill's
+A skill is a `SKILL.md` instruction document for an Agent. vibest has only builtin skills, in
+`skills/`; it loads no skill directory of the user or of a Project. The build copies them into each harness's vibest plugin: Claude Code and agy load that plugin in every Agent, and each skill's
 description says only the entry session uses it; Pi's vibest extension offers them (`resources_discover`) to the main
 Agent only. Skills the user installed in the CLI itself stay the CLI's own.
 
-| Skill    | The entry session…                                                                                                                                                                                                                                                                                                                                                                      |
-| -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| delegate | splits work, runs subagents, keeps talking with the user, checks each result when it arrives, reports                                                                                                                                                                                                                                                                                   |
-| pipeline | runs a read-only planner; shows the plan to the user and waits for agreement; passes the plan, verbatim, to a `kept` implementer; runs a read-only reviewer on the change and sends its comments back to the same implementer until the reviewer approves or the user decides (at most three reviews by default); then has the implementer open a pull request. All in one Run (`--in`) |
+| Skill         | The entry session…                                                                                                                                                                                                                                                                                                                                                           |
+| ------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| delegate      | splits work, runs subagents, keeps talking with the user, checks each result when it arrives, reports                                                                                                                                                                                                                                                                        |
+| pipeline      | runs a read-only planner; shows the plan to the user and waits for agreement; passes the plan, verbatim, to a `kept` implementer; runs a read-only reviewer linked with the implementer, and the two work directly until the reviewer approves or the user decides (at most three reviews by default); then has the implementer open a pull request. All in one Run (`--in`) |
+| deep-research | splits a large question between agents that are not linked; then links them and has them check each other's findings; writes the answer                                                                                                                                                                                                                                      |
+| brainstorm    | asks several planners the same question from different angles, not linked; shows the user the differences and one recommendation; the user chooses                                                                                                                                                                                                                           |
+| bug-hunt      | gives each agent one possible cause of a hard bug and links them; a second agent checks a proof before it counts; then one agent fixes the bug                                                                                                                                                                                                                               |
+| swarm         | gives each writer its own files and an interface, links all agents with each other, names one that merges the branches and runs the tests; steps in only for a decision, a blocked agent and the final check                                                                                                                                                                 |
 
 **Three ways to use them**, most used first:
 
@@ -677,7 +680,7 @@ Agent only. Skills the user installed in the CLI itself stay the CLI's own.
 2. Name it: invoke the skill in the CLI (`/pipeline …`) or say "do it as a pipeline".
 3. Rules that must hold every time go in plugins (§4.3).
 
-**Adding a flow** (a committee, racing, an advisor) is a new builtin skill in `skills/`. It needs no core
+**Adding a flow** (racing, an advisor) is a new builtin skill in `skills/`. It needs no core
 change, because every flow uses the same commands.
 
 ### 4.3 Rules (hook plugins)
