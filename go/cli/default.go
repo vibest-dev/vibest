@@ -21,10 +21,10 @@ func defaultCommand() *Command {
 		Args: []*Arg{
 			{ID: "resume", Long: "resume", Help: "Reopen this session (an id or unique prefix from vibest ls --stopped) in this terminal instead of starting a new one", ValueName: "id", Conflicts: []string{"continue"}},
 			{ID: "continue", Long: "continue", Help: "Reopen the root session of this project you last opened in a terminal, instead of starting a new one", Action: SetTrue},
-			{ID: "harness", Long: "harness", Help: "The harness for the session. Leave it out to keep a reopened session's harness; a new session uses defaultVibestHarness and fails without one", ValueName: "harness"},
+			{ID: "harness", Long: "harness", Help: "The harness for the session. Leave it out to keep a reopened session's harness; a new session uses defaultVibestHarness. When nothing names one, an interactive terminal takes the only usable harness or asks, and saves it; without a terminal the start fails", ValueName: "harness"},
 			{ID: "provider", Long: "provider", Help: "The provider for --model. Used only when you pass it; leaving it out does not keep the previous one", ValueName: "provider"},
 			{ID: "model", Long: "model", Help: "The model for the session. Used only when you pass it; leaving it out does not keep the previous model", ValueName: "model"},
-			{ID: "agent", Long: "agent", Help: "The agent definition a new session runs as (see vibest agent ls). Leave it out to pick one on an interactive terminal, with defaultVibestAgent (else general) preselected; without a terminal a new session uses defaultVibestAgent, else general. A reopened session keeps the agent it started with", ValueName: "agent"},
+			{ID: "agent", Long: "agent", Help: "The agent definition a new session runs as (see vibest agent ls). Leave it out to pick one on an interactive terminal, with defaultVibestAgent (else general) preselected; in the run that saves your default harness, and without a terminal, there is no picker and a new session uses defaultVibestAgent, else general. A reopened session keeps the agent it started with", ValueName: "agent"},
 			{ID: "runtime_session", Long: "runtime-session", Help: "The runtime's session to use, instead of the one this terminal is in. Bare vibest refuses it inside a runtime's terminal", ValueName: "runtime-session"},
 			{ID: "detach", Long: "detach", Short: 'd', Help: "Open the session in a new background pane without attaching to it", Action: SetTrue},
 			{ID: "runtime", Long: "runtime", Help: "The terminal runtime the session runs in. Overrides what this terminal's environment detects; required when none is detected", ValueName: "runtime"},
@@ -36,6 +36,8 @@ func defaultCommand() *Command {
 }
 
 var agentPrompt = guidance("Forbidden", "bare vibest takes a prompt only from the user", "An agent starts work with vibest run and messages a session with vibest send.", "caller")
+
+const noHarnessChosen = "no harness was chosen"
 
 type entryArgs struct {
 	Resume   *string
@@ -61,7 +63,7 @@ type entryOutcome struct {
 type entryContext struct {
 	Here                 string
 	CallerEnv            map[string]string
-	Env                  OnboardEnv
+	Env                  HostEnv
 	SuppressUpdateNotice bool
 	Pid                  uint32
 }
@@ -98,7 +100,7 @@ func defaultEntry(m *Matches) int {
 		ctx := entryContext{
 			Here:                 here,
 			CallerEnv:            callerEnvFrom(os.Environ()),
-			Env:                  onboardEnvFromEnv(),
+			Env:                  currentHostEnv(),
 			SuppressUpdateNotice: inSession,
 			Pid:                  uint32(os.Getpid()),
 		}
@@ -175,6 +177,11 @@ func isNoRuntimeDetected(err error) (string, bool) {
 	return apiErr.Tagged.Message, true
 }
 
+func isNoHarnessChosen(err error) bool {
+	apiErr, ok := asAPIError(err)
+	return ok && apiErr.Kind == api.ErrTagged && apiErr.Tagged.Tag == "SessionLaunchFailed" && strings.HasPrefix(apiErr.Tagged.Message, noHarnessChosen)
+}
+
 func (cmd entryArgs) harnessSession() api.EntryHarnessSession {
 	if cmd.Resume != nil || cmd.Continue {
 		return api.EntryHarnessSessionContinue
@@ -216,7 +223,7 @@ func runDefaultWith(client *api.Client, ping api.PingResult, cmd entryArgs, ui U
 			return entryOutcome{}, err
 		}
 		if chosen == "" {
-			return entryOutcome{}, errors.New(launchFailed(message + "; or run vibest onboard"))
+			return entryOutcome{}, errors.New(launchFailed(message + "; or save one with vibest config set runtime <runtime>"))
 		}
 		if placed, err = sendAttach(client, cmd, ctx.CallerEnv, &chosen); err != nil {
 			return entryOutcome{}, err
@@ -240,16 +247,35 @@ func runDefaultWith(client *api.Client, ping api.PingResult, cmd entryArgs, ui U
 		harnessSession, sessionID = api.EntryHarnessSessionMove, moved
 	}
 	if cmd.Agent == nil && harnessSession == api.EntryHarnessSessionNew && ui.IsInteractive() {
-		picked, err := chooseAgent(client, ui, "Agent for this session:", preferredAgent(ctx.Env.Home))
-		if err != nil {
-			return entryOutcome{}, err
+		savesFirstHarness := false
+		if cmd.Harness == nil {
+			if savesFirstHarness, err = nothingDecidesHarness(client, ctx.Env.Home); err != nil {
+				return entryOutcome{}, err
+			}
 		}
-		cmd.Agent = optional(picked.AgentId)
+		if !savesFirstHarness {
+			picked, err := chooseAgent(client, ui, "Agent for this session:", preferredAgent(ctx.Env.Home))
+			if err != nil {
+				return entryOutcome{}, err
+			}
+			cmd.Agent = optional(picked.AgentId)
+		}
 	}
-	if launch := placed.Place.Launch; launch != nil {
-		return launchEntry(client, cmd, ui, ctx, launch.Runtime, cmd.Harness, harnessSession, sessionID)
+	start := func(harness *string) (entryOutcome, error) {
+		if launch := placed.Place.Launch; launch != nil {
+			return launchEntry(client, cmd, ui, ctx, launch.Runtime, harness, harnessSession, sessionID)
+		}
+		return claimEntry(client, cmd, ui, ctx, placed, harness, harnessSession, sessionID)
 	}
-	return claimEntry(client, cmd, ui, ctx, placed, cmd.Harness, harnessSession, sessionID)
+	outcome, err := start(cmd.Harness)
+	if !isNoHarnessChosen(err) || !ui.IsInteractive() {
+		return outcome, err
+	}
+	picked, err := chooseHarness(client, ui, ctx.Env.Home)
+	if err != nil {
+		return entryOutcome{}, err
+	}
+	return start(&picked)
 }
 
 func launchEntry(client *api.Client, cmd entryArgs, ui Ui, ctx entryContext, runtime string, harness *string, harnessSession api.EntryHarnessSession, sessionID *string) (entryOutcome, error) {

@@ -12,21 +12,60 @@ import (
 	"time"
 
 	"github.com/vibest-dev/vibest/go/api"
+	"github.com/vibest-dev/vibest/go/sock"
 	"github.com/vibest-dev/vibest/go/update"
 )
 
 const (
-	hcInstallScript       = "curl -fsSL https://releases.herdr.dev/core/install.sh | sh"
-	noRuntimeHelp         = "no terminal runtime is installed. Install herdr-core with " + hcInstallScript + ", or install Rex or Herdr, then run vibest again"
-	hcPollInterval        = 250 * time.Millisecond
-	hcReadyTimeout        = 15 * time.Second
-	installerFetchTimeout = 30 * time.Second
+	hcInstallVersion        = "0.1.22"
+	hcRuntime               = "hc"
+	defaultHerdrReleasesURL = "https://releases.herdr.dev"
+	hcInstallScript         = "curl -fsSL https://releases.herdr.dev/core/install.sh | sh"
+	noRuntimeHelp           = "no terminal runtime is installed. Install herdr-core with " + hcInstallScript + ", or install Rex or Herdr, then run vibest again"
+	hcPollInterval          = 250 * time.Millisecond
+	hcReadyTimeout          = 15 * time.Second
+	installerFetchTimeout   = 30 * time.Second
 )
 
 var (
 	hcBinaries   = []string{"hc", "herdr-core"}
 	runtimeOrder = []string{hcRuntime, "rex", "herdr"}
 )
+
+type HostEnv struct {
+	Home        string
+	PathEnv     string
+	BinDir      string
+	HCVersion   string
+	ReleasesURL string
+}
+
+func localBinFrom(hcInstallDir, homeEnv string) string {
+	if hcInstallDir != "" {
+		return hcInstallDir
+	}
+	return pathJoin(pathJoin(homeEnv, ".local"), "bin")
+}
+
+func currentHostEnv() HostEnv {
+	pathEnv, _ := sock.NonEmptyEnv("PATH")
+	installDir, _ := sock.NonEmptyEnv("HC_INSTALL_DIR")
+	version, ok := sock.NonEmptyEnv("HC_VERSION")
+	if !ok {
+		version = hcInstallVersion
+	}
+	releases, ok := sock.NonEmptyEnv("HERDR_RELEASES_URL")
+	if !ok {
+		releases = defaultHerdrReleasesURL
+	}
+	return HostEnv{
+		Home:        homes.Vibest,
+		PathEnv:     pathEnv,
+		BinDir:      localBinFrom(installDir, homes.User),
+		HCVersion:   version,
+		ReleasesURL: strings.TrimRight(releases, "/"),
+	}
+}
 
 func runtimeName(kind string) string {
 	if kind == hcRuntime {
@@ -98,7 +137,7 @@ func runtimeDoctor(client *api.Client) ([]api.RuntimeCheck, error) {
 	return rows.Data, err
 }
 
-func availableRuntimes(client *api.Client, env OnboardEnv) ([]string, error) {
+func availableRuntimes(client *api.Client, env HostEnv) ([]string, error) {
 	rows, err := runtimeDoctor(client)
 	if err != nil {
 		return nil, err
@@ -144,7 +183,7 @@ func runShown(file string, args ...string) int {
 	return exitCodeOf(command.Run())
 }
 
-func ensureRuntime(client *api.Client, kind string, env OnboardEnv) error {
+func ensureRuntime(client *api.Client, kind string, env HostEnv) error {
 	if kind != hcRuntime {
 		return nil
 	}
@@ -197,7 +236,7 @@ func fetchInstallerScript(rawURL string) ([]byte, error) {
 	return body, nil
 }
 
-func runInstallerScript(script []byte, env OnboardEnv) int {
+func runInstallerScript(script []byte, env HostEnv) int {
 	command := exec.Command("/bin/sh")
 	command.Stdout, command.Stderr = os.Stdout, os.Stderr
 	command.Env = append(os.Environ(), "HC_VERSION="+env.HCVersion, "HC_INSTALL_DIR="+env.BinDir, "HERDR_RELEASES_URL="+env.ReleasesURL)
@@ -216,7 +255,7 @@ func runInstallerScript(script []byte, env OnboardEnv) int {
 	return exitCodeOf(command.Wait())
 }
 
-func installHC(client *api.Client, ui Ui, env OnboardEnv) (string, error) {
+func installHC(client *api.Client, ui Ui, env HostEnv) (string, error) {
 	prompt := "Default runtime (where agent terminals open): none was found. Install herdr-core (hc " + env.HCVersion + ") into " + env.BinDir + " so vibest can run in this terminal?"
 	if !ui.AskConfirm(prompt, false) {
 		return "", errors.New(launchFailed(noRuntimeHelp))
