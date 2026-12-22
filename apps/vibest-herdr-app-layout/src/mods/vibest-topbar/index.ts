@@ -8,6 +8,7 @@ import { openTopbarTabContextMenu } from "../../shared/context-menu.ts"
 import { isKeyCopy } from "../../shared/key-copy.ts"
 import { findNode } from "../../shared/layout-tree.ts"
 import { liveLayout } from "../../shared/live-layout.ts"
+import { togglePanel } from "../../shared/panel-tabs.ts"
 import { ProjectPage } from "../../shared/project-page.ts"
 import { isProjectSpace, tabSessionRef, viewBelowHub } from "../../shared/project-space.ts"
 import {
@@ -97,6 +98,8 @@ export default class Topbar extends View {
     const groups = projectGroups(state)
 
     if (name === "new" || name === "new-menu") return this.openNewMenu(true)
+
+    if (name === "toggle-panel") return togglePanel()
 
     if (name === "recent") return switchRecentTab(groups, state.sessions, cx)
 

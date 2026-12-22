@@ -1,6 +1,14 @@
 import { run, setShared, shared } from "herdr"
 
-import { findNode, type PanelMode, panelMode, panelVisibility, RIGHT_PANEL, RIGHT_STACK } from "./layout-tree.ts"
+import {
+  findNode,
+  type PanelMode,
+  panelMode,
+  panelVisibility,
+  RIGHT_PANEL,
+  RIGHT_STACK,
+  toggledPanelMode,
+} from "./layout-tree.ts"
 import { liveLayout } from "./live-layout.ts"
 import type { PanelFile } from "./panel-file.ts"
 import {
@@ -42,6 +50,8 @@ export const setPanelMode = (mode: PanelMode): void => {
     if (Boolean(findNode(root, id)?.hidden) === visible) run(visible ? "layout.show" : "layout.hide", { id })
   }
 }
+
+export const togglePanel = (): void => setPanelMode(toggledPanelMode(panelMode(liveLayout())))
 
 const showItem = (item: PanelItem, keep = false): void => {
   if (item === "issues") setShared(SIGNAL.issuesShownAt, String(Date.now()))
