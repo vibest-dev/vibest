@@ -1,18 +1,12 @@
-import {
-  activeProjectMember,
-  mainSession,
-  projectGroups,
-  type ProjectGroup,
-  type ProjectMember,
-} from "@vibest/state/project-groups"
+import { activeProjectMember, projectGroups, type ProjectGroup, type ProjectMember } from "@vibest/state/project-groups"
 import type { VibestState } from "@vibest/state/vibest-model"
 import { checking, panes, shared } from "herdr"
 
-import { resolveSelection, type Selected } from "./focus-target.ts"
+import { lastSelection, resolveSelection, type Selected } from "./focus-target.ts"
 import { findNode, MAIN, PROJECT_HOME } from "./layout-tree.ts"
 import { liveLayout } from "./live-layout.ts"
 import type { StartPlace, StartRequest } from "./project-page.ts"
-import { activeFocus, focusedVibestSession } from "./project-tabs-store.ts"
+import { activeFocus, focusedVibestSession, readProjectTabs } from "./project-tabs-store.ts"
 import { SharedVibestState } from "./vibest-source.ts"
 import { SIGNAL } from "./view-state-slots.ts"
 import { viewState } from "./view-state.ts"
@@ -80,8 +74,7 @@ export const memberKeyOf = (member: ProjectMember): string =>
 
 export const panelProject = (state: VibestState = feed.state) => {
   const groups = projectGroups(state)
-  const first = groups[0]
-  const chosen = selected(groups) ?? (first ? { group: first, top: mainSession(first.tops) } : null)
+  const chosen = selected(groups) ?? lastSelection(groups, viewState.recentProjects.get(), readProjectTabs())
 
   const fallback =
     pagePlace(() => groups)?.environmentId ??
