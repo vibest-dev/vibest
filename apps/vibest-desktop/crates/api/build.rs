@@ -75,6 +75,24 @@ fn hoist_in(owner: &str, schema: &mut serde_json::Value, hoisted: &mut Vec<(Stri
     }
 }
 
+/// The literal properties of each member of a union (`type`, a tool part's `state`), which tell a kind this app knows
+/// from a newer one.
+fn kinds(union: &serde_json::Value) -> String {
+    let members = union["anyOf"].as_array().expect("a union").iter().map(|member| {
+        let literals: Vec<(&str, &str)> = member["properties"]
+            .as_object()
+            .expect("an object member")
+            .iter()
+            .filter_map(|(name, schema)| match schema["enum"].as_array()?.as_slice() {
+                [value] => Some((name.as_str(), value.as_str()?)),
+                _ => None,
+            })
+            .collect();
+        format!("&{literals:?}")
+    });
+    format!("&[{}]", members.collect::<Vec<_>>().join(", "))
+}
+
 fn main() {
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../../packages/protocol/openapi.json");
     println!("cargo::rerun-if-changed={}", path.display());
@@ -100,6 +118,8 @@ fn main() {
         inline("/paths/~1api~1session~1{sessionId}~1archive/post/responses/200/content/application~1json/schema"),
     );
 
+    let event_kinds = kinds(&defs["Event"]);
+    let part_kinds = kinds(&defs["SessionTranscriptPart"]);
     hoist_union_members(&mut defs);
 
     let root = serde_json::json!({ "$schema": "http://json-schema.org/draft-07/schema#", "$defs": defs });
@@ -114,10 +134,17 @@ fn main() {
 
     let protocol = doc["info"]["version"].as_str().expect("info.version");
     let out = Path::new(&env::var("OUT_DIR").unwrap()).to_path_buf();
-    fs::write(out.join("types.rs"), prettyplease::unparse(&file)).unwrap();
+    // A newer vibest may answer with fields this app does not know; every union is told apart by its literals.
+    let types = prettyplease::unparse(&file).replace("#[serde(deny_unknown_fields)]\n", "");
+    assert!(!types.contains("deny_unknown_fields"), "typify writes it another way");
+    fs::write(out.join("types.rs"), types).unwrap();
     fs::write(
         out.join("protocol.rs"),
-        format!("pub const PROTOCOL: &str = {protocol:?};\n"),
+        format!(
+            "pub const PROTOCOL: &str = {protocol:?};\n\
+             pub(crate) const EVENT_KINDS: &[&[(&str, &str)]] = {event_kinds};\n\
+             pub(crate) const PART_KINDS: &[&[(&str, &str)]] = {part_kinds};\n"
+        ),
     )
     .unwrap();
 }

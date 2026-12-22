@@ -24,10 +24,10 @@ export class ProtocolRejected extends GuidedError<ProtocolRejected>()(
     const command =
       e.generation === undefined
         ? mismatchAction(e.callerProtocol === null ? undefined : Number(e.callerProtocol), e.protocol)
-        : MISMATCH_ACTION
+        : `\`${MISMATCH_ACTION}\``
 
     return {
-      action: `Run \`${command}\`, which restarts vibestd and the agents on one version; ${e.method} was not run.`,
+      action: `Run ${command}, which restarts vibestd and the agents on one version; ${e.method} was not run.`,
     }
   },
 ) {}

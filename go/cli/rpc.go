@@ -16,10 +16,8 @@ import (
 )
 
 const (
-	pingProbeTimeout = time.Second
-	mismatchAction   = "vibest upgrade"
-	unknownEffect    = "It is unknown whether the call took effect: check its target before retrying a write; run `vibest server status` if it keeps failing."
-	noCurrentDir     = "CurrentDirectoryUnavailable: could not determine current directory"
+	unknownEffect = "It is unknown whether the call took effect: check its target before retrying a write; run `vibest server status` if it keeps failing."
+	noCurrentDir  = "CurrentDirectoryUnavailable: could not determine current directory"
 )
 
 var (
@@ -54,10 +52,6 @@ func printAnswer(data []byte) (int, error) {
 	}
 	WriteStdoutLine(strings.TrimRight(string(data), "\r\n"))
 	return 0, nil
-}
-
-func pingMatchesProtocol(ping api.PingResult) bool {
-	return ping.Protocol != nil && float64(*ping.Protocol) == float64(sock.ProtocolNumber())
 }
 
 func pingPid(ping api.PingResult) (uint64, bool) {
@@ -129,94 +123,19 @@ func stopByHand(socket string, pid uint64, known bool) string {
 	return "To replace it, check that `ps -p " + pidText + " -o command=` shows vibestd run by vibest (`…/bin/vibest` or `…/libexec/vibestd`)" + unverified + ", stop it yourself with `kill -TERM " + pidText + "`, wait until `vibest server status` shows it stopped on " + socket + ", then run: vibest server start"
 }
 
-func formatIncompatibleServer(socket string, ping api.PingResult) string {
-	protocol := sock.ProtocolNumber()
-	serverProtocol, known := pingProtocol(ping)
-	got := "no protocol"
-	if known {
-		got = fmt.Sprintf("protocol %d", serverProtocol)
-	}
-	clientCmd, err := selfCommand()
-	if err != nil {
-		clientCmd = []string{"vibest"}
-	}
-	selfDesc := "vibest " + Version + " (" + quotedArgv(clientCmd) + ")"
-	pid, pidKnown := pingPid(ping)
-	byHand := strings.TrimPrefix(stopByHand(socket, pid, pidKnown), "To replace it, ")
-	serverVer := ping.Version
-	if serverVer == "" {
-		serverVer = "unknown"
-	}
-	serverDesc := described(ping)
-	if known && serverProtocol > protocol {
-		return guidance("IncompatibleServer",
-			fmt.Sprintf("This %s speaks protocol %d, older than %s on %s, which speaks %s", selfDesc, protocol, serverDesc, socket, got),
-			fmt.Sprintf("Run `%s` (again, if this was it): the newest vibest finishes the update. To keep vibest %s instead (`vibest server restart` cannot, as vibestd refuses this older protocol): %s.", mismatchAction, Version, byHand),
-			"user")
-	}
-	mismatch := "The running vibestd is older (" + serverVer + ")"
-	if protocol <= serverProtocol {
-		mismatch = fmt.Sprintf("This agent runs vibest %s (protocol %d), vibestd runs %s (protocol %d)", Version, protocol, serverVer, serverProtocol)
-	}
-	return guidance("IncompatibleServer",
-		fmt.Sprintf("%s. The %s on %s speaks %s; this %s speaks protocol %d. A package-version difference alone does not require a restart", mismatch, serverDesc, socket, got, selfDesc, protocol),
-		fmt.Sprintf("Run `%s`, which restarts vibestd and the agents on one version. If `vibest server restart` cannot replace it: %s.", mismatchAction, byHand),
-		"user")
-}
-
-func probePingResult(socket string) (api.PingResult, bool) {
-	response, err := sock.Get(socket, "/api/server/ping", nil, pingProbeTimeout)
-	if err != nil || !response.IsSuccess() {
-		return api.PingResult{}, false
-	}
-	var ping api.PingResult
-	if json.Unmarshal(response.Body, &ping) != nil {
-		return api.PingResult{}, false
-	}
-	return ping, true
-}
-
-func incompatibleServerFromBody(socket string, body *sock.Object) string {
-	ping, ok := probePingResult(socket)
-	if !ok {
-		ping = api.PingResult{}
-		if version, ok := body.Get("version"); ok {
-			ping.Version, _ = version.(string)
-		}
-		if protocol, ok := body.Get("protocol"); ok {
-			if number, ok := protocol.(json.Number); ok {
-				if value, err := strconv.ParseUint(string(number), 10, 32); err == nil {
-					ping.Protocol = new(api.Float(value))
-				}
-			}
-		}
-	}
-	return formatIncompatibleServer(socket, ping)
-}
-
 func socketPath() string {
 	return sock.SocketPathIn(homes.Vibest)
 }
 
 func ensureServer(socket string) (api.PingResult, error) {
 	if ping, err := api.Unix(socket).Ping(); err == nil {
-		if pingMatchesProtocol(ping) {
-			return ping, nil
-		}
-		return api.PingResult{}, errors.New(formatIncompatibleServer(socket, ping))
+		return ping, nil
 	}
 	options, err := api.ServerOptionsFor(homes.Vibest)
 	if err != nil {
 		return api.PingResult{}, err
 	}
-	ping, err := api.StartServer(options)
-	if err != nil {
-		return api.PingResult{}, err
-	}
-	if !pingMatchesProtocol(ping) {
-		return api.PingResult{}, errors.New(formatIncompatibleServer(socket, ping))
-	}
-	return ping, nil
+	return api.StartServer(options)
 }
 
 func connectAPI(caller CallerContext) (*api.Client, api.PingResult, error) {
@@ -270,10 +189,6 @@ func withRequestedOnClient[T any](client *api.Client, ping api.PingResult, f fun
 		retryPing, ok := awaitServerPing(client.WithHeaders(api.ProtocolOnly()))
 		if !ok {
 			dispatchAPIError(err)
-			return zero, false
-		}
-		if !pingMatchesProtocol(retryPing) {
-			exitText(formatIncompatibleServer(socketPath(), retryPing))
 			return zero, false
 		}
 		value, err = f(client, retryPing, requestID)
@@ -330,14 +245,8 @@ func apiErrorLine(err error) string {
 		return timedOut
 	case apiErr.Kind == api.ErrHTTP:
 		return transportFailure(apiErr.Source)
-	case !apiErr.IsProtocolRejected():
-		return apiErr.Error()
 	}
-	var body *sock.Object
-	if apiErr.Kind == api.ErrTagged {
-		body = apiErr.Tagged.Body
-	}
-	return incompatibleServerFromBody(socket, body)
+	return apiErr.Error()
 }
 
 func rawErrorLine(err error) string {
@@ -515,9 +424,6 @@ func bridge(headers api.CallerHeaders, allowStart bool, action func(*api.Client,
 		if ping, err = api.EnsureServer(options); err != nil {
 			return 1, err
 		}
-	}
-	if !pingMatchesProtocol(ping) {
-		return 1, bridgeError(formatIncompatibleServer(socket, ping))
 	}
 	return action(probe.WithHeaders(headers), ping)
 }

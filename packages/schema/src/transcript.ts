@@ -1,4 +1,4 @@
-import { Predicate, Schema } from "effect"
+import { Predicate, Schema, SchemaTransformation, Struct } from "effect"
 
 import { GuidedError } from "./error.ts"
 import { Text } from "./text.ts"
@@ -88,6 +88,22 @@ export const Page = Schema.Struct({
 }).annotate({ identifier: "SessionTranscript" })
 
 export type Page = typeof Page.Type
+
+const isPart = Schema.is(Part)
+
+const KnownParts = Schema.Array(Schema.Unknown).pipe(
+  Schema.decodeTo(
+    Message.fields.parts,
+    SchemaTransformation.transform({
+      decode: (parts: ReadonlyArray<unknown>) => parts.filter(isPart),
+      encode: (parts: ReadonlyArray<Part>): ReadonlyArray<unknown> => parts,
+    }),
+  ),
+)
+
+export const KnownPage = Page.mapFields(
+  Struct.assign({ messages: Schema.Array(Message.mapFields(Struct.assign({ parts: KnownParts }))) }),
+)
 
 export const PartContent = Schema.Struct({ part: Part }).annotate({ identifier: "SessionTranscriptPartContent" })
 
