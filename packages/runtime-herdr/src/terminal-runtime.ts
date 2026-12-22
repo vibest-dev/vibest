@@ -177,7 +177,7 @@ export const fromPool = (
     const events = yield* RuntimeApi.makeEvents<HerdrTerminal>(
       (yield* withPlatform(onPath("herdr")))
         ? { status: "online" }
-        : { status: "blocked", reason: "herdr is not on PATH" },
+        : { status: "offline", reason: "herdr is not on PATH" },
     )
 
     const logStreamEnd = (what: string) =>

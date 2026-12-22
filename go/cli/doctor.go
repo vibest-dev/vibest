@@ -468,17 +468,6 @@ func joinedOr(items []string) string {
 	return strings.Join(items[:len(items)-1], ", ") + " or " + items[len(items)-1]
 }
 
-func absentOrStopped(row api.RuntimeCheck) bool {
-	if row.Status == "offline" {
-		return true
-	}
-	reason := ""
-	if row.Reason != nil {
-		reason = *row.Reason
-	}
-	return row.Status == "blocked" && (strings.HasSuffix(reason, "is not on PATH") || strings.HasSuffix(reason, "is not installed"))
-}
-
 func joinedFixes(checks []api.RuntimeCheckChecksItem) string {
 	var fixes []string
 	for _, check := range checks {
@@ -529,7 +518,7 @@ func (r *doctorReport) checkRuntime(row api.RuntimeCheck, anyHealthy, verbose bo
 	info.Fix = joinedFixes(failing)
 	line := "- " + row.Name + ": "
 	switch {
-	case row.Status != "online" && anyHealthy && absentOrStopped(row):
+	case row.Status == "offline" && anyHealthy:
 		info.Optional = true
 		info.Fix = ""
 		line += "not running (optional)"
