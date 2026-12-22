@@ -920,7 +920,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "U20",
     title:
-      "an older release installed by npm, running vibestd and Pi agents, is moved onto this build by npm install -g and then vibest upgrade: vibestd answers with this version and the agents restart in new panes on the same sessions and conversations",
+      "an older release installed by npm, running vibestd and Pi agents, is moved onto this build by npm install -g and then vibest upgrade: vibestd answers with this version, the idle agents stop and their next message resumes them in new panes on the same sessions and conversations",
     run: async (w) => {
       if (method !== "npm" || packs === undefined)
         throw new Skip("needs the npm install and its tarballs (pnpm verify)")
@@ -935,6 +935,7 @@ const checks: ReadonlyArray<Check> = [
       try {
         const env = { PATH: `${path.dirname(link)}:${w.env().PATH}`, npm_config_registry: release.url }
         const agents = await olderAgents(w, "u20", link, env, model.url)
+        await agents.bothIdle()
         await npmInstall(w, prefix, npmTarballs(packs, buildVersion))
 
         const updated = await agents.vibest(["upgrade", "--yes"], 300_000)
@@ -943,8 +944,7 @@ const checks: ReadonlyArray<Check> = [
           updated.code === 0 &&
             said.includes(`Already up to date: vibest ${buildVersion}`) &&
             said.includes("Replaced vibestd; agents kept running") &&
-            said.includes(agents.before.entry.id) &&
-            said.includes(agents.before.sub.id),
+            RESTARTING.test(said),
           `vibest upgrade exited ${updated.code}: ${said}`,
         )
         await agents.restartedOnBuild()
