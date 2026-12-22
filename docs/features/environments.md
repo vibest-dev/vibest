@@ -211,9 +211,9 @@ While B is not `connected`, whatever the reason, herdr-app's vibest layout, the 
 keep the attention items and automations they last read from B, also on a project's Overview. Each is grey and says
 `disconnected`, still counts as waiting for the person, and cannot be answered, dismissed, paused, resumed, run or
 removed until B is back. Removing B takes its items and automations away. herdr-app offers Open session only for a
-terminal it can still show. In the web UI and the phone app a session of B stays readable; sending to it is off until B
-is back, and what was typed stays. The rule is `isDisconnected` in `packages/state`; the `live` fixture keeps the desktop's Rust
-copy equal ([client state fixtures](../testing/client-state-fixtures.md)).
+terminal it can still show. In the web UI and the phone app a session of B stays readable; sending to it, Stop and
+Archive are off until B is back, and what was typed stays. The rule is `isDisconnected` in `packages/state`; the `live`
+fixture keeps the desktop's Rust copy equal ([client state fixtures](../testing/client-state-fixtures.md)).
 
 ## M10. Environment load
 

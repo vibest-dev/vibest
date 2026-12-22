@@ -102,6 +102,7 @@ export function AgentHeader({ card, member, issuesOn, edits }: HeaderProps) {
   const status = shownStatus(s)
   const word = stateWord(s.session.state)
   const archived = s.session.state === "archived"
+  const disconnected = useDisconnected(ids.environmentId)
 
   const stop = useMutation({
     mutationFn: () => api.stopSession(ids),
@@ -164,7 +165,7 @@ export function AgentHeader({ card, member, issuesOn, edits }: HeaderProps) {
             <>
               <Button
                 aria-label="Stop"
-                disabled={stop.isPending || status !== "working"}
+                disabled={disconnected || stop.isPending || status !== "working"}
                 onClick={() => stop.mutate()}
                 size="icon-sm"
                 title="Stop"
@@ -174,6 +175,7 @@ export function AgentHeader({ card, member, issuesOn, edits }: HeaderProps) {
               </Button>
               <AlertDialog>
                 <AlertDialogTrigger
+                  disabled={disconnected}
                   render={<Button aria-label="Archive" size="icon-sm" title="Archive" variant="ghost" />}
                 >
                   <ArchiveIcon />
@@ -188,7 +190,7 @@ export function AgentHeader({ card, member, issuesOn, edits }: HeaderProps) {
                   <AlertDialogFooter>
                     <AlertDialogClose render={<Button size="sm" variant="ghost" />}>Cancel</AlertDialogClose>
                     <Button
-                      disabled={archive.isPending}
+                      disabled={disconnected || archive.isPending}
                       onClick={() => archive.mutate()}
                       size="sm"
                       variant="destructive"
