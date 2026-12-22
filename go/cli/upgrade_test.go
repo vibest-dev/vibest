@@ -296,11 +296,11 @@ func TestUpdateReplacesRunningServerAndChecksOutdatedAgents(t *testing.T) {
 		return "404 Not Found", "{}"
 	})
 
-	out := h.run(t, []string{"upgrade", "--yes"}, "PATH=/usr/bin:/bin")
+	out := h.run(t, []string{"upgrade", "--agents"}, "PATH=/usr/bin:/bin")
 	if out.Code != 0 || h.sentinelRan() || !stopped.Load() || !restarted.Load() {
 		t.Fatalf("update: %+v", out)
 	}
-	for _, part := range []string{"Replaced vibestd; agents kept running", "Restarting 1 agent once this command exits."} {
+	for _, part := range []string{"Replaced vibestd.\n", "Restarting 1 agent once this command exits."} {
 		if !strings.Contains(out.Stdout, part) {
 			t.Fatalf("stdout lacks %q: %s", part, out.Stdout)
 		}
@@ -335,7 +335,7 @@ func TestUpgradeAsksAboutTheAgentsOnlyAfterReplacingVibestd(t *testing.T) {
 			})
 
 			out := h.run(t, []string{"upgrade"}, "PATH=/usr/bin:/bin")
-			offer := "Installed vibest " + version + ". 2 agents running, 1 working. Not restarted without a terminal (vibest server restart --agents --yes restarts them).\n"
+			offer := "Replaced vibestd.\nNo agent was restarted: no terminal to ask on.\n"
 			if out.Code != 0 || listed.Load() != replaces || strings.HasSuffix(out.Stdout, offer) != replaces {
 				t.Fatalf("upgrade: %+v listed %t", out, listed.Load())
 			}

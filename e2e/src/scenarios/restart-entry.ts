@@ -12,7 +12,7 @@ const checks: ReadonlyArray<Check> = [
     id: "U6-claude-entry",
     covers: ["D7"],
     title:
-      "vibest server restart --agents onto another vibest stops an old idle Claude root session with its subagent, and its next message resumes it in a new pane; afterwards the root session runs on this integration and messages reach it: a send from its subagent and a run through the root session",
+      "vibest server restart onto another vibest stops an old idle Claude root session with its subagent, and its next message resumes it in a new pane; afterwards the root session runs on this integration and messages reach it: a send from its subagent and a run through the root session",
     run: async (w) => {
       needs("claude", "pi", "herdr", "python3")
       const model = delegatingModel("pi")

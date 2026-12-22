@@ -124,10 +124,10 @@ export const oldInstall = async (w: World, name: string) => {
 
   const restart = async (cwd: string) => {
     const terminal = path.join(import.meta.dirname, "..", "terminal.py")
-    const pty = ["python3", "-I", terminal, wrapper, "server", "restart", "--agents"]
+    const pty = ["python3", "-I", terminal, wrapper, "server", "restart"]
     const r = await w.run(cwd, pty, { env, stdin: "y\ny\n", timeoutMs: 180_000 })
     const out = r.stdout.replace(/\r/g, "")
-    expect(r.code === 0, `vibest server restart --agents exited ${r.code}: ${out}${r.stderr}`)
+    expect(r.code === 0, `vibest server restart exited ${r.code}: ${out}${r.stderr}`)
 
     return out
   }
@@ -203,7 +203,7 @@ const checks: ReadonlyArray<Check> = [
     id: "U2",
     covers: ["D8"],
     title:
-      "vibest upgrade: vibestd is replaced; No keeps an old Pi root session mid-execution (its old protocol is told to run vibest upgrade), and vibest server restart --agents restarts it in a new pane on the same session and conversation, its inbox continues the execution, and messages still arrive; its idle Pi subagent gets no continue message and resumes in a new pane on its next message",
+      "vibest upgrade: vibestd is replaced; No keeps an old Pi root session mid-execution (its old protocol is told to run vibest upgrade), and Yes to vibest server restart restarts it in a new pane on the same session and conversation, its inbox continues the execution, and messages still arrive; its idle Pi subagent gets no continue message and resumes in a new pane on its next message",
     run: async (w) => {
       needs("pi", "herdr", "python3")
       const model = holdsSlowMessageModel()
@@ -297,7 +297,7 @@ const checks: ReadonlyArray<Check> = [
         const declined = await w.run(repo, pty, { env, stdin: "n\n", timeoutMs: 180_000 })
         const no = declined.stdout.replace(/\r/g, "")
         expect(declined.code === 0, `vibest upgrade (n) exited ${declined.code}: ${no}${declined.stderr}`)
-        expect(no.includes("Replaced vibestd; agents kept running"), `vibestd was not replaced: ${no}`)
+        expect(no.includes("Replaced vibestd."), `vibestd was not replaced: ${no}`)
         expect(no.includes("No agent was restarted."), `No did not keep the agent: ${no}`)
         const serverAfter = await w.serverPid()
         expect(serverAfter !== undefined && serverAfter !== serverBefore, `vibestd ${serverBefore} -> ${serverAfter}`)
@@ -399,7 +399,7 @@ const checks: ReadonlyArray<Check> = [
     id: "U6",
     covers: ["D7"],
     title:
-      "vibest server restart --agents onto another vibest: Yes to both questions replaces vibestd and stops an old idle Pi subagent without a continue message, and its next message resumes it on the same conversation, as a new process in a new pane; a late execution end from the old process is dropped",
+      "vibest server restart onto another vibest: Yes to both questions replaces vibestd and stops an old idle Pi subagent without a continue message, and its next message resumes it on the same conversation, as a new process in a new pane; a late execution end from the old process is dropped",
     run: async (w) => {
       needs("pi", "herdr", "python3")
       const model = holdsSlowMessageModel()
@@ -532,7 +532,7 @@ const checks: ReadonlyArray<Check> = [
     id: "U6-claude",
     covers: ["D7"],
     title:
-      "vibest server restart --agents onto another vibest restarts an old Claude subagent during its first execution: the continue message resumes the same conversation in a new pane and completes the work",
+      "vibest server restart onto another vibest restarts an old Claude subagent during its first execution: the continue message resumes the same conversation in a new pane and completes the work",
     run: async (w) => {
       needs("claude", "pi", "herdr", "python3")
       const TASK = "first-execution-of-u6-claude"

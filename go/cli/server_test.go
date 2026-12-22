@@ -203,7 +203,7 @@ func TestServerRestartChecksInteractiveTerminalBeforeStopping(t *testing.T) {
 	}
 }
 
-func TestServerRestartAgentsRestartsEveryAgentThatCanBe(t *testing.T) {
+func TestServerRestartRestartsEveryAgentThatCanBe(t *testing.T) {
 	const running = "/api/experimental/agent/outdated?current=true"
 	const old = `{"sessionId":"ses_old","agent":"general","harness":"pi","integration":"0.0.0","working":false,"blocked":null}`
 	const current = `{"sessionId":"ses_current","agent":"general","harness":"pi","integration":"0.0.1","working":true,"blocked":null}`
@@ -216,9 +216,9 @@ func TestServerRestartAgentsRestartsEveryAgentThatCanBe(t *testing.T) {
 		restarts []string
 		says     string
 	}{
-		{"every agent", []string{"--agents"}, map[string]string{running: old + "," + current + "," + blocked}, []string{"ses_old", "ses_current"}, "1 agent cannot restart in place (pi).\nRestarting 2 agents once this command exits.\n"},
-		{"no agent", []string{"--agents"}, map[string]string{running: ""}, nil, "No agent is running.\n"},
-		{"only vibestd without --agents", nil, nil, nil, ", instance inst_new.\n"},
+		{"every agent", nil, map[string]string{running: old + "," + current + "," + blocked}, []string{"ses_old", "ses_current"}, "1 agent cannot restart in place (pi).\nRestarting 2 agents once this command exits.\n"},
+		{"no agent", nil, map[string]string{running: ""}, nil, "No agent is running.\n"},
+		{"--agents beside --yes", []string{"--agents"}, map[string]string{running: old}, []string{"ses_old"}, "Restarting 1 agent once this command exits.\n"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

@@ -62,13 +62,13 @@ func serverCommand() *Command {
 			},
 			{
 				Name:  "restart",
-				About: "Replace the running vibestd with this vibest, after you confirm. May refuse while work is still finishing. Agents keep running; with --agents it then asks whether to restart them",
+				About: "Replace the running vibestd with this vibest, after you confirm. May refuse while work is still finishing. Then asks whether to restart the running agents, keeping their conversations: a working agent is interrupted and told to continue, an idle one resumes on its next message. Run by an agent session, only the agents of its project",
 				Args: []*Arg{
-					{ID: "agents", Long: "agents", Help: "Then restart every running agent, keeping its conversation. A working agent is interrupted and told to continue; an idle one resumes on its next message. Run by an agent session, only the agents of its project", Action: SetTrue},
-					{ID: "yes", Long: "yes", Help: "Replace vibestd, and restart the agents with --agents, without asking. For a shell with no terminal", Action: SetTrue},
+					{ID: "agents", Long: "agents", Help: "Restart the running agents without asking", Action: SetTrue},
+					{ID: "yes", Long: "yes", Help: "Skip every question: replace vibestd and restart the running agents. For a shell with no terminal", Action: SetTrue},
 				},
 				Run:    serverRestart,
-				Prints: "plain text: the old and the new vibestd, and with --agents how many agents restart",
+				Prints: "plain text: the old and the new vibestd, and how many agents restart",
 			},
 			{
 				Name:      "heap-dump",
@@ -189,10 +189,7 @@ func restartServer(target serverTarget, yes, agents bool) error {
 		}
 		return errors.New("ReplaceFailed: " + failed.message + next)
 	}
-	if !agents {
-		return nil
-	}
-	return restartAgents("Now running vibestd "+Version+".", yes, uint32(os.Getpid()))
+	return restartAgents(yes || agents, uint32(os.Getpid()))
 }
 
 func serverHeapDump(m *Matches) int {
@@ -431,8 +428,8 @@ func confirmReplace(old api.PingResult, oldPid uint64, oldPidKnown bool, target 
 	if oldPidKnown {
 		oldPidText = strconv.FormatUint(oldPid, 10)
 	}
-	question := "Replace vibestd " + oldVersion + " (pid " + oldPidText + ") with " + target.version + "? Agents keep running. [y/N]: "
-	if !askYesNo(question, defaultPromptTimeout, false) {
+	question := "Replace vibestd " + oldVersion + " (pid " + oldPidText + ") with " + target.version + "?"
+	if !askConfirm(question, false) {
 		return &replaceFailed{outcomeDeclined, "Not confirmed; nothing was stopped"}
 	}
 	return nil
@@ -517,7 +514,7 @@ func connectedCLIClient(home string) (*api.Client, error) {
 	return client, nil
 }
 
-func restartAgents(lead string, yes bool, afterPid uint32) error {
+func restartAgents(confirmed bool, afterPid uint32) error {
 	client, err := connectedCLIClient(homes.Vibest)
 	if err != nil {
 		return err
@@ -558,18 +555,14 @@ func restartAgents(lead string, yes bool, afterPid uint32) error {
 	if len(restartable) == 0 {
 		return nil
 	}
-	if !yes {
+	if !confirmed {
 		if !isInteractive() {
-			line := lead + " " + agentCount(working+idle) + " running"
-			if working > 0 {
-				line += ", " + strconv.Itoa(working) + " working"
-			}
-			WriteStdoutLine(line + ". Not restarted without a terminal (vibest server restart --agents --yes restarts them).")
+			WriteStdoutLine("No agent was restarted: no terminal to ask on.")
 			return nil
 		}
 		question, defaultYes := restartQuestion(working, idle)
-		if !askYesNo(lead+"\n"+question, defaultPromptTimeout, defaultYes) {
-			WriteStdoutLine("No agent was restarted. To restart them later: vibest server restart --agents")
+		if !askYesNo(question, defaultPromptTimeout, defaultYes) {
+			WriteStdoutLine("No agent was restarted.")
 			return nil
 		}
 	}

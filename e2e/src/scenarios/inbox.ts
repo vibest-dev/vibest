@@ -492,7 +492,7 @@ const checks: ReadonlyArray<Check> = [
         stopped = []
 
         await until("the batch nobody accepted stays reserved", () => status(id) === "delivering", 60_000)
-        const restart = await w.tty(["server", "restart"], "y\n", { cwd: c.repo, timeoutMs: 60_000 })
+        const restart = await w.tty(["server", "restart"], "y\nn\n", { cwd: c.repo, timeoutMs: 60_000 })
         expect(restart.code === 0, `server restart exited ${restart.code}: ${restart.stdout}${restart.stderr}`)
         const after = c.delivered(b)
         await w.ok(["send", b, "--", ask("cmafter")], { cwd: c.repo })
@@ -553,7 +553,7 @@ const checks: ReadonlyArray<Check> = [
         await reached("the root session's execution on the first result", "done-zero")
         await reached("the root session's execution on the Claude subagent's first result", "done-one")
         await reached("the root session's execution on the Claude subagent's second result", "done-two")
-        const restart = await w.tty(["server", "restart"], "y\n", { cwd: repo, timeoutMs: 60_000 })
+        const restart = await w.tty(["server", "restart"], "y\nn\n", { cwd: repo, timeoutMs: 60_000 })
         expect(restart.code === 0, `server restart exited ${restart.code}: ${restart.stdout}${restart.stderr}`)
         await w.ok(["send", model.sessionId(), ask("three")], { cwd: repo })
         await reached("the root session's execution on a result after vibestd restarted", "done-three")
@@ -779,7 +779,7 @@ const checks: ReadonlyArray<Check> = [
         await until("the subagent's first execution at the model", () => model.held() > 0, 15_000)
         const t0 = Date.now()
 
-        const restart = await w.tty(["server", "restart"], "y\n", {
+        const restart = await w.tty(["server", "restart"], "y\nn\n", {
           cwd: repo,
           timeoutMs: 60_000,
         })
