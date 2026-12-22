@@ -282,17 +282,17 @@ type replaceFailed struct {
 func leftMessage(outcome replaceOutcome) string {
 	switch outcome {
 	case outcomeDeclined:
-		return "vibestd not replaced: you declined; it still runs the vibest it was started with"
+		return "Did not replace vibestd: you declined; it still runs the vibest it was started with"
 	case outcomeBusy:
-		return "vibestd not replaced: it refused to stop (see above); it still runs the vibest it was started with"
+		return "Did not replace vibestd: it refused to stop (see above); it still runs the vibest it was started with"
 	case outcomeUnchanged:
-		return "vibestd not replaced: it still runs the vibest it was started with"
+		return "Did not replace vibestd: it still runs the vibest it was started with"
 	case outcomeUnknown:
-		return "vibestd was asked to stop; whether it, the new one or none runs now is not known (see vibest server status)"
+		return "Asked vibestd to stop; whether it, the new one or none runs now is not known (see vibest server status)"
 	case outcomeNotStarted:
-		return "the old vibestd stopped, and the new one did not start"
+		return "The old vibestd stopped, and the new one did not start"
 	}
-	return "vibestd was asked to stop, and another vibestd answers now, not the vibest asked for"
+	return "Asked vibestd to stop, and another vibestd answers now, not the vibest asked for"
 }
 
 func formatDuration(duration time.Duration) string {
@@ -334,7 +334,7 @@ func olderThanFloor(socket string, err error) error {
 	if !answered || status != 404 {
 		return nil
 	}
-	return failure("UpgradeFailed", "the vibestd on "+socket+" is older than "+updateFloor+", the oldest release this vibest updates from; nothing was stopped. Install "+updateFloor+" once and run that version's server restart, then its upgrade (npm: npm i -g @vibest/cli@"+updateFloor+` && "$(npm prefix -g)/bin/vibest" server restart && "$(npm prefix -g)/bin/vibest" upgrade)`)
+	return failure("UpgradeFailed", "The vibestd on "+socket+" is older than "+updateFloor+", the oldest release this vibest updates from; nothing was stopped. Install "+updateFloor+" once and run that version's server restart, then its upgrade (npm: npm i -g @vibest/cli@"+updateFloor+` && "$(npm prefix -g)/bin/vibest" server restart && "$(npm prefix -g)/bin/vibest" upgrade)`)
 }
 
 func replaceServer(target serverTarget, startedFrom []string, confirm bool) *replaceFailed {
@@ -346,19 +346,19 @@ func replaceServer(target serverTarget, startedFrom []string, confirm bool) *rep
 		if older := olderThanFloor(socket, err); older != nil {
 			return &replaceFailed{outcomeUnchanged, older.Error()}
 		}
-		return &replaceFailed{outcomeUnchanged, "no vibestd answers on " + socket + " (not running, or not reachable); nothing was stopped. To start one: vibest server start"}
+		return &replaceFailed{outcomeUnchanged, "No vibestd answers on " + socket + " (not running, or not reachable); nothing was stopped. To start one: vibest server start"}
 	}
 	oldPid, oldPidKnown := pingPid(old)
 	oldInstance := valueOr(old.Instance, "")
 	if reported := probeVersionDisplay(target.command); reported != target.version {
-		return &replaceFailed{outcomeUnchanged, "`" + quotedArgv(target.command) + " --version` reports " + reported + ", not " + target.version + "; vibestd was not stopped"}
+		return &replaceFailed{outcomeUnchanged, "The command `" + quotedArgv(target.command) + " --version` reports " + reported + ", not " + target.version + "; vibestd was not stopped"}
 	}
 	if !sameCommand(old.Command, target.command) {
 		running := "command unknown"
 		if old.Command != nil {
 			running = quotedArgv(old.Command)
 		}
-		WriteStdoutLine("running: " + running + "\nnew:     " + quotedArgv(target.command))
+		WriteStdoutLine("Running: " + running + "\nNew:     " + quotedArgv(target.command))
 	}
 	if confirm {
 		if failed := confirmReplace(old, oldPid, oldPidKnown, target); failed != nil {
@@ -367,6 +367,7 @@ func replaceServer(target serverTarget, startedFrom []string, confirm bool) *rep
 	}
 	note, failed := sendStopRequest(client, oldInstance, stopReplyTimeout)
 	if failed != nil {
+		failed.message = "The old vibestd did not stop: " + failed.message
 		return failed
 	}
 	if note != "" {
@@ -374,7 +375,7 @@ func replaceServer(target serverTarget, startedFrom []string, confirm bool) *rep
 	}
 	answering, stopped := waitForOldStop(client, oldInstance, stopObserveTimeout)
 	if !stopped {
-		return &replaceFailed{outcomeUnknown, "vibestd instance " + oldInstance + " still answers " + formatDuration(stopObserveTimeout) + " after its Stop was sent; it was not stopped, or is still stopping. Stop was not sent again and nothing else was done; see vibest server status"}
+		return &replaceFailed{outcomeUnknown, "The vibestd instance " + oldInstance + " still answers " + formatDuration(stopObserveTimeout) + " after its Stop was sent; it was not stopped, or is still stopping. Stop was not sent again and nothing else was done; see vibest server status"}
 	}
 	started := !answering
 	if started {
@@ -384,27 +385,27 @@ func replaceServer(target serverTarget, startedFrom []string, confirm bool) *rep
 	}
 	now, ok := waitForNewServer(client, oldInstance, api.ServerStartTimeout)
 	if !ok {
-		return &replaceFailed{outcomeUnknown, "the old vibestd stopped answering, and nothing answers on " + socket + " now"}
+		return &replaceFailed{outcomeUnknown, "The old vibestd stopped answering, and nothing answers on " + socket + " now"}
 	}
 	if !isTargetPing(now, old, target) {
 		startedClause, notStartedClause := "", " (vibest did not start it)"
 		if started {
 			startedClause, notStartedClause = ", and vibest started "+quotedArgv(target.command), ""
 		}
-		return &replaceFailed{outcomeOther, "the old vibestd stopped answering" + startedClause + "; " + described(now) + ", instance " + valueOr(now.Instance, "unknown") + ", answers, not vibest " + target.version + " (" + quotedArgv(target.command) + ") as asked" + notStartedClause + ". vibest does nothing more"}
+		return &replaceFailed{outcomeOther, "The old vibestd stopped answering" + startedClause + "; " + described(now) + ", instance " + valueOr(now.Instance, "unknown") + ", answers, not vibest " + target.version + " (" + quotedArgv(target.command) + ") as asked" + notStartedClause + ". Nothing more was done"}
 	}
 	pidText := "unknown"
 	if pid, ok := pingPid(now); ok {
 		pidText = strconv.FormatUint(pid, 10)
 	}
-	WriteStdoutLine("vibestd " + now.Version + " (pid " + pidText + ") is running on " + socket + ", instance " + valueOr(now.Instance, "unknown") + ".")
+	WriteStdoutLine("Now running vibestd " + now.Version + " (pid " + pidText + ") on " + socket + ", instance " + valueOr(now.Instance, "unknown") + ".")
 	return nil
 }
 
 func startTarget(home string, target serverTarget, startedFrom []string) *replaceFailed {
 	options, err := serverOptionsForTarget(home, target.command, startedFrom)
 	if err != nil {
-		return &replaceFailed{outcomeNotStarted, err.Error()}
+		return &replaceFailed{outcomeNotStarted, "The old vibestd stopped answering, but the new one could not be started: " + err.Error()}
 	}
 	if _, err := api.EnsureServer(options); err != nil {
 		outcome := startFailureOutcome(err)
@@ -416,14 +417,14 @@ func startTarget(home string, target serverTarget, startedFrom []string) *replac
 		if outcome == outcomeNotStarted {
 			state = "the new one exited without coming up"
 		}
-		return &replaceFailed{outcome, "the old vibestd stopped answering, but " + state + ": " + detail}
+		return &replaceFailed{outcome, "The old vibestd stopped answering, but " + state + ": " + detail}
 	}
 	return nil
 }
 
 func confirmReplace(old api.PingResult, oldPid uint64, oldPidKnown bool, target serverTarget) *replaceFailed {
 	if !isInteractive() {
-		return &replaceFailed{outcomeUnchanged, "replacing vibestd needs a yes on a terminal, or --yes; nothing was stopped"}
+		return &replaceFailed{outcomeUnchanged, "Replacing vibestd needs a yes on a terminal, or --yes; nothing was stopped"}
 	}
 	oldVersion := old.Version
 	if oldVersion == "" {
@@ -435,7 +436,7 @@ func confirmReplace(old api.PingResult, oldPid uint64, oldPidKnown bool, target 
 	}
 	question := "Replace vibestd " + oldVersion + " (pid " + oldPidText + ") with " + target.version + "? Agents keep running. [y/N]: "
 	if !askYesNo(question, defaultPromptTimeout, false) {
-		return &replaceFailed{outcomeDeclined, "not confirmed; nothing was stopped"}
+		return &replaceFailed{outcomeDeclined, "Not confirmed; nothing was stopped"}
 	}
 	return nil
 }
@@ -566,7 +567,7 @@ func restartAgents(version string, yes bool, caller restartCaller, afterPid uint
 	}
 	for _, item := range listed {
 		if item.Blocked != nil {
-			WriteStdoutLine(item.SessionId + " cannot be restarted in place: " + *item.Blocked + ".")
+			WriteStdoutLine("Cannot restart " + item.SessionId + " in place: " + *item.Blocked + ".")
 		}
 	}
 	if len(restartable) == 0 {
@@ -575,14 +576,14 @@ func restartAgents(version string, yes bool, caller restartCaller, afterPid uint
 	if !yes {
 		lead, list := restartLead(version, caller), agentList(ids, working, caller)
 		if !isInteractive() {
-			WriteStdoutLine(lead + " " + list + ". Not restarted without a terminal (vibest upgrade --yes restarts them); " + agentsRefused + " until then.")
+			WriteStdoutLine(lead + " " + list + " Not restarted without a terminal (vibest upgrade --yes restarts them); " + agentsRefused + " until then.")
 			return nil
 		}
 		target, conversation := "it", "its conversation"
 		if len(restartable) != 1 {
 			target, conversation = fmt.Sprintf("these %d agents", len(restartable)), "their conversations"
 		}
-		prompt := lead + " " + list + ". Restart " + target + " in place and continue " + conversation + "? [Y/n]: "
+		prompt := lead + " " + list + " Restart " + target + " in place and continue " + conversation + "? [Y/n]: "
 		if !askYesNo(prompt, defaultPromptTimeout, true) {
 			if caller == restartEveryAgent {
 				WriteStdoutLine("No agent was restarted.")
@@ -602,26 +603,19 @@ func restartAgents(version string, yes bool, caller restartCaller, afterPid uint
 
 func restartLead(version string, caller restartCaller) string {
 	if caller != restartForUpgrade {
-		return "vibestd " + version + " runs now."
+		return "Now running vibestd " + version + "."
 	}
-	return "vibest " + version + " installed."
+	return "Installed vibest " + version + "."
 }
 
 func agentList(ids, working []string, caller restartCaller) string {
-	busy := ""
-	if len(working) > 0 {
-		verb := "are"
-		if len(working) == 1 {
-			verb = "is"
-		}
-		busy = "; " + strings.Join(working, ", ") + " " + verb + " working"
-	}
-	noun, verb := "agents", "run"
-	if len(ids) == 1 {
-		noun, verb = "agent", "runs"
-	}
+	label := "Agents still on the old integration"
 	if caller == restartEveryAgent {
-		return fmt.Sprintf("%d %s %s (%s%s)", len(ids), noun, verb, strings.Join(ids, ", "), busy)
+		label = "Running agents"
 	}
-	return fmt.Sprintf("%d %s still %s the old integration (%s%s)", len(ids), noun, verb, strings.Join(ids, ", "), busy)
+	list := label + ": " + strings.Join(ids, ", ") + "."
+	if len(working) > 0 {
+		list += " Working now: " + strings.Join(working, ", ") + "."
+	}
+	return list
 }

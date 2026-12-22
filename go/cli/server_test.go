@@ -142,7 +142,7 @@ func TestServerStartAndRestartHandleRunningAndStoppedStates(t *testing.T) {
 	h := harnessWithHomeAndWorkdir(t)
 
 	stopped := h.run(t, []string{"server", "restart"})
-	if stopped.Code != 1 || h.sentinelRan() || !strings.Contains(stopped.Stderr, "ReplaceFailed: no vibestd answers on") {
+	if stopped.Code != 1 || h.sentinelRan() || !strings.Contains(stopped.Stderr, "ReplaceFailed: No vibestd answers on") {
 		t.Fatalf("restart when stopped: %+v", stopped)
 	}
 
@@ -193,12 +193,12 @@ func TestServerRestartChecksInteractiveTerminalBeforeStopping(t *testing.T) {
 	})
 
 	out := h.run(t, []string{"server", "restart"})
-	if out.Code != 1 || !strings.Contains(out.Stderr, "replacing vibestd needs a yes on a terminal, or --yes; nothing was stopped") || !strings.Contains(out.Stdout, "running: /old/bin/vibest") {
+	if out.Code != 1 || !strings.Contains(out.Stderr, "Replacing vibestd needs a yes on a terminal, or --yes; nothing was stopped") || !strings.Contains(out.Stdout, "Running: /old/bin/vibest") {
 		t.Fatalf("non-tty restart: %+v", out)
 	}
 
 	refused := h.run(t, []string{"server", "restart", "--yes"})
-	if refused.Code != 1 || refused.Stderr != "ReplaceFailed: an execution is still finishing\n" {
+	if refused.Code != 1 || refused.Stderr != "ReplaceFailed: The old vibestd did not stop: an execution is still finishing\n" {
 		t.Fatalf("non-tty restart --yes: %+v", refused)
 	}
 }
@@ -216,7 +216,7 @@ func TestServerRestartAgentsRestartsEveryAgentThatCanBe(t *testing.T) {
 		restarts []string
 		says     string
 	}{
-		{"every agent", []string{"--agents"}, map[string]string{outdated + "?all=true": old + "," + current + "," + blocked}, []string{"ses_old", "ses_current"}, "ses_blocked cannot be restarted in place: its conversation id is not known, so a restart would start a new conversation.\nRestarting ses_old, ses_current in place once this command exits"},
+		{"every agent", []string{"--agents"}, map[string]string{outdated + "?all=true": old + "," + current + "," + blocked}, []string{"ses_old", "ses_current"}, "Cannot restart ses_blocked in place: its conversation id is not known, so a restart would start a new conversation.\nRestarting ses_old, ses_current in place once this command exits"},
 		{"no agent", []string{"--agents"}, map[string]string{outdated + "?all=true": ""}, nil, "No agent is running.\n"},
 		{"old integrations only", nil, map[string]string{outdated: old}, []string{"ses_old"}, "Restarting ses_old in place once this command exits"},
 		{"no old integration", nil, map[string]string{outdated: ""}, nil, "No agent runs an old integration.\n"},
@@ -264,6 +264,20 @@ func TestServerRestartAgentsRestartsEveryAgentThatCanBe(t *testing.T) {
 				t.Fatalf("%+v restarted %v", out, restarted)
 			}
 		})
+	}
+}
+
+func TestRestartOfferSentencesStartWithACapital(t *testing.T) {
+	working := []string{"ses_b"}
+	ids := []string{"ses_a", "ses_b"}
+	for caller, want := range map[restartCaller]string{
+		restartForUpgrade: "Installed vibest 1.0.0. Agents still on the old integration: ses_a, ses_b. Working now: ses_b.",
+		restartForServer:  "Now running vibestd 1.0.0. Agents still on the old integration: ses_a, ses_b. Working now: ses_b.",
+		restartEveryAgent: "Now running vibestd 1.0.0. Running agents: ses_a, ses_b. Working now: ses_b.",
+	} {
+		if got := restartLead("1.0.0", caller) + " " + agentList(ids, working, caller); got != want {
+			t.Fatalf("got %q, want %q", got, want)
+		}
 	}
 }
 
