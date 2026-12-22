@@ -250,7 +250,8 @@ including each `server.connected`. Read that source's lists again on reconnect.
 
 `session.run` rejects the routing header, even for self. It runs on A and takes placement from `environmentId` in
 the body. The CLI's `--environment-id` sets that field for `run`. Process-local calls (including `server.ping`,
-`server.stop`, `hook.*`, `inbox.*`, `session.attach`, `session.claim`, `debug.heapDump` and `experimental.agent.restart`)
+`server.stop`, `hook.*`, `inbox.*`, `session.attach`, `session.claim`, `debug.heapDump`, `experimental.agent.restart` and
+`experimental.codemode.execute`)
 and link management (`environment.add`, `environment.invite`, `environment.revoke`, `environment.connect`,
 `environment.remove`, `remote.*`) are not forwarded.
 

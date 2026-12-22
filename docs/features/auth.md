@@ -3,7 +3,9 @@
 An integration is anything vibest signs in to, as in OpenCode: every model provider (the models.dev catalog overlaid by
 `providers` in `vibest.json`) and every remote MCP server that signs in with OAuth. Each declares its login methods
 (`key`, `oauth`, `env`); a credential is one saved login, and
-a connection is a credential or a set environment variable the integration can use. Every credential lives in the
+a connection is a credential or a set environment variable the integration can use. An MCP sign-in connects that server.
+A provider key is used by `experimental.generate.decisions` ([PRV3](providers.md)) and by `auth/<integration>`
+placeholders ([SEC3](secrets.md)); agents do not use it, they sign in through their own harness. Every credential lives in the
 `credentials` section of `~/.vibest/secrets.enc`. Each capability below says what it is and when it counts as working.
 
 ## AUTH1. Every integration

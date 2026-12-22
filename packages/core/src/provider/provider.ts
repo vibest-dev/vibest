@@ -18,7 +18,7 @@ export interface Entry {
 
 export interface Interface {
   readonly configured: Effect.Effect<Configured, InvalidRequest>
-  readonly definitions: Effect.Effect<ReadonlyArray<Entry>, InvalidRequest>
+  readonly definitions: Effect.Effect<ReadonlyArray<Entry>>
 }
 
 export class Service extends Context.Service<Service, Interface>()("@vibest/Provider") {}
@@ -75,7 +75,7 @@ export const make = Effect.gen(function* () {
   })
 
   const definitions = Effect.gen(function* () {
-    return entries(yield* modelsDev.catalog, yield* configured)
+    return entries(yield* modelsDev.catalog, (yield* config.current).providers ?? {})
   })
 
   return Service.of({ configured, definitions })
