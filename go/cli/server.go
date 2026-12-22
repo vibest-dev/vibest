@@ -118,7 +118,7 @@ func serverStart(m *Matches) int {
 	if err != nil {
 		return exitWith(err)
 	}
-	WriteStdoutLine("vibestd is running on " + options.SocketPath)
+	WriteStdoutLine("Running vibestd on " + options.SocketPath)
 	return 0
 }
 
@@ -134,25 +134,25 @@ func stopServer() error {
 		if older := olderThanFloor(socket, err); older != nil {
 			return older
 		}
-		WriteStdoutLine("vibestd is not running on " + socket)
+		WriteStdoutLine("No vibestd is running on " + socket)
 		return nil
 	}
 	if ping.Instance == nil {
 		pid, known := pingPid(ping)
-		return failure("StopFailed", described(ping)+" cannot be asked to stop by this vibest. "+stopByHand(socket, pid, known))
+		return failure("StopFailed", "This vibest cannot ask "+described(ping)+" to stop. "+stopByHand(socket, pid, known))
 	}
 	instance := *ping.Instance
 	note, failed := sendStopRequest(client, instance, stopReplyTimeout)
 	if failed != nil {
-		return failure("StopFailed", "vibestd not stopped: "+failed.message)
+		return failure("StopFailed", "Did not stop vibestd: "+failed.message)
 	}
 	if note != "" {
 		WriteStdoutLine(note)
 	}
 	if _, stopped := waitForOldStop(client, instance, stopObserveTimeout); !stopped {
-		return failure("StopFailed", "vibestd instance "+instance+" still answers on "+socket+" after it was asked to stop; see vibest server status")
+		return failure("StopFailed", "The vibestd instance "+instance+" still answers on "+socket+" after it was asked to stop; see vibest server status")
 	}
-	WriteStdoutLine("vibestd stopped on " + socket)
+	WriteStdoutLine("Stopped vibestd on " + socket)
 	return nil
 }
 
@@ -247,7 +247,7 @@ func serverOptionsForTarget(home string, targetCommand, startedFrom []string) (a
 		return options, nil
 	}
 	if len(targetCommand) == 0 {
-		return api.ServerOptions{}, &api.ApiError{Kind: api.ErrServerUnavailable, Socket: socket, Message: "empty vibestd command"}
+		return api.ServerOptions{}, &api.ApiError{Kind: api.ErrServerUnavailable, Socket: socket, Message: "Empty vibestd command"}
 	}
 	program := targetCommand[0]
 	args := append(slices.Clone(targetCommand[1:]), "server", "--foreground")
@@ -536,7 +536,7 @@ func restartAgents(version string, yes bool, caller restartCaller, afterPid uint
 	}
 	var query api.ExperimentalAgentOutdatedQuery
 	if caller == restartEveryAgent {
-		query.All = new(api.ExperimentalAgentOutdatedQueryAllTrue)
+		query.Current = new(api.ExperimentalAgentOutdatedQueryCurrentTrue)
 		if session, ok := sock.AgentSessionFromEnv(); ok {
 			client = client.WithHeaders(api.SessionHeaders(session))
 		}

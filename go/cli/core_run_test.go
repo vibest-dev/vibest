@@ -438,7 +438,7 @@ func TestVibestdAndWhatItStartsDoNotSeeTheHarnessDetectionVariablesOfTheShellTha
 func TestMissingVibestdExits127WithClearError(t *testing.T) {
 	dir := testkit.TempDir(t)
 	out := baseCommand(dir, vibestBin, dir, "server", "--foreground").run(t)
-	if out.Code != 127 || out.Stdout != "" || !strings.Contains(out.Stderr, "could not find vibestd") {
+	if out.Code != 127 || out.Stdout != "" || !strings.Contains(out.Stderr, "Could not find vibestd") {
 		t.Errorf("%+v", out)
 	}
 }

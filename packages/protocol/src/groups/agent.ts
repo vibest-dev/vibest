@@ -17,8 +17,8 @@ const endpoints = HttpApiGroup.make("server.agent").add(
   }).pipe(described("List agent definitions", "open", { codemode: "default" })),
   HttpApiEndpoint.get("experimental.agent.outdated", "/api/experimental/agent/outdated", {
     query: Schema.Struct({
-      all: Schema.optional(BooleanFromQuery).annotateKey({
-        description: "Every running agent, not only outdated ones",
+      current: Schema.optional(BooleanFromQuery).annotateKey({
+        description: "Also list agents on the current integration and those whose harness has no integration",
       }),
     }),
     success: Page("OutdatedAgentPage", Agent.Outdated),

@@ -167,13 +167,13 @@ func TestServerStartAndRestartHandleRunningAndStoppedStates(t *testing.T) {
 	upgradeOlder := h.run(t, []string{"upgrade"}, "PATH=/usr/bin:/bin")
 	router.stop()
 	_ = os.Remove(h.sock)
-	if upgradeOlder.Code != 1 || upgradeOlder.Stderr != sentence+"\n" || strings.Contains(upgradeOlder.Stdout, "vibestd replaced") || strings.Contains(upgradeOlder.Stdout, "up to date") {
+	if upgradeOlder.Code != 1 || upgradeOlder.Stderr != sentence+"\n" || strings.Contains(upgradeOlder.Stdout, "Replaced vibestd") || strings.Contains(upgradeOlder.Stdout, "up to date") {
 		t.Fatalf("upgrade over a vibestd before the update floor: %+v", upgradeOlder)
 	}
 
 	ping := `{"protocol":` + sock.Protocol + `,"version":"` + testVersion(t) + `","pid":4242,"instance":"inst_ok"}`
 	out, request := h.mockOne(t, []string{"server", "start"}, "200 OK", ping)
-	if out.Code != 0 || h.sentinelRan() || request.Route != "/api/server/ping" || out.Stdout != "vibestd is running on "+h.sock+"\n" {
+	if out.Code != 0 || h.sentinelRan() || request.Route != "/api/server/ping" || out.Stdout != "Running vibestd on "+h.sock+"\n" {
 		t.Fatalf("start when running: %+v %+v", out, request)
 	}
 }
@@ -327,7 +327,7 @@ func TestServerStatusReportsRunningAndStoppedVibestd(t *testing.T) {
 func TestServerStopSendsStopAndWaitsUntilTheInstanceIsGone(t *testing.T) {
 	h := harnessWithHomeAndWorkdir(t)
 	notRunning := h.run(t, []string{"server", "stop"})
-	if notRunning.Code != 0 || notRunning.Stdout != "vibestd is not running on "+h.sock+"\n" {
+	if notRunning.Code != 0 || notRunning.Stdout != "No vibestd is running on "+h.sock+"\n" {
 		t.Fatalf("not running: %+v", notRunning)
 	}
 
@@ -350,7 +350,7 @@ func TestServerStopSendsStopAndWaitsUntilTheInstanceIsGone(t *testing.T) {
 	})
 	out := h.run(t, []string{"server", "stop"})
 	router.stop()
-	if out.Code != 0 || out.Stdout != "vibestd stopped on "+h.sock+"\n" || stopBody != "sent" {
+	if out.Code != 0 || out.Stdout != "Stopped vibestd on "+h.sock+"\n" || stopBody != "sent" {
 		t.Fatalf("stop: %+v", out)
 	}
 
@@ -358,7 +358,7 @@ func TestServerStopSendsStopAndWaitsUntilTheInstanceIsGone(t *testing.T) {
 	refused, _ := h.mockScript(t, []string{"server", "stop"},
 		ok200(`{"protocol":`+sock.Protocol+`,"version":"1.0.0","pid":1,"instance":"inst_old"}`),
 		reply("409 Conflict", `{"_tag":"ServerStopping","method":"server.stop"}`))
-	if refused.Code != 1 || !strings.HasPrefix(refused.Stderr, "StopFailed: vibestd not stopped: ") {
+	if refused.Code != 1 || !strings.HasPrefix(refused.Stderr, "StopFailed: Did not stop vibestd: ") {
 		t.Fatalf("refused: %+v", refused)
 	}
 }

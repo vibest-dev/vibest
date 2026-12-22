@@ -81,7 +81,7 @@ func leaveCallerDirectory() error {
 		err = os.Chdir(home)
 	}
 	if err != nil {
-		return errors.New("UpgradeFailed: could not enter " + home + ": " + sock.OSErrorText(err))
+		return errors.New("UpgradeFailed: Could not enter " + home + ": " + sock.OSErrorText(err))
 	}
 	return nil
 }
@@ -106,7 +106,7 @@ func serverPlan(ping *api.PingResult, targetVersion string, targetCommand []stri
 
 func runUpgrade(request upgradeRequest) error {
 	if request.beta && request.stable {
-		return errors.New("InvalidInput: --beta and --stable choose opposite channels; pass one")
+		return errors.New("InvalidInput: Pass one of --beta and --stable; they choose opposite channels")
 	}
 	if request.restartAfter {
 		return restartAgents(Version, request.yes, restartForUpgrade, request.afterPid)
@@ -125,7 +125,7 @@ func runUpgrade(request upgradeRequest) error {
 	}
 	handedOver := request.installed != ""
 	if handedOver && request.installed != Version {
-		return errors.New("UpgradeFailed: vibest " + request.installed + " was installed, but the vibest it links (" + strings.Join(selfCmd, " ") + ") is " + Version + ", so it went somewhere else. Nothing else was changed: vibestd was not touched")
+		return errors.New("UpgradeFailed: Installed vibest " + request.installed + ", but the vibest it links (" + strings.Join(selfCmd, " ") + ") is " + Version + ", so it went somewhere else. Nothing else was changed: vibestd was not touched")
 	}
 	selfExe := selfCmd[0]
 	method := update.DetectInstallMethod(selfCmd, selfExe)
@@ -134,7 +134,7 @@ func runUpgrade(request upgradeRequest) error {
 			_ = lock.Close()
 			progress.clear()
 			err := execProgram(entry, append([]string{entry}, os.Args[1:]...), os.Environ())
-			return errors.New("UpgradeFailed: the other vibest upgrade ended, but " + entry + " could not be started (" + sock.OSErrorText(err) + "); run vibest upgrade again")
+			return errors.New("UpgradeFailed: The other vibest upgrade ended, but " + entry + " could not be started (" + sock.OSErrorText(err) + "); run vibest upgrade again")
 		}
 	}
 	socket := sock.SocketPathIn(home)
@@ -150,7 +150,7 @@ func runUpgrade(request upgradeRequest) error {
 	switch {
 	case handedOver:
 	case method.Kind == update.InstallDevCheckout:
-		WriteStdoutLine("this vibest (" + strings.Join(selfCmd, " ") + ") was not installed by npm or install.sh; nothing to install.")
+		WriteStdoutLine("This vibest (" + strings.Join(selfCmd, " ") + ") was not installed by npm or install.sh; nothing to install.")
 	case method.Kind == update.InstallNpm:
 		platform, err := detectedPlatform()
 		if err != nil {
@@ -180,7 +180,7 @@ func runUpgrade(request upgradeRequest) error {
 	}
 	for _, finding := range update.ExtraVibests() {
 		if finding.Mark == update.MarkProblem {
-			progress.say("warning: " + finding.Text + "; remove it with: " + finding.Fix)
+			progress.say("Warning: " + finding.Text + "; remove it with: " + finding.Fix)
 		}
 	}
 	var running *api.PingResult
@@ -199,7 +199,7 @@ func runUpgrade(request upgradeRequest) error {
 		if failed := replaceServer(target, selfCmd, false); failed != nil {
 			return replaceFailedError(target, failed, back, running, home)
 		}
-		WriteStdoutLine("vibestd replaced; agents kept running")
+		WriteStdoutLine("Replaced vibestd; agents kept running")
 	}
 	serving, servingErr := client.Ping()
 	progress.clear()
@@ -209,7 +209,7 @@ func runUpgrade(request upgradeRequest) error {
 			childArgv = append(childArgv, "--yes")
 		}
 		if err := runInherit(childArgv); err != nil {
-			return errors.New("UpgradeFailed: " + err.Error() + ". vibest " + target.version + " is installed and vibestd runs it; to restart the agents still on the old integration, run vibest upgrade again")
+			return errors.New("UpgradeFailed: The new vibest could not restart the agents: " + err.Error() + ". Installed vibest " + target.version + ", and vibestd runs it; to restart the agents still on the old integration, run vibest upgrade again")
 		}
 		return nil
 	}
@@ -217,7 +217,7 @@ func runUpgrade(request upgradeRequest) error {
 }
 
 func replaceFailedError(target serverTarget, failed *replaceFailed, back *rollback, running *api.PingResult, home string) error {
-	head := "UpgradeFailed: vibest " + target.version + ": " + leftMessage(failed.outcome) + ". " + failed.message
+	head := "UpgradeFailed: Moving to vibest " + target.version + ": " + leftMessage(failed.outcome) + ". " + failed.message
 	switch {
 	case back != nil && failed.outcome == outcomeNotStarted:
 		return errors.New(head + ". " + back.undo(running, home))
@@ -283,7 +283,7 @@ func newerRelease(method update.InstallMethod, platform *update.PlatformTarget, 
 		}
 		detail = " (the newest " + label + " is " + latest + ")"
 	}
-	progress.say("vibest " + Version + " is up to date" + detail)
+	progress.say("Already up to date: vibest " + Version + detail)
 	return nil, nil
 }
 
@@ -315,15 +315,15 @@ func installWithPackageManager(method update.InstallMethod, platform *update.Pla
 	}
 	if err == nil {
 		if linked := probeVersionDisplay([]string{entry}); linked != latest {
-			return nil, errors.New("UpgradeFailed: " + shown + " finished, but the vibest it links (" + entry + ") reports " + linked + ", so it installed vibest " + latest + " somewhere else. Nothing else was changed: vibestd was not touched")
+			return nil, errors.New("UpgradeFailed: The command " + shown + " finished, but the vibest it links (" + entry + ") reports " + linked + ", so it installed vibest " + latest + " somewhere else. Nothing else was changed: vibestd was not touched")
 		}
-		progress.say("vibest " + latest + " installed (was " + Version + ")")
+		progress.say("Installed vibest " + latest + " (was " + Version + ")")
 		return &handover{entry: entry}, nil
 	}
 	reason := err.Error()
 	kept := keptServer(client)
 	now := probeVersionDisplay([]string{selfExe})
-	return nil, errors.New("UpgradeFailed: " + shown + " " + reason + ". " + selfExe + " reports " + now + ", and " + kept + "." + permissionFix(shown, reason) + " Once that is fixed, run vibest upgrade again")
+	return nil, errors.New("UpgradeFailed: The command " + shown + " " + reason + ". The vibest at " + selfExe + " reports " + now + ", and " + kept + "." + permissionFix(shown, reason) + " Once that is fixed, run vibest upgrade again")
 }
 
 func lowerASCIIBytes(text string) string {
@@ -355,7 +355,7 @@ func installCurl(method update.InstallMethod, platform *update.PlatformTarget, s
 	binDir := curlBinDir(shareDir)
 	versionsDir := joinPath(shareDir, "versions")
 	notWritable := func(dir, fix string, err error) error {
-		return errors.New("UpgradeFailed: vibest " + latest + " is out, but " + dir + " is not writable by you (" + sock.OSErrorText(err) + "), so vibest cannot install it there. Fix it with: " + fix + ", then run vibest upgrade again; or install vibest again where you can write: " + reinstallLine(latest) + ". Nothing was installed")
+		return errors.New("UpgradeFailed: Found vibest " + latest + ", but " + dir + " is not writable by you (" + sock.OSErrorText(err) + "), so vibest cannot install it there. Fix it with: " + fix + ", then run vibest upgrade again; or install vibest again where you can write: " + reinstallLine(latest) + ". Nothing was installed")
 	}
 	versionsOwner := shareDir
 	if _, err := os.Stat(versionsDir); err == nil {
@@ -405,17 +405,17 @@ func installCurl(method update.InstallMethod, platform *update.PlatformTarget, s
 		}
 	}
 	if reason != "" {
-		return nil, nil, errors.New("UpgradeFailed: vibest " + latest + " cannot take over: " + reason + ". Nothing was installed: vibest " + Version + " stays, and " + keptServer(client) + ". Once that is fixed, run vibest upgrade again")
+		return nil, nil, errors.New("UpgradeFailed: The new vibest " + latest + " cannot take over: " + reason + ". Nothing was installed: vibest " + Version + " stays, and " + keptServer(client) + ". Once that is fixed, run vibest upgrade again")
 	}
 	progress.stage("Installing vibest " + latest + "…")
 	layout, err := update.InstallVersionedLayout(stageDir, latest, shareDir, binDir, false)
 	if err != nil {
-		return nil, nil, errors.New("UpgradeFailed: installing vibest " + latest + " failed (" + err.Error() + "); vibestd not touched")
+		return nil, nil, errors.New("UpgradeFailed: Installing vibest " + latest + " failed (" + err.Error() + "); vibestd not touched")
 	}
 	if processes, err := update.Processes(); err == nil {
 		update.PruneVersions(versionsDir, []string{latest, layout.PreviousVersion, Version}, processes)
 	}
-	progress.say("vibest " + latest + " installed (was " + Version + ")")
+	progress.say("Installed vibest " + latest + " (was " + Version + ")")
 	target := &serverTarget{version: latest, command: []string{joinPath(joinPath(joinPath(joinPath(shareDir, "versions"), latest), "bin"), "vibest")}}
 	return target, &rollback{shareDir: shareDir, binDir: binDir, previousBin: selfCmd[0]}, nil
 }
@@ -453,7 +453,7 @@ func handOver(h handover, yes bool) error {
 		argv = append(argv, "--yes")
 	}
 	err := execProgram(h.entry, argv, os.Environ())
-	return errors.New("UpgradeFailed: the new vibest is installed, but " + h.entry + " could not be started (" + sock.OSErrorText(err) + "); run vibest upgrade again to move vibestd and the agents onto it")
+	return errors.New("UpgradeFailed: The new vibest is installed, but " + h.entry + " could not be started (" + sock.OSErrorText(err) + "); run vibest upgrade again to move vibestd and the agents onto it")
 }
 
 func execProgram(program string, argv, env []string) error {
@@ -663,7 +663,7 @@ func runCaptured(install update.PackageInstall, args []string) (string, error) {
 func takeUpgradeLock(home string, progress *progressLine) (*os.File, bool, error) {
 	path := joinPath(home, "update.lock")
 	failed := func(err error) error {
-		return errors.New("UpgradeFailed: could not lock " + path + ": " + sock.OSErrorText(err))
+		return errors.New("UpgradeFailed: Could not lock " + path + ": " + sock.OSErrorText(err))
 	}
 	if err := os.MkdirAll(home, 0o777); err != nil {
 		return nil, false, failed(err)

@@ -225,19 +225,19 @@ func TestRejectsCorruptedChecksumAndRemovesPartialFilesOnError(t *testing.T) {
 	}
 
 	_, err = DownloadFile(client, baseURL+"/v0.3.0/BROKEN", dest, func(DownloadProgress) {})
-	if err == nil || err.Error() != "could not read "+baseURL+"/v0.3.0/BROKEN: HTTP 500 Internal Server Error" {
+	if err == nil || err.Error() != "Could not read "+baseURL+"/v0.3.0/BROKEN: HTTP 500 Internal Server Error" {
 		t.Fatalf("status: %v", err)
 	}
 
 	truncatedURL := spawnTruncatedBodyServer(t) + "/archive"
 	partial := temp + "/truncated.tar.gz"
 	_, err = DownloadFile(client, truncatedURL, partial, func(DownloadProgress) {})
-	if updateErrorKind(err) != KindHTTP || err.Error() != "could not read "+truncatedURL+": error decoding response body" || exists(partial) {
+	if updateErrorKind(err) != KindHTTP || err.Error() != "Could not read "+truncatedURL+": error decoding response body" || exists(partial) {
 		t.Fatalf("truncated: %v", err)
 	}
 
 	_, err = DownloadFile(client, "http://127.0.0.1:1/x", partial, func(DownloadProgress) {})
-	if err == nil || err.Error() != "could not read http://127.0.0.1:1/x: error sending request for url (http://127.0.0.1:1/x)" {
+	if err == nil || err.Error() != "Could not read http://127.0.0.1:1/x: error sending request for url (http://127.0.0.1:1/x)" {
 		t.Fatalf("unreachable: %v", err)
 	}
 }
@@ -272,19 +272,19 @@ func TestResolvesBetaAtomPinnedURLNpmDistTagsAndRejectsDevCheckout(t *testing.T)
 
 	pinnedConfig.DownloadURL = baseURL + "/bad/"
 	_, err = ResolveCurlRelease(client, pinnedConfig, Stable, target)
-	if err == nil || err.Error() != baseURL+"/bad/version is not a semver version: \"nope\"" {
+	if err == nil || err.Error() != "Not a semver version at "+baseURL+"/bad/version: \"nope\"" {
 		t.Fatalf("bad pinned: %v", err)
 	}
 
 	stableConfig := DefaultReleaseConfig()
 	stableConfig.ReleasesURL = baseURL + "/releases"
 	_, err = ResolveCurlRelease(client, stableConfig, Stable, target)
-	if err == nil || err.Error() != "could not read "+baseURL+"/releases/latest/download/version: no vibest release is published there yet" {
+	if err == nil || err.Error() != "Could not read "+baseURL+"/releases/latest/download/version: no vibest release is published there yet" {
 		t.Fatalf("stable 404: %v", err)
 	}
 
 	_, err = ResolveLatest(client, InstallMethod{Kind: InstallDevCheckout}, Stable, betaConfig, target)
-	if updateErrorKind(err) != KindUnsupportedInstallMethod || err.Error() != "this vibest was not installed by npm or install.sh; nothing to install" {
+	if updateErrorKind(err) != KindUnsupportedInstallMethod || err.Error() != "This vibest was not installed by npm or install.sh; nothing to install" {
 		t.Fatalf("dev checkout: %v", err)
 	}
 }
@@ -356,7 +356,7 @@ func TestBetaOnlyRegistryForEachManager(t *testing.T) {
 				t.Fatalf("beta = %+v, %v", beta, err)
 			}
 			stable, err := resolveAt(t, real, Stable)
-			if err == nil || !strings.Contains(err.Error(), "no stable vibest release") {
+			if err == nil || !strings.Contains(err.Error(), "No stable vibest release") {
 				t.Fatalf("stable = %+v, %v", stable, err)
 			}
 		})
@@ -450,7 +450,7 @@ func TestNpmRegistryFailureIsNotAMissingTag(t *testing.T) {
 	}
 	real := filepath.Join(dir, "lib", "node_modules", "@vibest", "cli", "bin", "vibest")
 	_, err := resolveAt(t, real, Beta)
-	if err == nil || !strings.Contains(err.Error(), "ENOTFOUND") || strings.Contains(err.Error(), "no vibest release") {
+	if err == nil || !strings.Contains(err.Error(), "ENOTFOUND") || strings.Contains(err.Error(), "No vibest release") {
 		t.Fatal(err)
 	}
 }
@@ -489,10 +489,10 @@ func TestNpmBothTagsUsesTheNewer(t *testing.T) {
 func TestNoReleaseMessages(t *testing.T) {
 	stable := &Error{Kind: KindNoRelease, Channel: Stable, URL: "u"}
 	beta := &Error{Kind: KindNoRelease, Channel: Beta, URL: "u", Found: []string{"a", "b"}}
-	if stable.Error() != "no stable vibest release yet (u: it names none); the newest beta: vibest upgrade --beta" {
+	if stable.Error() != "No stable vibest release yet (u: it names none); the newest beta: vibest upgrade --beta" {
 		t.Fatal(stable.Error())
 	}
-	if beta.Error() != "no vibest release at u (it names a, b)" {
+	if beta.Error() != "No vibest release at u (it names a, b)" {
 		t.Fatal(beta.Error())
 	}
 }

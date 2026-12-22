@@ -53,7 +53,7 @@ func Main(args []string, resolved Home) int {
 }
 
 func currentExeError(err error) string {
-	return "ServerUnavailable: could not locate current executable: " + sock.OSErrorText(err)
+	return "ServerUnavailable: Could not locate current executable: " + sock.OSErrorText(err)
 }
 
 func execVibestd() int {

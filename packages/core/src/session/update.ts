@@ -25,9 +25,9 @@ export interface Outdated {
 
 export const AFTER_WAIT = Duration.seconds(10)
 
-export const CONTINUE = "vibest restarted this agent; do not run the restart again. Continue where you left off."
+export const CONTINUE = "This agent was restarted by vibest; do not run the restart again. Continue where you left off."
 
-export const continueText = (version: string) => `${CONTINUE} vibest is now ${version}.`
+export const continueText = (version: string) => `${CONTINUE} Now running vibest ${version}.`
 
 const UPDATE_CLI_EXIT_POLL = Schedule.spaced("500 millis")
 

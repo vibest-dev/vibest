@@ -40,7 +40,7 @@ export type Row = { id: string; harness_session_id: string | null; pid: number |
 
 const OLD = "0.0.0-old"
 
-export const CONTINUE = "vibest restarted this agent"
+export const CONTINUE = "This agent was restarted by vibest"
 
 export const childToldToContinue = async (w: World, id: string, oldPid: number) => {
   await until(
@@ -276,7 +276,7 @@ const checks: ReadonlyArray<Check> = [
         }
 
         const no = await update("n")
-        expect(no.includes("vibestd replaced; agents kept running"), `vibestd was not replaced: ${no}`)
+        expect(no.includes("Replaced vibestd; agents kept running"), `vibestd was not replaced: ${no}`)
         expect(no.includes("They keep the old integration"), `No did not keep the agent: ${no}`)
         const serverAfter = await w.serverPid()
         expect(serverAfter !== undefined && serverAfter !== serverBefore, `vibestd ${serverBefore} -> ${serverAfter}`)
@@ -349,7 +349,7 @@ const checks: ReadonlyArray<Check> = [
         await reached(
           "the continue notice of the interrupted execution, with the earlier executions",
           (m) =>
-            /^user: .*"text":"(<vibest-message>\\n<message>\\n)?vibest restarted this agent; do not run the restart again\. Continue where you left off\./.test(
+            /^user: .*"text":"(<vibest-message>\\n<message>\\n)?This agent was restarted by vibest; do not run the restart again\. Continue where you left off\./.test(
               m.at(-1)!,
             ) &&
             m.some((x) => x.includes("done-zero")) &&

@@ -627,15 +627,11 @@ describe("naming rules R1 to R12", () => {
     )
   })
 
-  it("R7: all only acts on every item (attention.resolve) or lists every agent (experimental.agent.outdated); a filter names what it adds", () => {
+  it("R7: all only acts on every item (attention.resolve); a filter names what it adds", () => {
     refuse(
       [
         ...pick(fields, ({ field, where }) => field === "all" && !where.startsWith("AttentionResolveInput"), where),
-        ...pick(
-          parameters,
-          ({ name, where }) => name === "all" && !where.includes("(experimental.agent.outdated)"),
-          where,
-        ),
+        ...pick(parameters, ({ name }) => name === "all", where),
       ],
       "R7",
     )

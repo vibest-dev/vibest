@@ -8955,7 +8955,7 @@
         "operationId": "experimental.agent.outdated",
         "parameters": [
           {
-            "name": "all",
+            "name": "current",
             "in": "query",
             "schema": {
               "type": "string",
@@ -8965,7 +8965,7 @@
               ],
               "allOf": [
                 {
-                  "description": "Every running agent, not only outdated ones"
+                  "description": "Also list agents on the current integration and those whose harness has no integration"
                 }
               ]
             },

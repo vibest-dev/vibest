@@ -223,8 +223,8 @@ const managerUpdate = (kind: keyof typeof installers) => async (w: World) => {
     const said = out(updated)
     expect(
       updated.code === 0 &&
-        said.includes(`vibest ${NEWER_VERSION} installed (was ${buildVersion})`) &&
-        said.includes("vibestd replaced"),
+        said.includes(`Installed vibest ${NEWER_VERSION} (was ${buildVersion})`) &&
+        said.includes("Replaced vibestd"),
       `vibest upgrade exited ${updated.code}: ${said}`,
     )
 
@@ -429,12 +429,12 @@ const checks: ReadonlyArray<Check> = [
       if (method === "build")
         expect(
           r.code === 0 &&
-            /^this vibest \(.+\) was not installed by npm or install\.sh; nothing to install\.\n$/.test(r.stdout),
+            /^This vibest \(.+\) was not installed by npm or install\.sh; nothing to install\.\n$/.test(r.stdout),
           said,
         )
       else
         expect(
-          r.code === 0 && r.stdout === `Checking for a newer vibest…\nvibest ${buildVersion} is up to date\n`,
+          r.code === 0 && r.stdout === `Checking for a newer vibest…\nAlready up to date: vibest ${buildVersion}\n`,
           said,
         )
       const version = await w.ok(["--version"], { env: { PATH: cleanPath } })
@@ -475,7 +475,7 @@ const checks: ReadonlyArray<Check> = [
           return { code: u.code, said: `${u.stdout}${u.stderr}` }
         }
 
-        const upToDate = `vibest ${buildVersion} is up to date`
+        const upToDate = `Already up to date: vibest ${buildVersion}`
         const onStable = `${upToDate} (the newest stable release is ${stable})`
         const onBeta = `${upToDate} (the newest release is ${beta})`
         const pinned = await update(["--stable"])
@@ -558,7 +558,7 @@ const checks: ReadonlyArray<Check> = [
         const said = out(updated)
         expect(updated.code === 0, `vibest upgrade exited ${updated.code}: ${said}`)
         expect(
-          said.includes("vibestd replaced; agents kept running") &&
+          said.includes("Replaced vibestd; agents kept running") &&
             said.includes("Restarting ") &&
             said.includes(agents.before.entry.id) &&
             said.includes(agents.before.sub.id),
@@ -600,7 +600,7 @@ const checks: ReadonlyArray<Check> = [
         const kept = await w.vibest(["upgrade"], { cwd: agents.repo, timeoutMs: 300_000 })
         const said = out(kept)
         expect(
-          kept.code === 0 && said.includes("vibestd replaced; agents kept running") && !said.includes("Restarting "),
+          kept.code === 0 && said.includes("Replaced vibestd; agents kept running") && !said.includes("Restarting "),
           `vibest upgrade without --yes: ${kept.code} ${said}`,
         )
         const pid = row<{ pid: number | null }>(w, `SELECT s.pid FROM ${SESSIONS} s WHERE s.id = ?`, sub)?.pid
@@ -790,7 +790,7 @@ const checks: ReadonlyArray<Check> = [
         const said = out(updated)
         expect(
           updated.code === 1 &&
-            said.includes(`vibest ${NEWER_VERSION} installed (was ${buildVersion})`) &&
+            said.includes(`Installed vibest ${NEWER_VERSION} (was ${buildVersion})`) &&
             said.includes("the new one did not start") &&
             said.includes(
               `Rolled back: ${install.link} links to vibest ${buildVersion} again, and vibestd ${buildVersion}`,
@@ -919,13 +919,13 @@ const checks: ReadonlyArray<Check> = [
         expect(
           second.code === 0 &&
             out(second).includes("Waiting for another vibest upgrade (pid ") &&
-            out(second).includes(`vibest ${NEWER_VERSION} is up to date`),
+            out(second).includes(`Already up to date: vibest ${NEWER_VERSION}`),
           `the second vibest upgrade exited ${second.code}: ${out(second)}`,
         )
         expect(
           firstDone.code === 0 &&
-            out(firstDone).includes(`vibest ${NEWER_VERSION} installed (was ${buildVersion})`) &&
-            out(firstDone).includes("vibestd replaced"),
+            out(firstDone).includes(`Installed vibest ${NEWER_VERSION} (was ${buildVersion})`) &&
+            out(firstDone).includes("Replaced vibestd"),
           `the first vibest upgrade exited ${firstDone.code}: ${out(firstDone)}`,
         )
         expect(
@@ -966,8 +966,8 @@ const checks: ReadonlyArray<Check> = [
         const said = out(updated)
         expect(
           updated.code === 0 &&
-            said.includes(`vibest ${buildVersion} is up to date`) &&
-            said.includes("vibestd replaced; agents kept running") &&
+            said.includes(`Already up to date: vibest ${buildVersion}`) &&
+            said.includes("Replaced vibestd; agents kept running") &&
             said.includes(agents.before.entry.id) &&
             said.includes(agents.before.sub.id),
           `vibest upgrade exited ${updated.code}: ${said}`,

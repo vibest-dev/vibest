@@ -190,9 +190,9 @@ func (e *ApiError) Error() string {
 	case ErrInvalidHeader:
 		return "InvalidHeader: " + debugQuote(e.Name) + " = " + debugQuote(e.Value)
 	case ErrSerialize:
-		return "InvalidRequest: failed to serialize " + e.Context + ": " + e.Source.Error()
+		return "InvalidRequest: Failed to serialize " + e.Context + ": " + e.Source.Error()
 	case ErrDecode:
-		return "InvalidResponse: failed to decode " + e.Context + ": " + e.Source.Error()
+		return "InvalidResponse: Failed to decode " + e.Context + ": " + e.Source.Error()
 	case ErrSseProtocol:
 		return "InvalidResponse: SSE protocol error: " + e.Detail
 	case ErrSseFailure:

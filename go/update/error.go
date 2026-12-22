@@ -45,15 +45,15 @@ type Error struct {
 func (e *Error) Error() string {
 	switch e.Kind {
 	case KindUnsupportedPlatform:
-		return "no vibest build for " + e.OS + " " + e.Arch
+		return "No vibest build for " + e.OS + " " + e.Arch
 	case KindUnsupportedInstallMethod:
-		return "this vibest was not installed by npm or install.sh; nothing to install"
+		return "This vibest was not installed by npm or install.sh; nothing to install"
 	case KindInvalidVersion, KindProbeFailed:
 		return e.Message
 	case KindNoRelease:
 		return e.noReleaseText()
 	case KindHTTP:
-		return "could not read " + e.URL + ": " + e.Message
+		return "Could not read " + e.URL + ": " + e.Message
 	case KindChecksumMismatch:
 		return fmt.Sprintf("checksum mismatch for %s: expected %s, got %s", e.Asset, e.Expected, e.Actual)
 	case KindChecksumMissing:
@@ -81,9 +81,9 @@ func (e *Error) noReleaseText() string {
 		listed = "it names " + strings.Join(e.Found, ", ")
 	}
 	if e.Channel == Stable {
-		return fmt.Sprintf("no stable vibest release yet (%s: %s); the newest beta: vibest upgrade --beta", e.URL, listed)
+		return fmt.Sprintf("No stable vibest release yet (%s: %s); the newest beta: vibest upgrade --beta", e.URL, listed)
 	}
-	return fmt.Sprintf("no vibest release at %s (%s)", e.URL, listed)
+	return fmt.Sprintf("No vibest release at %s (%s)", e.URL, listed)
 }
 
 func (e *Error) Unwrap() error {

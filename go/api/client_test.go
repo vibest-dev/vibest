@@ -355,9 +355,9 @@ func TestTransportErrorsReadLikeReqwest(t *testing.T) {
 
 func TestDecodeErrorsReadLikeSerde(t *testing.T) {
 	cases := map[string]string{
-		"hello": "InvalidResponse: failed to decode JSON response for /api/x: expected value at line 1 column 1",
-		"":      "InvalidResponse: failed to decode JSON response for /api/x: EOF while parsing a value at line 1 column 0",
-		"{} {}": "InvalidResponse: failed to decode JSON response for /api/x: trailing characters at line 1 column 4",
+		"hello": "InvalidResponse: Failed to decode JSON response for /api/x: expected value at line 1 column 1",
+		"":      "InvalidResponse: Failed to decode JSON response for /api/x: EOF while parsing a value at line 1 column 0",
+		"{} {}": "InvalidResponse: Failed to decode JSON response for /api/x: trailing characters at line 1 column 4",
 	}
 	for body, want := range cases {
 		var out any
@@ -481,7 +481,7 @@ func TestResolveVibestdPrefersOverrideThenLibexecThenSibling(t *testing.T) {
 	os.Remove(packaged)
 	os.Remove(sibling)
 	_, err := ResolveVibestdExecFrom(selfExe)
-	if err == nil || err.Error() != "could not find vibestd (searched: "+packaged+", "+sibling+"); reinstall vibest or run pnpm build" {
+	if err == nil || err.Error() != "Could not find vibestd (searched: "+packaged+", "+sibling+"); reinstall vibest or run pnpm build" {
 		t.Fatalf("none: %v", err)
 	}
 }

@@ -54,7 +54,7 @@ func ResolveVibestdExecFrom(selfExe string) (string, error) {
 	if isFile(sibling) {
 		return sibling, nil
 	}
-	return "", errors.New("could not find vibestd (searched: " + packaged + ", " + sibling + "); reinstall vibest or run pnpm build")
+	return "", errors.New("Could not find vibestd (searched: " + packaged + ", " + sibling + "); reinstall vibest or run pnpm build")
 }
 
 type ServerOptions struct {
@@ -72,7 +72,7 @@ type ServerOptions struct {
 func ServerOptionsFor(home string) (ServerOptions, error) {
 	selfExe, err := CanonicalCurrentExe()
 	if err != nil {
-		return ServerOptions{}, unavailable(sock.SocketPathIn(home), "could not locate current executable: "+sock.OSErrorText(err))
+		return ServerOptions{}, unavailable(sock.SocketPathIn(home), "Could not locate current executable: "+sock.OSErrorText(err))
 	}
 	return ServerOptionsForExecutable(home, selfExe)
 }
@@ -114,16 +114,16 @@ func ServerEnv(environ []string) []string {
 
 func spawnDetachedServer(options ServerOptions) (<-chan struct{}, error) {
 	if err := os.MkdirAll(options.VibestHome, 0o777); err != nil {
-		return nil, unavailable(options.SocketPath, "failed to create "+options.VibestHome+": "+sock.OSErrorText(err))
+		return nil, unavailable(options.SocketPath, "Failed to create "+options.VibestHome+": "+sock.OSErrorText(err))
 	}
 	if parent := filepath.Dir(options.LogPath); parent != "" {
 		if err := os.MkdirAll(parent, 0o777); err != nil {
-			return nil, unavailable(options.SocketPath, "failed to create "+parent+": "+sock.OSErrorText(err))
+			return nil, unavailable(options.SocketPath, "Failed to create "+parent+": "+sock.OSErrorText(err))
 		}
 	}
 	logFile, err := os.OpenFile(options.LogPath, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o666)
 	if err != nil {
-		return nil, unavailable(options.SocketPath, "failed to open "+options.LogPath+": "+sock.OSErrorText(err))
+		return nil, unavailable(options.SocketPath, "Failed to open "+options.LogPath+": "+sock.OSErrorText(err))
 	}
 	defer logFile.Close()
 	env := append(ServerEnv(os.Environ()), "VIBEST_HOME="+options.VibestHome)
@@ -140,7 +140,7 @@ func spawnDetachedServer(options ServerOptions) (<-chan struct{}, error) {
 		SysProcAttr: &syscall.SysProcAttr{Setsid: true},
 	}
 	if err := command.Start(); err != nil {
-		return nil, unavailable(options.SocketPath, "vibestd was not started ("+options.Program+"): "+sock.OSErrorText(err))
+		return nil, unavailable(options.SocketPath, "Could not start vibestd ("+options.Program+"): "+sock.OSErrorText(err))
 	}
 	exited := make(chan struct{})
 	go func() {
@@ -215,7 +215,7 @@ func StartServer(options ServerOptions) (PingResult, error) {
 	}
 	message, ok := extractTaggedLogLine(options.LogPath, logAt)
 	if !ok {
-		message = "vibestd did not come up; see " + options.LogPath
+		message = "No vibestd came up; see " + options.LogPath
 	}
 	return PingResult{}, &ApiError{Kind: ErrServerUnavailable, Socket: options.SocketPath, Message: message, Exited: childExited}
 }
