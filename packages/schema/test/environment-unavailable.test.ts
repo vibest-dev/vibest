@@ -1,6 +1,11 @@
 import { assert, describe, it } from "@effect/vitest"
 
-import { Environment, EnvironmentUnavailable, type EnvironmentStatus } from "../src/environment.ts"
+import {
+  Environment,
+  EnvironmentIncompatible,
+  EnvironmentUnavailable,
+  type EnvironmentStatus,
+} from "../src/environment.ts"
 
 const environmentId = Environment.Id.make("b962988c-4340-4b58-b90a-e3052eceb1af")
 
@@ -8,6 +13,23 @@ const unavailable = (status: EnvironmentStatus, message: string) =>
   new EnvironmentUnavailable({ environmentId, status, message })
 
 describe("EnvironmentUnavailable", () => {
+  it("only an environment added by code gets the next step for codes", () => {
+    const adding = (targetType: "ssh" | "iroh") => [
+      new EnvironmentUnavailable({ status: "unreachable", targetType, message: "no answer" }).action,
+      new EnvironmentIncompatible({ targetType, message: "another generation" }).action,
+      new EnvironmentIncompatible({ environmentId, targetType, message: "another generation" }).action,
+    ]
+
+    assert.deepStrictEqual(adding("ssh"), [
+      "Check the SSH destination and try adding the environment again.",
+      "Install the same version on the SSH destination and add the environment again.",
+      `Update the side the message names (\`vibest upgrade\` here, \`vibest environment upgrade ${environmentId}\` there).`,
+    ])
+    assert.include(adding("iroh")[0], "vibest environment invite")
+
+    for (const action of adding("iroh")) assert.notMatch(action, /SSH|environment upgrade/)
+  })
+
   it("no status promises a write was never sent or safe to repeat", () => {
     for (const status of ["connecting", "unreachable", "connected"] as const) {
       const error = unavailable(status, "lost the line to mb during the call; it may have happened there")

@@ -40,6 +40,7 @@ import { Context, Data, Duration, type Effect, type PlatformError, Schema, type 
 import type { Headers, HttpClientRequest } from "effect/http"
 
 import type { IdentityUnreadable } from "../identity.ts"
+import type { InviteCode } from "./invite-code.ts"
 
 export * as Link from "./link.ts"
 
@@ -47,7 +48,7 @@ export const EXIT_WAIT = Duration.seconds(1)
 
 export class EnvironmentDown extends Schema.TaggedError<EnvironmentDown>()("EnvironmentDown", {
   message: Schema.String,
-  stop: Schema.optional(Schema.Literals(["mismatch", "different", "login"])),
+  stop: Schema.optional(Schema.Literals(["mismatch", "different", "login", "refused"])),
   held: Schema.optional(Schema.Boolean),
 }) {}
 
@@ -89,8 +90,9 @@ export interface Link {
   readonly environmentId: Environment.Id
   readonly version: string
   readonly advice: string
+  readonly targetType: Environment.Target["type"]
   readonly offered: ReadonlySet<string>
-  readonly exited: Effect.Effect<void>
+  readonly exited: Effect.Effect<EnvironmentDown>
   readonly run: (
     input: RemoteRunInput,
     caller: Caller,
@@ -146,7 +148,10 @@ export interface Link {
   readonly forward: (request: HttpClientRequest.HttpClientRequest) => Effect.Effect<Answer, Lost>
 }
 
+export type Route = Environment.Address | { readonly type: "invite"; readonly invite: InviteCode.Invite }
+
 export interface Opened {
+  readonly address: Environment.Address
   readonly hello: Environment.Report
   readonly version: string
   readonly link: Link
@@ -155,7 +160,7 @@ export interface Opened {
 export interface Interface {
   readonly open: (
     name: Environment.Name,
-    target: string,
+    route: Route,
     environmentId?: Environment.Id,
   ) => Effect.Effect<Opened, EnvironmentDown, Scope.Scope>
 }
