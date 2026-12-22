@@ -5,14 +5,14 @@ import type { Check } from "../check.ts"
 import { ask, delegatingModel } from "../fake-model.ts"
 import { binary, expect, EXECUTIONS, needs, rows, SESSIONS, until } from "../world.ts"
 import { claudeEntry } from "./inbox.ts"
-import { oldInstall, type Row } from "./restart.ts"
+import { idle, idleStoppedThenWoken, oldInstall, RESTARTING, type Row } from "./restart.ts"
 
 const checks: ReadonlyArray<Check> = [
   {
     id: "U6-claude-entry",
     covers: ["D7"],
     title:
-      "vibest server restart onto another vibest restarts an old Claude root session, in a new pane, with its subagent; afterwards the root session runs on this integration and messages reach it: a send from its subagent and a run through the root session",
+      "vibest server restart onto another vibest stops an old idle Claude root session with its subagent, and its next message resumes it in a new pane; afterwards the root session runs on this integration and messages reach it: a send from its subagent and a run through the root session",
     run: async (w) => {
       needs("claude", "pi", "herdr", "python3")
       const model = delegatingModel("pi")
@@ -37,6 +37,8 @@ const checks: ReadonlyArray<Check> = [
         )
         const sub = await c.start(TITLE, "cebefore")
         await c.result(sub, TITLE, "cebefore", 0)
+        await idle(w, sub)
+        await idle(w, c.entryId)
         const before = entry()!
 
         const address = async () =>
@@ -55,10 +57,8 @@ const checks: ReadonlyArray<Check> = [
         await install.point(binary)
 
         const out = await install.restart(c.repo)
-        expect(
-          out.includes("Restarting ") && out.includes(before.id),
-          `the root session was not offered for a restart: ${out}`,
-        )
+        expect(RESTARTING.test(out), `the root session was not offered for a restart: ${out}`)
+        await idleStoppedThenWoken(w, before.id, before.pid!, (args) => w.ok(args, { cwd: c!.repo, env: install.env }))
         await until(
           "the root session restarted on this integration",
           () => {

@@ -257,7 +257,7 @@ const checks: ReadonlyArray<Check> = [
 
         const a = await p.runSub("a")
         await until("(a) held", () => p.model.held() > 0, 60_000)
-        const restart = await w.tty(["server", "restart"], "y\n", { cwd: p.repo, env: p.env, timeoutMs: 60_000 })
+        const restart = await w.tty(["server", "restart"], "y\nn\n", { cwd: p.repo, env: p.env, timeoutMs: 60_000 })
         expect(restart.code === 0, `vibest server restart exited ${restart.code}: ${restart.stderr}${restart.stdout}`)
         p.model.releaseOne()
         await one(a, "(a)")

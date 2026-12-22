@@ -12,6 +12,7 @@ import {
   projectSpace,
   spaceUpkeep,
   tabSessionRef,
+  viewBelowHub,
 } from "./project-space.ts"
 
 describe("project space", () => {
@@ -25,6 +26,15 @@ describe("project space", () => {
     expect(isProjectTab("mac-mini/vibest-01af")).toBe(true)
     expect(isProjectTab("tb123")).toBe(false)
     expect(isProjectTab(null)).toBe(false)
+  })
+
+  it("finds the project or the plain space under the Attention and Automation pages", () => {
+    const plain = { id: "sp123", active: true }
+    const project = { id: "mac-mini/vibest-prj_a", active: true }
+
+    expect(viewBelowHub(null, [{ ...project, active: false }, plain])).toBe("space")
+    expect(viewBelowHub(null, [{ ...plain, active: false }, project])).toBe("project")
+    expect(viewBelowHub("env:prj_a", [plain])).toBe("project")
   })
 
   it("moves session terminals out of the old shared space and closes it once empty", () => {

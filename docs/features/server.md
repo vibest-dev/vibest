@@ -23,8 +23,8 @@ the running one is untouched.
 ## D4. Restart when idle
 
 `vibest server restart` with no agent working replaces vibestd: a new process answers on the same socket. It asks first;
-in a shell with no terminal it refuses and stops nothing, unless `--yes` is given, which replaces vibestd and restarts
-agents still on the old version without asking (every running agent with `--agents`, [U23](update.md#u23-restarting-every-agent)).
+in a shell with no terminal it refuses and stops nothing, unless `--yes` is given, which replaces vibestd and
+restarts the running agents without asking ([U23](update.md#u23-restarting-every-agent)).
 A refusal of the stop itself (work still finishing) stays a refusal with `--yes`.
 
 ## D5. Protocol version
@@ -42,14 +42,14 @@ A caller claiming an agent or a session that vibestd does not know is refused (a
 ## D7. Restart while agents work
 
 `vibest server restart` while agents work replaces vibestd. The agents keep running, queued messages are kept, and
-results and sends still arrive after the restart; agents on an old integration can be restarted, each in a new terminal on the same conversation, and each
+results and sends still arrive after the restart; it then asks whether to restart the agents ([U23](update.md#u23-restarting-every-agent)): after No they keep running, after Yes each restarts in a new terminal on the same conversation, and each
 takes messages again once its harness reports ready, whether or not its terminal reports a status. A vibestd
 operation that has not finished refuses the restart and names itself.
 
 ## D8. Update with work in flight
 
 `vibest upgrade` while an agent is mid-execution replaces vibestd without cutting the execution off: the agent's execution keeps
-running and its reply arrives, also when it ends before an agent on an old integration is restarted (U21), and an agent on an old integration is restarted and continues its execution. The
+running and its reply arrives, also when it ends before an agent on an old integration is restarted (U21), and an agent on an old integration that is mid-execution is restarted and told to continue its work. The
 stop waits for unfinished vibestd operations and deliveries; if they do not settle, it refuses and names each
 blocker.
 

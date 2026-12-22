@@ -570,7 +570,7 @@ describe("another environment's vibestd runs agents here", () => {
         call(
           b.raw["server.remote"]["remote.run"]({
             payload: {
-              agent: "reviewer",
+              agent: "nosuch",
               title: "x",
               start: { repository: REMOTE, commit: COMMIT },
               prompt: "x",
@@ -580,7 +580,7 @@ describe("another environment's vibestd runs agents here", () => {
         ),
       )
 
-      assert.include(refused.message, "reviewer")
+      assert.include(refused.message, "nosuch")
       assert.deepStrictEqual(
         (yield* call(b.raw["server.session"]["session.list"]({ headers: {}, query: {} }))).data,
         [],
