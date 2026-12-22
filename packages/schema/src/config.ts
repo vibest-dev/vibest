@@ -287,7 +287,7 @@ const settingOf = (
 }
 
 const RENAMED_RUNTIME =
-  'vibest.json key "runtime" is ignored; run vibest in the runtime\'s terminal, pass --runtime, or set "defaultVibestRuntime" with vibest onboard'
+  'vibest.json key "runtime" is ignored; run vibest in the runtime\'s terminal, pass --runtime, or run vibest config set defaultVibestRuntime <runtime>'
 
 export const diagnose = (raw: Schema.Json): Diagnosed => {
   if (!isJsonObject(raw))
