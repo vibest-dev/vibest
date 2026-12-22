@@ -32,11 +32,12 @@ describe("vibest.sock legacy and edge cases", () => {
 
       const id = SessionId.make(ran.sessionId)
 
-      yield* until(
+      const row = yield* until(
         sessionStore.getSession(id),
         (row) => (row?.process?.placedAt ?? null) !== null && row?.openExecution !== null,
       )
-      yield* sessionStore.endExecution(id, { outcome: "lost" }, undefined)
+
+      yield* sessionStore.closeExecution(id, row!.openExecution!.id, "lost")
       const got = yield* cli["server.session"]["session.get"]({ params: { sessionId: id } })
       assert.strictEqual(got.reply?.outcome, "lost")
       assert.strictEqual(got.reply?.endedAt, null)
@@ -80,9 +81,7 @@ describe("vibest.sock legacy and edge cases", () => {
       const legacy = yield* serve({ version: "0.0.0", runtimes: [] })
 
       const refused = yield* Effect.exit(
-        withVibest(Claim.cli({}), () => Effect.die("must not call"), { start: false }).pipe(
-          Effect.provideService(Layout, legacy.layout),
-        ),
+        withVibest(Claim.cli({}), () => Effect.die("must not call")).pipe(Effect.provideService(Layout, legacy.layout)),
       )
 
       assert.strictEqual(failureTag(refused), "IncompatibleServer")
@@ -96,7 +95,7 @@ describe("vibest.sock legacy and edge cases", () => {
       const olderBuildWithoutRuntimes = yield* serve({ protocol: 2, version: VERSION, runtimeSessions: [] })
 
       const olderRefused = yield* Effect.exit(
-        withVibest(Claim.cli({}), () => Effect.die("must not call"), { start: false }).pipe(
+        withVibest(Claim.cli({}), () => Effect.die("must not call")).pipe(
           Effect.provideService(Layout, olderBuildWithoutRuntimes.layout),
         ),
       )
@@ -104,9 +103,7 @@ describe("vibest.sock legacy and edge cases", () => {
       assert.strictEqual(failureTag(olderRefused), "IncompatibleServer")
       const newer = yield* serve({ protocol: PROTOCOL, version: "9.9.9", runtimes: [] })
       assert.strictEqual(
-        yield* withVibest(Claim.cli({}), () => Effect.succeed("ok"), { start: false }).pipe(
-          Effect.provideService(Layout, newer.layout),
-        ),
+        yield* withVibest(Claim.cli({}), () => Effect.succeed("ok")).pipe(Effect.provideService(Layout, newer.layout)),
         "ok",
       )
       assert.strictEqual(

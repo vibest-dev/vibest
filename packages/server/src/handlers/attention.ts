@@ -48,14 +48,14 @@ export const AttentionHandler = HttpApiBuilder.group(VibestApi, "server.attentio
 
           const project = yield* scope("attention.resolve")
 
-          if (payload.message !== undefined) {
-            const item = yield* attention.answerable(project.id, payload)
-            yield* sessions
-              .send(item.sessionId, payload.message, by)
-              .pipe(Effect.catchTag("RequestConflict", Effect.die))
-          }
+          if (payload.message === undefined)
+            return pageReply({ data: yield* attention.resolve(project.id, payload, by) })
+          const item = yield* attention.answerable(project.id, payload)
+          yield* sessions
+            .send(item.sessionId, payload.message, by, undefined, undefined, item)
+            .pipe(Effect.catchTag("RequestConflict", Effect.die))
 
-          return pageReply({ data: yield* attention.resolve(project.id, payload, by) })
+          return pageReply({ data: [yield* attention.get(project.id, item.attentionId)] })
         }),
       )
       .handle("attention.list", ({ query }) =>

@@ -7,7 +7,6 @@ import { environmentPlace, type WatchedState } from "../src/vibest-model.ts"
 import {
   applyEvent,
   emptyState,
-  firstDelivery,
   harnessListsOf,
   issuesOf,
   type Item,
@@ -362,16 +361,6 @@ describe("events after the lists", () => {
     }).toEqual(ready().state)
     expect(viewOf("", "Connecting…")).toMatchObject({ projects: [], note: "Connecting…" })
     expect(harnessListsOf("")).toEqual([])
-  })
-
-  it("knows the first answered read of a connection from every later change", () => {
-    const connecting = emptyState("Connecting…")
-    const snap = ready().state
-
-    expect(firstDelivery(connecting, snap)).toBe(true)
-    expect(firstDelivery(snap, snap)).toBe(false)
-    expect(firstDelivery(connecting, connecting)).toBe(false)
-    expect(firstDelivery(snap, { ...snap, note: "Reconnecting to vibest…" })).toBe(false)
   })
 })
 

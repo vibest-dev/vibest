@@ -239,12 +239,12 @@ test(
     yield* sessions.check(id)
     const stopped = yield* until(sessionStore.getSession(id), (row) => row !== undefined && exitedAt(row) !== null)
     yield* (yield* Admission.Service).configure([{ max: 1 }])
-    yield* inboxStore.insertSend(id, "waiting-one", {
+    yield* inboxStore.sendOnce(id, "waiting-one", {
       type: "session",
       environmentId: sessionStore.environmentId,
       sessionId: parent,
     })
-    yield* inboxStore.insertSend(id, "waiting-two", {
+    yield* inboxStore.sendOnce(id, "waiting-two", {
       type: "session",
       environmentId: sessionStore.environmentId,
       sessionId: parent,

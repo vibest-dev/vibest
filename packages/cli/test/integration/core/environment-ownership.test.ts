@@ -3,14 +3,9 @@ import { services as platformServices } from "@vibest/cli/vibestd/platform.bun"
 import { sqlite } from "@vibest/cli/vibestd/sqlite.bun"
 import { Bus, equalToReplay } from "@vibest/core/bus"
 import { open } from "@vibest/core/database/migration"
-import {
-  AUTOMATION_SCHEMA,
-  BASELINE_MIGRATIONS,
-  BASELINE_PROJECTION_SCHEMA,
-  LOG_SCHEMA,
-} from "@vibest/core/database/schema.sql"
 import { databaseWithBusAndSql, session, testIdentity } from "@vibest/core/fakes/db"
 import { tempDirectory } from "@vibest/core/fakes/directory"
+import { installReleased } from "@vibest/core/fakes/released-schemas"
 import { memorySqlite, memorySqlOnly } from "@vibest/core/fakes/sqlite"
 import { InboxStore } from "@vibest/core/inbox/store"
 import { IssueStore } from "@vibest/core/issue/store"
@@ -114,12 +109,7 @@ describe("Environment ownership", () => {
       const historicalId = "dddddddd-dddd-4ddd-8ddd-dddddddddddd"
 
       const legacy = yield* Effect.gen(function* () {
-        const sql = yield* SqlClient.SqlClient
-
-        for (const ddl of [...LOG_SCHEMA, ...BASELINE_PROJECTION_SCHEMA, ...AUTOMATION_SCHEMA]) yield* sql.unsafe(ddl)
-
-        for (const id of BASELINE_MIGRATIONS) yield* sql`INSERT INTO migration VALUES (${id},1)`
-        yield* sql`INSERT INTO kv VALUES ('event_log',${Q})`
+        const sql = yield* installReleased("0.0.2-beta.17", L)
         const append = appendTo(sql)
         yield* append(A, "session.created.3", { ...created, sessionId: A })
         yield* append(B, "session.inbox.enqueued.3", {
@@ -202,10 +192,10 @@ describe("Environment ownership", () => {
       const carrier = { harness: "pi", runtime: "test", actor: { type: "user" as const } }
       yield* sessions.switchCarrier(A, carrier, "handoff instructions", "interrupted")
       assert.deepStrictEqual(yield* sessions.waitQueue(A), [])
-      yield* inbox.insertSend(A, "ordinary", actor(P), undefined, "steer")
-      yield* inbox.insertSend(A, "retry", actor(P), "handoff:1")
-      yield* inbox.insertSend(A, "mixed", actor(P), "HaNdOfF:retry")
-      yield* inbox.insertSend(A, "not a handoff", { type: "vibest" }, "handoff:next")
+      yield* inbox.sendOnce(A, "ordinary", actor(P), undefined, "steer")
+      yield* inbox.sendOnce(A, "retry", actor(P), "handoff:1")
+      yield* inbox.sendOnce(A, "mixed", actor(P), "HaNdOfF:retry")
+      yield* inbox.sendOnce(A, "not a handoff", { type: "vibest" }, "handoff:next")
       yield* bus.transaction(
         bus.publish(
           SessionEvent.InboxEnqueued,
@@ -320,7 +310,7 @@ describe("Environment ownership", () => {
       })
       assert.lengthOf(yield* remote.environments, 2)
       assert.strictEqual((yield* sessions.runByRequest(projectId, token, undefined, { ...ref(P), projectId }))?.id, B)
-      assert.strictEqual((yield* Effect.flip(inbox.insertSend(A, "retry", actor(Q), "prior")))._tag, "RequestConflict")
+      assert.strictEqual((yield* Effect.flip(inbox.sendOnce(A, "retry", actor(Q), "prior")))._tag, "RequestConflict")
       assert.strictEqual(yield* remote.receiveRemoteItem(item(Q, "unknown")), "held")
       yield* sessions.linkSessions([{ from: ref(L), to: ref(Q) }])
       assert.strictEqual(yield* remote.receiveRemoteItem({ ...item(Q, "new"), requestId: "prior" }), "held")
@@ -385,7 +375,7 @@ describe("Environment ownership", () => {
       yield* sessions.insertSession(session(B), projectId)
       yield* sessions.linkSessions([A, B].map((id) => ({ from: ref(P), to: ref(L, id) })))
       const send = { ...item(P, "transfer"), requestId: "retry" }
-      yield* inbox.insertSend(A, send.text, actor(P), send.requestId)
+      yield* inbox.sendOnce(A, send.text, actor(P), send.requestId)
       assert.strictEqual(yield* remote.receiveRemoteItem(send), "duplicate")
       assert.strictEqual(yield* remote.receiveRemoteItem({ ...send, recipient: B }), "duplicate")
       assert.isEmpty(yield* inbox.pendingInbox(B))

@@ -1,6 +1,6 @@
 import type { VibestAttention } from "@vibest/state/project-focus"
 import type { ProjectGroup } from "@vibest/state/project-groups"
-import { environmentPlace, relativeTime, type VibestState } from "@vibest/state/vibest-model"
+import { environmentPlace, type VibestState } from "@vibest/state/vibest-model"
 import { h_flex, TextView, v_flex } from "gpui-base"
 import { type AsyncContext, type Context, div, type Element, View } from "gpui-kit"
 import { checking, notify, run, window } from "herdr"
@@ -37,39 +37,40 @@ import {
   replyAttention,
   resolveAttention,
   sessionResult,
+  SharedVibestState,
   stepAutomation,
-  WatchOwner,
 } from "../../shared/vibest-source.ts"
 import { drawnUi, mountUi, releaseUi, type ShownUi } from "./attention-card.ts"
 import { layout, type Surface, surfaceOf } from "./attention-ui.ts"
 import {
   actionText,
-  type AttentionGroup,
+  ago,
   attentionTarget,
+  automationMeta,
+  automationsInOrder,
   chosenAttention,
-  groupAttention,
+  type Creator,
+  creatorOf,
+  fenced,
+  groupByProject,
   issueUpdate,
   lastReplyId,
   nextRun,
-  projectLabel,
-  STATUS_TEXT,
-  triggerLabel,
   oneLine,
+  type ProjectSection,
+  runCounts,
+  STATUS_TEXT,
+  targetText,
+  triggerLabel,
 } from "./hub-format.ts"
 
 const PAGE_TOP = 2
 const PAGE_X = 16
-const TABLE_ROW = 52
-const TABLE_HEAD = 32
-const COLUMN_GAP = 12
-const TRIGGER_WIDTH = 168
-const STATUS_WIDTH = 64
-const NEXT_WIDTH = 80
-const ACTIONS_WIDTH = 148
 const LIST_WIDTH = 320
 const LIST_ROW_Y = 8
 const LIST_TITLE_MAX = 40
 const REPLY_MAX = 240
+const CODE_MAX = 420
 
 interface AskContext {
   readonly title: string
@@ -97,6 +98,8 @@ interface AskedIssue {
 
 const askKey = (item: VibestAttention): string => `${item.environmentId}:${item.attentionId}`
 
+const autoKey = (automation: HubAutomation): string => `${automation.environmentId}:${automation.automationId}`
+
 interface PageCopy {
   readonly title: string
   readonly description: string
@@ -122,14 +125,8 @@ const STEP_VERB = new Map<AutomationStep, string>([
   ["run", "run"],
 ])
 
-const ago = (at: number, now: number): string => {
-  const text = relativeTime(at, now)
-
-  return text === "now" ? text : `${text} ago`
-}
-
 export default class Hub extends View {
-  watch: WatchOwner
+  feed: SharedVibestState
   hub: HubFeed
   busy: Set<string>
   tiles: ProjectTiles
@@ -138,10 +135,11 @@ export default class Hub extends View {
   asked: AskedContext | null
   issue: AskedIssue | null
   selected: string | null
+  selectedAutomation: string | null
   hovered: string | null
 
   init(_props: Record<string, never>, cx: AsyncContext): void {
-    this.watch = new WatchOwner()
+    this.feed = new SharedVibestState()
     this.hub = new HubFeed()
     this.busy = new Set()
     this.cx = cx
@@ -150,14 +148,11 @@ export default class Hub extends View {
     this.asked = null
     this.issue = null
     this.selected = null
+    this.selectedAutomation = null
     this.hovered = null
-
-    if (!checking()) this.watch.start(cx)
   }
 
   close(): void {
-    this.watch.release()
-
     for (const shown of this.uis.values()) releaseUi(shown)
   }
 
@@ -244,7 +239,7 @@ export default class Hub extends View {
 
     const key = askKey(item)
 
-    const replyId = lastReplyId(this.watch.seen.replies, {
+    const replyId = lastReplyId(this.feed.replies, {
       sessionId: item.sessionId,
       environmentId: item.environmentId,
     })
@@ -282,7 +277,7 @@ export default class Hub extends View {
   issueOfItem(item: VibestAttention): AskIssue | null | "loading" {
     if (item.issueId === null || checking()) return null
 
-    const update = issueUpdate(this.watch.seen.issues, item)
+    const update = issueUpdate(this.feed.issues, item)
 
     if (update !== null) return { number: update.number, title: update.title, status: update.status }
 
@@ -378,10 +373,13 @@ export default class Hub extends View {
     })
   }
 
-  askList(t: Theme, sections: readonly AttentionGroup[], selected: string): Element {
+  sectionList<T extends { readonly environmentId: string; readonly projectId: string }>(
+    t: Theme,
+    sections: readonly ProjectSection<T>[],
+    row: (item: T) => Element,
+  ): Element {
     return v_flex()
-      .w(LIST_WIDTH)
-      .flex_none()
+      .w_full()
       .gap(SECTION_GAP)
       .children(
         sections.map((section) =>
@@ -406,7 +404,7 @@ export default class Hub extends View {
                 )
                 .child(div().text_size(META).text_color(t.dim).child(String(section.items.length))),
             )
-            .children(section.items.map((item) => this.listRow(t, item, askKey(item) === selected))),
+            .children(section.items.map(row)),
         ),
       )
   }
@@ -542,7 +540,7 @@ export default class Hub extends View {
   }
 
   attention(t: Theme, data: HubData, state: VibestState, groups: readonly ProjectGroup[]): Element[] {
-    const sections = groupAttention(data.attention, groups)
+    const sections = groupByProject(data.attention, groups)
 
     if (!checking()) this.forgetUis(data.attention)
 
@@ -572,7 +570,9 @@ export default class Hub extends View {
             .h_full()
             .overflow_y_scroll()
             .pb(PAGE_X)
-            .child(this.askList(t, sections, askKey(chosen.item))),
+            .child(
+              this.sectionList(t, sections, (item) => this.listRow(t, item, askKey(item) === askKey(chosen.item))),
+            ),
         )
         .child(
           v_flex()
@@ -587,103 +587,248 @@ export default class Hub extends View {
     ]
   }
 
-  automationRow(t: Theme, automation: HubAutomation, groups: readonly ProjectGroup[], index: number): Element {
-    const id = `${automation.environmentId}-${automation.automationId}`
-    const busy = this.busy.has(`${automation.environmentId}:${automation.automationId}`)
+  autoRow(t: Theme, automation: HubAutomation, on: boolean, wide: boolean): Element {
+    const name = div()
+      .truncate()
+      .text_size(BODY)
+      .text_color(automation.status === "done" ? t.muted : t.foreground)
+      .child(automation.name)
+
+    const meta = div().truncate().text_size(META).text_color(t.dim).child(automationMeta(automation, Date.now()))
+
+    return button(`automation-${automation.automationId}`, controlName(on ? "Close" : "Show", automation.name))
+      .w_full()
+      .px(CARD_INSET_X)
+      .py(LIST_ROW_Y)
+      .rounded(RADIUS)
+      .border(1)
+      .border_color(on ? t.border : CLEAR)
+      .cursor_pointer()
+      .when(on, (el) => el.bg(t.selected))
+      .when(!on, (el) => el.hover((s) => s.bg(t.hover)))
+      .on_click((_e, cx) => {
+        this.selectedAutomation = on ? null : autoKey(automation)
+        cx.notify()
+      })
+      .when(!wide, (el) => el.flex_col().items_start().gap(2).child(name).child(meta))
+      .when(wide, (el) =>
+        el
+          .flex_row()
+          .items_center()
+          .gap(CARD_INSET_X)
+          .child(name.w(LIST_WIDTH).flex_none())
+          .child(div().flex_1().min_w(0).truncate().text_size(META).text_color(t.dim).child(actionText(automation)))
+          .child(meta.flex_none()),
+      )
+  }
+
+  autoActions(t: Theme, automation: HubAutomation, group: ProjectGroup | null, creator: Creator | null): Element {
+    const busy = this.busy.has(autoKey(automation))
     const paused = automation.status === "paused"
+    const opens = creator?.opens ?? null
 
     const toggle: { label: string; step: AutomationStep } = paused
       ? { label: "Resume", step: "resume" }
       : { label: "Pause", step: "pause" }
 
-    const project = projectLabel(automation.projectId, automation.environmentId, groups)
-
     return h_flex()
-      .id(`automation-${id}`)
-      .h(TABLE_ROW)
-      .px(CARD_INSET_X)
-      .gap(COLUMN_GAP)
-      .items_center()
-      .text_size(META)
-      .when(index > 0, (el) => el.border_t(1).border_color(t.border))
-      .child(
-        v_flex()
-          .flex_1()
-          .min_w(0)
-          .gap(2)
-          .child(div().truncate().text_size(BODY).text_color(t.foreground).child(automation.name))
-          .child(
-            div()
-              .truncate()
-              .text_color(t.dim)
-              .child(`${project} · ${actionText(automation)}`),
+      .gap(INLINE_GAP_TIGHT)
+      .when(automation.status !== "done", (el) =>
+        el.child(
+          actionPill(
+            t,
+            `automation-toggle-${automation.automationId}`,
+            controlName(toggle.label, automation.name),
+            toggle.label,
+            false,
+            busy,
+            (cx) => this.step(toggle.step, automation, cx),
           ),
+        ),
       )
-      .child(div().w(TRIGGER_WIDTH).flex_none().truncate().text_color(t.muted).child(triggerLabel(automation.trigger)))
       .child(
-        div()
-          .w(STATUS_WIDTH)
-          .flex_none()
-          .text_color(automation.status === "active" ? t.foreground : t.dim)
-          .child(STATUS_TEXT.get(automation.status) ?? automation.status),
+        actionPill(
+          t,
+          `automation-run-${automation.automationId}`,
+          controlName("Run now", automation.name),
+          "Run now",
+          false,
+          busy || automation.status === "done",
+          (cx) => this.step("run", automation, cx),
+        ),
       )
-      .child(div().w(NEXT_WIDTH).flex_none().text_color(t.muted).child(nextRun(automation, Date.now())))
-      .child(
-        h_flex()
-          .w(ACTIONS_WIDTH)
-          .flex_none()
-          .gap(INLINE_GAP_TIGHT)
-          .justify_end()
-          .when(automation.status !== "done", (el) =>
-            el.child(
-              actionPill(
-                t,
-                `automation-toggle-${id}`,
-                controlName(toggle.label, automation.name),
-                toggle.label,
-                false,
-                busy,
-                (cx) => this.step(toggle.step, automation, cx),
-              ),
-            ),
-          )
-          .child(
-            actionPill(
-              t,
-              `automation-run-${id}`,
-              controlName("Run now", automation.name),
-              "Run now",
-              false,
-              busy || automation.status === "done",
-              (cx) => this.step("run", automation, cx),
-            ),
+      .when(group !== null && opens !== null, (el) =>
+        el.child(
+          actionPill(
+            t,
+            `automation-open-${automation.automationId}`,
+            controlName("Open the session that created", automation.name),
+            "Open creator session",
+            false,
+            false,
+            (cx) => openSessionOrStart(group!, opens!, cx),
           ),
+        ),
       )
   }
 
-  automation(t: Theme, data: HubData, groups: readonly ProjectGroup[]): Element[] {
+  autoDetail(t: Theme, state: VibestState, group: ProjectGroup | null, automation: HubAutomation): Element {
+    const now = Date.now()
+    const machine = environmentName(environmentPlace(state, automation.environmentId), "This machine")
+    const id = automation.automationId
+    const action = automation.action
+    const creator = creatorOf(automation, group)
+    const target = targetText(automation, creator)
+
+    const prose = (key: string, text: string): Element =>
+      div()
+        .text_size(BODY)
+        .text_color(t.foreground)
+        .child(TextView.markdown(key, text).raw_html(false).selectable(true))
+
+    const block = (key: string, text: string, language = ""): Element =>
+      v_flex()
+        .id(`${key}-scroll`)
+        .max_h(CODE_MAX)
+        .overflow_y_scroll()
+        .child(prose(key, fenced(text, language)))
+
+    const line = (text: string): Element => div().text_size(BODY).text_color(t.foreground).child(text)
+    const note = (text: string): Element => div().text_size(META).text_color(t.dim).child(text)
+
+    const when = [
+      `${triggerLabel(automation.trigger)} · ${automation.timeZone}`,
+      automation.status === "active"
+        ? `${automation.retryAt === undefined ? "Next run" : "Next retry"} ${nextRun(automation, now)}`
+        : null,
+      automation.expiresAt === undefined ? null : `Ends ${new Date(automation.expiresAt).toLocaleString()}`,
+    ].filter((part) => part !== null)
+
+    const lastRun =
+      automation.lastRunAt === undefined
+        ? "Hasn't run yet"
+        : `${ago(automation.lastRunAt, now)}${automation.lastOutcome ? ` · ${automation.lastOutcome}` : ""}`
+
+    const whatItDoes =
+      action.type === "prompt"
+        ? this.part(t, "Prompt", prose(`automation-prompt-${id}`, action.prompt))
+        : this.part(
+            t,
+            "Code",
+            v_flex()
+              .gap(INLINE_GAP)
+              .when(action.codeFile !== undefined, (el) => el.child(note(action.codeFile!)))
+              .child(block(`automation-code-${id}`, action.code, "js"))
+              .when(action.codeArgs !== undefined, (el) =>
+                el
+                  .child(note("Arguments"))
+                  .child(block(`automation-args-${id}`, JSON.stringify(action.codeArgs, null, 2), "json")),
+              ),
+          )
+
+    return raisedSurface(t, v_flex().flex_1().min_w(0))
+      .p(CARD_INSET_X * 2)
+      .gap(SECTION_GAP * 2)
+      .child(
+        v_flex()
+          .gap(INLINE_GAP)
+          .child(
+            h_flex()
+              .gap(INLINE_GAP)
+              .items_center()
+              .text_size(META)
+              .text_color(t.dim)
+              .when(group !== null, (el) => el.child(this.tiles.tile(group!, null, t.background)))
+              .child(
+                div()
+                  .flex_1()
+                  .min_w(0)
+                  .truncate()
+                  .child(
+                    `${group?.label ?? "Unknown project"} · ${machine} · ${STATUS_TEXT.get(automation.status) ?? automation.status}`,
+                  ),
+              )
+              .child(
+                iconButton(t, "automation-close", "x", "Close details", (cx) => {
+                  this.selectedAutomation = null
+                  cx.notify()
+                }),
+              ),
+          )
+          .child(div().text_size(SECTION).font_semibold().text_color(t.foreground).child(automation.name))
+          .child(this.autoActions(t, automation, group, creator)),
+      )
+      .child(this.part(t, "When", v_flex().gap(2).children(when.map(line))))
+      .when(target !== null, (el) => el.child(this.part(t, "Where", line(target!))))
+      .child(whatItDoes)
+      .child(
+        this.part(
+          t,
+          "Last run",
+          v_flex()
+            .gap(INLINE_GAP)
+            .child(line(lastRun))
+            .child(note(runCounts(automation)))
+            .when(automation.lastOutput !== undefined && automation.lastOutput !== "", (el) =>
+              el.child(block(`automation-output-${id}`, automation.lastOutput!)),
+            ),
+        ),
+      )
+      .when(automation.state !== undefined, (el) =>
+        el.child(
+          this.part(
+            t,
+            "Saved state",
+            block(`automation-state-${id}`, JSON.stringify(automation.state, null, 2), "json"),
+          ),
+        ),
+      )
+      .when(creator !== null && creator.opens === null, (el) =>
+        el.child(this.part(t, "Created by", line(`${creator!.name} · can't be opened`))),
+      )
+      .child(note(`Created ${ago(automation.createdAt, now)} · ${id}`))
+  }
+
+  automation(t: Theme, data: HubData, state: VibestState, groups: readonly ProjectGroup[]): Element[] {
     if (data.automations.length === 0)
       return [this.quiet(t, "No automations yet. Agents create them with vibest automation.")]
 
-    const head = h_flex()
-      .h(TABLE_HEAD)
-      .px(CARD_INSET_X)
-      .gap(COLUMN_GAP)
-      .items_center()
-      .text_size(META)
-      .text_color(t.dim)
-      .border_b(1)
-      .border_color(t.border)
-      .child(div().flex_1().min_w(0).child("Title"))
-      .child(div().w(TRIGGER_WIDTH).flex_none().child("Trigger"))
-      .child(div().w(STATUS_WIDTH).flex_none().child("Status"))
-      .child(div().w(NEXT_WIDTH).flex_none().child("Next run"))
-      .child(div().w(ACTIONS_WIDTH).flex_none())
+    const sections = groupByProject(automationsInOrder(data.automations), groups)
+    const items = sections.flatMap((section) => section.items.map((item) => ({ item, group: section.group })))
+
+    const chosen = items.find(({ item }) => autoKey(item) === this.selectedAutomation) ?? null
 
     return [
-      raisedSurface(t, v_flex().overflow_hidden())
-        .child(head)
-        .children(data.automations.map((automation, index) => this.automationRow(t, automation, groups, index))),
+      h_flex()
+        .w_full()
+        .flex_1()
+        .min_h(0)
+        .items_start()
+        .gap(SECTION_GAP * 2)
+        .child(
+          v_flex()
+            .id("automation-list")
+            .when(chosen === null, (el) => el.flex_1().min_w(0))
+            .when(chosen !== null, (el) => el.w(LIST_WIDTH).flex_none())
+            .h_full()
+            .overflow_y_scroll()
+            .pb(PAGE_X)
+            .child(
+              this.sectionList(t, sections, (item) => this.autoRow(t, item, item === chosen?.item, chosen === null)),
+            ),
+        )
+        .when(chosen !== null, (el) =>
+          el.child(
+            v_flex()
+              .id("automation-detail")
+              .flex_1()
+              .min_w(0)
+              .h_full()
+              .overflow_y_scroll()
+              .pb(PAGE_X)
+              .child(this.autoDetail(t, state, chosen!.group, chosen!.item)),
+          ),
+        ),
     ]
   }
 
@@ -696,14 +841,14 @@ export default class Hub extends View {
 
     if (page === "attention") return this.attention(t, data, state, groups)
 
-    return this.automation(t, data, groups)
+    return this.automation(t, data, state, groups)
   }
 
   render(): Element {
     const t = themeColors()
     const page = hubPage() ?? "attention"
     const copy = PAGE_COPY.get(page)!
-    const state = this.watch.state
+    const state = this.feed.state
 
     if (!checking()) followView()
 
@@ -718,43 +863,20 @@ export default class Hub extends View {
 
     const blurb = div().flex_none().text_size(BODY).text_color(t.dim).child(copy.description)
 
-    const body =
-      page === "attention"
-        ? h_flex()
-            .flex_1()
-            .min_h(0)
-            .justify_center()
-            .px(PAGE_X)
-            .pt(PAGE_TOP)
-            .child(
-              v_flex()
-                .w_full()
-                .h_full()
-                .gap(SECTION_GAP * 2)
-                .child(blurb)
-                .children(this.content(t, page, this.hub.data, state)),
-            )
-        : v_flex()
-            .id("hub-page")
-            .flex_1()
-            .min_h(0)
-            .overflow_y_scroll()
-            .child(
-              h_flex()
-                .w_full()
-                .flex_none()
-                .justify_center()
-                .px(PAGE_X)
-                .pt(PAGE_TOP)
-                .pb(PAGE_TOP)
-                .child(
-                  v_flex()
-                    .w_full()
-                    .gap(SECTION_GAP * 2)
-                    .child(blurb)
-                    .children(this.content(t, page, this.hub.data, state)),
-                ),
-            )
+    const body = h_flex()
+      .flex_1()
+      .min_h(0)
+      .justify_center()
+      .px(PAGE_X)
+      .pt(PAGE_TOP)
+      .child(
+        v_flex()
+          .w_full()
+          .h_full()
+          .gap(SECTION_GAP * 2)
+          .child(blurb)
+          .children(this.content(t, page, this.hub.data, state)),
+      )
 
     const sidebarHidden = Boolean(findNode(liveLayout(), "sidebar")?.hidden)
     const inset = barInset(sidebarHidden)

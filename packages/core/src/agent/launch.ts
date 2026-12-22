@@ -66,8 +66,6 @@ export const sessionCommand = Effect.fn("sessionCommand")(function* <E, R>(input
   readonly harness: HarnessId
   readonly agent: string
   readonly projectId: string
-  readonly root: string
-  readonly worktree?: string | undefined
   readonly systemPrompt?: string | undefined
   readonly provider: string | null
   readonly model: string | null
@@ -147,7 +145,6 @@ export const sessionCommand = Effect.fn("sessionCommand")(function* <E, R>(input
         : saved.firstInput)
 
   const launchInput = {
-    worktreeDir: input.worktree ?? input.root,
     projectDir: layout.project(saved.projectId),
     scratchpadDir,
     systemPrompt: promptText,
@@ -156,7 +153,6 @@ export const sessionCommand = Effect.fn("sessionCommand")(function* <E, R>(input
     harnessSessionId: saved.harnessSessionId,
     resume: saved.harnessSessionId !== null,
     pluginDir,
-    vibestArgv: vibest,
     env: commandEnv,
   }
 

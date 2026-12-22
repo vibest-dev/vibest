@@ -9,7 +9,7 @@ From omac's `daemon.ts`, `drain.ts`, `replace.ts` (copied): a start lock held by
 `vibestd.json`; any caller's command starts vibestd, the user's or an agent's: the CLI starts it with the
 caller's environment minus what a session carries (`SESSION_ENV_KEYS` in `packages/schema/src/caller-env.ts`, generated
 into Go as `sock.SessionEnvKeys`) and the harness markers, so vibestd never runs as an agent (`api.ServerEnv`). A
-sandbox the caller runs in is a process limit, not an environment variable, and is inherited all the same. `vibest server restart` replaces it only after `y` on a terminal or with `--yes`, `vibest upgrade` without asking, while agents keep running: the old
+sandbox the caller runs in is a process limit, not an environment variable, and is inherited all the same. `vibest server restart` replaces it only after yes or Enter on a terminal, or with `--yes`, `vibest upgrade` without asking, while agents keep running: the old
 one refuses new changes with `ServerStopping`, drains its own operations (admitted requests, deliveries, launches,
 archives; `core/drain.ts`) for up to 5 s, and leaves pending Messages in sqlite for the next one. Drain counts
 vibestd operations, not agent lifetimes. While it drains, only a settlement of work already started is admitted;
@@ -31,8 +31,8 @@ undecodable reply, or none, is a hint and Ping decides. The client waits 55 s fo
 proof it exited, so the new vibestd waits for the lock, boundedly. With `--version` (15 s) and the new start, a
 replacement ends in about two minutes whatever the other side does, not counting the wait for the yes.
 
-Every start of vibestd (`vibest server start`, the auto-start of a CLI or a harness plugin, the new vibestd of a replacement)
-starts `libexec/vibestd` with no arguments in the background (`StartServer` in `go/api`; a harness plugin's auto-start runs `vibest server start` through `spawnServer`), appends that process's standard output and error to `vibestd.log`, and waits until it answers Ping.
+Every start of vibestd (`vibest server start`, the auto-start of a CLI, the new vibestd of a replacement)
+starts `libexec/vibestd` with no arguments in the background with `/` as its working directory (`StartServer` in `go/api`), appends that process's standard output and error to `vibestd.log`, and waits until it answers Ping.
 vibestd (and `vibest server --foreground`) starts with the environment of the shell that started it minus the variables `go/harnessdetect` reads to detect a harness or its host (`CLAUDECODE`, `CLAUDE_CODE_SESSION_ID`, `CURSOR_CONVERSATION_ID`, `CONDUCTOR_SESSION_ID` and the like), so nothing it starts (an MCP server, a runtime server, a harness pane) believes it runs inside the session of the harness whose terminal started vibestd.
 vibestd is then adopted by launchd on macOS, and on Linux by the nearest subreaper (such as `systemd --user`) or
 init, so a long-lived caller such as a Pi process never leaves it a zombie. A process is exited for vibest (`liveness`) when `kill(pid, 0)` fails or it is a
@@ -81,40 +81,37 @@ the client, which watches Ping. Each vibestd has its own plugin registry (a serv
 Db and Runtimes depend on, so a commit is visible to whoever subscribed first. The services form one graph
 (`packages/server/src/app.ts`, see [architecture §5](architecture.md#5-service-composition)): a service is built after
 every node in its `deps`, and the nodes the host supplies are replacements, so vibestd and the tests compile the
-same graph. The RPC and HTTP servers list the whole services group (`packages/server/src/services.ts`) in their
+same graph. The HTTP server and the TCP listener list the whole services group (`packages/server/src/services.ts`) in their
 `deps`, so the socket and the HTTP port bind only after every service is built, whatever the order of the roots.
 
 ## Admission while draining
 
-Changes are counted at the RPC and HTTP entry until they end, failed or interrupted ones too, and refused once a
-`server.stop` drains (`ServerStopping` over RPC, 503 over HTTP), except settlements of work already handed out: a
-hook's execution start (`Prompt`) or execution end (`ExecutionEnd`) and an inbox ack. While it drains these are still admitted;
+Changes are counted at the HTTP entry until they end, failed or interrupted ones too, and refused once a
+`server.stop` drains (`ServerStopping`, 503), except the reports of work already handed out: an
+execution's start (`hook.prompt`) and its end (`hook.executionEnd`). While it drains these are still admitted;
 after the Stop is accepted they are refused too. Refused while draining, a run's first execution would never show its
 pickup proof (its launch then holds the drain open) and an execution end would lose its result. An execution end is one
-transaction that writes the execution's `session.execution.completed` with its reply, without the session lock; a write that fails fails the request, so the caller sees a
-failure, not a silent retry. An execution start is written once, when the hook arrives, without the session's lock (held through a send's whole
-confirm): `prompt` accepts the open execution, so the pending send sees its pickup proof while it still waits.
+transaction that writes how the execution ended (completed, failed or interrupted) with its reply, without the session lock; a write that fails fails the request, so the caller sees a
+failure, not a silent retry. An execution start is written once, when the hook arrives, also without the session's lock.
 
 ## Session requests
 
-Middleware checks caller and protocol headers before a handler runs and never calls
-`client.annotate`, so a later request on the same socket starts clean. A session's project is the one on its row; a
-`vibest-project-id` that names another is refused, over RPC as over HTTP. The integration version
+Middleware checks the caller and protocol headers of each request before its handler runs. A session's project is the one on its row; a
+`vibest-project-id` that names another is refused. The integration version
 and protocol a session's request carries are recorded on its row when they changed, whether or not the protocol
 matches and before the protocol check, so an agent left on an old integration is known and a restart of the agents (`vibest upgrade`, `vibest server restart`) moves
 it onto this one (it stops the process and, when an execution was open, queues a continue input; Dispatch resumes the same harness session with it, or with the next message); the `vibest` CLI an agent runs sends no plugin version and records nothing. The harness session id (`harness_session_id`) is taken
 from the session's own harness only, latest wins (a `/clear` changes it): a process of another harness under the same
-session id (an old entry session after a switch) changes nothing. ACCESS roles: `open` (protocol only), `session` (a
-session with an inbox), `agent` (a session or the command line), `owner` (the session that started the target, or the command
-line; a forwarded call from another environment passes the same rule for the session that made it) and `self` (a session's
-own terminal for its own id, or the command line at the Project root for its entry session, its start after a restart).
+session id (an old harness after a switch) changes nothing. ACCESS roles: `open` (protocol only), `session` (a
+session with an inbox), `agent` (a session or the user), `owner` (the session that started the target, or the user; a
+forwarded call from another environment passes the same rule for the session that made it), `user` (no session), `cli` (the
+command line) and `remote` (another environment).
 A session sends only to sessions it has a directed link to (`session_edge`, initialized bidirectionally with its creator
 and extended with `vibest run --from/--to/--with` or `vibest session link`, never to itself); when the creator it names has ended,
 vibestd hands the message to the nearest session above it that is still running, locally or back to its origin, and when none
-is left the send is refused (the user reads the last reply). It manages (interrupts, removes) the sessions whose nearest
-living creator it is. One entry session per Project: every start passes one check that holds the
-Project's lock through the launch, as a stop does, so two starts at once cannot both pass; the check fails open
-(nothing running) when the runtime cannot be reached or cannot tell, and an entry session that `vibest upgrade` is
-restarting counts as running. A stop of an entry session that is restarting is refused rather than waited for, since its
-next harness starts in seconds. An entry session's working directory places it only in a Project without a directory;
-otherwise it starts sessions in its own Project wherever its shell is.
+is left the send is refused (the user reads the last reply). It manages (interrupts, stops, archives) the sessions whose nearest
+living creator it is.
+
+A Project may have several root sessions. Opening one holds the Project's lock while it checks and records the start, so two reopens of the
+same session at once cannot both pass the check that it does not already run elsewhere. The check fails open (nothing
+running) when the runtime cannot be reached or cannot tell.
