@@ -1,36 +1,19 @@
-import { PrivateFile } from "@vibest/core/effect/private-file"
 import { Config, Duration, Effect, FileSystem, Match, Option, Path, Predicate, Schema, Stream } from "effect"
 import { ChildProcess, ChildProcessSpawner } from "effect/process"
 
 export * as NpxResolver from "./npx-resolver.ts"
 
-const CACHE_VERSION = 3
 const FORCE_CACHE_TIMEOUT = Duration.seconds(30)
 const NPM_CONFIG_TIMEOUT = Duration.seconds(5)
 
 const EXACT_PACKAGE_SPEC_RE =
   /^((?:@[^/@]+\/)?[^/@]+)@=?[vV]?(\d+\.\d+\.\d+(?:-[0-9A-Za-z][0-9A-Za-z.-]*)?(?:\+[0-9A-Za-z][0-9A-Za-z.-]*)?)$/
 
-const NpxCacheEntrySchema = Schema.Struct({
-  resolvedBin: Schema.String,
-  isJs: Schema.Boolean,
-})
-
-type NpxCacheEntry = typeof NpxCacheEntrySchema.Type
-
-const NpxCacheSchema = Schema.Struct({
-  version: Schema.Literal(CACHE_VERSION),
-  entries: Schema.Record(Schema.String, NpxCacheEntrySchema),
-})
-
-type NpxCache = typeof NpxCacheSchema.Type
-
 const PackageJsonSchema = Schema.Struct({
   bin: Schema.optional(Schema.Union([Schema.String, Schema.Record(Schema.String, Schema.String)])),
   version: Schema.optional(Schema.String),
 })
 
-const decodeNpxCache = Schema.decodeUnknownOption(Schema.fromJsonString(NpxCacheSchema))
 const decodePackageJson = Schema.decodeUnknownOption(Schema.fromJsonString(PackageJsonSchema))
 
 export interface NpxResolution {
@@ -42,10 +25,7 @@ export interface NpxResolution {
 export interface ResolveOptions {
   readonly command: string
   readonly args: ReadonlyArray<string>
-  readonly vibestHome: string
-  readonly npmCacheDir?: string | undefined
   readonly spawner?: ChildProcessSpawner.ChildProcessSpawner["Service"] | undefined
-  readonly populateOnMiss?: boolean | undefined
 }
 
 interface ParsedInvocation {
@@ -270,7 +250,7 @@ const resolveFromNpmCache = (
   cacheDir: string,
   packageSpec: ExactPackageSpec,
   binName?: string,
-): Effect.Effect<NpxCacheEntry | undefined> =>
+): Effect.Effect<Pick<NpxResolution, "binPath" | "isJs"> | undefined> =>
   Effect.gen(function* () {
     const packageDir = yield* findCachedPackageDir(fs, path, cacheDir, packageSpec)
 
@@ -316,31 +296,33 @@ const resolveFromNpmCache = (
 
     const linkExists = binLink !== undefined ? yield* fs.exists(binLink).pipe(Effect.orElseSucceed(() => false)) : false
 
-    let resolvedBin =
+    let binPath =
       linkExists && binLink !== undefined ? yield* fs.realPath(binLink).pipe(Effect.orElseSucceed(() => "")) : ""
 
-    if (!resolvedBin) {
-      resolvedBin = path.resolve(packageDir, binRel)
-      const binExists = yield* fs.exists(resolvedBin).pipe(Effect.orElseSucceed(() => false))
+    if (!binPath) {
+      binPath = path.resolve(packageDir, binRel)
+      const binExists = yield* fs.exists(binPath).pipe(Effect.orElseSucceed(() => false))
 
       if (!binExists) return undefined
     }
 
-    const isJs = yield* detectJsBinary(fs, path, resolvedBin)
+    const isJs = yield* detectJsBinary(fs, path, binPath)
 
-    return { resolvedBin, isJs }
+    return { binPath, isJs }
   })
 
 const detectNpmCacheDir = (
+  fs: FileSystem.FileSystem,
+  path: Path.Path,
   spawner: ChildProcessSpawner.ChildProcessSpawner["Service"] | undefined,
-  override?: string,
 ): Effect.Effect<string | undefined> =>
   Effect.gen(function* () {
-    if (override) return override
-
     const fromEnv = yield* Config.String("NPM_CONFIG_CACHE").pipe(Config.withDefault(""), Effect.orDie)
 
     if (fromEnv) return fromEnv
+    const standard = path.join(yield* Config.String("HOME").pipe(Effect.orDie), ".npm")
+
+    if (yield* fs.exists(path.join(standard, "_npx")).pipe(Effect.orElseSucceed(() => false))) return standard
 
     if (!spawner) return undefined
 
@@ -378,33 +360,6 @@ const detectNpmCacheDir = (
       Effect.orElseSucceed(() => undefined),
     )
   })
-
-const cacheFilePath = (path: Path.Path, vibestHome: string): string =>
-  path.join(vibestHome, "cache", "npx-bin-cache.json")
-
-const loadCache = (
-  fs: FileSystem.FileSystem,
-  path: Path.Path,
-  vibestHome: string,
-): Effect.Effect<NpxCache | undefined> =>
-  fs.readFileString(cacheFilePath(path, vibestHome)).pipe(
-    Effect.map((raw) => Option.getOrUndefined(decodeNpxCache(raw))),
-    Effect.orElseSucceed(() => undefined),
-  )
-
-const saveCacheEntry = (
-  fs: FileSystem.FileSystem,
-  path: Path.Path,
-  vibestHome: string,
-  key: string,
-  entry: NpxCacheEntry,
-): Effect.Effect<void> =>
-  Effect.gen(function* () {
-    const file = cacheFilePath(path, vibestHome)
-    const existing = yield* loadCache(fs, path, vibestHome)
-    const entries = { ...existing?.entries, [key]: entry }
-    yield* PrivateFile.writeAtomic(fs, path, file, JSON.stringify({ version: CACHE_VERSION, entries }, null, 2))
-  }).pipe(Effect.ignore)
 
 const populateNpmCache = (
   packageSpec: string,
@@ -446,34 +401,17 @@ export const resolve = Effect.fn("NpxResolver.resolve")(function* (
   const packageSpec = parseExactPackageSpec(parsed.packageSpec)
 
   if (!packageSpec) return undefined
-  const cacheKey = JSON.stringify([options.command, parsed.packageSpec, parsed.binName ?? ""])
-  const cache = yield* loadCache(fs, path, options.vibestHome)
-  const cached = cache?.entries[cacheKey]
-
-  if (cached && (yield* fs.exists(cached.resolvedBin).pipe(Effect.orElseSucceed(() => false)))) {
-    return { binPath: cached.resolvedBin, extraArgs: parsed.extraArgs, isJs: cached.isJs }
-  }
-
-  const npmCacheDir = yield* detectNpmCacheDir(options.spawner, options.npmCacheDir)
+  const npmCacheDir = yield* detectNpmCacheDir(fs, path, options.spawner)
 
   if (!npmCacheDir) return undefined
-  const resolved = yield* resolveFromNpmCache(fs, path, npmCacheDir, packageSpec, parsed.binName)
+  const lookup = resolveFromNpmCache(fs, path, npmCacheDir, packageSpec, parsed.binName)
+  const cached = yield* lookup
 
-  if (resolved) {
-    yield* saveCacheEntry(fs, path, options.vibestHome, cacheKey, resolved)
-
-    return { binPath: resolved.resolvedBin, extraArgs: parsed.extraArgs, isJs: resolved.isJs }
-  }
-
-  if (options.populateOnMiss === false) return undefined
+  if (cached) return { ...cached, extraArgs: parsed.extraArgs }
   yield* populateNpmCache(parsed.packageSpec, options.spawner)
+  const installed = yield* lookup
 
-  const afterInstall = yield* resolveFromNpmCache(fs, path, npmCacheDir, packageSpec, parsed.binName)
-
-  if (!afterInstall) return undefined
-  yield* saveCacheEntry(fs, path, options.vibestHome, cacheKey, afterInstall)
-
-  return { binPath: afterInstall.resolvedBin, extraArgs: parsed.extraArgs, isJs: afterInstall.isJs }
+  return installed && { ...installed, extraArgs: parsed.extraArgs }
 })
 
 export const rewriteCommand = Effect.fn("NpxResolver.rewriteCommand")(function* (
