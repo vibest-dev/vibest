@@ -350,8 +350,8 @@ Delivery follows omac `inbox.ts` and `sessions.ts` (copied):
   then, or opens one, and answers its id, which the integration's end report names. A prompt typed while a batch is
   claimed is an ordinary prompt and opens its own execution. A claim not accepted within the confirmation timeout of
   the session being idle ends in a `not_started` execution that holds its rows (still `delivering`) with the usual
-  notice; vibestd does the same at start to every claim it finds. A refused submit is reported by the claim's ids, and
-  vibestd types that batch into the terminal once. A
+  notice; vibestd does the same at start to every claim it finds. A refused submit is reported by the claim's ids:
+  vibestd returns the batch to the queue and types one wake line, or nothing while the prompt box holds a draft (S86). A
   process vibest starts, whatever its delivery, takes its first message in its launch argv (a new session's task, or the
   queued messages that resume a session with no process); pull and type are only for a process already running.
 - **Into a subagent** through herdr `agent.prompt`, text unchanged, then confirmed: within 8 s the state
@@ -762,7 +762,7 @@ Copied from omac `db.ts`, on the four tables of `schema.md`:
 - Not stored: worktree branches and dirty state (asked from git), herdr panes and states (asked from herdr).
 - Events reach the reactions through one in-memory Bus (`core/bus.ts`): the Bus itself appends facts (`Bus.publish` inside `Bus.transaction`), applies each through the projector its domain registered
   (`bus.project`, from `project/`, `session/` and `remote/` `projector.ts`) and publishes a committed transaction's facts
-  in seq order, and observations the schema does not store (signals: `terminal.*`, `runtime.changed`, `session.changed`, `project.changed`) are published only. `bus.subscribe(definitions)` enqueues only the requested types, in publish order across them; `bus.subscribe()` takes every event. A waiter subscribes before
+  in seq order, and observations the schema does not store (signals: `terminal.*`, `runtime.changed`, `session.changed`, `session.git.changed`, `project.changed`) are published only. `bus.subscribe(definitions)` enqueues only the requested types, in publish order across them; `bus.subscribe()` takes every event. A waiter subscribes before
   the action whose consequence it waits for (`awaitEvent` before its first look), so an event in between is not lost.
   The Reactor (`core/reactor.ts`, a scoped constructor each reacting service calls: `reactor.on([definitions], handler)` hands the handler the typed event) knows events, not sessions or projects: each handler runs in a fiber of its own, a
   failing one is logged and stops nothing else, and none depends on the order events arrive in. Each re-derives what
@@ -995,7 +995,7 @@ works on day one.
 | Capability     | Adapter provides                                                                                                                                                                         | Fallback                            |
 | -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------- |
 | Launch         | arguments for model, autonomy level, and initial prompt; startup dialogs to answer (trust prompts)                                                                                       | definition `arguments` as given     |
-| Environment    | variables the CLI needs to load vibest's plugin; the caller's `--env` overrides one of the same name, and `VIBEST_*` overrides both                                                      | none                                |
+| Environment    | variables the CLI needs to load vibest's plugin; the start command sets them last, so they override the same variable from the caller's `--env`, and `VIBEST_*` overrides `--env` too    | none                                |
 | Instructions   | the native channel (system prompt flag, instruction file, skill or extension)                                                                                                            | sent as the first prompt            |
 | Command access | how `vibest` commands run without an approval prompt (`run`, `send`, … for the entry session; `report` for subagents)                                                                    | the user approves once              |
 | Resume         | arguments to resume a conversation from herdr's `agent_session` reference                                                                                                                | start fresh with a handoff summary  |

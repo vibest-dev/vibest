@@ -8,6 +8,7 @@ import { PlatformNode } from "../effect/platform.ts"
 import { logFailure } from "../reactor.ts"
 import { Session } from "../session.ts"
 import { SessionStore } from "../session/store.ts"
+import { WorktreeLocation } from "../worktree/location.ts"
 import { ProjectStore } from "./store.ts"
 
 export * as ProjectArchive from "./archive.ts"
@@ -17,6 +18,7 @@ export const make = Effect.gen(function* () {
   const sessionStore = yield* SessionStore.Service
   const sessions = yield* Session.Service
   const automations = yield* AutomationService.Service
+  const location = yield* WorktreeLocation.Service
   const fs = yield* FileSystem.FileSystem
   const path = yield* Path.Path
 
@@ -48,7 +50,8 @@ export const make = Effect.gen(function* () {
       })
 
     const archivedSessions = unarchived.map((row) => row.id)
-    const keptWorktrees: Array<string> = []
+    const directory = yield* projectStore.projectDirectory(projectId)
+    const kept = new Map<string, Project.Archived["keptWorktrees"][number]>()
 
     for (const id of archivedSessions) {
       const outcome = yield* sessions.archive(id, { yes: options.force === true || options.sweep === true }).pipe(
@@ -61,7 +64,9 @@ export const make = Effect.gen(function* () {
         ),
       )
 
-      if (outcome?.worktree === "kept") keptWorktrees.push(outcome.path)
+      if (outcome.worktree === "kept" && (yield* location.managed(outcome.path, directory)))
+        kept.set(outcome.path, { sessionId: id, path: outcome.path, reasons: outcome.reasons })
+      else kept.delete(outcome.path)
     }
 
     const pausedAutomations = yield* pauseAutomations(projectId)
@@ -70,7 +75,7 @@ export const make = Effect.gen(function* () {
     return {
       projectId,
       archivedSessionIds: archivedSessions,
-      keptWorktrees,
+      keptWorktrees: [...kept.values()],
       pausedAutomationIds: pausedAutomations,
     }
   })
@@ -127,6 +132,7 @@ export const node = LayerNode.make({
     SessionStore.node,
     Session.node,
     AutomationService.node,
+    WorktreeLocation.node,
     PlatformNode.fileSystem,
     PlatformNode.path,
   ],

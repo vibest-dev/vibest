@@ -235,8 +235,8 @@ func projectArchive(m *Matches) int {
 			return 1, err
 		}
 		var notices []string
-		for _, worktree := range archived.KeptWorktrees {
-			notices = append(notices, "kept "+worktree+": it has changes; remove it yourself once you no longer need them")
+		for _, kept := range archived.KeptWorktrees {
+			notices = append(notices, kept.Path+": "+strings.Join(kept.Reasons, "; ")+"; once that is resolved, run vibest archive "+kept.SessionId+" again to remove it")
 		}
 		return printThenNotice(data, notices)
 	})
