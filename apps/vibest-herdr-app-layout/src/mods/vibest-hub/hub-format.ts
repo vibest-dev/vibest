@@ -57,9 +57,11 @@ export const nextRun = (automation: HubAutomation, now: number): string => {
 
   if (automation.status !== "active" || at === undefined) return "—"
 
+  if (at <= now) return "Now"
+
   const left = relativeTime(now, at)
 
-  return left === "now" ? "Now" : `in ${left}`
+  return left === "now" ? "in <1m" : `in ${left}`
 }
 
 export const oneLine = (text: string): string => text.replace(/\s+/g, " ").trim()

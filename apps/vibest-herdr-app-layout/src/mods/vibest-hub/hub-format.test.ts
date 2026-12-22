@@ -154,6 +154,8 @@ describe("nextRun", () => {
 
   it("counts down to the retry of a failed run, whose own time has passed", () => {
     expect(nextRun(automation({ nextDueAt: 0, retryAt: 6 * MINUTE }), MINUTE)).toBe("in 5m")
+    expect(nextRun(automation({ nextDueAt: 0, retryAt: MINUTE }), MINUTE / 2)).toBe("in <1m")
+    expect(nextRun(automation({ nextDueAt: 0, retryAt: MINUTE }), MINUTE)).toBe("Now")
   })
 })
 
