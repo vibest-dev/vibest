@@ -138,8 +138,8 @@ started by hand, not on a pull request.
 ## M24. hc for a B with no terminal runtime
 
 After `vibest environment add <name> --ssh <address>` connects, a B that reports no terminal runtime online (hc, herdr or Rex)
-can get hc from A: in a terminal the add asks `<name> has no terminal runtime. Install hc there? [y/N]`, and
-`--install` answers yes without asking, as it does for vibest itself. Yes runs `hc machine add --name <name> --install
+can get hc from A: in a terminal the add asks `<name> has no terminal runtime. Install hc there? [Y/n]`, where
+Enter means yes, and `--install` answers yes without asking, as it does for vibest itself. Yes runs `hc machine add --name <name> --install
 <address>` on A, which copies A's hc there and starts it, so B's hc comes online and A shows B's terminals as in M6.
 A B with a runtime online gets nothing installed, and nothing is ever installed on A. Without a terminal and without
 `--install`, or on a no, the add still succeeds and a note names `hc machine add --name <name> --install <address>`. When

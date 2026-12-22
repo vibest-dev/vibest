@@ -262,7 +262,7 @@ func offerHC(ui Ui, install bool, name, target string, listed api.EnvironmentInf
 		ui.WriteStderr("Note: " + name + " has no terminal runtime, and this machine has no hc to copy there: install herdr-core here with " + hcInstallScript + ", then run " + command)
 		return 0, nil
 	}
-	if !install && (!ui.IsInteractive() || !ui.AskConfirm(name+" has no terminal runtime. Install hc there?", false)) {
+	if !install && (!ui.IsInteractive() || !ui.AskConfirm(name+" has no terminal runtime. Install hc there?", true)) {
 		ui.WriteStderr("Note: " + name + " has no terminal runtime; " + command + " copies this machine's hc there, as vibest environment add " + name + " --ssh " + target + " --install does when adding")
 		return 0, nil
 	}
