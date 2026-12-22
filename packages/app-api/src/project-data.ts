@@ -13,7 +13,7 @@ import {
   type VibestIssue,
 } from "@vibest/state/project-focus"
 import { type ProjectGroup, type ProjectMember, projectGroups } from "@vibest/state/project-groups"
-import type { VibestEnvironment, VibestSession } from "@vibest/state/vibest-model"
+import { isDisconnected, type VibestEnvironment, type VibestSession } from "@vibest/state/vibest-model"
 import { watchState } from "@vibest/state/watch-state"
 import { useMemo } from "react"
 
@@ -268,6 +268,9 @@ export const useAutomations = (): { readonly loading: boolean; readonly automati
     }),
   })
 }
+
+export const useDisconnected = (environmentId: string): boolean =>
+  useLive((state) => isDisconnected(state, environmentId))
 
 export const usePause = () => {
   const { api, notify } = useApp()

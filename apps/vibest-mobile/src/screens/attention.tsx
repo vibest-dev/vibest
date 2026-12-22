@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query"
 import { type QuickReply, quickReplies } from "@vibest/app-api/attention"
 import { useApp } from "@vibest/app-api/context"
-import { type OpenAsk, useOpenAttention, useResolve } from "@vibest/app-api/project-data"
+import { type OpenAsk, useDisconnected, useOpenAttention, useResolve } from "@vibest/app-api/project-data"
 import { useState } from "react"
 import { Pressable, StyleSheet, Text, View } from "react-native"
 
@@ -50,26 +50,33 @@ function ReplyChoice({ reply, disabled, onSend }: { reply: QuickReply; disabled:
 function AskCard({ item }: { item: OpenAsk }) {
   const { api } = useApp()
   const resolve = useResolve()
+  const disconnected = useDisconnected(item.ask.environmentId)
   const [reply, setReply] = useState("")
   const asker = askerOf(item)
 
   const ui = useQuery({
     queryKey: ["attention-ui", item.ask.environmentId, item.ask.attentionId],
     queryFn: () => api.attentionUi(item.ask),
-    enabled: item.ask.ui !== null,
+    enabled: item.ask.ui !== null && !disconnected,
   })
 
   const choices = ui.data === undefined ? [] : quickReplies(ui.data)
-  const answerable = item.ask.sessionId !== null
+  const answerable = item.ask.sessionId !== null && !disconnected
   const send = (message: string) => resolve.mutate({ item: item.ask, message })
 
   return (
     <Section
-      footer={answerable && choices.length > 0 ? "Press and hold a choice to send it." : undefined}
+      footer={
+        disconnected
+          ? "disconnected"
+          : answerable && choices.length > 0
+            ? "Press and hold a choice to send it."
+            : undefined
+      }
       title={asker === null ? item.group.label : `${item.group.label} · ${asker}`}
     >
       <View style={styles.block}>
-        <Body>{item.ask.summary}</Body>
+        <Body tone={disconnected ? "idle" : undefined}>{item.ask.summary}</Body>
         {answerable && choices.length > 0 ? (
           <View style={styles.choices}>
             {choices.map((choice) => (
@@ -86,18 +93,20 @@ function AskCard({ item }: { item: OpenAsk }) {
       {answerable ? (
         <Field label={`Reply to ${asker ?? "the agent"}`} onChange={setReply} placeholder="Reply" value={reply} />
       ) : null}
-      <Row>
-        <Ghost disabled={resolve.isPending} onPress={() => resolve.mutate({ item: item.ask })}>
-          Dismiss
-        </Ghost>
-        {answerable ? (
-          <View style={styles.reply}>
-            <Button disabled={resolve.isPending || reply.trim() === ""} onPress={() => send(reply.trim())}>
-              Reply
-            </Button>
-          </View>
-        ) : null}
-      </Row>
+      {disconnected ? null : (
+        <Row>
+          <Ghost disabled={resolve.isPending} onPress={() => resolve.mutate({ item: item.ask })}>
+            Dismiss
+          </Ghost>
+          {answerable ? (
+            <View style={styles.reply}>
+              <Button disabled={resolve.isPending || reply.trim() === ""} onPress={() => send(reply.trim())}>
+                Reply
+              </Button>
+            </View>
+          ) : null}
+        </Row>
+      )}
     </Section>
   )
 }

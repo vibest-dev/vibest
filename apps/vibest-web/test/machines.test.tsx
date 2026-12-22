@@ -1,7 +1,19 @@
 import { screen, waitFor, within } from "@testing-library/react"
+import userEvent from "@testing-library/user-event"
 import { afterEach, describe, expect, it } from "vitest"
 
-import { connected, issue, PEER, PROJECT, RUNNER, withPeer } from "./fixtures.ts"
+import {
+  ask,
+  automation,
+  connected,
+  environmentUpdated,
+  issue,
+  PEER,
+  peer,
+  PROJECT,
+  RUNNER,
+  withPeer,
+} from "./fixtures.ts"
 import { type Call, mount, type MountOptions } from "./harness.tsx"
 
 const mounted: Array<ReturnType<typeof mount>> = []
@@ -36,18 +48,54 @@ describe("Several machines", () => {
   })
 })
 
+const onTwo = () => {
+  const answers = withPeer()
+
+  answers.set(`GET /api/session@${PEER}`, { data: [], cursor: {}, environments: [] })
+  answers.set(`GET /api/session/status@${PEER}`, {})
+  answers.set(`GET /api/attention@${PEER}`, { data: [], cursor: {} })
+  answers.set(`GET /api/issue@${PEER}`, { data: [issue(7, "Only on m1", "todo", RUNNER)], cursor: {} })
+
+  return answers
+}
+
+describe("A machine that disconnects", () => {
+  it("keeps its requests and automations, marked, with no way to answer or pause them", async () => {
+    const answers = onTwo()
+
+    answers.set(`GET /api/attention@${PEER}`, {
+      data: [{ ...ask, attentionId: "att_000000000009TestTestTestTe", summary: "Peer ask?" }],
+      cursor: {},
+    })
+    answers.set(`GET /api/automation@${PEER}`, {
+      data: [{ ...automation, automationId: "aut_000000000009TestTestTestTe", name: "Peer gate" }],
+      cursor: {},
+    })
+
+    const app = open("/attention", answers)
+
+    await waitForConnection(app)
+    app.push(connected(1))
+    app.push(connected(2, PEER))
+
+    const card = (await screen.findByText("Peer ask?")).closest("[role=alert]") as HTMLElement
+
+    expect(within(card).getByRole("textbox", { name: "Reply" }).hasAttribute("disabled")).toBe(false)
+    app.push(environmentUpdated(3, { ...peer, status: "unreachable" }))
+    expect(await within(card).findByText("disconnected")).toBeDefined()
+    expect(within(card).getByRole("textbox", { name: "Reply" }).hasAttribute("disabled")).toBe(true)
+    expect(within(card).getByRole("button", { name: "Dismiss" }).hasAttribute("disabled")).toBe(true)
+
+    await userEvent.click(screen.getByRole("link", { name: "Automation" }))
+
+    const tile = (await screen.findByText("Peer gate")).closest("[data-slot=tile]") as HTMLElement
+
+    expect(within(tile).getByText("disconnected")).toBeDefined()
+    expect(within(tile).getByRole("button", { name: "Pause" }).hasAttribute("disabled")).toBe(true)
+  })
+})
+
 describe("Machines in the sidebar", () => {
-  const onTwo = () => {
-    const answers = withPeer()
-
-    answers.set(`GET /api/session@${PEER}`, { data: [], cursor: {}, environments: [] })
-    answers.set(`GET /api/session/status@${PEER}`, {})
-    answers.set(`GET /api/attention@${PEER}`, { data: [], cursor: {} })
-    answers.set(`GET /api/issue@${PEER}`, { data: [issue(7, "Only on m1", "todo", RUNNER)], cursor: {} })
-
-    return answers
-  }
-
   it("lists every project once under Projects, with no section per machine", async () => {
     const app = open("/", onTwo())
 
