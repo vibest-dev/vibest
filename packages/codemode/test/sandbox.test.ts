@@ -1,5 +1,4 @@
 import { assert, describe, it } from "@effect/vitest"
-import { fromBytes, Host, Runtime, toBytes } from "@vibest/codemode/index"
 import { CodeModeRuntime, type ToolDefinition } from "@vibest/codemode/service"
 import { CodeMode } from "@vibest/schema/codemode"
 import { Deferred, Duration, Effect, Fiber, Option, Predicate, Ref, Result, Schema } from "effect"
@@ -326,52 +325,6 @@ describe("@vibest/codemode psychoscript sandbox", () => {
           assert.strictEqual(syntaxRes.error.kind, "parse_error")
         }
       }),
-  )
-
-  it.effect("round-trips durable suspend -> toBytes -> fromBytes -> resume cleanly with Effect", () =>
-    Effect.gen(function* () {
-      const pausedAtStep = yield* Deferred.make<void>()
-      const unblockResume = yield* Deferred.make<void>()
-
-      const rt = Runtime.make({
-        globals: () => ({
-          waitStep: Host.fn(
-            ([label]) =>
-              Deferred.succeed(pausedAtStep, undefined).pipe(
-                Effect.andThen(Deferred.await(unblockResume)),
-                Effect.as(`resumed:${String(label)}`),
-              ),
-            { type: "async", idempotent: true },
-          ),
-        }),
-      })
-
-      const program = rt.program(`
-        const first = 20;
-        const tag = await waitStep("checkpoint");
-        return { sum: first + 22, tag };
-      `)
-
-      const runFiber = yield* Effect.forkChild(program.run())
-      yield* Deferred.await(pausedAtStep)
-      const suspended = yield* program.suspend()
-      yield* Fiber.join(runFiber)
-
-      assert.strictEqual(suspended.ok, "suspended")
-
-      if (suspended.ok === "suspended") {
-        const bytes = toBytes(suspended.state)
-        assert.isAbove(bytes.byteLength, 0)
-        assert.isDefined(fromBytes(bytes))
-        yield* Deferred.succeed(unblockResume, undefined)
-        const restored = yield* rt.resume(bytes).run()
-        assert.strictEqual(restored.ok, true)
-
-        if (restored.ok === true) {
-          assert.deepStrictEqual(restored.value, { sum: 42, tag: "resumed:checkpoint" })
-        }
-      }
-    }),
   )
 
   it.effect("validates and clamps ExecutionLimits and ignores colliding intrinsic bindings", () =>

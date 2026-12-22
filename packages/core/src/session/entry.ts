@@ -403,7 +403,6 @@ const make = Effect.gen(function* () {
             ),
     )
 
-    const cwd = yield* sessionCwd(current, root)
     const existingPrompt = current === undefined ? undefined : yield* launcher.systemPromptOf(current)
 
     return yield* Effect.gen(function* () {
@@ -412,8 +411,6 @@ const make = Effect.gen(function* () {
           harness: chosen,
           agent,
           projectId: id,
-          root,
-          worktree: cwd,
           ...(existingPrompt !== undefined && { systemPrompt: existingPrompt }),
           provider: decision.provider ?? null,
           model: decision.model ?? null,
@@ -572,8 +569,6 @@ const make = Effect.gen(function* () {
             harness: chosenHarness,
             agent,
             projectId,
-            root: directory,
-            worktree: cwd,
             ...(existingPrompt !== undefined && { systemPrompt: existingPrompt }),
             provider: decision.provider ?? null,
             model: decision.model ?? null,

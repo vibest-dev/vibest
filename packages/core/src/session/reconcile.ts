@@ -24,7 +24,7 @@ import { InboxStore } from "../inbox/store.ts"
 import { Plugins } from "../plugin.ts"
 import * as Reactor from "../reactor.ts"
 import { Processes } from "../runtime/processes.ts"
-import { agentState, alive, busy, Runtimes, stateOf } from "../runtime/registry.ts"
+import { agentState, alive, Runtimes, stateOf } from "../runtime/registry.ts"
 import { Archive } from "./archive.ts"
 import { Delivery } from "./delivery.ts"
 import { Exits } from "./exits.ts"
@@ -52,7 +52,7 @@ export const make = Effect.gen(function* () {
   const sessionLive = yield* SessionLive.Service
   const { track } = sessionLive
   const locks = yield* SessionLocks.Service
-  const { deliverQueued } = yield* Delivery.Service
+  const delivery = yield* Delivery.Service
   const exits = yield* Exits.Service
   const screen = yield* Screen.Service
   const { finishArchive } = yield* Archive.Service
@@ -134,11 +134,7 @@ export const make = Effect.gen(function* () {
         yield* sessionStore.noteConversation(id, sessionId)
     }
 
-    if (!open) {
-      if (state === undefined || !busy(state)) yield* deliverQueued(h, session, terminal)
-
-      return
-    }
+    if (!open) return yield* delivery.wake(id)
 
     const verdict = yield* sessionStore.observeExecution(id, {
       type: "observed",
@@ -150,8 +146,7 @@ export const make = Effect.gen(function* () {
     if (verdict.kind === "expired") {
       const message = yield* notStarted(session, "if it starts late, that reply is not collected")
 
-      if (yield* closeWithNotice(session, verdict.execution, "not_started", { message }, message))
-        yield* deliverQueued(h, { ...session, openExecution: null }, terminal)
+      yield* closeWithNotice(session, verdict.execution, "not_started", { message }, message)
 
       return
     }

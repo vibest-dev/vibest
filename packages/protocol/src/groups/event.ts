@@ -1,5 +1,5 @@
 import { EventStream } from "@vibest/schema/event-stream"
-import { Schema } from "effect"
+import { Option, Schema, Stream } from "effect"
 import { HttpApiEndpoint, HttpApiGroup, HttpApiSchema, OpenApi } from "effect/http-api"
 
 import { described } from "../endpoint.ts"
@@ -8,18 +8,13 @@ import { CallerMiddleware, ProtocolMiddleware } from "../middleware.ts"
 
 const endpoints = HttpApiGroup.make("server.event").add(
   HttpApiEndpoint.get("event.subscribe", "/api/event", {
-    query: Schema.Struct({
-      types: Schema.optional(Schema.ArrayEnsure(EventStream.Types)).annotate({
-        description:
-          "Only send events of these types, plus the first server.connected. When omitted, all events are sent.",
-      }),
-    }).annotate({ identifier: "EventSubscribeQuery" }),
+    query: EventStream.SubscribeQuery,
     success: HttpApiSchema.StreamSse({ data: EventStream.Item, error: EventDeliveryFailed, keepAlive: "15 seconds" }),
     error: [Forbidden, EventDeliveryFailed],
   }).pipe(
     described("Subscribe to events", "agent", {
       description:
-        "One live stream of every public event. Every event names its source in the top-level environmentId. The first event, server.connected, carries only this stream's id in data; then project, session, environment, harness, issue, attention and automation rows (*.updated, *.removed) and the public stored facts arrive as they commit. A client reads the current state from the list endpoints after server.connected, keeps the events that arrive while a read is in flight and applies them after its answer, in order. Each connected environment's events follow, starting with its own server.connected, the signal to read that environment's lists. An agent session's stream carries its own project's rows and facts only, beside the environment and harness rows, and no other environment's events. Volatile: a reader that falls behind is failed with EventDeliveryFailed and nothing is replayed; subscribe again and read again.",
+        "One live stream of every public event. Every event names its source in the top-level environmentId. The first event, server.connected, carries only this stream's id in data; then project, session, environment, harness, issue, attention and automation rows (*.updated, *.removed) and the public stored facts arrive as they commit. A client reads the current state from the list endpoints after server.connected, keeps the events that arrive while a read is in flight and applies them after its answer, in order, and skips an event type it does not know. Each connected environment's events follow, starting with its own server.connected, the signal to read that environment's lists. An agent session's stream carries its own project's rows and facts only, beside the environment and harness rows, and no other environment's events. Volatile: a reader that falls behind is failed with EventDeliveryFailed and nothing is replayed; subscribe again and read again.",
     }),
   ),
 )
@@ -34,4 +29,24 @@ export const EventGroup = endpoints
       title: "event",
       description: "The live event stream: rows and facts as they happen",
     }),
+  )
+
+export const EventReaderGroup = HttpApiGroup.make("server.event")
+  .add(
+    HttpApiEndpoint.get("event.subscribe", "/api/event", {
+      query: EventStream.SubscribeQuery,
+      success: HttpApiSchema.StreamSse({ data: EventStream.Unread, error: EventDeliveryFailed }),
+      error: [Forbidden, EventDeliveryFailed],
+    }),
+  )
+  .middleware(CallerMiddleware)
+  .middleware(ProtocolMiddleware)
+
+const decodeItem = Schema.decodeUnknownOption(Schema.toCodecJson(EventStream.Item))
+
+export const knownEvents = <E, R>(events: Stream.Stream<Schema.Json, E, R>): Stream.Stream<EventStream.Item, E, R> =>
+  events.pipe(
+    Stream.map((item) => decodeItem(item)),
+    Stream.filter(Option.isSome),
+    Stream.map((item) => item.value),
   )

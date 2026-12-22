@@ -541,15 +541,15 @@ importers:
       '@types/bun':
         specifier: 'catalog:'
         version: 1.5.0
-      '@vibest/client':
-        specifier: workspace:*
-        version: link:../packages/client
       '@vibest/docs':
         specifier: workspace:*
         version: link:../docs
       '@vibest/protocol':
         specifier: workspace:*
         version: link:../packages/protocol
+      '@vibest/server':
+        specifier: workspace:*
+        version: link:../packages/server
       '@vibest/typescript':
         specifier: workspace:*
         version: link:../tools/typescript

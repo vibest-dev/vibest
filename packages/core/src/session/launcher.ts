@@ -6,7 +6,7 @@ import { Layout, VibestCommand } from "@vibest/schema/layout"
 import { type ExecutionState, SessionNotFound } from "@vibest/schema/session"
 import { Text } from "@vibest/schema/text"
 import { LayerNode } from "@vibest/util/layer-node"
-import { Cause, Clock, Context, Effect, Exit, FileSystem, Layer, Path, Ref } from "effect"
+import { Cause, Clock, Context, Effect, Exit, FileSystem, Layer, Path, Predicate, Ref } from "effect"
 import { SecureRandom } from "effect/crypto"
 import { ChildProcessSpawner } from "effect/process"
 
@@ -39,12 +39,12 @@ import { Secret } from "../secret/secret.ts"
 import { mainCheckout, repositoryDirectoryName } from "../worktree.ts"
 import { Git } from "../worktree/git.ts"
 import { WorktreeLocation } from "../worktree/location.ts"
-import { Executions, notStartedMessage, Pickup } from "./executions.ts"
+import { Executions } from "./executions.ts"
 import { SessionLocks, terminalLock } from "./locks.ts"
 import { isUsageLimitError } from "./replies.ts"
 import { processKey, SessionStore } from "./store.ts"
 import { ownIssues, projectText, type SystemPromptInput, systemPrompt, withTask } from "./system-prompt.ts"
-import { Typed } from "./typed.ts"
+import { Pickup, Typed } from "./typed.ts"
 
 export * as Launcher from "./launcher.ts"
 
@@ -120,7 +120,7 @@ export const make = Effect.gen(function* () {
           Effect.gen(function* () {
             const closed = yield* sessionStore.closeExecution(session.id, execution, status, { failure })
 
-            if (closed && !(yield* sessionStore.isRoot(session.id))) yield* notice(session, message)
+            if (closed) yield* notice(session, message)
 
             return closed
           }),
@@ -206,21 +206,12 @@ export const make = Effect.gen(function* () {
     const id = resumeThis || !relaunched ? known : yield* secureRandom.uuidV4()
     const env = { ...vibestEnv(session), ...(yield* cliEnv(vibest, adapter.id)) }
 
-    const worktree = yield* worktreeOf(session).pipe(
-      Effect.catchTag("SessionNotFound", (error) =>
-        projectStore
-          .projectDirectory(session.projectId)
-          .pipe(Effect.flatMap((dir) => (dir ? Effect.succeed(dir) : Effect.fail(error)))),
-      ),
-    )
-
     const scratchpadDir = layout.scratchpadDir(session.projectId)
     yield* fs.makeDirectory(layout.scratchRoot, { recursive: true, mode: 0o700 }).pipe(Effect.ignore)
     yield* fs.makeDirectory(scratchpadDir, { recursive: true, mode: 0o700 }).pipe(Effect.ignore)
     yield* fs.makeDirectory(input.codemodeDir, { recursive: true }).pipe(Effect.ignore)
 
     const launchInput = {
-      worktreeDir: worktree,
       projectDir: layout.project(session.projectId),
       scratchpadDir,
       systemPrompt: system,
@@ -229,7 +220,6 @@ export const make = Effect.gen(function* () {
       harnessSessionId: id,
       resume: resumeThis,
       pluginDir,
-      vibestArgv: vibest,
       env,
     }
 
@@ -480,7 +470,11 @@ export const make = Effect.gen(function* () {
         ).pipe(Effect.tap((terminal) => show(h, session, terminal, root))),
       )
 
-      return notStartedMessage(yield* plan.deliver(h, session, terminal))
+      const pickup = yield* plan.deliver(h, session, terminal)
+
+      if (Predicate.isTagged(pickup, "NotStarted")) yield* notice(session, pickup.message)
+
+      return pickup
     },
     Effect.scoped,
     provided,

@@ -206,7 +206,7 @@ const checks: ReadonlyArray<Check> = [
         )
         const afterReply = await open()
         expect(
-          !afterReply.some((i) => i.attentionId === asked!.attentionId || i.attentionId === first!.attentionId),
+          !afterReply.some((i) => i.attentionId === asked!.attentionId),
           `open after the reply: ${JSON.stringify(afterReply)}`,
         )
         const all = (await w.json<{ data: Array<Item> }>(["attention", "ls", "--all"], cwd)).data
@@ -221,7 +221,7 @@ const checks: ReadonlyArray<Check> = [
           180_000,
         )
         expect(
-          model.prompts.some((p) => p.includes(ANSWER)),
+          model.prompts.some((p) => p.includes(`Re: ${asked!.attentionId} "${asked!.summary}"\n${ANSWER}`)),
           `the worker's prompts: ${model.prompts}`,
         )
         await until("the worker asked two more questions", async () => (await open()).length === 2, 60_000)

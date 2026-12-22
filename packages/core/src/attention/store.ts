@@ -62,7 +62,7 @@ export const make = Effect.gen(function* () {
 
   const resolve = Effect.fn("AttentionStore.resolve")(function* (
     projectId: string,
-    input: Attention.ResolveInput,
+    input: Pick<Attention.ResolveInput, "attentionId" | "all">,
     actor: Actor,
   ) {
     if ((input.all === true) === (input.attentionId !== undefined))
@@ -82,8 +82,7 @@ export const make = Effect.gen(function* () {
         const own = actor.type === "session" && actor.environmentId === local && actor.sessionId === item.sessionId
         const where = sql`id = ${item.attentionId}`
 
-        if (input.message !== undefined) yield* resolveOpenAttention(sql, publish, where, "replied", actor)
-        else if (own) yield* resolveOpenAttention(sql, publish, where, "withdrawn", actor)
+        if (own) yield* resolveOpenAttention(sql, publish, where, "withdrawn", actor)
         else yield* endUnanswered(sql, publish, where, "dismissed", actor)
 
         return [yield* items.byId(item.attentionId)]

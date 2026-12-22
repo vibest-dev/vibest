@@ -65,6 +65,7 @@ export interface Interface {
   readonly stream: (sessionId: string, process: number | undefined) => Stream.Stream<InboxSignal>
   readonly interrupt: (sessionId: string, execution: number) => Effect.Effect<void, never, Scope.Scope>
   readonly undelivered: (session: SessionRow, rows: Undelivered, reason: string) => Effect.Effect<void>
+  readonly lost: (session: SessionRow, rows: Undelivered, reason: string) => Effect.Effect<string>
   readonly dropQueue: (session: SessionRow, reason: string) => Effect.Effect<void>
 }
 
@@ -281,6 +282,31 @@ export const layer = Layer.effect(
         ),
     )
 
+    const lost = Effect.fn("Inbox.lost")(function* (session: SessionRow, rows: Undelivered, reason: string) {
+      const creator = yield* sessionStore.nearestAlive(session.id)
+      const told = creator !== undefined && "local" in creator ? creator.local : undefined
+
+      const others = rows.filter((r) => {
+        const sender = r.sender === undefined ? undefined : localSessionOf(r.sender, sessionStore.environmentId)
+
+        return sender !== undefined && sender !== told
+      })
+
+      const rest = rows.filter((r) => !others.includes(r))
+
+      if (others.length > 0) yield* undelivered(session, others, reason)
+      yield* inboxStore.setInboxStatus(
+        session.id,
+        rest.map((r) => r.id),
+        "failed",
+        undefined,
+        undefined,
+        reason,
+      )
+
+      return rest.length === 0 ? "" : `\n\nNot delivered:\n\n${rest.map((r) => r.text).join("\n\n")}`
+    })
+
     const dropQueue = Effect.fn("Inbox.dropQueue")((session: SessionRow, reason: string) =>
       Effect.gen(function* () {
         const pending = yield* inboxStore.pendingInbox(session.id)
@@ -311,6 +337,7 @@ export const layer = Layer.effect(
       stream,
       interrupt,
       undelivered,
+      lost,
       dropQueue,
     })
   }),

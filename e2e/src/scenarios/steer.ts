@@ -262,20 +262,21 @@ const checks: ReadonlyArray<Check> = [
     id: "S86-claude",
     covers: ["S4", "I7"],
     title:
-      "a send after an Esc reaches Claude: Claude refuses the plugin's submit, vibestd types only the wake line with its id, and the turn it starts takes the send by that id as context",
+      "a send after an Esc reaches Claude: Claude refuses the plugin's submit, vibestd types only the wake line with its id, and the turn it starts takes the send by that id as context; while the box holds a draft nothing is typed, the draft goes alone when the person sends it, and the send is delivered after it",
     run: async (w) => {
       needs("claude", "herdr")
       const WAKE = "vibest: you have new messages"
       let held = 0
       const wakeTurns: Array<string> = []
+      const draftTurns: Array<string> = []
 
       const model = fakeAnthropic((r) => {
         if (r.tools.length === 0 || subagentFolder(r.system) === undefined) return "ok"
         const last = text(lastUser(r))
 
         if (last.includes(WAKE)) wakeTurns.push(last)
-
-        if (last.includes("HOLD-ME")) {
+        else if (last.includes("HALF-A-DRAFT")) draftTurns.push(last)
+        else if (last.includes("HOLD-ME")) {
           held++
 
           return new Promise<Step>(() => {})
@@ -294,27 +295,33 @@ const checks: ReadonlyArray<Check> = [
               id,
             )?.outcome
 
+          const status = (marker: string) =>
+            row<{ status: string }>(
+              w,
+              "SELECT status FROM inbox WHERE recipient_session_id = ? AND text LIKE ?",
+              id,
+              `%${marker}%`,
+            )?.status
+
+          const pane = async (action: "send-keys" | "send-text", input: string) => {
+            const sent = await w.run(w.root, ["herdr", "pane", action, paneOf(w, id)!, input], {
+              env: { HERDR_SOCKET_PATH: socket },
+            })
+
+            expect(sent.code === 0, `herdr ${action} ${input}: ${sent.stderr}`)
+          }
+
+          const holdThenEsc = async (nth: number) => {
+            await w.ok(["send", id, `HOLD-ME ${nth}`])
+            await until(`held execution ${nth} at the model`, () => held === nth, 60_000)
+            await pane("send-keys", "esc")
+            await until(`execution ${nth} interrupted`, () => outcome() === "interrupted", 60_000)
+          }
+
           await until("the task's result", () => outcome() === "completed", 120_000)
-          await w.ok(["send", id, "HOLD-ME"])
-          await until("the held execution at the model", () => held === 1, 60_000)
-
-          const esc = await w.run(w.root, ["herdr", "pane", "send-keys", paneOf(w, id)!, "esc"], {
-            env: { HERDR_SOCKET_PATH: socket },
-          })
-
-          expect(esc.code === 0, `herdr send-keys esc: ${esc.stderr}`)
-          await until("the execution interrupted", () => outcome() === "interrupted", 60_000)
+          await holdThenEsc(1)
           await w.ok(["send", id, "AFTER-INTERRUPT"])
-          await until(
-            "the send delivered",
-            () =>
-              row<{ status: string }>(
-                w,
-                "SELECT status FROM inbox WHERE recipient_session_id = ? AND text LIKE '%AFTER-INTERRUPT%'",
-                id,
-              )?.status === "delivered",
-            90_000,
-          )
+          await until("the send delivered", () => status("AFTER-INTERRUPT") === "delivered", 90_000)
 
           const screen = (await w.vibest(["read", id, "--lines", "60"])).stdout
           expect(
@@ -322,6 +329,25 @@ const checks: ReadonlyArray<Check> = [
             `no wake-line turn carried the send: ${JSON.stringify(wakeTurns)}`,
           )
           expect(screen.includes(WAKE), `the pane does not show the wake line: ${screen}`)
+
+          await until("the wake turn's result", () => outcome() === "completed", 60_000)
+          await holdThenEsc(2)
+          await pane("send-text", "HALF-A-DRAFT")
+          await until(
+            "the draft in the box",
+            async () => (await w.vibest(["read", id, "--lines", "60"])).stdout.includes("HALF-A-DRAFT"),
+            30_000,
+          )
+          await w.ok(["send", id, "BEHIND-IT"])
+          await Bun.sleep(5_000)
+          expect(status("BEHIND-IT") === "pending", `the send behind a draft is ${status("BEHIND-IT")}`)
+          expect(draftTurns.length === 0, `the draft was sent: ${JSON.stringify(draftTurns)}`)
+          await pane("send-keys", "enter")
+          await until("the send delivered after the draft", () => status("BEHIND-IT") === "delivered", 90_000)
+          expect(
+            draftTurns.length > 0 && draftTurns.every((t) => !t.includes("BEHIND-IT")),
+            `the draft did not go alone: ${JSON.stringify(draftTurns)}`,
+          )
         })
       } finally {
         model.stop()

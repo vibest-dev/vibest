@@ -1,3 +1,4 @@
+import type { Attention } from "@vibest/schema/attention"
 import type { Environment } from "@vibest/schema/environment"
 import { type Actor, type ExecutionOutcome } from "@vibest/schema/event"
 import { sessionLabel } from "@vibest/schema/id"
@@ -229,6 +230,11 @@ export const queuedFrom = (sql: SqlClient.SqlClient, sender: Actor, request: str
     return before
   })
 
+export type Answered = Pick<Attention.Info, "attentionId" | "summary">
+
+const answer = (item: Answered, text: string) =>
+  `Re: ${item.attentionId} "${item.summary.replace(/\s+/g, " ")}"\n${text}`
+
 export const queueSend = (
   sql: SqlClient.SqlClient,
   publish: Bus.Interface["publish"],
@@ -237,6 +243,7 @@ export const queueSend = (
   text: string,
   request?: string,
   delivery?: Delivery,
+  answers?: Answered,
 ) =>
   Effect.gen(function* () {
     const local = yield* pinnedOwner(sql)
@@ -246,12 +253,14 @@ export const queueSend = (
       senderExecution: session === undefined ? undefined : yield* openExecution(sql, session),
       recipient,
       sender: session === undefined ? sender : yield* sessionActorOf(sql, session, local),
-      text: envelopeOf(sender, text),
+      text: envelopeOf(sender, answers === undefined ? text : answer(answers, text)),
       request,
       delivery,
     })
 
-    if (sender.type === "user")
+    if (answers !== undefined)
+      yield* resolveOpenAttention(sql, publish, sql`id = ${answers.attentionId}`, "replied", sender)
+    else if (sender.type === "user")
       yield* resolveOpenAttention(sql, publish, sql`session_id = ${recipient}`, "replied", sender)
 
     return (yield* inboxIn(sql, recipient, [id]))[0]!
@@ -347,9 +356,14 @@ export const tellSender = (
     yield* insertInboxRow(sql, publish, random, { sessionId: sender, text: content })
   })
 
-export const claimedIds = (sql: SqlClient.SqlClient, sessionId: string, ids?: ReadonlyArray<number>) =>
+export const claimedIds = (
+  sql: SqlClient.SqlClient,
+  sessionId: string,
+  ids?: ReadonlyArray<number>,
+  execution?: number,
+) =>
   sql<{ id: number }>`SELECT id FROM inbox
-    WHERE recipient_session_id = ${sessionId} AND status = 'delivering' AND recipient_execution_id IS NULL
+    WHERE recipient_session_id = ${sessionId} AND status = 'delivering' AND recipient_execution_id IS ${execution ?? null}
       AND EXISTS (SELECT 1 FROM session s WHERE s.id = recipient_session_id AND s.ended_at IS NULL)${
         ids === undefined ? sql`` : sql` AND ${sql.in("id", ids)}`
       } ORDER BY id`.pipe(Effect.map((rows) => rows.map((r) => r.id)))

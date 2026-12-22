@@ -161,6 +161,13 @@
                 ],
                 "message": "A migration reads fact JSON as plain data and imports only effect, @vibest/schema/*, ../migration.ts, ../schema.sql.ts, or local migration helpers."
               }
+            ],
+            "paths": [
+              {
+                "name": "../schema.sql.ts",
+                "allowImportNames": ["DatabaseOpenFailed"],
+                "message": "A migration contains the text of its own tables: today's tables change after it was released."
+              }
             ]
           }
         ]

@@ -1,8 +1,6 @@
-import * as NodeChildProcessSpawner from "@effect/platform-node-shared/NodeChildProcessSpawner"
-import * as NodeFileSystem from "@effect/platform-node-shared/NodeFileSystem"
 import * as NodePath from "@effect/platform-node-shared/NodePath"
 import * as NodeSocket from "@effect/platform-node-shared/NodeSocket"
-import { Claim, claimHeaders, hookCall, HttpConnector, makeClient } from "@vibest/client/client"
+import { Claim, claimHeaders, hookCall, HttpConnector, withVibest } from "@vibest/client/client"
 import { SocketConnector } from "@vibest/client/socket-connector"
 import { nodeUnixHttpClient } from "@vibest/client/unix-http.node"
 import { Layout, VibestCommand } from "@vibest/schema/layout"
@@ -32,8 +30,6 @@ import { VERSION } from "./version.ts"
 const HARNESS = "opencode"
 
 const EXECUTION_ENDS = ["session.execution.succeeded", "session.execution.failed", "session.execution.interrupted"]
-
-const { withVibest } = makeClient({ version: VERSION })
 
 const encodeJson = Schema.encodeSync(Schema.fromJsonString(Schema.Unknown))
 
@@ -87,8 +83,6 @@ const vibestCommand = Layer.effect(
 
 const services = Layer.mergeAll(
   Layout.layer,
-  NodeChildProcessSpawner.layer.pipe(Layer.provide(NodeFileSystem.layer)),
-  NodeFileSystem.layer,
   Layer.succeed(SocketConnector.Service, (endpoint) => NodeSocket.makeNet({ path: endpoint })),
   Layer.succeed(HttpConnector.Service, nodeUnixHttpClient),
   vibestCommand,
@@ -152,12 +146,8 @@ const integration = (ctx: Context, sessionId: string) =>
 
       const ready = (payload: { readonly pid?: number; readonly harnessSessionId?: string }) =>
         Effect.gen(function* () {
-          const answer = yield* withVibest(
-            yield* claim,
-            (client) => client["server.hook"]["hook.ready"]({ params: { harness: HARNESS }, payload }),
-            {
-              start: false,
-            },
+          const answer = yield* withVibest(yield* claim, (client) =>
+            client["server.hook"]["hook.ready"]({ params: { harness: HARNESS }, payload }),
           )
 
           if (answer.processId !== undefined) yield* Ref.set(processId, String(answer.processId))
@@ -193,12 +183,8 @@ const integration = (ctx: Context, sessionId: string) =>
           if (session === undefined || (yield* Ref.get(initial)) !== undefined) return
           const turn = yield* Ref.get(busy)
 
-          const taken = yield* withVibest(
-            yield* claim,
-            (client) => client["server.inbox"]["inbox.take"]({ payload: turn ? { turn } : {} }),
-            {
-              start: false,
-            },
+          const taken = yield* withVibest(yield* claim, (client) =>
+            client["server.inbox"]["inbox.take"]({ payload: turn ? { turn } : {} }),
           )
 
           if (taken === undefined) return
@@ -364,19 +350,16 @@ const integration = (ctx: Context, sessionId: string) =>
         Effect.forkIn(scope),
       )
 
-      const subscription = withVibest(
-        yield* claim,
-        (client) =>
-          client["server.inbox"]
-            ["inbox.subscribe"]()
-            .pipe(
-              Effect.flatMap((stream) =>
-                Stream.runForEach(stream, (signal) =>
-                  signal.type === "interrupt" ? Effect.andThen(Ref.set(asked, signal.executionId), settle) : takeNext,
-                ),
+      const subscription = withVibest(yield* claim, (client) =>
+        client["server.inbox"]
+          ["inbox.subscribe"]()
+          .pipe(
+            Effect.flatMap((stream) =>
+              Stream.runForEach(stream, (signal) =>
+                signal.type === "interrupt" ? Effect.andThen(Ref.set(asked, signal.executionId), settle) : takeNext,
               ),
             ),
-        { start: false },
+          ),
       ).pipe(
         Effect.retry({
           while: (e) => Predicate.isTagged(e, "HttpClientError") || Predicate.isTagged(e, "ServerUnavailable"),

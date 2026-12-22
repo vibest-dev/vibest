@@ -3,17 +3,16 @@
 The agent runtime is where Agents' terminals live: herdr, herdr-core (`hc`) and rex today, tern and other products later. vibest owns the
 flow (who runs, where, what came back); a runtime owns the terminals in its own environment. The API is
 [`packages/plugin/src/builtin/runtime.ts`](../../packages/plugin/src/builtin/runtime.ts); `packages/runtime-herdr` is a runtime plugin
-built on it. This replaces the herdr-shaped `RuntimeClient` (architecture §10) and answers open
-question 3 (§12, §17).
+built on it.
 
 ## 1. Principles
 
-1. **Simple, clear, extensible.** One interface, `RuntimeDefinition`: eight required members, the rest optional. The API
+1. **Simple, clear, extensible.** One interface, `RuntimeDefinition`: few required members, the rest optional. The API
    ships with vibest and has no version of its own: additions are optional members; a breaking change ships in a
    vibest release and plugins update with it. Core checks whether an optional
    member exists, never which runtime it is. One error type with a `code`.
-2. **Runtimes are plugins, several at once.** A runtime plugin adds a `RuntimeDefinition` with an `id`
-   (`context.runtime.transform((editor) => editor.add(definition))`, beside `context.session.hook`); another plugin may
+2. **Runtimes are plugins, several at once.** A builtin runtime plugin adds a `RuntimeDefinition` with an `id`
+   (`context.runtime.transform((editor) => editor.add(definition))`, beside `context.session.hook`); another builtin plugin may
    replace it the same way (an `add` with the same `id`), and removing the plugin restores what it changed. It is a provider core calls, not a hook listener. herdr, herdr-core (`hc`) and rex ship as builtin
    runtime plugins; a new product is a new plugin, never a core change.
 3. **Environments are vibest's, terminals are the runtime's.** Every environment runs its own vibestd, and vibestds reach
@@ -99,7 +98,7 @@ first the current one, as soon as the stream is subscribed, then each change, an
 gives a runtime the stream, `publish` for terminal events and `status` that pushes only a different status. A runtime
 whose own connection is its source reports it: subscribed is online, a lost or refused connection is offline with the
 reason, a connected but incompatible product is blocked with the reason; it never polls. herdr reports once at start
-(on `PATH` online, otherwise blocked), and a herdr session restart as offline then online. On failure of the stream core
+(on `PATH` online, otherwise offline), and a herdr session restart as offline then online. On failure of the stream core
 marks the runtime offline, logs and resubscribes with capped exponential backoff, starting over after each status.
 `agentStatus` returning `not_found` means the agent is absent.
 
@@ -168,8 +167,7 @@ the runtime owns its connections to its product.
   such as hc, refuses `--split` and says so. `--worktree` does not choose
   the runtime: `--runtime` and `--runtime-session` still place the pane, and remote placement is refused because the directory stays here. The parent lookup includes the entry session, because
   `getSession` leaves the live entry row out. If the runtime that was chosen is not online, the start fails with the
-  runtime's reason. No other fallback. A user plugin on `session.start.before` may still return a `runtime`. A runtime
-  already set stands.
+  runtime's reason. No other fallback.
 - vibest.json's `runtime` key is not a choice. vibestd ignores it and `vibest doctor` says to pass `--runtime` or set `defaultVibestRuntime`.
 - Core checks after the chain: the chosen runtime online in that environment, else refuses with the reason. vibest never
   installs a runtime; only the CLI's bare `vibest` does, after the user answers yes or presses Enter.
@@ -197,9 +195,9 @@ the runtime owns its connections to its product.
   a report without an execution id could belong to an earlier unresolved execution of the same process.
 - First input in the launch: a harness definition's `promptArgs` are the arguments after which the first message always comes last. `Harness.harnessArgv` (`@vibest/plugin`) is the only
   place that joins a definition's arguments and a message: always `[binary, ...launchArgs, ...promptArgs, message]`,
-  so no option that takes several values can swallow the message. `open` and `run` receive `launch: { harness, argv, prompt?, env }` instead of a wrapped argv: `argv` is that harness argv with the message text last (when `env` has `VIBEST_CLI_PATH`, it is run as `sh -c 'PATH=${VIBEST_CLI_PATH%/*}:$PATH exec "$@"' sh <harness argv>`, so whichever way a runtime starts it, after any login shell, the harness finds the vibest that started it first on `PATH`), `prompt` is the first message, `env` and `launchEnv` are `Harness.harnessEnv`: `env` is the definition's `launchEnv`, then the caller's `--env` over it, then the session's `VIBEST_*` over both. The system prompt is text inside `argv` (or the harness's env), so `argv` can be run as it is. A runtime that types a line calls `launchLine(launch)` (`@vibest/plugin`, re-exported from core), which writes `first-input.md` and returns `env -u OSC7577_TOKEN <identity pairs> <launch.launchEnv pairs> sh -c 'm=$(cat -- "$0") || exit 1; exec "$@" "$m"' <first-input.md> <binary> <args...> <promptArgs...>`: run through sh, that line yields exactly `launch.argv`. `launch.launchEnv` is the definition's own `launchEnv` (also in `env`), so a typed or login-shell launch still sets it after the shell (`OPENCODE_CONFIG_CONTENT` reaches a detached OpenCode, I-473); a caller's `--env` and `PATH` reach the harness only through the runtime's env (`terminal.run` env, the herdr pane env), never through the line, `launch.sh` or process arguments, and the rc's `PATH` stays. The harness never gets the terminal's OSC 7577 resume token: a harness that registers its own resume command (Pi does) would otherwise be run again by herdr-core when its core restarts, without vibest's identity variables, where vibest cannot see it; vibest restarts a session itself, on its next input ([herdr-core.md](../features/herdr-core.md), S68, S88). A runtime that types into a shell calls `typedLine(launch)` instead: it writes that line to `launch.sh` beside `first-input.md` and returns the short line `sh <launch.sh>`, because a tty in canonical mode, before the shell has entered its line editor, keeps only the first 1024 bytes of a line and drops the rest with the newline (a Claude launch with its `--allowedTools` is longer). A runtime that can exec an argv may use `launch.argv` directly; herdr-core runs the `launchLine` argv in the user's login shell through `terminal.run` for a new terminal ([runtime-herdr-core.md](runtime-herdr-core.md#terminals)), so the `PATH` pin runs after the login rc, and types `typedLine` only for `run`. Every start goes through one function
+  so no option that takes several values can swallow the message. `open` and `run` receive `launch: { harness, argv, prompt?, env }` instead of a wrapped argv: `argv` is that harness argv with the message text last (when `env` has `VIBEST_CLI_PATH`, it is run as `sh -c 'PATH=${VIBEST_CLI_PATH%/*}:$PATH exec "$@"' sh <harness argv>`, so whichever way a runtime starts it, after any login shell, the harness finds the vibest that started it first on `PATH`), `prompt` is the first message, `env` and `launchEnv` are `Harness.harnessEnv`: `env` is the definition's `launchEnv`, then the caller's `--env` over it, then the session's `VIBEST_*` over both. The system prompt is text inside `argv` (or the harness's env), so `argv` can be run as it is. A runtime that types a line calls `launchLine(launch)` (`@vibest/plugin`, re-exported from core), which writes `first-input.md` and returns `env -u OSC7577_TOKEN <identity pairs> <launch.launchEnv pairs> sh -c 'm=$(cat -- "$0") || exit 1; exec "$@" "$m"' <first-input.md> <binary> <args...> <promptArgs...>`: run through sh, that line yields exactly `launch.argv`. `launch.launchEnv` is the definition's own `launchEnv` (also in `env`), so a typed or login-shell launch still sets it after the shell (`OPENCODE_CONFIG_CONTENT` reaches a detached OpenCode, I-473) and it wins over the same variable from the shell or the caller's `--env`; `launchLine` and `typedLine` (with its `launch.sh`) never carry a caller's `--env` or `PATH`: herdr and herdr-core pass both as the terminal's env (the pane env, the `terminal.run` env), and the rc's `PATH` stays. Rex has no env option for a terminal, so its runtime puts the whole `launch.env`, `--env` and `PATH` included, in the arguments of the command it opens (`/usr/bin/env K=V …`, [runtime-rex.md](runtime-rex.md)). The harness never gets the terminal's OSC 7577 resume token: a harness that registers its own resume command (Pi does) would otherwise be run again by herdr-core when its core restarts, without vibest's identity variables, where vibest cannot see it; vibest restarts a session itself, on its next input ([herdr-core.md](../features/herdr-core.md), S68, S88). A runtime that types into a shell calls `typedLine(launch)` instead: it writes that line to `launch.sh` beside `first-input.md` and returns the short line `sh <launch.sh>`, because a tty in canonical mode, before the shell has entered its line editor, keeps only the first 1024 bytes of a line and drops the rest with the newline (a Claude launch with its `--allowedTools` is longer). A runtime that can exec an argv may use `launch.argv` directly; herdr-core runs the `launchLine` argv in the user's login shell through `terminal.run` for a new terminal ([runtime-herdr-core.md](runtime-herdr-core.md#terminals)), so the `PATH` pin runs after the login rc, and types `typedLine` only for `run`. Every start goes through one function
   (`Launcher.launching`): it builds the argv and, for a first input, opens the execution and hands the message to it
-  after the process is recorded and before it starts, so a report the harness sends at once finds it. If that start fails (the terminal does not open, or the in-place start fails), the execution it opened is closed
+  after the process is recorded and before it starts, so a report the harness sends at once finds it. If that start fails (the terminal does not open), the execution it opened is closed
   `not_started` unless the harness already ended it, so a later message resumes the session again. vibestd then
   waits for the harness's report to accept it, answering the definition's startup dialogs meanwhile; no report within
   the ready timeout ends it `not_started`. Every harness has one: Claude, Pi and grok take `--` (Claude's
@@ -209,16 +207,16 @@ the runtime owns its connections to its product.
   harness session with it as the launch's first message, and the process continues the interrupted work. The entry session's first input (`ENTRY_FIRST_INPUT` in `session/entry.ts`, given to a harness that takes
   the system prompt in a prompt) is in its launch argv the same way: `startEntry` opens its execution with the
   process, and `entryCommand` builds the line with `Harness.harnessArgv`.
-- Every start names its process: every launch line is `env VIBEST_PROCESS_ID=<n> <identity pairs> <command>`
-  (`Launch.launchLine`), in a new terminal or typed into one it reuses (a resume into the terminal its exited harness left), entry
-  sessions included. A plugin that keeps state per process (agy's root conversation) needs no special case.
+- Every start names its process: every launch line carries `VIBEST_PROCESS_ID=<n>` among its identity pairs (`launchLine`).
+  Every start, a resume too, runs in a terminal opened for it, or in the one a person typed bare `vibest` in; vibest closes
+  it when the harness ends ([S68](../features/herdr-core.md#s68-a-terminal-belongs-to-its-harness-run)). A plugin that keeps state per process (agy's root conversation) needs no special case.
 - Ready for input follows from the definition's `delivery`: a pulling harness is ready on its plugin's ready report;
   a typed one on the ready report, the runtime showing the terminal at rest (`idle`, `done` or `error`), or, on a terminal with no status, an execution it already ended (a terminal blocked on a dialog is not ready; the definition's `startup` step answers the dialogs it knows). A process that exits before its execution ends
   loses the execution, as today. A first start stops waiting for its pickup when its harness is gone:
   after subscribing to terminal exits it asks the runtime whether the terminal still runs the session's current
   process, on every poll and on each exit of that terminal. Only the shell counts as gone once the start was
   confirmed (the harness reported ready or the runtime was seen running it); before that it means a typed command has
-  not started yet. A stale exit of the harness a resume in the same terminal replaced does not count either. The wait then signals
+  not started yet. The wait then signals
   the exit with the process bound, so it is recorded
   once the start releases the session lock instead of after the ready timeout. When a harness exits with an execution it never started working on, the exit notice to
   its creator says so and carries the last 10 lines of its terminal.
