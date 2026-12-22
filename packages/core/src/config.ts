@@ -21,6 +21,7 @@ export interface Loaded {
   readonly providers: ConfigProvider.Info | undefined
   readonly codemode: ConfigCodemode.Info | undefined
   readonly worktree: ConfigWorktree.Info | undefined
+  readonly relays: ReadonlyArray<string> | undefined
   readonly problems: ReadonlyArray<string>
   readonly providersProblem: string | undefined
   readonly codemodeProblem: string | undefined
@@ -36,6 +37,7 @@ export const empty: Loaded = {
   providers: undefined,
   codemode: undefined,
   worktree: undefined,
+  relays: [],
   problems: [],
   providersProblem: undefined,
   codemodeProblem: undefined,
@@ -82,6 +84,7 @@ export const merge = (previous: Loaded, read: Read): Loaded => {
     providers: found.providersProblem === undefined ? found.providers : previous.providers,
     codemode: found.codemodeProblem === undefined ? found.codemode : previous.codemode,
     worktree: found.worktreeInvalid ? previous.worktree : found.worktree,
+    relays: found.relays,
     problems: found.problems,
     providersProblem: found.providersProblem,
     codemodeProblem: found.codemodeProblem,

@@ -7,7 +7,7 @@ import { ToolOutput } from "@vibest/core/tool-output"
 import { Layout } from "@vibest/schema/layout"
 import { Mcp } from "@vibest/schema/mcp"
 import { SchemaType } from "@vibest/util/schema-type"
-import { Effect, Layer, Schema } from "effect"
+import { ConfigProvider, Effect, Layer, Schema } from "effect"
 import { Digest } from "effect/crypto"
 import { describe, expect, it } from "vitest"
 
@@ -20,58 +20,44 @@ const files = Layer.mergeAll(BunFileSystem.layer, BunPath.layer)
 const decodeServerName = Schema.decodeUnknownSync(Mcp.ServerName)
 
 describe("NpxResolver", () => {
-  it("resolves cached _npx JS binary directly, caches in vibestHome, and invalidates on exact semver mismatch", async () => {
+  it("starts npm's cached copy only for an exact version; a tag, a range or no version stays with npx", async () => {
     await withTempDirAsync("vibest-mcp-unit-", async (root) => {
-      const vibestHome = path.join(root, "vibest-home")
-      const npmCache = path.join(root, "npm-cache")
-      const pkgDir = path.join(npmCache, "_npx", "hash123", "node_modules", "@acme", "mcp-demo")
+      const env = Layer.merge(files, ConfigProvider.layer(ConfigProvider.fromUnknown({ HOME: root })))
+      const pkgDir = path.join(root, ".npm", "_npx", "hash123", "node_modules", "@acme", "mcp-demo")
       fs.mkdirSync(path.join(pkgDir, "bin"), { recursive: true })
       const binFile = path.join(pkgDir, "bin", "cli.js")
       fs.writeFileSync(binFile, "#!/usr/bin/env node\nconsole.log('ok')\n", "utf8")
-      fs.writeFileSync(
-        path.join(pkgDir, "package.json"),
-        JSON.stringify({ name: "@acme/mcp-demo", version: "1.2.3", bin: { "mcp-demo": "./bin/cli.js" } }),
-        "utf8",
-      )
 
-      const first = await Effect.runPromise(
-        NpxResolver.rewriteCommand({
-          command: "npx",
-          args: ["-y", "@acme/mcp-demo@1.2.3", "--port", "8080"],
-          vibestHome,
-          npmCacheDir: npmCache,
-          populateOnMiss: false,
-        }).pipe(Effect.provide(files)),
-      )
+      const install = (version: string) =>
+        fs.writeFileSync(
+          path.join(pkgDir, "package.json"),
+          JSON.stringify({ name: "@acme/mcp-demo", version, bin: { "mcp-demo": "./bin/cli.js" } }),
+          "utf8",
+        )
 
-      expect(first.resolved).toBe(true)
-      expect(first.command).toBe("node")
-      expect(first.args).toEqual([binFile, "--port", "8080"])
-      expect(fs.existsSync(path.join(vibestHome, "cache", "npx-bin-cache.json"))).toBe(true)
+      const rewrite = (command: string, args: ReadonlyArray<string>) =>
+        Effect.runPromise(NpxResolver.rewriteCommand({ command, args }).pipe(Effect.provide(env)))
 
-      const npmExec = await Effect.runPromise(
-        NpxResolver.resolve({
-          command: "npm",
-          args: ["exec", "--yes", "--package", "@acme/mcp-demo@1.2.3", "--", "mcp-demo", "--flag"],
-          vibestHome,
-          npmCacheDir: npmCache,
-          populateOnMiss: false,
-        }).pipe(Effect.provide(files)),
-      )
+      const pinned = ["-y", "@acme/mcp-demo@1.2.3", "--port", "8080"]
 
-      expect(npmExec).toEqual({ binPath: binFile, extraArgs: ["--flag"], isJs: true })
+      install("1.2.3")
+      expect(await rewrite("npx", pinned)).toEqual({
+        command: "node",
+        args: [binFile, "--port", "8080"],
+        resolved: true,
+      })
+      expect(
+        await rewrite("npm", ["exec", "--yes", "--package", "@acme/mcp-demo@1.2.3", "--", "mcp-demo", "--flag"]),
+      ).toEqual({ command: "node", args: [binFile, "--flag"], resolved: true })
 
-      const wrongVersion = await Effect.runPromise(
-        NpxResolver.resolve({
-          command: "npx",
-          args: ["-y", "@acme/mcp-demo@2.0.0"],
-          vibestHome,
-          npmCacheDir: npmCache,
-          populateOnMiss: false,
-        }).pipe(Effect.provide(files)),
-      )
+      for (const spec of ["@acme/mcp-demo", "@acme/mcp-demo@latest", "@acme/mcp-demo@^1.2.0"]) {
+        const args = ["-y", spec, "--port", "8080"]
 
-      expect(wrongVersion).toBeUndefined()
+        expect(await rewrite("npx", args)).toEqual({ command: "npx", args, resolved: false })
+      }
+
+      install("1.2.4")
+      expect(await rewrite("npx", pinned)).toEqual({ command: "npx", args: pinned, resolved: false })
     })
   })
 })
