@@ -183,6 +183,9 @@ impl<A: Api> Live<A> {
                 }
                 return Some(true);
             }
+            Event::EnvironmentRemoved(e) => {
+                self.snapshot.automations.remove(e.data.environment_id.as_str());
+            }
             _ => {}
         }
         Some(apply_event(&mut self.snapshot.state, &event, now()))

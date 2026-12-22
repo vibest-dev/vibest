@@ -9,6 +9,7 @@ use gpui_kit::base::Root;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{AppContext, Entity, TestAppContext, WindowHandle, px, size};
 use tokio::sync::{Notify, mpsc};
+use vibest_api::types::EnvironmentInfoStatus;
 use vibest_desktop::api::Call;
 use vibest_desktop::fake::FakeApi;
 use vibest_desktop::live::{Live, Problem, Snapshot};
@@ -150,6 +151,36 @@ fn the_check_resolves_the_selected_request_from_the_list(cx: &mut TestAppContext
         _ => None,
     });
     assert_eq!(resolved, Some((first, None)));
+}
+
+#[gpui_kit::test]
+fn a_disconnected_machines_request_stays_and_offers_no_answer(cx: &mut TestAppContext) {
+    let mut snapshot = Arc::unwrap_or_clone(snapshot_of("attention"));
+    for environment in &mut snapshot.state.environments {
+        environment.status = EnvironmentInfoStatus::Unreachable;
+    }
+    let snapshot = Arc::new(snapshot);
+    let groups = model::groups(&snapshot);
+    let asks = model::open_asks(&snapshot, &groups);
+    let ask_on = |local: bool| {
+        asks.iter()
+            .find(|a| (Some(a.ask.environment_id) == snapshot.state.local_environment_id.as_deref()) == local)
+            .map(|a| a.ask.info.attention_id.to_string())
+            .expect("a request on each machine")
+    };
+    let (here, there) = (ask_on(true), ask_on(false));
+    let (window, _) = open_window(cx, snapshot.clone());
+    cx.update_window(window.into(), |_, window, cx| {
+        window.render_frame(cx);
+        window.click("attention", cx);
+        for (id, answerable) in [(here, true), (there, false)] {
+            window.render_frame(cx);
+            window.click(format!("ask-{id}"), cx);
+            window.render_frame(cx);
+            assert_eq!(window.try_find(format!("resolve-{id}")).is_some(), answerable);
+        }
+    })
+    .unwrap();
 }
 
 #[gpui_kit::test]
