@@ -139,7 +139,7 @@ stay in the stored JSON, not in the public list. Issues sort by number; there is
 carries the item's `ui` (`{ type: "a2ui", source }`, from version 3; earlier versions decode with none), projected into `ui_type` and `ui_source`; the
 source is never compiled again from the log, and `resolved` clears both columns. `project.attention.resolved` closes an item with a reason, in the same transaction as its cause: `replied` (`vibest attention resolve <id> <message>`
 answers it, or the user sends its session a plain message or types into its terminal, which closes every open item of that session), `issue_closed` (its issue becomes done or
-canceled), `session_archived`, `withdrawn` (its own agent resolves it; an agent cannot resolve another session's item or pass `--all`) or `dismissed` (the user resolves it). A notice
+canceled), `session_archived`, `withdrawn` (its own agent closes it by id without a message) or `dismissed` (anyone else, a person or another session, closes it without a message, or anyone passes `--all`). A notice
 that finds no living creator above its session opens an item for that session instead of being dropped, or is
 appended to that session's newest open item by `project.attention.updated` (summary only; its ui stays), the one writer
 of that event. An item of a session resolved as `dismissed` or `issue_closed` by anyone but that session queues a
