@@ -2912,6 +2912,33 @@
         "additionalProperties": false
       },
       "EnvironmentTarget": {
+        "anyOf": [
+          {
+            "$ref": "#/components/schemas/EnvironmentSshTarget"
+          },
+          {
+            "$ref": "#/components/schemas/EnvironmentIrohTarget"
+          }
+        ],
+        "description": "How this vibestd reaches the environment"
+      },
+      "EnvironmentIrohTarget": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "iroh"
+            ]
+          }
+        },
+        "required": [
+          "type"
+        ],
+        "additionalProperties": false,
+        "description": "Added with an invite code; reached over iroh by its public key"
+      },
+      "EnvironmentSshTarget": {
         "type": "object",
         "properties": {
           "type": {
@@ -2930,8 +2957,7 @@
           "type",
           "destination"
         ],
-        "additionalProperties": false,
-        "description": "How this vibestd reaches the environment"
+        "additionalProperties": false
       },
       "SessionStatus": {
         "type": "object",
@@ -4473,6 +4499,121 @@
         ],
         "additionalProperties": false
       },
+      "GuestNotFoundEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "GuestNotFound"
+            ]
+          },
+          "message": {
+            "type": "string"
+          },
+          "action": {
+            "type": "string"
+          },
+          "actionBy": {
+            "$ref": "#/components/schemas/Error.ActionBy"
+          },
+          "environmentId": {
+            "$ref": "#/components/schemas/EnvironmentId"
+          },
+          "known": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EnvironmentId"
+            }
+          }
+        },
+        "required": [
+          "_tag",
+          "message",
+          "environmentId",
+          "known"
+        ],
+        "additionalProperties": false
+      },
+      "EnvironmentRevoked": {
+        "type": "object",
+        "properties": {
+          "environmentId": {
+            "$ref": "#/components/schemas/EnvironmentId"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "environmentId",
+          "name"
+        ],
+        "additionalProperties": false
+      },
+      "EnvironmentInviteFailedEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "EnvironmentInviteFailed"
+            ]
+          },
+          "message": {
+            "type": "string"
+          },
+          "action": {
+            "type": "string"
+          },
+          "actionBy": {
+            "$ref": "#/components/schemas/Error.ActionBy"
+          }
+        },
+        "required": [
+          "_tag",
+          "message"
+        ],
+        "additionalProperties": false
+      },
+      "EnvironmentInvited": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string",
+            "pattern": "^(?!\\.\\.?$)[A-Za-z0-9._-]+$",
+            "allOf": [
+              {
+                "description": "This environment's name, to add it under on the other machine"
+              }
+            ]
+          },
+          "expiresAt": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "Infinity",
+                  "-Infinity",
+                  "NaN"
+                ]
+              }
+            ]
+          }
+        },
+        "required": [
+          "code",
+          "name",
+          "expiresAt"
+        ],
+        "additionalProperties": false
+      },
       "EnvironmentAlreadyAddedEncoded": {
         "type": "object",
         "properties": {
@@ -4587,12 +4728,43 @@
             "pattern": "^(?!\\.\\.?$)[A-Za-z0-9._-]+$"
           },
           "target": {
-            "$ref": "#/components/schemas/EnvironmentTarget"
+            "$ref": "#/components/schemas/EnvironmentDestination"
           }
         },
         "required": [
           "name",
           "target"
+        ],
+        "additionalProperties": false
+      },
+      "EnvironmentDestination": {
+        "anyOf": [
+          {
+            "$ref": "#/components/schemas/EnvironmentSshTarget"
+          },
+          {
+            "$ref": "#/components/schemas/EnvironmentInviteTarget"
+          }
+        ]
+      },
+      "EnvironmentInviteTarget": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "iroh"
+            ]
+          },
+          "code": {
+            "type": "string",
+            "minLength": 1,
+            "description": "An invite code that vibest environment invite printed on the other machine"
+          }
+        },
+        "required": [
+          "type",
+          "code"
         ],
         "additionalProperties": false
       },
@@ -4610,14 +4782,58 @@
           },
           "environmentId": {
             "$ref": "#/components/schemas/EnvironmentId"
+          },
+          "guests": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EnvironmentGuest"
+            }
           }
         },
         "required": [
           "data",
           "cursor",
-          "environmentId"
+          "environmentId",
+          "guests"
         ],
         "additionalProperties": false
+      },
+      "EnvironmentGuest": {
+        "type": "object",
+        "properties": {
+          "environmentId": {
+            "$ref": "#/components/schemas/EnvironmentId"
+          },
+          "name": {
+            "type": "string"
+          },
+          "connected": {
+            "type": "boolean"
+          },
+          "createdAt": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "Infinity",
+                  "-Infinity",
+                  "NaN"
+                ]
+              }
+            ]
+          }
+        },
+        "required": [
+          "environmentId",
+          "name",
+          "connected",
+          "createdAt"
+        ],
+        "additionalProperties": false,
+        "description": "An environment that may connect to this one"
       },
       "UsagePage": {
         "type": "object",
@@ -13630,6 +13846,12 @@
     },
     "environment.add": {
       "$ref": "#/components/schemas/EnvironmentAdded"
+    },
+    "environment.invite": {
+      "$ref": "#/components/schemas/EnvironmentInvited"
+    },
+    "environment.revoke": {
+      "$ref": "#/components/schemas/EnvironmentRevoked"
     },
     "experimental.environment.load": {
       "type": "object",

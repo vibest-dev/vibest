@@ -1,6 +1,7 @@
 import { assert, describe, it } from "@effect/vitest"
 import { IrohNet } from "@vibest/cli/fakes/iroh-fakes"
 import { entryOn, failureTag, repoStack } from "@vibest/cli/fakes/machines-fakes"
+import { services } from "@vibest/cli/vibestd/platform.bun"
 import { PIPE_BASE, pipeHttpClient } from "@vibest/client/pipe"
 import { InviteCode } from "@vibest/core/environment/invite-code"
 import { newUuid } from "@vibest/core/fakes/ids"
@@ -77,7 +78,7 @@ describe("environments added by an invite code", () => {
       assert.include(refused.message, "used, expired or wrong")
       assert.strictEqual(failureTag(yield* Effect.exit(add(a, code))), "EnvironmentAlreadyAdded")
       assert.strictEqual(failureTag(yield* Effect.exit(add(c, code.slice(0, 60)))), "EnvironmentFailed")
-    }),
+    }).pipe(Effect.provide(services)),
   )
 
   it.effect("iroh starts only for a guest, a live invite or an environment added by code", () =>
@@ -88,7 +89,7 @@ describe("environments added by an invite code", () => {
       assert.lengthOf(net.bound, 0)
       yield* invite(b)
       assert.lengthOf(net.bound, 1)
-    }),
+    }).pipe(Effect.provide(services)),
   )
 
   it.effect("a guest is served only what names it in via, including server.stop and environment.invite", () =>
@@ -124,7 +125,7 @@ describe("environments added by an invite code", () => {
           assert.strictEqual(yield* status(method, path, headers), 403, path)
       assert.strictEqual(yield* status("POST", "/api/environment/invite", peerHeaders(guestId)), 403)
       assert.strictEqual(yield* status("GET", "/api/server/ping", {}), 200)
-    }),
+    }).pipe(Effect.provide(services)),
   )
 
   it.effect("a key that is no guest is closed before any request, and accepting goes on", () =>
@@ -136,7 +137,7 @@ describe("environments added by an invite code", () => {
       assert.strictEqual(yield* redeemAs(endpoint, peer), "closed")
       const { code } = yield* invite(b)
       assert.strictEqual(yield* redeemAs(endpoint, InviteCode.decode(code)!), "accepted")
-    }),
+    }).pipe(Effect.provide(services)),
   )
 
   it.effect("a code needs its secret, its time and the same generation; a refused try does not spend it", () =>
@@ -151,7 +152,7 @@ describe("environments added by an invite code", () => {
       const late = InviteCode.decode((yield* invite(b)).code)!
       yield* TestClock.adjust(Guests.INVITE_TTL)
       assert.strictEqual(yield* redeemAs(yield* stranger(net, 8), late), "closed")
-    }),
+    }).pipe(Effect.provide(services)),
   )
 
   it.effect("a guest's key and UUID stay together until it is revoked", () =>
@@ -163,7 +164,7 @@ describe("environments added by an invite code", () => {
       yield* revoke(b, a.id)
       assert.strictEqual(yield* redeemAs(yield* stranger(net), live, { environmentId: a.id }), "accepted")
       assert.strictEqual(live.publicKey, peer.publicKey)
-    }),
+    }).pipe(Effect.provide(services)),
   )
 
   it.effect("revoke closes the connection at once and refuses the next one", () =>
@@ -175,7 +176,7 @@ describe("environments added by an invite code", () => {
       const [lost] = (yield* until(listed(a), ({ data }) => data[0]?.status !== "connected")).data
       assert.notStrictEqual(lost!.status, "connected")
       assert.strictEqual(failureTag(yield* Effect.exit(revoke(b, a.id))), "GuestNotFound")
-    }),
+    }).pipe(Effect.provide(services)),
   )
 
   it.effect("an agent session can neither invite nor revoke", () =>
@@ -191,6 +192,6 @@ describe("environments added by an invite code", () => {
         "Forbidden",
       )
       assert.lengthOf((yield* listed(b)).guests, 1)
-    }),
+    }).pipe(Effect.provide(services)),
   )
 })

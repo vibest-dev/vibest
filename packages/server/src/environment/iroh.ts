@@ -155,8 +155,7 @@ export const readLine = (reader: Socket.Reader) =>
     while (!text.includes("\n")) {
       if (text.length > LINE_MAX) return yield* new IrohFailed({ message: "the answer is too long" })
 
-      for (const chunk of yield* reader.pull)
-        text += Predicate.isString(chunk) ? chunk : decoder.decode(chunk, { stream: true })
+      for (const chunk of yield* reader.pull) text += Predicate.isString(chunk) ? chunk : decoder.decode(chunk)
     }
 
     return text.slice(0, text.indexOf("\n"))

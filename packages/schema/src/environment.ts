@@ -130,6 +130,7 @@ export class EnvironmentInviteFailed extends GuidedError<EnvironmentInviteFailed
   503,
   () => ({
     action: "Check this machine's internet connection, then run `vibest environment invite` again.",
+    actionBy: "user",
   }),
 ) {}
 
@@ -137,7 +138,7 @@ export class GuestNotFound extends GuidedError<GuestNotFound>()(
   "GuestNotFound",
   { environmentId: Id, known: Schema.Array(Id), message: Schema.String },
   404,
-  () => ({ action: "Use the ID of a guest that `vibest environment ls` lists." }),
+  () => ({ action: "Use the ID of a guest that `vibest environment ls` lists.", actionBy: "user" }),
 ) {
   static of(environmentId: Id, known: ReadonlyArray<Id>) {
     return new GuestNotFound({
