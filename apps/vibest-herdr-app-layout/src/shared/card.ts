@@ -14,7 +14,7 @@ export const card = (
   id: string,
   name: string,
   open: (() => void) | null,
-  hoveredText: Color = t.foreground,
+  hoveredText = t.foreground,
 ): Box => {
   const row =
     open === null

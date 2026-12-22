@@ -20,7 +20,7 @@ import { harnessVisual } from "../../shared/harness-visual.ts"
 import { showPanelTab } from "../../shared/panel-tabs.ts"
 import { peekSession, type Selected } from "../../shared/session-ui.ts"
 import { BODY, META } from "../../shared/text-size.ts"
-import type { Theme } from "../../shared/theme-colors.ts"
+import { isLight, type Theme } from "../../shared/theme-colors.ts"
 import {
   CARD_INSET_X,
   CARD_PART_GAP,
@@ -75,7 +75,7 @@ const agentCard = (t: Theme, item: AgentCard, now: number, group: ProjectGroup |
   const place = group?.members.find((m) => m.environmentId === s.session.environmentId)?.label
   const name = sessionName(s.session, place)
 
-  return card(t, id, `Open agent ${name}`, s.address ? () => peekSession(s) : null, t.hovered_tag ?? t.muted)
+  return card(t, id, `Open agent ${name}`, s.address ? () => peekSession(s) : null, isLight(t) ? t.foreground : t.muted)
     .text_color(t.muted)
     .gap(CARD_PART_GAP)
     .child(
