@@ -7,8 +7,6 @@ import { confirmStop } from "../../shared/context-menu.ts"
 import { ProjectTiles } from "../../shared/project-tile.ts"
 import {
   closeActiveTab,
-  followProjects,
-  followSpace,
   newTop,
   openProject,
   type Selected,
@@ -35,7 +33,6 @@ export class Projects implements ProjectsUi {
   feed: SharedVibestState
   cx: AsyncContext
   tiles: ProjectTiles
-  moving: Set<string>
   pendingArchiveKey: string | null = null
   addedProjectId: string | null = null
   copiedLogin: string | null = null
@@ -46,7 +43,6 @@ export class Projects implements ProjectsUi {
     this.hints = false
     this.ctrlAt = null
     this.tiles = new ProjectTiles(cx)
-    this.moving = new Set()
     this.pendingArchiveKey = null
     this.addedProjectId = null
     this.copiedLogin = null
@@ -238,8 +234,6 @@ export class Projects implements ProjectsUi {
     this.selected = viewMode() === "project" ? selected(groups) : null
 
     if (!checking()) {
-      followProjects(groups, this.moving, this.cx)
-      followSpace()
       this.tiles.find(groups)
 
       if (this.addedProjectId !== null) this.startAdded(groups)

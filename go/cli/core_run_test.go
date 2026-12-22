@@ -145,6 +145,8 @@ with open(os.path.join(home, "mock-server.args"), "w") as f:
     f.write(" ".join(sys.argv[1:]))
 with open(os.path.join(home, "mock-server.pid"), "w") as f:
     f.write(str(os.getpid()))
+with open(os.path.join(home, "mock-server.cwd"), "w") as f:
+    f.write(os.getcwd())
 
 sock_path = os.path.join(home, "vibest.sock")
 if os.path.exists(sock_path):
@@ -196,6 +198,9 @@ finally:
 	}
 	if args, err := os.ReadFile(filepath.Join(dir, "mock-server.args")); err != nil || string(args) != "" {
 		t.Errorf("%q %v", args, err)
+	}
+	if cwd, err := os.ReadFile(filepath.Join(dir, "mock-server.cwd")); err != nil || string(cwd) != "/" {
+		t.Errorf("vibestd runs in %q, not /: %v", cwd, err)
 	}
 }
 

@@ -6,6 +6,7 @@ import { Context, Effect, FileSystem, Layer, Schema } from "effect"
 
 import { archived } from "../database/rows.ts"
 import { PlatformNode } from "../effect/platform.ts"
+import type { Answered } from "../inbox/sql.ts"
 import { InboxStore } from "../inbox/store.ts"
 import { RemoteStore } from "../remote/store.ts"
 import { Secret } from "../secret/secret.ts"
@@ -30,6 +31,7 @@ export const make = Effect.gen(function* () {
     sender: Actor = { type: "user" },
     request?: string,
     delivery?: Delivery,
+    answers?: Answered,
   ) {
     const session = yield* requireSession(sessionStore, id)
 
@@ -41,7 +43,7 @@ export const make = Effect.gen(function* () {
       (directory !== undefined && directory !== "" && !(yield* fs.exists(directory).pipe(Effect.orDie)))
     )
       return yield* new SessionNotFound({ sessionId: id, message: `${id} was archived; run a new session` })
-    const sent = yield* inboxStore.sendOnce(id, secrets.redact(text), sender, request, delivery)
+    const sent = yield* inboxStore.sendOnce(id, secrets.redact(text), sender, request, delivery, answers)
 
     if (!sent?.row)
       return yield* new SessionNotFound({ sessionId: id, message: `${id} was archived; run a new session` })

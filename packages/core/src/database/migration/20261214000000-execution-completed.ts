@@ -1,17 +1,30 @@
 import { Effect } from "effect"
 
 import type { Migration } from "../migration.ts"
-import {
-  APPEND_ONLY_TRIGGER,
-  EXECUTION_COMPLETED_MIGRATION_ID,
-  EXECUTION_TABLE,
-  PROJECTION_SCHEMA,
-} from "../schema.sql.ts"
 
-const OPEN_INDEX = PROJECTION_SCHEMA.find((ddl) => ddl.startsWith("CREATE UNIQUE INDEX execution_open"))!
+const EXECUTION_TABLE = `CREATE TABLE execution (
+    session_id   TEXT NOT NULL,
+    id           INTEGER NOT NULL,
+    process_id   INTEGER,
+    typed        TEXT,
+    allocated_at INTEGER NOT NULL,
+    started_at   INTEGER,
+    outcome      TEXT CHECK (outcome IN ('completed', 'failed', 'interrupted', 'lost', 'not_started')),
+    failure      TEXT,
+    failure_kind TEXT CHECK (failure_kind IN ('limit')),
+    reply        TEXT,
+    ended_at     INTEGER,
+    owner        INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (session_id, id)
+  ) STRICT`
+
+const OPEN_INDEX = `CREATE UNIQUE INDEX execution_open ON execution (session_id) WHERE owner = 1`
+
+const APPEND_ONLY_TRIGGER = `CREATE TRIGGER event_no_update BEFORE UPDATE ON event
+    BEGIN SELECT RAISE(ABORT, 'event is append-only'); END`
 
 export const executionCompletedMigration: Migration = {
-  id: EXECUTION_COMPLETED_MIGRATION_ID,
+  id: "20261214000000_execution_completed",
   up: (sql) =>
     Effect.gen(function* () {
       yield* sql.unsafe("ALTER TABLE execution RENAME TO previous_execution")

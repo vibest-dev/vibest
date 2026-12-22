@@ -3,7 +3,6 @@ import url from "node:url"
 
 import type { AgentEndEvent, ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent"
 import { Text } from "@earendil-works/pi-tui"
-import * as NodeChildProcessSpawner from "@effect/platform-node-shared/NodeChildProcessSpawner"
 import * as NodeFileSystem from "@effect/platform-node-shared/NodeFileSystem"
 import * as NodePath from "@effect/platform-node-shared/NodePath"
 import * as NodeSocket from "@effect/platform-node-shared/NodeSocket"
@@ -369,12 +368,8 @@ const inbox = (sessionId: string, processId: Ref.Ref<string | undefined>, interr
         Effect.gen(function* () {
           const turn = !ctx.isIdle()
 
-          const taken = yield* withVibest(
-            yield* identity(ctx),
-            (client) => client["server.inbox"]["inbox.take"]({ payload: turn ? { turn } : {} }),
-            {
-              start: false,
-            },
+          const taken = yield* withVibest(yield* identity(ctx), (client) =>
+            client["server.inbox"]["inbox.take"]({ payload: turn ? { turn } : {} }),
           )
 
           if (taken === undefined) return
@@ -385,18 +380,15 @@ const inbox = (sessionId: string, processId: Ref.Ref<string | undefined>, interr
 
       const subscribe = (ctx: ExtensionContext) =>
         Effect.flatMap(identity(ctx), (who) =>
-          withVibest(
-            who,
-            (client) =>
-              client["server.inbox"]["inbox.subscribe"]().pipe(
-                Effect.flatMap((stream) =>
-                  Stream.runForEach(stream, (signal) =>
-                    signal.type === "interrupt" ? interrupts.interrupt(signal.executionId, ctx) : takeNext(ctx),
-                  ),
+          withVibest(who, (client) =>
+            client["server.inbox"]["inbox.subscribe"]().pipe(
+              Effect.flatMap((stream) =>
+                Stream.runForEach(stream, (signal) =>
+                  signal.type === "interrupt" ? interrupts.interrupt(signal.executionId, ctx) : takeNext(ctx),
                 ),
-                Effect.catchCause((cause) => (Cause.hasInterruptsOnly(cause) ? Effect.void : Effect.failCause(cause))),
               ),
-            { start: false },
+              Effect.catchCause((cause) => (Cause.hasInterruptsOnly(cause) ? Effect.void : Effect.failCause(cause))),
+            ),
           ),
         ).pipe(
           Effect.retry({
@@ -441,7 +433,6 @@ const ready = (sessionId: string, processId: Ref.Ref<string | undefined>, interr
                   }),
                   (client) =>
                     client["server.hook"]["hook.ready"]({ params: { harness: "pi" }, payload: { pid: process.pid } }),
-                  { start: false },
                 ),
               ),
               Effect.tap((answer) =>
@@ -494,7 +485,6 @@ const vibestCommand = Layer.effect(
 
 export const services = Layer.mergeAll(
   Layout.layer,
-  NodeChildProcessSpawner.layer.pipe(Layer.provide(NodeFileSystem.layer)),
   NodeFileSystem.layer,
   Layer.succeed(SocketConnector.Service, (endpoint) => NodeSocket.makeNet({ path: endpoint })),
   Layer.succeed(HttpConnector.Service, nodeUnixHttpClient),

@@ -12,6 +12,8 @@ import {
 } from "./layout-tree.ts"
 import { liveLayout } from "./live-layout.ts"
 import type { PanelFile } from "./panel-file.ts"
+import { keepsPanelFocus } from "./panel-focus-state.ts"
+import { clearPanelFocus } from "./panel-focus.ts"
 import {
   closeItem,
   isInspectorTab,
@@ -52,6 +54,8 @@ export const panelOpen = (child: string): boolean => {
 export const panelShows = (child: string): boolean => Boolean(window()?.visible) && panelOpen(child)
 
 export const setPanelMode = (mode: PanelMode): void => {
+  if (!keepsPanelFocus(mode)) clearPanelFocus()
+
   const root = liveLayout()
 
   for (const [id, visible] of Object.entries(panelVisibility(mode))) {
