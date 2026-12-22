@@ -50,6 +50,18 @@ it("frames the terminal and right panel like the space card, with a draggable ga
   expect(findNode(layout, "space-card")).toMatchObject(PANE_CARD)
 })
 
+it("keeps a copy of each mod with shortcuts shown whatever view or panel is hidden", () => {
+  const files = import.meta.glob(["./src/layouts/vibest.json"], { query: "?raw", import: "default", eager: true })
+  const layout: LayoutNode = JSON.parse(files["./src/layouts/vibest.json"]!)
+  const frame = layout.children?.find((node) => node.id === "workspace-frame")
+
+  expect(frame?.children).toMatchObject([
+    { id: "workspace" },
+    { size: { px: 0 }, content: { mod: "vibest-sidebar", props: { keys: true } } },
+    { size: { px: 0 }, content: { mod: "vibest-topbar", props: { keys: true } } },
+  ])
+})
+
 describe("mod folders", () => {
   it("gives every mod folder an index.ts entry and a mod.json", () => {
     const withEntry = files.filter((file) => file.endsWith("/index.ts")).map(folderOf)
