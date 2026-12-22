@@ -37,7 +37,7 @@ it("reads vibestd's address again after the connection drops and reconnects to i
 
       return dropped
     },
-    inventory: async () => ({ environmentId: LOCAL, data: [], cursor: {} }),
+    inventory: async () => ({ environmentId: LOCAL, data: [], guests: [], cursor: {} }),
     read: () => "",
     write: () => undefined,
     lists: async () => ({ ...NO_LISTS }),
@@ -83,7 +83,7 @@ it("uses the inventory owner when a peer connects first and there are no local p
       read: async () => frames.shift() ?? new Promise(() => undefined),
       close: () => undefined,
     }),
-    inventory: async () => ({ environmentId: LOCAL, data: [peer], cursor: {} }),
+    inventory: async () => ({ environmentId: LOCAL, data: [peer], guests: [], cursor: {} }),
     read: () => "",
     write: () => undefined,
     lists: async (environmentId, local) => {
@@ -105,7 +105,7 @@ it("uses the inventory owner when a peer connects first and there are no local p
   expect(feed.state.localEnvironmentId).toBe(LOCAL)
   expect(feed.state.environments).toEqual([peer])
   expect(written).toEqual([
-    "GET /api/event HTTP/1.0\r\nconnection: close\r\nauthorization: Bearer t\r\nvibest-protocol: 72\r\naccept: text/event-stream\r\n\r\n",
+    "GET /api/event HTTP/1.0\r\nconnection: close\r\nauthorization: Bearer t\r\nvibest-protocol: 73\r\naccept: text/event-stream\r\n\r\n",
   ])
 })
 
@@ -141,7 +141,7 @@ it("starts against an empty daemon without consuming machine-keyed actions, tabs
       read: async () => frames.shift() ?? new Promise(() => undefined),
       close: () => undefined,
     }),
-    inventory: async () => ({ environmentId: LOCAL, data: [], cursor: {} }),
+    inventory: async () => ({ environmentId: LOCAL, data: [], guests: [], cursor: {} }),
     read: (key) => stored.get(key) ?? "",
     write: (key, value) => {
       stored.set(key, value)
@@ -181,7 +181,7 @@ it("does not apply the lists a read of a dropped connection answers after the ne
   const host: FeedHost = {
     server: async () => ({ url: "http://127.0.0.1:1000", port: 1000, token: "t" }),
     connect: async () => socket(reads.shift()!),
-    inventory: async () => ({ environmentId: LOCAL, data: [], cursor: {} }),
+    inventory: async () => ({ environmentId: LOCAL, data: [], guests: [], cursor: {} }),
     read: () => "",
     write: () => undefined,
     lists: () => new Promise((resolve) => void answers.push(resolve)),
@@ -253,7 +253,7 @@ it("reads attention and automations with the lists, then writes only what a row 
       read: async () => frames.shift() ?? later.shift() ?? new Promise<Uint8Array>((resolve) => void (more = resolve)),
       close: () => undefined,
     }),
-    inventory: async () => ({ environmentId: LOCAL, data: [], cursor: {} }),
+    inventory: async () => ({ environmentId: LOCAL, data: [], guests: [], cursor: {} }),
     read: (key) => stored.get(key) ?? "",
     write: (key, value) => {
       stored.set(key, value)
