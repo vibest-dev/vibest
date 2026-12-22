@@ -76,7 +76,8 @@ const make = Effect.gen(function* () {
         if (!(yield* remoteStore.addGuest({ environmentId: input.environmentId, publicKey, name: input.name })))
           return {
             type: "refused" as const,
-            message: "it already knows this environment with another key; revoke that guest there first",
+            message:
+              "it knows this environment by another key, or this key by another environment; remove the old one there (vibest environment ls, then vibest environment remove or vibest environment revoke), then use the code again",
           }
         invites.delete(secret)
 

@@ -708,6 +708,11 @@ const make = Effect.gen(function* () {
       if (saved !== undefined)
         return yield* new EnvironmentAlreadyAdded({ name: saved.name, environmentId: saved.environmentId })
 
+      if (invite !== undefined && !(yield* remoteStore.keyFits(invite)))
+        return yield* failed(
+          `the code gives ${invite.environmentId} another key than the one known here, or its key belongs to another environment here; remove the old one (vibest environment ls, then vibest environment remove or vibest environment revoke), then use the code again`,
+        )
+
       const route: Link.Route = target.type === "ssh" ? target : { type: "invite", invite: invite! }
       const pipe = yield* Scope.make()
 
@@ -735,6 +740,12 @@ const make = Effect.gen(function* () {
       )
 
       const id = opened.hello.environmentId
+
+      if (invite !== undefined && id !== invite.environmentId) {
+        yield* Scope.close(pipe, Exit.void)
+
+        return yield* failed(`${name} answers as ${id}, not as ${invite.environmentId}, which the code names`)
+      }
 
       const added =
         id === self.id

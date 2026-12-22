@@ -30,6 +30,11 @@ export * as RemoteStore from "./store.ts"
 
 export type { EnvironmentRow, GuestRow, OutboxRow, RemoteScope, RemoteStart } from "./sql.ts"
 
+interface KeyOf {
+  readonly environmentId: Environment.Id
+  readonly publicKey: string
+}
+
 export const make = Effect.gen(function* () {
   const { sql } = yield* Database.Service
   const random = yield* SecureRandom.SecureRandom
@@ -39,10 +44,19 @@ export const make = Effect.gen(function* () {
 
   const environment = (id: Environment.Id) => Effect.map(readEnvironments(sql, id), (rows) => rows[0])
 
+  const keyFits = ({ environmentId, publicKey }: KeyOf) =>
+    sql`SELECT 1 FROM (SELECT environment_id, public_key FROM guest
+      UNION ALL SELECT environment_id, public_key FROM environment WHERE public_key IS NOT NULL)
+      WHERE (environment_id = ${environmentId}) <> (public_key = ${publicKey}) LIMIT 1`.pipe(
+      Effect.map((conflicts) => conflicts.length === 0),
+    )
+
   return {
     environments: readEnvironments(sql).pipe(Effect.orDie),
 
     environment: Effect.fn("RemoteStore.environment")(environment, Effect.orDie),
+
+    keyFits: Effect.fn("RemoteStore.keyFits")(keyFits, Effect.orDie),
 
     addEnvironment: Effect.fn("RemoteStore.addEnvironment")(
       (row: {
@@ -55,6 +69,12 @@ export const make = Effect.gen(function* () {
             const taken = yield* sql`SELECT 1 FROM environment WHERE environment_id = ${row.environmentId}`
 
             if (row.environmentId === local || taken.length > 0) return undefined
+
+            if (
+              row.target.type === "iroh" &&
+              !(yield* keyFits({ environmentId: row.environmentId, publicKey: row.target.publicKey }))
+            )
+              return undefined
             yield* publish(EnvironmentEvent.Added, row)
 
             return yield* environment(row.environmentId)
@@ -91,17 +111,10 @@ export const make = Effect.gen(function* () {
       (guest: { readonly environmentId: Environment.Id; readonly publicKey: string; readonly name: string }) =>
         tx(
           Effect.gen(function* () {
-            const known = (yield* readGuests(sql)).filter(
-              (row) => row.environmentId === guest.environmentId || row.publicKey === guest.publicKey,
-            )
+            if (guest.environmentId === local || !(yield* keyFits(guest))) return false
+            const known = (yield* readGuests(sql)).find((row) => row.environmentId === guest.environmentId)
 
-            if (
-              guest.environmentId === local ||
-              known.some((row) => row.environmentId !== guest.environmentId || row.publicKey !== guest.publicKey)
-            )
-              return false
-
-            if (known[0]?.name !== guest.name) yield* publish(EnvironmentEvent.GuestAdded, guest)
+            if (known?.name !== guest.name) yield* publish(EnvironmentEvent.GuestAdded, guest)
 
             return true
           }),

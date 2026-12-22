@@ -104,8 +104,10 @@ success B stores A in `guest` (UUID, public key, name) and the code is spent; A 
 such an environment reads `{ type: "iroh" }`.
 
 Every later connection uses the ALPN `vibest/pipe/1`. iroh proves the peer's public key. B looks it up in `guest`
-before it reads a byte and closes any other key with code 403. A key and a UUID are bound to each other: a second key for
-a known UUID, or a second UUID for a known key, needs a revoke first.
+before it reads a byte and closes any other key with code 403. One UUID has one key and one key has one UUID across
+`guest` and `environment` together, checked in the transaction that writes either table. A conflict is refused and does
+not spend the code; the old entry must be removed or revoked first. A also refuses, and does not save, an environment
+whose `remote.hello` names another UUID than the code.
 
 `serve-pipe.ts` is B's end of the pipe. It forwards a request to B's own Unix socket only when the request has exactly one
 `via` and it names the guest's UUID; anything else gets `Forbidden`. The one exception is `GET /api/server/ping`, which A

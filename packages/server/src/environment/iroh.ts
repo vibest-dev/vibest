@@ -216,7 +216,7 @@ export const redeem = Effect.fn("Iroh.redeem")(function* (
       ).pipe(
         Effect.map(({ refused, message }) => ({
           type: "refused" as const,
-          message: refused ? "it is used, expired or wrong" : message,
+          message: `${refused ? "it is used, expired or wrong" : message}; make a new one there with vibest environment invite`,
         })),
       ),
     ),
@@ -224,7 +224,7 @@ export const redeem = Effect.fn("Iroh.redeem")(function* (
 
   if (answer.type === "refused")
     return yield* new EnvironmentDown({
-      message: `${name} did not accept the code: ${answer.message}; make a new one there with vibest environment invite`,
+      message: `${name} did not accept the code: ${answer.message}`,
     })
 
   if (answer.type === "mismatch")

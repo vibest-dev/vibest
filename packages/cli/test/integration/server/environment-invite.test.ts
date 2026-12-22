@@ -166,6 +166,65 @@ describe("environments added by an invite code", () => {
     }).pipe(Effect.provide(services)),
   )
 
+  it.effect("two environments can invite each other", () =>
+    Effect.gen(function* () {
+      const { a, b } = yield* paired
+      yield* add(b, (yield* invite(a)).code)
+
+      for (const [on, other] of [
+        [a, b],
+        [b, a],
+      ] as const) {
+        const { data, guests } = yield* until(listed(on), ({ guests }) => guests[0]?.connected === true)
+        assert.deepInclude(data[0], { environmentId: other.id, status: "connected" })
+        assert.strictEqual(guests[0]!.environmentId, other.id)
+      }
+    }).pipe(Effect.provide(services)),
+  )
+
+  it.effect("one UUID has one key and one key one UUID, among guests and added environments together", () =>
+    Effect.gen(function* () {
+      const { net, a, b, peer } = yield* paired
+      const ofA = InviteCode.decode((yield* invite(a)).code)!
+      const otherKey = "ff".repeat(32)
+      const otherId = Environment.Id.make(newUuid())
+      const { relay } = peer
+
+      for (const [environmentId, publicKey] of [
+        [b.id, otherKey],
+        [otherId, peer.publicKey],
+      ] as const)
+        assert.isFalse(yield* a.db.remote.addGuest({ environmentId, publicKey, name: "x" }))
+
+      for (const [environmentId, publicKey] of [
+        [a.id, otherKey],
+        [otherId, ofA.publicKey],
+      ] as const) {
+        const target = { type: "iroh" as const, publicKey, relay }
+        assert.isUndefined(yield* b.db.remote.addEnvironment({ name: NAME, target, environmentId }))
+        const code = InviteCode.encode({ ...ofA, environmentId, publicKey })
+        assert.strictEqual(failureTag(yield* Effect.exit(add(b, code))), "EnvironmentFailed")
+      }
+
+      assert.strictEqual(yield* redeemAs(yield* stranger(net), ofA, { environmentId: b.id }), "refused")
+      assert.strictEqual((yield* add(b, InviteCode.encode(ofA))).environment.environmentId, a.id)
+    }).pipe(Effect.provide(services)),
+  )
+
+  it.effect("an environment that answers with another UUID than the code names is not saved", () =>
+    Effect.gen(function* () {
+      const net = new IrohNet()
+      const a = yield* stackOn(net)
+      const b = yield* stackOn(net)
+      const live = InviteCode.decode((yield* invite(b)).code)!
+      const code = InviteCode.encode({ ...live, environmentId: Environment.Id.make(newUuid()) })
+      const refused = yield* Effect.flip(add(a, code))
+      assert.strictEqual(refused._tag, "EnvironmentFailed")
+      assert.include(refused.message, `answers as ${b.id}`)
+      assert.lengthOf((yield* listed(a)).data, 0)
+    }).pipe(Effect.provide(services)),
+  )
+
   it.effect("revoke closes the connection at once and refuses the next one", () =>
     Effect.gen(function* () {
       const { a, b } = yield* paired
