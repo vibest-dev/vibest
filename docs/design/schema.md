@@ -24,7 +24,8 @@ appending facts.
 - `migration`: the ids of the incremental schema migrations applied to this file.
 - The read model, one purpose per table: `project`, `project_repository`, `session`, `session_edge`, `process` (one harness
   run of a session), `execution` (one input a session handled until it ended), `inbox` (text for a session, and whether it
-  was delivered), `environment` (saved destinations), `remote` (incoming peers), `outbox` (return messages and notices).
+  was delivered), `environment` (saved destinations), `guest` (environments an
+  invite code lets connect here), `remote` (incoming peers), `outbox` (return messages and notices).
 
 ## Rules
 
@@ -121,7 +122,7 @@ column name does not say:
   partial `IN (...)` index is not used for `status = 'pending'`.
 - `attention.session_id` is the session that asked (its answer goes there); null is the user's own item.
 
-`environment`, `remote` and `outbox` are in [multi-environment.md](multi-environment.md). The only foreign key is `event.aggregate_id` (to `event_sequence`), and there are no other
+`environment`, `guest`, `remote` and `outbox` are in [multi-environment.md](multi-environment.md). The only foreign key is `event.aggregate_id` (to `event_sequence`), and there are no other
 triggers: the projectors keep the read model whole, and one live process and one open execution per session are
 checked where a fact is projected, the first by the projector of `process.started` (a handoff may start its candidate
 beside the old process), the second by the unique index `execution_open`, so a fact that would break them fails its
@@ -293,7 +294,7 @@ manifest round-trips.
    then run vibest upgrade) and never the advice to move it aside.
 2. An empty file gets the current schema directly, a fresh `kv.event_log` UUID, the owner UUID and every known
    migration marker. The 18 baseline IDs from 0.0.2-beta.17 (`BASELINE_MIGRATIONS`) are frozen. The first
-   incremental migration is `20261213000000_environment`; `20261214000000_execution_completed` follows. Older binaries that do not recognize a migration
+   incremental migration is `20261213000000_environment`; `20261214000000_execution_completed` and `20261222000000_guest` follow. Older binaries that do not recognize a migration
    cannot open the upgraded file.
 3. Under the write lock, `open` rechecks the schema and owner. A migrated database must have a matching
    `environment_id`; an unmigrated baseline must not already claim one. A normal reopen does not replay the log.

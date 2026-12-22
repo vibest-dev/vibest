@@ -6,7 +6,7 @@ import { type Item, type Lists, viewOf } from "@vibest/state/watch-state"
 import { expect, it } from "vitest"
 
 import type { HubData, HubLists } from "./hub-data.ts"
-import { VibestFeed, type FeedHost, STATE } from "./vibest-feed.ts"
+import { VibestFeed, type FeedHost, HARNESSES, ISSUES, REPLIES, STATE } from "./vibest-feed.ts"
 import { CACHE, VIEW } from "./view-state-slots.ts"
 
 const NO_LISTS: Lists & HubLists = {
@@ -38,7 +38,7 @@ it("reads vibestd's address again after the connection drops and reconnects to i
 
       return dropped
     },
-    inventory: async () => ({ environmentId: LOCAL, data: [], cursor: {} }),
+    inventory: async () => ({ environmentId: LOCAL, data: [], guests: [], cursor: {} }),
     read: () => "",
     write: () => undefined,
     lists: async () => ({ ...NO_LISTS }),
@@ -85,7 +85,7 @@ it("uses the inventory owner when a peer connects first and there are no local p
       read: async () => frames.shift() ?? new Promise(() => undefined),
       close: () => undefined,
     }),
-    inventory: async () => ({ environmentId: LOCAL, data: [peer], cursor: {} }),
+    inventory: async () => ({ environmentId: LOCAL, data: [peer], guests: [], cursor: {} }),
     read: () => "",
     write: () => undefined,
     lists: async (environmentId, local) => {
@@ -107,7 +107,7 @@ it("uses the inventory owner when a peer connects first and there are no local p
   expect(feed.state.localEnvironmentId).toBe(LOCAL)
   expect(feed.state.environments).toEqual([peer])
   expect(written).toEqual([
-    "GET /api/event HTTP/1.0\r\nconnection: close\r\nauthorization: Bearer t\r\nvibest-protocol: 72\r\naccept: text/event-stream\r\n\r\n",
+    "GET /api/event HTTP/1.0\r\nconnection: close\r\nauthorization: Bearer t\r\nvibest-protocol: 74\r\naccept: text/event-stream\r\n\r\n",
   ])
 })
 
@@ -143,7 +143,7 @@ it("starts against an empty daemon without consuming machine-keyed actions, tabs
       read: async () => frames.shift() ?? new Promise(() => undefined),
       close: () => undefined,
     }),
-    inventory: async () => ({ environmentId: LOCAL, data: [], cursor: {} }),
+    inventory: async () => ({ environmentId: LOCAL, data: [], guests: [], cursor: {} }),
     read: (key) => stored.get(key) ?? "",
     write: (key, value) => {
       stored.set(key, value)
@@ -183,7 +183,7 @@ it("does not apply the lists a read of a dropped connection answers after the ne
   const host: FeedHost = {
     server: async () => ({ url: "http://127.0.0.1:1000", port: 1000, token: "t" }),
     connect: async () => socket(reads.shift()!),
-    inventory: async () => ({ environmentId: LOCAL, data: [], cursor: {} }),
+    inventory: async () => ({ environmentId: LOCAL, data: [], guests: [], cursor: {} }),
     read: () => "",
     write: () => undefined,
     lists: () => new Promise((resolve) => void answers.push(resolve)),
@@ -255,7 +255,7 @@ it("reads attention and automations with the lists, then applies their rows from
       read: async () => frames.shift() ?? later.shift() ?? new Promise<Uint8Array>((resolve) => void (more = resolve)),
       close: () => undefined,
     }),
-    inventory: async () => ({ environmentId: LOCAL, data: [], cursor: {} }),
+    inventory: async () => ({ environmentId: LOCAL, data: [], guests: [], cursor: {} }),
     read: (key) => stored.get(key) ?? "",
     write: (key, value) => void stored.set(key, value),
     lists: async () => ({ ...NO_LISTS, attention: [ASK], automations: [AUTOMATION] }),
@@ -289,4 +289,44 @@ it("reads attention and automations with the lists, then applies their rows from
   )
   await expect.poll(() => hub().automations).toEqual([])
   feed.stop()
+})
+
+it("writes only the session state when a session's status changes", async () => {
+  const written: string[] = []
+  const frames = [stream(connected(LOCAL))]
+  let more: (bytes: Uint8Array) => void = () => undefined
+
+  const host: FeedHost = {
+    server: async () => ({ url: "http://test", port: 1000, token: "t" }),
+    connect: async () => ({
+      write: async () => undefined,
+      read: async () => frames.shift() ?? new Promise<Uint8Array>((resolve) => void (more = resolve)),
+      close: () => undefined,
+    }),
+    inventory: async () => ({ environmentId: LOCAL, data: [], guests: [], cursor: {} }),
+    read: () => "",
+    write: (key) => void written.push(key),
+    lists: async () => ({ ...NO_LISTS, sessions: [SESSION("entry")], attention: [ASK], automations: [AUTOMATION] }),
+  }
+
+  const cx: FakeContext = { spawn: (task) => void task(cx), timer: { after: () => undefined }, notify: () => undefined }
+  const feed = new VibestFeed(host, () => undefined)
+
+  feed.start(cx as never)
+  await expect.poll(() => feed.state.note).toBe("")
+  expect(new Set(written)).toEqual(
+    new Set([STATE, HARNESSES, ISSUES, REPLIES, VIEW.machineKinds.key, CACHE.hub, VIEW.hubCounts.key]),
+  )
+  written.length = 0
+
+  const working = row({
+    type: "session.status",
+    data: { status: { environmentId: LOCAL, sessionId: "s1", status: "working", git: null } },
+  })
+
+  more(new TextEncoder().encode(`data: ${working}\n\n`))
+  await expect.poll(() => feed.state.sessions[0]?.status).toBe("working")
+  feed.stop()
+
+  expect(written).toEqual([STATE])
 })

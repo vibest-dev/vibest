@@ -106,6 +106,7 @@ export const inspectSchema = (
     ...BASELINE_MIGRATIONS,
     ENVIRONMENT_MIGRATION_ID,
     EXECUTION_COMPLETED_MIGRATION_ID,
+    GUEST_MIGRATION_ID,
   ]),
   schema?: ReadonlyArray<string>,
 ) =>
@@ -152,9 +153,13 @@ export const inspectSchema = (
 
     const projections = baseline
       ? BASELINE_PROJECTION_SCHEMA
-      : applied.has(EXECUTION_COMPLETED_MIGRATION_ID)
+      : applied.has(GUEST_MIGRATION_ID)
         ? PROJECTION_SCHEMA
-        : PROJECTION_SCHEMA.map((statement) => (statement === EXECUTION_TABLE ? SUCCEEDED_EXECUTION_TABLE : statement))
+        : applied.has(EXECUTION_COMPLETED_MIGRATION_ID)
+          ? BEFORE_GUEST_SCHEMA
+          : BEFORE_GUEST_SCHEMA.map((statement) =>
+              statement === EXECUTION_TABLE ? SUCCEEDED_EXECUTION_TABLE : statement,
+            )
 
     const expected = objectsOf(schema && !pending ? schema : [...LOG_SCHEMA, ...projections, ...AUTOMATION_SCHEMA])
 
@@ -212,6 +217,25 @@ const executionTable = (outcomes: string) => `CREATE TABLE execution (
 export const EXECUTION_TABLE = executionTable("'completed', 'failed', 'interrupted', 'lost', 'not_started'")
 
 export const SUCCEEDED_EXECUTION_TABLE = executionTable("'succeeded', 'failed', 'interrupted', 'lost', 'not_started'")
+
+export const GUEST_MIGRATION_ID = "20261222000000_guest"
+
+const SSH_ENVIRONMENT_TABLE = `CREATE TABLE environment (
+    environment_id TEXT PRIMARY KEY CHECK (${uuid("environment_id")}),
+    name         TEXT NOT NULL,
+    target       TEXT NOT NULL,
+    connected_at INTEGER NOT NULL,
+    created_at   INTEGER NOT NULL
+  ) STRICT`
+
+const ENVIRONMENT_TABLE = SSH_ENVIRONMENT_TABLE.replace(/\) STRICT$/, ", public_key TEXT) STRICT")
+
+export const GUEST_TABLE = `CREATE TABLE guest (
+    environment_id TEXT PRIMARY KEY,
+    public_key     TEXT NOT NULL UNIQUE,
+    name           TEXT NOT NULL,
+    created_at     INTEGER NOT NULL
+  ) STRICT`
 
 export const ENVIRONMENT_SCHEMA = [
   `CREATE TABLE session (
@@ -288,13 +312,7 @@ export const ENVIRONMENT_SCHEMA = [
   `CREATE UNIQUE INDEX inbox_run_request ON inbox (run_project_id, source_environment_id, request_id)
     WHERE run_project_id IS NOT NULL AND request_id IS NOT NULL`,
   `CREATE UNIQUE INDEX inbox_transfer ON inbox (source_environment_id, transfer_id) WHERE transfer_id IS NOT NULL`,
-  `CREATE TABLE environment (
-    environment_id TEXT PRIMARY KEY CHECK (${uuid("environment_id")}),
-    name         TEXT NOT NULL,
-    target       TEXT NOT NULL,
-    connected_at INTEGER NOT NULL,
-    created_at   INTEGER NOT NULL
-  ) STRICT`,
+  SSH_ENVIRONMENT_TABLE,
   `CREATE TABLE remote (
     id           TEXT PRIMARY KEY CHECK (${uuid("id")}),
     name         TEXT NOT NULL,
@@ -391,7 +409,12 @@ const sharedProjections = [
   `CREATE INDEX attention_issue_open ON attention (issue_id) WHERE resolved_at IS NULL AND issue_id IS NOT NULL`,
 ]
 
-export const PROJECTION_SCHEMA = [...sharedProjections, ...ENVIRONMENT_SCHEMA]
+export const BEFORE_GUEST_SCHEMA = [...sharedProjections, ...ENVIRONMENT_SCHEMA]
+
+export const PROJECTION_SCHEMA = [
+  ...BEFORE_GUEST_SCHEMA.map((statement) => (statement === SSH_ENVIRONMENT_TABLE ? ENVIRONMENT_TABLE : statement)),
+  GUEST_TABLE,
+]
 
 export const BASELINE_PROJECTION_SCHEMA = [
   ...sharedProjections.map((statement) => (statement === EXECUTION_TABLE ? SUCCEEDED_EXECUTION_TABLE : statement)),
@@ -439,6 +462,7 @@ export const PROJECTION_TABLES = {
   execution: "session_id, id",
   inbox: "recipient_session_id, id",
   environment: "environment_id",
+  guest: "environment_id",
   remote: "id",
   outbox: "id",
   issue: "id",

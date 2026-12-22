@@ -18,17 +18,22 @@ import { nearestAlive } from "../session/sql.ts"
 import {
   remoteTransfer,
   deliverableOutbox,
-  listEnvironments,
+  readEnvironments,
+  readGuests,
   outboxOf,
   queueForRemote,
   remoteName,
   sessionActorOf,
-  type EnvironmentRow,
 } from "./sql.ts"
 
 export * as RemoteStore from "./store.ts"
 
-export type { EnvironmentRow, OutboxRow, RemoteScope, RemoteStart } from "./sql.ts"
+export type { EnvironmentRow, GuestRow, OutboxRow, RemoteScope, RemoteStart } from "./sql.ts"
+
+interface KeyOf {
+  readonly environmentId: Environment.Id
+  readonly publicKey: string
+}
 
 export const make = Effect.gen(function* () {
   const { sql } = yield* Database.Service
@@ -37,20 +42,26 @@ export const make = Effect.gen(function* () {
   const bus = yield* Bus.Service
   const { publish, transaction: tx } = bus
 
-  const environment = (id: Environment.Id) =>
-    sql<EnvironmentRow>`SELECT name, target, environment_id, connected_at, created_at FROM environment WHERE environment_id = ${id}`.pipe(
-      Effect.map((rows) => rows[0]),
+  const environment = (id: Environment.Id) => Effect.map(readEnvironments(sql, id), (rows) => rows[0])
+
+  const keyFits = ({ environmentId, publicKey }: KeyOf) =>
+    sql`SELECT 1 FROM (SELECT environment_id, public_key FROM guest
+      UNION ALL SELECT environment_id, public_key FROM environment WHERE public_key IS NOT NULL)
+      WHERE (environment_id = ${environmentId}) <> (public_key = ${publicKey}) LIMIT 1`.pipe(
+      Effect.map((conflicts) => conflicts.length === 0),
     )
 
   return {
-    environments: listEnvironments(sql).pipe(Effect.orDie),
+    environments: readEnvironments(sql).pipe(Effect.orDie),
 
     environment: Effect.fn("RemoteStore.environment")(environment, Effect.orDie),
+
+    keyFits: Effect.fn("RemoteStore.keyFits")(keyFits, Effect.orDie),
 
     addEnvironment: Effect.fn("RemoteStore.addEnvironment")(
       (row: {
         readonly name: Environment.Name
-        readonly target: Environment.Target
+        readonly target: Environment.Address
         readonly environmentId: Environment.Id
       }) =>
         tx(
@@ -58,6 +69,12 @@ export const make = Effect.gen(function* () {
             const taken = yield* sql`SELECT 1 FROM environment WHERE environment_id = ${row.environmentId}`
 
             if (row.environmentId === local || taken.length > 0) return undefined
+
+            if (
+              row.target.type === "iroh" &&
+              !(yield* keyFits({ environmentId: row.environmentId, publicKey: row.target.publicKey }))
+            )
+              return undefined
             yield* publish(EnvironmentEvent.Added, row)
 
             return yield* environment(row.environmentId)
@@ -84,6 +101,34 @@ export const make = Effect.gen(function* () {
           const row = yield* environment(id)
 
           if (row !== undefined) yield* publish(EnvironmentEvent.Connected, { environmentId: id })
+        }),
+      ).pipe(Effect.orDie),
+    ),
+
+    guests: readGuests(sql).pipe(Effect.orDie),
+
+    addGuest: Effect.fn("RemoteStore.addGuest")(
+      (guest: { readonly environmentId: Environment.Id; readonly publicKey: string; readonly name: string }) =>
+        tx(
+          Effect.gen(function* () {
+            if (guest.environmentId === local || !(yield* keyFits(guest))) return false
+            const known = (yield* readGuests(sql)).find((row) => row.environmentId === guest.environmentId)
+
+            if (known?.name !== guest.name) yield* publish(EnvironmentEvent.GuestAdded, guest)
+
+            return true
+          }),
+        ).pipe(Effect.orDie),
+    ),
+
+    removeGuest: Effect.fn("RemoteStore.removeGuest")((id: Environment.Id) =>
+      tx(
+        Effect.gen(function* () {
+          const row = (yield* readGuests(sql)).find((guest) => guest.environmentId === id)
+
+          if (row !== undefined) yield* publish(EnvironmentEvent.GuestRemoved, { environmentId: id })
+
+          return row
         }),
       ).pipe(Effect.orDie),
     ),

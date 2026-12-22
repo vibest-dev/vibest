@@ -87,6 +87,7 @@ const provenElsewhere: ReadonlyArray<readonly [string, string]> = [
   ["D18", "packages/cli/test/integration/server/web-login.test.ts"],
   ["I16", "agent tier (H17)"],
   ["M12", "packages/cli/test/integration/server/environment-releases.test.ts"],
+  ["M25", "packages/cli/test/integration/server/environment-invite.test.ts and acceptance by hand over real iroh"],
   ["M24", "go/cli/environment_test.go and packages/runtime-herdr-core/test/runtime-herdr-core-errors.test.ts"],
   ["P16", "apps/vibest-herdr-app-layout/src/mods/vibest-prs/prs-data.test.ts and isolated herdr-app acceptance"],
   ["PRV1", "packages/cli/test/integration/server/providers.test.ts"],

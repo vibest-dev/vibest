@@ -82,6 +82,7 @@ const make = Effect.gen(function* () {
               new EnvironmentUnavailable({
                 ...(e.environmentId !== undefined && { environmentId: e.environmentId }),
                 status: e.status,
+                ...(e.targetType !== undefined && { targetType: e.targetType }),
                 message: partly(e.message),
               }),
             ),
@@ -89,6 +90,7 @@ const make = Effect.gen(function* () {
             Effect.fail(
               new EnvironmentIncompatible({
                 ...(e.environmentId !== undefined && { environmentId: e.environmentId }),
+                ...(e.targetType !== undefined && { targetType: e.targetType }),
                 message: partly(e.message),
               }),
             ),
