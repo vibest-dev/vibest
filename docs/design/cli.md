@@ -20,6 +20,10 @@ Every listing command is `ls` (`vibest ls` and `vibest <group> ls`), with no `li
 
 `vibest environment remove <uuid>` forgets a connection, not the sessions there.
 
+## Questions
+
+A yes or no question ends in `[Y/n]` and Enter means yes, unless yes loses what cannot be recovered: overwriting or removing a saved secret asks `[y/N]`, as copying hc to another environment still does. No answer within 2 minutes means no; without a terminal nothing is asked and that also means no, except for the secret commands, which then go ahead.
+
 ## Help
 
 `vibest --help` is the map, not the manual; `vibest <command> --help` is the manual. `go/cli/cobra.go` turns the
@@ -161,7 +165,7 @@ Definitions are the builtin ones, one file `~/.vibest/agents/<id>.md` each, and 
 | `vibest harness ls`                  | Each harness: binary, whether it can start, default model, and why not when it cannot. `--environment-id <uuid>` asks another environment. vibest does not read a repository's own harness settings.                                                                                             | User or agent |
 | `vibest harness models <harness>`    | The models one harness reports. Start a session on one with `vibest run --harness <harness> --model <modelId>`, adding `--provider <provider>` when the model names one.                                                                                                                         | User or agent |
 | `vibest harness upgrade [<harness>]` | Upgrade a harness with the tool that installed it (npm, pnpm, bun, Homebrew, mise or its own updater, from the path vibestd runs), print the version before and after; runs nothing and prints the command when it cannot tell. Without a harness, every installed one. `--json` for one object. | User or agent |
-| `vibest harness setup [<harness>]`   | Set up an installed harness that needs a change outside vibest (agy: its `~/.gemini/config/plugins.json`): shows the file and diff, asks `[y/N]`, and writes only on `y`. Without a harness, every installed one that needs it. Refused off a terminal.                                          | User or agent |
+| `vibest harness setup [<harness>]`   | Set up an installed harness that needs a change outside vibest (agy: its `~/.gemini/config/plugins.json`): shows the file and diff, asks `[Y/n]`, and writes only on yes or Enter. Without a harness, every installed one that needs it. Refused off a terminal.                                 | User or agent |
 
 ### Environments
 

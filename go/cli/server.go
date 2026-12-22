@@ -434,8 +434,8 @@ func confirmReplace(old api.PingResult, oldPid uint64, oldPidKnown bool, target 
 	if oldPidKnown {
 		oldPidText = strconv.FormatUint(oldPid, 10)
 	}
-	question := "Replace vibestd " + oldVersion + " (pid " + oldPidText + ") with " + target.version + "? Agents keep running. [y/N]: "
-	if !askYesNo(question, defaultPromptTimeout, false) {
+	question := "Replace vibestd " + oldVersion + " (pid " + oldPidText + ") with " + target.version + "? Agents keep running."
+	if !askConfirm(question, true) {
 		return &replaceFailed{outcomeDeclined, "Not confirmed; nothing was stopped"}
 	}
 	return nil
