@@ -168,7 +168,7 @@ turn runs a harness that takes its inbox takes only them.
 - A send from a local agent session names the execution it had open (`senderExecutionId` on `session.inbox.enqueued`,
   `executionId` on `remote.outbox.queued`). `ctx.session.sentIn` counts those rows, including an outbox row whose session has
   since ended or been acknowledged, without counting the original delegation. Archiving a session stops offering
-  its pending outbox rows without deleting them. A send forwarded directly to another environment writes no local
+  its pending sends without deleting them; its notices are still offered. A send forwarded directly to another environment writes no local
   inbox fact and is not counted. A transfer uses the sender's item ID as `transferId`. An acknowledgement stops
   retries; it does not prove delivery to a harness. See [return messages](multi-environment.md#links-and-return-messages).
 - An execution end alone queues no reply. A notice goes to the nearest living creator, through the outbox for
