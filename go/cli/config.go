@@ -14,13 +14,13 @@ func configCommand() *Command {
 		About:     "Show or set your default agent, harness and runtime",
 		LongAbout: "Print the defaults a bare vibest uses, from vibest.json: the agent a new session runs as, the harness (the coding CLI the agent runs in) and the runtime where agent terminals open. vibest config set <key> <value> changes one",
 		Run:       configShow,
-		Prints:    "plain text: one line per default, its key then its value (general (default) for an unset agent, not set for an unset harness or runtime), then how to set one",
+		Prints:    "plain text: the file the defaults are kept in, one line per default, its key then its value (general (default) for an unset agent, not set for an unset harness or runtime), then how to set one",
 		Subcommands: []*Command{
 			{
 				Name:  "set",
 				About: "Set one default in vibest.json and keep every other key. Asks nothing, so it works without a terminal and outside a git repository",
 				Args: []*Arg{
-					{ID: "key", Help: "The default to set", ValueName: "key", Required: true, Choices: []string{"agent", "harness", "runtime"}},
+					{ID: "key", Help: "The default to set, and the vibest.json key it writes: agent is defaultVibestAgent, harness is defaultVibestHarness, runtime is defaultVibestRuntime", ValueName: "key", Required: true, Choices: []string{"agent", "harness", "runtime"}},
 					{ID: "value", Help: "An agent (vibest agent ls), a harness (vibest harness ls) or a runtime: hc (herdr-core), rex, herdr or one a plugin adds", ValueName: "value", Required: true},
 				},
 				Run:    configSet,
@@ -44,6 +44,7 @@ func configLines(home string) []string {
 		agent = saved
 	}
 	return []string{
+		"Defaults (" + configShown(home) + "):",
 		"agent    " + agent,
 		"harness  " + shownSetting(settingOrNil(defaults.DefaultVibestHarness)),
 		"runtime  " + shownSetting(settingOrNil(defaults.DefaultVibestRuntime)),

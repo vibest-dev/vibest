@@ -30,7 +30,8 @@ func TestConfigSetSavesEachKeyKeepsTheOthersAndRefusesUnknownValues(t *testing.T
 	client := userClient(configServer(t, dir))
 	home := hostEnvIn(dir, "").Home
 	config := filepath.Join(home, "vibest.json")
-	if got := strings.Join(configLines(home), "\n"); got != "agent    general (default)\nharness  not set\nruntime  not set\n"+setOne {
+	defaultsIn := "Defaults (" + configShown(home) + "):\n"
+	if got := strings.Join(configLines(home), "\n"); got != defaultsIn+"agent    general (default)\nharness  not set\nruntime  not set\n"+setOne {
 		t.Fatalf("missing file: %q", got)
 	}
 	ui := newScriptedUI(false, "")
@@ -40,7 +41,7 @@ func TestConfigSetSavesEachKeyKeepsTheOthersAndRefusesUnknownValues(t *testing.T
 	if data, _ := os.ReadFile(config); string(data) != "{\n  \"defaultVibestHarness\": \"claude\"\n}\n" {
 		t.Fatalf("created %q", data)
 	}
-	if got := strings.Join(configLines(home), "\n"); got != "agent    general (default)\nharness  claude\nruntime  not set\n"+setOne {
+	if got := strings.Join(configLines(home), "\n"); got != defaultsIn+"agent    general (default)\nharness  claude\nruntime  not set\n"+setOne {
 		t.Fatalf("only the harness saved: %q", got)
 	}
 	if err := os.WriteFile(config, []byte(`{"logLevel":"debug","defaultVibestHarness":"claude"}`), 0o644); err != nil {
@@ -58,7 +59,7 @@ func TestConfigSetSavesEachKeyKeepsTheOthersAndRefusesUnknownValues(t *testing.T
 	if data, _ := os.ReadFile(config); string(data) != saved {
 		t.Fatalf("saved %q", data)
 	}
-	if got := strings.Join(configLines(home), "\n"); got != "agent    reviewer\nharness  pi\nruntime  hc\n"+setOne {
+	if got := strings.Join(configLines(home), "\n"); got != defaultsIn+"agent    reviewer\nharness  pi\nruntime  hc\n"+setOne {
 		t.Fatalf("shown %q", got)
 	}
 	for _, refused := range [][3]string{
@@ -87,7 +88,7 @@ func TestConfigReadsAFileWithCommentsAndConfigSetLeavesItAsItIs(t *testing.T) {
 	if err := os.WriteFile(config, []byte(commented), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if got := configLines(home)[0]; got != "agent    general" {
+	if got := configLines(home)[1]; got != "agent    general" {
 		t.Fatalf("shown %q", got)
 	}
 	err := setDefault(client, newScriptedUI(false, ""), home, "harness", "pi")
