@@ -1,6 +1,8 @@
-import type { ProjectGroup } from "@vibest/state/project-groups"
+import { mainSession, type ProjectGroup } from "@vibest/state/project-groups"
 import { sessionKey, type VibestSession } from "@vibest/state/vibest-model"
 import type { focused, PaneInfo, SpaceInfo } from "herdr"
+
+import { projectTabList, type ProjectTabsState, sessionTabKey } from "./project-tabs.ts"
 
 export type FocusInfo = NonNullable<ReturnType<typeof focused>>
 
@@ -111,4 +113,19 @@ export const resolveSelection = (groups: readonly ProjectGroup[], drawn: Readonl
   }
 
   return null
+}
+
+export const lastSelection = (
+  groups: readonly ProjectGroup[],
+  recent: readonly string[],
+  tabs: ProjectTabsState,
+): Selected | null => {
+  const lastKey = recent.find((key) => groups.some((g) => g.key === key))
+  const group = groups.find((g) => g.key === lastKey) ?? groups[0]
+
+  if (!group) return null
+
+  const { activeKey } = projectTabList(tabs, group.key)
+
+  return { group, top: group.tops.find((s) => sessionTabKey(s.session) === activeKey) ?? mainSession(group.tops) }
 }
