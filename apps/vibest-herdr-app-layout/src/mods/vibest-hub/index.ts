@@ -1,6 +1,6 @@
 import type { VibestAttention } from "@vibest/state/project-focus"
 import { type ProjectGroup, projectGroups } from "@vibest/state/project-groups"
-import { environmentPlace, relativeTime, type VibestState } from "@vibest/state/vibest-model"
+import { environmentPlace, isDisconnected, relativeTime, type VibestState } from "@vibest/state/vibest-model"
 import { h_flex, TextView, v_flex } from "gpui-base"
 import { type AsyncContext, type Context, div, type Element, View } from "gpui-kit"
 import { checking, notify, run, window } from "herdr"
@@ -238,7 +238,7 @@ export default class Hub extends View {
     return readable("hub-quiet", text).py(24).text_size(BODY).text_color(t.dim)
   }
 
-  contextOf(item: VibestAttention): AskContext | null | "loading" {
+  contextOf(item: VibestAttention, disconnected: boolean): AskContext | null | "loading" {
     if (item.sessionId === null || checking()) return null
 
     const key = askKey(item)
@@ -251,6 +251,8 @@ export default class Hub extends View {
     const known = this.asked?.key === key ? this.asked : null
 
     if (known?.replyId === replyId) return known.context
+
+    if (disconnected) return known?.context ?? null
 
     const asked: AskedContext = { key, replyId, context: known === null ? "loading" : known.context }
 
@@ -278,7 +280,7 @@ export default class Hub extends View {
     return asked.context
   }
 
-  issueOfItem(item: VibestAttention): AskIssue | null | "loading" {
+  issueOfItem(item: VibestAttention, disconnected: boolean): AskIssue | null | "loading" {
     if (item.issueId === null || checking()) return null
 
     const update = issueUpdate(this.watch.seen.issues, item)
@@ -288,6 +290,8 @@ export default class Hub extends View {
     const key = askKey(item)
 
     if (this.issue?.key === key) return this.issue.value
+
+    if (disconnected) return null
 
     const pending: AskedIssue = { key, value: "loading" }
 
@@ -308,9 +312,15 @@ export default class Hub extends View {
     return "loading"
   }
 
-  listRow(t: Theme, item: VibestAttention, on: boolean): Element {
+  listRow(t: Theme, item: VibestAttention, on: boolean, disconnected: boolean): Element {
     const key = askKey(item)
     const busy = this.busy.has(key)
+
+    const facts = [
+      ...(disconnected ? ["disconnected"] : []),
+      ...(item.ui ? ["Form"] : []),
+      ago(item.updatedAt, Date.now()),
+    ]
 
     return button(`attention-${item.attentionId}`, controlName("Show", item.summary))
       .flex_row()
@@ -341,18 +351,12 @@ export default class Hub extends View {
               .max_h(LIST_TITLE_MAX)
               .overflow_hidden()
               .text_size(BODY)
-              .text_color(t.foreground)
+              .text_color(disconnected ? t.dim : t.foreground)
               .child(oneLine(item.summary)),
           )
-          .child(
-            div()
-              .truncate()
-              .text_size(META)
-              .text_color(t.dim)
-              .child(item.ui ? `Form · ${ago(item.updatedAt, Date.now())}` : ago(item.updatedAt, Date.now())),
-          ),
+          .child(div().truncate().text_size(META).text_color(t.dim).child(facts.join(" · "))),
       )
-      .when((on || this.hovered === key) && !busy, (el) =>
+      .when((on || this.hovered === key) && !busy && !disconnected, (el) =>
         el.child(
           iconButton(t, `attention-resolve-${item.attentionId}`, "check", controlName("Resolve", item.summary), (cx) =>
             this.resolve(item, cx),
@@ -377,7 +381,7 @@ export default class Hub extends View {
     })
   }
 
-  askList(t: Theme, sections: readonly AttentionGroup[], selected: string): Element {
+  askList(t: Theme, state: VibestState, sections: readonly AttentionGroup[], selected: string): Element {
     return v_flex()
       .w(LIST_WIDTH)
       .flex_none()
@@ -405,7 +409,11 @@ export default class Hub extends View {
                 )
                 .child(div().text_size(META).text_color(t.dim).child(String(section.items.length))),
             )
-            .children(section.items.map((item) => this.listRow(t, item, askKey(item) === selected))),
+            .children(
+              section.items.map((item) =>
+                this.listRow(t, item, askKey(item) === selected, isDisconnected(state, item.environmentId)),
+              ),
+            ),
         ),
       )
   }
@@ -469,15 +477,16 @@ export default class Hub extends View {
 
   askDetail(t: Theme, state: VibestState, group: ProjectGroup | null, item: VibestAttention): Element {
     const machine = environmentName(environmentPlace(state, item.environmentId), "This machine")
-    const context = this.contextOf(item)
-    const issue = this.issueOfItem(item)
+    const disconnected = isDisconnected(state, item.environmentId)
+    const context = this.contextOf(item, disconnected)
+    const issue = this.issueOfItem(item, disconnected)
 
     const issueLine =
       issue === null || issue === "loading"
         ? null
         : `I-${issue.number} · ${issue.title} · ${issue.status.replaceAll("_", " ")}`
 
-    const shown = this.uiOf(item)
+    const shown = disconnected ? null : this.uiOf(item)
     const tree = shown?.state === "drawn" ? layout(shown.surface, shown.data) : null
     const sending = this.busy.has(askKey(item))
 
@@ -512,7 +521,11 @@ export default class Hub extends View {
                   .flex_1()
                   .text_size(BODY)
                   .text_color(t.muted)
-                  .child("No form for this one. Answer in the session, in your own words."),
+                  .child(
+                    disconnected
+                      ? `${machine} is disconnected. Answer when it is back.`
+                      : "No form for this one. Answer in the session, in your own words.",
+                  ),
               )
               .when(open !== null && context === null, (el) => el.child(open!))
 
@@ -531,7 +544,13 @@ export default class Hub extends View {
               .when(group !== null, (el) => el.child(this.tiles.tile(group!, null, t.background)))
               .child(`${group?.label ?? "Unknown project"} · ${machine} · ${ago(item.updatedAt, Date.now())}`),
           )
-          .child(div().text_size(SECTION).font_semibold().text_color(t.foreground).child(item.summary)),
+          .child(
+            div()
+              .text_size(SECTION)
+              .font_semibold()
+              .text_color(disconnected ? t.dim : t.foreground)
+              .child(item.summary),
+          ),
       )
       .when(issueLine !== null, (el) =>
         el.child(this.part(t, "Issue", div().text_size(BODY).text_color(t.foreground).child(issueLine!))),
@@ -571,7 +590,7 @@ export default class Hub extends View {
             .h_full()
             .overflow_y_scroll()
             .pb(PAGE_X)
-            .child(this.askList(t, sections, askKey(chosen.item))),
+            .child(this.askList(t, state, sections, askKey(chosen.item))),
         )
         .child(
           v_flex()
@@ -586,9 +605,16 @@ export default class Hub extends View {
     ]
   }
 
-  automationRow(t: Theme, automation: HubAutomation, groups: readonly ProjectGroup[], index: number): Element {
+  automationRow(
+    t: Theme,
+    state: VibestState,
+    automation: HubAutomation,
+    groups: readonly ProjectGroup[],
+    index: number,
+  ): Element {
+    const disconnected = isDisconnected(state, automation.environmentId)
     const id = `${automation.environmentId}-${automation.automationId}`
-    const busy = this.busy.has(`${automation.environmentId}:${automation.automationId}`)
+    const blocked = disconnected || this.busy.has(`${automation.environmentId}:${automation.automationId}`)
     const paused = automation.status === "paused"
 
     const toggle: { label: string; step: AutomationStep } = paused
@@ -610,12 +636,18 @@ export default class Hub extends View {
           .flex_1()
           .min_w(0)
           .gap(2)
-          .child(div().truncate().text_size(BODY).text_color(t.foreground).child(automation.name))
+          .child(
+            div()
+              .truncate()
+              .text_size(BODY)
+              .text_color(disconnected ? t.dim : t.foreground)
+              .child(automation.name),
+          )
           .child(
             div()
               .truncate()
               .text_color(t.dim)
-              .child(`${project} · ${actionText(automation)}`),
+              .child(`${disconnected ? "disconnected · " : ""}${project} · ${actionText(automation)}`),
           ),
       )
       .child(div().w(TRIGGER_WIDTH).flex_none().truncate().text_color(t.muted).child(triggerLabel(automation.trigger)))
@@ -623,10 +655,16 @@ export default class Hub extends View {
         div()
           .w(STATUS_WIDTH)
           .flex_none()
-          .text_color(automation.status === "active" ? t.foreground : t.dim)
+          .text_color(automation.status === "active" && !disconnected ? t.foreground : t.dim)
           .child(STATUS_TEXT.get(automation.status) ?? automation.status),
       )
-      .child(div().w(NEXT_WIDTH).flex_none().text_color(t.muted).child(nextRun(automation, Date.now())))
+      .child(
+        div()
+          .w(NEXT_WIDTH)
+          .flex_none()
+          .text_color(t.muted)
+          .child(disconnected ? "—" : nextRun(automation, Date.now())),
+      )
       .child(
         h_flex()
           .w(ACTIONS_WIDTH)
@@ -641,7 +679,7 @@ export default class Hub extends View {
                 controlName(toggle.label, automation.name),
                 toggle.label,
                 false,
-                busy,
+                blocked,
                 (cx) => this.step(toggle.step, automation, cx),
               ),
             ),
@@ -653,14 +691,14 @@ export default class Hub extends View {
               controlName("Run now", automation.name),
               "Run now",
               false,
-              busy || automation.status === "done",
+              blocked || automation.status === "done",
               (cx) => this.step("run", automation, cx),
             ),
           ),
       )
   }
 
-  automation(t: Theme, data: HubData, groups: readonly ProjectGroup[]): Element[] {
+  automation(t: Theme, data: HubData, state: VibestState, groups: readonly ProjectGroup[]): Element[] {
     if (data.automations.length === 0)
       return [this.quiet(t, "No automations yet. Agents create them with vibest automation.")]
 
@@ -682,7 +720,7 @@ export default class Hub extends View {
     return [
       raisedSurface(t, v_flex().overflow_hidden())
         .child(head)
-        .children(data.automations.map((automation, index) => this.automationRow(t, automation, groups, index))),
+        .children(data.automations.map((automation, index) => this.automationRow(t, state, automation, groups, index))),
     ]
   }
 
@@ -695,7 +733,7 @@ export default class Hub extends View {
 
     if (page === "attention") return this.attention(t, data, state, groups)
 
-    return this.automation(t, data, groups)
+    return this.automation(t, data, state, groups)
   }
 
   render(): Element {
