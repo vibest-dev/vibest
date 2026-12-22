@@ -27,6 +27,7 @@ const HINT_MS = 2000
 
 export class Projects implements ProjectsUi {
   hovered: string | null
+  lastHovered: string | null
   hints: boolean
   ctrlAt: number | null
   selected: Selected | null
@@ -39,6 +40,7 @@ export class Projects implements ProjectsUi {
 
   init(cx: AsyncContext): void {
     this.hovered = null
+    this.lastHovered = null
     this.hints = false
     this.ctrlAt = null
     this.tiles = new ProjectTiles(cx)
@@ -191,8 +193,10 @@ export class Projects implements ProjectsUi {
 
   hover(id: string) {
     return (on: boolean, cx: Context): void => {
-      if (on) this.hovered = id
-      else if (this.hovered === id) this.hovered = null
+      if (on) {
+        this.hovered = id
+        this.lastHovered = id
+      } else if (this.hovered === id) this.hovered = null
 
       cx.notify()
     }

@@ -9,7 +9,13 @@ import { CARD_INSET_X, CARD_INSET_Y, CONTROL_INSET_X, INLINE_GAP, RADIUS, raised
 
 type Box = ReturnType<typeof div>
 
-export const card = (t: Theme, id: string, name: string, open: (() => void) | null): Box => {
+export const card = (
+  t: Theme,
+  id: string,
+  name: string,
+  open: (() => void) | null,
+  hoveredText = t.foreground,
+): Box => {
   const row =
     open === null
       ? v_flex().id(id).role("group")
@@ -17,7 +23,7 @@ export const card = (t: Theme, id: string, name: string, open: (() => void) | nu
           .flex_col()
           .items_stretch()
           .cursor_pointer()
-          .hover((s) => s.bg(t.hover))
+          .hover((s) => s.bg(t.hover).text_color(hoveredText))
           .on_click(open)
 
   return raisedSurface(t, row.flex_none().px(CARD_INSET_X).py(CARD_INSET_Y))

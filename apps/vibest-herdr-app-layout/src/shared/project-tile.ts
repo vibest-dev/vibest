@@ -35,6 +35,8 @@ export class ProjectTiles {
   }
 
   find(groups: readonly ProjectGroup[]): void {
+    if (!lettersOn()) return
+
     for (const g of groups) {
       const directory = localDirectory(g)
 

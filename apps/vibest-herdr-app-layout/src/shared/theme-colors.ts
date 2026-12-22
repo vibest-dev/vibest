@@ -50,6 +50,8 @@ export type Theme = { readonly [K in (typeof THEME_COLORS)[number]]: Color } & {
 export const isTheme = (colors: { readonly [key: string]: Color }): colors is Theme =>
   THEME_COLORS.every((key) => colors[key] !== undefined)
 
+export const isLight = (t: Theme): boolean => Number.parseInt(t.background.slice(1, 3), 16) > 127
+
 const isColor = (value: string): value is Color => value.startsWith("#")
 
 export const themeColors = (): Theme => {
