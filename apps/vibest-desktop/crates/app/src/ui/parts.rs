@@ -184,6 +184,17 @@ pub fn tip<E: StatefulInteractiveElement>(el: E, text: impl Into<SharedString>) 
 
 /// A 24 px square button with a 16 px icon; `on` shows it pressed.
 pub fn icon_button(name: impl Into<String>, glyph: &str, label: &str, on: bool, cx: &App) -> Stateful<Div> {
+    glyph_button(name, icon(glyph, CHROME_ICON), label, on, cx)
+}
+
+/// The same button, around something that is drawn in the place of an icon.
+pub fn glyph_button(
+    name: impl Into<String>,
+    glyph: impl IntoElement,
+    label: &str,
+    on: bool,
+    cx: &App,
+) -> Stateful<Div> {
     let p = palette(cx);
     let (hover, foreground) = (color(p.hover), color(p.foreground));
     let button = div()
@@ -199,7 +210,7 @@ pub fn icon_button(name: impl Into<String>, glyph: &str, label: &str, on: bool, 
         .hover(move |s| s.bg(hover).text_color(foreground))
         .cursor_pointer()
         .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-        .child(icon(glyph, CHROME_ICON));
+        .child(glyph);
     tip(button, label.to_string())
 }
 

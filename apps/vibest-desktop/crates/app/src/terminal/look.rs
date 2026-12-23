@@ -1,30 +1,19 @@
 //! How the terminal looks and answers: herdr-app's settings, one value for every terminal of the window, which `set`
-//! changes while they are shown. The defaults are herdr-app's, with the desktop's font and colours and the padding of
-//! vibest's layout for herdr-app.
+//! changes while they are shown. It comes from the person's settings; the padding is that of vibest's layout for herdr-app.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
-use std::sync::atomic::{AtomicBool, Ordering};
 
 use gpui_kit::{App, Hsla, SharedString};
 
-use crate::style::{self, MONO, TERMINAL, TERMINAL_WEIGHT};
-use crate::theme::{DARK, LIGHT, Palette, Rgba};
+pub use crate::settings::OptionKey;
+use crate::settings::Settings;
+use crate::style::{self, MONO};
+use crate::theme::{LIGHT, Palette, Rgba};
 
 pub const DEFAULT_FONT: &str = MONO;
 pub const SYMBOLS_FONT: &str = "Symbols Nerd Font";
 pub const SYMBOLS_FONT_FILE: &[u8] = include_bytes!("../../assets/fonts/SymbolsNerdFont-Regular.ttf");
-
-/// Which Option keys are Alt for the programs. The others make characters, as elsewhere on a Mac.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum OptionKey {
-    /// Both on a US keyboard, where Option makes characters that hardly anybody types, else none.
-    Auto,
-    On,
-    Off,
-    Left,
-    Right,
-}
 
 #[derive(Clone)]
 pub struct Look {
@@ -49,32 +38,39 @@ pub struct Look {
     pub option_key: OptionKey,
 }
 
-impl Default for Look {
-    fn default() -> Self {
+impl From<&Settings> for Look {
+    fn from(settings: &Settings) -> Self {
         Self {
-            font: MONO.into(),
-            font_size: TERMINAL,
+            font: settings.terminal_font.clone().into(),
+            font_size: (settings.terminal_font_size * settings.zoom) as f32,
             terminal_padding: [4., 4.],
             terminal_opacity: 1.,
-            terminal_scroll_speed: 1.,
-            terminal_line_height: 1.,
-            terminal_cell_width: 1.,
-            terminal_rtl: false,
-            font_weight: TERMINAL_WEIGHT.0 as u16,
-            font_weight_bold: 700,
-            font_ligatures: false,
-            pane_scrollbars: true,
-            copy_on_select: true,
-            clipboard_write: true,
-            minimum_contrast: 1.,
-            option_key: OptionKey::On,
+            terminal_scroll_speed: settings.terminal_scroll_speed as f32,
+            terminal_line_height: settings.terminal_line_height as f32,
+            terminal_cell_width: settings.terminal_cell_width as f32,
+            terminal_rtl: settings.terminal_right_to_left,
+            font_weight: settings.terminal_font_weight,
+            font_weight_bold: settings.terminal_font_weight_bold,
+            font_ligatures: settings.terminal_ligatures,
+            pane_scrollbars: settings.terminal_scrollbar,
+            copy_on_select: settings.copy_on_select,
+            clipboard_write: settings.clipboard_write,
+            minimum_contrast: settings.terminal_minimum_contrast as f32,
+            option_key: settings.option_key,
         }
     }
 }
 
-thread_local!(static LOOK: RefCell<Rc<Look>> = RefCell::default());
+impl Default for Look {
+    fn default() -> Self {
+        Self::from(&Settings::default())
+    }
+}
 
-static IN_DARK: AtomicBool = AtomicBool::new(false);
+thread_local! {
+    static LOOK: RefCell<Rc<Look>> = RefCell::default();
+    static PALETTE: Cell<&'static Palette> = const { Cell::new(&LIGHT) };
+}
 
 pub fn get() -> Rc<Look> {
     LOOK.with_borrow(Rc::clone)
@@ -94,15 +90,12 @@ pub fn font_size() -> f32 {
     get().font_size
 }
 
-pub fn set_dark(dark: bool) {
-    IN_DARK.store(dark, Ordering::Relaxed);
+pub fn set_palette(palette: &'static Palette) {
+    PALETTE.set(palette);
 }
 
 pub fn palette() -> &'static Palette {
-    match IN_DARK.load(Ordering::Relaxed) {
-        true => &DARK,
-        false => &LIGHT,
-    }
+    PALETTE.get()
 }
 
 pub fn color(pick: fn(&Palette) -> Rgba) -> Hsla {

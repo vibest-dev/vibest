@@ -4,12 +4,12 @@
 use std::rc::Rc;
 
 use gpui_kit::component::{Theme as Kit, ThemeConfig, ThemeMode};
-use gpui_kit::{App, FontWeight, Global, Hsla, Rems, SharedString, Window, rems, rgba};
+use gpui_kit::{App, Global, Hsla, Rems, SharedString, Window, rems, rgba};
 use serde_json::json;
 use vibest_state::model::ThemeColor;
 
-use crate::glass;
 use crate::theme::{DARK, LIGHT, Palette, Rgba};
+use crate::{glass, motion};
 
 include!(concat!(env!("OUT_DIR"), "/numbers.rs"));
 
@@ -19,11 +19,12 @@ pub const GAP: f32 = PANE_GAP + DIVIDER;
 /// The interface's font and the terminal's; assets::fonts has their files.
 pub const SANS: &str = "Geist";
 pub const MONO: &str = "Geist Mono";
-/// The terminal's text size and weight, herdr-app's defaults.
-pub const TERMINAL: f32 = 14.;
-pub const TERMINAL_WEIGHT: FontWeight = FontWeight::MEDIUM;
-/// The file of MONO at TERMINAL_WEIGHT, for its line height and underline: CoreText does not find a bundled font by name.
+/// The file of MONO at the terminal's usual weight, for its line height and underline: CoreText does not find a bundled
+/// font by name.
 pub const MONO_FILE: &[u8] = include_bytes!("../assets/fonts/GeistMono-Medium.ttf");
+
+/// The text of a file and of its changes, as large as a terminal's usual text.
+pub const TERMINAL: f32 = 14.;
 
 /// The text size GPUI counts a rem as, without zoom.
 const REM: f32 = 16.;
@@ -165,6 +166,7 @@ pub fn set(look: Look, cx: &mut App) {
     Kit::update(cx, |kit| {
         kit.light_theme = Rc::new(light);
         kit.dark_theme = Rc::new(dark);
+        kit.motion.duration_normal = motion::BASE;
     });
     load(cx);
 }

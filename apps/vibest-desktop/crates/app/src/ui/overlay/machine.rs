@@ -16,6 +16,7 @@ use super::{Opens, toast};
 use crate::glass;
 use crate::store::Store;
 use crate::style::{INLINE_GAP, SECTION_GAP, palette, scaled};
+use crate::terminals;
 use crate::ui::parts::{pill, small};
 
 pub const OPEN: Opens = Some(open);
@@ -82,6 +83,8 @@ impl AddMachine {
         };
         self.adding = true;
         self.refusal = None;
+        // An address is a word of the command, never more.
+        let plain = from.chars().all(|c| c.is_ascii_alphanumeric() || "@.:_-".contains(c));
         let install = format!("vibest environment add {name} --ssh {from} --install");
         let client = self.store.read(cx).client().clone();
         cx.spawn_in(window, async move |this, cx| {
@@ -100,7 +103,7 @@ impl AddMachine {
                     Err(error) => {
                         let why = error.message();
                         // vibestd names this command when the machine has no vibest, or an older one.
-                        let help = why.contains("--install").then_some(install);
+                        let help = (plain && why.contains("--install")).then_some(install);
                         this.refusal = Some((why, help));
                     }
                 }
@@ -133,7 +136,7 @@ impl Render for AddMachine {
                 .child(Alert::error("machine-refused", why.clone()))
                 .children(
                     help.as_ref()
-                        .map(|help| copy("copy-install".into(), "Copy the command", help.clone(), cx)),
+                        .map(|help| command("install", "Install", help.clone(), &self.store, cx)),
                 )
         });
         v_flex()
@@ -153,12 +156,26 @@ impl Render for AddMachine {
     }
 }
 
-/// A button that copies a command.
-pub fn copy(name: String, label: &'static str, command: String, cx: &App) -> impl IntoElement + use<> {
-    pill(name, label, false, false, cx)
-        .on_click(move |_, window, cx| {
-            cx.write_to_clipboard(ClipboardItem::new_string(command.clone()));
-            toast::done("Copied", window, cx);
-        })
-        .test_support()
+/// A command for the person: one button runs it in a terminal, the one beside it copies it.
+pub fn command(
+    name: &str,
+    label: &'static str,
+    line: String,
+    store: &Entity<Store>,
+    cx: &App,
+) -> impl IntoElement + use<> {
+    let (store, copied) = (store.clone(), line.clone());
+    let run = pill(name, label, false, false, cx).on_click(move |_, window, cx| {
+        // The dialog that offers it would cover the terminal.
+        window.close_dialog(cx);
+        terminals::run(&store, line.clone(), window, cx);
+    });
+    let copy = pill(format!("copy-{name}"), "Copy command", false, false, cx).on_click(move |_, window, cx| {
+        cx.write_to_clipboard(ClipboardItem::new_string(copied.clone()));
+        toast::done("Copied", window, cx);
+    });
+    h_flex()
+        .gap(scaled(INLINE_GAP))
+        .child(run.test_support())
+        .child(copy.test_support())
 }

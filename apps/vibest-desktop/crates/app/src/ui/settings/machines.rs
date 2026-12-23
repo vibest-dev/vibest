@@ -5,9 +5,7 @@ use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::menu::{DropdownMenu as _, PopupMenuItem};
 use gpui_kit::component::setting::{SettingField, SettingItem, SettingPage};
 use gpui_kit::component::{Sizable as _, h_flex};
-use gpui_kit::{
-    AnyElement, App, Entity, IntoElement, ParentElement, SharedString, StatefulInteractiveElement, Styled, Window,
-};
+use gpui_kit::{App, Entity, IntoElement, ParentElement, SharedString, StatefulInteractiveElement, Styled, Window};
 use serde_json::json;
 use vibest_api::types::{EnvironmentInfo, EnvironmentInfoKind, EnvironmentInfoStatus};
 use vibest_state::machine_links::{MachineLinkRow, machine_link_rows};
@@ -17,7 +15,7 @@ use super::{group, page as page_of};
 use crate::store::Store;
 use crate::style::{INLINE_GAP, scaled};
 use crate::ui::overlay::confirm::confirm;
-use crate::ui::overlay::machine::{copy, open};
+use crate::ui::overlay::machine::{command, open};
 use crate::ui::overlay::toast;
 use crate::ui::parts::{id, machine_icon, pill};
 
@@ -94,17 +92,18 @@ fn row(store: &Entity<Store>, environment: &EnvironmentInfo, link: Option<Machin
     let about = about(environment, link.as_ref());
     let (id, name) = (environment.environment_id.to_string(), environment.name.to_string());
     let connected = is_connected(environment);
-    let (login, upgrade) = link.map_or((None, None), |link| (link.login, link.upgrade));
+    let help = link.and_then(|link| {
+        let login = link.login.map(|line| ("login", "Log in", line));
+        login.or(link
+            .upgrade
+            .map(|upgrade| ("upgrade", "Upgrade", upgrade.argv.join(" "))))
+    });
     let store = store.clone();
     let title = name.clone();
     let field = SettingField::<SharedString>::render(move |_, _, cx| {
-        let help: Option<AnyElement> = match (&login, &upgrade) {
-            (Some(login), _) => Some(copy(format!("login-{id}"), "Copy login", login.clone(), cx).into_any_element()),
-            (_, Some(upgrade)) => {
-                Some(copy(format!("upgrade-{id}"), "Copy upgrade", upgrade.argv.join(" "), cx).into_any_element())
-            }
-            _ => None,
-        };
+        let help = help
+            .clone()
+            .map(|(name, label, line)| command(&format!("{name}-{id}"), label, line, &store, cx));
         let (on, machine) = (store.clone(), (id.clone(), name.clone()));
         let connect = (!connected).then(|| {
             pill(format!("connect-{id}"), "Connect", false, false, cx)
