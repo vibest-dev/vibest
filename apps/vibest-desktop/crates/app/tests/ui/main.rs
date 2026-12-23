@@ -5,6 +5,7 @@ mod hub;
 mod keys;
 mod overlay;
 mod panel;
+mod peek;
 mod saved;
 mod shell;
 mod sidebar;

@@ -10,7 +10,7 @@ use gpui_kit::{
     AnyElement, App, AppContext as _, ClipboardItem, Context, Entity, FontWeight, InteractiveElement, IntoElement,
     ParentElement, Render, StatefulInteractiveElement, Styled, Window, div, px,
 };
-use vibest_state::model::{Session, environment_down, is_disconnected};
+use vibest_state::model::{Session, environment_down, hidden_terminal_note, is_disconnected};
 use vibest_state::project_tabs::session_tab_key;
 use vibest_state::split_layout::{environment_of, terminal_of};
 use vibest_state::watch::pending_environments;
@@ -181,7 +181,10 @@ impl TerminalPane {
         let why = match store.cores().place(&session.session) {
             _ if away.is_some() => away.map(Refusal::from),
             None => None,
-            Some(Err(why)) => Some(why.into()),
+            Some(Err(why)) => {
+                let note = hidden_terminal_note(&store.snapshot().state, &session.session);
+                Some(note.unwrap_or(why).into())
+            }
             Some(Ok(_)) => self.refusal(cx),
         };
         let Some(text) = self.screen.read(cx).text(session) else {
