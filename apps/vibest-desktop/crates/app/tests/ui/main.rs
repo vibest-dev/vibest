@@ -133,6 +133,7 @@ pub fn open_on_core(
     (window, shown.unwrap())
 }
 
+#[track_caller]
 pub fn click(cx: &mut TestAppContext, window: WindowHandle<Root>, id: impl Into<ElementId>) {
     cx.update_window(window.into(), |_, window, cx| {
         window.render_frame(cx);
@@ -141,6 +142,7 @@ pub fn click(cx: &mut TestAppContext, window: WindowHandle<Root>, id: impl Into<
     .unwrap();
 }
 
+#[track_caller]
 pub fn press(cx: &mut TestAppContext, window: WindowHandle<Root>, key: &str) {
     cx.update_window(window.into(), |_, window, cx| window.press(key, cx))
         .unwrap();
@@ -154,6 +156,7 @@ pub fn frame(cx: &mut TestAppContext, window: WindowHandle<Root>) {
         .unwrap();
 }
 
+#[track_caller]
 pub fn until(cx: &mut TestAppContext, window: WindowHandle<Root>, done: impl Fn(&Window) -> bool) {
     let deadline = Instant::now() + Duration::from_secs(10);
     loop {
