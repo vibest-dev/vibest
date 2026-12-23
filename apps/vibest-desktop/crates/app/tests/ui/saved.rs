@@ -1,11 +1,10 @@
 //! What the window shows again after a restart.
 
-use std::cell::Cell;
-use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Duration;
 
 use gpui_kit::base::Root;
+use gpui_kit::test::TestWindowExt;
 use gpui_kit::{App, AppContext, TestAppContext, Window, WindowHandle};
 use vibest_desktop::exec::{Exec, Output};
 use vibest_desktop::fake::FakeVibestd;
@@ -101,12 +100,11 @@ fn the_tab_that_comes_back_leaves_the_keyboard_to_a_question(cx: &mut TestAppCon
     cx.executor().allow_parking();
     let (snapshot, _, _cores) = on_core("question", 1, |_| None);
     let group = two_tabs(&snapshot);
-    let answered = Rc::new(Cell::new(false));
-    let yes = answered.clone();
     let window = start_again(cx, &snapshot, &group, |window, cx| {
-        confirm("Go on?", "", "Yes", move |_, _| yes.set(true), window, cx);
+        confirm("Go on?", "", "Yes", |_, _| {}, window, cx);
     });
-    until(cx, window, live);
+    until(cx, window, |window| live(window) && window.try_find("ok").is_some());
+    // Enter presses Cancel, on which a question starts.
     press(cx, window, "enter");
-    assert!(answered.get());
+    until(cx, window, |window| window.try_find("ok").is_none());
 }

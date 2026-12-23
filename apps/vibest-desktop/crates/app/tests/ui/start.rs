@@ -231,7 +231,10 @@ fn a_project_without_a_session_opens_on_its_start_page_until_the_person_closes_i
 fn a_start_page_that_comes_by_itself_leaves_the_keyboard_to_the_field_in_use(cx: &mut TestAppContext) {
     let snapshot = snapshot_of("focus");
     let group = two_tabs(&snapshot);
-    let (window, store) = open_on(cx, &with_screens(&snapshot), snapshot.clone(), no_start());
+    let vibestd = with_screens(&snapshot);
+    // The issues ask for the sessions that ended.
+    vibestd.data().otherwise = Some(json!({ "_tag": "SessionNotFoundError", "message": "it ended" }));
+    let (window, store) = open_on(cx, &vibestd, snapshot.clone(), no_start());
     click(cx, window, format!("project-{}", group.key));
     click(cx, window, "tab-issues");
     click(cx, window, "issues-search");
