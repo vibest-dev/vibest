@@ -71,6 +71,7 @@ impl Render for SettingsView {
                 look::page(&self.fonts, cx),
                 keyboard::page(&self.waiting, cx),
                 alerts::page(),
+                machines::page(&self.store, cx),
             ])))
     }
 }

@@ -4,6 +4,7 @@
 //! A view reads the store in `render` and observes it; it changes the store only through these methods. What belongs to
 //! one view alone, such as a search or a fold, stays in that view.
 
+mod machine_kinds;
 mod project;
 
 use std::collections::{HashMap, HashSet};
@@ -170,6 +171,7 @@ impl Store {
             self.tabs = ProjectTabs::parse(&tabs.to_string());
         }
         self.kept = saved;
+        self.use_machine_kinds();
         self.derive();
     }
 
@@ -217,6 +219,7 @@ impl Store {
 
     pub fn set(&mut self, snapshot: Arc<Snapshot>, cx: &mut Context<Self>) {
         self.snapshot = snapshot;
+        self.use_machine_kinds();
         self.derive();
         cx.notify();
     }

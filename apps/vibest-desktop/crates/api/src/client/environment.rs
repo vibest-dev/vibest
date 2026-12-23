@@ -1,7 +1,9 @@
 //! This vibestd, the environments it reaches, and the harnesses of one.
 
-use super::{Client, Error, Target};
-use crate::types::{EnvironmentPage, HarnessPage, ServerInfo};
+use hyper::Method;
+
+use super::{Client, Error, Target, encode};
+use crate::types::{EnvironmentAddInput, EnvironmentAdded, EnvironmentInfo, EnvironmentPage, HarnessPage, ServerInfo};
 
 impl Client {
     pub async fn server_ping(&self) -> Result<ServerInfo, Error> {
@@ -10,6 +12,32 @@ impl Client {
 
     pub async fn environment_list(&self) -> Result<EnvironmentPage, Error> {
         self.get("/api/environment".into(), &Target::default()).await
+    }
+
+    pub async fn environment_add(&self, input: &EnvironmentAddInput) -> Result<EnvironmentAdded, Error> {
+        self.post("/api/environment".into(), &Target::default(), Some(input))
+            .await
+    }
+
+    /// Tries the connection now, and answers with how it went.
+    pub async fn environment_connect(&self, environment_id: &str) -> Result<EnvironmentInfo, Error> {
+        self.post(
+            format!("/api/environment/{}/connect", encode(environment_id)),
+            &Target::default(),
+            None::<&()>,
+        )
+        .await
+    }
+
+    pub async fn environment_remove(&self, environment_id: &str) -> Result<(), Error> {
+        self.send(
+            Method::DELETE,
+            format!("/api/environment/{}", encode(environment_id)),
+            &Target::default(),
+            None,
+        )
+        .await?;
+        Ok(())
     }
 
     pub async fn harness_list(&self, target: &Target) -> Result<HarnessPage, Error> {
