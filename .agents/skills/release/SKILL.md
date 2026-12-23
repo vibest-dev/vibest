@@ -60,15 +60,14 @@ The full input list (the owner can also start it from the Actions page):
   `packages/schema/package.json` must match.
 - `version`: when passed, must equal that CLI version; with no version input the committed one is used. The workflow does
   not choose, write, or commit a version, and it never force-pushes or rewrites a release tag.
-- `dry_run=true`: every gate, then stop: nothing tagged or published. A dry run only warns when the version is already
+- `dry_run=true`: run the release checks, then stop: nothing tagged or published. A dry run only warns when the version is already
   released. It skips publishing and cannot confirm either npm permission.
 - `provenance=false`: publishes through trusted publishing without a provenance attestation, for when the transparency
   log is down. npm then contacts no transparency log (an explicit `--provenance=false` turns off the provenance trusted
   publishing adds by default), and the run summary says so. Everything else is the same.
 
-The workflow's jobs are the procedure: they run the whole of `pnpm verify --no-cache` on that commit (its E2E suites name
-every area exactly once, `e2e/test/suites.test.ts`), wait for the owner's approval (environment `release`), and only then
-tag that commit and publish exactly the files verify checked. Nothing is rebuilt or repacked after verify. Registry reads
+The workflow runs the [release checks](../../rules/release.md) on that commit, waits for the owner's approval
+(environment `release`), then tags the commit and publishes the checked files. Nothing is rebuilt or repacked. Registry reads
 can lag a publish: never verify a new tarball by reading it back. Only the Public Beta alias step reads dist-tags after
 publishing, before it moves `beta`.
 
@@ -80,10 +79,8 @@ never approve it.
 
 ## 5. herdr-app layout publish
 
-After the GitHub Release, the publish job puts that release's layout archive into
-[vibest-dev/vibest-herdr-app-layout](https://github.com/vibest-dev/vibest-herdr-app-layout) (what herdr.dev installs): one
-commit `vibest <version>` tagged `v<version>`, pushed to its `main` with the deploy key `HERDR_APP_LAYOUT_DEPLOY_KEY`, a
-secret of the `release` environment. RECIPE.md and preview.png there are kept.
+See the [layout publication and install guide](../../../apps/vibest-herdr-app-layout/README.md). Publishing to the
+layout repository requires `HERDR_APP_LAYOUT_DEPLOY_KEY` in the `release` environment.
 
 ## 6. A failed publish
 

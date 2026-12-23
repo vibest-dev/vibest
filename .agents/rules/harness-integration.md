@@ -11,6 +11,6 @@ document limits alongside the [harness capabilities](../../docs/features/harness
    - OpenCode: the prompt is the formatted header followed by the delivered `content`.
    - An execution's completed or failed is what the harness reported (a normal end or an error), never parsed from the agent's text.
 4. No recovery commands for the user to type (no `/vibest-reattach`). Delivery recovers by itself: a pulling integration takes its next batch whenever it is idle, and a batch it never took up is settled by the execution's confirmation timeout.
-5. Per-harness differences (launch arguments, resume, `canResume`, models, subscription reading, the guard's answer shape, a one-time `setup` of a file outside vibest) live in the harness definition (`HarnessDefinition` in `@vibest/plugin`), which a plugin adds; the builtin ones are in `packages/plugin-harnesses`. Core and the CLI never branch on a harness id; they read definition fields from the `Harnesses` registry.
+5. Per-harness differences (launch arguments, resume, `canResume`, models, subscription reading, the guard's answer shape, a one-time `setup` of a file outside vibest) live in the harness definition (`Harness.HarnessDefinition` in the workspace-only `@vibest/plugin/builtin`), registered by a built-in plugin in `packages/plugin-harnesses`. Core and the CLI never branch on a harness id; they read definition fields from the `Harnesses` registry.
 
 Status: in force on `main` (PR #655 removed `vibest integration`).

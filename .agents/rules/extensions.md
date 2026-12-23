@@ -1,14 +1,14 @@
 # Extensions
 
-An extension is a provider (`transform` of a harness or runtime definition), a decider (a `hook` core calls and waits
-on) or a reaction (`event.subscribe` with `session.list`, `session.get`, `session.sentIn` and `session.send`). See
+A provider transforms a harness or runtime definition (built-ins only). A decider answers a hook that core waits on.
+A reaction subscribes to events, reads sessions and sends messages. Only built-ins have `session.sentIn`.
 [architecture §7](../../docs/design/architecture.md#7-plugin-architecture).
 
 1. Only core writes the event log, through its commands. A plugin's send is recorded with the plugin as its sender, filled
    in by vibestd.
 2. An extension holds no authoritative memory: no plugin storage, no event cursor, no durable delivery. A reaction
    covers reloads and restarts by a pass over current state when it activates, and makes its sends idempotent with
-   `request`.
+   `requestId`.
 3. Core asks: a hook. Nobody asks: a reaction. Do not add a hook for something nobody waits on.
 4. Built-ins use the built-in context (`@vibest/plugin/builtin`, Effect form), which is workspace-only: the host builds it
    only for vibest's built-in sources. A user plugin gets the public context (`@vibest/plugin`, the Effect form `{ id, effect }`
