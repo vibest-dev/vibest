@@ -70,12 +70,10 @@ impl Tabs {
         close_button(key, close, cx)
     }
 
-    /// Changes the session on screen between its conversation and its terminal, when it has a conversation.
+    /// Changes the pane with the keyboard between its conversation and its terminal, when it has a conversation.
     fn views(&self, cx: &App) -> Option<impl IntoElement + use<>> {
         let store = self.store.read(cx);
-        let tab = store.tab()?.key();
-        store.conversation(&tab)?;
-        let (p, chat) = (palette(cx), store.shows_chat(&tab));
+        let (p, chat) = (palette(cx), store.shows_chat(&store.chat_pane()?));
         let view = |name: &str, label: &'static str, shows: bool| {
             card_tab(Tab::new(id(name)), chat == shows, p)
                 .selected(chat == shows)

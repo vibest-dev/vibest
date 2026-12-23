@@ -93,17 +93,16 @@ fn a_message_waits_while_the_agent_works_and_goes_in_at_once_with_cmd(cx: &mut T
 }
 
 #[gpui_kit::test]
-fn a_waiting_message_is_changed_and_taken_back(cx: &mut TestAppContext) {
+fn a_waiting_message_is_sent_now_or_taken_back_into_the_field(cx: &mut TestAppContext) {
     let (window, _, conversation) = open(cx, "Drag the split");
-    click(cx, window, "waiting-back-w2");
-    click(cx, window, "waiting-change-w3");
+    click(cx, window, "waiting-send-w1");
+    click(cx, window, "waiting-back-w3");
+    assert_eq!(waiting(cx, &conversation).len(), 1);
     frame(cx, window);
-    press(cx, window, "cmd-a");
-    write(cx, window, "Update the page about tabs.");
+    write(cx, window, " And the one about tabs.");
     press(cx, window, "enter");
     let left = waiting(cx, &conversation);
-    assert_eq!(left.len(), 2);
-    assert_eq!(left[1], "Update the page about tabs.");
+    assert_eq!(left[1], "Update the page about terminals. And the one about tabs.");
 }
 
 #[gpui_kit::test]

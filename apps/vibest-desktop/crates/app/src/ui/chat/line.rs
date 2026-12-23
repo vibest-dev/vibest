@@ -378,7 +378,7 @@ pub(super) fn line_counts(added: usize, removed: usize, p: &Palette) -> Vec<AnyE
     added.into_iter().chain(removed).collect()
 }
 
-/// What a turn came to: "4m 12s · 3 files +48 −6 · 5 commands, 1 failed · tests passed".
+/// What a turn came to: "4m 12s · 3 files +48 −6 · 5 commands, 1 failed".
 fn ended(
     key: &str,
     milliseconds: i64,

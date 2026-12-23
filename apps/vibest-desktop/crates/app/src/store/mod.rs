@@ -74,7 +74,7 @@ impl PanelMode {
 /// keyboard.
 pub struct TerminalChosen;
 
-/// The name of the tabs kept in state.json whose session shows its terminal and not its conversation.
+/// The name of the panes kept in state.json whose session shows its terminal and not its conversation.
 const IN_TERMINAL: &str = "inTerminal";
 
 pub struct Store {
@@ -406,33 +406,39 @@ impl Store {
         cx.notify();
     }
 
-    pub fn conversation(&self, tab: &str) -> Option<&Entity<Conversation>> {
-        self.conversations.get(tab)
+    pub fn conversation(&self, pane: &str) -> Option<&Entity<Conversation>> {
+        self.conversations.get(pane)
     }
 
-    /// Whether the session of a tab shows its conversation, as it does until the person chose its terminal.
-    pub fn shows_chat(&self, tab: &str) -> bool {
+    /// Whether a session's pane shows its conversation, as it does until the person chose its terminal.
+    pub fn shows_chat(&self, pane: &str) -> bool {
         let in_terminal = || self.kept::<Vec<String>>(IN_TERMINAL).unwrap_or_default();
-        self.conversations.contains_key(tab) && !in_terminal().iter().any(|key| key == tab)
+        self.conversations.contains_key(pane) && !in_terminal().iter().any(|key| key == pane)
     }
 
-    /// Changes the session on screen between its conversation and its terminal.
+    /// The pane of the tab on screen that has a conversation: the one with the keyboard, or the one that had it last.
+    pub fn chat_pane(&self) -> Option<String> {
+        let layout = self.splits.of(&self.tab()?.key());
+        let mut panes = layout.recent();
+        panes
+            .find(|pane| self.conversations.contains_key(*pane))
+            .map(str::to_string)
+    }
+
+    /// Changes that pane between its conversation and its terminal.
     pub fn show_chat(&mut self, chat: bool, cx: &mut Context<Self>) {
-        let tab = self.tab().map(TabEntry::key);
-        let Some(tab) = tab.filter(|tab| self.conversations.contains_key(tab)) else {
-            return;
-        };
+        let Some(pane) = self.chat_pane() else { return };
         let mut in_terminal: Vec<String> = self.kept(IN_TERMINAL).unwrap_or_default();
-        in_terminal.retain(|key| *key != tab);
+        in_terminal.retain(|key| *key != pane);
         if !chat {
-            in_terminal.push(tab);
+            in_terminal.push(pane);
         }
         self.keep(IN_TERMINAL, in_terminal, cx);
         cx.emit(TerminalChosen);
     }
 
     pub fn toggle_chat(&mut self, cx: &mut Context<Self>) {
-        let shown = self.tab().is_some_and(|tab| self.shows_chat(&tab.key()));
+        let shown = self.chat_pane().is_some_and(|pane| self.shows_chat(&pane));
         self.show_chat(!shown, cx);
     }
 

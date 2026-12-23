@@ -51,8 +51,6 @@ pub struct TurnResult {
     pub removed: usize,
     pub commands: usize,
     pub failed: usize,
-    /// Whether the tests that ran passed; None when none ran.
-    pub tests: Option<bool>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
@@ -443,7 +441,7 @@ pub fn duration(milliseconds: i64) -> String {
     }
 }
 
-/// "3 files +48 −6 · 5 commands, 1 failed · tests passed", in its parts.
+/// "5 commands, 1 failed".
 pub fn result_parts(result: &TurnResult) -> Vec<String> {
     let mut parts = vec![];
     if result.commands > 0 {
@@ -452,9 +450,6 @@ pub fn result_parts(result: &TurnResult) -> Vec<String> {
             0 => commands,
             failed => format!("{commands}, {failed} failed"),
         });
-    }
-    if let Some(passed) = result.tests {
-        parts.push(if passed { "tests passed" } else { "tests failed" }.into());
     }
     parts
 }

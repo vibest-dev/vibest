@@ -194,8 +194,7 @@
               "added": 48,
               "removed": 6,
               "commands": 3,
-              "failed": 1,
-              "tests": true
+              "failed": 1
             },
             "items": [
               {

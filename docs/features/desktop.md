@@ -56,19 +56,20 @@ installer itself.
 ## Chat
 
 A session shows its conversation in the place of its terminal, and "Chat" and "Terminal" above it, or `cmd-j`, change
-between the two at any time; the agent runs on. A tab keeps the one chosen last. vibestd does not serve conversations
+between the two at any time; the agent runs on. Each session keeps the one chosen last; in a split the control stands
+for the pane with the keyboard. vibestd does not serve conversations
 yet: a session has one only with `--fixture apps/vibest-desktop/fixtures/chat.json`, and the others show their terminal.
 
 The conversation opens at its end and follows what comes, until you scroll up; a button leads back. Your messages stand
 at the right, those of other agents and of vibest look different and say who sent them. A step of the agent is one line
 that opens to its output, its diff or its text, and several steps that only look at something share a line. A turn that
-is over folds its steps and keeps the answer, how long it took, its files, commands and tests, and a copy button. An
+is over folds its steps and keeps the answer, how long it took, its files and its commands, and a copy button. An
 agent it started is a card with its status, which opens that agent.
 
 The field grows with its text and keeps a draft for each session, also over a restart. Enter sends, shift-enter makes a
 new line, and up brings back earlier messages. While the agent works a message waits above the field: it can be sent
-now, changed, taken back or dragged to another place. `cmd-enter` gives it to the agent at once. Escape, or the button
-while the field is empty, stops the agent.
+now, and yours can be taken back into the field to be changed. `cmd-enter` gives a message to the agent at once. Escape
+in the field, or the button while the field is empty, stops the agent, and the button says so for a moment.
 
 ## Sidebar
 

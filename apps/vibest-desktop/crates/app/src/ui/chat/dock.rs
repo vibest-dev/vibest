@@ -10,8 +10,9 @@ use gpui_kit::component::input::{Escape, InputEvent, MoveDown, MoveUp, Textarea,
 use gpui_kit::component::{Disableable as _, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
-    AnyElement, App, AppContext as _, Context, Div, Empty, Entity, EventEmitter, FontWeight, InteractiveElement,
-    IntoElement, ModifiersChangedEvent, ParentElement, Render, StatefulInteractiveElement, Styled, Task, Window, div,
+    AnyElement, App, AppContext as _, Context, Div, Entity, EventEmitter, Focusable as _, FontWeight,
+    InteractiveElement, IntoElement, ModifiersChangedEvent, ParentElement, Render, StatefulInteractiveElement, Styled,
+    Task, Window, div,
 };
 use vibest_api::types::SessionState;
 use vibest_state::chat::{ChatTask, Sender, TaskState, Waiting};
@@ -24,8 +25,7 @@ use crate::conversation::Conversation;
 use crate::glass;
 use crate::store::Store;
 use crate::style::{
-    BODY, CARD_INSET_X, CONTROL_INSET_X, INLINE_GAP, INLINE_GAP_TIGHT, INLINE_ICON, META, RADIUS, RADIUS_SMALL,
-    palette, scaled,
+    BODY, CARD_INSET_X, CONTROL_INSET_X, INLINE_GAP, INLINE_GAP_TIGHT, INLINE_ICON, META, RADIUS, palette, scaled,
 };
 use crate::ui::parts::{Chevron, color, harness_label, harness_tile, icon, icon_button, id};
 
@@ -36,6 +36,8 @@ const WAITING_SHOWN: usize = 3;
 const HARNESS_TILE: f32 = 16.;
 /// The drafts kept in state.json, by the key of the session's tab.
 const DRAFTS: &str = "chatDrafts";
+/// How long the button says that the agent was stopped.
+const STOPPED_SHOWN: Duration = Duration::from_secs(2);
 /// How long after the last letter a draft is kept.
 const DRAFT_PAUSE: Duration = Duration::from_millis(500);
 
@@ -45,8 +47,6 @@ pub struct Dock {
     key: String,
     conversation: Entity<Conversation>,
     field: Entity<TextareaState>,
-    /// The waiting message that is being changed, and its text.
-    changing: Option<(String, Entity<TextareaState>)>,
     /// Which of the person's earlier messages the field shows, from the last one.
     earlier: Option<usize>,
     /// Cmd is held: Enter gives the message to the agent at once.
@@ -54,15 +54,14 @@ pub struct Dock {
     all_waiting: bool,
     tasks_open: bool,
     keeping: Option<Task<()>>,
+    /// The button says that the agent was stopped.
+    stopped: Option<Task<()>>,
 }
 
 /// The person sent a message.
 pub struct Sent;
 
 impl EventEmitter<Sent> for Dock {}
-
-/// What a drag on a waiting message carries: its id.
-struct DraggedWaiting(String);
 
 impl Dock {
     pub fn new(
@@ -73,7 +72,14 @@ impl Dock {
         cx: &mut Context<Self>,
     ) -> Self {
         let draft = drafts(store.read(cx)).remove(&key).unwrap_or_default();
-        let field = text_field("Ask, or describe a task", draft, window, cx);
+        let field = cx.new(|cx| {
+            let mut field = TextareaState::new(window, cx)
+                .placeholder("Ask, or describe a task")
+                .auto_grow(1, MAX_ROWS)
+                .submit_on_enter(true);
+            fill(&mut field, draft, window, cx);
+            field
+        });
         cx.subscribe_in(&field, window, |this, _, event: &InputEvent, window, cx| match event {
             InputEvent::PressEnter {
                 shift: false,
@@ -90,12 +96,12 @@ impl Dock {
             key,
             conversation,
             field,
-            changing: None,
             earlier: None,
             at_once: false,
             all_waiting: false,
             tasks_open: false,
             keeping: None,
+            stopped: None,
         }
     }
 
@@ -133,8 +139,17 @@ impl Dock {
         cx.notify();
     }
 
-    fn stop(&self, cx: &mut Context<Self>) {
+    /// Stops the agent. The button says so for a moment, so that a press by mistake is seen.
+    fn stop(&mut self, cx: &mut Context<Self>) {
         self.conversation.update(cx, Conversation::stop);
+        self.stopped = Some(cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(STOPPED_SHOWN).await;
+            let _ = this.update(cx, |this, cx| {
+                this.stopped = None;
+                cx.notify();
+            });
+        }));
+        cx.notify();
     }
 
     fn keep_draft(&mut self, cx: &mut Context<Self>) {
@@ -180,12 +195,13 @@ impl Dock {
         self.put(text.unwrap_or_default(), window, cx);
     }
 
-    /// Escape gives up a change of a waiting message, and otherwise stops the agent.
+    /// Escape closes the task list, and otherwise stops the agent while the field has the keyboard.
     fn escape(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.changing.take().is_some() {
-            self.focus(window, cx);
+        let writing = self.field.focus_handle(cx).is_focused(window);
+        if self.tasks_open {
+            self.tasks_open = false;
             cx.notify();
-        } else if self.conversation.read(cx).chat().working() {
+        } else if writing && self.conversation.read(cx).chat().working() {
             self.stop(cx);
         } else {
             return;
@@ -193,30 +209,20 @@ impl Dock {
         cx.stop_propagation();
     }
 
-    fn change(&mut self, waiting: &Waiting, window: &mut Window, cx: &mut Context<Self>) {
-        let field = text_field("", waiting.text.clone(), window, cx);
-        cx.subscribe_in(&field, window, |this, _, event: &InputEvent, window, cx| {
-            if let InputEvent::PressEnter { shift: false, .. } = event {
-                this.changed(window, cx);
-            }
-        })
-        .detach();
-        field.update(cx, |field, cx| field.focus(window, cx));
-        self.changing = Some((waiting.id.clone(), field));
-        cx.notify();
-    }
-
-    fn changed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some((id, field)) = self.changing.take() else {
-            return;
+    /// Takes a waiting message back into the field, in front of what is written there.
+    fn take_back(&mut self, id: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let taken = self
+            .conversation
+            .update(cx, |conversation, cx| conversation.take_back(id, cx));
+        let Some(taken) = taken else { return };
+        let typed = self.field.read(cx).value();
+        let text = match typed.trim().is_empty() {
+            true => taken.text,
+            false => format!("{}\n\n{typed}", taken.text),
         };
-        let text = field.read(cx).value().trim().to_string();
-        self.conversation.update(cx, |conversation, cx| match text.is_empty() {
-            true => drop(conversation.take_back(&id, cx)),
-            false => conversation.change(&id, text, cx),
-        });
+        self.put(text, window, cx);
+        self.save_draft(cx);
         self.focus(window, cx);
-        cx.notify();
     }
 
     /// A floating card of the dock.
@@ -312,38 +318,19 @@ impl Dock {
                 .child(format!("and {hidden} more"))
                 .test_support()
         });
-        let rows = waiting.iter().take(shown).enumerate();
+        let rows = waiting.iter().take(shown);
         self.card(cx)
             .p(scaled(INLINE_GAP_TIGHT))
-            .children(rows.map(|(at, waiting)| self.waiting(at, waiting, cx)))
+            .children(rows.map(|waiting| self.waiting(waiting, cx)))
             .children(more)
             .into_any_element()
     }
 
-    fn waiting(&self, at: usize, waiting: &Waiting, cx: &Context<Self>) -> AnyElement {
+    fn waiting(&self, waiting: &Waiting, cx: &Context<Self>) -> AnyElement {
         let p = palette(cx);
         let name = &waiting.id;
-        let row = h_flex()
-            .id(id(format!("waiting-{name}")))
-            .w_full()
-            .min_h(scaled(WAITING_ROW))
-            .px(scaled(CONTROL_INSET_X))
-            .gap(scaled(INLINE_GAP))
-            .rounded(scaled(RADIUS_SMALL));
-        if let Some((_, field)) = self.changing.as_ref().filter(|(id, _)| id == name) {
-            return row
-                .child(plain_field(field, "Waiting message"))
-                .test_support()
-                .into_any_element();
-        }
         let button = |does: &str, glyph: &str, label: &str| {
             icon_button(format!("waiting-{does}-{name}"), glyph, label, false, cx)
-        };
-        let act = |does: fn(&mut Conversation, &str, &mut Context<Conversation>)| {
-            let (conversation, id) = (self.conversation.clone(), name.clone());
-            move |_: &gpui_kit::ClickEvent, _: &mut Window, cx: &mut App| {
-                conversation.update(cx, |conversation, cx| does(conversation, &id, cx));
-            }
         };
         let from = match &waiting.from {
             Sender::Person => None,
@@ -353,6 +340,7 @@ impl Dock {
             }
             Sender::System { name } => Some((None, name)),
         };
+        let own = from.is_none();
         let from = from.map(|(tile, title)| {
             h_flex()
                 .flex_none()
@@ -361,13 +349,13 @@ impl Dock {
                 .children(tile)
                 .child(format!("{title}:"))
         });
-        let (changed, dragged, hover) = (waiting.clone(), name.clone(), color(p.hover));
-        row.on_drag(DraggedWaiting(dragged), |_, _, _, cx| cx.new(|_| Empty))
-            .drag_over::<DraggedWaiting>(move |s, _, _, _| s.bg(hover))
-            .on_drop(cx.listener(move |this, dragged: &DraggedWaiting, _, cx| {
-                this.conversation
-                    .update(cx, |conversation, cx| conversation.move_to(&dragged.0, at, cx));
-            }))
+        let (sent, taken) = (name.clone(), name.clone());
+        h_flex()
+            .id(id(format!("waiting-{name}")))
+            .w_full()
+            .min_h(scaled(WAITING_ROW))
+            .px(scaled(CONTROL_INSET_X))
+            .gap(scaled(INLINE_GAP))
             .children(from)
             .child(
                 div()
@@ -378,24 +366,19 @@ impl Dock {
             )
             .child(
                 button("send", "mods/vibest-start/arrow-up.svg", "Send now")
-                    .on_click(act(Conversation::send_now))
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.conversation
+                            .update(cx, |conversation, cx| conversation.send_now(&sent, cx));
+                    }))
                     .test_support(),
             )
-            .child(
-                button("change", "square-pen", "Change")
-                    .on_click(cx.listener(move |this, _, window, cx| this.change(&changed, window, cx)))
-                    .test_support(),
-            )
-            .child(
-                button("back", "x", "Take back")
-                    .on_click(act(|conversation, id, cx| drop(conversation.take_back(id, cx))))
-                    .test_support(),
-            )
-            .child(
-                icon("mods/chat/grip-vertical.svg", INLINE_ICON)
-                    .cursor_grab()
-                    .text_color(color(p.dim)),
-            )
+            .when(own, |el| {
+                let back = button("back", "square-pen", "Take back and change");
+                el.child(
+                    back.on_click(cx.listener(move |this, _, window, cx| this.take_back(&taken, window, cx)))
+                        .test_support(),
+                )
+            })
             .test_support()
             .into_any_element()
     }
@@ -405,6 +388,9 @@ impl Dock {
         let working = self.conversation.read(cx).chat().working();
         let empty = self.field.read(cx).value().trim().is_empty();
         let button = Button::new("chat-send").primary().small();
+        if self.stopped.is_some() && empty {
+            return button.label("Stopped").disabled(true);
+        }
         if working && empty {
             return button
                 .icon(icon("square", INLINE_ICON))
@@ -441,7 +427,16 @@ impl Dock {
             .px(scaled(CARD_INSET_X))
             .py(scaled(INLINE_GAP))
             .gap(scaled(INLINE_GAP))
-            .child(plain_field(&self.field, "Message"))
+            .child(
+                Textarea::new(&self.field)
+                    .appearance(false)
+                    .bordered(false)
+                    .aria_label("Message")
+                    .w_full()
+                    .min_w_0()
+                    .text_size(scaled(BODY))
+                    .line_height(scaled(TEXT_LINE)),
+            )
             .child(
                 h_flex()
                     .justify_between()
@@ -478,36 +473,8 @@ fn drafts(store: &Store) -> HashMap<String, String> {
     store.kept(DRAFTS).unwrap_or_default()
 }
 
-/// A field that grows with its text and sends on Enter.
-fn text_field(
-    placeholder: &'static str,
-    text: String,
-    window: &mut Window,
-    cx: &mut Context<Dock>,
-) -> Entity<TextareaState> {
-    let field = cx.new(|cx| {
-        TextareaState::new(window, cx)
-            .placeholder(placeholder)
-            .auto_grow(1, MAX_ROWS)
-            .submit_on_enter(true)
-    });
-    field.update(cx, |field, cx| fill(field, text, window, cx));
-    field
-}
-
 /// Puts a text in a field, with the cursor at its end.
 fn fill(field: &mut TextareaState, text: String, window: &mut Window, cx: &mut Context<TextareaState>) {
     field.set_value("", window, cx);
     field.insert(text, window, cx);
-}
-
-fn plain_field(field: &Entity<TextareaState>, label: &'static str) -> Textarea {
-    Textarea::new(field)
-        .appearance(false)
-        .bordered(false)
-        .aria_label(label)
-        .w_full()
-        .min_w_0()
-        .text_size(scaled(BODY))
-        .line_height(scaled(TEXT_LINE))
 }

@@ -95,21 +95,6 @@ impl Conversation {
             self.hand_over(id, from, text, cx);
         }
     }
-
-    pub fn change(&mut self, id: &str, text: String, cx: &mut Context<Self>) {
-        if let Some(waiting) = self.chat.waiting.iter_mut().find(|waiting| waiting.id == id) {
-            waiting.text = text;
-            cx.notify();
-        }
-    }
-
-    /// Moves a waiting message to this place in the queue.
-    pub fn move_to(&mut self, id: &str, at: usize, cx: &mut Context<Self>) {
-        if let Some(waiting) = self.take_back(id, cx) {
-            let at = at.min(self.chat.waiting.len());
-            self.chat.waiting.insert(at, waiting);
-        }
-    }
 }
 
 /// The conversations a fixture has, by the key of their session's tab.
