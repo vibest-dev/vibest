@@ -51,8 +51,10 @@ fn starter(fixture: bool, wake: Arc<Notify>) -> Start {
         let wake = wake.clone();
         std::thread::spawn(move || {
             let shell = std::env::var("SHELL").unwrap_or_else(|_| "/bin/sh".into());
+            // Interactive too: zsh reads ~/.zshrc only then, and started from the Finder the app has no other PATH.
             let _ = std::process::Command::new(shell)
-                .args(["-lc", "vibest server start"])
+                .args(["-lic", "vibest server start"])
+                .stdin(std::process::Stdio::null())
                 .status();
             wake.notify_one();
         });
