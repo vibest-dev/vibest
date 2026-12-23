@@ -5,14 +5,14 @@ use std::cell::Cell;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
-use gpui_kit::base::{ResizeHandleState, resize_handle};
+use gpui_kit::base::TestSupportExt as _;
 use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::component::{Icon, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 
 use gpui_kit::{
-    AnyElement, App, AppContext as _, Axis, Bounds, Context, Div, ElementId, Empty, FontWeight, Hsla,
-    InteractiveElement, IntoElement, MouseButton, ParentElement, Pixels, ScrollHandle, SharedString, Size, Stateful,
+    AnyElement, App, AppContext as _, Bounds, Context, Div, ElementId, Empty, FontWeight, Hsla, InteractiveElement,
+    IntoElement, MouseButton, ParentElement, Pixels, ScrollHandle, SharedString, Size, Stateful,
     StatefulInteractiveElement, Styled, Window, WindowControlArea, div, img, px, white,
 };
 use vibest_api::types::EnvironmentInfoKind;
@@ -25,7 +25,7 @@ use crate::assets;
 use crate::icons::{self, Face, Tile, row_of};
 pub use crate::style::color;
 use crate::style::{
-    BAR_HEIGHT, BAR_PAD, BODY, CARD_INSET_X, CARD_INSET_Y, CHROME_ICON, CONTROL_INSET_X, DIVIDER, EDGE, GAP, HIT_BOX,
+    BAR_HEIGHT, BAR_PAD, BODY, CARD_INSET_X, CARD_INSET_Y, CHROME_ICON, CONTROL_INSET_X, EDGE, GAP, HIT_BOX,
     INLINE_GAP, INLINE_GAP_TIGHT, INLINE_ICON, META, RADIUS, ROW_HEIGHT, TITLE, hex, palette,
 };
 use crate::theme::Palette;
@@ -70,32 +70,16 @@ pub fn bar() -> Div {
         .text_size(px(BODY))
 }
 
-/// The room between two panes. A drag on it carries `edge`, for the listener that resizes them; a line shows while the
-/// pointer has it.
-pub fn divider<T: 'static>(name: &'static str, edge: T, p: &Palette) -> Div {
-    let line = color(p.muted);
-    let handle = resize_handle(name, Axis::Horizontal)
-        .on_drag(edge, |_, _, _, cx| cx.new(|_| Empty))
-        .with_appearance(Rc::new(move |handle, _, _| {
-            let held = handle.state() != ResizeHandleState::Idle;
-            let line = div().flex_none().w(px(DIVIDER)).h_full().when(held, |el| el.bg(line));
-            Some(line.into_any_element())
-        }));
-    // Kit's handle is wider than the room, and starts at the left edge of its line.
+/// The room between two panes. A drag on it carries `edge`, for the listener that resizes them.
+pub fn divider<T: 'static>(name: &'static str, edge: T) -> impl IntoElement {
     div()
-        .relative()
+        .id(name)
         .flex_none()
         .w(px(GAP))
         .h_full()
-        .overflow_hidden()
-        .child(
-            div()
-                .absolute()
-                .top_0()
-                .left(px((GAP - DIVIDER) / 2.))
-                .h_full()
-                .child(handle),
-        )
+        .cursor_col_resize()
+        .on_drag(edge, |_, _, _, cx| cx.new(|_| Empty))
+        .test_support()
 }
 
 /// A tab's look (tokens.ts cardTab): a card while it is selected.

@@ -621,7 +621,7 @@ impl Render for Desktop {
                 cx.notify();
             }))
             .when_some(sidebar, |el, sidebar| {
-                el.child(sidebar).child(divider("sidebar-edge", SidebarEdge, p))
+                el.child(sidebar).child(divider("sidebar-edge", SidebarEdge))
             })
             .child(
                 v_flex()
