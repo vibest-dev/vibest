@@ -1,6 +1,6 @@
 import path from "node:path"
 
-import "./build.ts"
+import { build } from "./build.ts"
 
 const [version, outdir] = process.argv.slice(2)
 
@@ -8,6 +8,8 @@ if (version === undefined || outdir === undefined) {
   console.error("usage: bun pack.ts <version> <outdir>")
   process.exit(1)
 }
+
+await build(version)
 
 const tar = Bun.spawnSync(
   [
