@@ -60,12 +60,12 @@ fn go_to_opens_the_terminal_that_is_typed(cx: &mut TestAppContext) {
     let snapshot = snapshot_of("machines");
     let group = groups_of(&snapshot).remove(0);
     let home = &group.members[0];
-    let mut build = shell("t5", &labels(home.project.id()));
+    let mut build = shell("t80", &labels(home.project.id()));
     build["title"] = "the build".into();
     let (_, _core) = default_core("go-to", vec![build]);
     let cores = Cores::new(|name| (name == "HC_SOCKET").then(|| socket_of("go-to")));
     let (window, store) = open_on_core(cx, &with_screens(&snapshot), snapshot, no_start(), cores);
-    let key = terminal_tab_key(&home.place.environment_id, "t5");
+    let key = terminal_tab_key(&home.place.environment_id, "t80");
     until(cx, window, |window| window.try_find(format!("tab-{key}")).is_some());
     find(cx, window, "cmd-p", "the build");
     store.read_with(cx, |store, _| {
