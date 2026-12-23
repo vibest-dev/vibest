@@ -57,6 +57,11 @@ impl Client {
         serde_json::from_value(answer).map_err(Error::Decode)
     }
 
+    /// Starts a session of the target's project in a terminal, or opens one again there.
+    pub async fn session_launch(&self, target: &Target, input: &EntryLaunchInput) -> Result<EntryLaunched, Error> {
+        self.post("/api/session/launch".into(), target, Some(input)).await
+    }
+
     pub async fn session_send(
         &self,
         target: &Target,

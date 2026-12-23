@@ -1,10 +1,146 @@
-//! A look at a session's conversation without leaving the page.
+//! A look at a session's terminal without leaving the page: the terminal in a dialog, and the way to its tab.
 
-use gpui_kit::{App, Entity, Window};
+use gpui_kit::base::TestSupportExt as _;
+use gpui_kit::component::{WindowExt as _, h_flex, v_flex};
+use gpui_kit::{
+    App, AppContext as _, Context, Entity, FontWeight, InteractiveElement, IntoElement, ParentElement, Render,
+    StatefulInteractiveElement, Styled, Window, div, px,
+};
+use vibest_state::model::{Session, shown_status, status_label_of};
+use vibest_state::project_tabs::session_tab_key;
 
+use crate::glass;
+use crate::keys::CloseTab;
 use crate::store::Store;
+use crate::style::{BAR_HEIGHT, BAR_PAD, BODY, EDGE, INLINE_GAP, META, RADIUS, palette, scaled};
+use crate::ui::parts::{color, harness_tile, icon_button, pill, status_word, tone};
+use crate::ui::workspace::terminal::TerminalPane;
 
 /// Opens it for the session with this environment and id. None while it is not built: nothing offers it then.
 pub type Peeks = Option<fn(Entity<Store>, &str, &str, &mut Window, &mut App)>;
 
-pub const OPEN: Peeks = None;
+pub const OPEN: Peeks = Some(open);
+
+/// The dialog's part of the window, each way.
+const SHARE: f32 = 0.8;
+const HARNESS_TILE: f32 = 18.;
+
+fn open(store: Entity<Store>, environment_id: &str, session_id: &str, window: &mut Window, cx: &mut App) {
+    let sessions = &store.read(cx).snapshot().state.sessions;
+    let Some(session) = sessions.iter().find(|s| s.is(environment_id, session_id)).cloned() else {
+        return;
+    };
+    let key = session_tab_key(environment_id, session_id);
+    let terminal = cx.new(|cx| TerminalPane::new(store.clone(), key, window, cx));
+    let peek = cx.new(|cx| {
+        cx.observe(&store, |_, _, cx| cx.notify()).detach();
+        Peek {
+            store,
+            session,
+            terminal: terminal.clone(),
+        }
+    });
+    window.open_dialog(cx, move |dialog, window, cx| {
+        let (size, peek) = (window.viewport_size(), peek.clone());
+        glass::surface(dialog, cx)
+            .w(size.width * SHARE)
+            .h(size.height * SHARE)
+            .p_0()
+            .centered()
+            .close_button(false)
+            // Enter is the terminal's.
+            .on_ok(|_, _, _| false)
+            .content(move |content, _, _| content.child(peek.clone()))
+    });
+    // Kit gives the dialog the keyboard when it opens, so the terminal asks for it after that.
+    terminal.update(cx, |terminal, cx| terminal.focus(window, cx));
+}
+
+struct Peek {
+    store: Entity<Store>,
+    /// The session as it was last listed.
+    session: Session,
+    terminal: Entity<TerminalPane>,
+}
+
+impl Render for Peek {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let sessions = &self.store.read(cx).snapshot().state.sessions;
+        let (environment_id, session_id) = (self.session.environment_id(), self.session.id());
+        let listed = sessions.iter().find(|s| s.is(environment_id, session_id)).cloned();
+        let parent = self.session.parent.as_deref();
+        let parent = parent.and_then(|parent| sessions.iter().find(|s| s.is(environment_id, parent)));
+        let from = parent.map(|parent| format!("from {}", parent.session.title));
+        let runs = listed.is_some();
+        if let Some(session) = listed {
+            self.session = session;
+        }
+        let p = palette(cx);
+        let session = &self.session;
+        let status = runs.then(|| shown_status(session));
+        let badge = status.filter(|status| status_label_of(*status).is_some());
+        let open = runs.then(|| {
+            let (store, session) = (self.store.clone(), session.clone());
+            pill("peek-open", "Open as tab", false, false, cx)
+                .on_click(move |_, window, cx| {
+                    window.close_dialog(cx);
+                    store.update(cx, |store, cx| {
+                        store.open_session(session.environment_id(), session.id(), cx);
+                    });
+                })
+                .test_support()
+        });
+        let close = icon_button("peek-close", "x", "Close", false, cx)
+            .on_click(|_, window, cx| window.close_dialog(cx))
+            .test_support();
+        // As high as a pane's bar, which would move the window.
+        let bar = h_flex()
+            .flex_none()
+            .h(scaled(BAR_HEIGHT))
+            .pt(scaled(BAR_PAD))
+            .px(scaled(EDGE))
+            .gap(scaled(INLINE_GAP))
+            .text_size(scaled(BODY))
+            .child(harness_tile(
+                &session.session.harness,
+                HARNESS_TILE,
+                badge.map(|status| tone(status, cx)),
+                color(p.popover),
+            ))
+            .child(
+                div()
+                    .min_w_0()
+                    .truncate()
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .child(session.session.title.clone()),
+            )
+            .children(status.and_then(|status| status_word(status, cx)))
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .truncate()
+                    .text_size(scaled(META))
+                    .text_color(color(p.muted))
+                    .children(from),
+            )
+            .children(open)
+            .child(close);
+        v_flex()
+            .flex_1()
+            .min_h_0()
+            .on_action(|_: &CloseTab, window, cx| window.close_dialog(cx))
+            .child(bar)
+            .child(
+                div()
+                    .relative()
+                    .flex_1()
+                    .min_h_0()
+                    .m(px(EDGE))
+                    .rounded(scaled(RADIUS))
+                    .overflow_hidden()
+                    .bg(color(p.background))
+                    .child(div().absolute().inset(px(EDGE)).child(self.terminal.clone())),
+            )
+    }
+}

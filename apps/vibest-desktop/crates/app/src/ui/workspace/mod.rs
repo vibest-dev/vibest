@@ -3,17 +3,17 @@
 pub mod new_menu;
 pub mod split;
 pub mod start;
+mod tab_menu;
 pub mod tabs;
 pub mod terminal;
 
-use gpui_kit::prelude::FluentBuilder as _;
-use gpui_kit::{AnyView, AppContext as _, Context, Entity, IntoElement, ParentElement, Render, Styled, Window};
+use gpui_kit::{AppContext as _, Context, Entity, IntoElement, ParentElement, Render, Styled, Window, div};
 
 use super::panel::PanelTabs;
-use super::parts::pane;
+use super::parts::{empty_state, pane};
 use crate::store::{PanelMode, Store};
-use crate::style::{MAIN_MIN, scaled};
 use split::TabPanes;
+use start::StartPage;
 use tabs::Tabs;
 
 pub struct Workspace {
@@ -21,7 +21,7 @@ pub struct Workspace {
     panel_tabs: Entity<PanelTabs>,
     tabs: Entity<Tabs>,
     panes: Entity<TabPanes>,
-    start: Option<AnyView>,
+    start: Entity<StartPage>,
 }
 
 impl Workspace {
@@ -35,7 +35,7 @@ impl Workspace {
         Self {
             tabs: cx.new(|cx| Tabs::new(store.clone(), cx)),
             panes: cx.new(|cx| TabPanes::new(store.clone(), window, cx)),
-            start: start::VIEW.map(|view| view(store.clone(), window, cx)),
+            start: cx.new(|cx| StartPage::new(store.clone(), window, cx)),
             store,
             panel_tabs,
         }
@@ -46,15 +46,21 @@ impl Render for Workspace {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let store = self.store.read(cx);
         let mode = store.panel_mode();
-        let start = self.start.clone().filter(|_| store.start().is_some());
-        let shown = match start {
-            Some(start) => start.into_any_element(),
-            None => self.panes.clone().into_any_element(),
+        let shown = if store.start().is_some() {
+            self.start.clone().into_any_element()
+        } else if store.tab().is_some() {
+            self.panes.clone().into_any_element()
+        } else {
+            let start = "The plus button above opens an agent or a terminal.";
+            div()
+                .flex_1()
+                .min_h_0()
+                .child(empty_state("No conversation is running", start, cx))
+                .into_any_element()
         };
         pane(cx)
             .flex_1()
-            .when(mode == PanelMode::Split, |el| el.flex_grow(store.main_share()))
-            .min_w(scaled(MAIN_MIN))
+            .min_w_0()
             // The panel's tabs stand above it while they lead back to the conversation.
             .children((mode == PanelMode::Chat).then(|| self.panel_tabs.clone()))
             .child(self.tabs.clone())

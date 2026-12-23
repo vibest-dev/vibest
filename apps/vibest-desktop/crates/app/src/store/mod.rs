@@ -4,6 +4,7 @@
 //! A view reads the store in `render` and observes it; it changes the store only through these methods. What belongs to
 //! one view alone, such as a search or a fold, stays in that view.
 
+mod launch;
 mod project;
 
 use std::collections::{HashMap, HashSet};
@@ -21,7 +22,6 @@ use vibest_state::groups::{ProjectGroup, main_session, project_groups};
 use vibest_state::model::{Session, is_connected};
 use vibest_state::panel_state::{PanelItem, PanelState, Panels, project_panel};
 use vibest_state::panel_tabs::PanelTab;
-use vibest_state::project_page::StartPlace;
 use vibest_state::project_tabs::{LiveSession, LiveSessions, PROJECT_TABS_MAX, ProjectTabs, TabEntry};
 use vibest_state::split_layout::Splits;
 use vibest_state::terminal_tabs::CoreTerminals;
@@ -68,7 +68,7 @@ impl PanelMode {
     }
 }
 
-/// The person chose the tab on screen: its terminal takes the keyboard.
+/// The person chose the tab or the start page on screen: its terminal, or its box, takes the keyboard.
 pub struct TerminalChosen;
 
 pub struct Store {
@@ -78,6 +78,8 @@ pub struct Store {
     exec: Exec,
     page: Page,
     groups: Vec<ProjectGroup>,
+    /// The projects that were opened, the last one first.
+    recent: Vec<String>,
     /// What the panel of the shown project says.
     project: Option<ProjectData>,
     attention: usize,
@@ -91,8 +93,7 @@ pub struct Store {
     splits: Splits,
     /// What herdr-core says about its terminals; None until it did.
     terminals: Option<CoreTerminals>,
-    /// The project whose start page is open, and where it starts a session.
-    start: Option<(String, StartPlace)>,
+    start: Option<launch::Start>,
     panels: Panels,
     panel_mode: PanelMode,
     /// The issue the Issues page is to show.
@@ -116,6 +117,7 @@ impl Store {
             exec,
             page: Page::Home,
             groups: vec![],
+            recent: vec![],
             project: None,
             attention: 0,
             automations: 0,
@@ -176,6 +178,7 @@ impl Store {
             self.tabs = ProjectTabs::parse(&tabs.to_string());
         }
         self.kept = saved;
+        self.start = None;
         self.derive();
     }
 
@@ -225,6 +228,7 @@ impl Store {
     pub fn set(&mut self, snapshot: Arc<Snapshot>, cx: &mut Context<Self>) {
         self.snapshot = snapshot;
         self.derive();
+        self.follow(cx);
         cx.notify();
     }
 
@@ -250,6 +254,7 @@ impl Store {
         let mut live = self.live_sessions();
         self.splits.settle(&mut self.tabs, &mut live);
         self.tabs.prune(&live);
+        self.offer_start();
         self.derive_project();
     }
 
@@ -322,6 +327,11 @@ impl Store {
         self.groups.iter().find(|group| group.key == project)
     }
 
+    /// The projects that were opened, by key, the last one first.
+    pub fn recent(&self) -> &[String] {
+        &self.recent
+    }
+
     /// The project on screen.
     pub fn group(&self) -> Option<&ProjectGroup> {
         match &self.page {
@@ -382,12 +392,6 @@ impl Store {
         session_of(self.group()?, self.tab()?)
     }
 
-    /// Where the start page on screen starts a session.
-    pub fn start(&self) -> Option<&StartPlace> {
-        let (project, place) = self.start.as_ref()?;
-        (self.group()?.key == *project).then_some(place)
-    }
-
     /// The folders the project on screen works in: those of its conversation, else of its start page.
     pub fn project_place(&self) -> Option<ProjectPlace<'_>> {
         let group = self.group()?;
@@ -427,7 +431,13 @@ impl Store {
     }
 
     pub fn open(&mut self, page: Page, cx: &mut Context<Self>) {
+        if let Page::Project(key) = &page {
+            self.recent.retain(|other| other != key);
+            self.recent.insert(0, key.clone());
+        }
         self.page = page;
+        self.start = None;
+        self.offer_start();
         self.derive_project();
         cx.notify();
     }
@@ -449,22 +459,6 @@ impl Store {
         self.activate(group.key.clone(), entry, cx);
     }
 
-    /// Opens the start page of a project, on this machine or its first one.
-    pub fn open_start(&mut self, project: &str, environment_id: Option<&str>, cx: &mut Context<Self>) {
-        let Some(group) = self.group_of(project) else { return };
-        let mut members = group.members.iter();
-        let on = members.find(|m| Some(m.place.environment_id.as_str()) == environment_id);
-        let Some(member) = on.or(group.members.first()) else {
-            return;
-        };
-        let place = StartPlace {
-            environment_id: member.place.environment_id.clone(),
-            project_id: member.project.id().into(),
-        };
-        self.start = Some((project.into(), place));
-        self.open(Page::Project(project.into()), cx);
-    }
-
     /// Takes what herdr-core says now. `change` tells whether the window shows something of it.
     pub fn change_terminals(&mut self, change: impl FnOnce(&mut CoreTerminals) -> bool, cx: &mut Context<Self>) {
         if change(self.terminals.get_or_insert_default()) {
@@ -482,12 +476,16 @@ impl Store {
 
     fn activate(&mut self, project: String, entry: TabEntry, cx: &mut Context<Self>) {
         self.tabs.activate(&project, entry, PROJECT_TABS_MAX);
-        self.start = None;
+        self.show_conversation();
+        cx.emit(TerminalChosen);
+        self.open(Page::Project(project), cx);
+    }
+
+    /// Makes room for the conversation beside a panel in full screen.
+    fn show_conversation(&mut self) {
         if self.panel_mode == PanelMode::Panel {
             self.panel_mode = PanelMode::Split;
         }
-        cx.emit(TerminalChosen);
-        self.open(Page::Project(project), cx);
     }
 
     /// Shows an open tab, by its key.
@@ -513,18 +511,12 @@ impl Store {
         }
     }
 
-    /// Goes back from the start page to the tabs.
-    pub fn close_start(&mut self, cx: &mut Context<Self>) {
-        self.start = None;
-        self.derive_project();
-        cx.notify();
-    }
-
     /// Closes the tab of a session, which runs on. The tab of a running main session stays.
     pub fn close_tab(&mut self, project: &str, key: &str, cx: &mut Context<Self>) {
         if self.tabs.close(project, key).is_some() {
             cx.emit(TerminalChosen);
         }
+        self.offer_start();
         self.derive_project();
         cx.notify();
     }
@@ -546,7 +538,8 @@ impl Store {
             PanelMode::Hidden => PanelMode::Split,
             mode => mode,
         };
-        self.open(Page::Project(project), cx);
+        self.page = Page::Project(project);
+        cx.notify();
     }
 
     pub fn show_tab(&mut self, tab: PanelTab, cx: &mut Context<Self>) {
