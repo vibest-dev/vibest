@@ -42282,6 +42282,14 @@
               }
             ]
           },
+          "directory": {
+            "type": "string",
+            "allOf": [
+              {
+                "description": "The session's folder; every file is named from it"
+              }
+            ]
+          },
           "files": {
             "type": "array",
             "items": {
@@ -42293,14 +42301,29 @@
               }
             ]
           },
-          "older": {
+          "left": {
             "type": "array",
             "items": {
               "type": "string"
             },
             "allOf": [
               {
-                "description": "Files as only the state from before an earlier going back holds them. The command in undo does not return to that state; Git keeps it as the ref undone-<tree> of the last turn"
+                "description": "Files that are not put back, because something that is not saved is in their place: a folder with ignored files, or a repository of its own"
+              }
+            ]
+          },
+          "older": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TurnRestoreOlder"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "allOf": [
+              {
+                "description": "What only the state from before an earlier going back holds. The command in undo does not return to it; null when there is nothing"
               }
             ]
           },
@@ -42323,9 +42346,35 @@
         "required": [
           "sessionId",
           "executionId",
+          "directory",
           "files",
+          "left",
           "older",
           "undo"
+        ],
+        "additionalProperties": false
+      },
+      "TurnRestoreOlder": {
+        "type": "object",
+        "properties": {
+          "ref": {
+            "type": "string",
+            "allOf": [
+              {
+                "description": "The Git ref that keeps the files once this went back"
+              }
+            ]
+          },
+          "files": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "ref",
+          "files"
         ],
         "additionalProperties": false
       },

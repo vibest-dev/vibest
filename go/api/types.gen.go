@@ -8332,8 +8332,10 @@ func (v *TurnPage) UnmarshalJSON(data []byte) error {
 type TurnRestore struct {
 	SessionId   string            `json:"sessionId"`
 	ExecutionId *Float            `json:"executionId" vibest:"nullable"`
+	Directory   string            `json:"directory"`
 	Files       []TurnRestoreFile `json:"files"`
-	Older       []string          `json:"older"`
+	Left        []string          `json:"left"`
+	Older       *TurnRestoreOlder `json:"older" vibest:"nullable"`
 	Undo        *string           `json:"undo" vibest:"nullable"`
 }
 
@@ -8383,6 +8385,19 @@ func (v TurnRestoreInput) MarshalJSON() ([]byte, error) {
 }
 
 func (v *TurnRestoreInput) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type TurnRestoreOlder struct {
+	Ref   string   `json:"ref"`
+	Files []string `json:"files"`
+}
+
+func (v TurnRestoreOlder) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *TurnRestoreOlder) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
