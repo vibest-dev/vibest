@@ -10,8 +10,15 @@ One window: the sidebar, the open project's workspace and its panel, with room b
 sidebar and the panel hide, and the panel can fill the window. What you select stays on screen while lists are read
 again. Without a vibestd the window says so and offers to start it.
 
-Keys work wherever the keyboard is, also in a terminal: `cmd-1` to `cmd-9` choose a tab, `ctrl-1` to `ctrl-9` a
-project, `cmd-b` hides the sidebar and `cmd-shift-b` the panel. A question that would lose something asks first.
+Keys work wherever the keyboard is, also in a terminal: `cmd-1` to `cmd-9` choose a tab, `cmd-shift-]` and
+`cmd-shift-[` the next and the previous one, `ctrl-1` to `ctrl-9` a project, `cmd-b` hides the sidebar and
+`cmd-shift-b` the panel. The menu bar has the same commands with their keys. A question that would lose something asks
+first.
+
+A tab closes with its button or `cmd-w`; that of a running session stays. `f2` names a terminal.
+
+Closing the window hides the app and what runs in it goes on; `cmd-q` quits. The next start shows the same page, tabs,
+panel, widths and window place, from `desktop/state.json` in the vibest home.
 
 ## Terminals
 

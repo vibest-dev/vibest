@@ -12,6 +12,7 @@ pub mod glass;
 pub mod icons;
 pub mod keys;
 pub mod live;
+pub mod menu_bar;
 pub mod model;
 pub mod motion;
 pub mod saved;
