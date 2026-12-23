@@ -9,6 +9,8 @@ import { commandParts, transcriptBuilder, type EditOf } from "./transcript.ts"
 
 const TURN = 1_000_000
 
+const NEWEST_MANIFEST = 2
+
 const BLOB = "agentKv:blob:"
 
 const TURN_KEY = "agentHost:turns:"
@@ -243,7 +245,7 @@ const read = Effect.fnUntraced(function* (conversation: string, from: number) {
   if (stored === undefined) return []
   const manifest = Option.getOrUndefined(decodeManifest(stored.value))
 
-  if (manifest === undefined || manifest.manifestVersion > 2) return undefined
+  if (manifest === undefined || manifest.manifestVersion > NEWEST_MANIFEST) return undefined
   const rootKey = `${BLOB}${manifest.latestRootBlobIdHex ?? ""}`
 
   if (rootKey === BLOB) return []
