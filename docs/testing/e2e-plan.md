@@ -11,7 +11,8 @@ Use local release and registry fixtures for upgrades.
 The World is not a sandbox. Checks can inherit the user's `HOME`, shell startup files and Git configuration. The runner
 [filters the login environment](../../e2e/src/world/user-env.ts) and uses [shadow settings](../../e2e/src/world/shadow.ts)
 for Claude and Pi. Use an isolated home when a check would otherwise change user files. Keep shell history inside the
-World and credentials out of commands and evidence. Redaction is not a leak check for every secret.
+World and credentials out of commands and evidence. To mask additional values in output and evidence, set
+`VIBEST_E2E_ENV` to newline-separated `KEY=VALUE` pairs. Redaction is not a leak check for every secret.
 
 Close only the processes and terminals the check started. [Track](../../tools/vitest/src/reap.ts) any process that
 could outlive it by PID, command and start time. The [runner](../../e2e/src/runner/run.ts) checks for stray terminals,
@@ -21,7 +22,7 @@ and evidence for the user's model and provider names. The settings check is I6, 
 ## 2. Tiers
 
 - **Gate** (default): checks that need no live model. A check may use a real harness with a scripted model.
-- **Agent**: checks that use a live model and may need a harness login. Run them only with permission and record the
+- **Agent**: checks that need a live model or a real harness login. Run them only with permission and record the
   evidence. They are never cached.
 
 ## 3. Runner

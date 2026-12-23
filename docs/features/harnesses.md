@@ -192,8 +192,8 @@ own model, even after another session ran on a different model.
 
 A harness whose model listing hangs or fails holds up nothing else: right after vibestd starts, `vibest harness ls` answers at
 once and `vibest run` with another harness starts without waiting on it. `vibest harness models <harness>` then names the
-failure (a listing is given up after 15 seconds). Routing still offers such a harness; a session started with it is refused
-before launch with the reason its models could not be listed.
+failure (a listing is given up after 15 seconds). Routing still offers the harness. If its models cannot be listed,
+`vibest run` refuses a child before launch and gives the reason. A new root session does not wait for the listing.
 
 ## H24. Pi reports the conversation it switches to
 

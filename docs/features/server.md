@@ -22,7 +22,7 @@ the running one is untouched.
 
 `vibest server restart` with no agent working replaces vibestd: a new process answers on the same socket. It asks first;
 in a shell with no terminal it refuses and stops nothing, unless `--yes` is given, which replaces vibestd and
-restarts the running agents without asking ([U23](update.md#u23-restarting-every-agent)).
+restarts eligible agents without asking ([U23](update.md#u23-restarting-every-agent)).
 A refusal of the stop itself (work still finishing) stays a refusal with `--yes`.
 
 ## D5. Protocol version
@@ -49,9 +49,9 @@ restart and names itself.
 ## D8. Update with work in flight
 
 `vibest upgrade` can replace vibestd during an execution. Until the agent restarts, its reply still arrives even on
-the old integration ([U21](update.md#u21-a-turn-that-ends-before-the-restart-keeps-its-reply)). If the user chooses
-to restart agents, a working agent gets a message to continue (U23). Unfinished vibestd operations and deliveries
-must settle before the stop; otherwise the refusal names each blocker.
+the old integration ([U21](update.md#u21-a-turn-that-ends-before-the-restart-keeps-its-reply)). Only agents restarted
+mid-execution receive a message to continue ([U23](update.md#u23-restarting-every-agent)). Unfinished vibestd operations
+and deliveries must settle before the stop; otherwise the refusal names each blocker.
 
 ## D9. Update from the registry
 

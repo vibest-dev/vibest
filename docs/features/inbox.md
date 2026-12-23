@@ -61,8 +61,9 @@ received: the draft is still on screen, or it went out with the message.
 
 Claude takes a batch when idle (S70). Taking it does not start an execution. If the person types a prompt before
 Claude starts the batch, that prompt gets its own execution and reply. The batch gets the next execution and reply.
-If Claude never accepts the claim, the attempt ends `not_started` and the batch waits for the next take. A steer can
-reach a working session between tool calls (S85).
+If the claim expires before Claude accepts it, the attempt ends `not_started`. The messages return to `pending` and
+are delivered once in the next execution that accepts the batch. A steer can reach a working session between tool
+calls (S85).
 
 ## S82. A runtime's idle report does not end an execution
 

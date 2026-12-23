@@ -11,23 +11,25 @@ from `~/.vibest/secrets.key` or `VIBEST_SECRETS_KEY`. No other credential file i
 ## SEC2. A value goes in and never comes back out
 
 `vibest secret set <name> [--description <text>]` reads the value with echo off in a terminal, or from stdin
-(`pbpaste | vibest secret set <name>`) and prints nothing; exit status 0 means it was stored. A stored name is lowercase letters, digits and hyphens. `auth/<integration>` names an integration's active key in listings, `secret get` and placeholders; `secret set` and `secret remove` do not store or delete it (`vibest auth login` and `vibest auth remove` do). No command or
-endpoint returns a stored value: `vibest secret write` puts it into a file through a placeholder (SEC3). `vibest secret ls`
-and `vibest secret get <name>` show metadata, including `updatedAt` for user secrets. `vibest secret has <name>…` prints
-nothing on success and exits 0 only when all exist. It names missing secrets on stderr. `vibest secret remove` and
-`vibest secret import <.env>` (values under 8 characters skipped) confirm
-in a terminal. Working means a placeholder write restores each stored value and integration key, and an agent's list, has, get and auth ls work and show no value.
+(`pbpaste | vibest secret set <name>`). It prints nothing and exits 0 on success. Names use lowercase letters, digits
+and hyphens. `auth/<integration>` names an integration's active key. Manage it with `vibest auth login` and
+`vibest auth remove`, not `secret set` or `secret remove`.
+
+`vibest secret ls` and `vibest secret get <name>` return metadata, not values. User secrets include `updatedAt`.
+`vibest secret has <name>…` prints nothing on success and exits 0 only when all exist. It names missing secrets on
+stderr. `vibest secret remove` and `vibest secret import <.env>` ask for confirmation in a terminal. Import skips
+values shorter than eight characters.
 
 ## SEC3. Files through placeholders
 
-`vibest secret read <file>` prints numbered lines with user secrets replaced by `<vibest-secret:NAME>` and active
-integration keys by `<vibest-secret:auth/<integration>>`. OAuth tokens and inactive keys use the file’s own value
-through an `UNVAULTED` placeholder (SEC4). `vibest secret write <file> [--content <text>]` takes the content from
-`--content` or stdin and writes it with user secrets and active integration keys restored,
-printing vibestd's answer `{"restored": N}`; a name that is not stored fails without writing and names the
-`vibest secret set` (or `vibest auth login`) command for the user. Both are safe and run in vibestd. Working means an
-agent's write puts the values in the file, its read shows placeholders, nothing it sees holds a value, and a missing
-name leaves the file alone.
+`vibest secret read <file>` prints numbered lines. It replaces known values at least eight UTF-16 code units long
+with placeholders. **Shorter values can appear in the output.** User secrets become `<vibest-secret:NAME>` and active
+integration keys become `<vibest-secret:auth/<integration>>`. OAuth tokens and inactive keys use `UNVAULTED` placeholders
+(SEC4).
+
+`vibest secret write <file> [--content <text>]` takes content from `--content` or stdin. Vibestd restores user secrets
+and active integration keys, writes the file and returns `{"restored": N}`. A missing name leaves the file untouched
+and the error names the `vibest secret set` or `vibest auth login` command to use.
 
 ## SEC4. Unvaulted values
 
@@ -47,7 +49,7 @@ is a placeholder receives the stored value, and vibestd's listing shows only the
 ## SEC6. Values never reach an agent
 
 Everything vibestd returns to an agent session or to another environment (command output, MCP and CodeMode results,
-streamed events) has each stored value (user secrets, keys, OAuth tokens; 8 characters or longer) replaced by its
+streamed events) has each stored value (user secrets, keys, OAuth tokens; at least eight UTF-16 code units long) replaced by its
 placeholder; so do `vibestd.log` and the text of messages, run prompts, automation prompts and plugin sends before they
 are recorded. The user's own commands in a terminal see what they asked for. Working means an MCP server that echoes its
 token gives an agent's `vibest mcp call` and `vibest mcp exec` the placeholder, `vibestd.log` holds no value, and a

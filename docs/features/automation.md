@@ -22,9 +22,9 @@ next to `action.codeFile`, and archiving the session does not break the automati
 from the same folder by the same rule.
 
 Vibest checks the script before saving it (AUTO9). It runs in [CodeMode](codemode.md) with a 30-second timeout,
-a limit of 20 tool calls and bindings `input`, `state`, `now`, `runs`, `args` and, for an event, `event`. Calling `shell` or
-an automation tool (`automation.*` or `*.automation_*`) pauses it with `tool_denied` before the call runs. The two
-read-only exceptions are `vibest.automation_list` and `vibest.automation_get`.
+a limit of 20 tool calls and bindings `input`, `state`, `now`, `runs`, `args` and, for an event, `event`. At runtime, a tool
+path starting with `automation.` or containing `.automation_` pauses the automation with `tool_denied` before the call
+runs. The two exceptions are `vibest.automation_list` and `vibest.automation_get`.
 
 Return `null` or `{ state?, done?, send?: { prompt, target? } }`; extra fields are refused. Without `send`, no agent
 runs or receives a message. A script can still call a decision model (AUTO8). With `send`, Vibest saves `state` and
@@ -39,8 +39,11 @@ Write the prompt after `--`. Choose a target for the automation:
 - `--run-agent <agent>` (`target: { type: "run", agent }`) starts one child per run (AUTO11).
 
 A script’s `send.target` overrides the choice for that run. Each delivery has a request id: `aut:<id>:<run>`, with
-`:send` appended for a script. If the last scheduled prompt to a session is still pending, the next run records
-`lastOutcome: "skipped"` and advances the schedule without adding a duplicate.
+`:send` appended for a script.
+
+For a scheduled prompt, if the previous message to that session is still pending, the next scheduled run records
+`lastOutcome: "skipped"` and advances the schedule without sending a duplicate. This check does not apply to `run-now`,
+event triggers or scripts.
 
 ## AUTO4. Operational single-table SQLite persistence and optimistic CAS `settle`
 
@@ -51,10 +54,13 @@ pause or removal, or count the same run twice.
 ## AUTO5. MCP SEP-3415 push event streams and `event_position` cursor durability
 
 An `event` automation subscribes to `events/stream` on a connected MCP server that advertises push delivery. Vibest
-validates `inputSchema` and `payloadSchema`, limits payloads to 16 KiB and cursors to 4 KiB, and fences and indents
-event JSON in prompts. It saves the cursor and last event id in `event_position` without adding log entries. Repeating
-the last event id does not run the automation again. If the server reports `truncated: true` or reconnects with a null
-cursor after opening, the automation pauses and explains the gap.
+checks trigger arguments against `inputSchema` and event data against `payloadSchema`. It limits the serialized
+`{ id, timestamp, data }` to 16 KiB and the cursor to 4 KiB. In prompts it labels the event JSON as untrusted data
+and indents it.
+
+Vibest saves the cursor and last event id in `event_position` without adding log entries. Repeating the last event id
+does not run the automation again. If the server reports `truncated: true` or reconnects with a null cursor after
+opening, the automation pauses and explains the gap.
 
 ## AUTO6. Failure backoff and auto-pause protection
 

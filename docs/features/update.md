@@ -50,20 +50,21 @@ the same harness. Moving the work to another harness or login is the creator's d
 
 ## U6. Restarting agents onto another vibest
 
-After `vibest server restart` replaces vibestd and the user accepts the agent restart (U23), working agents get the
-continue message in U2. Idle agents resume on their next message. Both resume the same conversation in a new pane,
-with a new harness process and the new integration version.
+An agent restarted after `vibest server restart` (U23) resumes the same conversation in a new pane, with a new
+harness process and the new integration version. If it was working, it gets the continuation message in U2. If it
+was idle, it resumes on its next message.
 
 ## U23. Restarting every agent
 
-After replacing vibestd, `vibest upgrade` and `vibest server restart` offer to restart all running agents, regardless
-of integration version (U6). A person restarts agents across all projects; an agent restarts only agents in its project.
-The question counts working and idle agents. Enter means yes. No leaves them running. `--agents` confirms only the
-agent restart. `--yes` confirms it and skips the earlier question about replacing vibestd on `server restart`. An
-upgrade without a terminal leaves agents running and says so unless either flag is set.
+After replacing vibestd, `vibest upgrade` and `vibest server restart` offer to restart an agent only if its loaded
+integration pulls messages, its harness reported a process id and Vibest knows the conversation id. The integration
+version does not matter. Other agents, including agy and Grok Build, keep running. Vibest reports their count and
+harnesses and says when no agents are running.
 
-An agent whose conversation id is unknown or whose harness lacks a reported pid keeps running. Vibest gives the count
-and harnesses of agents it could not restart and says when none are running.
+A person can restart agents across all projects. An agent can restart only those in its project. The question counts
+eligible working and idle agents (U6). Enter means yes. No leaves them running. `--agents` confirms only the agent
+restart. `--yes` also skips the earlier question about replacing vibestd on `server restart`. An upgrade without a
+terminal leaves agents running and says so unless either flag is set.
 
 `vibest upgrade` keeps a running vibestd only when its version, protocol and launch command all match the target.
 In that case it asks nothing and leaves agents alone.
@@ -154,7 +155,7 @@ in new panes with new harness processes.
 After `vibest upgrade` replaced vibestd and the agents on the older integration were not restarted (the person answered
 No, or there was no terminal and neither `--yes` nor `--agents`), an agent on the older integration that ends its turn has its execution
 completed with its reply, readable by its creator; the end is not refused for its older protocol and the execution is not closed as lost. A
-later `vibest server restart --yes` restarts that agent.
+later `vibest server restart --yes` restarts that agent if it is eligible (U23).
 
 ## U22. Each release carries the herdr-app mods that match its vibestd
 
