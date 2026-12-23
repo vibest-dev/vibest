@@ -14,7 +14,7 @@ use gpui_kit::{
     AppContext as _, Context, Entity, IntoElement, ParentElement as _, Render, SharedString, Styled as _, Subscription,
     Task, Window, div, px,
 };
-use vibest_state::panel_state::PullTab;
+use vibest_state::panel_tabs::FilePull;
 use vibest_state::pulls::{Folds, PullDetail, PullFilter, PullList, PullState, github_pull, pull_agents};
 
 use self::github::GitHub;
@@ -104,7 +104,7 @@ struct Pull {
     url: String,
     /// `owner/name`.
     repository: String,
-    tab: PullTab,
+    tab: FilePull,
 }
 
 pub struct Pulls {
@@ -175,7 +175,7 @@ impl Pulls {
                 };
                 (place.place.project, github)
             });
-        let pull = store.panel().pull().and_then(|file| {
+        let pull = store.panel().visible_doc().and_then(|file| {
             Some(Pull {
                 repository: github_pull(&file.path)?.repository,
                 url: file.path.clone(),
@@ -267,8 +267,10 @@ impl Pulls {
 
     /// The tabs of the open pull requests show their state.
     fn tell(&self, states: HashMap<String, PullState>, cx: &mut Context<Self>) {
-        if !states.is_empty() {
-            self.store.update(cx, |store, cx| store.set_pull_states(&states, cx));
+        if let (false, Some((key, _))) = (states.is_empty(), self.project.clone()) {
+            self.store.update(cx, |store, cx| {
+                store.update_panel(&key, |panel| panel.set_pull_states(&states), cx);
+            });
         }
         cx.notify();
     }

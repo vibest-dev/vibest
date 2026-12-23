@@ -10,7 +10,8 @@ use gpui_kit::{
     Anchor, AnyElement, App, Context, FontWeight, InteractiveElement as _, IntoElement, ParentElement as _,
     SharedString, StatefulInteractiveElement as _, Styled as _, div, px,
 };
-use vibest_state::panel_state::{PanelFile, PanelItem, PullTab};
+use vibest_state::panel_state::PanelItem;
+use vibest_state::panel_tabs::{FilePull, PanelFile};
 use vibest_state::pulls::{
     BLOCKERS, Blocker, PULL_STATES, PullGroup, PullRow, PullState, pull_agents, pull_groups, searched_note,
 };
@@ -180,7 +181,7 @@ impl Pulls {
         let item = PanelItem::File(PanelFile {
             path: pull.url.clone(),
             on: self.project.as_ref().and_then(|(_, github)| github.on.clone()),
-            pull: Some(PullTab {
+            pull: Some(FilePull {
                 number: pull.number,
                 state: pull.state,
             }),
