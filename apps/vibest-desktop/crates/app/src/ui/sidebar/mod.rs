@@ -179,7 +179,9 @@ fn footer(store: &Entity<Store>, cx: &App) -> impl IntoElement + use<> {
 }
 
 impl Render for Sidebar {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        // Something over the window can have the keyboard when Control is let go.
+        self.numbered &= window.modifiers().control;
         let store = self.store.read(cx);
         let open = store.group().map(|group| group.key.clone());
         let at = store

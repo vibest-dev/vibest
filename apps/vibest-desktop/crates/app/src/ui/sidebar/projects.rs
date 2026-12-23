@@ -39,7 +39,7 @@ const NUMBERED: usize = 9;
 impl Sidebar {
     /// Follows the Control key.
     pub fn control(&mut self, held: bool, cx: &mut Context<Self>) {
-        if held == self.control.is_some() {
+        if !held && self.control.is_none() {
             return;
         }
         self.numbered = false;
