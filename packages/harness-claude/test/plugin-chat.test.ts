@@ -77,12 +77,12 @@ describe("Claude plugin chat", () => {
 
       if (args === "claude-sonnet-5-6") switchTo(args)
 
-      if (command === "model") return { text: args === "nope" ? "Model 'nope' not found" : `Set model to ${args}` }
+      if (command === "model") return { text: args === "nope" ? "Model **nope** not found" : `Set model to ${args}` }
 
       return {
         text:
           args === "high"
-            ? "Set effort level to high (saved as your default for new sessions)"
+            ? "Set effort level to \u001b[1mhigh\u001b[22m (saved as your default for new sessions)"
             : "Not applied: CLAUDE_CODE_EFFORT_LEVEL=high overrides effort this session",
       }
     })
@@ -108,7 +108,7 @@ describe("Claude plugin chat", () => {
       { controlId: "c1", status: "done", text: null },
       { controlId: "c2", status: "done", text: null },
       { controlId: "c3", status: "done", text: "Compacted" },
-      { controlId: "c4", status: "failed", text: "Model 'nope' not found" },
+      { controlId: "c4", status: "failed", text: "Model nope not found" },
       {
         controlId: "c5",
         status: "failed",

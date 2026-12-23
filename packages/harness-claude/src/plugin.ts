@@ -29,6 +29,10 @@ type Env = "VIBEST_SESSION_ID" | "VIBEST_HOME" | "VIBEST_PROCESS_ID" | "HOME"
 const inChat = ({ name, source }: { readonly name: string; readonly source: string }) =>
   source !== "builtin" || name === "compact"
 
+const STYLE = new RegExp(String.raw`\u001b\[[\d;]*m|\*\*`, "g")
+
+const plain = (text: string | undefined) => text?.replace(STYLE, "")
+
 const EFFORT_SET = /^Set effort level to (\w+)/
 
 const EFFORT_KEPT = /^(Couldn't|Not applied|Effort isn't)/
@@ -63,7 +67,7 @@ function nativeHost($: EngineInterface) {
     submit: (text: string, wait?: false) => $.prompt.submit(wait === false ? { text, wait } : { text }),
     promptBox: async () => (await $.prompt.read()).text,
     abort: (turnId: string) => $.turn.abort({ turnId }),
-    run: (command: string, args: string) => $.command.run({ command, args }),
+    run: async (command: string, args: string) => plain((await $.command.run({ command, args })).text),
     model: () => $.session.model(),
     chat: async () => {
       const [model, { context }, commands] = await Promise.all([$.session.model(), $.session.usage(), $.command.list()])
@@ -302,13 +306,13 @@ export function register(on: On) {
 
     if (kind === "command") {
       const run = host.run(String(member(control, "name")), String(member(control, "args")))
-      const began = new Promise<{ readonly text?: string }>((resolve) => (commandBegan = () => resolve({})))
+      const began = new Promise<undefined>((resolve) => (commandBegan = () => resolve(undefined)))
 
-      return { status: "done", text: (await Promise.race([began, run])).text ?? null }
+      return { status: "done", text: (await Promise.race([began, run])) ?? null }
     }
 
     const before = model
-    const { text } = await host.run(kind, String(member(control, kind)))
+    const text = await host.run(kind, String(member(control, kind)))
 
     if (kind === "effort") effort = effortAfter(text, effort)
 
@@ -567,7 +571,7 @@ export function register(on: On) {
       })
       on("command.run", { command: "effort" }, async ($, e, next) => {
         const result = await next(e)
-        effort = effortAfter(result.text, effort)
+        effort = effortAfter(plain(result.text), effort)
         void reportChat(nativeHost($))
 
         return result
