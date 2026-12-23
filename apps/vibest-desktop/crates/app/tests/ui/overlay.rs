@@ -3,8 +3,8 @@
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
-use gpui_kit::TestAppContext;
 use gpui_kit::test::TestWindowExt;
+use gpui_kit::{AppContext as _, TestAppContext};
 use vibest_desktop::ui::overlay::confirm::{confirm, rename};
 
 use crate::{click, frame, open_window, press, snapshot_of, until};

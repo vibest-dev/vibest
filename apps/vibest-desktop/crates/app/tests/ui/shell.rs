@@ -4,7 +4,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use gpui_kit::test::TestWindowExt;
-use gpui_kit::{TestAppContext, point, px};
+use gpui_kit::{AppContext as _, TestAppContext, point, px};
 use vibest_desktop::live::{Problem, Snapshot};
 use vibest_desktop::store::Page;
 use vibest_desktop::style::{
