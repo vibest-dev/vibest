@@ -14,6 +14,7 @@ const FILE = 1 * MB
 const LARGEST = 889 * MB
 const SAID = 0.0325
 const MESSAGE = 1_500
+const PROMPT_EVERY = 20
 const RUNS = 5
 const IDLE_MS = 75_000
 const RARE = "error: ENOSPC while linking step 4711"
@@ -54,6 +55,17 @@ const page = () => pages[Math.floor(random() * pages.length)]!
 
 const conversationOf = (i: number) => `c${i}`
 
+const contentOf = (n: number, text: string, output: string) => {
+  if (n % PROMPT_EVERY === 0) return [{ type: "text", text }]
+
+  return n % 2 === 0
+    ? [{ type: "tool_result", tool_use_id: `t${n - 1}`, content: output }]
+    : [
+        { type: "text", text },
+        { type: "tool_use", id: `t${n}`, name: "Bash", input: { command: `run ${n}` } },
+      ]
+}
+
 const writeConversation = async (file: string, size: number, said: number) => {
   const writer = Bun.file(file).writer()
   const output = Array.from({ length: Math.max(1, Math.round((1 - said) / said)) }, page).join("\n")
@@ -61,22 +73,14 @@ const writeConversation = async (file: string, size: number, said: number) => {
 
   for (let written = 0, n = 0; written < size; n++) {
     const uuid = `u${n}`
-    const text = file.endsWith("/c7.jsonl") && n === 4 ? `${page()}\n${RARE}\n` : page()
-
-    const content =
-      n % 2 === 0
-        ? [
-            { type: "text", text },
-            { type: "tool_use", id: `t${n}`, name: "Bash", input: { command: `run ${n}` } },
-          ]
-        : [{ type: "tool_result", tool_use_id: `t${n - 1}`, content: output }]
+    const text = file.endsWith("/c7.jsonl") && n === 5 ? `${page()}\n${RARE}\n` : page()
 
     const line: string = JSON.stringify({
       uuid,
       parentUuid: parent,
       timestamp: new Date(Date.UTC(2026, 11, 1) + n * 1_000).toISOString(),
-      type: n % 2 === 0 ? "assistant" : "user",
-      message: { content },
+      type: n % 2 === 0 ? "user" : "assistant",
+      message: { content: contentOf(n, text, output) },
     })
 
     writer.write(`${line}\n`)
@@ -95,6 +99,8 @@ const decodeAnswer = Schema.decodeUnknownSync(
 
 const watch = (pid: number, socket: string) => {
   const pauses: Array<number> = []
+  const began = performance.now()
+  let longest = { ms: 0, at: 0 }
   let memory = 0
   let on = true
 
@@ -105,7 +111,10 @@ const watch = (pid: number, socket: string) => {
       await answer.arrayBuffer()
 
       if (!answer.ok) throw new Error(`ping answered ${answer.status}`)
-      pauses.push(performance.now() - at)
+      const ms = performance.now() - at
+      pauses.push(ms)
+
+      if (ms > longest.ms) longest = { ms, at: at - began }
       await Bun.sleep(5)
     }
   })()
@@ -122,7 +131,7 @@ const watch = (pid: number, socket: string) => {
     on = false
     await Promise.all([pinging, weighing])
 
-    return `longest_pause_ms=${Math.max(...pauses).toFixed(0)} p99_pause_ms=${quantile(pauses, 99).toFixed(1)} most_memory_mb=${memory.toFixed(0)}`
+    return `longest_pause_ms=${longest.ms.toFixed(0)} longest_pause_at_s=${(longest.at / 1_000).toFixed(1)} pauses_over_50_ms=${pauses.filter((ms) => ms > 50).length} p99_pause_ms=${quantile(pauses, 99).toFixed(1)} most_memory_mb=${memory.toFixed(0)}`
   }
 }
 
@@ -156,6 +165,15 @@ await inWorld(SESSIONS, conversationOf, async ({ home, userHome, directory, env,
   }
 
   const socket = path.join(home, "vibest.sock")
+  const settings = path.join(home, "vibest.json")
+
+  await fs.writeFile(settings, '{ "search": false }')
+  const without = watch(await start(), socket)
+  await Bun.sleep(IDLE_MS)
+  console.log(`search_off ${await without()}`)
+  await stop()
+  await fs.rm(settings)
+
   const pid = await start()
   const started = performance.now()
   const building = watch(pid, socket)
