@@ -7,8 +7,8 @@ use std::sync::Arc;
 use gpui_kit::base::{Root, Theme as BaseTheme};
 use gpui_kit::component::{Theme as Kit, ThemeMode};
 use gpui_kit::{
-    AppContext, Context, Div, EmptyView, HeadlessAppContext, Hsla, IntoElement, NoopTextSystem, ParentElement,
-    PlatformHeadlessRenderer, Render, Rgba, Styled, TestAppContext, Window, black, div, px, size, white,
+    AppContext, BoxShadow, Context, Div, EmptyView, HeadlessAppContext, Hsla, IntoElement, NoopTextSystem,
+    ParentElement, PlatformHeadlessRenderer, Render, Rgba, Styled, TestAppContext, Window, black, div, px, size, white,
 };
 use gpui_platform_apple::glass::tint;
 use gpui_platform_apple::metal_renderer::MetalHeadlessRenderer;
@@ -132,17 +132,19 @@ fn a_glass_surface_blurs_only_what_is_under_it_inside_its_corners() {
     }
 
     // GPUI orders each piece by what that piece covers. However much lies under the middle, or under the bottom edge
-    // alone, all of it is behind the surface and what is painted on the surface is not.
-    let mut piled = |depth: usize| {
+    // alone, all of it is behind the surface and what is painted on the surface is not. Rectangles alone would share
+    // one place in the order, so each block has a shadow, which it covers.
+    let mut piled = |middle: usize, bottom: usize| {
         draw(Box::new(move || {
-            let pile = |bounds| (0..depth).map(move |_| rect(bounds, black()));
-            pile([60., 40., 20., 20.])
-                .chain(pile([100., 78., 20., 10.]))
+            let shadow = || vec![BoxShadow::new(px(0.), px(0.), black())];
+            let pile = |depth: usize, bounds| (0..depth).map(move |_| rect(bounds, black()).shadow(shadow()));
+            pile(middle, [60., 40., 20., 20.])
+                .chain(pile(bottom, [100., 78., 20., 10.]))
                 .chain([surface([40., 20., 100., 60.], 8.), rect([120., 45., 10., 10.], white())])
                 .collect()
         }))
     };
-    let (flat, deep) = (piled(1), piled(6));
+    let (flat, deep) = (piled(1, 1), piled(3, 6));
     let blurred = flat(70, 50);
     assert!(
         (10..=117).contains(&blurred),
