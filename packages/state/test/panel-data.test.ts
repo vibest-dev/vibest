@@ -288,7 +288,7 @@ describe("a remote project's open panel", () => {
   })
 
   it("opens an artifact on its machine with the project name in its breadcrumb", () => {
-    expect(artifactFile(bundle.info!, "note.md", remote.machine, group.label)).toEqual({
+    expect(artifactFile(bundle.info!, "note.md", remote.machine!, group.label)).toEqual({
       path: "/remote/vibest/.vibest/artifacts/note.md",
       on: "hc-mini",
       project: { directory: bundle.info!.directory, label: "vibest" },
