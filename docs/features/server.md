@@ -1,8 +1,6 @@
 # Server and protocol
 
-vibestd is the one server behind every vibest command in a vibest home; `vibest server` starts, stops, restarts and
-inspects it. Each capability below says what it is and when
-it counts as working.
+A Vibest home has one server, `vibestd`. Use `vibest server` to start, stop, restart or inspect it.
 
 ## D1. Status without a server
 
@@ -24,7 +22,7 @@ the running one is untouched.
 
 `vibest server restart` with no agent working replaces vibestd: a new process answers on the same socket. It asks first;
 in a shell with no terminal it refuses and stops nothing, unless `--yes` is given, which replaces vibestd and
-restarts the running agents without asking ([U23](update.md#u23-restarting-every-agent)).
+restarts eligible agents without asking ([U23](update.md#u23-restarting-every-agent)).
 A refusal of the stop itself (work still finishing) stays a refusal with `--yes`.
 
 ## D5. Protocol version
@@ -43,17 +41,17 @@ A caller claiming an agent or a session that vibestd does not know is refused (a
 
 ## D7. Restart while agents work
 
-`vibest server restart` while agents work replaces vibestd. The agents keep running, queued messages are kept, and
-results and sends still arrive after the restart; it then asks whether to restart the agents ([U23](update.md#u23-restarting-every-agent)): after No they keep running, after Yes each restarts in a new terminal on the same conversation, and each
-takes messages again once its harness reports ready, whether or not its terminal reports a status. A vibestd
-operation that has not finished refuses the restart and names itself.
+`vibest server restart` replaces vibestd without losing queued messages or interrupting agents. Results and sends
+still arrive. Agent restarts are a [separate choice](update.md#u23-restarting-every-agent). Restarted agents take
+messages once their harness reports ready, even without terminal status. An unfinished vibestd operation blocks the
+restart and names itself.
 
 ## D8. Update with work in flight
 
-`vibest upgrade` while an agent is mid-execution replaces vibestd without cutting the execution off: the agent's execution keeps
-running and its reply arrives, also when it ends before an agent on an old integration is restarted (U21), and an agent on an old integration that is mid-execution is restarted and told to continue its work. The
-stop waits for unfinished vibestd operations and deliveries; if they do not settle, it refuses and names each
-blocker.
+`vibest upgrade` can replace vibestd during an execution. Until the agent restarts, its reply still arrives even on
+the old integration ([U21](update.md#u21-a-turn-that-ends-before-the-restart-keeps-its-reply)). Only agents restarted
+mid-execution receive a message to continue ([U23](update.md#u23-restarting-every-agent)). Unfinished vibestd operations
+and deliveries must settle before the stop; otherwise the refusal names each blocker.
 
 ## D9. Update from the registry
 
@@ -80,7 +78,7 @@ names it. With no vibestd running it says so and exits 0. An agent runs it as th
 
 ## D14. Request counts
 
-`vibest doctor --verbose` shows the requests vibestd answered since it started, most frequent first, each as a count with its method, route as the API declares it (`/api/session/:id`; a path no route matches counts as `(unmatched)`) and status.
+`vibest doctor --verbose` shows the requests vibestd answered since it started, most frequent first, each as a count with its method, route as the API declares it (`/api/session/:sessionId`; a path no route matches counts as `(unmatched)`) and status.
 
 ## D15. Memory does not grow with use
 

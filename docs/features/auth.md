@@ -1,30 +1,28 @@
 # Integrations and sign-in
 
-An integration is anything vibest signs in to, as in OpenCode: every model provider (the models.dev catalog overlaid by
-`providers` in `vibest.json`) and every remote MCP server that signs in with OAuth. Each declares its login methods
-(`key`, `oauth`, `env`); a credential is one saved login, and
-a connection is a credential or a set environment variable the integration can use. An MCP sign-in connects that server.
-A provider key is used by `experimental.generate.decisions` ([PRV3](providers.md)) and by `auth/<integration>`
-placeholders ([SEC3](secrets.md)); agents do not use it, they sign in through their own harness. Every credential lives in the
-`credentials` section of `~/.vibest/secrets.enc`. Each capability below says what it is and when it counts as working.
+An integration is a [model provider](providers.md) or a [remote MCP server](mcp.md) that uses OAuth. Login methods are
+`key`, `oauth` and `env`. A connection is a saved credential or an environment variable the integration can use.
+Credentials live in the [secret vault](secrets.md). Provider keys are for `experimental.generate.decisions` and
+`auth/<integration>` placeholders. Coding agents sign in through their own harness.
 
 ## AUTH1. Every integration
 
-`vibest auth ls` and `GET /api/integration` show every integration, its methods and its connections
-(credential label and whether it is active, or the environment variable name), never a value. An integration with no
-connection is listed as `not connected` with the id to pass to `vibest auth login`. Agents may run it. Working means a
-catalog and a configured provider are both listed before and after a login, with methods, and no listing carries a key.
+`vibest auth ls` and `GET /api/integration` list each integration, its methods and its connections as JSON, never a value.
+Agents can list them. Both catalog and configured providers appear before and after login. An unconnected integration
+has an empty `connections` array. Use its id with `vibest auth login`.
+
+Saved connections show their credential labels, active ones first, with no active flag. An environment connection
+names the variable.
 
 ## AUTH2. Key login
 
-`vibest auth login [integration] [--method]`, `remove [integration] [credential]` and `activate [integration]
-[credential]` take OpenCode's arguments and messages. A key is
-read with echo off and saved encrypted (AES-256-GCM, mode 0600, key in `~/.vibest/secrets.key` or
-`VIBEST_SECRETS_KEY`), never in the database or event log. No command or endpoint shows a saved key: `auth ls` and
-`GET /api/credential` give labels only, and there is no export. `auth login` run from an agent's shell is refused with the command
-the user should run. Working means a key typed into
-`auth login` is not echoed, is absent from `secrets.enc` as plain text, reaches the provider, no listing carries it, an
-agent's `auth login` is refused, and `activate` and `remove` report as OpenCode does.
+`vibest auth login [integration] [--method <method>]` reads a key without echo in an interactive terminal and saves
+it encrypted, never in the database or event log. Vibest refuses key input without an interactive terminal.
+
+`vibest auth remove [integration] [credential]` and `vibest auth activate [integration] [credential]` remove or select a
+saved login. The commands take OpenCode's arguments and messages. `auth ls` and `GET /api/credential` return metadata,
+not values. There is no key export. A login works when the key reaches the provider without appearing in plaintext in
+`secrets.enc` or a listing.
 
 ## AUTH3. OAuth login for an MCP server
 

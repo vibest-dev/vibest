@@ -1,17 +1,18 @@
 # Integrations and the guard
 
-vibest's plugin for each harness ships with vibest and is loaded into every session vibest starts; nothing is
-installed into the harness's own configuration. Its pre-tool guard runs `tool.hook("experimental.execute.before")` plugin hooks, with
-`vibest.guard` enforcing minimal protocol invariants. Each capability below
-says what it is and when it counts as working.
+Vibest loads a plugin for each harness it starts. Before a tool runs, the plugin asks Vibest to apply the
+[guard rules](plugins.md#g21-tool-calls-are-guarded-with-toolhookexperimentalexecutebefore).
 
 ## I1. The plugins ship with vibest
 
-Each harness's plugin is part of the vibest install, and there is nothing to install; hooks talk directly to vibestd over its Unix sockets.
+The plugins ship with Vibest. Only agy needs a one-time registration in its own configuration (H13). Hooks reach
+vibestd over its Unix socket; agy and Grok Build use the CLI’s hook bridge.
 
 ## I2. The binary finds its embedded plugins
 
-The compiled vibest binary embeds all harness plugins and built-in skills inside itself and materializes them to `<VIBEST_HOME>/cache/assets/<version>-<hash>/` on vibestd startup, so a standalone copied binary runs `vibest doctor` cleanly without a sibling `harnesses/` folder.
+The install pairs the `vibest` CLI with `vibestd`. At startup the server unpacks its embedded harness plugins and skills
+into `<VIBEST_HOME>/cache/assets/<version>-<hash>/`. Copying both executables is enough for `vibest doctor`; no sibling
+`harnesses/` folder is needed.
 
 ## I3. Pi runs vibest's extension
 
@@ -31,23 +32,22 @@ carry over to the next.
 
 ## I6. The user's harness configuration is untouched
 
-Running agents through vibest never changes the user's own harness configuration files, and leaves no herdr session
-behind.
+Running a session must leave the user's harness configuration untouched and no test herdr session behind.
+The one-time agy setup is separate (H13). Grok writes its own trust and session state (I16).
 
 ## I7. Every Claude execution end reaches vibest
 
-Every end of a Claude main-loop execution reaches vibest: an answer is a completed execution; the person pressing Esc in the
-pane gives exactly one interrupted execution and no notice, and so does `vibest interrupt`, also while a background shell keeps
-the terminal busy. `vibest interrupt` presses no key: the plugin's held inbox wait answers interrupt and the plugin ends the
-running turn itself. The next message after it is submitted by the plugin as usual (after an Esc, Claude refuses a plugin's submit until real
-terminal input; vibestd then returns the message to the queue and, unless the box holds a draft, types only `vibest: you have new messages [<id>]`, and the turn
-that line starts takes the message by that id as context (S86)). Either way the interrupted prompt stays in
-the conversation. An Esc also adds Claude's "[Request interrupted by user]" marker as a further user message; the plugin's
-abort writes no interruption marker, so the model is not told that the previous prompt was interrupted.
+Claude reports a completed execution when it answers. Pressing Esc or running `vibest interrupt` ends the execution
+as interrupted exactly once, without a notice, even while a background shell keeps the terminal busy.
+
+`vibest interrupt` sends no keystrokes. The plugin receives the interrupt through its inbox wait, aborts the turn and
+submits the next message as usual. Esc instead leaves Claude waiting for terminal input ([S86](inbox.md#s86-a-send-after-an-esc)).
+Both keep the interrupted prompt in the conversation. Only Esc adds Claude's "[Request interrupted by user]" message.
 
 ## I9. Claude's guard without settings
 
-Claude starts without a settings file; vibest's plugin guards each tool call instead. Commands refused by `vibest.guard` (`VIBEST_SESSION_ID=other vibest ls`, `curl --unix-socket "$VIBEST_HOME/vibest.sock" ...`) are refused with the guard's reason and do not run, while ordinary commands (`hc --version`) and reading in its own Project folder are allowed.
+Claude starts without a settings file. Its plugin stops a refused call and returns the guard’s reason. Ordinary commands
+such as `hc --version` and reads in the Project folder are allowed.
 
 ## I11. Another vibest first on PATH
 
@@ -67,11 +67,10 @@ skills and prints `core`, and an unknown name or a path such as `../core` fails 
 
 ## I16. Grok Build runs vibest's plugin for the process only
 
-A grok session vibest starts loads vibest's hooks from `--plugin-dir`, with `--no-leader` so grok's background
-service does not drop them; grok 2.0 loads only the folder's hooks, so vibest's skills are not in the session (an agent
-reads them with `vibest skill get <name>`). vibest registers nothing in `~/.grok`: its `config.toml`, `hooks` and `installed-plugins` stay as they were; what
-changes there is grok's own (the worktree's trust in `trusted_folders.toml`, made by `--trust`, and its session state). Its guard hook is fail-closed and answers deny itself
-when vibestd cannot be reached; asked to run a direct `curl --unix-socket` request to `vibest.sock`, it does not run.
+Grok loads hooks from `--plugin-dir` for this process only. `--no-leader` keeps its background service from dropping
+them. Grok 2.0 does not load skills from that directory; an agent reads them with `vibest skill get <name>`. Vibest
+registers nothing in `~/.grok`: `config.toml`, `hooks` and `installed-plugins` stay unchanged. Grok itself records
+worktree trust in `trusted_folders.toml` and saves session state. Its guard denies the call if vibestd is unreachable.
 
 ## R6. Pi's guard
 

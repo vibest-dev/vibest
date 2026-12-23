@@ -1,7 +1,7 @@
 # Harnesses and models
 
-The harnesses (coding CLIs) vibest runs: Claude, Pi, Antigravity (agy), Grok Build (grok) and OpenCode (opencode) all come with vibest. Each capability below says what it is and when it
-counts as working.
+Vibest ships integrations for Claude Code, Pi, Antigravity (`agy`), Grok Build (`grok`) and OpenCode (`opencode`).
+Install the coding CLIs you want to use separately.
 
 ## H1. Listing harnesses
 
@@ -15,7 +15,7 @@ with `vibest harness ls --environment-id <uuid>`. The local `environment.updated
 ## H2. Listing models
 
 `vibest harness models <harness>` lists a non-empty set of models for an installed harness. A harness whose listing failed is refused with `HarnessListingFailed`: the reason (`timeout`, `no_list` or `failed`), the
-harness's own text, and `retryAt`, when a request next lists it again; its `listing` shows the same; one that cannot start is refused with `HarnessUnavailable`. vibestd lists every harness's models once when it starts, keeps a list for 5 minutes (30 seconds
+harness's own text, and `retryAt`, when a request next lists it again; its `listing` shows the same; one that cannot start is refused with `HarnessUnavailable`. vibestd lists models for available harnesses at startup, keeps a list for 5 minutes (30 seconds
 after a failure) and lists again in the background when someone asks after that; a reader gets the kept list at once.
 `vibest harness models <harness> --environment-id <uuid>` lists another environment's models
 ([M9](environments.md#m9-listing-another-environments-harnesses-and-models)).
@@ -43,41 +43,37 @@ never takes `defaultVibestHarness`, which applies only to a root session (H7).
 
 ## H6. Which harness `vibest` starts
 
-`vibest --continue` or `vibest --resume <id>` reopens the session on the harness, provider and model it last used, and
-no plugin changes them. `--harness` naming another harness keeps neither its provider nor its model, and `--provider`
-naming another provider keeps no model. A new root session (bare `vibest`) without `--harness` runs on
-`defaultVibestHarness` from `vibest.json`. When none is saved, an interactive terminal takes the only usable harness or asks,
-and saves it (S69); any other start fails (H7).
+`vibest --continue` or `vibest --resume <id>` reopens the session on its last harness, provider and model. Plugins
+cannot change them. Changing the harness with `--harness` drops both provider and model; changing the provider with
+`--provider` drops the model.
 
-Entering a project checks only that a harness can start there (its binary on `PATH`, vibest's plugin folder for it) and
-lists no models, so it waits on no harness CLI; a harness that is installed but cannot answer (for example signed out)
-is offered and fails when it starts. vibest never checks whether a harness is signed in and never signs one in: a
-root session opened on a signed-out harness shows that harness's own login screen, and a `vibest run` agent that never
-becomes ready fails saying the harness may be signed out and to sign in with its binary.
+For a new root session, `--harness` wins. Otherwise the agent definition can supply a harness and a routing plugin
+can change the choice before Vibest tries the saved default (H7). See [harness choice](../design/architecture.md#9-harness-choice).
+
+Entry checks availability, including the binary’s version, plugin folder and required setup. It does not wait for a
+model listing or sign the user in. A signed-out harness can show its own login screen. If a child never becomes ready,
+Vibest suggests signing in with the harness CLI.
 
 ## H7. There is no built-in default harness
 
-A bare `vibest` without `--harness` starts its root session on `defaultVibestHarness` from `vibest.json`. A user plugin that
-picks another harness wins over it. With no `defaultVibestHarness`, a start without an interactive terminal fails saying no harness was chosen, naming
-`--harness` and `vibest config set defaultVibestHarness <harness>`, and an interactive one asks (S69); vibest never falls back to Claude. A saved `defaultVibestHarness` that cannot start (missing,
-not set up, or older than its minimum, H15) fails with that harness's status message, and no other harness is tried.
+If nothing chose a harness for a new root, Vibest uses `defaultVibestHarness` from `vibest.json`. If that harness
+cannot start, the start fails with its status and no other harness is tried. Without a saved choice, an interactive
+terminal asks or takes the only usable harness (S69). Otherwise the error names `--harness` and
+`vibest config set defaultVibestHarness <harness>`. Vibest never falls back to Claude.
 
 ## H8. Every shipped harness is loaded
 
-Claude, Pi, agy, grok and opencode are loaded without any line in `~/.vibest/vibest.json`, and `vibest harness ls` lists
-each. Whether this machine can start one is checked only when it is asked for: a harness whose binary is on neither
-vibestd's `PATH` nor its login shell's `PATH` (`$SHELL -lic env`, read on the first miss and kept) is listed as
-unavailable saying so, and vibestd starts as usual. A harness installed after vibestd started is found without a
-restart: a lookup by name (`vibest run --harness`, `vibest harness models` or `harness get`) reads the login shell's
-`PATH` again when the binary is on neither, and then runs the harness with that `PATH`. `"-vibest.harness-agy"` (or another
-`-vibest.harness-<id>`) in `plugins` removes one.
+Without any config, `vibest harness ls` lists all five integrations. A binary missing from both vibestd's `PATH` and
+its login shell's `PATH` is unavailable but does not block startup. Vibest reads the login shell’s `PATH` on the first
+miss and keeps it. A lookup by name, such as `vibest harness models <harness>`, checks it again on a miss, so a new
+install works without restarting vibestd. Remove a definition with `-vibest.harness-<id>` in `plugins`.
 
 ## H9. Antigravity (agy)
 
 `agy` appears in `vibest harness ls` and its models in `vibest harness models agy`, read from the agy CLI without a model turn.
 The usage list (`experimental.usage.list`) has no agy data: vibest runs no background usage probe for agy, because agy's print mode starts
-an interactive OAuth in the browser when it is signed out. vibest never reads agy's own config or credential files and never
-signs in.
+an interactive OAuth in the browser when it is signed out. Vibest checks agy's plugin registration (H13) but does not
+read its credentials or sign in.
 The definition's `binary` can be pointed at a wrapper such as `agyx` by a plugin of the user's own; nothing assumes it is
 named `agy`.
 
@@ -108,8 +104,8 @@ a message sent while it works waits for its `Stop`.
 
 ## H14. vibest's guard checks agy's tool calls
 
-A tool call of an agy session that vibest's guard refuses (a herdr command, another project's folder) does not run, and
-the session goes on. Ceiling: agy runs the tool when the hook cannot start or passes its timeout.
+A call refused by the [guard](plugins.md#g21-tool-calls-are-guarded-with-toolhookexperimentalexecutebefore) does not
+run and the session continues. If the hook cannot start or times out, agy runs the tool.
 
 ## H13. agy loads vibest's plugin for the session only
 
@@ -137,13 +133,10 @@ grok's background service. vibest never reads grok's own config or credential fi
 
 ## H17. A grok session runs on its reports
 
-`vibest run --harness grok -- <task>` starts `grok --no-leader -s <id> --trust --rules <system prompt> --plugin-dir <vibest's grok plugin>`
-with the task as its first prompt; an empty start sends no prompt. The launch passes `--trust`, so grok asks nothing about a new worktree and records its trust in
-`~/.grok/trusted_folders.toml` (as agy records its trust in its settings). vibest registers nothing in `~/.grok`: its
-`config.toml`, `hooks`, `installed-plugins` and `skills` stay as they were; what changes there is grok's own (that trust and its
-session state). The `--plugin-dir` value is vibest's grok plugin directory (basename `grok`). grok refuses
-`--add-dir`, so no other folder is added to the session. grok loads only the hooks of vibest's plugin, not skills: a grok
-agent reads vibest's skills with `vibest skill get <name>`. The execution completes at grok's `Stop` with its last reply, fails
+`vibest run --harness grok -- <task>` passes `--no-leader`, a session id, `--always-approve`, `--trust`, the system
+prompt as `--rules` and the plugin directory as `--plugin-dir`. The task is the first prompt; an empty start sends
+none. Grok refuses `--add-dir`, so no other folder is added. See [I16](integrations.md#i16-grok-build-runs-vibests-plugin-for-the-process-only)
+for plugin loading and trust. The execution completes at grok's `Stop` with its last reply, fails
 at `StopFailure` naming the error, and is interrupted at a `StopCancelled` the user caused (`vibest interrupt` sends
 `Ctrl+C`). A `vibest send` while it is idle is typed as the next execution and the box is not cleared first (`Ctrl+A Ctrl+K` follows the tracked open execution (`Typed.prompt` or `openFirst`) after an observed stop (that execution completed, failed, or was interrupted through its end hook within the stop wait; the terminal status is not read); interrupt, a steered send, stop, and archive call that interrupt, and the keys can erase a draft typed during that execution. An unobserved stop sends no keys; `Esc Esc` would open grok's rewind picker). Not clearing first does not keep a draft unsent: the runtime may submit it with the message. When its
 pane closes, the next send resumes the same grok harness session with `grok -r <id>`. A tool call vibest's guard refuses does not
@@ -199,8 +192,8 @@ own model, even after another session ran on a different model.
 
 A harness whose model listing hangs or fails holds up nothing else: right after vibestd starts, `vibest harness ls` answers at
 once and `vibest run` with another harness starts without waiting on it. `vibest harness models <harness>` then names the
-failure (a listing is given up after 15 seconds). Routing still offers such a harness; a session started with it is refused
-before launch with the reason its models could not be listed.
+failure (a listing is given up after 15 seconds). Routing still offers the harness. If its models cannot be listed,
+`vibest run` refuses a child before launch and gives the reason. A new root session does not wait for the listing.
 
 ## H24. Pi reports the conversation it switches to
 
@@ -211,16 +204,9 @@ conversation they open before the next execution, and that execution runs in it,
 
 vibestd works out how each installed harness was installed from the real path of the file it runs (after links) and puts
 the plan on `harness.get` and `harness.list` as `upgrade`: `{ type: "run", method, path, argv, env, directory }` or
-`{ type: "unknown", path, fix }`; a missing harness has none. The first match wins:
-
-| `method` | Real path                                         | Command                                                      |
-| -------- | ------------------------------------------------- | ------------------------------------------------------------ |
-| `mise`   | `/mise/installs/<tool>/` (not `node`)             | `mise upgrade <tool>`                                        |
-| `bun`    | `<home>/install/global/node_modules/<pkg>/`       | `<home>/bin/bun add -g <pkg>@latest` with `BUN_INSTALL`      |
-| `pnpm`   | `/pnpm/global/` or `/.pnpm/`                      | `<PNPM_HOME>/pnpm add -g <pkg>@latest` with `PNPM_HOME`      |
-| `npm`    | `<prefix>/lib/node_modules/<pkg>/`                | `<prefix>/bin/npm install -g --prefix <prefix> <pkg>@latest` |
-| `brew`   | `/Cellar/<name>/` or `/Caskroom/<name>/`          | `brew upgrade <name>` or `brew upgrade --cask <name>`        |
-| `self`   | a fragment of the definition's `selfUpdate.paths` | the located binary with `selfUpdate.args` (`claude update`)  |
+`{ type: "unknown", path, fix }`; a missing harness has none. The first matching installer wins: mise (except node),
+bun, pnpm, npm, Homebrew formula or cask, then the harness’s own updater. For bun, pnpm and npm, Vibest prefers the
+executable beside the install and otherwise looks on `PATH`.
 
 Anything else is `unknown`: vibest runs nothing and its fix is the harness's own update command, or "Update <path> with
 the tool that installed it". `vibest harness upgrade <harness>` prints the version and path, `Running: <command>`, runs

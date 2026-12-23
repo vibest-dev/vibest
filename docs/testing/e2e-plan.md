@@ -1,249 +1,64 @@
-# End-to-end test plan
-
-What `pnpm test` covers today: every module against a fake herdr and fake harnesses. What it does not cover: a real
-herdr session, a real CLI agent, real model output, real Claude / Pi hook payloads. This plan covers
-those, for every omac feature vibest carries.
+# End-to-end checks
 
 ## 1. Isolation
 
-vibest writes nothing into the user's `~/.vibest`, harness config (`~/.claude`, `~/.pi`, `~/.gemini`), herdr sessions or
-herdr-core. Every check gets its own World: a `0700` temp root with its own `VIBEST_HOME`, its own herdr sessions and,
-where a check needs one, its own herdr-core. The harnesses run as the user runs them, on the user's environment and a
-copy of the user's settings; only the model is fake.
+Each check runs in its own [World](../../e2e/src/world.ts): a private temporary directory with its own
+`VIBEST_HOME`, scratch repositories and terminal sessions. Never point a check at the user's Vibest home, repositories,
+terminals or running servers. Use the World's launch helpers: they supply a dedicated herdr session for an unsplit
+launch unless a session or another runtime is specified. Give herdr-core its own socket and XDG directories.
+Use local release and registry fixtures for upgrades.
 
-| Thing         | E2E value                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
-| ------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Environment   | the user's login environment, captured once per run with `$SHELL -l -i -c 'unset HISTFILE; env -0'` from an empty environment with `HISTFILE=/dev/null` (nothing reaches the user's shell history), never the runner's own. Dropped: shell-session state, runner variables (`CLAUDECODE`, `CLAUDE_CODE_*`, `CLAUDE_PID`, `VIBEST_*`, `HERDR_*`, `HC_*`, `PI_PACKAGE_DIR`) and real-model access (`ANTHROPIC_*`, `OPENAI_*`, `*_API_KEY`, `*_BASE_URL`, `*_MODEL`, …). `NO_PROXY` and `no_proxy` get `127.0.0.1,localhost`                                                                                                                                                                            |
-| `HOME`        | the user's own                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
-| `PATH`        | the login `PATH` with the build's (or the install's) `bin` first                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
-| Pane shell    | the user's `$SHELL` with its rc files, read through a `ZDOTDIR` in the world that sources the user's zsh files and then points `HISTFILE` into the world (`HISTFILE` for bash too), so commands typed into panes never reach the user's shell history. After each user rc file the world's zsh puts the build's bin first on `PATH` again, so a bare `vibest` in a pane is this build. The Pi, agy and grok plugins still reach vibest through `VIBEST_CLI_PATH`, and the Claude plugin talks to vibestd over HTTP (`$.http.fetch`). The terminal-status checks set an empty `ZDOTDIR`, and I11 one whose rc files put an older `vibest` first on `PATH` again: their subject is that older `vibest` |
-| git           | the user's `~/.gitconfig`, read by git                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
-| `VIBEST_HOME` | `<world>/vibest`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
-| Claude config | a shadow `CLAUDE_CONFIG_DIR` written from the user's `settings.json` keys `permissions`, `env` (without model, provider, base-URL, key or token variables, so the fake model's `ANTHROPIC_BASE_URL` wins), `language`, `worktree`, `autoMode`, `attribution`, `cleanupPeriodDays` and `.claude.json`'s onboarding and auto-mode keys, plus the fake key's approval. Not copied: hooks, `statusLine` and plugins (they reach the user's herdr, Rex and other orchestrators), the model choice, credentials. Auto mode is off: a fake model cannot answer its classifier's side requests (P8, S15 and U4 fail with it on)                                                                              |
-| Pi config     | a shadow `PI_CODING_AGENT_DIR` per agent: the user's `settings.json` keys `defaultThinkingLevel`, `defaultTools`, `steeringMode`, `doubleEscapeAction`, `codemode`, `tuiMode`, `theme`, `trust.json` copied, and a `models.json` naming only the fake providers. Not copied: `packages`, `auth.json`. vibestd's own Pi dir stays empty, as on a fresh install                                                                                                                                                                                                                                                                                                                                        |
-| Profiles      | `user` (the shadows above, the default) and `first-run` (today's defaults, no user keys). G7 runs in a temp `HOME` and uses `first-run`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
-| User files    | the files and keys the shadows read are hashed (content) before and after the run; a change fails the run. Evidence holds only these hashes, never their content                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
-| herdr         | sessions named `<world>[-…]` under the real `~/.config/herdr/sessions`, stopped and deleted when the check ends; a session left over fails the check                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
-| herdr-core    | the hc and status checks start their own server (`HC_SOCKET`, `XDG_*` in the World)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
-| Repository    | a scratch git repository with a local bare `origin`, so pushed / unpushed / dirty states are real                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
-| Releases      | `npm_config_registry` and the release source an install.sh install records (`--releases`) point at a local stand-in that names this checkout's version as the latest, so `vibest upgrade` and the update notice never reach npm or GitHub and never install into the user's global npm                                                                                                                                                                                                                                                                                                                                                                                                               |
-| Secrets       | values of secret-looking login variables and `VIBEST_E2E_ENV` values, and the user's model, provider and account values (Claude `model`, Pi `defaultProvider`/`defaultModel`), are shown as `<redacted>` in output and evidence; the run fails if evidence still holds one                                                                                                                                                                                                                                                                                                                                                                                                                           |
+The World is not a sandbox. Checks can inherit the user's `HOME`, shell startup files and Git configuration. The runner
+[filters the login environment](../../e2e/src/world/user-env.ts) and uses [shadow settings](../../e2e/src/world/shadow.ts)
+for Claude and Pi. Use an isolated home when a check would otherwise change user files. Keep shell history inside the
+World and credentials out of commands and evidence. To mask additional values in output and evidence, set
+`VIBEST_E2E_ENV` to newline-separated `KEY=VALUE` pairs. Redaction is not a leak check for every secret.
 
-Every process a test or a check starts that could outlive it is recorded in the run's reap file
-(`<tmpdir>/vibest-reap-<run pid>` or `vibest-reap-e2e-<run pid>`, `tools/vitest/src/reap.ts`) with its command and start time:
-herdr servers, vibestd servers, herdr-core cores and, under `pnpm test`, every Bun process a test starts (vitest's setup
-puts `--preload=tools/vitest/src/reap-preload.ts` into `BUN_OPTIONS`; `bun run` refuses `--preload <path>` with a space, so a
-vibestd started from source records itself before it runs). A core's row names its `hc hold` children, which keep its
-terminals and outlive a core ended by a signal: the run's detached watcher records each of them as a row of its own
-every half second while the core is still the recorded one. The watcher stops everything recorded when the run exits;
-when it dies with the run (a killed agent session, a crash), the next `pnpm test` or `pnpm e2e` stops what every reap
-file of an ended run still names and deletes the file. A process is signalled only by its own pid, never its group, and
-only while it still has the recorded command and start time, checked again before each signal, so the user's own
-vibestd, herdr and herdr-core are never touched.
+Close only the processes and terminals the check started. [Track](../../tools/vitest/src/reap.ts) any process that
+could outlive it by PID, command and start time. The [runner](../../e2e/src/runner/run.ts) checks for stray terminals,
+leftover processes and herdr sessions. After the run it checks selected user settings, shell history for World names
+and evidence for the user's model and provider names. The settings check is I6, not a selectable scenario.
 
-## 2. Layers
+## 2. Tiers
 
-**L0, already automated, no keys.** `pnpm test`;
-`pnpm verify` runs build, typecheck and test in order, then installs vibest both ways in parallel (install.sh from a
-release archive and npm from the packed `@vibest/cli`). It runs the gate on the curl install and, at the same
-time, the install and launch checks on the npm install (`NPM_CHECKS` in tools/verify/src/verify.ts). A skip fails the
-run (tools/verify/README.md).
-
-**L1, real herdr, no model.** Every command whose effect does not need a model execution.
-
-| Feature       | Check                                                                                                                                             |
-| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Server        | `vibest status` auto-start, `server restart`, the lock against a second vibestd, `update` replacement with agents working (they keep running)     |
-| Protocol      | an old protocol header is refused; callers (`VIBEST_SESSION_ID`, a project header that names another project) are checked                         |
-| Project store | the project folder vibestd names; agents write and read the project folder with file tools, another project refused                               |
-| Plugins       | the plugin list shows a routing plugin; edit it on disk and see the reload; a refusing plugin blocks `run`                                        |
-| Integrations  | each harness loads vibest's plugin from the built `harnesses/` (`pi -e`, `--plugin-dir`) beside the user's own; `doctor` from a standalone binary |
-| Guard         | a real agent of each harness is refused herdr and another project's folder (I3, I9, I16)                                                          |
-| Models        | `harness models`, `harness ls`, `harness models <each>`                                                                                           |
-
-**L2, real harness, fake model by default.** One matrix row per harness (Claude, Pi, agy, grok). Prompts are deterministic:
-"create `out-<nonce>.txt` containing `<nonce>`, then reply `DONE-<nonce>`".
-
-| #   | Scenario                                                                                       | Pass when                                                                                             |
-| --- | ---------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
-| 1   | `run` in a new worktree                                                                        | pane exists, row `working` → `idle`, file in the worktree, `result` holds `DONE-<nonce>` as its reply |
-| 2   | `send` a follow-up                                                                             | delivered once (confirm-after-send), execution `completed`                                            |
-| 3   | `report` from the worker                                                                       | the root session inbox gets it; same-sender messages merge                                            |
-| 4   | `interrupt` mid-execution                                                                      | execution `interrupted`, pane alive, next `send` works                                                |
-| 5   | `--worktree`, `--split`, `--in-parent`, `--name`, `--model`, `--provider`, `--detach`, `--env` | each flag visible in the row and the pane                                                             |
-| 6   | `archive` clean                                                                                | pane closed with PID proof, worktree removed, branch kept                                             |
-| 7   | `archive` dirty / unpushed / `--keep-worktree`                                                 | worktree kept, `reasons` names why                                                                    |
-| 9   | Self-heal                                                                                      | kill vibestd mid-execution, restart: execution ends `lost` or resumes; no blind replay                |
-| 10  | Startup failure                                                                                | bad model: a failed result with the error, no screen text; `vibest read <id>` shows the pane          |
-| 11  | Limits                                                                                         | `concurrency` max 2: the second subagent waits to start until the first is archived                   |
-| 12  | Root session                                                                                   | `vibest` in the parent workspace, `--resume` after its pane closes, system prompt as text, no file    |
-
-The pattern-level stories that combine these rows are in [e2e-user-stories.md](e2e-user-stories.md).
-
-Claude only: the inbox bridge (`inbox attach/pull/ack/release`) delivers to a live Claude root session without paste,
-and `integration stop` ends cleanly.
+- **Gate** (default): checks that need no live model. A check may use a real harness with a scripted model.
+- **Agent**: checks that need a live model or a real harness login. Run them only with permission and record the
+  evidence. They are never cached.
 
 ## 3. Runner
 
-`e2e` (Bun, private package): `pnpm e2e [area | id …] [--tier gate|agent|all] [--jobs N] [--shard i/n] [--no-cache]
-[--strict]`. Each check runs in a World of its own, so a check passes alone or not at all.
+From the repository root, list the [catalog](../../e2e/src/catalog.ts) or run checks against a current build:
 
-- **Pool.** Checks run in parallel in a pool shared by every worktree and every `pnpm e2e` on the machine: its slots are
-  lock files under `<git-common-dir>/vibest-e2e/slots`, CPU count − 2 of them, and a check starts only while the one-minute
-  load average is below the CPU count (one always runs when no slot is busy). `--jobs N` runs ungated: N checks at a
-  time, with no load gate, ignoring the machine cap (it never waits for slots other runs hold). Checks start longest
-  first, by the duration each last took (`vibest-e2e/timings.json`).
-- **Shards.** `--shard i/n` runs every n-th selected check from the i-th, so the n parts of one selection run each check
-  exactly once. CI splits its slowest areas into parts this way (one job each) and runs every job one check at a time
-  (`--jobs 1`): more runners, never more load on one.
-- **Flaky under load.** A failed check is run again alone. If it then passes it is reported `flaky-under-load`, which
-  still fails the run.
-- **Tiers.** `gate` (the default) and `agent` (a real model; an agent
-  runs it and attaches the evidence). An id named on the command line runs whatever its tier. A check that merges
-  others names them (`covers`), and naming a covered id runs it: D1 covers D2–D4, H1 covers H2 and H3, I7 covers I4, S15
-  covers S11.
-- **Result cache.** A check that passed is not run again while its key is unchanged; it prints `CACHED`. The key hashes
-  the vibest binary that runs (for npm and curl the installed launcher and the compiled binary it starts), the harness
-  plugins tree but for the files Claude writes into it when it loads the plugin (`claude/tsconfig.json`,
-  `claude/.claude-plugin/types/`), the runner's own source (all of `e2e/src` but the checks), all scenario files in the check's area
-  and their relative and workspace imports recursively (including type-only imports), the versions of herdr, hc, claude, pi,
-  opencode, bun and node, the install method, the hashes of user settings the shadows read, and the login `PATH`. Passes are kept under
-  `<git-common-dir>/vibest-e2e/cache`, shared by every worktree. Agent-tier checks are never cached; `--no-cache` runs
-  everything; `pnpm verify --no-cache` passes it to both legs, the run before a release.
-- **Invariants.** After each check: no terminal outside its herdr sessions, no herdr session left. After the run: the
-  user files the shadows read are unchanged, no line of the user's shell history files (`~/.zsh_history`, `~/.bash_history`,
-  fish's) names one of this run's worlds (the user's own terminals and other runs keep writing there, so the file
-  itself may change), and no evidence file holds a user model, provider or account value.
+```sh
+bun e2e/src/main.ts --list
+pnpm e2e S10
+pnpm e2e --tier gate --shard 1/2 --strict
+```
 
-The run writes evidence to `e2e/evidence/<run>/`: per check the commands, exit codes and output (`<id>.json`,
-`<id>.alone.json` for a rerun), files a check saves, and `report.json` with every check's tier, outcome, start time and
-duration, the wall time, the user files' hashes and the invariants. It signals and closes only the PIDs and panes it
-recorded. A skipped check is reported as skipped, never as passed. A failed check keeps its World for inspection; a
-passing one removes it. A herdr server whose socket is inside the world is stopped before that remove, including one
-whose config directory is in the world rather than ~/.config/herdr/sessions. The next run removes a kept world older
-than a day, and that world's herdr sessions with it. The world's own vibestd is stopped first, only when its pid file
-names a vibest server start whose socket is inside that world. A herdr session that is still running keeps its world.
+- `--list` prints each check’s ID, area, tier and `covers` as JSON. With no selectors, `pnpm e2e` runs the gate.
+- Pass one or more areas or IDs. Exact check IDs and IDs in `covers` select checks regardless of tier. Areas and groups
+  of suffixed IDs respect `--tier gate|agent|all`. For example, `S10` also selects variants such as `S10-pi`.
+- `--shard i/n` takes every nth selected check starting at i. Worktrees of the same repository share slots and a load
+  limit. `--jobs N` runs up to N checks at once without either limit.
+- Passing gate checks are [cached](../../e2e/src/runner/cache.ts) across worktrees. `--no-cache` reruns them.
+  `--strict` makes a skip fail the run.
 
-Checks that run an execution use a fake model (`e2e/src/fake-model.ts`): a local Anthropic Messages server for Claude
-(the shadow `CLAUDE_CONFIG_DIR`, `ANTHROPIC_BASE_URL` and the fake `ANTHROPIC_API_KEY` passed as vibest's own `--env`)
-and OpenAI-compatible servers for Pi (the shadow `PI_CODING_AGENT_DIR`, whose `models.json` names them). The fake answers
-from the request, so what the agent asks and does is scripted, and an execution can be held open until the check releases it.
-The gate runs no real model; checks that need a real harness login are tier `agent`. `VIBEST_E2E_ENV` (`KEY=VALUE` pairs, one
-per line) names more values the evidence masks.
+## 4. Evidence
 
-### The world
+Read `report.json` and each check's commands and output under `e2e/evidence/<run>/`. A skip is not a pass. A check that
+passes only on the isolated retry still fails the run. Failed checks leave their World for inspection. The runner
+[cleans up](../../e2e/src/runner/cleanup.ts) old Worlds on subsequent runs.
 
-- `VIBEST_E2E_METHOD` (`npm` or `curl`) and `VIBEST_E2E_INSTALL`, set by `pnpm verify`, point the checks at an installed
-  vibest; unset, they drive this checkout's build. Every install finds its plugins embedded in the binary.
-- The world's environment is the login environment of §1, so the model options reach an agent only as vibest's own
-  flags. It has no `PI_PACKAGE_DIR`: a Pi install directory the parent exported may be gone when a child starts, and Pi
-  then reports version 0.0.0 and refuses extensions that want a newer Pi.
-- On macOS the temp root is under `/tmp`: `vibest.sock` lives in `VIBEST_HOME`, and a Unix socket path is at most 104
-  bytes there. vibest.db stores resolved paths, `/private/tmp`.
-- `vibest run` and a bare `vibest` get `--runtime-session <run>` unless they name one: vibest's default session `vibest` is the
-  user's own. A check's own sessions are named `<run>-…`.
-- `World.tty` types the answers on a pseudo-terminal (Python `pty`); its output has CR LF line ends.
-- Integration checks start their agents with `vibest run`, so vibestd knows each session as it would for a user.
+For installed builds, [pnpm verify](../../tools/verify/README.md) runs the gate except npm-only checks on the curl
+install and [the npm selection](../../tools/verify/src/verify.ts) on the npm install.
 
-### Real panes
+## 5. What scripts do not prove
 
-What the checks that drive real herdr panes rely on:
+Tools read the [capability headings](../features/) and command examples. People compare the prose with the actual
+assertions. An ID in a name or `covers` associates a check with a capability; it does not prove every sentence.
+The [coverage register](../../e2e/test/capabilities.test.ts) identifies checks that can be skipped on the gate and
+where to look for other evidence, including unit tests. Count only what a passing check observed.
 
-- A pane gets the environment of its herdr server, which gets vibestd's. A check that needs something in its panes
-  (`PI_CODING_AGENT_DIR`, or `CLAUDE_CONFIG_DIR` unset for the user's Claude login) starts vibestd and a herdr session
-  of its own, and drops only that session at the end.
-- Claude asks whether to trust a new folder and loads hooks only once it is trusted. For a root session the check answers
-  as the person does (down to Yes, then enter, `drivers/claude.ts`); vibest answers it for subagents.
-- A Claude agent on a fake model gets `disableAutoMode` in its shadow settings: with auto mode on, the fake model cannot
-  answer the auto-mode classifier's side requests.
-- An enter typed right behind text in Claude's input box is sometimes swallowed; a check waiting for that line presses
-  enter again.
-- Claude refuses a standalone `sleep`: to keep a root session busy, the check has its execution wait in a Bash call for a file
-  the check creates.
-- herdr refuses `agent.prompt` until the agent is ready; it marks an agent ready only once the agent is read (S19).
-  vibest never uses `agent.start`: herdr finds a harness by the process its typed line execs, in that pane (S20).
-- With herdr's own Pi hook installed (`herdr integration install pi`), herdr reads Pi's state from the hook alone, and an
-  idle Pi sends it nothing more (S19).
-- Pi can open more than one model stream for one execution: a check that holds the model releases every stream held at
-  that moment before the next execution starts.
-- A fake usage limit is an error inside the stream: Pi reports its message as the execution's error, and retries a failed
-  request, so every retry fails too (U5).
-- The user-file invariant hashes only the keys the shadows read: the user's own Claude and Pi sessions rewrite other
-  keys of the same files while a run goes on.
-- I9's Claude has no Glob or Grep tool and finds and searches with Bash (guard.test covers those tools). Its session
-  rules say not to run herdr, and the model sometimes keeps to them: the check asks once more, for that call alone.
-- Pi renames its process to `pi` within a second of starting, and herdr then shows no argv for it: the S10 and S12 checks
-  never read Pi's launch arguments. They find Pi by herdr's pane agent or the program's own name (argv0), not a shell or
-  `vibest` naming it in its arguments; S84 proves the resume by the conversation the new process reports and the
-  earlier output on screen, and S10-launch by the system prompt the fake model receives in its first execution.
-- S10 runs one execution first: vibest resumes only a conversation the harness wrote. It prompts through herdr's
-  `agent.prompt`, as vibest does; an enter typed into Pi's editor only adds a line. herdr marks a finished execution nobody
-  looked at `done`. A keeps only its shell once what the harness's extensions started (Pi's update checks) has ended.
-
-### Kill windows
-
-S24, S28 and S29 kill vibestd inside a window. S24: while the row is `delivering`, from its claim until the session
-is seen to start the execution. S28: after `vibest run` answers, which it does once the worktree is made and the row is stored; the start then
-opens the terminal. S29: at the first look for the harness's ready report. A try that misses its window (the task linked, or the session archived, before
-the kill) is not the case, so S24, S28, S29 and S30 try again, up to five times. S30 kills vibestd once `vibest archive`
-has stored its mark, before it closes anything. S27's process outside the pane works in the worktree: closing the pane does not
-end it.
-
-## 4. Cost and time
-
-The gate's executions run on fake models and cost nothing; tier `agent` is the real-model execution.
-Measured on a 10-core Mac shared with other agents' E2E runs (2026-11-07):
-
-| Run                                        | Wall time                                                                              |
-| ------------------------------------------ | -------------------------------------------------------------------------------------- |
-| `pnpm e2e`, 52 gate checks, nothing cached | 164–285 s at a load average of 7–12; 450–660 s when the load stays above the CPU count |
-| `pnpm e2e`, nothing changed                | about 1 s (every check a cache hit)                                                    |
-| `pnpm test`, nothing cached / cached       | 41 s / 2 s                                                                             |
-| `pnpm verify`, nothing cached              | 570–705 s at a load average of 8–14 (both legs' gates run at once)                     |
-| `pnpm verify`, nothing changed             | 6 s                                                                                    |
-
-The load gate admits a new check only while the load average is below the CPU count, so on a machine other runs keep
-above it the checks run nearly one at a time; that is the price of not flaking under load.
-
-`bun tools/bench/src/ls.ts` measures `vibest ls` at 200 and 1000 sessions: the median and p95 of 20 runs, and vibestd's
-CPU seconds over 60 idle seconds. It seeds the sessions in a temp home under a runtime kind that is not registered, so no
-runtime is called. `vibest ls` prints JSON already; it has no `--json` flag.
-
-The unit fakes (`packages/cli/test/fakes.ts`): `until` polls up to 2000 times 10 ms, about 20 s, under the 30 s test
-timeout. `withStdin` feeds a command from a file, not a pipe, so a command that exits without reading raises no EPIPE.
-Each node layer of a process chain gets a `-` filler argument, which Bun running as node drops. The test layer gives
-every test its own `TMPDIR`. Plugin-loading tests make their `VIBEST_HOME` under `packages/cli/test/.tmp`, inside
-the package, so plugin files resolve `@vibest/plugin` and `effect`; the reload tests load plugins with Node's `require`
-after evicting its cache, bypassing Vitest's module cache.
-
-`pnpm test` runs Vitest under Bun, so tests bind vibestd's Bun layers from `packages/cli/src/vibestd` directly. Concurrent tests of one file share a worker, and the timeout is 30 s. Unit tests use `FakeGit` for repository
-facts and fake runtimes instead of starting installed terminal servers or coding agents.
-
-## 5. Capabilities and their proof
-
-The capabilities are specified in [docs/features](../features/), one file per area, in plain language: each has an id
-and says when it counts as working. Those files are for the agent that leads a verification (the `verify-features`
-skill, `.agents/skills/verify-features/SKILL.md`); no script reads them. Each E2E check carries the id of the capability
-it is about in its name (`S10-launch` and `S10-pi` are about `S10`) and lists in `covers` the other ids it also proves;
-`bun e2e/src/main.ts --list` prints every check's id, area, tier and covers as JSON. I6 is the runner's own check after
-every run.
-
-Every check that runs an execution runs it on a fake model server (`e2e/src/fake-model.ts`: Anthropic Messages for
-Claude, OpenAI-compatible for Pi) with shadow harness config, so its prompts and answers are scripted; no gate check runs
-a real model. No script can prove these, so the verifying agent does them by hand:
-
-- D9 needs a newer release published to npm.
-- S39 depends on timing: the Claude plugin takes a batch as soon as vibestd answers its held wait and the Pi stream claims each message as it is queued, so
-  whether two reports share one delivery depends on when they are queued.
-
-Notes on particular checks:
-
-- G7 uses its own HOME, HC_SESSION, HC_SOCKET and XDG directories; it never contacts the user's herdr-core or changes
-  harness configuration outside that temporary root. Its fixture runtime plugin is `fixtures/status-runtime.ts`.
-- The guard rules themselves are `guard.test.ts`; when vibestd is unreachable or rejects a guard call,
-  the harness hook script fails closed (`plugin.test.ts`). agy's deny and allow answers through vibestd are
-  `http.test.ts`; a stop refused with each unsettled vibestd operation or delivery named (D7, and D8, whose update
-  stops vibestd the same way) is `stop.test.ts`; a root session restarting through
-  `VIBEST_CLI_PATH` (I11) is `restart.test.ts`.
-- The machines checks run two vibest homes on one host: A's vibestd dials B through a fake `ssh` first on its PATH,
-  which runs the line with B's environment; agents on both sides run in isolated hc cores on fake models.
+A fixture cannot prove a live service or installer works, and a state projection cannot prove what a person can do in
+the interface. Follow the [verification guide](../../.agents/skills/verify-features/SKILL.md) for the remaining steps in
+an isolated environment. Record the evidence or mark the behaviour unverified.
