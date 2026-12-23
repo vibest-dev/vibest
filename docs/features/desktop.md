@@ -150,8 +150,8 @@ them.
 ## What needs you
 
 Everywhere the client shows a session, you can tell three states apart: it needs an answer, it is done and nobody has
-looked at it yet, or it is idle. A project shows the most urgent state of its sessions. A session that is done turns idle
-once it is on screen in a window that has the focus, on your other devices too.
+looked at it yet, or it is idle. A project shows the most urgent state of its sessions. A session that is done turns
+idle once it is on screen in a window that has the focus, on your other devices too.
 
 `cmd-j` goes to what needs you next, over all projects: first the questions, then what is done and not looked at, each
 with the longest waiting first. Pressed again it goes on, so that a question can wait. A question that no session asks
