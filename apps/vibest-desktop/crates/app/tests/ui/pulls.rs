@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use gpui_kit::base::Root;
 use gpui_kit::test::TestWindowExt;
-use gpui_kit::{ElementId, Entity, TestAppContext, WindowHandle};
+use gpui_kit::{AppContext, ElementId, Entity, TestAppContext, WindowHandle};
 use vibest_desktop::exec::{Command, Exec, Output};
 use vibest_desktop::live::Snapshot;
 use vibest_desktop::store::Store;
