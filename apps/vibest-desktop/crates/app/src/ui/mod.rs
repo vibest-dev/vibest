@@ -10,6 +10,7 @@ pub mod session_text;
 pub mod settings;
 pub mod shell;
 pub mod sidebar;
+mod widths;
 pub mod workspace;
 
 use gpui_kit::{AnyView, App, Entity, Window};

@@ -10,6 +10,8 @@ mod saved;
 mod settings;
 mod shell;
 mod sidebar;
+mod start;
+mod tabs;
 mod terminals;
 
 use std::sync::Arc;
@@ -104,6 +106,17 @@ pub fn open_on(
     snapshot: Arc<Snapshot>,
     start: Start,
 ) -> (WindowHandle<Root>, Entity<Store>) {
+    open_on_core(cx, vibestd, snapshot, start, Cores::new(|_| None))
+}
+
+/// Opens the window on the herdr-core that `cores` finds.
+pub fn open_on_core(
+    cx: &mut TestAppContext,
+    vibestd: &FakeVibestd,
+    snapshot: Arc<Snapshot>,
+    start: Start,
+    cores: Cores,
+) -> (WindowHandle<Root>, Entity<Store>) {
     cx.update(|cx| {
         gpui_kit::init(cx);
         terminal::init(cx);
@@ -112,7 +125,7 @@ pub fn open_on(
     let mut shown = None;
     let window = cx.open_window(size(px(1200.), px(760.)), |window, cx| {
         let store = cx.new(|_| {
-            let (cores, exec) = (Cores::new(|_| None), Exec::fake(|_| Output::default()));
+            let exec = Exec::fake(|_| Output::default());
             Store::new(snapshot, vibestd.client(), cores, exec)
         });
         shown = Some(store.clone());

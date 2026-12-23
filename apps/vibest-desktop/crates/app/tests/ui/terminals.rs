@@ -6,25 +6,30 @@ mod fake_core;
 
 use std::os::unix::net::UnixListener;
 use std::sync::{Arc, Mutex, mpsc};
+use std::time::{Duration, Instant};
 
 use fake_core::FakeCore;
 use gpui_kit::base::Root;
 use gpui_kit::component::{Theme, ThemeMode};
 use gpui_kit::test::TestWindowExt;
-use gpui_kit::{AppContext as _, TestAppContext, Window, WindowHandle, px, size};
+use gpui_kit::{AppContext as _, Entity, TestAppContext, Window, WindowHandle, px, size};
 use serde_json::{Value, json};
 use vibest_api::types::EnvironmentInfoStatus;
 use vibest_desktop::live::{RETRY, Snapshot};
+use vibest_desktop::store::Store;
+use vibest_desktop::terminals;
 use vibest_desktop::theme::DARK;
 use vibest_desktop::ui::live_terminal::Cores;
 use vibest_state::groups::ProjectGroup;
 use vibest_state::model::Session;
+use vibest_state::project_tabs::terminal_tab_key;
+use vibest_state::terminal_tabs::labels;
 use vibest_terminal::hc;
 use vibest_terminal::place::Place;
 
 use crate::{
-    click, fixture, frame, groups_of, no_start, open_on, press, read_of, snapshot_from, snapshot_of, tab, until,
-    with_screens,
+    click, fixture, frame, groups_of, no_start, open_on, open_on_core, press, read_of, snapshot_from, snapshot_of, tab,
+    until, with_screens,
 };
 
 /// The focus fixture with every session in this terminal.
@@ -363,4 +368,173 @@ fn a_session_elsewhere_shows_its_last_screen_and_why_it_is_not_live(cx: &mut Tes
     until(cx, window, shown);
     store.update(cx, |store, cx| store.set(elsewhere, cx));
     until(cx, window, shown);
+}
+
+const EVENTS: u32 = 100;
+
+fn socket_of(name: &str) -> String {
+    let file = format!("vibest-{name}-{}.sock", std::process::id());
+    std::env::temp_dir().join(file).to_string_lossy().into_owned()
+}
+
+fn shell(address: &str, labels: &Value) -> Value {
+    json!({
+        "address": address, "state": "live", "created_ms": 1, "cwd": "/", "labels": labels, "pid": 1, "title": "",
+        "foreground": { "pid": 1, "name": "-zsh", "argv": ["-zsh"], "cwd": "/" }
+    })
+}
+
+/// What a core was asked for: the method and its parameters.
+type Calls = Arc<Mutex<Vec<(String, Value)>>>;
+
+fn asked(calls: &Calls, method: &str) -> Vec<Value> {
+    let calls = calls.lock().unwrap();
+    let of_method = calls.iter().filter(|(asked, _)| asked == method);
+    of_method.map(|(_, params)| params.clone()).collect()
+}
+
+/// The channel of a terminal: the first attach got 1, the next one 2.
+fn channel_of(calls: &Calls, address: &str) -> Option<u32> {
+    let attaches = asked(calls, "terminal.attach");
+    let at = attaches.iter().position(|attach| attach["terminal"] == address)?;
+    Some(at as u32 + 1)
+}
+
+/// The herdr-core of this computer, at `socket_of(name)`. It has these terminals; the one it is asked to run is t90.
+fn default_core(name: &str, terminals: Vec<Value>) -> (Calls, mpsc::Receiver<FakeCore>) {
+    let socket = socket_of(name);
+    let _ = std::fs::remove_file(&socket);
+    let listener = UnixListener::bind(&socket).unwrap();
+    let calls = Calls::default();
+    let asked = calls.clone();
+    let (connected, cores) = mpsc::channel();
+    std::thread::spawn(move || {
+        let (stream, _) = listener.accept().unwrap();
+        let mut attached = 0;
+        let core = FakeCore::serve(stream, &["size_control"], move |request| {
+            let (method, params) = (request["method"].as_str().unwrap(), &request["params"]);
+            asked.lock().unwrap().push((method.into(), params.clone()));
+            match method {
+                "events.subscribe" => Ok(json!({ "channel": EVENTS, "seq": 0, "terminals": terminals })),
+                "terminal.run" => Ok(shell("t90", &params["labels"])),
+                "terminal.kill" => {
+                    let mut ended = shell(params["terminal"].as_str().unwrap(), &json!({}));
+                    ended["state"] = "finished".into();
+                    Ok(ended)
+                }
+                "terminal.attach" => {
+                    attached += 1;
+                    Ok(json!({ "channel": attached, "size_control": true, "terminal": { "title": "zsh" } }))
+                }
+                _ => Err(json!({ "code": -32601, "message": method })),
+            }
+        });
+        let _ = connected.send(core);
+        let _ = std::fs::remove_file(socket);
+    });
+    (calls, cores)
+}
+
+fn tell(core: &FakeCore, kind: &str, terminal: &str, data: Value) {
+    let event = json!({ "type": kind, "terminal": terminal, "data": data, "seq": 1 });
+    let line = format!("{}\n", json!({ "jsonrpc": "2.0", "method": "event", "params": event }));
+    core.send(EVENTS, hc::DATA, line.as_bytes());
+}
+
+/// Lets the window run until the store has got there.
+fn until_store(
+    cx: &mut TestAppContext,
+    window: WindowHandle<Root>,
+    store: &Entity<Store>,
+    done: impl Fn(&Store) -> bool,
+) {
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while !store.read_with(cx, |store, _| done(store)) {
+        assert!(Instant::now() < deadline, "the store never got there");
+        frame(cx, window);
+    }
+}
+
+/// The terminal on this channel gets the keyboard, and what the person types.
+fn types_into(cx: &mut TestAppContext, window: WindowHandle<Root>, core: &FakeCore, key: &str, channel: u32) {
+    let focused = (channel, hc::FOCUS, vec![1]);
+    until(cx, window, |_| core.arrived().contains(&focused));
+    press(cx, window, key);
+    let typed = std::iter::repeat_with(|| core.received()).find(|(_, kind, _)| *kind == hc::DATA);
+    assert_eq!(typed.unwrap(), (channel, hc::DATA, key.as_bytes().to_vec()));
+}
+
+#[gpui_kit::test]
+fn a_projects_terminal_opens_beside_its_sessions_and_asks_before_it_ends_a_program(cx: &mut TestAppContext) {
+    cx.executor().allow_parking();
+    let snapshot = snapshot_of("machines");
+    let group = groups_of(&snapshot).remove(0);
+    let home = &group.members[0];
+    let (calls, core) = default_core("plain", vec![]);
+    let here = Cores::new(|name| (name == "HC_SOCKET").then(|| socket_of("plain")));
+    let (window, store) = open_on_core(cx, &with_screens(&snapshot), snapshot, no_start(), here);
+    let session = place(&group.tops[0]).address;
+    until(cx, window, |window| {
+        live(window) && channel_of(&calls, &session).is_some()
+    });
+    let core = core.recv().unwrap();
+
+    cx.update_window(window.into(), |_, window, cx| {
+        terminals::open(&store, &group.key, None, None, window, cx);
+    })
+    .unwrap();
+    until(cx, window, |window| live(window) && channel_of(&calls, "t90").is_some());
+    let run = asked(&calls, "terminal.run").remove(0);
+    assert_eq!(run["cwd"], home.project.project.directory.as_str());
+    assert_eq!(run["labels"], labels(home.project.id()));
+    let shown = |cx: &mut TestAppContext| store.read_with(cx, |store, _| store.tab().unwrap().key());
+    let key = terminal_tab_key(&home.place.environment_id, "t90");
+    assert_eq!(shown(cx), key);
+    types_into(cx, window, &core, "x", channel_of(&calls, "t90").unwrap());
+
+    let vim = json!({ "pid": 2, "name": "vim", "argv": ["vim"], "cwd": "/tmp" });
+    tell(&core, "foreground", "t90", vim);
+    let runs_vim = |store: &Store| store.terminals().and_then(|core| core.program("t90")) == Some("vim");
+    until_store(cx, window, &store, runs_vim);
+    click(cx, window, format!("close-tab-{key}"));
+    until(cx, window, |window| window.try_find("ok").is_some());
+    assert!(asked(&calls, "terminal.kill").is_empty());
+    click(cx, window, "ok");
+    until(cx, window, |window| window.try_find(format!("tab-{key}")).is_none());
+    assert_eq!(asked(&calls, "terminal.kill"), [json!({ "terminal": "t90" })]);
+    assert_eq!(format!("tab-{}", shown(cx)), tab(&group.tops[0]));
+    types_into(cx, window, &core, "y", channel_of(&calls, &session).unwrap());
+}
+
+#[gpui_kit::test]
+fn a_projects_terminals_are_found_again_and_their_tab_goes_with_exit(cx: &mut TestAppContext) {
+    cx.executor().allow_parking();
+    let snapshot = snapshot_of("machines");
+    let group = groups_of(&snapshot).remove(0);
+    let home = &group.members[0];
+    let (calls, core) = default_core("again", vec![shell("t90", &labels(home.project.id()))]);
+    let here = Cores::new(|name| (name == "HC_SOCKET").then(|| socket_of("again")));
+    let (window, _) = open_on_core(cx, &with_screens(&snapshot), snapshot, no_start(), here);
+    let tab = format!("tab-{}", terminal_tab_key(&home.place.environment_id, "t90"));
+    until(cx, window, |window| window.try_find(tab.clone()).is_some());
+    click(cx, window, tab.clone());
+    until(cx, window, |window| live(window) && channel_of(&calls, "t90").is_some());
+
+    let exit = json!({ "reason": "exited", "exit_code": 0 });
+    let core = core.recv().unwrap();
+    tell(&core, "finished", "t90", exit);
+    until(cx, window, |window| window.try_find(tab.clone()).is_none());
+}
+
+#[gpui_kit::test]
+fn without_a_herdr_core_the_pane_gives_the_command_that_helps(cx: &mut TestAppContext) {
+    let snapshot = snapshot_of("machines");
+    let (window, _) = open_on(cx, &with_screens(&snapshot), snapshot.clone(), no_start());
+    until(cx, window, |window| window.try_find("copy-command").is_some());
+    click(cx, window, "copy-command");
+    let copied = cx.read_from_clipboard().and_then(|item| item.text());
+    assert_eq!(
+        copied.as_deref(),
+        Some("curl -fsSL https://releases.herdr.dev/core/install.sh | sh")
+    );
 }

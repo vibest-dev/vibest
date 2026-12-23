@@ -31,21 +31,21 @@ fn a_question_does_its_work_only_after_a_yes(cx: &mut TestAppContext) {
 fn a_new_name_takes_the_place_of_the_old_one(cx: &mut TestAppContext) {
     let (window, _) = open_window(cx, snapshot_of("machines"));
     let named = Rc::new(RefCell::new(String::new()));
-    let name = named.clone();
-    cx.update_window(window.into(), |_, window, cx| {
-        rename(
-            "Rename tab",
-            "zsh",
-            move |typed, _, _| *name.borrow_mut() = typed,
-            window,
-            cx,
-        );
-    })
-    .unwrap();
-    frame(cx, window);
-    cx.update_window(window.into(), |_, window, cx| window.input("release", cx))
+    for (new, with_enter) in [("release", true), ("server", false)] {
+        let name = named.clone();
+        cx.update_window(window.into(), |_, window, cx| {
+            let on_name = move |typed, _: &mut _, _: &mut _| *name.borrow_mut() = typed;
+            rename("Rename tab", "zsh", on_name, window, cx);
+        })
         .unwrap();
-    press(cx, window, "enter");
-    frame(cx, window);
-    assert_eq!(*named.borrow(), "release");
+        frame(cx, window);
+        cx.update_window(window.into(), |_, window, cx| window.input(new, cx))
+            .unwrap();
+        match with_enter {
+            true => press(cx, window, "enter"),
+            false => click(cx, window, "ok"),
+        }
+        until(cx, window, |window| window.try_find("ok").is_none());
+        assert_eq!(*named.borrow(), new);
+    }
 }

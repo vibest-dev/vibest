@@ -2,7 +2,7 @@
 
 use std::collections::HashMap;
 
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 
 use crate::harness::Harness;
 
@@ -64,53 +64,4 @@ pub fn harness_rows(harnesses: &[Harness]) -> Vec<HarnessRow> {
             }
         })
         .collect()
-}
-
-/// An agent a space can start.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct KnownAgent {
-    pub key: String,
-    pub installed: bool,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
-pub struct AgentRow {
-    pub agent: KnownAgent,
-    pub enabled: bool,
-    pub hint: String,
-}
-
-/// The installed agents, then two that are not. When the check `failed`, only the installed ones of last time.
-pub fn agent_rows(known: &[KnownAgent], failed: bool) -> Vec<AgentRow> {
-    let (installed, missing): (Vec<&KnownAgent>, Vec<&KnownAgent>) = known.iter().partition(|agent| agent.installed);
-    let offered = missing.into_iter().take(if failed { 0 } else { 2 });
-    let rows = installed.into_iter().zip(1..).map(|(agent, nth)| AgentRow {
-        agent: agent.clone(),
-        enabled: true,
-        hint: shortcut(nth),
-    });
-    rows.chain(offered.map(|agent| AgentRow {
-        agent: agent.clone(),
-        enabled: false,
-        hint: "not installed".into(),
-    }))
-    .collect()
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum MenuKey {
-    Up,
-    Down,
-}
-
-/// The row an arrow key selects; after the last comes the first.
-pub fn next_menu_hover<'a>(ids: &'a [String], current: Option<&str>, key: MenuKey) -> Option<&'a str> {
-    let at = ids.iter().position(|id| Some(id.as_str()) == current);
-    let next = match (key, at) {
-        (MenuKey::Down, at) => ids.get(at.map_or(0, |at| at + 1)).or(ids.first()),
-        (MenuKey::Up, Some(at)) if at > 0 => ids.get(at - 1),
-        (MenuKey::Up, _) => ids.last(),
-    };
-    next.map(String::as_str)
 }

@@ -4,7 +4,6 @@ use std::rc::Rc;
 
 use gpui_kit::component::WindowExt as _;
 use gpui_kit::component::button::ButtonVariant;
-use gpui_kit::component::dialog::DialogButtonProps;
 use gpui_kit::component::input::{Input, InputState};
 use gpui_kit::{App, AppContext as _, ParentElement, SharedString, Window, px};
 
@@ -50,13 +49,14 @@ pub fn rename(
     let (title, name, on_name) = (title.into(), name.into(), Rc::new(on_name));
     let field = cx.new(|cx| InputState::new(window, cx).default_value(name));
     let typed = field.clone();
-    window.open_dialog(cx, move |dialog, _, cx| {
+    window.open_alert_dialog(cx, move |alert, _, cx| {
         let (on_name, typed) = (on_name.clone(), typed.clone());
-        glass::surface(dialog, cx)
-            .w(px(WIDTH))
+        glass::surface(alert, cx)
+            .width(px(WIDTH))
             .title(title.clone())
             .child(Input::new(&typed))
-            .button_props(DialogButtonProps::default().ok_text("Rename").show_cancel(true))
+            .ok_text("Rename")
+            .show_cancel(true)
             .on_ok(move |_, window, cx| {
                 let name = typed.read(cx).value().trim().to_string();
                 on_name(name, window, cx);

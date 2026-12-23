@@ -49,6 +49,23 @@ fn a_core_serves_the_window_by_generation_version_and_methods() {
 }
 
 #[test]
+fn a_subscription_has_the_terminals_there_are_and_then_their_events() {
+    let (core, fake) = FakeCore::open(&[], |request| {
+        assert_eq!(request["method"], "events.subscribe");
+        assert_eq!(request["params"], json!({"labels": {"vibest.runtime": "hc"}}));
+        Ok(json!({"channel": 3, "seq": 1, "terminals": [{"address": "t1"}]}))
+    });
+    let events = core.subscribe(json!({"vibest.runtime": "hc"})).unwrap();
+    assert_eq!(events.snapshot["terminals"][0]["address"], "t1");
+    assert_eq!(
+        fake.received(),
+        (3, hc::CREDIT, (1024u32 * 1024).to_le_bytes().to_vec())
+    );
+    fake.send(3, hc::DATA, b"{}\n");
+    assert_eq!(data(&events.stream), b"{}\n");
+}
+
+#[test]
 fn an_attached_terminal_streams_until_its_program_exits() {
     let (core, fake) = FakeCore::open(&["size_control"], |request| {
         assert_eq!(request["method"], "terminal.attach");
