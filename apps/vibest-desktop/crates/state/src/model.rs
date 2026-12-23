@@ -215,6 +215,21 @@ pub fn environment_down(state: &Watched, environment_id: &str) -> Option<String>
     Some(why.unwrap_or_else(|| format!("{} is {}", environment.name.as_str(), status())))
 }
 
+/// Why herdr-core does not show a session's terminal on this machine, as vibestd says it.
+pub fn hidden_terminal_note(state: &Watched, session: &SessionInfo) -> Option<String> {
+    let terminal = session.terminal.as_ref()?;
+    let environment_id: &str = terminal.environment_id.as_deref().unwrap_or(&session.environment_id);
+    environment_down(state, environment_id).or_else(|| {
+        let mut environments = state.environments.iter();
+        let environment = environments.find(|e| e.environment_id.as_str() == environment_id)?;
+        let mut shown = environment.here.as_ref()?.iter();
+        shown
+            .find(|item| item.runtime == terminal.runtime.as_str())?
+            .note
+            .clone()
+    })
+}
+
 /// Another machine that is not connected now: its rows stay, marked, and cannot be answered.
 pub fn is_disconnected(state: &Watched, environment_id: &str) -> bool {
     environment_down(state, environment_id).is_some()

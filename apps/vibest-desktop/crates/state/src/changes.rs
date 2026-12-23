@@ -46,16 +46,22 @@ fn stat_of(add: &str, del: &str) -> LineStat {
     }
 }
 
-/// The lines of a file git does not know, from `git diff --no-index --numstat`.
-pub fn new_file_stat(numstat: &str) -> LineStat {
-    let mut fields = numstat.split('\t');
-    stat_of(fields.next().unwrap_or(""), fields.next().unwrap_or(""))
-}
-
+/// A file git does not know.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Untracked {
     pub path: String,
     pub stat: LineStat,
+}
+
+/// The files of `git diff --no-index --numstat -- /dev/null <file>`, one line for each.
+pub fn untracked_files(listing: &str) -> Vec<Untracked> {
+    let file = |line: &str| {
+        let mut fields = line.splitn(3, '\t');
+        let stat = stat_of(fields.next()?, fields.next()?);
+        let path = fields.next()?.strip_prefix("/dev/null => ")?.into();
+        Some(Untracked { path, stat })
+    };
+    listing.lines().filter_map(file).collect()
 }
 
 /// One list from `git diff -z --name-status`, `git diff -z --numstat` and the files git does not know.
@@ -271,128 +277,31 @@ pub fn kept_selection(groups: &[FileGroup], previous: Option<&Selection>) -> Opt
     })
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
-pub enum DiffKind {
-    #[serde(rename = "@")]
-    Hunk,
-    #[serde(rename = "+")]
-    Added,
-    #[serde(rename = "-")]
-    Removed,
-    #[serde(rename = " ")]
-    Same,
-    /// Not a line of the file.
-    #[serde(rename = "")]
-    Note,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
-pub struct DiffRow {
-    pub kind: DiffKind,
-    /// The number of the line in the old file.
-    pub before: Option<u32>,
-    /// The number of the line in the new file.
-    pub after: Option<u32>,
-    pub text: String,
-}
-
-const TAB: usize = 4;
-
-fn untab(text: &str) -> String {
-    let mut out = String::new();
-    let mut column = 0;
-    for c in text.chars() {
-        let width = if c == '\t' { TAB - column % TAB } else { 1 };
-        if c == '\t' {
-            out.extend(std::iter::repeat_n(' ', width));
-        } else {
-            out.push(c);
-        }
-        column += width;
-    }
-    out
-}
-
-/// The first old and the first new line of `@@ -10,2 +10,2 @@`.
-fn hunk_start(line: &str) -> Option<(u32, u32)> {
-    let mut ranges = line.strip_prefix("@@ -")?.split(' ');
-    let first = |range: &str| range.split(',').next()?.parse().ok();
-    Some((first(ranges.next()?)?, first(ranges.next()?.strip_prefix('+')?)?))
-}
-
-/// The lines of a diff with their numbers in the old and in the new file.
-pub fn diff_rows(lines: &[impl AsRef<str>]) -> Vec<DiffRow> {
-    let (mut old, mut new) = (0, 0);
-    let next = |line: &mut u32| {
-        *line += 1;
-        Some(*line - 1)
-    };
-    let row = |line: &str| {
-        let (kind, before, after) = if let Some(start) = hunk_start(line) {
-            (old, new) = start;
-            (DiffKind::Hunk, None, None)
-        } else if line.starts_with('-') {
-            (DiffKind::Removed, next(&mut old), None)
-        } else if line.starts_with('+') {
-            (DiffKind::Added, None, next(&mut new))
-        } else if line.starts_with(' ') {
-            (DiffKind::Same, next(&mut old), next(&mut new))
-        } else {
-            (DiffKind::Note, None, None)
-        };
-        let text = match kind {
-            DiffKind::Hunk | DiffKind::Note => line.into(),
-            // An empty line keeps its height.
-            _ if line.len() == 1 => " ".into(),
-            _ => untab(&line[1..]),
-        };
-        DiffRow {
-            kind,
-            before,
-            after,
-            text,
-        }
-    };
-    lines.iter().map(AsRef::as_ref).map(row).collect()
-}
-
-/// The lines of `git diff` from the first hunk on.
-pub fn hunk_lines(diff: &str, binary: bool) -> Vec<&str> {
-    let lines: Vec<&str> = diff.lines().skip_while(|line| !line.starts_with("@@")).collect();
-    if !lines.is_empty() {
-        lines
-    } else if binary {
-        vec!["Binary file changed"]
-    } else {
-        vec!["No text diff available"]
-    }
-}
-
-/// A new file as added lines; None for one that could not be read.
-pub fn new_file_lines(text: Option<&str>) -> Vec<String> {
-    let Some(text) = text else {
-        return vec!["Cannot preview this file (binary, too large, or unreadable)".into()];
-    };
-    if text.contains('\0') {
-        return vec!["Binary file · no text diff".into()];
-    }
-    std::iter::once(format!("@@ -0,0 +1,{} @@", text.lines().count()))
-        .chain(text.lines().map(|line| format!("+{line}")))
-        .collect()
-}
-
 const MAX_LINES: usize = 1500;
 const MAX_LINE: usize = 4000;
 
-/// The lines without what is too long to show.
-pub fn shown_lines(lines: &[impl AsRef<str>]) -> Vec<String> {
-    let cut = |line: &str| match line.char_indices().nth(MAX_LINE) {
-        Some((end, _)) => format!("{}…", &line[..end]),
-        None => line.into(),
-    };
-    let mut shown: Vec<String> = lines.iter().take(MAX_LINES).map(|line| cut(line.as_ref())).collect();
-    if lines.len() > MAX_LINES {
-        shown.push(format!("… {} more lines", lines.len() - MAX_LINES));
+/// A patch without what is too long to show, and how many of its lines are left out.
+pub fn shown_patch(patch: &str) -> (String, usize) {
+    // What git writes above the first hunk is no line of the file.
+    let above = patch.lines().take_while(|line| !line.starts_with("@@")).count();
+    let mut shown = String::new();
+    for line in patch.lines().take(above + MAX_LINES) {
+        let end = line.char_indices().nth(MAX_LINE).map_or(line.len(), |(end, _)| end);
+        shown.push_str(&line[..end]);
+        shown.push('\n');
     }
-    shown
+    (shown, patch.lines().count().saturating_sub(above + MAX_LINES))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_long_patch_is_cut_and_says_how_much_is_left_out() {
+        let head = "diff --git a/a b/a\n--- a/a\n+++ b/a\n@@ -0,0 +1,1509 @@\n";
+        let (shown, more) = shown_patch(&format!("{head}{}", "+a\n".repeat(1509)));
+        assert_eq!((shown.lines().count(), more), (1503, 10));
+        assert_eq!(shown_patch(head), (head.to_string(), 0));
+    }
 }

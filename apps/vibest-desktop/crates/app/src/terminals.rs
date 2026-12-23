@@ -3,16 +3,17 @@
 
 use std::sync::Arc;
 
-use gpui_kit::{App, AsyncApp, Entity, Task, WeakEntity, Window};
+use gpui_kit::{App, AsyncApp, Context, Entity, Task, WeakEntity, Window};
 use serde_json::{Value, json};
 use vibest_state::confirm_text::{confirm_title, name_list};
-use vibest_state::groups::ProjectGroup;
+use vibest_state::groups::{ProjectGroup, ProjectMember};
 use vibest_state::project_tabs::{TabEntry, terminal_tab_key};
+use vibest_state::split_layout::{Side, SplitLayout, terminal_of};
 use vibest_state::terminal_tabs;
 use vibest_terminal::hc::{Core, Events, Stream};
 
 use crate::live::RETRY;
-use crate::store::Store;
+use crate::store::{Store, TerminalChosen};
 use crate::ui::live_terminal::Cores;
 use crate::ui::overlay::{confirm, toast};
 
@@ -74,13 +75,30 @@ pub fn open(
     let Some(member) = there.or(group.members.first()) else {
         return;
     };
+    let project = project.to_string();
+    let show = move |store: &mut Store, key: String, cx: &mut Context<Store>| store.select_tab(&project, &key, cx);
+    start(store, &member.clone(), None, line, show, window, cx);
+}
+
+const NOT_OPENED: &str = "Couldn't open a terminal";
+
+/// Starts a shell on the machine of a project, in `folder` or else in the project's own, and gives its key.
+fn start(
+    store: &Entity<Store>,
+    member: &ProjectMember,
+    folder: Option<&str>,
+    line: Option<String>,
+    show: impl FnOnce(&mut Store, String, &mut Context<Store>) + 'static,
+    window: &mut Window,
+    cx: &mut App,
+) {
     let place = &member.place;
     if let (Some(label), None) = (&place.label, &place.machine) {
         let why = format!("herdr-core on this computer does not know {label}.");
         return toast::failed(NOT_OPENED, why, window, cx);
     }
     let mut params = json!({
-        "cwd": member.project.project.directory,
+        "cwd": folder.unwrap_or(&member.project.project.directory),
         "labels": terminal_tabs::labels(member.project.id()),
         "keep": true,
         "no_parent": true,
@@ -93,18 +111,45 @@ pub fn open(
         // Ctrl-C ends the line, not the shell that waits for it.
         params["line"] = format!("trap : INT; {line}; exec \"${{SHELL:-/bin/sh}}\" -l").into();
     }
-    let (project, environment_id) = (project.to_string(), place.environment_id.clone());
-    let show = move |store: &Entity<Store>, record: &Value, cx: &mut App| {
-        let Some(address) = record["address"].as_str() else {
-            return;
-        };
-        let key = terminal_tab_key(&environment_id, address);
-        store.update(cx, |store, cx| store.select_tab(&project, &key, cx));
+    let environment_id = place.environment_id.clone();
+    let done = move |store: &Entity<Store>, record: &Value, cx: &mut App| {
+        if let Some(address) = record["address"].as_str() {
+            let key = terminal_tab_key(&environment_id, address);
+            store.update(cx, |store, cx| show(store, key, cx));
+        }
     };
-    ask(store, "terminal.run", params, NOT_OPENED, show, window, cx);
+    ask(store, "terminal.run", params, NOT_OPENED, done, window, cx);
 }
 
-const NOT_OPENED: &str = "Couldn't open a terminal";
+/// Opens a shell beside the pane with the keyboard, on its machine and in its folder.
+pub fn split(store: &Entity<Store>, side: Side, window: &mut Window, cx: &mut App) {
+    let shown = store.read(cx);
+    let Some((group, tab)) = shown.group().zip(shown.tab()) else {
+        return;
+    };
+    let mut members = group.members.iter();
+    let Some(member) = members.find(|member| member.place.environment_id == tab.environment_id()) else {
+        return;
+    };
+    let (project, tab) = (group.key.clone(), tab.key());
+    let pane = shown.splits().of(&tab).focused().to_string();
+    let address = match terminal_of(&pane) {
+        Some(address) => Some(address.to_string()),
+        None => shown
+            .session()
+            .and_then(|session| shown.cores().place(&session.session)?.ok())
+            .map(|place| place.address),
+    };
+    let folder = address.and_then(|address| shown.terminals()?.folder(&address).map(String::from));
+    let show = move |store: &mut Store, new: String, cx: &mut Context<Store>| {
+        store.change_splits(
+            |splits| splits.change(&tab, |layout| layout.split(&pane, side, &new)),
+            cx,
+        );
+        store.select_tab(&project, &tab, cx);
+    };
+    start(store, &member.clone(), folder.as_deref(), None, show, window, cx);
+}
 
 /// Runs a command on this computer in a terminal of the project on screen, else of the first one that is here.
 pub fn run(store: &Entity<Store>, line: String, window: &mut Window, cx: &mut App) {
@@ -137,50 +182,100 @@ pub fn close_shown(store: &Entity<Store>, window: &mut Window, cx: &mut App) {
     }
 }
 
-/// Closes tabs. A session runs on; a terminal ends, after a question while a program runs in one.
+/// Closes tabs. A session runs on, and a main one keeps its tab; the terminals end.
 pub fn close(store: &Entity<Store>, project: &str, keys: &[String], window: &mut Window, cx: &mut App) {
     let shown = store.read(cx);
-    let tabs = shown.tabs(project).iter().filter(|tab| keys.contains(&tab.key()));
-    let (terminals, sessions): (Vec<_>, Vec<_>) =
-        tabs.cloned().partition(|tab| matches!(tab, TabEntry::Terminal { .. }));
-    let addresses: Vec<String> = terminals.iter().filter_map(address_of).map(String::from).collect();
-    let programs: Vec<String> = addresses
-        .iter()
-        .filter_map(|address| shown.terminals()?.program(address))
-        .map(String::from)
-        .collect();
-    store.update(cx, |store, cx| {
-        for session in &sessions {
-            store.close_tab(project, &session.key(), cx);
-        }
-    });
-    if programs.is_empty() {
-        return end(store, &addresses, window, cx);
-    }
-    let title = match terminals.as_slice() {
-        [terminal] => confirm_title("Close", terminal.label()),
-        terminals => format!("Close {} terminals?", terminals.len()),
+    let tabs = shown.tabs(project).iter();
+    let tabs: Vec<&TabEntry> = tabs.filter(|tab| tab.closable() && keys.contains(&tab.key())).collect();
+    let title = match tabs.as_slice() {
+        [tab] => confirm_title("Close", tab.label()),
+        tabs => format!("Close {} tabs?", tabs.len()),
     };
-    let text = format!("This ends what runs there: {}.", name_list(&programs));
-    let store = store.clone();
-    let on_yes = move |window: &mut Window, cx: &mut App| end(&store, &addresses, window, cx);
-    confirm::confirm(title, text, "Close", on_yes, window, cx);
+    let sessions = tabs.iter().filter(|tab| matches!(tab, TabEntry::Session { .. }));
+    let sessions: Vec<String> = sessions.map(|tab| tab.key()).collect();
+    let layouts = tabs.iter().map(|tab| shown.splits().of(&tab.key()));
+    let addresses = layouts.flat_map(|layout| {
+        let terminals = layout.recent().filter_map(terminal_of);
+        terminals.map(String::from).collect::<Vec<_>>()
+    });
+    let (addresses, project) = (addresses.collect(), project.to_string());
+    let close_sessions = move |store: &mut Store, cx: &mut Context<Store>| {
+        for session in &sessions {
+            store.close_tab(&project, session, cx);
+        }
+    };
+    end(store, title, addresses, close_sessions, window, cx);
 }
 
-/// Ends terminals. Their tabs go once the core says that they ended, as after `exit`.
-fn end(store: &Entity<Store>, addresses: &[String], window: &mut Window, cx: &mut App) {
-    for address in addresses {
-        let params = json!({ "terminal": address });
-        ask(
+/// Closes the pane with the keyboard, and with the last one the tab.
+pub fn close_pane(store: &Entity<Store>, window: &mut Window, cx: &mut App) {
+    let shown = store.read(cx);
+    let Some(tab) = shown.tab() else { return };
+    let (closable, tab) = (tab.closable(), tab.key());
+    let layout = shown.splits().of(&tab);
+    if !layout.is_split() {
+        return close_shown(store, window, cx);
+    }
+    let pane = layout.focused();
+    match terminal_of(pane) {
+        Some(address) => end(
             store,
-            "terminal.kill",
-            params,
-            "Couldn't close the terminal",
-            |_, _, _| {},
+            "Close this pane?".into(),
+            vec![address.into()],
+            |_, _| {},
             window,
             cx,
-        );
+        ),
+        // A session runs on; the tab goes on as the terminal used before it.
+        None if closable => store.update(cx, |store, cx| {
+            let close = |layout: &mut SplitLayout| {
+                layout.close(pane);
+            };
+            store.change_splits(|splits| splits.change(&tab, close), cx);
+        }),
+        None => {}
     }
+}
+
+/// Ends terminals, after a question while a program runs in one. Their tabs and panes go once the core says that they
+/// ended, as after `exit`.
+fn end(
+    store: &Entity<Store>,
+    title: String,
+    addresses: Vec<String>,
+    also: impl Fn(&mut Store, &mut Context<Store>) + 'static,
+    window: &mut Window,
+    cx: &mut App,
+) {
+    let core = store.read(cx).terminals();
+    let programs = addresses.iter().filter_map(|address| core?.program(address));
+    let programs: Vec<String> = programs.map(String::from).collect();
+    let store = store.clone();
+    let end = move |asked: bool, window: &mut Window, cx: &mut App| {
+        store.update(cx, &also);
+        for address in &addresses {
+            ask(
+                &store,
+                "terminal.kill",
+                json!({ "terminal": address }),
+                "Couldn't close the terminal",
+                move |store, _, cx| {
+                    // The question gives the keyboard back to the terminal that had it, and that one is gone.
+                    if asked {
+                        store.update(cx, |_, cx| cx.emit(TerminalChosen));
+                    }
+                },
+                window,
+                cx,
+            );
+        }
+    };
+    if programs.is_empty() {
+        return end(false, window, cx);
+    }
+    let end = move |window: &mut Window, cx: &mut App| end(true, window, cx);
+    let text = format!("This ends what runs there: {}.", name_list(&programs));
+    confirm::confirm(title, text, "Close", end, window, cx);
 }
 
 /// Asks for a name for the terminal on screen.
@@ -210,13 +305,6 @@ pub fn rename(store: &Entity<Store>, project: &str, key: &str, window: &mut Wind
 fn shown(store: &Entity<Store>, cx: &App) -> Option<(String, String)> {
     let store = store.read(cx);
     Some((store.group()?.key.clone(), store.tab()?.key()))
-}
-
-fn address_of(tab: &TabEntry) -> Option<&str> {
-    match tab {
-        TabEntry::Terminal { terminal_id, .. } => Some(terminal_id),
-        TabEntry::Session { .. } => None,
-    }
 }
 
 /// Asks the core of this computer to do something with a terminal. Its answer is what the terminal is now.

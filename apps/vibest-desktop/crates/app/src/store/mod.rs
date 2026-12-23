@@ -24,6 +24,7 @@ use vibest_state::model::{Session, is_connected};
 use vibest_state::panel_state::{PanelItem, PanelState, Panels, project_panel};
 use vibest_state::panel_tabs::PanelTab;
 use vibest_state::project_tabs::{LiveSession, LiveSessions, PROJECT_TABS_MAX, ProjectTabs, TabEntry};
+use vibest_state::split_layout::Splits;
 use vibest_state::terminal_tabs::CoreTerminals;
 use vibest_state::watch::pending_environments;
 use vibest_state::worktrees::{ProjectPlace, place_in};
@@ -78,6 +79,8 @@ pub struct Store {
     exec: Exec,
     page: Page,
     groups: Vec<ProjectGroup>,
+    /// The projects that were opened, the last one first.
+    recent: Vec<String>,
     /// What the panel of the shown project says.
     project: Option<ProjectData>,
     attention: usize,
@@ -87,6 +90,8 @@ pub struct Store {
     /// Looked up once for each project.
     favicons: HashMap<String, Option<PathBuf>>,
     tabs: ProjectTabs,
+    /// The tabs with more than one terminal.
+    splits: Splits,
     /// What herdr-core says about its terminals; None until it did.
     terminals: Option<CoreTerminals>,
     start: Option<launch::Start>,
@@ -113,12 +118,14 @@ impl Store {
             exec,
             page: Page::Home,
             groups: vec![],
+            recent: vec![],
             project: None,
             attention: 0,
             automations: 0,
             answered: HashSet::new(),
             favicons: HashMap::new(),
             tabs: ProjectTabs::default(),
+            splits: Splits::default(),
             terminals: None,
             start: None,
             panels: Panels::new(),
@@ -167,6 +174,7 @@ impl Store {
         read(&mut saved, "mainShare", &mut self.main_share);
         read(&mut saved, "sidebarOpen", &mut self.sidebar_open);
         read(&mut saved, "sidebarWidth", &mut self.sidebar_width);
+        read(&mut saved, "splits", &mut self.splits);
         if let Some(tabs) = saved.remove("tabs") {
             self.tabs = ProjectTabs::parse(&tabs.to_string());
         }
@@ -182,6 +190,7 @@ impl Store {
         let own = json!({
             "page": self.page,
             "tabs": self.tabs,
+            "splits": self.splits,
             "panels": self.panels,
             "panelMode": self.panel_mode,
             "mainShare": self.main_share,
@@ -245,7 +254,8 @@ impl Store {
             .flatten()
             .filter(|a| serde_json::to_value(a.status).is_ok_and(|s| s == "active"))
             .count();
-        let live = self.live_sessions();
+        let mut live = self.live_sessions();
+        self.splits.settle(&mut self.tabs, &mut live);
         self.tabs.prune(&live);
         self.offer_start();
         self.derive_project();
@@ -320,6 +330,11 @@ impl Store {
         self.groups.iter().find(|group| group.key == project)
     }
 
+    /// The projects that were opened, by key, the last one first.
+    pub fn recent(&self) -> &[String] {
+        &self.recent
+    }
+
     /// The project on screen.
     pub fn group(&self) -> Option<&ProjectGroup> {
         match &self.page {
@@ -371,6 +386,10 @@ impl Store {
         self.terminals.as_ref()
     }
 
+    pub fn splits(&self) -> &Splits {
+        &self.splits
+    }
+
     /// The conversation on screen.
     pub fn session(&self) -> Option<&Session> {
         session_of(self.group()?, self.tab()?)
@@ -415,6 +434,10 @@ impl Store {
     }
 
     pub fn open(&mut self, page: Page, cx: &mut Context<Self>) {
+        if let Page::Project(key) = &page {
+            self.recent.retain(|other| other != key);
+            self.recent.insert(0, key.clone());
+        }
         self.page = page;
         self.start = None;
         self.offer_start();
@@ -445,6 +468,13 @@ impl Store {
             self.derive();
             cx.notify();
         }
+    }
+
+    /// Rearranges the terminals of a tab.
+    pub fn change_splits(&mut self, change: impl FnOnce(&mut Splits), cx: &mut Context<Self>) {
+        change(&mut self.splits);
+        self.derive();
+        cx.notify();
     }
 
     fn activate(&mut self, project: String, entry: TabEntry, cx: &mut Context<Self>) {

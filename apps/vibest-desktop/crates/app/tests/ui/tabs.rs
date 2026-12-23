@@ -6,8 +6,10 @@ use gpui_kit::{AppContext as _, Entity, TestAppContext, WindowHandle};
 use serde_json::{Value, json};
 use vibest_desktop::fake::FakeVibestd;
 use vibest_desktop::store::Store;
+use vibest_desktop::ui::workspace::tabs::cards;
 use vibest_state::groups::ProjectGroup;
 use vibest_state::project_tabs::{session_tab_key, terminal_tab_key};
+use vibest_state::split_layout::Side;
 use vibest_state::terminal_tabs::{CoreTerminals, labels};
 
 use crate::{
@@ -160,4 +162,49 @@ fn a_terminals_menu_closes_the_other_tabs_that_can_close(cx: &mut TestAppContext
         keys.contains(&session_tab_key(main.environment_id(), main.id())),
         "a running main session keeps its tab"
     );
+}
+
+#[gpui_kit::test]
+fn a_tab_shows_what_runs_in_each_of_its_panes(cx: &mut TestAppContext) {
+    let (_, group, window, store) = open(cx);
+    let main = &group.tops[0];
+    let runs = |address: &str, argv: &[&str]| {
+        json!({
+            "address": address, "state": "live", "created_ms": 1, "cwd": "/",
+            "labels": labels(group.members[0].project.id()),
+            "foreground": { "pid": 2, "name": argv[0], "argv": argv, "cwd": "/" },
+        })
+    };
+    let say = |cx: &mut TestAppContext, record: Value| {
+        store.update(cx, |store, cx| {
+            let put = |terminals: &mut CoreTerminals| {
+                terminals.put(&record);
+                true
+            };
+            store.change_terminals(put, cx);
+        });
+    };
+    let shown = |cx: &mut TestAppContext| {
+        frame(cx, window);
+        store.read_with(cx, |store, _| {
+            let shown = cards(store, &group, store.tab().unwrap());
+            shown.into_iter().map(|(_, app)| app.id).collect::<Vec<_>>()
+        })
+    };
+    let key = session_tab_key(main.environment_id(), main.id());
+    store.update(cx, |store, cx| store.select_tab(&group.key, &key, cx));
+    let harness = shown(cx);
+
+    // A shell beside the session has the keyboard, then an editor runs in it.
+    let beside = terminal_tab_key(&group.members[0].place.environment_id, "t90");
+    say(cx, runs("t90", &["-zsh"]));
+    store.update(cx, |store, cx| {
+        store.change_splits(
+            |splits| splits.change(&key, |tab| tab.split(&key, Side::Right, &beside)),
+            cx,
+        );
+    });
+    assert_eq!(shown(cx), ["shell", harness[0]]);
+    say(cx, runs("t90", &["vim", "notes.md"]));
+    assert_eq!(shown(cx), ["vim", harness[0]]);
 }
