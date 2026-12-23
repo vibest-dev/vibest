@@ -1,19 +1,71 @@
-# vibest
+# Vibest
 
-vibest is one coding agent working with many. You type `vibest`. That agent hands work to other agents on different harnesses, and they work side by side.
+**The multi-agent harness.** Run Claude Code, Grok Build, Pi, Antigravity and OpenCode as one system.
 
-It runs inside herdr or Rex, the terminal you already use. You see that program's own window and panes. The sessions are a graph, with the main session at the top, not a tree.
+Any agent can start others, give them work, message them and get their answers back, whichever coding agent each one runs. Each agent started this way has its own terminal, inbox and Git worktree, so many can work in parallel without editing the same checkout, and you can open any of them and step in. A running task can move to a different coding agent with its messages and its worktree, and agents can run on your other machines.
 
-## Install
+Close the window and the agents keep working. Restart Vibest and the sessions and waiting messages are still there. Built on [herdr-core](https://github.com/herdrdev/herdr-core).
+
+## Get started
+
+On macOS or Linux, with one of these coding agents installed and signed in:
 
 ```sh
-curl -fsSL https://github.com/vibest-dev/vibest/releases/download/v0.0.2-beta.17/install.sh | sh -s -- --beta
+curl -fsSL https://github.com/vibest-dev/vibest/releases/latest/download/install.sh | sh
 ```
 
-Type `vibest` in your Git repository. The first run picks your harness and runtime and saves them; `vibest config` shows and changes them.
+If the script says to add `~/.local/bin` to your PATH, do that and open a new terminal. Or install it with npm or Bun instead:
 
-vibest is a public beta: anyone can install it. Until 1.0, the HTTP API, the CLI and the plugin API may still change incompatibly, and the release notes list every breaking change. Endpoints under `/api/experimental` change most.
+```sh
+npm i -g @vibest/cli
+```
 
-[Opening a session](docs/features/entry.md) explains how to get started. Updates, other ways to install, and removing vibest are in [Distribution](docs/design/distribution.md).
+```sh
+bun add -g @vibest/cli
+```
 
-Developing vibest: [AGENTS.md](AGENTS.md).
+Then, in a Git repository:
+
+```sh
+vibest
+```
+
+Press Enter at each question; if it asks which coding agent to open, pick yours. When it opens, tell it:
+
+```text
+Use Vibest to start two agents that only read this repository: one finds out how the code is organised, the other how to build and test it. When both have reported back, give me a short summary.
+```
+
+Agents run shell commands without asking you first, and there is no sandbox: pick a repository where you would let an agent work alone. The [getting started guide](docs/getting-started.md) says what you will see and what to do next.
+
+### Or let your coding agent install it
+
+```text
+Read https://raw.githubusercontent.com/vibest-dev/vibest/main/docs/install-with-an-agent.md and follow it to install Vibest on this machine. Then tell me how to start using it.
+```
+
+## How it works
+
+Agents direct each other with the same `vibest` command you use:
+
+```sh
+vibest run --harness grok --title 'Fix flaky login' -- 'Find out why the login test is flaky and fix it'
+vibest send ses_7f3a -- 'It only fails on Linux'
+vibest result ses_7f3a
+vibest handoff ses_7f3a --harness claude   # same session, same worktree, another coding agent
+```
+
+- **Inbox.** A message to a busy agent waits until its current turn ends.
+- **Isolated work.** Each agent that another agent starts gets its own worktree, so parallel agents do not edit the same checkout.
+- **Terminals.** Agents run in herdr-core, so they keep working when you close the window.
+- **Durable sessions.** A local server, `vibestd`, keeps sessions, messages and replies in SQLite. Restart it and the queued messages are still there.
+
+## Status
+
+Vibest is in public beta.
+
+- **Update:** `vibest upgrade`. The [release notes](https://github.com/vibest-dev/vibest/releases) say what changed.
+- **Change your defaults:** `vibest config` prints them; `vibest config set defaultVibestHarness <harness>` changes the coding agent; `vibest config set defaultVibestAgent coordinator` stops the question about which agent to start.
+- **Remove:** see [Uninstall](docs/getting-started.md#uninstall).
+- **Report a problem:** open an [issue](https://github.com/vibest-dev/vibest/issues) with what you did, what happened and the output of `vibest doctor`.
+- **License:** [Apache-2.0](LICENSE).
