@@ -10,13 +10,15 @@ On macOS or Linux, with one of those coding agents installed and signed in:
 curl -fsSL https://github.com/vibest-dev/vibest/releases/latest/download/install.sh | sh
 ```
 
-Or `npm i -g @vibest/cli`. Then, in a Git repository:
+Or `npm i -g @vibest/cli`. If the script says to add `~/.local/bin` to your PATH, do that and open a new terminal.
+
+Then, in a Git repository:
 
 ```sh
 vibest
 ```
 
-Press Enter at each question. Your coding agent opens; tell it:
+Press Enter at each question; if it asks which coding agent to open, pick yours. When it opens, tell it:
 
 ```text
 Use Vibest to start two agents that only read this repository: one finds out how the code is organised, the other how to build and test it. When both have reported back, give me a short summary.
