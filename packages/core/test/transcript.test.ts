@@ -1,4 +1,5 @@
 import { assert, describe, it } from "@effect/vitest"
+import { pathsLayer } from "@vibest/core/fakes/files"
 import { PI } from "@vibest/core/fakes/harnesses"
 import { Harnesses } from "@vibest/core/harness/registry"
 import { InboxStore } from "@vibest/core/inbox/store"
@@ -51,7 +52,7 @@ const transcript = Transcript.layer.pipe(
                   id: "ses_a",
                   projectId: "prj_a",
                   agent: "general",
-                  directory: "/work",
+                  directory: "/home/u/link",
                   harness: state.harness,
                   harnessSessionId: state.conversation,
                   parentSessionId: null,
@@ -62,6 +63,7 @@ const transcript = Transcript.layer.pipe(
       Layer.mock(InboxStore.Service, {}),
       Layer.mock(Attachments.Service, {}),
       Layer.mock(Harnesses.Service, { all: [definition], find: (id) => (id === "fake" ? definition : undefined) }),
+      pathsLayer(new Map(), new Map([["/home/u/link", "/work"]])),
       ConfigProvider.layer(ConfigProvider.fromUnknown({ HOME: "/home/u" })),
     ),
   ),

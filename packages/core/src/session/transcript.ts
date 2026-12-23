@@ -2,9 +2,10 @@ import { InvalidCursor } from "@vibest/schema/page"
 import type { InboxRow } from "@vibest/schema/session"
 import { Transcript as T } from "@vibest/schema/transcript"
 import { LayerNode } from "@vibest/util/layer-node"
-import { Config, Context, Effect, Layer } from "effect"
+import { Config, Context, Effect, FileSystem, Layer } from "effect"
 import { Base64 } from "effect/encoding"
 
+import { PlatformNode } from "../effect/platform.ts"
 import { Harnesses } from "../harness/registry.ts"
 import { InboxStore } from "../inbox/store.ts"
 import { Attachments } from "./attachments.ts"
@@ -104,6 +105,7 @@ export const layer = Layer.effect(
     const inboxStore = yield* InboxStore.Service
     const harnesses = yield* Harnesses.Service
     const attachments = yield* Attachments.Service
+    const fs = yield* FileSystem.FileSystem
     const userHome = yield* Config.String("HOME").pipe(Config.withDefault(""))
 
     const source = Effect.fn("Transcript.source")(function* (sessionId: string) {
@@ -112,9 +114,10 @@ export const layer = Layer.effect(
       const reader = harnesses.find(harness)?.transcript
 
       if (row === undefined || reader === undefined) return { harness, supported: false }
-      const { directory, harnessSessionId, id, projectId } = row
+      const { harnessSessionId, id, projectId } = row
 
       if (harnessSessionId === null) return { harness, supported: true }
+      const directory = yield* fs.realPath(row.directory).pipe(Effect.orElseSucceed(() => row.directory))
       const local = relativeTo(directory)
 
       const read = (from: number, onePart = false) =>
@@ -223,5 +226,5 @@ export const layer = Layer.effect(
 export const node = LayerNode.make({
   service: Service,
   layer,
-  deps: [SessionStore.node, InboxStore.node, Harnesses.node, Attachments.node],
+  deps: [SessionStore.node, InboxStore.node, Harnesses.node, Attachments.node, PlatformNode.fileSystem],
 })
