@@ -4,10 +4,10 @@
 use std::sync::Arc;
 
 use gpui_kit::{AppContext, Bounds, TitlebarOptions, WindowBounds, WindowOptions, point, px, size};
-use tokio::sync::{Notify, mpsc, watch};
-use vibest_desktop::api::{Api, Call, Calls, Client, serve};
+use tokio::sync::{Notify, watch};
+use vibest_api::{Client, Socket};
 use vibest_desktop::assets::AppAssets;
-use vibest_desktop::fake::FakeApi;
+use vibest_desktop::fake::FakeVibestd;
 use vibest_desktop::live::{Live, RETRY, Snapshot};
 use vibest_desktop::style;
 use vibest_desktop::ui::{Desktop, Start, TITLE_BAR};
@@ -24,42 +24,29 @@ fn fixture() -> Option<serde_json::Value> {
 
 type Snapshots = watch::Receiver<Arc<Snapshot>>;
 
-fn follow<A: Api + Clone + 'static>(
-    api: A,
-    wake: Arc<Notify>,
-    calls: mpsc::UnboundedReceiver<Call>,
-    publish: std::sync::mpsc::Sender<Snapshots>,
-) {
+/// Runs the connection loop on its own thread: its snapshots, and the client the window calls vibestd with.
+fn connect(fixture: Option<serde_json::Value>, wake: Arc<Notify>) -> (Snapshots, Client) {
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()
         .expect("tokio runtime");
-    let (live, snapshots) = Live::new(api.clone(), RETRY, wake);
-    publish.send(snapshots).expect("the window waits for the snapshots");
-    let local = tokio::task::LocalSet::new();
-    local.spawn_local(serve(api, calls));
-    runtime.block_on(local.run_until(live.run()));
-}
-
-/// Runs the connection loop and the window's calls on their own thread: its snapshots, and where to send calls.
-fn connect(fixture: Option<serde_json::Value>, wake: Arc<Notify>) -> (Snapshots, Calls) {
-    let (publish, snapshots) = std::sync::mpsc::channel();
-    let (calls, receive) = mpsc::unbounded_channel();
-    std::thread::spawn(move || match fixture {
-        Some(fixture) => follow(
-            FakeApi::from_state_fixture(&fixture).expect("a state fixture"),
-            wake,
-            receive,
-            publish,
-        ),
-        None => follow(
-            Client::new(Client::default_socket().expect("HOME or VIBEST_HOME is set")),
-            wake,
-            receive,
-            publish,
-        ),
-    });
-    (snapshots.recv().expect("the connection loop starts"), calls)
+    let client = match fixture {
+        Some(fixture) => {
+            let vibestd = FakeVibestd::from_state_fixture(&fixture);
+            vibestd.data().otherwise = Some(serde_json::json!({
+                "_tag": "NoAnswer",
+                "message": "The fixture has no answer to this.",
+            }));
+            vibestd.client()
+        }
+        None => {
+            let path = Socket::default_path().expect("HOME or VIBEST_HOME is set");
+            Client::new(Socket::new(path, runtime.handle().clone()))
+        }
+    };
+    let (live, snapshots) = Live::new(client.clone(), RETRY, wake);
+    std::thread::spawn(move || runtime.block_on(live.run()));
+    (snapshots, client)
 }
 
 fn starter(fixture: bool, wake: Arc<Notify>) -> Start {
@@ -82,7 +69,7 @@ fn main() {
     let fixture = fixture();
     let wake = Arc::new(Notify::new());
     let start = starter(fixture.is_some(), wake.clone());
-    let (snapshots, calls) = connect(fixture, wake);
+    let (snapshots, client) = connect(fixture, wake);
     gpui_kit::application().with_assets(AppAssets).run(move |cx| {
         gpui_kit::init(cx);
         let options = WindowOptions {
@@ -104,7 +91,7 @@ fn main() {
         };
         gpui_kit::open_window(options, cx, move |window, cx| {
             style::apply(window, cx);
-            cx.new(|cx| Desktop::watch(snapshots, start, calls, cx))
+            cx.new(|cx| Desktop::watch(snapshots, start, client, cx))
         })
         .detach();
         cx.on_window_closed(|cx, _| cx.quit()).detach();
