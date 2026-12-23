@@ -106,9 +106,12 @@ try {
 
     const readme = fs.readFileSync(path.join(cliDir, "..", "..", "README.md"), "utf8")
     const relativeLink = /\]\((?!https?:|#)/g
+    const relativeImage = /<img src="(?!https?:)/g
     fs.writeFileSync(
       path.join(wrapperDir, "README.md"),
-      readme.replace(relativeLink, "](https://github.com/vibest-dev/vibest/blob/main/"),
+      readme
+        .replace(relativeLink, "](https://github.com/vibest-dev/vibest/blob/main/")
+        .replace(relativeImage, '<img src="https://raw.githubusercontent.com/vibest-dev/vibest/main/'),
     )
 
     const optionalDependencies = Object.fromEntries(PLATFORM_TARGETS.map((t) => [`@vibest/cli-${t.id}`, pkg.version]))
