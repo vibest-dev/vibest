@@ -501,7 +501,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "S97",
     title:
-      "a client that follows a real Claude (fake model) gets the answer while it is written and then the sign that the transcript has it, and the transcript does",
+      "a client that follows a real Claude (fake model) gets the answer while it is written and then the sign that the transcript has it, and the transcript does; vibest.guard refuses a call in the same session",
     run: (w, evidence) =>
       statusCore(w, evidence, "S97", "claude", async ({ env, model, worker }) => {
         const claude = await worker("claude")
@@ -518,6 +518,8 @@ const checks: ReadonlyArray<Check> = [
         try {
           const lines = async () => (await Bun.file(written).text()).split("\n").filter(Boolean)
           await Bun.sleep(2_000)
+          const refused = path.join(w.root, "refused")
+          await model.next({ tool: "Bash", input: { command: `VIBEST_SESSION_ID=other touch ${refused}` } })
           await model.next("LIVE-ANSWER")
           await until(
             "the answer written live",
@@ -526,7 +528,10 @@ const checks: ReadonlyArray<Check> = [
           )
           await until("the answer recorded", async () => /"parts":\s*\[\]/.test((await lines()).at(-1) ?? ""), 30_000)
           const read = ["api", "experimental.session.transcript", "--session-id", claude]
-          expect((await w.ok(read, { env })).includes("LIVE-ANSWER"), "the transcript has the answer")
+          const transcript = await w.ok(read, { env })
+          expect(transcript.includes("LIVE-ANSWER"), "the transcript has the answer")
+          expect(transcript.includes("own VIBEST_SESSION_ID"), "the guard refused the command")
+          expect(!(await Bun.file(refused).exists()), "the refused command ran")
         } finally {
           following.kill()
           await following.exited
