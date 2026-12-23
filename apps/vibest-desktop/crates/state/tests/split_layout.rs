@@ -242,10 +242,13 @@ fn a_session_takes_the_place_of_the_terminal_it_was_started_in() {
         places(&layout),
         [(t1.as_str(), [0, 0, 50, 100]), (s2.as_str(), [50, 0, 50, 100])]
     );
-    splits.change(&t1, |layout| layout.focus(&t1));
-    let session = listed(&all).sessions[1].entry();
-    assert_eq!(splits.show(&tabs, "shop", session).key(), t1);
-    assert_eq!(splits.of(&t1).focused(), s2);
+    for (zoomed, chosen) in [(&t1, &s2), (&s2, &t1)] {
+        splits.change(&t1, |layout| layout.toggle_zoom(zoomed));
+        assert_eq!(splits.reveal(chosen), Some(t1.as_str()));
+        let layout = splits.of(&t1);
+        assert_eq!((layout.focused(), layout.zoomed()), (chosen.as_str(), None));
+    }
+    assert_eq!(splits.reveal(&t3), None, "it has its tab for itself");
 
     let row = follow(&mut splits, &mut tabs, named(listed(&["t2", "t3"])));
     assert_eq!(row, [SESSION, &s2, &t3], "the tab goes on as the session");

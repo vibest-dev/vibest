@@ -104,7 +104,7 @@ fn open(store: Entity<Store>, window: &mut Window, cx: &mut App) {
                 environment_id,
                 session_id,
             } => store.open_session(environment_id, session_id, cx),
-            Place::Terminal { project, tab } => store.select_tab(project, tab, cx),
+            Place::Terminal { project, tab } => store.open_terminal(project, tab, cx),
         });
     };
     choose(

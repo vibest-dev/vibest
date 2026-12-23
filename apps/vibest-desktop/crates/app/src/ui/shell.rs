@@ -14,6 +14,7 @@ use gpui_kit::{
     InteractiveElement, IntoElement, ModifiersChangedEvent, MouseButton, ParentElement, Pixels, Point, Render,
     StatefulInteractiveElement, Styled, Window, div, point, px,
 };
+use vibest_state::project_tabs::TabEntry;
 
 use super::hub::attention::Attention;
 use super::hub::automation::Automation;
@@ -243,7 +244,7 @@ impl Shell {
                 }))
             })
             .when(store.read(cx).group().is_some(), |window| {
-                project_actions(window, store)
+                project_actions(window, store, cx)
             });
         let window = opens::<keys::SwitchProject>(window, switcher::OPEN, store);
         let window = opens::<keys::SwitchProjectBack>(window, switcher::OPEN_BACK, store);
@@ -253,7 +254,7 @@ impl Shell {
     }
 }
 
-fn project_actions(window: Div, store: &Entity<Store>) -> Div {
+fn project_actions(window: Div, store: &Entity<Store>, cx: &App) -> Div {
     window
         .on_action(Store::on::<keys::TogglePanel, _>(store, |store, cx| {
             let mode = match store.panel_mode() {
@@ -275,10 +276,14 @@ fn project_actions(window: Div, store: &Entity<Store>) -> Div {
         .on_action(Store::on::<keys::PreviousTab, _>(store, |store, cx| {
             store.step_tab(-1, cx)
         }))
-        .on_action({
-            let store = store.clone();
-            move |_: &keys::RenameTab, window, cx| terminals::rename_shown(&store, window, cx)
-        })
+        // A session has the title it gave itself.
+        .when(
+            matches!(store.read(cx).tab(), Some(TabEntry::Terminal { .. })),
+            |window| {
+                let store = store.clone();
+                window.on_action(move |_: &keys::RenameTab, window, cx| terminals::rename_shown(&store, window, cx))
+            },
+        )
         .on_action({
             let store = store.clone();
             move |select: &keys::SelectTab, _, cx| {

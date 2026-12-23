@@ -40,8 +40,13 @@ impl TerminalPane {
     pub fn new(store: Entity<Store>, key: String, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let screen = cx.new(|_| SessionText::default());
         cx.observe(&screen, |_, _, cx| cx.notify()).detach();
-        cx.observe_in(&store, window, |this, _, window, cx| this.follow(window, cx))
-            .detach();
+        // A pane that is not on screen catches up once it is again.
+        cx.observe_in(&store, window, |this, _, window, cx| {
+            if this.on_screen {
+                this.follow(window, cx);
+            }
+        })
+        .detach();
         let mut pane = Self {
             store,
             key,
@@ -123,11 +128,8 @@ impl TerminalPane {
             return;
         }
         let place = place_of(&self.key, store);
-        let shown = place.iter().filter(|_| self.on_screen);
-        let others: Vec<String> = shown
-            .flat_map(|place| neighbours(place, store))
-            .map(|(address, _)| address)
-            .collect();
+        let others = place.iter().flat_map(|place| neighbours(place, store));
+        let others: Vec<String> = others.map(|(address, _)| address).collect();
         // Relative paths in a terminal start in the folder it is in now; paths on another machine lead nowhere here.
         let here = place
             .as_ref()
@@ -144,9 +146,6 @@ impl TerminalPane {
             .live
             .take()
             .filter(|terminal| Some(terminal.read(cx).place()) == place.as_ref());
-        if !self.on_screen {
-            return;
-        }
         if self.live.is_none()
             && let Some(place) = place
         {
