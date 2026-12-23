@@ -63,8 +63,10 @@ agent restart. `--yes` confirms it and skips the earlier question about replacin
 upgrade without a terminal leaves agents running and says so unless either flag is set.
 
 An agent whose conversation id is unknown or whose harness lacks a reported pid keeps running. Vibest gives the count
-and harnesses of agents it could not restart and says when none are running. An upgrade that keeps the current
-vibestd asks nothing and leaves agents alone.
+and harnesses of agents it could not restart and says when none are running.
+
+`vibest upgrade` keeps a running vibestd only when its version, protocol and launch command all match the target.
+In that case it asks nothing and leaves agents alone.
 
 ## U11. An older release moves onto this version by install.sh
 

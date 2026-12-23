@@ -151,8 +151,8 @@ and `vibest issue create` outside any repository is refused.
 
 `vibest project archive` hides a Project: `vibest project ls` no longer shows it (`--all` does, with `archivedAt`),
 its active automations are paused and exited unarchived sessions are archived (keeping any worktree that has changes).
-The repository and Project folder must stay byte-identical. Currently, archiving a session removes its folder,
-including [attachments](sessions.md#s57-attaching-files-to-a-run). The command names each remaining Vibest worktree once, with
+Archiving keeps the repository and project knowledge but removes each archived session’s folder, including
+[attachments](sessions.md#s57-attaching-files-to-a-run). The command names each remaining Vibest worktree once, with
 the reason it was kept and the `vibest archive <id>` that removes it once the reason is gone (`keptWorktrees`); it never
 names the Project's own directory. It is refused while the Project has a live session, and that refusal names those sessions; a session whose archive fails is the same refusal naming that session, and a refusal that names no reason still means nothing was archived. `--force`
 archives live sessions too. `vibest` in the Project's directory, `vibest run`, `vibest project add` and `vibest project move`, creating an issue, or opening an attention item brings back the same Project with its memory, issues and history. A read does not: `vibest issue ls`, `vibest issue get`, `vibest attention ls`, `vibest api project.current` and `vibest api project.search` leave it archived and still return its data. When vibestd starts,

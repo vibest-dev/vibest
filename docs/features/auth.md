@@ -11,14 +11,13 @@ Credentials live in the [secret vault](secrets.md). Provider keys are for `exper
 Agents can list them. Both catalog and configured providers appear before and after login. An unconnected integration
 has an empty `connections` array. Use its id with `vibest auth login`.
 
-The list must show each credential's label and whether it is active. Currently it puts the active one first but
-provides no active flag. An environment connection names the variable.
+Saved connections show their credential labels, active ones first, with no active flag. An environment connection
+names the variable.
 
 ## AUTH2. Key login
 
 `vibest auth login [integration] [--method <method>]` reads a key without echo in an interactive terminal and saves
-it encrypted, never in the database or event log. Vibest must refuse an agent’s login and show the command for the user.
-Currently, key input requires an interactive terminal regardless of the caller.
+it encrypted, never in the database or event log. Vibest refuses key input without an interactive terminal.
 
 `vibest auth remove [integration] [credential]` and `vibest auth activate [integration] [credential]` remove or select a
 saved login. The commands take OpenCode's arguments and messages. `auth ls` and `GET /api/credential` return metadata,

@@ -1,7 +1,6 @@
 # Recovery
 
-Recovery must preserve every reply and never send the same input twice. Currently, if a harness exits before
-reporting its reply, the execution can fail without reply text (S21).
+If a harness exits before reporting its reply, the execution can fail without reply text.
 
 ## S8. Self-healing and a bad model
 
@@ -12,8 +11,7 @@ does not list is refused before any pane opens, naming the model, and no session
 
 Killing a pane mid-execution fails the execution and ends the process. Nothing restarts it until the next input.
 Vibest records the elapsed time and tells the creator once what failed, how to read the terminal and how to resume.
-The creator’s notice must include every undelivered send. Currently, messages from other sessions go back to their
-senders instead ([S48](inbox.md#s48-an-undeliverable-send-goes-back-to-its-sender)).
+Each sending session is told only about its own undelivered messages ([S48](inbox.md#s48-an-undeliverable-send-goes-back-to-its-sender)).
 
 ## S22. Harness killed
 

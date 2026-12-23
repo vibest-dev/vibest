@@ -49,9 +49,13 @@ missing directory is refused.
 ## S5. Reading sessions
 
 `vibest result` prints `{ session, reply }`. Before the first execution ends, `reply` is null. After that it holds the
-latest ended execution’s status and reply text. An execution Vibest ended as lost or on exit has no reply text. A late
-reply to a lost execution belongs to that execution, never a later one. The result must include the full task.
-Currently both `vibest result` and `vibest ls` cut it at 500 characters.
+latest ended execution’s status and full reply text. Both `vibest result` and `vibest ls` cut the task at 500 characters.
+An execution Vibest ended as lost or on exit has no reply text. A late reply to a lost execution belongs to that
+execution, never a later one.
+
+A prompt the user types in a subagent’s terminal starts one execution of that subagent. It ends once and `vibest result`
+shows its reply. By default, the session that started the subagent hears about a completed execution only when the
+subagent sends a message ([S3](inbox.md#s3-an-execution-end-sends-nothing)).
 
 `vibest status` identifies the running server. `vibest ls` shows the agent, the current or latest execution with a
 first-line reply summary, and `state`: `queued` (waiting for a slot), `running` (an execution is open), `open`, `stopped`

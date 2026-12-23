@@ -86,20 +86,18 @@ with no argument or an object literal, it checks argument names and required fie
 the required-field check. Vibest skips checks for other MCP servers to avoid starting them. It also skips scripts that
 bind their own `tools`.
 
-Creating, replacing or resuming an invalid script fails with line numbers. Vibest must check all active scripts at
-startup and after an allowlist change. Currently the startup check runs for all active scripts, but an edit applies
-at each script’s next check, including before it runs. A failed startup check pauses the automation, records the
-errors in `lastOutput` for `ls` and `get`, and sends the AUTO10 notice.
+Creating, replacing or resuming an invalid script fails with line numbers. Vibest checks all active scripts at startup
+and each script before every run, using the current allowlist. A failed startup check pauses the automation, records
+the errors in `lastOutput` for `ls` and `get`, and sends the AUTO10 notice.
 
 ## AUTO10. Paused automations are repaired by the agent that created them
 
 Vibest never rewrites a script. An automatic pause sends one notice with the automation id, name, trigger, reason and
-repair steps. A manual run while paused does not repeat it. The creating session gets the notice if it can still
-receive messages. Otherwise a `--send-to` session in the same project gets it. If neither can take it, Vibest opens
-an attention item in that project.
+repair steps. A manual run while paused does not repeat it.
 
-When a script’s creator is archived, a `--run-agent` target must start to repair it. Currently Vibest opens an attention
-item instead. A paused prompt automation must notify the user directly. Currently it follows the same order as a script.
+For both prompts and scripts, Vibest notifies the creating session first. If it cannot receive messages, Vibest tries
+an existing `--send-to` session in the same project. If neither can take the notice, Vibest opens an attention item
+for the user. A pause never starts a new agent, even with `--run-agent`.
 
 - For a script error, inspect `vibest mcp types` and `vibest automation get <id>`. Replace the script with
   `vibest automation update <id> --code-file <file name>`. A valid replacement clears the failure count and retry delay
@@ -129,8 +127,8 @@ An unknown, ambiguous or cross-project target fails validation with `InvalidAuto
 and the unread check use the resolved id. A missing, archived or cross-project target pauses the automation (AUTO10).
 
 `--run-agent` requires a creating session. Each run checks that the creator still exists in the same project, is not
-archived and has a worktree. Otherwise it pauses with the reason. The child must run in the creator’s recorded
-worktree. Currently Vibest uses that directory as the starting point for a new worktree (S1).
+archived and has a worktree. Otherwise it pauses with the reason. As with `vibest run` (S1), the child gets a new
+worktree of its own.
 
 A send names its creator, even after that session is archived, or the user if no session created it. Only Vibest’s
 own notices come from Vibest. No notice goes to a session in another project.

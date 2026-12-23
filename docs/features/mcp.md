@@ -75,8 +75,8 @@ are enforced, and `403` `insufficient_scope` challenges surface `needs_auth` wit
 
 Vibest caches tool metadata by server identity and tool filters, and renders TypeScript signatures with `renderTsShape`.
 Listings marked `cacheScope: "private"` or `ttlMs: 0` and listings from local servers without `directory` stay in memory
-only. Vibest refreshes on connection and `notifications/tools/list_changed`. An unknown tool or `-32602` must trigger
-one automatic refresh. Currently neither does. A call retries only when the session expires.
+only. Vibest refreshes the listing on connection and on `notifications/tools/list_changed`. It retries a tool call
+only when the session expires.
 
 ## MCP7. SEP-2640 Skills over MCP and resource reading with scratchpad overflow guard
 
