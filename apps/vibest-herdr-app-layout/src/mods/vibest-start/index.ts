@@ -1,4 +1,5 @@
 import { harnessFixLabel, harnessProblem, harnessView } from "@vibest/state/harness-list"
+import { chosenHarness, firstPrompt, shortPath, switchDraft, usable } from "@vibest/state/start"
 import { type EnvironmentPlace, type VibestHarness } from "@vibest/state/vibest-model"
 import { h_flex, Textarea, TextareaState, v_flex } from "gpui-base"
 import { type AsyncContext, type Context, div, type Element, svg, View } from "gpui-kit"
@@ -27,7 +28,6 @@ import {
 } from "../../shared/tokens.ts"
 import { toolTile } from "../../shared/tool-tile.ts"
 import { SharedVibestState } from "../../shared/vibest-source.ts"
-import { chosenHarness, firstPrompt, shortPath, switchDraft, usable } from "./composer.ts"
 
 const WIDTH = 720
 const MENU_WIDTH = 260

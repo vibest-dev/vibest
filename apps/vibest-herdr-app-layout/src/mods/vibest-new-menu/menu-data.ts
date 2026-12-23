@@ -1,4 +1,4 @@
-import { harnessProblem } from "@vibest/state/harness-list"
+import { agentRows, harnessRows } from "@vibest/state/start"
 import type { VibestHarness } from "@vibest/state/vibest-model"
 import type { Program } from "herdr"
 
@@ -31,62 +31,26 @@ export interface MenuSpaceAgentRow {
 }
 
 export const menuHarnessRows = (harnesses: readonly VibestHarness[], known: readonly Program[]): MenuHarnessRow[] => {
-  let shortcut = 0
+  const rows = harnessRows(harnesses).map((row) => {
+    const visual = harnessVisual(row.harness, known)
 
-  const rows = harnesses.map((harness) => {
-    const visual = harnessVisual(harness.id, known)
-    const problem = harnessProblem(harness.availability)
-    const enabled = problem === ""
-
-    if (enabled) shortcut += 1
-
-    return {
-      harness: harness.id,
-      label: visual.label || harness.id,
-      icon: visual.icon,
-      enabled,
-      hint: enabled ? (shortcut <= 9 ? String(shortcut) : "") : problem,
-    }
+    return { ...row, label: visual.label || row.harness, icon: visual.icon }
   })
 
   return withControlNames(rows, (row) => row.label)
 }
 
 export const spaceAgentRows = (known: readonly KnownAgent[], failed: boolean): MenuSpaceAgentRow[] => {
-  const installed = known.filter((agent) => agent.installed)
-  const chosen = failed ? installed : [...installed, ...known.filter((agent) => !agent.installed).slice(0, 2)]
-  let shortcut = 0
-
-  const rows = chosen.map((agent) => {
-    if (agent.installed) shortcut += 1
-
-    return {
-      key: agent.key,
-      label: agent.name,
-      icon: agent.icon || harnessVisual(agent.key, []).icon,
-      enabled: agent.installed,
-      hint: agent.installed ? (shortcut <= 9 ? String(shortcut) : "") : "not installed",
-      argv: agent.run,
-    }
-  })
+  const rows = agentRows(known, failed).map(({ agent, enabled, hint }) => ({
+    key: agent.key,
+    label: agent.name,
+    icon: agent.icon || harnessVisual(agent.key, []).icon,
+    enabled,
+    hint,
+    argv: agent.run,
+  }))
 
   return withControlNames(rows, (row) => row.label)
-}
-
-export const nextMenuHover = (
-  ids: readonly string[],
-  current: string | null,
-  direction: "up" | "down",
-): string | null => {
-  if (ids.length === 0) return null
-
-  const index = current === null ? -1 : ids.indexOf(current)
-
-  if (index === -1) return direction === "down" ? (ids[0] ?? null) : (ids.at(-1) ?? null)
-
-  const next = (index + (direction === "down" ? 1 : ids.length - 1)) % ids.length
-
-  return ids[next] ?? null
 }
 
 export const MENU_MAX_HEIGHT = 540

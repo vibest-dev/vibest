@@ -1,7 +1,7 @@
-import type { VibestHarness } from "@vibest/state/vibest-model"
 import { describe, expect, it } from "vitest"
 
-import { chosenHarness, firstPrompt, shortPath, switchDraft } from "./composer.ts"
+import { chosenHarness, firstPrompt, nextMenuHover, shortPath, switchDraft } from "../src/start.ts"
+import type { VibestHarness } from "../src/vibest-model.ts"
 
 const harnesses: VibestHarness[] = [
   { id: "codex", availability: "setup" },
@@ -39,4 +39,14 @@ it("writes a folder under home the way a shell prompt does", () => {
 
 it("launches with the typed text without surrounding blank lines", () => {
   expect(firstPrompt("\n  fix the tests \n")).toBe("fix the tests")
+})
+
+it("cycles keyboard menu hover from null or an active item", () => {
+  const ids = ["a", "b", "c"]
+
+  expect(nextMenuHover(ids, null, "down")).toBe("a")
+  expect(nextMenuHover(ids, null, "up")).toBe("c")
+  expect(nextMenuHover(ids, "a", "down")).toBe("b")
+  expect(nextMenuHover(ids, "a", "up")).toBe("c")
+  expect(nextMenuHover([], null, "down")).toBeNull()
 })

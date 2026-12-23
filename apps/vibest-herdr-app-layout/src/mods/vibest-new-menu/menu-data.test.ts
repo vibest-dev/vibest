@@ -2,14 +2,7 @@ import type { Program } from "herdr"
 import { describe, expect, it } from "vitest"
 
 import { harnessVisual } from "../../shared/harness-visual.ts"
-import {
-  type KnownAgent,
-  menuHarnessRows,
-  menuHeight,
-  nextMenuHover,
-  spaceAgentRows,
-  spaceMenuHeight,
-} from "./menu-data.ts"
+import { type KnownAgent, menuHarnessRows, menuHeight, spaceAgentRows, spaceMenuHeight } from "./menu-data.ts"
 
 const known: Program[] = [
   {
@@ -102,15 +95,5 @@ describe("menu-data", () => {
       { key: "pi", enabled: false, hint: "not installed", icon: "icons/pi.svg" },
     ])
     expect(spaceAgentRows(agents, true).map((r) => r.key)).toEqual(["claude"])
-  })
-
-  it("cycles keyboard menu hover from null or an active item", () => {
-    const ids = ["a", "b", "c"]
-
-    expect(nextMenuHover(ids, null, "down")).toBe("a")
-    expect(nextMenuHover(ids, null, "up")).toBe("c")
-    expect(nextMenuHover(ids, "a", "down")).toBe("b")
-    expect(nextMenuHover(ids, "a", "up")).toBe("c")
-    expect(nextMenuHover([], null, "down")).toBeNull()
   })
 })
