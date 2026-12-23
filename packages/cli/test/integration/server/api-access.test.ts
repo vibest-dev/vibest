@@ -1,6 +1,7 @@
 import { assert, describe } from "@effect/vitest"
 import { authed } from "@vibest/cli/fakes/fakes"
 import { asClaimedEntry, asCli, asEntry, asSession, client, failureTag, test } from "@vibest/cli/fakes/rpc-helpers"
+import { latestSend } from "@vibest/cli/fakes/sessions-helpers"
 import { cliHeaders, protocolHeaders } from "@vibest/client/client"
 import { withHeaders } from "@vibest/client/unix-http"
 import { projectOf } from "@vibest/core/fakes/directory"
@@ -8,7 +9,6 @@ import { newUuid } from "@vibest/core/fakes/ids"
 import { until } from "@vibest/core/fakes/observe"
 import { makeRepository } from "@vibest/core/fakes/repository"
 import { Identity } from "@vibest/core/identity"
-import { InboxStore } from "@vibest/core/inbox/store"
 import { SessionStore } from "@vibest/core/session/store"
 import { FakeRuntime } from "@vibest/plugin/fakes/fake-runtime"
 import { ACCESS, REMOTE_CALLS, STABLE_CALLS } from "@vibest/protocol/access"
@@ -158,6 +158,10 @@ describe("vibest.sock access and endpoint coverage", () => {
         ["session.read", c["server.session"]["session.read"]({ params: { sessionId: id }, query: {} })],
         ["session.archive", c["server.session"]["session.archive"]({ params: { sessionId: id }, payload: {} })],
         ["server.stop", c["server.server"]["server.stop"]({ payload: { instance: "x" } })],
+        [
+          "server.upgrade",
+          c["server.server"]["server.upgrade"]({ payload: { version: "0.0.0", restartAgents: false } }),
+        ],
         ["debug.heapDump", c["server.debug"]["debug.heapDump"]({ payload: {} })],
         ["fs.read", c["server.fs"]["fs.read"]({ query: { path: "notes.md" } })],
         [
@@ -196,6 +200,13 @@ describe("vibest.sock access and endpoint coverage", () => {
         [
           "environment.connect",
           c["server.environment"]["environment.connect"]({ params: { environmentId: remoteId } }),
+        ],
+        [
+          "environment.upgrade",
+          c["server.environment"]["environment.upgrade"]({
+            params: { environmentId: remoteId },
+            payload: { restartAgents: false },
+          }),
         ],
         ["environment.remove", c["server.environment"]["environment.remove"]({ params: { environmentId: remoteId } })],
         [
@@ -357,7 +368,7 @@ describe("vibest.sock access and endpoint coverage", () => {
       for (const [method, call] of protectedCalls(bare))
         assert.strictEqual(
           failureTag(yield* Effect.exit(call)),
-          method === "server.stop" ? "WrongInstance" : "ProtocolRejected",
+          { "server.stop": "WrongInstance", "server.upgrade": "Forbidden" }[method] ?? "ProtocolRejected",
           method,
         )
       const w = yield* asSession(yield* client, id)
@@ -382,7 +393,7 @@ describe("vibest.sock access and endpoint coverage", () => {
 
       const garbled = authed(bare, { ...cliHeaders(), [PROJECT_HEADER]: "prj_\xff" })
 
-      for (const [method, call] of protectedCalls(garbled).filter(([m]) => m !== "server.stop"))
+      for (const [method, call] of protectedCalls(garbled).filter(([m]) => !STABLE_CALLS.has(m)))
         assert.strictEqual(
           yield* refusal(call),
           `InvalidCaller: ${method}: the ${PROJECT_HEADER} header is not UTF-8`,
@@ -420,7 +431,7 @@ describe("vibest.sock access and endpoint coverage", () => {
         yield* refusal(remote["server.server"]["server.stop"]({ payload: { instance: "x" } })),
         /^Forbidden: server\.stop is called by this machine's vibest CLI/,
       )
-      assert.deepStrictEqual([...STABLE_CALLS].sort(), ["server.ping", "server.stop"])
+      assert.deepStrictEqual([...STABLE_CALLS].sort(), ["server.ping", "server.stop", "server.upgrade"])
 
       for (const endpoint of Object.values(VibestApi.groups).flatMap((group) => Object.values(group.endpoints)))
         assert.strictEqual(
@@ -484,7 +495,6 @@ describe("vibest.sock access and endpoint coverage", () => {
     "one socket does not keep a caller: sequential and concurrent requests stay on their own headers",
     Effect.gen(function* () {
       const sessionStore = yield* SessionStore.Service
-      const inboxStore = yield* InboxStore.Service
       const repo = yield* makeRepository
       const raw = yield* client
       const cli = yield* asCli(raw, repo)
@@ -518,7 +528,7 @@ describe("vibest.sock access and endpoint coverage", () => {
         params: { sessionId: entry },
         payload: { text: "first" },
       })
-      assert.match((yield* inboxStore.latestInbox(entry, "send"))!.text, /first/)
+      assert.match((yield* latestSend(entry))!.text, /first/)
       const listed = (yield* cli["server.session"]["session.list"]({ headers: {}, query: {} })).data
       assert.include(
         listed.map((w) => w.sessionId),
@@ -549,7 +559,7 @@ describe("vibest.sock access and endpoint coverage", () => {
       assert.deepStrictEqual(sent, { environmentId, sessionId: entry })
       assert.strictEqual(got.session.sessionId, id)
       assert.strictEqual(failureTag(stranger), "SessionNotFound")
-      assert.match((yield* inboxStore.latestInbox(entry, "send"))!.text, /second/)
+      assert.match((yield* latestSend(entry))!.text, /second/)
     }),
   )
 })

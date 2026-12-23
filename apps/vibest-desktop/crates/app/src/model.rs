@@ -9,7 +9,6 @@ use vibest_state::focus::{
 };
 use vibest_state::groups::{ProjectGroup, ProjectMember, project_groups};
 use vibest_state::model::{Session, SessionReply, relative_time};
-use vibest_state::watch::watch_state;
 
 use crate::live::Snapshot;
 
@@ -37,7 +36,7 @@ pub struct ProjectData {
 }
 
 pub fn groups(snapshot: &Snapshot) -> Vec<ProjectGroup> {
-    project_groups(&watch_state(&snapshot.state))
+    project_groups(&snapshot.state)
 }
 
 fn key(member: &ProjectMember) -> (String, String) {
@@ -47,9 +46,11 @@ fn key(member: &ProjectMember) -> (String, String) {
 fn attention_of<'s>(snapshot: &'s Snapshot, member: &ProjectMember) -> Vec<Attention<'s>> {
     snapshot
         .attention
-        .get_key_value(&key(member))
-        .map(|((environment_id, _), list)| list.iter().map(|info| Attention { info, environment_id }).collect())
-        .unwrap_or_default()
+        .get_key_value(&member.place.environment_id)
+        .into_iter()
+        .flat_map(|(environment_id, list)| list.iter().map(move |info| Attention { info, environment_id }))
+        .filter(|ask| ask.info.project_id.as_str() == member.project.id())
+        .collect()
 }
 
 pub fn project_data(snapshot: &Snapshot, group: &ProjectGroup) -> ProjectData {
@@ -210,7 +211,6 @@ pub fn ask_target<'g>(group: &'g ProjectGroup, info: &AttentionInfo, environment
     group
         .tops
         .iter()
-        .chain(group.sessions.iter().filter(|s| s.parent.is_none()))
         .find(|s| s.environment_id() == environment_id && s.session.project_id.as_str() == info.project_id.as_str())
 }
 
@@ -286,11 +286,12 @@ pub fn artifact_label(artifact: &str) -> &str {
 pub struct AutomationRow {
     pub key: String,
     pub name: String,
-    /// "project · what it runs".
+    /// "project · what it runs", after "disconnected" while its machine is.
     pub detail: String,
     pub trigger: String,
     pub status: String,
     pub active: bool,
+    pub disconnected: bool,
     pub next: String,
 }
 
@@ -331,6 +332,7 @@ pub fn automation_row(
     automation: &AutomationInfo,
     environment_id: &str,
     groups: &[ProjectGroup],
+    disconnected: bool,
     now: i64,
 ) -> AutomationRow {
     let a = serde_json::to_value(automation).unwrap_or_default();
@@ -350,7 +352,7 @@ pub fn automation_row(
     };
     let status = text("status");
     let next = match (status.as_str(), a["nextDueAt"].as_f64()) {
-        ("active", Some(due)) => match relative_time(Some(now), due as i64) {
+        ("active", Some(due)) if !disconnected => match relative_time(Some(now), due as i64) {
             left if left == "now" => "Now".to_string(),
             left => format!("in {left}"),
         },
@@ -359,9 +361,13 @@ pub fn automation_row(
     AutomationRow {
         key: format!("{environment_id}-{}", text("automationId")),
         name: text("name"),
-        detail: format!("{project} · {action}"),
+        detail: match disconnected {
+            true => format!("disconnected · {project} · {action}"),
+            false => format!("{project} · {action}"),
+        },
         trigger: trigger_label(&a["trigger"]),
-        active: status == "active",
+        active: status == "active" && !disconnected,
+        disconnected,
         status: match status.as_str() {
             "active" => "Active",
             "paused" => "Paused",

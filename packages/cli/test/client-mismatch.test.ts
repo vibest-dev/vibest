@@ -1,20 +1,20 @@
 import http from "node:http"
 
 import { assert, describe } from "@effect/vitest"
-import { asCli, asEntry, client, failureTag, test } from "@vibest/cli/fakes/rpc-helpers"
-import { Claim, incompatibleServer, makeClient } from "@vibest/client/client"
+import { asCli, asEntry, client, test } from "@vibest/cli/fakes/rpc-helpers"
+import { Claim, withVibest } from "@vibest/client/client"
 import { tempDirectory } from "@vibest/core/fakes/directory"
 import { until } from "@vibest/core/fakes/observe"
 import { makeRepository } from "@vibest/core/fakes/repository"
 import { SessionStore } from "@vibest/core/session/store"
+import { ProtocolRejected } from "@vibest/protocol/errors"
+import { protocolMismatch } from "@vibest/protocol/protocol"
 import { SessionId } from "@vibest/schema/id"
 import { Layout } from "@vibest/schema/layout"
 import { PROTOCOL } from "@vibest/schema/version"
-import { Cause, Effect, Exit, type Schema } from "effect"
+import { Effect, Schema } from "effect"
 
 import { VERSION } from "../src/version.ts"
-
-const { withVibest } = makeClient({ version: VERSION })
 
 describe("vibest.sock legacy and edge cases", () => {
   test(
@@ -32,11 +32,12 @@ describe("vibest.sock legacy and edge cases", () => {
 
       const id = SessionId.make(ran.sessionId)
 
-      yield* until(
+      const row = yield* until(
         sessionStore.getSession(id),
         (row) => (row?.process?.placedAt ?? null) !== null && row?.openExecution !== null,
       )
-      yield* sessionStore.endExecution(id, { outcome: "lost" }, undefined)
+
+      yield* sessionStore.closeExecution(id, row!.openExecution!.id, "lost")
       const got = yield* cli["server.session"]["session.get"]({ params: { sessionId: id } })
       assert.strictEqual(got.reply?.outcome, "lost")
       assert.strictEqual(got.reply?.endedAt, null)
@@ -44,92 +45,43 @@ describe("vibest.sock legacy and edge cases", () => {
   )
 
   test(
-    "a legacy Ping fails closed; a different package version does not",
+    "a vibestd of another protocol answers with its own refusal, which reaches the caller as sent",
     Effect.gen(function* () {
-      const serve = (result: Schema.JsonObject) =>
-        Effect.gen(function* () {
-          const home = yield* tempDirectory("vibest-ping-")
-          const layout = yield* Layout.make(home)
+      const layout = yield* Layout.make(yield* tempDirectory("vibest-ping-"))
 
-          const server = yield* Effect.acquireRelease(
-            Effect.promise(
-              () =>
-                new Promise<http.Server>((resolve) => {
-                  const listening = http.createServer((req, res) => {
-                    if (req.method === "GET" && req.url === "/api/server/ping") {
-                      const body = JSON.stringify(result)
-                      res.writeHead(200, {
-                        "content-type": "application/json",
-                        "content-length": String(Buffer.byteLength(body)),
-                      })
-                      res.end(body)
-                    } else {
-                      res.writeHead(404).end()
-                    }
-                  })
+      const refusal = new ProtocolRejected({
+        ...protocolMismatch(PROTOCOL, PROTOCOL + 1, "9.9.9", VERSION),
+        method: "session.list",
+        callerProtocol: String(PROTOCOL),
+      })
 
-                  listening.listen(layout.socket, () => resolve(listening))
-                }),
-            ),
-            (listening) => Effect.sync(() => listening.close()),
-          )
+      const answers = new Map<string | undefined, readonly [number, unknown]>([
+        ["/api/server/ping", [200, { protocol: PROTOCOL + 1, version: "9.9.9", runtimes: [] }]],
+        ["/api/session", [409, Schema.encodeSync(ProtocolRejected)(refusal)]],
+      ])
 
-          return { layout, server }
-        })
+      yield* Effect.acquireRelease(
+        Effect.promise(
+          () =>
+            new Promise<http.Server>((resolve) => {
+              const listening = http.createServer((req, res) => {
+                const [status, body] = answers.get(req.url) ?? [404, {}]
+                res.writeHead(status, { "content-type": "application/json" }).end(JSON.stringify(body))
+              })
 
-      const legacy = yield* serve({ version: "0.0.0", runtimes: [] })
-
-      const refused = yield* Effect.exit(
-        withVibest(Claim.cli({}), () => Effect.die("must not call"), { start: false }).pipe(
-          Effect.provideService(Layout, legacy.layout),
+              listening.listen(layout.socket, () => resolve(listening))
+            }),
         ),
+        (listening) => Effect.sync(() => listening.close()),
       )
 
-      assert.strictEqual(failureTag(refused), "IncompatibleServer")
-      assert.match(String(Exit.isFailure(refused) && Cause.pretty(refused.cause)), new RegExp(`protocol ${PROTOCOL}`))
-      assert.match(String(Exit.isFailure(refused) && Cause.pretty(refused.cause)), /vibest server start/)
-      const said = String(Exit.isFailure(refused) && Cause.pretty(refused.cause))
-      assert.include(said, "vibestd 0.0.0 (pid unknown, command unknown)")
-      assert.include(said, `vibest ${VERSION} (`)
-      assert.include(said, "kill -TERM <pid>")
-      assert.include(said, "vibestd is older (0.0.0); run vibest upgrade")
-      const olderBuildWithoutRuntimes = yield* serve({ protocol: 2, version: VERSION, runtimeSessions: [] })
+      const refused = yield* withVibest(Claim.cli({}), (client) =>
+        client["server.session"]["session.list"]({ headers: {}, query: {} }),
+      ).pipe(Effect.provideService(Layout, layout), Effect.flip)
 
-      const olderRefused = yield* Effect.exit(
-        withVibest(Claim.cli({}), () => Effect.die("must not call"), { start: false }).pipe(
-          Effect.provideService(Layout, olderBuildWithoutRuntimes.layout),
-        ),
-      )
-
-      assert.strictEqual(failureTag(olderRefused), "IncompatibleServer")
-      const newer = yield* serve({ protocol: PROTOCOL, version: "9.9.9", runtimes: [] })
-      assert.strictEqual(
-        yield* withVibest(Claim.cli({}), () => Effect.succeed("ok"), { start: false }).pipe(
-          Effect.provideService(Layout, newer.layout),
-        ),
-        "ok",
-      )
-      assert.strictEqual(
-        incompatibleServer(
-          newer.layout.socket,
-          { protocol: PROTOCOL, version: "9.9.9", runtimes: [] },
-          { version: VERSION, command: ["vibest"] },
-        ),
-        undefined,
-      )
-
-      const olderClient = incompatibleServer(
-        newer.layout.socket,
-        { protocol: PROTOCOL + 1, version: "9.9.9", runtimes: [] },
-        { version: VERSION, command: ["vibest"] },
-      )?.message
-
-      assert.include(
-        olderClient,
-        `older than vibestd 9.9.9 (pid unknown, command unknown) on ${newer.layout.socket}, which speaks protocol ${PROTOCOL + 1}. Run vibest upgrade (again, if this was vibest upgrade)`,
-      )
-      assert.include(olderClient, `To keep vibest ${VERSION} instead`)
-      assert.include(olderClient, "kill -TERM <pid>")
+      assert.instanceOf(refused, ProtocolRejected)
+      assert.strictEqual(refused.message, refusal.message)
+      assert.include(refused.action, "`vibest server restart --agents` in a new terminal")
     }),
   )
 })

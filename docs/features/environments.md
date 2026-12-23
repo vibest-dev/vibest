@@ -34,8 +34,10 @@ address is refused, and so are an address and a code together.
   connection at once and refuses the next one; A then shows B as `unreachable` and stops trying.
   `vibest environment remove <uuid>` on A forgets B only on A.
 - After either side restarts, A reconnects by itself and queued messages arrive as in M2.
-- `vibest environment upgrade`, `vibest environment login` and `--install` work over SSH only and say what to do instead.
-- B's terminals do not show in A's hc or herdr. `vibest read --environment-id <uuid>` still shows a session's screen.
+- `vibest environment upgrade <uuid>` works while B's vibestd runs (M21). `vibest environment login` and `--install` work over
+  SSH only and say what to do instead.
+- vibest adds a machine to A's hc or herdr over SSH only. B's hc terminals show on A once A's hc has that machine; herdr
+  cannot show them. `vibest read --environment-id <uuid>` shows a session's screen either way.
 - vibest must already run on B: after B reboots, start it there first.
 
 `"relays": ["https://relay.example.com"]` in `vibest.json` lists the only iroh relay servers this environment may use;
@@ -104,11 +106,32 @@ A connects to a different release if B speaks the same generation and offers the
 Otherwise a saved B is `needs_upgrade` in `vibest environment ls`. For a generation mismatch, `why` names B's
 release and the next step: `vibest environment upgrade <uuid>` when B is older, `vibest upgrade` here when B is
 newer, or install one release on both environments when the versions match. A missing optional operation fails
-only that call. An incompatible run starts nothing. A keeps trying and reconnects when B becomes compatible.
+only that call. An incompatible run starts nothing. A keeps trying and reconnects when B becomes compatible. An event
+A does not know yet is skipped on A's own stream, and the web UI, the phone app and the desktop app skip an event or a
+transcript part they do not know; everything else keeps arriving, a known one with new fields included. A direct read of a
+named environment (`--environment-id`) keeps unknown events and transcript parts. The CLI prints what A returns.
 Checked by `packages/cli/test/integration/server/environment-releases.test.ts` against a fake B that answers `server.ping` with
 another generation and version; no E2E check builds a second release for it.
 
 ## M21. Updating B from A
+
+### B added with an invite code
+
+`vibest environment upgrade <uuid>`, run by the user (an agent session is refused), asks B's vibestd to upgrade itself
+to A's exact version, also when B speaks another generation. The command and A's vibestd must be the same version;
+otherwise nothing is sent and the command says what to run first. In a terminal it asks first whether to restart the
+agents running on B, where Enter means yes. B downloads that version from where its own vibest was installed (GitHub
+releases, or its npm registry) and replaces its vibestd as `vibest upgrade` there does; the connection drops, and A
+waits up to 90 seconds for B to answer with this version, then up to 30 seconds for the connection; the command fails
+and says which of the two is not confirmed. On success it prints the environment, connected, as one line of JSON. When B
+cannot upgrade (no published release, a development checkout, no free space), nothing else changes and the command shows
+what B said; `upgrade.log` in B's vibest home (`~/.vibest` by default) keeps the whole output. A B on a newer vibest is
+refused with `vibest upgrade` here as the next step. B must be online with its vibestd running: only a B added over SSH
+can be upgraded without that. Only an environment B accepted can ask, and only for a newer release from B's own source.
+Checked by `environment-releases.test.ts` and `environment-invite.test.ts` in `packages/cli/test/integration/server/`,
+and `go/cli/upgrade_test.go` for the install on B.
+
+### B added over SSH
 
 `vibest environment upgrade <uuid>`, run by the user, brings B to A's exact version over B's saved ssh target, also
 when B speaks another generation or B's vibestd does not answer: A sends B the published release archive for B's
@@ -182,6 +205,16 @@ opened shows on A without reconnecting. When B's hc comes online, A mirrors B's 
 address; when it goes offline, A lists it offline and the row keeps B's address. A lost link leaves B's last reported
 statuses; the environment's own status shows the link.
 
+## M26. What the apps show of a disconnected environment
+
+While B is not `connected`, whatever the reason, herdr-app's vibest layout, the web UI, the phone app and the desktop app
+keep the attention items and automations they last read from B, also on a project's Overview. Each is grey and says
+`disconnected`, still counts as waiting for the person, and cannot be answered, dismissed, paused, resumed, run or
+removed until B is back. Removing B takes its items and automations away. herdr-app offers Open session only for a
+terminal it can still show. In the web UI and the phone app a session of B stays readable; sending to it, Stop and
+Archive are off until B is back, and what was typed stays. The rule is `isDisconnected` in `packages/state`; the `live`
+fixture keeps the desktop's Rust copy equal ([client state fixtures](../testing/client-state-fixtures.md)).
+
 ## M10. Environment load
 
 `vibest status` reports local load. `vibest api experimental.environment.load --environment-id <uuid>` asks B for
@@ -244,13 +277,15 @@ On Unix and authenticated TCP, `vibest-environment-id` selects the destination b
 local; unknown, malformed or conflicting targets never fall back to local execution. A peer applies its own access
 checks to the forwarded caller. The header selects B for operations such as `issue.list`, `attention.resolve`
 and `experimental.environment.load`. HTTP event envelopes identify their source with `environmentId`,
-including each `server.connected`. Read that source's lists again on reconnect.
+including each `server.connected`. Read that source's lists again on reconnect, and only that source's: a client whose
+read of one environment is slow or fails retries that read alone and keeps following the events of the others.
 
 `session.run` rejects the routing header, even for self. It runs on A and takes placement from `environmentId` in
 the body. The CLI's `--environment-id` sets that field for `run`. Process-local calls (including `server.ping`,
-`server.stop`, `hook.*`, `inbox.*`, `session.attach`, `session.claim`, `debug.heapDump` and `experimental.agent.restart`)
+`server.stop`, `server.upgrade`, `hook.*`, `inbox.*`, `session.attach`, `session.claim`, `debug.heapDump`,
+`experimental.agent.restart` and `experimental.codemode.execute`)
 and link management (`environment.add`, `environment.invite`, `environment.revoke`, `environment.connect`,
-`environment.remove`, `remote.*`) are not forwarded.
+`environment.upgrade`, `environment.remove`, `remote.*`) are not forwarded.
 
 ## M20. A handoff stays in the owning environment
 

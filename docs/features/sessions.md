@@ -34,7 +34,7 @@ sessions) or, when it has no session, its folder. The short commit remains visib
 
 ## S77. `--split` alone
 
-`vibest run --split <id>` gives the new session its own worktree and opens its pane as a split of that session's pane, when that runtime can split. On Rex the split is in the same window. hc has no split, so the run is refused and says hc has no split. Leaving `--runtime` out uses that session's runtime. Another `--runtime`, `--runtime-session`, or placement in another environment is refused, and so is a session on another runtime.
+`vibest run --split <id>` gives the new session its own worktree and opens its pane as a split of that session's pane, when that runtime can split. On Rex the split is in the same window. hc has no split, so the run is refused: it says hc has no split and to leave `--split` out or use `--worktree`. Leaving `--runtime` out uses that session's runtime. Another `--runtime`, `--runtime-session`, or placement in another environment is refused, and so is a session on another runtime.
 
 ## S78. `--worktree` alone
 
@@ -56,6 +56,9 @@ its `state`: `queued` (for a slot), `running` (an execution is open), `open`, `s
 status and the worktree's git state are read apart, with `session.status` (`vibest api session.status`, a map from session id to status,
 and the `session.status` event on the event stream): when one session's worktree cannot be read, its `git` is
 `{ type: "unknown", error }` (`git cannot read it` when the folder is gone), every session is still listed, and the others keep their git state.
+On the event stream a change's stored facts, its `session.updated` row and its `session.status` row go out at once: the agent's
+status with the git state vibestd read last (`{ type: "unknown", error: "git has not answered yet" }` before the first answer). vibestd
+then asks git, and sends `session.status` again only when the answer differs, so a slow repository holds back only its own git state.
 After `vibest archive`, `vibest ls` omits the session unless `--stopped` is set, then lists it as `archived`.
 
 ## S6. Archiving
@@ -186,14 +189,15 @@ the file restores the builtin.
 keeps the agent it started with: `vibest --continue` or `vibest --resume <id>` reopens it as that agent, and naming
 another agent with either is refused and changes nothing.
 
-## S65. Agents from a plugin
+## S65. A built-in plugin adds agents
 
-A plugin registers agents with `ctx.agent.transform` (`editor.add`, and `editor.invalid` for a source it could not
-read), so a user can support another file format, for example Claude Code's `.claude/agents/<name>.md`. Where the formats
+vibest's built-in plugin context can register agents with `ctx.agent.transform` (`editor.add`, and `editor.invalid` for a source it could not
+read), also from another file format, for example Claude Code's `.claude/agents/<name>.md`. Where the formats
 differ, vibest's fields are the standard: such a plugin maps only what a definition has (`name` to the id,
 `description`, the body to the prompt) and drops the rest (Claude's `tools`, its `model` aliases), and every registered
 definition still passes vibest's own checks. `vibest agent
-list` names the plugin that added each agent; a plugin loaded later replaces an agent of the same id.
+ls` names the plugin that added each agent; a plugin loaded later replaces an agent of the same id. A user plugin cannot:
+agent definitions are not in the public plugin API. A user adds an agent as a file (S60).
 
 ## S57. Attaching files to a run
 

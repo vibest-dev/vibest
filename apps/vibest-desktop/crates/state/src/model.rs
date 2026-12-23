@@ -85,10 +85,6 @@ pub fn shown_status(s: &Session) -> AgentStatus {
     }
 }
 
-pub fn running_in_hc(s: &Session) -> bool {
-    s.session.terminal.as_ref().is_some_and(|t| t.runtime.as_str() == "hc")
-}
-
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TurnReply {
     pub id: String,
@@ -179,6 +175,14 @@ pub fn environment_place(state: &Watched, environment_id: &str) -> EnvironmentPl
 
 pub fn is_connected(environment: &EnvironmentInfo) -> bool {
     environment.status == EnvironmentInfoStatus::Connected
+}
+
+/// Another machine that is not connected now: its rows stay, marked, and cannot be answered.
+pub fn is_disconnected(state: &Watched, environment_id: &str) -> bool {
+    state
+        .environments
+        .iter()
+        .any(|e| e.environment_id.as_str() == environment_id && !is_connected(e))
 }
 
 fn rank(status: AgentStatus) -> u8 {

@@ -11,7 +11,7 @@ use serde::{Serialize, de::DeserializeOwned};
 use tokio::net::UnixStream;
 
 use crate::{
-    PROTOCOL,
+    EVENT_KINDS, PART_KINDS, PROTOCOL,
     sse::{Frame, SseReader},
     types::*,
 };
@@ -122,6 +122,7 @@ impl Client {
             .await
     }
 
+    /// Leaves out the parts of a newer vibest that this app does not know.
     pub async fn session_transcript(
         &self,
         target: &Target,
@@ -135,7 +136,14 @@ impl Client {
             TranscriptQuery::After(cursor) => format!("{path}?after={}", encode(cursor)),
             TranscriptQuery::Part(part) => format!("{path}?part={}", encode(part)),
         };
-        self.get(path, target).await
+        let mut answer: serde_json::Value = self.get(path, target).await?;
+        let messages = answer.get_mut("messages").and_then(|m| m.as_array_mut());
+        for message in messages.into_iter().flatten() {
+            if let Some(parts) = message.get_mut("parts").and_then(|p| p.as_array_mut()) {
+                parts.retain(|part| knows(PART_KINDS, part));
+            }
+        }
+        serde_json::from_value(answer).map_err(Error::Decode)
     }
 
     pub async fn session_send(
@@ -345,14 +353,17 @@ pub struct Events {
 }
 
 impl Events {
-    /// The next event; `None` once the stream ends.
+    /// The next event this app knows; `None` once the stream ends.
     pub async fn next(&mut self) -> Option<Result<Event, Error>> {
         loop {
             if let Some(frame) = self.ready.pop_front() {
                 if frame.event.as_deref() == Some(FAILURE_EVENT) {
                     return Some(Err(Error::Stream(frame.data)));
                 }
-                return Some(serde_json::from_str(&frame.data).map_err(Error::Decode));
+                match serde_json::from_str::<serde_json::Value>(&frame.data) {
+                    Ok(event) if !knows(EVENT_KINDS, &event) => continue,
+                    event => return Some(event.and_then(serde_json::from_value).map_err(Error::Decode)),
+                }
             }
             match self.body.frame().await? {
                 Ok(frame) => {
@@ -364,6 +375,12 @@ impl Events {
             }
         }
     }
+}
+
+fn knows(kinds: &[&[(&str, &str)]], value: &serde_json::Value) -> bool {
+    kinds
+        .iter()
+        .any(|kind| kind.iter().all(|(name, literal)| value[*name] == *literal))
 }
 
 fn json_body(input: &impl Serialize) -> Result<Vec<u8>, Error> {

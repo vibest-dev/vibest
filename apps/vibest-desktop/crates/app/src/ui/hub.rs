@@ -12,7 +12,7 @@ use gpui_kit::{
     Styled, Window, div, px,
 };
 use vibest_state::focus::OpenAsk;
-use vibest_state::model::{environment_place, millis};
+use vibest_state::model::{environment_place, is_disconnected, millis};
 
 use super::parts::{bar, color, drag_area, icon_button, id, pane, pill, tile};
 use super::{AskKey, Desktop, Page, Read, Tab, form};
@@ -113,13 +113,16 @@ pub fn attention(desktop: &mut Desktop, window: &mut Window, cx: &mut Context<De
                 (
                     ask_key(a.ask.environment_id, a.ask.info),
                     a.ask.info.project_id.as_str().to_string(),
-                    asker(a.group, a.ask.info, a.ask.environment_id).map(Read::of),
+                    asker(a.group, a.ask.info, a.ask.environment_id)
+                        .filter(|_| !is_disconnected(&desktop.snapshot.state, a.ask.environment_id))
+                        .map(Read::of),
                     a.ask.info.ui.is_some(),
                 )
             })
     };
     let chosen = chosen.map(|(key, project_id, asker, form)| {
-        // A form answers its session; with none to send the answer to, vibestd refuses it, so none is offered.
+        // A form answers its session; with none to send the answer to, vibestd refuses it, so none is offered. Nothing
+        // is read from a disconnected machine.
         if let Some(asker) = asker {
             if form {
                 form::follow(desktop, &key, &project_id, window, cx);
@@ -222,10 +225,15 @@ fn list_row(desktop: &Desktop, ask: &OpenAsk, selected: &AskKey, cx: &mut Contex
     let on = key == *selected;
     let hovered = desktop.hovered_ask.as_ref() == Some(&key);
     let busy = desktop.busy.contains(&key);
+    let disconnected = is_disconnected(&desktop.snapshot.state, ask.ask.environment_id);
     let age = ago(millis(&info.updated_at) as i64, now());
     let meta = match info.ui.is_some() {
         true => format!("Form · {age}"),
         false => age,
+    };
+    let meta = match disconnected {
+        true => format!("disconnected · {meta}"),
+        false => meta,
     };
     let hover = color(p.hover);
     let (select, hover_key) = (key.clone(), key.clone());
@@ -280,7 +288,7 @@ fn list_row(desktop: &Desktop, ask: &OpenAsk, selected: &AskKey, cx: &mut Contex
                     div()
                         .line_clamp(2)
                         .text_size(px(BODY))
-                        .text_color(color(p.foreground))
+                        .text_color(color(if disconnected { p.dim } else { p.foreground }))
                         .child(one_line(&info.summary)),
                 )
                 .child(
@@ -291,7 +299,7 @@ fn list_row(desktop: &Desktop, ask: &OpenAsk, selected: &AskKey, cx: &mut Contex
                         .child(meta),
                 ),
         )
-        .when((on || hovered) && !busy, |el| el.child(resolve))
+        .when((on || hovered) && !busy && !disconnected, |el| el.child(resolve))
         .test_support()
         .into_any_element()
 }
@@ -301,6 +309,7 @@ fn detail(desktop: &Desktop, ask: &OpenAsk, cx: &mut Context<Desktop>) -> AnyEle
     let (info, environment_id, group) = (ask.ask.info, ask.ask.environment_id, ask.group);
     let key = ask_key(environment_id, info);
     let attention_id = info.attention_id.to_string();
+    let disconnected = is_disconnected(&desktop.snapshot.state, environment_id);
     let place = environment_place(&desktop.snapshot.state, environment_id);
     let machine = place.label.unwrap_or_else(|| "This machine".into());
     let age = ago(millis(&info.updated_at) as i64, now());
@@ -376,14 +385,19 @@ fn detail(desktop: &Desktop, ask: &OpenAsk, cx: &mut Context<Desktop>) -> AnyEle
             })
     });
     let has_asker = asked.is_some();
+    let without_form = match info.session_id {
+        _ if disconnected => format!("{machine} is disconnected. Answer when it is back."),
+        Some(_) => "No form for this one. Answer in the session, in your own words.".into(),
+        None => "No session asked this, so there is no one to answer. Resolve it when it is done.".into(),
+    };
     let answer = match form::answer(desktop, &key, info.project_id.as_str(), cx) {
-        Some(form) => form,
-        None if form::loading(desktop, &key) => div()
+        Some(form) if !disconnected => form,
+        None if !disconnected && form::loading(desktop, &key) => div()
             .text_size(px(META))
             .text_color(color(p.dim))
             .child("Loading the form…")
             .into_any_element(),
-        None => h_flex()
+        _ => h_flex()
             .gap(px(INLINE_GAP))
             .items_center()
             .child(
@@ -392,10 +406,7 @@ fn detail(desktop: &Desktop, ask: &OpenAsk, cx: &mut Context<Desktop>) -> AnyEle
                     .min_w_0()
                     .text_size(px(BODY))
                     .text_color(color(p.muted))
-                    .child(match info.session_id {
-                        Some(_) => "No form for this one. Answer in the session, in your own words.",
-                        None => "No session asked this, so there is no one to answer. Resolve it when it is done.",
-                    }),
+                    .child(without_form),
             )
             .into_any_element(),
     };
@@ -440,7 +451,7 @@ fn detail(desktop: &Desktop, ask: &OpenAsk, cx: &mut Context<Desktop>) -> AnyEle
                 .child(
                     div()
                         .text_size(px(BODY + 1.))
-                        .text_color(color(p.foreground))
+                        .text_color(color(if disconnected { p.dim } else { p.foreground }))
                         .child(info.summary.to_string()),
                 ),
         )
@@ -469,8 +480,9 @@ pub fn automation(desktop: &Desktop, cx: &mut Context<Desktop>) -> AnyElement {
         .automations
         .iter()
         .flat_map(|(environment_id, list)| {
+            let disconnected = is_disconnected(&desktop.snapshot.state, environment_id);
             list.iter()
-                .map(|a| automation_row(a, environment_id, &desktop.groups, now))
+                .map(move |a| automation_row(a, environment_id, &desktop.groups, disconnected, now))
         })
         .collect();
     rows.sort_by_key(|row| row.name.to_lowercase());
@@ -505,7 +517,13 @@ pub fn automation(desktop: &Desktop, cx: &mut Context<Desktop>) -> AnyElement {
                             .flex_1()
                             .min_w_0()
                             .gap(px(2.))
-                            .child(div().truncate().text_size(px(BODY)).child(row.name))
+                            .child(
+                                div()
+                                    .truncate()
+                                    .text_size(px(BODY))
+                                    .when(row.disconnected, |el| el.text_color(color(p.dim)))
+                                    .child(row.name),
+                            )
                             .child(div().truncate().text_color(color(p.dim)).child(row.detail)),
                     )
                     .child(cell(168.).text_color(color(p.muted)).child(row.trigger))

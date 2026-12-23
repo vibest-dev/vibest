@@ -237,6 +237,15 @@ export const issueUpdated = (n: number, next: typeof Issue.Info.Encoded) =>
     data: { issue: next },
   })
 
+export const environmentUpdated = (n: number, environment: typeof peer) =>
+  decode({
+    eventId: `evt_${String(n).padStart(12, "0")}TestTestTestTe`,
+    createdAt: n,
+    environmentId: LOCAL,
+    type: "environment.updated",
+    data: { environment },
+  })
+
 export const attentionUpdated = (n: number, next: typeof Attention.Info.Encoded) =>
   decode({
     eventId: `evt_${String(n).padStart(12, "0")}TestTestTestTe`,

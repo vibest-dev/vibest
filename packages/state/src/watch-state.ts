@@ -137,9 +137,6 @@ const upsertSession = (list: readonly VibestSession[], next: VibestSession): Vib
 const upsertProject = (list: readonly VibestProject[], next: VibestProject): VibestProject[] =>
   upsert(list, next, sameProject(next.project.projectId, next.environmentId))
 
-const touched = (projects: readonly VibestProject[], projectId: string, where: string, now: number): VibestProject[] =>
-  projects.map((p) => (sameProject(projectId, where)(p) ? { ...p, changedAt: now } : p))
-
 const withoutEnvironment = (state: WatchedState, where: string): WatchedState => ({
   ...withoutHarnessList(state, where),
   projects: state.projects.filter((p) => p.environmentId !== where),
@@ -236,13 +233,11 @@ const apply: Handlers = {
     ...state,
     projects: upsertProject(state.projects, project(event.data.project, event.environmentId, now)),
   }),
-  "session.updated": (state, event, now) => {
+  "session.updated": (state, event) => {
     const s = event.data.session
-    const where = s.environmentId
 
     return {
       ...state,
-      projects: touched(state.projects, s.projectId, where, now),
       ...(gone(s) && { pastSessionEvents: pastSessionEvents(state, s, event.eventId) }),
       sessions: gone(s)
         ? state.sessions.filter((each) => !matching(s)(each))
@@ -250,12 +245,11 @@ const apply: Handlers = {
     }
   },
   "session.status": (state, event) => ({ ...state, sessions: withStatus(state.sessions, event.data.status) }),
-  "session.removed": (state, event, now) => {
+  "session.removed": (state, event) => {
     const ref = { sessionId: event.data.sessionId, environmentId: event.environmentId }
 
     return {
       ...state,
-      projects: touched(state.projects, event.data.projectId, event.environmentId, now),
       pastSessionEvents: pastSessionEvents(state, ref, event.eventId),
       sessions: state.sessions.filter((s) => !sameSession(s.session, ref)),
     }
@@ -372,9 +366,6 @@ export class ListOrder {
 export const listsRead = (state: WatchedState, read: ListRead, lists: Lists, held: readonly Item[], now: number) =>
   held.reduce((next, event) => applyEvent(next, event, now), applyLists(state, read.environmentId, lists, now))
 
-export const firstDelivery = (before: WatchedState, after: WatchedState): boolean =>
-  before.note !== "" && after.note === ""
-
 export interface Published extends Pick<WatchedState, "harnesses" | "issues" | "replies"> {
   readonly view: string
   readonly kinds: string
@@ -392,18 +383,6 @@ export const kindsOf = (state: VibestState): MachineKinds =>
     }),
   ])
 
-export const leading = (sessions: readonly VibestSession[]): VibestSession[] => {
-  const holding = new Set(sessions.flatMap((s) => (runningInHc(s) ? [sessionKey(s.session)] : [])))
-
-  return sessions.map((s) =>
-    s.parent === null || holding.has(sessionKey({ environmentId: s.session.environmentId, sessionId: s.parent }))
-      ? s
-      : { ...s, parent: null },
-  )
-}
-
-export const watchState = <S extends VibestState>(state: S): S => ({ ...state, sessions: leading(state.sessions) })
-
 export const placed = <S extends VibestState>(state: S, live: ReadonlyMap<string, string>): S => ({
   ...state,
   sessions: state.sessions.map((s) => (runningInHc(s) ? { ...s, address: live.get(s.session.sessionId) ?? null } : s)),
@@ -413,7 +392,7 @@ export const published = (state: WatchedState): Published => {
   const { harnesses, issues, replies, ...view } = state
 
   return {
-    view: JSON.stringify(watchState(view)),
+    view: JSON.stringify(view),
     kinds: JSON.stringify(kindsOf(state)),
     harnesses,
     issues,

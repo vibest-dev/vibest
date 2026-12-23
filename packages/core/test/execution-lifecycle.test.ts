@@ -58,8 +58,8 @@ describe("execution lifecycle", () => {
       yield* db.session.closeExecution(S, (yield* db.session.openExecution(S))!, "completed")
 
       const first = (yield* db.session.startExecution(S, 20)).execution
-      const one = yield* db.inbox.insertSend(S, "one")
-      const two = yield* db.inbox.insertSend(S, "two")
+      const one = (yield* db.inbox.sendOnce(S, "one"))?.row
+      const two = (yield* db.inbox.sendOnce(S, "two"))?.row
       assert.isDefined(one)
       assert.isDefined(two)
       yield* db.inbox.setInboxStatus(S, [one!.id, two!.id], "delivered", "pending", first)

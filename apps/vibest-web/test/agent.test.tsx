@@ -5,7 +5,10 @@ import { afterEach, describe, expect, it } from "vitest"
 import {
   connected,
   edited,
+  environmentUpdated,
   notice,
+  PEER,
+  peer,
   PROJECT,
   recorded,
   RUNNER,
@@ -20,6 +23,7 @@ import {
   transcriptPage,
   turnEnded,
   unsupportedPage,
+  withPeer,
 } from "./fixtures.ts"
 import { mount } from "./harness.tsx"
 
@@ -275,6 +279,34 @@ describe("Agent view", () => {
 
     await waitFor(() => expect(screen.getByLabelText<HTMLTextAreaElement>("Message").value).toBe("Also run the tests"))
     expect(screen.queryByText("Sent")).toBeNull()
+  })
+
+  it("keeps the conversation and the draft, and sends, stops and archives only once the agent's machine is back", async () => {
+    const map = withPeer()
+    const onPeer = sessions.filter((s) => s.sessionId === RUNNER).map((s) => ({ ...s, environmentId: PEER }))
+
+    map.set("GET /api/session", { data: [], cursor: {}, environments: [] })
+    map.set(`GET /api/session@${PEER}`, { data: onPeer, cursor: {}, environments: [] })
+    map.set(TRANSCRIPT, last)
+    const app = await open([], `/p/${PROJECT}/agents/${RUNNER}?env=${PEER}`, map)
+
+    app.push(connected(2, PEER))
+    await screen.findByText("Rebase onto main")
+    await userEvent.type(screen.getByLabelText("Message"), "Also run the tests")
+
+    const off = () =>
+      ["Send", "Stop", "Archive"].filter((name) => screen.getByRole("button", { name }).hasAttribute("disabled"))
+
+    const draft = () => screen.getByLabelText<HTMLTextAreaElement>("Message").value
+
+    app.push(environmentUpdated(3, { ...peer, status: "unreachable" }))
+    await waitFor(() => expect(off()).toEqual(["Send", "Stop", "Archive"]))
+    expect(draft()).toBe("Also run the tests")
+    expect(screen.getByText("Rebase onto main")).toBeDefined()
+
+    app.push(environmentUpdated(4, peer))
+    await waitFor(() => expect(off()).toEqual([]))
+    expect(draft()).toBe("Also run the tests")
   })
 
   it("shows the task and the latest reply, with newer live replies, when the harness has no transcript yet", async () => {

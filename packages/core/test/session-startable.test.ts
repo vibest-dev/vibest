@@ -24,33 +24,33 @@ describe("SessionStore.waitQueue", () => {
       const queued = (id: SessionId) => store.waitQueue(id).pipe(Effect.map((ids) => ids.includes(id)))
 
       const running = yield* root("running")
-      yield* inbox.insertSend(running, "hi")
+      yield* inbox.sendOnce(running, "hi")
       assert.isFalse(yield* queued(running), "a running session")
 
       const exited = yield* root("exited")
       yield* store.endProcess(exited, "exited")
       assert.isFalse(yield* queued(exited), "an exited session with nothing pending")
-      yield* inbox.insertSend(exited, "hi")
+      yield* inbox.sendOnce(exited, "hi")
       assert.isTrue(yield* queued(exited), "an exited root session")
 
       const restarted = yield* root("restart")
       yield* store.endProcess(restarted, "restart")
-      yield* inbox.insertSend(restarted, "hi")
+      yield* inbox.sendOnce(restarted, "hi")
       assert.isTrue(yield* queued(restarted), "a root session restarted by an update")
 
       const stopped = yield* root("stopped")
-      yield* inbox.insertSend(stopped, "before")
+      yield* inbox.sendOnce(stopped, "before")
       yield* TestClock.adjust("1 second")
       yield* store.stopProcess(stopped, { type: "user" })
       assert.isFalse(yield* queued(stopped), "a stopped session with only messages from before the stop")
       yield* TestClock.adjust("1 second")
-      yield* inbox.insertSend(stopped, "after")
+      yield* inbox.sendOnce(stopped, "after")
       assert.isTrue(yield* queued(stopped), "a stopped session sent a message after the stop")
 
       const archived = yield* root("archived")
       yield* store.endProcess(archived, "exited")
       yield* store.archive(archived)
-      yield* inbox.insertSend(archived, "hi")
+      yield* inbox.sendOnce(archived, "hi")
       assert.isFalse(yield* queued(archived), "an archived session")
 
       const unstarted = SessionId.make("ses_aaaaaaaaaaaa0000000000000A")
@@ -76,11 +76,11 @@ describe("SessionStore.waitQueue", () => {
         const store = yield* SessionStore.Service
         const inbox = yield* InboxStore.Service
         const id = (yield* store.startRoot(yield* projectOf("old"), "pi", place, ENTRY)).sessionId
-        const before = (yield* inbox.insertSend(id, "before"))!
+        const before = (yield* inbox.sendOnce(id, "before"))!.row!
         yield* TestClock.adjust("1 second")
         yield* store.endProcess(id, "exited")
         yield* TestClock.adjust("1 second")
-        yield* inbox.insertSend(id, "after")
+        yield* inbox.sendOnce(id, "after")
         const exited = (yield* store.getSession(id))!.process!.endedAt!
 
         assert.deepStrictEqual(

@@ -104,6 +104,7 @@ export interface Finding {
   readonly breaking: boolean
   readonly why: string
   readonly newOptionalField: boolean
+  readonly missingFromOlder: boolean
 }
 
 type Direction = "input" | "output"
@@ -121,12 +122,31 @@ const REMOVED = "endpoint removed or renamed"
 const ADDED = "new endpoint"
 const MISSING = "a reader that expects it fails"
 
-const note = (walk: Walk, where: string, change: string, why = "", newOptionalField = false): void => {
-  walk.found.push({ endpoint: walk.endpoint, where, change, breaking: why !== "", why, newOptionalField })
+const note = (
+  walk: Walk,
+  where: string,
+  change: string,
+  why = "",
+  field: Partial<Pick<Finding, "newOptionalField" | "missingFromOlder">> = {},
+): void => {
+  walk.found.push({
+    endpoint: walk.endpoint,
+    where,
+    change,
+    breaking: why !== "",
+    why,
+    newOptionalField: false,
+    missingFromOlder: false,
+    ...field,
+  })
 }
 
 const widenedOutput = (walk: Walk, where: string, change: string) =>
   note(walk, where, change, "output enums and unions are closed: an older reader rejects the new value")
+
+const skipsUnknown = (walk: Walk, schema: Schema, where: string) =>
+  (walk.endpoint === "event.subscribe" && where === "output.data") ||
+  schema.$ref?.endsWith("/SessionTranscriptPart") === true
 
 const resolve = (schema: Schema, doc: Contract): Schema =>
   schema.$ref === undefined
@@ -243,7 +263,8 @@ const compareFields = (walk: Walk, old: Schema, next: Schema, direction: Directi
     if (direction === "output" && wasRequired.has(name) && !isRequired.has(name))
       note(walk, field, "made optional", "a reader that expects it to be present fails")
 
-    if (direction === "output" && !wasRequired.has(name) && isRequired.has(name)) note(walk, field, "made required")
+    if (direction === "output" && !wasRequired.has(name) && isRequired.has(name))
+      note(walk, field, "made required", "", { missingFromOlder: true })
     compareSchema(walk, schema, now, direction, field)
   }
 
@@ -252,7 +273,8 @@ const compareFields = (walk: Walk, old: Schema, next: Schema, direction: Directi
 
     if (direction === "input" && isRequired.has(name))
       note(walk, field, "new required field", "a caller that does not send it is refused")
-    else note(walk, field, isRequired.has(name) ? "new field" : "new optional field", "", !isRequired.has(name))
+    else if (isRequired.has(name)) note(walk, field, "new field", "", { missingFromOlder: true })
+    else note(walk, field, "new optional field", "", { newOptionalField: true })
   }
 }
 
@@ -365,7 +387,9 @@ const compareSchema = (walk: Walk, old: Schema, next: Schema, direction: Directi
   for (const key of [...nextKeyed.keys()].filter((key) => !oldKeyed.has(key)))
     direction === "input"
       ? note(walk, `${where} (${key})`, "new variant accepted")
-      : widenedOutput(walk, `${where} (${key})`, "new variant")
+      : skipsUnknown(walk, next, where)
+        ? note(walk, `${where} (${key})`, "new variant, which a reader that does not know it skips")
+        : widenedOutput(walk, `${where} (${key})`, "new variant")
 }
 
 const operations = (contract: Contract) =>
@@ -585,6 +609,7 @@ export interface Verdict {
 const FROZEN: ReadonlyMap<string, ReadonlyArray<string>> = new Map([
   ["server.ping", ["version", "protocol", "pid", "instance", "command", "capabilities", "update.latest", "generation"]],
   ["server.stop", []],
+  ["server.upgrade", ["version"]],
 ])
 
 const frozen = ({ endpoint, where }: Finding) => {
@@ -602,7 +627,7 @@ const forbidden = (finding: Finding) =>
 const remote = (contract: Contract, endpoint: string) => accessOf(contract, endpoint).includes("remote")
 
 const betweenEnvironments = (old: Contract, next: Contract) => (finding: Finding) =>
-  finding.breaking &&
+  (finding.breaking || finding.missingFromOlder) &&
   finding.change !== REMOVED &&
   !forbidden(finding) &&
   (remote(old, finding.endpoint) || remote(next, finding.endpoint))
@@ -628,19 +653,21 @@ export const report = (old: Contract, next: Contract, { findings, fails }: Verdi
   const marker = (endpoint: string) =>
     STABLE_CALLS.has(endpoint) ? " [stable]" : remote(old, endpoint) || remote(next, endpoint) ? " [remote]" : ""
 
+  const apart = betweenEnvironments(old, next)
+
   const lines = findings
-    .toSorted((a, b) => Number(b.breaking) - Number(a.breaking))
+    .toSorted((a, b) => Number(b.breaking) - Number(a.breaking) || Number(apart(b)) - Number(apart(a)))
     .map(
       (finding) =>
-        `  ${finding.breaking ? "BREAKING" : "additive"}${marker(finding.endpoint)} ${finding.endpoint} ${finding.where}: ${finding.change}${finding.why === "" ? "" : `; ${finding.why}`}`,
+        `  ${finding.breaking ? "BREAKING" : apart(finding) ? "BREAKING between releases" : "additive"}${marker(finding.endpoint)} ${finding.endpoint} ${finding.where}: ${finding.change}${finding.why === "" ? "" : `; ${finding.why}`}`,
     )
 
   const verdict = findings.some(forbidden)
-    ? "FAIL: a part of server.ping or server.stop that an older release decides on changed (FROZEN; .agents/rules/protocol-versioning.md rule 4); only a new optional field may be added there, even with a PROTOCOL bump."
+    ? "FAIL: a part of server.ping, server.stop or server.upgrade that an older release decides on changed (FROZEN; .agents/rules/protocol-versioning.md rule 4); only a new optional field may be added there, even with a PROTOCOL bump."
     : breaking.length > 0 && !bumped
       ? "FAIL: breaking differences without a PROTOCOL bump. Make the change additive, or bump PROTOCOL in packages/schema/src/version.ts, run pnpm --filter @vibest/protocol contract and list these differences in the pull request."
       : fails
-        ? "FAIL: a breaking difference on a remote-callable endpoint that both releases offer, without a GENERATION raise. Make it additive, rename the endpoint (another environment sees it absent), or raise GENERATION in packages/protocol/src/protocol.ts: environments on the two releases then refuse to connect."
+        ? "FAIL: a breaking difference on a remote-callable endpoint that both releases offer, without a GENERATION raise. Make it additive (a new answer field is optional in the release that adds it), rename the endpoint (another environment sees it absent), or raise GENERATION in packages/protocol/src/protocol.ts: environments on the two releases then refuse to connect."
         : bumped && breaking.length === 0
           ? "PASS. PROTOCOL was bumped with no breaking difference in openapi.json: the pull request must name the change of meaning that needs the bump."
           : bumped
@@ -648,7 +675,7 @@ export const report = (old: Contract, next: Contract, { findings, fails }: Verdi
             : "PASS."
 
   return [
-    `Protocol ${old.protocol} -> ${next.protocol} (${bumped ? "bumped" : "not bumped"}), generation ${old.generation ?? "none"} -> ${next.generation ?? "none"}; ${breaking.length} breaking (${breaking.filter((finding) => marker(finding.endpoint) === " [remote]").length} on remote-callable endpoints) and ${findings.length - breaking.length} additive differences. [stable]: server.ping or server.stop; [remote]: remote-callable.`,
+    `Protocol ${old.protocol} -> ${next.protocol} (${bumped ? "bumped" : "not bumped"}), generation ${old.generation ?? "none"} -> ${next.generation ?? "none"}; ${breaking.length} breaking (${breaking.filter((finding) => marker(finding.endpoint) === " [remote]").length} on remote-callable endpoints) and ${findings.length - breaking.length} additive differences. [stable]: server.ping, server.stop or server.upgrade; [remote]: remote-callable.`,
     ...lines,
     "",
     verdict,

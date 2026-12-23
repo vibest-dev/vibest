@@ -24,30 +24,33 @@ import { Layout } from "@vibest/schema/layout"
 import { EdgeDirected } from "@vibest/schema/session"
 import { EventFeed, SUBSCRIBER_BUDGET } from "@vibest/server/event-feed"
 import * as Listing from "@vibest/server/listing"
-import { Effect, Fiber, Layer, Queue, type Scope, Stream } from "effect"
+import { Deferred, Effect, Fiber, Layer, Queue, type Scope, Stream } from "effect"
 
 const test = <E>(name: string, program: Effect.Effect<void, E, TestServices | Project.Service | Scope.Scope>) =>
   rpcTest(name, program, { sshHosts: { work: "Git.Internal.Example" } })
 
-const withEntry = Effect.gen(function* () {
-  const sessionStore = yield* SessionStore.Service
-  const herdr = yield* FakeRuntime
-  const repo = yield* makeRepository
-  const project = yield* projectOf(repo)
-  yield* herdr.addPane("w1:p8", "ws", repo)
-  yield* herdr.seedAgent("w1:p8")
+const entryAt = (pane: string) =>
+  Effect.gen(function* () {
+    const sessionStore = yield* SessionStore.Service
+    const herdr = yield* FakeRuntime
+    const repo = yield* makeRepository
+    const project = yield* projectOf(repo)
+    yield* herdr.addPane(pane, "ws", repo)
+    yield* herdr.seedAgent(pane)
 
-  const started = yield* sessionStore.startRoot(
-    project,
-    "pi",
-    { runtime: "herdr", target: { id: "w1:p8" } },
-    { agent: "coordinator", projectDirectory: repo },
-  )
+    const started = yield* sessionStore.startRoot(
+      project,
+      "pi",
+      { runtime: "herdr", target: { id: pane } },
+      { agent: "coordinator", projectDirectory: repo },
+    )
 
-  const entryClient = authed(yield* client, sessionHeaders({ sessionId: started.sessionId, projectId: project }))
+    const entryClient = authed(yield* client, sessionHeaders({ sessionId: started.sessionId, projectId: project }))
 
-  return { repo, project, entryId: started.sessionId, entryClient }
-})
+    return { repo, project, entryId: started.sessionId, entryClient }
+  })
+
+const withEntry = entryAt("w1:p8")
 
 type WatchEvent = EventStream.Item
 
@@ -216,6 +219,47 @@ describe("the event stream", () => {
   )
 
   test(
+    "an agent's status goes out at once with the last known git state, and again when a slow git answers something new",
+    Effect.gen(function* () {
+      const sessionStore = yield* SessionStore.Service
+      const { git, update } = yield* FakeGit
+      const { repo, entryId } = yield* withEntry
+      const other = yield* entryAt("w1:p9")
+      const { next } = yield* watching(repo)
+      yield* next(isSnapshot)
+
+      const statusOf = (id: string, matches: (status: Of<"session.status">["data"]["status"]) => boolean) =>
+        next(
+          (e): e is Of<"session.status"> =>
+            e.type === "session.status" && e.data.status.sessionId === id && matches(e.data.status),
+        ).pipe(Effect.map((e) => e.data.status))
+
+      yield* sessionStore.setStatus(entryId, "working")
+      const known = yield* statusOf(entryId, (status) => status.git?.type === "known")
+
+      const answered = yield* Deferred.make<void>()
+      const read = git.state
+
+      Object.assign(git, {
+        state: (dir: string) => (dir === repo ? Deferred.await(answered).pipe(Effect.andThen(read(dir))) : read(dir)),
+      })
+
+      yield* update(repo, { branch: "fix/next" })
+      yield* sessionStore.setStatus(entryId, "blocked")
+      assert.deepStrictEqual(yield* statusOf(entryId, (status) => status.status === "blocked"), {
+        ...known,
+        status: "blocked",
+      })
+      yield* sessionStore.setStatus(other.entryId, "working")
+      yield* statusOf(other.entryId, (status) => status.git?.type === "known")
+      yield* Deferred.succeed(answered, undefined)
+      const changed = yield* statusOf(entryId, () => true)
+      assert.strictEqual(changed.status, "blocked")
+      assert.deepInclude(changed.git, { type: "known", branch: "fix/next" })
+    }),
+  )
+
+  test(
     "every accepted hook report says the session's transcript changed, a tool call the guard does not check too",
     Effect.gen(function* () {
       const { repo, entryId } = yield* withEntry
@@ -297,11 +341,16 @@ describe("the event stream", () => {
       assert.strictEqual(ended.reason, "unreadable")
       failing = false
       const after = yield* feed.subscribe({})
-      const next = yield* Effect.forkScoped(Stream.runCollect(Stream.take(after, 2)))
+
+      const next = yield* after.pipe(
+        Stream.takeUntil((text) => text.includes('"type":"project.updated"')),
+        Stream.runCollect,
+        Effect.forkScoped,
+      )
+
       yield* bus.publish(ProjectChanged, { projectId: project })
-      const [snapshot, event] = yield* Fiber.join(next)
+      const [snapshot] = yield* Fiber.join(next)
       assert.include(snapshot, '"type":"server.connected"')
-      assert.include(event, '"type":"project.updated"')
     }).pipe(Effect.provide(EventFeed.layer.pipe(Layer.provide(Listing.layer)))),
   )
 

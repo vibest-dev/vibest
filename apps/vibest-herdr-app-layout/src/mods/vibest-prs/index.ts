@@ -1,13 +1,11 @@
 import { InputState } from "gpui-base"
 import { type AsyncContext, type Context, type Element, type Task, View } from "gpui-kit"
-import { checking, exec } from "herdr"
+import { exec } from "herdr"
 
 import { githubPull, type PullState } from "../../shared/github-pull.ts"
-import { findNode, WORKSPACE } from "../../shared/layout-tree.ts"
-import { liveLayout } from "../../shared/live-layout.ts"
 import { setPanelFocus } from "../../shared/panel-focus.ts"
 import { visibleDoc, withPullStates } from "../../shared/panel-state.ts"
-import { panelShows, readPanel, showPanelFile, updatePanel } from "../../shared/panel-tabs.ts"
+import { panelOpen, panelShows, readPanel, showPanelFile, updatePanel } from "../../shared/panel-tabs.ts"
 import { themeColors } from "../../shared/theme-colors.ts"
 import { SharedVibestState } from "../../shared/vibest-source.ts"
 import { worktreePlace } from "../../shared/worktree-place.ts"
@@ -25,13 +23,12 @@ import {
 import { type PullSection, pullView } from "./pull-view.ts"
 import { type FilterMenu, pullListView } from "./view.ts"
 
+const CHILD = "prs"
 const REFRESH = 60_000
 
 const NONE = { loaded: 0, total: 0 }
 
 const EMPTY = { open: NONE, merged: NONE, closed: NONE }
-
-const visible = () => !checking() && panelShows("prs") && findNode(liveLayout(), WORKSPACE)?.active === "project-view"
 
 class Feed<T> {
   value: T | null = null
@@ -40,7 +37,7 @@ class Feed<T> {
   notice = ""
 
   load(cx: AsyncContext, read: () => Promise<T>, loaded: (value: T | null) => void): void {
-    if (this.loading || Date.now() < this.next) return
+    if (this.loading || Date.now() < this.next || !panelShows(CHILD)) return
     this.loading = true
     this.next = Date.now() + REFRESH
     cx.spawn(async (task) => {
@@ -113,7 +110,7 @@ export default class PullRequests extends View {
   schedule(): void {
     this.timer?.cancel()
     this.timer = this.cx.timer.after(REFRESH, (tick) => {
-      if (visible()) tick.notify()
+      if (panelShows(CHILD)) tick.notify()
     })
   }
 
@@ -125,7 +122,7 @@ export default class PullRequests extends View {
   render(): Element {
     const t = themeColors()
     const now = Date.now()
-    const place = visible() ? worktreePlace(this.feed.state) : null
+    const place = panelOpen(CHILD) ? worktreePlace(this.feed.state) : null
 
     if (!place?.github.length)
       return pullListView(t, {

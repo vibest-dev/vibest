@@ -1,7 +1,7 @@
 import type { MarkChoice } from "@vibest/state/project-mark"
 import type { MachineKinds } from "@vibest/state/watch-state"
 
-import type { HubCounts } from "./hub-data.ts"
+import type { HubCounts, HubData } from "./hub-data.ts"
 import type { Panels } from "./panel-state.ts"
 import { parseProjectTabs, type ProjectTabsState, serializeProjectTabs } from "./project-tabs.ts"
 
@@ -56,6 +56,7 @@ export const switchChoice = (
 const noKinds: MachineKinds = {}
 const noMarks: ProjectMarks = {}
 const noCounts: HubCounts = { attention: 0, automation: 0 }
+const noAttention: HubData["attention"] = []
 
 export const VIEW = {
   projectTabs: {
@@ -68,6 +69,8 @@ export const VIEW = {
   machineKinds: jsonSlot("vibest.environment.machine-kinds", noKinds),
   machineIcons: jsonSlot("vibest.machine-icons", noKinds),
   hubCounts: jsonSlot("vibest.hub-counts", noCounts),
+  attention: jsonSlot("vibest.attention", noAttention),
+  hub: jsonSlot<Pick<HubData, "automations"> | null>("vibest.hub", null),
   foldedMachines: {
     key: "machines.folded",
     parse: (stored) => {
@@ -85,7 +88,6 @@ export const VIEW = {
 
 export const CACHE = {
   newMenuAgents: "vibest.environment.new-menu.agents",
-  hub: "vibest.hub",
 } as const
 
 export const SIGNAL = {
@@ -94,12 +96,11 @@ export const SIGNAL = {
   starting: "vibest.environment.starting",
   panelFocus: "vibest.panel-focus",
   panelClosedAt: "vibest.panel-close-at",
-  issuesShownAt: "vibest.issues-shown-at",
+  panelShownAt: "vibest.panel-shown-at",
   contextAction: "vibest.environment.context-action",
   openMenu: "vibest.open-menu",
   filesAction: "vibest.files-action",
   stopPending: "vibest.stop-pending",
-  watchLease: "vibest.watch-lease",
   projectSwitch: "vibest.project-switch",
   switcherOpen: "vibest.switcher-open",
   switcherSteps: "vibest.switcher-steps",

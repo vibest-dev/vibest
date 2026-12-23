@@ -1,7 +1,7 @@
 import type * as VibestPlugin from "@vibest/plugin/builtin"
 import { Duration, Effect, Option, type Scope } from "effect"
 
-import { type Cli, mirrorOf, profiles, said, sameTarget } from "./machines.ts"
+import { type Cli, mirrorOf, overSshOnly, profiles, said, sameTarget } from "./machines.ts"
 import { KIND, REMOTE_SESSION } from "./terminal-runtime.ts"
 
 type Event = VibestPlugin.Environment.Info & { readonly target: { readonly type: "ssh" } }
@@ -21,7 +21,7 @@ export const older = (version: string, than: string) => {
   return false
 }
 
-const herdrThere = (event: Event) => event.runtimes?.find((r) => r.runtime === KIND)
+const herdrThere = (event: VibestPlugin.Environment.Info) => event.runtimes?.find((r) => r.runtime === KIND)
 
 const addArgs = (event: Event, session: string) => [
   "machine",
@@ -162,9 +162,14 @@ export const mirror = (
   cli: Cli,
 ): Effect.Effect<void, never, Scope.Scope> =>
   Effect.gen(function* () {
-    yield* environment.hook("connect.after", (event) => (overSsh(event) ? connect(cli, event) : Effect.succeed([])), {
-      runtime: KIND,
-    })
+    yield* environment.hook(
+      "connect.after",
+      (event) =>
+        overSsh(event)
+          ? connect(cli, event)
+          : Effect.succeed(herdrThere(event) === undefined ? [] : [{ message: overSshOnly(event.name) }]),
+      { runtime: KIND },
+    )
     yield* environment.hook("remove.after", (event) => (overSsh(event) ? remove(cli, event) : Effect.succeed([])), {
       runtime: KIND,
     })

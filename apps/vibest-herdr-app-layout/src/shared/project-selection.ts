@@ -1,8 +1,9 @@
-import { activeProjectMember, projectGroups, type ProjectGroup, type ProjectMember } from "@vibest/state/project-groups"
+import { activeProjectMember, type ProjectGroup, type ProjectMember } from "@vibest/state/project-groups"
 import type { VibestState } from "@vibest/state/vibest-model"
 import { checking, panes, shared } from "herdr"
 
 import { lastSelection, resolveSelection, type Selected } from "./focus-target.ts"
+import { projectGroups } from "./hc-tabs.ts"
 import { findNode, MAIN, PROJECT_HOME } from "./layout-tree.ts"
 import { liveLayout } from "./live-layout.ts"
 import type { StartPlace, StartRequest } from "./project-page.ts"

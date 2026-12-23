@@ -1,24 +1,23 @@
-import { Attention } from "@vibest/schema/attention"
 import { Issue } from "@vibest/schema/issue"
 import { ProjectFolder, projectNotesPath } from "@vibest/schema/project-folder"
 import { LOCAL, MINI, environmentOf, projectOf, type SessionFields, sessionOf } from "@vibest/state/fakes/vibest-mock"
 import {
   agentCards,
   focusOf,
-  type VibestAttention,
   type VibestIssue,
   type VibestIssueStatus,
   openIssueCount,
 } from "@vibest/state/project-focus"
-import { activeProjectMember, type ProjectGroup } from "@vibest/state/project-groups"
+import { activeProjectMember, type ProjectGroup, type ProjectMember } from "@vibest/state/project-groups"
 import {
   MODS_OUTDATED,
   REFUSED,
   sessionKey,
   type VibestEnvironment,
   type VibestSession,
+  type WatchedState,
 } from "@vibest/state/vibest-model"
-import { emptyState } from "@vibest/state/watch-state"
+import { applyLists, emptyState, withInventory } from "@vibest/state/watch-state"
 import { describe, expect, it } from "vitest"
 
 import { type IssueLinks, type IssueFilter, IssueDetails, issueResults, artifactHeading } from "./issue-data.ts"
@@ -129,9 +128,17 @@ describe("panel-data", () => {
 
     expect(
       issueResults(issues, links, filter).groups.map(
-        (g) => `${g.status}:${g.rows.map((t) => t.issue.number).join(",")}`,
+        (g) => `${g.status}:${g.folded ? `${g.count} folded` : g.rows.map((t) => t.issue.number).join(",")}`,
       ),
-    ).toEqual(["in_review:3", "blocked:5", "in_progress:4,8", "todo:6", "backlog:2", "done:1", "canceled:7"])
+    ).toEqual([
+      "in_review:3",
+      "blocked:5",
+      "in_progress:4,8",
+      "todo:6",
+      "backlog:2",
+      "done:1 folded",
+      "canceled:1 folded",
+    ])
     expect(openIssueCount(issues)).toBe(6)
   })
 
@@ -242,31 +249,45 @@ describe("panel-data", () => {
     expect(groups.find((g) => g.status === "canceled")?.rows[0]?.title.matches[0]?.index).toBe(1)
   })
 
-  it("reads a project, on this machine or another, only from a live watch that lists it there", () => {
+  describe("mayRead", () => {
     const [local, remote] = group.members
-    const now = 1_000_000
-    const lease = { owner: "a", at: now }
-    const live = { ...emptyState(""), projects: [local!.project, remote!.project] }
 
-    expect(mayRead(live, lease, local!, now - 1, now)).toBe(true)
-    expect(mayRead(live, lease, remote!, now - 1, now)).toBe(true)
-    expect(mayRead({ ...live, projects: [remote!.project] }, lease, local!, now - 1, now)).toBe(false)
-    expect(mayRead({ ...live, projects: [local!.project] }, lease, remote!, now - 1, now)).toBe(false)
-  })
+    const inventory = (status: VibestEnvironment["status"]) =>
+      withInventory(
+        { ...emptyState("Connecting…"), localEnvironmentId: LOCAL, projects: [local!.project, remote!.project] },
+        { environmentId: LOCAL, data: [environmentOf(MINI, "mac-mini", status)] },
+      )
 
-  it("reads nothing from a state the watch has not delivered: connecting, disconnected, or left by an earlier run", () => {
-    const [local] = group.members
-    const now = 1_000_000
-    const lease = { owner: "a", at: now }
-    const cached = { ...emptyState(""), projects: [local!.project] }
+    const answered = (state: WatchedState, member: ProjectMember, projects = [member.project.project]) =>
+      applyLists(state, member.environmentId, { projects, sessions: [], statuses: [], harnesses: [] }, 1)
 
-    expect(mayRead({ ...cached, note: "Connecting…" }, lease, local!, now - 1, now)).toBe(false)
-    expect(mayRead({ ...cached, note: "Not connected to vibest" }, lease, local!, now - 1, now)).toBe(false)
-    expect(mayRead({ ...cached, note: MODS_OUTDATED }, lease, local!, now - 1, now)).toBe(false)
-    expect(mayRead({ ...cached, note: REFUSED }, lease, local!, now - 1, now)).toBe(false)
-    expect(mayRead(cached, null, local!, now - 1, now)).toBe(false)
-    expect(mayRead(cached, { owner: "a", at: now - 10 * 60_000 }, local!, now - 1, now)).toBe(false)
-    expect(mayRead(cached, { owner: "a", at: now - 5_000 }, local!, now - 1_000, now)).toBe(false)
+    it.each([
+      ["this Mac", local!, remote!],
+      ["the other machine", remote!, local!],
+    ])("reads a project on another machine once both have answered, %s first", (_name, first, second) => {
+      const once = answered(inventory("connected"), first)
+      const both = answered(once, second)
+
+      expect(mayRead(once, once.harnesses, remote!)).toBe(false)
+      expect(mayRead(both, both.harnesses, remote!)).toBe(true)
+      expect(mayRead(both, both.harnesses, local!)).toBe(true)
+    })
+
+    it("asks a machine that cannot be reached, so the panel says it could not load", () => {
+      const live = answered(inventory("unreachable"), local!)
+
+      expect(mayRead(live, live.harnesses, remote!)).toBe(true)
+    })
+
+    it("reads nothing for a project its machine does not list, or while the watch has a note", () => {
+      const live = answered(answered(inventory("connected"), local!), remote!)
+      const gone = answered(live, local!, [])
+
+      expect(mayRead(gone, gone.harnesses, local!)).toBe(false)
+
+      for (const note of ["Connecting…", "Not connected to vibest", MODS_OUTDATED, REFUSED])
+        expect(mayRead({ ...live, note }, live.harnesses, local!)).toBe(false)
+    })
   })
 
   it("returns only disconnected machines that belong to the selected project group", () => {
@@ -306,19 +327,6 @@ describe("reloading a project's issues", () => {
     updatedAt: 0,
   }
 
-  const item: VibestAttention = {
-    environmentId: LOCAL,
-    attentionId: Attention.ID.make("att_000000000001AttentionAtten"),
-    projectId: "p",
-    sessionId: null,
-    issueId: null,
-    summary: "s",
-    ui: null,
-    createdAt: 0,
-    updatedAt: 0,
-    resolvedAt: null,
-  }
-
   const empty: ProjectBundle = {
     memberKey: "local:p",
     directory: "/d",
@@ -326,7 +334,6 @@ describe("reloading a project's issues", () => {
     loading: true,
     issues: [],
     loadFailed: false,
-    attention: [],
     info: null,
     notes: null,
     loadedAt: 0,
@@ -340,41 +347,33 @@ describe("reloading a project's issues", () => {
   })
 
   it("lets the overview speak once the shown project's issues are loaded", () => {
-    const shown = loadedBundle(empty, { issues: [], attention: [], info: null, notes: null }, 5)
+    const shown = loadedBundle(empty, { issues: [], info: null, notes: null }, 5)
 
     expect(overviewUnknown(here!, shown)).toBe("")
     expect(overviewUnknown(here!, { ...shown, loading: true })).toBe("")
   })
 
-  it("says the issues could not be loaded instead of claiming nothing needs the person", () => {
-    const shown = loadedBundle(empty, { issues: [], attention: [], info: null, notes: null }, 5)
+  it("lets the overview show what is known when the issues could not be loaded", () => {
+    const shown = loadedBundle(empty, { issues: [], info: null, notes: null }, 5)
 
-    expect(overviewUnknown(here!, failedBundle(empty))).toBe("Couldn't load issues")
-    expect(overviewUnknown(here!, failedBundle(shown))).toBe("Couldn't load issues")
+    expect(overviewUnknown(here!, failedBundle(empty))).toBe("")
+    expect(overviewUnknown(here!, failedBundle(shown))).toBe("")
   })
 
   it("waits for a project on another machine like one here", () => {
     expect(overviewUnknown(elsewhere!, null)).toBe("Loading…")
-    expect(
-      overviewUnknown(elsewhere!, loadedBundle(empty, { issues: [], attention: [], info: null, notes: null }, 5)),
-    ).toBe("")
+    expect(overviewUnknown(elsewhere!, loadedBundle(empty, { issues: [], info: null, notes: null }, 5))).toBe("")
   })
 
   it("says no project is selected when none is", () => {
     expect(overviewUnknown(null, null)).toBe("No vibest project selected.")
   })
 
-  it("keeps the shown issues, attention and notes when a reload fails", () => {
-    const shown = loadedBundle(empty, { issues: [issue], attention: [item], info: null, notes: "# Notes" }, 5)
+  it("keeps the shown issues and notes when a reload fails", () => {
+    const shown = loadedBundle(empty, { issues: [issue], info: null, notes: "# Notes" }, 5)
     const failed = failedBundle({ ...shown, loading: true })
 
-    expect([failed.issues, failed.attention, failed.notes, failed.loadFailed, failed.loading]).toEqual([
-      [issue],
-      [item],
-      "# Notes",
-      true,
-      false,
-    ])
+    expect([failed.issues, failed.notes, failed.loadFailed, failed.loading]).toEqual([[issue], "# Notes", true, false])
   })
 })
 
@@ -383,15 +382,14 @@ it("keeps empty columns and folds them and closed issues until shown", () => {
   const { groups } = issueResults(issues, links, { ...filter, view: "board" })
   expect(groups.filter((g) => g.rows.length).map((g) => [g.status, g.rows.map((row) => row.issue.number)])).toEqual([
     ["todo", [2]],
-    ["done", [1, 3]],
   ])
-  expect(groups.filter((g) => g.folded).map((g) => g.status)).toEqual([
-    "in_review",
-    "blocked",
-    "in_progress",
-    "backlog",
-    "done",
-    "canceled",
+  expect(groups.filter((g) => g.folded).map((g) => [g.status, g.count])).toEqual([
+    ["in_review", 0],
+    ["blocked", 0],
+    ["in_progress", 0],
+    ["backlog", 0],
+    ["done", 2],
+    ["canceled", 0],
   ])
 
   const shown = issueResults(issues, links, {
@@ -400,7 +398,9 @@ it("keeps empty columns and folds them and closed issues until shown", () => {
     flipped: new Set(["column-done", "column-todo"]),
   })
 
-  expect(shown.groups.filter((g) => !g.folded).map((g) => g.status)).toEqual(["done"])
+  expect(shown.groups.filter((g) => !g.folded).map((g) => [g.status, g.rows.map((row) => row.issue.number)])).toEqual([
+    ["done", [1, 3]],
+  ])
 })
 
 describe("focusCardTarget", () => {
@@ -425,7 +425,6 @@ describe("a remote project's open panel", () => {
     loading: false,
     issues: [issue],
     loadFailed: false,
-    attention: [],
     info: {
       directory: "/remote/vibest/.vibest",
       preferences: "preferences.md",

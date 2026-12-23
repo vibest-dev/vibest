@@ -13,8 +13,7 @@ import {
   type VibestIssue,
 } from "@vibest/state/project-focus"
 import { type ProjectGroup, type ProjectMember, projectGroups } from "@vibest/state/project-groups"
-import type { VibestEnvironment, VibestSession } from "@vibest/state/vibest-model"
-import { watchState } from "@vibest/state/watch-state"
+import { isDisconnected, type VibestEnvironment, type VibestSession } from "@vibest/state/vibest-model"
 import { useMemo } from "react"
 
 import type { VibestAutomation } from "./api.ts"
@@ -24,7 +23,7 @@ import { attentionKey, automationsKey, issuesKey } from "./queries.ts"
 export const useGroups = (): readonly ProjectGroup[] => {
   const state = useLive((s) => s)
 
-  return useMemo(() => projectGroups(watchState(state)), [state])
+  return useMemo(() => projectGroups(state), [state])
 }
 
 export const memberOf = (group: ProjectGroup, projectId: string, environmentId?: string): ProjectMember | undefined =>
@@ -261,6 +260,7 @@ export const useAutomations = (): { readonly loading: boolean; readonly automati
     queries: environments.map((environmentId) => ({
       queryKey: automationsKey(environmentId),
       queryFn: () => api.automations(environmentId),
+      gcTime: Number.POSITIVE_INFINITY,
     })),
     combine: (results) => ({
       loading: results.some((r) => r.isPending),
@@ -268,6 +268,9 @@ export const useAutomations = (): { readonly loading: boolean; readonly automati
     }),
   })
 }
+
+export const useDisconnected = (environmentId: string): boolean =>
+  useLive((state) => isDisconnected(state, environmentId))
 
 export const usePause = () => {
   const { api, notify } = useApp()

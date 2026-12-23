@@ -25,7 +25,8 @@ import { findNode, panelMode, RIGHT_STACK } from "../../shared/layout-tree.ts"
 import { lightsShown, liveLayout } from "../../shared/live-layout.ts"
 import { openMenu } from "../../shared/menu-overlay.ts"
 import { EDGE, LIGHTS_INSET } from "../../shared/metrics.ts"
-import { markPanelClosedNow, setPanelFocus } from "../../shared/panel-focus.ts"
+import { pressedBelow } from "../../shared/panel-focus-state.ts"
+import { clearPanelFocus, markPanelClosedNow, setPanelFocus } from "../../shared/panel-focus.ts"
 import { isPanelTab, panelChild, type PanelItem, type PanelState, visibleDoc } from "../../shared/panel-state.ts"
 import {
   activePanelTab,
@@ -57,7 +58,6 @@ import { BAR_PAD } from "../../shared/sidebar-toggle.ts"
 import { BODY, META } from "../../shared/text-size.ts"
 import { type Theme, themeColors } from "../../shared/theme-colors.ts"
 import { cardTab, MENU_PAD, MENU_ROW_H, TAB_HEIGHT } from "../../shared/tokens.ts"
-import { WatchOwner } from "../../shared/vibest-source.ts"
 
 const CLOSE_SLOT = 16
 
@@ -110,22 +110,15 @@ export default class PanelTabs extends View {
   scroll: ScrollHandle
   selection = ""
   stripWidth = Number.POSITIVE_INFINITY
-  watch?: WatchOwner
   page = new ProjectPage()
 
   init(_props: Record<string, never>, cx: AsyncContext): void {
     this.handle = cx.focus_handle()
     this.scroll = ScrollHandle.new()
-
-    if (!checking() && panelMode(liveLayout()) === "panel") {
-      this.watch = new WatchOwner()
-      this.watch.start(cx)
-    }
   }
 
   close(): void {
     this.delay?.cancel()
-    this.watch?.release()
     this.scroll.release()
     setPanelFocus("panel-tabs", false)
     this.handle.release()
@@ -299,7 +292,10 @@ export default class PanelTabs extends View {
       .id("panel-tab-space")
       .on_mouse_move((event, cx) => {
         this.pointer = event.local_position.x / Number(settings().zoom ?? 1)
-        cx.notify()
+
+        const { hovered } = panelTabStrip(this.stripWidth, tabs.length, this.scroll.offset().x, null, this.pointer)
+
+        if (hovered !== this.hovered) cx.notify()
       })
       .on_scroll_wheel((event, cx) => {
         if (event.local_position) this.pointer = event.local_position.x / Number(settings().zoom ?? 1)
@@ -440,6 +436,10 @@ export default class PanelTabs extends View {
       .on_mouse_down("left", (_e, cx) => {
         this.focusPanel()
         cx.notify()
+      })
+      .on_mouse_down_out((e) => {
+        if (!chat && pressedBelow(e.local_position, e.bounds)) setPanelFocus("panel", true)
+        else clearPanelFocus()
       })
       .on_key_down((e, cx) => {
         if (e.keystroke !== "cmd-w") return

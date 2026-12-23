@@ -1,10 +1,11 @@
 import fs from "node:fs"
 import path from "node:path"
 
+import { CLI_OUTPUTS } from "@vibest/schema/cli-output"
+import { Schema } from "effect"
 import { OpenApi } from "effect/http-api"
 
 import { VibestApi } from "../src/api.ts"
-import { Output } from "../src/output.ts"
 import { GO_ERRORS, renderErrorSamples } from "./error-samples.ts"
 import { GO_ENDPOINTS, GO_PROTOCOL, GO_TYPES, renderGoEndpoints, renderGoProtocol, renderGoTypes } from "./gen-go.ts"
 
@@ -16,12 +17,23 @@ export { GO_ENDPOINTS, GO_ERRORS, GO_PROTOCOL, GO_TYPES }
 
 export const render = () => `${JSON.stringify(OpenApi.fromApi(VibestApi), null, 2)}\n`
 
+const cliOutputSchemas = () => {
+  const documents = Object.entries(CLI_OUTPUTS).map(
+    ([name, schema]) => [name, Schema.toJsonSchemaDocument(schema, { onExcessProperty: "error" })] as const,
+  )
+
+  return {
+    $defs: Object.fromEntries(documents.flatMap(([, document]) => Object.entries(document.definitions))),
+    outputs: Object.fromEntries(documents.map(([name, document]) => [name, document.schema])),
+  }
+}
+
 export const renderGo = () => ({
   types: renderGoTypes(),
   endpoints: renderGoEndpoints(JSON.parse(render())),
   protocol: renderGoProtocol(),
   errors: renderErrorSamples(),
-  outputSchemas: `${JSON.stringify(Output.schemaDocument(JSON.parse(render())), null, 2)}\n`,
+  outputSchemas: `${JSON.stringify(cliOutputSchemas(), null, 2)}\n`,
 })
 
 if (import.meta.main) {

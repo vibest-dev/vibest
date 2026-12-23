@@ -2,7 +2,7 @@ import net from "net"
 
 import type { Project } from "@vibest/schema/project"
 import { projectNotesPath } from "@vibest/schema/project-folder"
-import type { VibestAttention, VibestIssue, VibestIssueStatus } from "@vibest/state/project-focus"
+import type { VibestIssue, VibestIssueStatus } from "@vibest/state/project-focus"
 import {
   type HarnessList,
   type SessionRef,
@@ -10,19 +10,11 @@ import {
   type SessionReply,
   type VibestState,
 } from "@vibest/state/vibest-model"
-import {
-  harnessListsOf,
-  issuesOf,
-  type Lists,
-  pendingEnvironments,
-  placed,
-  repliesOf,
-  viewOf,
-  watchState,
-} from "@vibest/state/watch-state"
+import { harnessListsOf, issuesOf, type Lists, placed, repliesOf, viewOf } from "@vibest/state/watch-state"
 import type { AsyncContext } from "gpui-kit"
 import { appHome, home, readTextFile, setShared, shared, terminals } from "herdr"
 
+import { leadingInHc } from "./hc-tabs.ts"
 import { httpClient } from "./http-client.ts"
 import type { HubAutomation, HubLists } from "./hub-data.ts"
 import { refusalFrom, VibestdError } from "./refusal.ts"
@@ -38,8 +30,6 @@ import {
   STATE,
   VibestFeed,
 } from "./vibest-feed.ts"
-import { SIGNAL } from "./view-state-slots.ts"
-import { LEASE_MS, leaseStep, parseLease, type WatchLease } from "./watch-lease.ts"
 
 interface FeedConfig {
   readonly home?: string
@@ -123,7 +113,6 @@ export const attentionUi = async (
 
 export interface ProjectSnapshot {
   readonly issues: VibestIssue[]
-  readonly attention: VibestAttention[]
   readonly info: Project.Folder | null
   readonly notes: string | null
 }
@@ -175,9 +164,8 @@ export const projectSnapshot = async (
   environmentId: string,
   machine: string | null | undefined,
 ): Promise<ProjectSnapshot> => {
-  const [issues, attention, info] = await Promise.all([
+  const [issues, info] = await Promise.all([
     projectIssues(projectId, environmentId),
-    everyPage((cursor) => call("attention.list", { query: { limit: "500", cursor }, projectId, environmentId })),
     call("project.current", { projectId, environmentId }),
   ])
 
@@ -186,7 +174,7 @@ export const projectSnapshot = async (
       ? null
       : await readTextFile(projectNotesPath(info.directory), { on: machine })
 
-  return { issues, attention: attention.map((item) => ({ ...item, environmentId })), info, notes }
+  return { issues, info, notes }
 }
 
 const LIMIT = "500"
@@ -225,8 +213,6 @@ const lists = async (environmentId: string, local: boolean): Promise<Lists & Hub
   }
 }
 
-const LEASE = SIGNAL.watchLease
-
 const sessionTerminals = (): ReadonlyMap<string, string> =>
   new Map(terminals().flatMap((t) => (t.labels?.["vibest.session"] ? [[t.labels["vibest.session"], t.address]] : [])))
 
@@ -260,7 +246,7 @@ export class SharedVibestState {
 
     if (raw !== this.raw) {
       this.raw = raw
-      this.value = viewOf(raw, CONNECTING)
+      this.value = leadingInHc(viewOf(raw, CONNECTING))
     }
 
     return placed(this.value, sessionTerminals())
@@ -298,59 +284,12 @@ export class SharedVibestState {
 
     return this.replyList
   }
-
-  get lease(): WatchLease | null {
-    return parseLease(String(shared(LEASE) ?? ""))
-  }
 }
 
-export class WatchOwner {
-  id = `${Date.now()}-${Math.random()}`
-  feed = new VibestFeed(host, () => this.renew())
-  seen = new SharedVibestState()
-  owning = false
+export const startFeed = (cx: AsyncContext): VibestFeed => {
+  const feed = new VibestFeed(host)
 
-  get state(): VibestState {
-    return watchState(this.owning ? placed(this.feed.state, sessionTerminals()) : this.seen.state)
-  }
+  feed.start(cx)
 
-  get pendingEnvironments(): ReadonlySet<string> | null {
-    return this.owning
-      ? pendingEnvironments(this.feed.state, this.feed.state.harnesses)
-      : pendingEnvironments(this.seen.state, this.seen.harnesses)
-  }
-
-  start(cx: AsyncContext): void {
-    this.step(cx)
-    cx.timer.every(LEASE_MS, (tick) => this.step(tick))
-  }
-
-  release(): void {
-    if (!this.owning) return
-
-    this.owning = false
-    this.feed.stop()
-    setShared(LEASE, "")
-  }
-
-  renew(): void {
-    if (this.owning) setShared(LEASE, JSON.stringify({ owner: this.id, at: Date.now() }))
-  }
-
-  step(cx: AsyncContext): void {
-    const now = Date.now()
-    const step = leaseStep(parseLease(String(shared(LEASE) ?? "")), this.id, this.owning, now)
-
-    if (step === "yield") {
-      this.owning = false
-      this.feed.stop()
-    }
-
-    if (step === "take" || step === "keep") setShared(LEASE, JSON.stringify({ owner: this.id, at: now }))
-
-    if (step === "take" && !this.owning) {
-      this.owning = true
-      this.feed.start(cx)
-    }
-  }
+  return feed
 }

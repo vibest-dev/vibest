@@ -211,7 +211,7 @@ const heading = (t: Theme, g: IssueGroup, ui: InspectorUi): Element => {
     .gap(INLINE_GAP)
     .items_center()
     .rounded(RADIUS)
-    .bg(t.hover)
+    .when(!board || g.folded, (el) => el.bg(t.hover))
     .text_size(SECTION)
     .hover((s) => s.bg(hoverFill(t)))
     .cursor_pointer()
@@ -219,7 +219,7 @@ const heading = (t: Theme, g: IssueGroup, ui: InspectorUi): Element => {
     .when(!board, (el) => el.child(chevron(!g.folded).text_color(t.dim)))
     .child(statusIcon(t, g.status))
     .child(div().font_semibold().text_color(t.foreground).child(issueLabel(g.status)))
-    .child(readable("count", String(g.rows.length)).text_size(META).text_color(t.dim))
+    .child(readable("count", String(g.count)).text_size(META).text_color(t.dim))
     .when(board && !g.folded, (el) =>
       el.child(div().flex_1()).child(svg("mods/vibest-agents/eye.svg").size(CHROME_ICON).text_color(t.muted)),
     )
@@ -414,7 +414,7 @@ export const issuesBody = (
 
   body.child(toolbar(t, ui))
 
-  if (!groups.some((g) => g.rows.length)) return body.child(readable("no-hits", "No matching issues"))
+  if (!groups.some((g) => g.count)) return body.child(readable("no-hits", "No matching issues"))
 
   return body.child(ui.issueFilter.view === "board" ? board(t, groups, ui, active) : list(t, groups, ui, active))
 }

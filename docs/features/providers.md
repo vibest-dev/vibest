@@ -15,9 +15,10 @@ with comments and trailing commas, the same file as every other key). Vibest app
 other `settings` key (such as `baseURL`). OpenCode fields it does not read are named and ignored, and the value is not
 shown: provider `compatibility`; model `family`, `name`, `releaseDate`, `capabilities`, `variants`, `cost` and `limit`;
 compatibility other than `mediaInput`; and settings `timeout`, `headerTimeout`, `chunkTimeout`, `compaction`, `cache`,
-`transport`, `encoding` and `tls`. A `providers` value that does not decode is an
-error from `vibest auth ls` and does not discard the file's other keys or rewrite `vibest.json`. vibestd
-downloads the catalog only when a call needs it, keeps it in `~/.vibest/cache/models-dev.json` for five minutes
+`transport`, `encoding` and `tls`. A `providers` value that does not decode is a
+problem in `vibest doctor` and an error from `experimental.generate.decisions`; `vibest auth` goes on with the last valid
+value, so signing in to an MCP server or another provider works. It does not discard the file's other keys or rewrite
+`vibest.json`. vibestd downloads the catalog only when a call needs it, keeps it in `~/.vibest/cache/models-dev.json` for five minutes
 (revalidating with its ETag after that), and runs no refresh loop. Working means two lists within five minutes fetch the
 catalog once, and a catalog provider shows a key method and its environment variables.
 

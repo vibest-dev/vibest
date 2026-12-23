@@ -1,4 +1,4 @@
-import { run, setShared, shared } from "herdr"
+import { run, setShared, shared, window } from "herdr"
 
 import {
   findNode,
@@ -8,11 +8,15 @@ import {
   RIGHT_PANEL,
   RIGHT_STACK,
   toggledPanelMode,
+  WORKSPACE,
 } from "./layout-tree.ts"
 import { liveLayout } from "./live-layout.ts"
 import type { PanelFile } from "./panel-file.ts"
+import { keepsPanelFocus } from "./panel-focus-state.ts"
+import { clearPanelFocus } from "./panel-focus.ts"
 import {
   closeItem,
+  isInspectorTab,
   keepOnly,
   openItem,
   type PanelItem,
@@ -29,7 +33,7 @@ export type { InspectorTab, PanelTab } from "./panel-tab-list.ts"
 
 export const readPanel = (key = panelProject().key): PanelState => projectPanel(viewState.panels.get(), key)
 
-export const issuesShownAt = (): number => Number(shared(SIGNAL.issuesShownAt) ?? 0)
+export const panelShownAt = (): number => Number(shared(SIGNAL.panelShownAt) ?? 0)
 
 export const updatePanel = (patch: Partial<PanelState>, key = panelProject().key): void => {
   viewState.panels.setIfChanged(patchPanel(viewState.panels.get(), key, patch))
@@ -37,13 +41,21 @@ export const updatePanel = (patch: Partial<PanelState>, key = panelProject().key
 
 export const FILE_CHILD = "files"
 
-export const panelShows = (child: string): boolean => {
+export const panelOpen = (child: string): boolean => {
   const root = liveLayout()
 
-  return findNode(root, RIGHT_PANEL)?.hidden !== true && findNode(root, RIGHT_STACK)?.active === child
+  return (
+    findNode(root, WORKSPACE)?.active === "project-view" &&
+    findNode(root, RIGHT_PANEL)?.hidden !== true &&
+    findNode(root, RIGHT_STACK)?.active === child
+  )
 }
 
+export const panelShows = (child: string): boolean => Boolean(window()?.visible) && panelOpen(child)
+
 export const setPanelMode = (mode: PanelMode): void => {
+  if (!keepsPanelFocus(mode)) clearPanelFocus()
+
   const root = liveLayout()
 
   for (const [id, visible] of Object.entries(panelVisibility(mode))) {
@@ -54,7 +66,7 @@ export const setPanelMode = (mode: PanelMode): void => {
 export const togglePanel = (): void => setPanelMode(toggledPanelMode(panelMode(liveLayout())))
 
 const showItem = (item: PanelItem, keep = false): void => {
-  if (item === "issues") setShared(SIGNAL.issuesShownAt, String(Date.now()))
+  if (isInspectorTab(item)) setShared(SIGNAL.panelShownAt, String(Date.now()))
   updatePanel(openItem(readPanel(), item, keep))
 
   if (panelMode(liveLayout()) === "chat") setPanelMode("panel")

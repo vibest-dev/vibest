@@ -7,7 +7,6 @@ import { environmentPlace, type WatchedState } from "../src/vibest-model.ts"
 import {
   applyEvent,
   emptyState,
-  firstDelivery,
   harnessListsOf,
   issuesOf,
   type Item,
@@ -16,13 +15,11 @@ import {
   type ListRead,
   type Lists,
   listsRead,
-  leading,
   placed,
   published,
   repliesOf,
   RECENT_REPLIES,
   viewOf,
-  watchState,
   withInventory,
 } from "../src/watch-state.ts"
 
@@ -215,6 +212,16 @@ describe("events after the lists", () => {
     ).toBe("fix/a, main")
   })
 
+  it("leaves the projects as they are when a session changes or goes", () => {
+    const client = ready()
+    const { projects } = client.state
+
+    client.deliver(event("session.updated", `{"session":${JSON.stringify(SESSION("renamed"))}}`))
+    expect(client.state.projects).toBe(projects)
+    client.deliver(event("session.removed", '{"sessionId":"s1","projectId":"p1"}'))
+    expect(client.state.projects).toBe(projects)
+  })
+
   it("keeps a session's observed status when its row updates, and drops removed ones by id and machine", () => {
     const client = ready().deliver(event("session.updated", `{"session":${JSON.stringify(SESSION("renamed"))}}`))
 
@@ -364,53 +371,6 @@ describe("events after the lists", () => {
     }).toEqual(ready().state)
     expect(viewOf("", "Connecting…")).toMatchObject({ projects: [], note: "Connecting…" })
     expect(harnessListsOf("")).toEqual([])
-  })
-
-  it("knows the first answered read of a connection from every later change", () => {
-    const connecting = emptyState("Connecting…")
-    const snap = ready().state
-
-    expect(firstDelivery(connecting, snap)).toBe(true)
-    expect(firstDelivery(snap, snap)).toBe(false)
-    expect(firstDelivery(connecting, connecting)).toBe(false)
-    expect(firstDelivery(snap, { ...snap, note: "Reconnecting to vibest…" })).toBe(false)
-  })
-})
-
-describe("leading", () => {
-  it("lets a session whose parent exited or was archived lead its own tree", () => {
-    const root = sessionOf({ sessionId: "root", address: "t1r" })
-    const child = sessionOf({ sessionId: "child", parentSessionId: "root", address: "t1r" })
-    const orphan = sessionOf({ sessionId: "orphan", parentSessionId: "root", environmentId: MINI, address: "mini/t1r" })
-
-    expect(leading([root, child, orphan]).map((s) => [s.session.sessionId, s.parent])).toEqual([
-      ["root", null],
-      ["child", "root"],
-      ["orphan", null],
-    ])
-  })
-
-  it("lets a running session lead when its parent is still listed but has exited", () => {
-    const base = ready().state
-
-    const sessions = [
-      sessionOf({ sessionId: "root", projectId: "p1", address: null }),
-      sessionOf({ sessionId: "child", projectId: "p1", parentSessionId: "root", address: "t1r" }),
-      sessionOf({ sessionId: "kept", projectId: "p1", parentSessionId: "archived", address: "t1r" }),
-    ]
-
-    const shown = watchState({ ...base, sessions })
-
-    expect(shown.sessions.map((s) => [s.session.sessionId, s.parent])).toEqual([
-      ["root", null],
-      ["child", null],
-      ["kept", null],
-    ])
-    expect(watchState(shown).sessions.map((s) => s.parent)).toEqual(shown.sessions.map((s) => s.parent))
-    expect(
-      viewOf(published({ ...base, sessions }).view, "").sessions.map((s) => [s.session.sessionId, s.parent]),
-    ).toEqual(shown.sessions.map((s) => [s.session.sessionId, s.parent]))
-    expect(projectGroups(shown).flatMap((g) => g.tops.map((s) => s.session.sessionId))).toEqual(["child", "kept"])
   })
 })
 

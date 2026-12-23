@@ -9,9 +9,7 @@ use vibest_api::types::{
 };
 
 use crate::harness::{harness_changed, harnesses_connected, without_harness_list};
-use crate::model::{
-    AgentStatus, IssueUpdate, Project, Session, SessionReply, TurnReply, Watched, running_in_hc, session_key,
-};
+use crate::model::{AgentStatus, IssueUpdate, Project, Session, SessionReply, TurnReply, Watched};
 
 pub const RECONNECTING: &str = "Reconnecting to vibest…";
 pub const RECENT_ISSUES: usize = 100;
@@ -109,16 +107,6 @@ fn upsert_project(list: &mut Vec<Project>, project: &ProjectInfo, environment_id
     });
 }
 
-fn touch(state: &mut Watched, project_id: &str, environment_id: &str, now: i64) {
-    for p in state
-        .projects
-        .iter_mut()
-        .filter(|p| p.id() == project_id && p.environment_id == environment_id)
-    {
-        p.changed_at = now;
-    }
-}
-
 fn without_environment(state: &mut Watched, environment_id: &str) {
     without_harness_list(state, environment_id);
     state.projects.retain(|p| p.environment_id != environment_id);
@@ -210,7 +198,6 @@ pub fn apply_event(state: &mut Watched, event: &Event, now: i64) -> bool {
         Event::ProjectUpdated(e) => upsert_project(&mut state.projects, &e.data.project, &e.environment_id, now),
         Event::SessionUpdated(e) => {
             let s = &e.data.session;
-            touch(state, &s.project_id, &s.environment_id, now);
             if gone(s) {
                 state.sessions.retain(|each| !each.is(&s.environment_id, &s.session_id));
             } else {
@@ -224,7 +211,6 @@ pub fn apply_event(state: &mut Watched, event: &Event, now: i64) -> bool {
         }
         Event::SessionStatus(e) => with_status(&mut state.sessions, &e.data.status),
         Event::SessionRemoved(e) => {
-            touch(state, &e.data.project_id, &e.environment_id, now);
             state.sessions.retain(|s| !s.is(&e.environment_id, &e.data.session_id));
         }
         Event::ProjectRemoved(e) => {
@@ -443,31 +429,6 @@ pub fn lists_read(state: &mut Watched, read: &ListRead, lists: &Lists, held: &[E
     apply_lists(state, &read.environment_id, lists, now);
     for event in held {
         apply_event(state, event, now);
-    }
-}
-
-/// Sessions whose parent is not running in hc lead their own tree.
-pub fn leading(sessions: &[Session]) -> Vec<Session> {
-    let holding: HashSet<String> = sessions.iter().filter(|s| running_in_hc(s)).map(Session::key).collect();
-    sessions
-        .iter()
-        .map(|s| {
-            let mut s = s.clone();
-            if s.parent
-                .as_ref()
-                .is_some_and(|parent| !holding.contains(&session_key(s.environment_id(), parent)))
-            {
-                s.parent = None;
-            }
-            s
-        })
-        .collect()
-}
-
-pub fn watch_state(state: &Watched) -> Watched {
-    Watched {
-        sessions: leading(&state.sessions),
-        ..state.clone()
     }
 }
 

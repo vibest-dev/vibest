@@ -1,4 +1,5 @@
 import type { ArchiveOutcome } from "@vibest/schema/archive"
+import type { Forbidden } from "@vibest/schema/error"
 import type { Actor } from "@vibest/schema/event"
 import type { Issue } from "@vibest/schema/issue"
 import type { SessionRefused, PluginsNotActive } from "@vibest/schema/plugin"
@@ -90,6 +91,7 @@ export interface Interface {
     | SessionNotFound
     | AmbiguousSession
     | LinkRefused
+    | Forbidden
     | Issue.IssueNotFound
     | Issue.AmbiguousIssue
   >
@@ -119,6 +121,7 @@ export interface Interface {
   readonly get: (id: SessionSchema.Id) => Effect.Effect<SessionSchema.Info, SessionNotFound>
   readonly result: (id: SessionSchema.Id) => Effect.Effect<SessionSchema.Result, SessionNotFound>
   readonly status: (id: SessionSchema.Id) => Effect.Effect<SessionSchema.Status, SessionNotFound>
+  readonly lastStatus: (id: SessionSchema.Id) => Effect.Effect<SessionSchema.Status | undefined>
   readonly statuses: (filter?: SessionFilter) => Effect.Effect<SessionSchema.Statuses>
   readonly read: (
     id: SessionSchema.Id,
@@ -133,7 +136,7 @@ export interface Interface {
     process?: number,
     newTurn?: boolean,
   ) => Effect.Effect<number | undefined>
-  readonly refused: (id: SessionSchema.Id, ids: ReadonlyArray<number>) => Effect.Effect<void>
+  readonly refused: (id: SessionSchema.Id, ids: ReadonlyArray<number>, draft?: boolean) => Effect.Effect<void>
   readonly inMemory: Effect.Effect<{
     readonly tracked: number
     readonly locks: number
@@ -150,7 +153,7 @@ export const make = Effect.gen(function* () {
   const runtimes = yield* Runtimes.Service
   const sessionLive = yield* SessionLive.Service
   const locks = yield* SessionLocks.Service
-  const { get, result, status, list, statuses } = yield* Infos.Service
+  const { get, result, status, lastStatus, list, statuses } = yield* Infos.Service
   const { send, admit, interrupt, userPrompt, refused } = yield* Delivery.Service
   const reconcile = yield* Reconcile.Service
   const { run, handoff } = yield* Dispatch.Service
@@ -191,6 +194,7 @@ export const make = Effect.gen(function* () {
     get,
     result,
     status,
+    lastStatus,
     statuses,
     list,
     check: reconcile.check,

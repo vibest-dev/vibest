@@ -236,6 +236,79 @@ func TestUpdateHandlesDevCheckoutFlagConflictAndPinnedHTTPInstallFlows(t *testin
 	}
 }
 
+func TestUpgradeToInstallsExactlyThatVersion(t *testing.T) {
+	version := testVersion(t)
+	h := harnessWithHomeAndWorkdir(t)
+	for to, reason := range map[string]string{"998.0.0": "was not installed by npm or install.sh", "../latest": "is not a vibest version"} {
+		refused := h.run(t, []string{"upgrade", "--to", to}, "PATH=/usr/bin:/bin")
+		if refused.Code != 1 || !strings.Contains(refused.Stderr, reason) {
+			t.Fatalf("--to %s: %+v", to, refused)
+		}
+	}
+
+	layout := installCurlLayout(t, h.dir, version)
+	archiveName, archive, digest := releaseArchive(t, h.dir, "998", "998.0.0")
+	routes := releaseSource("999.0.0", nil)
+	routes["/releases/download/v998.0.0/"+archiveName] = archive
+	routes["/releases/download/v998.0.0/SHA256SUMS"] = []byte(digest + "  " + archiveName + "\n")
+	call := curlUpdate(t, h, layout, spawnFileServer(t, routes))
+	call.args = []string{"upgrade", "--to", "998.0.0"}
+	if out := call.run(t); out.Code != 0 {
+		t.Fatalf("--to: %+v", out)
+	}
+	if got := readTrimmed(t, filepath.Join(layout.share, "current")); got != "998.0.0" {
+		t.Fatalf("current: %q", got)
+	}
+}
+
+func TestUpgradeToOfAPackageInstallAlsoRestartsTheAgents(t *testing.T) {
+	version := testVersion(t)
+	h := harnessWithHomeAndWorkdir(t)
+	command, err := filepath.EvalSymlinks(h.bin)
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(vibestBin)
+	if err != nil {
+		t.Fatal(err)
+	}
+	bunHome := filepath.Join(h.dir, "bun")
+	installed := filepath.Join(bunHome, "install", "global", "node_modules", "@vibest", "cli", "bin", "vibest")
+	testkit.WriteExecutable(t, installed, string(data))
+	added, handed, next := filepath.Join(h.dir, "added"), filepath.Join(h.dir, "handed"), filepath.Join(h.dir, "next-vibest")
+	testkit.WriteExecutable(t, next, "#!/bin/sh\nif [ \"$1\" = --version ]; then echo 'vibest v998.0.0'; exit 0; fi\necho \"$*\" > "+update.ShellQuote(handed)+"\nexec "+update.ShellQuote(command)+" upgrade --installed-version "+version+" \"$4\"\n")
+	testkit.WriteExecutable(t, filepath.Join(bunHome, "bin", "bun"), "#!/bin/sh\necho \"$*\" > "+update.ShellQuote(added)+"\ncp "+update.ShellQuote(next)+" "+update.ShellQuote(filepath.Join(bunHome, "bin", "vibest"))+"\n")
+	var stopped, restarted atomic.Bool
+	spawnLifecycleRouter(t, h.sock, func(method, route string) (string, string) {
+		switch {
+		case method == "GET" && route == "/api/server/ping" && stopped.Load():
+			return "200 OK", `{"protocol":` + sock.Protocol + `,"version":"` + version + `","pid":2002,"instance":"inst_new","command":[` + sock.JSON(command) + `]}`
+		case method == "GET" && route == "/api/server/ping":
+			return "200 OK", `{"protocol":19,"version":"0.0.0","pid":1001,"instance":"inst_old","command":[` + sock.JSON(installed) + `]}`
+		case method == "POST" && route == "/api/server/stop":
+			stopped.Store(true)
+			return "200 OK", `{"instance":"inst_old"}`
+		case method == "GET" && route == "/api/experimental/agent/outdated?current=true":
+			return "200 OK", `{"data":[{"sessionId":"ses_old1","agent":"general","harness":"pi","integration":"0.0.0","working":false,"blocked":null}],"cursor":{}}`
+		case method == "POST" && route == "/api/experimental/agent/restart":
+			restarted.Store(true)
+			return "204 No Content", ""
+		}
+		return "404 Not Found", "{}"
+	})
+
+	out := invocation{bin: installed, args: []string{"upgrade", "--to", "998.0.0", "--yes"}, dir: h.workdir, env: append(hostEnv(), "VIBEST_HOME="+h.home, "PATH=/usr/bin:/bin")}.run(t)
+	if out.Code != 0 || !stopped.Load() || !restarted.Load() {
+		t.Fatalf("upgrade --to: %+v stopped %t restarted %t", out, stopped.Load(), restarted.Load())
+	}
+	if got := readTrimmed(t, added); !strings.HasPrefix(got, "add -g @vibest/cli@998.0.0 ") {
+		t.Fatalf("installed with: %q", got)
+	}
+	if got := readTrimmed(t, handed); got != "upgrade --installed-version 998.0.0 --yes" {
+		t.Fatalf("handed over with: %q", got)
+	}
+}
+
 func TestUpdateRefusesVersionMismatchWithoutInstalling(t *testing.T) {
 	version := testVersion(t)
 	h := harnessWithHomeAndWorkdir(t)

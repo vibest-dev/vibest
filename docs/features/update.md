@@ -40,7 +40,8 @@ execution takes that message and continues the work, and messages still arrive.
 When the old vibestd refuses to stop, it keeps serving as before and no new vibestd is started. When it stopped but the
 new one did not come up, `vibest upgrade` says so; for an `install.sh` install it rolls back (U16), otherwise it names
 `vibest server start` to start one.
-Database schema changes are applied atomically in one SQLite transaction when the new vibestd starts.
+Database schema changes are applied atomically in one SQLite transaction when the new vibestd starts. The database of
+any release since 0.0.2-beta.17 ends with the tables of a new one (`packages/core/test/released-upgrade.test.ts`).
 
 ## U5. A usage limit fails the execution
 

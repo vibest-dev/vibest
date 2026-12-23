@@ -1,4 +1,5 @@
 import { assert, describe, it } from "@effect/vitest"
+import { VERSION } from "@vibest/cli/fakes/fakes"
 import { IrohNet, RELAY } from "@vibest/cli/fakes/iroh-fakes"
 import { entryOn, failureTag, repoStack } from "@vibest/cli/fakes/machines-fakes"
 import { services } from "@vibest/cli/vibestd/platform.bun"
@@ -10,9 +11,10 @@ import { GENERATION, peerHeaders } from "@vibest/protocol/protocol"
 import { Environment } from "@vibest/schema/environment"
 import { VIA_HEADER, viaOf } from "@vibest/schema/headers"
 import { Layout } from "@vibest/schema/layout"
+import type { Server } from "@vibest/schema/server"
 import { Guests } from "@vibest/server/environment/guests"
 import { Iroh } from "@vibest/server/environment/iroh"
-import { Effect, Exit, FileSystem, Schema } from "effect"
+import { Effect, Exit, Fiber, FileSystem, Schema } from "effect"
 import { HttpClientRequest } from "effect/http"
 import { TestClock } from "effect/testing"
 
@@ -292,7 +294,43 @@ describe("environments added by an invite code", () => {
     }).pipe(Effect.provide(services)),
   )
 
-  it.effect("an agent session can neither invite nor revoke", () =>
+  it.effect("the environment that has the code upgrades this one; nobody here can call server.upgrade", () =>
+    Effect.gen(function* () {
+      const net = new IrohNet()
+      const asked: Array<Server.UpgradeInput> = []
+      const a = yield* stackOn(net)
+
+      const b = yield* repoStack(undefined, {
+        iroh: net.bind,
+        version: "0.0.0-alpha",
+        upgrade: (input) => Effect.sync(() => void asked.push(input)),
+      })
+
+      yield* add(a, (yield* invite(b)).code)
+      const payload = { version: VERSION, restartAgents: false }
+      const refused = yield* Effect.flip(b.cli(b.raw["server.server"]["server.upgrade"]({ payload })))
+      assert.strictEqual(refused._tag, "Forbidden")
+      assert.lengthOf(asked, 0)
+
+      const upgrading = yield* Effect.forkChild(
+        a.cli(
+          a.raw["server.environment"]["environment.upgrade"]({
+            params: { environmentId: b.id },
+            payload: { restartAgents: false },
+          }),
+        ),
+      )
+
+      yield* until(
+        Effect.sync(() => asked.length),
+        (count) => count === 1,
+      )
+      yield* Fiber.interrupt(upgrading)
+      assert.deepStrictEqual(asked, [payload])
+    }).pipe(Effect.provide(services)),
+  )
+
+  it.effect("an agent session can neither invite, revoke nor upgrade", () =>
     Effect.gen(function* () {
       const { a, b } = yield* paired
       const { asEntry } = yield* entryOn(b)
@@ -306,6 +344,15 @@ describe("environments added by an invite code", () => {
         ),
         "Forbidden",
       )
+
+      const upgrade = environments["environment.upgrade"]({
+        params: { environmentId: a.id },
+        payload: { restartAgents: true },
+      })
+
+      const notStarted = yield* Effect.flip(asEntry(upgrade))
+      assert.strictEqual(notStarted._tag, "Forbidden")
+      assert.include(notStarted.message, "only the user may start it")
       assert.lengthOf((yield* listed(b)).guests, 1)
     }).pipe(Effect.provide(services)),
   )

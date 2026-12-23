@@ -2,6 +2,7 @@ import { assert, describe } from "@effect/vitest"
 import { authed } from "@vibest/cli/fakes/fakes"
 import { asCli, asEntry, client, test as rpcTest } from "@vibest/cli/fakes/rpc-helpers"
 import { type TestOptions, type TestServices } from "@vibest/cli/fakes/session"
+import { inboxWithStatus } from "@vibest/cli/fakes/sessions-helpers"
 import { protocolHeaders } from "@vibest/client/client"
 import { withHeaders } from "@vibest/client/unix-http"
 import { executionStateOf } from "@vibest/core/database/rows"
@@ -314,7 +315,7 @@ describe("server.stop over a real unix socket: only vibestd's own operations blo
     "a Send deferred by the drain wakes after a refused Stop, with nothing failed",
     Effect.gen(function* () {
       const repo = yield* makeRepository
-      const { sessionStore, inboxStore, herdr, worker } = yield* idleMainWithWorker(repo, "pi")
+      const { sessionStore, herdr, worker } = yield* idleMainWithWorker(repo, "pi")
       const sessions = yield* Session.Service
       const drain = yield* Drain.Service
       yield* herdr.endExecution(worker)
@@ -327,10 +328,8 @@ describe("server.stop over a real unix socket: only vibestd's own operations blo
       yield* sessions.send(worker, "after reopen")
       assert.isArray(yield* joinAdvancingClock(stopping))
       yield* leave
-      yield* until(inboxStore.inboxWithStatus(worker, "delivering"), (rows) =>
-        rows.some((r) => r.text === "after reopen"),
-      )
-      assert.deepStrictEqual(yield* inboxStore.inboxWithStatus(worker, "failed"), [])
+      yield* until(inboxWithStatus(worker, "delivering"), (rows) => rows.some((r) => r.text === "after reopen"))
+      assert.deepStrictEqual(yield* inboxWithStatus(worker, "failed"), [])
     }),
   )
 
@@ -382,7 +381,7 @@ describe("server.stop over a real unix socket: only vibestd's own operations blo
       const { sessionId } = yield* idleMainWithWorker(repo, "claude")
       const inbox = yield* Inbox.Service
       const drain = yield* Drain.Service
-      yield* (yield* InboxStore.Service).insertNoticeTo(sessionId, "wait")
+      yield* (yield* InboxStore.Service).sendOnce(sessionId, "wait", { type: "vibest" })
       const leave = drain.track("held short operation")
       const stopping = yield* Effect.forkScoped(stopFromCli(repo))
       yield* draining

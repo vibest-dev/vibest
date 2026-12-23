@@ -6,7 +6,7 @@ import { sqlite } from "@vibest/cli/vibestd/sqlite.bun"
 import { Bus } from "@vibest/core/bus"
 import { Database } from "@vibest/core/database/database"
 import { knownMigrations, type Migration, migrations, open } from "@vibest/core/database/migration"
-import { APPLICATION_ID, AUTOMATION_SCHEMA, LOG_SCHEMA, PROJECTION_SCHEMA } from "@vibest/core/database/schema.sql"
+import { APPLICATION_ID } from "@vibest/core/database/schema.sql"
 import { database, session, place, testIdentity, testIdentityLayer } from "@vibest/core/fakes/db"
 import { tempDirectory, projectOf } from "@vibest/core/fakes/directory"
 import { InboxStore } from "@vibest/core/inbox/store"
@@ -202,33 +202,6 @@ describe("Db", () => {
         ids: [...builtIn, "20270101000000_a", "20270102000000_b"],
         marks: ["later_a", "later_b"],
       })
-    }).pipe(Effect.provide(services)),
-  )
-
-  it.effect("a migration that adds an index to the schema runs on a baseline database", () =>
-    Effect.gen(function* () {
-      const file = yield* fileAt(yield* tempDirectory("vibest-migrate-index-"), "vibest.db")
-      yield* open(owner).pipe(Effect.provide(sqlite(file)))
-      const index = "CREATE INDEX project_archive_lookup ON project (archived_at)"
-      const schema = [...LOG_SCHEMA, ...PROJECTION_SCHEMA, ...AUTOMATION_SCHEMA, index]
-      const id = "20270101000000_project_archive_lookup"
-      const ran: Array<string> = []
-
-      const step: Migration = {
-        id,
-        up: (tx) => tx.unsafe(index).pipe(Effect.tap(() => Effect.sync(() => ran.push(id)))),
-      }
-
-      yield* open(owner, [...migrations, step], schema).pipe(Effect.provide(runner(file, [step])))
-      yield* open(owner, [...migrations, step], schema).pipe(Effect.provide(runner(file, [step])))
-      assert.deepStrictEqual(ran, [step.id])
-      assert.deepStrictEqual(
-        yield* Effect.flatMap(
-          SqlClient.SqlClient,
-          (sql) => sql<{ name: string }>`SELECT name FROM sqlite_master WHERE name = 'project_archive_lookup'`,
-        ).pipe(Effect.provide(sqlite(file, knownOf([step])))),
-        [{ name: "project_archive_lookup" }],
-      )
     }).pipe(Effect.provide(services)),
   )
 
