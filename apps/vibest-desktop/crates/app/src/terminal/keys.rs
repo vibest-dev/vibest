@@ -1,10 +1,11 @@
 //! The terminal's own keys, as in herdr-app on a Mac. Every other key goes to the program.
 
+pub use gpui_kit::base::input::{Copy, Paste, SelectAll};
 use gpui_kit::{Action, App, KeyBinding, NoAction, actions};
 
 use super::look::{self, OptionKey};
 
-actions!(terminal, [Find, SelectAll, Copy, Paste, PasteImage]);
+actions!(terminal, [Find, PasteImage]);
 
 /// Types text into the terminal: a Mac editing key as the control characters shells read.
 #[derive(Clone, PartialEq, Action)]
