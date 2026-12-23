@@ -7,6 +7,7 @@ mod hub;
 mod keys;
 mod library;
 mod overlay;
+mod palette;
 mod panel;
 mod pulls;
 mod shell;
