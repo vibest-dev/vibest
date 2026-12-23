@@ -133,7 +133,7 @@ export const Delivery = Schema.Literals(["steer", "queue"])
 
 export type Delivery = typeof Delivery.Type
 
-const InboxActor = Schema.Union([
+export const InboxActor = Schema.Union([
   Actor,
   Schema.Struct({
     type: Schema.Literal("unresolved"),

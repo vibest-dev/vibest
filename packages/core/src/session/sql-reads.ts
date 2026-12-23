@@ -1,4 +1,5 @@
 import type { Environment } from "@vibest/schema/environment"
+import type { ExecutionOutcome } from "@vibest/schema/event"
 import { SessionPrefix } from "@vibest/schema/id"
 import { AmbiguousSession, Session, SessionNotFound, RequestConflict } from "@vibest/schema/session"
 import { Effect, Match, Schema } from "effect"
@@ -199,6 +200,18 @@ export const sessionReads = (sql: SqlClient.SqlClient, local: Environment.Id) =>
       Effect.map((rows) => rows.map((r) => r.id)),
       Effect.orDie,
     ),
+  ),
+
+  executionsSince: Effect.fn("SessionStore.executionsSince")((id: string, since: number) =>
+    sql<{
+      executionId: number
+      allocatedAt: number
+      endedAt: number | null
+      outcome: ExecutionOutcome | null
+      failure: string | null
+    }>`SELECT id AS "executionId", allocated_at, ended_at, outcome, failure FROM execution
+        WHERE session_id = ${id} AND outcome IS NOT 'not_started' AND (ended_at IS NULL OR ended_at >= ${since})
+        ORDER BY id`.pipe(Effect.orDie),
   ),
 
   earlierInDirectory: Effect.fn("SessionStore.earlierInDirectory")((id: string) =>

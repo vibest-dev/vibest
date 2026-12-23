@@ -25,6 +25,13 @@ const joined = (chunks: ReadonlyArray<Uint8Array>) => {
   return bytes
 }
 
+export const readLines = (fs: FileSystem.FileSystem, path: string, key: string, from: number) =>
+  fs.stream(path, { offset: from }).pipe(
+    Stream.runCollect,
+    Effect.map((chunks) => linesOf(joined(chunks), key, from)),
+    Effect.orElseSucceed((): ReadonlyArray<T.Line> => []),
+  )
+
 export const fileTranscript =
   (
     fs: FileSystem.FileSystem,
@@ -32,11 +39,7 @@ export const fileTranscript =
     decode: T.Decode,
   ): Harness.TranscriptReader =>
   (source, from) =>
-    fs.stream(path(source), { offset: from }).pipe(
-      Stream.runCollect,
-      Effect.map((chunks) => decode(linesOf(joined(chunks), source.harnessSessionId, from))),
-      Effect.orElseSucceed(() => []),
-    )
+    Effect.map(readLines(fs, path(source), source.harnessSessionId, from), decode)
 
 const STEP = 4_000_000
 

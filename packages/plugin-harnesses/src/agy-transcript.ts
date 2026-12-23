@@ -1,7 +1,8 @@
 import { Transcript as T } from "@vibest/schema/transcript"
 import { Option, Predicate, Schema } from "effect"
 
-import { lineDiff, transcriptBuilder, type EditOf } from "./transcript.ts"
+import { type FileChange, overwriting, patchOf, replacing } from "./patch.ts"
+import { type Step as Done, transcriptBuilder } from "./transcript.ts"
 
 const Step = Schema.Struct({
   type: Schema.String,
@@ -10,34 +11,37 @@ const Step = Schema.Struct({
   thinking: Schema.optional(Schema.String),
   error: Schema.optional(Schema.String),
   created_at: Schema.optional(Schema.String),
+  exit_code: Schema.optional(Schema.Int),
   tool_calls: Schema.optional(Schema.Array(Schema.Struct({ name: Schema.String, args: Schema.optional(Schema.Json) }))),
 })
 
 const decodeStep = Schema.decodeUnknownOption(Schema.fromJsonString(Step))
 
-const TITLE_KEYS = [
-  "toolSummary",
-  "CommandLine",
-  "TargetFile",
-  "Path",
-  "AbsolutePath",
-  "File",
-  "Query",
-  "SearchPath",
-  "DirectoryPath",
-  "Url",
-  "Prompt",
-  "Message",
-]
+const KINDS = {
+  run_command: "command",
+  write_file: "edit",
+  write_to_file: "edit",
+  edit_file: "edit",
+  replace_file_content: "edit",
+  multi_replace_file_content: "edit",
+  read_file: "read",
+  view_file: "read",
+  list_dir: "search",
+  grep_search: "search",
+  find_by_name: "search",
+  search_web: "web",
+  read_url_content: "web",
+} as const
 
 const PATH_KEYS = ["TargetFile", "Path", "AbsolutePath", "File"]
 
-const lines = (input: Schema.Json, keys: ReadonlyArray<string>) => T.lineCount(T.field(input, keys) ?? "")
+const replaced = (input: Schema.Json) =>
+  replacing(
+    T.field(input, ["TargetContent", "Target"]) ?? "",
+    T.field(input, ["ReplacementContent", "Replacement"]) ?? "",
+  )
 
-const replaced = (input: Schema.Json, target: ReadonlyArray<string>, replacement: ReadonlyArray<string>) =>
-  lineDiff(T.field(input, target) ?? "", T.field(input, replacement) ?? "")
-
-const agyEdit: EditOf = (toolName, input) => {
+const agyEdits = ({ toolName, input }: Done): ReadonlyArray<FileChange> => {
   const path = T.field(input, PATH_KEYS)
 
   if (path === undefined) return []
@@ -45,36 +49,29 @@ const agyEdit: EditOf = (toolName, input) => {
   switch (toolName) {
     case "write_file":
     case "write_to_file":
-      return [{ path, added: lines(input, ["Content", "CodeContent"]), removed: 0 }]
+      return [overwriting(path, T.field(input, ["Content", "CodeContent"]) ?? "")]
     case "edit_file":
     case "replace_file_content":
-      return [{ path, ...replaced(input, ["Target", "TargetContent"], ["Replacement", "ReplacementContent"]) }]
+      return [{ path, patch: patchOf(path, [replaced(input)]) }]
     case "multi_replace_file_content": {
       const chunks =
         Predicate.isObject(input) && "ReplacementChunks" in input && Array.isArray(input.ReplacementChunks)
           ? input.ReplacementChunks
           : []
 
-      return [
-        chunks.reduce<typeof T.Edit.Type>(
-          (sum, chunk) => {
-            const counts = replaced(chunk, ["TargetContent", "Target"], ["ReplacementContent", "Replacement"])
-
-            return { path, added: sum.added + counts.added, removed: sum.removed + counts.removed }
-          },
-          { path, added: 0, removed: 0 },
-        ),
-      ]
+      return [{ path, patch: patchOf(path, chunks.map(replaced)) }]
     }
   }
 
   return []
 }
 
+const REQUEST = /<USER_REQUEST>\n?([\s\S]*?)\n?<\/USER_REQUEST>/
+
 const SKIPPED = new Set(["SYSTEM_MESSAGE"])
 
 export const agyTranscript: T.Decode = (lines) => {
-  const transcript = transcriptBuilder("agy", agyEdit)
+  const transcript = transcriptBuilder({ harness: "agy", kinds: KINDS, edits: agyEdits })
   const pending: Array<string> = []
 
   for (const line of lines) {
@@ -90,7 +87,9 @@ export const agyTranscript: T.Decode = (lines) => {
     switch (step.type) {
       case "USER_INPUT":
         pending.length = 0
-        transcript.user(line.ref, at, [{ type: "text", text: step.content ?? "" }])
+        transcript.user(line.ref, at, [
+          { type: "text", text: REQUEST.exec(step.content ?? "")?.[1] ?? step.content ?? "" },
+        ])
         break
       case "PLANNER_RESPONSE":
         if (step.thinking) transcript.add(line.ref, at, T.reasoning(`${line.ref}.thinking`, step.thinking))
@@ -98,19 +97,13 @@ export const agyTranscript: T.Decode = (lines) => {
         if (step.content) transcript.add(line.ref, at, { type: "text", text: step.content })
         ;(step.tool_calls ?? []).forEach((call, n) => {
           const toolCallId = `${line.ref}.${n}`
-          const input = call.args ?? {}
           pending.push(toolCallId)
-          transcript.add(
-            line.ref,
-            at,
-            T.toolCall({
-              ref: toolCallId,
-              toolCallId,
-              toolName: call.name,
-              title: T.titleOf(input, TITLE_KEYS),
-              input,
-            }),
-          )
+          transcript.call(line.ref, at, {
+            ref: toolCallId,
+            toolCallId,
+            toolName: call.name,
+            input: call.args ?? {},
+          })
         })
         break
       case "GENERIC": {
@@ -120,6 +113,7 @@ export const agyTranscript: T.Decode = (lines) => {
           transcript.resolve(
             toolCallId,
             step.status === "ERROR" ? { error: step.error ?? step.content ?? "" } : { output: step.content ?? "" },
+            { at, exitCode: step.exit_code },
           )
 
         break

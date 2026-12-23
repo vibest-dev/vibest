@@ -1,6 +1,7 @@
 import { assert, describe, it } from "@effect/vitest"
 import { PI } from "@vibest/core/fakes/harnesses"
 import { Harnesses } from "@vibest/core/harness/registry"
+import { InboxStore } from "@vibest/core/inbox/store"
 import type { LoadedHarness } from "@vibest/core/plugin/domains"
 import { SessionStore } from "@vibest/core/session/store"
 import { Transcript } from "@vibest/core/session/transcript"
@@ -18,7 +19,7 @@ const partOf = (ref: string, text: string): T.Part =>
   text.startsWith("think ")
     ? T.reasoning(ref, text.slice(6))
     : text.startsWith("edit ")
-      ? { type: "data-vibest-edit", data: { path: text.slice(5), added: 1, removed: 0 } }
+      ? { type: "data-vibest-edit", data: { toolCallId: ref, path: text.slice(5), added: 1, removed: 0 } }
       : { type: "text", text }
 
 const definition: LoadedHarness = {
@@ -57,6 +58,7 @@ const transcript = Transcript.layer.pipe(
               : undefined,
           ) as never,
       }),
+      Layer.mock(InboxStore.Service, {}),
       Layer.mock(Harnesses.Service, { all: [definition], find: (id) => (id === "fake" ? definition : undefined) }),
       ConfigProvider.layer(ConfigProvider.fromUnknown({ HOME: "/home/u" })),
     ),
@@ -127,7 +129,7 @@ describe("Transcript", () => {
       const listed = yield* page()
       assert.deepStrictEqual(listed.messages[0]!.parts[0], {
         type: "data-vibest-edit",
-        data: { path: "src/a.ts", added: 1, removed: 0 },
+        data: { toolCallId: "c1:0", path: "src/a.ts", added: 1, removed: 0 },
       })
       reads.length = 0
       assert.deepStrictEqual((yield* service.part("ses_a", "c1:1")).part, T.reasoning("c1:1", "the whole reason"))
@@ -142,7 +144,12 @@ describe("Transcript", () => {
       conversations.clear()
       state.conversation = "c1"
       state.harness = "fake"
-      assert.deepStrictEqual(yield* page(), { messages: [], cursor: { before: null, after: null }, replaced: false })
+      assert.deepStrictEqual(yield* page(), {
+        messages: [],
+        turns: [],
+        cursor: { before: null, after: null },
+        replaced: false,
+      })
 
       state.harness = "other"
       const unsupported = yield* page()

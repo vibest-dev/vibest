@@ -260,7 +260,7 @@ describe("the event stream", () => {
   )
 
   test(
-    "every accepted hook report says the session's transcript changed, a tool call the guard does not check too",
+    "every accepted hook report says the session's transcript changed, a tool call the guard does not check and another conversation too",
     Effect.gen(function* () {
       const { repo, entryId } = yield* withEntry
       const events = yield* Queue.unbounded<WatchEvent>()
@@ -286,6 +286,12 @@ describe("the event stream", () => {
       })
       const unchecked = yield* Queue.take(events).pipe(Effect.timeout("20 seconds"), Effect.orDie)
       assert.deepInclude(unchecked, { type: "session.transcript.changed", data: { sessionId: entryId } })
+      yield* withHeaders(
+        raw["server.hook"]["hook.ready"]({ params: { harness: "pi" }, payload: { harnessSessionId: "another" } }),
+        { ...protocolHeaders(), "vibest-session-id": entryId },
+      )
+      const another = yield* Queue.take(events).pipe(Effect.timeout("20 seconds"), Effect.orDie)
+      assert.deepInclude(another, { type: "session.transcript.changed", data: { sessionId: entryId } })
     }),
   )
 

@@ -12,6 +12,29 @@ export interface Transcript {
   readonly echoes: readonly string[]
 }
 
+export interface Row {
+  readonly part: Schema.Part
+  readonly opens?: string | undefined
+}
+
+export const rowsOf = (parts: readonly Schema.Part[]): readonly Row[] => {
+  const edited = new Set(parts.flatMap((part) => (part.type === "data-vibest-edit" ? [part.data.toolCallId] : [])))
+
+  const steps = new Map(
+    parts.flatMap((part) =>
+      part.type === "dynamic-tool" && edited.has(part.toolCallId)
+        ? [[part.toolCallId, part.callProviderMetadata.vibest.ref] as const]
+        : [],
+    ),
+  )
+
+  return parts.flatMap((part): readonly Row[] => {
+    if (part.type === "dynamic-tool" && steps.has(part.toolCallId)) return []
+
+    return [part.type === "data-vibest-edit" ? { part, opens: steps.get(part.data.toolCallId ?? "") } : { part }]
+  })
+}
+
 const userTexts = (messages: readonly Message[]) =>
   messages.filter((m) => m.role === "user").flatMap((m) => m.parts.flatMap((p) => (p.type === "text" ? [p.text] : [])))
 
@@ -60,7 +83,10 @@ export const withNewer = (t: Transcript, page: Schema.Page): Transcript =>
         messages: [...t.messages.filter((m) => !page.messages.some((next) => next.id === m.id)), ...page.messages],
         before: t.before,
         after: page.cursor.after ?? t.after,
-        echoes: withoutEchoed(t.echoes, page.messages),
+        echoes: withoutEchoed(
+          t.echoes,
+          page.messages.filter((m) => !t.messages.some((known) => known.id === m.id)),
+        ),
       }
 
 const WHOLE_PAGE = 500
