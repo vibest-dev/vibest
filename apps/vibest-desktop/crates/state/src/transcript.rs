@@ -7,7 +7,8 @@ use std::sync::Arc;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use vibest_api::types::{
-    SessionTranscript, SessionTranscriptPart as Part, SessionTranscriptPartDataVibestNoticeDataKind as NoticeKind,
+    SessionTranscript, SessionTranscriptLivePartsItem, SessionTranscriptLivePartsItemType as LiveKind,
+    SessionTranscriptPart as Part, SessionTranscriptPartDataVibestNoticeDataKind as NoticeKind,
     SessionTranscriptPartDataVibestTodosDataItemsItemStatus as TodoStatus, SessionTranscriptTurn,
     SessionTranscriptTurnEndedAt, SessionTranscriptTurnOutcome as TurnOutcome, VibestUiMessage,
     VibestUiMessageMetadataSender as MessageSender, VibestUiMessageRole as Role,
@@ -21,7 +22,7 @@ use crate::model::millis;
 /// The start of the ids of what the agent is writing.
 const LIVE: &str = "live/";
 
-// ponytail: the queue, the live text and the requests are written out here until the client reads them from vibestd
+// ponytail: the queue and the requests are written out here until the client reads them from vibestd
 // (the next steps of I-592); then the generated types take their place.
 
 /// Who sent a waiting message.
@@ -77,20 +78,6 @@ pub struct Queued {
     pub message_id: u64,
     pub text: String,
     pub sender: Option<Actor>,
-}
-
-/// An item of `experimental.session.live`: what the agent is writing that the transcript does not have yet.
-#[derive(Debug, Default, Deserialize)]
-#[serde(default)]
-pub struct Live {
-    pub parts: Vec<LivePart>,
-}
-
-#[derive(Debug, Deserialize)]
-#[serde(tag = "type", rename_all = "camelCase")]
-pub enum LivePart {
-    Text { text: String },
-    Reasoning { text: String },
 }
 
 /// The answer of `experimental.session.requests`: what the agent asks and waits for, the first one first.
@@ -176,22 +163,17 @@ pub enum Answer {
 
 /// Puts what the agent is writing at the end of its turn, in the place of what was there before. No parts take it away
 /// once the transcript has it.
-pub fn set_live(chat: &mut Chat, parts: &[LivePart]) {
+pub fn set_live(chat: &mut Chat, parts: &[SessionTranscriptLivePartsItem]) {
     let Some(turn) = chat.turns.last_mut().filter(|turn| turn.ended_at.is_none()) else {
         return;
     };
     turn.items.retain(|item| !item.id().starts_with(LIVE));
     turn.items.extend(parts.iter().enumerate().map(|(at, part)| {
         let id = format!("{LIVE}{at}");
-        Arc::new(match part {
-            LivePart::Text { text } => Item::Text {
-                id,
-                text: text.as_str().into(),
-            },
-            LivePart::Reasoning { text } => Item::Reasoning {
-                id,
-                text: Some(text.as_str().into()),
-            },
+        let text = part.text.as_str().into();
+        Arc::new(match part.type_ {
+            LiveKind::Text => Item::Text { id, text },
+            LiveKind::Reasoning => Item::Reasoning { id, text: Some(text) },
         })
     }));
 }
@@ -543,6 +525,8 @@ pub(crate) mod sample {
 mod tests {
     use serde_json::json;
 
+    use vibest_api::types::SessionTranscriptLive;
+
     use super::sample::{message, page, tool, turn};
     use super::*;
 
@@ -636,7 +620,7 @@ mod tests {
             json!([turn(1, 10, None)]),
         );
         let mut chat = chat(&transcript.messages, &transcript.turns, &[]);
-        let live = |value| serde_json::from_value::<Live>(value).unwrap().parts;
+        let live = |value| serde_json::from_value::<SessionTranscriptLive>(value).unwrap().parts;
         let keys = |chat: &Chat| -> Vec<String> { chat.turns[0].items.iter().map(|item| item.id().into()).collect() };
         set_live(
             &mut chat,

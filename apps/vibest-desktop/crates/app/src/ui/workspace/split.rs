@@ -123,7 +123,7 @@ impl TabPanes {
                 pane.update(cx, |pane, cx| pane.hide(cx));
             }
         }
-        for key in chats {
+        for &key in &chats {
             let Some(conversation) = self.store.update(cx, |store, cx| store.open_conversation(key, cx)) else {
                 continue;
             };
@@ -135,6 +135,14 @@ impl TabPanes {
             if self.wants_keyboard && layout.as_ref().is_some_and(|layout| layout.focused() == key) {
                 chat.update(cx, |chat, cx| chat.focus(window, cx));
                 self.wants_keyboard = false;
+            }
+        }
+        // Only the conversations on screen follow what their agent is writing.
+        let visible = self.store.read(cx).visible();
+        for key in self.chats.keys() {
+            let on = visible && chats.contains(&key.as_str());
+            if let Some(conversation) = self.store.read(cx).conversation(key).cloned() {
+                conversation.update(cx, |conversation, cx| conversation.follow_live(on, cx));
             }
         }
         for key in shown {

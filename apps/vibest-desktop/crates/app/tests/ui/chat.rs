@@ -17,6 +17,7 @@ use vibest_state::project_tabs::session_tab_key;
 use crate::{add_screens, click, frame, groups_of, no_start, open_on, press, snapshot_from};
 
 const MACHINE: &str = "00000000-0000-4000-8000-000000000001";
+const DRAG: &str = "ses_000000000001FixtureFixture";
 const RELEASE: &str = "ses_000000000003FixtureFixture";
 
 /// Opens the window on the session with this title.
@@ -56,6 +57,14 @@ fn open_played(
 
 fn transcript_of(session: &str) -> String {
     format!("GET /api/experimental/session/{session}/transcript")
+}
+
+/// Whether the chat shows what the agent is writing.
+fn writes(cx: &mut TestAppContext, conversation: &Entity<Conversation>) -> bool {
+    conversation.read_with(cx, |conversation, _| {
+        let mut items = conversation.chat().turns.iter().flat_map(|turn| turn.items.iter());
+        items.any(|item| item.id().starts_with("live/"))
+    })
 }
 
 /// A page with one message of the person, in a turn of its own that is over.
@@ -158,6 +167,34 @@ fn a_conversation_reads_older_pages_and_what_changed_on_its_machine(cx: &mut Tes
             .iter()
             .all(|request| request.target.environment_id.as_deref() == Some(MACHINE))
     );
+}
+
+#[gpui_kit::test]
+fn what_the_agent_writes_shows_while_its_chat_is_on_screen(cx: &mut TestAppContext) {
+    let (window, _, conversation, vibestd) = open_played(cx, "Drag the split", vec![]);
+    let live = format!("{}/live", transcript_of(DRAG));
+    assert!(writes(cx, &conversation));
+    click(cx, window, "show-terminal");
+    assert!(!writes(cx, &conversation));
+    press(cx, window, "ctrl-`");
+    frame(cx, window);
+    assert!(writes(cx, &conversation));
+    assert_eq!(vibestd.asked(&live).len(), 2);
+    assert_eq!(
+        vibestd.asked(&transcript_of(DRAG)).len(),
+        2,
+        "back on screen, the chat reads once"
+    );
+}
+
+#[gpui_kit::test]
+fn what_the_agent_wrote_gives_way_to_the_transcript_that_has_it(cx: &mut TestAppContext) {
+    let writing = "data: {\"parts\":[{\"type\":\"text\",\"text\":\"Look\"}]}\n\ndata: {\"parts\":[]}\n\n";
+    let live = (format!("{}/live {MACHINE}", transcript_of(DRAG)), json!(writing));
+    let (window, _, conversation, vibestd) = open_played(cx, "Drag the split", vec![live]);
+    frame(cx, window);
+    assert!(!writes(cx, &conversation));
+    assert_eq!(vibestd.asked(&transcript_of(DRAG)).len(), 2);
 }
 
 #[gpui_kit::test]

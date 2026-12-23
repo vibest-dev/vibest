@@ -5,14 +5,16 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use gpui_kit::{Context, EventEmitter};
+use gpui_kit::{Context, EventEmitter, Task};
 use serde::Deserialize;
 use serde_json::Value;
-use vibest_api::types::{SessionTranscript, SessionTranscriptAnswer, SessionTranscriptTurn, VibestUiMessage};
+use vibest_api::types::{
+    SessionTranscript, SessionTranscriptAnswer, SessionTranscriptLivePartsItem, SessionTranscriptTurn, VibestUiMessage,
+};
 use vibest_api::{Client, Error, Target, TranscriptQuery};
 use vibest_state::chat::{Chat, Item, Message, Outcome, Sender, Turn, TurnResult, Waiting};
 use vibest_state::project_tabs::session_tab_key;
-use vibest_state::transcript::{Answer, Live, Queue, Requests, chat, set_live, unsupported};
+use vibest_state::transcript::{Answer, Queue, Requests, chat, set_live, unsupported};
 
 use crate::live::{Snapshot, now};
 
@@ -36,6 +38,12 @@ pub struct Conversation {
     reading: bool,
     /// Whether vibestd can read the conversation; None until it answered.
     readable: Option<bool>,
+    /// What the agent is writing that the transcript does not have yet.
+    live: Vec<SessionTranscriptLivePartsItem>,
+    /// The transcript has what the agent wrote: the newer messages take its place.
+    live_ends: bool,
+    /// Follows what the agent is writing while the conversation is on screen.
+    following: Option<Task<()>>,
     seed: Seed,
     chat: Chat,
     /// How many messages were sent from here, for their ids.
@@ -43,13 +51,12 @@ pub struct Conversation {
 }
 
 /// What a fixture says of a conversation that the client does not read from vibestd yet.
-// ponytail: what waits, what is asked and what is being written come from vibestd in the next steps of I-592.
+// ponytail: what waits and what is asked come from vibestd in the next steps of I-592.
 #[derive(Default, Deserialize)]
 #[serde(default)]
 pub struct Seed {
     queue: Queue,
     requests: Requests,
-    live: Live,
 }
 
 /// The turns of the conversation that changed.
@@ -92,6 +99,9 @@ impl Conversation {
             older: false,
             reading: false,
             readable: None,
+            live: vec![],
+            live_ends: false,
+            following: None,
             seed,
             chat: Chat::default(),
             sent: 0,
@@ -112,14 +122,69 @@ impl Conversation {
         (changed, connected)
     }
 
-    /// Reads the newer messages when the snapshot says that there are some, or may be.
+    /// Reads the newer messages when the snapshot says that there are some, or may be. A machine that connected again
+    /// is followed again.
     pub fn hear(&mut self, snapshot: &Snapshot, cx: &mut Context<Self>) {
         let heard = self.heard_in(snapshot);
-        if heard != self.heard {
-            self.heard = heard;
+        if heard == self.heard {
+            return;
+        }
+        let connected = heard.1 != self.heard.1;
+        self.heard = heard;
+        self.stale = true;
+        self.read(cx);
+        if connected && self.following.is_some() {
+            self.follow(cx);
+        }
+    }
+
+    /// Follows what the agent is writing while the conversation is on screen, and drops it when not.
+    pub fn follow_live(&mut self, on: bool, cx: &mut Context<Self>) {
+        if on == self.following.is_some() {
+            return;
+        }
+        match on {
+            true => self.follow(cx),
+            false => {
+                self.following = None;
+                self.live.clear();
+                self.show(cx);
+            }
+        }
+    }
+
+    /// What was written meanwhile is in the transcript: it is read once.
+    fn follow(&mut self, cx: &mut Context<Self>) {
+        self.live.clear();
+        self.live_ends = false;
+        if self.readable.is_some() {
             self.stale = true;
             self.read(cx);
         }
+        let (client, target) = (self.client.clone(), Target::environment(&self.environment_id));
+        let session_id = self.session_id.clone();
+        self.following = Some(cx.spawn(async move |this, cx| {
+            let Ok(mut live) = client.session_live(&target, &session_id).await else {
+                return;
+            };
+            while let Some(Ok(item)) = live.next().await {
+                if this.update(cx, |this, cx| this.take_live(item.parts, cx)).is_err() {
+                    return;
+                }
+            }
+        }));
+    }
+
+    fn take_live(&mut self, parts: Vec<SessionTranscriptLivePartsItem>, cx: &mut Context<Self>) {
+        if parts.is_empty() {
+            self.live_ends = true;
+            self.stale = true;
+            self.read(cx);
+            return;
+        }
+        self.live_ends = false;
+        self.live = parts;
+        self.show(cx);
     }
 
     /// Reads the page before the first one, if there is one.
@@ -179,6 +244,10 @@ impl Conversation {
                 return;
             }
         };
+        if !matches!(query, TranscriptQuery::Before(_)) && self.live_ends {
+            self.live_ends = false;
+            self.live.clear();
+        }
         match query {
             TranscriptQuery::Before(_) => self.add_older(page),
             _ if first || page.replaced => {
@@ -232,7 +301,7 @@ impl Conversation {
             requests: self.seed.requests.data.clone(),
             ..chat(&self.messages, &self.turns, &self.seed.queue.data)
         };
-        set_live(&mut chat, &self.seed.live.parts);
+        set_live(&mut chat, &self.live);
         let old = std::mem::replace(&mut self.chat, chat);
         let new = &self.chat.turns;
         let older = match old.turns.first() {
