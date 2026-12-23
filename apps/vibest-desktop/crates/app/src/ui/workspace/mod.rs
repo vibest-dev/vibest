@@ -13,14 +13,14 @@ use super::panel::PanelTabs;
 use super::parts::pane;
 use crate::store::{PanelMode, Store};
 use crate::style::{MAIN_MIN, scaled};
+use split::TabPanes;
 use tabs::Tabs;
-use terminal::TerminalPane;
 
 pub struct Workspace {
     store: Entity<Store>,
     panel_tabs: Entity<PanelTabs>,
     tabs: Entity<Tabs>,
-    terminal: Entity<TerminalPane>,
+    panes: Entity<TabPanes>,
     start: Option<AnyView>,
 }
 
@@ -34,7 +34,7 @@ impl Workspace {
         cx.observe(&store, |_, _, cx| cx.notify()).detach();
         Self {
             tabs: cx.new(|cx| Tabs::new(store.clone(), cx)),
-            terminal: cx.new(|cx| TerminalPane::new(store.clone(), window, cx)),
+            panes: cx.new(|cx| TabPanes::new(store.clone(), window, cx)),
             start: start::VIEW.map(|view| view(store.clone(), window, cx)),
             store,
             panel_tabs,
@@ -49,7 +49,7 @@ impl Render for Workspace {
         let start = self.start.clone().filter(|_| store.start().is_some());
         let shown = match start {
             Some(start) => start.into_any_element(),
-            None => self.terminal.clone().into_any_element(),
+            None => self.panes.clone().into_any_element(),
         };
         pane(cx)
             .flex_1()

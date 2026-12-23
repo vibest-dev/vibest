@@ -30,6 +30,12 @@ Such a terminal belongs to the project, not to the window: it runs on when the a
 the next start. `exit` closes the tab. Closing the tab ends the terminal, after a question that names what still runs in
 it. The next terminal then has the keyboard. A session that starts in a terminal takes over its tab.
 
+A tab can hold more than one terminal, a session's too. A split opens a shell beside the pane with the keyboard, on its
+machine and in its folder. The gap between two panes is dragged to give them other sizes, and the grip at the top of a
+pane to move it: near a side of another pane it goes there, in the middle the two change places. A pane can fill its tab
+for a while. A pane goes when its terminal ends, and the tab goes on with the ones that are left. The arrangement is there
+again at the next start.
+
 A relative path in a terminal opens from the folder the terminal is in at that moment. Without a herdr-core, or with one
 that is too old, the pane says so and gives the command that helps, with a button that copies it; the app runs no
 installer itself.
