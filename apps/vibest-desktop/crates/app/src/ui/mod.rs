@@ -156,7 +156,6 @@ pub struct Desktop {
     panel_strip: Reveal,
     board: bool,
     closed_issues: bool,
-    show_finished: bool,
     search: Option<(Entity<InputState>, Subscription)>,
     /// The last reply of the session the selected attention item asks from (`session.get`).
     reply: Screen,
@@ -199,7 +198,6 @@ impl Desktop {
             panel_strip: Reveal::default(),
             board: true,
             closed_issues: false,
-            show_finished: false,
             search: None,
             reply: Screen::default(),
             refusals: HashMap::new(),
@@ -267,7 +265,6 @@ impl Desktop {
 
     pub fn open(&mut self, page: Page, cx: &mut Context<Self>) {
         self.page = page;
-        self.show_finished = false;
         self.derive();
         self.follow_screen(cx);
         cx.notify();

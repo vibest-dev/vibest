@@ -14,7 +14,7 @@ use gpui_kit::{
     ParentElement, Pixels, ScrollHandle, SharedString, Size, Stateful, StatefulInteractiveElement, Styled, Window,
     WindowControlArea, black, div, img, px, svg, white,
 };
-use vibest_api::types::EnvironmentInfoKind;
+use vibest_api::types::{EnvironmentInfoKind, IssueStatus};
 use vibest_state::groups::ProjectGroup;
 use vibest_state::mark::project_mark;
 use vibest_state::model::{AgentStatus, Watched, machine_kind, status_label_of, status_tone};
@@ -469,6 +469,25 @@ pub fn card(name: impl Into<String>, p: &Palette) -> Stateful<Div> {
         .flex_none()
         .px(px(CARD_INSET_X))
         .py(px(CARD_INSET_Y))
+}
+
+/// What a button or a tag on a hovered surface turns to under the pointer (tokens.ts hoverFill).
+pub fn hover_fill(p: &Palette) -> Hsla {
+    color(p.border).alpha(128. / 255.)
+}
+
+/// An issue status's icon in its colour (panel-parts.ts statusIcon).
+pub fn status_icon(status: IssueStatus, size: f32, p: &Palette) -> Icon {
+    let tone = match status {
+        IssueStatus::Backlog => p.issue_backlog,
+        IssueStatus::Todo => p.issue_todo,
+        IssueStatus::InProgress => p.issue_in_progress,
+        IssueStatus::InReview => p.issue_in_review,
+        IssueStatus::Blocked => p.issue_blocked,
+        IssueStatus::Done => p.issue_done,
+        IssueStatus::Canceled => p.issue_canceled,
+    };
+    icon(&format!("mods/vibest-agents/status-{status}.svg"), size).text_color(color(tone))
 }
 
 pub const ISSUES_NOT_LOADED: &str = "Couldn't load issues";

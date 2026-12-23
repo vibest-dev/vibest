@@ -12,7 +12,7 @@ pub struct MachineLink {
     pub login: Option<String>,
 }
 
-fn login_command(environments: &[EnvironmentInfo], environment: &EnvironmentInfo) -> String {
+pub fn login_command(environments: &[EnvironmentInfo], environment: &EnvironmentInfo) -> String {
     let (id, name) = (environment.environment_id.as_str(), environment.name.as_str());
     let shares_name = environments
         .iter()

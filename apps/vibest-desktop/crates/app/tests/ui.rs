@@ -17,6 +17,7 @@ use vibest_desktop::live::{Live, Problem, Snapshot};
 use vibest_desktop::model;
 use vibest_desktop::style::{CARD_BORDER, EDGE, LIGHTS_INSET};
 use vibest_desktop::ui::{Desktop, Page, Start, Tab};
+use vibest_state::groups::group_agents;
 use vibest_state::model::Session;
 
 /// What the connection loop shows once it has read every list of a fixture.
@@ -342,6 +343,29 @@ fn the_overview_leads_to_agents_and_issues(cx: &mut TestAppContext) {
             window.render_frame(cx);
             window.click(jump, cx);
             assert!(matches!(desktop.read(cx).page(), Page::Project { tab, .. } if *tab == to));
+        }
+    })
+    .unwrap();
+}
+
+#[gpui_kit::test]
+fn agents_lists_those_under_the_open_conversation(cx: &mut TestAppContext) {
+    let snapshot = snapshot_of("machines");
+    let group = model::groups(&snapshot).remove(0);
+    let (window, _) = open_window(cx, snapshot);
+    cx.update_window(window.into(), |_, window, cx| {
+        window.render_frame(cx);
+        window.click("tab-agents", cx);
+        for top in &group.tops {
+            window.render_frame(cx);
+            window.click(format!("session-tab-{}", top.key()), cx);
+            window.render_frame(cx);
+            let under = group_agents(&group, top);
+            assert!(!under.is_empty());
+            for session in &group.sessions {
+                let shown = window.try_find(format!("agent-{}", session.key())).is_some();
+                assert_eq!(shown, under.contains(session), "{}", session.key());
+            }
         }
     })
     .unwrap();

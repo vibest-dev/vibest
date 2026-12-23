@@ -14,7 +14,7 @@ use vibest_state::groups::{ProjectGroup, project_groups};
 use vibest_state::harness::harness_view;
 use vibest_state::machine_links::machine_links;
 use vibest_state::mark::project_mark;
-use vibest_state::panel_data::{FocusTarget, focus_card_target};
+use vibest_state::panel_data::{FocusTarget, environment_note, focus_card_target, offline_environments, steady_agents};
 use vibest_state::panel_tabs::{panel_tab_size, panel_tab_strip};
 use vibest_state::project_card::{project_card, short_folder, short_path, tail_folder};
 use vibest_state::watch::{ListOrder, ListRead, Lists, apply_event, empty_state, lists_read, with_inventory};
@@ -325,6 +325,22 @@ fn answer(call: &str, input: &Value) -> Option<Value> {
                 None => Value::Null,
             }
         }
+        "steadyAgents" => steady_agents(&group_of(input).sessions, &[])
+            .iter()
+            .map(|card| json!(card.session.key()))
+            .collect(),
+        "environmentNote" => {
+            let environments: Vec<EnvironmentInfo> = field(input, "environments");
+            let named = environments.iter().find(|e| e.name.as_str() == text("name"));
+            json!(environment_note(&environments, named.expect("the machine")))
+        }
+        "projectOfflineEnvironments" => {
+            let environments: Vec<EnvironmentInfo> = field(input, "environments");
+            offline_environments(&group_of(input), &environments)
+                .iter()
+                .map(|e| json!(e.name.as_str()))
+                .collect()
+        }
         "machineLinkRows" => machine_links(&field::<Vec<EnvironmentInfo>>(input, "environments"))
             .into_iter()
             .map(|row| {
@@ -377,10 +393,14 @@ fn rust_port_answers_the_logic_cases_as_the_typescript_code_does() {
         "project-card",
         "start",
     ] {
-        // Some cases name their machines env_a, env_b; the wire type wants a UUID.
+        // Some cases name their machines env_a, env_b or vps; the wire type wants a UUID.
         let text = std::fs::read_to_string(folder.join(format!("{path}.json")))
             .unwrap()
-            .replace("env_", "00000000-0000-4000-8000-00000000000");
+            .replace("env_", "00000000-0000-4000-8000-00000000000")
+            .replace(
+                r#""environmentId": "vps""#,
+                r#""environmentId": "00000000-0000-4000-8000-00000000000f""#,
+            );
         for case in serde_json::from_str::<Vec<Value>>(&text).unwrap() {
             let call = case["call"].as_str().unwrap();
             if let Some(answer) = answer(call, &case["input"]) {
@@ -390,13 +410,16 @@ fn rust_port_answers_the_logic_cases_as_the_typescript_code_does() {
         }
     }
     let calls = [
+        "environmentNote",
         "focusCardTarget",
         "machineLinkRows",
         "panelTabSize",
         "panelTabStrip",
         "projectCard",
+        "projectOfflineEnvironments",
         "shortFolder",
         "shortPath",
+        "steadyAgents",
         "tailFolder",
     ];
     assert_eq!(ported, calls.map(String::from).into());

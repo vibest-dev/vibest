@@ -1,14 +1,15 @@
-//! What the views show, derived from a [`Snapshot`] the way apps/vibest-web/src/views/project-data.ts derives it: the
-//! project groups (one per project, merged across machines), each group's attention, issues, agent cards and focus.
+//! What the views show, derived from a [`Snapshot`]: the project groups (one per project, merged across machines), what
+//! the panel of the open one shows, open attention and automations.
 
 use serde_json::Value;
-use vibest_api::types::{AttentionInfo, AutomationInfo, EnvironmentInfoStatus, IssueInfo, IssueStatus, SessionState};
+use vibest_api::types::{AttentionInfo, AutomationInfo, EnvironmentInfoStatus, IssueInfo, IssueStatus};
 use vibest_state::focus::{
-    AgentCards, Attention, Focus, ISSUE_ORDER, OpenAsk, agent_cards, focus_of, is_closed_issue, merge_issues,
+    AgentCard, Attention, Focus, ISSUE_ORDER, OpenAsk, agent_cards, focus_of, is_closed_issue, merge_issues,
     open_attention, open_issue_count,
 };
-use vibest_state::groups::{ProjectGroup, ProjectMember, active_project_member, project_groups};
-use vibest_state::model::{Session, SessionReply, relative_time};
+use vibest_state::groups::{ProjectGroup, ProjectMember, active_project_member, group_agents, project_groups};
+use vibest_state::model::{Session, relative_time};
+use vibest_state::panel_data::steady_agents;
 
 use crate::live::Snapshot;
 
@@ -24,7 +25,8 @@ pub struct ProjectData {
     pub load_failed: bool,
     pub issues: Vec<IssueInfo>,
     pub open_issues: usize,
-    pub cards: AgentCards,
+    /// The agents under the open conversation, the newest first.
+    pub agents: Vec<AgentCard>,
     pub focus: Focus,
 }
 
@@ -66,6 +68,7 @@ pub fn project_data(snapshot: &Snapshot, group: &ProjectGroup, session: Option<&
             )
     });
     let cards = agent_cards(&group.sessions, &issues);
+    let under = session.map(|s| group_agents(group, s)).unwrap_or_default();
     let here = session.filter(|s| s.environment_id() == at.0);
     Some(ProjectData {
         directory: here
@@ -75,8 +78,8 @@ pub fn project_data(snapshot: &Snapshot, group: &ProjectGroup, session: Option<&
         load_failed,
         open_issues: open_issue_count(&issues),
         focus: focus_of(&cards, &issues, &attention_of(snapshot, member)),
+        agents: steady_agents(&under, &issues),
         issues,
-        cards,
         member: member.clone(),
     })
 }
@@ -93,41 +96,6 @@ pub fn label_of<'g>(group: &'g ProjectGroup, environment_id: &str) -> Option<&'g
         .iter()
         .find(|m| m.place.environment_id == environment_id)
         .and_then(|m| m.place.label.as_deref())
-}
-
-/// "Stopped" or "Archived", shown in place of the status.
-pub fn state_word(state: SessionState) -> Option<&'static str> {
-    match state {
-        SessionState::Stopped => Some("Stopped"),
-        SessionState::Archived => Some("Archived"),
-        _ => None,
-    }
-}
-
-const SNIPPET: usize = 160;
-
-/// The newest reply of a session: the live one when it is newer than the last execution's summary.
-pub fn latest_reply(session: &Session, replies: &[SessionReply]) -> Option<String> {
-    let live = replies
-        .iter()
-        .rev()
-        .find(|r| session.is(&r.environment_id, &r.session_id));
-    let last = session
-        .session
-        .execution
-        .as_ref()
-        .filter(|e| !e.summary.trim().is_empty());
-    let ended = last.map_or(0.0, |e| vibest_state::model::millis(&e.ended_at));
-    let text = match (live, last) {
-        (Some(live), _) if last.is_none() || live.reply.created as f64 > ended => live.reply.reply.clone(),
-        (_, Some(last)) => last.summary.clone(),
-        _ => return None,
-    };
-    let line = text.split_whitespace().collect::<Vec<_>>().join(" ");
-    Some(match line.chars().count() > SNIPPET {
-        true => line.chars().take(SNIPPET - 1).collect::<String>() + "…",
-        false => line,
-    })
 }
 
 /// "now", or "5m ago".
