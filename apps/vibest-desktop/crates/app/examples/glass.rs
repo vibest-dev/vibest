@@ -1,7 +1,9 @@
 //! Every kind of floating surface over text and over colour, and a sidebar over the desktop: the app itself has only
-//! tooltips so far. With the driver, the buttons' centres are at x = 700 in a window of 1200x760:
-//! `GPUI_KIT_DRIVER=stdin GPUI_KIT_DRIVER_SIZE=1200x760 cargo run --example glass --features driver`
-//! With `-- plain` the page is white on the left and black on the right of x = 700, to look at a surface's edge.
+//! tooltips so far. With the driver, the buttons' centres are at x = 700 in a window of 1200x640:
+//! `GPUI_KIT_DRIVER=stdin GPUI_KIT_DRIVER_SIZE=1200x640 cargo run --example glass --features driver`
+//! With `-- plain` the page is white on the left and black on the right of x = 700, to look at a surface's edge. With
+//! `-- popover` the popover is open from the start, to measure an idle window without the driver, which has a cost of
+//! its own.
 
 use gpui_kit::component::button::Button;
 use gpui_kit::component::menu::{DropdownMenu as _, PopupMenuItem};
@@ -11,7 +13,7 @@ use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::component::{WindowExt as _, h_flex, v_flex};
 use gpui_kit::{
     AppContext, Context, InteractiveElement, IntoElement, ParentElement, Render, StatefulInteractiveElement, Styled,
-    Window, WindowOptions, black, blue, div, green, px, red, white, yellow,
+    TitlebarOptions, Window, WindowOptions, black, blue, div, green, px, red, white, yellow,
 };
 use vibest_desktop::assets::AppAssets;
 use vibest_desktop::glass;
@@ -21,6 +23,7 @@ const TEXT: &str = "Sessions keep running while you read this line of text behin
 
 struct Gallery {
     plain: bool,
+    popover: bool,
 }
 
 impl Render for Gallery {
@@ -51,6 +54,7 @@ impl Render for Gallery {
             }))
             .child(
                 Popover::new("popover")
+                    .default_open(self.popover)
                     .trigger(button("popover").h(px(32.)))
                     .content(|_, _, cx| {
                         v_flex()
@@ -87,6 +91,8 @@ impl Render for Gallery {
                     .w(px(200.))
                     .h_full()
                     .p(px(16.))
+                    // Room for the traffic lights.
+                    .pt(px(48.))
                     .gap(px(8.))
                     .child("Sidebar")
                     .child(div().text_color(color(p.muted)).child("Muted text on the sidebar")),
@@ -95,6 +101,7 @@ impl Render for Gallery {
                 div()
                     .relative()
                     .flex_1()
+                    .min_w_0()
                     .h_full()
                     .bg(color(p.background))
                     .child(backdrop)
@@ -104,12 +111,22 @@ impl Render for Gallery {
 }
 
 fn main() {
-    let plain = std::env::args().any(|arg| arg == "plain");
+    let has = |name: &str| std::env::args().any(|arg| arg == name);
+    let (plain, popover) = (has("plain"), has("popover"));
     gpui_kit::application().with_assets(AppAssets).run(move |cx| {
         gpui_kit::init(cx);
-        gpui_kit::open_window(WindowOptions::default(), cx, move |window, cx| {
+        // The app's title bar is transparent too: the window's own is always in the system's light or dark.
+        let options = WindowOptions {
+            titlebar: Some(TitlebarOptions {
+                appears_transparent: true,
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        cx.activate(true);
+        gpui_kit::open_window(options, cx, move |window, cx| {
             style::apply(window, cx);
-            cx.new(|_| Gallery { plain })
+            cx.new(|_| Gallery { plain, popover })
         })
         .detach();
         cx.on_window_closed(|cx, _| cx.quit()).detach();
