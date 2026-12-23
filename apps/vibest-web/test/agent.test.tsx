@@ -58,7 +58,7 @@ const answers = (more: Answers) => {
 
   map.set(TRANSCRIPT, last)
   map.set(SEND, { sessionId: RUNNER })
-  map.set(QUEUE, { data: [] })
+  map.set(QUEUE, { data: [], cursor: {} })
 
   for (const [key, value] of more) map.set(key, value)
 
@@ -261,6 +261,7 @@ describe("Agent view", () => {
               delivery: "queue",
             },
           ],
+          cursor: {},
         },
       ],
       [`${TAKE_BACK}/7`, { text: "Then push", files }],

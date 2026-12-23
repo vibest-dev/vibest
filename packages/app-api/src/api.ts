@@ -322,7 +322,7 @@ export const promiseApi = (
     takeBack: ({ sessionId, environmentId, messageId }: QueuedRequest): Promise<Draft> =>
       run(
         Effect.flatMap(VibestClient, (client) =>
-          client["server.session"]["experimental.session.queue.remove"]({ params: { sessionId, messageId } }),
+          client["server.session"]["experimental.session.takeBack"]({ params: { sessionId, messageId } }),
         ).pipe(on(target(environmentId))),
       ),
     stopSession: ({ sessionId, environmentId }: SessionRequest): Promise<void> =>

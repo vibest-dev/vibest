@@ -547,11 +547,11 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
       .handle("experimental.session.queue", ({ params: { sessionId: id } }) =>
         personSession("experimental.session.queue", id, PERSONS_QUEUE).pipe(
           Effect.flatMap(queue.list),
-          Effect.map((data) => ({ data })),
+          Effect.map((data) => ({ data, cursor: {} })),
         ),
       )
-      .handle("experimental.session.queue.remove", ({ params: { sessionId: id, messageId } }) =>
-        personSession("experimental.session.queue.remove", id, PERSONS_QUEUE).pipe(
+      .handle("experimental.session.takeBack", ({ params: { sessionId: id, messageId } }) =>
+        personSession("experimental.session.takeBack", id, PERSONS_QUEUE).pipe(
           Effect.flatMap((resolved) => queue.remove(resolved, messageId)),
         ),
       )
