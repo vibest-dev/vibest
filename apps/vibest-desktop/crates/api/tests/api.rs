@@ -201,6 +201,37 @@ async fn posts_json_and_reads_transcript_pages() {
 }
 
 #[tokio::test]
+async fn reads_and_finds_files_by_their_place() {
+    let (client, seen) = fake(|_, path| match path {
+        "/api/fs/read?location%5Bfolder%5D=prj_1&path=artifacts%2Fa%20plan.md" => {
+            (200, "application/octet-stream", "# Plan\n".into())
+        }
+        "/api/fs/find?limit=500&location%5Bsession%5D=ses_1&query=plan" => {
+            let entry = serde_json::json!({ "path": "docs/plan.md", "type": "file", "size": 7, "modifiedAt": 1 });
+            let page = serde_json::json!({
+                "data": [entry],
+                "cursor": {},
+                "location": { "directory": "/work", "project": { "id": "prj_1", "directory": "/work" } },
+            });
+            (200, "application/json", page.to_string())
+        }
+        _ => (404, "application/json", "{}".into()),
+    })
+    .await;
+    let target = Target::environment("981fde06-f4b0-4c6f-be1b-ee0aa9d668cc");
+    let folder = Location::Folder("prj_1".into());
+    let text = client.fs_read(&target, &folder, "artifacts/a plan.md").await.unwrap();
+    assert_eq!(text, "# Plan\n");
+    let worktree = Location::Session("ses_1".into());
+    let found = client.fs_find(&target, &worktree, "plan").await.unwrap();
+    assert_eq!(found[0].path, "docs/plan.md");
+    assert_eq!(
+        seen.lock().unwrap()[1].headers["vibest-environment-id"],
+        "981fde06-f4b0-4c6f-be1b-ee0aa9d668cc"
+    );
+}
+
+#[tokio::test]
 async fn answers_the_error_tag() {
     let (client, _) = fake(|_, _| {
         (
