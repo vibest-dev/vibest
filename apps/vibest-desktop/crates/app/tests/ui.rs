@@ -7,7 +7,7 @@ use std::time::Duration;
 
 use gpui_kit::base::Root;
 use gpui_kit::test::TestWindowExt;
-use gpui_kit::{AppContext, Entity, TestAppContext, WindowHandle, px, size};
+use gpui_kit::{AppContext, Entity, TestAppContext, WindowHandle, point, px, size};
 use serde_json::json;
 use tokio::sync::Notify;
 use vibest_api::Target;
@@ -15,6 +15,9 @@ use vibest_api::types::EnvironmentInfoStatus;
 use vibest_desktop::fake::{FakeVibestd, page};
 use vibest_desktop::live::{Live, Problem, Snapshot};
 use vibest_desktop::model;
+use vibest_desktop::style::{
+    CARD_BORDER, EDGE, GAP, LIGHTS_INSET, MAIN_MIN, PANEL_MIN, SIDEBAR_MAX, SIDEBAR_MIN, SIDEBAR_WIDTH,
+};
 use vibest_desktop::ui::{Desktop, Page, Start, Tab};
 use vibest_state::model::Session;
 
@@ -93,7 +96,6 @@ fn the_sidebar_opens_a_project_merged_across_machines_and_its_tabs(cx: &mut Test
         .iter()
         .find(|g| g.members.len() > 1)
         .expect("a project on two machines");
-    assert_eq!(model::elsewhere(merged).as_deref(), Some("Also on mac-mini"));
     let key = merged.key.clone();
     let (window, desktop) = open(cx, snapshot, no_start());
     cx.update_window(window.into(), |_, window, cx| {
@@ -290,6 +292,144 @@ fn the_title_bar_toggle_hides_and_shows_the_sidebar(cx: &mut TestAppContext) {
         window.click("toggle-sidebar", cx);
         window.render_frame(cx);
         assert!(window.try_find(first.clone()).is_some());
+    })
+    .unwrap();
+}
+
+#[gpui_kit::test]
+fn a_page_takes_the_hidden_sidebars_room_and_leaves_the_traffic_lights_theirs(cx: &mut TestAppContext) {
+    let left = |window: &gpui_kit::Window, id: &'static str| f32::from(window.find(id).bounds().left());
+    let snapshot = snapshot_of("machines");
+    let (window, desktop) = open_window(cx, snapshot.clone());
+    cx.update_window(window.into(), |_, window, cx| {
+        window.render_frame(cx);
+        window.click("toggle-sidebar", cx);
+        for page in [
+            Page::Home,
+            Page::Attention,
+            Page::Automation,
+            Page::Project {
+                key: "gone".into(),
+                tab: Tab::Overview,
+            },
+        ] {
+            desktop.update(cx, |desktop, cx| desktop.open(page, cx));
+            window.render_frame(cx);
+            assert_eq!(left(window, "page"), EDGE);
+            assert_eq!(left(window, "toggle-sidebar"), EDGE + LIGHTS_INSET);
+        }
+        let refused = Snapshot {
+            problem: Some(Problem::Refused {
+                message: "vibest is newer than this app.".into(),
+                action: None,
+            }),
+            ..Snapshot::clone(&snapshot)
+        };
+        desktop.update(cx, |desktop, cx| desktop.set(Arc::new(refused), cx));
+        window.render_frame(cx);
+        assert_eq!(left(window, "refused"), EDGE + LIGHTS_INSET);
+        assert_eq!(left(window, "toggle-sidebar"), EDGE + CARD_BORDER + EDGE);
+    })
+    .unwrap();
+}
+
+#[gpui_kit::test]
+fn dragging_the_room_between_panes_resizes_them_within_the_layouts_limits(cx: &mut TestAppContext) {
+    let snapshot = snapshot_of("machines");
+    let (window, _) = open_window(cx, snapshot);
+    cx.update_window(window.into(), |_, window, cx| {
+        window.render_frame(cx);
+        assert_eq!(window.find("page").bounds().left(), px(EDGE + SIDEBAR_WIDTH + GAP));
+        let mut drag = |edge: &'static str, x: f32| {
+            let from = window.find(edge).bounds().center();
+            window.drag(from, point(px(x), from.y), cx);
+            window.render_frame(cx);
+            (window.find("page").bounds(), window.find(edge).bounds())
+        };
+        for (x, width) in [(10., SIDEBAR_MIN), (900., SIDEBAR_MAX), (300., 300. - EDGE)] {
+            assert_eq!(drag("sidebar-edge", x).0.left(), px(EDGE + width + GAP));
+        }
+        let (page, least) = drag("panel-edge", 310.);
+        assert_eq!(least.size.width, px(GAP));
+        let (_, most) = drag("panel-edge", 1190.);
+        let between = f32::from(page.size.width - (most.left() - least.left()));
+        assert!((between - (MAIN_MIN + GAP + PANEL_MIN)).abs() < 1.);
+    })
+    .unwrap();
+}
+
+#[gpui_kit::test]
+fn a_narrow_window_keeps_the_panels_buttons_and_a_wide_one_brings_the_chosen_widths_back(cx: &mut TestAppContext) {
+    let (window, _) = open_window(cx, snapshot_of("machines"));
+    let mut at = |width: f32, sidebar: Option<f32>| {
+        cx.simulate_window_resize(window.into(), size(px(width), px(760.)));
+        cx.update_window(window.into(), |_, window, cx| {
+            window.render_frame(cx);
+            if let Some(sidebar) = sidebar {
+                let from = window.find("sidebar-edge").bounds().center();
+                window.drag(from, point(px(EDGE + sidebar), from.y), cx);
+                window.render_frame(cx);
+            }
+            for button in ["panel-full", "panel-full", "hide-panel", "show-panel"] {
+                let bounds = window.find(button).bounds();
+                assert!(bounds.right() <= px(width - EDGE), "{button} at {width}: {bounds:?}");
+                window.click(button, cx);
+                window.render_frame(cx);
+            }
+            assert!(window.try_find("panel-edge").is_some());
+            f32::from(window.find("page").bounds().left()) - EDGE - GAP
+        })
+        .unwrap()
+    };
+    let beside = |width: f32| width - 2. * EDGE - 2. * GAP - MAIN_MIN - PANEL_MIN;
+    assert_eq!(at(900., None), SIDEBAR_MIN);
+    assert_eq!(at(1200., None), SIDEBAR_WIDTH);
+    assert_eq!(at(1200., Some(SIDEBAR_MAX)), SIDEBAR_MAX);
+    assert_eq!(at(1024., None), beside(1024.));
+    assert_eq!(at(900., None), SIDEBAR_MIN);
+    assert_eq!(at(1200., None), SIDEBAR_MAX);
+    assert_eq!(at(1024., Some(SIDEBAR_MAX)), beside(1024.));
+}
+
+#[gpui_kit::test]
+fn the_panel_in_full_screen_leads_back_to_the_conversation(cx: &mut TestAppContext) {
+    let snapshot = snapshot_of("machines");
+    let session = format!("session-tab-{}", model::groups(&snapshot)[0].tops[0].key());
+    let (window, desktop) = open_window(cx, snapshot);
+    cx.update_window(window.into(), |_, window, cx| {
+        let mut after = |id: &'static str| {
+            window.render_frame(cx);
+            window.click(id, cx);
+            window.render_frame(cx);
+            let shown = |id: &str| window.try_find(id.to_string()).is_some();
+            (shown(&session), shown("tab-chat"), shown("tab-agents"))
+        };
+        assert_eq!(after("panel-full"), (false, true, true));
+        assert_eq!(after("tab-chat"), (true, true, true));
+        assert_eq!(after("tab-agents"), (false, true, true));
+        assert_eq!(after("panel-full"), (true, false, true));
+        assert_eq!(after("hide-panel"), (true, false, false));
+        assert_eq!(after("show-panel"), (true, false, true));
+        assert!(matches!(
+            desktop.read(cx).page(),
+            Page::Project { tab: Tab::Agents, .. }
+        ));
+    })
+    .unwrap();
+}
+
+#[gpui_kit::test]
+fn a_machine_that_needs_a_login_offers_the_command(cx: &mut TestAppContext) {
+    let mut snapshot = Snapshot::clone(&snapshot_of("machines"));
+    let machine = &mut snapshot.state.environments[0];
+    machine.status = EnvironmentInfoStatus::NeedsLogin;
+    let copy = format!("machine-login-copy-{}", machine.environment_id.as_str());
+    let login = format!("vibest environment login {}", machine.name.as_str());
+    let (window, _) = open_window(cx, Arc::new(snapshot));
+    cx.update_window(window.into(), |_, window, cx| {
+        window.render_frame(cx);
+        window.click(copy, cx);
+        assert_eq!(cx.read_from_clipboard().and_then(|item| item.text()), Some(login));
     })
     .unwrap();
 }

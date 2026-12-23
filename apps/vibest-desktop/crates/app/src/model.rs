@@ -100,24 +100,6 @@ pub fn open_asks<'g, 's>(snapshot: &'s Snapshot, groups: &'g [ProjectGroup]) -> 
     open_attention(groups, |member| attention_of(snapshot, member))
 }
 
-/// The sidebar's machine badge: "On a, b" for a project only on other machines, "Also on a" when this one has it too.
-pub fn elsewhere(group: &ProjectGroup) -> Option<String> {
-    let mut labels: Vec<&str> = vec![];
-    for label in group.members.iter().filter_map(|m| m.place.label.as_deref()) {
-        if !labels.contains(&label) {
-            labels.push(label);
-        }
-    }
-    if labels.is_empty() {
-        return None;
-    }
-    let on = match group.members.iter().any(|m| m.place.label.is_none()) {
-        true => "Also on",
-        false => "On",
-    };
-    Some(format!("{on} {}", labels.join(", ")))
-}
-
 /// The member a session or issue belongs to, by environment.
 pub fn label_of<'g>(group: &'g ProjectGroup, environment_id: &str) -> Option<&'g str> {
     group
