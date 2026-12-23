@@ -1,7 +1,7 @@
 //! The panel and its pages.
 
-use gpui_kit::TestAppContext;
 use gpui_kit::test::TestWindowExt;
+use gpui_kit::{AppContext as _, TestAppContext};
 use vibest_state::groups::group_agents;
 use vibest_state::panel_tabs::PanelTab;
 
