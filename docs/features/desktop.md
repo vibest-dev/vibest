@@ -51,6 +51,10 @@ pane to move it: near a side of another pane it goes there, in the middle the tw
 for a while. A pane goes when its terminal ends, and the tab goes on with the ones that are left. The arrangement is there
 again at the next start.
 
+The open conversation, which the panel is about, is that of the pane with the keyboard. A shell counts to the session
+beside it. A session or a terminal that is opened by its name, from a card or a link gets the keyboard in its pane, and
+another pane that fills the tab gives way; a tab that is chosen goes on with the pane that had the keyboard last.
+
 A relative path in a terminal opens from the folder the terminal is in at that moment. The address of another session's
 terminal, such as `t7`, opens a look into that session when it is clicked with Command. Without a herdr-core, or with
 one that is too old, the pane says so and gives the command that helps, with a button that copies it; the app runs no

@@ -10,7 +10,7 @@ use vibest_state::focus::{
 use vibest_state::groups::{ProjectGroup, ProjectMember, group_agents};
 use vibest_state::model::Session;
 use vibest_state::panel_data::steady_agents;
-use vibest_state::project_tabs::TabEntry;
+use vibest_state::project_tabs::session_tab_key;
 
 use crate::live::Snapshot;
 
@@ -21,17 +21,10 @@ pub fn ask_key(environment_id: &str, info: &AttentionInfo) -> AskKey {
     (environment_id.to_string(), info.attention_id.to_string())
 }
 
-/// The session of a tab; None for a terminal, and until the tab's machine was read.
-pub fn session_of<'g>(group: &'g ProjectGroup, tab: &TabEntry) -> Option<&'g Session> {
-    let TabEntry::Session {
-        environment_id,
-        session_id,
-        ..
-    } = tab
-    else {
-        return None;
-    };
-    group.sessions.iter().find(|s| s.is(environment_id, session_id))
+/// The session of a pane; None for a terminal, and until the machine of the pane was read.
+pub fn session_of<'g>(group: &'g ProjectGroup, pane: &str) -> Option<&'g Session> {
+    let mut sessions = group.sessions.iter();
+    sessions.find(|s| session_tab_key(s.environment_id(), s.id()) == pane)
 }
 
 /// What the panel of an open project shows. It owns its data, so the window keeps it from one change to the next.

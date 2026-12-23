@@ -6,7 +6,7 @@ use gpui_kit::component::WindowExt as _;
 use gpui_kit::component::button::ButtonVariant;
 use gpui_kit::component::dialog::DialogEntrance;
 use gpui_kit::component::input::{Input, InputState};
-use gpui_kit::{App, AppContext as _, ParentElement, SharedString, Window, px};
+use gpui_kit::{App, AppContext as _, ClickEvent, ParentElement, SharedString, Window, px};
 
 use crate::glass;
 
@@ -33,11 +33,18 @@ pub fn confirm(
             .ok_text(yes)
             .ok_variant(ButtonVariant::Danger)
             .show_cancel(true)
-            .on_ok(move |_, window, cx| {
-                on_yes(window, cx);
-                true
-            })
+            .on_ok(answered(move |window, cx| on_yes(window, cx)))
     });
+}
+
+/// Closes a question before its answer is carried out, so that the keyboard is back where it was. Kit would give it back
+/// only once the question has faded, and by then the window has taken it.
+fn answered(then: impl Fn(&mut Window, &mut App)) -> impl Fn(&ClickEvent, &mut Window, &mut App) -> bool {
+    move |_, window, cx| {
+        window.close_dialog(cx);
+        then(window, cx);
+        false
+    }
 }
 
 /// Asks for a name, starting with the present one. An empty one is given back too: it takes the name away.
@@ -60,11 +67,10 @@ pub fn rename(
             .child(Input::new(&typed))
             .ok_text("Rename")
             .show_cancel(true)
-            .on_ok(move |_, window, cx| {
+            .on_ok(answered(move |window, cx| {
                 let name = typed.read(cx).value().trim().to_string();
                 on_name(name, window, cx);
-                true
-            })
+            }))
     });
     // Kit gives the dialog the keyboard when it opens, so the field asks for it after that.
     field.update(cx, |field, cx| {
