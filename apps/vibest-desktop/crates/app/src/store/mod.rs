@@ -4,6 +4,7 @@
 //! A view reads the store in `render` and observes it; it changes the store only through these methods. What belongs to
 //! one view alone, such as a search or a fold, stays in that view.
 
+mod launch;
 mod project;
 
 use std::collections::{HashMap, HashSet};
@@ -66,7 +67,7 @@ impl PanelMode {
     }
 }
 
-/// The person chose the tab on screen: its terminal takes the keyboard.
+/// The person chose the tab or the start page on screen: its terminal, or its box, takes the keyboard.
 pub struct TerminalChosen;
 
 pub struct Store {
@@ -87,8 +88,7 @@ pub struct Store {
     tabs: ProjectTabs,
     /// The terminals without a session; None until they were read.
     terminals: Option<Vec<LiveTerminal>>,
-    /// The project whose start page is open, and where it starts a session.
-    start: Option<(String, StartPlace)>,
+    start: Option<launch::Start>,
     panels: Panels,
     panel_mode: PanelMode,
     /// The issue the Issues page is to show.
@@ -170,6 +170,7 @@ impl Store {
             self.tabs = ProjectTabs::parse(&tabs.to_string());
         }
         self.kept = saved;
+        self.start = None;
         self.derive();
     }
 
@@ -218,6 +219,7 @@ impl Store {
     pub fn set(&mut self, snapshot: Arc<Snapshot>, cx: &mut Context<Self>) {
         self.snapshot = snapshot;
         self.derive();
+        self.follow(cx);
         cx.notify();
     }
 
@@ -242,6 +244,7 @@ impl Store {
             .count();
         let live = self.live_sessions();
         self.tabs.prune(&live);
+        self.offer_start();
         self.derive_project();
     }
 
@@ -366,12 +369,6 @@ impl Store {
         session_of(self.group()?, self.tab()?)
     }
 
-    /// Where the start page on screen starts a session.
-    pub fn start(&self) -> Option<&StartPlace> {
-        let (project, place) = self.start.as_ref()?;
-        (self.group()?.key == *project).then_some(place)
-    }
-
     /// The folders the project on screen works in: those of its conversation, else of its start page.
     pub fn project_place(&self) -> Option<ProjectPlace<'_>> {
         let group = self.group()?;
@@ -412,6 +409,8 @@ impl Store {
 
     pub fn open(&mut self, page: Page, cx: &mut Context<Self>) {
         self.page = page;
+        self.start = None;
+        self.offer_start();
         self.derive_project();
         cx.notify();
     }
@@ -431,22 +430,6 @@ impl Store {
             running: true,
         };
         self.activate(group.key.clone(), entry, cx);
-    }
-
-    /// Opens the start page of a project, on this machine or its first one.
-    pub fn open_start(&mut self, project: &str, environment_id: Option<&str>, cx: &mut Context<Self>) {
-        let Some(group) = self.group_of(project) else { return };
-        let mut members = group.members.iter();
-        let on = members.find(|m| Some(m.place.environment_id.as_str()) == environment_id);
-        let Some(member) = on.or(group.members.first()) else {
-            return;
-        };
-        let place = StartPlace {
-            environment_id: member.place.environment_id.clone(),
-            project_id: member.project.id().into(),
-        };
-        self.start = Some((project.into(), place));
-        self.open(Page::Project(project.into()), cx);
     }
 
     /// Shows a terminal that has no session in a tab of its project.
@@ -475,12 +458,16 @@ impl Store {
 
     fn activate(&mut self, project: String, entry: TabEntry, cx: &mut Context<Self>) {
         self.tabs.activate(&project, entry, PROJECT_TABS_MAX);
-        self.start = None;
+        self.show_conversation();
+        cx.emit(TerminalChosen);
+        self.open(Page::Project(project), cx);
+    }
+
+    /// Makes room for the conversation beside a panel in full screen.
+    fn show_conversation(&mut self) {
         if self.panel_mode == PanelMode::Panel {
             self.panel_mode = PanelMode::Split;
         }
-        cx.emit(TerminalChosen);
-        self.open(Page::Project(project), cx);
     }
 
     /// Shows an open tab, by its key.
@@ -509,10 +496,7 @@ impl Store {
     /// Closes what the row of tabs shows: the start page, or the tab on screen.
     pub fn close_shown_tab(&mut self, cx: &mut Context<Self>) {
         if self.start().is_some() {
-            self.start = None;
-            self.derive_project();
-            cx.notify();
-            return;
+            return self.close_start(cx);
         }
         let shown = self.group().zip(self.tab());
         if let Some((project, tab)) = shown.map(|(group, tab)| (group.key.clone(), tab.key())) {
@@ -528,6 +512,7 @@ impl Store {
         if let Some(terminals) = &mut self.terminals {
             terminals.retain(|terminal| terminal.key() != key);
         }
+        self.offer_start();
         self.derive_project();
         cx.notify();
     }
@@ -549,7 +534,8 @@ impl Store {
             PanelMode::Hidden => PanelMode::Split,
             mode => mode,
         };
-        self.open(Page::Project(project), cx);
+        self.page = Page::Project(project);
+        cx.notify();
     }
 
     pub fn show_tab(&mut self, tab: PanelTab, cx: &mut Context<Self>) {
