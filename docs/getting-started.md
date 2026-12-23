@@ -15,7 +15,7 @@ Or do it yourself:
 1. Install Vibest. If it says to add `~/.local/bin` to your PATH, do that and open a new terminal.
 
    ```sh
-   curl -fsSL https://github.com/vibest-dev/vibest/releases/latest/download/install.sh | sh -s -- --beta
+   curl -fsSL https://github.com/vibest-dev/vibest/releases/latest/download/install.sh | sh
    ```
 
 2. Run `vibest` in a Git repository to start.

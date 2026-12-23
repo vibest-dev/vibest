@@ -42,11 +42,11 @@ Or do it yourself:
 1. Install Vibest, with the install script or with npm. If the script says to add `~/.local/bin` to your PATH, do that and open a new terminal.
 
    ```sh
-   curl -fsSL https://github.com/vibest-dev/vibest/releases/latest/download/install.sh | sh -s -- --beta
+   curl -fsSL https://github.com/vibest-dev/vibest/releases/latest/download/install.sh | sh
    ```
 
    ```sh
-   npm i -g @vibest/cli@beta
+   npm i -g @vibest/cli
    ```
 
 2. Run `vibest` in a Git repository to start.
