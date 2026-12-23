@@ -54,9 +54,11 @@ func TestReadAttachmentsEncodesBase64AndRejectsDirectoriesMissingAndOversized(t 
 
 func TestRunValidationAttachmentsCapabilityGatesAndHarnessGuard(t *testing.T) {
 	h := newHarness(t, false)
-	noSession := h.run(t, []string{"run", "do work"})
-	if noSession.Code != 1 || noSession.Stderr != noCallingSession+"\n" || h.sentinelRan() {
-		t.Errorf("%+v", noSession)
+	for _, args := range [][]string{{"run", "do work"}, {"run", "--environment", "box", "do work"}} {
+		noSession := h.run(t, args)
+		if noSession.Code != 1 || noSession.Stderr != noCallingSession+"\n" || h.sentinelRan() {
+			t.Errorf("%q: %+v", args, noSession)
+		}
 	}
 	empty := h.run(t, []string{"run", "   "}, "VIBEST_SESSION_ID=ses_parent")
 	if empty.Code != 1 || empty.Stderr != "InvalidInput: the prompt is empty\nNext: Give the prompt; nothing was sent.\n" {

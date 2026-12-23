@@ -437,6 +437,7 @@ func proseProblem(command *cobra.Command, rest []string) string {
 }
 
 func loosen(command *Command) {
+	command.Check = nil
 	if command.Run != nil {
 		command.Run = func(*Matches) int { return 0 }
 	}

@@ -37,6 +37,7 @@ func runCommand() *Command {
 			{ID: "issue", Long: "issue", Help: "Link the new session to a project issue here (1, I-1 or an iss_ id prefix). A local session sees the issue in its Session section. A session in another environment is linked here but does not receive the issue. Without this flag the new session is on no issue", ValueName: "issue"},
 			{ID: "runtime_session", Long: "runtime-session", Help: "The runtime's session to use, instead of the one this terminal is in. Bare vibest refuses it inside a runtime's terminal", ValueName: "runtime-session"},
 		},
+		Check:   calledFromSession,
 		Run:     runRun,
 		Returns: []string{"session.run"},
 	}
@@ -46,10 +47,14 @@ const fileCap = 10 * 1024 * 1024
 
 var noCallingSession = guidance("NoCallingSession", "vibest run is run by an agent in a session, and this caller is not one", "To start working, run `vibest` in a terminal.", "user")
 
-func runRun(m *Matches) int {
+func calledFromSession() error {
 	if _, ok := sock.AgentSessionFromEnv(); !ok {
-		return exitText(noCallingSession)
+		return errors.New(noCallingSession)
 	}
+	return nil
+}
+
+func runRun(m *Matches) int {
 	given, _ := m.Value("prompt")
 	prompt, err := readTextInput(given, "prompt")
 	if err != nil {

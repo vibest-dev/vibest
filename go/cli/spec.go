@@ -49,6 +49,7 @@ type Command struct {
 	Group       string
 	Args        []*Arg
 	Subcommands []*Command
+	Check       func() error
 	Run         Handler
 	Returns     []string
 	Prints      string
