@@ -69,7 +69,10 @@ describe("conversations read from a harness's database", () => {
         const part = (seq: number, ordinal: number, type: string, data: Schema.Json) =>
           sql`INSERT INTO session_part VALUES (${`msg_ses_c1_${seq}`}, 'ses_c1', ${ordinal}, ${type}, ${JSON.stringify(data)})`
 
-        yield* message(1, "user", { text: "Fix the failing test" })
+        yield* message(1, "user", {
+          text: "Fix the failing test",
+          files: [{ data: "aGk=", mime: "image/png", source: { type: "inline" } }],
+        })
         yield* message(2, "user", { text: "Another conversation" }, "ses_c2")
         yield* message(3, "assistant", { content: [] })
         yield* part(3, 1, "tool", {
@@ -79,7 +82,9 @@ describe("conversations read from a harness's database", () => {
             status: "completed",
             input: { command: "pnpm test" },
             content: [{ type: "text", text: "1 failed" }],
+            metadata: { exit: 1 },
           },
+          time: { created: TIME + 1, completed: TIME + 2 },
         })
         yield* part(3, 0, "reasoning", { text: "Run it first." })
         yield* part(3, 2, "tool", {
@@ -91,8 +96,8 @@ describe("conversations read from a harness's database", () => {
             content: [{ type: "text", text: "Success" }],
             metadata: {
               files: [
-                { file: "src/sum.ts", patch: "…", additions: 2, deletions: 1, status: "modified" },
-                { file: "README.md", patch: "…", additions: 1, deletions: 0, status: "added" },
+                { file: "src/sum.ts", patch: "@@ -1 +1,2 @@\n-a\n+b\n+c\n", status: "modified" },
+                { file: "README.md", patch: "@@ -0,0 +1 @@\n+a\n", status: "added" },
               ],
             },
           },
@@ -110,12 +115,13 @@ describe("conversations read from a harness's database", () => {
         const messages = yield* read(source, 0)
 
         assert.deepStrictEqual(conversation(messages), [
-          ["user", ["text:Fix the failing test"]],
+          ["user", ["text:Fix the failing test", "file:image/png:data:image/png;base64,aGk="]],
           [
             "assistant",
             [
               "reasoning:Run it first.",
-              "tool:shell:output-available:1 failed:pnpm test",
+              "tool:shell:output-error:1 failed:pnpm test",
+              "tool:patch:output-available:@@ -1 +1,2 @@\n-a\n+b\n+c\n@@ -0,0 +1 @@\n+a:",
               "edit:src/sum.ts:+2-1",
               "edit:README.md:+1-0",
               "tool:read:output-error:not found:missing.ts",
@@ -167,6 +173,18 @@ describe("conversations read from a harness's database", () => {
         const blobs: ReadonlyArray<Fields> = [
           [
             [1, "Fix the failing test"],
+            [
+              3,
+              [
+                [
+                  1,
+                  [
+                    [7, "image/png"],
+                    [8, "hi"],
+                  ],
+                ],
+              ],
+            ],
             [25, TIME],
           ],
           [[3, [[1, "Run it first."]]]],
@@ -197,8 +215,7 @@ describe("conversations read from a harness's database", () => {
                 1,
                 [
                   [1, path],
-                  [3, 2],
-                  [4, 1],
+                  [5, "@@ -1 +1,2 @@\n-a\n+b\n+c\n"],
                 ],
               ],
             ],
@@ -221,7 +238,8 @@ describe("conversations read from a harness's database", () => {
                 [2, blobId(3)],
                 [2, blobId(4)],
                 [2, blobId(5)],
-                [1001, Uint8Array.of(5)],
+                [2, blobId(14)],
+                [1001, Uint8Array.of(6)],
               ],
             ],
           ],
@@ -248,6 +266,32 @@ describe("conversations read from a harness's database", () => {
             [8, blobId(11)],
             [8, blobId(12)],
           ],
+          tool(
+            "t4",
+            9,
+            [],
+            [
+              [
+                1,
+                [
+                  [
+                    1,
+                    [
+                      [2, "Fix the sum"],
+                      [3, 3],
+                    ],
+                  ],
+                  [
+                    1,
+                    [
+                      [2, "Run the tests"],
+                      [3, 2],
+                    ],
+                  ],
+                ],
+              ],
+            ],
+          ),
         ]
 
         yield* Effect.forEach(blobs, (fields, n) => blob(n, encoded(fields)))
@@ -262,15 +306,18 @@ describe("conversations read from a harness's database", () => {
         const messages = yield* read(source, 0)
 
         assert.deepStrictEqual(conversation(messages), [
-          ["user", ["text:Fix the failing test"]],
+          ["user", ["text:Fix the failing test", "file:image/png:data:image/png;base64,aGk="]],
           [
             "assistant",
             [
               "reasoning:Run it first.",
               "text:I'll run the tests.",
-              "tool:Shell:output-error:1 failed:Run the tests",
+              "tool:Shell:output-error:1 failed:pnpm test",
+              `tool:Edit:output-available:@@ -1 +1,2 @@\n-a\n+b\n+c:${path}`,
               `edit:${path}:+2-1`,
               "tool:Read:output-error:not found:/work/repo/missing.ts",
+              "tool:UpdateTodos:output-available::",
+              "todos:completed=Fix the sum,in_progress=Run the tests",
               "notice:compacted:The conversation was compacted",
             ],
           ],

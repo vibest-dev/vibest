@@ -1,11 +1,32 @@
 import { Transcript as T } from "@vibest/schema/transcript"
 import { Option, Predicate, Schema } from "effect"
 
-export type EditOf = (
-  toolName: string,
-  input: Schema.Json,
-  detail: Schema.Json | undefined,
-) => ReadonlyArray<typeof T.Edit.Type>
+import { countsOf } from "./patch.ts"
+
+export interface Step {
+  readonly toolName: string
+  readonly input: Schema.Json
+  readonly detail: Schema.Json | undefined
+}
+
+export interface FileChange {
+  readonly path: string
+  readonly patch: string
+}
+
+export interface Dialect {
+  readonly harness: string
+  readonly kinds: Readonly<Record<string, T.ToolKind>>
+  readonly edits?: (step: Step) => ReadonlyArray<FileChange>
+  readonly todos?: (step: Step) => ReadonlyArray<T.Todo> | undefined
+}
+
+const decodeWritten = Schema.decodeUnknownOption(
+  Schema.Struct({ todos: Schema.Array(Schema.Struct({ content: Schema.String, status: T.Todo.fields.status })) }),
+)
+
+export const writtenTodos = (input: Schema.Json) =>
+  Option.getOrUndefined(decodeWritten(input))?.todos.map(({ content, status }) => ({ text: content, status }))
 
 const RUN = /^\s*vibest\s+run\b/
 
@@ -17,8 +38,8 @@ const decodeAck = Schema.decodeUnknownOption(
   ),
 )
 
-export const launchOf = (input: Schema.Json, output: Schema.Json): T.Launch | undefined => {
-  const command = T.field(input, ["command", "CommandLine"])
+const launchOf = (input: Schema.Json, output: Schema.Json) => {
+  const command = T.field(input, ["command"])
 
   if (command === undefined || !RUN.test(command) || !Predicate.isString(output)) return undefined
 
@@ -36,29 +57,18 @@ export const launchOf = (input: Schema.Json, output: Schema.Json): T.Launch | un
 
 type At = string | number | undefined
 
+type Result = { readonly output: string } | { readonly error: string }
+
+export interface Attached {
+  readonly mediaType: string
+  readonly url: string
+  readonly filename?: string | undefined
+}
+
 const timeOf = (at: At) => {
   const time = Predicate.isString(at) ? Date.parse(at) : at
 
   return time === undefined || Number.isNaN(time) ? {} : { time }
-}
-
-type Result = { readonly output: Schema.Json } | { readonly error: string }
-
-export const commandParts = (ref: string, toolName: string, command: string, result: Result | undefined) => {
-  const call = T.toolCall({
-    ref,
-    toolCallId: ref,
-    toolName,
-    title: T.titleOf({ command }, ["command"]),
-    input: { command },
-  })
-
-  const parts: Array<T.Part> = [
-    { type: "text", text: `!${command}` },
-    result === undefined ? call : T.toolResult(call, result),
-  ]
-
-  return parts
 }
 
 export const activeBranch = (records: ReadonlyArray<{ readonly id: string; readonly parent: string | undefined }>) => {
@@ -70,9 +80,62 @@ export const activeBranch = (records: ReadonlyArray<{ readonly id: string; reado
   return active
 }
 
-export const transcriptBuilder = (harness: string, editOf: EditOf) => {
+const TITLE_KEYS = [
+  "command",
+  "pattern",
+  "Pattern",
+  "query",
+  "Query",
+  "url",
+  "Url",
+  "file_path",
+  "notebook_path",
+  "path",
+  "TargetFile",
+  "Path",
+  "AbsolutePath",
+  "File",
+  "SearchPath",
+  "DirectoryPath",
+  "description",
+  "toolSummary",
+  "subject",
+  "skill",
+  "name",
+  "title",
+  "Message",
+  "prompt",
+  "Prompt",
+  "tool",
+  "code",
+]
+
+const FOLDER_KEYS = ["cwd", "Cwd", "workdir", "working_directory"]
+
+const commandInput = (input: Schema.Json): Schema.Json => {
+  const folder = T.field(input, FOLDER_KEYS)
+
+  return { command: T.field(input, ["command", "CommandLine"]) ?? "", ...(folder && { folder }) }
+}
+
+interface Call {
+  readonly ref: string
+  readonly toolCallId: string
+  readonly toolName: string
+  readonly input: Schema.Json
+}
+
+interface End {
+  readonly at?: At
+  readonly detail?: Schema.Json | undefined
+  readonly exitCode?: number | undefined
+  readonly files?: ReadonlyArray<Attached>
+}
+
+export const transcriptBuilder = (dialect: Dialect) => {
+  const { harness } = dialect
   const messages: Array<T.Message> = []
-  const tools = new Map<string, { readonly parts: Array<T.Part>; readonly part: T.ToolPart }>()
+  const open = new Map<string, { readonly parts: Array<T.Part>; readonly part: T.ToolPart }>()
   let assistant: T.Message | undefined
 
   const user = (ref: string, at: At, parts: Array<T.Part>) => {
@@ -81,58 +144,78 @@ export const transcriptBuilder = (harness: string, editOf: EditOf) => {
   }
 
   const add = (ref: string, at: At, part: T.Part) => {
-    if (assistant === undefined) {
+    const starts = part.type === "data-vibest-notice" && part.data.kind === "background"
+
+    if (assistant === undefined || starts) {
       assistant = { id: ref, role: "assistant", metadata: { harness, ...timeOf(at) }, parts: [] }
       messages.push(assistant)
     }
 
-    if (part.type === "dynamic-tool") tools.set(part.toolCallId, { parts: assistant.parts, part })
+    if (part.type === "dynamic-tool") open.set(part.toolCallId, { parts: assistant.parts, part })
     assistant.parts.push(part)
   }
 
-  const resolve = (toolCallId: string, result: Result, detail?: Schema.Json) => {
-    const at = tools.get(toolCallId)
+  const stepOf = ({ ref, toolCallId, toolName, input: given }: Call, at: At) => {
+    const kind = dialect.kinds[toolName] ?? "other"
+    const input = kind === "command" ? commandInput(given) : given
 
-    if (at === undefined) return
+    return T.toolCall({
+      ref,
+      toolCallId,
+      toolName,
+      kind,
+      title: T.titleOf(input, TITLE_KEYS),
+      input,
+      startedAt: timeOf(at).time,
+    })
+  }
 
-    tools.delete(toolCallId)
+  const call = (ref: string, at: At, made: Call) => add(ref, at, stepOf(made, at))
 
-    const call = at.part
-    const index = at.parts.indexOf(call)
+  const resolve = (toolCallId: string, result: Result, { at, detail, exitCode, files = [] }: End = {}) => {
+    const found = open.get(toolCallId)
 
-    if (!("output" in result)) {
-      at.parts[index] = T.toolResult(call, result)
+    if (found === undefined) return
+
+    open.delete(toolCallId)
+
+    const { parts, part } = found
+    const { toolName, input } = part
+    const ended = { endedAt: timeOf(at).time, exitCode }
+    const place = parts.indexOf(part)
+
+    if (!("output" in result) || (exitCode ?? 0) !== 0) {
+      const error = "output" in result ? result.output : result.error
+      parts.splice(place, 1, T.toolResult(part, { error }, ended))
 
       return
     }
 
-    const edits = editOf(call.toolName, call.input, detail).map((data): T.Part => ({ type: "data-vibest-edit", data }))
-    const launch = launchOf(call.input, result.output)
-    const done = edits.length === 0 ? [T.toolResult(call, result)] : edits
+    const step = { toolName, input, detail }
+    const edits = dialect.edits?.(step) ?? []
+    const todos = dialect.todos?.(step)
+    const launch = launchOf(input, result.output)
+    const patch = edits.map((edit) => edit.patch.replace(/\n$/, "")).join("\n")
 
-    const started: Array<T.Part> = launch === undefined ? [] : [{ type: "data-vibest-session", data: launch }]
+    const after: Array<T.Part> = [
+      ...edits.map((edit): T.Part => ({
+        type: "data-vibest-edit",
+        data: { toolCallId, path: edit.path, ...countsOf(edit.patch) },
+      })),
+      ...(todos === undefined ? [] : [{ type: "data-vibest-todos" as const, data: { toolCallId, items: todos } }]),
+      ...(launch === undefined ? [] : [{ type: "data-vibest-session" as const, data: { toolCallId, ...launch } }]),
+      ...files.map((file, n) => T.file(`${T.refOf(part)}.file${n}`, file.mediaType, file.url, file.filename)),
+    ]
 
-    at.parts.splice(index, 1, ...done, ...started)
+    parts.splice(place, 1, T.toolResult(part, edits.length === 0 ? result : { output: patch }, ended), ...after)
   }
 
-  return { user, add, resolve, messages }
-}
-
-const linesOf = (text: string) => (text === "" ? [] : text.replace(/\n$/, "").split("\n"))
-
-export const lineDiff = (before: string, after: string) => {
-  const a = linesOf(before)
-  const b = linesOf(after)
-  let previous = Array.from({ length: b.length + 1 }, () => 0)
-
-  for (const line of a) {
-    const row = [0]
-
-    b.forEach((other, j) => row.push(line === other ? previous[j]! + 1 : Math.max(previous[j + 1]!, row[j]!)))
-    previous = row
+  const ran = (ref: string, at: At, toolName: string, command: string) => {
+    const part = stepOf({ ref, toolCallId: ref, toolName, input: { command } }, at)
+    const parts: Array<T.Part> = [{ type: "text", text: `!${command}` }, part]
+    user(ref, at, parts)
+    open.set(ref, { parts, part })
   }
 
-  const same = previous[b.length]!
-
-  return { added: b.length - same, removed: a.length - same }
+  return { user, add, call, resolve, ran, messages }
 }

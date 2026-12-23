@@ -1,13 +1,26 @@
-import { Predicate, Schema, SchemaTransformation, Struct } from "effect"
+import { Effect, Predicate, Schema, SchemaTransformation, Struct } from "effect"
 
 import { GuidedError } from "./error.ts"
+import { ExecutionOutcome } from "./event.ts"
+import { InboxActor } from "./session.ts"
 import { Text } from "./text.ts"
 
 export * as Transcript from "./transcript.ts"
 
 const Ref = Schema.Struct({ ref: Schema.String, size: Schema.Int })
 
-const ToolRef = Schema.Struct({ ref: Schema.String, size: Schema.Int, title: Schema.String })
+export const ToolKind = Schema.Literals(["command", "edit", "read", "search", "web", "agent", "other"])
+
+export type ToolKind = typeof ToolKind.Type
+
+const ToolFacts = Schema.Struct({
+  ...Ref.fields,
+  title: Schema.String,
+  kind: ToolKind,
+  startedAt: Schema.optionalKey(Schema.Number),
+  endedAt: Schema.optionalKey(Schema.Number),
+  exitCode: Schema.optionalKey(Schema.Int),
+})
 
 export const TextPart = Schema.Struct({ type: Schema.Literal("text"), text: Schema.String })
 
@@ -22,7 +35,7 @@ const tool = {
   toolName: Schema.String,
   toolCallId: Schema.String,
   input: Schema.Json,
-  callProviderMetadata: Schema.Struct({ vibest: ToolRef }),
+  callProviderMetadata: Schema.Struct({ vibest: ToolFacts }),
 }
 
 export const ToolPart = Schema.Union([
@@ -33,11 +46,35 @@ export const ToolPart = Schema.Union([
 
 export type ToolPart = typeof ToolPart.Type
 
-export const Edit = Schema.Struct({ path: Schema.String, added: Schema.Int, removed: Schema.Int })
+export const FilePart = Schema.Struct({
+  type: Schema.Literal("file"),
+  mediaType: Schema.String,
+  filename: Schema.optionalKey(Schema.String),
+  url: Schema.String,
+  providerMetadata: Schema.Struct({ vibest: Ref }),
+})
+
+const ofStep = { toolCallId: Schema.String }
+
+const FileCounts = Schema.Struct({ path: Schema.String, added: Schema.Int, removed: Schema.Int })
+
+export const Edit = Schema.Struct({ ...ofStep, ...FileCounts.fields })
 
 export const EditPart = Schema.Struct({ type: Schema.Literal("data-vibest-edit"), data: Edit })
 
+export const Todo = Schema.Struct({
+  text: Schema.String,
+  status: Schema.Literals(["pending", "in_progress", "completed", "cancelled"]),
+})
+
+export type Todo = typeof Todo.Type
+
+export const Todos = Schema.Struct({ ...ofStep, items: Schema.Array(Todo) })
+
+export const TodosPart = Schema.Struct({ type: Schema.Literal("data-vibest-todos"), data: Todos })
+
 export const Launch = Schema.Struct({
+  ...ofStep,
   sessionId: Schema.String,
   environmentId: Schema.NullOr(Schema.String),
   title: Schema.NullOr(Schema.String),
@@ -47,24 +84,44 @@ export type Launch = typeof Launch.Type
 
 export const LaunchPart = Schema.Struct({ type: Schema.Literal("data-vibest-session"), data: Launch })
 
-export const NoticeKind = Schema.Literals(["compacted", "cleared", "unsupported"])
+export const NoticeKind = Schema.Literals(["compacted", "cleared", "background", "unsupported"])
 
 export const Notice = Schema.Struct({ kind: NoticeKind, text: Schema.String })
 
 export const NoticePart = Schema.Struct({ type: Schema.Literal("data-vibest-notice"), data: Notice })
 
-export const Part = Schema.Union([TextPart, ReasoningPart, ToolPart, EditPart, LaunchPart, NoticePart]).annotate({
-  identifier: "SessionTranscriptPart",
-})
+export const Part = Schema.Union([
+  TextPart,
+  ReasoningPart,
+  FilePart,
+  ToolPart,
+  EditPart,
+  TodosPart,
+  LaunchPart,
+  NoticePart,
+]).annotate({ identifier: "SessionTranscriptPart" })
 
 export type Part = typeof Part.Type
 
-export const Metadata = Schema.Struct({ harness: Schema.String, time: Schema.optionalKey(Schema.Number) })
+export const Metadata = Schema.Struct({
+  harness: Schema.String,
+  time: Schema.optionalKey(Schema.Number),
+  executionId: Schema.optionalKey(Schema.Int).annotate({
+    description: "The turn the message belongs to; absent when vibest did not see it",
+  }),
+  messageId: Schema.optionalKey(Schema.Int).annotate({
+    description: "On a message vibest delivered: the id session.send answered",
+  }),
+  sender: Schema.optionalKey(InboxActor).annotate({
+    description: "Who sent a message vibest delivered; absent for the person",
+  }),
+})
 
 export type Metadata = typeof Metadata.Type
 
 export type DataParts = {
   readonly "vibest-edit": typeof Edit.Type
+  readonly "vibest-todos": typeof Todos.Type
   readonly "vibest-session": Launch
   readonly "vibest-notice": typeof Notice.Type
 }
@@ -78,8 +135,21 @@ export const Message = Schema.Struct({
 
 export type Message = typeof Message.Type
 
+export const Turn = Schema.Struct({
+  executionId: Schema.Int,
+  allocatedAt: Schema.Number,
+  endedAt: Schema.NullOr(Schema.Number),
+  outcome: Schema.NullOr(ExecutionOutcome),
+  failure: Schema.NullOr(Schema.String).annotate({ description: "Why the turn failed, as the harness said it" }),
+  files: Schema.Array(FileCounts).annotate({ description: "What the turn's edit steps changed" }),
+  commands: Schema.Struct({ total: Schema.Int, failed: Schema.Int }),
+}).annotate({ identifier: "SessionTranscriptTurn" })
+
+export type Turn = typeof Turn.Type
+
 export const Page = Schema.Struct({
   messages: Schema.Array(Message),
+  turns: Schema.Array(Turn).annotate({ description: "One for each executionId on the page" }),
   cursor: Schema.Struct({
     before: Schema.NullOr(Schema.String),
     after: Schema.NullOr(Schema.String),
@@ -102,7 +172,10 @@ const KnownParts = Schema.Array(Schema.Unknown).pipe(
 )
 
 export const KnownPage = Page.mapFields(
-  Struct.assign({ messages: Schema.Array(Message.mapFields(Struct.assign({ parts: KnownParts }))) }),
+  Struct.assign({
+    messages: Schema.Array(Message.mapFields(Struct.assign({ parts: KnownParts }))),
+    turns: Page.fields.turns.pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
+  }),
 )
 
 export const PartContent = Schema.Struct({ part: Part }).annotate({ identifier: "SessionTranscriptPartContent" })
@@ -142,12 +215,22 @@ export const reasoning = (ref: string, text: string): Part => ({
   providerMetadata: { vibest: { ref, size: text.length } },
 })
 
+export const file = (ref: string, mediaType: string, url: string, filename?: string): Part => ({
+  type: "file",
+  mediaType,
+  ...(filename !== undefined && { filename }),
+  url,
+  providerMetadata: { vibest: { ref, size: url.length } },
+})
+
 export interface ToolCall {
   readonly ref: string
   readonly toolCallId: string
   readonly toolName: string
+  readonly kind: ToolKind
   readonly title: string
   readonly input: Schema.Json
+  readonly startedAt?: number | undefined
 }
 
 export const toolCall = (call: ToolCall): ToolPart => ({
@@ -156,17 +239,35 @@ export const toolCall = (call: ToolCall): ToolPart => ({
   toolCallId: call.toolCallId,
   input: call.input,
   state: "input-available",
-  callProviderMetadata: { vibest: { ref: call.ref, size: lengthOf(call.input), title: call.title } },
+  callProviderMetadata: {
+    vibest: {
+      ref: call.ref,
+      size: lengthOf(call.input),
+      title: call.title,
+      kind: call.kind,
+      ...(call.startedAt !== undefined && { startedAt: call.startedAt }),
+    },
+  },
 })
 
-export const toolResult = (
-  part: ToolPart,
-  result: { readonly output: Schema.Json } | { readonly error: string },
-): ToolPart => {
+export type Result = { readonly output: Schema.Json } | { readonly error: string }
+
+export interface ToolEnd {
+  readonly endedAt?: number | undefined
+  readonly exitCode?: number | undefined
+}
+
+export const toolResult = (part: ToolPart, result: Result, { endedAt, exitCode }: ToolEnd = {}): ToolPart => {
   const { type, toolName, toolCallId, input, callProviderMetadata } = part
   const base = { type, toolName, toolCallId, input }
   const size = lengthOf(input) + ("output" in result ? lengthOf(result.output) : result.error.length)
-  const vibest = { ...callProviderMetadata.vibest, size }
+
+  const vibest = {
+    ...callProviderMetadata.vibest,
+    size,
+    ...(endedAt !== undefined && { endedAt }),
+    ...(exitCode !== undefined && { exitCode }),
+  }
 
   return "output" in result
     ? { ...base, state: "output-available", output: result.output, callProviderMetadata: { vibest } }
@@ -192,8 +293,6 @@ export const titleOf = (input: Schema.Json, keys: ReadonlyArray<string>) => {
   return value === undefined ? "" : cut(Text.firstLine(value, ""))
 }
 
-export const lineCount = (text: string) => (text === "" ? 0 : text.replace(/\n$/, "").split("\n").length)
-
 const PATH_KEYS = ["file_path", "notebook_path", "path", "TargetFile", "Path", "AbsolutePath", "File"]
 
 const summaryInput = (input: Schema.Json): Schema.Json => {
@@ -206,6 +305,8 @@ export const summary = (part: Part): Part => {
   switch (part.type) {
     case "reasoning":
       return { ...part, text: "" }
+    case "file":
+      return { ...part, url: "" }
     case "dynamic-tool": {
       const input = summaryInput(part.input)
 
@@ -226,6 +327,7 @@ export const summary = (part: Part): Part => {
 export const refOf = (part: Part) => {
   switch (part.type) {
     case "reasoning":
+    case "file":
       return part.providerMetadata.vibest.ref
     case "dynamic-tool":
       return part.callProviderMetadata.vibest.ref

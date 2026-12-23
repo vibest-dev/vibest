@@ -3,14 +3,26 @@ import { Config, Effect, Option, Schema } from "effect"
 import { SqlClient } from "effect/sql"
 
 import type { SqliteFile } from "./sqlite-file.ts"
-import { commandParts, transcriptBuilder, type EditOf } from "./transcript.ts"
+import { type FileChange, type Step, transcriptBuilder, writtenTodos } from "./transcript.ts"
 
 const Failure = Schema.Struct({ message: Schema.String })
+
+const Time = Schema.Struct({ created: Schema.Number, completed: Schema.optional(Schema.Number) })
+
+const Output = Schema.Struct({
+  type: Schema.String,
+  text: Schema.optional(Schema.String),
+  uri: Schema.optional(Schema.String),
+  mime: Schema.optional(Schema.String),
+  name: Schema.optional(Schema.String),
+})
+
+const Attachment = Schema.Struct({ data: Schema.String, mime: Schema.String, name: Schema.optional(Schema.String) })
 
 const State = Schema.Struct({
   status: Schema.String,
   input: Schema.optional(Schema.Json),
-  content: Schema.optional(Schema.Array(Schema.Struct({ text: Schema.optional(Schema.String) }))),
+  content: Schema.optional(Schema.Array(Output)),
   metadata: Schema.optional(Schema.Json),
   error: Schema.optional(Failure),
 })
@@ -21,13 +33,15 @@ const Block = Schema.Struct({
   id: Schema.optional(Schema.String),
   name: Schema.optional(Schema.String),
   state: Schema.optional(State),
+  time: Schema.optional(Time),
 })
 
 type Block = typeof Block.Type
 
 const Data = Schema.Struct({
   text: Schema.optional(Schema.String),
-  files: Schema.optional(Schema.Array(Schema.Json)),
+  files: Schema.optional(Schema.Array(Attachment)),
+  time: Schema.optional(Time),
   name: Schema.optional(Schema.String),
   command: Schema.optional(Schema.String),
   status: Schema.optional(Schema.String),
@@ -36,8 +50,6 @@ const Data = Schema.Struct({
   content: Schema.optional(Schema.Array(Block)),
   error: Schema.optional(Failure),
 })
-
-type Data = typeof Data.Type
 
 interface MessageRow {
   readonly id: string
@@ -58,36 +70,34 @@ const decodeBlock = Schema.decodeUnknownOption(Schema.fromJsonString(Block))
 
 const UNREADABLE: Block = { type: "unreadable" }
 
-const TITLE_KEYS = ["description", "command", "path", "pattern", "query", "url", "name"]
+const KINDS = {
+  shell: "command",
+  edit: "edit",
+  write: "edit",
+  patch: "edit",
+  read: "read",
+  grep: "search",
+  glob: "search",
+  webfetch: "web",
+  websearch: "web",
+  subagent: "agent",
+} as const
 
-const Diff = Schema.Struct({ file: Schema.String, additions: Schema.Int, deletions: Schema.Int })
+const decodeChanges = Schema.decodeUnknownOption(
+  Schema.Struct({ files: Schema.Array(Schema.Struct({ file: Schema.String, patch: Schema.String })) }),
+)
 
-const decodeDiffs = Schema.decodeUnknownOption(Schema.Struct({ files: Schema.Array(Diff) }))
+const opencodeEdits = ({ detail }: Step): ReadonlyArray<FileChange> =>
+  (Option.getOrUndefined(decodeChanges(detail))?.files ?? []).map(({ file, patch }) => ({ path: file, patch }))
 
-const EDIT_TOOLS = new Set(["edit", "patch"])
-
-const opencodeEdits: EditOf = (toolName, input, detail) => {
-  const path = T.field(input, ["path"])
-
-  if (toolName === "write" && path !== undefined)
-    return [{ path, added: T.lineCount(T.field(input, ["content"]) ?? ""), removed: 0 }]
-
-  if (!EDIT_TOOLS.has(toolName)) return []
-
-  return Option.match(decodeDiffs(detail), {
-    onNone: () => [],
-    onSome: ({ files }) => files.map((diff) => ({ path: diff.file, added: diff.additions, removed: diff.deletions })),
-  })
-}
+const decodeExit = Schema.decodeUnknownOption(Schema.Struct({ exit: Schema.Int }))
 
 const outputOf = (state: typeof State.Type) => (state.content ?? []).flatMap((block) => block.text ?? []).join("\n")
 
-const shellResult = (data: Data) => {
-  if (data.status === "running") return undefined
-  const output = data.output?.output ?? ""
-
-  return data.exit === 0 ? { output } : { error: output }
-}
+const filesOf = (state: typeof State.Type) =>
+  (state.content ?? []).flatMap(({ uri, mime, name }) =>
+    uri === undefined || mime === undefined ? [] : [{ mediaType: mime, url: uri, filename: name }],
+  )
 
 const read = Effect.fnUntraced(function* (conversation: string, from: number) {
   const sql = yield* SqlClient.SqlClient
@@ -102,7 +112,12 @@ const read = Effect.fnUntraced(function* (conversation: string, from: number) {
     FROM session_part part JOIN session_message message ON message.id = part.message_id
     WHERE message.session_id = ${session} AND message.seq >= ${from} ORDER BY part.ordinal`
 
-  const transcript = transcriptBuilder("opencode", opencodeEdits)
+  const transcript = transcriptBuilder({
+    harness: "opencode",
+    kinds: KINDS,
+    edits: opencodeEdits,
+    todos: ({ toolName, input }) => (toolName === "todowrite" ? writtenTodos(input) : undefined),
+  })
 
   const add = (ref: string, time: number, block: Block, n: number) => {
     const part = `${ref}.${n}`
@@ -117,16 +132,17 @@ const read = Effect.fnUntraced(function* (conversation: string, from: number) {
       return transcript.add(ref, time, T.notice("unsupported", `an OpenCode ${block.type} block`))
 
     const { id: toolCallId = part, name: toolName, state } = block
-    const input = state.input ?? {}
-    transcript.add(
-      ref,
-      time,
-      T.toolCall({ ref: part, toolCallId, toolName, title: T.titleOf(input, TITLE_KEYS), input }),
-    )
+    const end = { at: block.time?.completed, detail: state.metadata }
+    transcript.call(ref, block.time?.created ?? time, { ref: part, toolCallId, toolName, input: state.input ?? {} })
 
-    if (state.status === "completed") transcript.resolve(toolCallId, { output: outputOf(state) }, state.metadata)
+    if (state.status === "completed")
+      transcript.resolve(
+        toolCallId,
+        { output: outputOf(state) },
+        { ...end, files: filesOf(state), exitCode: Option.getOrUndefined(decodeExit(state.metadata))?.exit },
+      )
 
-    if (state.status === "error") transcript.resolve(toolCallId, { error: state.error?.message ?? "" })
+    if (state.status === "error") transcript.resolve(toolCallId, { error: state.error?.message ?? "" }, end)
   }
 
   for (const row of rows) {
@@ -143,15 +159,28 @@ const read = Effect.fnUntraced(function* (conversation: string, from: number) {
       case "user":
         transcript.user(ref, time, [
           { type: "text", text: data.text ?? "" },
-          ...(data.files ?? []).map(() => T.notice("unsupported", "an OpenCode attachment")),
+          ...(data.files ?? []).map((file, n) =>
+            T.file(`${ref}.${n + 1}`, file.mime, `data:${file.mime};base64,${file.data}`, file.name),
+          ),
         ])
         break
       case "skill":
         transcript.user(ref, time, [{ type: "text", text: `/${data.name ?? ""}` }])
         break
-      case "shell":
-        transcript.user(ref, time, commandParts(ref, "shell", data.command ?? "", shellResult(data)))
+      case "shell": {
+        const output = data.output?.output ?? ""
+        const exitCode = data.exit ?? undefined
+        transcript.ran(ref, time, "shell", data.command ?? "")
+
+        if (data.status !== "running")
+          transcript.resolve(ref, exitCode === undefined ? { error: output } : { output }, {
+            at: data.time?.completed,
+            exitCode,
+          })
+
         break
+      }
+
       case "assistant": {
         const stored = parts.flatMap((part) =>
           part.message === row.id ? [Option.getOrElse(decodeBlock(part.data), () => UNREADABLE)] : [],

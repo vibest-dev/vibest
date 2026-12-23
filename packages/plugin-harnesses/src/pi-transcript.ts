@@ -2,8 +2,9 @@ import type { Harness } from "@vibest/plugin/builtin"
 import { Transcript as T } from "@vibest/schema/transcript"
 import { Config, Effect, type FileSystem, Option, Predicate, Schema } from "effect"
 
+import { creating } from "./patch.ts"
 import { fileTranscript } from "./transcript-file.ts"
-import { activeBranch, commandParts, transcriptBuilder, type EditOf } from "./transcript.ts"
+import { activeBranch, type Attached, type FileChange, type Step, transcriptBuilder } from "./transcript.ts"
 
 const Block = Schema.Struct({
   type: Schema.String,
@@ -12,7 +13,11 @@ const Block = Schema.Struct({
   id: Schema.optional(Schema.String),
   name: Schema.optional(Schema.String),
   arguments: Schema.optional(Schema.Json),
+  data: Schema.optional(Schema.String),
+  mimeType: Schema.optional(Schema.String),
 })
+
+type Block = typeof Block.Type
 
 const Content = Schema.Union([Schema.String, Schema.Array(Block)])
 
@@ -44,41 +49,63 @@ const Entry = Schema.Struct({
 
 const decodeEntry = Schema.decodeUnknownOption(Schema.fromJsonString(Entry))
 
-const TITLE_KEYS = ["command", "path", "pattern", "query", "url", "description"]
+const KINDS = {
+  bash: "command",
+  edit: "edit",
+  write: "edit",
+  read: "read",
+  grep: "search",
+  find: "search",
+  ls: "search",
+} as const
 
-const changed = (patch: string, sign: "+" | "-") =>
-  patch
-    .slice(patch.indexOf("@@"))
-    .split("\n")
-    .filter((line) => line.startsWith(sign)).length
-
-const piEdits: EditOf = (toolName, input, detail) => {
+const piEdits = ({ toolName, input, detail }: Step): ReadonlyArray<FileChange> => {
   const path = T.field(input, ["path"])
-  const patch = T.field(detail, ["patch"])
 
-  if (path === undefined) return []
+  const patch =
+    toolName === "write" && path !== undefined
+      ? creating(path, T.field(input, ["content"]) ?? "")
+      : toolName === "edit"
+        ? T.field(detail, ["patch"])
+        : undefined
 
-  if (toolName === "write") return [{ path, added: T.lineCount(T.field(input, ["content"]) ?? ""), removed: 0 }]
-
-  return toolName === "edit" && patch !== undefined
-    ? [{ path, added: changed(patch, "+"), removed: changed(patch, "-") }]
-    : []
+  return path === undefined || patch === undefined ? [] : [{ path, patch }]
 }
+
+const EXIT_CODE = /Command exited with code (\d+)$/
+
+const exitCodeOf = (output: string) => {
+  const code = EXIT_CODE.exec(output)?.[1]
+
+  return code === undefined ? undefined : Number(code)
+}
+
+const attachedOf = ({ type, data, mimeType }: Block): Attached | undefined =>
+  type === "image" && data !== undefined && mimeType !== undefined
+    ? { mediaType: mimeType, url: `data:${mimeType};base64,${data}` }
+    : undefined
+
+const filesOf = (content: Content | undefined) =>
+  Predicate.isString(content) ? [] : (content ?? []).flatMap((block) => attachedOf(block) ?? [])
 
 const textOf = (content: Content | undefined) =>
   Predicate.isString(content) ? content : (content ?? []).flatMap((block) => block.text ?? []).join("\n")
 
-const userParts = (content: Content): Array<T.Part> =>
+const userParts = (ref: string, content: Content): Array<T.Part> =>
   Predicate.isString(content)
     ? [{ type: "text", text: content }]
-    : content.map((block) =>
-        block.type === "text"
+    : content.map((block, n) => {
+        const file = attachedOf(block)
+
+        if (file !== undefined) return T.file(`${ref}.${n}`, file.mediaType, file.url)
+
+        return block.type === "text"
           ? { type: "text", text: block.text ?? "" }
-          : T.notice("unsupported", `a Pi ${block.type} block`),
-      )
+          : T.notice("unsupported", `a Pi ${block.type} block`)
+      })
 
 export const piTranscript: T.Decode = (lines) => {
-  const transcript = transcriptBuilder("pi", piEdits)
+  const transcript = transcriptBuilder({ harness: "pi", kinds: KINDS, edits: piEdits })
 
   const entries = lines.map((line) => ({ ref: line.ref, entry: Option.getOrUndefined(decodeEntry(line.text)) }))
 
@@ -100,19 +127,13 @@ export const piTranscript: T.Decode = (lines) => {
       if (block.type === "thinking")
         return block.thinking ? transcript.add(ref, at, T.reasoning(part, block.thinking)) : undefined
 
-      if (block.type === "toolCall" && block.id !== undefined && block.name !== undefined) {
-        const input = block.arguments ?? {}
-
-        const call = {
+      if (block.type === "toolCall" && block.id !== undefined && block.name !== undefined)
+        return transcript.call(ref, at, {
           ref: part,
           toolCallId: block.id,
           toolName: block.name,
-          title: T.titleOf(input, TITLE_KEYS),
-          input,
-        }
-
-        return transcript.add(ref, at, T.toolCall(call))
-      }
+          input: block.arguments ?? {},
+        })
 
       transcript.add(ref, at, T.notice("unsupported", `a Pi ${block.type} block`))
     })
@@ -125,21 +146,25 @@ export const piTranscript: T.Decode = (lines) => {
 
     if (role === "assistant") return assistant(ref, at, message)
 
-    if (role === "user" && content !== undefined) return transcript.user(ref, at, userParts(content))
+    if (role === "user" && content !== undefined) return transcript.user(ref, at, userParts(ref, content))
 
-    if (role === "toolResult" && toolCallId !== undefined)
-      return transcript.resolve(
-        toolCallId,
-        message.isError === true ? { error: textOf(content) } : { output: textOf(content) },
-        message.details,
-      )
+    if (role === "toolResult" && toolCallId !== undefined) {
+      const text = textOf(content)
+      const failed = message.isError === true
 
-    if (role === "bashExecution" && command !== undefined)
-      transcript.user(
-        ref,
+      return transcript.resolve(toolCallId, failed ? { error: text } : { output: text }, {
         at,
-        commandParts(ref, "bash", command, message.exitCode === 0 ? { output } : { error: output }),
-      )
+        detail: message.details,
+        files: filesOf(content),
+        exitCode: failed ? exitCodeOf(text) : undefined,
+      })
+    }
+
+    if (role !== "bashExecution" || command === undefined) return
+    transcript.ran(ref, at, "bash", command)
+    transcript.resolve(ref, message.exitCode === undefined ? { error: output } : { output }, {
+      exitCode: message.exitCode,
+    })
   }
 
   for (const { ref, entry } of entries) {
@@ -154,7 +179,7 @@ export const piTranscript: T.Decode = (lines) => {
     if (entry.type === "message" && entry.message !== undefined) said(ref, at, entry.message)
 
     if (entry.type === "custom_message" && entry.display === true && entry.content !== undefined)
-      transcript.user(ref, at, userParts(entry.content))
+      transcript.user(ref, at, userParts(ref, entry.content))
 
     if (entry.type === "compaction") transcript.add(ref, at, T.notice("compacted", "The conversation was compacted"))
   }

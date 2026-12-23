@@ -1,11 +1,12 @@
 import { Transcript as T } from "@vibest/schema/transcript"
 import { Config, Effect, Option, Result, Schema } from "effect"
-import { Hex } from "effect/encoding"
+import { Base64, Hex } from "effect/encoding"
 import { SqlClient } from "effect/sql"
 
+import { patchOf, replacing } from "./patch.ts"
 import { fieldsOf, type Fields } from "./protobuf.ts"
 import type { SqliteFile } from "./sqlite-file.ts"
-import { commandParts, transcriptBuilder, type EditOf } from "./transcript.ts"
+import { type FileChange, type Step, transcriptBuilder } from "./transcript.ts"
 
 const TURN = 1_000_000
 
@@ -40,6 +41,7 @@ interface Tool {
   readonly name: string
   readonly input: Readonly<Record<string, number>>
   readonly output: (success: Fields) => string
+  readonly detail?: (success: Fields) => Schema.Json
 }
 
 const lines = (...texts: ReadonlyArray<string>) => texts.filter((text) => text !== "").join("\n")
@@ -47,6 +49,21 @@ const lines = (...texts: ReadonlyArray<string>) => texts.filter((text) => text !
 const strings = (values: ReadonlyArray<Uint8Array>) => values.map((value) => decoder.decode(value)).join("\n")
 
 const silent = () => ""
+
+const deleted = (success: Fields) => {
+  const path = success.text(1)
+
+  return { path, patch: patchOf(path, [replacing(success.text(4), "")]) }
+}
+
+const STATUSES = new Map<number | undefined, T.Todo["status"]>([
+  [2, "in_progress"],
+  [3, "completed"],
+  [4, "cancelled"],
+])
+
+const todoList = (success: Fields) =>
+  success.inners(1).map((todo) => ({ text: todo.text(2), status: STATUSES.get(todo.number(3)) ?? "pending" }))
 
 const shellOutput = (interleaved: number) => (result: Fields) =>
   result.text(interleaved) || lines(result.text(5), result.text(6))
@@ -71,19 +88,25 @@ const grepOutput = (success: Fields) =>
 
 const SHELL = 1
 
-const EDIT = 12
-
 const MCP = 15
 
 const TOOLS = new Map<number, Tool>([
   [SHELL, { name: "Shell", input: { command: 1, working_directory: 2, description: 15 }, output: shellOutput(10) }],
-  [3, { name: "Delete", input: { path: 1 }, output: silent }],
+  [3, { name: "Delete", input: { path: 1 }, output: silent, detail: deleted }],
   [4, { name: "Glob", input: { pattern: 2, path: 1 }, output: (success) => strings(success.bytes(3)) }],
   [5, { name: "Grep", input: { pattern: 1, path: 2, glob: 3 }, output: grepOutput }],
   [8, { name: "Read", input: { path: 1 }, output: (success) => success.text(1) }],
-  [9, { name: "UpdateTodos", input: {}, output: silent }],
+  [9, { name: "UpdateTodos", input: {}, output: silent, detail: todoList }],
   [10, { name: "ReadTodos", input: {}, output: silent }],
-  [EDIT, { name: "Edit", input: { path: 1 }, output: silent }],
+  [
+    12,
+    {
+      name: "Edit",
+      input: { path: 1 },
+      output: silent,
+      detail: (success) => ({ path: success.text(1), patch: success.text(5) }),
+    },
+  ],
   [13, { name: "Ls", input: { path: 1 }, output: silent }],
   [
     MCP,
@@ -116,19 +139,20 @@ const TOOLS = new Map<number, Tool>([
 
 const UNKNOWN: Tool = { name: "Tool", input: {}, output: silent }
 
-const TITLE_KEYS = [
-  "description",
-  "command",
-  "path",
-  "pattern",
-  "query",
-  "url",
-  "tool",
-  "name",
-  "title",
-  "prompt",
-  "code",
-]
+const KINDS = {
+  Shell: "command",
+  Edit: "edit",
+  Delete: "edit",
+  Read: "read",
+  Glob: "search",
+  Grep: "search",
+  Ls: "search",
+  SemSearch: "search",
+  WebSearch: "web",
+  Fetch: "web",
+  WebFetch: "web",
+  Task: "agent",
+} as const
 
 const errorOf = (field: number, result: Fields) => {
   if (field === SHELL && result.inner(3) !== undefined) return "timed out"
@@ -147,22 +171,19 @@ const resultOf = (field: number, tool: Tool, result: Fields) => {
   return { error: failed === undefined ? errorOf(field, result) : shellOutput(9)(failed) }
 }
 
-const editDetail = (field: number, result: Fields): Schema.Json | undefined => {
-  const success = field === EDIT ? result.inner(1) : undefined
+const exitCodeOf = (field: number, result: Fields) => {
+  const ran = field === SHELL ? (result.inner(1) ?? result.inner(2)) : undefined
 
-  return success && { path: success.text(1), added: success.number(3) ?? 0, removed: success.number(4) ?? 0 }
+  return ran && (ran.number(3) ?? 0)
 }
 
-const decodeEdit = Schema.decodeUnknownOption(T.Edit)
+const decodeChange = Schema.decodeUnknownOption(Schema.Struct({ path: Schema.String, patch: Schema.String }))
 
-const grokEdits: EditOf = (_toolName, _input, detail) => Option.toArray(decodeEdit(detail))
+const grokEdits = ({ detail }: Step): ReadonlyArray<FileChange> => Option.toArray(decodeChange(detail))
 
-const commandResult = (output: Fields | undefined) => {
-  if (output === undefined) return undefined
-  const text = lines(output.text(1), output.text(2))
+const decodeTodos = Schema.decodeUnknownOption(T.Todos.fields.items)
 
-  return (output.number(3) ?? 0) === 0 ? { output: text } : { error: text }
-}
+const imagesOf = (user: Fields) => user.inner(3)?.inners(1) ?? []
 
 const keyOf = (blob: Uint8Array) => `${BLOB}${Hex.encode(blob)}`
 
@@ -171,7 +192,13 @@ const headerOf = (root: Uint8Array) =>
 
 const read = Effect.fnUntraced(function* (conversation: string, from: number) {
   const sql = yield* SqlClient.SqlClient
-  const transcript = transcriptBuilder("grok", grokEdits)
+
+  const transcript = transcriptBuilder({
+    harness: "grok",
+    kinds: KINDS,
+    edits: grokEdits,
+    todos: ({ detail }) => Option.getOrUndefined(decodeTodos(detail)),
+  })
 
   const valuesOf = (keys: ReadonlyArray<string>) =>
     sql<{ readonly key: string; readonly value: Uint8Array }>`
@@ -232,11 +259,18 @@ const read = Effect.fnUntraced(function* (conversation: string, from: number) {
       }),
     )
 
-    const title = T.titleOf(input, TITLE_KEYS)
-    transcript.add(ref, call.number(59), T.toolCall({ ref, toolCallId, toolName: tool.name, title, input }))
+    const at = call.number(60)
+    transcript.call(ref, call.number(59), { ref, toolCallId, toolName: tool.name, input })
 
-    if (result !== undefined) transcript.resolve(toolCallId, resultOf(field, tool, result), editDetail(field, result))
-    else if (tool === UNKNOWN && call.number(60) !== undefined) transcript.resolve(toolCallId, { output: "" })
+    if (result !== undefined) {
+      const success = result.inner(1)
+
+      transcript.resolve(toolCallId, resultOf(field, tool, result), {
+        at,
+        detail: success && tool.detail?.(success),
+        exitCode: exitCodeOf(field, result),
+      })
+    } else if (tool === UNKNOWN && at !== undefined) transcript.resolve(toolCallId, { output: "" }, { at })
   }
 
   const [stored] = yield* sql<{ readonly value: string }>`
@@ -269,27 +303,46 @@ const read = Effect.fnUntraced(function* (conversation: string, from: number) {
     ),
   )
 
-  const longTexts = yield* valuesOf(wanted.flatMap(({ said }) => (blob(said?.bytes(1)[0])?.bytes(18) ?? []).map(keyOf)))
+  const attached = yield* valuesOf(
+    wanted.flatMap(({ said }) => {
+      const user = blob(said?.bytes(1)[0])
+
+      return user === undefined
+        ? []
+        : [...user.bytes(18), ...imagesOf(user).flatMap((image) => image.bytes(1))].map(keyOf)
+    }),
+  )
+
+  const pictureOf = (ref: string, image: Fields) => {
+    const [data] = [...image.bytes(8), ...(image.inner(9)?.bytes(2) ?? [])]
+    const [id] = image.bytes(1)
+    const bytes = data ?? (id && attached.get(keyOf(id)))
+    const mediaType = image.text(7) || "image/png"
+
+    return bytes === undefined
+      ? T.notice("unsupported", "a Grok image")
+      : T.file(ref, mediaType, `data:${mediaType};base64,${Base64.encode(bytes)}`, image.text(3) || undefined)
+  }
 
   for (const { at, said, ran } of wanted) {
     const ref = T.refAt(conversation, at)
     const user = blob(said?.bytes(1)[0])
     const command = blob(ran?.bytes(1)[0])
 
-    if (command !== undefined && at >= from)
-      transcript.user(
-        ref,
-        undefined,
-        commandParts(ref, "Shell", command.text(1), commandResult(blob(ran?.bytes(2)[0]))),
-      )
+    if (command !== undefined && at >= from) {
+      const output = blob(ran?.bytes(2)[0])
+      transcript.ran(ref, undefined, "Shell", command.text(1))
+
+      if (output !== undefined)
+        transcript.resolve(ref, { output: lines(output.text(1), output.text(2)) }, { exitCode: output.number(3) ?? 0 })
+    }
 
     if (user !== undefined && user.number(5) !== 1 && at >= from) {
-      const text = user.text(1) || strings(user.bytes(18).flatMap((id) => longTexts.get(keyOf(id)) ?? []))
-      const images = user.inner(3)?.inners(1) ?? []
+      const text = user.text(1) || strings(user.bytes(18).flatMap((id) => attached.get(keyOf(id)) ?? []))
 
       transcript.user(ref, user.number(25), [
         { type: "text", text },
-        ...images.map(() => T.notice("unsupported", "a Grok image")),
+        ...imagesOf(user).map((image, n) => pictureOf(`${ref}.${n + 1}`, image)),
       ])
     }
 

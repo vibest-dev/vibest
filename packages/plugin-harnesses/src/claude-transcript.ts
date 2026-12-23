@@ -1,11 +1,27 @@
 import { Transcript as T } from "@vibest/schema/transcript"
 import { Option, Predicate, Schema } from "effect"
 
-import { activeBranch, lineDiff, transcriptBuilder, type EditOf } from "./transcript.ts"
+import { creating, patchOf, replacing } from "./patch.ts"
+import {
+  activeBranch,
+  type Attached,
+  type FileChange,
+  type Step,
+  transcriptBuilder,
+  writtenTodos,
+} from "./transcript.ts"
+
+const Source = Schema.Struct({
+  media_type: Schema.optional(Schema.String),
+  data: Schema.optional(Schema.String),
+  url: Schema.optional(Schema.String),
+})
 
 const Block = Schema.Struct({
   type: Schema.String,
   text: Schema.optional(Schema.String),
+  title: Schema.optional(Schema.NullOr(Schema.String)),
+  source: Schema.optional(Source),
   thinking: Schema.optional(Schema.String),
   id: Schema.optional(Schema.String),
   name: Schema.optional(Schema.String),
@@ -55,65 +71,130 @@ const decodeLink = Schema.decodeUnknownOption(Schema.fromJsonString(Link))
 
 const MESSAGE_TYPES = new Set(["user", "assistant"])
 
-const TITLE_KEYS = ["description", "command", "file_path", "path", "pattern", "url", "query", "prompt", "skill"]
+const KINDS = {
+  Bash: "command",
+  PowerShell: "command",
+  Write: "edit",
+  Edit: "edit",
+  MultiEdit: "edit",
+  NotebookEdit: "edit",
+  Read: "read",
+  Glob: "search",
+  Grep: "search",
+  WebFetch: "web",
+  WebSearch: "web",
+  Agent: "agent",
+  Task: "agent",
+} as const
 
-const PATH_KEYS = ["file_path"]
-
-const EDIT_TOOLS = new Set(["Write", "Edit", "MultiEdit"])
+const Hunk = Schema.Struct({
+  oldStart: Schema.Int,
+  oldLines: Schema.Int,
+  newStart: Schema.Int,
+  newLines: Schema.Int,
+  lines: Schema.Array(Schema.String),
+})
 
 const Patch = Schema.Struct({
   type: Schema.optional(Schema.String),
   content: Schema.optional(Schema.String),
-  structuredPatch: Schema.Array(Schema.Struct({ lines: Schema.Array(Schema.String) })),
+  structuredPatch: Schema.Array(Hunk),
 })
 
 const decodePatch = Schema.decodeUnknownOption(Patch)
 
-const patchCounts = (detail: Schema.Json | undefined) =>
-  Option.match(decodePatch(detail), {
-    onNone: () => undefined,
-    onSome: (patch) => {
-      if (patch.type === "create" && patch.structuredPatch.length === 0)
-        return { added: T.lineCount(patch.content ?? ""), removed: 0 }
+const changeOf = (path: string, { toolName, input, detail }: Step) => {
+  const patch = Option.getOrUndefined(decodePatch(detail))
 
-      const lines = patch.structuredPatch.flatMap((hunk) => hunk.lines)
+  if (patch?.type === "create") return creating(path, patch.content ?? "")
 
-      return {
-        added: lines.filter((line) => line.startsWith("+")).length,
-        removed: lines.filter((line) => line.startsWith("-")).length,
-      }
-    },
-  })
+  if (patch !== undefined) return patchOf(path, patch.structuredPatch)
 
-const snippetCounts = (toolName: string, input: Schema.Json) => {
   switch (toolName) {
     case "Write":
-      return { added: T.lineCount(T.field(input, ["content"]) ?? ""), removed: 0 }
+      return creating(path, T.field(input, ["content"]) ?? "")
     case "Edit":
-      return lineDiff(T.field(input, ["old_string"]) ?? "", T.field(input, ["new_string"]) ?? "")
-    case "MultiEdit": {
-      const edits = Predicate.isObject(input) && "edits" in input && Array.isArray(input.edits) ? input.edits : []
-
-      return edits.reduce<{ added: number; removed: number }>(
-        (sum, one) => {
-          const counts = lineDiff(T.field(one, ["old_string"]) ?? "", T.field(one, ["new_string"]) ?? "")
-
-          return { added: sum.added + counts.added, removed: sum.removed + counts.removed }
-        },
-        { added: 0, removed: 0 },
-      )
-    }
+      return patchOf(path, [replacing(T.field(input, ["old_string"]) ?? "", T.field(input, ["new_string"]) ?? "")])
+    case "NotebookEdit":
+      return patchOf(path, [replacing(T.field(detail, ["old_source"]) ?? "", T.field(input, ["new_source"]) ?? "")])
   }
 
   return undefined
 }
 
-const claudeEdit: EditOf = (toolName, input, detail) => {
-  const path = T.field(input, PATH_KEYS)
-  const counts = path === undefined ? undefined : (patchCounts(detail) ?? snippetCounts(toolName, input))
+const claudeEdits = (step: Step): ReadonlyArray<FileChange> => {
+  const path = T.field(step.input, ["file_path", "notebook_path"])
+  const patch = path === undefined ? undefined : changeOf(path, step)
 
-  return path === undefined || counts === undefined || !EDIT_TOOLS.has(toolName) ? [] : [{ path, ...counts }]
+  return path === undefined || patch === undefined ? [] : [{ path, patch }]
 }
+
+const Status = T.Todo.fields.status
+
+const isStatus = Schema.is(Status)
+
+const decodeCreated = Schema.decodeUnknownOption(
+  Schema.Struct({ task: Schema.Struct({ id: Schema.String, subject: Schema.String }) }),
+)
+
+const decodeListed = Schema.decodeUnknownOption(
+  Schema.Struct({
+    tasks: Schema.Array(Schema.Struct({ id: Schema.String, subject: Schema.String, status: Status })),
+  }),
+)
+
+const taskList = () => {
+  const tasks = new Map<string, T.Todo>()
+
+  const created = (detail: Step["detail"]) => {
+    const made = Option.getOrUndefined(decodeCreated(detail))?.task
+
+    if (made !== undefined) tasks.set(made.id, { text: made.subject, status: "pending" })
+
+    return made !== undefined
+  }
+
+  const updated = (input: Step["input"]) => {
+    const id = T.field(input, ["taskId"]) ?? ""
+    const known = tasks.get(id)
+    const status = T.field(input, ["status"])
+
+    if (known === undefined) return false
+
+    if (status === "deleted") tasks.delete(id)
+    else
+      tasks.set(id, {
+        text: T.field(input, ["subject"]) ?? known.text,
+        status: isStatus(status) ? status : known.status,
+      })
+
+    return true
+  }
+
+  const listed = (detail: Step["detail"]) => {
+    const all = Option.getOrUndefined(decodeListed(detail))?.tasks
+
+    for (const { id, subject, status } of all ?? []) tasks.set(id, { text: subject, status })
+
+    return all !== undefined
+  }
+
+  const todos = ({ toolName, input, detail }: Step) => {
+    if (toolName === "TodoWrite") return writtenTodos(input)
+
+    const known =
+      (toolName === "TaskCreate" && created(detail)) ||
+      (toolName === "TaskUpdate" && updated(input)) ||
+      (toolName === "TaskList" && listed(detail))
+
+    return known ? [...tasks.values()] : undefined
+  }
+
+  return { todos, clear: () => tasks.clear() }
+}
+
+const answersCall = (content: typeof Content.Type | undefined) =>
+  Array.isArray(content) && content.some((block) => block.type === "tool_result")
 
 const outputOf = (content: Schema.Json | undefined): string =>
   Predicate.isString(content)
@@ -137,23 +218,56 @@ const activeRecords = (links: ReadonlyArray<Link | undefined>, records: Readonly
 
   for (const record of records) {
     if (record?.uuid === undefined || !active.has(record.parentUuid ?? "")) continue
-    const content = record.message?.content
     const parallelCall = record.type === "assistant" && messages.has(record.message?.id ?? "")
-    const itsResult = Array.isArray(content) && content.some((block) => block.type === "tool_result")
 
-    if (parallelCall || itsResult) active.add(record.uuid)
+    if (parallelCall || answersCall(record.message?.content)) active.add(record.uuid)
   }
 
   return active
 }
 
+const ENTERED = new Set(["prompt", "task-notification"])
+
 const steeredPrompt = (attachment: ClaudeRecord["attachment"]) =>
-  attachment?.type === "queued_command" && (attachment.commandMode ?? "prompt") === "prompt"
+  attachment?.type === "queued_command" && ENTERED.has(attachment.commandMode ?? "prompt")
     ? attachment.prompt
     : undefined
 
+const FIRST_TAG = /^\s*<([a-z-]+)>/
+
+const within = (text: string, tag: string) => new RegExp(`<${tag}>([\\s\\S]*?)</${tag}>`).exec(text)?.[1] ?? ""
+
+const EXIT_CODE = /^Exit code (\d+)(?:\n|$)/
+
+const FILES = new Set(["image", "document"])
+
+const attachedOf = ({ type, source, title }: Block): Attached | undefined => {
+  if (!FILES.has(type) || source === undefined) return undefined
+  const mediaType = source.media_type ?? (type === "image" ? "image/png" : "application/pdf")
+
+  return {
+    mediaType,
+    url: source.data === undefined ? (source.url ?? "") : `data:${mediaType};base64,${source.data}`,
+    ...(title && { filename: title }),
+  }
+}
+
+const decodeBlocks = Schema.decodeUnknownOption(Schema.Array(Block))
+
+const filesOf = (content: Schema.Json | undefined) =>
+  Option.getOrElse(decodeBlocks(content), () => []).flatMap((block) => attachedOf(block) ?? [])
+
 export const claudeTranscript: T.Decode = (lines) => {
-  const transcript = transcriptBuilder("claude", claudeEdit)
+  const tasks = taskList()
+
+  const transcript = transcriptBuilder({
+    harness: "claude",
+    kinds: KINDS,
+    edits: claudeEdits,
+    todos: tasks.todos,
+  })
+
+  let shell = ""
   const shown = lines.filter((line) => line.text.trim() !== "")
   const links = shown.map((line) => Option.getOrUndefined(decodeLink(line.text)))
   const records = shown.map((line) => Option.getOrUndefined(decodeRecord(line.text)))
@@ -168,17 +282,48 @@ export const claudeTranscript: T.Decode = (lines) => {
 
     if (block.type === "redacted_thinking") return
 
-    if (block.type === "tool_use" && block.id !== undefined && block.name !== undefined) {
-      const input = block.input ?? {}
-
-      return transcript.add(
+    if (block.type === "tool_use" && block.id !== undefined && block.name !== undefined)
+      return transcript.call(ref, at, {
         ref,
-        at,
-        T.toolCall({ ref, toolCallId: block.id, toolName: block.name, title: T.titleOf(input, TITLE_KEYS), input }),
-      )
-    }
+        toolCallId: block.id,
+        toolName: block.name,
+        input: block.input ?? {},
+      })
 
     transcript.add(ref, at, T.notice("unsupported", `a Claude ${block.type} block`))
+  }
+
+  const said = (ref: string, at: string | undefined, text: string) => {
+    switch (FIRST_TAG.exec(text)?.[1]) {
+      case "local-command-stdout":
+      case "local-command-stderr":
+      case "local-command-caveat":
+        return
+      case "command-name":
+      case "command-message": {
+        const command = `${within(text, "command-name")} ${within(text, "command-args")}`.trim()
+
+        return transcript.user(ref, at, [{ type: "text", text: command }])
+      }
+
+      case "bash-input":
+      case "bash-stdout": {
+        if (text.includes("<bash-input>")) {
+          shell = ref
+          transcript.ran(ref, at, "Bash", within(text, "bash-input"))
+        }
+
+        if (!text.includes("<bash-stdout>")) return
+        const printed = [within(text, "bash-stdout"), within(text, "bash-stderr")].filter((out) => out !== "")
+
+        return transcript.resolve(shell, { output: printed.join("\n") }, { at })
+      }
+
+      case "task-notification":
+        return transcript.add(ref, at, T.notice("background", within(text, "summary")))
+    }
+
+    transcript.user(ref, at, [{ type: "text", text }])
   }
 
   const userBlocks = (
@@ -190,23 +335,34 @@ export const claudeTranscript: T.Decode = (lines) => {
     const results = blocks.filter((block) => block.type === "tool_result")
     const own = results.length === 1 ? detail : undefined
 
-    for (const result of results)
-      if (result.tool_use_id !== undefined)
-        transcript.resolve(
-          result.tool_use_id,
-          result.is_error === true ? { error: outputOf(result.content) } : { output: outputOf(result.content) },
-          own,
-        )
+    for (const { tool_use_id, is_error, content } of results) {
+      if (tool_use_id === undefined) continue
+      const output = outputOf(content)
+      const exit = is_error === true ? EXIT_CODE.exec(output) : null
+
+      transcript.resolve(tool_use_id, is_error === true ? { error: output.slice(exit?.[0].length ?? 0) } : { output }, {
+        at,
+        detail: own,
+        files: filesOf(content),
+        ...(exit !== null && { exitCode: Number(exit[1]) }),
+      })
+    }
 
     if (results.length > 0) return
 
-    const parts = blocks.flatMap((block): Array<T.Part> =>
-      block.type === "text"
-        ? block.text
-          ? [{ type: "text", text: block.text }]
-          : []
-        : [T.notice("unsupported", `a Claude ${block.type} block`)],
-    )
+    const [only] = blocks
+
+    if (blocks.length === 1 && only?.type === "text") return said(ref, at, only.text ?? "")
+
+    const parts = blocks.flatMap((block, n): Array<T.Part> => {
+      const file = attachedOf(block)
+
+      if (file !== undefined) return [T.file(`${ref}.${n}`, file.mediaType, file.url, file.filename)]
+
+      if (block.type !== "text") return [T.notice("unsupported", `a Claude ${block.type} block`)]
+
+      return block.text ? [{ type: "text", text: block.text }] : []
+    })
 
     if (parts.length > 0) transcript.user(ref, at, parts)
   }
@@ -237,7 +393,9 @@ export const claudeTranscript: T.Decode = (lines) => {
       record.isMeta !== true &&
       record.isCompactSummary !== true
     ) {
-      if (Predicate.isString(content)) return transcript.user(line.ref, at, [{ type: "text", text: content }])
+      if (steered === undefined && !answersCall(content)) tasks.clear()
+
+      if (Predicate.isString(content)) return said(line.ref, at, content)
 
       return userBlocks(line.ref, at, content, record.toolUseResult)
     }
