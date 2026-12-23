@@ -1,0 +1,112 @@
+import type { ProjectGroup } from "@vibest/state/project-groups"
+import { environmentPlace, isDisconnected, type VibestState } from "@vibest/state/vibest-model"
+import { h_flex, v_flex } from "gpui-base"
+import { type Context, div, type Element } from "gpui-kit"
+
+import { controlName } from "../../shared/control-name.ts"
+import { button } from "../../shared/controls.ts"
+import type { HubAutomation } from "../../shared/hub-data.ts"
+import { BODY, META, SECTION } from "../../shared/text-size.ts"
+import type { Theme } from "../../shared/theme-colors.ts"
+import { CARD_INSET_X, CLEAR, INLINE_GAP, INLINE_GAP_TIGHT, RADIUS } from "../../shared/tokens.ts"
+import { automationNow, type AutomationSection, hasFailed, triggerLabel } from "./hub-format.ts"
+
+export const LIST_ROW_Y = 8
+
+interface RowView {
+  readonly automation: HubAutomation
+  readonly group: ProjectGroup | null
+  readonly tile: Element | null
+  readonly on: boolean
+  readonly now: number
+  choose(cx: Context): void
+}
+
+export const automationRow = (t: Theme, state: VibestState, view: RowView): Element => {
+  const { automation, group, tile, on, now } = view
+  const disconnected = isDisconnected(state, automation.environmentId)
+  const machine = environmentPlace(state, automation.environmentId).label
+  const failed = !disconnected && hasFailed(automation, now)
+
+  const facts = [
+    group?.label ?? "Unknown project",
+    ...(machine === null ? [] : [machine]),
+    triggerLabel(automation.trigger),
+  ]
+
+  return button(`automation-${automation.automationId}`, controlName(on ? "Close" : "Show", automation.name))
+    .w_full()
+    .flex_row()
+    .items_center()
+    .gap(CARD_INSET_X)
+    .px(CARD_INSET_X)
+    .py(LIST_ROW_Y)
+    .rounded(RADIUS)
+    .border(1)
+    .border_color(on ? t.border : CLEAR)
+    .cursor_pointer()
+    .when(on, (el) => el.bg(t.selected))
+    .when(!on, (el) => el.hover((s) => s.bg(t.hover)))
+    .on_click((_e, cx) => {
+      view.choose(cx)
+    })
+    .when(tile !== null, (el) => el.child(tile!))
+    .child(
+      v_flex()
+        .flex_1()
+        .min_w(0)
+        .gap(2)
+        .child(
+          div()
+            .truncate()
+            .text_size(BODY)
+            .text_color(disconnected ? t.dim : t.foreground)
+            .child(automation.name),
+        )
+        .child(div().truncate().text_size(META).text_color(t.dim).child(facts.join(" · "))),
+    )
+    .child(
+      div()
+        .flex_none()
+        .text_size(META)
+        .text_color(failed ? t.blocked : t.dim)
+        .child(disconnected ? "Disconnected" : automationNow(automation, now)),
+    )
+}
+
+export const automationSection = (
+  t: Theme,
+  { title, items, shown }: AutomationSection,
+  open: boolean,
+  fold: (cx: Context) => void,
+  row: (item: HubAutomation) => Element,
+): Element => {
+  const folds = items.length > shown
+
+  const toggle = (): Element =>
+    button(`automation-fold-${title}`, open ? `Show fewer ${title}` : `Show all ${title}`)
+      .px(CARD_INSET_X)
+      .py(LIST_ROW_Y)
+      .rounded(RADIUS)
+      .text_size(META)
+      .text_color(t.muted)
+      .cursor_pointer()
+      .hover((s) => s.bg(t.hover))
+      .on_click((_e, cx) => fold(cx))
+      .child(open ? "Show less" : "Show all")
+
+  return v_flex()
+    .gap(2)
+    .child(
+      h_flex()
+        .gap(INLINE_GAP)
+        .items_center()
+        .px(CARD_INSET_X)
+        .pb(INLINE_GAP_TIGHT)
+        .child(div().text_size(SECTION).font_semibold().text_color(t.foreground).child(title))
+        .child(div().text_size(META).text_color(t.dim).child(String(items.length))),
+    )
+    .when(folds && open, (el) => el.child(toggle()))
+    .children((open ? items : items.slice(0, shown)).map(row))
+    .when(folds && !open, (el) => el.child(toggle()))
+}
