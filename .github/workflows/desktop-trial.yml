@@ -1,0 +1,147 @@
+name: Desktop trial
+
+# A trial build of the desktop client (apps/vibest-desktop) for an Apple silicon Mac: Vibest.app, signed ad hoc, as an
+# artifact. It lives on trial/desktop-m1 only and is never merged. The steps up to the build are those of ci.yml's
+# desktop job.
+on:
+  push:
+    branches: [trial/desktop-m1]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-trial
+  cancel-in-progress: true
+
+jobs:
+  bundle:
+    runs-on: macos-26
+    timeout-minutes: 90
+    env:
+      ZIG_VERSION: 0.16.0
+    defaults:
+      run:
+        working-directory: apps/vibest-desktop
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          submodules: true
+      - run: rustup toolchain install
+      - uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29 # v2.2.1
+        with:
+          version: ${{ env.ZIG_VERSION }}
+          use-cache: false
+      - run: echo "ZIG_GLOBAL_CACHE_DIR=$PWD/target/zig" >> "$GITHUB_ENV"
+      # Zig's own downloads fail now and then here. This is the zig command of crates/ghostty-sys/build.rs; what it could
+      # not get, curl gets.
+      - name: Fetch Zig's packages
+        run: |
+          cd vendor/ghostty
+          log=$RUNNER_TEMP/zig.log
+          for i in 1 2 3 4 5 6 7 8; do
+            if zig build -Demit-lib-vt -Demit-xcframework=false -Doptimize=ReleaseFast -Dtarget=aarch64-macos \
+              --prefix "$RUNNER_TEMP/zig-out" --cache-dir "$RUNNER_TEMP/zig-cache" > "$log" 2>&1; then
+              echo "Zig has everything after $i"
+              exit 0
+            fi
+            { grep -Eo 'https://[^" ]+' "$log" || true; } | sort -u | while read -r url; do
+              echo "curl: $url"
+              file=$RUNNER_TEMP/$(basename "$url")
+              curl -fsSL --retry 3 -o "$file" "$url" && zig fetch "$file" || true
+            done
+          done
+          cat "$log"
+          exit 1
+      - name: Metal compiler
+        run: xcrun -sdk macosx metal --version || xcodebuild -downloadComponent MetalToolchain
+      - run: cargo build --locked --release --bin vibest-desktop
+      - name: Vibest.app
+        run: |
+          app=$RUNNER_TEMP/Vibest.app
+          mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
+          cp target/release/vibest-desktop "$app/Contents/MacOS/"
+          cp crates/app/assets/vibest-icon.icns "$app/Contents/Resources/"
+          cat > "$app/Contents/Info.plist" <<EOF
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>CFBundleName</key><string>Vibest</string>
+            <key>CFBundleDisplayName</key><string>Vibest</string>
+            <key>CFBundleIdentifier</key><string>dev.vibest.desktop.trial</string>
+            <key>CFBundleExecutable</key><string>vibest-desktop</string>
+            <key>CFBundleIconFile</key><string>vibest-icon</string>
+            <key>CFBundlePackageType</key><string>APPL</string>
+            <key>CFBundleShortVersionString</key><string>0.0.0</string>
+            <key>CFBundleVersion</key><string>$GITHUB_RUN_NUMBER</string>
+            <key>LSMinimumSystemVersion</key><string>26.0</string>
+            <key>NSHighResolutionCapable</key><true/>
+          </dict>
+          </plist>
+          EOF
+          plutil -lint "$app/Contents/Info.plist"
+          codesign --force --sign - "$app"
+          codesign --verify --strict --verbose=2 "$app"
+          echo "== codesign -dv"
+          codesign -dv "$app" 2>&1
+          echo "== lipo -archs"
+          lipo -archs "$app/Contents/MacOS/vibest-desktop"
+          echo "== built for, linked with"
+          vtool -show-build "$app/Contents/MacOS/vibest-desktop"
+          otool -L "$app/Contents/MacOS/vibest-desktop"
+          COPYFILE_DISABLE=1 tar -czf "$RUNNER_TEMP/Vibest.app.tar.gz" -C "$RUNNER_TEMP" Vibest.app
+          ls -l "$RUNNER_TEMP/Vibest.app.tar.gz"
+      - name: It runs with a fixture
+        run: |
+          mkdir "$RUNNER_TEMP/unpacked" "$RUNNER_TEMP/window"
+          tar -xzf "$RUNNER_TEMP/Vibest.app.tar.gz" -C "$RUNNER_TEMP/unpacked"
+          log=$RUNNER_TEMP/app.log
+          "$RUNNER_TEMP/unpacked/Vibest.app/Contents/MacOS/vibest-desktop" \
+            --fixture ../../packages/state/fixtures/machines.json > "$log" 2>&1 &
+          pid=$!
+          sleep 10
+          screencapture -x "$RUNNER_TEMP/window/fixture.png" || true
+          cat "$log"
+          kill -0 "$pid" || { echo "It ended within 10 seconds"; exit 1; }
+          echo "Still running after 10 seconds"
+          kill "$pid"
+          wait "$pid" || true
+      # The Finder gives an app a short PATH and nothing a shell sets. No vibestd runs here: the window says so.
+      - name: It runs as the Finder starts it
+        run: |
+          env -i HOME="$HOME" USER="$USER" PATH=/usr/bin:/bin:/usr/sbin:/sbin open -n "$RUNNER_TEMP/unpacked/Vibest.app"
+          sleep 10
+          screencapture -x "$RUNNER_TEMP/window/finder.png" || true
+          pid=$(pgrep -x vibest-desktop) || { echo "It ended within 10 seconds"; exit 1; }
+          echo "Still running after 10 seconds, with:"
+          ps -Eww -o command= -p "$pid"
+          kill "$pid"
+          echo "== files named after the app"
+          find "$HOME/Library" "$(getconf DARWIN_USER_CACHE_DIR)" "$(getconf DARWIN_USER_TEMP_DIR)" \
+            \( -name '*dev.vibest*' -o -name '*vibest-desktop*' \) 2>/dev/null || true
+      # The Start button's command (crates/app/src/main.rs), where only ~/.zshrc puts vibest on PATH.
+      - name: The Start button finds vibest
+        run: |
+          home=$RUNNER_TEMP/home
+          mkdir -p "$home/bin"
+          printf '#!/bin/sh\necho "vibest ran: $*"\n' > "$home/bin/vibest"
+          chmod +x "$home/bin/vibest"
+          echo 'PATH=$HOME/bin:$PATH' > "$home/.zshrc"
+          start() { env -i HOME="$home" PATH=/usr/bin:/bin /bin/zsh "$1" 'vibest server start' < /dev/null; }
+          start -lc || echo "-lc does not find it"
+          start -lic
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: Vibest.app
+          path: ${{ runner.temp }}/Vibest.app.tar.gz
+          if-no-files-found: error
+          retention-days: 3
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always()
+        with:
+          name: window
+          path: ${{ runner.temp }}/window
+          if-no-files-found: ignore
+          retention-days: 3
