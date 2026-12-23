@@ -30,6 +30,11 @@ closed, or archives it on every machine it is on. With live sessions it asks fir
 and its last message. While Control is held another Tab goes on, and Shift goes back; letting go opens the chosen
 project, and Escape stays. A short `ctrl-tab` goes to the project before this one and shows no cards.
 
+Three lists open over the window from any place in it, and Escape closes them. `cmd-shift-p` finds a command by its
+name and runs it, and shows its keys. `cmd-p` goes to a project, a session or an open terminal by its name; the name of
+its project finds a session too. `cmd-/` lists the shortcuts with the keys they have now. A command that does nothing
+where you are is in none of them.
+
 ## Panel
 
 The open project's pages. Overview leads to its agents and issues, Agents lists those under the open conversation, and
