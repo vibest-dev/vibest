@@ -10,7 +10,6 @@ use vibest_state::model::locale_compare;
 use vibest_state::panel_state::{PanelItem, PanelTab, file_name};
 
 use super::folder::Folder;
-use super::folder_name;
 use super::status::status_letter;
 use crate::store::Store;
 use crate::style::{BODY, CHROME_ICON, META, RADIUS, color, palette};
@@ -31,11 +30,7 @@ pub fn view(store: &Entity<Store>, folder: &Entity<Folder>, cx: &App) -> AnyElem
         .filter_map(|(path, status)| Some((path.strip_prefix(&inside)?, *status)))
         .collect();
     if changed.is_empty() {
-        return empty_state(
-            folder_name(root.cwd.as_deref()),
-            "Pick or filter a file on the right",
-            cx,
-        );
+        return empty_state("No file open", "Pick or filter a file on the right", cx);
     }
     changed.sort_by(|(a, _), (b, _)| locale_compare(a, b));
     let total = match marks.more {

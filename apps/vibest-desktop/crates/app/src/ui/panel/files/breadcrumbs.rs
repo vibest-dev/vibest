@@ -125,7 +125,7 @@ impl Breadcrumbs {
             None => ("Loading…".into(), &[]),
             Some(Err(problem)) => (problem.clone().into(), &[]),
             Some(Ok(entries)) if entries.is_empty() => ("Empty folder".into(), &[]),
-            Some(Ok(entries)) => ("".into(), entries),
+            Some(Ok(entries)) => ("".into(), entries.as_slice()),
         };
         let rows: Vec<_> = entries
             .iter()
