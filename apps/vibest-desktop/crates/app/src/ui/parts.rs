@@ -11,8 +11,8 @@ use gpui_kit::component::{Icon, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 
 use gpui_kit::{
-    AnyElement, App, AppContext as _, Bounds, Context, Div, ElementId, Empty, FontWeight, Hsla, InteractiveElement,
-    IntoElement, MouseButton, ParentElement, Pixels, ScrollHandle, SharedString, Size, Stateful,
+    AnyElement, App, AppContext as _, Bounds, BoxShadow, Context, Div, ElementId, Empty, FontWeight, Hsla,
+    InteractiveElement, IntoElement, MouseButton, ParentElement, Pixels, ScrollHandle, SharedString, Size, Stateful,
     StatefulInteractiveElement, Styled, Window, WindowControlArea, div, img, px, white,
 };
 use vibest_api::types::{EnvironmentInfoKind, IssueStatus};
@@ -85,9 +85,13 @@ pub fn divider<T: 'static>(name: &'static str, edge: T) -> impl IntoElement {
 }
 
 /// A tab's look (tokens.ts cardTab): a card while it is selected.
-pub fn card_tab(tab: Stateful<Div>, on: bool, p: &Palette) -> Stateful<Div> {
+pub fn card_tab<E: IntoElement + InteractiveElement + Styled>(tab: E, on: bool, p: &Palette) -> E {
     let (hover, foreground) = (color(p.hover), color(p.foreground));
+    let ring = BoxShadow::new(px(0.), px(0.), color(p.accent))
+        .spread_radius(px(2.))
+        .inset();
     tab.rounded(px(RADIUS))
+        .focus_visible(move |s| s.shadow(vec![ring]))
         .when(on, |el| {
             el.bg(color(p.selected))
                 .border_1()
@@ -131,7 +135,7 @@ pub fn machine_icon(state: &Watched, environment_id: &str) -> Icon {
 }
 
 /// A tooltip with this text.
-pub fn tip(el: Stateful<Div>, text: impl Into<SharedString>) -> Stateful<Div> {
+pub fn tip<E: StatefulInteractiveElement>(el: E, text: impl Into<SharedString>) -> E {
     let text = text.into();
     el.tooltip(move |window, cx| Tooltip::new(text.clone()).build(window, cx))
 }
