@@ -24,10 +24,10 @@ Copyright (c) 2026 Nick). The code is not taken from there.
 
 ## Moving to a newer version
 
-1. Replace the files with those of the new published crate and commit that alone, unchanged.
-2. Apply the change again: `git diff <the commit that copied 0.3.0> HEAD -- apps/vibest-desktop/vendor/gpui_platform_apple`,
-   run before step 1, prints all of it. The part that needs a look is `draw_primitives_to_texture`: whatever it draws
-   ahead of the paint order has to stop at the next glass quad.
+1. Print the whole change: unpack https://static.crates.io/crates/gpui_platform_apple/gpui_platform_apple-0.3.0.crate and
+   run `diff -ru <unpacked folder> apps/vibest-desktop/vendor/gpui_platform_apple`.
+2. Replace the upstream files with those of the new published crate and apply the change to them. The part that needs a
+   look is `draw_primitives_to_texture`: whatever it draws ahead of the paint order has to stop at the next glass quad.
 3. Set the same version in `crates/app/Cargo.toml` and run `cargo test`; `crates/app/tests/glass.rs` draws the blur.
 
 When GPUI can blur what is behind a quad by itself, delete this folder and the patch, and set the fill in
