@@ -4,7 +4,6 @@
 
 use std::path::Path;
 
-use gpui_kit::assets::IconName;
 use gpui_kit::base::TestSupportExt as _;
 use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
@@ -55,7 +54,6 @@ fn title(text: impl Into<SharedString>, cx: &Context<Desktop>) -> Div {
 
 fn hub_row(
     page: Page,
-    glyph: IconName,
     label: &'static str,
     count: usize,
     loud: bool,
@@ -69,7 +67,13 @@ fn hub_row(
         _ => "automation",
     };
     row(name, on, cx)
-        .child(icon(glyph, CHROME_ICON, color(if on { p.foreground } else { p.muted })))
+        .child(
+            icon(&format!("mods/vibest-sidebar/{name}.svg"), CHROME_ICON).text_color(color(if on {
+                p.foreground
+            } else {
+                p.muted
+            })),
+        )
         .child(title(label, cx))
         .when(count > 0, |el| {
             el.child(
@@ -142,7 +146,11 @@ fn title_bar(open: bool, cx: &mut Context<Desktop>) -> impl IntoElement {
         .child(
             icon_button(
                 "toggle-sidebar",
-                IconName::PanelLeft,
+                if open {
+                    "mods/vibest-sidebar-header/panel-left-close.svg"
+                } else {
+                    "mods/vibest-topbar/panel-left-open.svg"
+                },
                 if open { "Hide sidebar" } else { "Show sidebar" },
                 false,
                 cx,
@@ -176,24 +184,8 @@ pub fn sidebar(desktop: &Desktop, cx: &mut Context<Desktop>) -> AnyElement {
     let selected = desktop.current().map(|(g, _)| g.key.clone());
     let page = desktop.page.clone();
     let hubs = [
-        hub_row(
-            Page::Attention,
-            IconName::Bell,
-            "Attention",
-            desktop.open,
-            true,
-            &page,
-            cx,
-        ),
-        hub_row(
-            Page::Automation,
-            IconName::Bot,
-            "Automation",
-            desktop.automations,
-            false,
-            &page,
-            cx,
-        ),
+        hub_row(Page::Attention, "Attention", desktop.open, true, &page, cx),
+        hub_row(Page::Automation, "Automation", desktop.automations, false, &page, cx),
     ];
     let projects: Vec<AnyElement> = match desktop.groups.is_empty() {
         true => vec![
@@ -220,27 +212,21 @@ pub fn sidebar(desktop: &Desktop, cx: &mut Context<Desktop>) -> AnyElement {
     };
     let add_project = icon_button(
         "add-project",
-        IconName::Plus,
+        "plus",
         "Add a project from a terminal: vibest project add <folder>",
         false,
         cx,
     );
     let add_space = icon_button(
         "add-space",
-        IconName::Plus,
+        "plus",
         "Spaces are herdr-app terminals; open them in herdr-app",
         false,
         cx,
     );
-    let settings = icon_button(
-        "settings",
-        IconName::Settings,
-        "Switch between light and dark",
-        false,
-        cx,
-    )
-    .on_click(cx.listener(|_, _, window, cx| toggle_mode(window, cx)))
-    .test_support();
+    let settings = icon_button("settings", "settings", "Switch between light and dark", false, cx)
+        .on_click(cx.listener(|_, _, window, cx| toggle_mode(window, cx)))
+        .test_support();
     v_flex()
         .w(px(WIDTH))
         .h_full()

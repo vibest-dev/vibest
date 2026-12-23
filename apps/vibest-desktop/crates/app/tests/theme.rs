@@ -1,6 +1,12 @@
 use std::path::Path;
 
+use vibest_desktop::style::{BAR_PAD, LIGHTS_INSET, TAB_HEIGHT};
 use vibest_desktop::theme::{DARK, LIGHT, Rgba};
+
+#[test]
+fn sizes_come_from_the_layout() {
+    assert_eq!((LIGHTS_INSET, BAR_PAD, TAB_HEIGHT), (70., 6., 28.));
+}
 
 #[test]
 fn palettes_come_from_the_herdr_app_themes() {
@@ -44,6 +50,11 @@ fn no_colour_is_written_by_hand() {
         None,
         "add the colour to the herdr-app vibest themes",
     );
+}
+
+#[test]
+fn every_icon_is_the_layouts() {
+    written_by_hand(&["IconName"], None, "name the layout's icon in parts::icon");
 }
 
 #[test]

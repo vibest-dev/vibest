@@ -1,12 +1,83 @@
-//! Turns the herdr-app vibest themes (apps/vibest-herdr-app-layout/src/themes/vibest-{light,dark}.json) into Rust: one
-//! `Palette` constant per mode, so the desktop client draws with the colours the herdr-app vibest layout uses.
+//! Reads what the desktop client shares with the herdr-app vibest layout (apps/vibest-herdr-app-layout/src) into Rust:
+//! `theme.rs`, one `Palette` constant per mode; `numbers.rs`, the sizes its views share; `icons.rs`, its icons and the
+//! ones it takes from herdr-app (assets/mods), each by the path the layout names it with.
 
 use std::fmt::Write;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use serde_json::{Map, Value};
 
-const THEMES: &str = "../../../vibest-herdr-app-layout/src/themes";
+const LAYOUT: &str = "../../../vibest-herdr-app-layout/src";
+const NUMBERS: [&str; 5] = ["metrics", "text-size", "tokens", "icon-button", "sidebar-toggle"];
+
+fn read(path: &str) -> String {
+    println!("cargo:rerun-if-changed={path}");
+    std::fs::read_to_string(path).unwrap_or_else(|e| panic!("{path}: {e}"))
+}
+
+fn generate(name: &str, text: String) {
+    let path = PathBuf::from(std::env::var("OUT_DIR").expect("OUT_DIR")).join(name);
+    std::fs::write(path, text).expect(name);
+}
+
+/// `8`, or a sum of numbers and names such as `76 - EDGE`, as Rust; nothing for any other value.
+fn number(value: &str) -> Option<String> {
+    let word = |word: &str| match word.parse::<f32>() {
+        Ok(_) => Some(format!("{word}_f32")),
+        Err(_) => word
+            .chars()
+            .all(|c| matches!(c, 'A'..='Z' | '_' | '+' | '-'))
+            .then(|| word.to_string()),
+    };
+    Some(value.split(' ').map(word).collect::<Option<Vec<_>>>()?.join(" "))
+}
+
+/// The numbers the layout's shared files export, under their own names.
+fn numbers() -> String {
+    let mut out = String::new();
+    for file in NUMBERS {
+        for line in read(&format!("{LAYOUT}/shared/{file}.ts")).lines() {
+            let constant = line.strip_prefix("export const ").and_then(|l| l.split_once(" = "));
+            if let Some((name, value)) = constant.and_then(|(name, value)| Some((name, number(value)?))) {
+                writeln!(out, "pub const {name}: f32 = {value};").unwrap();
+            }
+        }
+    }
+    out
+}
+
+/// Every svg in `dir` by its path from `root`.
+fn svgs(root: &Path, dir: &Path, out: &mut Vec<(String, PathBuf)>) {
+    for entry in std::fs::read_dir(dir).unwrap_or_else(|e| panic!("{}: {e}", dir.display())) {
+        let path = entry.expect("a directory entry").path();
+        if path.is_dir() {
+            svgs(root, &path, out);
+        } else if path.extension().is_some_and(|e| e == "svg") {
+            let name = path
+                .strip_prefix(root)
+                .expect("a path in root")
+                .to_str()
+                .expect("UTF-8");
+            out.push((name.to_string(), path.clone()));
+        }
+    }
+}
+
+fn icons() -> String {
+    let mut icons = vec![];
+    for root in [LAYOUT, "assets"] {
+        println!("cargo:rerun-if-changed={root}/mods");
+        let root = std::fs::canonicalize(root).expect(root);
+        svgs(&root, &root.join("mods"), &mut icons);
+    }
+    icons.sort();
+    let mut out = String::from("pub fn icon(path: &str) -> Option<&'static [u8]> {\n    match path {\n");
+    for (name, path) in icons {
+        writeln!(out, "        {name:?} => Some(include_bytes!({path:?})),").unwrap();
+    }
+    out.push_str("        _ => None,\n    }\n}\n");
+    out
+}
 
 /// `#rrggbb` or `#rrggbbaa` as 0xRRGGBBAA.
 fn rgba(name: &str, value: &Value) -> String {
@@ -23,10 +94,8 @@ fn rgba(name: &str, value: &Value) -> String {
 
 /// The theme's background and selection, then its `colors` by name.
 fn colours(mode: &str) -> Vec<(String, String)> {
-    let path = format!("{THEMES}/vibest-{mode}.json");
-    println!("cargo:rerun-if-changed={path}");
     let theme: Map<String, Value> =
-        serde_json::from_str(&std::fs::read_to_string(&path).expect("a herdr-app theme")).expect("theme JSON");
+        serde_json::from_str(&read(&format!("{LAYOUT}/themes/vibest-{mode}.json"))).expect("theme JSON");
     let colors = theme["colors"].as_object().expect("theme colors");
     let mut out = vec![];
     // `colors` names its own foreground; the top-level one is the terminal's.
@@ -59,6 +128,7 @@ fn main() {
         }
         out.push_str("};\n");
     }
-    let path = PathBuf::from(std::env::var("OUT_DIR").expect("OUT_DIR")).join("theme.rs");
-    std::fs::write(path, out).expect("theme.rs");
+    generate("theme.rs", out);
+    generate("numbers.rs", numbers());
+    generate("icons.rs", icons());
 }

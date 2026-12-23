@@ -2,7 +2,6 @@
 //! and shows the selected one on the right, with its issue, the session that asks and the answer; Automation lists
 //! every automation.
 
-use gpui_kit::assets::IconName;
 use gpui_kit::base::TestSupportExt as _;
 use gpui_kit::component::text::TextView;
 use gpui_kit::component::{h_flex, v_flex};
@@ -241,7 +240,7 @@ fn list_row(desktop: &Desktop, ask: &OpenAsk, selected: &AskKey, cx: &mut Contex
         let (key, project_id) = (key.clone(), info.project_id.as_str().to_string());
         icon_button(
             format!("resolve-{}", info.attention_id.as_str()),
-            IconName::Check,
+            "check",
             "Resolve",
             false,
             cx,

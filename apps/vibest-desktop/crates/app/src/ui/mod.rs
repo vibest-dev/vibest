@@ -12,7 +12,6 @@ use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use gpui_kit::assets::IconName;
 use gpui_kit::base::TestSupportExt as _;
 use gpui_kit::component::alert::Alert;
 use gpui_kit::component::button::{Button, ButtonVariants};
@@ -421,15 +420,15 @@ impl Desktop {
             div().into_any_element()
         } else if self.groups.is_empty() {
             empty_state(
-                IconName::Folder,
                 "No projects",
-                Some("Add a project from a terminal: vibest project add <folder>"),
+                "Add a project from a terminal: vibest project add <folder>",
+                cx,
             )
         } else {
             empty_state(
-                IconName::Inbox,
                 "Not found",
-                Some("This page doesn't exist, or its project is not listed."),
+                "This page doesn't exist, or its project is not listed.",
+                cx,
             )
         };
         pane(cx)

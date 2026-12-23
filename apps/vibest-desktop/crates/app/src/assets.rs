@@ -1,24 +1,12 @@
-//! Kit's component icons, the Lucide icons the views use beyond them, the harness icons (assets/harness, the ones
+//! The icons Kit's own components draw, the layout's icons (build.rs), the harness icons (assets/harness, the ones
 //! herdr-app draws harness tiles with), and the fonts (assets/fonts).
 
 use std::borrow::Cow;
 
-use gpui_kit::assets::{Assets, icon_assets};
+use gpui_kit::assets::Assets;
 use gpui_kit::{AssetSource, Result, SharedString};
 
-icon_assets!(
-    Extra,
-    [
-        Circle,
-        CircleDashed,
-        CircleDot,
-        CircleDotDashed,
-        Columns3,
-        Layers,
-        List,
-        ListFilter
-    ]
-);
+include!(concat!(env!("OUT_DIR"), "/icons.rs"));
 
 macro_rules! harness_icons {
     ($($name:literal),*) => {
@@ -85,20 +73,13 @@ pub struct AppAssets;
 
 impl AssetSource for AppAssets {
     fn load(&self, path: &str) -> Result<Option<Cow<'static, [u8]>>> {
-        if let Some(bytes) = harness_icon(path) {
-            return Ok(Some(Cow::Borrowed(bytes)));
-        }
-        match Extra.load(path)? {
-            Some(bytes) => Ok(Some(bytes)),
+        match harness_icon(path).or_else(|| icon(path)) {
+            Some(bytes) => Ok(Some(Cow::Borrowed(bytes))),
             None => Assets.load(path),
         }
     }
 
     fn list(&self, path: &str) -> Result<Vec<SharedString>> {
-        let mut paths = Assets.list(path)?;
-        paths.extend(Extra.list(path)?);
-        paths.sort();
-        paths.dedup();
-        Ok(paths)
+        Assets.list(path)
     }
 }

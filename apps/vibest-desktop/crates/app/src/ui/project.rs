@@ -4,7 +4,6 @@
 //! The terminal is read-only: it shows the session's screen as vibestd reads it (`session.read`), read again when
 //! the session's activity or status changes. Typing into it needs a terminal vibestd does not serve.
 
-use gpui_kit::assets::IconName;
 use gpui_kit::base::TestSupportExt as _;
 use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::component::{h_flex, v_flex};
@@ -27,8 +26,8 @@ use crate::model::{
 };
 use crate::style::{
     BODY, CARD_INSET_X, CARD_INSET_Y, CARD_ROW_HEIGHT, CARD_STACK_GAP, CHROME_ICON, CONTROL_INSET_X, EDGE,
-    HEADING_HEIGHT, INLINE_GAP, INLINE_GAP_TIGHT, INLINE_ICON, META, MONO, RADIUS, SECTION, SECTION_GAP, TAB_HEIGHT,
-    TERMINAL, TERMINAL_WEIGHT, palette,
+    EMPTY_STATE_ICON, HEADING_HEIGHT, INLINE_GAP, INLINE_GAP_TIGHT, INLINE_ICON, META, MONO, RADIUS, SECTION,
+    SECTION_GAP, TAB_HEIGHT, TERMINAL, TERMINAL_WEIGHT, palette,
 };
 use crate::theme::Palette;
 
@@ -124,13 +123,13 @@ fn terminal(desktop: &Desktop, group: &ProjectGroup, cx: &mut Context<Desktop>) 
         .collect();
     let add = icon_button(
         "new-session",
-        IconName::Plus,
+        "plus",
         "Start a session from a terminal in the project folder: vibest",
         false,
         cx,
     );
     let show_panel = (!desktop.panel_open).then(|| {
-        icon_button("show-panel", IconName::PanelRight, "Show panel", false, cx)
+        icon_button("show-panel", "panel-right", "Show panel", false, cx)
             .on_click(cx.listener(|this, _, _, cx| {
                 this.panel_open = true;
                 cx.notify();
@@ -207,7 +206,7 @@ fn placeholder(title: &'static str, text: String, p: &Palette) -> AnyElement {
         .border_1()
         .border_color(color(p.border))
         .bg(color(p.canvas))
-        .child(icon(IconName::SquareTerminal, 20., color(p.dim)))
+        .child(icon("terminal", EMPTY_STATE_ICON).text_color(color(p.dim)))
         .child(
             div()
                 .text_size(px(BODY))
@@ -231,7 +230,7 @@ fn placeholder(title: &'static str, text: String, p: &Palette) -> AnyElement {
 fn panel_tab(
     name: &'static str,
     this: Tab,
-    glyph: IconName,
+    glyph: &str,
     label: Option<(&'static str, usize)>,
     current: Tab,
     group: &ProjectGroup,
@@ -258,7 +257,7 @@ fn panel_tab(
         .when(on, |el| el.bg(color(p.selected)).text_color(color(p.foreground)))
         .when(!on, |el| el.text_color(color(p.muted)).hover(move |s| s.bg(hover)))
         .cursor_pointer()
-        .child(icon(glyph, CHROME_ICON, color(if on { p.foreground } else { p.muted })))
+        .child(icon(glyph, INLINE_ICON))
         .when_some(label, |el, (label, count)| {
             el.w(px(PANEL_TAB_WIDTH))
                 .child(div().flex_1().child(label))
@@ -299,7 +298,7 @@ fn panel(
         panel_tab(
             "tab-overview",
             Tab::Overview,
-            IconName::LayoutDashboard,
+            "mods/vibest-panel-tabs/overview.svg",
             None,
             tab,
             group,
@@ -308,7 +307,7 @@ fn panel(
         panel_tab(
             "tab-agents",
             Tab::Agents,
-            IconName::Layers,
+            "layers",
             Some(("Agents", agent_count)),
             tab,
             group,
@@ -317,7 +316,7 @@ fn panel(
         panel_tab(
             "tab-issues",
             Tab::Issues,
-            IconName::CircleCheck,
+            "circle-check",
             Some(("Issues", data.open_issues)),
             tab,
             group,
@@ -327,7 +326,11 @@ fn panel(
     let full = desktop.panel_full;
     let grow = icon_button(
         "panel-full",
-        if full { IconName::Minimize } else { IconName::Maximize },
+        if full {
+            "mods/vibest-panel-tabs/minimize.svg"
+        } else {
+            "mods/vibest-panel-tabs/maximize.svg"
+        },
         if full { "Show the terminal" } else { "Fill the window" },
         false,
         cx,
@@ -336,7 +339,7 @@ fn panel(
         this.panel_full = !this.panel_full;
         cx.notify();
     }));
-    let hide = icon_button("hide-panel", IconName::PanelRight, "Hide panel", true, cx)
+    let hide = icon_button("hide-panel", "panel-right", "Hide panel", true, cx)
         .on_click(cx.listener(|this, _, _, cx| {
             this.panel_open = false;
             this.panel_full = false;
@@ -363,16 +366,16 @@ fn panel(
 }
 
 fn issue_icon(status: IssueStatus, p: &Palette) -> impl IntoElement {
-    let (glyph, tone) = match status {
-        IssueStatus::Backlog => (IconName::CircleDashed, p.issue_backlog),
-        IssueStatus::Todo => (IconName::Circle, p.issue_todo),
-        IssueStatus::InProgress => (IconName::CircleDotDashed, p.issue_in_progress),
-        IssueStatus::InReview => (IconName::CircleDot, p.issue_in_review),
-        IssueStatus::Blocked => (IconName::CircleAlert, p.issue_blocked),
-        IssueStatus::Done => (IconName::CircleCheck, p.issue_done),
-        IssueStatus::Canceled => (IconName::CircleX, p.issue_canceled),
+    let tone = match status {
+        IssueStatus::Backlog => p.issue_backlog,
+        IssueStatus::Todo => p.issue_todo,
+        IssueStatus::InProgress => p.issue_in_progress,
+        IssueStatus::InReview => p.issue_in_review,
+        IssueStatus::Blocked => p.issue_blocked,
+        IssueStatus::Done => p.issue_done,
+        IssueStatus::Canceled => p.issue_canceled,
     };
-    icon(glyph, CHROME_ICON, color(tone))
+    icon(&format!("mods/vibest-agents/status-{status}.svg"), CHROME_ICON).text_color(color(tone))
 }
 
 /// A column's or a list group's heading (issues-panel.ts heading).
@@ -401,7 +404,7 @@ fn issue_heading(column: &IssueColumn, board: bool, p: &Palette) -> Div {
         )
         .when(board, |el| {
             el.child(div().flex_1())
-                .child(icon(IconName::Eye, CHROME_ICON, color(p.muted)))
+                .child(icon("mods/vibest-agents/eye.svg", CHROME_ICON).text_color(color(p.muted)))
         })
 }
 
@@ -424,7 +427,7 @@ fn chips(issue: &PlacedIssue, board: bool, p: &Palette) -> Div {
                 .border_color(color(p.border))
                 .text_size(px(META))
                 .text_color(color(p.muted))
-                .child(icon(IconName::FileText, INLINE_ICON, color(p.muted)))
+                .child(icon("file-text", INLINE_ICON))
                 .child(div().min_w_0().truncate().child(artifact_label(artifact).to_string()))
         }))
 }
@@ -519,7 +522,7 @@ fn issues(desktop: &Desktop, data: &ProjectData, cx: &mut Context<Desktop>) -> A
                 .rounded(px(RADIUS))
                 .border_1()
                 .border_color(color(p.border))
-                .child(icon(IconName::Search, INLINE_ICON, color(p.muted)))
+                .child(icon("search", INLINE_ICON))
                 .children(desktop.search.as_ref().map(|(search, _)| {
                     div()
                         .flex_1()
@@ -531,7 +534,7 @@ fn issues(desktop: &Desktop, data: &ProjectData, cx: &mut Context<Desktop>) -> A
         .child(
             icon_button(
                 "issues-filter",
-                IconName::ListFilter,
+                "mods/vibest-agents/filter.svg",
                 if desktop.closed_issues {
                     "Hide closed issues"
                 } else {
@@ -549,7 +552,11 @@ fn issues(desktop: &Desktop, data: &ProjectData, cx: &mut Context<Desktop>) -> A
         .child(
             icon_button(
                 "issues-view",
-                if board { IconName::List } else { IconName::Columns3 },
+                if board {
+                    "mods/vibest-agents/view-list.svg"
+                } else {
+                    "mods/vibest-agents/view-board.svg"
+                },
                 if board { "Show issue list" } else { "Show issue board" },
                 false,
                 cx,

@@ -3,29 +3,24 @@
 
 use std::path::{Path, PathBuf};
 
-use gpui_kit::assets::IconName;
-use gpui_kit::component::empty::{Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyMediaVariant, EmptyTitle};
 use gpui_kit::component::tooltip::Tooltip;
-use gpui_kit::component::{Icon, h_flex};
+use gpui_kit::component::{Icon, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 
 use gpui_kit::{
     AnyElement, App, Div, ElementId, FontWeight, Hsla, InteractiveElement, IntoElement, MouseButton, ParentElement,
-    SharedString, Stateful, StatefulInteractiveElement, Styled, Svg, WindowControlArea, black, div, img, px, svg,
-    white,
+    SharedString, Stateful, StatefulInteractiveElement, Styled, WindowControlArea, black, div, img, px, svg, white,
 };
 use vibest_state::groups::ProjectGroup;
 use vibest_state::mark::project_mark;
 use vibest_state::model::{AgentStatus, status_label_of, status_tone};
 
-use crate::assets::harness_icon_path;
+use crate::assets::{self, harness_icon_path};
 pub use crate::style::color;
-use crate::style::{CHROME_ICON, CONTROL_INSET_X, EDGE, HIT_BOX, META, RADIUS, ROW_HEIGHT, hex, palette};
-
-/// A pane's header row, level with the traffic lights.
-pub const BAR_HEIGHT: f32 = 34.;
-/// Room above a pane's header so it sits level with the sidebar's.
-pub const BAR_PAD: f32 = 6.;
+use crate::style::{
+    BAR_HEIGHT, BAR_PAD, CHROME_ICON, CONTROL_INSET_X, EDGE, HIT_BOX, INLINE_GAP, META, RADIUS, ROW_HEIGHT, TITLE, hex,
+    palette,
+};
 
 /// Blank title-bar room: drags the window, and a double click zooms it as the system title bar would.
 pub fn drag_area() -> Div {
@@ -69,8 +64,15 @@ pub fn id(name: impl Into<String>) -> ElementId {
     ElementId::Name(name.into().into())
 }
 
-pub fn icon(name: IconName, size: f32, tone: Hsla) -> Svg {
-    svg().path(name.path()).size(px(size)).flex_none().text_color(tone)
+/// An icon by the name the layout gives it (icon-button.ts icon): a mod's svg file, or herdr-app's icon of that name. It
+/// takes the colour of the text around it.
+pub fn icon(name: &str, size: f32) -> Icon {
+    let path = match name.ends_with(".svg") {
+        true => name.to_string(),
+        false => format!("mods/workspace-chrome/{name}.svg"),
+    };
+    debug_assert!(assets::icon(&path).is_some(), "no icon {path}");
+    Icon::empty().path(path).size(px(size)).flex_none()
 }
 
 /// A tooltip with this text.
@@ -80,7 +82,7 @@ pub fn tip(el: Stateful<Div>, text: impl Into<SharedString>) -> Stateful<Div> {
 }
 
 /// A 24 px square button with a 16 px icon; `on` shows it pressed.
-pub fn icon_button(name: impl Into<String>, glyph: IconName, label: &str, on: bool, cx: &App) -> Stateful<Div> {
+pub fn icon_button(name: impl Into<String>, glyph: &str, label: &str, on: bool, cx: &App) -> Stateful<Div> {
     let p = palette(cx);
     let (hover, foreground) = (color(p.hover), color(p.foreground));
     let button = div()
@@ -95,13 +97,7 @@ pub fn icon_button(name: impl Into<String>, glyph: IconName, label: &str, on: bo
         .text_color(if on { foreground } else { color(p.muted) })
         .hover(move |s| s.bg(hover).text_color(foreground))
         .cursor_pointer()
-        .child(
-            svg()
-                .path(glyph.path())
-                .size(px(CHROME_ICON))
-                .flex_none()
-                .text_color(if on { foreground } else { color(p.muted) }),
-        );
+        .child(icon(glyph, CHROME_ICON));
     tip(button, label.to_string())
 }
 
@@ -309,16 +305,26 @@ pub fn group_status(group: &ProjectGroup) -> AgentStatus {
     vibest_state::model::project_status(&group.sessions, 0)
 }
 
-pub fn empty_state(glyph: IconName, title: impl Into<SharedString>, description: Option<&'static str>) -> AnyElement {
-    let mut header = EmptyHeader::new()
-        .media(
-            EmptyMedia::new()
-                .with_variant(EmptyMediaVariant::Icon)
-                .child(Icon::new(glyph)),
+/// A page with nothing to show: what it is, and what to do about it (vibest-start, home).
+pub fn empty_state(title: &'static str, description: impl Into<SharedString>, cx: &App) -> AnyElement {
+    let p = palette(cx);
+    v_flex()
+        .size_full()
+        .items_center()
+        .justify_center()
+        .gap(px(INLINE_GAP))
+        .child(
+            div()
+                .text_size(px(TITLE))
+                .font_weight(FontWeight::SEMIBOLD)
+                .text_color(color(p.foreground))
+                .child(title),
         )
-        .title(EmptyTitle::new().child(title.into()));
-    if let Some(description) = description {
-        header = header.description(EmptyDescription::new().child(description));
-    }
-    Empty::new().header(header).into_any_element()
+        .child(
+            div()
+                .text_size(px(META))
+                .text_color(color(p.muted))
+                .child(description.into()),
+        )
+        .into_any_element()
 }

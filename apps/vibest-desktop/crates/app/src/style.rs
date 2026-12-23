@@ -1,6 +1,5 @@
 //! The herdr-app vibest palettes (crate::theme) as GPUI Kit's light and dark themes, so Kit components draw in the same
-//! colours, whichever mode the system switches to; and the sizes the herdr-app vibest layout uses
-//! (apps/vibest-herdr-app-layout/src/shared/tokens.ts, text-size.ts, metrics.ts).
+//! colours, whichever mode the system switches to; and the sizes the herdr-app vibest layout uses (build.rs).
 
 use std::rc::Rc;
 
@@ -11,29 +10,8 @@ use serde_json::json;
 use crate::glass;
 use crate::theme::{DARK, LIGHT, Palette, Rgba};
 
-pub const TITLE: f32 = 18.;
-pub const SECTION: f32 = 13.;
-pub const BODY: f32 = 14.;
-pub const META: f32 = 12.;
+include!(concat!(env!("OUT_DIR"), "/numbers.rs"));
 
-pub const RADIUS: f32 = 8.;
-pub const RADIUS_SMALL: f32 = 4.;
-/// A pane's gap to the window edge and to the pane beside it.
-pub const EDGE: f32 = 6.;
-pub const CARD_INSET_X: f32 = 12.;
-pub const CARD_INSET_Y: f32 = 6.;
-pub const CONTROL_INSET_X: f32 = 8.;
-pub const SECTION_GAP: f32 = 8.;
-pub const CARD_STACK_GAP: f32 = 4.;
-pub const INLINE_GAP: f32 = 8.;
-pub const INLINE_GAP_TIGHT: f32 = 4.;
-pub const ROW_HEIGHT: f32 = 24.;
-pub const TAB_HEIGHT: f32 = 28.;
-pub const HEADING_HEIGHT: f32 = 28.;
-pub const CARD_ROW_HEIGHT: f32 = 36.;
-pub const HIT_BOX: f32 = 24.;
-pub const CHROME_ICON: f32 = 16.;
-pub const INLINE_ICON: f32 = 14.;
 /// The interface's font and the terminal's; assets::fonts has their files.
 pub const SANS: &str = "Geist";
 pub const MONO: &str = "Geist Mono";
