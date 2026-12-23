@@ -15,7 +15,7 @@ use gpui_kit::{
 use vibest_state::split_layout::{Area, Axis, Divider, Side, SplitLayout};
 
 use super::terminal::{TerminalPane, place_of};
-use crate::store::{PanelMode, Store, TerminalChosen};
+use crate::store::{Store, TerminalChosen};
 use crate::style::{EDGE, PANE_GAP, RADIUS_SMALL, palette, scaled};
 use crate::ui::parts::{color, id};
 use crate::{keys, terminals};
@@ -101,8 +101,7 @@ impl TabPanes {
         self.wants_keyboard |= self.close_gone(window, cx);
         cx.notify();
         let store = self.store.read(cx);
-        let tab = store.tab().filter(|_| store.panel_mode() != PanelMode::Panel);
-        let layout = tab.map(|tab| store.splits().of(&tab.key()));
+        let layout = store.shown_layout();
         let shown = layout.as_ref().map(SplitLayout::shown).unwrap_or_default();
         for (hidden, pane) in &self.panes {
             if !shown.iter().any(|(shown, _)| shown == hidden) {

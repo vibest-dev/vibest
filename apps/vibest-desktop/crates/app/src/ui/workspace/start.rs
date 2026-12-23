@@ -178,14 +178,13 @@ impl StartPage {
             places.find(|place| place.environment_id == environment_id)
         };
         let here = place(&at.environment_id).filter(|_| group.members.len() > 1)?;
-        let state = &self.store.read(cx).snapshot().state;
         let label = new_menu::machine_label(here);
         let (store, project) = (self.store.clone(), group.key.clone());
         let button = Button::new("start-place")
             .ghost()
             .small()
             .accessibility_label(format!("Choose machine: {label}"))
-            .icon(machine_icon(state, &here.environment_id))
+            .icon(machine_icon(self.store.read(cx), &here.environment_id))
             .label(label)
             .dropdown_caret(true)
             .dropdown_menu(move |mut menu, _, cx| {
@@ -193,7 +192,7 @@ impl StartPage {
                 let at = shown.start().map(|at| at.environment_id.clone());
                 for member in shown.group_of(&project).into_iter().flat_map(|group| &group.members) {
                     let (project, environment_id) = (project.clone(), member.place.environment_id.clone());
-                    let machine = machine_icon(&shown.snapshot().state, &environment_id);
+                    let machine = machine_icon(shown, &environment_id);
                     let lead = move |_: &App| machine.clone().into_any_element();
                     let label = new_menu::machine_label(&member.place);
                     let item = new_menu::entry(format!("machine-{environment_id}"), lead, label, String::new())

@@ -22,12 +22,13 @@ use vibest_api::types::{EnvironmentInfoKind, IssueStatus};
 use vibest_state::file_meta::{FileVisualKind, file_visual};
 use vibest_state::groups::ProjectGroup;
 use vibest_state::mark::project_mark;
-use vibest_state::model::{AgentStatus, Watched, machine_kind, status_label_of, status_tone};
+use vibest_state::model::{AgentStatus, status_label_of, status_tone};
 use vibest_state::panel_tabs::{PANEL_TAB_GAP, PanelTabSize, PanelTabStrip, panel_tab_size, panel_tab_strip};
 
 use crate::assets;
 use crate::icons::{self, Face, Tile, row_of};
 use crate::motion;
+use crate::store::Store;
 pub use crate::style::color;
 use crate::style::{
     BAR_HEIGHT, BAR_PAD, BODY, CARD_INSET_X, CARD_INSET_Y, CHROME_ICON, CONTROL_INSET_X, EDGE, GAP, HIT_BOX,
@@ -162,9 +163,9 @@ pub fn icon(name: &str, size: f32) -> Icon {
     Icon::empty().path(path).size(scaled(size)).flex_none()
 }
 
-/// A machine's icon, by the kind of machine it says it is (machine-icons.ts).
-pub fn machine_icon(state: &Watched, environment_id: &str) -> Icon {
-    let name = match machine_kind(state, environment_id) {
+/// A machine's icon, by its kind (machine-icons.ts).
+pub fn machine_icon(store: &Store, environment_id: &str) -> Icon {
+    let name = match store.machine_kind(environment_id) {
         EnvironmentInfoKind::Server => "server",
         EnvironmentInfoKind::Desktop => "monitor",
         EnvironmentInfoKind::Linux => "mods/vibest-sidebar/machine-linux.svg",
