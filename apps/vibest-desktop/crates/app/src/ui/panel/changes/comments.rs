@@ -17,13 +17,15 @@ use gpui_kit::{
 use serde_json::json;
 use vibest_api::types::SessionSendInput;
 use vibest_api::{Client, Target as At};
-use vibest_state::changes::{Selection, Target, kept_selection};
+use vibest_state::automations::ago;
+use vibest_state::changes::{GroupKind, Selection, Target, kept_selection};
 use vibest_state::comments::{CHANGED, Comment, Line, Lines, Place, Review, Seen, Side, message, version};
 use vibest_state::model::{Session, environment_place};
 
 use super::Changes;
 use super::read::Read;
 use crate::exec::Exec;
+use crate::live::now;
 use crate::store::Store;
 use crate::style::{
     BODY, CARD_INSET_X, CARD_INSET_Y, CHROME_ICON, CONTROL_INSET_X, EDGE, INLINE_GAP, INLINE_GAP_TIGHT, META, MONO,
@@ -160,12 +162,15 @@ impl Changes {
             .collect();
     }
 
-    /// Takes the mark from the files that are not what the person saw any more.
+    /// Takes the mark from the files that are not what the person saw any more. What is not committed is in the folder
+    /// alone, so a branch that is read without one tells nothing about it.
     pub(super) fn forget_seen(&mut self, patches: &HashMap<Selection, String>, cx: &mut Context<Self>) {
+        let read = self.read.as_ref();
+        let folder = read.is_some_and(|read| read.branch.reference.is_none());
         let same = |seen: &Seen| {
-            patches
-                .get(&seen.file)
-                .is_none_or(|patch| version(patch) == seen.version)
+            let told = folder || seen.file.group == GroupKind::Commits;
+            let patch = patches.get(&seen.file).filter(|_| told);
+            patch.is_none_or(|patch| version(patch) == seen.version)
         };
         if self.review().is_some_and(|review| !review.seen.iter().all(same)) {
             self.change_review(|review| review.seen.retain(same), cx);
@@ -652,14 +657,24 @@ impl Changes {
                 let shown = page.read(cx);
                 let store = shown.store.read(cx);
                 let chosen = shown.agent(store).map(Session::key);
+                let open = store.session().map(Session::key);
                 for session in store.group().into_iter().flat_map(|group| &group.sessions) {
                     let (key, page) = (session.key(), page.clone());
                     let harness = session.session.harness.to_string();
                     let tile = move |cx: &App| {
                         harness_tile(&harness, CHROME_ICON, None, color(palette(cx).popover)).into_any_element()
                     };
+                    // What tells it from the others of its name.
                     let (name, machine) = Self::name_of(store, session);
-                    let item = new_menu::entry(format!("agent-{key}"), tile, name, machine.unwrap_or_default())
+                    let hint = machine.map(|machine| {
+                        let active = ago(session.active_at() as i64, now());
+                        let open = if open.as_ref() == Some(&key) { " · Open" } else { "" };
+                        format!("{machine} · Active {active}{open}")
+                    });
+                    let said = [Some(name.as_str()), hint.as_deref()];
+                    let said = said.into_iter().flatten().collect::<Vec<_>>().join(", ");
+                    let item = new_menu::entry(format!("agent-{key}"), tile, name, hint.unwrap_or_default())
+                        .accessibility_label(said)
                         .checked(chosen.as_ref() == Some(&key))
                         .on_click(move |_, _, cx| {
                             let choose = |review: &mut Review| review.agent = Some(key.clone());

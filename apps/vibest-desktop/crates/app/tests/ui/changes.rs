@@ -8,7 +8,7 @@ use gpui_kit::{AppContext, Entity, TestAppContext, Window, WindowHandle};
 use serde_json::{Value, json};
 use vibest_desktop::exec::{Command, Exec, Output};
 use vibest_desktop::fake::FakeVibestd;
-use vibest_desktop::live::Snapshot;
+use vibest_desktop::live::{Snapshot, now};
 use vibest_desktop::store::Store;
 use vibest_state::panel_tabs::PanelTab;
 
@@ -86,7 +86,7 @@ fn answer(repo: &Repo, command: &Command) -> Output {
 }
 
 fn open_changes(cx: &mut TestAppContext) -> (WindowHandle<Root>, Entity<Store>) {
-    let (window, store, _) = open_on(cx, repository().1, "focus", Value::Null);
+    let (window, store, _) = open_on(cx, repository().1, snapshot_of("focus"), Value::Null);
     (window, store)
 }
 
@@ -94,10 +94,9 @@ fn open_changes(cx: &mut TestAppContext) -> (WindowHandle<Root>, Entity<Store>) 
 fn open_on(
     cx: &mut TestAppContext,
     exec: Exec,
-    fixture: &str,
+    snapshot: Arc<Snapshot>,
     reviews: Value,
 ) -> (WindowHandle<Root>, Entity<Store>, FakeVibestd) {
-    let snapshot = snapshot_of(fixture);
     let vibestd = with_screens(&snapshot);
     let (window, store) = open_with(cx, &vibestd, snapshot, no_start(), exec);
     store.update(cx, |store, cx| {
@@ -165,6 +164,18 @@ fn input(cx: &mut TestAppContext, window: WindowHandle<Root>, text: &str) {
         .unwrap();
 }
 
+/// Picks a branch that is not checked out.
+fn pick(cx: &mut TestAppContext, window: WindowHandle<Root>, store: &Entity<Store>, branch: &str) {
+    let repository = store.read_with(cx, |store, _| {
+        let place = store.project_place().unwrap().place;
+        place.repositories[0].path.clone()
+    });
+    let row = format!("changes-branch-{repository}#{branch}");
+    click(cx, window, "changes-branch");
+    until(cx, window, |window| shows(window, &row));
+    click(cx, window, row);
+}
+
 fn says(window: &Window, id: &str, label: &str) -> bool {
     let found = window.try_find(id.to_string());
     found.is_some_and(|found| found.label() == Some(label))
@@ -191,15 +202,8 @@ fn each_group_lists_its_files_and_folds(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn a_branch_that_is_not_checked_out_shows_its_commits(cx: &mut TestAppContext) {
     let (window, store) = open_changes(cx);
-    let repository = store.read_with(cx, |store, _| {
-        let place = store.project_place().unwrap().place;
-        place.repositories[0].path.clone()
-    });
-    let other = format!("changes-branch-{repository}#other");
     until(cx, window, |window| shows(window, "change-Staged-src/staged.rs"));
-    click(cx, window, "changes-branch");
-    until(cx, window, |window| shows(window, &other));
-    click(cx, window, other);
+    pick(cx, window, &store, "other");
     until(cx, window, |window| {
         shows(window, "change-Commits-README.md") && !shows(window, "change-Staged-src/staged.rs")
     });
@@ -207,7 +211,7 @@ fn a_branch_that_is_not_checked_out_shows_its_commits(cx: &mut TestAppContext) {
 
 #[gpui_kit::test]
 fn the_comments_go_to_the_agent_in_one_message(cx: &mut TestAppContext) {
-    let (window, store, vibestd) = open_on(cx, repository().1, "focus", Value::Null);
+    let (window, store, vibestd) = open_on(cx, repository().1, snapshot_of("focus"), Value::Null);
     let (_, send) = takes_messages(cx, &store, &vibestd);
     comment_on_edited(cx, window, "Say what it does.");
     click(cx, window, "change-Staged-src/staged.rs");
@@ -245,7 +249,7 @@ fn the_comments_go_to_the_agent_in_one_message(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn the_message_names_the_lines_as_they_are_when_it_goes(cx: &mut TestAppContext) {
     let (repo, exec) = repository();
-    let (window, store, vibestd) = open_on(cx, exec, "focus", Value::Null);
+    let (window, store, vibestd) = open_on(cx, exec, snapshot_of("focus"), Value::Null);
     let (_, send) = takes_messages(cx, &store, &vibestd);
     comment_on_edited(cx, window, "Say what it does.");
     click(cx, window, "comments");
@@ -278,7 +282,7 @@ fn the_message_names_the_lines_as_they_are_when_it_goes(cx: &mut TestAppContext)
 #[gpui_kit::test]
 fn comments_and_seen_files_stay_with_their_branch(cx: &mut TestAppContext) {
     let (repo, exec) = repository();
-    let (window, store, _) = open_on(cx, exec, "focus", Value::Null);
+    let (window, store, _) = open_on(cx, exec, snapshot_of("focus"), Value::Null);
     comment_on_edited(cx, window, "Say what it does.");
     click(cx, window, "changes-seen");
     until(cx, window, |window| shows(window, "seen-Unstaged-src/a.rs"));
@@ -297,23 +301,36 @@ fn comments_and_seen_files_stay_with_their_branch(cx: &mut TestAppContext) {
 
     // They are there without a folder too.
     repo.lock().unwrap().branch = "other";
-    let repository = store.read_with(cx, |store, _| {
-        let place = store.project_place().unwrap().place;
-        place.repositories[0].path.clone()
-    });
-    let feature = format!("changes-branch-{repository}#feature");
     click(cx, window, "changes-refresh");
     until(cx, window, |window| !shows(window, "comments"));
-    click(cx, window, "changes-branch");
-    until(cx, window, |window| shows(window, &feature));
-    click(cx, window, feature);
+    pick(cx, window, &store, "feature");
     until(cx, window, |window| shows(window, "comments"));
+}
+
+#[gpui_kit::test]
+fn a_file_stays_seen_while_its_branch_has_no_folder(cx: &mut TestAppContext) {
+    let (repo, exec) = repository();
+    let (window, store, _) = open_on(cx, exec, snapshot_of("focus"), Value::Null);
+    comment_on_edited(cx, window, "Say what it does.");
+    click(cx, window, "changes-seen");
+    until(cx, window, |window| shows(window, "seen-Unstaged-src/a.rs"));
+    repo.lock().unwrap().branch = "other";
+    click(cx, window, "changes-refresh");
+    until(cx, window, |window| !shows(window, "comments"));
+    pick(cx, window, &store, "feature");
+    // The edited file is not there to be compared.
+    until(cx, window, |window| {
+        shows(window, "comments") && !shows(window, "change-Unstaged-src/a.rs")
+    });
+    repo.lock().unwrap().branch = "feature";
+    click(cx, window, "changes-refresh");
+    until(cx, window, |window| shows(window, "seen-Unstaged-src/a.rs"));
 }
 
 #[gpui_kit::test]
 fn what_is_being_written_is_kept_until_it_is_cancelled(cx: &mut TestAppContext) {
     let (repo, exec) = repository();
-    let (window, store, _) = open_on(cx, exec.clone(), "focus", Value::Null);
+    let (window, store, _) = open_on(cx, exec.clone(), snapshot_of("focus"), Value::Null);
     until(cx, window, |window| shows(window, "change-Unstaged-src/a.rs"));
     click(cx, window, "change-Unstaged-src/a.rs");
     write(cx, window, "Say what");
@@ -326,7 +343,7 @@ fn what_is_being_written_is_kept_until_it_is_cancelled(cx: &mut TestAppContext) 
 
     let (window, store, _) = {
         let kept = kept(cx, &store);
-        open_on(cx, exec, "focus", kept)
+        open_on(cx, exec, snapshot_of("focus"), kept)
     };
     until(cx, window, |window| shows(window, "comment-keep"));
     click(cx, window, "comment-keep");
@@ -343,7 +360,7 @@ fn what_is_being_written_is_kept_until_it_is_cancelled(cx: &mut TestAppContext) 
 
 #[gpui_kit::test]
 fn the_comments_wait_for_another_choice_when_the_chosen_agent_is_gone(cx: &mut TestAppContext) {
-    let (window, store, vibestd) = open_on(cx, repository().1, "machines", Value::Null);
+    let (window, store, vibestd) = open_on(cx, repository().1, snapshot_of("machines"), Value::Null);
     let (open, send) = takes_messages(cx, &store, &vibestd);
     comment_on_edited(cx, window, "Say what it does.");
     // Both machines have a session of this name.
@@ -379,10 +396,47 @@ fn the_comments_wait_for_another_choice_when_the_chosen_agent_is_gone(cx: &mut T
 }
 
 #[gpui_kit::test]
+fn agents_of_one_name_say_when_they_were_active_and_which_is_open(cx: &mut TestAppContext) {
+    let (window, store, _) = open_on(cx, repository().1, snapshot_of("focus"), Value::Null);
+    comment_on_edited(cx, window, "Say what it does.");
+    let (open, others) = store.read_with(cx, |store, _| {
+        let open = store.session().unwrap().key();
+        let sessions = store.group().unwrap().sessions.iter().map(|session| session.key());
+        (open.clone(), sessions.filter(|key| *key != open).collect::<Vec<_>>())
+    });
+    // The open one and another have one name; a third has its own.
+    let mut snapshot = Snapshot::clone(&snapshot_of("focus"));
+    for session in &mut snapshot.state.sessions {
+        let minutes = if session.key() == open { 5 } else { 120 };
+        session.session.active_at = serde_json::from_value(json!(now() - minutes * 60_000)).unwrap();
+        match session.key() {
+            key if key == open || key == others[0] => session.session.title = "Same".into(),
+            key if key == others[1] => session.session.title = "Alone".into(),
+            _ => {}
+        }
+    }
+    store.update(cx, |store, cx| store.set(Arc::new(snapshot), cx));
+    click(cx, window, "comments-agent");
+    let row = format!("agent-{open}");
+    until(cx, window, |window| shows(window, &row));
+    let labels = cx
+        .update_window(window.into(), |_, window, _| {
+            let menu = window.within("popup-menu");
+            let label = |row: usize| menu.find(row).label().unwrap_or_default().to_string();
+            (0..=others.len()).map(label).collect::<Vec<_>>()
+        })
+        .unwrap();
+    let count = |label: &str| labels.iter().filter(|each| *each == label).count();
+    assert_eq!(count("Same, This machine · Active 5m ago · Open"), 1, "{labels:?}");
+    assert_eq!(count("Same, This machine · Active 2h ago"), 1, "{labels:?}");
+    assert_eq!(count("Alone"), 1, "{labels:?}");
+}
+
+#[gpui_kit::test]
 fn a_file_is_seen_in_its_group_as_it_was_on_screen(cx: &mut TestAppContext) {
     let (repo, exec) = repository();
     repo.lock().unwrap().staged = "src/a.rs";
-    let (window, _, _) = open_on(cx, exec, "focus", Value::Null);
+    let (window, _, _) = open_on(cx, exec, snapshot_of("focus"), Value::Null);
     until(cx, window, |window| shows(window, "change-Unstaged-src/a.rs"));
     click(cx, window, "change-Unstaged-src/a.rs");
     until(cx, window, |window| !window.find_all("source").is_empty());
@@ -408,13 +462,13 @@ fn a_file_is_seen_in_its_group_as_it_was_on_screen(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn comments_and_seen_files_outlive_a_restart(cx: &mut TestAppContext) {
     let (repo, exec) = repository();
-    let (window, store, _) = open_on(cx, exec.clone(), "focus", Value::Null);
+    let (window, store, _) = open_on(cx, exec.clone(), snapshot_of("focus"), Value::Null);
     comment_on_edited(cx, window, "Say what it does.");
     click(cx, window, "changes-seen");
     until(cx, window, |window| shows(window, "seen-Unstaged-src/a.rs"));
     let kept = kept(cx, &store);
 
-    let (window, _, _) = open_on(cx, exec, "focus", kept);
+    let (window, _, _) = open_on(cx, exec, snapshot_of("focus"), kept);
     until(cx, window, |window| shows(window, "seen-Unstaged-src/a.rs"));
     click(cx, window, "change-Unstaged-src/a.rs");
     until(cx, window, |window| shows(window, "shown-comment-1"));

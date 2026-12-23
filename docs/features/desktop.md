@@ -118,9 +118,10 @@ numbers. It stands below its lines and moves with them; when the lines change it
 at the bottom counts the comments on the shown branch, over all its files, and unfolds them as a list: a click there
 leads to the lines, and each comment can be edited or removed. Send gives them in one message to the agent of the open
 conversation, or to another one of the project; the message names the file, the lines as they are when it goes, and
-their text. What was sent goes out again only after it was edited. When a chosen agent is gone, Send waits for another
-choice. A file marked as seen has a tick in its group until it changes. All of this, also a comment that is still being
-written, belongs to the branch, wherever it is checked out, and is there again at the next start.
+their text. Agents of one name show their machine, when they were last active, and which one is open. What was sent goes
+out again only after it was edited. When a chosen agent is gone, Send waits for another choice. A file marked as seen
+has a tick in its group until it changes. All of this, also a comment that is still being written, belongs to the
+branch, wherever it is checked out, and is there again at the next start.
 
 Library shows what a person reads in the project's vibest folder: the five newest files as small pages, and all of them
 as a list with folders that open, sorted by name, size or date. A click opens the file in Files.
