@@ -620,10 +620,11 @@ const checks: ReadonlyArray<Check> = [
       statusCore(w, evidence, "S98", "claude", async ({ env, model, worker }) => {
         const settings = path.join(w.config.claude, "settings.json")
         const kept = async () => JSON.parse(await fs.readFile(settings, "utf8")) as Schema.JsonObject
+        const switches = path.join(w.root, "switches")
 
         const refusal = {
           type: "command",
-          command: `! grep -Eq '"to_model": *"[^"]*sonnet' || { echo 'not on this machine' >&2; exit 2; }`,
+          command: `tee -a '${switches}' | grep -q '"requested_model": *"sonnet"' || exit 0; echo 'not on this machine' >&2; exit 2`,
         }
 
         await fs.writeFile(
@@ -676,9 +677,12 @@ const checks: ReadonlyArray<Check> = [
         }
 
         const effort = await record("effort", chat.outcome({ type: "effort", effort: "low" }))
-        await record("printed", printed())
         await chat.until("the new effort", (now) => now.effort === "low")
         const haiku = await record("haiku", pick("haiku"))
+        await record(
+          "switches",
+          fs.readFile(switches, "utf8").then((asked) => ({ asked })),
+        )
         await chat.until("the new model", (now) => now.model?.model.includes("haiku") === true)
         const sonnet = await record("sonnet", pick("sonnet"))
         await record("printed", printed())
