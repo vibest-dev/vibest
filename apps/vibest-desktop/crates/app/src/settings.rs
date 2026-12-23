@@ -7,8 +7,10 @@ use std::sync::LazyLock;
 
 use gpui_kit::{App, Global};
 use serde::{Deserialize, Serialize};
+use serde_json::json;
 
 use crate::style::{MONO, SANS};
+use crate::theme;
 
 /// The themes that come with the app.
 pub const LIGHT: &str = "vibest-light";
@@ -171,6 +173,9 @@ impl Settings {
                 ));
             }
         }
+        // Every palette has the same names.
+        let colors = theme::LIGHT.with(&json!({ "colors": settings.colors }));
+        colors.map_err(|error| format!("colors: {error}"))?;
         Ok(settings)
     }
 

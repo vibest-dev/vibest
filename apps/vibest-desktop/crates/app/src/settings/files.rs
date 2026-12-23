@@ -24,6 +24,8 @@ pub struct Files {
     /// None writes nothing: a played fixture and the tests have no folder.
     folder: Option<PathBuf>,
     keys: Keys,
+    /// The names of the person's own themes.
+    themes: Vec<String>,
     /// What is wrong, by the name of the file.
     mistakes: BTreeMap<&'static str, String>,
 }
@@ -82,6 +84,10 @@ fn texts(folder: &Path) -> Vec<(PathBuf, Option<String>)> {
 
 fn read(cx: &mut App) {
     let folder = folder(cx);
+    let themes = theme_files(folder.as_deref());
+    if themes != cx.global::<Files>().themes {
+        cx.default_global::<Files>().themes = themes;
+    }
     let settings = load(folder.as_deref(), SETTINGS, Settings::parse);
     let keys = load(folder.as_deref(), KEYS, |text| {
         serde_json::from_str(text).map_err(|error| error.to_string())
@@ -92,11 +98,13 @@ fn read(cx: &mut App) {
     {
         cx.set_global(settings);
     }
-    let why = match keys {
-        Ok(keys) => bind(keys, cx),
-        Err(why) => Some(why),
+    // The last keys that could be read stay, at the start the usual ones.
+    let (keys, why) = match keys {
+        Ok(keys) => (keys, None),
+        Err(why) => (person(cx), Some(why)),
     };
-    mistake(KEYS, why, cx);
+    let unreadable = bind(keys, cx);
+    mistake(KEYS, why.or(unreadable), cx);
     show(cx);
 }
 
@@ -185,7 +193,15 @@ fn bind(person: Keys, cx: &mut App) -> Option<String> {
 
 /// The names a theme can have: those that come with the app, then the files.
 pub fn themes(cx: &App) -> Vec<String> {
-    let files = folder(cx).and_then(|folder| std::fs::read_dir(folder.join(THEMES)).ok());
+    let files = cx
+        .try_global::<Files>()
+        .into_iter()
+        .flat_map(|files| files.themes.clone());
+    [LIGHT, DARK].map(String::from).into_iter().chain(files).collect()
+}
+
+fn theme_files(folder: Option<&Path>) -> Vec<String> {
+    let files = folder.and_then(|folder| std::fs::read_dir(folder.join(THEMES)).ok());
     let mut names: Vec<String> = files
         .into_iter()
         .flatten()
@@ -193,7 +209,7 @@ pub fn themes(cx: &App) -> Vec<String> {
         .filter_map(|file| Some(file.file_name().to_str()?.strip_suffix(".json")?.to_string()))
         .collect();
     names.sort();
-    [LIGHT, DARK].map(String::from).into_iter().chain(names).collect()
+    names
 }
 
 /// Draws the interface with the settings.
@@ -236,8 +252,7 @@ fn palette(folder: Option<&Path>, name: &str, mode: &Palette, settings: &Setting
             theme.map_err(|error| format!("{name}.json: {error}"))?
         }
     };
-    let own = theme.with(&json!({ "colors": settings.colors }));
-    own.map_err(|error| format!("colors in {SETTINGS}: {error}"))
+    theme.with(&json!({ "colors": settings.colors }))
 }
 
 /// The views hold a palette for good, so a new one is kept for as long as the app runs.

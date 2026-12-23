@@ -180,7 +180,6 @@ impl Store {
         }
         self.kept = saved;
         self.start = None;
-        self.use_machine_kinds();
         self.derive();
     }
 
@@ -229,7 +228,6 @@ impl Store {
 
     pub fn set(&mut self, snapshot: Arc<Snapshot>, cx: &mut Context<Self>) {
         self.snapshot = snapshot;
-        self.use_machine_kinds();
         self.derive();
         self.follow(cx);
         cx.notify();
@@ -405,6 +403,12 @@ impl Store {
 
     pub fn splits(&self) -> &Splits {
         &self.splits
+    }
+
+    /// How the panes on screen are arranged. None while no tab is, as on a page over the whole window.
+    pub fn shown_layout(&self) -> Option<SplitLayout> {
+        let tab = self.tab().filter(|_| self.panel_mode != PanelMode::Panel)?;
+        Some(self.splits.of(&tab.key()))
     }
 
     /// The conversation on screen.
