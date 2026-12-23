@@ -115,9 +115,10 @@ impl CoreTerminals {
                 return record.project().is_some();
             }
             ("foreground", Some(record)) => {
-                let before = record.folder().to_owned();
+                let before = (record.folder().to_owned(), record.argv().map(<[String]>::to_vec));
                 record.foreground = decode(data);
-                return record.folder() != before;
+                let runs_other = record.argv() != before.1.as_deref();
+                return record.folder() != before.0 || (record.project().is_some() && runs_other);
             }
             _ => return false,
         }
@@ -167,6 +168,11 @@ impl CoreTerminals {
         (!at_shell).then_some(foreground.name.as_str())
     }
 
+    /// What runs in a terminal now, its shell too: the program and its arguments.
+    pub fn argv(&self, address: &str) -> Option<&[String]> {
+        self.records.get(address)?.argv()
+    }
+
     /// The folder that what runs in a terminal is in.
     pub fn folder(&self, address: &str) -> Option<&str> {
         self.records.get(address).map(Record::folder)
@@ -200,6 +206,10 @@ impl Record {
         let label = |name: &str| self.labels.get(name).map(String::as_str);
         let plain = label(RUNTIME.0) == Some(RUNTIME.1) && label(SESSION).is_none();
         label(PROJECT).filter(|_| plain)
+    }
+
+    fn argv(&self) -> Option<&[String]> {
+        self.foreground.as_ref().map(|foreground| foreground.argv.as_slice())
     }
 
     fn folder(&self) -> &str {

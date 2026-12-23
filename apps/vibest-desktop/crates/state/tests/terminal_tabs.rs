@@ -99,6 +99,7 @@ fn events_keep_the_terminals_up_to_date() {
         (terminals.program("t1"), terminals.folder("t1")),
         (Some("vim"), Some("/shop/docs"))
     );
+    assert_eq!(terminals.argv("t1").unwrap(), ["vim", "notes.md"]);
 
     let zsh = json!({ "pid": 100, "name": "-zsh", "argv": ["-zsh"], "cwd": "/shop" });
     notice(&mut terminals, "foreground", "t1", zsh);
