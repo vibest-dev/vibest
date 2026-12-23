@@ -16,7 +16,7 @@ A verb names what happens to the user's thing, as `docker stop` and `docker rm`,
 
 Every listing command is `ls` (`vibest ls` and `vibest <group> ls`), with no `list` alias, and prints a page `{ data, cursor }`. Removing is `remove` (alias `rm`).
 
-`vibest environment remove <uuid>` forgets a connection, not the sessions there.
+`vibest environment remove <environment>` forgets a connection, not the sessions there.
 
 ## Questions
 
@@ -95,10 +95,16 @@ vibest never hands a session over on its own, and a root session is switched wit
 
 ## Other environments
 
-`vibest run --environment-id <uuid> -- <prompt>` starts work there. To reach a session, pass the owner's UUID
+`vibest run --environment <environment> -- <prompt>` starts work there. To reach a session, pass the owner's UUID
 separately from the bare session ID, for example `vibest result <id> --environment-id <uuid>`. This also applies
 to `send`, `read`, `interrupt`, `stop`, `handoff` and `archive`. Without a target, lookup is local. A project-scoped
 `vibest ls` can include rows from multiple owners.
+
+`<environment>` is a name or a UUID from `vibest environment ls`: of a saved environment, or of a guest for
+`vibest environment revoke`. A value in UUID form is only ever an ID. Any other value must equal a name; the CLI looks it
+up with `environment.list` and sends the UUID. When several environments have the name, the command asks which one in a
+terminal; otherwise it fails and lists them with their UUIDs. No match is `EnvironmentNotFound`. The API, `--data` and
+session references take UUIDs only. A printed command shows the name when one saved environment has it, else the UUID.
 
 `session link`, `session unlink`, the repeatable `run` flags `--from`, `--to` and `--with` and the issue flags
 `--session`, `--add-session` and `--remove-session` take one JSON object per endpoint, with both full IDs:

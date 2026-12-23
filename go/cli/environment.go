@@ -13,7 +13,10 @@ import (
 	"github.com/vibest-dev/vibest/go/sock"
 )
 
-var uuidV4 = regexp.MustCompile(sock.EnvironmentIDPattern)
+var (
+	uuidV4   = regexp.MustCompile(sock.EnvironmentIDPattern)
+	uuidForm = regexp.MustCompile("(?i)^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$")
+)
 
 func environmentIDValue(text string) error {
 	if !uuidV4.MatchString(text) {
@@ -22,12 +25,99 @@ func environmentIDValue(text string) error {
 	return nil
 }
 
+func environmentValue(text string) error {
+	if uuidForm.MatchString(text) {
+		return environmentIDValue(text)
+	}
+	return nil
+}
+
 func environmentFlag() *Arg {
 	return &Arg{ID: "routeEnvironmentId", Long: "environment-id", ValueName: "uuid", Help: "Send the call to another environment by UUID (vibest environment ls); its paths stay as given", Validate: environmentIDValue}
 }
 
-func environmentIDArg() *Arg {
-	return &Arg{ID: "environmentId", ValueName: "environment-id", Help: "The environment's UUID from vibest environment ls", Required: true, Validate: environmentIDValue}
+func environmentArg(among func(api.EnvironmentListResponse) []namedEnvironment) *Arg {
+	return &Arg{ID: "environmentId", ValueName: "environment", Help: "The environment's name or UUID from vibest environment ls", Required: true, Validate: environmentValue, Environments: among}
+}
+
+type namedEnvironment struct {
+	name, id, reached, status string
+}
+
+func (e namedEnvironment) String() string {
+	return e.name + ", " + e.reached + ", " + e.status + ", " + e.id
+}
+
+func savedEnvironments(page api.EnvironmentListResponse) []namedEnvironment {
+	var saved []namedEnvironment
+	for _, each := range page.Data {
+		reached := "invite code"
+		if each.Target.Ssh != nil {
+			reached = "ssh " + each.Target.Ssh.Destination
+		}
+		saved = append(saved, namedEnvironment{each.Name, each.EnvironmentID, reached, string(each.Status)})
+	}
+	return saved
+}
+
+func guestEnvironments(page api.EnvironmentListResponse) []namedEnvironment {
+	var guests []namedEnvironment
+	for _, each := range page.Guests {
+		status := "not connected"
+		if each.Connected {
+			status = "connected"
+		}
+		guests = append(guests, namedEnvironment{each.Name, each.EnvironmentID, "invite code", status})
+	}
+	return guests
+}
+
+func environmentNotFound(given string) error {
+	return bridgeError(guidance("EnvironmentNotFound", "unknown environment "+strconv.Quote(given), "Run `vibest environment ls` and use a listed name or UUID.", "caller"))
+}
+
+func environmentNamed(ui Ui, name string, among []namedEnvironment) (string, error) {
+	var found []namedEnvironment
+	var choices []string
+	for _, each := range among {
+		if each.name == name {
+			found, choices = append(found, each), append(choices, each.String())
+		}
+	}
+	switch {
+	case len(found) == 0:
+		return "", environmentNotFound(name)
+	case len(found) == 1:
+		return found[0].id, nil
+	case ui.IsInteractive():
+		if picked, ok := ui.AskChoice("Select environment", choices); ok {
+			return found[picked].id, nil
+		}
+	}
+	return "", bridgeError(guidance("AmbiguousEnvironment", strconv.Itoa(len(found))+" environments are named "+name+":\n  "+strings.Join(choices, "\n  "), "Use the UUID of the one you mean.", "caller"))
+}
+
+func resolveEnvironments(ui Ui, m *Matches) error {
+	for _, arg := range m.Command.Args {
+		given, ok := m.Value(arg.ID)
+		if arg.Environments == nil || !ok || uuidForm.MatchString(given) {
+			continue
+		}
+		caller, ok := callerOf(m)
+		if !ok {
+			return errors.New(noCurrentDir)
+		}
+		page, err := caller.environments()
+		if err != nil {
+			return err
+		}
+		id, err := environmentNamed(ui, given, arg.Environments(page))
+		if err != nil {
+			return err
+		}
+		m.values[arg.ID] = []string{id}
+	}
+	return nil
 }
 
 func environmentPath(endpoint api.Endpoint, id string) string {
@@ -44,7 +134,7 @@ func environmentCommand() *Command {
 				Name:  "add",
 				About: "Connect to an environment's vibestd, over ssh or with an invite code, and keep it",
 				Args: []*Arg{
-					{ID: "name", Help: "A display name for this environment, not its routing ID", ValueName: "name", Required: true},
+					{ID: "name", Help: "A name for this environment here; commands take it in place of the UUID", ValueName: "name", Required: true},
 					{ID: "address", Help: "The same as --ssh <address>", ValueName: "address"},
 					{ID: "ssh", Long: "ssh", Help: "Connect over ssh to this address: user@host, user@host:port, or a Host from the ssh config", ValueName: "address"},
 					{ID: "invite", Long: inviteFlag, Help: "Connect with the code vibest environment invite printed on that machine. With only a name, add asks for the code in a terminal, which keeps it out of the shell history", ValueName: "code"},
@@ -64,7 +154,7 @@ func environmentCommand() *Command {
 				Name:  "revoke",
 				About: "Stop a machine added by an invite code from connecting to this one, and close its connection at once. guests in vibest environment ls lists them. Only the user may run it",
 				Args: []*Arg{
-					environmentIDArg(),
+					environmentArg(guestEnvironments),
 				},
 				Run:     environmentRevoke,
 				Returns: []string{"environment.revoke"},
@@ -74,7 +164,7 @@ func environmentCommand() *Command {
 				About:     "Install this vibest's version on an environment and restart its vibestd",
 				LongAbout: "Install this vibest's exact version on an environment, then restart vibestd there the way vibest upgrade does, and reconnect. An environment added by an invite code is upgraded only for the user, not for an agent, and must be online with vibestd running: it downloads that version itself, from where its vibest was installed, and in a terminal this command asks first whether to restart the agents running there. For one added over ssh, this environment sends the published release archive for that environment's platform over ssh, and that environment checks its SHA-256 against the release's before installing it. An environment keeps one vibest install: where bun or npm installed vibest, that package manager installs this version there from its npm registry instead; an environment with several vibest installs on PATH, or whose vibest is reached through a wrapper script (pnpm, a version manager's shim), is refused with nothing changed and told how to proceed. Over ssh it also works when vibestd there does not answer. Works when the environments cannot talk to each other because their releases differ; a version with no published release is refused",
 				Args: []*Arg{
-					environmentIDArg(),
+					environmentArg(savedEnvironments),
 				},
 				Run:    environmentUpgrade,
 				Prints: "the environment as one line of JSON; the steps of an upgrade over ssh go to stderr",
@@ -84,7 +174,7 @@ func environmentCommand() *Command {
 				About:     "Log in to an environment from this terminal, so ssh can ask for a password or a code, then reconnect to it at once",
 				LongAbout: "Runs ssh to the environment's saved target in this terminal, so ssh can ask for a password, a code or a host key. The login stays up for 10 minutes once unused, and vibestd's connections to that environment ride it; then vibestd reconnects to the environment at once. For an environment vibest environment ls shows as needs_login",
 				Args: []*Arg{
-					environmentIDArg(),
+					environmentArg(savedEnvironments),
 				},
 				Run:    environmentLogin,
 				Prints: "nothing of its own: it opens an interactive ssh session to that environment",
@@ -100,7 +190,7 @@ func environmentCommand() *Command {
 				About:   "Forget an environment and stop its connection. Agents there keep running; adding it again delivers their results",
 				Aliases: []string{"rm"},
 				Args: []*Arg{
-					environmentIDArg(),
+					environmentArg(savedEnvironments),
 				},
 				Run:     environmentRemove,
 				Returns: []string{"environment.remove"},

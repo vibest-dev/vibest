@@ -302,7 +302,7 @@ func environmentUpgrade(m *Matches) int {
 			return 1, bridgeError(err.Error())
 		}
 		if !at.missing() && update.CompareVersions(at.version, Version) > 0 {
-			return 1, bridgeError("EnvironmentUpgradeFailed: " + id + " runs vibest " + at.version + ", newer than this vibest " + Version + "; update this environment instead (vibest upgrade). Nothing was changed there")
+			return 1, bridgeError("EnvironmentUpgradeFailed: " + peer.Name + " runs vibest " + at.version + ", newer than this vibest " + Version + "; update this environment instead (vibest upgrade). Nothing was changed there")
 		}
 		if err := at.refusal(target); err != nil {
 			return 1, bridgeError(err.Error())
@@ -319,7 +319,7 @@ func environmentUpgrade(m *Matches) int {
 			return 1, err
 		}
 		if now.Status != api.EnvironmentInfoStatusConnected {
-			return 1, bridgeError("EnvironmentUpgradeFailed: vibest " + Version + " is installed on " + id + ", which is " + string(now.Status) + ": " + valueOr(now.Why, "no reason given"))
+			return 1, bridgeError("EnvironmentUpgradeFailed: vibest " + Version + " is installed on " + peer.Name + ", which is " + string(now.Status) + ": " + valueOr(now.Why, "no reason given"))
 		}
 		return printAnswer(data)
 	})
@@ -374,7 +374,7 @@ func environmentLogin(m *Matches) int {
 			return 1, err
 		}
 		if now.Status != api.EnvironmentInfoStatusConnected {
-			return 1, bridgeError("EnvironmentLoginFailed: logged in to " + id + ", which is " + string(now.Status) + ": " + valueOr(now.Why, "no reason given"))
+			return 1, bridgeError("EnvironmentLoginFailed: logged in to " + peer.Name + ", which is " + string(now.Status) + ": " + valueOr(now.Why, "no reason given"))
 		}
 		return printAnswer(data)
 	})
@@ -400,5 +400,5 @@ func savedEnvironment(client *api.Client, id string) (api.EnvironmentInfo, error
 			return peer, nil
 		}
 	}
-	return api.EnvironmentInfo{}, bridgeError(guidance("EnvironmentNotFound", "unknown environment "+strconv.Quote(id), "Run `vibest environment ls` and use a listed UUID.", "caller"))
+	return api.EnvironmentInfo{}, environmentNotFound(id)
 }

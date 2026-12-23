@@ -441,7 +441,7 @@ func loosen(command *Command) {
 		command.Run = func(*Matches) int { return 0 }
 	}
 	for _, arg := range command.Args {
-		arg.Choices, arg.Validate = nil, nil
+		arg.Choices, arg.Validate, arg.Environments = nil, nil, nil
 	}
 	for _, sub := range command.Subcommands {
 		loosen(sub)

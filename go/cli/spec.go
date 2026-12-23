@@ -3,6 +3,8 @@ package cli
 import (
 	"math"
 	"slices"
+
+	"github.com/vibest-dev/vibest/go/api"
 )
 
 type Action int
@@ -18,22 +20,23 @@ const Unbounded = math.MaxInt
 type Handler func(m *Matches) int
 
 type Arg struct {
-	ID        string
-	Long      string
-	Short     rune
-	Help      string
-	ValueName string
-	Action    Action
-	Min       int
-	Max       int
-	Required  bool
-	Defaults  []string
-	Choices   []string
-	Hide      bool
-	Last      bool
-	Validate  func(string) error
-	Conflicts []string
-	index     int
+	ID           string
+	Long         string
+	Short        rune
+	Help         string
+	ValueName    string
+	Action       Action
+	Min          int
+	Max          int
+	Required     bool
+	Defaults     []string
+	Choices      []string
+	Hide         bool
+	Last         bool
+	Validate     func(string) error
+	Conflicts    []string
+	Environments func(api.EnvironmentListResponse) []namedEnvironment
+	index        int
 }
 
 type Command struct {

@@ -35,7 +35,7 @@
    `tools/oxlint` (source) where a tool can check it:
 
    - **R1 Environment.** An environment's identity is `environmentId` (a lowercase UUID v4). Its `name` is a display
-     label, never a routing key. A session reference and a session actor carry the owning environment's id and the
+     label, never a routing key; the CLI may resolve a name to the id first. A session reference and a session actor carry the owning environment's id and the
      full session id. The optional `vibest-environment-id` header selects the destination of a forwarded call;
      `session.run` takes placement in the body instead. `remote` is not a field name except for the frozen
      `server.ping` answer. It names the calls between environments and OpenCode's MCP literal `type: "remote"`.

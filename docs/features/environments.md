@@ -8,7 +8,8 @@ are environments, not necessarily separate hosts. See [Multiple environments](..
 `vibest environment add <name> --ssh <address>` connects A to B over SSH; `vibest environment add <name> <address>` means
 the same. B records A as a remote. Two environments may
 share a display name; adding B twice fails with `EnvironmentAlreadyAdded`. `vibest environment ls` returns A's
-`environmentId` at the top level and only its peers in `data`. Use B's UUID from that list, never its name or SSH target.
+`environmentId` at the top level and only its peers in `data`. The four commands `upgrade`, `login`, `remove` and `revoke` take B's name or its UUID from that list. When
+several environments have the name, the command asks which one in a terminal, and otherwise fails and lists them with their UUIDs.
 
 From a session on A, `vibest run --environment-id <uuid> -- 'Check the build'` starts a session on B. The result
 identifies it by B's `environmentId` and its bare `sessionId`. A's project list of sessions includes it once. A message
@@ -30,11 +31,11 @@ address is refused, and so are an address and a code together.
 - A code works once, within 10 minutes, and only while B's vibestd keeps running. A used, expired or wrong code is refused.
 - It pairs one direction: A reaches B. For the other direction, invite from A as well.
 - Only the user can invite or revoke. An agent's session, a CodeMode script and another environment are refused.
-- `vibest environment ls` on B lists A under `guests`. `vibest environment revoke <uuid>` there forgets A, closes its
+- `vibest environment ls` on B lists A under `guests`. `vibest environment revoke <environment>` there forgets A, closes its
   connection at once and refuses the next one; A then shows B as `unreachable` and stops trying.
-  `vibest environment remove <uuid>` on A forgets B only on A.
+  `vibest environment remove <environment>` on A forgets B only on A.
 - After either side restarts, A reconnects by itself and queued messages arrive as in M2.
-- `vibest environment upgrade <uuid>` works while B's vibestd runs (M21). `vibest environment login` and `--install` work over
+- `vibest environment upgrade <environment>` works while B's vibestd runs (M21). `vibest environment login` and `--install` work over
   SSH only and say what to do instead.
 - vibest adds a machine to A's hc or herdr over SSH only. B's hc terminals show on A once A's hc has that machine; herdr
   cannot show them. `vibest read --environment-id <uuid>` shows a session's screen either way.
@@ -70,7 +71,7 @@ of a rejected send. A request from a peer cannot be forwarded to a third environ
 
 ## M4. Removing and re-adding an environment
 
-`vibest environment remove <uuid>` stops A's connection without ending B's agents. Re-adding the same UUID under a
+`vibest environment remove <environment>` stops A's connection without ending B's agents. Re-adding the same UUID under a
 different name lets A receive a pending return once. A different environment with the old name does not inherit it.
 
 ## M5. Clear failures
@@ -79,7 +80,7 @@ A missing identity beside existing database data, a different database owner or 
 startup. A fresh home gets its own UUID. Copying a home to another host does not create a second environment.
 See [identity and storage](../design/multi-environment.md#identity-and-storage).
 
-An unknown UUID gives `EnvironmentNotFound`. A malformed target ID fails rather than running locally. Adding self
+An unknown name or UUID gives `EnvironmentNotFound`. A malformed target ID fails rather than running locally. Adding self
 fails. A failed handshake can report `EnvironmentIncompatible` or `EnvironmentUnavailable` before B's UUID is known.
 The SSH command looks for vibest on the interactive login shell's PATH, allowing 8 seconds for that shell.
 
@@ -87,7 +88,7 @@ The five connection states are `connecting`, `connected`, `needs_login`, `needs_
 UUID answering at the saved target is `unreachable`, not a replacement. A retries a dropped connection immediately,
 then backs off from 250 ms to 30 s. A login failure waits 2 minutes, then 5, then 10 between retries. After 45 s of
 silence the pipe closes. Ordinary calls wait up to 30 s while connecting; otherwise an offline peer fails at once.
-`vibest environment login <uuid>` lets SSH ask the person for a password or code in the terminal, shares the login
+`vibest environment login <environment>` lets SSH ask the person for a password or code in the terminal, shares the login
 for 10 minutes of disuse and requests an immediate reconnect.
 
 ## M11. A project of several repositories in another environment
@@ -104,7 +105,7 @@ even when B keeps that checkout inside a project folder.
 
 A connects to a different release if B speaks the same generation and offers the required link operations.
 Otherwise a saved B is `needs_upgrade` in `vibest environment ls`. For a generation mismatch, `why` names B's
-release and the next step: `vibest environment upgrade <uuid>` when B is older, `vibest upgrade` here when B is
+release and the next step: `vibest environment upgrade <environment>` when B is older, `vibest upgrade` here when B is
 newer, or install one release on both environments when the versions match. A missing optional operation fails
 only that call. An incompatible run starts nothing. A keeps trying and reconnects when B becomes compatible. An event
 A does not know yet is skipped on A's own stream, and the web UI, the phone app and the desktop app skip an event or a
@@ -117,7 +118,7 @@ another generation and version; no E2E check builds a second release for it.
 
 ### B added with an invite code
 
-`vibest environment upgrade <uuid>`, run by the user (an agent session is refused), asks B's vibestd to upgrade itself
+`vibest environment upgrade <environment>`, run by the user (an agent session is refused), asks B's vibestd to upgrade itself
 to A's exact version, also when B speaks another generation. The command and A's vibestd must be the same version;
 otherwise nothing is sent and the command says what to run first. In a terminal it asks first whether to restart the
 agents running on B, where Enter means yes. B downloads that version from where its own vibest was installed (GitHub
@@ -133,7 +134,7 @@ and `go/cli/upgrade_test.go` for the install on B.
 
 ### B added over SSH
 
-`vibest environment upgrade <uuid>`, run by the user, brings B to A's exact version over B's saved ssh target, also
+`vibest environment upgrade <environment>`, run by the user, brings B to A's exact version over B's saved ssh target, also
 when B speaks another generation or B's vibestd does not answer: A sends B the published release archive for B's
 platform, B checks its SHA-256 against the release's before anything is replaced, B's vibestd is replaced as by
 `vibest upgrade` there, and, once it was replaced, the command asks in a terminal whether to restart the agents running

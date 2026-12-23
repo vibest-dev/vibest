@@ -115,11 +115,7 @@ func (c CallerContext) apiHeaders() api.CallerHeaders {
 	return headers
 }
 
-func (c CallerContext) targetsLocal() (bool, error) {
-	target := c.EnvironmentID
-	if target == "" {
-		return true, nil
-	}
+func (c CallerContext) environments() (api.EnvironmentListResponse, error) {
 	c.EnvironmentID = ""
 	c.Minimal = false
 	var data []byte
@@ -130,13 +126,21 @@ func (c CallerContext) targetsLocal() (bool, error) {
 		data, err = answerAutostart(c, "GET", api.EndpointEnvironmentList.Path, nil)
 	}
 	_, environments, err := answerAs[api.EnvironmentListResponse](data, err)
+	return environments, err
+}
+
+func (c CallerContext) targetsLocal() (bool, error) {
+	if c.EnvironmentID == "" {
+		return true, nil
+	}
+	environments, err := c.environments()
 	if err != nil {
 		return false, err
 	}
 	if environmentIDValue(environments.EnvironmentID) != nil {
 		return false, errors.New(unexpectedPayload)
 	}
-	return target == environments.EnvironmentID, nil
+	return c.EnvironmentID == environments.EnvironmentID, nil
 }
 
 func (c *CallerContext) locateProject() bool {
