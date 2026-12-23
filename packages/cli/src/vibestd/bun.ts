@@ -48,7 +48,7 @@ import { bind } from "./iroh.bun.ts"
 import { httpServer, services } from "./platform.bun.ts"
 import * as PluginLoaderBun from "./plugin-loader.bun.ts"
 import { processes } from "./processes.bun.ts"
-import { sqlite } from "./sqlite.bun.ts"
+import { searchSqlite, sqlite } from "./sqlite.bun.ts"
 import { spawn } from "./ssh-spawn.bun.ts"
 import { webFiles } from "./web-files.ts"
 
@@ -70,6 +70,15 @@ export const replacements: LayerNode.Replacements = [
       name: "@vibest/cli/Sqlite",
       layer: Layer.unwrap(
         Effect.map(Layout, (layout) => Layer.succeed(PlatformNode.SqlClientLayer, sqlite(layout.database))),
+      ),
+      deps: [PlatformNode.layout],
+    }),
+  ),
+  PlatformNode.searchSqlLayer.replace(
+    LayerNode.make({
+      name: "@vibest/cli/SearchSqlite",
+      layer: Layer.unwrap(
+        Effect.map(Layout, (layout) => Layer.succeed(PlatformNode.SearchSqlLayer, searchSqlite(layout.searchDatabase))),
       ),
       deps: [PlatformNode.layout],
     }),

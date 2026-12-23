@@ -309,6 +309,11 @@ export const sessionReads = (sql: SqlClient.SqlClient, local: Environment.Id) =>
     ),
   ),
 
+  newestSessions: sql<{ id: string }>`SELECT id FROM session ORDER BY coalesce(active_at, created_at) DESC`.pipe(
+    Effect.map((rows) => rows.map((row) => row.id)),
+    Effect.orDie,
+  ),
+
   sessionIdentity: Effect.fn("SessionStore.sessionIdentity")((id: string) =>
     sql<typeof Identity.Encoded>`SELECT a.id, a.project_id, a.agent, a.directory,
           coalesce(p.harness, '') AS harness,

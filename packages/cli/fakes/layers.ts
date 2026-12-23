@@ -56,6 +56,7 @@ export const checkedSqlite = replayChecked.pipe(Layer.provideMerge(memorySqlOnly
 
 export const base: LayerNode.Replacements = [
   PlatformNode.sqlClient.replace(checkedSqlite),
+  PlatformNode.searchSqlLayer.replace(Layer.succeed(PlatformNode.SearchSqlLayer, Layer.fresh(memorySqlOnly))),
   Git.node.replace(fakeGit),
   builtinsNode.replace(Layer.succeed(Builtins, [])),
   pluginLoaderNode.replace(

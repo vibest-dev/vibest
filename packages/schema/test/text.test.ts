@@ -31,6 +31,15 @@ describe("Text.cut", () => {
     assert.strictEqual(Text.firstLine("one \ntwo"), "one…")
   })
 
+  it("shows the line of a place with one line before and after, and marks what it cut from them", () => {
+    const text = "one\ntwo\nthree\nfour\nfive"
+
+    assert.strictEqual(Text.around(text, text.indexOf("three"), 5, 100), "two\nthree\nfour")
+    assert.strictEqual(Text.around(text, 0, 3, 100), "one\ntwo")
+    assert.strictEqual(Text.around(text, text.indexOf("five"), 4, 100), "four\nfive")
+    assert.strictEqual(Text.around(`${"x".repeat(50)}needle${"y".repeat(50)}`, 50, 6, 3), "…xxxneedleyyy…")
+  })
+
   it("caps a list and counts what it left out", () => {
     assert.deepStrictEqual(Text.cap([1, 2, 3], 2), { shown: [1, 2], more: 1 })
     assert.deepStrictEqual(Text.cap([1], 2), { shown: [1], more: 0 })

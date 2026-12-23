@@ -34,6 +34,7 @@ export class Layout extends Context.Service<
   {
     readonly home: string
     readonly database: string
+    readonly searchDatabase: string
     readonly socket: string
     readonly serverInfo: string
     readonly log: string
@@ -77,6 +78,7 @@ export class Layout extends Context.Service<
       return Layout.of({
         home,
         database: path.join(home, "vibest.db"),
+        searchDatabase: path.join(home, "search.db"),
         socket: path.join(home, "vibest.sock"),
         serverInfo: path.join(home, "vibestd.json"),
         log: path.join(home, "vibestd.log"),

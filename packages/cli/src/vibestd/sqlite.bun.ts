@@ -43,6 +43,9 @@ const privateDatabase = (filename: string) =>
     catch: (e) => new DatabaseOpenFailed({ file: filename, message: messageOf(e) }),
   })
 
+export const searchSqlite = (filename: string) =>
+  Layer.unwrap(Effect.as(privateDatabase(filename), sqliteLayer(filename, false)))
+
 const INSPECT_RETRY = Schedule.spaced("10 millis").pipe(Schedule.upTo({ duration: "5 seconds" }))
 
 const inspectFile = (filename: string, known: ReadonlySet<string> = knownMigrations()) =>
