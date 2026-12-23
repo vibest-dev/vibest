@@ -3,6 +3,7 @@
 use std::rc::Rc;
 
 use gpui_kit::component::command::{Command, CommandGroup, CommandItem, CommandState};
+use gpui_kit::component::dialog::DialogEntrance;
 use gpui_kit::component::kbd::Kbd;
 use gpui_kit::component::{IndexPath, WindowExt as _, h_flex};
 use gpui_kit::{
@@ -71,16 +72,21 @@ pub(super) fn choose(
     window.open_dialog(cx, move |dialog, _, cx| {
         let on_pick = on_pick.clone();
         let list = groups.iter().cloned().fold(Command::new(&state), Command::group);
-        glass::surface(dialog, cx).w(px(WIDTH)).close_button(false).p_0().child(
-            list.placeholder(placeholder)
-                .bordered(false)
-                // The dialog has the glass.
-                .bg(transparent_black())
-                .on_confirm(move |at, window, cx| {
-                    window.close_dialog(cx);
-                    on_pick(at, window, cx);
-                }),
-        )
+        glass::surface(dialog, cx)
+            .entrance(DialogEntrance::FadeSlide)
+            .w(px(WIDTH))
+            .close_button(false)
+            .p_0()
+            .child(
+                list.placeholder(placeholder)
+                    .bordered(false)
+                    // The dialog has the glass.
+                    .bg(transparent_black())
+                    .on_confirm(move |at, window, cx| {
+                        window.close_dialog(cx);
+                        on_pick(at, window, cx);
+                    }),
+            )
     });
     // Kit gives the dialog the keyboard when it opens, so the field asks for it after that.
     field.update(cx, |field, cx| field.focus(window, cx));

@@ -24,6 +24,7 @@ use crate::style::{
 };
 use crate::theme::Palette;
 use crate::ui::Slot;
+use crate::ui::feedback::connection_note;
 use crate::ui::parts::{card, color, harness_tile, hover_fill, id, status_icon, tone};
 
 const AGENT_TILE: f32 = 20.;
@@ -158,7 +159,7 @@ fn panel_note(note: &str, p: &Palette) -> Div {
         .truncate()
         .text_size(scaled(META))
         .text_color(color(p.dim))
-        .child(note.to_string())
+        .child(connection_note(note))
 }
 
 impl Agents {

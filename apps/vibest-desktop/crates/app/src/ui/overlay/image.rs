@@ -3,6 +3,7 @@
 use std::sync::Arc;
 
 use gpui_kit::base::{ElementExt as _, TestSupportExt as _};
+use gpui_kit::component::dialog::DialogEntrance;
 use gpui_kit::component::{WindowExt as _, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
@@ -47,6 +48,7 @@ pub fn open(image: Arc<Image>, title: impl Into<SharedString>, window: &mut Wind
     window.open_dialog(cx, move |dialog, window, cx| {
         let room = window.viewport_size();
         glass::surface(dialog, cx)
+            .entrance(DialogEntrance::FadeSlide)
             .w(room.width - MARGIN * 2.)
             .margin_top(MARGIN)
             .close_button(false)

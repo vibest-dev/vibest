@@ -79,7 +79,8 @@ The open project's pages, each in a tab. The plus button opens one that is close
 `cmd-w` while the keyboard is in the panel, or from its menu, which also closes the others; a drag moves it. Left and
 right choose a tab from the keyboard, and enter shows it. Each project keeps its own tabs. In full screen the tabs stand
 over the whole page, with one that leads back to the conversation. The panes slide open and shut, and the mark of the open
-tab slides along its row; with "Reduce motion" on in System Settings nothing moves.
+tab slides along its row; with "Reduce motion" on in System Settings nothing moves. Dialogs fade in, a message about
+something that did not work shakes, and the tick of something done or copied pops in.
 
 Overview says where the open conversation works: its machine, folder and branch, how far the branch is from its
 upstream and from the main branch, and what is changed, read again every ten seconds while the page is shown. Its cards
