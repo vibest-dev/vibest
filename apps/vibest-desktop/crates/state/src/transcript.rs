@@ -95,6 +95,9 @@ pub enum Part {
     Todos { data: TodosData },
     #[serde(rename = "data-vibest-notice")]
     Notice { data: NoticeData },
+    /// A background task ended.
+    #[serde(rename = "data-vibest-background")]
+    Background { data: NoticeData },
     #[serde(other)]
     Other,
 }
@@ -141,7 +144,8 @@ pub enum ToolKind {
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct EditData {
-    pub tool_call_id: String,
+    /// Absent only from a machine with an older vibest; then it belongs to the step before it.
+    pub tool_call_id: Option<String>,
     pub added: usize,
     pub removed: usize,
 }
@@ -149,7 +153,7 @@ pub struct EditData {
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SessionData {
-    pub tool_call_id: String,
+    pub tool_call_id: Option<String>,
     pub session_id: String,
     pub environment_id: Option<String>,
     pub title: Option<String>,
@@ -218,6 +222,12 @@ pub struct FileFacts {
 pub struct CommandFacts {
     pub total: usize,
     pub failed: usize,
+}
+
+/// The answer of `experimental.session.queue`, in the order of delivery.
+#[derive(Debug, Default, Deserialize)]
+pub struct Queue {
+    pub data: Vec<Queued>,
 }
 
 /// A message of `experimental.session.queue`.
@@ -354,7 +364,7 @@ fn add_parts(turn: &mut Turn, message: &str, parts: &[Part]) {
                 id,
                 text: (!text.is_empty()).then(|| text.as_str().into()),
             },
-            Part::Notice { data } => Item::Note {
+            Part::Notice { data } | Part::Background { data } => Item::Note {
                 id,
                 text: data.text.clone(),
             },
@@ -384,7 +394,7 @@ fn add_parts(turn: &mut Turn, message: &str, parts: &[Part]) {
                 kind: step_kind(vibest, input),
             }),
             Part::Edit { data } => {
-                change_step(turn, &data.tool_call_id, |kind| {
+                change_step(turn, data.tool_call_id.as_deref(), |kind| {
                     if let StepKind::Edit { added, removed, .. } = kind {
                         *added += data.added;
                         *removed += data.removed;
@@ -393,7 +403,7 @@ fn add_parts(turn: &mut Turn, message: &str, parts: &[Part]) {
                 continue;
             }
             Part::Session { data } => {
-                change_step(turn, &data.tool_call_id, |kind| {
+                change_step(turn, data.tool_call_id.as_deref(), |kind| {
                     *kind = StepKind::Agent {
                         environment_id: data.environment_id.clone().unwrap_or_default(),
                         session_id: data.session_id.clone(),
@@ -413,7 +423,7 @@ fn add_parts(turn: &mut Turn, message: &str, parts: &[Part]) {
                     },
                 });
                 let tasks = tasks.collect();
-                change_step(turn, &data.tool_call_id, |kind| *kind = StepKind::Tasks { tasks });
+                change_step(turn, Some(&data.tool_call_id), |kind| *kind = StepKind::Tasks { tasks });
                 continue;
             }
             Part::Other => continue,
@@ -442,8 +452,14 @@ fn step_kind(facts: &ToolFacts, input: &Value) -> StepKind {
     }
 }
 
-fn change_step(turn: &mut Turn, id: &str, change: impl FnOnce(&mut StepKind)) {
-    let item = turn.items.iter_mut().rev().find(|item| item.id() == id);
+/// Changes the step with this id, or the last step.
+fn change_step(turn: &mut Turn, id: Option<&str>, change: impl FnOnce(&mut StepKind)) {
+    let mut steps = turn
+        .items
+        .iter_mut()
+        .rev()
+        .filter(|item| matches!(***item, Item::Step(_)));
+    let item = steps.find(|item| id.is_none_or(|id| item.id() == id));
     if let Some(Item::Step(step)) = item.map(Arc::make_mut) {
         change(&mut step.kind);
     }
@@ -476,10 +492,10 @@ mod tests {
             "turns": [{ "executionId": 1, "allocatedAt": 10, "endedAt": null, "outcome": null, "failure": null,
                 "files": [{ "path": "a.rs", "added": 3, "removed": 1 }], "commands": { "total": 1, "failed": 1 } }],
         });
-        let queue = json!([{ "messageId": 7, "text": "Next", "createdAt": 0 }]);
+        let queue = json!({ "data": [{ "messageId": 7, "text": "Next", "files": [], "delivery": "queue" }] });
         let chat = chat(
             &serde_json::from_value(transcript).unwrap(),
-            &serde_json::from_value::<Vec<Queued>>(queue).unwrap(),
+            &serde_json::from_value::<Queue>(queue).unwrap().data,
         );
         assert_eq!(chat.turns.len(), 2);
         assert_eq!(chat.turns[0].ended_at, Some(5));

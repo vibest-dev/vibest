@@ -724,29 +724,34 @@
           },
           "replaced": false
         },
-        "queue": [
-          {
-            "messageId": 1,
-            "text": "Then run the tests on the other Mac and send me the video.",
-            "createdAt": 1799999990000
-          },
-          {
-            "messageId": 2,
-            "text": "The test for three columns is still missing.",
-            "sender": {
-              "type": "session",
-              "environmentId": "00000000-0000-4000-8000-000000000001",
-              "sessionId": "ses_000000000002FixtureFixture",
-              "title": "Review the split"
+        "queue": {
+          "data": [
+            {
+              "messageId": 1,
+              "text": "Then run the tests on the other Mac and send me the video.",
+              "files": [],
+              "delivery": "queue"
             },
-            "createdAt": 1799999991000
-          },
-          {
-            "messageId": 3,
-            "text": "Update the page about terminals.",
-            "createdAt": 1799999992000
-          }
-        ]
+            {
+              "messageId": 2,
+              "sender": {
+                "type": "session",
+                "environmentId": "00000000-0000-4000-8000-000000000001",
+                "sessionId": "ses_000000000002FixtureFixture",
+                "title": "Review the split"
+              },
+              "text": "The test for three columns is still missing.",
+              "files": [],
+              "delivery": "queue"
+            },
+            {
+              "messageId": 3,
+              "text": "Update the page about terminals.",
+              "files": [],
+              "delivery": "queue"
+            }
+          ]
+        }
       },
       "ses_000000000003FixtureFixture": {
         "transcript": {

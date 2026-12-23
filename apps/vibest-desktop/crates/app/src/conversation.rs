@@ -9,7 +9,7 @@ use serde::Deserialize;
 use serde_json::Value;
 use vibest_state::chat::{Chat, Item, Message, Outcome, Sender, Turn, TurnResult, Waiting};
 use vibest_state::project_tabs::session_tab_key;
-use vibest_state::transcript::{Queued, Transcript, chat};
+use vibest_state::transcript::{Queue, Transcript, chat};
 
 use crate::live::now;
 
@@ -102,7 +102,7 @@ impl Conversation {
 #[serde(default)]
 struct Fixture {
     transcript: Transcript,
-    queue: Vec<Queued>,
+    queue: Queue,
 }
 
 /// The conversations a fixture has, by the key of their session's tab.
@@ -114,7 +114,7 @@ pub fn in_fixture(fixture: &Value) -> HashMap<String, Chat> {
             let read = Fixture::deserialize(value).unwrap_or_else(|e| panic!("the chat of {session_id}: {e}"));
             (
                 session_tab_key(environment_id, session_id),
-                chat(&read.transcript, &read.queue),
+                chat(&read.transcript, &read.queue.data),
             )
         })
     });

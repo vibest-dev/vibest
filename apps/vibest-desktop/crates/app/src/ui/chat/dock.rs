@@ -371,17 +371,17 @@ impl Dock {
                     .truncate()
                     .child(waiting.text.lines().next().unwrap_or_default().to_string()),
             )
-            .child(
-                button("send", "mods/vibest-start/arrow-up.svg", "Send now")
-                    .on_click(cx.listener(move |this, _, _, cx| {
+            .when(own, |el| {
+                let now = button("send", "mods/vibest-start/arrow-up.svg", "Send now");
+                let back = button("back", "square-pen", "Take back and change");
+                el.child(
+                    now.on_click(cx.listener(move |this, _, _, cx| {
                         this.conversation
                             .update(cx, |conversation, cx| conversation.send_now(&sent, cx));
                     }))
                     .test_support(),
-            )
-            .when(own, |el| {
-                let back = button("back", "square-pen", "Take back and change");
-                el.child(
+                )
+                .child(
                     back.on_click(cx.listener(move |this, _, window, cx| this.take_back(&taken, window, cx)))
                         .test_support(),
                 )

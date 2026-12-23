@@ -67,8 +67,8 @@ is over folds its steps and keeps the answer, how long it took, its files and it
 agent it started is a card with its status, which opens that agent.
 
 The field grows with its text and keeps a draft for each session, also over a restart. Enter sends, shift-enter makes a
-new line, and up brings back earlier messages. While the agent works a message waits above the field: it can be sent
-now, and yours can be taken back into the field to be changed. `cmd-enter` gives a message to the agent at once. Escape
+new line, and up brings back earlier messages. While the agent works a message waits above the field: yours can be
+sent now or taken back into the field to be changed. `cmd-enter` gives a message to the agent at once. Escape
 in the field, or the button while the field is empty, stops the agent, and the button says so for a moment.
 
 ## Sidebar
