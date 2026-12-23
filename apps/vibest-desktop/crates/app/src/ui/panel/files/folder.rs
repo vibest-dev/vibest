@@ -4,7 +4,7 @@
 use std::collections::{BTreeSet, HashMap};
 use std::path::Path;
 
-use gpui_kit::{Context, Task};
+use gpui_kit::{Context, EventEmitter, Task};
 use vibest_state::changes::FileStatus;
 use vibest_state::file_meta::{
     FolderEntry, Marks, PROJECT_FILES, RepoFiles, TreeRoot, file_marks, folder_entries, found_files, tracked_files,
@@ -49,6 +49,11 @@ pub struct Folder {
     finding: Option<Task<()>>,
     following: Option<Task<()>>,
 }
+
+/// The folder was read again.
+pub struct Reread;
+
+impl EventEmitter<Reread> for Folder {}
 
 impl Folder {
     pub fn new(exec: Exec) -> Folder {
@@ -177,6 +182,7 @@ impl Folder {
                     this.files = files;
                 }
                 this.reading = None;
+                cx.emit(Reread);
                 cx.notify();
             });
         }));

@@ -67,7 +67,7 @@ impl Preview {
         self.file = file.cloned();
         self.reading = None;
         cx.notify();
-        let Some(file) = file.cloned() else {
+        let Some(file) = file else {
             self.shown = Shown::Message("".into());
             return;
         };
@@ -76,31 +76,64 @@ impl Preview {
             None => "Loading file…",
         };
         self.shown = Shown::Message(loading.into());
-        let command = Command::new(file.on.as_deref(), None, &["sh", "-c", READ, "files", &file.path]);
-        let read = self.exec.run(command);
+        self.read(window, cx);
+    }
+
+    /// Reads the file again, which may have changed.
+    pub fn refresh(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.reading.is_none() {
+            self.read(window, cx);
+        }
+    }
+
+    fn read(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(PanelFile { path, on, .. }) = self.file.clone() else {
+            return;
+        };
+        let read = self
+            .exec
+            .run(Command::new(on.as_deref(), None, &["sh", "-c", READ, "files", &path]));
         self.reading = Some(cx.spawn_in(window, async move |this, cx| {
-            let content = read.await.and_then(|output| content(&file.path, output));
+            let content = read.await.and_then(|output| content(&path, output));
             let _ = this.update_in(cx, |this, window, cx| {
-                this.shown = match content {
-                    Err(message) => Shown::Message(message.into()),
-                    Ok(Content::Image(format, bytes)) => Shown::Image(Arc::new(Image::from_bytes(format, bytes))),
-                    Ok(Content::Text(text)) => Shown::Text {
-                        markdown: (language(&file.path) == "markdown")
-                            .then(|| markdown_document(&text).body.to_string().into()),
-                        code: cx.new(|cx| {
-                            EditorState::new(window, cx)
-                                .language(language(&file.path))
-                                .line_number(true)
-                                .folding(false)
-                                .soft_wrap(this.wrap)
-                                .default_value(cut(text))
-                        }),
-                    },
-                };
+                this.fill(&path, content, window, cx);
                 this.reading = None;
-                cx.notify();
             });
         }));
+    }
+
+    fn fill(&mut self, path: &str, content: Result<Content, String>, window: &mut Window, cx: &mut Context<Self>) {
+        self.shown = match (content, &self.shown) {
+            (Err(message), _) => Shown::Message(message.into()),
+            (Ok(Content::Image(format, bytes)), _) => Shown::Image(Arc::new(Image::from_bytes(format, bytes))),
+            (Ok(Content::Text(text)), shown) => {
+                let markdown = (language(path) == "markdown").then(|| markdown_document(&text).body.to_string().into());
+                let text = cut(text);
+                let code = match shown {
+                    // It changed on the disk: the page stays where it is scrolled to.
+                    Shown::Text { code, .. } => {
+                        code.update(cx, |code, cx| {
+                            if *code.value() != *text {
+                                let at = code.scroll_offset();
+                                code.set_value(text, window, cx);
+                                code.set_scroll_offset(at, cx);
+                            }
+                        });
+                        code.clone()
+                    }
+                    _ => cx.new(|cx| {
+                        EditorState::new(window, cx)
+                            .language(language(path))
+                            .line_number(true)
+                            .folding(false)
+                            .soft_wrap(self.wrap)
+                            .default_value(text)
+                    }),
+                };
+                Shown::Text { code, markdown }
+            }
+        };
+        cx.notify();
     }
 
     pub fn image(&self) -> Option<&Arc<Image>> {

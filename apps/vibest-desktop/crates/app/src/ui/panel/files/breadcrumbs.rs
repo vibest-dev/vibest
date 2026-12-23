@@ -9,7 +9,8 @@ use gpui_kit::{
     Stateful, StatefulInteractiveElement as _, Styled as _, Task, Window, div, px,
 };
 use vibest_state::file_meta::{Breadcrumb, FolderEntry, PROJECT_FILES, breadcrumb_menus};
-use vibest_state::panel_state::{PanelFile, PanelItem, file_name};
+use vibest_state::panel_state::PanelItem;
+use vibest_state::panel_tabs::{PanelFile, file_name};
 
 use super::folder::{PER_FOLDER, list_folder};
 use crate::exec::Exec;
@@ -125,7 +126,7 @@ impl Breadcrumbs {
             None => ("Loading…".into(), &[]),
             Some(Err(problem)) => (problem.clone().into(), &[]),
             Some(Ok(entries)) if entries.is_empty() => ("Empty folder".into(), &[]),
-            Some(Ok(entries)) => ("".into(), entries),
+            Some(Ok(entries)) => ("".into(), entries.as_slice()),
         };
         let rows: Vec<_> = entries
             .iter()

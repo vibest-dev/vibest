@@ -1,6 +1,6 @@
 //! The Changes page: what is changed in a worktree or on a branch, and the diff of one file.
 
-mod read;
+pub(super) mod read;
 
 use std::collections::{HashMap, HashSet};
 use std::path::Path;

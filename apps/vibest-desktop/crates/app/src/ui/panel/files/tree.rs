@@ -14,7 +14,8 @@ use gpui_kit::{
 };
 use vibest_state::changes::FileStatus;
 use vibest_state::file_meta::{FolderEntry, dirty_folder_marks, filter_repo_files, is_muted_tree_entry};
-use vibest_state::panel_state::{PanelFile, PanelItem, file_name};
+use vibest_state::panel_state::PanelItem;
+use vibest_state::panel_tabs::{PanelFile, file_name};
 
 use super::folder::{Folder, PER_FOLDER};
 use super::menu::tree_actions;

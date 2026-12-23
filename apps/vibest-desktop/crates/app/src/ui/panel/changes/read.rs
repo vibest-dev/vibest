@@ -26,23 +26,24 @@ pub struct Read {
 }
 
 /// Git in one folder.
-struct Git<'a> {
-    exec: &'a Exec,
-    on: Option<&'a str>,
-    folder: &'a str,
+pub struct Git<'a> {
+    pub exec: &'a Exec,
+    pub on: Option<&'a str>,
+    pub folder: &'a str,
 }
 
 impl Git<'_> {
-    async fn ask(&self, args: &[&str]) -> Result<String, String> {
+    pub async fn ask(&self, args: &[&str]) -> Result<String, String> {
         self.exec.git(self.on, self.folder, args).await
     }
 
-    async fn changed(&self, against: &[&str], untracked: bool) -> Result<Vec<ChangedFile>, String> {
-        let names = [&["diff"], against, &["--name-status", "-z", "--no-renames", "--"]].concat();
-        let lines = [&["diff"], against, &["--numstat", "-z", "--no-renames", "--"]].concat();
+    /// The files that differ from `against`, with their lines; `untracked` adds the ones git does not know.
+    pub async fn changed(&self, against: &[&str], untracked: bool) -> Result<Vec<ChangedFile>, String> {
+        let names = [&["diff"][..], against, &["--name-status", "-z", "--no-renames", "--"]].concat();
+        let lines = [&["diff"][..], against, &["--numstat", "-z", "--no-renames", "--"]].concat();
         let fresh = async {
             if !untracked {
-                return Ok(String::new());
+                return Ok::<_, String>(String::new());
             }
             let list = Command::new(self.on, Some(self.folder), &["sh", "-c", UNTRACKED]);
             Ok(self.exec.run(list).await?.text())
@@ -51,8 +52,15 @@ impl Git<'_> {
         Ok(changed_files(&names, &lines, &untracked_files(&fresh)))
     }
 
+    /// The branch that commits are compared with; None without a main branch.
+    pub async fn base(&self) -> Result<Option<String>, String> {
+        let format = "--format=%(refname)%09%(symref)";
+        let refs = self.ask(&[&["for-each-ref", format][..], &BASE_REFS].concat()).await?;
+        Ok(compare_base(&refs).map(String::from))
+    }
+
     /// Where the branch left its base, and how many commits it has since then; None without any.
-    async fn commits(&self, base: &str, tip: &str) -> Result<Option<(String, usize)>, String> {
+    pub async fn commits(&self, base: &str, tip: &str) -> Result<Option<(String, usize)>, String> {
         let Ok(from) = self.ask(&["merge-base", base, tip]).await else {
             return Ok(None);
         };
@@ -81,9 +89,7 @@ pub async fn read(exec: &Exec, target: &Target) -> Result<Read, String> {
         on,
         folder: &branch.path,
     };
-    let format = "--format=%(refname)%09%(symref)";
-    let refs = git.ask(&[&["for-each-ref", format], &BASE_REFS[..]].concat()).await?;
-    let base = compare_base(&refs).map(String::from);
+    let base = git.base().await?;
     let tip = branch.reference.as_deref().unwrap_or("HEAD");
     let commits = match &base {
         Some(base) => git.commits(base, tip).await?,
@@ -170,7 +176,7 @@ impl Read {
             (GroupKind::Commits, Some([from, tip])) => vec![from, tip],
             (GroupKind::Unstaged | GroupKind::Commits, _) => vec![],
         };
-        let args = [&["diff"], &against[..], &plain, &["--no-renames", "--", &file.path]].concat();
+        let args = [&["diff"][..], &against, &plain, &["--no-renames", "--", &file.path]].concat();
         exec.git(self.on.as_deref(), &self.branch.path, &args).await
     }
 }
