@@ -338,8 +338,9 @@ in `unanswered` with the reason, and the others' rows are shown.
 vibestd searches a copy of that text, `~/.vibest/search.db`, which only the user can read. It reads a session's
 [transcript](#s89-a-sessions-transcript) from the last message it knows on when a turn ends and when the session is
 archived, and after each start of vibestd every session whose record changed since, the ones it never read first. `unread`
-counts those that are not read yet. A worker beside vibestd does the reading and the searching: one conversation at a time, a file in steps of
-4 MB with a rest after each as long as the step took. It ends after a minute without work, and with vibestd.
+counts those that are not read yet. A worker beside vibestd does the reading and the searching: one conversation at a time,
+a file in steps of 4 MB with a rest after each as long as the step took. It ends after a minute without work, and with
+vibestd.
 
 The copy follows the record: a message that was rewound and a conversation left behind by `/clear` or a handoff leave the
 search. So does a conversation whose record its harness deleted, because it cannot be opened any more: Claude Code removes
