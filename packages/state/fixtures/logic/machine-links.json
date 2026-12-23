@@ -1,0 +1,220 @@
+[
+  {
+    "rule": "a machine that is connected, or that cannot be reached, has no row",
+    "call": "machineLinkRows",
+    "input": {
+      "environments": [
+        {
+          "name": "mac-mini",
+          "environmentId": "env_a",
+          "target": {
+            "type": "ssh",
+            "destination": "mac-mini"
+          },
+          "status": "connected"
+        },
+        {
+          "name": "devbox",
+          "environmentId": "env_b",
+          "target": {
+            "type": "ssh",
+            "destination": "devbox"
+          },
+          "status": "unreachable",
+          "why": "ssh timed out"
+        }
+      ]
+    },
+    "answer": []
+  },
+  {
+    "rule": "a machine that is connecting says so",
+    "call": "machineLinkRows",
+    "input": {
+      "environments": [
+        {
+          "name": "mac-mini",
+          "environmentId": "env_a",
+          "target": {
+            "type": "ssh",
+            "destination": "mac-mini"
+          },
+          "status": "connecting"
+        }
+      ]
+    },
+    "answer": [
+      {
+        "environmentId": "env_a",
+        "name": "mac-mini",
+        "note": "Connecting…",
+        "why": "",
+        "login": null,
+        "upgrade": null
+      }
+    ]
+  },
+  {
+    "rule": "a machine that needs a login offers the command",
+    "call": "machineLinkRows",
+    "input": {
+      "environments": [
+        {
+          "name": "mac-mini",
+          "environmentId": "env_a",
+          "target": {
+            "type": "ssh",
+            "destination": "mac-mini"
+          },
+          "status": "needs_login",
+          "why": "ssh refused the key"
+        }
+      ]
+    },
+    "answer": [
+      {
+        "environmentId": "env_a",
+        "name": "mac-mini",
+        "note": "Needs a login",
+        "why": "ssh refused the key",
+        "login": "vibest environment login mac-mini",
+        "upgrade": null
+      }
+    ]
+  },
+  {
+    "rule": "another version offers the upgrade its reason names, there or on this computer, if it names one",
+    "call": "machineLinkRows",
+    "input": {
+      "environments": [
+        {
+          "name": "mac-mini",
+          "environmentId": "env_a",
+          "target": {
+            "type": "ssh",
+            "destination": "mac-mini"
+          },
+          "status": "needs_upgrade",
+          "why": "too old; run vibest environment upgrade mac-mini"
+        },
+        {
+          "name": "devbox",
+          "environmentId": "env_b",
+          "target": {
+            "type": "ssh",
+            "destination": "devbox"
+          },
+          "status": "needs_upgrade",
+          "why": "devbox is newer; update this environment (vibest upgrade)"
+        },
+        {
+          "name": "vps",
+          "environmentId": "env_c",
+          "target": {
+            "type": "ssh",
+            "destination": "vps"
+          },
+          "status": "needs_upgrade",
+          "why": "install one release on both environments"
+        }
+      ]
+    },
+    "answer": [
+      {
+        "environmentId": "env_a",
+        "name": "mac-mini",
+        "note": "Runs another vibest version",
+        "why": "too old; run vibest environment upgrade mac-mini",
+        "login": null,
+        "upgrade": {
+          "argv": [
+            "vibest",
+            "environment",
+            "upgrade",
+            "mac-mini"
+          ],
+          "target": "mac-mini"
+        }
+      },
+      {
+        "environmentId": "env_b",
+        "name": "devbox",
+        "note": "Runs another vibest version",
+        "why": "devbox is newer; update this environment (vibest upgrade)",
+        "login": null,
+        "upgrade": {
+          "argv": [
+            "vibest",
+            "upgrade"
+          ],
+          "target": "this computer"
+        }
+      },
+      {
+        "environmentId": "env_c",
+        "name": "vps",
+        "note": "Runs another vibest version",
+        "why": "install one release on both environments",
+        "login": null,
+        "upgrade": null
+      }
+    ]
+  },
+  {
+    "rule": "the upgrade runs in a new tab of the open space",
+    "call": "upgradeSpace",
+    "input": {
+      "spaces": [
+        {
+          "id": "sp1",
+          "machine": null,
+          "active": true
+        }
+      ]
+    },
+    "answer": "sp1"
+  },
+  {
+    "rule": "while a project or another machine is shown, in a space of this computer",
+    "call": "upgradeSpace",
+    "input": {
+      "spaces": [
+        {
+          "id": "mini-hc/sp2",
+          "machine": "mini-hc",
+          "active": true
+        },
+        {
+          "id": "vibest-prj_1",
+          "machine": null,
+          "active": true
+        },
+        {
+          "id": "sp1",
+          "machine": null,
+          "active": false
+        }
+      ]
+    },
+    "answer": "sp1"
+  },
+  {
+    "rule": "without such a space, in a new one",
+    "call": "upgradeSpace",
+    "input": {
+      "spaces": [
+        {
+          "id": "mini-hc/sp2",
+          "machine": "mini-hc",
+          "active": true
+        },
+        {
+          "id": "vibest-prj_1",
+          "machine": null,
+          "active": true
+        }
+      ]
+    },
+    "answer": null
+  }
+]

@@ -1,0 +1,923 @@
+[
+  {
+    "rule": "files of a diff and new files in one list, each with its state and its lines",
+    "call": "changedFiles",
+    "input": {
+      "nameStatus": "M\u0000src/a.ts\u0000A\u0000src/b.ts\u0000D\u0000old.ts\u0000U\u0000src/c.ts\u0000",
+      "numstat": "3\t1\tsrc/a.ts\u00005\t0\tsrc/b.ts\u00000\t7\told.ts\u0000",
+      "untracked": [
+        {
+          "path": "notes.md",
+          "numstat": "4\t0\tnotes.md\n"
+        },
+        {
+          "path": "logo.png",
+          "numstat": "-\t-\tlogo.png\n"
+        }
+      ]
+    },
+    "answer": [
+      {
+        "path": "logo.png",
+        "status": "A",
+        "add": 0,
+        "del": 0,
+        "binary": true,
+        "fresh": true
+      },
+      {
+        "path": "notes.md",
+        "status": "A",
+        "add": 4,
+        "del": 0,
+        "binary": false,
+        "fresh": true
+      },
+      {
+        "path": "old.ts",
+        "status": "D",
+        "add": 0,
+        "del": 7,
+        "binary": false,
+        "fresh": false
+      },
+      {
+        "path": "src/a.ts",
+        "status": "M",
+        "add": 3,
+        "del": 1,
+        "binary": false,
+        "fresh": false
+      },
+      {
+        "path": "src/b.ts",
+        "status": "A",
+        "add": 5,
+        "del": 0,
+        "binary": false,
+        "fresh": false
+      },
+      {
+        "path": "src/c.ts",
+        "status": "U",
+        "add": 0,
+        "del": 0,
+        "binary": false,
+        "fresh": false
+      }
+    ]
+  },
+  {
+    "rule": "each worktree with the session that works in it, then the branches without a worktree",
+    "call": "repositoryOptions",
+    "input": {
+      "repository": {
+        "path": "/repo",
+        "label": null,
+        "worktrees": [
+          {
+            "path": "/repo",
+            "branch": "main",
+            "head": "1111111aaaa"
+          },
+          {
+            "path": "/trees/ab12",
+            "branch": "feat/cli",
+            "head": "2222222bbbb"
+          },
+          {
+            "path": "/trees/cd34",
+            "branch": null,
+            "head": "3333333cccc"
+          }
+        ],
+        "branches": [
+          "feat/cli",
+          "main",
+          "old"
+        ]
+      },
+      "owners": [
+        {
+          "directory": "/trees/ab12",
+          "title": "Write the CLI"
+        }
+      ]
+    },
+    "answer": [
+      {
+        "key": "/repo",
+        "path": "/repo",
+        "ref": null,
+        "name": "main",
+        "title": null
+      },
+      {
+        "key": "/trees/ab12",
+        "path": "/trees/ab12",
+        "ref": null,
+        "name": "feat/cli",
+        "title": "Write the CLI"
+      },
+      {
+        "key": "/trees/cd34",
+        "path": "/trees/cd34",
+        "ref": null,
+        "name": "detached 3333333",
+        "title": "cd34"
+      },
+      {
+        "key": "/repo#old",
+        "path": "/repo",
+        "ref": "old",
+        "name": "old",
+        "title": null
+      }
+    ]
+  },
+  {
+    "rule": "with several repositories a branch is named with its repository",
+    "call": "repositoryOptions",
+    "input": {
+      "repository": {
+        "path": "/repo",
+        "label": "api",
+        "worktrees": [
+          {
+            "path": "/repo",
+            "branch": "main",
+            "head": "1111111aaaa"
+          },
+          {
+            "path": "/trees/ab12",
+            "branch": "feat/cli",
+            "head": "2222222bbbb"
+          },
+          {
+            "path": "/trees/cd34",
+            "branch": null,
+            "head": "3333333cccc"
+          }
+        ],
+        "branches": [
+          "feat/cli",
+          "main",
+          "old"
+        ]
+      },
+      "owners": [
+        {
+          "directory": "/trees/ab12",
+          "title": "Write the CLI"
+        }
+      ]
+    },
+    "answer": [
+      {
+        "key": "/repo",
+        "path": "/repo",
+        "ref": null,
+        "name": "api · main",
+        "title": null
+      },
+      {
+        "key": "/trees/ab12",
+        "path": "/trees/ab12",
+        "ref": null,
+        "name": "api · feat/cli",
+        "title": "Write the CLI"
+      },
+      {
+        "key": "/trees/cd34",
+        "path": "/trees/cd34",
+        "ref": null,
+        "name": "api · detached 3333333",
+        "title": "cd34"
+      },
+      {
+        "key": "/repo#old",
+        "path": "/repo",
+        "ref": "old",
+        "name": "api · old",
+        "title": null
+      }
+    ]
+  },
+  {
+    "rule": "the worktree of the shown session",
+    "call": "shownBranch",
+    "input": {
+      "options": [
+        {
+          "key": "/repo",
+          "path": "/repo",
+          "ref": null,
+          "name": "main",
+          "title": null
+        },
+        {
+          "key": "/trees/ab12",
+          "path": "/trees/ab12",
+          "ref": null,
+          "name": "feat/cli",
+          "title": "Write the CLI"
+        },
+        {
+          "key": "/trees/cd34",
+          "path": "/trees/cd34",
+          "ref": null,
+          "name": "detached 3333333",
+          "title": "cd34"
+        },
+        {
+          "key": "/repo#old",
+          "path": "/repo",
+          "ref": "old",
+          "name": "old",
+          "title": null
+        }
+      ],
+      "wanted": "/trees/ab12",
+      "picked": null
+    },
+    "answer": {
+      "key": "/trees/ab12",
+      "path": "/trees/ab12",
+      "ref": null,
+      "name": "feat/cli",
+      "title": "Write the CLI"
+    }
+  },
+  {
+    "rule": "the branch the person picked",
+    "call": "shownBranch",
+    "input": {
+      "options": [
+        {
+          "key": "/repo",
+          "path": "/repo",
+          "ref": null,
+          "name": "main",
+          "title": null
+        },
+        {
+          "key": "/trees/ab12",
+          "path": "/trees/ab12",
+          "ref": null,
+          "name": "feat/cli",
+          "title": "Write the CLI"
+        },
+        {
+          "key": "/trees/cd34",
+          "path": "/trees/cd34",
+          "ref": null,
+          "name": "detached 3333333",
+          "title": "cd34"
+        },
+        {
+          "key": "/repo#old",
+          "path": "/repo",
+          "ref": "old",
+          "name": "old",
+          "title": null
+        }
+      ],
+      "wanted": "/trees/ab12",
+      "picked": "/repo#old"
+    },
+    "answer": {
+      "key": "/repo#old",
+      "path": "/repo",
+      "ref": "old",
+      "name": "old",
+      "title": null
+    }
+  },
+  {
+    "rule": "a session elsewhere shows the first one",
+    "call": "shownBranch",
+    "input": {
+      "options": [
+        {
+          "key": "/repo",
+          "path": "/repo",
+          "ref": null,
+          "name": "main",
+          "title": null
+        },
+        {
+          "key": "/trees/ab12",
+          "path": "/trees/ab12",
+          "ref": null,
+          "name": "feat/cli",
+          "title": "Write the CLI"
+        },
+        {
+          "key": "/trees/cd34",
+          "path": "/trees/cd34",
+          "ref": null,
+          "name": "detached 3333333",
+          "title": "cd34"
+        },
+        {
+          "key": "/repo#old",
+          "path": "/repo",
+          "ref": "old",
+          "name": "old",
+          "title": null
+        }
+      ],
+      "wanted": "/elsewhere",
+      "picked": null
+    },
+    "answer": {
+      "key": "/repo",
+      "path": "/repo",
+      "ref": null,
+      "name": "main",
+      "title": null
+    }
+  },
+  {
+    "rule": "another session shows another worktree",
+    "call": "nextTarget",
+    "input": {
+      "previous": {
+        "key": "[\"p\",\"/repo\"]",
+        "place": {
+          "projectId": "prj_a",
+          "environmentId": "local",
+          "project": "p",
+          "key": "[\"p\",\"/repo\"]",
+          "repositories": [
+            {
+              "path": "/repo",
+              "label": null
+            }
+          ],
+          "on": null,
+          "wanted": "/repo",
+          "owners": []
+        },
+        "picked": null
+      },
+      "place": {
+        "projectId": "prj_a",
+        "environmentId": "local",
+        "project": "p",
+        "key": "[\"p\",\"/trees/ab12\"]",
+        "repositories": [
+          {
+            "path": "/repo",
+            "label": null
+          }
+        ],
+        "on": null,
+        "wanted": "/trees/ab12",
+        "owners": []
+      },
+      "picks": {}
+    },
+    "answer": {
+      "key": "[\"p\",\"/trees/ab12\"]",
+      "place": {
+        "projectId": "prj_a",
+        "environmentId": "local",
+        "project": "p",
+        "key": "[\"p\",\"/trees/ab12\"]",
+        "repositories": [
+          {
+            "path": "/repo",
+            "label": null
+          }
+        ],
+        "on": null,
+        "wanted": "/trees/ab12",
+        "owners": []
+      },
+      "picked": null
+    }
+  },
+  {
+    "rule": "a picked branch stays while the person looks at other sessions of the project",
+    "call": "nextTarget",
+    "input": {
+      "previous": {
+        "key": "[\"p\",\"/repo\"]",
+        "place": {
+          "projectId": "prj_a",
+          "environmentId": "local",
+          "project": "p",
+          "key": "[\"p\",\"/repo\"]",
+          "repositories": [
+            {
+              "path": "/repo",
+              "label": null
+            }
+          ],
+          "on": null,
+          "wanted": "/repo",
+          "owners": []
+        },
+        "picked": null
+      },
+      "place": {
+        "projectId": "prj_a",
+        "environmentId": "local",
+        "project": "p",
+        "key": "[\"p\",\"/trees/ab12\"]",
+        "repositories": [
+          {
+            "path": "/repo",
+            "label": null
+          }
+        ],
+        "on": null,
+        "wanted": "/trees/ab12",
+        "owners": []
+      },
+      "picks": {
+        "p": "/repo#old"
+      }
+    },
+    "answer": {
+      "key": "[\"picked\",\"p\",\"/repo#old\"]",
+      "place": {
+        "projectId": "prj_a",
+        "environmentId": "local",
+        "project": "p",
+        "key": "[\"p\",\"/trees/ab12\"]",
+        "repositories": [
+          {
+            "path": "/repo",
+            "label": null
+          }
+        ],
+        "on": null,
+        "wanted": "/trees/ab12",
+        "owners": []
+      },
+      "picked": "/repo#old"
+    }
+  },
+  {
+    "rule": "staged, unstaged, then the commits of the branch",
+    "call": "fileGroups",
+    "input": {
+      "staged": [
+        {
+          "path": "src/a.ts",
+          "status": "M",
+          "add": 0,
+          "del": 0,
+          "binary": false,
+          "fresh": false
+        }
+      ],
+      "unstaged": [
+        {
+          "path": "README.md",
+          "status": "M",
+          "add": 0,
+          "del": 0,
+          "binary": false,
+          "fresh": false
+        },
+        {
+          "path": "src/a.ts",
+          "status": "M",
+          "add": 0,
+          "del": 0,
+          "binary": false,
+          "fresh": false
+        }
+      ],
+      "commits": {
+        "count": 2,
+        "base": "main",
+        "files": [
+          {
+            "path": "src/a.ts",
+            "status": "M",
+            "add": 0,
+            "del": 0,
+            "binary": false,
+            "fresh": false
+          },
+          {
+            "path": "src/b.ts",
+            "status": "M",
+            "add": 0,
+            "del": 0,
+            "binary": false,
+            "fresh": false
+          }
+        ]
+      }
+    },
+    "answer": [
+      {
+        "kind": "staged",
+        "title": "Staged",
+        "files": [
+          {
+            "path": "src/a.ts",
+            "status": "M",
+            "add": 0,
+            "del": 0,
+            "binary": false,
+            "fresh": false
+          }
+        ]
+      },
+      {
+        "kind": "unstaged",
+        "title": "Unstaged",
+        "files": [
+          {
+            "path": "README.md",
+            "status": "M",
+            "add": 0,
+            "del": 0,
+            "binary": false,
+            "fresh": false
+          },
+          {
+            "path": "src/a.ts",
+            "status": "M",
+            "add": 0,
+            "del": 0,
+            "binary": false,
+            "fresh": false
+          }
+        ]
+      },
+      {
+        "kind": "commits",
+        "title": "2 commits ahead of main",
+        "files": [
+          {
+            "path": "src/a.ts",
+            "status": "M",
+            "add": 0,
+            "del": 0,
+            "binary": false,
+            "fresh": false
+          },
+          {
+            "path": "src/b.ts",
+            "status": "M",
+            "add": 0,
+            "del": 0,
+            "binary": false,
+            "fresh": false
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "rule": "a group without files is left out",
+    "call": "fileGroups",
+    "input": {
+      "staged": [],
+      "unstaged": [
+        {
+          "path": "a.ts",
+          "status": "M",
+          "add": 0,
+          "del": 0,
+          "binary": false,
+          "fresh": false
+        }
+      ],
+      "commits": null
+    },
+    "answer": [
+      {
+        "kind": "unstaged",
+        "title": "Unstaged",
+        "files": [
+          {
+            "path": "a.ts",
+            "status": "M",
+            "add": 0,
+            "del": 0,
+            "binary": false,
+            "fresh": false
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "rule": "the selected file stays selected in its group",
+    "call": "keptSelection",
+    "input": {
+      "groups": [
+        {
+          "kind": "staged",
+          "title": "Staged",
+          "files": [
+            {
+              "path": "src/a.ts",
+              "status": "M",
+              "add": 0,
+              "del": 0,
+              "binary": false,
+              "fresh": false
+            }
+          ]
+        },
+        {
+          "kind": "unstaged",
+          "title": "Unstaged",
+          "files": [
+            {
+              "path": "README.md",
+              "status": "M",
+              "add": 0,
+              "del": 0,
+              "binary": false,
+              "fresh": false
+            },
+            {
+              "path": "src/a.ts",
+              "status": "M",
+              "add": 0,
+              "del": 0,
+              "binary": false,
+              "fresh": false
+            }
+          ]
+        },
+        {
+          "kind": "commits",
+          "title": "2 commits ahead of main",
+          "files": [
+            {
+              "path": "src/a.ts",
+              "status": "M",
+              "add": 0,
+              "del": 0,
+              "binary": false,
+              "fresh": false
+            },
+            {
+              "path": "src/b.ts",
+              "status": "M",
+              "add": 0,
+              "del": 0,
+              "binary": false,
+              "fresh": false
+            }
+          ]
+        }
+      ],
+      "previous": {
+        "group": "unstaged",
+        "path": "src/a.ts"
+      }
+    },
+    "answer": {
+      "group": "unstaged",
+      "path": "src/a.ts"
+    }
+  },
+  {
+    "rule": "a file that moved to another group is followed",
+    "call": "keptSelection",
+    "input": {
+      "groups": [
+        {
+          "kind": "staged",
+          "title": "Staged",
+          "files": [
+            {
+              "path": "src/a.ts",
+              "status": "M",
+              "add": 0,
+              "del": 0,
+              "binary": false,
+              "fresh": false
+            }
+          ]
+        },
+        {
+          "kind": "unstaged",
+          "title": "Unstaged",
+          "files": [
+            {
+              "path": "README.md",
+              "status": "M",
+              "add": 0,
+              "del": 0,
+              "binary": false,
+              "fresh": false
+            },
+            {
+              "path": "src/a.ts",
+              "status": "M",
+              "add": 0,
+              "del": 0,
+              "binary": false,
+              "fresh": false
+            }
+          ]
+        },
+        {
+          "kind": "commits",
+          "title": "2 commits ahead of main",
+          "files": [
+            {
+              "path": "src/a.ts",
+              "status": "M",
+              "add": 0,
+              "del": 0,
+              "binary": false,
+              "fresh": false
+            },
+            {
+              "path": "src/b.ts",
+              "status": "M",
+              "add": 0,
+              "del": 0,
+              "binary": false,
+              "fresh": false
+            }
+          ]
+        }
+      ],
+      "previous": {
+        "group": "unstaged",
+        "path": "src/b.ts"
+      }
+    },
+    "answer": {
+      "group": "commits",
+      "path": "src/b.ts"
+    }
+  },
+  {
+    "rule": "without its changes the first file is selected",
+    "call": "keptSelection",
+    "input": {
+      "groups": [
+        {
+          "kind": "staged",
+          "title": "Staged",
+          "files": [
+            {
+              "path": "src/a.ts",
+              "status": "M",
+              "add": 0,
+              "del": 0,
+              "binary": false,
+              "fresh": false
+            }
+          ]
+        },
+        {
+          "kind": "unstaged",
+          "title": "Unstaged",
+          "files": [
+            {
+              "path": "README.md",
+              "status": "M",
+              "add": 0,
+              "del": 0,
+              "binary": false,
+              "fresh": false
+            },
+            {
+              "path": "src/a.ts",
+              "status": "M",
+              "add": 0,
+              "del": 0,
+              "binary": false,
+              "fresh": false
+            }
+          ]
+        },
+        {
+          "kind": "commits",
+          "title": "2 commits ahead of main",
+          "files": [
+            {
+              "path": "src/a.ts",
+              "status": "M",
+              "add": 0,
+              "del": 0,
+              "binary": false,
+              "fresh": false
+            },
+            {
+              "path": "src/b.ts",
+              "status": "M",
+              "add": 0,
+              "del": 0,
+              "binary": false,
+              "fresh": false
+            }
+          ]
+        }
+      ],
+      "previous": {
+        "group": "staged",
+        "path": "gone.ts"
+      }
+    },
+    "answer": {
+      "group": "staged",
+      "path": "src/a.ts"
+    }
+  },
+  {
+    "rule": "old and new lines have their own numbers, and a tab is as wide as in an editor",
+    "call": "diffRows",
+    "input": {
+      "diff": "diff --git a/a.ts b/a.ts\n--- a/a.ts\n+++ b/a.ts\n@@ -10,2 +10,2 @@ fn\n \tsame\n-gone\n+came\n",
+      "binary": false
+    },
+    "answer": [
+      {
+        "kind": "@",
+        "text": "@@ -10,2 +10,2 @@ fn"
+      },
+      {
+        "kind": " ",
+        "before": 10,
+        "after": 10,
+        "text": "    same"
+      },
+      {
+        "kind": "-",
+        "before": 11,
+        "text": "gone"
+      },
+      {
+        "kind": "+",
+        "after": 11,
+        "text": "came"
+      }
+    ]
+  },
+  {
+    "rule": "a picture has no lines",
+    "call": "diffRows",
+    "input": {
+      "diff": "Binary files a/a.png and b/a.png differ\n",
+      "binary": true
+    },
+    "answer": [
+      {
+        "kind": "",
+        "text": "Binary file changed"
+      }
+    ]
+  },
+  {
+    "rule": "a new file is shown as added lines",
+    "call": "newFileLines",
+    "input": {
+      "text": "a\nb\n"
+    },
+    "answer": [
+      "@@ -0,0 +1,2 @@",
+      "+a",
+      "+b"
+    ]
+  },
+  {
+    "rule": "a new file that is not text says so",
+    "call": "newFileLines",
+    "input": {
+      "text": "PNG\u0000"
+    },
+    "answer": [
+      "Binary file · no text diff"
+    ]
+  },
+  {
+    "rule": "a new file that cannot be read says so",
+    "call": "newFileLines",
+    "input": {
+      "text": null
+    },
+    "answer": [
+      "Cannot preview this file (binary, too large, or unreadable)"
+    ]
+  },
+  {
+    "rule": "a long diff ends with how many lines are left out",
+    "call": "shownLines",
+    "input": {
+      "line": " a",
+      "times": 1510
+    },
+    "answer": {
+      "count": 1501,
+      "last": "… 10 more lines"
+    }
+  }
+]

@@ -97,7 +97,7 @@ const provenElsewhere: ReadonlyArray<readonly [string, string]> = [
     "M26",
     "packages/state/test/fixtures.test.ts, apps/vibest-web/test/machines.test.tsx, apps/vibest-herdr-app-layout/src/shared/hub-data.test.ts and apps/vibest-desktop/crates/app/tests/ui.rs",
   ],
-  ["P16", "apps/vibest-herdr-app-layout/src/mods/vibest-prs/prs-data.test.ts and isolated herdr-app acceptance"],
+  ["P16", "packages/state/test/pulls.test.ts and isolated herdr-app acceptance"],
   ["PRV1", "packages/cli/test/integration/server/providers.test.ts"],
   ["PRV3", "packages/cli/test/integration/server/providers.test.ts"],
   ["PRV4", "packages/cli/test/integration/server/providers.test.ts"],

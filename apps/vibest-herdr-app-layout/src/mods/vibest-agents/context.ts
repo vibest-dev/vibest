@@ -1,9 +1,9 @@
+import { changeTotals, parseStatus, type WorkContext } from "@vibest/state/branch"
+import type { ChangedFile } from "@vibest/state/changed-files"
+import { BASE_REFS, compareBase } from "@vibest/state/git-refs"
 import type { AsyncContext } from "gpui-kit"
 
-import type { ChangedFile } from "../../shared/changed-files.ts"
 import { git, readChanged } from "../../shared/git-read.ts"
-import { BASE_REFS, compareBase } from "../../shared/git-refs.ts"
-import { changeTotals, parseStatus, type WorkContext } from "./context-data.ts"
 
 const REFRESH_MS = 10_000
 

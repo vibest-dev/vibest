@@ -1,3 +1,5 @@
+import type { MachineLinkRow } from "@vibest/state/machine-links"
+import { projectCard } from "@vibest/state/project-card"
 import { type ProjectGroup } from "@vibest/state/project-groups"
 import { projectStatus } from "@vibest/state/project-status"
 import { relativeTime, STATUS_TONE } from "@vibest/state/vibest-model"
@@ -17,8 +19,6 @@ import { openProject, openProjectNewMenu, type Selected, showHub, statusText } f
 import { BODY, META, SECTION } from "../../shared/text-size.ts"
 import type { Theme } from "../../shared/theme-colors.ts"
 import { CLEAR, RADIUS } from "../../shared/tokens.ts"
-import type { MachineLinkRow } from "./machine-links.ts"
-import { projectCard } from "./project-card.ts"
 
 export interface ProjectsUi {
   readonly hovered: string | null
@@ -243,15 +243,13 @@ export class ProjectsView {
       )
       .when(row.upgrade !== null, (el) =>
         el.child(
-          actionPill(
+          iconButton(
             t,
             `machine-upgrade-${row.environmentId}`,
+            "mods/vibest-sidebar/upgrade.svg",
             controlName("Upgrade vibest on", row.upgrade!.target),
-            "Upgrade",
-            true,
-            false,
             () => this.ui.upgrade(row.upgrade!.argv),
-          ),
+          ).tooltip(`Upgrade vibest on ${row.upgrade!.target}`),
         ),
       )
   }

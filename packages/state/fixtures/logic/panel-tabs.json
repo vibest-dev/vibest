@@ -1,0 +1,337 @@
+[
+  {
+    "rule": "a project that saved nothing shows Overview, Agents and Issues",
+    "call": "openTabs",
+    "input": {
+      "saved": []
+    },
+    "answer": [
+      "overview",
+      "agents",
+      "issues"
+    ]
+  },
+  {
+    "rule": "Overview is always first, and a name that is no tab is left out",
+    "call": "openTabs",
+    "input": {
+      "saved": [
+        "files",
+        "bogus",
+        "agents",
+        "files"
+      ]
+    },
+    "answer": [
+      "overview",
+      "files",
+      "agents"
+    ]
+  },
+  {
+    "rule": "a dragged tab takes the place of the tab it is dropped on",
+    "call": "moveTab",
+    "input": {
+      "open": [
+        "overview",
+        "agents",
+        "files",
+        "changes"
+      ],
+      "tab": "agents",
+      "onto": "changes"
+    },
+    "answer": [
+      "overview",
+      "files",
+      "changes",
+      "agents"
+    ]
+  },
+  {
+    "rule": "nothing goes before Overview",
+    "call": "moveTab",
+    "input": {
+      "open": [
+        "overview",
+        "agents",
+        "files"
+      ],
+      "tab": "files",
+      "onto": "overview"
+    },
+    "answer": [
+      "overview",
+      "agents",
+      "files"
+    ]
+  },
+  {
+    "rule": "closing a tab shows the tab that takes its place",
+    "call": "closeTab",
+    "input": {
+      "open": [
+        "overview",
+        "agents",
+        "issues"
+      ],
+      "tab": "agents"
+    },
+    "answer": {
+      "open": [
+        "overview",
+        "issues"
+      ],
+      "next": "issues"
+    }
+  },
+  {
+    "rule": "closing the last one in the row shows the one before it",
+    "call": "closeTab",
+    "input": {
+      "open": [
+        "overview",
+        "agents",
+        "issues"
+      ],
+      "tab": "issues"
+    },
+    "answer": {
+      "open": [
+        "overview",
+        "agents"
+      ],
+      "next": "agents"
+    }
+  },
+  {
+    "rule": "Overview has no close button",
+    "call": "tabClosable",
+    "input": {
+      "open": [
+        "overview",
+        "agents"
+      ],
+      "tab": "overview"
+    },
+    "answer": false
+  },
+  {
+    "rule": "the others have one",
+    "call": "tabClosable",
+    "input": {
+      "open": [
+        "overview",
+        "agents"
+      ],
+      "tab": "agents"
+    },
+    "answer": true
+  },
+  {
+    "rule": "a selected tab",
+    "call": "activePanelTab",
+    "input": {
+      "open": [
+        "overview",
+        "agents"
+      ],
+      "files": [
+        {
+          "path": "/repo/a.ts",
+          "on": null
+        }
+      ],
+      "shown": "agents",
+      "file": null
+    },
+    "answer": {
+      "index": 1,
+      "key": "tab:agents"
+    }
+  },
+  {
+    "rule": "a selected file comes after the tabs; the same path on another machine is another file",
+    "call": "activePanelTab",
+    "input": {
+      "open": [
+        "overview",
+        "agents"
+      ],
+      "files": [
+        {
+          "path": "/repo/a.ts",
+          "on": null
+        },
+        {
+          "path": "/repo/a.ts",
+          "on": "mini"
+        }
+      ],
+      "shown": "agents",
+      "file": {
+        "path": "/repo/a.ts",
+        "on": "mini"
+      }
+    },
+    "answer": {
+      "index": 3,
+      "key": "file:mini:/repo/a.ts"
+    }
+  },
+  {
+    "rule": "a file that is not open selects nothing",
+    "call": "activePanelTab",
+    "input": {
+      "open": [
+        "overview"
+      ],
+      "files": [
+        {
+          "path": "/repo/a.ts",
+          "on": null
+        }
+      ],
+      "shown": null,
+      "file": {
+        "path": "/repo/a.ts",
+        "on": "mini"
+      }
+    },
+    "answer": {
+      "index": -1,
+      "key": null
+    }
+  },
+  {
+    "rule": "tabs have one width",
+    "call": "panelTabSize",
+    "input": {
+      "room": 932
+    },
+    "answer": {
+      "width": 140,
+      "compact": false
+    }
+  },
+  {
+    "rule": "a panel narrower than one tab shows icons only",
+    "call": "panelTabSize",
+    "input": {
+      "room": 139
+    },
+    "answer": {
+      "width": 139,
+      "compact": true
+    }
+  },
+  {
+    "rule": "a tab shows its number",
+    "call": "panelTabControls",
+    "input": {
+      "badge": 24,
+      "hovered": false
+    },
+    "answer": {
+      "close": false,
+      "badge": 24
+    }
+  },
+  {
+    "rule": "under the pointer the close button takes the place of the number",
+    "call": "panelTabControls",
+    "input": {
+      "badge": 24,
+      "hovered": true
+    },
+    "answer": {
+      "close": true,
+      "badge": 0
+    }
+  },
+  {
+    "rule": "tabs that do not fit fade at the edge",
+    "call": "panelTabStrip",
+    "input": {
+      "room": 302,
+      "count": 9,
+      "offset": 0,
+      "reveal": null,
+      "pointer": null
+    },
+    "answer": {
+      "left": 0,
+      "fadeLeft": false,
+      "fadeRight": true,
+      "hovered": -1
+    }
+  },
+  {
+    "rule": "the strip scrolls just far enough to show the selected tab",
+    "call": "panelTabStrip",
+    "input": {
+      "room": 302,
+      "count": 9,
+      "offset": 0,
+      "reveal": 8,
+      "pointer": null
+    },
+    "answer": {
+      "left": 990,
+      "fadeLeft": true,
+      "fadeRight": false,
+      "hovered": -1
+    }
+  },
+  {
+    "rule": "the pointer is over the tab that scrolled under it",
+    "call": "panelTabStrip",
+    "input": {
+      "room": 302,
+      "count": 9,
+      "offset": 248,
+      "reveal": null,
+      "pointer": 40
+    },
+    "answer": {
+      "left": 248,
+      "fadeLeft": true,
+      "fadeRight": true,
+      "hovered": 2
+    }
+  },
+  {
+    "rule": "between two tabs it is over none",
+    "call": "panelTabStrip",
+    "input": {
+      "room": 302,
+      "count": 9,
+      "offset": 100,
+      "reveal": null,
+      "pointer": 40
+    },
+    "answer": {
+      "left": 100,
+      "fadeLeft": true,
+      "fadeRight": true,
+      "hovered": -1
+    }
+  },
+  {
+    "rule": "tabs that fit do not scroll",
+    "call": "panelTabStrip",
+    "input": {
+      "room": 600,
+      "count": 4,
+      "offset": 20,
+      "reveal": null,
+      "pointer": 40
+    },
+    "answer": {
+      "left": 0,
+      "fadeLeft": false,
+      "fadeRight": false,
+      "hovered": 0
+    }
+  }
+]

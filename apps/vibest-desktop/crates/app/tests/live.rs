@@ -91,7 +91,8 @@ async fn reads_each_machine_once_and_again_after_a_reconnect() {
 async fn a_machine_that_fails_is_read_again_alone_while_the_others_stay_live() {
     let vibestd = FakeVibestd::from_state_fixture(&fixture("attention"));
     let projects = format!("GET /api/project {MINI}");
-    let answer = vibestd.data().answers.remove(&projects).unwrap();
+    let refusal = json!({ "_tag": "EnvironmentUnavailable", "message": "mac-mini does not answer" });
+    let answer = vibestd.data().answers.insert(projects.clone(), refusal).unwrap();
     let (mut snapshots, _) = follow(&vibestd, SOON);
     let local = until(&mut snapshots, |s| s.state.note.is_empty()).await;
     assert_eq!(local.attention.keys().collect::<Vec<_>>(), [LOCAL]);

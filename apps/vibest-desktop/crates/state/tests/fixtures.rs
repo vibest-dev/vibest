@@ -248,6 +248,7 @@ fn rust_port_computes_what_the_typescript_code_computed() {
     let mut names: Vec<_> = std::fs::read_dir(&folder)
         .expect("packages/state/fixtures")
         .map(|e| e.unwrap().path())
+        .filter(|path| path.extension().is_some_and(|extension| extension == "json"))
         .collect();
     names.sort();
     assert!(!names.is_empty());

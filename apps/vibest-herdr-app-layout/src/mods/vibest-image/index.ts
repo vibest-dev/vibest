@@ -1,3 +1,4 @@
+import { type Canvas, FIT, fitIn, panTo, zoomBy, type Zoomed } from "@vibest/state/zoom"
 import { h_flex, v_flex } from "gpui-base"
 import {
   type AsyncContext,
@@ -20,7 +21,6 @@ import { iconButton } from "../../shared/icon-button.ts"
 import { BODY, META } from "../../shared/text-size.ts"
 import { themeColors } from "../../shared/theme-colors.ts"
 import { RADIUS_SMALL } from "../../shared/tokens.ts"
-import { type Canvas, FIT, fitIn, panTo, zoomBy, type Zoomed } from "./zoom.ts"
 
 interface ImageProps {
   readonly overlay?: string

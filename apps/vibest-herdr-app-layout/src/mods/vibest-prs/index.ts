@@ -1,15 +1,5 @@
-import { InputState } from "gpui-base"
-import { type AsyncContext, type Context, type Element, type Task, View } from "gpui-kit"
-import { exec } from "herdr"
-
-import { githubPull, type PullState } from "../../shared/github-pull.ts"
-import { setPanelFocus } from "../../shared/panel-focus.ts"
-import { visibleDoc, withPullStates } from "../../shared/panel-state.ts"
-import { panelOpen, panelShows, readPanel, showPanelFile, updatePanel } from "../../shared/panel-tabs.ts"
-import { themeColors } from "../../shared/theme-colors.ts"
-import { SharedVibestState } from "../../shared/vibest-source.ts"
-import { worktreePlace } from "../../shared/worktree-place.ts"
-import { GitHub, GitHubNotice, type GitHubPlace } from "./github.ts"
+import { githubPull, type PullState } from "@vibest/state/github-pull"
+import { visibleDoc, withPullStates } from "@vibest/state/panel-state"
 import {
   filtering,
   keepAvailable,
@@ -19,7 +9,17 @@ import {
   type PullList,
   searchedNote,
   toggleFold,
-} from "./prs-data.ts"
+} from "@vibest/state/pulls"
+import { InputState } from "gpui-base"
+import { type AsyncContext, type Context, type Element, type Task, View } from "gpui-kit"
+import { exec } from "herdr"
+
+import { setPanelFocus } from "../../shared/panel-focus.ts"
+import { panelOpen, panelShows, readPanel, showPanelFile, updatePanel } from "../../shared/panel-tabs.ts"
+import { themeColors } from "../../shared/theme-colors.ts"
+import { SharedVibestState } from "../../shared/vibest-source.ts"
+import { worktreePlace } from "../../shared/worktree-place.ts"
+import { GitHub, GitHubNotice, type GitHubPlace } from "./github.ts"
 import { type PullSection, pullView } from "./pull-view.ts"
 import { type FilterMenu, pullListView } from "./view.ts"
 

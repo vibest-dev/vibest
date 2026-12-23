@@ -3,31 +3,16 @@ import { projectGroups } from "@vibest/state/project-groups"
 import { describe, expect, it } from "vitest"
 
 import {
-  isProjectSpace,
-  isProjectTab,
   moveCommand,
   nativeTabTitle,
   opensByPeek,
   type PeekedSession,
-  projectSpace,
   spaceUpkeep,
   tabSessionRef,
   viewBelowHub,
 } from "./project-space.ts"
 
 describe("project space", () => {
-  it("knows a project's space, the old shared space and the session tabs on any machine", () => {
-    expect(projectSpace("prj_01af")).toBe("vibest-prj_01af")
-    expect(isProjectSpace("vibest-prj_01af")).toBe(true)
-    expect(isProjectSpace("mac-mini/vibest-prj_01af")).toBe(true)
-    expect(isProjectSpace("vibest-projects")).toBe(true)
-    expect(isProjectSpace("mac-mini/vibest-projects")).toBe(true)
-    expect(isProjectSpace("sp123")).toBe(false)
-    expect(isProjectTab("mac-mini/vibest-01af")).toBe(true)
-    expect(isProjectTab("tb123")).toBe(false)
-    expect(isProjectTab(null)).toBe(false)
-  })
-
   it("finds the project or the plain space under the Attention and Automation pages", () => {
     const plain = { id: "sp123", active: true }
     const project = { id: "mac-mini/vibest-prj_a", active: true }

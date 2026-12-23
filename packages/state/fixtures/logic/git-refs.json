@@ -1,0 +1,34 @@
+[
+  {
+    "rule": "commits are compared with local main",
+    "call": "compareBase",
+    "input": {
+      "forEachRef": "refs/heads/main\t\nrefs/remotes/origin/main\t\n"
+    },
+    "answer": "main"
+  },
+  {
+    "rule": "without a local main, with the default branch of origin",
+    "call": "compareBase",
+    "input": {
+      "forEachRef": "refs/remotes/origin/HEAD\trefs/remotes/origin/trunk\nrefs/remotes/origin/main\t\n"
+    },
+    "answer": "origin/trunk"
+  },
+  {
+    "rule": "without a known default branch, with main of origin",
+    "call": "compareBase",
+    "input": {
+      "forEachRef": "refs/remotes/origin/main\t\n"
+    },
+    "answer": "origin/main"
+  },
+  {
+    "rule": "with none of them there is nothing to compare with",
+    "call": "compareBase",
+    "input": {
+      "forEachRef": ""
+    },
+    "answer": null
+  }
+]

@@ -1,3 +1,5 @@
+import { PULL_LABELS, PULL_STATES, pullColor, type PullState } from "@vibest/state/github-pull"
+import { BLOCKER_LABELS, BLOCKERS, type PullGroup, type PullRow } from "@vibest/state/pulls"
 import { relativeTime } from "@vibest/state/vibest-model"
 import { Checkbox, h_flex, Input, type InputState, Popover, v_flex } from "gpui-base"
 import { type Context, div, type Element, svg } from "gpui-kit"
@@ -5,8 +7,8 @@ import { type Context, div, type Element, svg } from "gpui-kit"
 import { chevron } from "../../shared/card.ts"
 import { controlName } from "../../shared/control-name.ts"
 import { button, readable } from "../../shared/controls.ts"
-import { pullColor, PULL_ICONS, PULL_LABELS, PULL_STATES, type PullState } from "../../shared/github-pull.ts"
 import { CHROME_ICON, HIT_BOX, icon, INLINE_ICON } from "../../shared/icon-button.ts"
+import { PULL_ICONS } from "../../shared/panel-icons.ts"
 import { BODY, META, SECTION } from "../../shared/text-size.ts"
 import type { Theme } from "../../shared/theme-colors.ts"
 import {
@@ -22,7 +24,6 @@ import {
   PANEL_INSET,
   RADIUS,
 } from "../../shared/tokens.ts"
-import { BLOCKER_LABELS, BLOCKERS, type PullGroup, type PullRow } from "./prs-data.ts"
 
 export const pullIcon = (t: Theme, state: PullState) =>
   svg(PULL_ICONS[state]).size(INLINE_ICON).flex_none().text_color(pullColor(t, state))
