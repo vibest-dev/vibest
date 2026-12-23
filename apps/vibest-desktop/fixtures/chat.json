@@ -1001,6 +1001,7 @@
               "asked": {
                 "type": "plan",
                 "plan": "# Rename scrollback to history\n\n1. Rename the setting in the config schema.\n2. Read the old name once and write the new one.\n3. Update the docs and the settings page.\n\nNothing else changes.",
+                "facts": ["Also asks to allow Bash: run any test command"],
                 "options": [
                   {
                     "optionId": "allow",

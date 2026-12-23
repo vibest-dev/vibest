@@ -290,9 +290,11 @@ pub enum Asked {
     Question {
         questions: Vec<Question>,
     },
-    /// A plan in Markdown, to go on with or not.
+    /// A plan in Markdown, to go on with or not. The facts are the permissions a yes also gives, each a sentence.
     Plan {
         plan: String,
+        #[serde(default)]
+        facts: Vec<String>,
         options: Vec<Offer>,
     },
 }

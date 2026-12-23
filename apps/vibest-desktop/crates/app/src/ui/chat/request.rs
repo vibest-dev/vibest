@@ -17,9 +17,9 @@ use gpui_kit::component::text::TextView;
 use gpui_kit::component::{Sizable as _, WindowExt as _, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
-    AnyElement, App, AppContext as _, Context, Entity, FocusHandle, Focusable as _, FontWeight, InteractiveElement,
-    IntoElement, KeyDownEvent, ParentElement, Render, SharedString, StatefulInteractiveElement, Styled, Window, div,
-    px,
+    AnyElement, App, AppContext as _, Context, Div, Entity, FocusHandle, Focusable as _, FontWeight,
+    InteractiveElement, IntoElement, KeyDownEvent, ParentElement, Render, SharedString, StatefulInteractiveElement,
+    Styled, Window, div, px,
 };
 use vibest_state::transcript::{Answer, Asked, Effect, Offer, Question, Request, ToolKind};
 
@@ -27,6 +27,7 @@ use super::step::{code, diff, patched};
 use crate::conversation::Conversation;
 use crate::glass;
 use crate::style::{CARD_INSET_X, INLINE_GAP, INLINE_GAP_TIGHT, INLINE_ICON, META, palette, scaled};
+use crate::theme::Palette;
 use crate::ui::parts::{color, icon, id};
 
 /// The lines of a plan the dock shows after its title.
@@ -203,13 +204,6 @@ impl RequestCard {
             Some(diff) => patched(diff, detail, p),
             None => code("request", None, detail, p),
         };
-        let told = (!facts.is_empty()).then(|| {
-            let facts = facts.iter().map(|fact| div().child(fact.clone()));
-            v_flex()
-                .text_size(scaled(META))
-                .text_color(color(p.dim))
-                .children(facts)
-        });
         let head = h_flex()
             .gap(scaled(INLINE_GAP))
             .child(icon(glyph(kind), INLINE_ICON).text_color(color(p.blocked)))
@@ -218,7 +212,7 @@ impl RequestCard {
             .gap(scaled(INLINE_GAP))
             .child(head)
             .when(!detail.is_empty(), |el| el.child(shown))
-            .children(told)
+            .children(told(facts, p))
             .child(self.offered(options, cx))
             .child(Input::new(&self.instead).small())
             .into_any_element()
@@ -256,7 +250,7 @@ impl RequestCard {
             .into_any_element()
     }
 
-    fn plan(&self, plan: &str, options: &[Offer], cx: &Context<Self>) -> AnyElement {
+    fn plan(&self, plan: &str, facts: &[String], options: &[Offer], cx: &Context<Self>) -> AnyElement {
         let p = palette(cx);
         let mut lines = plan.lines().map(str::trim).filter(|line| !line.is_empty());
         let title = lines
@@ -276,6 +270,7 @@ impl RequestCard {
             .gap(scaled(INLINE_GAP))
             .child(div().font_weight(FontWeight::MEDIUM).child(title))
             .child(div().text_color(color(p.muted)).child(first.join("\n")))
+            .children(told(facts, p))
             .child(
                 h_flex()
                     .gap(scaled(INLINE_GAP_TIGHT))
@@ -285,6 +280,16 @@ impl RequestCard {
             .child(Input::new(&self.instead).small())
             .into_any_element()
     }
+}
+
+/// What else a yes allows, a line each.
+fn told(facts: &[String], p: &Palette) -> Option<Div> {
+    let lines = facts.iter().map(|fact| div().child(fact.clone()));
+    let told = v_flex()
+        .text_size(scaled(META))
+        .text_color(color(p.dim))
+        .children(lines);
+    (!facts.is_empty()).then_some(told)
 }
 
 impl Render for RequestCard {
@@ -310,7 +315,7 @@ impl Render for RequestCard {
                 options,
             } => self.permission(*kind, title, detail, facts, options, cx),
             Asked::Question { questions } => self.questions(questions, cx),
-            Asked::Plan { plan, options } => self.plan(plan, options, cx),
+            Asked::Plan { plan, facts, options } => self.plan(plan, facts, options, cx),
         };
         v_flex()
             .id("chat-request")
