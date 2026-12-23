@@ -269,7 +269,9 @@ async fn a_call_can_be_awaited_outside_the_runtime_of_its_connection() {
 async fn a_missing_socket_is_a_connect_error() {
     let socket = std::env::temp_dir().join("vibest-api-no-such.sock");
     let client = Client::new(Socket::new(socket, Handle::current()));
-    assert!(matches!(client.server_ping().await, Err(Error::Connect(_))));
+    let error = client.server_ping().await.err().expect("nothing answers there");
+    assert!(matches!(error, Error::Connect(_)));
+    assert_eq!(error.message(), "vibest is not running");
 }
 
 #[tokio::test]
