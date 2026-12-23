@@ -85,6 +85,10 @@ const provenElsewhere: ReadonlyArray<readonly [string, string]> = [
     "apps/vibest-desktop/crates/terminal/tests/{hc,place}.rs and apps/vibest-desktop/crates/app/tests/{terminal,ui}.rs",
   ],
   [
+    "H26",
+    "packages/harness-claude/test/plugin.test.ts, packages/plugin-harnesses/test/adapters.test.ts, packages/cli/test/integration/server/subscriptions.test.ts, sessions-limits.test.ts and apps/vibest-web/test/usage.test.tsx",
+  ],
+  [
     "H25",
     "packages/core/test/harness-upgrade.test.ts, go/cli/harness_upgrade_test.go and isolated herdr-app acceptance; no check runs a real installer",
   ],
