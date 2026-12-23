@@ -15,7 +15,7 @@ use gpui_kit::{
 use vibest_state::project_tabs::TabEntry;
 use vibest_state::split_layout::{Area, Axis, Divider, Side, SplitLayout};
 
-use super::terminal::TerminalPane;
+use super::terminal::{TerminalPane, place_of};
 use crate::store::{PanelMode, Store, TerminalChosen};
 use crate::style::{EDGE, PANE_GAP, RADIUS_SMALL, palette, scaled};
 use crate::ui::parts::{color, id};
@@ -57,8 +57,9 @@ impl TabPanes {
         self.panes.values().any(|pane| pane.read(cx).has_focus(window, cx))
     }
 
-    /// Lets go of the panes that are gone. Whether one of them had the keyboard.
-    fn close_gone(&mut self, window: &Window, cx: &App) -> bool {
+    /// Lets go of the panes that are gone. Whether one of them had the keyboard. A pane in whose terminal a session was
+    /// started goes on as the session's.
+    fn close_gone(&mut self, window: &Window, cx: &mut Context<Self>) -> bool {
         let store = self.store.read(cx);
         let tabs = store.groups().iter().flat_map(|group| store.tabs(&group.key));
         let open: HashSet<String> = tabs
@@ -68,7 +69,17 @@ impl TabPanes {
             })
             .collect();
         let had_keyboard = self.has_focus(window, cx);
-        self.panes.retain(|key, _| open.contains(key));
+        let gone: Vec<_> = self.panes.extract_if(|key, _| !open.contains(key)).collect();
+        for (_, pane) in gone {
+            let place = pane.read(cx).place(cx);
+            let new = |key: &&String| !self.panes.contains_key(*key) && place_of(key, store).as_ref() == place;
+            if let Some(key) = open.iter().filter(|_| place.is_some()).find(new).cloned() {
+                self.panes.insert(key, pane);
+            }
+        }
+        for (key, pane) in &self.panes {
+            pane.update(cx, |pane, _| pane.rename(key));
+        }
         had_keyboard && !self.has_focus(window, cx)
     }
 

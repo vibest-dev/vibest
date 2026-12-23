@@ -24,6 +24,7 @@ use crate::glass;
 use crate::live::now;
 use crate::store::{Page, Store};
 use crate::style::{META, RADIUS, palette, scaled};
+use crate::terminals;
 use crate::ui::overlay::confirm::confirm;
 use crate::ui::overlay::toast;
 use crate::ui::parts::{color, group_status, icon_button, id, machine_icon, status_word, tile};
@@ -174,12 +175,10 @@ fn project_menu(menu: PopupMenu, sidebar: &Entity<Sidebar>, key: &str, cx: &App)
     let extra = shown.tabs(key).iter().filter(|tab| tab.closable());
     let extra: Vec<String> = extra.map(TabEntry::key).collect();
     if !extra.is_empty() {
-        let key = key.to_string();
-        let close = Store::on(store, move |store, cx| {
-            for tab in &extra {
-                store.close_tab(&key, tab, cx);
-            }
-        });
+        let (store, key) = (store.clone(), key.to_string());
+        let close = move |_: &ClickEvent, window: &mut Window, cx: &mut App| {
+            terminals::close(&store, &key, &extra, window, cx);
+        };
         menu = menu.item(PopupMenuItem::new("Close extra tabs").on_click(close));
     }
     let (sidebar, key) = (sidebar.clone(), key.to_string());

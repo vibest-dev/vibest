@@ -475,6 +475,7 @@ impl Store {
     }
 
     fn activate(&mut self, project: String, entry: TabEntry, cx: &mut Context<Self>) {
+        let entry = self.splits.show(&self.tabs, &project, entry);
         self.tabs.activate(&project, entry, PROJECT_TABS_MAX);
         self.show_conversation();
         cx.emit(TerminalChosen);

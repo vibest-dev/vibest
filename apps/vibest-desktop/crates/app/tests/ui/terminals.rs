@@ -12,7 +12,10 @@ use fake_core::FakeCore;
 use gpui_kit::base::Root;
 use gpui_kit::component::{Theme, ThemeMode};
 use gpui_kit::test::TestWindowExt;
-use gpui_kit::{AppContext as _, Bounds, Entity, Pixels, Point, TestAppContext, Window, WindowHandle, point, px, size};
+use gpui_kit::{
+    AppContext as _, Bounds, ClipboardItem, Entity, Modifiers, Pixels, Point, TestAppContext, VisualTestContext,
+    Window, WindowHandle, point, px, size,
+};
 use serde_json::{Value, json};
 use vibest_api::types::EnvironmentInfoStatus;
 use vibest_desktop::live::{RETRY, Snapshot};
@@ -22,7 +25,7 @@ use vibest_desktop::theme::DARK;
 use vibest_desktop::ui::live_terminal::Cores;
 use vibest_state::groups::ProjectGroup;
 use vibest_state::model::Session;
-use vibest_state::project_tabs::terminal_tab_key;
+use vibest_state::project_tabs::{TabEntry, session_tab_key, terminal_tab_key};
 use vibest_state::terminal_tabs::labels;
 use vibest_terminal::hc;
 use vibest_terminal::place::Place;
@@ -459,6 +462,11 @@ fn until_store(
 fn types_into(cx: &mut TestAppContext, window: WindowHandle<Root>, core: &FakeCore, key: &str, channel: u32) {
     let focused = (channel, hc::FOCUS, vec![1]);
     until(cx, window, |_| core.arrived().contains(&focused));
+    types(cx, window, core, key, channel);
+}
+
+/// What the person types goes to the terminal on this channel.
+pub fn types(cx: &mut TestAppContext, window: WindowHandle<Root>, core: &FakeCore, key: &str, channel: u32) {
     press(cx, window, key);
     let typed = std::iter::repeat_with(|| core.received()).find(|(_, kind, _)| *kind == hc::DATA);
     assert_eq!(typed.unwrap(), (channel, hc::DATA, key.as_bytes().to_vec()));
@@ -634,6 +642,151 @@ fn a_shell_beside_a_session_closes_without_its_tab(cx: &mut TestAppContext) {
     assert_eq!(asked(&calls, "terminal.kill"), [json!({ "terminal": "t90" })]);
     frame(cx, window);
     types_into(cx, window, &core, "c", channel_of(&calls, &session).unwrap());
+}
+
+#[gpui_kit::test]
+fn a_session_started_in_a_terminal_takes_over_its_tab(cx: &mut TestAppContext) {
+    cx.executor().allow_parking();
+    let snapshot = snapshot_of("machines");
+    let group = groups_of(&snapshot).remove(0);
+    let home = &group.members[0];
+    let ours = labels(home.project.id());
+    let (calls, core) = default_core("started", vec![shell("t80", &ours), shell("t81", &ours)]);
+    let here = Cores::new(|name| (name == "HC_SOCKET").then(|| socket_of("started")));
+    let (window, store) = open_on_core(cx, &with_screens(&snapshot), snapshot, no_start(), here);
+    let terminal = terminal_tab_key(&home.place.environment_id, "t81");
+    until(cx, window, |window| {
+        window.try_find(format!("tab-{terminal}")).is_some()
+    });
+    click(cx, window, format!("tab-{terminal}"));
+    until(cx, window, |_| channel_of(&calls, "t81").is_some());
+    let (core, channel) = (core.recv().unwrap(), channel_of(&calls, "t81").unwrap());
+    types_into(cx, window, &core, "a", channel);
+    let row = |cx: &mut TestAppContext| {
+        let keys = |store: &Store| store.tabs(&group.key).iter().map(TabEntry::key).collect::<Vec<_>>();
+        store.read_with(cx, |store, _| keys(store))
+    };
+    let before = row(cx);
+
+    let id = "ses_000000000080FixtureFixture";
+    let mut listed = fixture("machines");
+    for step in listed["steps"].as_array_mut().unwrap() {
+        let sessions = step.pointer_mut("/lists/sessions").and_then(Value::as_array_mut);
+        for sessions in sessions {
+            let main =
+                |session: &&Value| session["projectId"] == home.project.id() && session["parentSessionId"].is_null();
+            let mut started = sessions.iter().find(main).cloned();
+            for session in &mut started {
+                session["sessionId"] = id.into();
+                session["terminal"]["target"]["address"] = "t81".into();
+            }
+            sessions.extend(started);
+        }
+    }
+    let mut named = ours.clone();
+    named["vibest.session"] = id.into();
+    tell(&core, "labels", "t81", json!({ "labels": named }));
+    store.update(cx, |store, cx| store.set(snapshot_from(&listed), cx));
+    let session = session_tab_key(&home.place.environment_id, id);
+    until_store(cx, window, &store, |store| {
+        store.tab().is_some_and(|tab| tab.key() == session)
+    });
+    let taken = before.iter().map(|key| if *key == terminal { &session } else { key });
+    assert_eq!(row(cx), taken.cloned().collect::<Vec<_>>());
+    frame(cx, window);
+    types(cx, window, &core, "b", channel);
+    let attaches = asked(&calls, "terminal.attach");
+    let attaches = attaches.iter().filter(|to| to["terminal"] == "t81");
+    assert_eq!(attaches.count(), 1, "the terminal on screen stays as it is");
+}
+
+#[gpui_kit::test]
+fn close_extra_tabs_ends_the_terminals_of_a_project_after_a_question(cx: &mut TestAppContext) {
+    cx.executor().allow_parking();
+    let snapshot = snapshot_of("machines");
+    let group = groups_of(&snapshot).remove(0);
+    let home = &group.members[0];
+    let ours = labels(home.project.id());
+    let (calls, core) = default_core("extra", vec![shell("t80", &ours), shell("t81", &ours)]);
+    let here = Cores::new(|name| (name == "HC_SOCKET").then(|| socket_of("extra")));
+    let (window, store) = open_on_core(cx, &with_screens(&snapshot), snapshot, no_start(), here);
+    let tabs = ["t80", "t81"].map(|id| format!("tab-{}", terminal_tab_key(&home.place.environment_id, id)));
+    until(cx, window, |window| {
+        tabs.iter().all(|tab| window.try_find(tab.clone()).is_some())
+    });
+    let core = core.recv().unwrap();
+    let vim = json!({ "pid": 2, "name": "vim", "argv": ["vim"], "cwd": "/tmp" });
+    tell(&core, "foreground", "t80", vim);
+    let runs_vim = |store: &Store| store.terminals().and_then(|core| core.program("t80")) == Some("vim");
+    until_store(cx, window, &store, runs_vim);
+
+    cx.update_window(window.into(), |_, window, cx| {
+        window.right_click(format!("project-{}", group.key), cx);
+    })
+    .unwrap();
+    until(cx, window, |window| window.try_find("popup-menu").is_some());
+    for key in ["up", "up", "enter"] {
+        press(cx, window, key);
+    }
+    until(cx, window, |window| window.try_find("ok").is_some());
+    assert!(asked(&calls, "terminal.kill").is_empty());
+    click(cx, window, "ok");
+    until(cx, window, |window| {
+        tabs.iter().all(|tab| window.try_find(tab.clone()).is_none())
+    });
+    let killed = ["t80", "t81"].map(|id| json!({ "terminal": id }));
+    assert_eq!(asked(&calls, "terminal.kill"), killed);
+}
+
+#[gpui_kit::test]
+fn the_address_of_another_sessions_terminal_opens_a_look_into_it(cx: &mut TestAppContext) {
+    cx.executor().allow_parking();
+    let snapshot = snapshot_of("machines");
+    let group = groups_of(&snapshot).remove(0);
+    let (calls, core) = default_core("named", vec![]);
+    let here = Cores::new(|name| (name == "HC_SOCKET").then(|| socket_of("named")));
+    let (window, _) = open_on_core(cx, &with_screens(&snapshot), snapshot, no_start(), here);
+    let session = place(&group.tops[0]).address;
+    until(cx, window, |window| {
+        live(window) && channel_of(&calls, &session).is_some()
+    });
+    let core = core.recv().unwrap();
+    core.send(channel_of(&calls, &session).unwrap(), hc::DATA, b"t7 waits for you");
+
+    let on_address = bounds(cx, window, "live-terminal").origin + point(px(10.), px(12.));
+    let deadline = Instant::now() + Duration::from_secs(10);
+    let mut looks = false;
+    while !looks {
+        assert!(Instant::now() < deadline, "the look never opened");
+        VisualTestContext::from_window(window.into(), cx).simulate_click(on_address, Modifiers::command());
+        frame(cx, window);
+        let open = |window: &Window| window.try_find("peek-open").is_some();
+        looks = cx.update_window(window.into(), |_, window, _| open(window)).unwrap();
+    }
+    until(cx, window, |_| channel_of(&calls, "t7").is_some());
+}
+
+#[gpui_kit::test]
+fn the_menu_of_a_terminal_starts_with_paste_while_nothing_is_selected(cx: &mut TestAppContext) {
+    cx.executor().allow_parking();
+    let snapshot = snapshot_of("machines");
+    let group = groups_of(&snapshot).remove(0);
+    let (calls, core) = default_core("menu", vec![]);
+    let here = Cores::new(|name| (name == "HC_SOCKET").then(|| socket_of("menu")));
+    let (window, _) = open_on_core(cx, &with_screens(&snapshot), snapshot, no_start(), here);
+    let session = place(&group.tops[0]).address;
+    until(cx, window, |window| {
+        live(window) && channel_of(&calls, &session).is_some()
+    });
+    let core = core.recv().unwrap();
+    cx.write_to_clipboard(ClipboardItem::new_string("pasted".into()));
+    cx.update_window(window.into(), |_, window, cx| window.right_click("live-terminal", cx))
+        .unwrap();
+    until(cx, window, |window| window.try_find("popup-menu").is_some());
+    press(cx, window, "down");
+    press(cx, window, "enter");
+    let typed = std::iter::repeat_with(|| core.received()).find(|(_, kind, _)| *kind == hc::DATA);
+    assert_eq!(typed.unwrap().2, b"pasted");
 }
 
 #[gpui_kit::test]

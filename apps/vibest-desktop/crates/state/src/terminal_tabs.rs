@@ -1,5 +1,5 @@
-//! The terminals that a project opened without a session, kept up to date from herdr-core's events. Their labels say whose
-//! they are, so they are found again after a restart.
+//! The terminals of the projects, kept up to date from herdr-core's events. Their labels say whose they are and which
+//! session was started in them, so they are found again after a restart.
 
 use std::collections::BTreeMap;
 
@@ -112,13 +112,13 @@ impl CoreTerminals {
             ("labels", Some(record)) => record.labels = decode(&data["labels"]).unwrap_or_default(),
             ("title", Some(record)) => {
                 record.title = decode(&data["title"]).unwrap_or_default();
-                return record.project().is_some();
+                return record.is_plain();
             }
             ("foreground", Some(record)) => {
                 let before = (record.folder().to_owned(), record.argv().map(<[String]>::to_vec));
                 record.foreground = decode(data);
                 let runs_other = record.argv() != before.1.as_deref();
-                return record.folder() != before.0 || (record.project().is_some() && runs_other);
+                return record.folder() != before.0 || (record.is_plain() && runs_other);
             }
             _ => return false,
         }
@@ -135,7 +135,7 @@ impl CoreTerminals {
         }
     }
 
-    /// The terminals of these projects that have no session, the oldest first.
+    /// The terminals of these projects, the oldest first. One in which a session was started names it, and has no title.
     pub fn in_projects(&self, groups: &[ProjectGroup]) -> Vec<LiveTerminal> {
         let mut records: Vec<_> = self
             .records
@@ -148,13 +148,19 @@ impl CoreTerminals {
             .into_iter()
             .filter_map(|(record, project_id)| {
                 let (group, member) = member_on(groups, record.machine(), project_id)?;
-                let index = opened.entry(&group.key).or_default();
-                *index += 1;
+                let title = if record.is_plain() {
+                    let index = opened.entry(&group.key).or_default();
+                    *index += 1;
+                    record.title(*index)
+                } else {
+                    String::new()
+                };
                 Some(LiveTerminal {
                     environment_id: member.place.environment_id.clone(),
                     project_key: group.key.clone(),
                     terminal_id: record.address.clone(),
-                    title: record.title(*index),
+                    title,
+                    session_id: record.label(SESSION).map(String::from),
                 })
             })
             .collect()
@@ -201,11 +207,18 @@ impl Record {
         self.address.rsplit_once('/').map(|(machine, _)| machine)
     }
 
-    /// The project it belongs to, when it is one that Vibest opened without a session.
+    fn label(&self, name: &str) -> Option<&str> {
+        self.labels.get(name).map(String::as_str)
+    }
+
+    /// The project it belongs to, when it is one of Vibest.
     fn project(&self) -> Option<&str> {
-        let label = |name: &str| self.labels.get(name).map(String::as_str);
-        let plain = label(RUNTIME.0) == Some(RUNTIME.1) && label(SESSION).is_none();
-        label(PROJECT).filter(|_| plain)
+        self.label(PROJECT).filter(|_| self.label(RUNTIME.0) == Some(RUNTIME.1))
+    }
+
+    /// Whether it is a project's terminal without a session.
+    fn is_plain(&self) -> bool {
+        self.project().is_some() && self.label(SESSION).is_none()
     }
 
     fn argv(&self) -> Option<&[String]> {
