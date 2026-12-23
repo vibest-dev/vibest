@@ -9,7 +9,7 @@ Machines are now called environments, and you can connect two of them without SS
 
 ### New
 
-- **First run:** `vibest` finds your terminal runtime (or offers to install herdr-core), asks which agent to start, and finds your harness (the coding CLI the agent runs in). It asks about the runtime and harness only when there is a choice, and saves both. `vibest config` shows the defaults and `vibest config set <key> <value>` changes them.
+- **First run:** `vibest` finds your terminal runtime (or offers to install herdr-core), asks which agent to start, and finds your harness (the coding CLI the agent runs in). It asks about the runtime and harness when there is a choice, and saves both. `vibest config` shows the defaults and `vibest config set <key> <value>` changes them.
 - **Starting a session:** In a terminal, `vibest` asks which agent to start; press Enter for `coordinator`, the first in the list. The choice is not saved: run `vibest config set defaultVibestAgent <agent>` to start that agent without being asked. `vibest -- "fix the login page"` starts a session with its first prompt.
 - **Environments without SSH:** Run `vibest environment invite` on one machine and the command it prints on the other. The code works once, within 10 minutes, and gives control of the machine that made it.
 - **Web UI:** `vibest web` opens your projects, issues, agents, attention items and automations in the browser. It shows the conversations of Claude and agy sessions; other harnesses are not supported yet.
