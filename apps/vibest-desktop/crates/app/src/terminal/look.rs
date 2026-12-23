@@ -1,4 +1,5 @@
-//! How the terminal looks: herdr-app's default settings, with the desktop's font, size and colours.
+//! How the terminal looks: herdr-app's default settings, with the desktop's font and colours and the padding of vibest's
+//! layout for herdr-app.
 
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -33,17 +34,17 @@ pub struct Look {
 }
 
 static LOOK: Look = Look {
-    terminal_padding: [10., 6.],
+    terminal_padding: [4., 4.],
     terminal_opacity: 1.,
     terminal_scroll_speed: 1.,
     terminal_line_height: 1.,
     terminal_cell_width: 1.,
     terminal_rtl: false,
-    font_weight: 400,
+    font_weight: 500,
     font_weight_bold: 700,
     font_ligatures: false,
     pane_scrollbars: true,
-    copy_on_select: false,
+    copy_on_select: true,
     clipboard_write: true,
     minimum_contrast: 1.,
 };
@@ -59,7 +60,7 @@ pub fn terminal_font() -> &'static str {
 }
 
 pub fn font_size() -> f32 {
-    13.
+    14.
 }
 
 pub fn set_dark(dark: bool) {
