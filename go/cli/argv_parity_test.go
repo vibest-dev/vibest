@@ -108,7 +108,7 @@ var parityRoutes = []route{
 	answers(api.RouteSessionUnlink, edges()),
 	answers(api.RouteExperimentalSessionTurns, api.TurnPage{Data: []api.TurnInfo{{ExecutionId: 2, Outcome: new(api.TurnInfoOutcomeCompleted), Summary: "Done", AllocatedAt: 1, EndedAt: new(api.Float(2)), Changes: &api.TurnChanges{FileCount: 1, Additions: 3, Deletions: 1}}}}),
 	answers(api.RouteExperimentalSessionTurnDiff, api.TurnDiffPage{Data: []api.VcsFileDiff{{File: "a.ts", Patch: "p", Additions: 3, Deletions: 1, Status: api.VcsFileDiffStatusModified}}}),
-	answers(api.RouteExperimentalSessionTurnRestore, api.TurnRestored{SessionId: "ses_1", ExecutionId: 2, Files: []string{"a.ts"}}),
+	answers(api.RouteExperimentalSessionTurnRestore, api.TurnRestored{SessionId: "ses_1", ExecutionId: new(api.Float(2)), Files: []string{"a.ts"}, Undo: new("vibest turn restore ses_1")}),
 	answers(api.RouteIssueList, api.IssuePage{Data: []api.IssueInfo{issue()}}),
 	answers(api.RouteIssueGet, api.IssueResult{Issue: issue(), Sessions: []api.SessionInfo{session("ses_1")}}),
 	answers(api.RouteIssueCreate, issue()),

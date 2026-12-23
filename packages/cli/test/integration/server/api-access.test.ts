@@ -182,8 +182,8 @@ describe("vibest.sock access and endpoint coverage", () => {
         [
           "experimental.session.turnRestore",
           c["server.session"]["experimental.session.turnRestore"]({
-            params: { sessionId: id, executionId: 1 },
-            payload: {},
+            params: { sessionId: id },
+            payload: { executionId: 1 },
           }),
         ],
         ["fs.find", c["server.fs"]["fs.find"]({ query: {} })],

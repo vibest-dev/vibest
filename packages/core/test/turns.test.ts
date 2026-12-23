@@ -1,5 +1,5 @@
 import { assert, describe, it } from "@effect/vitest"
-import { outsideTurns, savedOf } from "@vibest/core/session/turns"
+import { goalOf, outsideTurns, savedOf } from "@vibest/core/session/turns"
 
 const ref = (executionId: number, moment: string, tree: string) =>
   `refs/vibest/turns/ses_a/${executionId}/${moment} ${tree}`
@@ -38,5 +38,24 @@ describe("Turns", () => {
       ["a1", "c0"],
     ])
     assert.deepStrictEqual(outsideTurns(saved, { executionId: 3, before: "b0" }, "a1"), [])
+  })
+
+  it("without a turn, returns to the files from before the last going back", () => {
+    const saved = savedOf(
+      [
+        ref(1, "before", "a0"),
+        ref(1, "back", "a0"),
+        ref(1, "undone", "a1"),
+        ref(2, "before", "b0"),
+        ref(2, "after", "b1"),
+        ref(2, "back", "a0"),
+        ref(2, "undone", "b2"),
+        ref(3, "before", "a0"),
+      ].join("\n"),
+    )
+
+    assert.deepStrictEqual(goalOf(saved, null), { turn: 2, tree: "b2", from: { executionId: 3, before: "a0" } })
+    assert.deepStrictEqual(goalOf(saved, 2), { turn: 2, tree: "b0", from: { executionId: 2, before: "b0" } })
+    assert.isUndefined(goalOf(savedOf(ref(1, "before", "a0")), null))
   })
 })

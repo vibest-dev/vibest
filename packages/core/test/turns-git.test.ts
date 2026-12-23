@@ -36,7 +36,12 @@ const world = Effect.gen(function* () {
       .trimEnd()
 
   const at = (file: string) => path.join(repo, file)
-  const put = (file: string, text: string) => fs.writeFileSync(at(file), text)
+
+  const put = (file: string, text: string) => {
+    fs.mkdirSync(path.dirname(at(file)), { recursive: true })
+    fs.writeFileSync(at(file), text)
+  }
+
   const read = (file: string) => (fs.existsSync(at(file)) ? fs.readFileSync(at(file), "utf8") : undefined)
 
   put(".gitignore", "ignored.txt\n")
@@ -74,7 +79,10 @@ const world = Effect.gen(function* () {
       return execution
     })
 
-  return { repo, project, store, git, put, read, until, turn, remove: (file: string) => fs.rmSync(at(file)) }
+  const remove = (file: string) => fs.rmSync(at(file))
+  const exists = (file: string) => fs.existsSync(at(file))
+
+  return { repo, project, store, git, put, read, until, turn, remove, exists }
 })
 
 const hosted = process.env.RUNNER_OS !== undefined
@@ -141,6 +149,17 @@ describe.skipIf(!hosted)("Turns against real Git, in a temporary folder on hoste
         assert.strictEqual(w.read("a.txt"), "two\n")
         assert.strictEqual(w.read("new.txt"), "hi\n")
 
+        const returned = yield* turns.restore(S, null, false)
+        assert.deepStrictEqual(returned, {
+          sessionId: S,
+          executionId: null,
+          files: ["a.txt", "mine.txt", "new.txt"],
+          undo: null,
+        })
+        assert.strictEqual(w.read("a.txt"), "three\n")
+        assert.strictEqual(w.read("mine.txt"), "a person's\n")
+        assert.isUndefined(w.read("new.txt"))
+
         yield* w.store.insertSession(session(OTHER), w.project, { cwd: w.repo })
         yield* w.store.startExecution(OTHER, Date.now())
         const shared = yield* Effect.flip(turns.restore(S, first, true))
@@ -149,6 +168,46 @@ describe.skipIf(!hosted)("Turns against real Git, in a temporary folder on hoste
         yield* w.store.archive(S)
         yield* w.until((found) => !found.some((ref) => ref.includes(S)))
         assert.strictEqual((yield* Effect.flip(turns.diff(S, first)))._tag, "TurnUnavailable")
+      }).pipe(Effect.provide(layer), Effect.scoped),
+    60_000,
+  )
+
+  it.live(
+    "keeps a file that only the .gitignore of now ignores, asks before it writes over one, and brings both back",
+    () =>
+      Effect.gen(function* () {
+        const w = yield* world
+        const turns = yield* Turns.Service
+        w.put("local.txt", "first\n")
+
+        const turn = yield* w.turn(() => {
+          w.put(".gitignore", "ignored.txt\n.env\nlocal.txt\n")
+          w.put("made/file.txt", "hi\n")
+          w.remove("local.txt")
+        })
+
+        w.put(".env", "KEY=1\n")
+        w.put("local.txt", "a person's\n")
+
+        const refused = yield* Effect.flip(turns.restore(S, turn, false))
+        assert.deepStrictEqual("files" in refused && refused.files, ["local.txt"])
+        assert.strictEqual(w.read("local.txt"), "a person's\n")
+
+        const files = [".gitignore", "local.txt", "made/file.txt"]
+        const restored = yield* turns.restore(S, turn, true)
+        assert.deepStrictEqual(restored.files, files)
+        assert.strictEqual(restored.undo, `vibest turn restore ${S}`)
+        assert.strictEqual(w.read(".gitignore"), "ignored.txt\n")
+        assert.strictEqual(w.read("local.txt"), "first\n")
+        assert.isFalse(w.exists("made"))
+        assert.strictEqual(w.read(".env"), "KEY=1\n")
+
+        const returned = yield* turns.restore(S, null, false)
+        assert.deepStrictEqual(returned.files, files)
+        assert.strictEqual(w.read("local.txt"), "a person's\n")
+        assert.strictEqual(w.read("made/file.txt"), "hi\n")
+        assert.strictEqual(w.read(".env"), "KEY=1\n")
+        assert.strictEqual(w.read("ignored.txt"), "kept\n")
       }).pipe(Effect.provide(layer), Effect.scoped),
     60_000,
   )

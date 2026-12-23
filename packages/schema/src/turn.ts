@@ -26,14 +26,18 @@ export const Info = Schema.Struct({
 
 export type Info = typeof Info.Type
 
-export const RestoreInput = Schema.Struct({ yes: Schema.optional(Schema.Boolean) }).annotate({
-  identifier: "TurnRestoreInput",
-})
+export const RestoreInput = Schema.Struct({
+  executionId: Schema.optional(Schema.Number),
+  yes: Schema.optional(Schema.Boolean),
+}).annotate({ identifier: "TurnRestoreInput" })
 
 export const Restored = Schema.Struct({
   sessionId: Id,
-  executionId: Schema.Number,
+  executionId: Schema.NullOr(Schema.Number),
   files: Schema.Array(Schema.String),
+  undo: Schema.NullOr(Schema.String).annotateKey({
+    description: "The command that returns the files to what they were before going back; null when they are that",
+  }),
 }).annotate({ identifier: "TurnRestored" })
 
 export type Restored = typeof Restored.Type
@@ -51,10 +55,13 @@ export class TurnNotFound extends GuidedError<TurnNotFound>()(
 
 export class TurnUnavailable extends GuidedError<TurnUnavailable>()(
   "TurnUnavailable",
-  { sessionId: Schema.String, executionId: Schema.Number },
+  { sessionId: Schema.String, executionId: Schema.NullOr(Schema.Number) },
   409,
   (e) => ({
-    message: `no files are saved for turn ${e.executionId} of ${e.sessionId}`,
+    message:
+      e.executionId === null
+        ? `no files are saved from before ${e.sessionId} went back`
+        : `no files are saved for turn ${e.executionId} of ${e.sessionId}`,
     action: `Choose a turn that has changes in \`vibest turn ls ${e.sessionId}\`. Files are saved only when the session's folder is the top of a Git repository, and only until the session is archived.`,
     actionBy: "user",
   }),
@@ -68,11 +75,13 @@ const listed = (items: ReadonlyArray<string>) => {
   return [...shown, ...(more > 0 ? [`and ${more} more`] : [])].join("\n")
 }
 
+const sinceOf = (executionId: number | null) => (executionId === null ? "it went back" : `turn ${executionId} began`)
+
 export class TurnRestoreRefused extends GuidedError<TurnRestoreRefused>()(
   "TurnRestoreRefused",
   {
     sessionId: Schema.String,
-    executionId: Schema.Number,
+    executionId: Schema.NullOr(Schema.Number),
     reason: Schema.Literals(["shared", "changed"]),
     sessionIds: Schema.Array(Schema.String),
     files: Schema.Array(Schema.String),
@@ -81,13 +90,13 @@ export class TurnRestoreRefused extends GuidedError<TurnRestoreRefused>()(
   (e) =>
     e.reason === "shared"
       ? {
-          message: `another session worked in the folder of ${e.sessionId} since turn ${e.executionId} began, and going back would undo its work too:\n\n${listed(e.sessionIds)}`,
+          message: `another session worked in the folder of ${e.sessionId} since ${sinceOf(e.executionId)}, and going back would undo its work too:\n\n${listed(e.sessionIds)}`,
           action: "Undo the changes by hand; no file was changed.",
           actionBy: "user",
         }
       : {
-          message: `files changed outside the turns of ${e.sessionId} since turn ${e.executionId} began, and going back loses those changes:\n\n${listed(e.files)}`,
-          action: `Pass --yes to go back all the same (\`vibest turn restore ${e.sessionId} ${e.executionId} --yes\`); no file was changed.`,
+          message: `files changed outside the turns of ${e.sessionId} since ${sinceOf(e.executionId)}, and going back would undo those changes:\n\n${listed(e.files)}`,
+          action: `Pass --yes to go back all the same (\`vibest turn restore ${e.sessionId}${e.executionId === null ? "" : ` ${e.executionId}`} --yes\`); no file was changed.`,
           actionBy: "user",
         },
 ) {}

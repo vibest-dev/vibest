@@ -498,39 +498,40 @@ const endpoints = HttpApiGroup.make("server.session").add(
       },
     }),
   ),
-  HttpApiEndpoint.post(
-    "experimental.session.turnRestore",
-    "/api/experimental/session/:sessionId/execution/:executionId/restore",
-    {
-      params: Schema.Struct(TURN_PARAMS),
-      payload: Turn.RestoreInput,
-      success: Turn.Restored,
-      error: [
-        Forbidden,
-        SessionNotFound,
-        SessionBusy,
-        Turn.TurnNotFound,
-        Turn.TurnUnavailable,
-        Turn.TurnRestoreRefused,
-        ...LINE_ERRORS,
-      ],
-    },
-  )
+  HttpApiEndpoint.post("experimental.session.turnRestore", "/api/experimental/session/:sessionId/restore", {
+    params: Schema.Struct({ sessionId: sessionParamHelp }),
+    payload: Turn.RestoreInput,
+    success: Turn.Restored,
+    error: [
+      Forbidden,
+      SessionNotFound,
+      SessionBusy,
+      Turn.TurnNotFound,
+      Turn.TurnUnavailable,
+      Turn.TurnRestoreRefused,
+      ...LINE_ERRORS,
+    ],
+  })
     .middleware(AdmissionMiddleware)
     .pipe(
       described("Put the files of a session's folder back to before a turn", "user", {
         description:
-          "Later turns are undone too. Commits, the branch, the index and files Git ignores stay as they are. Refused while the session is in a turn, when another session worked in the folder since, and, without yes, when files changed outside the session's turns since.",
+          "Later turns are undone too. Without executionId the files return to what they were before the last going back. Commits, the branch and the index stay as they are, and so does a file that is not in the saved states, such as one Git ignores. Refused while the session is in a turn, when another session worked in the folder since, and, without yes, when it would undo changes made outside the session's turns since.",
         cli: {
           command: "turn restore",
           brief: "Put a session's files back to before a turn",
           about:
-            "Put the files of the session's folder back to what they were before a turn; later turns are undone too. Commits, the branch, the index and files Git ignores stay as they are. The agent is not told",
+            "Put the files of the session's folder back to what they were before a turn; later turns are undone too. Without a turn, return the files to what they were before you went back. Commits, the branch, the index and files Git ignores stay as they are. The agent is not told",
           args: ["sessionId", "executionId"],
           fields: {
-            ...TURN_FIELDS,
+            sessionId: SESSION_ID,
+            executionId: {
+              name: "turn",
+              help: "A turn's executionId, from vibest turn ls; without it, return from the last going back",
+              integer: true,
+            },
             yes: {
-              help: "Go back even when files changed outside the session's turns since, and lose those changes",
+              help: "Go back even when it undoes changes made outside the session's turns",
               default: false,
             },
           },

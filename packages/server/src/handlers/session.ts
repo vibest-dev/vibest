@@ -560,11 +560,11 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
           return pageReply({ data: yield* turns.diff(yield* known(sessionId), executionId) })
         }),
       )
-      .handle("experimental.session.turnRestore", ({ params: { sessionId, executionId }, payload }) =>
+      .handle("experimental.session.turnRestore", ({ params: { sessionId }, payload }) =>
         Effect.gen(function* () {
           yield* userOnly("experimental.session.turnRestore", RESTORES)
 
-          return yield* turns.restore(yield* known(sessionId), executionId, payload.yes === true)
+          return yield* turns.restore(yield* known(sessionId), payload.executionId ?? null, payload.yes === true)
         }),
       )
       .handle("experimental.session.log", ({ params: { sessionId: id }, query: { after, limit } }) =>

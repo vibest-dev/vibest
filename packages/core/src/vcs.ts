@@ -30,7 +30,7 @@ const CONFIG = ["--no-optional-locks", "-c", "core.quotepath=false"]
 const CREATED_FROM = "branch: Created from "
 const DEFAULT_CONTEXT = 3
 const DIFFERS = [0, 1]
-const DIFF = ["diff", "--no-ext-diff", "--no-renames"]
+export const DIFF = ["diff", "--no-ext-diff", "--no-renames"]
 
 interface Item {
   readonly file: string
@@ -42,7 +42,7 @@ interface Counts {
   readonly deletions: number
 }
 
-const nul = (text: string) => text.split("\0").filter(Boolean)
+export const nul = (text: string) => text.split("\0").filter(Boolean)
 
 export const statusOf = (code: string): VcsSchema.ChangeStatus => {
   if (code === "??" || (code.includes("A") && !code.includes("D"))) return "added"
