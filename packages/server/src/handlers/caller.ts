@@ -119,25 +119,39 @@ export const make = Effect.gen(function* () {
   const knownAt = (directory: string) =>
     atProject(directory).pipe(Effect.flatMap((at) => knownProject(projectStore, at)))
 
+  const callProject = Effect.flatMap(Caller, (c) => {
+    const id = projectOf(c)
+
+    if (id !== undefined || !Predicate.isTagged(c, "Cli") || c.directory === undefined) return Effect.succeed(id)
+
+    return knownAt(c.directory).pipe(
+      Effect.map((found) => found.id),
+      Effect.catchTag("NotInRepository", () => Effect.succeed(undefined)),
+    )
+  })
+
+  const readProject = Effect.gen(function* () {
+    const id = yield* callProject
+
+    if (id === undefined) return undefined
+    const directory = yield* projectStore.projectDirectory(id)
+
+    if (directory === undefined) return yield* new ProjectNotFound({ projectId: id })
+
+    return { id: Project.Id.make(id), directory }
+  })
+
   const project = (method: MethodOf<"agent" | "owner" | "cli">) =>
-    Effect.gen(function* () {
-      const caller = yield* Caller
-      const id = projectOf(caller)
-
-      if (id === undefined)
-        return yield* new Forbidden({
-          method,
-          message: `${method} acts on a project: run it in a project's folder, or send ${PROJECT_HEADER}`,
-        })
-      const directory = yield* projectStore.projectDirectory(id)
-
-      if (directory === undefined) return yield* new ProjectNotFound({ projectId: id })
-
-      return { id: Predicate.isTagged(caller, "Session") ? caller.projectId : Project.Id.make(id), directory }
-    })
-
-  const readProject = (method: MethodOf<"agent" | "owner">) =>
-    Effect.flatMap(Caller, (c) => (projectOf(c) === undefined ? Effect.succeed(undefined) : project(method)))
+    Effect.flatMap(readProject, (found) =>
+      found === undefined
+        ? Effect.fail(
+            new Forbidden({
+              method,
+              message: `${method} acts on a project: run it in a project's folder, or send ${PROJECT_HEADER}`,
+            }),
+          )
+        : Effect.succeed(found),
+    )
 
   const runtimeFromCaller = (
     method: "session.launch" | "session.run",
@@ -232,6 +246,7 @@ export const make = Effect.gen(function* () {
     atProject,
     openAt,
     knownAt,
+    callProject,
     project,
     readProject,
     runtimeFromCaller,

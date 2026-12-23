@@ -65,9 +65,8 @@ field and changes no value; the ordinary commands do that. So a path must be abs
 path in the API (`LocalPath` in `packages/schema/src/local-path.ts`). A field named `environmentId` takes
 `--environment-id` for itself, as in `session.run`, where it places the session.
 
-The caller's context is not a value of the call, and the CLI finds it as in every other command: the session, the
-folder and, outside a session, the project of that folder. `--project-id` wins over the project found; a call to
-another environment gets no lookup.
+The caller's context is not a value of the call, and the CLI sends it as in every other command: the session, or the
+folder, whose project vibestd finds ([server.md](server.md#session-requests)). `--project-id` wins over that folder.
 
 Discovery has four levels, all from the contract: `vibest api` lists the
 groups with their operation count and description, `vibest api <group>` lists its operations one line each,

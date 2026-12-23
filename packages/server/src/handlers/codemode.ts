@@ -4,10 +4,11 @@ import { readCodeFile } from "@vibest/core/codemode/code-file"
 import { ToolOutput } from "@vibest/core/tool-output"
 import { VibestApi } from "@vibest/protocol/api"
 import { Forbidden } from "@vibest/protocol/errors"
-import { Caller } from "@vibest/protocol/middleware"
+import { Caller, type CallerIdentity } from "@vibest/protocol/middleware"
 import { InvalidRequest } from "@vibest/schema/error"
+import { encodeHeaderValue } from "@vibest/schema/header"
 import { DIRECTORY_HEADER, PROJECT_HEADER, PROTOCOL_HEADER, SESSION_HEADER } from "@vibest/schema/headers"
-import { Effect, Option } from "effect"
+import { Effect, Option, Predicate } from "effect"
 import { Headers, HttpServerRequest } from "effect/http"
 import { HttpApiBuilder } from "effect/http-api"
 
@@ -15,9 +16,9 @@ import { VIBEST_NAMESPACE } from "../codemode/vibest-api-tools.ts"
 import { agentOutput } from "./agent-output.ts"
 import * as CallerChecks from "./caller.ts"
 
-const FORWARDED_CALLER_HEADERS = [PROTOCOL_HEADER, SESSION_HEADER, PROJECT_HEADER, DIRECTORY_HEADER] as const
+const FORWARDED_CALLER_HEADERS = [PROTOCOL_HEADER, SESSION_HEADER, PROJECT_HEADER] as const
 
-const extractCallerHeaders = (headers: Headers.Headers): Record<string, string> | undefined => {
+const extractCallerHeaders = (headers: Headers.Headers, caller: CallerIdentity): Record<string, string> | undefined => {
   const out: Record<string, string> = {}
 
   for (const name of FORWARDED_CALLER_HEADERS) {
@@ -25,6 +26,9 @@ const extractCallerHeaders = (headers: Headers.Headers): Record<string, string> 
 
     if (value !== undefined) out[name] = value
   }
+
+  if (Predicate.isTagged(caller, "Cli") && caller.directory !== undefined)
+    out[DIRECTORY_HEADER] = encodeHeaderValue(caller.directory)
 
   return PROTOCOL_HEADER in out ? out : undefined
 }
@@ -58,7 +62,8 @@ export const CodeModeHandler = HttpApiBuilder.group(VibestApi, "server.codemode"
           yield* assertAllowedServers(scope, "experimental.codemode.execute", payload.servers)
 
           const request = yield* HttpServerRequest.HttpServerRequest
-          const headers = extractCallerHeaders(request.headers)
+          const caller = yield* Caller
+          const headers = extractCallerHeaders(request.headers, caller)
           const allowedExternalServers = Option.isSome(scope) ? [...scope.value.allowed] : undefined
 
           const { codeFile, code: inline, ...rest } = payload
@@ -66,14 +71,12 @@ export const CodeModeHandler = HttpApiBuilder.group(VibestApi, "server.codemode"
           if ((codeFile === undefined) === (inline === undefined))
             return yield* new InvalidRequest({ message: "Give the code or codeFile, not both and not neither" })
 
+          const project = codeFile === undefined ? undefined : yield* checks.project("experimental.codemode.execute")
+
           const code =
-            codeFile === undefined
+            codeFile === undefined || project === undefined
               ? inline
-              : yield* readCodeFile(
-                  (yield* checks.project("experimental.codemode.execute")).id,
-                  CallerChecks.callingSession(yield* Caller)?.sessionId,
-                  codeFile,
-                )
+              : yield* readCodeFile(project.id, CallerChecks.callingSession(caller)?.sessionId, codeFile)
 
           const result = yield* codemode.execute(
             { ...rest, code: code ?? "" },
@@ -83,7 +86,10 @@ export const CodeModeHandler = HttpApiBuilder.group(VibestApi, "server.codemode"
             },
           )
 
-          return yield* toolOutput.truncateExecutionResult(result, yield* agentOutput)
+          return yield* toolOutput.truncateExecutionResult(result, {
+            ...(yield* agentOutput),
+            ...(project !== undefined && { projectId: project.id }),
+          })
         }),
       )
       .handle("experimental.codemode.declarations", ({ query }) =>

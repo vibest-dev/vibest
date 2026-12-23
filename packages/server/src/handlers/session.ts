@@ -41,6 +41,7 @@ import { Routing } from "./remote.ts"
 export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", (handlers) =>
   Effect.gen(function* () {
     const {
+      callProject,
       project: scope,
       runtimeFromCaller,
       actor,
@@ -183,7 +184,8 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
           const page = yield* pageRequest({ limit, cursor })
 
           if (cursor !== undefined && sessionTie(page.after) === undefined) return yield* new InvalidCursor({ cursor })
-          const reached = yield* listScope(allProjects)
+          const project = yield* callProject
+          const reached = yield* listScope(allProjects === true ? undefined : project)
 
           const away = yield* remoteService.list(reached, stopped, { limit: page.limit, cursor })
           const local = yield* listing.listed(reached, stopped === true, false, page)
@@ -201,7 +203,7 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
           return yield* sessions.result(resolved)
         }),
       )
-      .handle("session.status", () => Effect.flatMap(listScope(undefined), listing.statuses))
+      .handle("session.status", () => callProject.pipe(Effect.flatMap(listScope), Effect.flatMap(listing.statuses)))
       .handle("session.read", ({ params: { sessionId: id }, query: { lines } }) =>
         managed("session.read", id).pipe(
           Effect.flatMap((resolved) => sessions.read(resolved, lines ?? 30)),

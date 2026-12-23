@@ -52,7 +52,7 @@ const reach = (method: CallerChecks.MethodOf<"agent" | "owner">): Effect.Effect<
     return { c, scope: undefined }
   })
 
-const listScope = (all: boolean | undefined) =>
+const listScope = (project: string | undefined) =>
   Effect.gen(function* () {
     const { c, scope } = yield* reach("session.list")
 
@@ -60,11 +60,8 @@ const listScope = (all: boolean | undefined) =>
 
     if (Predicate.isTagged(c, "Session")) return ListScope.Project({ id: c.projectId, session: c.sessionId })
 
-    return all === true || c.projectId === undefined ? ListScope.All() : ListScope.Project({ id: c.projectId })
+    return project === undefined ? ListScope.All() : ListScope.Project({ id: project })
   })
-
-export const issueScope = (scope: ListScope, projectId: string): ListScope =>
-  Predicate.isTagged(scope, "All") ? ListScope.Project({ id: projectId }) : scope
 
 const routing = { reach, listScope }
 

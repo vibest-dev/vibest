@@ -23,6 +23,7 @@ import { GENERATION, protocolMismatch } from "@vibest/protocol/protocol"
 import { Environment } from "@vibest/schema/environment"
 import {
   APP_HEADER,
+  DIRECTORY_HEADER,
   GENERATION_HEADER,
   HARNESS_HEADER,
   integrationVersion,
@@ -35,6 +36,7 @@ import {
   viaOrigin,
 } from "@vibest/schema/headers"
 import { SessionId } from "@vibest/schema/id"
+import { LocalPath } from "@vibest/schema/local-path"
 import { PROTOCOL } from "@vibest/schema/version"
 import { Data, Effect, Layer, Option, Predicate, Schema } from "effect"
 import * as Headers from "effect/http/Headers"
@@ -95,6 +97,7 @@ const PARSES: ReadonlyArray<readonly [string, (read: Read) => boolean]> = [
   [SESSION_HEADER, (read) => sessionOf(read) !== undefined],
   [HARNESS_HEADER, (read) => harnessOf(read) !== undefined],
   [APP_HEADER, (read) => harnessOf(read, APP_HEADER) !== undefined],
+  [DIRECTORY_HEADER, (read) => Schema.is(LocalPath)(read(DIRECTORY_HEADER))],
 ]
 
 const malformed = (read: Read) => PARSES.find(([name, parses]) => read(name) !== undefined && !parses(read))?.[0]
@@ -276,7 +279,16 @@ export const resolveCaller = (
       })
     }
 
-    if (session === undefined) return Callers.Cli({ ...userProject(read), ...userDeclared(read) })
+    if (session === undefined) {
+      const directory = read(DIRECTORY_HEADER)
+
+      return Callers.Cli({
+        ...userProject(read),
+        ...(directory !== undefined && { directory }),
+        ...userDeclared(read),
+      })
+    }
+
     const who = yield* identify(sessionStore, read)
 
     if (Predicate.isTagged(who, "NoSession"))

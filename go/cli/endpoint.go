@@ -446,9 +446,6 @@ func endpointRun(endpoint *Endpoint, m *Matches) int {
 	if !ok {
 		return exitText(noCurrentDir)
 	}
-	if endpoint.Project && !caller.locateProject() {
-		return 1
-	}
 	got, ok := endpointCall(endpoint, request, caller)
 	if !ok {
 		return 1

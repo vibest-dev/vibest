@@ -77,8 +77,6 @@ func contractProblem(method, target string, step *mockStep) string {
 	return ""
 }
 
-const mockProject = "prj_mock0000"
-
 func spawnScriptedServer(t testing.TB, socket string, steps ...*mockStep) *mockServer {
 	t.Helper()
 	listener, err := net.Listen("unix", socket)
@@ -100,14 +98,6 @@ func spawnScriptedServer(t testing.TB, socket string, steps ...*mockStep) *mockS
 				return
 			}
 			request, _ := testkit.ReadHTTPRequest(bufio.NewReader(conn))
-			for strings.HasPrefix(request.Route, "/api/project/location?") {
-				_ = testkit.WriteJSONResponse(conn, "200 OK", `{"projectId":"`+mockProject+`","directory":"/repo","archivedAt":null,"repositories":[]}`)
-				_ = conn.Close()
-				if conn, err = listener.Accept(); err != nil {
-					return
-				}
-				request, _ = testkit.ReadHTTPRequest(bufio.NewReader(conn))
-			}
 			captured = append(captured, request)
 			if problem := contractProblem(request.Method, request.Route, step); problem != "" {
 				problems = append(problems, problem)

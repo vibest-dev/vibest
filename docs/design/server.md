@@ -98,7 +98,10 @@ failure, not a silent retry. An execution start is written once, when the hook a
 ## Session requests
 
 Middleware checks the caller and protocol headers of each request before its handler runs. A session's project is the one on its row; a
-`vibest-project-id` that names another is refused. The integration version
+`vibest-project-id` that names another is refused. A user's call is about the project in `vibest-project-id`, else the one
+registered for the folder in `vibest-directory`, else none. `callProject` (`packages/server/src/handlers/caller.ts`) looks
+the folder up, and only when the operation asks for a project; a folder that came over TCP or from another environment is
+never looked up. The integration version
 and protocol a session's request carries are recorded on its row when they changed, whether or not the protocol
 matches and before the protocol check, so an agent left on an old integration is known and a restart of the agents (`vibest upgrade`, `vibest server restart`) moves
 it onto this one (it stops the process and, when an execution was open, queues a continue input; Dispatch resumes the same harness session with it, or with the next message); the `vibest` CLI an agent runs sends no plugin version and records nothing. The harness session id (`harness_session_id`) is taken

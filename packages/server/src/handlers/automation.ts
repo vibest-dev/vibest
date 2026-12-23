@@ -88,7 +88,7 @@ export const AutomationHandler = HttpApiBuilder.group(VibestApi, "server.automat
       )
       .handle("automation.list", ({ query }) =>
         Effect.gen(function* () {
-          const project = yield* checks.readProject("automation.list")
+          const project = yield* checks.readProject
           const page = yield* pageRequest(query)
 
           const rows = yield* automation.list({

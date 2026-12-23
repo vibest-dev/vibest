@@ -228,9 +228,9 @@ func TestApiSendsPathsAsGivenAndTheEnvironment(t *testing.T) {
 	}
 }
 
-func TestApiSendsTheProjectOfTheDirectoryUnlessGivenOne(t *testing.T) {
-	if req := apiSent(t, "issue.create", "--title", "Ship"); req.Headers[sock.HeaderProjectId] != mockProject {
-		t.Errorf("found: %+v", req)
+func TestApiSendsTheFolderAndAProjectOnlyWhenGiven(t *testing.T) {
+	if req := apiSent(t, "issue.create", "--title", "Ship"); req.Headers[sock.HeaderDirectory] == "" || req.Headers[sock.HeaderProjectId] != "" {
+		t.Errorf("not given: %+v", req)
 	}
 	req := apiSent(t, "issue.create", "--title", "Ship", "--project-id", "prj_1", "--environment-id", peerEnvironmentID)
 	if req.Headers[sock.HeaderProjectId] != "prj_1" || req.Headers[sock.HeaderEnvironmentID] != peerEnvironmentID || req.Body != `{"title":"Ship"}` {
@@ -253,11 +253,7 @@ func TestApiOpenReadsForwardWithoutAProjectOrAWidenedSession(t *testing.T) {
 	}
 	run := func(env, id string) map[string]string {
 		_ = os.Remove(h.sock)
-		steps := []*mockStep{ok200(pingReply(true)), ok200(bodies[id])}
-		if env == "" {
-			steps = append([]*mockStep{ok200(localEnvironments)}, steps...)
-		}
-		server := spawnScriptedServer(t, h.sock, steps...)
+		server := spawnScriptedServer(t, h.sock, ok200(pingReply(true)), ok200(bodies[id]))
 		args := []string{"api", id, "--environment-id", peerEnvironmentID}
 		if id == "issue.get" {
 			args = append(args, "--issue-id", "iss_1")
@@ -269,10 +265,10 @@ func TestApiOpenReadsForwardWithoutAProjectOrAWidenedSession(t *testing.T) {
 			out = h.run(t, args, env)
 		}
 		reqs := server.wait(t)
-		if out.Code != 0 || len(reqs) != len(steps) {
+		if out.Code != 0 || len(reqs) != 2 {
 			t.Fatalf("%s %q %+v requests %d", env, id, out, len(reqs))
 		}
-		return reqs[len(reqs)-1].Headers
+		return reqs[1].Headers
 	}
 	for id := range bodies {
 		headers := run("", id)

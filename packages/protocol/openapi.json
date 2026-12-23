@@ -54,7 +54,7 @@
             "name": "vibest-directory",
             "in": "header",
             "required": false,
-            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
+            "description": "The caller's folder, an absolute path as raw UTF-8 bytes, not percent-encoded; a user's call without vibest-project-id is about the project registered for it",
             "schema": {
               "type": "string"
             }
@@ -299,7 +299,7 @@
             "name": "vibest-directory",
             "in": "header",
             "required": false,
-            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
+            "description": "The caller's folder, an absolute path as raw UTF-8 bytes, not percent-encoded; a user's call without vibest-project-id is about the project registered for it",
             "schema": {
               "type": "string"
             }
@@ -508,7 +508,7 @@
             "name": "vibest-directory",
             "in": "header",
             "required": false,
-            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
+            "description": "The caller's folder, an absolute path as raw UTF-8 bytes, not percent-encoded; a user's call without vibest-project-id is about the project registered for it",
             "schema": {
               "type": "string"
             }
@@ -729,7 +729,7 @@
             "name": "vibest-directory",
             "in": "header",
             "required": false,
-            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
+            "description": "The caller's folder, an absolute path as raw UTF-8 bytes, not percent-encoded; a user's call without vibest-project-id is about the project registered for it",
             "schema": {
               "type": "string"
             }
@@ -986,7 +986,7 @@
             "name": "vibest-directory",
             "in": "header",
             "required": false,
-            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
+            "description": "The caller's folder, an absolute path as raw UTF-8 bytes, not percent-encoded; a user's call without vibest-project-id is about the project registered for it",
             "schema": {
               "type": "string"
             }
@@ -1199,7 +1199,7 @@
             "name": "vibest-directory",
             "in": "header",
             "required": false,
-            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
+            "description": "The caller's folder, an absolute path as raw UTF-8 bytes, not percent-encoded; a user's call without vibest-project-id is about the project registered for it",
             "schema": {
               "type": "string"
             }
@@ -1425,7 +1425,7 @@
             "name": "vibest-directory",
             "in": "header",
             "required": false,
-            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
+            "description": "The caller's folder, an absolute path as raw UTF-8 bytes, not percent-encoded; a user's call without vibest-project-id is about the project registered for it",
             "schema": {
               "type": "string"
             }
@@ -1654,7 +1654,7 @@
             "name": "vibest-directory",
             "in": "header",
             "required": false,
-            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
+            "description": "The caller's folder, an absolute path as raw UTF-8 bytes, not percent-encoded; a user's call without vibest-project-id is about the project registered for it",
             "schema": {
               "type": "string"
             }
@@ -1855,7 +1855,7 @@
             "name": "vibest-directory",
             "in": "header",
             "required": false,
-            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
+            "description": "The caller's folder, an absolute path as raw UTF-8 bytes, not percent-encoded; a user's call without vibest-project-id is about the project registered for it",
             "schema": {
               "type": "string"
             }
@@ -2522,7 +2522,7 @@
             "name": "vibest-directory",
             "in": "header",
             "required": false,
-            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
+            "description": "The caller's folder, an absolute path as raw UTF-8 bytes, not percent-encoded; a user's call without vibest-project-id is about the project registered for it",
             "schema": {
               "type": "string"
             }
@@ -2764,7 +2764,7 @@
             "name": "vibest-directory",
             "in": "header",
             "required": false,
-            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
+            "description": "The caller's folder, an absolute path as raw UTF-8 bytes, not percent-encoded; a user's call without vibest-project-id is about the project registered for it",
             "schema": {
               "type": "string"
             }
@@ -3008,7 +3008,7 @@
             "name": "vibest-directory",
             "in": "header",
             "required": false,
-            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
+            "description": "The caller's folder, an absolute path as raw UTF-8 bytes, not percent-encoded; a user's call without vibest-project-id is about the project registered for it",
             "schema": {
               "type": "string"
             }
@@ -3226,7 +3226,7 @@
             "name": "vibest-directory",
             "in": "header",
             "required": false,
-            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
+            "description": "The caller's folder, an absolute path as raw UTF-8 bytes, not percent-encoded; a user's call without vibest-project-id is about the project registered for it",
             "schema": {
               "type": "string"
             }
@@ -3477,7 +3477,7 @@
             "name": "vibest-directory",
             "in": "header",
             "required": false,
-            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
+            "description": "The caller's folder, an absolute path as raw UTF-8 bytes, not percent-encoded; a user's call without vibest-project-id is about the project registered for it",
             "schema": {
               "type": "string"
             }
@@ -3767,7 +3767,7 @@
             "name": "vibest-directory",
             "in": "header",
             "required": false,
-            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
+            "description": "The caller's folder, an absolute path as raw UTF-8 bytes, not percent-encoded; a user's call without vibest-project-id is about the project registered for it",
             "schema": {
               "type": "string"
             }
@@ -4032,7 +4032,7 @@
             "name": "vibest-directory",
             "in": "header",
             "required": false,
-            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
+            "description": "The caller's folder, an absolute path as raw UTF-8 bytes, not percent-encoded; a user's call without vibest-project-id is about the project registered for it",
             "schema": {
               "type": "string"
             }
@@ -4250,7 +4250,7 @@
             "name": "vibest-directory",
             "in": "header",
             "required": false,
-            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
+            "description": "The caller's folder, an absolute path as raw UTF-8 bytes, not percent-encoded; a user's call without vibest-project-id is about the project registered for it",
             "schema": {
               "type": "string"
             }
@@ -4503,7 +4503,7 @@
             "name": "vibest-directory",
             "in": "header",
             "required": false,
-            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
+            "description": "The caller's folder, an absolute path as raw UTF-8 bytes, not percent-encoded; a user's call without vibest-project-id is about the project registered for it",
             "schema": {
               "type": "string"
             }
@@ -4783,7 +4783,7 @@
             "name": "vibest-directory",
             "in": "header",
             "required": false,
-            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
+            "description": "The caller's folder, an absolute path as raw UTF-8 bytes, not percent-encoded; a user's call without vibest-project-id is about the project registered for it",
             "schema": {
               "type": "string"
             }
@@ -5043,7 +5043,7 @@
             "name": "vibest-directory",
             "in": "header",
             "required": false,
-            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
+            "description": "The caller's folder, an absolute path as raw UTF-8 bytes, not percent-encoded; a user's call without vibest-project-id is about the project registered for it",
             "schema": {
               "type": "string"
             }
@@ -5304,7 +5304,7 @@
             "name": "vibest-directory",
             "in": "header",
             "required": false,
-            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
+            "description": "The caller's folder, an absolute path as raw UTF-8 bytes, not percent-encoded; a user's call without vibest-project-id is about the project registered for it",
             "schema": {
               "type": "string"
             }
@@ -5612,7 +5612,7 @@
             "name": "vibest-directory",
             "in": "header",
             "required": false,
-            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
+            "description": "The caller's folder, an absolute path as raw UTF-8 bytes, not percent-encoded; a user's call without vibest-project-id is about the project registered for it",
             "schema": {
               "type": "string"
             }
@@ -5981,7 +5981,7 @@
             "name": "vibest-directory",
             "in": "header",
             "required": false,
-            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
+            "description": "The caller's folder, an absolute path as raw UTF-8 bytes, not percent-encoded; a user's call without vibest-project-id is about the project registered for it",
             "schema": {
               "type": "string"
             }
@@ -6230,7 +6230,7 @@
             "name": "vibest-directory",
             "in": "header",
             "required": false,
-            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
+            "description": "The caller's folder, an absolute path as raw UTF-8 bytes, not percent-encoded; a user's call without vibest-project-id is about the project registered for it",
             "schema": {
               "type": "string"
             }
@@ -6506,7 +6506,7 @@
             "name": "vibest-directory",
             "in": "header",
             "required": false,
-            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
+            "description": "The caller's folder, an absolute path as raw UTF-8 bytes, not percent-encoded; a user's call without vibest-project-id is about the project registered for it",
             "schema": {
               "type": "string"
             }
@@ -6786,7 +6786,7 @@
             "name": "vibest-directory",
             "in": "header",
             "required": false,
-            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
+            "description": "The caller's folder, an absolute path as raw UTF-8 bytes, not percent-encoded; a user's call without vibest-project-id is about the project registered for it",
             "schema": {
               "type": "string"
             }
@@ -7015,7 +7015,7 @@
             "name": "vibest-directory",
             "in": "header",
             "required": false,
-            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
+            "description": "The caller's folder, an absolute path as raw UTF-8 bytes, not percent-encoded; a user's call without vibest-project-id is about the project registered for it",
             "schema": {
               "type": "string"
             }
@@ -7375,7 +7375,7 @@
             "name": "vibest-directory",
             "in": "header",
             "required": false,
-            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
+            "description": "The caller's folder, an absolute path as raw UTF-8 bytes, not percent-encoded; a user's call without vibest-project-id is about the project registered for it",
             "schema": {
               "type": "string"
             }
@@ -7562,7 +7562,7 @@
             "name": "vibest-directory",
             "in": "header",
             "required": false,
-            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
+            "description": "The caller's folder, an absolute path as raw UTF-8 bytes, not percent-encoded; a user's call without vibest-project-id is about the project registered for it",
             "schema": {
               "type": "string"
             }
@@ -7823,7 +7823,7 @@
             "name": "vibest-directory",
             "in": "header",
             "required": false,
-            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
+            "description": "The caller's folder, an absolute path as raw UTF-8 bytes, not percent-encoded; a user's call without vibest-project-id is about the project registered for it",
             "schema": {
               "type": "string"
             }
@@ -8004,7 +8004,7 @@
             "name": "vibest-directory",
             "in": "header",
             "required": false,
-            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
+            "description": "The caller's folder, an absolute path as raw UTF-8 bytes, not percent-encoded; a user's call without vibest-project-id is about the project registered for it",
             "schema": {
               "type": "string"
             }
@@ -8214,7 +8214,7 @@
             "name": "vibest-directory",
             "in": "header",
             "required": false,
-            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
+            "description": "The caller's folder, an absolute path as raw UTF-8 bytes, not percent-encoded; a user's call without vibest-project-id is about the project registered for it",
             "schema": {
               "type": "string"
             }
@@ -8393,7 +8393,7 @@
             "name": "vibest-directory",
             "in": "header",
             "required": false,
-            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
+            "description": "The caller's folder, an absolute path as raw UTF-8 bytes, not percent-encoded; a user's call without vibest-project-id is about the project registered for it",
             "schema": {
               "type": "string"
             }
@@ -8583,7 +8583,7 @@
             "name": "vibest-directory",
             "in": "header",
             "required": false,
-            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
+            "description": "The caller's folder, an absolute path as raw UTF-8 bytes, not percent-encoded; a user's call without vibest-project-id is about the project registered for it",
             "schema": {
               "type": "string"
             }
@@ -8804,7 +8804,7 @@
             "name": "vibest-directory",
             "in": "header",
             "required": false,
-            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
+            "description": "The caller's folder, an absolute path as raw UTF-8 bytes, not percent-encoded; a user's call without vibest-project-id is about the project registered for it",
             "schema": {
               "type": "string"
             }
@@ -9036,7 +9036,7 @@
             "name": "vibest-directory",
             "in": "header",
             "required": false,
-            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
+            "description": "The caller's folder, an absolute path as raw UTF-8 bytes, not percent-encoded; a user's call without vibest-project-id is about the project registered for it",
             "schema": {
               "type": "string"
             }
@@ -9234,7 +9234,7 @@
             "name": "vibest-directory",
             "in": "header",
             "required": false,
-            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
+            "description": "The caller's folder, an absolute path as raw UTF-8 bytes, not percent-encoded; a user's call without vibest-project-id is about the project registered for it",
             "schema": {
               "type": "string"
             }
@@ -9390,7 +9390,7 @@
             "name": "vibest-directory",
             "in": "header",
             "required": false,
-            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
+            "description": "The caller's folder, an absolute path as raw UTF-8 bytes, not percent-encoded; a user's call without vibest-project-id is about the project registered for it",
             "schema": {
               "type": "string"
             }
@@ -9613,7 +9613,7 @@
             "name": "vibest-directory",
             "in": "header",
             "required": false,
-            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
+            "description": "The caller's folder, an absolute path as raw UTF-8 bytes, not percent-encoded; a user's call without vibest-project-id is about the project registered for it",
             "schema": {
               "type": "string"
             }
@@ -9847,7 +9847,7 @@
             "name": "vibest-directory",
             "in": "header",
             "required": false,
-            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
+            "description": "The caller's folder, an absolute path as raw UTF-8 bytes, not percent-encoded; a user's call without vibest-project-id is about the project registered for it",
             "schema": {
               "type": "string"
             }
@@ -10093,7 +10093,7 @@
             "name": "vibest-directory",
             "in": "header",
             "required": false,
-            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
+            "description": "The caller's folder, an absolute path as raw UTF-8 bytes, not percent-encoded; a user's call without vibest-project-id is about the project registered for it",
             "schema": {
               "type": "string"
             }
@@ -10307,7 +10307,7 @@
             "name": "vibest-directory",
             "in": "header",
             "required": false,
-            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
+            "description": "The caller's folder, an absolute path as raw UTF-8 bytes, not percent-encoded; a user's call without vibest-project-id is about the project registered for it",
             "schema": {
               "type": "string"
             }
@@ -10509,7 +10509,7 @@
             "name": "vibest-directory",
             "in": "header",
             "required": false,
-            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
+            "description": "The caller's folder, an absolute path as raw UTF-8 bytes, not percent-encoded; a user's call without vibest-project-id is about the project registered for it",
             "schema": {
               "type": "string"
             }
@@ -10703,7 +10703,7 @@
             "name": "vibest-directory",
             "in": "header",
             "required": false,
-            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
+            "description": "The caller's folder, an absolute path as raw UTF-8 bytes, not percent-encoded; a user's call without vibest-project-id is about the project registered for it",
             "schema": {
               "type": "string"
             }
@@ -10887,7 +10887,7 @@
             "name": "vibest-directory",
             "in": "header",
             "required": false,
-            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
+            "description": "The caller's folder, an absolute path as raw UTF-8 bytes, not percent-encoded; a user's call without vibest-project-id is about the project registered for it",
             "schema": {
               "type": "string"
             }
@@ -11093,7 +11093,7 @@
             "name": "vibest-directory",
             "in": "header",
             "required": false,
-            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
+            "description": "The caller's folder, an absolute path as raw UTF-8 bytes, not percent-encoded; a user's call without vibest-project-id is about the project registered for it",
             "schema": {
               "type": "string"
             }
@@ -11314,7 +11314,7 @@
             "name": "vibest-directory",
             "in": "header",
             "required": false,
-            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
+            "description": "The caller's folder, an absolute path as raw UTF-8 bytes, not percent-encoded; a user's call without vibest-project-id is about the project registered for it",
             "schema": {
               "type": "string"
             }
@@ -11514,7 +11514,7 @@
             "name": "vibest-directory",
             "in": "header",
             "required": false,
-            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
+            "description": "The caller's folder, an absolute path as raw UTF-8 bytes, not percent-encoded; a user's call without vibest-project-id is about the project registered for it",
             "schema": {
               "type": "string"
             }
@@ -11723,7 +11723,7 @@
             "name": "vibest-directory",
             "in": "header",
             "required": false,
-            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
+            "description": "The caller's folder, an absolute path as raw UTF-8 bytes, not percent-encoded; a user's call without vibest-project-id is about the project registered for it",
             "schema": {
               "type": "string"
             }
@@ -11916,7 +11916,7 @@
             "name": "vibest-directory",
             "in": "header",
             "required": false,
-            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
+            "description": "The caller's folder, an absolute path as raw UTF-8 bytes, not percent-encoded; a user's call without vibest-project-id is about the project registered for it",
             "schema": {
               "type": "string"
             }
@@ -12125,7 +12125,7 @@
             "name": "vibest-directory",
             "in": "header",
             "required": false,
-            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
+            "description": "The caller's folder, an absolute path as raw UTF-8 bytes, not percent-encoded; a user's call without vibest-project-id is about the project registered for it",
             "schema": {
               "type": "string"
             }
@@ -12339,7 +12339,7 @@
             "name": "vibest-directory",
             "in": "header",
             "required": false,
-            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
+            "description": "The caller's folder, an absolute path as raw UTF-8 bytes, not percent-encoded; a user's call without vibest-project-id is about the project registered for it",
             "schema": {
               "type": "string"
             }
@@ -12559,7 +12559,7 @@
             "name": "vibest-directory",
             "in": "header",
             "required": false,
-            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
+            "description": "The caller's folder, an absolute path as raw UTF-8 bytes, not percent-encoded; a user's call without vibest-project-id is about the project registered for it",
             "schema": {
               "type": "string"
             }
@@ -12798,7 +12798,7 @@
             "name": "vibest-directory",
             "in": "header",
             "required": false,
-            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
+            "description": "The caller's folder, an absolute path as raw UTF-8 bytes, not percent-encoded; a user's call without vibest-project-id is about the project registered for it",
             "schema": {
               "type": "string"
             }
@@ -13017,7 +13017,7 @@
             "name": "vibest-directory",
             "in": "header",
             "required": false,
-            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
+            "description": "The caller's folder, an absolute path as raw UTF-8 bytes, not percent-encoded; a user's call without vibest-project-id is about the project registered for it",
             "schema": {
               "type": "string"
             }
@@ -13236,7 +13236,7 @@
             "name": "vibest-directory",
             "in": "header",
             "required": false,
-            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
+            "description": "The caller's folder, an absolute path as raw UTF-8 bytes, not percent-encoded; a user's call without vibest-project-id is about the project registered for it",
             "schema": {
               "type": "string"
             }
@@ -13475,7 +13475,7 @@
             "name": "vibest-directory",
             "in": "header",
             "required": false,
-            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
+            "description": "The caller's folder, an absolute path as raw UTF-8 bytes, not percent-encoded; a user's call without vibest-project-id is about the project registered for it",
             "schema": {
               "type": "string"
             }
@@ -13661,7 +13661,7 @@
             "name": "vibest-directory",
             "in": "header",
             "required": false,
-            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
+            "description": "The caller's folder, an absolute path as raw UTF-8 bytes, not percent-encoded; a user's call without vibest-project-id is about the project registered for it",
             "schema": {
               "type": "string"
             }
@@ -13867,7 +13867,7 @@
             "name": "vibest-directory",
             "in": "header",
             "required": false,
-            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
+            "description": "The caller's folder, an absolute path as raw UTF-8 bytes, not percent-encoded; a user's call without vibest-project-id is about the project registered for it",
             "schema": {
               "type": "string"
             }
@@ -14134,7 +14134,7 @@
             "name": "vibest-directory",
             "in": "header",
             "required": false,
-            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
+            "description": "The caller's folder, an absolute path as raw UTF-8 bytes, not percent-encoded; a user's call without vibest-project-id is about the project registered for it",
             "schema": {
               "type": "string"
             }
@@ -14370,7 +14370,7 @@
             "name": "vibest-directory",
             "in": "header",
             "required": false,
-            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
+            "description": "The caller's folder, an absolute path as raw UTF-8 bytes, not percent-encoded; a user's call without vibest-project-id is about the project registered for it",
             "schema": {
               "type": "string"
             }
@@ -14593,7 +14593,7 @@
             "name": "vibest-directory",
             "in": "header",
             "required": false,
-            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
+            "description": "The caller's folder, an absolute path as raw UTF-8 bytes, not percent-encoded; a user's call without vibest-project-id is about the project registered for it",
             "schema": {
               "type": "string"
             }
@@ -14821,7 +14821,7 @@
             "name": "vibest-directory",
             "in": "header",
             "required": false,
-            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
+            "description": "The caller's folder, an absolute path as raw UTF-8 bytes, not percent-encoded; a user's call without vibest-project-id is about the project registered for it",
             "schema": {
               "type": "string"
             }
@@ -15032,7 +15032,7 @@
             "name": "vibest-directory",
             "in": "header",
             "required": false,
-            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
+            "description": "The caller's folder, an absolute path as raw UTF-8 bytes, not percent-encoded; a user's call without vibest-project-id is about the project registered for it",
             "schema": {
               "type": "string"
             }
@@ -15256,7 +15256,7 @@
             "name": "vibest-directory",
             "in": "header",
             "required": false,
-            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
+            "description": "The caller's folder, an absolute path as raw UTF-8 bytes, not percent-encoded; a user's call without vibest-project-id is about the project registered for it",
             "schema": {
               "type": "string"
             }
@@ -15487,7 +15487,7 @@
             "name": "vibest-directory",
             "in": "header",
             "required": false,
-            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
+            "description": "The caller's folder, an absolute path as raw UTF-8 bytes, not percent-encoded; a user's call without vibest-project-id is about the project registered for it",
             "schema": {
               "type": "string"
             }
@@ -15710,7 +15710,7 @@
             "name": "vibest-directory",
             "in": "header",
             "required": false,
-            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
+            "description": "The caller's folder, an absolute path as raw UTF-8 bytes, not percent-encoded; a user's call without vibest-project-id is about the project registered for it",
             "schema": {
               "type": "string"
             }
@@ -15927,7 +15927,7 @@
             "name": "vibest-directory",
             "in": "header",
             "required": false,
-            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
+            "description": "The caller's folder, an absolute path as raw UTF-8 bytes, not percent-encoded; a user's call without vibest-project-id is about the project registered for it",
             "schema": {
               "type": "string"
             }
@@ -16141,7 +16141,7 @@
             "name": "vibest-directory",
             "in": "header",
             "required": false,
-            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
+            "description": "The caller's folder, an absolute path as raw UTF-8 bytes, not percent-encoded; a user's call without vibest-project-id is about the project registered for it",
             "schema": {
               "type": "string"
             }
@@ -16372,7 +16372,7 @@
             "name": "vibest-directory",
             "in": "header",
             "required": false,
-            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
+            "description": "The caller's folder, an absolute path as raw UTF-8 bytes, not percent-encoded; a user's call without vibest-project-id is about the project registered for it",
             "schema": {
               "type": "string"
             }
@@ -16588,7 +16588,7 @@
             "name": "vibest-directory",
             "in": "header",
             "required": false,
-            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
+            "description": "The caller's folder, an absolute path as raw UTF-8 bytes, not percent-encoded; a user's call without vibest-project-id is about the project registered for it",
             "schema": {
               "type": "string"
             }
@@ -16787,7 +16787,7 @@
             "name": "vibest-directory",
             "in": "header",
             "required": false,
-            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
+            "description": "The caller's folder, an absolute path as raw UTF-8 bytes, not percent-encoded; a user's call without vibest-project-id is about the project registered for it",
             "schema": {
               "type": "string"
             }
@@ -16983,7 +16983,7 @@
             "name": "vibest-directory",
             "in": "header",
             "required": false,
-            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
+            "description": "The caller's folder, an absolute path as raw UTF-8 bytes, not percent-encoded; a user's call without vibest-project-id is about the project registered for it",
             "schema": {
               "type": "string"
             }
@@ -17200,7 +17200,7 @@
             "name": "vibest-directory",
             "in": "header",
             "required": false,
-            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
+            "description": "The caller's folder, an absolute path as raw UTF-8 bytes, not percent-encoded; a user's call without vibest-project-id is about the project registered for it",
             "schema": {
               "type": "string"
             }
@@ -17401,7 +17401,7 @@
             "name": "vibest-directory",
             "in": "header",
             "required": false,
-            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
+            "description": "The caller's folder, an absolute path as raw UTF-8 bytes, not percent-encoded; a user's call without vibest-project-id is about the project registered for it",
             "schema": {
               "type": "string"
             }
@@ -17594,7 +17594,7 @@
             "name": "vibest-directory",
             "in": "header",
             "required": false,
-            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
+            "description": "The caller's folder, an absolute path as raw UTF-8 bytes, not percent-encoded; a user's call without vibest-project-id is about the project registered for it",
             "schema": {
               "type": "string"
             }
@@ -17811,7 +17811,7 @@
             "name": "vibest-directory",
             "in": "header",
             "required": false,
-            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
+            "description": "The caller's folder, an absolute path as raw UTF-8 bytes, not percent-encoded; a user's call without vibest-project-id is about the project registered for it",
             "schema": {
               "type": "string"
             }
@@ -18029,7 +18029,7 @@
             "name": "vibest-directory",
             "in": "header",
             "required": false,
-            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
+            "description": "The caller's folder, an absolute path as raw UTF-8 bytes, not percent-encoded; a user's call without vibest-project-id is about the project registered for it",
             "schema": {
               "type": "string"
             }
@@ -18238,7 +18238,7 @@
             "name": "vibest-directory",
             "in": "header",
             "required": false,
-            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
+            "description": "The caller's folder, an absolute path as raw UTF-8 bytes, not percent-encoded; a user's call without vibest-project-id is about the project registered for it",
             "schema": {
               "type": "string"
             }
@@ -18434,7 +18434,7 @@
             "name": "vibest-directory",
             "in": "header",
             "required": false,
-            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
+            "description": "The caller's folder, an absolute path as raw UTF-8 bytes, not percent-encoded; a user's call without vibest-project-id is about the project registered for it",
             "schema": {
               "type": "string"
             }
@@ -18653,7 +18653,7 @@
             "name": "vibest-directory",
             "in": "header",
             "required": false,
-            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
+            "description": "The caller's folder, an absolute path as raw UTF-8 bytes, not percent-encoded; a user's call without vibest-project-id is about the project registered for it",
             "schema": {
               "type": "string"
             }
@@ -18872,7 +18872,7 @@
             "name": "vibest-directory",
             "in": "header",
             "required": false,
-            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
+            "description": "The caller's folder, an absolute path as raw UTF-8 bytes, not percent-encoded; a user's call without vibest-project-id is about the project registered for it",
             "schema": {
               "type": "string"
             }
@@ -19122,7 +19122,7 @@
             "name": "vibest-directory",
             "in": "header",
             "required": false,
-            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
+            "description": "The caller's folder, an absolute path as raw UTF-8 bytes, not percent-encoded; a user's call without vibest-project-id is about the project registered for it",
             "schema": {
               "type": "string"
             }
@@ -19400,7 +19400,7 @@
             "name": "vibest-directory",
             "in": "header",
             "required": false,
-            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
+            "description": "The caller's folder, an absolute path as raw UTF-8 bytes, not percent-encoded; a user's call without vibest-project-id is about the project registered for it",
             "schema": {
               "type": "string"
             }
@@ -19640,7 +19640,7 @@
             "name": "vibest-directory",
             "in": "header",
             "required": false,
-            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
+            "description": "The caller's folder, an absolute path as raw UTF-8 bytes, not percent-encoded; a user's call without vibest-project-id is about the project registered for it",
             "schema": {
               "type": "string"
             }
@@ -19923,7 +19923,7 @@
             "name": "vibest-directory",
             "in": "header",
             "required": false,
-            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
+            "description": "The caller's folder, an absolute path as raw UTF-8 bytes, not percent-encoded; a user's call without vibest-project-id is about the project registered for it",
             "schema": {
               "type": "string"
             }
@@ -20167,7 +20167,7 @@
             "name": "vibest-directory",
             "in": "header",
             "required": false,
-            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
+            "description": "The caller's folder, an absolute path as raw UTF-8 bytes, not percent-encoded; a user's call without vibest-project-id is about the project registered for it",
             "schema": {
               "type": "string"
             }
@@ -20452,7 +20452,7 @@
             "name": "vibest-directory",
             "in": "header",
             "required": false,
-            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
+            "description": "The caller's folder, an absolute path as raw UTF-8 bytes, not percent-encoded; a user's call without vibest-project-id is about the project registered for it",
             "schema": {
               "type": "string"
             }
@@ -20696,7 +20696,7 @@
             "name": "vibest-directory",
             "in": "header",
             "required": false,
-            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
+            "description": "The caller's folder, an absolute path as raw UTF-8 bytes, not percent-encoded; a user's call without vibest-project-id is about the project registered for it",
             "schema": {
               "type": "string"
             }
@@ -20926,7 +20926,7 @@
             "name": "vibest-directory",
             "in": "header",
             "required": false,
-            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
+            "description": "The caller's folder, an absolute path as raw UTF-8 bytes, not percent-encoded; a user's call without vibest-project-id is about the project registered for it",
             "schema": {
               "type": "string"
             }
@@ -21187,7 +21187,7 @@
             "name": "vibest-directory",
             "in": "header",
             "required": false,
-            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
+            "description": "The caller's folder, an absolute path as raw UTF-8 bytes, not percent-encoded; a user's call without vibest-project-id is about the project registered for it",
             "schema": {
               "type": "string"
             }
@@ -21371,7 +21371,7 @@
             "name": "vibest-directory",
             "in": "header",
             "required": false,
-            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
+            "description": "The caller's folder, an absolute path as raw UTF-8 bytes, not percent-encoded; a user's call without vibest-project-id is about the project registered for it",
             "schema": {
               "type": "string"
             }
@@ -21568,7 +21568,7 @@
             "name": "vibest-directory",
             "in": "header",
             "required": false,
-            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
+            "description": "The caller's folder, an absolute path as raw UTF-8 bytes, not percent-encoded; a user's call without vibest-project-id is about the project registered for it",
             "schema": {
               "type": "string"
             }
@@ -21770,7 +21770,7 @@
             "name": "vibest-directory",
             "in": "header",
             "required": false,
-            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
+            "description": "The caller's folder, an absolute path as raw UTF-8 bytes, not percent-encoded; a user's call without vibest-project-id is about the project registered for it",
             "schema": {
               "type": "string"
             }
@@ -21950,7 +21950,7 @@
             "name": "vibest-directory",
             "in": "header",
             "required": false,
-            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
+            "description": "The caller's folder, an absolute path as raw UTF-8 bytes, not percent-encoded; a user's call without vibest-project-id is about the project registered for it",
             "schema": {
               "type": "string"
             }
@@ -22115,7 +22115,7 @@
             "name": "vibest-directory",
             "in": "header",
             "required": false,
-            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
+            "description": "The caller's folder, an absolute path as raw UTF-8 bytes, not percent-encoded; a user's call without vibest-project-id is about the project registered for it",
             "schema": {
               "type": "string"
             }
@@ -22472,7 +22472,7 @@
             "name": "vibest-directory",
             "in": "header",
             "required": false,
-            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
+            "description": "The caller's folder, an absolute path as raw UTF-8 bytes, not percent-encoded; a user's call without vibest-project-id is about the project registered for it",
             "schema": {
               "type": "string"
             }
@@ -22645,7 +22645,7 @@
             "name": "vibest-directory",
             "in": "header",
             "required": false,
-            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
+            "description": "The caller's folder, an absolute path as raw UTF-8 bytes, not percent-encoded; a user's call without vibest-project-id is about the project registered for it",
             "schema": {
               "type": "string"
             }
@@ -22836,7 +22836,7 @@
             "name": "vibest-directory",
             "in": "header",
             "required": false,
-            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
+            "description": "The caller's folder, an absolute path as raw UTF-8 bytes, not percent-encoded; a user's call without vibest-project-id is about the project registered for it",
             "schema": {
               "type": "string"
             }
@@ -22992,7 +22992,7 @@
             "name": "vibest-directory",
             "in": "header",
             "required": false,
-            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
+            "description": "The caller's folder, an absolute path as raw UTF-8 bytes, not percent-encoded; a user's call without vibest-project-id is about the project registered for it",
             "schema": {
               "type": "string"
             }
@@ -23173,7 +23173,7 @@
             "name": "vibest-directory",
             "in": "header",
             "required": false,
-            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
+            "description": "The caller's folder, an absolute path as raw UTF-8 bytes, not percent-encoded; a user's call without vibest-project-id is about the project registered for it",
             "schema": {
               "type": "string"
             }
@@ -23429,7 +23429,7 @@
             "name": "vibest-directory",
             "in": "header",
             "required": false,
-            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
+            "description": "The caller's folder, an absolute path as raw UTF-8 bytes, not percent-encoded; a user's call without vibest-project-id is about the project registered for it",
             "schema": {
               "type": "string"
             }
@@ -23772,7 +23772,7 @@
             "name": "vibest-directory",
             "in": "header",
             "required": false,
-            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
+            "description": "The caller's folder, an absolute path as raw UTF-8 bytes, not percent-encoded; a user's call without vibest-project-id is about the project registered for it",
             "schema": {
               "type": "string"
             }
@@ -23937,7 +23937,7 @@
             "name": "vibest-directory",
             "in": "header",
             "required": false,
-            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
+            "description": "The caller's folder, an absolute path as raw UTF-8 bytes, not percent-encoded; a user's call without vibest-project-id is about the project registered for it",
             "schema": {
               "type": "string"
             }
@@ -24135,7 +24135,7 @@
             "name": "vibest-directory",
             "in": "header",
             "required": false,
-            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
+            "description": "The caller's folder, an absolute path as raw UTF-8 bytes, not percent-encoded; a user's call without vibest-project-id is about the project registered for it",
             "schema": {
               "type": "string"
             }
@@ -24439,7 +24439,7 @@
             "name": "vibest-directory",
             "in": "header",
             "required": false,
-            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
+            "description": "The caller's folder, an absolute path as raw UTF-8 bytes, not percent-encoded; a user's call without vibest-project-id is about the project registered for it",
             "schema": {
               "type": "string"
             }
@@ -27972,7 +27972,7 @@
             "name": "vibest-directory",
             "in": "header",
             "required": false,
-            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
+            "description": "The caller's folder, an absolute path as raw UTF-8 bytes, not percent-encoded; a user's call without vibest-project-id is about the project registered for it",
             "schema": {
               "type": "string"
             }
@@ -28210,7 +28210,7 @@
             "name": "vibest-directory",
             "in": "header",
             "required": false,
-            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
+            "description": "The caller's folder, an absolute path as raw UTF-8 bytes, not percent-encoded; a user's call without vibest-project-id is about the project registered for it",
             "schema": {
               "type": "string"
             }
@@ -28493,7 +28493,7 @@
             "name": "vibest-directory",
             "in": "header",
             "required": false,
-            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
+            "description": "The caller's folder, an absolute path as raw UTF-8 bytes, not percent-encoded; a user's call without vibest-project-id is about the project registered for it",
             "schema": {
               "type": "string"
             }
@@ -28741,7 +28741,7 @@
             "name": "vibest-directory",
             "in": "header",
             "required": false,
-            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
+            "description": "The caller's folder, an absolute path as raw UTF-8 bytes, not percent-encoded; a user's call without vibest-project-id is about the project registered for it",
             "schema": {
               "type": "string"
             }
@@ -28991,7 +28991,7 @@
             "name": "vibest-directory",
             "in": "header",
             "required": false,
-            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
+            "description": "The caller's folder, an absolute path as raw UTF-8 bytes, not percent-encoded; a user's call without vibest-project-id is about the project registered for it",
             "schema": {
               "type": "string"
             }
@@ -29242,7 +29242,7 @@
             "name": "vibest-directory",
             "in": "header",
             "required": false,
-            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
+            "description": "The caller's folder, an absolute path as raw UTF-8 bytes, not percent-encoded; a user's call without vibest-project-id is about the project registered for it",
             "schema": {
               "type": "string"
             }
@@ -29545,7 +29545,7 @@
             "name": "vibest-directory",
             "in": "header",
             "required": false,
-            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
+            "description": "The caller's folder, an absolute path as raw UTF-8 bytes, not percent-encoded; a user's call without vibest-project-id is about the project registered for it",
             "schema": {
               "type": "string"
             }
@@ -29757,7 +29757,7 @@
             "name": "vibest-directory",
             "in": "header",
             "required": false,
-            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
+            "description": "The caller's folder, an absolute path as raw UTF-8 bytes, not percent-encoded; a user's call without vibest-project-id is about the project registered for it",
             "schema": {
               "type": "string"
             }
@@ -29976,7 +29976,7 @@
             "name": "vibest-directory",
             "in": "header",
             "required": false,
-            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
+            "description": "The caller's folder, an absolute path as raw UTF-8 bytes, not percent-encoded; a user's call without vibest-project-id is about the project registered for it",
             "schema": {
               "type": "string"
             }
@@ -30160,7 +30160,7 @@
             "name": "vibest-directory",
             "in": "header",
             "required": false,
-            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
+            "description": "The caller's folder, an absolute path as raw UTF-8 bytes, not percent-encoded; a user's call without vibest-project-id is about the project registered for it",
             "schema": {
               "type": "string"
             }
@@ -30335,7 +30335,7 @@
             "name": "vibest-directory",
             "in": "header",
             "required": false,
-            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
+            "description": "The caller's folder, an absolute path as raw UTF-8 bytes, not percent-encoded; a user's call without vibest-project-id is about the project registered for it",
             "schema": {
               "type": "string"
             }
@@ -30479,7 +30479,7 @@
             "name": "vibest-directory",
             "in": "header",
             "required": false,
-            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
+            "description": "The caller's folder, an absolute path as raw UTF-8 bytes, not percent-encoded; a user's call without vibest-project-id is about the project registered for it",
             "schema": {
               "type": "string"
             }

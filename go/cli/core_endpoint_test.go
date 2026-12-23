@@ -67,24 +67,16 @@ func TestSendRoutesTheBareSelectorAndKeepsTheCallingSession(t *testing.T) {
 
 const localEnvironments = `{"environmentId":"` + localEnvironmentID + `","data":[],"cursor":{},"guests":[]}`
 
-func TestIssueGetInThisEnvironmentKeepsTheCallerProject(t *testing.T) {
-	got := callEndpoint(t, []string{"issue", "get", "1", "--environment", localEnvironmentID}, nil,
-		ok200(localEnvironments), ok200(`{"issue":`+contractJSON(issue())+`,"sessions":[]}`))
-	if got.out.Code != 0 || len(got.requests) != 2 {
-		t.Fatalf("%+v", got)
-	}
-	lookup, get := got.requests[0], got.requests[1]
-	if lookup.Route != "/api/environment" || lookup.Headers[sock.HeaderEnvironmentID] != "" ||
-		get.Route != "/api/issue/1" || get.Headers[sock.HeaderEnvironmentID] != localEnvironmentID || get.Headers[sock.HeaderProjectId] != mockProject {
-		t.Errorf("%+v", got.requests)
-	}
-}
-
-func TestIssueListDoesNotWidenScopeWhenLocalIdentityIsInvalid(t *testing.T) {
-	got := callEndpoint(t, []string{"issue", "ls", "--environment", localEnvironmentID}, nil,
-		malformed("200 OK", `{"environmentId":"invalid","data":[],"cursor":{}}`))
-	if got.out.Code != 1 || !strings.HasPrefix(got.out.Stderr, "InvalidResponse:") || len(got.requests) != 1 || got.requests[0].Route != "/api/environment" {
-		t.Errorf("%+v", got)
+func TestIssueGetSendsTheFolderAndLooksUpNoProject(t *testing.T) {
+	for _, id := range []string{localEnvironmentID, peerEnvironmentID} {
+		got := callEndpoint(t, []string{"issue", "get", "1", "--environment", id}, nil, ok200(`{"issue":`+contractJSON(issue())+`,"sessions":[]}`))
+		if got.out.Code != 0 || len(got.requests) != 1 {
+			t.Fatalf("%+v", got)
+		}
+		get := got.requests[0]
+		if get.Route != "/api/issue/1" || get.Headers[sock.HeaderEnvironmentID] != id || get.Headers[sock.HeaderDirectory] == "" || get.Headers[sock.HeaderProjectId] != "" {
+			t.Errorf("%+v", get)
+		}
 	}
 }
 

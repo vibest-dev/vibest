@@ -2,7 +2,7 @@ import { assert, describe, it } from "@effect/vitest"
 import { twoMachines } from "@vibest/cli/fakes/machines-fakes"
 import { services } from "@vibest/cli/vibestd/platform.bun"
 import { cliHeaders, withHeaders } from "@vibest/client/client"
-import { ENVIRONMENT_ID_HEADER } from "@vibest/schema/headers"
+import { DIRECTORY_HEADER, ENVIRONMENT_ID_HEADER } from "@vibest/schema/headers"
 import { Effect, FileSystem } from "effect"
 
 import { httpRequest } from "./http-fixture.ts"
@@ -22,6 +22,25 @@ describe("only an environment UUID selects a peer", () => {
         yield* fs.writeFileString(`${memory}/test.md`, `${owner.id} ${query} & more`)
         const result = yield* withHeaders(project["project.search"]({ headers: {}, query: { query } }), headers)
         assert.deepStrictEqual(result.data, [`memory/test.md:1: ${owner.id} ${query} & more`])
+      }
+    }).pipe(Effect.scoped, Effect.provide(services)),
+  )
+
+  it.effect("a forwarded call takes no project from its folder, on neither machine", () =>
+    Effect.gen(function* () {
+      const { a, b } = yield* twoMachines()
+
+      const create = (headers: Readonly<Record<string, string>>) =>
+        withHeaders(a.raw["server.issue"]["issue.create"]({ headers: {}, payload: { title: "Ship it" } }), {
+          ...cliHeaders(),
+          ...headers,
+        })
+
+      assert.strictEqual((yield* create({ [DIRECTORY_HEADER]: a.directory })).projectId, a.project)
+
+      for (const directory of [a.directory, b.directory]) {
+        const refused = yield* Effect.flip(create({ [DIRECTORY_HEADER]: directory, [ENVIRONMENT_ID_HEADER]: b.id }))
+        assert.strictEqual(refused._tag, "Forbidden")
       }
     }).pipe(Effect.scoped, Effect.provide(services)),
   )

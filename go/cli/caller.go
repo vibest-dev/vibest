@@ -1,9 +1,7 @@
 package cli
 
 import (
-	"encoding/json"
 	"errors"
-	"net/url"
 	"os"
 	"strings"
 	"syscall"
@@ -62,6 +60,7 @@ func (c CallerContext) headers() sock.Headers {
 			HarnessSession: c.Detected.HarnessSessionID,
 			App:            c.Detected.Host,
 			AppSession:     c.Detected.HostSessionID,
+			Directory:      c.Cwd,
 			EnvironmentID:  valueOr(c.EnvironmentID, ""),
 			UserAgent:      userAgent(),
 			Prefer:         c.prefer(),
@@ -103,6 +102,7 @@ func (c CallerContext) apiHeaders() api.CallerHeaders {
 		headers.HarnessSession = optional(c.Detected.HarnessSessionID)
 		headers.App = optional(c.Detected.Host)
 		headers.AppSession = optional(c.Detected.HostSessionID)
+		headers.Directory = optional(c.Cwd)
 		headers.UserAgent = new(userAgent())
 		headers.Prefer = optional(c.prefer())
 		return headers
@@ -143,55 +143,6 @@ func (c CallerContext) targetsLocal() (bool, error) {
 		return false, errors.New(unexpectedPayload)
 	}
 	return *c.EnvironmentID == environments.EnvironmentID, nil
-}
-
-func (c *CallerContext) locateProject() bool {
-	if c.isSession() || c.ProjectID != nil {
-		return true
-	}
-	local, err := c.targetsLocal()
-	if err != nil {
-		exitWith(err)
-		return false
-	}
-	if !local {
-		return true
-	}
-	found, err := locateProject(c.Cwd)
-	if err != nil {
-		exitWith(err)
-		return false
-	}
-	c.ProjectID = optional(found)
-	return true
-}
-
-func locateProject(directory string) (string, error) {
-	socket := socketPath()
-	user := CallerContext{Cwd: directory}
-	route := api.EndpointProjectLocate.Path + "?directory=" + url.QueryEscape(directory)
-	response, err := sendSocketRequest(socket, user, "GET", route, nil)
-	if isUnreachable(err) {
-		if _, startErr := ensureServer(socket); startErr != nil {
-			return "", startErr
-		}
-		response, err = sendSocketRequest(socket, user, "GET", route, nil)
-	}
-	if err != nil {
-		return "", errors.New(requestErrorLine(err, socket))
-	}
-	if !response.IsSuccess() {
-		apiErr := api.ApiErrorFromResponse(response.Status, response.Body)
-		if apiErr.Tagged != nil && apiErr.Tagged.Tag == "NotInRepository" {
-			return "", nil
-		}
-		return "", errors.New(rawErrorLine(apiErr))
-	}
-	var found api.ProjectLocateResponse
-	if err := json.Unmarshal(response.Body, &found); err != nil {
-		return "", errors.New(malformedResponse)
-	}
-	return found.ProjectId, nil
 }
 
 func currentDirectory() (string, bool) {

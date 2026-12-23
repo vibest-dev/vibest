@@ -72,7 +72,8 @@ export const HEADERS: ReadonlyArray<Header> = [
     grammar: "path",
     forwarded: true,
     tcp: false,
-    description: "The caller's folder as raw UTF-8 bytes, not percent-encoded",
+    description:
+      "The caller's folder, an absolute path as raw UTF-8 bytes, not percent-encoded; a user's call without vibest-project-id is about the project registered for it",
   },
   {
     name: ENVIRONMENT_ID_HEADER,
