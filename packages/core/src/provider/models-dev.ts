@@ -33,6 +33,13 @@ export const RETRY_AFTER = Duration.seconds(30)
 const TYPES = ["chat", "decision", "image", "video", "realtime", "embedding", "transcription"]
 const SUBSCRIPTIONS = ["openai-codex", "openai-chatgpt"]
 
+export const PROVIDER_VARIABLE = /\$\{([^}]+)\}/g
+export const CREDENTIALS_FILE = "GOOGLE_APPLICATION_CREDENTIALS"
+
+const KEY_VARIABLES: ReadonlyMap<string, ReadonlyArray<string>> = new Map([
+  ["google-vertex", ["GOOGLE_VERTEX_API_KEY"]],
+])
+
 export const catalogPath = `/experimental/v2.0/api.json?type=${TYPES.join(",")}&include=${SUBSCRIPTIONS.join(",")}`
 
 export interface DecisionRoute {
@@ -106,9 +113,22 @@ const decisionRoute = (model: typeof SourceModel.Type): DecisionRoute | undefine
   if (chosen === undefined) return undefined
 
   const baseURL =
-    DecisionPackages.BUILDS_OWN_URL.has(chosen.entry) || !chosen.api.base_url ? undefined : chosen.api.base_url
+    DecisionPackages.ADDRESS_SETTINGS.has(chosen.entry) || !chosen.api.base_url ? undefined : chosen.api.base_url
 
   return { package: chosen.entry, baseURL, mediaInput: chosen.api.compatibility?.media_input }
+}
+
+const keyVariables = (env: ReadonlyArray<string>, models: ReadonlyArray<typeof SourceModel.Type>) => {
+  if (env.length < 2) return env
+
+  const inAddress = new Set(
+    models
+      .flatMap((model) => Object.values(model.api))
+      .flatMap((api) => Option.getOrUndefined(decodeApi(api))?.base_url ?? [])
+      .flatMap((address) => Array.from(address.matchAll(PROVIDER_VARIABLE), (match) => match[1])),
+  )
+
+  return env.filter((name) => !inAddress.has(name))
 }
 
 export const normalize = (raw: Readonly<Record<string, Schema.Json>>): Catalog =>
@@ -118,18 +138,18 @@ export const normalize = (raw: Readonly<Record<string, Schema.Json>>): Catalog =
 
       if (provider === undefined || SUBSCRIPTIONS.includes(provider.id)) return []
 
-      const models = Object.values(provider.models).flatMap((entry) => {
-        const model = Option.getOrUndefined(decodeModel(entry))
+      const found = Object.values(provider.models).flatMap((entry) => Option.toArray(decodeModel(entry)))
 
-        if (model === undefined || !TYPES.includes(model.type)) return []
+      const models = found.flatMap((model) => {
+        if (!TYPES.includes(model.type)) return []
         const decision = model.type === "decision" ? decisionRoute(model) : undefined
 
         return [[model.id, { id: model.id, name: model.name, type: model.type, decision }] as const]
       })
 
-      return [
-        [provider.id, { id: provider.id, name: provider.name, env: provider.env, models: new Map(models) }] as const,
-      ]
+      const env = KEY_VARIABLES.get(provider.id) ?? keyVariables(provider.env, found)
+
+      return [[provider.id, { id: provider.id, name: provider.name, env, models: new Map(models) }] as const]
     }),
   )
 

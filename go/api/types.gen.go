@@ -1701,12 +1701,25 @@ func (v *ConnectionCredentialInfoMethod) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
+type ConnectionCredentialInfoExperimental struct {
+	Identity *string `json:"identity,omitzero"`
+}
+
+func (v ConnectionCredentialInfoExperimental) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *ConnectionCredentialInfoExperimental) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
 type ConnectionCredentialInfo struct {
-	Type   string                         `json:"type"`
-	Id     CredentialID                   `json:"id"`
-	Label  string                         `json:"label"`
-	Method ConnectionCredentialInfoMethod `json:"method"`
-	Status *ConnectionStatus              `json:"status,omitzero"`
+	Type         string                                `json:"type"`
+	Id           CredentialID                          `json:"id"`
+	Label        string                                `json:"label"`
+	Method       ConnectionCredentialInfoMethod        `json:"method"`
+	Status       *ConnectionStatus                     `json:"status,omitzero"`
+	Experimental *ConnectionCredentialInfoExperimental `json:"experimental,omitzero"`
 }
 
 func (v ConnectionCredentialInfo) MarshalJSON() ([]byte, error) {
@@ -1745,11 +1758,24 @@ func (v *ConnectionInfoCredentialMethod) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
+type ConnectionInfoCredentialExperimental struct {
+	Identity *string `json:"identity,omitzero"`
+}
+
+func (v ConnectionInfoCredentialExperimental) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *ConnectionInfoCredentialExperimental) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
 type ConnectionInfoCredential struct {
-	Id     CredentialID                   `json:"id"`
-	Label  string                         `json:"label"`
-	Method ConnectionInfoCredentialMethod `json:"method"`
-	Status *ConnectionStatus              `json:"status,omitzero"`
+	Id           CredentialID                          `json:"id"`
+	Label        string                                `json:"label"`
+	Method       ConnectionInfoCredentialMethod        `json:"method"`
+	Status       *ConnectionStatus                     `json:"status,omitzero"`
+	Experimental *ConnectionInfoCredentialExperimental `json:"experimental,omitzero"`
 }
 
 func (v ConnectionInfoCredential) MarshalJSON() ([]byte, error) {
@@ -4309,6 +4335,7 @@ type IntegrationAttemptEncoded struct {
 	Instructions string                        `json:"instructions"`
 	Mode         IntegrationAttemptEncodedMode `json:"mode"`
 	Paste        *bool                         `json:"paste,omitzero"`
+	Notice       *string                       `json:"notice,omitzero"`
 	Time         IntegrationAttemptEncodedTime `json:"time"`
 }
 
@@ -4497,12 +4524,25 @@ func (v *IntegrationExternalMethod) UnmarshalJSON(data []byte) error {
 
 type IntegrationID = string
 
+type IntegrationInfoExperimental struct {
+	Status *ConnectionStatus `json:"status,omitzero"`
+}
+
+func (v IntegrationInfoExperimental) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *IntegrationInfoExperimental) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
 type IntegrationInfo struct {
-	Id          IntegrationID              `json:"id"`
-	Name        string                     `json:"name"`
-	Metadata    map[string]json.RawMessage `json:"metadata,omitzero"`
-	Methods     []IntegrationMethod        `json:"methods"`
-	Connections []ConnectionInfo           `json:"connections"`
+	Id           IntegrationID                `json:"id"`
+	Name         string                       `json:"name"`
+	Metadata     map[string]json.RawMessage   `json:"metadata,omitzero"`
+	Methods      []IntegrationMethod          `json:"methods"`
+	Connections  []ConnectionInfo             `json:"connections"`
+	Experimental *IntegrationInfoExperimental `json:"experimental,omitzero"`
 }
 
 func (v IntegrationInfo) MarshalJSON() ([]byte, error) {
