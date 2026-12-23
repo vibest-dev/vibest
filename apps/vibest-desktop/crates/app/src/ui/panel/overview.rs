@@ -21,6 +21,7 @@ use vibest_state::panel_tabs::PanelTab;
 use super::changes::read::Git;
 use super::open_session;
 use crate::exec::Exec;
+use crate::motion::Rows;
 use crate::store::{ProjectData, Store};
 use crate::style::{
     BODY, CARD_INSET_X, CARD_PART_GAP, CARD_STACK_GAP, INLINE_GAP, INLINE_GAP_TIGHT, INLINE_ICON, META, PANEL_INSET,
@@ -41,6 +42,8 @@ pub struct Overview {
     work: Option<Result<WorkContext, String>>,
     /// Asks git again and again; None while the page is not shown.
     reading: Option<Task<()>>,
+    needs_you: Rows<FocusItem>,
+    to_review: Rows<FocusItem>,
 }
 
 fn focus_card(item: &FocusItem, disconnected: bool, store: &Entity<Store>, cx: &App) -> AnyElement {
@@ -87,23 +90,15 @@ fn focus_card(item: &FocusItem, disconnected: bool, store: &Entity<Store>, cx: &
         .into_any_element()
 }
 
-fn focus_section(
-    title: &str,
-    tone: Hsla,
-    items: &[FocusItem],
-    disconnected: bool,
-    store: &Entity<Store>,
-    cx: &App,
-) -> impl IntoElement + use<> {
-    let cards: Vec<AnyElement> = items
-        .iter()
-        .map(|item| focus_card(item, disconnected, store, cx))
-        .collect();
-    v_flex()
-        .flex_none()
-        .gap(scaled(CARD_STACK_GAP))
-        .child(section_label(title, tone))
-        .children(cards)
+/// The cards under a heading, which goes with the last one.
+fn focus_section(title: &str, tone: Hsla, cards: Vec<Div>) -> Option<Div> {
+    (!cards.is_empty()).then(|| {
+        v_flex()
+            .flex_none()
+            .gap(scaled(CARD_STACK_GAP))
+            .child(section_label(title, tone))
+            .children(cards)
+    })
 }
 
 fn jump(name: &'static str, tab: PanelTab, label: String, store: &Entity<Store>, cx: &App) -> impl IntoElement + use<> {
@@ -269,6 +264,8 @@ impl Overview {
             folder: None,
             work: None,
             reading: None,
+            needs_you: Rows::default(),
+            to_review: Rows::default(),
         };
         overview.follow(cx);
         overview
@@ -310,7 +307,7 @@ impl Overview {
 }
 
 impl Render for Overview {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let p = palette(cx);
         let store = self.store.read(cx);
         let Some(data) = store.project().filter(|data| !data.loading) else {
@@ -324,9 +321,25 @@ impl Render for Overview {
             _ => LOADING,
         };
         let focus = &data.focus;
-        let section = |title: &str, tone: Hsla, items: &[FocusItem]| {
-            (!items.is_empty()).then(|| focus_section(title, tone, items, disconnected, &self.store, cx))
+        let list = store
+            .group()
+            .filter(|_| store.snapshot().state.note.is_empty())
+            .map(|group| group.key.clone());
+        let cards = |rows: &mut Rows<FocusItem>, items: &[FocusItem]| -> Vec<Div> {
+            rows.follow(
+                list.clone(),
+                items.iter().map(|item| (item.id.clone(), item.clone())),
+                cx,
+            )
+            .iter()
+            .map(|row| {
+                let card = focus_card(&row.item, disconnected, &self.store, cx);
+                row.draw(CARD_STACK_GAP, card, window, cx)
+            })
+            .collect()
         };
+        let needs_you = cards(&mut self.needs_you, &focus.needs_you);
+        let to_review = cards(&mut self.to_review, &focus.to_review);
         v_flex()
             .id("overview")
             .flex_1()
@@ -345,8 +358,8 @@ impl Render for Overview {
                         .child(focus.headline.clone()),
                 )
             })
-            .children(section("Waiting for you", color(p.blocked), &focus.needs_you))
-            .children(section("Ready to review", color(p.done), &focus.to_review))
+            .children(focus_section("Waiting for you", color(p.blocked), needs_you))
+            .children(focus_section("Ready to review", color(p.done), to_review))
             .child(elsewhere(focus.working.len(), data.open_issues, &self.store, cx))
             .into_any_element()
     }

@@ -1,13 +1,16 @@
 //! What moves in the window.
 
+use std::sync::Arc;
+
 use gpui_kit::base::Root;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{AppContext as _, Entity, Pixels, TestAppContext, WindowHandle, px};
+use vibest_desktop::live::Snapshot;
 use vibest_desktop::store::{PanelMode, Store};
 use vibest_desktop::style::{EDGE, GAP};
 use vibest_state::panel_tabs::PanelTab;
 
-use crate::{frame, open_window, snapshot_of};
+use crate::{click, frame, groups_of, open_window, snapshot_of, tab};
 
 fn open(cx: &mut TestAppContext) -> (WindowHandle<Root>, Entity<Store>) {
     let shown = open_window(cx, snapshot_of("machines"));
@@ -73,4 +76,61 @@ fn the_sidebar_and_the_panel_slide_and_turn_round_on_their_way(cx: &mut TestAppC
         assert!(window.try_find("panel-edge").is_none())
     })
     .unwrap();
+}
+
+#[gpui_kit::test]
+fn an_agent_comes_and_goes_in_its_place_and_is_there_at_once_after_a_reconnect(cx: &mut TestAppContext) {
+    let there = snapshot_of("focus");
+    let groups = groups_of(&there);
+    let (group, agent, top) = groups
+        .iter()
+        .find_map(|group| {
+            let agent = group.sessions.iter().find(|each| each.session.title == "Reviewer")?;
+            let top = group
+                .tops
+                .iter()
+                .find(|top| Some(top.id()) == agent.parent.as_deref())?;
+            Some((group, agent, top))
+        })
+        .unwrap();
+    let mut without = Snapshot::clone(&there);
+    without.state.sessions.retain(|session| session.id() != agent.id());
+    let mut lost = without.clone();
+    lost.state.note = "Reconnecting…".into();
+
+    let (window, store) = open_window(cx, there.clone());
+    click(cx, window, format!("project-{}", group.key));
+    click(cx, window, tab(top));
+    click(cx, window, "tab-agents");
+    cx.update(|cx| cx.set_reduce_motion(false));
+    frame(cx, window);
+    let card = format!("agent-{}", agent.key());
+    let drawn = |cx: &mut TestAppContext| {
+        cx.update_window(window.into(), |_, window, cx| {
+            window.render_frame(cx);
+            window.try_find(card.clone()).is_some()
+        })
+        .unwrap()
+    };
+    let show = |cx: &mut TestAppContext, snapshot: &Snapshot| {
+        let snapshot = Arc::new(snapshot.clone());
+        store.update(cx, |store, cx| store.set(snapshot, cx));
+    };
+    assert!(drawn(cx));
+
+    show(cx, &without);
+    frames(cx, window, 2);
+    assert!(drawn(cx), "it is on its way out");
+    frames(cx, window, 5);
+    assert!(!drawn(cx));
+
+    show(cx, &there);
+    assert!(!drawn(cx), "it has not begun to come in");
+    frames(cx, window, 6);
+    assert!(drawn(cx));
+
+    show(cx, &lost);
+    assert!(!drawn(cx));
+    show(cx, &there);
+    assert!(drawn(cx));
 }

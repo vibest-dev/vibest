@@ -10,13 +10,14 @@ use gpui_kit::{
 use vibest_api::types::IssueInfo;
 use vibest_state::focus::{AgentCard, first_branch};
 use vibest_state::groups::ProjectGroup;
-use vibest_state::model::{is_busy, relative_time, shown_status, status_label};
+use vibest_state::model::{AgentStatus, Session, is_busy, relative_time, shown_status, status_label};
 use vibest_state::panel_data::{environment_note, project_offline_environments};
 use vibest_state::panel_tabs::PanelTab;
 
 use super::open_session;
 use crate::live::now;
 use crate::model::label_of;
+use crate::motion::Rows;
 use crate::store::Store;
 use crate::style::{
     BODY, CARD_INSET_X, CARD_PART_GAP, CARD_STACK_GAP, INLINE_GAP, INLINE_GAP_TIGHT, META, PANEL_INSET, RADIUS_SMALL,
@@ -24,7 +25,7 @@ use crate::style::{
 };
 use crate::theme::Palette;
 use crate::ui::Slot;
-use crate::ui::parts::{card, color, harness_tile, hover_fill, id, status_icon, tone};
+use crate::ui::parts::{card, color, harness_tile, hover_fill, id, status_icon, tone, working_mark};
 
 const AGENT_TILE: f32 = 20.;
 const TAG_ICON: f32 = 12.;
@@ -33,6 +34,7 @@ pub const VIEW: Slot = Some(|store, _, cx| cx.new(|cx| Agents::new(store, cx)).i
 
 pub struct Agents {
     store: Entity<Store>,
+    rows: Rows<AgentCard>,
 }
 
 fn card_attribute(text: impl Into<String>, p: &Palette) -> Div {
@@ -106,10 +108,12 @@ fn agent_card(item: &AgentCard, group: &ProjectGroup, store: &Entity<Store>, cx:
                 .children(item.role.clone().map(|role| card_attribute(role, p)))
                 .child(div().flex_1())
                 .child(
-                    div()
+                    h_flex()
                         .flex_none()
+                        .gap(scaled(INLINE_GAP_TIGHT))
                         .text_size(scaled(META))
                         .text_color(tone(status, cx))
+                        .when(status == AgentStatus::Working, |word| word.child(working_mark(p)))
                         .child(status_label(status)),
                 )
                 .child(
@@ -164,20 +168,31 @@ fn panel_note(note: &str, p: &Palette) -> Div {
 impl Agents {
     pub fn new(store: Entity<Store>, cx: &mut Context<Self>) -> Self {
         cx.observe(&store, |_, _, cx| cx.notify()).detach();
-        Self { store }
+        Self {
+            store,
+            rows: Rows::default(),
+        }
     }
 }
 
 impl Render for Agents {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let p = palette(cx);
         let store = self.store.read(cx);
         let state = &store.snapshot().state;
-        let (cards, offline): (Vec<AnyElement>, Vec<String>) = match store.group().zip(store.project()) {
+        let (cards, offline): (Vec<Div>, Vec<String>) = match store.group().zip(store.project()) {
             Some((group, data)) => (
-                data.agents
+                self.rows
+                    .follow(
+                        store.session().filter(|_| state.note.is_empty()).map(Session::key),
+                        data.agents.iter().map(|item| (item.session.key(), item.clone())),
+                        cx,
+                    )
                     .iter()
-                    .map(|item| agent_card(item, group, &self.store, cx))
+                    .map(|row| {
+                        let card = agent_card(&row.item, group, &self.store, cx);
+                        row.draw(CARD_STACK_GAP, card, window, cx)
+                    })
                     .collect(),
                 project_offline_environments(group, &state.environments)
                     .into_iter()

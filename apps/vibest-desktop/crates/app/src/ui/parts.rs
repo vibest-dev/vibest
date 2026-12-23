@@ -2,6 +2,7 @@
 //! card.ts, mark-tile.ts, tool-tile.ts).
 
 use std::cell::Cell;
+use std::f32::consts::TAU;
 use std::path::Path;
 use std::rc::Rc;
 
@@ -12,9 +13,10 @@ use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::component::{Icon, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
-    AnyElement, App, AppContext as _, Bounds, BoxShadow, Context, Div, ElementId, Empty, FontWeight, Hsla,
-    InteractiveElement, IntoElement, MouseButton, ParentElement, Pixels, RenderOnce, ScrollHandle, SharedString, Size,
-    Stateful, StatefulInteractiveElement, Styled, Window, WindowControlArea, div, img, percentage, px, white,
+    Animation, AnimationExt as _, AnyElement, App, AppContext as _, Bounds, BoxShadow, Context, Div, ElementId, Empty,
+    FontWeight, Hsla, InteractiveElement, IntoElement, MouseButton, ParentElement, Pixels, RenderOnce, ScrollHandle,
+    SharedString, Size, Stateful, StatefulInteractiveElement, Styled, Window, WindowControlArea, div, img, percentage,
+    px, white,
 };
 use vibest_api::types::{EnvironmentInfoKind, IssueStatus};
 use vibest_state::file_meta::{FileVisualKind, file_visual};
@@ -375,6 +377,26 @@ impl Reveal {
             }
         }
     }
+}
+
+/// Beside what works: nine dots and a wave that runs through them. They stand still with "Reduce motion".
+pub fn working_mark(p: &Palette) -> impl IntoElement + use<> {
+    let tone = color(p.working);
+    let dot = move |at: f32, place: usize| {
+        let wave = ((at - place as f32 / 5.) * TAU).cos();
+        div().size(scaled(2.)).rounded_full().bg(tone.opacity(0.6 + 0.4 * wave))
+    };
+    v_flex().flex_none().gap(scaled(1.)).with_animation(
+        "working",
+        Animation::new(motion::SPINNER_TURN).repeat_synced().with_steps(12),
+        move |mark, at| {
+            mark.children((0..3).map(|row| {
+                h_flex()
+                    .gap(scaled(1.))
+                    .children((0..3).map(|column| dot(at, row + column)))
+            }))
+        },
+    )
 }
 
 /// The colour a status is drawn in (STATUS_TONE).

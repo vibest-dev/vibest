@@ -1,10 +1,15 @@
 //! How long the window's parts move, and along which curve. GPUI Kit shows the end at once when the system asks for
 //! reduced motion.
 
-use std::time::Duration;
+use std::cell::Cell;
+use std::rc::Rc;
+use std::time::{Duration, Instant};
 
-use gpui_kit::base::motion::{Easing, Spring, Transition, TransitionId, spring};
-use gpui_kit::{App, Window};
+use gpui_kit::base::ElementExt as _;
+use gpui_kit::base::motion::{Easing, MotionReveal, Spring, Transition, TransitionId, spring};
+use gpui_kit::{AnyElement, App, Div, IntoElement, ParentElement, Pixels, SharedString, Styled, Window, div};
+
+use crate::style::scaled;
 
 /// Colours, and text that takes another's place.
 pub const FAST: Duration = Duration::from_millis(120);
@@ -42,4 +47,109 @@ pub fn opened(pane: impl Into<TransitionId>, open: bool, window: &mut Window, cx
 /// A way to a new place that takes this long.
 pub fn glide(time: Duration) -> Transition {
     Transition::new(time).easing(GLIDE)
+}
+
+#[derive(Clone, Copy)]
+enum Way {
+    In,
+    Out,
+}
+
+/// The rows of a list. One that comes or goes while the list is looked at opens or closes in its place.
+pub struct Rows<T> {
+    list: Option<String>,
+    rows: Vec<Row<T>>,
+}
+
+pub struct Row<T> {
+    key: String,
+    pub item: T,
+    /// Its height when it last stood.
+    height: Rc<Cell<Pixels>>,
+    /// Which way it is on, and when it gets there.
+    moving: Option<(Way, Instant)>,
+}
+
+impl<T> Default for Rows<T> {
+    fn default() -> Self {
+        Self {
+            list: None,
+            rows: vec![],
+        }
+    }
+}
+
+impl<T> Rows<T> {
+    /// Takes the items there are now, each with its key. `list` names what they belong to: the rows of another list, and
+    /// those after a None, which is a list that is not known just now, are there at once.
+    pub fn follow(
+        &mut self,
+        list: Option<String>,
+        items: impl IntoIterator<Item = (String, T)>,
+        cx: &App,
+    ) -> &[Row<T>] {
+        let now = cx.background_executor().now();
+        let moves = list.is_some() && self.list == list && !cx.reduce_motion();
+        self.list = list;
+        let mut before: Vec<Option<Row<T>>> = std::mem::take(&mut self.rows).into_iter().map(Some).collect();
+        for (key, item) in items {
+            let known = before
+                .iter_mut()
+                .find(|row| row.as_ref().is_some_and(|row| row.key == key))
+                .and_then(Option::take);
+            let (height, moving) = match known {
+                Some(row) => match row.moving {
+                    Some((Way::Out, _)) => (row.height, Some((Way::In, now + BASE))),
+                    moving => (row.height, moving.filter(|(_, end)| *end > now)),
+                },
+                None => (Rc::default(), Some((Way::In, now + BASE))),
+            };
+            self.rows.push(Row {
+                key,
+                item,
+                height,
+                moving: moving.filter(|_| moves),
+            });
+        }
+        for (at, row) in before.into_iter().enumerate().filter(|_| moves) {
+            let Some(row) = row else { continue };
+            let end = match row.moving {
+                Some((Way::Out, end)) => end,
+                _ => now + BASE,
+            };
+            if end > now {
+                let moving = Some((Way::Out, end));
+                self.rows.insert(at.min(self.rows.len()), Row { moving, ..row });
+            }
+        }
+        &self.rows
+    }
+}
+
+impl<T> Row<T> {
+    /// Draws the row in a list that leaves `gap` between its rows.
+    pub fn draw(&self, gap: f32, row: AnyElement, window: &Window, cx: &App) -> Div {
+        let place = div().flex_none().w_full();
+        let Some((way, end)) = self.moving else {
+            let height = self.height.clone();
+            return place
+                .on_prepaint(move |bounds, _, _| height.set(bounds.size.height))
+                .child(row);
+        };
+        window.request_animation_frame();
+        let left = end.saturating_duration_since(cx.background_executor().now());
+        let gone = left.as_secs_f32() / BASE.as_secs_f32();
+        let open = match way {
+            Way::In => ENTER.sample(1. - gone),
+            Way::Out => 1. - EXIT.sample(1. - gone),
+        };
+        let place = place.opacity(open).mb(scaled(-gap * (1. - open)));
+        match way {
+            Way::In => {
+                let name = SharedString::from(format!("comes-{}", self.key));
+                place.child(MotionReveal::new(name, open, row))
+            }
+            Way::Out => place.h(self.height.get() * open).overflow_hidden().child(row),
+        }
+    }
 }
