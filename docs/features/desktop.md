@@ -51,8 +51,9 @@ pane to move it: near a side of another pane it goes there, in the middle the tw
 for a while. A pane goes when its terminal ends, and the tab goes on with the ones that are left. The arrangement is there
 again at the next start.
 
-A relative path in a terminal opens from the folder the terminal is in at that moment. Without a herdr-core, or with one
-that is too old, the pane says so and gives the command that helps, with a button that copies it; the app runs no
+A relative path in a terminal opens from the folder the terminal is in at that moment. The address of another session's
+terminal, such as `t7`, opens a look into that session when it is clicked with Command. Without a herdr-core, or with
+one that is too old, the pane says so and gives the command that helps, with a button that copies it; the app runs no
 installer itself.
 
 ## Sidebar

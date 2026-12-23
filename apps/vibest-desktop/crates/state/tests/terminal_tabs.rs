@@ -56,11 +56,12 @@ fn listed(environment_id: &str, address: &str, title: &str) -> LiveTerminal {
         project_key: "shop".into(),
         terminal_id: address.into(),
         title: title.into(),
+        session_id: None,
     }
 }
 
 #[test]
-fn a_projects_terminals_are_the_live_ones_without_a_session() {
+fn a_projects_terminals_are_the_live_ones_and_name_the_session_started_in_them() {
     let mut session = labels(SHOP);
     session["vibest.session"] = "ses_1".into();
     let mut finished = record("t4", 4, labels(SHOP));
@@ -77,6 +78,10 @@ fn a_projects_terminals_are_the_live_ones_without_a_session() {
     assert_eq!(
         terminals.in_projects(&shop()),
         [
+            LiveTerminal {
+                session_id: Some("ses_1".into()),
+                ..listed("here", "t2", "")
+            },
             listed("here", "t3", "Terminal 1"),
             listed("there", "studio/t1", "Terminal 2")
         ]
