@@ -251,6 +251,7 @@ describe.skipIf(!hosted)("Turns against real Git, in a temporary folder on hoste
       const w = yield* world
       const turns = yield* Turns.Service
       w.link("data", "elsewhere")
+      w.link("lib", "elsewhere")
       w.put("logs/old.txt", "old\n")
       w.put("plan", "a file\n")
 
@@ -262,10 +263,18 @@ describe.skipIf(!hosted)("Turns against real Git, in a temporary folder on hoste
         w.put("logs", "ignored\n")
         w.remove("plan")
         w.put("plan/a.md", "saved\n")
+        w.remove("lib")
+        w.git("init", "--quiet", "lib")
+        w.put("lib/a.txt", "cloned\n")
+        w.git("-C", "lib", "add", "--all")
+        w.git("-C", "lib", "commit", "--quiet", "--message=cloned")
+        w.put("lib/a.txt", "edited\n")
       })
 
       const asked = yield* turns.restore(S, turn, false)
       const restored = yield* turns.restore(S, turn, true)
+      assert.strictEqual(w.read("lib/a.txt"), "edited\n")
+      assert.strictEqual(w.git("-C", "lib", "log", "--format=%s"), "cloned")
       assert.deepStrictEqual(names(restored), [".gitignore", "plan", "plan/a.md"])
       assert.deepStrictEqual(asked.files, restored.files)
       assert.strictEqual(w.read("data/cache.db"), "ignored\n")
