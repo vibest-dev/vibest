@@ -30,15 +30,7 @@ The daily experience, which every part of this document serves:
   and optionally mirroring terminals. herdr is the first implementation, not a dependency of the core.
 - **Harness adapters** are built in and hold every per-CLI difference (§8). The rest of vibest is harness-neutral.
 
-Reference implementations:
-
-- **OpenCode V2** (`anomalyco/opencode` at `f0944f0`, 2026-10-30): vibest borrows its code architecture, Effect
-  patterns, and plugin API, and its split of **domain in the core, implementation and rules in plugins**. It
-  does not borrow the coding-agent domain (tool permissions, models and providers, message parts, token accounting,
-  compaction, fork, revert) or the vocabulary: the CLI agent owns its conversation.
-- **omac** (`iamdin/pi-orchestrator`): the predecessor. Where its implementation is good, vibest copies the code
-  and refactors it into vibest's model (D12): protocol, server, delivery, cleanup, integrations, guard.
-- The orchestrator survey in `~/ObsidianVault/CLI-Agent-Orchestration-Research/` (§1).
+The code structure follows OpenCode V2.
 
 ## 0. Fixed decisions
 
@@ -49,13 +41,12 @@ Reference implementations:
 | D3  | The unit of work is the vibest **session** (`ses_`): one instance of an agent definition, with a stable id and one continuous conversation, started by `vibest run` or bare `vibest` and ended only by `vibest archive`. The harness session underneath it (the carrier) can be replaced with `vibest handoff` while the id and the conversation stay. The core defines no orchestration patterns and no roles. Every session is controlled by the session (or the user) that started it. A flow over several subagents is a skill the entry session follows; there is no workflow engine or program controller. A plugin never starts a session or hands one off. |
 | D4  | `vibest` runs inside a Project directory and starts an entry session in the current terminal; `--continue` and `--resume <id>` reopen an earlier one, and a Project may have several. `vibest run` starts subagents, and any session can run it (a terminal that is not a session is refused): a subagent may start its own subagents. A result reaches the creator only when the subagent sends it with `vibest send`.                                                                                                                                                                                                                                            |
 | D5  | Plugins follow OpenCode V2: `{ id, effect }` or `{ id, setup }` with Promises.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
-| D6  | Products are composed per host from shared packages; hosts are fully isolated (no shared vibestd, database, or sessions). The Herdr TUI product comes first; the herdr-core desktop application comes after the base capabilities.                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| D6  | Products are composed per host from shared packages; hosts are fully isolated (no shared vibestd, database, or sessions).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | D7  | Environment and multi-repository Project dimensions exist from the first commit; one environment and one repository are special cases. Several repositories are composed by copying them into one directory, never by symlinks (Node and other toolchains break on symlinked folders).                                                                                                                                                                                                                                                                                                                                                                             |
 | D8  | In scope now: delegation (entry session and subagents); the `pipeline` skill (plan → implement → review → pull request); running sessions in other environments (one owner per session, §12); handing a session off to another harness, provider or model. Other multi-agent flows are added later as skills, without core changes. Out of scope: DynamicWorkflow and any workflow engine, work-item intake, several accounts per CLI (each CLI's own login is its one Subscription for now).                                                                                                                                                                      |
 | D9  | Names are spelled out (`repository`, never `repo`).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 | D10 | vibest keeps a **Subscription** (login and usage limits) per harness, provider and machine where the CLI can report one, and hands the current set to plugins in `session.start.before`, where they can route new sessions ([§9](#9-harness-choice)). After a usage limit the creator agent or the user decides; vibest never switches on its own. vibest does not read a harness token or call a usage API, so a harness that offers no limits keeps an empty list (unknown, not full). Where the readings come from is in [subscriptions.md](subscriptions.md).                                                                                                  |
 | D11 | Information comes through the best channel each CLI offers: hooks forward events and results where a CLI has them; an agent's own `vibest send` carries what it decides to say; reading the screen is last.                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
-| D12 | Where omac's implementation is good, vibest copies its code and tests and refactors them instead of designing again.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | D13 | The engine knows one kind of session, described by an agent definition (§1). The code has no branch on one: how agents work together is their prompts, the skills and plugin policy.                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | D14 | vibest is not bound to herdr. Core, schema, protocol, server, clients and harness integrations use the [runtime port](runtime-port.md#3-the-interface), not herdr types or SDKs. Core routes by runtime id and treats the [`TerminalTarget`](../../packages/schema/src/terminal.ts) as opaque. Supporting another terminal product requires a plugin, not a core change.                                                                                                                                                                                                                                                                                           |
 
@@ -64,20 +55,7 @@ Reference implementations:
 vibest is an engine that runs many CLI agents side by side, in terminals you can watch and step into. How those agents
 work together is agent definitions, skills and plugins, never a branch in the core.
 
-The survey groups orchestrators by the unit above a single agent. All of them need only "start an agent, prompt
-it, see it go idle, read its result, message it"; they differ in that upper unit and in who decides the next
-step. vibest gives every type the same engine:
-
-| Type                         | Examples                                                                                | Unit above the agent | In vibest                                                              |
-| ---------------------------- | --------------------------------------------------------------------------------------- | -------------------- | ---------------------------------------------------------------------- |
-| A. Direct launch             | Paseo, hcom, DMux, Autonomous Harness                                                   | none                 | a root session that starts no others                                   |
-| B. Entry session with a team | CAO, OpenRig, Shogun, oh-my-claudecode, ClawTeam, Squad, Paradev MCP, WSP               | a team               | the daily experience above, nested leads included                      |
-| C. Work-item driven          | Gas Town, Cyrus, Machinist, Emdash, Orchestrator.inc, Kandev, Cezar                     | issue or card        | out of scope: work-item intake is a plugin or an outside client        |
-| D. Workflow / pipeline       | CAO workflows, Prowl, herdr-orch, obra, Fusion, Raven, Cotal Lang, pi-dynamic-workflows | workflow run         | a skill; no engine                                                     |
-| E. Message mesh              | hcom, Agmsg, Cotal, Block Buzz, herdr-msg, Concord                                      | channel              | peers: linked sessions that `send` to each other                       |
-| F. Racing / best-of-N        | Orca, Uzi, Pragma, Claudexor                                                            | attempt group        | fan-out: one parent runs N sessions and compares; gathering is a skill |
-
-What the engine decides for all of them:
+What the engine decides:
 
 - **One kind of session**, described by an [`AgentDefinition`](../../packages/plugin/src/domain.ts). Definitions come from
   vibest's builtin plugins and the user's [agent files](../features/sessions.md#s60-agents-from-files).
@@ -254,16 +232,8 @@ A rule is an ordinary plugin on one hook (§7), installed in the vibest home.
 - The vibestd identity is the first root, so a malformed identity file stops vibestd before the database is opened.
 - There is one scope, vibestd's: plugins and catalogs are the same for every Project.
 
-**Effect dependencies and tests (decision, rollout pending).** Keep decisions pure and test them directly. In every
-Effect module, take side-effecting dependencies through `Context.Service`. Wire live host Layers only at the
-application boundary, never inside a method or as an implicit fallback.
-
-- For a unit test, compile the module under test with existing fake Layers for its dependencies. For a caller of
-  `Git.Service`, supply `FakeGit.layers` and state the repository facts in memory.
-- To test an adapter, keep it and fake the next service down. Test `Git.layer` with a fake `ChildProcessSpawner`
-  and in-memory files, not real Git. Unit tests must not use ambient host services, even in a temporary directory.
-- Use a real host service only in an isolated integration test on hosted CI, and only for a regression the test
-  catches and the fakes miss.
+Effect dependencies and unit tests follow the [Effect](../../.agents/rules/effect.md) and
+[testing](../../.agents/rules/testing.md) rules.
 
 ## 6. Persistence and events
 
@@ -332,7 +302,8 @@ id. Each CLI runs as installed on the machine, with its own login.
   override the same variable from the caller's `--env`; `VIBEST_*` overrides `--env` too.
 - **An interrupt goes the way the definition says:** through the integration when it can end the turn itself, else by keys.
 - **The CLI's own subagents are not sessions.** Their events are ignored.
-- **Models are listed from the user's home**, not the caller's directory, since a worktree may be gone by then.
+- **Models are listed from the user's home**, not the caller's directory, since a worktree may be gone by then; a
+  repository's own harness settings are not read.
 
 What each CLI needs is in [harnesses](../features/harnesses.md) and beside its integration:
 [Claude Code](../../packages/harness-claude/README.md), [Pi](../../packages/harness-pi/README.md),
@@ -371,7 +342,7 @@ creator gets one notice with the reset time when it is known, and the creator or
 
 ## 11. Herdr TUI surface
 
-The Herdr TUI product shows vibest state in herdr through herdr's own APIs; what those can do is in
+The Herdr TUI product shows vibest state in herdr through herdr's own APIs; how vibest drives them is in
 [herdr-surface.md](herdr-surface.md).
 
 - The runtime's `present` reports the agent, harness and title of a pane, and the Project's name and live session count for
@@ -408,8 +379,7 @@ packaging, launchers and update checks in [distribution.md](distribution.md).
 
 ## 14. Home layout
 
-`~/.vibest` (or `VIBEST_HOME`) already holds data from an earlier project (`logs/`, `pty/`, `storage/`); vibest never touches
-those. The vibest install itself is not here ([distribution](distribution.md)). Its own entries
+The vibest install itself is not in `~/.vibest` (or `VIBEST_HOME`) ([distribution](distribution.md)). Its entries
 ([`Layout`](../../packages/schema/src/layout.ts)):
 
 | Entry                                            | What it is, and who writes it                                                                                            |
@@ -436,7 +406,3 @@ those. The vibest install itself is not here ([distribution](distribution.md)). 
   and in the worktree, so a copy never shows up as an untracked change.
 - **A multi-repository Project holds independent copies**: no shared git objects, the source's branch and origin, and no
   uncommitted changes. Deleting or moving the source does not break it.
-
-## 17. Open questions
-
-- The single herdr agent view: how vibest shares it with other herdr plugins.

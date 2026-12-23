@@ -4,9 +4,9 @@ Status: vibestd keeps an append-only log of facts (the `event` table) and an ope
 file, `vibest.db`. Events are defined with `Event.durable` and `Event.ephemeral` (`packages/schema/src/event.ts` and domain
 modules `project-event.ts`, `session-event.ts`, `process-event.ts`, `environment-event.ts`, plus the durable manifest in
 `durable-event-manifest.ts`); `packages/core/src/bus.ts` appends durable facts and the projectors of
-`packages/core/src/project/projector.ts`, `session/projector.ts` and `remote/projector.ts`, each registered with
+`packages/core/src/project/projector.ts`, `session/projector.ts`, `remote/projector.ts`, `issue/projector.ts` and `attention/projector.ts`, each registered with
 `bus.project`, turn each into its read-model rows; a replay reaching a fact type with no registered projector fails. The domain stores
-(`ProjectStore`, `SessionStore`, `InboxStore`, `RemoteStore`, built on top of `packages/core/src/database/database.ts`) answer their callers from the read model and change nothing but by
+(`ProjectStore`, `SessionStore`, `InboxStore`, `RemoteStore`, `IssueStore`, `AttentionStore`, built on top of `packages/core/src/database/database.ts`) answer their callers from the read model and change nothing but by
 appending facts.
 
 - `event`: the log. Each row is one durable fact of one aggregate: `id` (`evt_` and an ascending OpenCode `Identifier`, minted by the Bus),
@@ -19,13 +19,13 @@ appending facts.
 - Aggregates: a `session` (`sessionId`: every `session.*` and `process.*` fact, including `session.execution.*` and
   `session.inbox.*`), a `project` (`projectId`: `project.*`), and a peer (`environmentId`: new `environment.*`
   and `remote.*` facts, including `remote.outbox.*`). Historical facts retain their original aggregate keys. The aggregate field is defined by
-  `durable: { aggregate: "<field>", version: 1 }` on `Event.durable`.
+  `durable: { aggregate: "<field>", version: <n> }` on `Event.durable`.
 - `kv`: `event_log` identifies the ledger. The separate `environment_id` pins the owning environment’s UUID.
 - `migration`: the ids of the incremental schema migrations applied to this file.
-- The read model, one purpose per table: `project`, `project_repository`, `session`, `session_edge`, `process` (one harness
+- The read model, one purpose per table: `project`, `project_repository`, `session`, `session_edge`, `unresolved_edge`, `process` (one harness
   run of a session), `execution` (one input a session handled until it ended), `inbox` (text for a session, and whether it
   was delivered), `environment` (saved destinations), `guest` (environments an
-  invite code lets connect here), `remote` (incoming peers), `outbox` (return messages and notices).
+  invite code lets connect here), `remote` (incoming peers), `outbox` (return messages and notices), `issue`, `attention`.
 
 ## Rules
 
@@ -45,7 +45,7 @@ appending facts.
   No worktree table: a session records its directory. A directory under `~/.vibest/worktrees` or the `worktree.directory` parent set in vibest.json is one vibest made; a name is reserved by
   an atomic `mkdir`. It can be removed when no other live session uses the same directory, then after the lsof and git
   checks.
-- Replies and messages reach the database through vibestd, never through files: there is no `results/` or `reports/`.
+- Replies and messages reach the database through vibestd, never through files.
 - Engine telemetry (lock waits, retries, hook timings) goes to logs and OpenTelemetry, not the event log.
 - Leases, running work and per-session locks are memory only (see Memory).
 - An agent's prompt comes from its agent definition in configuration (which may also choose a harness and model, and
@@ -54,8 +54,7 @@ appending facts.
 - Ids follow OpenCode's `Identifier` (packages/schema/src/identifier.ts): a three-letter prefix, `_`, 12 hex digits of
   `time * 0x1000 + counter` (inverted for descending ids) and 14 random base62 characters. Sessions are `ses_`
   (descending, so the newest sorts first), events `evt_`, automations `aut_`, projects `prj_`, issues `iss_` and attention items `att_` (ascending). People and JSON see the
-  full session id; every command that takes one takes it or a unique prefix that starts with `ses_`. The herdr agent
-  of a session is `s-` and its id (herdr names are at most 32 characters). A project is still found by its directory,
+  full session id; every command that takes one takes it or a unique prefix that starts with `ses_`. A project is still found by its directory,
   not by OpenCode's grouping by git remote.
 
 ## Projects
@@ -181,11 +180,11 @@ domain modules (`project-event.ts`, `session-event.ts`, `process-event.ts`, `env
 the field lists, and are registered in `packages/schema/src/durable-event-manifest.ts`. The public event set
 (`PublicEvents`) is what a plugin's `event.subscribe` and the durable facts on the HTTP event stream get: each entry is a stored definition, or a view of one
 (`Event.omit`) that leaves out fields describing how vibest works inside (`origin`, `messageId`, `runtime`, `processId`,
-`transferId`, `routing` on `session.created` and `session.handoff.done`, and `target` on `environment.added`). A plugin has no replacement for those fields: it is not sent `session.updated` or `environment.updated`, it has no `environment.list`, and its `session.list` and `session.get` omit `routing`. The HTTP stream's row views still carry the current session and environment rows, including `routing` and `target` where the row has them; a row is not a replay of the omitted fact. The stored
+`senderExecutionId`, `transferId`, `runProjectId`, `routing` on `session.created` and `session.handoff.done`, and `target` on `environment.added`). A plugin has no replacement for those fields: it is not sent `session.updated` or `environment.updated`, it has no `environment.list`, and its `session.list` and `session.get` omit `routing`. The HTTP stream's row views still carry the current session and environment rows, including `routing` and `target` where the row has them; a row is not a replay of the omitted fact. The stored
 definition, its earlier codecs and its projector keep those fields, the session and environment rows still store them, and `experimental.session.log` still returns the
 stored JSON. `toPublic` projects that view once, naming the fact `eventId` and its time `createdAt`. The plugin API and the durable facts on the HTTP event stream both use that projection; the HTTP envelope also carries the source `environmentId`, distinct from any environment named inside `data`. The bus, the log, the history read and the upgrade codecs keep `id` and `created`. The
 others are internal bookkeeping and transport. Each
-durable definition carries `durable: { aggregate: "<field>", version: 1 }` (stored as `versionedType = "<name>.<version>"`)
+durable definition carries `durable: { aggregate: "<field>", version: <n> }` (stored as `versionedType = "<name>.<version>"`)
 and a `schema`. `Bus.publish` reads `aggregate_id` from `data[def.durable.aggregate]` — every entity id
 (`projectId`, `sessionId`, `processId`, `messageId`, `environmentId`) is explicit inside `data`. A key marked optional is absent,
 never null, and a string key that is present is never empty. Encoding and decoding refuse keys a definition does not have,
@@ -255,7 +254,7 @@ manifest round-trips.
 
 ## Database engine and domain stores
 
-- `packages/core/src/database/` holds the pure domain-agnostic SQLite and event log engine (`Database.Service` in `database.ts`, `schema.sql.ts`, `rows.ts`, `event-log.ts`, and `migration.ts` + `migration/`). Domain read-model queries and mutations live in independent `Context.Service` stores (`ProjectStore`, `SessionStore`, `InboxStore`, `RemoteStore`) inside `packages/core/src/<domain>/{sql*.ts,store.ts}`, sharing one SQLite connection via `Database.Service` and running writes inside `bus.transaction`. The session row
+- `packages/core/src/database/` holds the pure domain-agnostic SQLite and event log engine (`Database.Service` in `database.ts`, `schema.sql.ts`, `rows.ts`, `event-log.ts`, and `migration.ts` + `migration/`). Domain read-model queries and mutations live in independent `Context.Service` stores (`ProjectStore`, `SessionStore`, `InboxStore`, `RemoteStore`, `IssueStore`, `AttentionStore`) inside `packages/core/src/<domain>/{sql*.ts,store.ts}`, sharing one SQLite connection via `Database.Service` and running writes inside `bus.transaction`. The session row
   callers read (`SessionRow`) is built from the read model plus live in-memory state (`SessionLive`). It carries `endedAt`, `parentId`, the current `process`, the `openExecution` (outcome null) and the `lastExecution` (the most recently ended one); a
   session with neither never ran an execution.
 - Writes go through intent methods, one per fact: `startProcess` opens a process, except that it reuses a live process
@@ -320,7 +319,7 @@ manifest round-trips.
   registers or comes back): inbox `WHERE status = 'pending'` through `inbox_status`; the cost does not grow with history. Nothing scans on an interval.
 - Open execution of a session: `execution_open`. Live process and pid: `session.process_id`, or `process_live`.
 - Session by terminal: `process_terminal`, joined to `session.process_id`.
-- Stopping for an update: live sessions (`session_live`), their live process, compare the integration. Order:
+- Stopping for an update: live sessions (`session_live`), their live process. Order:
   SIGTERM, then one transaction writes an open execution `interrupted`, `process.ended` (restart) and, only when an
   execution was open, a `CONTINUE` inbox row, which Dispatch resumes as a new `process.started` on the same harness session. A refused SIGTERM writes nothing.
 - Waiting to start: local sessions not archived with pending input and no live process, by `created_at`
@@ -330,10 +329,9 @@ manifest round-trips.
 
 ## Memory
 
-- One-shot timer (engine): a session's missed-execution check. Lost with the process; the start-up reconcile stands
-  in for it.
-- Live status: from the integration's events (working between `session.execution.started` and a terminal execution event, plus `blocked`), and
-  from the runtime only for a harness with no integration.
+- One-shot timers (engine): a session's missed-execution, claim and launch checks. Lost with the process; the start-up
+  reconcile stands in for them.
+- Live status: what the runtime last reported for the terminal (`agentStatus`).
 - On start, a `delivering` row (a hand-over that started and was not confirmed) stays `delivering`. It is not
   delivered again, it is not recorded as a failure, and it does not keep vibestd from stopping: the result is
   unknown. A claim found at start ends in a `not_started` execution that holds it, with a notice.

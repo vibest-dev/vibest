@@ -1,17 +1,17 @@
 # Logging
 
-What `vibestd.log` is for, what goes in it and how the file stays bounded. The model follows OpenCode
-(`packages/util/src/observability/logging.ts`); the departures are listed at the end.
+What `vibestd.log` is for, what goes in it and how the file stays bounded
+(`packages/util/src/observability/logging.ts`).
 
 ## What a line is for
 
 The log is read afterwards, by a person or an agent, to work out why vibestd did or did not do something. A line
 earns its place only when it answers a question that reader will ask and that the event log, the read model or a
-command (`vibest ls`, `vibest result`, `vibest events`, `vibest doctor`) cannot answer. So the log keeps:
+command (`vibest ls`, `vibest result`, `vibest doctor`) cannot answer. So the log keeps:
 
 - the start and stop of vibestd: `vibestd <version> listening on <socket>` with its pid, `shutdown started` with
   the cause, and the `vibestd metrics` summary at the end; every line carries the run id of the process that wrote it;
-- decisions with their reason that leave no fact: a hook result vibestd ignored (`execution end <id> (<harness>,
+- decisions with their reason: each execution end, with its status or `ignored` (`execution end <id> (<harness>,
   <status> ignored)`), a plugin hook that refused or crashed, a plugin disabled, a reconcile and how many sessions
   it found, an environment link changing state;
 - HTTP answers and failed exits are different lines. `errorResponseLogger` (`packages/server/src/server.ts`, Effect's `HttpMiddleware.logger`, also the TCP listener) disables itself only for a normal response below 400. A normal response of 400 or more is `Sent HTTP response` with `http.method`, `http.url` and `http.status`, and that line has no cause. A failed exit is not that line and is not turned off by the below-400 switch: the logger writes the cause, unless the exit is only the client aborting, with the same http fields.
@@ -35,8 +35,7 @@ request started or succeeded.
 The log never holds message text, prompt text, terminal content, model output, tokens or secret values. A line that
 needs to point at content carries ids and sizes; `vibest read <id>` reads a terminal and `vibest result <id>` a
 reply. Request payloads and schema decoding reasons are not logged (the caller receives the reason), and the stderr
-of an MCP server is kept in memory for its connection error only. The existing redaction of secrets in harness and
-MCP output stays.
+of an MCP server is kept in memory for its connection error only.
 
 ## Request counts
 
@@ -54,20 +53,11 @@ structured fields, spans and annotations; the hook writes `run=hook`. vibestd's 
 appends it as soon as it can (lines logged together go out in one write), with no timer while nothing is logged; a
 reader may still see a event a moment before the line about it.
 
-The file is bounded by compacting it in place, never by renaming: each process that opens the file logger trims at
-once and then every hour. A trim takes the lock directory `vibestd.log.trim` (`mkdir` is atomic), skips when another
+The file is bounded by compacting it in place, never by renaming: each process that opens the file logger trims
+before the first line it writes, then before the first write after each hour. A trim takes the lock directory `vibestd.log.trim` (`mkdir` is atomic), skips when another
 process holds it, removes a lock older than five minutes for the next round, and, when the file is over 10 MiB,
 copies the tail from the first line boundary of the last 5 MiB to the start and truncates. Writers keep their
 append descriptors on the same inode; a batch another process appends between the last read and the truncate can
 be lost.
 
 The threshold is `INFO` and has no setting.
-
-## Departures from OpenCode
-
-- The size is 10 MiB trimmed to 5 MiB, not 50 MiB to 25 MiB: only vibestd writes lines at volume and, without request
-  lines, an idle hour writes a few kilobytes.
-- One file per vibest home, `vibestd.log`, not one per channel under a log directory: the vibest home is already the
-  unit of isolation (E2E gives each run its own).
-- The run id is eight hex digits from Effect's `Random` instead of a sliced UUID, so tests can seed it.
-- `vibest harness hook` is Go and appends its own logfmt line instead of using the Effect logger.
