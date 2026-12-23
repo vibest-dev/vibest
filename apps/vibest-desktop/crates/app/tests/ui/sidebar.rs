@@ -2,8 +2,8 @@
 
 use std::sync::Arc;
 
-use gpui_kit::TestAppContext;
 use gpui_kit::test::TestWindowExt;
+use gpui_kit::{AppContext as _, TestAppContext};
 use vibest_api::types::EnvironmentInfoStatus;
 use vibest_desktop::live::Snapshot;
 use vibest_desktop::store::Page;

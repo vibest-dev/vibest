@@ -2,8 +2,8 @@
 
 use std::sync::Arc;
 
-use gpui_kit::TestAppContext;
 use gpui_kit::test::TestWindowExt;
+use gpui_kit::{AppContext as _, TestAppContext};
 use serde_json::json;
 use vibest_api::Target;
 use vibest_api::types::EnvironmentInfoStatus;

@@ -145,11 +145,12 @@ jobs:
   # checks out the Ghostty submodule, which crates/ghostty-sys builds with Zig, at the version Ghostty's build.zig.zon
   # asks for. Only main saves the cache of the registry and target, Zig's cache in it; a pull request restores it. The
   # checked out files are newer than any cached build, so ghostty-sys always asks Zig again, and a cache of another Zig or
-  # Ghostty is safe to start from. The release build is left out of a pull request.
+  # Ghostty is safe to start from. The release build is left out of a pull request. A pull request into feat/desktop-app
+  # runs on Apple silicon, which builds from nothing faster than Intel builds from the cache; it goes with that branch.
   desktop:
     needs: changes
     if: needs.changes.outputs.desktop != 'false'
-    runs-on: macos-26-intel
+    runs-on: ${{ github.base_ref == 'feat/desktop-app' && 'macos-26' || 'macos-26-intel' }}
     timeout-minutes: 60
     env:
       ZIG_VERSION: 0.16.0

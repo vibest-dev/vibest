@@ -11,7 +11,7 @@ use fake_core::FakeCore;
 use gpui_kit::base::Root;
 use gpui_kit::component::{Theme, ThemeMode};
 use gpui_kit::test::TestWindowExt;
-use gpui_kit::{TestAppContext, Window, WindowHandle, px, size};
+use gpui_kit::{AppContext as _, TestAppContext, Window, WindowHandle, px, size};
 use serde_json::{Value, json};
 use vibest_api::types::EnvironmentInfoStatus;
 use vibest_desktop::live::{RETRY, Snapshot};
