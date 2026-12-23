@@ -39,6 +39,8 @@ pub const MONO: &str = "Geist Mono";
 /// The terminal's text size and weight, herdr-app's defaults.
 pub const TERMINAL: f32 = 14.;
 pub const TERMINAL_WEIGHT: FontWeight = FontWeight::MEDIUM;
+/// The file of MONO at TERMINAL_WEIGHT, for its line height and underline: CoreText does not find a bundled font by name.
+pub const MONO_FILE: &[u8] = include_bytes!("../assets/fonts/GeistMono-Medium.ttf");
 
 pub fn color(c: Rgba) -> Hsla {
     rgba(c.0).into()
