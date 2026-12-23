@@ -513,7 +513,7 @@ const checks: ReadonlyArray<Check> = [
       "a client that follows a real Claude (fake model) gets the answer while it is written and then the sign that the transcript has it, and the transcript does; vibest.guard refuses a call in the same session",
     run: (w, evidence) =>
       statusCore(w, evidence, "S97", "claude", async ({ env, model, worker }) => {
-        const folder = path.join(env.HOME, ".claude")
+        const folder = path.join(w.root, "home/.claude")
         await fs.cp(w.config.claude, folder, { recursive: true })
         const claude = await worker("claude", ["--env", "CLAUDE_CONFIG_DIR=" + folder])
         const written = path.join(w.root, "written")
