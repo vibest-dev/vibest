@@ -7512,7 +7512,7 @@
         ]
       }
     },
-    "/api/experimental/session/{sessionId}/execution/{executionId}/restore": {
+    "/api/experimental/session/{sessionId}/restore": {
       "post": {
         "tags": [
           "session"
@@ -7526,14 +7526,6 @@
               "type": "string",
               "pattern": "^ses_[0-9A-Za-z]{1,26}$",
               "description": "A session id (ses_…), or a unique prefix of one"
-            },
-            "required": true
-          },
-          {
-            "name": "executionId",
-            "in": "path",
-            "schema": {
-              "type": "string"
             },
             "required": true
           },
@@ -7754,7 +7746,7 @@
             }
           }
         },
-        "description": "Later turns are undone too. Commits, the branch, the index and files Git ignores stay as they are. Refused while the session is in a turn, when another session worked in the folder since, and, without yes, when files changed outside the session's turns since.",
+        "description": "Later turns are undone too. Without executionId the files return to what they were before the last going back. Commits, the branch and the index stay as they are, and so does a file that is not in the saved states, such as one Git ignores. Refused while the session is in a turn, when another session worked in the folder since, and, without yes, when it would undo changes made outside the session's turns since.",
         "summary": "Put the files of a session's folder back to before a turn",
         "requestBody": {
           "content": {
@@ -7770,7 +7762,7 @@
         "x-cli": {
           "command": "turn restore",
           "brief": "Put a session's files back to before a turn",
-          "about": "Put the files of the session's folder back to what they were before a turn; later turns are undone too. Commits, the branch, the index and files Git ignores stay as they are. The agent is not told",
+          "about": "Put the files of the session's folder back to what they were before a turn; later turns are undone too. Without a turn, return the files to what they were before you went back. Commits, the branch, the index and files Git ignores stay as they are. The agent is not told",
           "args": [
             "sessionId",
             "executionId"
@@ -7782,11 +7774,11 @@
             },
             "executionId": {
               "name": "turn",
-              "help": "A turn's executionId, from vibest turn ls",
+              "help": "A turn's executionId, from vibest turn ls; without it, return from the last going back",
               "integer": true
             },
             "yes": {
-              "help": "Go back even when files changed outside the session's turns since, and lose those changes",
+              "help": "Go back even when it undoes changes made outside the session's turns",
               "default": false
             }
           },
@@ -42124,6 +42116,9 @@
                   "-Infinity",
                   "NaN"
                 ]
+              },
+              {
+                "type": "null"
               }
             ]
           },
@@ -42190,6 +42185,9 @@
                   "-Infinity",
                   "NaN"
                 ]
+              },
+              {
+                "type": "null"
               }
             ]
           }
@@ -42293,6 +42291,9 @@
                   "-Infinity",
                   "NaN"
                 ]
+              },
+              {
+                "type": "null"
               }
             ]
           },
@@ -42301,18 +42302,52 @@
             "items": {
               "type": "string"
             }
+          },
+          "undo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "allOf": [
+              {
+                "description": "The command that returns the files to what they were before going back; null when they are that"
+              }
+            ]
           }
         },
         "required": [
           "sessionId",
           "executionId",
-          "files"
+          "files",
+          "undo"
         ],
         "additionalProperties": false
       },
       "TurnRestoreInput": {
         "type": "object",
         "properties": {
+          "executionId": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "Infinity",
+                  "-Infinity",
+                  "NaN"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "yes": {
             "anyOf": [
               {

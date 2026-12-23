@@ -51,8 +51,8 @@ var EndpointExperimentalServerConcurrency = Endpoint{ID: "experimental.server.co
 var EndpointExperimentalServerRequests = Endpoint{ID: "experimental.server.requests", Method: "GET", Path: "/api/experimental/server/requests", SSE: false, JSON: true}
 var EndpointExperimentalSessionTurns = Endpoint{ID: "experimental.session.turns", Method: "GET", Path: "/api/experimental/session/{sessionId}/execution", SSE: false, JSON: true}
 var EndpointExperimentalSessionTurnDiff = Endpoint{ID: "experimental.session.turnDiff", Method: "GET", Path: "/api/experimental/session/{sessionId}/execution/{executionId}/diff", SSE: false, JSON: true}
-var EndpointExperimentalSessionTurnRestore = Endpoint{ID: "experimental.session.turnRestore", Method: "POST", Path: "/api/experimental/session/{sessionId}/execution/{executionId}/restore", SSE: false, JSON: true}
 var EndpointExperimentalSessionLog = Endpoint{ID: "experimental.session.log", Method: "GET", Path: "/api/experimental/session/{sessionId}/log", SSE: false, JSON: true}
+var EndpointExperimentalSessionTurnRestore = Endpoint{ID: "experimental.session.turnRestore", Method: "POST", Path: "/api/experimental/session/{sessionId}/restore", SSE: false, JSON: true}
 var EndpointExperimentalSessionTranscript = Endpoint{ID: "experimental.session.transcript", Method: "GET", Path: "/api/experimental/session/{sessionId}/transcript", SSE: false, JSON: true}
 var EndpointExperimentalUsageList = Endpoint{ID: "experimental.usage.list", Method: "GET", Path: "/api/experimental/usage", SSE: false, JSON: true}
 var EndpointFsFind = Endpoint{ID: "fs.find", Method: "GET", Path: "/api/fs/find", SSE: false, JSON: true}
@@ -175,8 +175,8 @@ var AllEndpoints = []Endpoint{
 	EndpointExperimentalServerRequests,
 	EndpointExperimentalSessionTurns,
 	EndpointExperimentalSessionTurnDiff,
-	EndpointExperimentalSessionTurnRestore,
 	EndpointExperimentalSessionLog,
+	EndpointExperimentalSessionTurnRestore,
 	EndpointExperimentalSessionTranscript,
 	EndpointExperimentalUsageList,
 	EndpointFsFind,
@@ -295,8 +295,8 @@ var RouteExperimentalServerConcurrency = Route[ExperimentalServerConcurrencyResp
 var RouteExperimentalServerRequests = Route[ExperimentalServerRequestsResponse]{EndpointExperimentalServerRequests}
 var RouteExperimentalSessionTurns = Route[ExperimentalSessionTurnsResponse]{EndpointExperimentalSessionTurns}
 var RouteExperimentalSessionTurnDiff = Route[ExperimentalSessionTurnDiffResponse]{EndpointExperimentalSessionTurnDiff}
-var RouteExperimentalSessionTurnRestore = Route[ExperimentalSessionTurnRestoreResponse]{EndpointExperimentalSessionTurnRestore}
 var RouteExperimentalSessionLog = Route[ExperimentalSessionLogResponse]{EndpointExperimentalSessionLog}
+var RouteExperimentalSessionTurnRestore = Route[ExperimentalSessionTurnRestoreResponse]{EndpointExperimentalSessionTurnRestore}
 var RouteExperimentalSessionTranscript = Route[ExperimentalSessionTranscriptResponse]{EndpointExperimentalSessionTranscript}
 var RouteExperimentalUsageList = Route[ExperimentalUsageListResponse]{EndpointExperimentalUsageList}
 var RouteFsFind = Route[FsFindResponse]{EndpointFsFind}
@@ -441,10 +441,10 @@ func DecodeAnswer(id string, data []byte) (bool, error) {
 		return true, RouteExperimentalSessionTurns.Decode(data)
 	case "experimental.session.turnDiff":
 		return true, RouteExperimentalSessionTurnDiff.Decode(data)
-	case "experimental.session.turnRestore":
-		return true, RouteExperimentalSessionTurnRestore.Decode(data)
 	case "experimental.session.log":
 		return true, RouteExperimentalSessionLog.Decode(data)
+	case "experimental.session.turnRestore":
+		return true, RouteExperimentalSessionTurnRestore.Decode(data)
 	case "experimental.session.transcript":
 		return true, RouteExperimentalSessionTranscript.Decode(data)
 	case "experimental.usage.list":
@@ -8330,7 +8330,8 @@ func (v *TurnPage) UnmarshalJSON(data []byte) error {
 }
 
 type TurnRestoreInput struct {
-	Yes *bool `json:"yes,omitzero"`
+	ExecutionId *Float `json:"executionId,omitzero"`
+	Yes         *bool  `json:"yes,omitzero"`
 }
 
 func (v TurnRestoreInput) MarshalJSON() ([]byte, error) {
@@ -8360,7 +8361,7 @@ type TurnRestoreRefusedEncoded struct {
 	Action      *string                         `json:"action,omitzero"`
 	ActionBy    *ErrorActionBy                  `json:"actionBy,omitzero"`
 	SessionId   string                          `json:"sessionId"`
-	ExecutionId Float                           `json:"executionId"`
+	ExecutionId *Float                          `json:"executionId" vibest:"nullable"`
 	Reason      TurnRestoreRefusedEncodedReason `json:"reason"`
 	SessionIds  []string                        `json:"sessionIds"`
 	Files       []string                        `json:"files"`
@@ -8376,8 +8377,9 @@ func (v *TurnRestoreRefusedEncoded) UnmarshalJSON(data []byte) error {
 
 type TurnRestored struct {
 	SessionId   string   `json:"sessionId"`
-	ExecutionId Float    `json:"executionId"`
+	ExecutionId *Float   `json:"executionId" vibest:"nullable"`
 	Files       []string `json:"files"`
+	Undo        *string  `json:"undo" vibest:"nullable"`
 }
 
 func (v TurnRestored) MarshalJSON() ([]byte, error) {
@@ -8394,7 +8396,7 @@ type TurnUnavailableEncoded struct {
 	Action      *string        `json:"action,omitzero"`
 	ActionBy    *ErrorActionBy `json:"actionBy,omitzero"`
 	SessionId   string         `json:"sessionId"`
-	ExecutionId Float          `json:"executionId"`
+	ExecutionId *Float         `json:"executionId" vibest:"nullable"`
 }
 
 func (v TurnUnavailableEncoded) MarshalJSON() ([]byte, error) {
@@ -11368,10 +11370,6 @@ type ExperimentalSessionTurnsResponse = TurnPage
 
 type ExperimentalSessionTurnDiffResponse = TurnDiffPage
 
-type ExperimentalSessionTurnRestoreRequest = TurnRestoreInput
-
-type ExperimentalSessionTurnRestoreResponse = TurnRestored
-
 type ExperimentalSessionLogQuery struct {
 	After *string `json:"after,omitzero"`
 	Limit *string `json:"limit,omitzero"`
@@ -11386,6 +11384,10 @@ func (v *ExperimentalSessionLogQuery) UnmarshalJSON(data []byte) error {
 }
 
 type ExperimentalSessionLogResponse = SessionLog
+
+type ExperimentalSessionTurnRestoreRequest = TurnRestoreInput
+
+type ExperimentalSessionTurnRestoreResponse = TurnRestored
 
 type ExperimentalSessionTranscriptQuery struct {
 	Before *string `json:"before,omitzero"`
