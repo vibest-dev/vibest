@@ -3,6 +3,8 @@
 #[path = "../../terminal/tests/fake_core/mod.rs"]
 mod fake_core;
 
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use fake_core::FakeCore;
@@ -153,6 +155,62 @@ fn a_resized_pane_resizes_the_terminal_and_a_closed_one_detaches(cx: &mut TestAp
     cx.run_until_parked();
     cx.update(|_, _| {});
     assert!(next(&core, hc::CLOSE).is_empty());
+}
+
+#[gpui_kit::test]
+fn a_pane_that_goes_while_its_terminal_attaches_leaves_no_viewer(cx: &mut TestAppContext) {
+    cx.executor().allow_parking();
+    let asked = Arc::new(AtomicBool::new(false));
+    let seen = asked.clone();
+    let (core, fake) = FakeCore::open(&[], move |_| {
+        seen.store(true, Ordering::Relaxed);
+        Ok(json!({"channel": CHANNEL}))
+    });
+    cx.update(|cx| {
+        gpui_kit::init(cx);
+        terminal::init(cx);
+    });
+    let (pane, cx) = cx.add_window_view(|_, _| Pane(None));
+    pane.update(cx, |pane, cx| {
+        let view =
+            |cx: &mut Context<TerminalView>| TerminalView::attach_with_mode(core, "t1".into(), (80, 24), true, cx);
+        pane.0 = Some(cx.new(view));
+        cx.notify();
+    });
+    while !asked.load(Ordering::Relaxed) {
+        assert!(cx.executor().tick(), "the view never asks for its terminal");
+    }
+    pane.update(cx, |pane, cx| {
+        pane.0 = None;
+        cx.notify();
+    });
+    cx.run_until_parked();
+    assert!(next(&fake, hc::CLOSE).is_empty());
+}
+
+#[gpui_kit::test]
+fn the_last_screen_stays_until_the_terminal_is_back(cx: &mut TestAppContext) {
+    let (core, pane, cx) = attached(cx);
+    let view = pane.read_with(cx, |pane, _| pane.0.clone().unwrap());
+    let shows =
+        |cx: &mut VisualTestContext, text: &str| view.read_with(cx, |view, _| first_row(view).starts_with(text));
+    let lost = |cx: &mut VisualTestContext| view.read_with(cx, |view, _| view.lost);
+    core.send(CHANNEL, hc::DATA, b"before");
+    until(cx, |cx| shows(cx, "before"));
+    drop(core);
+    until(cx, lost);
+
+    let refusal = json!({"code": -32000, "message": "mini is away", "data": {"kind": "unavailable"}});
+    let (away, _fake) = FakeCore::open(&[], move |_| Err(refusal.clone()));
+    view.update(cx, |view, cx| view.reattach(away, cx));
+    until(cx, lost);
+    assert!(shows(cx, "before"));
+
+    let (back, fake) = FakeCore::open(&[], |_| Ok(json!({"channel": CHANNEL})));
+    view.update(cx, |view, cx| view.reattach(back, cx));
+    until(cx, |cx| view.read_with(cx, |view, _| view.is_attached()));
+    fake.send(CHANNEL, hc::DATA, b"after");
+    until(cx, |cx| shows(cx, "after"));
 }
 
 #[gpui_kit::test]

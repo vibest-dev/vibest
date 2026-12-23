@@ -21,7 +21,7 @@ use gpui_kit::component::input::InputState;
 use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
-    AnyElement, AppContext as _, Context, Entity, InteractiveElement, IntoElement, ParentElement, Render, Styled,
+    AnyElement, App, AppContext as _, Context, Entity, InteractiveElement, IntoElement, ParentElement, Render, Styled,
     Subscription, Window, div, px,
 };
 use tokio::sync::watch;
@@ -121,8 +121,8 @@ pub struct Desktop {
     sessions: HashMap<String, String>,
     screen: Screen,
     cores: Cores,
-    /// The selected session's terminal, while herdr-core runs it here.
-    terminal: Option<Entity<LiveTerminal>>,
+    /// The terminal of each session shown so far, by session key, until its tab goes. Hidden ones stay attached.
+    terminals: HashMap<String, Entity<LiveTerminal>>,
     /// A session was just chosen: its terminal takes the keyboard.
     focus_terminal: bool,
     panel_open: bool,
@@ -163,7 +163,7 @@ impl Desktop {
             sessions: HashMap::new(),
             screen: Screen::default(),
             cores,
-            terminal: None,
+            terminals: HashMap::new(),
             focus_terminal: false,
             panel_open: true,
             panel_full: false,
@@ -226,6 +226,7 @@ impl Desktop {
         self.starting = false;
         self.snapshot = snapshot;
         self.derive();
+        self.close_terminals(cx);
         self.follow_screen(cx);
         cx.notify();
     }
@@ -285,6 +286,7 @@ impl Desktop {
     fn select_session(&mut self, group_key: String, session_key: String, cx: &mut Context<Self>) {
         self.sessions.insert(group_key, session_key);
         self.focus_terminal = true;
+        self.close_terminals(cx);
         self.follow_screen(cx);
         cx.notify();
     }
@@ -293,31 +295,66 @@ impl Desktop {
         self.current().and_then(|(group, _)| self.selected_session(group))
     }
 
-    /// Attaches the shown session's terminal and lets go of the one shown before.
+    /// Every session with a tab: each project's own, and the subagent it has selected.
+    fn tabs(&self) -> impl Iterator<Item = &Session> {
+        self.groups
+            .iter()
+            .flat_map(move |group| group.tops.iter().chain(self.selected_session(group)))
+    }
+
+    /// Lets go of the terminals whose tab is gone, and of those whose session is in another terminal now.
+    fn close_terminals(&mut self, cx: &Context<Self>) {
+        let mut open = std::mem::take(&mut self.terminals);
+        self.terminals = self
+            .tabs()
+            .filter_map(|session| {
+                let place = self.cores.place(&session.session)?.ok()?;
+                open.remove_entry(&session.key())
+                    .filter(|(_, terminal)| *terminal.read(cx).place() == place)
+            })
+            .collect();
+    }
+
+    /// Attaches the shown session's terminal the first time it is on screen, and takes the keyboard from the others.
     fn follow_terminal(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let session = self.shown_session();
-        let place = session.and_then(|s| self.cores.place(&s.session)).and_then(Result::ok);
-        if place.as_ref() != self.terminal.as_ref().map(|t| t.read(cx).place()) {
-            let directory = session.filter(|s| s.local).map(|s| PathBuf::from(&s.session.directory));
-            let cores = self.cores.clone();
-            self.terminal = place.map(|place| cx.new(|cx| LiveTerminal::new(place, directory, cores, window, cx)));
-        }
         let chosen = std::mem::take(&mut self.focus_terminal);
-        if let Some(terminal) = &self.terminal {
-            terminal.update(cx, |terminal, cx| match (self.panel_full, chosen) {
-                (true, _) => terminal.hide(cx),
-                (false, true) => terminal.focus(window, cx),
-                (false, false) => {}
-            });
+        let shown = self.shown_session().filter(|_| !self.panel_full);
+        let key = shown.map(Session::key);
+        for (hidden, terminal) in &self.terminals {
+            if Some(hidden) != key.as_ref() {
+                terminal.update(cx, |terminal, cx| terminal.hide(cx));
+            }
+        }
+        let (Some(session), Some(key)) = (shown, key) else {
+            return;
+        };
+        let attached = self.terminals.get(&key).cloned();
+        let terminal = match attached {
+            Some(terminal) => terminal,
+            None => {
+                let Some(Ok(place)) = self.cores.place(&session.session) else {
+                    return;
+                };
+                let directory = session.local.then(|| PathBuf::from(&session.session.directory));
+                let cores = self.cores.clone();
+                let terminal = cx.new(|cx| LiveTerminal::new(place, directory, cores, window, cx));
+                self.terminals.insert(key, terminal.clone());
+                terminal
+            }
+        };
+        if chosen {
+            terminal.update(cx, |terminal, cx| terminal.focus(window, cx));
         }
     }
 
-    /// Whether the shown session's own terminal is on screen, so that its text need not be read.
-    fn shows_live(&self, session: &Session, cx: &Context<Self>) -> bool {
-        self.terminal.as_ref().is_some_and(|terminal| {
-            let terminal = terminal.read(cx);
-            terminal.is_live() && self.cores.place(&session.session) == Some(Ok(terminal.place().clone()))
-        })
+    fn terminal_of(&self, session: &Session) -> Option<&Entity<LiveTerminal>> {
+        self.terminals.get(&session.key())
+    }
+
+    /// Whether the session's own terminal shows, so that its text need not be read.
+    fn shows_live(&self, session: &Session, cx: &App) -> bool {
+        self.terminal_of(session)
+            .is_some_and(|terminal| terminal.read(cx).is_live())
     }
 
     /// Reads the shown session's screen when it changed since the last read, on a disconnected machine once it is

@@ -31,6 +31,7 @@ use crate::style::{
     HEADING_HEIGHT, INLINE_GAP, INLINE_GAP_TIGHT, INLINE_ICON, META, MONO, RADIUS, SECTION, SECTION_GAP, TAB_HEIGHT,
     palette,
 };
+use crate::terminal::{look, view::cell_size};
 use crate::theme::Palette;
 
 const PANEL_WIDTH: f32 = 480.;
@@ -38,7 +39,6 @@ const PANEL_WIDTH: f32 = 480.;
 const TAB_WIDTH: f32 = 152.;
 const PANEL_TAB_WIDTH: f32 = 128.;
 const COLUMN_WIDTH: f32 = 268.;
-const SCREEN_LINE: f32 = 18.;
 
 pub fn page(desktop: &mut Desktop, window: &mut Window, cx: &mut Context<Desktop>) -> AnyElement {
     if desktop.search.is_none() {
@@ -149,19 +149,18 @@ fn terminal(desktop: &Desktop, group: &ProjectGroup, window: &Window, cx: &mut C
             .flex_1()
             .min_h_0()
             .when(!desktop.shows_live(session, cx), |el| {
-                el.children(still(desktop, session, cx))
+                el.children(still(desktop, session, window, cx))
             })
             .children(
                 desktop
-                    .terminal
-                    .clone()
-                    .map(|terminal| div().absolute().inset_0().child(terminal)),
+                    .terminal_of(session)
+                    .cloned()
+                    .map(|terminal| div().absolute().inset(px(EDGE)).child(terminal)),
             )
             .into_any_element(),
     };
-    let focused = desktop
-        .terminal
-        .as_ref()
+    let focused = selected
+        .and_then(|session| desktop.terminal_of(session))
         .is_some_and(|terminal| terminal.read(cx).has_focus(window, cx));
     pane(cx)
         .flex_1()
@@ -188,15 +187,14 @@ fn terminal(desktop: &Desktop, group: &ProjectGroup, window: &Window, cx: &mut C
         .into_any_element()
 }
 
-/// The session's screen as it was last read, and why it is not live.
-fn still(desktop: &Desktop, session: &Session, cx: &App) -> Vec<AnyElement> {
+/// The session's screen as it was last read, set as the live terminal sets it, and why it is not live.
+fn still(desktop: &Desktop, session: &Session, window: &Window, cx: &App) -> Vec<AnyElement> {
     let p = palette(cx);
     let why = match desktop.cores.place(&session.session) {
         None => None,
         Some(Err(why)) => Some(why),
         Some(Ok(_)) => desktop
-            .terminal
-            .as_ref()
+            .terminal_of(session)
             .and_then(|terminal| terminal.read(cx).refusal().map(String::from)),
     };
     let Some(text) = desktop
@@ -209,20 +207,24 @@ fn still(desktop: &Desktop, session: &Session, cx: &App) -> Vec<AnyElement> {
             why.unwrap_or_else(|| format!("{}'s screen shows here once vibest reads it.", session.session.title));
         return vec![placeholder("Terminal", text, p)];
     };
+    let [x, y] = look::get().terminal_padding;
+    let line = cell_size(window).height;
     let screen = v_flex()
         .id("terminal")
         .flex_1()
         .min_h_0()
-        .px(px(CARD_INSET_X))
-        .py(px(8.))
+        .px(px(EDGE + x))
+        .py(px(EDGE + y))
         .overflow_y_scroll()
         .font_family(MONO)
-        .text_size(px(13.))
+        .text_size(px(look::font_size()))
+        .line_height(line)
+        .font_weight(FontWeight(look::get().font_weight.into()))
         .text_color(color(p.foreground))
         .children(
             text.trim_end()
                 .lines()
-                .map(|line| div().h(px(SCREEN_LINE)).whitespace_nowrap().child(line.to_string())),
+                .map(|text| div().h(line).whitespace_nowrap().child(text.to_string())),
         )
         .test_support();
     let why = why.map(|why| {
@@ -382,7 +384,8 @@ fn panel(
     .on_click(cx.listener(|this, _, _, cx| {
         this.panel_full = !this.panel_full;
         cx.notify();
-    }));
+    }))
+    .test_support();
     let hide = icon_button("hide-panel", IconName::PanelRight, "Hide panel", true, cx)
         .on_click(cx.listener(|this, _, _, cx| {
             this.panel_open = false;

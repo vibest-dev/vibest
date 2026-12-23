@@ -1,6 +1,7 @@
 //! From https://github.com/herdrdev/herdr-app at 11ca88ff7f968cf7bb6503b9707893ebb7b53bef (src/terminal.rs), Apache-2.0.
 //! Changed by vibest: stock GPUI (`metrics`), the look and the keys come from `look` and `keys`, files go to the core
-//! over its own connection, Option is always Alt, dropping the view detaches it, a right click is left to the element
+//! over its own connection, Option is always Alt, a view attaches only once its pane is laid out, dropping it detaches it
+//! even while it attaches, its last screen stays until a new attach has succeeded, a right click is left to the element
 //! around it, and Windows, WSL, the benchmark and the tests that need Linux, a settings file or herdr-app's menus are
 //! gone.
 //!
@@ -207,7 +208,8 @@ pub struct TerminalView {
     search_input: Option<Entity<InputState>>,
     pending_search_nav: Option<bool>,
     search_task: Option<Task<()>>,
-    attach_deadline: Instant,
+    /// Attached before, and attaching again.
+    reattaching: bool,
     /// Last observed distance; output only publishes transitions to/from the end.
     published_from_bottom: Option<u64>,
     _render_hold: Option<(Instant, Task<()>)>,
@@ -366,9 +368,8 @@ impl TerminalView {
         Self::attach_with_mode(core, address, size_hint, true, cx)
     }
 
-    /// Waits for pane layout before replay, bounded so an unpainted view still attaches.
+    /// Waits for pane layout before replay: an unpainted view would give the terminal a size nobody sees.
     pub fn attach_with_mode(core: Arc<Core>, address: String, size_hint: (u16, u16), resumed: bool, cx: &mut Context<Self>) -> Self {
-        let attach_deadline = cx.background_executor().now() + Duration::from_millis(100);
         cx.on_release(|this, _| this.detach()).detach();
         let mut view = TerminalView {
             address: address.clone(),
@@ -426,7 +427,7 @@ impl TerminalView {
             search_input: None,
             pending_search_nav: None,
             search_task: None,
-            attach_deadline,
+            reattaching: false,
             published_from_bottom: None,
             _render_hold: None,
             _reader: None,
@@ -442,6 +443,7 @@ impl TerminalView {
         }
         self.ended = None;
         self.lost = false;
+        self.reattaching = true;
         self.connect(core, true, cx);
         cx.notify();
     }
@@ -459,15 +461,6 @@ impl TerminalView {
             let mut g = self.grid.borrow_mut();
             g.leads = None;
             g.size_control = core.supports_size_control();
-            let (cols, rows) = g.fitted;
-            // The core repaints the whole screen (and history) on attach.
-            let cell = device_cell(g.cell, g.scale);
-            g.vt = Vt::new(cols, rows);
-            g.vt.resize(cols, rows, cell.0, cell.1);
-            if self.search_open {
-                g.vt.start_search(&self.search_query);
-            }
-            g.vt_cell = cell;
             g.told_display = None;
             g.core = core.clone();
             g.channel = None;
@@ -479,31 +472,22 @@ impl TerminalView {
                 Some(wait)
             }
         };
-        self.selection_changed(cx);
         let address = self.address.clone();
-        let deadline = cx.background_executor().timer(self.attach_deadline.saturating_duration_since(cx.background_executor().now()));
         // Replacing the task drops an attach still in flight for an older connection.
         self._reader = Some(cx.spawn(async move |this, cx| {
             if let Some(ready) = fit_ready {
-                let mut ready = std::pin::pin!(ready.recv());
-                let mut deadline = std::pin::pin!(deadline);
-                std::future::poll_fn(|cx| {
-                    if ready.as_mut().poll(cx).is_ready() || deadline.as_mut().poll(cx).is_ready() {
-                        Poll::Ready(())
-                    } else {
-                        Poll::Pending
-                    }
-                }).await;
+                let _ = ready.recv().await;
             }
             let Ok((cols, rows, facts)) = this.update(cx, |this, _| {
                 let mut g = this.grid.borrow_mut();
-                g.ready_to_attach();
                 let cell = device_cell(g.cell, g.scale);
                 let facts = display_update(&mut g.told_display, &vt::theme(), cell).unwrap();
                 (g.fitted.0, g.fitted.1, facts)
             }) else { return };
-            let attached = cx.background_executor().spawn(async move { core.attach(&address, cols, rows, facts, resumed) }).await;
-            let Ok(Some(rx)) = this.update(cx, |this, cx| this.attached(attached, (cols, rows), cx)) else {
+            let attached = cx.background_executor().spawn(async move {
+                core.attach(&address, cols, rows, facts, resumed).map(|attached| hc::Unclaimed::new(core, attached))
+            }).await;
+            let Ok(Some(rx)) = this.update(cx, |this, cx| this.attached(attached.map(hc::Unclaimed::claim), (cols, rows), cx)) else {
                 return;
             };
             // Keep the first history paint together; live output gets the shorter budget.
@@ -537,6 +521,7 @@ impl TerminalView {
         cx: &mut Context<Self>,
     ) -> Option<async_channel::Receiver<Stream>> {
         cx.notify();
+        self.reattaching = false;
         match attached {
             Ok(attached) => {
                 self.lost = false;
@@ -551,11 +536,15 @@ impl TerminalView {
                 }
                 g.channel = Some(attached.channel);
                 g.size_control = attached.size_control;
-                g.vt.set_core_size_reports(attached.size_control);
-                if !attached.size_control {
-                    g.resize_vt(attached_size.0, attached_size.1);
-                }
+                // The core repaints the whole screen (and history) on attach.
                 let cell = device_cell(g.cell, g.scale);
+                g.vt = Vt::new(attached_size.0, attached_size.1);
+                g.vt.resize(attached_size.0, attached_size.1, cell.0, cell.1);
+                if self.search_open {
+                    g.vt.start_search(&self.search_query);
+                }
+                g.vt_cell = cell;
+                g.vt.set_core_size_reports(attached.size_control);
                 let preference = (attached.size_control && g.fitted != attached_size).then_some(g.fitted);
                 g.refresh_theme(&vt::theme(), cell, preference);
                 if std::mem::take(&mut self.pending_focus) {
@@ -565,6 +554,7 @@ impl TerminalView {
                 if let Some(t) = attached.terminal.get("title").and_then(|t| t.as_str()).filter(|t| !t.is_empty()) {
                     self.set_title(t, cx);
                 }
+                self.published_selection = None;
                 cx.emit(TerminalEvent::SelectionChanged);
                 Some(attached.stream)
             }
@@ -3138,7 +3128,7 @@ impl Render for TerminalView {
         let fit_view = cx.entity().downgrade();
         let selection_view = fit_view.clone();
         let (input_focus, input_view) = (self.focus.clone(), cx.entity());
-        let ended = self.ended.clone().or_else(|| self.lost.then(|| "Reconnecting to herdr-core…".to_owned()));
+        let ended = self.ended.clone().or_else(|| (self.lost || self.reattaching).then(|| "Reconnecting to herdr-core…".to_owned()));
         let search_input = self.search_open.then(|| self.search_input.clone()).flatten();
         let search_progress = self.grid.borrow().vt.search_progress();
         let search_label = if self.search_query.is_empty() {
@@ -3162,7 +3152,6 @@ impl Render for TerminalView {
             .relative()
             // Below 1, the layout's background shows through (cells a program colors stay solid).
             .bg(hsla(vt::theme().bg).opacity(look::get().terminal_opacity))
-            .rounded_b(px(look::CORNER))
             .on_action(cx.listener(|this, _: &keys::Find, window, cx| this.open_search(window, cx)))
             .on_action(cx.listener(|this, _: &keys::SelectAll, _, cx| this.select_all(cx)))
             .on_action(cx.listener(|this, _: &keys::Copy, _, cx| if !this.copy(cx) { cx.propagate(); }))
@@ -3683,23 +3672,6 @@ mod tests {
         terminal.read_with(cx, |terminal, _| {
             assert!(terminal.lost, "the fitted pane must attempt to attach");
             assert_eq!(terminal.dimensions(), (114, 30));
-        });
-    }
-
-    #[gpui::test]
-    fn an_unpainted_terminal_attaches_at_its_creation_deadline(cx: &mut gpui::TestAppContext) {
-        use gpui::*;
-
-        let terminal = cx.new(|cx| super::TerminalView::attach(offline(), "t1".into(), (120, 40), cx));
-        cx.run_until_parked();
-        cx.executor().advance_clock(std::time::Duration::from_millis(99));
-        cx.run_until_parked();
-        terminal.read_with(cx, |terminal, _| assert!(!terminal.lost));
-        cx.executor().advance_clock(std::time::Duration::from_millis(1));
-        cx.run_until_parked();
-        terminal.read_with(cx, |terminal, _| {
-            assert!(terminal.lost, "an unpainted view must not wait forever");
-            assert_eq!(terminal.dimensions(), (120, 40));
         });
     }
 
@@ -5082,11 +5054,12 @@ mod tests {
         let many = vec![std::path::PathBuf::from("/a.png"), std::path::PathBuf::from("/b.png")];
         assert!(stage_temporary_screenshot(&many).is_none());
         // A file that is not an image is not staged either.
-        let notes = std::env::temp_dir().join("T/TemporaryItems/NSIRD_x/notes.txt");
+        let root = std::env::temp_dir().join(format!("vibest-drop-test-{}", std::process::id()));
+        let notes = root.join("T/TemporaryItems/NSIRD_x/notes.txt");
         std::fs::create_dir_all(notes.parent().unwrap()).unwrap();
         std::fs::write(&notes, b"hello").unwrap();
         assert!(stage_temporary_screenshot(std::slice::from_ref(&notes)).is_none());
-        std::fs::remove_dir_all(notes.parent().unwrap().parent().unwrap()).ok();
+        std::fs::remove_dir_all(&root).ok();
     }
 
     #[test]

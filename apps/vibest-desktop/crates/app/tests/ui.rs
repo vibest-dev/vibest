@@ -6,14 +6,15 @@
 mod fake_core;
 
 use std::os::unix::net::UnixListener;
-use std::sync::Arc;
-use std::sync::atomic::{AtomicU32, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
+use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 use fake_core::FakeCore;
 use gpui_kit::base::Root;
 use gpui_kit::test::TestWindowExt;
-use gpui_kit::{AppContext, Entity, TestAppContext, WindowHandle, px, size};
+use gpui_kit::{AppContext, ElementId, Entity, TestAppContext, WindowHandle, px, size};
 use serde_json::{Value, json};
 use tokio::sync::Notify;
 use vibest_api::Target;
@@ -439,16 +440,61 @@ fn snapshot_in(terminal: impl Fn(&Value) -> Value) -> Arc<Snapshot> {
     snapshot_from(&fixture)
 }
 
+/// The terminal and the size of every attach a core was asked for. The first gets channel 1, the next one 2.
+type Attaches = Arc<Mutex<Vec<(String, u64, u64)>>>;
+
+/// The focus fixture with every session in a herdr-core on a socket of its own. `refusal` answers the attaches it is
+/// not ready for, by their number.
+fn on_core(name: &str, refusal: fn(usize) -> Option<Value>) -> (Arc<Snapshot>, Attaches, JoinHandle<FakeCore>) {
+    let socket = std::env::temp_dir().join(format!("vibest-{name}-{}.sock", std::process::id()));
+    let _ = std::fs::remove_file(&socket);
+    let listener = UnixListener::bind(&socket).unwrap();
+    let snapshot = snapshot_in(|terminal| {
+        let mut terminal = terminal.clone();
+        terminal["target"]["socket"] = json!(socket);
+        terminal
+    });
+    let attaches = Attaches::default();
+    let asked = attaches.clone();
+    let core = std::thread::spawn(move || {
+        let (stream, _) = listener.accept().unwrap();
+        let _ = std::fs::remove_file(socket);
+        FakeCore::serve(stream, &["size_control"], move |request| {
+            assert_eq!(request["method"], "terminal.attach");
+            let to = &request["params"];
+            let size = |side: &str| to[side].as_u64().unwrap();
+            let mut asked = asked.lock().unwrap();
+            asked.push((to["terminal"].as_str().unwrap().into(), size("cols"), size("rows")));
+            match refusal(asked.len()) {
+                Some(error) => Err(error),
+                None => Ok(json!({"channel": asked.len(), "size_control": true, "terminal": {"title": "zsh"}})),
+            }
+        })
+    });
+    (snapshot, attaches, core)
+}
+
+fn click(cx: &mut TestAppContext, window: WindowHandle<Root>, id: impl Into<ElementId>) {
+    cx.update_window(window.into(), |_, window, cx| {
+        window.render_frame(cx);
+        window.click(id, cx);
+    })
+    .unwrap();
+}
+
+/// Draws a frame, and lets what waits for it run on.
+fn frame(cx: &mut TestAppContext, window: WindowHandle<Root>) {
+    cx.executor().advance_clock(Duration::from_millis(50));
+    cx.run_until_parked();
+    cx.update_window(window.into(), |_, window, cx| window.render_frame(cx))
+        .unwrap();
+}
+
 fn until(cx: &mut TestAppContext, window: WindowHandle<Root>, done: impl Fn(&gpui_kit::Window) -> bool) {
     let deadline = Instant::now() + Duration::from_secs(10);
     loop {
-        cx.executor().advance_clock(Duration::from_millis(50));
-        cx.run_until_parked();
-        let done = cx.update_window(window.into(), |_, window, cx| {
-            window.render_frame(cx);
-            done(window)
-        });
-        if done.unwrap() {
+        frame(cx, window);
+        if cx.update_window(window.into(), |_, window, _| done(window)).unwrap() {
             return;
         }
         assert!(Instant::now() < deadline, "the window never got there");
@@ -456,71 +502,124 @@ fn until(cx: &mut TestAppContext, window: WindowHandle<Root>, done: impl Fn(&gpu
     }
 }
 
+fn live(window: &gpui_kit::Window) -> bool {
+    window.try_find("live-terminal").is_some() && window.try_find("terminal").is_none()
+}
+
 #[gpui_kit::test]
-fn a_session_in_herdr_core_is_live_and_a_tab_switch_lets_it_go(cx: &mut TestAppContext) {
+fn a_session_in_herdr_core_is_live_and_stays_attached_until_its_tab_goes(cx: &mut TestAppContext) {
     cx.executor().allow_parking();
-    let socket = std::env::temp_dir().join(format!("vibest-desktop-hc-{}.sock", std::process::id()));
-    let _ = std::fs::remove_file(&socket);
-    let listener = UnixListener::bind(&socket).unwrap();
-    let attached = Arc::new(AtomicU32::new(0));
-    let count = attached.clone();
-    let core = std::thread::spawn(move || {
-        FakeCore::serve(listener.accept().unwrap().0, &[], move |request| {
-            assert_eq!(request["method"], "terminal.attach");
-            let channel = count.fetch_add(1, Ordering::Relaxed) + 1;
-            Ok(json!({"channel": channel, "terminal": {"title": "zsh"}}))
-        })
-    });
-    let snapshot = snapshot_in(|terminal| {
-        let mut terminal = terminal.clone();
-        terminal["target"]["socket"] = json!(socket);
-        terminal
-    });
+    let (snapshot, attaches, core) = on_core("tabs", |_| None);
     let groups = model::groups(&snapshot);
     let group = groups
         .iter()
         .find(|g| g.tops.len() > 1)
         .expect("a project with two tabs");
-    let (window, _) = open_on(cx, &with_screens(&snapshot), snapshot.clone(), no_start());
-    cx.update_window(window.into(), |_, window, cx| {
-        window.render_frame(cx);
-        window.click(format!("project-{}", group.key), cx);
-    })
-    .unwrap();
-    let live =
-        |window: &gpui_kit::Window| window.try_find("live-terminal").is_some() && window.try_find("terminal").is_none();
+    let (first, second) = (&group.tops[0], &group.tops[1]);
+    let tab = |session: &Session| format!("session-tab-{}", session.key());
+    let (window, desktop) = open_on(cx, &with_screens(&snapshot), snapshot.clone(), no_start());
+    click(cx, window, format!("project-{}", group.key));
     until(cx, window, live);
     let core = core.join().unwrap();
-    let next = |wanted: u8| {
+    let channel = |session: &Session| {
+        let place = Cores::new(|_| None).place(&session.session).unwrap().unwrap();
+        let attaches = attaches.lock().unwrap();
+        let attach = attaches.iter().position(|(terminal, ..)| *terminal == place.address);
+        attach.expect("an attach for the session") as u32 + 1
+    };
+    let next = |session: &Session, wanted: u8| {
         loop {
-            let (channel, kind, payload) = core.received();
-            if kind == wanted {
-                return (channel, payload);
+            let (from, kind, payload) = core.received();
+            if (from, kind) == (channel(session), wanted) {
+                return payload;
             }
+            assert_ne!(kind, hc::CLOSE, "channel {from} is let go");
         }
     };
+    let press = |cx: &mut TestAppContext, key: &str| {
+        cx.update_window(window.into(), |_, window, cx| window.press(key, cx))
+            .unwrap();
+    };
 
-    let shown = attached.load(Ordering::Relaxed);
-    cx.update_window(window.into(), |_, window, cx| {
-        window.click("live-terminal", cx);
-        window.press("x", cx);
-        window.press("escape", cx);
-    })
-    .unwrap();
-    assert_eq!(next(hc::DATA), (shown, b"x".to_vec()));
-    assert_eq!(next(hc::DATA), (shown, b"\x1b".to_vec()));
+    click(cx, window, "live-terminal");
+    frame(cx, window);
+    assert_eq!(next(first, hc::FOCUS), [1]);
+    press(cx, "x");
+    press(cx, "escape");
+    assert_eq!(next(first, hc::DATA), b"x");
+    assert_eq!(next(first, hc::DATA), b"\x1b");
 
-    cx.update_window(window.into(), |_, window, cx| {
-        window.click(format!("session-tab-{}", group.tops[1].key()), cx);
-        window.render_frame(cx);
-    })
-    .unwrap();
-    assert_eq!(next(hc::CLOSE).0, shown);
+    click(cx, window, tab(second));
     until(cx, window, live);
-    cx.update_window(window.into(), |_, window, cx| window.press("z", cx))
-        .unwrap();
-    assert_eq!(next(hc::DATA), (attached.load(Ordering::Relaxed), b"z".to_vec()));
-    let _ = std::fs::remove_file(&socket);
+    assert_eq!(next(first, hc::FOCUS), [0]);
+    assert_eq!(next(second, hc::FOCUS), [1], "a chosen tab decides the size");
+    press(cx, "y");
+    assert_eq!(next(second, hc::DATA), b"y");
+
+    let attached = attaches.lock().unwrap().len();
+    click(cx, window, tab(first));
+    until(cx, window, live);
+    press(cx, "z");
+    assert_eq!(next(first, hc::DATA), b"z");
+    assert_eq!(
+        attaches.lock().unwrap().len(),
+        attached,
+        "the first tab was attached all along"
+    );
+
+    let mut gone = (*snapshot).clone();
+    gone.state.sessions.retain(|session| session.key() != first.key());
+    desktop.update(cx, |desktop, cx| desktop.set(Arc::new(gone), cx));
+    frame(cx, window);
+    until(cx, window, live);
+    next(first, hc::CLOSE);
+}
+
+#[gpui_kit::test]
+fn a_terminal_behind_the_full_panel_is_not_attached(cx: &mut TestAppContext) {
+    cx.executor().allow_parking();
+    let (snapshot, attaches, core) = on_core("full", |_| None);
+    let groups = model::groups(&snapshot);
+    let other = groups[1..]
+        .iter()
+        .find(|g| !g.tops.is_empty())
+        .expect("a second project");
+    let (window, _) = open_on(cx, &with_screens(&snapshot), snapshot.clone(), no_start());
+    until(cx, window, live);
+    let _core = core.join().unwrap();
+
+    click(cx, window, "panel-full");
+    click(cx, window, format!("project-{}", other.key));
+    for _ in 0..20 {
+        frame(cx, window);
+    }
+    assert_eq!(
+        attaches.lock().unwrap().len(),
+        1,
+        "nobody sees the second project's terminal"
+    );
+
+    click(cx, window, "panel-full");
+    until(cx, window, live);
+    let attaches = attaches.lock().unwrap();
+    assert_eq!(attaches.len(), 2);
+    assert_eq!(attaches[0].1, attaches[1].1, "both get the size of the same pane");
+    assert_ne!((attaches[1].1, attaches[1].2), (80, 24));
+}
+
+#[gpui_kit::test]
+fn a_terminal_the_core_cannot_reach_yet_says_so_and_goes_live_later(cx: &mut TestAppContext) {
+    cx.executor().allow_parking();
+    let (snapshot, _, core) = on_core("reach", |attach| {
+        let refusal = json!({"code": -32000, "message": "mini is away", "data": {"kind": "unavailable"}});
+        (attach == 1).then_some(refusal)
+    });
+    let (window, _) = open_on(cx, &with_screens(&snapshot), snapshot.clone(), no_start());
+    until(cx, window, |window| {
+        window.try_find("terminal").is_some() && window.try_find("terminal-not-live").is_some()
+    });
+    until(cx, window, live);
+    let _core = core.join().unwrap();
 }
 
 #[gpui_kit::test]

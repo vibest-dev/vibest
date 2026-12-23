@@ -65,14 +65,17 @@ stay (`vibest ls --stopped` lists them). A message sent to a session then starts
 The desktop app's project page shows the selected session's own terminal while the session runs in herdr-core, on this
 machine or on one this machine's core shows: herdr-app's terminal view, attached to the same terminal herdr-app shows.
 Output appears as it is written, with colours, links, inline images and scrollback; typing, pasting, selecting, finding
-text and dropping a file work as in herdr-app, and Option is Alt. Choosing a session's tab gives its terminal the keyboard and detaches the one shown before;
-nothing in the terminal ends when the app lets go of it. When the connection to herdr-core drops, the last screen stays
-and the app attaches again by itself.
+text and dropping a file work as in herdr-app, and Option is Alt. Choosing a session's tab gives its terminal the
+keyboard. The app attaches to a terminal when its tab first shows, and stays attached behind other tabs, so images, the
+scroll position, the selection and the find field are there again; it lets go when the tab goes or the session ends, and
+nothing in the terminal ends with that. When the connection to herdr-core drops, the last screen stays until the app has
+attached again, which it does by itself.
 
 A session in another runtime, one on a machine this machine's core does not show, and one whose herdr-core does not
-answer or does not fit, shows its last screen as text, with a line that says why. The app never starts herdr-core. It finds the core as vibest does, from
+answer, does not fit or does not reach the terminal yet, shows its last screen as text, with a line that says why. The app never starts herdr-core. It finds the core as vibest does, from
 its own environment: a terminal on a core other than the default one names that core in its target.
 
 A terminal has one size, whoever shows it. On a herdr-core that hands the size from viewer to viewer, opening the
 terminal in the desktop app leaves it as it is until the terminal gets the keyboard there. herdr-core 0.1.23 does not:
-the terminal takes the desktop app's size when it opens, and a click or a key in another viewer takes it back.
+the terminal takes the desktop app's size when it first shows there, and a click or a key in another viewer takes it
+back. A terminal behind another tab or the full panel sends no new size.

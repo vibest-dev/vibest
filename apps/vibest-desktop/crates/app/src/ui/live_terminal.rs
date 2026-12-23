@@ -1,4 +1,5 @@
-//! A herdr-core terminal in the window: herdr-app's view of it, attached for as long as the entity exists.
+//! A herdr-core terminal in the window: herdr-app's view of it, attached once it is drawn and for as long as the entity
+//! exists. Hidden, it stays attached and keeps its images, scroll position, selection and find field.
 //!
 //! A `LiveTerminal` is made from a place, not from a session, and every one shares the window's `Cores`: a split or a
 //! terminal without a session is one more of them. Opening a new terminal is a call on the core `Cores::open` returns.
@@ -10,9 +11,9 @@ use std::time::Duration;
 
 use gpui_kit::base::TestSupportExt as _;
 use gpui_kit::base::motion::{Transition, transition};
-use gpui_kit::component::WindowExt as _;
 use gpui_kit::component::menu::ContextMenuExt as _;
 use gpui_kit::component::notification::Notification;
+use gpui_kit::component::{Theme, WindowExt as _};
 use gpui_kit::{
     App, AppContext as _, Context, Entity, InteractiveElement, IntoElement, ParentElement, Render, Styled,
     Subscription, Task, Window, div,
@@ -25,7 +26,7 @@ use crate::live::RETRY;
 use crate::terminal::{TerminalEvent, TerminalView, keys};
 
 const REVEAL: Duration = Duration::from_millis(140);
-/// The grid a terminal starts with until its pane is laid out.
+/// The grid a view is made with; it attaches with the one its pane has room for.
 const SIZE: (u16, u16) = (80, 24);
 
 /// Reads an environment variable.
@@ -97,13 +98,7 @@ fn too_different(why: Mismatch) -> String {
     }
 }
 
-enum State {
-    Connecting,
-    Attaching(Shown),
-    /// Attached at least once; its last screen stays after the program ends or the core goes away.
-    Live(Shown),
-    Refused(String),
-}
+const UNREACHED: &str = "herdr-core does not reach this terminal yet. Trying again…";
 
 struct Shown {
     view: Entity<TerminalView>,
@@ -115,10 +110,16 @@ pub struct LiveTerminal {
     place: Place,
     /// Where relative paths in its text start.
     directory: Option<PathBuf>,
-    state: State,
+    /// Its view, once there is a core to attach to.
+    shown: Option<Shown>,
+    /// Attached at least once; its last screen stays after the program ends or the core goes away.
+    live: bool,
+    /// Why it is not live, while it is tried again.
+    refusal: Option<String>,
     /// The keyboard was asked for before there was a view to give it to.
     wants_focus: bool,
     _attach: Task<()>,
+    _theme: Subscription,
 }
 
 impl LiveTerminal {
@@ -143,9 +144,16 @@ impl LiveTerminal {
         Self {
             place,
             directory,
-            state: State::Connecting,
+            shown: None,
+            live: false,
+            refusal: None,
             wants_focus: false,
             _attach: attach,
+            _theme: cx.observe_global::<Theme>(|this, cx| {
+                if let Some(view) = this.view() {
+                    view.read(cx).refresh_theme();
+                }
+            }),
         }
     }
 
@@ -154,22 +162,15 @@ impl LiveTerminal {
     }
 
     pub fn is_live(&self) -> bool {
-        matches!(self.state, State::Live(_))
+        self.live
     }
 
-    /// Why there is no live terminal.
     pub fn refusal(&self) -> Option<&str> {
-        match &self.state {
-            State::Refused(why) => Some(why),
-            _ => None,
-        }
+        self.refusal.as_deref()
     }
 
     fn view(&self) -> Option<&Entity<TerminalView>> {
-        match &self.state {
-            State::Attaching(shown) | State::Live(shown) => Some(&shown.view),
-            State::Connecting | State::Refused(_) => None,
-        }
+        self.shown.as_ref().map(|shown| &shown.view)
     }
 
     pub fn has_focus(&self, window: &Window, cx: &App) -> bool {
@@ -177,11 +178,17 @@ impl LiveTerminal {
             .is_some_and(|view| view.read(cx).owns_keyboard_focus(window, cx))
     }
 
+    /// Gives it the keyboard, as a person's choice: a core that lets one viewer decide the size follows this one.
     pub fn focus(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        match self.view().map(|view| view.read(cx).focus_target(cx)) {
-            Some(target) => target.focus(window, cx),
-            None => self.wants_focus = true,
+        let Some(view) = self.view().cloned() else {
+            self.wants_focus = true;
+            return;
+        };
+        if self.has_focus(window, cx) {
+            return;
         }
+        view.update(cx, |view, _| view.blur());
+        view.read(cx).focus_target(cx).focus(window, cx);
     }
 
     /// Tells the program it lost the keyboard while the pane is not drawn.
@@ -202,10 +209,10 @@ impl LiveTerminal {
             }
             return;
         }
-        self.state = match core {
-            Ok(core) => State::Attaching(self.attach(core, window, cx)),
-            Err(why) => State::Refused(why),
-        };
+        match core {
+            Ok(core) => self.shown = Some(self.attach(core, window, cx)),
+            Err(why) => self.refusal = Some(why),
+        }
         if std::mem::take(&mut self.wants_focus) {
             self.focus(window, cx);
         }
@@ -220,43 +227,47 @@ impl LiveTerminal {
             view
         });
         Shown {
-            _notices: cx.subscribe_in(&view, window, |_, _, event, window, cx| {
-                if let TerminalEvent::Notice { title, body } = event {
+            _notices: cx.subscribe_in(&view, window, |_, _, event, window, cx| match event {
+                TerminalEvent::Notice { title, body } => {
                     window.push_notification(Notification::error(body.clone()).title(title.clone()), cx);
                 }
+                TerminalEvent::Ended => cx.notify(),
+                _ => {}
             }),
             _changes: cx.observe(&view, Self::settle),
             view,
         }
     }
 
-    /// Ends the wait for the first attach, which the core answers or refuses.
+    /// Follows the first attach, which the core answers, refuses, or cannot pass on yet.
     fn settle(&mut self, view: Entity<TerminalView>, cx: &mut Context<Self>) {
-        if !matches!(self.state, State::Attaching(_)) {
+        if self.live {
             return;
         }
         let view = view.read(cx);
-        let refusal = view.ended.clone();
-        if !view.is_attached() && refusal.is_none() {
+        if view.is_attached() {
+            self.live = true;
+            self.refusal = None;
+        } else if let Some(why) = &view.ended {
+            self.refusal = Some(format!("herdr-core does not show this terminal: {why}."));
+            self.shown = None;
+        } else if view.lost {
+            self.refusal = Some(UNREACHED.into());
+        } else {
             return;
         }
-        self.state = match (std::mem::replace(&mut self.state, State::Connecting), refusal) {
-            (State::Attaching(shown), None) => State::Live(shown),
-            (_, why) => State::Refused(format!(
-                "herdr-core does not show this terminal: {}.",
-                why.unwrap_or_default()
-            )),
-        };
         cx.notify();
     }
 }
 
 impl Render for LiveTerminal {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let Some(view) = self.view().cloned() else {
+        // The text below stays within reach while the terminal is out of it.
+        let reached = |view: &&Entity<TerminalView>| self.live || !view.read(cx).lost;
+        let Some(view) = self.view().filter(reached).cloned() else {
             return div().into_any_element();
         };
-        let opacity = if self.is_live() { 1_f32 } else { 0. };
+        let opacity = if self.live { 1_f32 } else { 0. };
         let opacity = transition("reveal", opacity, Transition::new(REVEAL), window, cx);
         TerminalView::set_padding_extension(&view, true, cx);
         view.read(cx).mark_shown();

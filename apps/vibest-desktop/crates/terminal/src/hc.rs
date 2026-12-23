@@ -4,7 +4,7 @@
 //! From https://github.com/herdrdev/herdr-app at 11ca88ff7f968cf7bb6503b9707893ebb7b53bef (src/hc.rs), Apache-2.0.
 //! Changed by vibest: connects to the core's Unix socket instead of through `hc connect`, so no hc binary is needed and
 //! no core is started; `put` is the call `hc put` makes; the oldest core is the one vibest itself works with; Windows,
-//! starting terminals and the event stream are left out.
+//! starting terminals and the event stream are left out; an attach nobody waits for any more detaches (`Unclaimed`).
 
 use anyhow::{Context as _, Result, anyhow, bail};
 use base64::Engine as _;
@@ -131,6 +131,30 @@ pub struct Attached {
     pub channel: u32,
     pub stream: async_channel::Receiver<Stream>,
     pub terminal: Value,
+}
+
+/// An attach on its way to whoever asked for it. Dropped unclaimed, it leaves no viewer behind.
+pub struct Unclaimed {
+    core: Arc<Core>,
+    attached: Option<Attached>,
+}
+
+impl Unclaimed {
+    pub fn new(core: Arc<Core>, attached: Attached) -> Self {
+        Self { core, attached: Some(attached) }
+    }
+
+    pub fn claim(mut self) -> Attached {
+        self.attached.take().expect("an attach is claimed once")
+    }
+}
+
+impl Drop for Unclaimed {
+    fn drop(&mut self) {
+        if let Some(attached) = &self.attached {
+            self.core.detach(attached.channel);
+        }
+    }
 }
 
 pub fn encode(channel: u32, kind: u8, payload: &[u8]) -> Vec<u8> {

@@ -5,11 +5,9 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use gpui_kit::Hsla;
 
-use crate::style::{self, MONO, RADIUS};
+use crate::style::{self, MONO};
 use crate::theme::{DARK, LIGHT, Palette, Rgba};
 
-/// The inner radius of the pane's frame, which the terminal fills.
-pub const CORNER: f32 = RADIUS - 1.;
 pub const DEFAULT_FONT: &str = MONO;
 pub const SYMBOLS_FONT: &str = "Symbols Nerd Font";
 pub const SYMBOLS_FONT_FILE: &[u8] = include_bytes!("../../assets/fonts/SymbolsNerdFont-Regular.ttf");
