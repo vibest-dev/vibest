@@ -319,7 +319,7 @@ fn footer(cx: &mut Context<Desktop>) -> impl IntoElement {
         )
 }
 
-pub fn sidebar(desktop: &mut Desktop, cx: &mut Context<Desktop>) -> AnyElement {
+pub fn sidebar(desktop: &mut Desktop, width: f32, cx: &mut Context<Desktop>) -> AnyElement {
     let open = desktop.current().map(|(group, _)| group.key.clone());
     let open = open.and_then(|key| Some((desktop.groups.iter().position(|group| group.key == key)?, key)));
     // The projects follow their heading in the list.
@@ -369,7 +369,7 @@ pub fn sidebar(desktop: &mut Desktop, cx: &mut Context<Desktop>) -> AnyElement {
         cx,
     );
     v_flex()
-        .w(px(desktop.sidebar_width))
+        .w(px(width))
         .h_full()
         .flex_none()
         .child(header(cx))

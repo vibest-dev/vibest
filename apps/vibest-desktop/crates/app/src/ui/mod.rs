@@ -12,6 +12,7 @@ mod parts;
 mod project;
 mod sidebar;
 mod topbar;
+mod widths;
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -36,11 +37,10 @@ use vibest_state::model::{Session, is_disconnected, shown_status};
 use crate::glass;
 use crate::live::{Problem, Snapshot};
 use crate::model::{self, ProjectData, ask_key, open_asks, project_data};
-use crate::style::{
-    BODY, EDGE, LIGHTS_INSET, LIGHTS_LEFT, LIGHTS_TOP, PANEL_WEIGHT, SIDEBAR_MAX, SIDEBAR_MIN, SIDEBAR_WIDTH, palette,
-};
+use crate::style::{BODY, EDGE, LIGHTS_INSET, LIGHTS_LEFT, LIGHTS_TOP, PANEL_WEIGHT, SIDEBAR_WIDTH, palette};
 
 use parts::{Reveal, color, divider, empty_state, pane};
+use widths::{Widths, share_out};
 
 /// Starts vibest (`$SHELL -lc 'vibest server start'`) and wakes the connection loop.
 pub type Start = Arc<dyn Fn() + Send + Sync>;
@@ -140,6 +140,7 @@ pub struct Desktop {
     start: Start,
     client: Client,
     sidebar_open: bool,
+    /// The width the person chose, which a small window has no room for.
     sidebar_width: f32,
     sidebar_lists: Reveal,
     copied_login: Option<String>,
@@ -156,7 +157,7 @@ pub struct Desktop {
     session_tabs: Reveal,
     screen: Screen,
     panel: PanelMode,
-    /// The conversation's share of the room it has beside the panel.
+    /// The conversation's share of the room it has beside the panel, as the person chose it.
     main_share: f32,
     panel_strip: Reveal,
     board: bool,
@@ -282,6 +283,15 @@ impl Desktop {
     fn toggle_sidebar(&mut self, cx: &mut Context<Self>) {
         self.sidebar_open = !self.sidebar_open;
         cx.notify();
+    }
+
+    fn widths(&self, window: &Window) -> Widths {
+        let split = self.panel == PanelMode::Split && self.current().is_some();
+        share_out(
+            f32::from(window.viewport_size().width),
+            self.sidebar_open.then_some(self.sidebar_width),
+            split.then_some(self.main_share),
+        )
     }
 
     fn set_panel(&mut self, panel: PanelMode, cx: &mut Context<Self>) {
@@ -520,7 +530,8 @@ impl Render for Desktop {
         let p = palette(cx);
         let body = self.body(window, cx);
         let banner = self.banner(cx);
-        let sidebar = self.sidebar_open.then(|| sidebar::sidebar(self, cx));
+        let width = self.widths(window).sidebar;
+        let sidebar = self.sidebar_open.then(|| sidebar::sidebar(self, width, cx));
         let window = h_flex()
             .relative()
             .size_full()
@@ -528,9 +539,9 @@ impl Render for Desktop {
             .bg(glass::chrome(cx))
             .text_size(px(BODY))
             .text_color(color(p.foreground))
-            .on_drag_move(cx.listener(|this, drag: &DragMoveEvent<SidebarEdge>, _, cx| {
-                let width = f32::from(drag.event.position.x - drag.bounds.left()) - EDGE;
-                this.sidebar_width = width.round().clamp(SIDEBAR_MIN, SIDEBAR_MAX);
+            .on_drag_move(cx.listener(|this, drag: &DragMoveEvent<SidebarEdge>, window, cx| {
+                this.sidebar_width = f32::from(drag.event.position.x - drag.bounds.left()).round() - EDGE;
+                this.sidebar_width = this.widths(window).sidebar;
                 cx.notify();
             }))
             .when_some(sidebar, |el, sidebar| {
