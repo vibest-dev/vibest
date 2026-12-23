@@ -180,6 +180,7 @@ function PartView({
     }
 
     case "data-vibest-notice":
+    case "data-vibest-background":
       return <Muted>{part.data.text}</Muted>
   }
 }

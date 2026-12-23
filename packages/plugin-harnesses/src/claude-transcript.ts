@@ -320,7 +320,10 @@ export const claudeTranscript: T.Decode = (lines) => {
       }
 
       case "task-notification":
-        return transcript.add(ref, at, T.notice("background", within(text, "summary")))
+        return transcript.add(ref, at, {
+          type: "data-vibest-background",
+          data: { text: within(text, "summary") },
+        })
     }
 
     transcript.user(ref, at, [{ type: "text", text }])

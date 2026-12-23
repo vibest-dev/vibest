@@ -144,9 +144,7 @@ export const transcriptBuilder = (dialect: Dialect) => {
   }
 
   const add = (ref: string, at: At, part: T.Part) => {
-    const starts = part.type === "data-vibest-notice" && part.data.kind === "background"
-
-    if (assistant === undefined || starts) {
+    if (assistant === undefined || part.type === "data-vibest-background") {
       assistant = { id: ref, role: "assistant", metadata: { harness, ...timeOf(at) }, parts: [] }
       messages.push(assistant)
     }

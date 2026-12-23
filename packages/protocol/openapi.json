@@ -41380,60 +41380,6 @@
               "type": {
                 "type": "string",
                 "enum": [
-                  "file"
-                ]
-              },
-              "mediaType": {
-                "type": "string"
-              },
-              "filename": {
-                "type": "string"
-              },
-              "url": {
-                "type": "string"
-              },
-              "providerMetadata": {
-                "type": "object",
-                "properties": {
-                  "vibest": {
-                    "type": "object",
-                    "properties": {
-                      "ref": {
-                        "type": "string"
-                      },
-                      "size": {
-                        "type": "integer",
-                        "minimum": -9007199254740991,
-                        "maximum": 9007199254740991
-                      }
-                    },
-                    "required": [
-                      "ref",
-                      "size"
-                    ],
-                    "additionalProperties": false
-                  }
-                },
-                "required": [
-                  "vibest"
-                ],
-                "additionalProperties": false
-              }
-            },
-            "required": [
-              "type",
-              "mediaType",
-              "url",
-              "providerMetadata"
-            ],
-            "additionalProperties": false
-          },
-          {
-            "type": "object",
-            "properties": {
-              "type": {
-                "type": "string",
-                "enum": [
                   "dynamic-tool"
                 ]
               },
@@ -41512,8 +41458,7 @@
                     "required": [
                       "ref",
                       "size",
-                      "title",
-                      "kind"
+                      "title"
                     ],
                     "additionalProperties": false
                   }
@@ -41624,8 +41569,7 @@
                     "required": [
                       "ref",
                       "size",
-                      "title",
-                      "kind"
+                      "title"
                     ],
                     "additionalProperties": false
                   }
@@ -41738,8 +41682,7 @@
                     "required": [
                       "ref",
                       "size",
-                      "title",
-                      "kind"
+                      "title"
                     ],
                     "additionalProperties": false
                   }
@@ -41800,7 +41743,6 @@
                   }
                 },
                 "required": [
-                  "toolCallId",
                   "path",
                   "added",
                   "removed"
@@ -41811,6 +41753,150 @@
             "required": [
               "type",
               "data"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "data-vibest-session"
+                ]
+              },
+              "data": {
+                "type": "object",
+                "properties": {
+                  "toolCallId": {
+                    "type": "string"
+                  },
+                  "sessionId": {
+                    "type": "string"
+                  },
+                  "environmentId": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "title": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "sessionId",
+                  "environmentId",
+                  "title"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "type",
+              "data"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "data-vibest-notice"
+                ]
+              },
+              "data": {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "compacted",
+                      "cleared",
+                      "unsupported"
+                    ]
+                  },
+                  "text": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "text"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "type",
+              "data"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "file"
+                ]
+              },
+              "mediaType": {
+                "type": "string"
+              },
+              "filename": {
+                "type": "string"
+              },
+              "url": {
+                "type": "string"
+              },
+              "providerMetadata": {
+                "type": "object",
+                "properties": {
+                  "vibest": {
+                    "type": "object",
+                    "properties": {
+                      "ref": {
+                        "type": "string"
+                      },
+                      "size": {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                      }
+                    },
+                    "required": [
+                      "ref",
+                      "size"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "required": [
+                  "vibest"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "type",
+              "mediaType",
+              "url",
+              "providerMetadata"
             ],
             "additionalProperties": false
           },
@@ -41874,81 +41960,17 @@
               "type": {
                 "type": "string",
                 "enum": [
-                  "data-vibest-session"
+                  "data-vibest-background"
                 ]
               },
               "data": {
                 "type": "object",
                 "properties": {
-                  "toolCallId": {
-                    "type": "string"
-                  },
-                  "sessionId": {
-                    "type": "string"
-                  },
-                  "environmentId": {
-                    "anyOf": [
-                      {
-                        "type": "string"
-                      },
-                      {
-                        "type": "null"
-                      }
-                    ]
-                  },
-                  "title": {
-                    "anyOf": [
-                      {
-                        "type": "string"
-                      },
-                      {
-                        "type": "null"
-                      }
-                    ]
-                  }
-                },
-                "required": [
-                  "toolCallId",
-                  "sessionId",
-                  "environmentId",
-                  "title"
-                ],
-                "additionalProperties": false
-              }
-            },
-            "required": [
-              "type",
-              "data"
-            ],
-            "additionalProperties": false
-          },
-          {
-            "type": "object",
-            "properties": {
-              "type": {
-                "type": "string",
-                "enum": [
-                  "data-vibest-notice"
-                ]
-              },
-              "data": {
-                "type": "object",
-                "properties": {
-                  "kind": {
-                    "type": "string",
-                    "enum": [
-                      "compacted",
-                      "cleared",
-                      "background",
-                      "unsupported"
-                    ]
-                  },
                   "text": {
                     "type": "string"
                   }
                 },
                 "required": [
-                  "kind",
                   "text"
                 ],
                 "additionalProperties": false
@@ -41976,7 +41998,7 @@
             "items": {
               "$ref": "#/components/schemas/SessionTranscriptTurn"
             },
-            "description": "One for each executionId on the page"
+            "description": "One for each executionId on the page; absent from a machine with an older vibest"
           },
           "cursor": {
             "type": "object",
@@ -42014,7 +42036,6 @@
         },
         "required": [
           "messages",
-          "turns",
           "cursor",
           "replaced"
         ],
@@ -42193,7 +42214,7 @@
                 "type": "integer",
                 "minimum": -9007199254740991,
                 "maximum": 9007199254740991,
-                "description": "On a message vibest delivered: the id session.send answered"
+                "description": "On a message vibest delivered: its number, as in the session.inbox events"
               },
               "sender": {
                 "anyOf": [

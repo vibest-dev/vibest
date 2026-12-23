@@ -1,4 +1,4 @@
-import { Effect, Predicate, Schema, SchemaTransformation, Struct } from "effect"
+import { Predicate, Schema, SchemaTransformation, Struct } from "effect"
 
 import { GuidedError } from "./error.ts"
 import { ExecutionOutcome } from "./event.ts"
@@ -16,7 +16,7 @@ export type ToolKind = typeof ToolKind.Type
 const ToolFacts = Schema.Struct({
   ...Ref.fields,
   title: Schema.String,
-  kind: ToolKind,
+  kind: Schema.optionalKey(ToolKind),
   startedAt: Schema.optionalKey(Schema.Number),
   endedAt: Schema.optionalKey(Schema.Number),
   exitCode: Schema.optionalKey(Schema.Int),
@@ -46,32 +46,13 @@ export const ToolPart = Schema.Union([
 
 export type ToolPart = typeof ToolPart.Type
 
-export const FilePart = Schema.Struct({
-  type: Schema.Literal("file"),
-  mediaType: Schema.String,
-  filename: Schema.optionalKey(Schema.String),
-  url: Schema.String,
-  providerMetadata: Schema.Struct({ vibest: Ref }),
-})
-
-const ofStep = { toolCallId: Schema.String }
+const ofStep = { toolCallId: Schema.optionalKey(Schema.String) }
 
 const FileCounts = Schema.Struct({ path: Schema.String, added: Schema.Int, removed: Schema.Int })
 
 export const Edit = Schema.Struct({ ...ofStep, ...FileCounts.fields })
 
 export const EditPart = Schema.Struct({ type: Schema.Literal("data-vibest-edit"), data: Edit })
-
-export const Todo = Schema.Struct({
-  text: Schema.String,
-  status: Schema.Literals(["pending", "in_progress", "completed", "cancelled"]),
-})
-
-export type Todo = typeof Todo.Type
-
-export const Todos = Schema.Struct({ ...ofStep, items: Schema.Array(Todo) })
-
-export const TodosPart = Schema.Struct({ type: Schema.Literal("data-vibest-todos"), data: Todos })
 
 export const Launch = Schema.Struct({
   ...ofStep,
@@ -84,21 +65,45 @@ export type Launch = typeof Launch.Type
 
 export const LaunchPart = Schema.Struct({ type: Schema.Literal("data-vibest-session"), data: Launch })
 
-export const NoticeKind = Schema.Literals(["compacted", "cleared", "background", "unsupported"])
+export const NoticeKind = Schema.Literals(["compacted", "cleared", "unsupported"])
 
 export const Notice = Schema.Struct({ kind: NoticeKind, text: Schema.String })
 
 export const NoticePart = Schema.Struct({ type: Schema.Literal("data-vibest-notice"), data: Notice })
 
+export const FilePart = Schema.Struct({
+  type: Schema.Literal("file"),
+  mediaType: Schema.String,
+  filename: Schema.optionalKey(Schema.String),
+  url: Schema.String,
+  providerMetadata: Schema.Struct({ vibest: Ref }),
+})
+
+export const Todo = Schema.Struct({
+  text: Schema.String,
+  status: Schema.Literals(["pending", "in_progress", "completed", "cancelled"]),
+})
+
+export type Todo = typeof Todo.Type
+
+export const Todos = Schema.Struct({ toolCallId: Schema.String, items: Schema.Array(Todo) })
+
+export const TodosPart = Schema.Struct({ type: Schema.Literal("data-vibest-todos"), data: Todos })
+
+export const Background = Schema.Struct({ text: Schema.String })
+
+export const BackgroundPart = Schema.Struct({ type: Schema.Literal("data-vibest-background"), data: Background })
+
 export const Part = Schema.Union([
   TextPart,
   ReasoningPart,
-  FilePart,
   ToolPart,
   EditPart,
-  TodosPart,
   LaunchPart,
   NoticePart,
+  FilePart,
+  TodosPart,
+  BackgroundPart,
 ]).annotate({ identifier: "SessionTranscriptPart" })
 
 export type Part = typeof Part.Type
@@ -110,7 +115,7 @@ export const Metadata = Schema.Struct({
     description: "The turn the message belongs to; absent when vibest did not see it",
   }),
   messageId: Schema.optionalKey(Schema.Int).annotate({
-    description: "On a message vibest delivered: the id session.send answered",
+    description: "On a message vibest delivered: its number, as in the session.inbox events",
   }),
   sender: Schema.optionalKey(InboxActor).annotate({
     description: "Who sent a message vibest delivered; absent for the person",
@@ -124,6 +129,7 @@ export type DataParts = {
   readonly "vibest-todos": typeof Todos.Type
   readonly "vibest-session": Launch
   readonly "vibest-notice": typeof Notice.Type
+  readonly "vibest-background": typeof Background.Type
 }
 
 export const Message = Schema.Struct({
@@ -149,7 +155,9 @@ export type Turn = typeof Turn.Type
 
 export const Page = Schema.Struct({
   messages: Schema.Array(Message),
-  turns: Schema.Array(Turn).annotate({ description: "One for each executionId on the page" }),
+  turns: Schema.optionalKey(Schema.Array(Turn)).annotate({
+    description: "One for each executionId on the page; absent from a machine with an older vibest",
+  }),
   cursor: Schema.Struct({
     before: Schema.NullOr(Schema.String),
     after: Schema.NullOr(Schema.String),
@@ -172,10 +180,7 @@ const KnownParts = Schema.Array(Schema.Unknown).pipe(
 )
 
 export const KnownPage = Page.mapFields(
-  Struct.assign({
-    messages: Schema.Array(Message.mapFields(Struct.assign({ parts: KnownParts }))),
-    turns: Page.fields.turns.pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
-  }),
+  Struct.assign({ messages: Schema.Array(Message.mapFields(Struct.assign({ parts: KnownParts }))) }),
 )
 
 export const PartContent = Schema.Struct({ part: Part }).annotate({ identifier: "SessionTranscriptPartContent" })

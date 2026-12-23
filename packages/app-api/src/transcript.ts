@@ -31,7 +31,7 @@ export const rowsOf = (parts: readonly Schema.Part[]): readonly Row[] => {
   return parts.flatMap((part): readonly Row[] => {
     if (part.type === "dynamic-tool" && steps.has(part.toolCallId)) return []
 
-    return [part.type === "data-vibest-edit" ? { part, opens: steps.get(part.data.toolCallId) } : { part }]
+    return [part.type === "data-vibest-edit" ? { part, opens: steps.get(part.data.toolCallId ?? "") } : { part }]
   })
 }
 

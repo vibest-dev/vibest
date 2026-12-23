@@ -10,6 +10,7 @@ import { Attachments } from "@vibest/core/session/attachments"
 import { withAttachments } from "@vibest/core/session/replies"
 import { SessionStore } from "@vibest/core/session/store"
 import { Transcript } from "@vibest/core/session/transcript"
+import { Harness } from "@vibest/schema/harness"
 import { Layout } from "@vibest/schema/layout"
 import { Session } from "@vibest/schema/session"
 import { Transcript as T } from "@vibest/schema/transcript"
@@ -22,6 +23,7 @@ const record: Array<T.Message> = []
 
 const pi: LoadedHarness = {
   ...PI,
+  id: Harness.Id.make("pi"),
   transcript: (_source, from) => Effect.sync(() => record.slice(from)),
 }
 
@@ -143,7 +145,7 @@ describe("Transcript turns", () => {
         const newer = yield* transcript.page(S, { after: page.cursor.after!, limit: 50 })
         assert.isFalse(newer.replaced)
         assert.deepStrictEqual(newer.messages, page.messages.slice(-2))
-        assert.deepStrictEqual(newer.turns, page.turns.slice(-1))
+        assert.deepStrictEqual(newer.turns, page.turns?.slice(-1))
       }).pipe(Effect.provide(layer)),
   )
 
