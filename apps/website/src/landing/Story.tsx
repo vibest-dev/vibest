@@ -247,7 +247,7 @@ export const Story = () => {
             </p>
             <div className="actions">
               <Install />
-              <a className="docs-link" href="/features/entry">
+              <a className="docs-link" href="/getting-started">
                 Read the docs
               </a>
             </div>

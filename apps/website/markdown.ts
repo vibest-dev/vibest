@@ -8,12 +8,9 @@ import type { Plugin } from "vite"
 
 const repository = "https://github.com/vibest-dev/vibest"
 
-const sections = [
-  { folder: "features", title: "Capabilities" },
-  { folder: "design", title: "Internals" },
-]
+const published = ["getting-started", "install-with-an-agent"]
 
-const languages = ["json", "markdown", "sh", "ts"]
+const languages = ["sh"]
 const virtual = "virtual:docs"
 
 const slugify = (text: string) =>
@@ -24,7 +21,7 @@ const slugify = (text: string) =>
 
 export const docs = (root: string): Plugin => {
   const highlighter = createHighlighter({ themes: ["github-dark"], langs: languages })
-  const inSite = (file: string) => sections.some((section) => path.dirname(file) === path.join(root, section.folder))
+  const pages = published.map((page) => ({ page, file: path.join(root, `${page}.md`) }))
 
   const href = (from: string, link: string) => {
     if (/^([a-z]+:|#|\/)/i.test(link)) return link
@@ -32,13 +29,11 @@ export const docs = (root: string): Plugin => {
     const [target = "", hash] = link.split("#")
     const file = path.resolve(path.dirname(from), target)
     const anchor = hash === undefined ? "" : `#${hash}`
-    const relative = path.relative(root, file)
+    const linked = pages.find((page) => page.file === file)
 
-    if (relative.startsWith("..") || relative.startsWith("testing" + path.sep)) {
-      return `${repository}/blob/main/${path.relative(path.dirname(root), file)}${anchor}`
-    }
-
-    return relative.endsWith(".md") ? `/${relative.slice(0, -".md".length)}${anchor}` : link
+    return linked
+      ? `/${linked.page}${anchor}`
+      : `${repository}/blob/main/${path.relative(path.dirname(root), file)}${anchor}`
   }
 
   const render = async (file: string, source: string): Promise<Doc> => {
@@ -81,11 +76,7 @@ export const docs = (root: string): Plugin => {
     }
   }
 
-  const title = (file: string) =>
-    fs
-      .readFileSync(file, "utf8")
-      .match(/^# (.+)$/m)?.[1]
-      ?.replaceAll("`", "") ?? path.basename(file, ".md")
+  const title = (file: string) => fs.readFileSync(file, "utf8").match(/^# (.+)$/m)?.[1] ?? path.basename(file, ".md")
 
   return {
     name: "vibest-docs",
@@ -93,26 +84,16 @@ export const docs = (root: string): Plugin => {
     load(source) {
       if (source !== "\0" + virtual) return undefined
 
-      const tree = sections.map((section) => {
-        const pages = fs
-          .readdirSync(path.join(root, section.folder))
-          .filter((name) => name.endsWith(".md"))
-          .sort()
-          .map((name) => {
-            const file = path.join(root, section.folder, name)
+      const entries = pages.map(({ page, file }) => {
+        this.addWatchFile(file)
 
-            this.addWatchFile(file)
-
-            return `{ section: ${JSON.stringify(section.folder)}, page: ${JSON.stringify(name.slice(0, -".md".length))}, title: ${JSON.stringify(title(file))}, load: () => import(${JSON.stringify(file)}) }`
-          })
-
-        return `{ title: ${JSON.stringify(section.title)}, pages: [${pages.join(", ")}] }`
+        return `{ page: ${JSON.stringify(page)}, title: ${JSON.stringify(title(file))}, load: () => import(${JSON.stringify(file)}) }`
       })
 
-      return `export const sections = [${tree.join(", ")}]`
+      return `export const pages = [${entries.join(", ")}]`
     },
     async transform(source, file) {
-      if (!inSite(file) || !file.endsWith(".md")) return undefined
+      if (!pages.some((page) => page.file === file)) return undefined
 
       return { code: `export default ${JSON.stringify(await render(file, source))}`, map: null }
     },

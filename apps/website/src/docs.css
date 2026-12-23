@@ -75,12 +75,6 @@ a {
   display: none;
 }
 
-.sidebar h2 {
-  margin: 0 0 8px;
-  font-size: 14px;
-  font-weight: 700;
-}
-
 .sidebar ul,
 .outline ul {
   list-style: none;
@@ -237,7 +231,7 @@ a {
     font-weight: 600;
   }
 
-  .sidebar:not([open]) > section {
+  .sidebar:not([open]) > ul {
     display: none;
   }
 }

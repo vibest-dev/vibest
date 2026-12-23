@@ -10,43 +10,43 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
-import { Route as SectionPageRouteImport } from './routes/$section.$page'
+import { Route as PageRouteImport } from './routes/$page'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
   getParentRoute: () => rootRouteImport,
 } as any)
-const SectionPageRoute = SectionPageRouteImport.update({
-  id: '/$section/$page',
-  path: '/$section/$page',
+const PageRoute = PageRouteImport.update({
+  id: '/$page',
+  path: '/$page',
   getParentRoute: () => rootRouteImport,
 } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
-  '/$section/$page': typeof SectionPageRoute
+  '/$page': typeof PageRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
-  '/$section/$page': typeof SectionPageRoute
+  '/$page': typeof PageRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
-  '/$section/$page': typeof SectionPageRoute
+  '/$page': typeof PageRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/$section/$page'
+  fullPaths: '/' | '/$page'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/$section/$page'
-  id: '__root__' | '/' | '/$section/$page'
+  to: '/' | '/$page'
+  id: '__root__' | '/' | '/$page'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
-  SectionPageRoute: typeof SectionPageRoute
+  PageRoute: typeof PageRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -58,11 +58,11 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof IndexRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/$section/$page': {
-      id: '/$section/$page'
-      path: '/$section/$page'
-      fullPath: '/$section/$page'
-      preLoaderRoute: typeof SectionPageRouteImport
+    '/$page': {
+      id: '/$page'
+      path: '/$page'
+      fullPath: '/$page'
+      preLoaderRoute: typeof PageRouteImport
       parentRoute: typeof rootRouteImport
     }
   }
@@ -70,7 +70,7 @@ declare module '@tanstack/react-router' {
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
-  SectionPageRoute: SectionPageRoute,
+  PageRoute: PageRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

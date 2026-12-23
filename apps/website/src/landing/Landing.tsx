@@ -126,7 +126,7 @@ export const Landing = () => (
     <footer className="foot">
       <p className="foot-name">vibest</p>
       <nav aria-label="Site">
-        <a href="/features/entry">Docs</a>
+        <a href="/getting-started">Docs</a>
         <a href="https://github.com/vibest-dev/vibest">GitHub</a>
         <a href="https://github.com/vibest-dev/vibest/blob/main/LICENSE">Apache-2.0 License</a>
       </nav>
