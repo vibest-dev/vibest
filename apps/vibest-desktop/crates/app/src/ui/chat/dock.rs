@@ -143,7 +143,7 @@ impl Dock {
     }
 
     /// Tab in the field goes to what the agent asks.
-    fn to_request(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    fn go_to_request(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let writing = self.field.focus_handle(cx).is_focused(window);
         let Some(card) = self.request.clone().filter(|_| writing) else {
             return;
@@ -527,7 +527,7 @@ impl Render for Dock {
             .capture_action(cx.listener(|this, _: &MoveUp, window, cx| this.look_back(true, window, cx)))
             .capture_action(cx.listener(|this, _: &MoveDown, window, cx| this.look_back(false, window, cx)))
             .capture_action(cx.listener(|this, _: &Escape, window, cx| this.escape(window, cx)))
-            .capture_action(cx.listener(|this, _: &IndentInline, window, cx| this.to_request(window, cx)))
+            .capture_action(cx.listener(|this, _: &IndentInline, window, cx| this.go_to_request(window, cx)))
             .capture_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
                 if event.keystroke.key == "escape" && this.answering(window, cx) {
                     this.escape(window, cx);
