@@ -54,9 +54,15 @@ export const construct = (
   return isDecisionModel(built) ? built : undefined
 }
 
-export const BUILDS_OWN_URL: ReadonlySet<string> = new Set([
-  "@opencode/ai/providers/cloudflare-ai-gateway/decisions",
-  "@opencode/ai/providers/cloudflare-workers-ai/decisions",
+export const ADDRESS_SETTINGS: ReadonlyMap<string, Readonly<Record<string, string>>> = new Map<
+  string,
+  Readonly<Record<string, string>>
+>([
+  [
+    "@opencode/ai/providers/cloudflare-ai-gateway/decisions",
+    { accountId: "CLOUDFLARE_ACCOUNT_ID", gatewayId: "CLOUDFLARE_GATEWAY_ID" },
+  ],
+  ["@opencode/ai/providers/cloudflare-workers-ai/decisions", { accountId: "CLOUDFLARE_ACCOUNT_ID" }],
 ])
 
 export const USES_API_KEY: ReadonlySet<string> = new Set(["@opencode/ai/providers/openai-compatible/decisions"])

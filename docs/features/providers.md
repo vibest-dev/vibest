@@ -20,14 +20,17 @@ problem in `vibest doctor` and an error from `experimental.generate.decisions`; 
 value, so signing in to an MCP server or another provider works. It does not discard the file's other keys or rewrite
 `vibest.json`. vibestd downloads the catalog only when a call needs it, keeps it in `~/.vibest/cache/models-dev.json` for five minutes
 (revalidating with its ETag after that), and runs no refresh loop. Working means two lists within five minutes fetch the
-catalog once, and a catalog provider shows a key method and its environment variables.
+catalog once, and a catalog provider shows a key method and the environment variables that can hold its key. A variable
+that the catalog puts in a provider's address, such as `CLOUDFLARE_ACCOUNT_ID`, is not a key and is not listed.
 
 ## PRV3. `experimental.generate.decisions`
 
 `POST /api/experimental/generate/decisions` takes OpenCode's `DecisionRequest` (a model ref, text, JSON or file input,
 and predicate, choice or score questions) and returns the `DecisionResult` bare: one answer per question, in order, with
 tokens, cost and provider metadata when the provider reports them. Nothing is stored. The saved key of the provider, or
-its environment variable, authenticates the call; failures carry OpenCode's errors (`ModelNotFound` 404,
+its environment variable, authenticates the call; a variable of the provider's address fills the address and is never sent
+as the key (Cloudflare: `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_GATEWAY_ID`, unless `vibest.json` sets `accountId` or
+`gatewayId`). Failures carry OpenCode's errors (`ModelNotFound` 404,
 `ModelUnsupported` 422, `InvalidRequest` 400, `ProviderRequestFailed` 502). Working means a decision model
 answers through a saved key, a chat model is refused as not a decision model, an unknown model is not found, and
 repeated question names are refused.

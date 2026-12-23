@@ -36,7 +36,6 @@ const PROVIDER_SETTINGS = new Set(Object.keys(ConfigProvider.Settings.schema.fie
 
 const CONFIGURED_AUTH = ["apiKey", "gatewayApiKey", "authToken", "accessToken"]
 const CREDENTIAL_SETTINGS = ["accessToken", "apiKey", "authToken"]
-const PROVIDER_VARIABLE = /\$\{([^}]+)\}/g
 
 const decodeJson = Schema.decodeUnknownOption(Schema.Json)
 const decodeString = Schema.decodeUnknownOption(Schema.String)
@@ -180,7 +179,7 @@ export const make = (aiLayer: AILayer) =>
       const baseURL = Option.getOrUndefined(decodeString(settings.baseURL))
 
       if (baseURL === undefined || !baseURL.includes("${")) return settings
-      const names = [...new Set(Array.from(baseURL.matchAll(PROVIDER_VARIABLE), (match) => match[1] ?? ""))]
+      const names = [...new Set(Array.from(baseURL.matchAll(ModelsDev.PROVIDER_VARIABLE), (match) => match[1] ?? ""))]
       const region = Option.getOrUndefined(decodeString(settings.region))
 
       const values = new Map(
@@ -204,8 +203,16 @@ export const make = (aiLayer: AILayer) =>
           field: "model",
         })
 
-      return { ...settings, baseURL: baseURL.replace(PROVIDER_VARIABLE, (_, name: string) => values.get(name) ?? "") }
+      return {
+        ...settings,
+        baseURL: baseURL.replace(ModelsDev.PROVIDER_VARIABLE, (_, name: string) => values.get(name) ?? ""),
+      }
     })
+
+    const addressSettings = (name: string) =>
+      Effect.forEach(Object.entries(DecisionPackages.ADDRESS_SETTINGS.get(name) ?? {}), ([setting, variable]) =>
+        envValue([variable]).pipe(Effect.map((value) => (value === undefined ? [] : [[setting, value] as const]))),
+      ).pipe(Effect.map((found): Schema.JsonObject => Object.fromEntries(found.flat())))
 
     const withSecrets = <R extends Readonly<Record<string, unknown>>>(record: R) =>
       Effect.forEach(
@@ -230,12 +237,14 @@ export const make = (aiLayer: AILayer) =>
 
       if (load === undefined) return yield* noRoute
       const prepared = yield* expandBaseURL(ref, runtime.settings).pipe(Effect.flatMap(withSecrets))
+      const fromEnv = yield* addressSettings(runtime.package)
       const headers = runtime.headers === undefined ? undefined : yield* withSecrets(runtime.headers)
 
       const keyless =
         runtime.key === undefined && !hasConfiguredAuth(prepared) && DecisionPackages.USES_API_KEY.has(runtime.package)
 
       const settings: DecisionPackages.Settings = {
+        ...fromEnv,
         ...(runtime.key === undefined ? prepared : Struct.omit(prepared, CREDENTIAL_SETTINGS)),
         ...(runtime.canonical !== undefined && { provider: runtime.canonical }),
         ...(headers !== undefined && { headers }),
