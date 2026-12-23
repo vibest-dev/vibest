@@ -1,10 +1,10 @@
+import type { PanelBadges } from "@vibest/state/panel-state"
 import { openIssueCount } from "@vibest/state/project-focus"
 import { groupAgents, type ProjectMember } from "@vibest/state/project-groups"
 import type { VibestState } from "@vibest/state/vibest-model"
 import { v_flex } from "gpui-base"
 import { div, type Element } from "gpui-kit"
 
-import type { PanelBadges } from "../../shared/panel-state.ts"
 import type { Selected } from "../../shared/session-ui.ts"
 import { META } from "../../shared/text-size.ts"
 import type { Theme } from "../../shared/theme-colors.ts"

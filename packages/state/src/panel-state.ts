@@ -1,6 +1,6 @@
-import type { PullState } from "@vibest/state/github-pull"
-import { type PanelFile, sameFile } from "@vibest/state/panel-file"
-import { ALL_TABS, closeTab, type InspectorTab, openTabs, type PanelTab, pinnedFirst } from "@vibest/state/panel-tabs"
+import type { PullState } from "./github-pull.ts"
+import { type PanelFile, sameFile } from "./panel-file.ts"
+import { ALL_TABS, closeTab, type InspectorTab, openTabs, type PanelTab, pinnedFirst } from "./panel-tabs.ts"
 
 export type IssuesView = "board" | "list"
 

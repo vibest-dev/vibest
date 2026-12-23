@@ -1,4 +1,5 @@
 import { githubPull, type PullState } from "@vibest/state/github-pull"
+import { visibleDoc, withPullStates } from "@vibest/state/panel-state"
 import {
   filtering,
   keepAvailable,
@@ -14,7 +15,6 @@ import { type AsyncContext, type Context, type Element, type Task, View } from "
 import { exec } from "herdr"
 
 import { setPanelFocus } from "../../shared/panel-focus.ts"
-import { visibleDoc, withPullStates } from "../../shared/panel-state.ts"
 import { panelOpen, panelShows, readPanel, showPanelFile, updatePanel } from "../../shared/panel-tabs.ts"
 import { themeColors } from "../../shared/theme-colors.ts"
 import { SharedVibestState } from "../../shared/vibest-source.ts"

@@ -1,6 +1,6 @@
-import type { PanelFile } from "@vibest/state/panel-file"
 import { expect, test } from "vitest"
 
+import type { PanelFile } from "../src/panel-file.ts"
 import {
   closeItem,
   keepOnly,
@@ -10,7 +10,7 @@ import {
   projectPanel,
   visibleFile,
   withPullStates,
-} from "./panel-state.ts"
+} from "../src/panel-state.ts"
 
 const initial = projectPanel({}, "a")
 const a: PanelFile = { path: "/repo/a.md", on: null }

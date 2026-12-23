@@ -119,8 +119,6 @@ export const overviewUnknown = (member: ProjectMember | null, bundle: ProjectBun
 
 export const issueTone = (status: VibestIssueStatus): `issue_${VibestIssueStatus}` => `issue_${status}`
 
-export type { IssuesView } from "../../shared/view-state-slots.ts"
-
 export const isHttpUrl = (ref: string): boolean => /^https?:\/\//i.test(ref.trim())
 
 export const artifactRelPath = (ref: string): string | null => {

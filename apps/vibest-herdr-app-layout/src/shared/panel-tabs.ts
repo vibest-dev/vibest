@@ -1,4 +1,14 @@
 import type { PanelFile } from "@vibest/state/panel-file"
+import {
+  closeItem,
+  isInspectorTab,
+  keepOnly,
+  openItem,
+  type PanelItem,
+  type PanelState,
+  patchPanel,
+  projectPanel,
+} from "@vibest/state/panel-state"
 import type { PanelTab } from "@vibest/state/panel-tabs"
 import { run, setShared, shared, window } from "herdr"
 
@@ -15,16 +25,6 @@ import {
 import { liveLayout } from "./live-layout.ts"
 import { keepsPanelFocus } from "./panel-focus-state.ts"
 import { clearPanelFocus } from "./panel-focus.ts"
-import {
-  closeItem,
-  isInspectorTab,
-  keepOnly,
-  openItem,
-  type PanelItem,
-  type PanelState,
-  patchPanel,
-  projectPanel,
-} from "./panel-state.ts"
 import { panelProject } from "./project-selection.ts"
 import { SIGNAL } from "./view-state-slots.ts"
 import { viewState } from "./view-state.ts"

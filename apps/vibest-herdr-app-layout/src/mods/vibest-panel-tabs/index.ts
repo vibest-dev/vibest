@@ -1,5 +1,6 @@
 import { githubRepositories, pullColor } from "@vibest/state/github-pull"
 import { fileName, sameFile } from "@vibest/state/panel-file"
+import { isPanelTab, panelChild, type PanelItem, type PanelState, visibleDoc } from "@vibest/state/panel-state"
 import {
   activePanelTab,
   ALL_TABS,
@@ -41,7 +42,6 @@ import { EDGE, LIGHTS_INSET } from "../../shared/metrics.ts"
 import { pressedBelow } from "../../shared/panel-focus-state.ts"
 import { clearPanelFocus, markPanelClosedNow, setPanelFocus } from "../../shared/panel-focus.ts"
 import { PANEL_ICONS, PULL_ICONS } from "../../shared/panel-icons.ts"
-import { isPanelTab, panelChild, type PanelItem, type PanelState, visibleDoc } from "../../shared/panel-state.ts"
 import {
   closeActivePanelTab,
   closePanelItem,
