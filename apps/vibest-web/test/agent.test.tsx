@@ -39,7 +39,7 @@ const last = transcriptPage(
       "assistant",
       thought("r1"),
       tool("t1", "read", "src/live.ts"),
-      edited("src/live.ts", 3, 1),
+      edited("e1", "src/live.ts", 3, 1),
       notice("Context compacted"),
       text("Rebased **cleanly**."),
     ),
@@ -172,6 +172,34 @@ describe("Agent view", () => {
 
     await screen.findByText("export class LiveStore {}")
     expect(transcriptReads(app)).toEqual(["", "?part=t1"])
+  })
+
+  it("shows an edit as one row that opens its diff, a task list, and who sent a message of another sender", async () => {
+    const app = await open([
+      [
+        TRANSCRIPT,
+        transcriptPage(
+          [
+            {
+              ...say("m1", "user", text("The checks are green")),
+              metadata: { harness: "pi", messageId: 4, sender: { type: "vibest" } },
+            },
+            say("m2", "assistant", tool("e1", "edit", "src/live.ts"), edited("e1", "src/live.ts", 3, 1), {
+              type: "data-vibest-todos",
+              data: { toolCallId: "e1", items: [{ text: "Run the tests", status: "in_progress" }] },
+            }),
+          ],
+          { after: "a1" },
+        ),
+      ],
+      [`${TRANSCRIPT}?part=e1`, { part: tool("e1", "edit", "src/live.ts", "@@ -1 +1 @@") }],
+    ])
+
+    await screen.findByText("Message from Vibest")
+    expect(screen.getByText("Run the tests")).toBeDefined()
+    await userEvent.click(screen.getByRole("button", { name: /src\/live.ts/ }))
+    await screen.findByText("@@ -1 +1 @@")
+    expect(transcriptReads(app)).toEqual(["", "?part=e1"])
   })
 
   it("sends from the composer through session.send and echoes the message until the transcript has it", async () => {

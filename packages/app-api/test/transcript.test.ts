@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 
-import { firstPage, withNewer, withOlder } from "../src/transcript.ts"
+import { firstPage, rowsOf, withNewer, withOlder } from "../src/transcript.ts"
 
 const page = (
   messages: ReadonlyArray<{ id: string; role: "user" | "assistant"; text: string }>,
@@ -13,6 +13,7 @@ const page = (
     metadata: { harness: "pi" },
     parts: [{ type: "text" as const, text: message.text }],
   })),
+  turns: [],
   cursor: { before: cursor.before ?? null, after: cursor.after ?? null },
   replaced,
 })
@@ -33,5 +34,27 @@ describe("transcript pages", () => {
     expect(newer.messages.map((message) => message.id)).toEqual(["m1", "m2", "m3"])
     expect(newer.before).toBe("b0")
     expect(newer.after).toBe("a2")
+  })
+
+  it("shows an edit step as the row of the file it changed", () => {
+    const step = {
+      type: "dynamic-tool" as const,
+      toolName: "Edit",
+      toolCallId: "t1",
+      input: {},
+      state: "output-available" as const,
+      output: "",
+      callProviderMetadata: { vibest: { ref: "c1:4", size: 80, title: "src/a.ts", kind: "edit" as const } },
+    }
+
+    const edit = {
+      type: "data-vibest-edit" as const,
+      data: { toolCallId: "t1", path: "src/a.ts", added: 1, removed: 1 },
+    }
+
+    expect(rowsOf([{ type: "text", text: "Fixing it." }, step, edit])).toEqual([
+      { part: { type: "text", text: "Fixing it." } },
+      { part: edit, opens: "c1:4" },
+    ])
   })
 })

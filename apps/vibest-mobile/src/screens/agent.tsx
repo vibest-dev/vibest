@@ -3,15 +3,15 @@ import { useMutation, useQuery } from "@tanstack/react-query"
 import { useApp, useLive } from "@vibest/app-api/context"
 import { cardOf, useDisconnected, useGroup, useProjectData } from "@vibest/app-api/project-data"
 import { sessionKey } from "@vibest/app-api/queries"
-import { useTranscript } from "@vibest/app-api/transcript"
-import type { Delivery } from "@vibest/schema/session"
+import { type Row as PartRow, rowsOf, useTranscript } from "@vibest/app-api/transcript"
+import { type Delivery, type InboxRow, senderHead } from "@vibest/schema/session"
 import type { Transcript as Schema } from "@vibest/schema/transcript"
 import { firstBranch } from "@vibest/state/project-focus"
 import { relativeTime, shownStatus, statusLabel } from "@vibest/state/vibest-model"
 import { Predicate, type Schema as EffectSchema } from "effect"
 import { useNavigation } from "expo-router"
 import { type ReactNode, useEffect, useState } from "react"
-import { KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, TextInput, View } from "react-native"
+import { Image, KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, TextInput, View } from "react-native"
 import { initialWindowMetrics } from "react-native-safe-area-context"
 
 import { Icon } from "../icon.tsx"
@@ -55,11 +55,24 @@ function PartBody({
 
   if (part.type === "reasoning") return <Body>{part.text}</Body>
 
+  if (part.type === "file" && part.mediaType.startsWith("image/"))
+    return (
+      <Image
+        accessibilityLabel={part.filename ?? "Picture"}
+        resizeMode="contain"
+        source={{ uri: part.url }}
+        style={styles.picture}
+      />
+    )
+
+  if (part.type === "file") return <Muted>{part.mediaType}</Muted>
+
   if (part.type !== "dynamic-tool") return null
+  const change = part.callProviderMetadata.vibest.kind === "edit" && part.state === "output-available"
 
   return (
     <View>
-      <Body>{shown(part.input)}</Body>
+      {change ? null : <Body>{shown(part.input)}</Body>}
       {part.state === "output-available" ? <Body>{shown(part.output)}</Body> : null}
       {part.state === "output-error" ? <Body>{part.errorText}</Body> : null}
     </View>
@@ -97,19 +110,40 @@ function Fold({ label, children }: { label: string; children: ReactNode }) {
 }
 
 function PartView({
-  part,
+  row: { part, opens },
   role,
+  sender,
   sessionId,
   environmentId,
 }: {
-  part: Schema.Part
+  row: PartRow
   role: "user" | "assistant"
+  sender: InboxRow["sender"] | undefined
   sessionId: string
   environmentId: string
 }) {
   switch (part.type) {
     case "text":
-      return role === "user" ? <Bubble>{part.text}</Bubble> : <Body>{part.text}</Body>
+      if (role === "assistant") return <Body>{part.text}</Body>
+
+      return <Bubble {...(sender !== undefined && { note: senderHead(sender) })}>{part.text}</Bubble>
+    case "file":
+      return (
+        <Fold label={part.filename ?? "Picture"}>
+          <PartBody
+            environmentId={environmentId}
+            partRef={part.providerMetadata.vibest.ref}
+            sessionId={sessionId}
+            version=""
+          />
+        </Fold>
+      )
+    case "data-vibest-todos":
+      return part.data.items.map((item, i) => (
+        <Muted key={i}>
+          {item.status === "completed" ? "✓" : "○"} {item.text}
+        </Muted>
+      ))
     case "reasoning":
       return (
         <Fold label="Reasoning">
@@ -131,12 +165,18 @@ function PartView({
       )
     }
 
-    case "data-vibest-edit":
-      return (
-        <Muted>
-          {part.data.path} +{part.data.added} −{part.data.removed}
-        </Muted>
+    case "data-vibest-edit": {
+      const label = `${part.data.path} +${part.data.added} −${part.data.removed}`
+
+      return opens === undefined ? (
+        <Muted>{label}</Muted>
+      ) : (
+        <Fold label={label}>
+          <PartBody environmentId={environmentId} partRef={opens} sessionId={sessionId} version="" />
+        </Fold>
       )
+    }
+
     case "data-vibest-notice":
       return <Muted>{part.data.text}</Muted>
   }
@@ -322,12 +362,13 @@ export function AgentScreen({
             </Bubble>
           ) : (
             <View style={styles.message}>
-              {item.message.parts.map((part, i) => (
+              {rowsOf(item.message.parts).map((row, i) => (
                 <PartView
                   environmentId={environmentId}
                   key={i}
-                  part={part}
                   role={item.message.role}
+                  row={row}
+                  sender={item.message.metadata.sender}
                   sessionId={sessionId}
                 />
               ))}
@@ -394,6 +435,7 @@ const styles = StyleSheet.create({
   block: { paddingHorizontal: 16, paddingVertical: 11 },
   fold: { flexDirection: "row", alignItems: "center", gap: 6, minHeight: 28 },
   foldBody: { borderRadius: 12, padding: 12, marginTop: 4, gap: 8 },
+  picture: { width: "100%", height: 240 },
   mine: { alignItems: "flex-end", gap: 4 },
   bubble: { maxWidth: "85%", borderRadius: 18, paddingHorizontal: 14, paddingVertical: 9 },
   bubbleText: { fontSize: 17, lineHeight: 22 },

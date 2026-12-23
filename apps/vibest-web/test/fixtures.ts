@@ -190,7 +190,7 @@ export const tool = (ref: string, toolName: string, title: string, output: strin
   input: { path: title },
   state: "output-available",
   output,
-  callProviderMetadata: { vibest: { ref, size: 10, title } },
+  callProviderMetadata: { vibest: { ref, size: 10, title, kind: "other" } },
 })
 
 export const runningTool = (ref: string, toolName: string, title: string): Part => ({
@@ -199,7 +199,7 @@ export const runningTool = (ref: string, toolName: string, title: string): Part 
   toolCallId: ref,
   input: { path: title },
   state: "input-available",
-  callProviderMetadata: { vibest: { ref, size: 10, title } },
+  callProviderMetadata: { vibest: { ref, size: 10, title, kind: "other" } },
 })
 
 export const thought = (ref: string): Part => ({
@@ -208,9 +208,9 @@ export const thought = (ref: string): Part => ({
   providerMetadata: { vibest: { ref, size: 10 } },
 })
 
-export const edited = (path: string, added: number, removed: number): Part => ({
+export const edited = (toolCallId: string, path: string, added: number, removed: number): Part => ({
   type: "data-vibest-edit",
-  data: { path, added, removed },
+  data: { toolCallId, path, added, removed },
 })
 
 export const notice = (value: string): Part => ({
@@ -224,6 +224,7 @@ export const transcriptPage = (
   replaced = false,
 ): typeof Transcript.Page.Encoded => ({
   messages,
+  turns: [],
   cursor: { before: cursor.before ?? null, after: cursor.after ?? null },
   replaced,
 })
@@ -291,6 +292,7 @@ export const unsupportedPage = (harness: string): typeof Transcript.Page.Encoded
       parts: [Transcript.notice("unsupported", `vibest cannot read ${harness} transcripts yet`)],
     },
   ],
+  turns: [],
   cursor: { before: null, after: null },
   replaced: false,
 })

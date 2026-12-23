@@ -317,7 +317,8 @@
                 "vibest": {
                   "ref": "t1",
                   "size": 10,
-                  "title": "a.ts"
+                  "title": "a.ts",
+                  "kind": "read"
                 }
               }
             },
@@ -333,13 +334,15 @@
                 "vibest": {
                   "ref": "t2",
                   "size": 10,
-                  "title": "ls"
+                  "title": "ls",
+                  "kind": "command"
                 }
               }
             },
             {
               "type": "data-vibest-edit",
               "data": {
+                "toolCallId": "t1",
                 "path": "a.ts",
                 "added": 3,
                 "removed": 1
@@ -359,6 +362,7 @@
           ]
         }
       ],
+      "turns": [],
       "cursor": {
         "before": "b1",
         "after": "a1"
