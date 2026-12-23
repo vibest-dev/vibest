@@ -209,7 +209,8 @@ export const harnessLayer = (options: HarnessStandIn = {}) =>
           : {
               models: normalizeModels(id, provider, [
                 { model: "fake-model", default: true },
-                ...["fake-strong", ...(options.models ?? [])].map((model) => ({ model, default: false })),
+                { model: "fake-strong", default: false, resolved: "fake-strong-1", efforts: ["low", "max"] },
+                ...(options.models ?? []).map((model) => ({ model, default: false })),
               ]),
               failure: null,
               listedAt: 0,

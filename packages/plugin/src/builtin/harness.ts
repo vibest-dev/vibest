@@ -29,6 +29,8 @@ export interface RawModel {
   readonly name?: string | undefined
   readonly description?: string | undefined
   readonly default: boolean
+  readonly resolved?: string | undefined
+  readonly efforts?: ReadonlyArray<string> | undefined
 }
 
 export interface ModelLister {
