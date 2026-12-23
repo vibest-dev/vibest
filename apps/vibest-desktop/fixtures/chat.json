@@ -92,7 +92,7 @@
             "to": [],
             "task": null,
             "execution": null,
-            "state": "stopped",
+            "state": "running",
             "createdAt": 1799996400000,
             "activeAt": 1799999820000
           },
