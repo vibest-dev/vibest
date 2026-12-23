@@ -2,19 +2,23 @@
 
 use std::sync::Arc;
 
-use gpui_kit::base::ElementExt as _;
-use gpui_kit::component::{h_flex, v_flex};
+use gpui_kit::base::{ElementExt as _, TestSupportExt as _};
+use gpui_kit::component::{WindowExt as _, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
-    Bounds, Context, DismissEvent, EventEmitter, FocusHandle, Focusable, Image, InteractiveElement as _, IntoElement,
-    MouseButton, MouseDownEvent, MouseMoveEvent, ParentElement as _, PinchEvent, Pixels, Render, ScrollWheelEvent,
-    SharedString, StatefulInteractiveElement as _, Styled as _, Window, div, img, px,
+    App, AppContext as _, Bounds, Context, Image, InteractiveElement as _, IntoElement, MouseButton, MouseDownEvent,
+    MouseMoveEvent, ParentElement as _, PinchEvent, Pixels, Render, ScrollWheelEvent, SharedString,
+    StatefulInteractiveElement as _, Styled as _, Window, div, img, px,
 };
 use vibest_state::zoom::{Canvas, FIT, Point, Size, Zoomed, fit_in};
 
-use crate::style::{BODY, META, RADIUS_SMALL, color, palette};
+use crate::glass;
+use crate::style::{BODY, META, RADIUS_SMALL, color, palette, scaled};
 use crate::ui::parts::{icon_button, tip};
 
+/// How much of the window stays around it.
+const MARGIN: Pixels = px(24.);
+const BORDERS: Pixels = px(2.);
 /// What a click on a button does.
 const STEP: f32 = 1.5;
 const DOUBLE_CLICK: f32 = 2.5;
@@ -26,7 +30,6 @@ struct Drag {
     view: Zoomed,
 }
 
-/// It asks to be closed with a `DismissEvent`.
 pub struct ImageWindow {
     image: Arc<Image>,
     title: SharedString,
@@ -36,19 +39,24 @@ pub struct ImageWindow {
     /// The size of the image itself.
     natural: Size,
     drag: Option<Drag>,
-    focus: FocusHandle,
 }
 
-impl EventEmitter<DismissEvent> for ImageWindow {}
-
-impl Focusable for ImageWindow {
-    fn focus_handle(&self, _: &gpui_kit::App) -> FocusHandle {
-        self.focus.clone()
-    }
+/// Shows the image until it is closed.
+pub fn open(image: Arc<Image>, title: impl Into<SharedString>, window: &mut Window, cx: &mut App) {
+    let shown = cx.new(|_| ImageWindow::new(image, title));
+    window.open_dialog(cx, move |dialog, window, cx| {
+        let room = window.viewport_size();
+        glass::surface(dialog, cx)
+            .w(room.width - MARGIN * 2.)
+            .margin_top(MARGIN)
+            .close_button(false)
+            .p_0()
+            .child(div().h(room.height - MARGIN * 2. - BORDERS).child(shown.clone()))
+    });
 }
 
 impl ImageWindow {
-    pub fn new(image: Arc<Image>, title: impl Into<SharedString>, cx: &mut Context<Self>) -> ImageWindow {
+    fn new(image: Arc<Image>, title: impl Into<SharedString>) -> ImageWindow {
         ImageWindow {
             image,
             title: title.into(),
@@ -56,7 +64,6 @@ impl ImageWindow {
             bounds: Bounds::default(),
             natural: Size { width: 0., height: 0. },
             drag: None,
-            focus: cx.focus_handle(),
         }
     }
 
@@ -138,25 +145,27 @@ impl ImageWindow {
     fn toolbar(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let p = palette(cx);
         let (hover, foreground) = (color(p.hover), color(p.foreground));
+        let zoom = format!("{}%", (self.view.zoom * 100.).round());
         let percent = div()
             .id("image-fit")
-            .w(px(52.))
+            .aria_label(zoom.clone())
+            .w(scaled(52.))
             .flex()
             .flex_none()
             .justify_center()
-            .rounded(px(RADIUS_SMALL))
-            .text_size(px(META))
+            .rounded(scaled(RADIUS_SMALL))
+            .text_size(scaled(META))
             .text_color(color(p.muted))
             .cursor_pointer()
             .hover(move |button| button.bg(hover).text_color(foreground))
             .on_click(cx.listener(|this, _, _, cx| this.show(FIT, cx)))
-            .child(format!("{}%", (self.view.zoom * 100.).round()));
+            .child(zoom);
         h_flex()
-            .h(px(44.))
+            .h(scaled(44.))
             .w_full()
             .flex_none()
-            .px(px(12.))
-            .gap(px(4.))
+            .px(scaled(12.))
+            .gap(scaled(4.))
             .border_b_1()
             .border_color(color(p.border))
             .child(
@@ -164,21 +173,24 @@ impl ImageWindow {
                     .flex_1()
                     .min_w_0()
                     .truncate()
-                    .text_size(px(BODY))
+                    .text_size(scaled(BODY))
                     .child(self.title.clone()),
             )
             .child(
                 icon_button("image-zoom-out", "minus", "Zoom out", false, cx)
-                    .on_click(cx.listener(|this, _, _, cx| this.zoom(1. / STEP, None, cx))),
+                    .on_click(cx.listener(|this, _, _, cx| this.zoom(1. / STEP, None, cx)))
+                    .test_support(),
             )
-            .child(tip(percent, "Fit the window"))
+            .child(tip(percent, "Fit the window").test_support())
             .child(
                 icon_button("image-zoom-in", "plus", "Zoom in", false, cx)
-                    .on_click(cx.listener(|this, _, _, cx| this.zoom(STEP, None, cx))),
+                    .on_click(cx.listener(|this, _, _, cx| this.zoom(STEP, None, cx)))
+                    .test_support(),
             )
             .child(
                 icon_button("image-close", "x", "Close", false, cx)
-                    .on_click(cx.listener(|_, _, _, cx| cx.emit(DismissEvent))),
+                    .on_click(|_, window, cx| window.close_dialog(cx))
+                    .test_support(),
             )
     }
 }
@@ -196,38 +208,33 @@ impl Render for ImageWindow {
         let Canvas { window: room, fitted } = self.canvas();
         let (width, height) = (fitted.width * zoom, fitted.height * zoom);
         let this = cx.entity();
-        v_flex()
-            .size_full()
-            .track_focus(&self.focus)
-            .bg(color(palette(cx).background))
-            .child(self.toolbar(cx))
-            .child(
-                div()
-                    .id("image-canvas")
-                    .relative()
-                    .flex_1()
-                    .min_h_0()
-                    .w_full()
-                    .overflow_hidden()
-                    .when(zoom > 1., |canvas| canvas.cursor_grab())
-                    .on_prepaint(move |bounds, _, cx| this.update(cx, |this, cx| this.placed(bounds, cx)))
-                    .on_scroll_wheel(cx.listener(|this, event, window, cx| this.wheel(event, window, cx)))
-                    .on_pinch(cx.listener(|this, event: &PinchEvent, _, cx| {
-                        this.zoom(1. + event.delta, Some(this.local(event.position)), cx);
-                    }))
-                    .on_mouse_down(
-                        MouseButton::Left,
-                        cx.listener(|this, event, _, cx| this.press(event, cx)),
-                    )
-                    .on_mouse_move(cx.listener(|this, event, _, cx| this.drag(event, cx)))
-                    .child(
-                        img(self.image.clone())
-                            .absolute()
-                            .left(px((room.width - width) / 2. + x))
-                            .top(px((room.height - height) / 2. + y))
-                            .w(px(width))
-                            .h(px(height)),
-                    ),
-            )
+        v_flex().size_full().child(self.toolbar(cx)).child(
+            div()
+                .id("image-canvas")
+                .relative()
+                .flex_1()
+                .min_h_0()
+                .w_full()
+                .overflow_hidden()
+                .when(zoom > 1., |canvas| canvas.cursor_grab())
+                .on_prepaint(move |bounds, _, cx| this.update(cx, |this, cx| this.placed(bounds, cx)))
+                .on_scroll_wheel(cx.listener(|this, event, window, cx| this.wheel(event, window, cx)))
+                .on_pinch(cx.listener(|this, event: &PinchEvent, _, cx| {
+                    this.zoom(1. + event.delta, Some(this.local(event.position)), cx);
+                }))
+                .on_mouse_down(
+                    MouseButton::Left,
+                    cx.listener(|this, event, _, cx| this.press(event, cx)),
+                )
+                .on_mouse_move(cx.listener(|this, event, _, cx| this.drag(event, cx)))
+                .child(
+                    img(self.image.clone())
+                        .absolute()
+                        .left(px((room.width - width) / 2. + x))
+                        .top(px((room.height - height) / 2. + y))
+                        .w(px(width))
+                        .h(px(height)),
+                ),
+        )
     }
 }

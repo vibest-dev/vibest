@@ -2,44 +2,50 @@
 
 use std::collections::{HashMap, HashSet};
 
+use gpui_kit::base::TestSupportExt as _;
 use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
-    AnyElement, Context, Entity, FontWeight, InteractiveElement as _, IntoElement, ParentElement as _, Render,
-    SharedString, StatefulInteractiveElement as _, Styled as _, Subscription, Task, Window, div, px,
+    AnyElement, AppContext as _, Context, Entity, FontWeight, InteractiveElement as _, IntoElement, ParentElement as _,
+    Render, SharedString, StatefulInteractiveElement as _, Styled as _, Subscription, Task, Window, div,
 };
-use vibest_api::{Client, Location, Target};
+use vibest_api::{Client, Error, Location, Target};
 use vibest_state::file_meta::markdown_document;
 use vibest_state::library::{
     LibraryColumn, LibraryEntry, LibrarySort, file_size, folder_key, library_entries, library_rows, modified_date,
     recent_files,
 };
 use vibest_state::panel_state::PanelItem;
-use vibest_state::panel_tabs::{FileProject, PanelFile, file_name};
+use vibest_state::panel_tabs::{FileProject, PanelFile, PanelTab, file_name};
 
 use crate::store::Store;
-use crate::style::{BODY, CARD_INSET_X, INLINE_ICON, META, RADIUS, color, palette};
+use crate::style::{BODY, CARD_INSET_X, INLINE_ICON, META, RADIUS, color, palette, scaled};
+use crate::ui::Slot;
 use crate::ui::parts::{file_badge, icon, icon_button, id, tip};
+
+pub const VIEW: Slot = Some(|store, window, cx| cx.new(|cx| Library::new(store, window, cx)).into());
 
 /// The most a Markdown file may hold to be read for its preview.
 const PREVIEW_BYTES: u64 = 1024 * 1024;
 const PREVIEW_CHARS: usize = 120;
 
-/// The folder of a project on one machine.
+/// The project whose folder is shown.
 #[derive(Clone, PartialEq)]
-pub struct Folder {
-    pub environment_id: String,
-    pub project_id: String,
-    pub directory: String,
+struct Project {
+    environment_id: String,
+    project_id: String,
     /// The machine of herdr-core; None for this computer.
-    pub on: Option<String>,
-    /// The name of the project.
-    pub label: String,
+    on: Option<String>,
+    label: String,
 }
 
 pub struct Library {
     store: Entity<Store>,
-    folder: Option<Folder>,
+    project: Option<Project>,
+    /// The page is on screen.
+    shown: bool,
+    /// The path of the project's folder.
+    directory: String,
     entries: Vec<LibraryEntry>,
     /// The title or the first words of the newest documents, by path.
     previews: HashMap<String, SharedString>,
@@ -56,7 +62,9 @@ impl Library {
         let mut library = Library {
             _changes: cx.observe(&store, |this, _, cx| this.locate(cx)),
             store,
-            folder: None,
+            project: None,
+            shown: false,
+            directory: String::new(),
             entries: vec![],
             previews: HashMap::new(),
             sort: LibrarySort {
@@ -71,19 +79,35 @@ impl Library {
         library
     }
 
+    /// Reads the folder of the project each time the page comes on screen.
     fn locate(&mut self, cx: &mut Context<Self>) {
-        let folder = self.store.read(cx).project_folder();
-        if folder != self.folder {
-            self.folder = folder;
+        let store = self.store.read(cx);
+        if !store.shows(PanelTab::Library) {
+            self.shown = false;
+            return;
+        }
+        let project = store.project().zip(store.group()).map(|(data, group)| Project {
+            environment_id: data.member.place.environment_id.clone(),
+            project_id: data.member.project.id().into(),
+            on: data.member.place.machine.clone(),
+            label: group.label.clone(),
+        });
+        let same = project == self.project;
+        if same && self.shown {
+            return;
+        }
+        self.shown = true;
+        if !same {
+            self.project = project;
             self.entries.clear();
             self.previews.clear();
-            self.refresh(cx);
         }
+        self.refresh(cx);
     }
 
     fn refresh(&mut self, cx: &mut Context<Self>) {
         cx.notify();
-        let Some(folder) = self.folder.clone() else {
+        let Some(project) = self.project.clone() else {
             self.reading = None;
             self.message = "Project folder unavailable".into();
             return;
@@ -93,20 +117,30 @@ impl Library {
         }
         let client = self.store.read(cx).client().clone();
         self.reading = Some(cx.spawn(async move |this, cx| {
-            let at = Target::project(&folder.environment_id, &folder.project_id);
-            let place = Location::Folder(folder.project_id);
-            let found = client.fs_find(&at, &place, "").await.map(library_entries);
+            let at = Target::project(&project.environment_id, &project.project_id);
+            let place = Location::Folder(project.project_id);
+            let found = async {
+                let folder = client.project_current(&at).await?;
+                let found = client.fs_find(&at, &place, "").await?;
+                Ok::<_, Error>((folder.directory, library_entries(found)))
+            };
+            let found = found.await;
             let newest: Vec<LibraryEntry> = match &found {
-                Ok(entries) => recent_files(entries).into_iter().cloned().collect(),
+                Ok((_, entries)) => recent_files(entries).into_iter().cloned().collect(),
                 Err(_) => vec![],
             };
             let shown = this.update(cx, |this, cx| {
-                this.message = match &found {
-                    Ok(entries) if entries.is_empty() => "No project files yet.".into(),
-                    Ok(_) => "".into(),
-                    Err(error) => format!("Couldn't read the project folder. {}", error.message()).into(),
-                };
-                this.entries = found.unwrap_or_default();
+                match found {
+                    Ok((directory, entries)) => {
+                        let none = entries.is_empty();
+                        this.message = if none { "No project files yet." } else { "" }.into();
+                        this.directory = directory;
+                        this.entries = entries;
+                    }
+                    Err(error) => {
+                        this.message = format!("Couldn't read the project folder. {}", error.message()).into();
+                    }
+                }
                 cx.notify();
             });
             if shown.is_err() {
@@ -124,13 +158,13 @@ impl Library {
     }
 
     fn open_file(&self, path: &str, cx: &mut Context<Self>) {
-        let Some(folder) = &self.folder else { return };
+        let Some(project) = &self.project else { return };
         let file = PanelFile {
-            path: format!("{}/{path}", folder.directory),
-            on: folder.on.clone(),
+            path: format!("{}/{path}", self.directory),
+            on: project.on.clone(),
             project: Some(FileProject {
-                directory: folder.directory.clone(),
-                label: folder.label.clone(),
+                directory: self.directory.clone(),
+                label: project.label.clone(),
             }),
             ..PanelFile::default()
         };
@@ -149,11 +183,11 @@ impl Library {
         let path = entry.path.clone();
         let page = v_flex()
             .size_full()
-            .p(px(10.))
+            .p(scaled(10.))
             .bg(color(p.background))
-            .rounded(px(RADIUS))
+            .rounded(scaled(RADIUS))
             .overflow_hidden()
-            .text_size(px(META))
+            .text_size(scaled(META))
             .map(|page| match self.previews.get(&entry.path) {
                 Some(preview) => page.child(preview.clone()),
                 None => page.items_center().justify_center().child(file_badge(&name, false, p)),
@@ -161,16 +195,16 @@ impl Library {
         let hover = color(p.border);
         let card = v_flex()
             .id(id(format!("recent-{path}")))
-            .w(px(168.))
+            .w(scaled(168.))
             .flex_none()
-            .gap(px(6.))
+            .gap(scaled(6.))
             .cursor_pointer()
             .on_click(cx.listener(move |this, _, _, cx| this.open_file(&path, cx)))
             .child(
                 div()
-                    .h(px(144.))
-                    .p(px(10.))
-                    .rounded(px(RADIUS))
+                    .h(scaled(144.))
+                    .p(scaled(10.))
+                    .rounded(scaled(RADIUS))
                     .bg(color(p.hover))
                     .hover(move |card| card.bg(hover))
                     .child(page),
@@ -179,11 +213,11 @@ impl Library {
             .child(
                 div()
                     .truncate()
-                    .text_size(px(META))
+                    .text_size(scaled(META))
                     .text_color(color(p.muted))
                     .child(format!("{kind} · {}", modified_date(entry.modified))),
             );
-        tip(card, entry.path.clone())
+        tip(card, entry.path.clone()).test_support()
     }
 
     fn heading(&self, column: LibraryColumn, cx: &mut Context<Self>) -> impl IntoElement + use<> {
@@ -205,6 +239,7 @@ impl Library {
                 cx.notify();
             }))
             .child(format!("{label}{arrow}"))
+            .test_support()
     }
 
     fn row(&self, entry: &LibraryEntry, cx: &mut Context<Self>) -> impl IntoElement + use<> {
@@ -216,12 +251,12 @@ impl Library {
         let size = if dir { String::new() } else { file_size(entry.size) };
         let row = h_flex()
             .id(id(key.clone()))
-            .h(px(40.))
+            .h(scaled(40.))
             .flex_none()
-            .pl(px(10. + depth * 16.))
-            .pr(px(10.))
-            .gap(px(6.))
-            .rounded(px(RADIUS))
+            .pl(scaled(10. + depth * 16.))
+            .pr(scaled(10.))
+            .gap(scaled(6.))
+            .rounded(scaled(RADIUS))
             .cursor_pointer()
             .hover(move |row| row.bg(hover))
             .map(|row| match (dir, self.open.contains(&key)) {
@@ -248,7 +283,7 @@ impl Library {
                 }
                 cx.notify();
             }));
-        tip(row, entry.path.clone())
+        tip(row, entry.path.clone()).test_support()
     }
 }
 
@@ -264,9 +299,9 @@ impl Render for Library {
             .map(|entry| self.row(entry, cx).into_any_element())
             .collect();
         let head = h_flex()
-            .h(px(36.))
-            .px(px(10.))
-            .rounded(px(RADIUS))
+            .h(scaled(36.))
+            .px(scaled(10.))
+            .rounded(scaled(RADIUS))
             .bg(color(p.hover))
             .child(div().flex_1().child(self.heading(LibraryColumn::Name, cx)))
             .child(columns(
@@ -279,9 +314,9 @@ impl Render for Library {
             .size_full()
             .min_h_0()
             .overflow_y_scroll()
-            .p(px(CARD_INSET_X))
-            .gap(px(12.))
-            .text_size(px(BODY))
+            .p(scaled(CARD_INSET_X))
+            .gap(scaled(12.))
+            .text_size(scaled(BODY))
             .child(
                 h_flex()
                     .justify_between()
@@ -307,8 +342,8 @@ impl Render for Library {
                         .w_full()
                         .flex_none()
                         .items_start()
-                        .gap(px(12.))
-                        .pb(px(8.))
+                        .gap(scaled(12.))
+                        .pb(scaled(8.))
                         .overflow_x_scroll()
                         .children(cards),
                 )
@@ -323,10 +358,10 @@ impl Render for Library {
 fn columns(size: impl IntoElement, modified: impl IntoElement, cx: &gpui_kit::App) -> impl IntoElement + use<> {
     h_flex()
         .flex_none()
-        .text_size(px(META))
+        .text_size(scaled(META))
         .text_color(color(palette(cx).muted))
-        .child(div().w(px(76.)).child(size.into_any_element()))
-        .child(h_flex().w(px(80.)).justify_end().child(modified.into_any_element()))
+        .child(div().w(scaled(76.)).child(size.into_any_element()))
+        .child(h_flex().w(scaled(80.)).justify_end().child(modified.into_any_element()))
 }
 
 pub fn is_markdown(path: &str) -> bool {

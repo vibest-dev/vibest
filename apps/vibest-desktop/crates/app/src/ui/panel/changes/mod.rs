@@ -5,6 +5,7 @@ pub(super) mod read;
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
+use gpui_kit::base::TestSupportExt as _;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::diff::{Diff, DiffFile, DiffParseOptions, DiffState};
 use gpui_kit::component::popover::Popover;
@@ -12,30 +13,33 @@ use gpui_kit::component::{Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
     AnyElement, AppContext as _, Context, Entity, FontWeight, InteractiveElement as _, IntoElement, ParentElement as _,
-    Render, SharedString, StatefulInteractiveElement as _, Styled as _, Subscription, Task, Window, div, px,
-    uniform_list,
+    Render, SharedString, StatefulInteractiveElement as _, Styled as _, Subscription, Task, Window, div, uniform_list,
 };
 use vibest_api::Target as At;
 use vibest_state::changes::{
     BranchOption, ChangedFile, FileGroup, FileStatus, GroupKind, Selection, Target, kept_selection, repository_options,
     shown_patch, target_of,
 };
+use vibest_state::panel_tabs::PanelTab;
 use vibest_state::worktrees::OwnerSession;
 
 use self::read::{Read, read};
-use super::files::{status_color, status_letter};
+use super::files::{on_screen, status_color, status_letter};
 use crate::exec::Exec;
 use crate::store::Store;
 use crate::style::{
     BODY, CONTROL_INSET_X, EDGE, INLINE_GAP, INLINE_GAP_TIGHT, INLINE_ICON, META, MONO, RADIUS, TERMINAL, color,
-    palette,
+    palette, scaled,
 };
+use crate::ui::Slot;
 use crate::ui::parts::{icon, icon_button, id, tip};
 use crate::watch_files::{Watch, due};
 
 const HEADER: f32 = 36.;
 const ROW: f32 = 26.;
 const NO_BASE: &str = "No main or origin/main to compare this branch's commits against";
+
+pub const VIEW: Slot = Some(|store, window, cx| cx.new(|cx| Changes::new(store, window, cx)).into());
 
 /// The diff of the open file.
 #[derive(Default)]
@@ -62,8 +66,6 @@ pub struct Changes {
     open: Option<Selection>,
     shown: Shown,
     diff: Entity<DiffState>,
-    /// The page is shown.
-    active: bool,
     following: Option<Task<()>>,
     loading: Option<Task<()>>,
     asking: Option<Task<()>>,
@@ -92,7 +94,6 @@ impl Changes {
             open: None,
             shown: Shown::default(),
             diff: cx.new(|cx| DiffState::new([], cx)),
-            active: false,
             following: None,
             loading: None,
             asking: None,
@@ -103,16 +104,15 @@ impl Changes {
         changes
     }
 
-    /// The page is shown or hidden. Only a page that is shown reads git.
-    pub fn set_active(&mut self, active: bool, cx: &mut Context<Self>) {
-        self.active = active;
-        self.follow(cx);
-    }
-
-    /// Shows the worktree of the shown session, or the branch that was picked for its project.
+    /// Shows the worktree of the shown session, or the branch that was picked for its project. Git is read only while the
+    /// page is on screen.
     fn locate(&mut self, cx: &mut Context<Self>) {
-        let place = self.store.read(cx).project_place().map(|at| at.place);
-        let target = place.map(|place| target_of(place, &self.picks));
+        let store = self.store.read(cx);
+        if !on_screen(store, PanelTab::Changes) {
+            self.following = None;
+            return;
+        }
+        let target = store.project_place().map(|at| target_of(at.place, &self.picks));
         let key = |target: &Option<Target>| target.as_ref().map(|target| target.key.clone());
         let same = key(&target) == key(&self.target);
         self.target = target;
@@ -121,6 +121,8 @@ impl Changes {
             self.problem = None;
             self.open = None;
             self.show_patch(Ok(String::new()), cx);
+        }
+        if !same || self.following.is_none() {
             self.follow(cx);
         }
         cx.notify();
@@ -128,7 +130,7 @@ impl Changes {
 
     /// Reads the changes now, and again whenever there may be others.
     fn follow(&mut self, cx: &mut Context<Self>) {
-        let Some(target) = self.target.clone().filter(|_| self.active) else {
+        let Some(target) = self.target.clone() else {
             self.following = None;
             return;
         };
@@ -272,11 +274,11 @@ impl Changes {
 
     fn header(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         h_flex()
-            .h(px(HEADER))
+            .h(scaled(HEADER))
             .flex_none()
             .justify_between()
-            .gap(px(INLINE_GAP))
-            .px(px(EDGE))
+            .gap(scaled(INLINE_GAP))
+            .px(scaled(EDGE))
             .border_b_1()
             .border_color(color(palette(cx).border))
             .when(self.target.is_some(), |header| {
@@ -288,7 +290,8 @@ impl Changes {
                         false,
                         cx,
                     )
-                    .on_click(cx.listener(|this, _, _, cx| this.follow(cx))),
+                    .on_click(cx.listener(|this, _, _, cx| this.follow(cx)))
+                    .test_support(),
                 )
             })
     }
@@ -302,8 +305,8 @@ impl Changes {
         let trigger = Button::new("changes-branch").ghost().small().child(
             h_flex()
                 .min_w_0()
-                .gap(px(INLINE_GAP_TIGHT))
-                .text_size(px(BODY))
+                .gap(scaled(INLINE_GAP_TIGHT))
+                .text_size(scaled(BODY))
                 .child(icon("git-branch", INLINE_ICON).text_color(color(p.muted)))
                 .child(
                     div()
@@ -316,7 +319,7 @@ impl Changes {
                     div()
                         .min_w_0()
                         .truncate()
-                        .text_size(px(META))
+                        .text_size(scaled(META))
                         .text_color(color(p.dim))
                         .child(option.name.clone())
                 }))
@@ -340,9 +343,9 @@ impl Changes {
             v_flex()
                 .id(id(format!("changes-branch-{}", option.key)))
                 .flex_none()
-                .px(px(CONTROL_INSET_X))
-                .py(px(INLINE_GAP_TIGHT))
-                .rounded(px(RADIUS))
+                .px(scaled(CONTROL_INSET_X))
+                .py(scaled(INLINE_GAP_TIGHT))
+                .rounded(scaled(RADIUS))
                 .cursor_pointer()
                 .when(Some(&option.key) == key.as_ref(), |row| row.bg(color(p.selected)))
                 .hover(move |row| row.bg(hover))
@@ -350,23 +353,24 @@ impl Changes {
                 .child(
                     div()
                         .truncate()
-                        .text_size(px(BODY))
+                        .text_size(scaled(BODY))
                         .child(option.title.clone().unwrap_or(option.name.clone())),
                 )
                 .children(option.title.map(|_| {
                     div()
                         .truncate()
-                        .text_size(px(META))
+                        .text_size(scaled(META))
                         .text_color(color(p.dim))
                         .child(option.name)
                 }))
+                .test_support()
         });
         v_flex()
             .id("changes-branches")
-            .w(px(320.))
-            .max_h(px(360.))
+            .w(scaled(320.))
+            .max_h(scaled(360.))
             .overflow_y_scroll()
-            .gap(px(2.))
+            .gap(scaled(2.))
             .children(rows)
             .into_any_element()
     }
@@ -409,16 +413,16 @@ impl Changes {
         match row {
             Row::Group(kind) => match read.groups.iter().find(|group| group.kind == *kind) {
                 Some(group) => self.group(group, cx).into_any_element(),
-                None => div().h(px(ROW)).into_any_element(),
+                None => div().h(scaled(ROW)).into_any_element(),
             },
             Row::File(selection) => match read.file(selection) {
                 Some(file) => self.file(selection.clone(), file, cx).into_any_element(),
-                None => div().h(px(ROW)).into_any_element(),
+                None => div().h(scaled(ROW)).into_any_element(),
             },
             Row::NoBase => h_flex()
-                .h(px(ROW))
-                .px(px(CONTROL_INSET_X))
-                .text_size(px(META))
+                .h(scaled(ROW))
+                .px(scaled(CONTROL_INSET_X))
+                .text_size(scaled(META))
                 .text_color(color(palette(cx).dim))
                 .child(NO_BASE)
                 .into_any_element(),
@@ -432,11 +436,11 @@ impl Changes {
         let sum = |lines: fn(&ChangedFile) -> u64| group.files.iter().map(lines).sum();
         h_flex()
             .id(id(format!("changes-{kind:?}")))
-            .h(px(ROW))
+            .h(scaled(ROW))
             .w_full()
-            .px(px(CONTROL_INSET_X))
-            .gap(px(INLINE_GAP))
-            .text_size(px(META))
+            .px(scaled(CONTROL_INSET_X))
+            .gap(scaled(INLINE_GAP))
+            .text_size(scaled(META))
             .cursor_pointer()
             .on_click(cx.listener(move |this, _, _, cx| {
                 if !this.folded.remove(&kind) {
@@ -460,6 +464,7 @@ impl Changes {
                     .child(group.files.len().to_string()),
             )
             .children(line_counts(sum(|file| file.stat.add), sum(|file| file.stat.del), cx))
+            .test_support()
     }
 
     fn file(&self, selection: Selection, file: &ChangedFile, cx: &mut Context<Self>) -> impl IntoElement + use<> {
@@ -472,18 +477,18 @@ impl Changes {
         };
         let row = h_flex()
             .id(id(format!("change-{:?}-{}", selection.group, file.path)))
-            .h(px(ROW))
+            .h(scaled(ROW))
             .w_full()
-            .px(px(CONTROL_INSET_X))
-            .gap(px(INLINE_GAP))
-            .rounded(px(RADIUS))
+            .px(scaled(CONTROL_INSET_X))
+            .gap(scaled(INLINE_GAP))
+            .rounded(scaled(RADIUS))
             .cursor_pointer()
             .when(open, |row| row.bg(color(p.selected)))
             .when(!open, |row| row.hover(move |row| row.bg(hover)))
             .on_click(cx.listener(move |this, _, _, cx| this.select(selection.clone(), cx)))
             .child(
                 div()
-                    .w(px(INLINE_ICON))
+                    .w(scaled(INLINE_ICON))
                     .flex_none()
                     .child(status_letter(file.status, cx)),
             )
@@ -501,7 +506,7 @@ impl Changes {
                     .child(div().flex_none().max_w_full().truncate().child(name.to_string())),
             )
             .children(line_counts(file.stat.add, file.stat.del, cx));
-        tip(row, file.path.clone())
+        tip(row, file.path.clone()).test_support()
     }
 
     /// The open file: its state, its path and its diff.
@@ -523,13 +528,13 @@ impl Changes {
             .min_h_0()
             .child(
                 h_flex()
-                    .h(px(ROW))
+                    .h(scaled(ROW))
                     .flex_none()
-                    .px(px(EDGE + CONTROL_INSET_X))
-                    .gap(px(INLINE_GAP))
+                    .px(scaled(EDGE + CONTROL_INSET_X))
+                    .gap(scaled(INLINE_GAP))
                     .border_b_1()
                     .border_color(color(p.border))
-                    .text_size(px(META))
+                    .text_size(scaled(META))
                     .child(div().flex_none().text_color(status_color(file.status, cx)).child(state))
                     .child(
                         div()
@@ -544,16 +549,16 @@ impl Changes {
                     Diff::new(&self.diff)
                         .header_visible(false)
                         .font_family(MONO)
-                        .text_size(px(TERMINAL))
+                        .text_size(scaled(TERMINAL))
                         .size_full(),
                 ),
             )
             .children(note.map(|note| {
                 div()
                     .flex_none()
-                    .px(px(EDGE + CONTROL_INSET_X))
-                    .py(px(INLINE_GAP_TIGHT))
-                    .text_size(px(META))
+                    .px(scaled(EDGE + CONTROL_INSET_X))
+                    .py(scaled(INLINE_GAP_TIGHT))
+                    .text_size(scaled(META))
                     .text_color(color(p.dim))
                     .child(note)
             }))
@@ -568,13 +573,13 @@ impl Render for Changes {
             .id("changes")
             .size_full()
             .min_h_0()
-            .text_size(px(BODY))
+            .text_size(scaled(BODY))
             .child(self.header(cx));
         if rows.is_empty() {
             return page.child(
                 div()
-                    .px(px(EDGE + INLINE_GAP))
-                    .py(px(10.))
+                    .px(scaled(EDGE + INLINE_GAP))
+                    .py(scaled(10.))
                     .text_color(color(p.dim))
                     .child(self.note()),
             );
@@ -595,11 +600,11 @@ impl Render for Changes {
         page.child(
             div()
                 .flex_1()
-                .min_h(px(44.))
-                .max_h(px(height))
+                .min_h(scaled(44.))
+                .max_h(scaled(height))
                 .border_b_1()
                 .border_color(color(p.border))
-                .child(list.size_full().p(px(EDGE))),
+                .child(list.size_full().p(scaled(EDGE))),
         )
         .children(file.map(|file| self.open_file(&file, cx)))
     }
@@ -610,7 +615,7 @@ fn line_counts(add: u64, del: u64, cx: &gpui_kit::App) -> Vec<AnyElement> {
     let count = |text: String, status| {
         div()
             .flex_none()
-            .text_size(px(META))
+            .text_size(scaled(META))
             .text_color(status_color(status, cx))
             .child(text)
             .into_any_element()
