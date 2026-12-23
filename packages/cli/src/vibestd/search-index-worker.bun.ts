@@ -1,7 +1,7 @@
 import { BunFileSystem, BunPath, BunWorkerRunner } from "@effect/platform-bun"
 import { SearchIndex } from "@vibest/core/search/search-index"
 import { SearchStore } from "@vibest/core/search/store"
-import { transcriptSteps } from "@vibest/plugin-builtins/transcripts"
+import { transcriptRecords } from "@vibest/plugin-builtins/transcripts"
 import { Layout } from "@vibest/schema/layout"
 import { Effect, Layer } from "effect"
 import { RpcServer } from "effect/rpc"
@@ -30,15 +30,15 @@ const database = Layer.unwrap(
   }),
 )
 
-const steps = Layer.effect(
-  SearchIndex.Steps,
-  Effect.map(transcriptSteps, (all) => (harness: string) => all.get(harness)),
+const records = Layer.effect(
+  SearchIndex.Records,
+  Effect.map(transcriptRecords, (all) => (harness: string) => all.get(harness)),
 )
 
 const server = RpcServer.layer(SearchIndexRpcs).pipe(
   Layer.provide(handlers),
   Layer.provide(SearchIndex.layer),
-  Layer.provide([SearchStore.layer, steps]),
+  Layer.provide([SearchStore.layer, records]),
   Layer.provide([database, sqliteFiles]),
   Layer.provide(Layout.layer),
   Layer.provide([BunFileSystem.layer, BunPath.layer]),

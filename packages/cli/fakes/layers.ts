@@ -57,20 +57,30 @@ const replayChecked = Layer.effectDiscard(
 
 export const checkedSqlite = replayChecked.pipe(Layer.provideMerge(memorySqlOnly))
 
-const searchSteps = Layer.effect(
-  SearchIndex.Steps,
-  Effect.map(Harnesses.Service, (harnesses) => (harness: string) => {
-    const transcript = harnesses.find(harness)?.transcript
+const searchRecords = Layer.effect(
+  SearchIndex.Records,
+  Effect.map(Harnesses.Service, (harnesses) => {
+    let reads = 0
 
-    return transcript && ((source, from) => Stream.fromEffect(transcript(source, from)))
+    return (harness: string) => {
+      const transcript = harnesses.find(harness)?.transcript
+
+      return (
+        transcript && {
+          stamp: () => Effect.sync(() => String(reads++)),
+          steps: (source, from) => Stream.fromEffect(transcript(source, from)),
+        }
+      )
+    }
   }),
 )
 
 const searchIndex = LayerNode.make({
   service: SearchIndex.Service,
   layer: SearchIndex.layer.pipe(
-    Layer.provide([SearchStore.layer, searchSteps]),
+    Layer.provide([SearchStore.layer, searchRecords]),
     Layer.provide(Layer.fresh(memorySqlOnly)),
+    Layer.orDie,
   ),
   deps: [Harnesses.node],
 })

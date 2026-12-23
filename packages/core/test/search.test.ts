@@ -51,14 +51,21 @@ const from: Array<number> = []
 const index = SearchIndex.layer.pipe(
   Layer.provide([
     SearchStore.layer,
-    Layer.succeed(SearchIndex.Steps, () => ({ userHome, directory, harnessSessionId }, at) => {
-      assert.deepStrictEqual([userHome, directory], ["/home/u", "/work"])
-      from.push(at)
+    Layer.succeed(SearchIndex.Records, () => ({
+      stamp: ({ userHome, directory, harnessSessionId }) => {
+        assert.deepStrictEqual([userHome, directory], ["/home/u", "/work"])
+        const record = steps.get(harnessSessionId)
 
-      return Stream.fromIterable(steps.get(harnessSessionId) ?? []).pipe(
-        Stream.map((messages) => messages.filter(({ id }) => Number(id.split(":")[1]) >= at)),
-      )
-    }),
+        return Effect.succeed(record && JSON.stringify(record))
+      },
+      steps: ({ harnessSessionId }, at) => {
+        from.push(at)
+
+        return Stream.fromIterable(steps.get(harnessSessionId) ?? []).pipe(
+          Stream.map((messages) => messages.filter(({ id }) => Number(id.split(":")[1]) >= at)),
+        )
+      },
+    })),
   ]),
   Layer.provide(Layer.fresh(memorySqlOnly)),
 )
@@ -147,7 +154,7 @@ describe("Search", () => {
 
 describe("SearchIndex", () => {
   it.effect(
-    "a message read in two steps is one message, the next read goes on from the last message, and a rewound or deleted conversation is read again from its start",
+    "a message read in two steps is one message, a changed record is read from the last message on, a rewound one from its start, an unchanged one not at all, and a deleted one leaves the index",
     () =>
       Effect.gen(function* () {
         const service = yield* SearchIndex.Service
@@ -174,8 +181,10 @@ describe("SearchIndex", () => {
 
         steps.set("new", [[message("new:0", "user", 1, text("start")), message("new:4", "user", 5, text("a branch"))]])
         yield* read
+        yield* read
         assert.deepStrictEqual(yield* found, [["new:4", "a branch"]])
         assert.deepStrictEqual(from, [0, 1, 3, 0])
+        assert.deepStrictEqual(yield* service.known([NEW, OLD]), [NEW])
 
         steps.delete("new")
         yield* read

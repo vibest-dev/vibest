@@ -1,6 +1,6 @@
 import type { Harness } from "@vibest/plugin/builtin"
 import { Transcript as T } from "@vibest/schema/transcript"
-import { Effect, type FileSystem, Stream } from "effect"
+import { ByteSize, Effect, type FileSystem, Option, Stream } from "effect"
 
 const NEWLINE = 10
 
@@ -46,16 +46,26 @@ interface Held {
   readonly size: number
 }
 
-export const fileSteps =
-  (
-    fs: FileSystem.FileSystem,
-    path: (source: Harness.TranscriptSource) => string,
-    decode: T.Decode,
-  ): Harness.TranscriptSteps =>
-  (source, from) => {
+export const fileStamp = (fs: FileSystem.FileSystem, path: string) =>
+  fs.stat(path).pipe(
+    Effect.map(({ size, mtime }) => `${ByteSize.toBigInt(size)} ${Option.getOrUndefined(mtime)?.getTime()}`),
+    Effect.orElseSucceed(() => undefined),
+  )
+
+export const fileRecord = (
+  fs: FileSystem.FileSystem,
+  pathOf: (source: Harness.TranscriptSource) => Effect.Effect<string | undefined>,
+  decode: T.Decode,
+): Harness.TranscriptRecord => ({
+  stamp: (source) =>
+    Effect.flatMap(pathOf(source), (path) => (path === undefined ? Effect.undefined : fileStamp(fs, path))),
+
+  steps: (source, from) => {
     const messagesOf = ({ at, chunks }: Held) => decode(linesOf(joined(chunks), source.harnessSessionId, at))
 
-    return fs.stream(path(source), { offset: from }).pipe(
+    return Stream.unwrap(
+      Effect.map(pathOf(source), (path) => (path === undefined ? Stream.empty : fs.stream(path, { offset: from }))),
+    ).pipe(
       Stream.mapAccum(
         (): Held => ({ at: from, chunks: [], size: 0 }),
         ({ at, chunks, size }, chunk) => {
@@ -72,4 +82,5 @@ export const fileSteps =
       ),
       Stream.catch(() => Stream.empty),
     )
-  }
+  },
+})

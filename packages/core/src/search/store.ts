@@ -8,8 +8,10 @@ const LAYOUT = 1
 
 const TABLES = [
   "DROP TABLE IF EXISTS said",
+  "DROP TABLE IF EXISTS record",
   `CREATE TABLE said (id INTEGER PRIMARY KEY, session_id TEXT NOT NULL, message_id TEXT NOT NULL,
     said_by TEXT NOT NULL, said_at INTEGER NOT NULL, text TEXT NOT NULL)`,
+  "CREATE TABLE record (session_id TEXT PRIMARY KEY, stamp TEXT NOT NULL)",
   "CREATE INDEX said_session ON said (session_id)",
   "CREATE INDEX said_time ON said (said_at)",
   `PRAGMA user_version = ${LAYOUT}`,
@@ -53,16 +55,41 @@ export const make = Effect.gen(function* () {
       ORDER BY said_at DESC, id DESC LIMIT ${BATCH}`
 
   return {
-    sessions: sql<{ sessionId: string }>`SELECT DISTINCT session_id FROM said`.pipe(
+    stamped: sql<{ sessionId: string }>`SELECT session_id FROM record`.pipe(
       Effect.map((rows) => rows.map((row) => row.sessionId)),
       Effect.orDie,
     ),
 
-    keep: Effect.fn("SearchStore.keep")((sessions: ReadonlyArray<string>) =>
-      sql`DELETE FROM said WHERE session_id NOT IN (SELECT value FROM json_each(${JSON.stringify(sessions)}))`.pipe(
+    keep: Effect.fn("SearchStore.keep")((sessions: ReadonlyArray<string>) => {
+      const kept = JSON.stringify(sessions)
+
+      return sql`DELETE FROM said WHERE session_id NOT IN (SELECT value FROM json_each(${kept}))`.pipe(
+        Effect.andThen(sql`DELETE FROM record WHERE session_id NOT IN (SELECT value FROM json_each(${kept}))`),
+        sql.withTransaction,
+        Effect.asVoid,
+        Effect.orDie,
+      )
+    }),
+
+    forget: Effect.fn("SearchStore.forget")((sessionId: string) =>
+      sql`DELETE FROM said WHERE session_id = ${sessionId}`.pipe(
+        Effect.andThen(sql`DELETE FROM record WHERE session_id = ${sessionId}`),
+        sql.withTransaction,
         Effect.asVoid,
         Effect.orDie,
       ),
+    ),
+
+    stampOf: Effect.fn("SearchStore.stampOf")((sessionId: string) =>
+      sql<{ stamp: string }>`SELECT stamp FROM record WHERE session_id = ${sessionId}`.pipe(
+        Effect.map((rows) => rows[0]?.stamp),
+        Effect.orDie,
+      ),
+    ),
+
+    stamp: Effect.fn("SearchStore.stamp")((sessionId: string, stamp: string) =>
+      sql`INSERT INTO record (session_id, stamp) VALUES (${sessionId}, ${stamp})
+        ON CONFLICT (session_id) DO UPDATE SET stamp = excluded.stamp`.pipe(Effect.asVoid, Effect.orDie),
     ),
 
     last: Effect.fn("SearchStore.last")((sessionId: string) =>

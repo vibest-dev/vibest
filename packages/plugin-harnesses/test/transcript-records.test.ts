@@ -2,7 +2,7 @@ import { assert, describe, it } from "@effect/vitest"
 import { Effect, FileSystem, Stream } from "effect"
 
 import { claudeTranscript, claudeTranscriptPath } from "../src/claude-transcript.ts"
-import { fileSteps, fileTranscript } from "../src/transcript-file.ts"
+import { fileRecord, fileTranscript } from "../src/transcript-file.ts"
 
 const source = { userHome: "/home/u", directory: "/work/repo", harnessSessionId: "c0ffee" }
 
@@ -38,7 +38,7 @@ describe("a conversation read in steps", () => {
   it.effect("has the messages of the conversation read at once, from its start and from a place", () =>
     Effect.gen(function* () {
       const whole = yield* fileTranscript(disk, claudeTranscriptPath, claudeTranscript)(source, 0)
-      const steps = fileSteps(disk, claudeTranscriptPath, claudeTranscript)
+      const { steps } = fileRecord(disk, (from) => Effect.succeed(claudeTranscriptPath(from)), claudeTranscript)
       const read = yield* Stream.runCollect(steps(source, 0))
 
       assert.lengthOf(read, 3)

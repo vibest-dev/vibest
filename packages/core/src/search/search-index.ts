@@ -22,8 +22,8 @@ export interface Interface {
 
 export class Service extends Context.Service<Service, Interface>()("@vibest/SearchIndex") {}
 
-export class Steps extends Context.Service<Steps, (harness: string) => Harness.TranscriptSteps | undefined>()(
-  "@vibest/SearchSteps",
+export class Records extends Context.Service<Records, (harness: string) => Harness.TranscriptRecord | undefined>()(
+  "@vibest/SearchRecords",
 ) {}
 
 const ROOM = 200
@@ -77,7 +77,7 @@ const linesAround = (text: string, query: string) =>
 
 export const make = Effect.gen(function* () {
   const store = yield* SearchStore.Service
-  const stepsOf = yield* Steps
+  const recordOf = yield* Records
   const reading = yield* Semaphore.make(1)
 
   const follow = Effect.fnUntraced(function* (
@@ -112,19 +112,24 @@ export const make = Effect.gen(function* () {
     known: Effect.fn("SearchIndex.known")(function* (sessions: ReadonlyArray<string>) {
       yield* store.keep(sessions)
 
-      return yield* store.sessions
+      return yield* store.stamped
     }),
 
     read: Effect.fn("SearchIndex.read")(function* (sessionId: string, conversation: Conversation | undefined) {
-      const steps = conversation && stepsOf(conversation.harness)
+      const record = conversation && recordOf(conversation.harness)
+      const found = conversation && (yield* record?.stamp(conversation) ?? Effect.undefined)
 
-      if (conversation === undefined || steps === undefined) return yield* store.drop(sessionId, 0)
+      if (conversation === undefined || record === undefined || found === undefined)
+        return yield* store.forget(sessionId)
+      const stamp = `${conversation.harnessSessionId} ${found}`
+
+      if (stamp === (yield* store.stampOf(sessionId))) return
       const last = yield* store.last(sessionId)
       const from = last && startOf(last.messageId, conversation)
 
-      if (from !== undefined && (yield* follow(sessionId, steps(conversation, from), last))) return
-
-      if (!(yield* follow(sessionId, steps(conversation, 0)))) yield* store.drop(sessionId, 0)
+      if (from === undefined || !(yield* follow(sessionId, record.steps(conversation, from), last)))
+        yield* follow(sessionId, record.steps(conversation, 0))
+      yield* store.stamp(sessionId, stamp)
     }, reading.withPermits(1)),
 
     newest: Effect.fn("SearchIndex.newest")(function* (query: string, sessions: number) {

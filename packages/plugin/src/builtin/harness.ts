@@ -77,10 +77,10 @@ export type TranscriptReader = (
   from: number,
 ) => Effect.Effect<ReadonlyArray<Transcript.Message>>
 
-export type TranscriptSteps = (
-  source: TranscriptSource,
-  from: number,
-) => Stream.Stream<ReadonlyArray<Transcript.Message>>
+export interface TranscriptRecord {
+  readonly stamp: (source: TranscriptSource) => Effect.Effect<string | undefined>
+  readonly steps: (source: TranscriptSource, from: number) => Stream.Stream<ReadonlyArray<Transcript.Message>>
+}
 
 export interface HarnessDefinition {
   readonly id: string
