@@ -186,8 +186,10 @@ export const useTranscript = (sessionId: string, environmentId: string) => {
       following = new AbortController()
       show(NOTHING)
 
-      if (focusManager.isFocused())
-        void api.followText(sessionId, environmentId, write, following.signal).catch(() => undefined)
+      if (!focusManager.isFocused()) return
+
+      readNewer()
+      void api.followText(sessionId, environmentId, write, following.signal).catch(() => undefined)
     }
 
     follow()
