@@ -7,7 +7,7 @@ use gpui_kit::base::TestSupportExt as _;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::input::{Escape, Input, InputEvent, InputState};
 use gpui_kit::component::menu::{ContextMenuExt as _, DropdownMenu as _, PopupMenu, PopupMenuItem};
-use gpui_kit::component::{Sizable as _, h_flex, v_flex};
+use gpui_kit::component::{Side, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
     Animation, AnimationExt as _, AnyElement, AppContext as _, Context, Div, Entity, FontWeight, HighlightStyle,
@@ -420,6 +420,7 @@ fn place(issue: &IssueInfo) -> String {
 }
 
 fn status_menu(menu: PopupMenu, issue: &IssueInfo, issues: &Entity<Issues>, p: &Palette) -> PopupMenu {
+    let menu = menu.check_side(Side::Right);
     ISSUE_ORDER.into_iter().fold(menu, |menu, status| {
         let (issue, issues, now) = (issue.clone(), issues.clone(), issue.status == status);
         menu.item(

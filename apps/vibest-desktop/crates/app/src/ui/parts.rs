@@ -176,10 +176,19 @@ pub fn machine_icon(state: &Watched, environment_id: &str) -> Icon {
     icon(name, INLINE_ICON)
 }
 
-/// A tooltip with this text.
+/// A tooltip with this text, which stays away while a menu is open.
 pub fn tip<E: StatefulInteractiveElement>(el: E, text: impl Into<SharedString>) -> E {
     let text = text.into();
-    el.tooltip(move |window, cx| Tooltip::new(text.clone()).build(window, cx))
+    el.tooltip(move |window, cx| {
+        let in_menu = window
+            .context_stack()
+            .iter()
+            .any(|context| context.contains("PopupMenu"));
+        match in_menu {
+            true => cx.new(|_| Empty).into(),
+            false => Tooltip::new(text.clone()).build(window, cx),
+        }
+    })
 }
 
 /// A 24 px square button with a 16 px icon; `on` shows it pressed.
