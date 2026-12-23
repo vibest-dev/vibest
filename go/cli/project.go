@@ -1,7 +1,9 @@
 package cli
 
 import (
+	"encoding/json"
 	"errors"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -209,6 +211,33 @@ func projectMove(m *Matches) int {
 		}
 		return printThenNotice(data, notices)
 	})
+}
+
+func locateProject(directory string) (string, error) {
+	socket := socketPath()
+	route := api.EndpointProjectLocate.Path + "?directory=" + url.QueryEscape(directory)
+	response, err := sendSocketRequest(socket, CallerContext{}, "GET", route, nil)
+	if isUnreachable(err) {
+		if _, startErr := ensureServer(socket); startErr != nil {
+			return "", startErr
+		}
+		response, err = sendSocketRequest(socket, CallerContext{}, "GET", route, nil)
+	}
+	if err != nil {
+		return "", errors.New(requestErrorLine(err, socket))
+	}
+	if !response.IsSuccess() {
+		apiErr := api.ApiErrorFromResponse(response.Status, response.Body)
+		if apiErr.Tagged != nil && apiErr.Tagged.Tag == "NotInRepository" {
+			return "", nil
+		}
+		return "", errors.New(rawErrorLine(apiErr))
+	}
+	var found api.ProjectLocateResponse
+	if err := json.Unmarshal(response.Body, &found); err != nil {
+		return "", errors.New(malformedResponse)
+	}
+	return found.ProjectId, nil
 }
 
 func projectArchive(m *Matches) int {

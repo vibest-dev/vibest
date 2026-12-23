@@ -160,7 +160,6 @@ srv.settimeout(5.0)
 
 ping_body = b'{"protocol":`+sock.Protocol+`,"version":"0.0.2-dev","capabilities":{"requests":true}}'
 ls_body = b'{"data":[],"cursor":{},"environments":[]}'
-locate_body = b'{"projectId":"prj_mock0000","directory":"/repo","archivedAt":null,"repositories":[]}'
 
 def respond(conn, body):
     conn.sendall(b"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n" + f"Content-Length: {len(body)}\r\n".encode() + b"Connection: close\r\n\r\n" + body)
@@ -172,8 +171,6 @@ try:
         first = raw.splitlines()[0] if raw else ""
         if "/api/server/ping" in first:
             respond(conn, ping_body)
-        elif "/api/project/location" in first:
-            respond(conn, locate_body)
         elif "/api/session" in first:
             respond(conn, ls_body)
         conn.close()

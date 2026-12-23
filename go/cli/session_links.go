@@ -85,19 +85,5 @@ func sessionLinks(endpoint api.Endpoint, m *Matches) int {
 	default:
 		spec.Directed = &api.SessionLinkInputSpecDirected{From: refs, To: to}
 	}
-	caller, ok := callerOf(m)
-	if !ok {
-		return exitText(noCurrentDir)
-	}
-	if !caller.locateProject() {
-		return 1
-	}
-	data, err := answerAutostart(caller, endpoint.Method, endpoint.Path, api.SessionLinkInput{Spec: spec})
-	if err == nil {
-		_, err = printAnswer(data)
-	}
-	if err != nil {
-		return exitWith(err)
-	}
-	return 0
+	return executeAnswer(m, endpoint.Method, endpoint.Path, api.SessionLinkInput{Spec: spec})
 }

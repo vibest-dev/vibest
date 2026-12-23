@@ -684,8 +684,6 @@ const renderEndpoint = (root: Json, routePath: string, method: string, operation
 
   const parameters = items(member(operation, "parameters"))
 
-  const scoped = hasHeader(parameters, PROJECT_HEADER)
-
   const fields: Array<CliField> = parameters
     .filter((parameter) => member(parameter, "in") !== "header")
     .map((parameter) => ({
@@ -731,7 +729,6 @@ const renderEndpoint = (root: Json, routePath: string, method: string, operation
     ...(Predicate.isObject(body) && !Array.isArray(body) ? ["HasBody: true"] : []),
     ...(requestId ? ["RequestID: true"] : []),
     ...(member(cli, "preflight") === true ? ["Preflight: true"] : []),
-    ...(scoped ? ["Project: true"] : []),
     ...(aliases.length > 0 ? [`Aliases: ${goStrings(aliases)}`] : []),
     ...(bodyOrder.length > 0 ? [`Body: ${goStrings(bodyOrder)}`] : []),
     ...(params.length > 0 ? [`Params: []Param{${params.join(", ")}}`] : []),

@@ -124,10 +124,6 @@ func buildCreateInput(opts automationCreateOptions) (api.AutomationCreateInput, 
 }
 
 func automationCreate(m *Matches) int {
-	caller, ok := callerOf(m)
-	if !ok {
-		return exitText(noCurrentDir)
-	}
 	prompt, code := automationPrompt(m)
 	if code != 0 {
 		return code
@@ -145,10 +141,7 @@ func automationCreate(m *Matches) int {
 	if err != nil {
 		return automationInvalid(m, err.Error())
 	}
-	if !caller.locateProject() {
-		return 1
-	}
-	return runVibestWithHeaders(caller.apiHeaders(), !caller.isSession(), func(client *api.Client, _ api.PingResult) (int, error) {
+	return runVibest(m, func(client *api.Client, _ api.PingResult) (int, error) {
 		return printAnswered(client.Answer("POST", api.EndpointAutomationCreate.Path, nil, payload))
 	})
 }

@@ -379,9 +379,6 @@ func apiRun(op *Operation, m *Matches) int {
 	case err != nil:
 		return exitWith(err)
 	}
-	if op.Project && !caller.locateProject() {
-		return 1
-	}
 	client, _, err := connectAPI(caller)
 	if err != nil {
 		return dispatchConnectError(err)
