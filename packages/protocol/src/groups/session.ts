@@ -483,6 +483,16 @@ const endpoints = HttpApiGroup.make("server.session").add(
         "The conversation as the session's harness recorded it, as AI SDK UI messages: the last messages first, older ones with before, new ones with after (replaced is true when the harness started a new transcript, and the page is its latest messages). turns says what each turn on the page did. Pages carry no reasoning text, tool output or picture; part answers one part's full content. session.transcript.changed on event.subscribe says when to read with after.",
     }),
   ),
+  HttpApiEndpoint.get("experimental.session.live", "/api/experimental/session/:sessionId/transcript/live", {
+    params: Schema.Struct({ sessionId: sessionParam }),
+    success: HttpApiSchema.StreamSse({ data: Transcript.Live, keepAlive: "15 seconds" }),
+    error: [Forbidden, SessionNotFound, ...LINE_ERRORS],
+  }).pipe(
+    described("Follow what a session's agent writes now", "user", {
+      description:
+        "A stream of the text and reasoning the agent is writing and the transcript does not have yet. Each item holds all of it and takes the place of the last one; an item without parts says the transcript has it now: read with after, then drop it. A harness that records whole steps only sends nothing.",
+    }),
+  ),
 )
 
 export type SessionEndpoint = HttpApiGroup.Endpoints<typeof endpoints>

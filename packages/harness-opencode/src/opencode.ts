@@ -34,6 +34,13 @@ export interface ExecutionEvent {
   }
 }
 
+export type WritingEvent =
+  | {
+      readonly type: "session.text.delta" | "session.reasoning.delta"
+      readonly data: { readonly sessionID: string; readonly ordinal: number; readonly delta: string }
+    }
+  | { readonly type: "session.step.ended"; readonly data: { readonly sessionID: string } }
+
 export interface AskedForm {
   readonly id: string
   readonly sessionID: string
@@ -104,7 +111,7 @@ export interface Context {
     readonly subscribe: (options: {
       readonly types: ReadonlyArray<string>
       readonly signal: AbortSignal
-    }) => AsyncIterable<ExecutionEvent | FormEvent>
+    }) => AsyncIterable<ExecutionEvent | FormEvent | WritingEvent>
   }
 }
 

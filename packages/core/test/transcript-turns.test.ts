@@ -44,6 +44,7 @@ const layer = Transcript.layer.pipe(
   Layer.provide([
     attachments,
     Layer.mock(Harnesses.Service, { all: [pi], find: () => pi }),
+    FileSystem.layerNoop({}),
     ConfigProvider.layer(ConfigProvider.fromUnknown({ HOME: "/home/u" })),
   ]),
 )

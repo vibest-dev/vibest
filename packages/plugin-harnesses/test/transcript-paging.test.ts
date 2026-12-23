@@ -90,6 +90,7 @@ const transcript = Transcript.layer.pipe(
       Layer.mock(InboxStore.Service, {}),
       Layer.mock(Attachments.Service, {}),
       Layer.mock(Harnesses.Service, { all: [claude], find: (id) => (id === "claude" ? claude : undefined) }),
+      FileSystem.layerNoop({}),
       ConfigProvider.layer(ConfigProvider.fromUnknown({ HOME })),
     ),
   ),

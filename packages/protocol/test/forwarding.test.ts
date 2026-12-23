@@ -16,6 +16,7 @@ describe("forwarding to another environment", () => {
       "experimental.codemode.execute": "process",
       "hook.executionEnd": "process",
       "hook.guard": "process",
+      "hook.live": "process",
       "hook.prompt": "process",
       "hook.ready": "process",
       "hook.request": "process",

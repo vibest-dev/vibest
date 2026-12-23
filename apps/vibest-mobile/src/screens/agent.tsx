@@ -233,6 +233,7 @@ function Queued({
 
 type Line =
   | { readonly kind: "message"; readonly key: string; readonly message: Schema.Message }
+  | { readonly kind: "writing"; readonly key: string; readonly parts: Schema.Live["parts"] }
   | { readonly kind: "echo"; readonly key: string; readonly text: string }
   | { readonly kind: "queued"; readonly key: string; readonly message: QueuedMessage }
   | { readonly kind: "request"; readonly key: string; readonly request: Request.Info }
@@ -269,7 +270,7 @@ export function AgentScreen({
   })
 
   const card = listed ?? (detail.data ? cardOf(detail.data.session, environmentId === local, issues) : undefined)
-  const { transcript, queue, failed, loadOlder, echo, unecho } = useTranscript(sessionId, environmentId)
+  const { transcript, writing, queue, failed, loadOlder, echo, unecho } = useTranscript(sessionId, environmentId)
   const requests = useRequests({ sessionId, environmentId })
   const [text, setText] = useState("")
   const [files, setFiles] = useState<Draft["files"]>([])
@@ -353,6 +354,7 @@ export function AgentScreen({
       ? []
       : [
           ...transcript.messages.map((message): Line => ({ kind: "message", key: message.id, message })),
+          ...(writing.length === 0 ? [] : [{ kind: "writing", key: "writing", parts: writing } as const]),
           ...transcript.echoes.map((echoed, i): Line => ({ kind: "echo", key: `echo-${i}`, text: echoed })),
           ...queue.map((message): Line => ({ kind: "queued", key: `queued-${message.messageId}`, message })),
         ]
@@ -415,6 +417,21 @@ export function AgentScreen({
         recycleItems={false}
         renderItem={({ item }) => {
           if (item.kind === "echo") return <Bubble note="Sent">{item.text}</Bubble>
+
+          if (item.kind === "writing")
+            return (
+              <View style={styles.message}>
+                {item.parts.map((part, i) =>
+                  part.type === "text" ? (
+                    <Body key={i}>{part.text}</Body>
+                  ) : (
+                    <Fold key={i} label={i === item.parts.length - 1 ? "Thinking…" : "Reasoning"}>
+                      <Body>{part.text}</Body>
+                    </Fold>
+                  ),
+                )}
+              </View>
+            )
 
           if (item.kind === "request")
             return (

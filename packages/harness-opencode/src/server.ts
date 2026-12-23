@@ -4,6 +4,7 @@ import { Claim, claimHeaders, hookCall, HttpConnector, withVibest } from "@vibes
 import { SocketConnector } from "@vibest/client/socket-connector"
 import { nodeUnixHttpClient } from "@vibest/client/unix-http.node"
 import { Layout, VibestCommand } from "@vibest/schema/layout"
+import { liveText } from "@vibest/schema/live-text"
 import { Accepted, senderHead, type Taken } from "@vibest/schema/session"
 import {
   Cause,
@@ -24,7 +25,16 @@ import {
   Stream,
 } from "effect"
 
-import type { Context, ExecutionEvent, FormEvent, Message, ModelRef, PromptEvent, ToolEvent } from "./opencode.ts"
+import type {
+  Context,
+  ExecutionEvent,
+  FormEvent,
+  Message,
+  ModelRef,
+  PromptEvent,
+  ToolEvent,
+  WritingEvent,
+} from "./opencode.ts"
 import { appendSystem } from "./system.ts"
 import { VERSION } from "./version.ts"
 
@@ -33,6 +43,8 @@ const HARNESS = "opencode"
 const EXECUTION_ENDS = ["session.execution.succeeded", "session.execution.failed", "session.execution.interrupted"]
 
 const FORMS = ["form.created", "form.replied", "form.cancelled"]
+
+const WRITING = ["session.text.delta", "session.reasoning.delta", "session.step.ended"]
 
 const encodeJson = Schema.encodeSync(Schema.fromJsonString(Schema.Unknown))
 
@@ -74,7 +86,11 @@ const lastReply = (messages: ReadonlyArray<Message>) => {
   return (answer?.content ?? []).flatMap((part) => (part.type === "text" && part.text ? [part.text] : [])).join("")
 }
 
-const isForm = (event: ExecutionEvent | FormEvent): event is FormEvent => event.type.startsWith("form.")
+type HostEvent = ExecutionEvent | FormEvent | WritingEvent
+
+const isForm = (event: HostEvent): event is FormEvent => event.type.startsWith("form.")
+
+const isWriting = (event: HostEvent): event is WritingEvent => WRITING.includes(event.type)
 
 const failureOf = (event: ExecutionEvent) =>
   event.data.error === undefined ? "error" : `${event.data.error.type}: ${event.data.error.message}`
@@ -267,6 +283,7 @@ const integration = (ctx: Context, sessionId: string) =>
             if (!(yield* topLevel(event.sessionID))) return
             yield* Ref.set(current, event.sessionID)
             yield* FiberMap.clear(forms)
+            live.clear()
             yield* ready({ harnessSessionId: conversationOf(event.sessionID) })
           }
 
@@ -290,11 +307,38 @@ const integration = (ctx: Context, sessionId: string) =>
           yield* bindAnswer(typed)
         })
 
+      const live = liveText(
+        (written) =>
+          run(
+            Effect.gen(function* () {
+              const headers = yield* claimHeaders(yield* claim)
+
+              return yield* Effect.flatten(
+                hookCall(layout.socket, headers, (client) =>
+                  client["server.hook"]["hook.live"]({ params: { harness: HARNESS }, payload: written }),
+                ),
+              )
+            }),
+          ),
+        (ms, wake) => void setTimeout(wake, ms),
+      )
+
+      const writes = (event: WritingEvent) =>
+        Effect.map(Ref.get(current), (session) => {
+          if (event.data.sessionID !== session) return
+
+          if (event.type === "session.step.ended") live.clear()
+          else
+            live.add(event.type === "session.text.delta" ? "text" : "reasoning", event.data.ordinal, event.data.delta)
+        })
+
       const ended = (event: ExecutionEvent) =>
         Effect.gen(function* () {
           if (event.data.sessionID !== (yield* Ref.get(current))) return
 
           if (!EXECUTION_ENDS.includes(event.type)) return yield* Effect.andThen(Ref.set(busy, true), settle)
+
+          live.clear()
 
           const messages = yield* Effect.tryPromise(() =>
             ctx.session.context({ sessionID: event.data.sessionID }),
@@ -346,6 +390,8 @@ const integration = (ctx: Context, sessionId: string) =>
         Effect.gen(function* () {
           const headers = yield* claimHeaders(yield* claim)
 
+          if (event.sessionID === (yield* Ref.get(current))) live.clear()
+
           const input = encodeJson({
             tool_name: event.tool,
             tool_input: event.input ?? {},
@@ -381,12 +427,14 @@ const integration = (ctx: Context, sessionId: string) =>
       yield* Effect.addFinalizer(() => Effect.sync(() => aborted.abort()))
       yield* Stream.fromAsyncIterable(
         ctx.event.subscribe({
-          types: ["session.execution.started", ...EXECUTION_ENDS, ...FORMS],
+          types: ["session.execution.started", ...EXECUTION_ENDS, ...FORMS, ...WRITING],
           signal: aborted.signal,
         }),
         (cause) => cause,
       ).pipe(
-        Stream.runForEach((event) => (isForm(event) ? questioned(event) : ended(event)).pipe(Effect.ignore)),
+        Stream.runForEach((event) =>
+          (isWriting(event) ? writes(event) : isForm(event) ? questioned(event) : ended(event)).pipe(Effect.ignore),
+        ),
         Effect.ignore,
         Effect.forkIn(scope),
       )

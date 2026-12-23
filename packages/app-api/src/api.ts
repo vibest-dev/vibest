@@ -396,6 +396,21 @@ export const promiseApi = (
           on(target(environmentId)),
         ),
       ),
+    followText: (
+      sessionId: string,
+      environmentId: string,
+      each: (live: Transcript.Live) => void,
+      signal: AbortSignal,
+    ): Promise<void> =>
+      runtime.runPromise(
+        Effect.flatMap(VibestClient, (client) =>
+          client["server.session"]["experimental.session.live"]({ params: { sessionId } }),
+        ).pipe(
+          Effect.flatMap((stream) => Stream.runForEach(stream, (live) => Effect.sync(() => each(live)))),
+          on(target(environmentId)),
+        ),
+        { signal },
+      ),
     part: (sessionId: string, environmentId: string, ref: string): Promise<Transcript.Part> =>
       run(
         Effect.flatMap(VibestClient, (client) =>
