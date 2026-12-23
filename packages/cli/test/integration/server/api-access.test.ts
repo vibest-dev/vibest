@@ -171,6 +171,26 @@ describe("vibest.sock access and endpoint coverage", () => {
           "experimental.session.transcript",
           c["server.session"]["experimental.session.transcript"]({ params: { sessionId: id }, query: {} }),
         ],
+        ["experimental.session.live", c["server.session"]["experimental.session.live"]({ params: { sessionId: id } })],
+        [
+          "experimental.session.queue",
+          c["server.session"]["experimental.session.queue"]({ params: { sessionId: id } }),
+        ],
+        [
+          "experimental.session.takeBack",
+          c["server.session"]["experimental.session.takeBack"]({ params: { sessionId: id, messageId: 1 } }),
+        ],
+        [
+          "experimental.session.requests",
+          c["server.session"]["experimental.session.requests"]({ params: { sessionId: id } }),
+        ],
+        [
+          "experimental.session.answer",
+          c["server.session"]["experimental.session.answer"]({
+            params: { sessionId: id, requestId: "req_1" },
+            payload: { type: "option", optionId: "allow" },
+          }),
+        ],
         ["fs.find", c["server.fs"]["fs.find"]({ query: {} })],
         ["vcs.get", c["server.vcs"]["vcs.get"]({ query: {} })],
         ["vcs.base", c["server.vcs"]["vcs.base"]({ query: {} })],
@@ -184,6 +204,8 @@ describe("vibest.sock access and endpoint coverage", () => {
           c["server.agent"]["experimental.agent.restart"]({ payload: { sessionIds: [id] } }),
         ],
         ["hook.guard", c["server.hook"]["hook.guard"]({ params: { harness: "pi" }, payload: "{}" })],
+        ["hook.live", c["server.hook"]["hook.live"]({ params: { harness: "pi" }, payload: { parts: [] } })],
+        ["hook.request", c["server.hook"]["hook.request"]({ params: { harness: "pi" }, payload: "{}" })],
         [
           "remote.hello",
           c["server.remote"]["remote.hello"]({

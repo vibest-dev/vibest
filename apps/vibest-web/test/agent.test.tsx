@@ -10,6 +10,7 @@ import {
   PEER,
   peer,
   PROJECT,
+  queueChanged,
   recorded,
   RUNNER,
   runningTool,
@@ -25,11 +26,21 @@ import {
   unsupportedPage,
   withPeer,
 } from "./fixtures.ts"
-import { mount } from "./harness.tsx"
+import { mount, NO_CONTENT } from "./harness.tsx"
 
 const TRANSCRIPT = `GET /api/experimental/session/${RUNNER}/transcript`
 
+const LIVE = `${TRANSCRIPT}/live`
+
 const SEND = `POST /api/session/${RUNNER}/send`
+
+const QUEUE = `GET /api/experimental/session/${RUNNER}/queue`
+
+const TAKE_BACK = `DELETE /api/experimental/session/${RUNNER}/queue`
+
+const REQUESTS = `GET /api/experimental/session/${RUNNER}/request`
+
+const ANSWER = `POST /api/experimental/session/${RUNNER}/request`
 
 const last = transcriptPage(
   [
@@ -39,7 +50,7 @@ const last = transcriptPage(
       "assistant",
       thought("r1"),
       tool("t1", "read", "src/live.ts"),
-      edited("src/live.ts", 3, 1),
+      edited("e1", "src/live.ts", 3, 1),
       notice("Context compacted"),
       text("Rebased **cleanly**."),
     ),
@@ -54,6 +65,8 @@ const answers = (more: Answers) => {
 
   map.set(TRANSCRIPT, last)
   map.set(SEND, { sessionId: RUNNER })
+  map.set(QUEUE, { data: [], cursor: {} })
+  map.set(REQUESTS, { data: [], cursor: {} })
 
   for (const [key, value] of more) map.set(key, value)
 
@@ -125,6 +138,40 @@ describe("Agent view", () => {
     expect(transcriptReads(app)).toEqual(["", "?before=b1"])
   })
 
+  it("shows what the agent writes until the conversation has it", async () => {
+    let stream: ReadableStreamDefaultController<Uint8Array> | undefined
+
+    const follow = () =>
+      new Response(new ReadableStream<Uint8Array>({ start: (controller) => void (stream = controller) }), {
+        headers: { "content-type": "text/event-stream" },
+      })
+
+    const write = (...parts: ReadonlyArray<{ readonly type: "text" | "reasoning"; readonly text: string }>) =>
+      stream!.enqueue(new TextEncoder().encode(`data: ${JSON.stringify({ parts })}\n\n`))
+
+    const app = await open([
+      [LIVE, follow],
+      [
+        `${TRANSCRIPT}?after=a1`,
+        transcriptPage([say("m5", "assistant", text("All **tests** pass now."))], { after: "a2" }),
+      ],
+    ])
+
+    await screen.findByText("Rebase onto main")
+    await waitFor(() => {
+      write({ type: "reasoning", text: "Check the branch" })
+      expect(screen.getByText("Thinking…")).toBeDefined()
+    })
+    write({ type: "reasoning", text: "Check the branch" }, { type: "text", text: "All **tests**" })
+    expect((await screen.findByText("tests")).tagName).toBe("STRONG")
+    expect(screen.queryByText("Thinking…")).toBeNull()
+
+    write()
+    await screen.findByText(/pass now/)
+    await waitFor(() => expect(screen.getAllByText("tests")).toHaveLength(1))
+    expect(transcriptReads(app)).toEqual(["", "?after=a1"])
+  })
+
   it("reads with after on session.transcript.changed and merges the repeated last message", async () => {
     const app = await open([
       [
@@ -174,6 +221,34 @@ describe("Agent view", () => {
     expect(transcriptReads(app)).toEqual(["", "?part=t1"])
   })
 
+  it("shows an edit as one row that opens its diff, a task list, and who sent a message of another sender", async () => {
+    const app = await open([
+      [
+        TRANSCRIPT,
+        transcriptPage(
+          [
+            {
+              ...say("m1", "user", text("The checks are green")),
+              metadata: { harness: "pi", messageId: 4, sender: { type: "vibest" } },
+            },
+            say("m2", "assistant", tool("e1", "edit", "src/live.ts"), edited("e1", "src/live.ts", 3, 1), {
+              type: "data-vibest-todos",
+              data: { toolCallId: "e1", items: [{ text: "Run the tests", status: "in_progress" }] },
+            }),
+          ],
+          { after: "a1" },
+        ),
+      ],
+      [`${TRANSCRIPT}?part=e1`, { part: tool("e1", "edit", "src/live.ts", "@@ -1 +1 @@") }],
+    ])
+
+    await screen.findByText("Message from Vibest")
+    expect(screen.getByText("Run the tests")).toBeDefined()
+    await userEvent.click(screen.getByRole("button", { name: /src\/live.ts/ }))
+    await screen.findByText("@@ -1 +1 @@")
+    expect(transcriptReads(app)).toEqual(["", "?part=e1"])
+  })
+
   it("sends from the composer through session.send and echoes the message until the transcript has it", async () => {
     const app = await open([
       [`${TRANSCRIPT}?after=a1`, transcriptPage([say("m5", "user", text("Also run the tests"))], { after: "a2" })],
@@ -190,6 +265,151 @@ describe("Agent view", () => {
     app.push(transcriptChanged(2, RUNNER))
     await waitFor(() => expect(screen.queryByText("Sent")).toBeNull())
     expect(screen.getAllByText("Also run the tests")).toHaveLength(1)
+  })
+
+  it("sends attached files with the text", async () => {
+    const app = await open()
+
+    await screen.findByText("Rebase onto main")
+    await userEvent.upload(screen.getByLabelText("Files"), new File(["abc"], "shot.png"))
+    await screen.findByText("shot.png")
+    await userEvent.type(screen.getByLabelText("Message"), "What is wrong here?")
+    await userEvent.click(screen.getByRole("button", { name: "Send" }))
+
+    await waitFor(() => expect(app.calls.filter((c) => c.route === SEND)).toHaveLength(1))
+    expect(app.calls.find((c) => c.route === SEND)!.body).toEqual({
+      text: "What is wrong here?",
+      delivery: "queue",
+      files: [{ name: "shot.png", content: "YWJj" }],
+    })
+    expect(screen.queryByText("shot.png")).toBeNull()
+  })
+
+  it("shows what waits for the agent, takes a message back into the composer and sends one now", async () => {
+    const files = [{ name: "shot.png", content: "YWJj" }]
+
+    const app = await open([
+      [
+        QUEUE,
+        {
+          data: [
+            { messageId: 7, text: "Then push", files: ["shot.png"], delivery: "queue" },
+            { messageId: 8, text: "And tag it", files: [], delivery: "queue" },
+            {
+              messageId: 9,
+              sender: { type: "plugin", plugin: "reminder" },
+              text: "The build finished",
+              files: [],
+              delivery: "queue",
+            },
+          ],
+          cursor: {},
+        },
+      ],
+      [`${TAKE_BACK}/7`, { text: "Then push", files }],
+      [`${TAKE_BACK}/8`, { text: "And tag it", files: [] }],
+    ])
+
+    const waiting = (value: string | RegExp) =>
+      within(screen.getByText(value).closest<HTMLElement>("[data-slot=chat-turn]")!)
+
+    await screen.findByText("The build finished")
+    expect(waiting("The build finished").queryByRole("button")).toBeNull()
+
+    await userEvent.click(waiting(/Then push/).getByRole("button", { name: "Edit" }))
+    await waitFor(() => expect(screen.getByLabelText<HTMLTextAreaElement>("Message").value).toBe("Then push"))
+    expect(screen.getByRole("button", { name: "Remove shot.png" })).toBeDefined()
+
+    await userEvent.click(waiting("And tag it").getByRole("button", { name: "Send now" }))
+    await waitFor(() => expect(app.calls.filter((c) => c.route === SEND)).toHaveLength(1))
+    expect(app.calls.find((c) => c.route === SEND)!.body).toEqual({ text: "And tag it", delivery: "steer" })
+    expect(screen.getByLabelText<HTMLTextAreaElement>("Message").value).toBe("Then push")
+  })
+
+  it("answers a permission with one of the harness's options, and a question with a choice or the person's words", async () => {
+    const app = await open([
+      [
+        REQUESTS,
+        {
+          data: [
+            {
+              requestId: "req_1",
+              asked: {
+                type: "permission",
+                toolName: "Bash",
+                kind: "command",
+                title: "npm test",
+                detail: "npm test",
+                facts: ["Runs outside the sandbox"],
+                options: [
+                  { optionId: "allow", label: "Yes", effect: "allow" },
+                  { optionId: "deny", label: "No", effect: "deny" },
+                ],
+              },
+            },
+            {
+              requestId: "req_2",
+              asked: {
+                type: "question",
+                questions: [
+                  { question: "Which color?", options: [{ label: "Red" }, { label: "Blue" }], multiple: false },
+                  { question: "Which size?", options: [{ label: "S" }], multiple: false },
+                ],
+              },
+            },
+          ],
+          cursor: {},
+        },
+      ],
+      [`${ANSWER}/req_1`, NO_CONTENT],
+      [`${ANSWER}/req_2`, NO_CONTENT],
+    ])
+
+    const answered = () => app.calls.filter((c) => c.route.startsWith(ANSWER)).map((c) => c.body)
+
+    await screen.findByText("Runs outside the sandbox")
+    await userEvent.type(screen.getByLabelText("What to do instead"), "Use bun")
+    await userEvent.click(screen.getByRole("button", { name: "No" }))
+    await waitFor(() => expect(answered()).toEqual([{ type: "option", optionId: "deny", text: "Use bun" }]))
+
+    await userEvent.click(screen.getByRole("button", { name: "Red" }))
+    await userEvent.click(screen.getByRole("button", { name: "Blue" }))
+    await userEvent.type(screen.getByLabelText("Your own answer: Which size?"), "XL")
+    await userEvent.click(screen.getByRole("button", { name: "Answer" }))
+    await waitFor(() => expect(answered()[1]).toEqual({ type: "choices", choices: [["Blue"], ["XL"]] }))
+  })
+
+  it("shows a plan with the permissions it asks for along with it", async () => {
+    const asked = {
+      type: "plan",
+      plan: "Run the tests first",
+      facts: ["Also asks to allow Bash: run any test command"],
+      options: [{ optionId: "allow", label: "Yes", effect: "allow" }],
+    }
+
+    await open([[REQUESTS, { data: [{ requestId: "req_1", asked }], cursor: {} }]])
+
+    await screen.findByText("Run the tests first")
+    screen.getByText("Also asks to allow Bash: run any test command")
+  })
+
+  it("does not show a message sent here again once another client took it back", async () => {
+    const map = answers([])
+    const app = await open([], undefined, map)
+
+    await screen.findByText("Rebase onto main")
+    await userEvent.type(screen.getByLabelText("Message"), "Then push")
+    await userEvent.click(screen.getByRole("button", { name: "Send" }))
+    await screen.findByText("Sent")
+
+    map.set(QUEUE, { data: [{ messageId: 7, text: "Then push", files: [], delivery: "queue" }], cursor: {} })
+    app.push(queueChanged(2, RUNNER))
+    await screen.findByText("Waiting")
+    expect(screen.queryByText("Sent")).toBeNull()
+
+    map.set(QUEUE, { data: [], cursor: {} })
+    app.push(queueChanged(3, RUNNER))
+    await waitFor(() => expect(screen.queryByText("Then push")).toBeNull())
   })
 
   it("reads a tool's content again once the tool finishes", async () => {

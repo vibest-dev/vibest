@@ -1,21 +1,25 @@
 import { LegendList } from "@legendapp/list/react-native"
 import { useMutation, useQuery } from "@tanstack/react-query"
+import type { Draft } from "@vibest/app-api/api"
 import { useApp, useLive } from "@vibest/app-api/context"
 import { cardOf, useDisconnected, useGroup, useProjectData } from "@vibest/app-api/project-data"
 import { sessionKey } from "@vibest/app-api/queries"
-import { useTranscript } from "@vibest/app-api/transcript"
-import type { Delivery } from "@vibest/schema/session"
+import { useRequests } from "@vibest/app-api/requests"
+import { type Row as PartRow, rowsOf, useTranscript } from "@vibest/app-api/transcript"
+import type { Request } from "@vibest/schema/request"
+import { type Delivery, type InboxRow, type QueuedMessage, senderHead } from "@vibest/schema/session"
 import type { Transcript as Schema } from "@vibest/schema/transcript"
 import { firstBranch } from "@vibest/state/project-focus"
 import { relativeTime, shownStatus, statusLabel } from "@vibest/state/vibest-model"
 import { Predicate, type Schema as EffectSchema } from "effect"
 import { useNavigation } from "expo-router"
 import { type ReactNode, useEffect, useState } from "react"
-import { KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, TextInput, View } from "react-native"
+import { Image, KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, TextInput, View } from "react-native"
 import { initialWindowMetrics } from "react-native-safe-area-context"
 
 import { Icon } from "../icon.tsx"
 import { IOS } from "../platform.ts"
+import { RequestCard } from "../request.tsx"
 import { useTheme } from "../theme.ts"
 import { Body, Ghost, Muted, Note, Row, Screen, Section, Segment, StaleBanner, Status, tap } from "../ui.tsx"
 
@@ -55,11 +59,24 @@ function PartBody({
 
   if (part.type === "reasoning") return <Body>{part.text}</Body>
 
+  if (part.type === "file" && part.mediaType.startsWith("image/"))
+    return (
+      <Image
+        accessibilityLabel={part.filename ?? "Picture"}
+        resizeMode="contain"
+        source={{ uri: part.url }}
+        style={styles.picture}
+      />
+    )
+
+  if (part.type === "file") return <Muted>{part.mediaType}</Muted>
+
   if (part.type !== "dynamic-tool") return null
+  const change = part.callProviderMetadata.vibest.kind === "edit" && part.state === "output-available"
 
   return (
     <View>
-      <Body>{shown(part.input)}</Body>
+      {change ? null : <Body>{shown(part.input)}</Body>}
       {part.state === "output-available" ? <Body>{shown(part.output)}</Body> : null}
       {part.state === "output-error" ? <Body>{part.errorText}</Body> : null}
     </View>
@@ -97,19 +114,40 @@ function Fold({ label, children }: { label: string; children: ReactNode }) {
 }
 
 function PartView({
-  part,
+  row: { part, opens },
   role,
+  sender,
   sessionId,
   environmentId,
 }: {
-  part: Schema.Part
+  row: PartRow
   role: "user" | "assistant"
+  sender: InboxRow["sender"] | undefined
   sessionId: string
   environmentId: string
 }) {
   switch (part.type) {
     case "text":
-      return role === "user" ? <Bubble>{part.text}</Bubble> : <Body>{part.text}</Body>
+      if (role === "assistant") return <Body>{part.text}</Body>
+
+      return <Bubble {...(sender !== undefined && { note: senderHead(sender) })}>{part.text}</Bubble>
+    case "file":
+      return (
+        <Fold label={part.filename ?? "Picture"}>
+          <PartBody
+            environmentId={environmentId}
+            partRef={part.providerMetadata.vibest.ref}
+            sessionId={sessionId}
+            version=""
+          />
+        </Fold>
+      )
+    case "data-vibest-todos":
+      return part.data.items.map((item, i) => (
+        <Muted key={i}>
+          {item.status === "completed" ? "✓" : "○"} {item.text}
+        </Muted>
+      ))
     case "reasoning":
       return (
         <Fold label="Reasoning">
@@ -131,13 +169,21 @@ function PartView({
       )
     }
 
-    case "data-vibest-edit":
-      return (
-        <Muted>
-          {part.data.path} +{part.data.added} −{part.data.removed}
-        </Muted>
+    case "data-vibest-edit": {
+      const { path, added, removed, removedUnknown } = part.data
+      const label = `${path} +${added}${removedUnknown ? "" : ` −${removed}`}`
+
+      return opens === undefined ? (
+        <Muted>{label}</Muted>
+      ) : (
+        <Fold label={label}>
+          <PartBody environmentId={environmentId} partRef={opens} sessionId={sessionId} version="" />
+        </Fold>
       )
+    }
+
     case "data-vibest-notice":
+    case "data-vibest-background":
       return <Muted>{part.data.text}</Muted>
   }
 }
@@ -155,9 +201,42 @@ function Bubble({ children, note }: { children: string; note?: string }) {
   )
 }
 
+function Queued({
+  message: { sender, text, files },
+  disabled,
+  onEdit,
+  onSendNow,
+}: {
+  message: QueuedMessage
+  disabled: boolean
+  onEdit: () => void
+  onSendNow: () => void
+}) {
+  return (
+    <View style={styles.message}>
+      <Bubble note={sender === undefined ? "Queued until the agent is free" : senderHead(sender)}>
+        {[text, ...files].filter(Boolean).join("\n")}
+      </Bubble>
+      {sender === undefined ? (
+        <View style={styles.queued}>
+          <Ghost disabled={disabled} onPress={onEdit}>
+            Edit
+          </Ghost>
+          <Ghost disabled={disabled} onPress={onSendNow}>
+            Send now
+          </Ghost>
+        </View>
+      ) : null}
+    </View>
+  )
+}
+
 type Line =
   | { readonly kind: "message"; readonly key: string; readonly message: Schema.Message }
+  | { readonly kind: "writing"; readonly key: string; readonly parts: Schema.Live["parts"] }
   | { readonly kind: "echo"; readonly key: string; readonly text: string }
+  | { readonly kind: "queued"; readonly key: string; readonly message: QueuedMessage }
+  | { readonly kind: "request"; readonly key: string; readonly request: Request.Info }
 
 export function AgentScreen({
   projectId,
@@ -191,10 +270,11 @@ export function AgentScreen({
   })
 
   const card = listed ?? (detail.data ? cardOf(detail.data.session, environmentId === local, issues) : undefined)
-  const { transcript, failed, loadOlder, echo, unecho } = useTranscript(sessionId, environmentId)
+  const { transcript, writing, queue, failed, loadOlder, echo, unecho } = useTranscript(sessionId, environmentId)
+  const requests = useRequests({ sessionId, environmentId })
   const [text, setText] = useState("")
+  const [files, setFiles] = useState<Draft["files"]>([])
   const [delivery, setDelivery] = useState<Delivery>("queue")
-  const [sentAs, setSentAs] = useState<ReadonlyMap<string, Delivery>>(new Map())
   const session = card?.session.session
   const title = session?.title
 
@@ -220,18 +300,35 @@ export function AgentScreen({
   const reply =
     live !== undefined && (snapshot?.endedAt ?? 0) < live.reply.created ? live.reply.reply : (fromGet ?? summary)
 
+  const putBack = (draft: Draft) => {
+    setText((typed) => [draft.text, typed].filter(Boolean).join("\n\n"))
+    setFiles((attached) => [...draft.files, ...attached])
+  }
+
   const send = useMutation({
-    mutationFn: ({ message, mode }: { message: string; mode: Delivery }) =>
-      api.sendToSession({ sessionId, environmentId, text: message, delivery: mode }),
-    onMutate: ({ message, mode }) => {
-      if (!unsupported) echo(message)
-      setSentAs((known) => new Map(known).set(message, mode))
-      setText("")
+    mutationFn: (message: Draft & { readonly delivery: Delivery }) =>
+      api.sendToSession({ sessionId, environmentId, ...message }),
+    onMutate: (message) => {
+      if (!unsupported && message.text !== "") echo(message.text)
     },
-    onError: (_error, { message }) => {
-      unecho(message)
-      setText(message)
+    onError: (_error, message) => {
+      unecho(message.text)
+      putBack(message)
     },
+  })
+
+  const takeBack = useMutation({
+    mutationFn: ({ messageId }: { readonly messageId: number; readonly sendNow: boolean }) =>
+      api.takeBack({ sessionId, environmentId, messageId }),
+    onSuccess: (draft, { sendNow }) => {
+      if (sendNow) send.mutate({ ...draft, delivery: "steer" })
+      else putBack(draft)
+    },
+  })
+
+  const answer = useMutation({
+    mutationFn: (given: { readonly requestId: string; readonly answer: Request.Answer }) =>
+      api.answer({ sessionId, environmentId, ...given }),
   })
 
   if (!found || !card) {
@@ -250,15 +347,22 @@ export function AgentScreen({
   const branch = firstBranch(s.branch)
   const status = shownStatus(s)
   const archived = s.session.state === "archived"
-  const blocked = disconnected || send.isPending || text.trim() === ""
+  const blocked = disconnected || send.isPending || (text.trim() === "" && files.length === 0)
 
-  const rows: readonly Line[] =
+  const conversation: readonly Line[] =
     transcript === null || unsupported
       ? []
       : [
           ...transcript.messages.map((message): Line => ({ kind: "message", key: message.id, message })),
+          ...(writing.length === 0 ? [] : [{ kind: "writing", key: "writing", parts: writing } as const]),
           ...transcript.echoes.map((echoed, i): Line => ({ kind: "echo", key: `echo-${i}`, text: echoed })),
+          ...queue.map((message): Line => ({ kind: "queued", key: `queued-${message.messageId}`, message })),
         ]
+
+  const rows: readonly Line[] = [
+    ...conversation,
+    ...requests.map((request): Line => ({ kind: "request", key: request.requestId, request })),
+  ]
 
   const header = (
     <View style={styles.header}>
@@ -311,29 +415,58 @@ export function AgentScreen({
         maintainScrollAtEnd
         onStartReached={loadOlder}
         recycleItems={false}
-        renderItem={({ item }) =>
-          item.kind === "echo" ? (
-            <Bubble
-              note={
-                status === "working" && sentAs.get(item.text) === "queue" ? "Queued until the agent is free" : "Sent"
-              }
-            >
-              {item.text}
-            </Bubble>
-          ) : (
+        renderItem={({ item }) => {
+          if (item.kind === "echo") return <Bubble note="Sent">{item.text}</Bubble>
+
+          if (item.kind === "writing")
+            return (
+              <View style={styles.message}>
+                {item.parts.map((part, i) =>
+                  part.type === "text" ? (
+                    <Body key={i}>{part.text}</Body>
+                  ) : (
+                    <Fold key={i} label={i === item.parts.length - 1 ? "Thinking…" : "Reasoning"}>
+                      <Body>{part.text}</Body>
+                    </Fold>
+                  ),
+                )}
+              </View>
+            )
+
+          if (item.kind === "request")
+            return (
+              <RequestCard
+                asked={item.request.asked}
+                disabled={disconnected || answer.isPending}
+                onAnswer={(given) => answer.mutate({ requestId: item.request.requestId, answer: given })}
+              />
+            )
+
+          if (item.kind === "queued")
+            return (
+              <Queued
+                disabled={disconnected || takeBack.isPending}
+                message={item.message}
+                onEdit={() => takeBack.mutate({ messageId: item.message.messageId, sendNow: false })}
+                onSendNow={() => takeBack.mutate({ messageId: item.message.messageId, sendNow: true })}
+              />
+            )
+
+          return (
             <View style={styles.message}>
-              {item.message.parts.map((part, i) => (
+              {rowsOf(item.message.parts).map((row, i) => (
                 <PartView
                   environmentId={environmentId}
                   key={i}
-                  part={part}
                   role={item.message.role}
+                  row={row}
+                  sender={item.message.metadata.sender}
                   sessionId={sessionId}
                 />
               ))}
             </View>
           )
-        }
+        }}
         style={styles.fill}
       />
       {archived ? null : (
@@ -348,6 +481,7 @@ export function AgentScreen({
               value={delivery}
             />
           )}
+          {files.length === 0 ? null : <Muted>{files.map((file) => file.name).join(", ")}</Muted>}
           <View style={styles.compose}>
             <TextInput
               accessibilityLabel={`Message ${s.session.title}`}
@@ -369,7 +503,9 @@ export function AgentScreen({
               hitSlop={6}
               onPress={() => {
                 tap()
-                send.mutate({ message: text.trim(), mode: delivery })
+                setText("")
+                setFiles([])
+                send.mutate({ text: text.trim(), files, delivery })
               }}
               style={[styles.send, { backgroundColor: theme.tint, opacity: blocked ? 0.35 : 1 }]}
             >
@@ -394,6 +530,8 @@ const styles = StyleSheet.create({
   block: { paddingHorizontal: 16, paddingVertical: 11 },
   fold: { flexDirection: "row", alignItems: "center", gap: 6, minHeight: 28 },
   foldBody: { borderRadius: 12, padding: 12, marginTop: 4, gap: 8 },
+  queued: { flexDirection: "row", justifyContent: "flex-end", gap: 16 },
+  picture: { width: "100%", height: 240 },
   mine: { alignItems: "flex-end", gap: 4 },
   bubble: { maxWidth: "85%", borderRadius: 18, paddingHorizontal: 14, paddingVertical: 9 },
   bubbleText: { fontSize: 17, lineHeight: 22 },

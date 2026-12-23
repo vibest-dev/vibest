@@ -1,7 +1,7 @@
 import { Harness } from "@vibest/plugin/builtin"
 import { Effect, Ref, Schema } from "effect"
 
-import { claudeTranscript, claudeTranscriptPath } from "./claude-transcript.ts"
+import { claudeRequest } from "./claude-request.ts"
 import { findMessage, jsonLines, noProvider, opt, withConfigured } from "./models.ts"
 
 const CLAUDE_MENUS = [
@@ -132,5 +132,5 @@ export const claude: Harness.HarnessDefinition = {
   },
   prompt: Harness.hookPrompt,
   executionEnd: Harness.hookExecutionEnd,
-  transcript: { path: claudeTranscriptPath, decode: claudeTranscript },
+  request: claudeRequest,
 }

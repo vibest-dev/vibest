@@ -1,3 +1,4 @@
+import type { Request } from "@vibest/schema/request"
 import type { SubscriptionAccount, SubscriptionLimit } from "@vibest/schema/subscription"
 import type { Transcript } from "@vibest/schema/transcript"
 import { Effect, Predicate, type Schema, type Types } from "effect"
@@ -72,9 +73,16 @@ export interface TranscriptSource {
   readonly harnessSessionId: string
 }
 
-export interface TranscriptReader {
-  readonly path: (source: TranscriptSource) => string
-  readonly decode: Transcript.Decode
+export type TranscriptReader = (
+  source: TranscriptSource,
+  from: number,
+  onePart?: boolean,
+) => Effect.Effect<ReadonlyArray<Transcript.Message>>
+
+export interface HarnessRequest {
+  readonly toolName: string
+  readonly detail: string
+  readonly asks?: { readonly asked: Request.Asked; readonly answer: (answer: Request.Answer) => Schema.Json }
 }
 
 export interface HarnessDefinition {
@@ -116,6 +124,7 @@ export interface HarnessDefinition {
     | { readonly messageIds: ReadonlyArray<number>; readonly refused?: true; readonly draft?: true }
     | { readonly text?: string }
     | undefined
+  readonly request?: (event: HarnessEvent) => HarnessRequest | undefined
   readonly harnessSessionIdOf?: (event: HarnessEvent) => string | undefined
   readonly transcript?: TranscriptReader
 }

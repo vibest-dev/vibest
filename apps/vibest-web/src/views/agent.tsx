@@ -1,8 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { useNavigate } from "@tanstack/react-router"
+import type { Draft } from "@vibest/app-api/api"
 import { useApp, useLive } from "@vibest/app-api/context"
 import { sessionKey } from "@vibest/app-api/queries"
-import { type Transcript as Loaded, useTranscript } from "@vibest/app-api/transcript"
+import { useRequests } from "@vibest/app-api/requests"
+import { type Row, rowsOf, type Transcript as Loaded, useTranscript } from "@vibest/app-api/transcript"
+import type { Request } from "@vibest/schema/request"
+import { type InboxRow, type QueuedMessage, senderHead } from "@vibest/schema/session"
 import type { Transcript as Schema } from "@vibest/schema/transcript"
 import { type AgentCard, firstBranch, type VibestIssue } from "@vibest/state/project-focus"
 import type { ProjectMember } from "@vibest/state/project-groups"
@@ -43,10 +47,13 @@ import { Predicate } from "effect"
 import {
   ArchiveIcon,
   BrainIcon,
+  CheckIcon,
+  CircleIcon,
   FilePenIcon,
   GitBranchIcon,
   GlobeIcon,
   InfoIcon,
+  PaperclipIcon,
   SparkleIcon,
   SquareIcon,
   WrenchIcon,
@@ -66,6 +73,7 @@ import {
   useProjectData,
 } from "./project-data.ts"
 import { agentLink, IssueIcon, issueLink, latestReply, stateWord } from "./project.tsx"
+import { RequestCard } from "./request.tsx"
 
 const failed = (title: string) => (error: Error) => {
   toastManager.add({ title, description: error.message, type: "error" })
@@ -79,6 +87,7 @@ interface AgentProps {
 interface Edits {
   readonly added: number
   readonly removed: number
+  readonly removedUnknown: boolean
   readonly partial: boolean
 }
 
@@ -156,9 +165,11 @@ export function AgentHeader({ card, member, issuesOn, edits }: HeaderProps) {
               <Text mono nowrap size="xs" tone="success">
                 +{edits.added}
               </Text>
-              <Text mono nowrap size="xs" tone="destructive">
-                −{edits.removed}
-              </Text>
+              {edits.removedUnknown ? null : (
+                <Text mono nowrap size="xs" tone="destructive">
+                  −{edits.removed}
+                </Text>
+              )}
             </Inline>
           )}
           {archived ? null : (
@@ -276,8 +287,6 @@ function AgentSummary({ card, member }: AgentProps) {
   )
 }
 
-type Part = Schema.Part
-
 interface Where {
   readonly sessionId: string
   readonly environmentId: string
@@ -307,11 +316,17 @@ function PartContent({ where, partRef, version }: { where: Where; partRef: strin
 
   if (part.type === "reasoning") return <CodeBlock>{part.text}</CodeBlock>
 
+  if (part.type === "file" && part.mediaType.startsWith("image/"))
+    return <img alt={part.filename ?? "Picture"} src={part.url} />
+
+  if (part.type === "file") return <Text tone="muted">{part.mediaType}</Text>
+
   if (part.type !== "dynamic-tool") return null
+  const change = part.callProviderMetadata.vibest.kind === "edit" && part.state === "output-available"
 
   return (
     <Stack gap="xs">
-      <CodeBlock>{shown(part.input)}</CodeBlock>
+      {change ? null : <CodeBlock>{shown(part.input)}</CodeBlock>}
       {part.state === "output-available" ? <CodeBlock>{shown(part.output)}</CodeBlock> : null}
       {part.state === "output-error" ? <CodeBlock>{part.errorText}</CodeBlock> : null}
     </Stack>
@@ -420,10 +435,47 @@ function Launched({ launch, where, delegation }: { launch: Schema.Launch; where:
   )
 }
 
-function PartView({ part, role, where }: { part: Part; role: "user" | "assistant"; where: Where }) {
+interface PartProps {
+  readonly row: Row
+  readonly role: "user" | "assistant"
+  readonly sender: InboxRow["sender"] | undefined
+  readonly where: Where
+}
+
+function PartView({ row: { part, opens }, role, sender, where }: PartProps) {
   switch (part.type) {
     case "text":
-      return role === "user" ? <Message from="me">{part.text}</Message> : <ChatMarkdown source={part.text} />
+      if (role === "assistant") return <ChatMarkdown source={part.text} />
+
+      return sender === undefined ? (
+        <Message from="me">{part.text}</Message>
+      ) : (
+        <Message from="agent" meta={senderHead(sender)}>
+          {part.text}
+        </Message>
+      )
+    case "file":
+      return (
+        <ChatFold
+          label={
+            <>
+              <Glyph icon={PaperclipIcon} />
+              <Text tone="muted">{part.filename ?? "Picture"}</Text>
+            </>
+          }
+        >
+          <PartContent partRef={part.providerMetadata.vibest.ref} version="" where={where} />
+        </ChatFold>
+      )
+    case "data-vibest-todos":
+      return part.data.items.map((item, i) => (
+        <ChatLine data-kind="todo" key={i}>
+          <Glyph icon={item.status === "completed" ? CheckIcon : CircleIcon} />
+          <Text size="xs" tone={item.status === "in_progress" ? "info" : "muted"}>
+            {item.text}
+          </Text>
+        </ChatLine>
+      ))
     case "reasoning":
       return (
         <ChatFold
@@ -463,9 +515,9 @@ function PartView({ part, role, where }: { part: Part; role: "user" | "assistant
       )
     }
 
-    case "data-vibest-edit":
-      return (
-        <ChatLine data-kind="edit">
+    case "data-vibest-edit": {
+      const label = (
+        <>
           <Glyph icon={FilePenIcon} />
           <Text mono size="xs" truncate>
             {part.data.path}
@@ -473,12 +525,25 @@ function PartView({ part, role, where }: { part: Part; role: "user" | "assistant
           <Text size="xs" tone="success">
             +{part.data.added}
           </Text>
-          <Text size="xs" tone="destructive">
-            −{part.data.removed}
-          </Text>
-        </ChatLine>
+          {part.data.removedUnknown ? null : (
+            <Text size="xs" tone="destructive">
+              −{part.data.removed}
+            </Text>
+          )}
+        </>
       )
+
+      return opens === undefined ? (
+        <ChatLine data-kind="edit">{label}</ChatLine>
+      ) : (
+        <ChatFold label={label}>
+          <PartContent partRef={opens} version="" where={where} />
+        </ChatFold>
+      )
+    }
+
     case "data-vibest-notice":
+    case "data-vibest-background":
       return (
         <ChatLine data-kind="notice">
           <Glyph icon={InfoIcon} />
@@ -499,29 +564,88 @@ function MessageView({
   where: Where
   delegation: Delegation
 }) {
-  const groups: Part[][] = []
+  const groups: Row[][] = []
 
-  for (const part of message.parts) {
+  for (const row of rowsOf(message.parts)) {
     const last = groups.at(-1)
 
-    if (part.type === "data-vibest-session" || last === undefined || last[0]!.type === "data-vibest-session")
-      groups.push([part])
-    else last.push(part)
+    if (row.part.type === "data-vibest-session" || last === undefined || last[0]!.part.type === "data-vibest-session")
+      groups.push([row])
+    else last.push(row)
   }
 
-  return groups.map((parts, g) => {
-    const first = parts[0]!
+  return groups.map((rows, g) => {
+    const first = rows[0]!.part
 
     return first.type === "data-vibest-session" ? (
       <Launched delegation={delegation} key={g} launch={first.data} where={where} />
     ) : (
       <ChatTurn key={g} role={message.role}>
-        {parts.map((part, i) => (
-          <PartView key={i} part={part} role={message.role} where={where} />
+        {rows.map((row, i) => (
+          <PartView key={i} role={message.role} row={row} sender={message.metadata.sender} where={where} />
         ))}
       </ChatTurn>
     )
   })
+}
+
+function WritingView({ parts }: { parts: Schema.Live["parts"] }) {
+  return (
+    <ChatTurn role="assistant">
+      {parts.map((part, i) =>
+        part.type === "text" ? (
+          <ChatMarkdown key={i} source={part.text} />
+        ) : (
+          <ChatFold
+            key={i}
+            label={
+              <>
+                <Glyph icon={BrainIcon} />
+                <Text tone="muted">{i === parts.length - 1 ? "Thinking…" : "Reasoning"}</Text>
+              </>
+            }
+          >
+            <CodeBlock>{part.text}</CodeBlock>
+          </ChatFold>
+        ),
+      )}
+    </ChatTurn>
+  )
+}
+
+function Waiting({
+  message,
+  disabled,
+  onEdit,
+  onSendNow,
+}: {
+  message: QueuedMessage
+  disabled: boolean
+  onEdit: () => void
+  onSendNow: () => void
+}) {
+  const { sender, text, files } = message
+
+  return (
+    <ChatTurn role="user">
+      <Message
+        from={sender === undefined ? "me" : "agent"}
+        meta={sender === undefined ? "Waiting" : senderHead(sender)}
+      >
+        {[text, ...files].filter(Boolean).join("\n")}
+      </Message>
+      {sender === undefined ? (
+        <Inline gap="xs" justify="end">
+          <Button disabled={disabled} onClick={onEdit} size="xs" variant="ghost">
+            Edit
+          </Button>
+          <Button disabled={disabled} onClick={onSendNow} size="xs" variant="ghost">
+            Send now
+          </Button>
+        </Inline>
+      ) : null}
+    </ChatTurn>
+  )
 }
 
 const noReader = (loaded: Loaded | null) =>
@@ -540,26 +664,66 @@ function useConversation(
 ) {
   const { api } = useApp()
   const disconnected = useDisconnected(where.environmentId)
-  const { transcript, failed: unread, loadOlder, echo, unecho } = useTranscript(where.sessionId, where.environmentId)
+
+  const {
+    transcript,
+    writing,
+    queue,
+    failed: unread,
+    loadOlder,
+    echo,
+    unecho,
+  } = useTranscript(where.sessionId, where.environmentId)
+
+  const requests = useRequests(where)
   const [text, setText] = useState("")
+  const [files, setFiles] = useState<Draft["files"]>([])
   const [delivery, setDelivery] = useState<Delivery>("queue")
   const scroller = useRef<HTMLDivElement>(null)
   const atBottom = useRef(true)
   const seen = useRef<{ first: string | null; height: number }>({ first: null, height: 0 })
   const unsupported = noReader(transcript)
 
+  const putBack = (draft: Draft) => {
+    setText((typed) => [draft.text, typed].filter(Boolean).join("\n\n"))
+    setFiles((attached) => [...draft.files, ...attached])
+  }
+
   const send = useMutation({
-    mutationFn: (message: string) => api.sendToSession({ ...where, text: message, delivery }),
+    mutationFn: (message: Draft & { readonly delivery: Delivery }) => api.sendToSession({ ...where, ...message }),
     onMutate: (message) => {
-      if (!unsupported) echo(message)
-      setText("")
+      if (!unsupported && message.text !== "") echo(message.text)
     },
     onError: (error, message) => {
-      unecho(message)
-      setText(message)
+      unecho(message.text)
+      putBack(message)
       failed("Couldn't send the message")(error)
     },
   })
+
+  const takeBack = useMutation({
+    mutationFn: ({ messageId }: { readonly messageId: number; readonly sendNow: boolean }) =>
+      api.takeBack({ ...where, messageId }),
+    onSuccess: (draft, { sendNow }) => {
+      if (sendNow) send.mutate({ ...draft, delivery: "steer" })
+      else putBack(draft)
+    },
+    onError: failed("Couldn't take the message back"),
+  })
+
+  const answer = useMutation({
+    mutationFn: (given: { readonly requestId: string; readonly answer: Request.Answer }) =>
+      api.answer({ ...where, ...given }),
+    onError: failed("Couldn't answer the agent"),
+  })
+
+  const attach = async (added: readonly File[]) => {
+    const read = await Promise.all(
+      added.map(async (file) => ({ name: file.name, content: new Uint8Array(await file.arrayBuffer()) })),
+    )
+
+    setFiles((attached) => [...attached, ...read])
+  }
 
   useLayoutEffect(() => {
     const el = scroller.current
@@ -573,7 +737,7 @@ function useConversation(
     else if (atBottom.current) el.scrollTop = el.scrollHeight
 
     seen.current = { first, height: el.scrollHeight }
-  }, [transcript])
+  }, [transcript, writing, queue, requests])
 
   const onScroll = () => {
     const el = scroller.current!
@@ -591,8 +755,42 @@ function useConversation(
   const edits = {
     added: edited.reduce((n, e) => n + e.added, 0),
     removed: edited.reduce((n, e) => n + e.removed, 0),
+    removedUnknown: edited.some((e) => e.removedUnknown),
     partial: transcript !== null && transcript.before !== null,
   }
+
+  const conversation = (
+    <>
+      {unread ? <Text tone="destructive">Couldn't read the conversation.</Text> : null}
+      {transcript === null ? (
+        unread ? null : (
+          <Text tone="muted">Loading…</Text>
+        )
+      ) : transcript.messages.length + transcript.echoes.length + queue.length === 0 ? (
+        <Text tone="muted">No messages yet.</Text>
+      ) : null}
+      {transcript?.messages.map((message) => (
+        <MessageView delegation={delegation} key={message.id} message={message} where={where} />
+      ))}
+      {writing.length === 0 ? null : <WritingView parts={writing} />}
+      {transcript?.echoes.map((message, i) => (
+        <ChatTurn key={i} role="user">
+          <Message from="me" meta="Sent">
+            {message}
+          </Message>
+        </ChatTurn>
+      ))}
+      {queue.map((message) => (
+        <Waiting
+          disabled={disconnected || takeBack.isPending}
+          key={message.messageId}
+          message={message}
+          onEdit={() => takeBack.mutate({ messageId: message.messageId, sendNow: false })}
+          onSendNow={() => takeBack.mutate({ messageId: message.messageId, sendNow: true })}
+        />
+      ))}
+    </>
+  )
 
   return {
     edits,
@@ -602,34 +800,30 @@ function useConversation(
       <Composer
         delivery={delivery}
         disabled={send.isPending || disconnected}
+        files={files.map((file) => file.name)}
         onDeliveryChange={setDelivery}
-        onSend={() => send.mutate(text.trim())}
+        onFileRemove={(index) => setFiles(files.filter((_, i) => i !== index))}
+        onFilesAdd={(added) => void attach(added)}
+        onSend={() => {
+          setText("")
+          setFiles([])
+          send.mutate({ text: text.trim(), files, delivery })
+        }}
         onValueChange={setText}
         placeholder={`Message ${title}`}
         value={text}
       />
     ),
-    body: unsupported ? (
-      summary
-    ) : (
+    body: (
       <>
-        {unread ? <Text tone="destructive">Couldn't read the conversation.</Text> : null}
-        {transcript === null ? (
-          unread ? null : (
-            <Text tone="muted">Loading…</Text>
-          )
-        ) : transcript.messages.length + transcript.echoes.length === 0 ? (
-          <Text tone="muted">No messages yet.</Text>
-        ) : null}
-        {transcript?.messages.map((message) => (
-          <MessageView delegation={delegation} key={message.id} message={message} where={where} />
-        ))}
-        {transcript?.echoes.map((message, i) => (
-          <ChatTurn key={i} role="user">
-            <Message from="me" meta="Sent">
-              {message}
-            </Message>
-          </ChatTurn>
+        {unsupported ? summary : conversation}
+        {requests.map(({ requestId, asked }) => (
+          <RequestCard
+            asked={asked}
+            disabled={disconnected || answer.isPending}
+            key={requestId}
+            onAnswer={(given) => answer.mutate({ requestId, answer: given })}
+          />
         ))}
       </>
     ),

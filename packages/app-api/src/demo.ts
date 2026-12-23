@@ -76,7 +76,7 @@ const tool = (ref: string, toolName: string, title: string, output: string): Par
   input: { command: title },
   state: "output-available" as const,
   output,
-  callProviderMetadata: { vibest: { ref, size: output.length, title } },
+  callProviderMetadata: { vibest: { ref, size: output.length, title, kind: "command" } },
 })
 
 const reasoning = (ref: string, value: string): Part => ({
@@ -351,6 +351,7 @@ export const makeDemo = () => {
     if (after !== null)
       return {
         messages: list.slice(Number(after)),
+        turns: [],
         cursor: { before: null, after: String(list.length) },
         replaced: false,
       }
@@ -360,6 +361,7 @@ export const makeDemo = () => {
 
     return {
       messages: list.slice(start, end),
+      turns: [],
       cursor: { before: start > 0 ? String(start) : null, after: String(list.length) },
       replaced: false,
     }
@@ -476,6 +478,8 @@ export const makeDemo = () => {
   const experimentalRoute = (path: string, query: URLSearchParams): readonly [number, object] | null => {
     if (/^\/api\/experimental\/attention\/[^/]+\/ui$/.test(path))
       return [200, { type: "a2ui", messages: ASK_UI_MESSAGES }]
+
+    if (/^\/api\/experimental\/session\/[^/]+\/(queue|request)$/.test(path)) return [200, { data: [], cursor: {} }]
 
     const match = /^\/api\/experimental\/session\/([^/]+)\/transcript$/.exec(path)
 

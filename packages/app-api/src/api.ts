@@ -13,6 +13,7 @@ import type { Automation } from "@vibest/schema/automation"
 import type { EventStream } from "@vibest/schema/event-stream"
 import { ENVIRONMENT_ID_HEADER, PROJECT_HEADER, PROTOCOL_HEADER } from "@vibest/schema/headers"
 import type { Issue } from "@vibest/schema/issue"
+import type { Request } from "@vibest/schema/request"
 import type { Delivery, Session } from "@vibest/schema/session"
 import { Transcript } from "@vibest/schema/transcript"
 import { PROTOCOL } from "@vibest/schema/version"
@@ -170,9 +171,19 @@ export interface SessionRequest {
   readonly environmentId: string
 }
 
-export interface SendRequest extends SessionRequest {
-  readonly text: string
+export type Draft = Session.TakenBack
+
+export interface SendRequest extends SessionRequest, Draft {
   readonly delivery: Delivery
+}
+
+export interface QueuedRequest extends SessionRequest {
+  readonly messageId: number
+}
+
+export interface AnswerRequest extends SessionRequest {
+  readonly requestId: string
+  readonly answer: Request.Answer
 }
 
 export interface AutomationRequest {
@@ -295,11 +306,48 @@ export const promiseApi = (
           client["server.session"]["session.get"]({ params: { sessionId } }),
         ).pipe(on(target(environmentId))),
       ),
-    sendToSession: ({ sessionId, environmentId, text, delivery }: SendRequest): Promise<void> =>
+    sendToSession: ({ sessionId, environmentId, text, files, delivery }: SendRequest): Promise<void> =>
       run(
         Effect.flatMap(VibestClient, (client) =>
-          client["server.session"]["session.send"]({ params: { sessionId }, headers: {}, payload: { text, delivery } }),
+          client["server.session"]["session.send"]({
+            params: { sessionId },
+            headers: {},
+            payload: { text, delivery, ...(files.length > 0 && { files }) },
+          }),
         ).pipe(Effect.asVoid, on(target(environmentId))),
+      ),
+    queue: ({ sessionId, environmentId }: SessionRequest): Promise<readonly Session.QueuedMessage[]> =>
+      read(
+        Effect.flatMap(VibestClient, (client) =>
+          client["server.session"]["experimental.session.queue"]({ params: { sessionId } }),
+        ).pipe(
+          Effect.map(({ data }) => data),
+          on(target(environmentId)),
+        ),
+      ),
+    takeBack: ({ sessionId, environmentId, messageId }: QueuedRequest): Promise<Draft> =>
+      run(
+        Effect.flatMap(VibestClient, (client) =>
+          client["server.session"]["experimental.session.takeBack"]({ params: { sessionId, messageId } }),
+        ).pipe(on(target(environmentId))),
+      ),
+    requests: ({ sessionId, environmentId }: SessionRequest): Promise<readonly Request.Info[]> =>
+      read(
+        Effect.flatMap(VibestClient, (client) =>
+          client["server.session"]["experimental.session.requests"]({ params: { sessionId } }),
+        ).pipe(
+          Effect.map(({ data }) => data),
+          on(target(environmentId)),
+        ),
+      ),
+    answer: ({ sessionId, environmentId, requestId, answer }: AnswerRequest): Promise<void> =>
+      run(
+        Effect.flatMap(VibestClient, (client) =>
+          client["server.session"]["experimental.session.answer"]({
+            params: { sessionId, requestId },
+            payload: answer,
+          }),
+        ).pipe(on(target(environmentId))),
       ),
     stopSession: ({ sessionId, environmentId }: SessionRequest): Promise<void> =>
       run(
@@ -347,6 +395,21 @@ export const promiseApi = (
           Effect.flatMap(HttpClientResponse.schemaBodyJson(Transcript.KnownPage)),
           on(target(environmentId)),
         ),
+      ),
+    followText: (
+      sessionId: string,
+      environmentId: string,
+      each: (live: Transcript.Live) => void,
+      signal: AbortSignal,
+    ): Promise<void> =>
+      runtime.runPromise(
+        Effect.flatMap(VibestClient, (client) =>
+          client["server.session"]["experimental.session.live"]({ params: { sessionId } }),
+        ).pipe(
+          Effect.flatMap((stream) => Stream.runForEach(stream, (live) => Effect.sync(() => each(live)))),
+          on(target(environmentId)),
+        ),
+        { signal },
       ),
     part: (sessionId: string, environmentId: string, ref: string): Promise<Transcript.Part> =>
       run(
