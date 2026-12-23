@@ -1,6 +1,6 @@
 import type { SubscriptionAccount, SubscriptionLimit } from "@vibest/schema/subscription"
 import type { Transcript } from "@vibest/schema/transcript"
-import { Effect, Predicate, type Schema, type Types } from "effect"
+import { Effect, Predicate, type Schema, type Stream, type Types } from "effect"
 
 import type { Transform } from "./registration.ts"
 
@@ -76,6 +76,11 @@ export type TranscriptReader = (
   source: TranscriptSource,
   from: number,
 ) => Effect.Effect<ReadonlyArray<Transcript.Message>>
+
+export type TranscriptSteps = (
+  source: TranscriptSource,
+  from: number,
+) => Stream.Stream<ReadonlyArray<Transcript.Message>>
 
 export interface HarnessDefinition {
   readonly id: string

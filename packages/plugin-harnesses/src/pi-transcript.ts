@@ -162,7 +162,7 @@ export const piTranscript: T.Decode = (lines) => {
   return transcript.messages
 }
 
-const sessionFile = (fs: FileSystem.FileSystem, source: Harness.TranscriptSource) =>
+export const piSessionFile = (fs: FileSystem.FileSystem, source: Harness.TranscriptSource) =>
   Effect.gen(function* () {
     const root = yield* Config.String("PI_CODING_AGENT_DIR").pipe(Config.withDefault(`${source.userHome}/.pi/agent`))
     const folder = `${root}/sessions/--${source.directory.replace(/^\//, "").replace(/[/:\\]/g, "-")}--`
@@ -174,6 +174,6 @@ const sessionFile = (fs: FileSystem.FileSystem, source: Harness.TranscriptSource
 export const piTranscriptReader =
   (fs: FileSystem.FileSystem): Harness.TranscriptReader =>
   (source, from) =>
-    Effect.flatMap(sessionFile(fs, source), (file) =>
+    Effect.flatMap(piSessionFile(fs, source), (file) =>
       file === undefined ? Effect.succeed([]) : fileTranscript(fs, () => file, piTranscript)(source, from),
     )
