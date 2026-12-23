@@ -10,9 +10,10 @@ use vibest_state::project_tabs::TabEntry;
 
 use super::Opens;
 use super::palette::{choose, row};
+use crate::icons::{Tile, program};
 use crate::store::{Page, Store};
 use crate::style::{META, palette, scaled};
-use crate::ui::parts::{color, harness_tile, icon, id, tile, tone};
+use crate::ui::parts::{color, harness_tile, id, tile, tone};
 
 pub const OPEN: Opens = Some(open);
 
@@ -69,8 +70,18 @@ fn open(store: Entity<Store>, window: &mut Window, cx: &mut App) {
             sessions.push((place, row_in(&group.label, &session.session.title, mark)));
         }
         for tab in shown.tabs(&group.key) {
-            if let TabEntry::Terminal { .. } = tab {
-                let mark = |_: &mut Window, _: &mut App| Some(icon("terminal", TILE).into_any_element());
+            if let TabEntry::Terminal { terminal_id, .. } = tab {
+                let argv = shown.terminals().and_then(|terminals| terminals.argv(terminal_id));
+                let (app, key) = (program(argv.unwrap_or_default()), tab.key());
+                let mark = move |_: &mut Window, cx: &mut App| {
+                    let tile = Tile {
+                        app,
+                        size: TILE,
+                        badge: None,
+                        ring: color(palette(cx).popover),
+                    };
+                    Some(div().id(id(key.clone())).child(tile).into_any_element())
+                };
                 let place = Place::Terminal {
                     project: group.key.clone(),
                     tab: tab.key(),

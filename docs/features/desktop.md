@@ -57,9 +57,9 @@ installer itself.
 ## Sidebar
 
 Every project once, merged across the machines it is on, with its status, and each machine that needs something. A
-machine that needs a login offers the command. A project under the pointer shows a card with its machines, folders and
-agents, and a button that opens its start page. After Control was held for two seconds the first nine projects show the
-number that opens them with Control.
+button beside a machine that needs a login or an upgrade runs the command for it in a terminal. A project under the
+pointer shows a card with its machines, folders and agents, and a button that opens its start page. After Control was
+held for two seconds the first nine projects show the number that opens them with Control.
 
 The button beside the heading asks for a folder and makes it a project on this computer, which then opens. The right
 mouse button on a project starts a session in it, copies its path, opens it in the Finder, closes the tabs that can be
