@@ -332,9 +332,10 @@ manifest round-trips.
 - One-shot timers (engine): a session's missed-execution, claim and launch checks. Lost with the process; the start-up
   reconcile stands in for them.
 - Live status: what the runtime last reported for the terminal (`agentStatus`).
-- On start, a `delivering` row (a hand-over that started and was not confirmed) stays `delivering`. It is not
+- On start, a `delivering` row of an execution (a hand-over that started and was not confirmed) stays `delivering`. It is not
   delivered again, it is not recorded as a failure, and it does not keep vibestd from stopping: the result is
-  unknown. A claim found at start ends in a `not_started` execution that holds it, with a notice.
+  unknown. A claim (a `delivering` row with no execution) that nothing accepts in time ends in a
+  `not_started` execution, with a notice, and its rows return to `pending`.
   `take` and the launch arguments only reserve the batch (`session.inbox.delivery.started`). Delivery is the
   integration reporting that this execution's input was submitted, or a typed send that both wrote the batch and
   was accepted. A session that never launches does not receive its first message.
