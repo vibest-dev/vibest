@@ -4,28 +4,28 @@
 use std::collections::{HashMap, HashSet};
 
 use gpui_kit::base::TestSupportExt as _;
-use gpui_kit::component::text::TextView;
 use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
-    AnyElement, AppContext as _, Context, Div, Entity, FontWeight, InteractiveElement, IntoElement, ParentElement,
-    Render, StatefulInteractiveElement, Styled, Window, div,
+    AnyElement, AppContext as _, Context, Entity, InteractiveElement, IntoElement, ParentElement, Render,
+    StatefulInteractiveElement, Styled, Window, div,
 };
 use vibest_api::Target;
 use vibest_api::types::AttentionResolveInput;
+use vibest_state::attention::{attention_target, one_line};
+use vibest_state::automations::ago;
 use vibest_state::focus::OpenAsk;
 use vibest_state::model::{Session, environment_place, is_disconnected, millis};
 
-use super::{PAGE_X, form, page, quiet};
+use super::{form, heading, line, list_and_detail, page, part, prose, quiet, scrolled, sheet};
 use crate::live::now;
-use crate::model::{ago, ask_sections, ask_target, asker, issue_line};
+use crate::model::{ask_sections, asker, issue_line};
 use crate::store::{AskKey, Store, ask_key};
 use crate::style::{BODY, CARD_INSET_X, INLINE_GAP, META, RADIUS, SECTION, SECTION_GAP, palette, scaled};
-use crate::theme::Palette;
-use crate::ui::parts::{color, icon_button, id, pill, tile};
+use crate::ui::overlay::toast;
+use crate::ui::parts::{color, harness_label, icon_button, id, pill, tile};
 use crate::ui::session_text::SessionText;
 
-const LIST_WIDTH: f32 = 320.;
 /// The last message scrolls past this height (herdr-app vibest-hub REPLY_MAX).
 const REPLY_MAX: f32 = 240.;
 
@@ -38,8 +38,6 @@ pub struct Attention {
     pub(super) forms: HashMap<AskKey, form::Form>,
     /// The last reply of the session the selected item asks from (`session.get`).
     reply: Entity<SessionText>,
-    /// What vibestd said when it refused to resolve an item; the item stays open to try again.
-    refusals: HashMap<AskKey, String>,
 }
 
 /// The item the page shows.
@@ -63,7 +61,6 @@ impl Attention {
             busy: HashSet::new(),
             forms: HashMap::new(),
             reply,
-            refusals: HashMap::new(),
         }
     }
 
@@ -86,11 +83,18 @@ impl Attention {
     }
 
     /// Resolves an item, with an answer for its session when the form gave one.
-    pub(super) fn resolve(&mut self, key: AskKey, project_id: String, message: Option<String>, cx: &mut Context<Self>) {
+    pub(super) fn resolve(
+        &mut self,
+        key: AskKey,
+        project_id: String,
+        message: Option<String>,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) {
         if !self.busy.insert(key.clone()) {
             return;
         }
-        self.refusals.remove(&key);
+        let what = if message.is_some() { "answer" } else { "resolve" };
         let client = self.store.read(cx).client().clone();
         let to = Target::project(&key.0, &project_id);
         let input = AttentionResolveInput {
@@ -99,18 +103,16 @@ impl Attention {
             message,
         };
         cx.notify();
-        cx.spawn(async move |this, cx| {
+        cx.spawn_in(window, async move |this, cx| {
             let done = client.attention_resolve(&to, &input).await;
-            let _ = this.update(cx, |this, cx| {
+            let _ = this.update_in(cx, |this, window, cx| {
                 this.busy.remove(&key);
                 match done {
                     Ok(_) => {
                         this.forms.remove(&key);
                         this.store.update(cx, |store, cx| store.answered(key, cx));
                     }
-                    Err(error) => {
-                        this.refusals.insert(key, error.message());
-                    }
+                    Err(error) => toast::failed(format!("Couldn't {what} the request"), error.message(), window, cx),
                 }
                 cx.notify();
             });
@@ -127,15 +129,15 @@ impl Attention {
         let hovered = self.hovered.as_ref() == Some(&key);
         let busy = self.busy.contains(&key);
         let disconnected = is_disconnected(&store.snapshot().state, ask.ask.environment_id);
-        let age = ago(millis(&info.updated_at) as i64, now());
-        let meta = match info.ui.is_some() {
-            true => format!("Form · {age}"),
-            false => age,
-        };
-        let meta = match disconnected {
-            true => format!("disconnected · {meta}"),
-            false => meta,
-        };
+        let facts: Vec<String> = [
+            disconnected.then(|| "disconnected".into()),
+            info.ui.is_some().then(|| "Form".into()),
+            Some(ago(millis(&info.updated_at) as i64, now())),
+            environment_place(&store.snapshot().state, ask.ask.environment_id).label,
+        ]
+        .into_iter()
+        .flatten()
+        .collect();
         let hover = color(p.hover);
         let (select, hover_key) = (key.clone(), key.clone());
         let resolve = {
@@ -147,9 +149,9 @@ impl Attention {
                 false,
                 cx,
             )
-            .on_click(cx.listener(move |this, _, _, cx| {
+            .on_click(cx.listener(move |this, _, window, cx| {
                 cx.stop_propagation();
-                this.resolve(key.clone(), project_id.clone(), None, cx);
+                this.resolve(key.clone(), project_id.clone(), None, window, cx);
             }))
             .test_support()
         };
@@ -197,7 +199,7 @@ impl Attention {
                             .truncate()
                             .text_size(scaled(META))
                             .text_color(color(p.dim))
-                            .child(meta),
+                            .child(facts.join(" · ")),
                     ),
             )
             .when((on || hovered) && !busy && !disconnected, |el| el.child(resolve))
@@ -217,9 +219,12 @@ impl Attention {
         let age = ago(millis(&info.updated_at) as i64, now());
         let session = asker(group, info, environment_id);
         let issue = issue_line(store.snapshot(), info, environment_id);
-        // Offered only when there is a session to open.
-        let open = ask_target(group, info, environment_id).map(|target| {
-            let (environment_id, session_id) = (target.environment_id().to_string(), target.id().to_string());
+        let session_id = info.session_id.as_ref().map(|id| id.as_str());
+        let target = attention_target(group, environment_id, info.project_id.as_str(), session_id).session;
+        // Without a session the project's start page opens, on a machine that answers.
+        let open = (target.is_some() || !disconnected).then(|| {
+            let target = target.map(|s| (s.environment_id().to_string(), s.id().to_string()));
+            let (project, machine) = (group.key.clone(), environment_id.to_string());
             pill(
                 format!("attention-open-{attention_id}"),
                 "Open session",
@@ -227,33 +232,24 @@ impl Attention {
                 false,
                 cx,
             )
-            .on_click(Store::on(&self.store, move |store, cx| {
-                store.open_session(&environment_id, &session_id, cx);
+            .on_click(Store::on(&self.store, move |store, cx| match &target {
+                Some((environment_id, session_id)) => store.open_session(environment_id, session_id, cx),
+                None => store.open_start(&project, Some(&machine), cx),
             }))
             .test_support()
         });
         let asked = session.map(|s| {
             let reply = self.reply.read(cx).text(s).filter(|text| !text.trim().is_empty());
             let task = s.session.task.clone().filter(|t| !t.trim().is_empty());
-            let harness = {
-                let h = &s.session.harness;
-                h.chars()
-                    .next()
-                    .map(|c| c.to_uppercase().collect::<String>() + &h[c.len_utf8()..])
-                    .unwrap_or_default()
-            };
             v_flex()
                 .gap(scaled(SECTION_GAP * 2.))
                 .child(part(
                     "Asked by",
-                    h_flex().gap(scaled(INLINE_GAP)).items_center().child(
-                        div()
-                            .flex_1()
-                            .min_w_0()
-                            .truncate()
-                            .text_size(scaled(BODY))
-                            .child(format!("{harness} · {}", s.session.title)),
-                    ),
+                    line(
+                        format!("{} · {}", harness_label(&s.session.harness), s.session.title),
+                        p,
+                    )
+                    .truncate(),
                     p,
                 ))
                 .when_some(task, |el, task| {
@@ -266,11 +262,7 @@ impl Attention {
                 .when_some(reply, |el, reply| {
                     el.child(part(
                         "Last message",
-                        div()
-                            .id(id(format!("attention-reply-{attention_id}")))
-                            .max_h(scaled(REPLY_MAX))
-                            .overflow_y_scroll()
-                            .child(prose(format!("attention-reply-text-{attention_id}"), reply.into(), p)),
+                        scrolled(format!("attention-reply-{attention_id}"), reply.into(), REPLY_MAX, p),
                         p,
                     ))
                 })
@@ -288,27 +280,12 @@ impl Attention {
                 .text_color(color(p.dim))
                 .child("Loading the form…")
                 .into_any_element(),
-            _ => h_flex()
-                .gap(scaled(INLINE_GAP))
-                .items_center()
-                .child(
-                    div()
-                        .flex_1()
-                        .min_w_0()
-                        .text_size(scaled(BODY))
-                        .text_color(color(p.muted))
-                        .child(without_form),
-                )
+            _ => div()
+                .text_size(scaled(BODY))
+                .text_color(color(p.muted))
+                .child(without_form)
                 .into_any_element(),
         };
-        let refusal = self.refusals.get(&key).map(|why| {
-            div()
-                .id(id(format!("refusal-{attention_id}")))
-                .text_size(scaled(META + 1.))
-                .text_color(color(p.issue_blocked))
-                .child(format!("vibest refused: {why}"))
-                .test_support()
-        });
         // "Open session" sits with the session that asks, or with the answer when there is none.
         let (open_by_asker, open_by_answer) = match has_asker {
             true => (open, None),
@@ -318,27 +295,11 @@ impl Attention {
             Some(open) => asked.child(h_flex().justify_end().child(open)),
             None => asked,
         });
-        v_flex()
-            .flex_1()
-            .min_w_0()
-            .p(scaled(CARD_INSET_X * 2.))
-            .gap(scaled(SECTION_GAP * 2.))
-            .rounded(scaled(RADIUS))
-            .border_1()
-            .border_color(color(p.border))
-            .bg(color(p.selected))
+        sheet(p)
             .child(
                 v_flex()
                     .gap(scaled(INLINE_GAP))
-                    .child(
-                        h_flex()
-                            .gap(scaled(INLINE_GAP))
-                            .items_center()
-                            .text_size(scaled(META + 1.))
-                            .text_color(color(p.dim))
-                            .child(tile(&group.label, store.favicon(group), 22.))
-                            .child(format!("{} · {machine} · {age}", group.label)),
-                    )
+                    .child(heading(store, Some(group), &format!("{machine} · {age}"), p))
                     .child(
                         div()
                             .text_size(scaled(BODY + 1.))
@@ -346,9 +307,7 @@ impl Attention {
                             .child(info.summary.to_string()),
                     ),
             )
-            .when_some(issue, |el, issue| {
-                el.child(part("Issue", div().text_size(scaled(BODY)).child(issue), p))
-            })
+            .when_some(issue, |el, issue| el.child(part("Issue", line(issue, p), p)))
             .children(asked)
             .child(part(
                 "Your answer",
@@ -359,7 +318,6 @@ impl Attention {
                     .children(open_by_answer),
                 p,
             ))
-            .children(refusal)
             .into_any_element()
     }
 }
@@ -432,33 +390,7 @@ impl Render for Attention {
                 let item = open
                     .iter()
                     .find(|a| ask_key(a.ask.environment_id, a.ask.info) == *selected);
-                h_flex()
-                    .flex_1()
-                    .min_h_0()
-                    .items_start()
-                    .gap(scaled(SECTION_GAP * 2.))
-                    .child(
-                        v_flex()
-                            .id("attention-list")
-                            .w(scaled(LIST_WIDTH))
-                            .flex_none()
-                            .h_full()
-                            .overflow_y_scroll()
-                            .pb(scaled(PAGE_X))
-                            .gap(scaled(SECTION_GAP))
-                            .children(list),
-                    )
-                    .child(
-                        v_flex()
-                            .id("attention-detail")
-                            .flex_1()
-                            .min_w_0()
-                            .h_full()
-                            .overflow_y_scroll()
-                            .pb(scaled(PAGE_X))
-                            .children(item.map(|item| self.detail(item, cx))),
-                    )
-                    .into_any_element()
+                list_and_detail("attention", list, item.map(|item| self.detail(item, cx)))
             }
         };
         page(
@@ -469,28 +401,4 @@ impl Render for Attention {
             cx,
         )
     }
-}
-
-fn one_line(text: &str) -> String {
-    text.split_whitespace().collect::<Vec<_>>().join(" ")
-}
-
-fn part(label: &'static str, body: impl IntoElement, p: &Palette) -> Div {
-    v_flex()
-        .gap(scaled(INLINE_GAP))
-        .child(
-            div()
-                .text_size(scaled(META))
-                .font_weight(FontWeight::SEMIBOLD)
-                .text_color(color(p.dim))
-                .child(label),
-        )
-        .child(body)
-}
-
-fn prose(name: String, text: String, p: &Palette) -> Div {
-    div()
-        .text_size(scaled(BODY))
-        .text_color(color(p.foreground))
-        .child(TextView::markdown(id(name), text).selectable(true))
 }
