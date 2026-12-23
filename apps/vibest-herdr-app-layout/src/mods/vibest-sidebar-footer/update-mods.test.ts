@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 
-import { RELEASES, type UpdateHost, updateMods, updateOffer } from "./update-mods.ts"
+import { RELEASES, type UpdateHost, updateMods, type UpdateOffer, updateOffer } from "./update-mods.ts"
 
 interface Call {
   readonly command: string
@@ -45,7 +45,7 @@ describe("updateOffer", () => {
   })
 
   it("offers nothing to an accepted layout as new as vibestd or newer, or when a version is not known", () => {
-    const nothing = { shown: false, versions: null }
+    const nothing: UpdateOffer = { shown: false, versions: null }
 
     expect(updateOffer(false, "0.0.6", "0.0.6")).toEqual(nothing)
     expect(updateOffer(false, "0.0.6", "0.0.6-beta.2")).toEqual(nothing)
