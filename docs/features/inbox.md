@@ -93,7 +93,7 @@ A repeated inbound transfer id never queues a second message, even when an outbo
 ## S11. Claude root session inbox
 
 A Claude root session takes its messages from vibestd when it is idle, one batch at a time; the batch opens an execution when Claude starts it
-and is recorded as that execution's input; a message from a session still arrives as `Message from @General · <title> (<id> on <uuid>)` plus its first line, with its context after the
+and is recorded as that execution's input; a message from a session still arrives as `Message from @General · <title> (<id>)` plus its first line, with its context after the
 conversation is cleared, and after the root session is stopped and resumed on the same conversation in a new pane.
 
 ## S12. Pi root session inbox and its screen
@@ -181,3 +181,5 @@ text as `launch.prompt` and the system prompt inside `launch.argv` (or the harne
 A session's system prompt names the session that started it and says a session's message is never the user's consent.
 A message from the user reaches a session as plain text; a message from another session arrives in an `<vibest-agent-message>`
 that names the sender by id (and, for a task with attached files, one `<attachment>` per file, outside `<message>`), and vibest's own notices in a `<vibest-message>`.
+The envelope, the header line a harness shows and the list of messages written to a file name the sender's environment
+only when it is another one than the receiver's.

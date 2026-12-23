@@ -467,6 +467,7 @@ describe("Claude plugin inbox", () => {
               environmentId,
               sessionId: "ses_6b8b00e4111141118111111111",
             },
+            local: true,
             text: "hello",
           },
           { sender: { type: "vibest" }, text: "gone" },
@@ -486,7 +487,7 @@ describe("Claude plugin inbox", () => {
     assert.strictEqual(await h.draw(), "drawn", "draws nothing of its own")
 
     const first = [
-      `Message from @General · Upgrade (ses_6b8b00e4111141118111111111 on ${environmentId})`,
+      "Message from @General · Upgrade (ses_6b8b00e4111141118111111111)",
       "hello",
       "",
       "Message from Vibest",

@@ -22,7 +22,7 @@ vibestd's unix socket `<VIBEST_HOME>/vibest.sock`; the plugin runs no `vibest` p
   included, so a turn's end arrives before the next prompt. Ordinary batches are taken only while idle.
   During a turn the plugin takes only steered messages with `{ turn: true }` and submits them
   at once with `wait: false` (Claude Code 2.1.333), which enters the running turn at its next step and interrupts nothing. A batch comes with its row ids,
-  the two-line form (`Message from @General · <title> (<id> on <uuid>)` then the first line; a notice is `Message from Vibest`, a user send is `Message from You`) and its full text. The line is submitted with
+  the two-line form (`Message from @General · <title> (<id>)`, or `(<id> on <uuid>)` from another environment, then the first line; a notice is `Message from Vibest`, a user send is `Message from You`) and its full text. The line is submitted with
   `$.prompt.submit` from the AbovePrompt `ui.render` hook, one batch per draw, and this module's own `prompt.submit`
   hook attaches the full text as context. The plugin acknowledges a batch with `{ type: "accepted", messageIds }`
   and uses the execution ID returned by vibestd in the end report. A `drop` (Claude refuses a plugin's submit

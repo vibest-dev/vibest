@@ -556,7 +556,7 @@ describe.concurrent("an idle session takes its next batch", () => {
   test(
     "a backlog of three non-user messages from different senders is one execution whose input points to one file",
     Effect.gen(function* () {
-      const { sessionStore, inboxStore, inbox, entryId, sender } = yield* entryAsked
+      const { inboxStore, inbox, entryId, sender } = yield* entryAsked
       const fs = yield* FileSystem.FileSystem
       const long = `plugin report\n${"x".repeat(200)}`
       yield* inboxStore.sendOnce(entryId, "a vibest notice", { type: "vibest" })
@@ -566,7 +566,7 @@ describe.concurrent("an idle session takes its next batch", () => {
 
       assert.lengthOf(taken.messageIds, 3)
       assert.match(taken.content, /^<vibest-message>\n<message>\n3 queued messages/)
-      assert.include(taken.content, `- #1 [session ${sender} on ${sessionStore.environmentId}] a question`)
+      assert.include(taken.content, `- #1 [session ${sender}] a question`)
       assert.include(taken.content, "- #2 [the vibest] a vibest notice")
       assert.include(taken.content, "- #3 [plugin watcher] plugin report")
       assert.notInclude(taken.content, "x".repeat(200))

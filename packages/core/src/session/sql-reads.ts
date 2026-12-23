@@ -4,7 +4,7 @@ import { AmbiguousSession, Session, SessionNotFound, RequestConflict } from "@vi
 import { Effect, Match, Schema } from "effect"
 import type { SqlClient } from "effect/sql"
 
-import { decodeRoutingJson, type RunBefore, SessionRow } from "../database/rows.ts"
+import { decodeRoutingJson, type RunBefore, sameEnvironment, SessionRow } from "../database/rows.ts"
 import { handoffNotice } from "../inbox/sql.ts"
 import { caseFoldedWorktrees } from "../paths.ts"
 import { ofRemote, type RemoteStart, type RemoteScope } from "../remote/sql.ts"
@@ -27,19 +27,24 @@ export type RecordEntry =
       readonly failure: string | null
     }
 
-export const actorLabel = (sender: {
-  readonly type: string
-  readonly sessionId?: string | null
-  readonly plugin?: string | null
-  readonly environmentId?: string | null
-  readonly environmentName?: string | null
-}) =>
+export const actorLabel = (
+  sender: {
+    readonly type: string
+    readonly sessionId?: string | null
+    readonly plugin?: string | null
+    readonly environmentId?: string | null
+    readonly environmentName?: string | null
+  },
+  local: Environment.Id,
+) =>
   Match.value(sender.type).pipe(
-    Match.whenOr("session", "unresolved", () =>
-      sender.environmentId == null
+    Match.whenOr("session", "unresolved", () => {
+      if (sameEnvironment(sender, local)) return `session ${sender.sessionId}`
+
+      return sender.environmentId == null
         ? `session ${sender.sessionId} on ${sender.environmentName ?? "an unknown environment"} (unresolved)`
-        : `session ${sender.sessionId} on ${sender.environmentId}`,
-    ),
+        : `session ${sender.sessionId} on ${sender.environmentId}`
+    }),
     Match.when("plugin", () => `plugin ${sender.plugin ?? ""}`),
     Match.orElse((type) => `the ${type}`),
   )
@@ -251,13 +256,16 @@ export const sessionReads = (sql: SqlClient.SqlClient, local: Environment.Id) =>
         ...received.map((r) => ({
           kind: "received" as const,
           at: r.at,
-          from: actorLabel({
-            type: r.senderType,
-            sessionId: r.senderSession,
-            environmentId: r.sourceEnvironmentId,
-            environmentName: r.senderEnvironmentName,
-            plugin: r.senderPlugin,
-          }),
+          from: actorLabel(
+            {
+              type: r.senderType,
+              sessionId: r.senderSession,
+              environmentId: r.sourceEnvironmentId,
+              environmentName: r.senderEnvironmentName,
+              plugin: r.senderPlugin,
+            },
+            local,
+          ),
           text: r.text,
         })),
         ...sent.map((r) => ({ kind: "sent" as const, ...r })),
@@ -270,13 +278,16 @@ export const sessionReads = (sql: SqlClient.SqlClient, local: Environment.Id) =>
             ? undefined
             : {
                 text: task.text,
-                from: actorLabel({
-                  type: task.senderType,
-                  sessionId: task.senderSession,
-                  environmentId: task.sourceEnvironmentId,
-                  environmentName: task.senderEnvironmentName,
-                  plugin: task.senderPlugin,
-                }),
+                from: actorLabel(
+                  {
+                    type: task.senderType,
+                    sessionId: task.senderSession,
+                    environmentId: task.sourceEnvironmentId,
+                    environmentName: task.senderEnvironmentName,
+                    plugin: task.senderPlugin,
+                  },
+                  local,
+                ),
               },
         entries: entries.toSorted((a, b) => a.at - b.at),
       }

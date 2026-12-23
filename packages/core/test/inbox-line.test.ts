@@ -1,12 +1,14 @@
 import { assert, describe, it } from "@effect/vitest"
-import { detailOf, noticeEnvelope, sessionEnvelope } from "@vibest/core/session/replies"
+import { spillFile, spillNotice } from "@vibest/core/inbox/spill"
+import { detailOf, envelopeOf, noticeEnvelope, sessionEnvelope } from "@vibest/core/session/replies"
 import { Environment } from "@vibest/schema/environment"
-import type { Actor } from "@vibest/schema/event"
+import type { Actor, SessionActor } from "@vibest/schema/event"
 import { SessionId } from "@vibest/schema/id"
 
 const A = SessionId.make("ses_aaaaaaaaaaaa0000000000000A")
+const here = Environment.Id.make("22222222-2222-4222-8222-222222222222")
 
-const alpha: Actor = {
+const alpha: SessionActor = {
   type: "session",
   environmentId: Environment.Id.make("11111111-1111-4111-8111-111111111111"),
   sessionId: A,
@@ -18,19 +20,25 @@ const row = (text: string, sender: Actor) => ({ sender, text })
 
 describe("delivery detail", () => {
   it("an agent message keeps the sender and the unwrapped text", () => {
-    assert.deepStrictEqual(detailOf([row(sessionEnvelope(A, "hello\nrest"), alpha)]), [
+    assert.deepStrictEqual(detailOf([row(sessionEnvelope(A, "hello\nrest"), alpha)], here), [
       { sender: alpha, text: "hello\nrest" },
     ])
   })
 
   it("attachments stay outside the message text", () => {
     assert.deepStrictEqual(
-      detailOf([
-        row(
-          sessionEnvelope(A, "read it", { environmentId: alpha.environmentId, attachments: ["/p/a.md", "/p/x&y.md"] }),
-          alpha,
-        ),
-      ]),
+      detailOf(
+        [
+          row(
+            sessionEnvelope(A, "read it", {
+              environmentId: alpha.environmentId,
+              attachments: ["/p/a.md", "/p/x&y.md"],
+            }),
+            alpha,
+          ),
+        ],
+        here,
+      ),
       [{ sender: alpha, text: "read it" }],
     )
   })
@@ -39,7 +47,7 @@ describe("delivery detail", () => {
     const pasted = sessionEnvelope(A, "an example")
 
     assert.deepStrictEqual(
-      detailOf([row(noticeEnvelope("gone\nmore"), { type: "vibest" }), row(pasted, { type: "user" })]),
+      detailOf([row(noticeEnvelope("gone\nmore"), { type: "vibest" }), row(pasted, { type: "user" })], here),
       [
         { sender: { type: "vibest" }, text: "gone\nmore" },
         { sender: { type: "user" }, text: pasted },
@@ -48,8 +56,35 @@ describe("delivery detail", () => {
   })
 
   it("a plugin message names the plugin and is unwrapped", () => {
-    assert.deepStrictEqual(detailOf([row(noticeEnvelope("nothing sent"), { type: "plugin", plugin: "reminder" })]), [
-      { sender: { type: "plugin", plugin: "reminder" }, text: "nothing sent" },
-    ])
+    assert.deepStrictEqual(
+      detailOf([row(noticeEnvelope("nothing sent"), { type: "plugin", plugin: "reminder" })], here),
+      [{ sender: { type: "plugin", plugin: "reminder" }, text: "nothing sent" }],
+    )
+  })
+
+  it("only a sender in another environment is delivered with its environment", () => {
+    const texts = (local: Environment.Id) => {
+      const text = envelopeOf(alpha, "hello", local)
+      const inbox = [{ id: 1, sender: alpha, recipient: null, text, status: "pending", delivery: "queue" }] as const
+
+      return {
+        text,
+        detail: detailOf(inbox, local),
+        file: spillFile(inbox, local),
+        notice: spillNotice(inbox, "/f", local),
+      }
+    }
+
+    const near = texts(alpha.environmentId)
+    assert.strictEqual(near.text, sessionEnvelope(A, "hello"))
+    assert.deepStrictEqual(near.detail, [{ sender: alpha, local: true, text: "hello" }])
+    assert.include(near.file, `From session ${A} (inbox #1)`)
+    assert.include(near.notice, `[session ${A}] hello`)
+
+    const far = texts(here)
+    assert.strictEqual(far.text, sessionEnvelope(A, "hello", { environmentId: alpha.environmentId }))
+    assert.deepStrictEqual(far.detail, [{ sender: alpha, text: "hello" }])
+    assert.include(far.file, `From session ${A} on ${alpha.environmentId} (inbox #1)`)
+    assert.include(far.notice, `[session ${A} on ${alpha.environmentId}] hello`)
   })
 })

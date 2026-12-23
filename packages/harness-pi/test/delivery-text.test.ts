@@ -9,6 +9,7 @@ const local = Environment.Id.make("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa")
 const remote = Environment.Id.make("bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb")
 
 const agent = (text: string) => ({
+  local: true,
   sender: {
     type: "session" as const,
     agent: "general",
@@ -28,7 +29,7 @@ describe("Pi delivery text", () => {
         { sender: { type: "user" }, text: "hello" },
       ]),
       [
-        `Message from @General · Upgrade without stopping agents (${sessionId} on ${local})`,
+        `Message from @General · Upgrade without stopping agents (${sessionId})`,
         "Progress: done…",
         "",
         "Message from Vibest",

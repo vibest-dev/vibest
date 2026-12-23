@@ -11401,6 +11401,7 @@ func (v *InboxTakeResponseDetailItemSender) UnmarshalJSON(data []byte) error {
 
 type InboxTakeResponseDetailItem struct {
 	Sender InboxTakeResponseDetailItemSender `json:"sender"`
+	Local  *bool                             `json:"local,omitzero"`
 	Text   string                            `json:"text"`
 }
 

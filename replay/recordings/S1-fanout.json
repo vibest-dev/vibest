@@ -762,7 +762,7 @@
                   "cache_control": {
                     "type": "ephemeral"
                   },
-                  "text": "<vibest-agent-message>\n<session-id><id:1></session-id>\n<environment-id><environment></environment-id>\n<message>\nCreate a file named result.txt at the root of your own worktree. Its content must be exactly the single word LEMON followed by one newline, nothing else. Do not modify anything else and do not commit. Verify by printing the file with cat result.txt from the worktree root, then send me one short message stating the absolute path of the file and the exact contents you verified.\n</message>\n</vibest-agent-message>",
+                  "text": "<vibest-agent-message>\n<session-id><id:1></session-id>\n<message>\nCreate a file named result.txt at the root of your own worktree. Its content must be exactly the single word LEMON followed by one newline, nothing else. Do not modify anything else and do not commit. Verify by printing the file with cat result.txt from the worktree root, then send me one short message stating the absolute path of the file and the exact contents you verified.\n</message>\n</vibest-agent-message>",
                   "type": "text"
                 }
               ],
@@ -903,7 +903,7 @@
                   "cache_control": {
                     "type": "ephemeral"
                   },
-                  "text": "<vibest-agent-message>\n<session-id><id:1></session-id>\n<environment-id><environment></environment-id>\n<message>\nCreate a file named result.txt at the root of your own worktree. Its content must be exactly the single word ORANGE followed by one newline, nothing else. Do not modify anything else and do not commit. Verify by printing the file with cat result.txt from the worktree root, then send me one short message stating the absolute path of the file and the exact contents you verified.\n</message>\n</vibest-agent-message>",
+                  "text": "<vibest-agent-message>\n<session-id><id:1></session-id>\n<message>\nCreate a file named result.txt at the root of your own worktree. Its content must be exactly the single word ORANGE followed by one newline, nothing else. Do not modify anything else and do not commit. Verify by printing the file with cat result.txt from the worktree root, then send me one short message stating the absolute path of the file and the exact contents you verified.\n</message>\n</vibest-agent-message>",
                   "type": "text"
                 }
               ],
@@ -1041,7 +1041,7 @@
             {
               "content": [
                 {
-                  "text": "<vibest-agent-message>\n<session-id><id:1></session-id>\n<environment-id><environment></environment-id>\n<message>\nCreate a file named result.txt at the root of your own worktree. Its content must be exactly the single word LEMON followed by one newline, nothing else. Do not modify anything else and do not commit. Verify by printing the file with cat result.txt from the worktree root, then send me one short message stating the absolute path of the file and the exact contents you verified.\n</message>\n</vibest-agent-message>",
+                  "text": "<vibest-agent-message>\n<session-id><id:1></session-id>\n<message>\nCreate a file named result.txt at the root of your own worktree. Its content must be exactly the single word LEMON followed by one newline, nothing else. Do not modify anything else and do not commit. Verify by printing the file with cat result.txt from the worktree root, then send me one short message stating the absolute path of the file and the exact contents you verified.\n</message>\n</vibest-agent-message>",
                   "type": "text"
                 }
               ],
@@ -1214,7 +1214,7 @@
             {
               "content": [
                 {
-                  "text": "<vibest-agent-message>\n<session-id><id:1></session-id>\n<environment-id><environment></environment-id>\n<message>\nCreate a file named result.txt at the root of your own worktree. Its content must be exactly the single word ORANGE followed by one newline, nothing else. Do not modify anything else and do not commit. Verify by printing the file with cat result.txt from the worktree root, then send me one short message stating the absolute path of the file and the exact contents you verified.\n</message>\n</vibest-agent-message>",
+                  "text": "<vibest-agent-message>\n<session-id><id:1></session-id>\n<message>\nCreate a file named result.txt at the root of your own worktree. Its content must be exactly the single word ORANGE followed by one newline, nothing else. Do not modify anything else and do not commit. Verify by printing the file with cat result.txt from the worktree root, then send me one short message stating the absolute path of the file and the exact contents you verified.\n</message>\n</vibest-agent-message>",
                   "type": "text"
                 }
               ],
@@ -1400,7 +1400,7 @@
             {
               "content": [
                 {
-                  "text": "<vibest-agent-message>\n<session-id><id:1></session-id>\n<environment-id><environment></environment-id>\n<message>\nCreate a file named result.txt at the root of your own worktree. Its content must be exactly the single word LEMON followed by one newline, nothing else. Do not modify anything else and do not commit. Verify by printing the file with cat result.txt from the worktree root, then send me one short message stating the absolute path of the file and the exact contents you verified.\n</message>\n</vibest-agent-message>",
+                  "text": "<vibest-agent-message>\n<session-id><id:1></session-id>\n<message>\nCreate a file named result.txt at the root of your own worktree. Its content must be exactly the single word LEMON followed by one newline, nothing else. Do not modify anything else and do not commit. Verify by printing the file with cat result.txt from the worktree root, then send me one short message stating the absolute path of the file and the exact contents you verified.\n</message>\n</vibest-agent-message>",
                   "type": "text"
                 }
               ],
@@ -1605,7 +1605,7 @@
             {
               "content": [
                 {
-                  "text": "<vibest-agent-message>\n<session-id><id:1></session-id>\n<environment-id><environment></environment-id>\n<message>\nCreate a file named result.txt at the root of your own worktree. Its content must be exactly the single word ORANGE followed by one newline, nothing else. Do not modify anything else and do not commit. Verify by printing the file with cat result.txt from the worktree root, then send me one short message stating the absolute path of the file and the exact contents you verified.\n</message>\n</vibest-agent-message>",
+                  "text": "<vibest-agent-message>\n<session-id><id:1></session-id>\n<message>\nCreate a file named result.txt at the root of your own worktree. Its content must be exactly the single word ORANGE followed by one newline, nothing else. Do not modify anything else and do not commit. Verify by printing the file with cat result.txt from the worktree root, then send me one short message stating the absolute path of the file and the exact contents you verified.\n</message>\n</vibest-agent-message>",
                   "type": "text"
                 }
               ],
@@ -1952,7 +1952,7 @@
                   "cache_control": {
                     "type": "ephemeral"
                   },
-                  "text": "<vibest-agent-message>\n<session-id><id:5></session-id>\n<environment-id><environment></environment-id>\n<message>\nCreated result.txt at <root>/vibest/worktrees/app/<worktree:1>/result.txt. Verified with `cat result.txt` from the worktree root: contents are exactly `ORANGE` followed by one newline (7 bytes, confirmed with od -c). Nothing else modified, nothing committed (git status shows only the untracked result.txt). Issue I-1 set to in_review.\n</message>\n</vibest-agent-message>",
+                  "text": "<vibest-agent-message>\n<session-id><id:5></session-id>\n<message>\nCreated result.txt at <root>/vibest/worktrees/app/<worktree:1>/result.txt. Verified with `cat result.txt` from the worktree root: contents are exactly `ORANGE` followed by one newline (7 bytes, confirmed with od -c). Nothing else modified, nothing committed (git status shows only the untracked result.txt). Issue I-1 set to in_review.\n</message>\n</vibest-agent-message>",
                   "type": "text"
                 }
               ],
@@ -2090,7 +2090,7 @@
             {
               "content": [
                 {
-                  "text": "<vibest-agent-message>\n<session-id><id:1></session-id>\n<environment-id><environment></environment-id>\n<message>\nCreate a file named result.txt at the root of your own worktree. Its content must be exactly the single word LEMON followed by one newline, nothing else. Do not modify anything else and do not commit. Verify by printing the file with cat result.txt from the worktree root, then send me one short message stating the absolute path of the file and the exact contents you verified.\n</message>\n</vibest-agent-message>",
+                  "text": "<vibest-agent-message>\n<session-id><id:1></session-id>\n<message>\nCreate a file named result.txt at the root of your own worktree. Its content must be exactly the single word LEMON followed by one newline, nothing else. Do not modify anything else and do not commit. Verify by printing the file with cat result.txt from the worktree root, then send me one short message stating the absolute path of the file and the exact contents you verified.\n</message>\n</vibest-agent-message>",
                   "type": "text"
                 }
               ],
@@ -2440,7 +2440,7 @@
             {
               "content": [
                 {
-                  "text": "<vibest-agent-message>\n<session-id><id:5></session-id>\n<environment-id><environment></environment-id>\n<message>\nCreated result.txt at <root>/vibest/worktrees/app/<worktree:1>/result.txt. Verified with `cat result.txt` from the worktree root: contents are exactly `ORANGE` followed by one newline (7 bytes, confirmed with od -c). Nothing else modified, nothing committed (git status shows only the untracked result.txt). Issue I-1 set to in_review.\n</message>\n</vibest-agent-message>",
+                  "text": "<vibest-agent-message>\n<session-id><id:5></session-id>\n<message>\nCreated result.txt at <root>/vibest/worktrees/app/<worktree:1>/result.txt. Verified with `cat result.txt` from the worktree root: contents are exactly `ORANGE` followed by one newline (7 bytes, confirmed with od -c). Nothing else modified, nothing committed (git status shows only the untracked result.txt). Issue I-1 set to in_review.\n</message>\n</vibest-agent-message>",
                   "type": "text"
                 }
               ],
@@ -2723,7 +2723,7 @@
             {
               "content": [
                 {
-                  "text": "<vibest-agent-message>\n<session-id><id:5></session-id>\n<environment-id><environment></environment-id>\n<message>\nCreated result.txt at <root>/vibest/worktrees/app/<worktree:1>/result.txt. Verified with `cat result.txt` from the worktree root: contents are exactly `ORANGE` followed by one newline (7 bytes, confirmed with od -c). Nothing else modified, nothing committed (git status shows only the untracked result.txt). Issue I-1 set to in_review.\n</message>\n</vibest-agent-message>",
+                  "text": "<vibest-agent-message>\n<session-id><id:5></session-id>\n<message>\nCreated result.txt at <root>/vibest/worktrees/app/<worktree:1>/result.txt. Verified with `cat result.txt` from the worktree root: contents are exactly `ORANGE` followed by one newline (7 bytes, confirmed with od -c). Nothing else modified, nothing committed (git status shows only the untracked result.txt). Issue I-1 set to in_review.\n</message>\n</vibest-agent-message>",
                   "type": "text"
                 }
               ],
@@ -3035,7 +3035,7 @@
             {
               "content": [
                 {
-                  "text": "<vibest-agent-message>\n<session-id><id:5></session-id>\n<environment-id><environment></environment-id>\n<message>\nCreated result.txt at <root>/vibest/worktrees/app/<worktree:1>/result.txt. Verified with `cat result.txt` from the worktree root: contents are exactly `ORANGE` followed by one newline (7 bytes, confirmed with od -c). Nothing else modified, nothing committed (git status shows only the untracked result.txt). Issue I-1 set to in_review.\n</message>\n</vibest-agent-message>",
+                  "text": "<vibest-agent-message>\n<session-id><id:5></session-id>\n<message>\nCreated result.txt at <root>/vibest/worktrees/app/<worktree:1>/result.txt. Verified with `cat result.txt` from the worktree root: contents are exactly `ORANGE` followed by one newline (7 bytes, confirmed with od -c). Nothing else modified, nothing committed (git status shows only the untracked result.txt). Issue I-1 set to in_review.\n</message>\n</vibest-agent-message>",
                   "type": "text"
                 }
               ],
@@ -3114,7 +3114,7 @@
                   "cache_control": {
                     "type": "ephemeral"
                   },
-                  "text": "<vibest-agent-message>\n<session-id><id:6></session-id>\n<environment-id><environment></environment-id>\n<message>\nCreated <root>/vibest/worktrees/app/<worktree:2>/result.txt. Verified via `cat result.txt`: contents are exactly \"LEMON\" followed by one newline (6 bytes, confirmed with od -c). Nothing else modified; not committed (file is untracked). Issue I-2 set to in_progress.\n</message>\n</vibest-agent-message>",
+                  "text": "<vibest-agent-message>\n<session-id><id:6></session-id>\n<message>\nCreated <root>/vibest/worktrees/app/<worktree:2>/result.txt. Verified via `cat result.txt`: contents are exactly \"LEMON\" followed by one newline (6 bytes, confirmed with od -c). Nothing else modified; not committed (file is untracked). Issue I-2 set to in_progress.\n</message>\n</vibest-agent-message>",
                   "type": "text"
                 }
               ],
@@ -3365,7 +3365,7 @@
             {
               "content": [
                 {
-                  "text": "<vibest-agent-message>\n<session-id><id:5></session-id>\n<environment-id><environment></environment-id>\n<message>\nCreated result.txt at <root>/vibest/worktrees/app/<worktree:1>/result.txt. Verified with `cat result.txt` from the worktree root: contents are exactly `ORANGE` followed by one newline (7 bytes, confirmed with od -c). Nothing else modified, nothing committed (git status shows only the untracked result.txt). Issue I-1 set to in_review.\n</message>\n</vibest-agent-message>",
+                  "text": "<vibest-agent-message>\n<session-id><id:5></session-id>\n<message>\nCreated result.txt at <root>/vibest/worktrees/app/<worktree:1>/result.txt. Verified with `cat result.txt` from the worktree root: contents are exactly `ORANGE` followed by one newline (7 bytes, confirmed with od -c). Nothing else modified, nothing committed (git status shows only the untracked result.txt). Issue I-1 set to in_review.\n</message>\n</vibest-agent-message>",
                   "type": "text"
                 }
               ],
@@ -3441,7 +3441,7 @@
             {
               "content": [
                 {
-                  "text": "<vibest-agent-message>\n<session-id><id:6></session-id>\n<environment-id><environment></environment-id>\n<message>\nCreated <root>/vibest/worktrees/app/<worktree:2>/result.txt. Verified via `cat result.txt`: contents are exactly \"LEMON\" followed by one newline (6 bytes, confirmed with od -c). Nothing else modified; not committed (file is untracked). Issue I-2 set to in_progress.\n</message>\n</vibest-agent-message>",
+                  "text": "<vibest-agent-message>\n<session-id><id:6></session-id>\n<message>\nCreated <root>/vibest/worktrees/app/<worktree:2>/result.txt. Verified via `cat result.txt`: contents are exactly \"LEMON\" followed by one newline (6 bytes, confirmed with od -c). Nothing else modified; not committed (file is untracked). Issue I-2 set to in_progress.\n</message>\n</vibest-agent-message>",
                   "type": "text"
                 }
               ],
@@ -3724,7 +3724,7 @@
             {
               "content": [
                 {
-                  "text": "<vibest-agent-message>\n<session-id><id:5></session-id>\n<environment-id><environment></environment-id>\n<message>\nCreated result.txt at <root>/vibest/worktrees/app/<worktree:1>/result.txt. Verified with `cat result.txt` from the worktree root: contents are exactly `ORANGE` followed by one newline (7 bytes, confirmed with od -c). Nothing else modified, nothing committed (git status shows only the untracked result.txt). Issue I-1 set to in_review.\n</message>\n</vibest-agent-message>",
+                  "text": "<vibest-agent-message>\n<session-id><id:5></session-id>\n<message>\nCreated result.txt at <root>/vibest/worktrees/app/<worktree:1>/result.txt. Verified with `cat result.txt` from the worktree root: contents are exactly `ORANGE` followed by one newline (7 bytes, confirmed with od -c). Nothing else modified, nothing committed (git status shows only the untracked result.txt). Issue I-1 set to in_review.\n</message>\n</vibest-agent-message>",
                   "type": "text"
                 }
               ],
@@ -3800,7 +3800,7 @@
             {
               "content": [
                 {
-                  "text": "<vibest-agent-message>\n<session-id><id:6></session-id>\n<environment-id><environment></environment-id>\n<message>\nCreated <root>/vibest/worktrees/app/<worktree:2>/result.txt. Verified via `cat result.txt`: contents are exactly \"LEMON\" followed by one newline (6 bytes, confirmed with od -c). Nothing else modified; not committed (file is untracked). Issue I-2 set to in_progress.\n</message>\n</vibest-agent-message>",
+                  "text": "<vibest-agent-message>\n<session-id><id:6></session-id>\n<message>\nCreated <root>/vibest/worktrees/app/<worktree:2>/result.txt. Verified via `cat result.txt`: contents are exactly \"LEMON\" followed by one newline (6 bytes, confirmed with od -c). Nothing else modified; not committed (file is untracked). Issue I-2 set to in_progress.\n</message>\n</vibest-agent-message>",
                   "type": "text"
                 }
               ],
