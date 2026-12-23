@@ -244,8 +244,8 @@ impl Conversation {
                 if older > 0 {
                     cx.emit(Changed::Older(older));
                 }
-                for at in older..new.len() {
-                    if old.turns.get(at - older) != Some(&new[at]) {
+                for (at, turn) in new.iter().enumerate().skip(older) {
+                    if old.turns.get(at - older) != Some(turn) {
                         cx.emit(Changed::Turn(at));
                     }
                 }
