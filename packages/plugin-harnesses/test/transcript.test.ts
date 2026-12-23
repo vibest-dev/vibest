@@ -7,6 +7,7 @@ import { Schema } from "effect"
 
 import { agyTranscript } from "../src/agy-transcript.ts"
 import { claudeTranscript } from "../src/claude-transcript.ts"
+import { piTranscript } from "../src/pi-transcript.ts"
 import { linesOf } from "../src/transcript-file.ts"
 import { conversation } from "./shown.ts"
 
@@ -223,5 +224,68 @@ describe("transcript decoders", () => {
       ["user", ["text:And the third"]],
       ["assistant", ["text:Done."]],
     ])
+  })
+
+  it("Pi: the active branch, tools with their results, an edit's lines, a command the person ran, a message from another agent and a compaction", async () => {
+    const entry = (id: string, parentId: string | null, value: Schema.JsonObject) =>
+      JSON.stringify({ id, parentId, timestamp: "2026-12-23T10:00:00.000Z", ...value })
+
+    const said = (id: string, parentId: string | null, message: Schema.JsonObject) =>
+      entry(id, parentId, { type: "message", message })
+
+    const text = [
+      JSON.stringify({ type: "session", version: 3, id: "s", timestamp: "2026-12-23T10:00:00.000Z", cwd: "/work" }),
+      said("1", null, { role: "user", content: "Fix the failing test" }),
+      said("2", "1", {
+        role: "assistant",
+        content: [
+          { type: "thinking", thinking: "Run it first." },
+          { type: "text", text: "I'll run the tests." },
+          { type: "toolCall", id: "t1", name: "bash", arguments: { command: "pnpm test" } },
+          {
+            type: "toolCall",
+            id: "t2",
+            name: "edit",
+            arguments: { path: "src/sum.ts", edits: [{ oldText: "a", newText: "b" }] },
+          },
+        ],
+      }),
+      said("3", "2", {
+        role: "toolResult",
+        toolCallId: "t1",
+        isError: true,
+        content: [{ type: "text", text: "1 failed" }],
+      }),
+      said("4", "3", {
+        role: "toolResult",
+        toolCallId: "t2",
+        isError: false,
+        content: [{ type: "text", text: "Edited" }],
+        details: { patch: "--- src/sum.ts\n+++ src/sum.ts\n@@ -1 +1,2 @@\n-a\n+b\n+c\n" },
+      }),
+      said("left", "4", { role: "user", content: "A question that was taken back" }),
+      said("5", "4", { role: "bashExecution", command: "git status", output: "clean", exitCode: 0 }),
+      entry("6", "5", { type: "custom_message", customType: "vibest", display: true, content: "Hello from an agent" }),
+      entry("7", "6", { type: "compaction", summary: "…" }),
+    ]
+
+    const messages = piTranscript(linesOf(new TextEncoder().encode(`${text.join("\n")}\n`), "key"))
+
+    assert.deepStrictEqual(conversation(messages), [
+      ["user", ["text:Fix the failing test"]],
+      [
+        "assistant",
+        [
+          "reasoning:Run it first.",
+          "text:I'll run the tests.",
+          "tool:bash:output-error:1 failed:pnpm test",
+          "edit:src/sum.ts:+2-1",
+        ],
+      ],
+      ["user", ["text:!git status", "tool:bash:output-available:clean:git status"]],
+      ["user", ["text:Hello from an agent"]],
+      ["assistant", ["notice:compacted:The conversation was compacted"]],
+    ])
+    assert.lengthOf(await validated(messages), messages.length)
   })
 })

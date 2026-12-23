@@ -7,6 +7,7 @@ import { claude } from "./claude.ts"
 import { grok } from "./grok.ts"
 import { harnessPlugin } from "./harness-plugin.ts"
 import { opencode } from "./opencode.ts"
+import { piTranscriptReader } from "./pi-transcript.ts"
 import { pi } from "./pi.ts"
 import { claudeSubscription } from "./subscriptions/claude.ts"
 import { piSubscription } from "./subscriptions/pi.ts"
@@ -14,8 +15,9 @@ import { fileTranscript } from "./transcript-file.ts"
 
 export const piPlugin = Effect.gen(function* () {
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
+  const fs = yield* FileSystem.FileSystem
 
-  return harnessPlugin({ ...pi, subscription: piSubscription(spawner) })
+  return harnessPlugin({ ...pi, subscription: piSubscription(spawner), transcript: piTranscriptReader(fs) })
 })
 
 export const claudePlugin = Effect.gen(function* () {
