@@ -114,6 +114,7 @@ impl Changes {
         let store = self.store.read(cx);
         if !on_screen(store, PanelTab::Changes) {
             self.following = None;
+            self.loading = None;
             return;
         }
         let target = store.project_place().map(|at| target_of(at.place, &self.picks));

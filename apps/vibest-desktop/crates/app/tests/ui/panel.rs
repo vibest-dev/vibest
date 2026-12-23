@@ -1,8 +1,12 @@
 //! The panel and its pages.
 
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::time::Duration;
+
 use gpui_kit::base::Root;
 use gpui_kit::test::TestWindowExt;
-use gpui_kit::{App, AppContext as _, Entity, TestAppContext, WindowHandle};
+use gpui_kit::{App, AppContext as _, Entity, TestAppContext, WindowHandle, WindowVisibility};
 use serde_json::{Value, json};
 use vibest_desktop::exec::{Command, Exec, Output};
 use vibest_desktop::fake::FakeVibestd;
@@ -289,6 +293,31 @@ fn the_overview_says_the_branch_and_leads_to_what_is_changed(cx: &mut TestAppCon
     until(cx, window, |window| window.try_find("context-changes").is_some());
     click(cx, window, "context-changes");
     cx.read(|cx| assert!(store.read(cx).shows(PanelTab::Changes)));
+}
+
+#[gpui_kit::test]
+fn the_overview_asks_git_again_and_again_but_not_while_the_window_is_hidden(cx: &mut TestAppContext) {
+    let snapshot = snapshot_of("focus");
+    let vibestd = with_screens(&snapshot);
+    let runs = Arc::new(AtomicUsize::new(0));
+    let counted = runs.clone();
+    let exec = Exec::fake(move |command| {
+        counted.fetch_add(1, Ordering::Relaxed);
+        on_a_branch(command)
+    });
+    let (window, _) = open_with(cx, &vibestd, snapshot, no_start(), exec);
+    until(cx, window, |window| window.try_find("context-changes").is_some());
+    let asks = |cx: &mut TestAppContext| {
+        let before = runs.load(Ordering::Relaxed);
+        cx.executor().advance_clock(Duration::from_secs(15));
+        cx.run_until_parked();
+        runs.load(Ordering::Relaxed) > before
+    };
+    assert!(asks(cx));
+    cx.simulate_window_visibility_change(window.into(), WindowVisibility::Hidden);
+    assert!(!asks(cx));
+    cx.simulate_window_visibility_change(window.into(), WindowVisibility::Visible);
+    assert!(asks(cx));
 }
 
 #[gpui_kit::test]

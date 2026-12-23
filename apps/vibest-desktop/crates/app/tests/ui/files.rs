@@ -1,5 +1,8 @@
 //! The Files page, on a machine whose folder is played from memory.
 
+use std::sync::atomic::Ordering;
+use std::time::Duration;
+
 use gpui_kit::base::Root;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{AppContext as _, Entity, TestAppContext, WindowHandle};
@@ -7,7 +10,9 @@ use vibest_desktop::exec::{Command, Exec, Output};
 use vibest_desktop::store::Store;
 use vibest_state::panel_tabs::PanelTab;
 
-use crate::{click, frame, no_start, open_with, press, snapshot_of, until, with_screens};
+use crate::{click, counted, frame, no_start, open_with, press, snapshot_of, until, with_screens};
+
+const OTHER: &str = "project-h/quiet";
 
 const FILES: [(&str, &str); 5] = [
     ("README.md", "# Cards\n\nA *deck* of cards.\n"),
@@ -44,15 +49,22 @@ fn answer(command: &Command) -> Output {
         },
         ["git", .., "rev-parse", "--show-toplevel"] => said("/work\n".into()),
         argv if argv.contains(&"status") => said(" M src/main.rs\0?? notes.txt\0".into()),
-        argv if argv.contains(&"ls-files") => said(FILES.map(|(path, _)| format!("{path}\0")).concat()),
+        argv if argv.contains(&"ls-files") => match command.cwd.as_deref() {
+            Some("/work/quiet") => said("lib/main.rs\0".into()),
+            _ => said(FILES.map(|(path, _)| format!("{path}\0")).concat()),
+        },
         _ => Output::default(),
     }
 }
 
 fn open_files(cx: &mut TestAppContext) -> (WindowHandle<Root>, Entity<Store>) {
+    open_files_on(cx, Exec::fake(answer))
+}
+
+fn open_files_on(cx: &mut TestAppContext, exec: Exec) -> (WindowHandle<Root>, Entity<Store>) {
     let snapshot = snapshot_of("focus");
     let vibestd = with_screens(&snapshot);
-    let (window, store) = open_with(cx, &vibestd, snapshot, no_start(), Exec::fake(answer));
+    let (window, store) = open_with(cx, &vibestd, snapshot, no_start(), exec);
     store.update(cx, |store, cx| store.show_tab(PanelTab::Files, cx));
     shows(cx, window, "file-src");
     (window, store)
@@ -111,14 +123,62 @@ fn markdown_shows_its_source_and_the_tree_hides(cx: &mut TestAppContext) {
     until(cx, window, |window| window.try_find("file-src").is_none());
 }
 
-#[gpui_kit::test]
-fn a_search_finds_a_file_by_its_name(cx: &mut TestAppContext) {
-    let (window, _) = open_files(cx);
+/// Searches for `main`.
+fn search(cx: &mut TestAppContext, window: WindowHandle<Root>) {
     click(cx, window, "files-search");
     frame(cx, window);
     cx.update_window(window.into(), |_, window, cx| window.input("main", cx))
         .unwrap();
     shows(cx, window, "filter-src/main.rs");
+}
+
+#[gpui_kit::test]
+fn an_open_search_goes_on_in_the_next_project(cx: &mut TestAppContext) {
+    let (window, store) = open_files(cx);
+    search(cx, window);
+    click(cx, window, OTHER);
+    store.update(cx, |store, cx| store.show_tab(PanelTab::Files, cx));
+    shows(cx, window, "filter-lib/main.rs");
+}
+
+#[gpui_kit::test]
+fn the_names_are_not_read_any_more_after_the_search(cx: &mut TestAppContext) {
+    let (exec, listed) = counted(answer, |command| command.argv.iter().any(|arg| arg == "ls-files"));
+    let (window, _) = open_files_on(cx, exec);
+    search(cx, window);
+    let before = listed.load(Ordering::Relaxed);
+    click(cx, window, "files-refresh");
+    until(cx, window, |_| listed.load(Ordering::Relaxed) > before);
+    click(cx, window, "files-filter-clear");
+    shows(cx, window, "file-src");
+    let before = listed.load(Ordering::Relaxed);
+    click(cx, window, "files-refresh");
+    cx.executor().advance_clock(Duration::from_secs(120));
+    frame(cx, window);
+    assert_eq!(listed.load(Ordering::Relaxed), before);
+}
+
+#[gpui_kit::test]
+fn a_found_file_has_the_menu_of_the_tree(cx: &mut TestAppContext) {
+    let (window, _) = open_files(cx);
+    search(cx, window);
+    cx.update_window(window.into(), |_, window, cx| {
+        window.right_click("filter-src/main.rs", cx)
+    })
+    .unwrap();
+    shows(cx, window, "popup-menu");
+    // Open, then Copy relative path.
+    press(cx, window, "down");
+    press(cx, window, "down");
+    press(cx, window, "enter");
+    let copied = cx.read_from_clipboard().and_then(|item| item.text());
+    assert_eq!(copied.as_deref(), Some("src/main.rs"));
+}
+
+#[gpui_kit::test]
+fn a_search_finds_a_file_by_its_name(cx: &mut TestAppContext) {
+    let (window, _) = open_files(cx);
+    search(cx, window);
     until(cx, window, |window| window.try_find("filter-README.md").is_none());
     press(cx, window, "enter");
     shows(cx, window, "file-code");

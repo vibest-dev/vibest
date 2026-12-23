@@ -13,14 +13,15 @@ stays on screen while lists are read again. Without a vibestd the window says so
 
 Keys work wherever the keyboard is, also in a terminal: `cmd-1` to `cmd-9` choose a tab, `cmd-shift-]` and
 `cmd-shift-[` the next and the previous one, `ctrl-1` to `ctrl-9` a project, `cmd-b` hides the sidebar and
-`cmd-shift-b` the panel. The menu bar has the same commands with their keys. A question that would lose something asks
-first.
+`cmd-shift-b` the panel. The menu bar has the same commands with their keys. The project or the tab you choose has the
+keyboard: its terminal, or the task of its start page. A question that would lose something asks first.
 
 The plus button opens a terminal or an agent in the project, on this computer or on another of its machines; the letter
 and the numbers in the menu do the same. `cmd-t` opens the start page: a task, which agent gets it and on which machine.
-Its tab gives way to the session once that runs, and a start that fails says why and keeps the task. Each project keeps
-what was typed and not sent. A project without a tab opens on its start page. An agent that cannot start says why, and
-offers the command that helps when this computer can run it.
+The panel shows the project as it is on that machine. The page's tab gives way to the session once that runs, and a
+start that fails says why and keeps the task. Each project keeps what was typed and not sent. A project without a tab
+opens on its start page. An agent that cannot start says why, and offers the command that helps when this computer can
+run it.
 
 Left and right go along a row of tabs that has the keyboard, and enter opens one. A tab closes with its button or
 `cmd-w`; that of a running session stays. A tab shows a picture of each program in it, the one with the keyboard in
@@ -30,8 +31,9 @@ closes the tabs beside it. Stopping a session stops the agents it started too: t
 A session can be looked at without leaving the page: its terminal stands over the window and takes the keyboard. One
 button opens it as a tab, another or `cmd-w` closes it.
 
-Closing the window hides the app and what runs in it goes on; `cmd-q` quits. The next start shows the same page, tabs,
-panel, widths and window place, from `desktop/state.json` in the vibest home.
+Closing the window hides the app and what runs in it goes on; `cmd-q` quits. The panel reads files and git only while
+the window can be seen. The next start shows the same page, tabs, panel, widths and window place, from
+`desktop/state.json` in the vibest home.
 
 ## Terminals
 
@@ -56,9 +58,9 @@ installer itself.
 ## Sidebar
 
 Every project once, merged across the machines it is on, with its status, and each machine that needs something. A
-machine that needs a login offers the command. A project under the pointer shows a card with its machines, folders and
-agents, and a button that opens its start page. After Control was held for two seconds the first nine projects show the
-number that opens them with Control.
+button beside a machine that needs a login or an upgrade runs the command for it in a terminal. A project under the
+pointer shows a card with its machines, folders and agents, and a button that opens its start page. After Control was
+held for two seconds the first nine projects show the number that opens them with Control.
 
 The button beside the heading asks for a folder and makes it a project on this computer, which then opens. The right
 mouse button on a project starts a session in it, copies its path, opens it in the Finder, closes the tabs that can be
@@ -78,7 +80,8 @@ where you are is in none of them.
 The open project's pages, each in a tab. The plus button opens one that is closed. A tab closes with its button, with
 `cmd-w` while the keyboard is in the panel, or from its menu, which also closes the others; a drag moves it. Left and
 right choose a tab from the keyboard, and enter shows it. Each project keeps its own tabs. In full screen the tabs stand
-over the whole page, with one that leads back to the conversation.
+over the whole page, with one that leads back to the conversation. The panes slide open and shut, and the mark of the open
+tab slides along its row; with "Reduce motion" on in System Settings nothing moves.
 
 Overview says where the open conversation works: its machine, folder and branch, how far the branch is from its
 upstream and from the main branch, and what is changed, read again every ten seconds while the page is shown. Its cards

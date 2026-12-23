@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::json;
 
 use crate::groups::{ProjectGroup, ProjectMember, active_project_member};
-use crate::model::Session;
+use crate::model::{EnvironmentPlace, Session};
 use crate::project_page::StartPlace;
 use crate::pulls::{GitHubFolder, github_repositories};
 
@@ -105,6 +105,11 @@ pub struct ProjectPlace<'a> {
     pub github: Vec<GitHubFolder>,
 }
 
+/// It is another machine, and one whose files cannot be read.
+pub fn out_of_reach(place: &EnvironmentPlace) -> bool {
+    place.label.is_some() && place.machine.is_none()
+}
+
 /// The place of the chosen project: of its focused session, else of `top`, else of its start page. None for a machine
 /// whose files cannot be read.
 pub fn place_in<'a>(
@@ -124,10 +129,10 @@ pub fn place_in<'a>(
         Some(page) => group.members.iter().find(|member| on_page(member, page)),
         None => active_project_member(group, session),
     }?;
-    let on = member.place.machine.clone();
-    if member.place.label.is_some() && on.is_none() {
+    if out_of_reach(&member.place) {
         return None;
     }
+    let on = member.place.machine.clone();
     let environment_id = member.place.environment_id.as_str();
     let info = &member.project.project;
     let root = &info.directory;

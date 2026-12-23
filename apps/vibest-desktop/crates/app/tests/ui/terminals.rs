@@ -45,11 +45,11 @@ fn snapshot_in(terminal: impl Fn(&Value) -> Value) -> Arc<Snapshot> {
 }
 
 /// The terminal and the size of every attach a core was asked for. The first gets channel 1, the next one 2.
-type Attaches = Arc<Mutex<Vec<(String, u64, u64)>>>;
+pub type Attaches = Arc<Mutex<Vec<(String, u64, u64)>>>;
 
 /// The focus fixture with every session in a herdr-core on a socket of its own. `refusal` answers the attaches it is
 /// not ready for, by their number. The cores that answer there arrive one for each of `connections`.
-fn on_core(
+pub fn on_core(
     name: &str,
     connections: usize,
     refusal: fn(usize) -> Option<Value>,
@@ -87,7 +87,7 @@ fn on_core(
     (snapshot, attaches, cores)
 }
 
-fn two_tabs(snapshot: &Snapshot) -> ProjectGroup {
+pub fn two_tabs(snapshot: &Snapshot) -> ProjectGroup {
     let mut groups = groups_of(snapshot).into_iter();
     groups.find(|g| g.tops.len() > 1).expect("a project with two tabs")
 }
@@ -96,13 +96,16 @@ fn place(session: &Session) -> Place {
     Cores::new(|_| None).place(&session.session).unwrap().unwrap()
 }
 
-fn asked_for(attaches: &Attaches, session: &Session) -> bool {
+/// The channel of a session's terminal, once the core was asked for it.
+pub fn channel(attaches: &Attaches, session: &Session) -> Option<u32> {
     let address = place(session).address;
-    attaches
-        .lock()
-        .unwrap()
-        .iter()
-        .any(|(terminal, ..)| *terminal == address)
+    let attaches = attaches.lock().unwrap();
+    let at = attaches.iter().position(|(terminal, ..)| *terminal == address)?;
+    Some(at as u32 + 1)
+}
+
+fn asked_for(attaches: &Attaches, session: &Session) -> bool {
+    channel(attaches, session).is_some()
 }
 
 /// Lets the window try its cores again, more than once.
@@ -113,7 +116,7 @@ fn retries(cx: &mut TestAppContext, window: WindowHandle<Root>) {
     }
 }
 
-fn live(window: &Window) -> bool {
+pub fn live(window: &Window) -> bool {
     window.try_find("live-terminal").is_some() && window.try_find("terminal").is_none()
 }
 
@@ -167,12 +170,7 @@ fn a_session_in_herdr_core_is_live_and_stays_attached_until_its_tab_goes(cx: &mu
     click(cx, window, format!("project-{}", group.key));
     until(cx, window, |window| live(window) && asked_for(&attaches, first));
     let core = cores.recv().unwrap();
-    let channel = |session: &Session| {
-        let address = place(session).address;
-        let attaches = attaches.lock().unwrap();
-        let attach = attaches.iter().position(|(terminal, ..)| *terminal == address);
-        attach.expect("an attach for the session") as u32 + 1
-    };
+    let channel = |session: &Session| channel(&attaches, session).expect("an attach for the session");
     let next = |session: &Session, wanted: u8| {
         loop {
             let (from, kind, payload) = core.received();
@@ -372,12 +370,12 @@ fn a_session_elsewhere_shows_its_last_screen_and_why_it_is_not_live(cx: &mut Tes
 
 const EVENTS: u32 = 100;
 
-fn socket_of(name: &str) -> String {
+pub fn socket_of(name: &str) -> String {
     let file = format!("vibest-{name}-{}.sock", std::process::id());
     std::env::temp_dir().join(file).to_string_lossy().into_owned()
 }
 
-fn shell(address: &str, labels: &Value) -> Value {
+pub fn shell(address: &str, labels: &Value) -> Value {
     json!({
         "address": address, "state": "live", "created_ms": 1, "cwd": "/", "labels": labels, "pid": 1, "title": "",
         "foreground": { "pid": 1, "name": "-zsh", "argv": ["-zsh"], "cwd": "/" }
@@ -387,7 +385,7 @@ fn shell(address: &str, labels: &Value) -> Value {
 /// What a core was asked for: the method and its parameters.
 type Calls = Arc<Mutex<Vec<(String, Value)>>>;
 
-fn asked(calls: &Calls, method: &str) -> Vec<Value> {
+pub fn asked(calls: &Calls, method: &str) -> Vec<Value> {
     let calls = calls.lock().unwrap();
     let of_method = calls.iter().filter(|(asked, _)| asked == method);
     of_method.map(|(_, params)| params.clone()).collect()
@@ -401,7 +399,7 @@ fn channel_of(calls: &Calls, address: &str) -> Option<u32> {
 }
 
 /// The herdr-core of this computer, at `socket_of(name)`. It has these terminals; those it is asked to run are t90, t91…
-fn default_core(name: &str, terminals: Vec<Value>) -> (Calls, mpsc::Receiver<FakeCore>) {
+pub fn default_core(name: &str, terminals: Vec<Value>) -> (Calls, mpsc::Receiver<FakeCore>) {
     let socket = socket_of(name);
     let _ = std::fs::remove_file(&socket);
     let listener = UnixListener::bind(&socket).unwrap();
@@ -459,6 +457,11 @@ fn until_store(
 fn types_into(cx: &mut TestAppContext, window: WindowHandle<Root>, core: &FakeCore, key: &str, channel: u32) {
     let focused = (channel, hc::FOCUS, vec![1]);
     until(cx, window, |_| core.arrived().contains(&focused));
+    types(cx, window, core, key, channel);
+}
+
+/// What the person types goes to the terminal on this channel.
+pub fn types(cx: &mut TestAppContext, window: WindowHandle<Root>, core: &FakeCore, key: &str, channel: u32) {
     press(cx, window, key);
     let typed = std::iter::repeat_with(|| core.received()).find(|(_, kind, _)| *kind == hc::DATA);
     assert_eq!(typed.unwrap(), (channel, hc::DATA, key.as_bytes().to_vec()));

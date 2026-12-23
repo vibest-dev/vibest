@@ -3,9 +3,11 @@
 
 mod changes;
 mod files;
+mod hidden;
 mod hub;
 mod keys;
 mod library;
+mod motion;
 mod overlay;
 mod palette;
 mod panel;
@@ -19,6 +21,7 @@ mod tabs;
 mod terminals;
 
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
 use gpui_kit::base::Root;
@@ -26,7 +29,7 @@ use gpui_kit::test::TestWindowExt;
 use gpui_kit::{AppContext, ElementId, Entity, TestAppContext, Window, WindowHandle, px, size};
 use serde_json::{Value, json};
 use tokio::sync::Notify;
-use vibest_desktop::exec::{Exec, Output};
+use vibest_desktop::exec::{Command, Exec, Output};
 use vibest_desktop::fake::FakeVibestd;
 use vibest_desktop::keys::Keys;
 use vibest_desktop::live::{Live, Snapshot};
@@ -124,7 +127,7 @@ pub fn open_on_core(
     open(cx, vibestd, snapshot, start, cores, Exec::fake(|_| Output::default()))
 }
 
-/// Opens the window on machines whose programs answer with `exec`.
+/// Opens the window on machines whose programs answer with `exec`. Nothing in it moves; tests/ui/motion.rs turns that on.
 pub fn open_with(
     cx: &mut TestAppContext,
     vibestd: &FakeVibestd,
@@ -147,6 +150,7 @@ fn open(
         gpui_kit::init(cx);
         terminal::init(cx);
         vibest_desktop::keys::install(&Keys::new(), cx);
+        cx.set_reduce_motion(true);
     });
     let mut shown = None;
     let window = cx.open_window(size(px(1200.), px(760.)), |window, cx| {
@@ -156,6 +160,22 @@ fn open(
         Root::new(shell, window, cx)
     });
     (window, shown.unwrap())
+}
+
+/// Machines whose programs answer with `answer`, and how many of the commands that ran were `such` ones.
+pub fn counted(
+    answer: impl Fn(&Command) -> Output + Send + Sync + 'static,
+    such: impl Fn(&Command) -> bool + Send + Sync + 'static,
+) -> (Exec, Arc<AtomicUsize>) {
+    let count = Arc::new(AtomicUsize::new(0));
+    let counted = count.clone();
+    let exec = Exec::fake(move |command| {
+        if such(command) {
+            count.fetch_add(1, Ordering::Relaxed);
+        }
+        answer(command)
+    });
+    (exec, counted)
 }
 
 #[track_caller]

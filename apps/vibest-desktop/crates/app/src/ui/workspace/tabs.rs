@@ -10,6 +10,7 @@ use gpui_kit::{
 };
 use vibest_state::groups::ProjectGroup;
 use vibest_state::model::{environment_down, environment_place, shown_status, status_label_of};
+use vibest_state::panel_tabs::PANEL_TAB_GAP;
 use vibest_state::project_tabs::{TabEntry, session_tab_key};
 use vibest_state::split_layout::terminal_of;
 
@@ -18,7 +19,7 @@ use crate::store::{PanelMode, Store, session_of};
 use crate::style::{INLINE_ICON, RADIUS_SMALL, TAB_HEIGHT, palette, scaled};
 use crate::terminals;
 use crate::ui::parts::{
-    Reveal, bar, card_tab, color, harness_label, icon, icon_button, id, machine_icon, menu_button, tip, tone,
+    Reveal, TabMark, bar, color, harness_label, icon, icon_button, id, machine_icon, menu_button, tab_text, tip, tone,
 };
 use crate::ui::shell::first_bar;
 use crate::ui::workspace::{new_menu, tab_menu};
@@ -43,7 +44,7 @@ impl Tabs {
         cx.observe(&store, |_, _, cx| cx.notify()).detach();
         Self {
             store,
-            strip: Reveal::default(),
+            strip: Reveal::after(1),
             hovered: None,
         }
     }
@@ -177,7 +178,7 @@ pub fn cards(store: &Store, group: &ProjectGroup, tab: &TabEntry) -> Vec<Card> {
 
 /// The shape of a tab. Kit's Tabs lets the keyboard reach it: the arrows go along the row, Enter opens.
 fn tab_card(key: &str, about: &str, active: bool, cx: &App) -> Tab {
-    card_tab(Tab::new(id(format!("tab-{key}"))), active, palette(cx))
+    tab_text(Tab::new(id(format!("tab-{key}"))), active, palette(cx))
         .selected(active)
         .accessibility_label(about.to_string())
         .justify_start()
@@ -226,6 +227,12 @@ impl Render for Tabs {
             })
             .collect();
         let start = store.start().map(|_| self.start_tab(cx));
+        let mark = store.group().map(|group| TabMark {
+            name: "session-tab-mark",
+            project: group.key.clone(),
+            at: selected.map(|(_, at)| at),
+            width: TAB_WIDTH,
+        });
         let add = store.group().map(|group| {
             menu_button("new-session", "plus", "New session").dropdown_menu(new_menu::fill(&self.store, &group.key))
         });
@@ -247,14 +254,16 @@ impl Render for Tabs {
                 .min_w_0()
                 .child(
                     base::Tabs::new("session-tabs")
+                        .relative()
                         .flex()
                         .items_center()
                         .flex_initial()
                         .min_w_0()
                         .h(scaled(TAB_HEIGHT))
-                        .gap(scaled(4.))
+                        .gap(scaled(PANEL_TAB_GAP))
                         .overflow_x_scroll()
                         .track_scroll(&self.strip.scroll)
+                        .children(mark)
                         .children(tabs)
                         .children(start),
                 )
