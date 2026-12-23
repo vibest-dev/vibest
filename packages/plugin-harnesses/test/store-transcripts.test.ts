@@ -107,7 +107,25 @@ describe("conversations read from a harness's database", () => {
           name: "read",
           state: { status: "error", input: { path: "missing.ts" }, error: { type: "unknown", message: "not found" } },
         })
-        yield* part(3, 4, "text", { text: "Fixed." })
+        yield* part(3, 4, "tool", {
+          id: "t4",
+          name: "write",
+          state: {
+            status: "completed",
+            input: { path: "src/new.ts", content: "a\nb\n" },
+            content: [{ type: "text", text: "Created file successfully: src/new.ts" }],
+          },
+        })
+        yield* part(3, 5, "tool", {
+          id: "t5",
+          name: "write",
+          state: {
+            status: "completed",
+            input: { path: "src/sum.ts", content: "a\n" },
+            content: [{ type: "text", text: "Wrote file successfully: src/sum.ts" }],
+          },
+        })
+        yield* part(3, 6, "text", { text: "Fixed." })
         yield* message(4, "shell", { command: "git status", status: "exited", exit: 0, output: { output: "clean" } })
         yield* message(5, "compaction", { status: "completed", summary: "…" })
 
@@ -125,6 +143,10 @@ describe("conversations read from a harness's database", () => {
               "edit:src/sum.ts:+2-1",
               "edit:README.md:+1-0",
               "tool:read:output-error:not found:missing.ts",
+              "tool:write:output-available:--- /dev/null\n+++ src/new.ts\n@@ -0,0 +1,2 @@\n+a\n+b:src/new.ts",
+              "edit:src/new.ts:+2-0",
+              "tool:write:output-available:--- src/sum.ts\n+++ src/sum.ts\n@@ -0,0 +1,1 @@\n+a:src/sum.ts",
+              "edit:src/sum.ts:+1-?",
               "text:Fixed.",
             ],
           ],
@@ -259,6 +281,7 @@ describe("conversations read from a harness's database", () => {
                 [1, blobId(8)],
                 [2, blobId(15)],
                 [2, blobId(16)],
+                [2, blobId(17)],
                 [2, blobId(9)],
               ],
             ],
@@ -321,11 +344,26 @@ describe("conversations read from a harness's database", () => {
               ],
             ],
           ),
+          tool(
+            "t7",
+            8,
+            [[1, "/work/repo/logo.png"]],
+            [
+              [
+                1,
+                [
+                  [7, "/work/repo/logo.png"],
+                  [9, blobId(23)],
+                ],
+              ],
+            ],
+          ),
         ]
 
         yield* Effect.forEach(blobs, (fields, n) => blob(n, encoded(fields)))
         yield* blob(20, new TextEncoder().encode("A long message"))
         yield* blob(22, new TextEncoder().encode("a long file"))
+        yield* blob(23, new TextEncoder().encode("hi"))
         yield* blob(21, linearRoot({ version: 1, turns: [0, 2], lastTurn: Hex.encode(blobId(12)) }))
         yield* sql`INSERT INTO cursorDiskKV VALUES ('agentHost:turns:000000000000', ${blobId(10)}), ('agentHost:turns:000000000001', ${blobId(11)})`
 
@@ -358,6 +396,8 @@ describe("conversations read from a harness's database", () => {
             [
               `tool:Read:output-available:a long file:${path}`,
               "tool:Ls:output-available:src/\n  sum.ts\nREADME.md:/work/repo",
+              "tool:Read:output-available::/work/repo/logo.png",
+              "file:image/png:data:image/png;base64,aGk=",
               "text:Done.",
             ],
           ],

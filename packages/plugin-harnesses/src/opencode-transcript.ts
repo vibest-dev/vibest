@@ -2,8 +2,9 @@ import { Transcript as T } from "@vibest/schema/transcript"
 import { Config, Effect, Option, Schema } from "effect"
 import { SqlClient } from "effect/sql"
 
+import { creating, type FileChange, overwriting } from "./patch.ts"
 import type { SqliteFile } from "./sqlite-file.ts"
-import { type FileChange, type Step, transcriptBuilder, writtenTodos } from "./transcript.ts"
+import { type Step, transcriptBuilder, writtenTodos } from "./transcript.ts"
 
 const Failure = Schema.Struct({ message: Schema.String })
 
@@ -87,8 +88,17 @@ const decodeChanges = Schema.decodeUnknownOption(
   Schema.Struct({ files: Schema.Array(Schema.Struct({ file: Schema.String, patch: Schema.String })) }),
 )
 
-const opencodeEdits = ({ detail }: Step): ReadonlyArray<FileChange> =>
-  (Option.getOrUndefined(decodeChanges(detail))?.files ?? []).map(({ file, patch }) => ({ path: file, patch }))
+const opencodeEdits = ({ toolName, input, detail, output }: Step): ReadonlyArray<FileChange> => {
+  const changes = Option.getOrUndefined(decodeChanges(detail))
+
+  if (changes !== undefined) return changes.files.map(({ file, patch }) => ({ path: file, patch }))
+  const path = T.field(input, ["path"])
+
+  if (toolName !== "write" || path === undefined) return []
+  const content = T.field(input, ["content"]) ?? ""
+
+  return [output.startsWith("Created ") ? creating(path, content) : overwriting(path, content)]
+}
 
 const decodeExit = Schema.decodeUnknownOption(Schema.Struct({ exit: Schema.Int }))
 
