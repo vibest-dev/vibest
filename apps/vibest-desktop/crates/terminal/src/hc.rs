@@ -121,7 +121,6 @@ pub struct Core {
     writer: mpsc::Sender<Vec<u8>>,
     routes: Arc<Mutex<Routes>>,
     next_id: AtomicU64,
-    socket: UnixStream,
     /// Closes when the connection to the core drops.
     lost: async_channel::Receiver<()>,
 }
@@ -191,8 +190,8 @@ impl Core {
 
     /// As `connect`, on a stream that is already open.
     pub fn open(socket: UnixStream) -> Result<Arc<Core>> {
-        let mut stdin = socket.try_clone()?;
         let mut reader = BufReader::new(socket.try_clone()?);
+        let mut stdin = socket;
         let hello = read_hello(&mut stdin, &mut reader)?;
         if let Some(err) = hello.get("error") {
             bail!("core refused hello: {err}");
@@ -205,6 +204,8 @@ impl Core {
                     break;
                 }
             }
+            // The core is dropped and everything it sent is out, such as the detach of the last terminal.
+            let _ = stdin.shutdown(Shutdown::Both);
         })?;
 
         let routes = Arc::new(Mutex::new(Routes::default()));
@@ -214,7 +215,6 @@ impl Core {
             writer,
             routes: routes.clone(),
             next_id: AtomicU64::new(1),
-            socket,
             lost,
         });
         std::thread::Builder::new().name("hc-reader".into()).spawn(move || {
@@ -403,11 +403,5 @@ impl Core {
         routes.automatic_input.remove(&channel);
         drop(routes);
         self.send(channel, CLOSE, &[]);
-    }
-}
-
-impl Drop for Core {
-    fn drop(&mut self) {
-        let _ = self.socket.shutdown(Shutdown::Both);
     }
 }
