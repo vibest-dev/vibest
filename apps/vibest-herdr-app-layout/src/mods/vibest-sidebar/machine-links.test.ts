@@ -27,7 +27,7 @@ describe("machineLinkRows", () => {
         name: "mac-mini",
         note: "Needs a login",
         why: "ssh refused the key",
-        login: "vibest environment login id-mac-mini",
+        login: "vibest environment login mac-mini",
         upgrade: null,
       },
     ])
@@ -39,7 +39,7 @@ describe("machineLinkRows", () => {
         "id-a",
         "a",
         "needs_upgrade",
-        "a runs a vibest too old to answer server.ping; run vibest environment upgrade id-a",
+        "a runs a vibest too old to answer server.ping; run vibest environment upgrade a",
       ),
       environmentOf(
         "id-b",
@@ -51,7 +51,7 @@ describe("machineLinkRows", () => {
     ])
 
     expect(rows.map((row) => row.upgrade)).toEqual([
-      { argv: ["vibest", "environment", "upgrade", "id-a"], target: "a" },
+      { argv: ["vibest", "environment", "upgrade", "a"], target: "a" },
       { argv: ["vibest", "upgrade"], target: "this computer" },
       null,
     ])

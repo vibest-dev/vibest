@@ -143,9 +143,9 @@ export const artifactRelPath = (ref: string): string | null => {
 export const focusCardTarget = (item: FocusItem): VibestSession | "issues" | null =>
   item.session?.address ? item.session : item.kind === "issue" ? "issues" : null
 
-export const environmentNote = (m: VibestEnvironment): string =>
+export const environmentNote = (environments: readonly VibestEnvironment[], m: VibestEnvironment): string =>
   m.status === "needs_login"
-    ? `${m.name} needs a login: run ${loginCommand(m.environmentId)}`
+    ? `${m.name} needs a login: run ${loginCommand(environments, m)}`
     : [m.name, m.status.replaceAll("_", " "), m.why ?? ""].filter((part) => part !== "").join(" · ")
 
 export const projectOfflineEnvironments = (

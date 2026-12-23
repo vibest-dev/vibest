@@ -69,10 +69,10 @@ const checks: ReadonlyArray<Check> = [
         )
         await failed(
           ["harness", "ls", "--environment-id", s.bId],
-          `${s.bId} needs a login typed by a person; in a terminal: vibest environment login ${s.bId}`,
+          "mb needs a login typed by a person; in a terminal: vibest environment login mb",
         )
 
-        const loggedIn = await s.onA(["environment", "login", s.bId])
+        const loggedIn = await s.onA(["environment", "login", "mb"])
         expect(
           loggedIn.code === 0 && loggedIn.stdout.includes('"status":"connected"'),
           `environment login: ${loggedIn.code} ${loggedIn.stderr}${loggedIn.stdout}`,

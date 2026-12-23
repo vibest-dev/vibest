@@ -55,6 +55,12 @@ export type EnvironmentStatus = typeof EnvironmentStatus.Type
 
 const TargetType = Schema.Literals(["ssh", "iroh"])
 
+export const loginAction = (environment: string) =>
+  `Ask the user to sign in on ${environment} (\`vibest environment login ${environment}\`).`
+
+export const upgradeAction = (environment: string) =>
+  `Update the side the message names (\`vibest upgrade\` here, \`vibest environment upgrade ${environment}\` there).`
+
 export class EnvironmentUnavailable extends GuidedError<EnvironmentUnavailable>()(
   "EnvironmentUnavailable",
   {
@@ -77,10 +83,7 @@ export class EnvironmentUnavailable extends GuidedError<EnvironmentUnavailable>(
 
     switch (e.status) {
       case "needs_login":
-        return {
-          action: `Ask the user to sign in on ${e.environmentId} (\`vibest environment login ${e.environmentId}\`).`,
-          actionBy: "user",
-        }
+        return { action: loginAction(e.environmentId), actionBy: "user" }
       case "needs_upgrade":
         return { action: `Update ${e.environmentId} (\`vibest environment upgrade ${e.environmentId}\`).` }
       case "connecting":
@@ -110,7 +113,7 @@ export class EnvironmentIncompatible extends GuidedError<EnvironmentIncompatible
   (e) => ({
     action:
       e.environmentId !== undefined
-        ? `Update the side the message names (\`vibest upgrade\` here, \`vibest environment upgrade ${e.environmentId}\` there).`
+        ? upgradeAction(e.environmentId)
         : e.targetType === "iroh"
           ? "Install the same version on both machines (`vibest upgrade`), then use the code again."
           : "Install the same version on the SSH destination and add the environment again.",

@@ -155,7 +155,7 @@ export const agentsBody = (
           .text_size(META)
           .text_color(t.dim)
           .truncate()
-          .child(environmentNote(m)),
+          .child(environmentNote(state.environments, m)),
       ),
     )
 }
