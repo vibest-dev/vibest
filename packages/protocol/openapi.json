@@ -255,7 +255,7 @@
             "in": "query",
             "schema": {
               "type": "string",
-              "format": "local-path"
+              "description": "An absolute path"
             },
             "required": true
           },
@@ -32197,13 +32197,13 @@
             "anyOf": [
               {
                 "type": "string",
-                "format": "local-path"
+                "description": "An absolute path"
               },
               {
                 "type": "null"
               }
             ],
-            "description": "Path of the snapshot file on this machine; it must not exist yet. Defaults to $VIBEST_HOME/heap/vibestd-<UTC time>.heapsnapshot."
+            "description": "Absolute path of the snapshot file on this machine; it must not exist yet. Defaults to $VIBEST_HOME/heap/vibestd-<UTC time>.heapsnapshot."
           }
         },
         "additionalProperties": false
@@ -36789,7 +36789,7 @@
         "properties": {
           "path": {
             "type": "string",
-            "format": "local-path"
+            "description": "An absolute path"
           },
           "content": {
             "type": "string"
@@ -36818,7 +36818,7 @@
         "properties": {
           "path": {
             "type": "string",
-            "format": "local-path"
+            "description": "An absolute path"
           }
         },
         "required": [
@@ -43245,12 +43245,13 @@
             "anyOf": [
               {
                 "type": "string",
-                "format": "local-path"
+                "description": "An absolute path"
               },
               {
                 "type": "null"
               }
-            ]
+            ],
+            "description": "Absolute path of the folder to clone into. Defaults to ~/code/<repository name> in the environment that clones."
           }
         },
         "required": [
@@ -43537,11 +43538,11 @@
         "properties": {
           "from": {
             "type": "string",
-            "format": "local-path"
+            "description": "An absolute path"
           },
           "to": {
             "type": "string",
-            "format": "local-path"
+            "description": "An absolute path"
           }
         },
         "required": [
@@ -43637,13 +43638,13 @@
         "properties": {
           "directory": {
             "type": "string",
-            "format": "local-path"
+            "description": "An absolute path"
           },
           "repositories": {
             "type": "array",
             "items": {
               "type": "string",
-              "format": "local-path"
+              "description": "An absolute path"
             }
           }
         },
@@ -43658,7 +43659,7 @@
         "properties": {
           "directory": {
             "type": "string",
-            "format": "local-path"
+            "description": "An absolute path"
           }
         },
         "required": [

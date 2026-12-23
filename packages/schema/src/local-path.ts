@@ -1,5 +1,5 @@
 import { Schema } from "effect"
 
-export const LOCAL_PATH_FORMAT = "local-path"
-
-export const LocalPath = Schema.String.annotate({ format: LOCAL_PATH_FORMAT })
+export const LocalPath = Schema.String.annotate({ description: "An absolute path" }).check(
+  Schema.makeFilter((path) => path.startsWith("/") || `${JSON.stringify(path)} is not an absolute path`),
+)

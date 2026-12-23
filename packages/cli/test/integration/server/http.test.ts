@@ -304,6 +304,28 @@ describe("vibestd's unified HTTP API", () => {
   )
 
   test(
+    "a relative path is refused by the name of its field",
+    Effect.gen(function* () {
+      const { key, worker } = yield* project
+      const { socket } = yield* Layout
+      const headers = sessionHeaders({ sessionId: worker, projectId: String(key), harness: "claude" })
+
+      const refused = yield* send(
+        socket,
+        "POST",
+        "/api/project/location",
+        headers,
+        JSON.stringify({ directory: "combo" }),
+      )
+
+      assert.strictEqual(refused.status, 400)
+      assert.strictEqual(refused.tag, "InvalidRequest")
+      assert.include(refused.message ?? "", '"combo" is not an absolute path')
+      assert.include(refused.message ?? "", "directory")
+    }),
+  )
+
+  test(
     "/api/hook/<harness>/guard runs guardInputOf and answers allow/deny in each harness's own format, with agy's shipped adapter",
     Effect.gen(function* () {
       const { call, key, repo, sessions, worker } = yield* project

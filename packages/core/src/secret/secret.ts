@@ -2,7 +2,7 @@ import { InvalidRequest } from "@vibest/schema/error"
 import type { Credential as Schemas, ServiceUnavailable } from "@vibest/schema/provider"
 import { type Entry, type Info, SecretNotFound } from "@vibest/schema/secret"
 import { LayerNode } from "@vibest/util/layer-node"
-import { Clock, Context, Effect, FileSystem, Layer, Match, Option, Path, Predicate, Schema } from "effect"
+import { Clock, Context, Effect, FileSystem, Layer, Match, Option, Predicate, Schema } from "effect"
 import { Digest } from "effect/crypto"
 
 import { PlatformNode } from "../effect/platform.ts"
@@ -92,7 +92,6 @@ const notFound = (name: string) => new SecretNotFound({ secret: name, message: `
 export const make = Effect.gen(function* () {
   const store = yield* SecretStore.Service
   const fs = yield* FileSystem.FileSystem
-  const path = yield* Path.Path
   const digest = yield* Digest.Digest
 
   const hashesOf = (values: ReadonlyArray<string>) =>
@@ -172,9 +171,6 @@ export const make = Effect.gen(function* () {
 
   yield* store.read.pipe(Effect.ignore)
 
-  const absolute = (file: string) =>
-    path.isAbsolute(file) ? Effect.succeed(file) : Effect.fail(invalid(`Expected an absolute path: ${file}`))
-
   const readFile = (file: string) =>
     fs.readFileString(file).pipe(Effect.mapError(() => invalid(`Could not read ${file}`)))
 
@@ -182,7 +178,7 @@ export const make = Effect.gen(function* () {
     new Map([...document.secrets, ...activeKeysIn(document)].map(({ name, value }) => [name, value] as const))
 
   const read = Effect.fn("Secret.read")(function* (file: string) {
-    const content = yield* readFile(yield* absolute(file))
+    const content = yield* readFile(file)
     const document = yield* store.read
     const restorable = restorableIn(document)
     const all = knownIn(document)
@@ -211,10 +207,9 @@ export const make = Effect.gen(function* () {
     text.includes(Redact.PREFIX) ? restoreNamed(text).pipe(Effect.map((named) => named.content)) : Effect.succeed(text)
 
   const write = Effect.fn("Secret.write")(function* (file: string, content: string) {
-    const target = yield* absolute(file)
     const named = yield* restoreNamed(content)
 
-    const existing = Redact.hasUnvaulted(named.content) ? yield* readFile(target) : ""
+    const existing = Redact.hasUnvaulted(named.content) ? yield* readFile(file) : ""
 
     const candidates = [
       ...Redact.unvaultedValues(existing),
@@ -225,12 +220,12 @@ export const make = Effect.gen(function* () {
 
     if (unvaulted.unmatched.length > 0)
       return yield* invalid(
-        `${target} no longer holds the value of UNVAULTED:sha256:${unvaulted.unmatched[0]}. Ask the user to store it with vibest secret set <name>, then use its placeholder`,
+        `${file} no longer holds the value of UNVAULTED:sha256:${unvaulted.unmatched[0]}. Ask the user to store it with vibest secret set <name>, then use its placeholder`,
       )
 
     yield* fs
-      .writeFileString(target, unvaulted.content, { mode: 0o600 })
-      .pipe(Effect.mapError(() => invalid(`Could not write ${target}`)))
+      .writeFileString(file, unvaulted.content, { mode: 0o600 })
+      .pipe(Effect.mapError(() => invalid(`Could not write ${file}`)))
 
     return { restored: named.restored.length + unvaulted.restored }
   })
@@ -243,5 +238,5 @@ export const layer = Layer.effect(Service, make)
 export const node = LayerNode.make({
   service: Service,
   layer,
-  deps: [SecretStore.node, PlatformNode.fileSystem, PlatformNode.path, PlatformNode.digest],
+  deps: [SecretStore.node, PlatformNode.fileSystem, PlatformNode.digest],
 })

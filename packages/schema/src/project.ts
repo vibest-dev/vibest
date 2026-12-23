@@ -79,7 +79,10 @@ export const CloneFailed = Schema.Union([
 
 export const CloneInput = Schema.Struct({
   url: Schema.String,
-  directory: Schema.optional(LocalPath),
+  directory: Schema.optional(LocalPath).annotate({
+    description:
+      "Absolute path of the folder to clone into. Defaults to ~/code/<repository name> in the environment that clones.",
+  }),
 }).annotate({ identifier: "ProjectCloneInput" })
 
 export const Cloned = Schema.Struct({ projectId: Schema.String, directory: Schema.String })

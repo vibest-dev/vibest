@@ -4,9 +4,19 @@ import { Config, Effect, FileSystem, Path } from "effect"
 import { safeRepositoryDirectory } from "../paths.ts"
 import { remoteRepositoryName } from "../worktree.ts"
 
-export const DEFAULT_CLONE_DIRECTORY = "~/code"
-
 const refused = (message: string) => new ProjectCloneFailed({ message })
+
+const defaultDestination = Effect.fn("Project.defaultDestination")(function* (url: string) {
+  const path = yield* Path.Path
+  const home = yield* Config.String("HOME").pipe(Config.withDefault(""), Effect.orDie)
+
+  if (!path.isAbsolute(home)) return yield* refused("HOME is not set, so there is no clone base ~/code")
+  const name = remoteRepositoryName(url)
+
+  if (!safeRepositoryDirectory(name)) return yield* refused(`${url} names no repository folder; give --directory`)
+
+  return path.join(home, "code", name)
+})
 
 export const cloneDestination = Effect.fn("Project.cloneDestination")(function* (
   url: string,
@@ -14,17 +24,7 @@ export const cloneDestination = Effect.fn("Project.cloneDestination")(function* 
 ) {
   const fs = yield* FileSystem.FileSystem
   const path = yield* Path.Path
-  const home = yield* Config.String("HOME").pipe(Config.withDefault(""), Effect.orDie)
-  const expand = (p: string) => (p === "~" ? home : p.startsWith("~/") ? path.join(home, p.slice(2)) : p)
-  const base = expand(DEFAULT_CLONE_DIRECTORY)
-
-  if (!path.isAbsolute(base))
-    return yield* refused(`HOME is not set, so there is no clone base ${DEFAULT_CLONE_DIRECTORY}`)
-  const name = remoteRepositoryName(url)
-
-  if (directory === undefined && !safeRepositoryDirectory(name))
-    return yield* refused(`${url} names no repository folder; give --dir`)
-  const dest = directory === undefined ? path.join(base, name) : path.resolve(base, expand(directory))
+  const dest = directory ?? (yield* defaultDestination(url))
 
   const left = yield* fs.readDirectory(dest).pipe(
     Effect.map((names) => names.length),
@@ -37,5 +37,5 @@ export const cloneDestination = Effect.fn("Project.cloneDestination")(function* 
     .makeDirectory(path.dirname(dest), { recursive: true })
     .pipe(Effect.mapError((e) => refused(`cannot make ${path.dirname(dest)}: ${e.message}`)))
 
-  return { dest, base }
+  return dest
 })

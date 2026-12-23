@@ -32,7 +32,7 @@ func projectCommand() *Command {
 				Args: []*Arg{
 					{ID: "url", ValueName: "url", Required: true},
 					environmentFlag(),
-					{ID: "directory", Long: "directory", Help: "The folder to clone into; a relative folder is under ~/code in the environment that clones", ValueName: "directory"},
+					{ID: "directory", Long: "directory", Help: "The folder to clone into; with --environment for another environment it must be absolute", ValueName: "directory"},
 				},
 				Run:     projectClone,
 				Returns: []string{"ProjectCloned"},
