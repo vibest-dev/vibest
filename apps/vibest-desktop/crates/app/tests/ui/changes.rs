@@ -76,11 +76,16 @@ fn open_on(cx: &mut TestAppContext, exec: Exec, reviews: Value) -> (WindowHandle
     (window, store, vibestd)
 }
 
-/// Writes a comment on the first line of the open file.
+/// Marks the first line of the open file by its number, and writes a comment on it.
 fn comment(cx: &mut TestAppContext, window: WindowHandle<Root>, text: &str) {
-    let first = ("add-annotation", 0usize);
-    until(cx, window, |window| window.try_find(first).is_some());
-    click(cx, window, first);
+    let number = ("line", 0usize);
+    until(cx, window, |window| !window.find_all(number).is_empty());
+    cx.update_window(window.into(), |_, window, cx| {
+        let new = window.find_all(number).pop().unwrap().bounds().center();
+        window.drag(new, new, cx);
+    })
+    .unwrap();
+    click(cx, window, ("add-annotation", 0usize));
     until(cx, window, |window| shows(window, "comment-keep"));
     cx.update_window(window.into(), |_, window, cx| window.input(text, cx))
         .unwrap();
