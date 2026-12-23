@@ -1,3 +1,5 @@
+import { attention } from "./attention.ts"
+import { automations } from "./automations.ts"
 import { branch } from "./branch.ts"
 import { changes } from "./changes.ts"
 import { confirmText } from "./confirm-text.ts"
@@ -21,6 +23,8 @@ import { worktrees } from "./worktrees.ts"
 import { zoom } from "./zoom.ts"
 
 export const logic = () => ({
+  attention: attention(),
+  automations: automations(),
   branch: branch(),
   changes: changes(),
   "confirm-text": confirmText(),

@@ -15,7 +15,8 @@
     "lint": "cd ../.. && oxlint packages/state"
   },
   "dependencies": {
-    "@vibest/schema": "workspace:*"
+    "@vibest/schema": "workspace:*",
+    "cronstrue": "3.71.0"
   },
   "devDependencies": {
     "@types/bun": "catalog:",
