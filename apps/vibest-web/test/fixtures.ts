@@ -133,6 +133,21 @@ export const automation = {
   updatedAt: 1,
 }
 
+export const usage = (percent: number) =>
+  page([
+    {
+      harness: "claude",
+      provider: "",
+      account: { type: "subscription", plan: "max" },
+      limits: [
+        { window: "5h", percent, status: percent >= 100 ? "limited" : "available", resetAt: 9 },
+        { window: "7d", percent: 12.5, status: "available", resetAt: 9 },
+      ],
+      updatedAt: 1,
+    },
+    { harness: "pi", provider: "anthropic", account: { type: "none" }, limits: [], updatedAt: 1 },
+  ])
+
 export const recorded = () =>
   new Map<string, object>(
     Object.entries({
@@ -146,6 +161,7 @@ export const recorded = () =>
       "GET /api/issue": page(issues),
       "POST /api/attention/resolve": page([{ ...ask, resolvedAt: 9 }]),
       "GET /api/automation": page([automation]),
+      "GET /api/experimental/usage": usage(42),
       [`POST /api/automation/${AUTOMATION}/pause`]: { ...automation, status: "paused" },
     }),
   )

@@ -7,6 +7,7 @@ import { IssueGroup } from "@vibest/protocol/groups/issue"
 import { ProjectGroup } from "@vibest/protocol/groups/project"
 import { ServerGroup } from "@vibest/protocol/groups/server"
 import { SessionGroup } from "@vibest/protocol/groups/session"
+import { UsageGroup } from "@vibest/protocol/groups/usage"
 import { DefectMiddleware, RemoteCallsMiddleware, SchemaErrorMiddleware } from "@vibest/protocol/middleware"
 import type { Attention } from "@vibest/schema/attention"
 import type { Automation } from "@vibest/schema/automation"
@@ -14,6 +15,7 @@ import type { EventStream } from "@vibest/schema/event-stream"
 import { ENVIRONMENT_ID_HEADER, PROJECT_HEADER, PROTOCOL_HEADER } from "@vibest/schema/headers"
 import type { Issue } from "@vibest/schema/issue"
 import type { Delivery, Session } from "@vibest/schema/session"
+import type { Subscription } from "@vibest/schema/subscription"
 import { Transcript } from "@vibest/schema/transcript"
 import { PROTOCOL } from "@vibest/schema/version"
 import type { VibestAttention, VibestIssue, VibestIssueStatus } from "@vibest/state/project-focus"
@@ -31,6 +33,7 @@ export const WebApi = HttpApi.make("server")
   .add(AttentionGroup.middleware(RemoteCallsMiddleware).middleware(DefectMiddleware))
   .add(AutomationGroup.middleware(RemoteCallsMiddleware).middleware(DefectMiddleware))
   .add(EnvironmentGroup.middleware(RemoteCallsMiddleware).middleware(DefectMiddleware))
+  .add(UsageGroup.middleware(RemoteCallsMiddleware).middleware(DefectMiddleware))
   .add(EventReaderGroup.middleware(RemoteCallsMiddleware).middleware(DefectMiddleware))
   .middleware(SchemaErrorMiddleware)
   .add(ServerGroup)
@@ -266,6 +269,13 @@ export const promiseApi = (
           ),
         ).pipe(
           Effect.map((items) => items.map((item) => ({ ...item, environmentId }))),
+          on(target(environmentId)),
+        ),
+      ),
+    usage: (environmentId: string): Promise<readonly Subscription[]> =>
+      read(
+        Effect.flatMap(VibestClient, (client) => client["server.usage"]["experimental.usage.list"]()).pipe(
+          Effect.map((page) => page.data),
           on(target(environmentId)),
         ),
       ),
