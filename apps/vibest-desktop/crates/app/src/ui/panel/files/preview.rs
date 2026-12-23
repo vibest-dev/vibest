@@ -138,13 +138,6 @@ impl Preview {
         cx.notify();
     }
 
-    pub fn image(&self) -> Option<&Arc<Image>> {
-        match &self.shown {
-            Shown::Image(image) => Some(image),
-            _ => None,
-        }
-    }
-
     pub fn is_markdown(&self) -> bool {
         matches!(&self.shown, Shown::Text { markdown: Some(_), .. })
     }

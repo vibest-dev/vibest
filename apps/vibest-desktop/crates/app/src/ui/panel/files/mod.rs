@@ -9,6 +9,7 @@ mod status;
 mod tree;
 
 use gpui_kit::base::TestSupportExt as _;
+use gpui_kit::component::menu::DropdownMenu as _;
 use gpui_kit::component::resizable::{h_resizable, resizable_panel};
 use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
@@ -29,8 +30,7 @@ use self::tree::FileTree;
 use crate::store::{PanelMode, Store};
 use crate::style::{BODY, CHROME_ICON, META, color, palette, scaled, zoom};
 use crate::ui::Slot;
-use crate::ui::overlay::menu::menu_below;
-use crate::ui::parts::{icon, icon_button, pill};
+use crate::ui::parts::{icon, icon_button, menu_button, pill};
 
 const TOOLBAR: f32 = 44.;
 const TREE: f32 = 211.;
@@ -133,11 +133,9 @@ impl Files {
                 let (file, cwd) = (file.clone(), root.cwd.clone());
                 let (store, preview) = (self.store.clone(), self.preview.clone());
                 let dots = "mods/vibest-files/ellipsis.svg";
-                menu_below(
-                    icon_button("files-more-actions", dots, "File actions", false, cx),
-                    move |menu, _, cx| file_actions(menu, &file, cwd.as_deref(), &store, &preview, cx),
-                )
-                .into_any_element()
+                menu_button("files-more-actions", dots, "File actions")
+                    .dropdown_menu(move |menu, _, cx| file_actions(menu, &file, cwd.as_deref(), &store, &preview, cx))
+                    .into_any_element()
             }
             None => icon_button("files-show-changes", "git-compare", "Show changes", false, cx)
                 .on_click(Store::on(&self.store, |store, cx| {

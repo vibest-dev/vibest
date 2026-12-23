@@ -102,6 +102,11 @@ fn markdown_shows_its_source_and_the_tree_hides(cx: &mut TestAppContext) {
     shows(cx, window, "files-md-Source");
     click(cx, window, "files-md-Source");
     shows(cx, window, "file-code");
+    click(cx, window, "files-more-actions");
+    frame(cx, window);
+    press(cx, window, "down");
+    press(cx, window, "enter");
+    shows(cx, window, "file-document");
     click(cx, window, "files-toggle-tree");
     until(cx, window, |window| window.try_find("file-src").is_none());
 }
