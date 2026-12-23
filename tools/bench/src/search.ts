@@ -17,6 +17,7 @@ const MESSAGE = 1_500
 const PROMPT_EVERY = 20
 const RUNS = 5
 const IDLE_MS = 75_000
+const STARTING_MS = 2_000
 const RARE = "error: ENOSPC while linking step 4711"
 
 const random = (() => {
@@ -66,19 +67,19 @@ const contentOf = (n: number, text: string, output: string) => {
       ]
 }
 
-const writeConversation = async (file: string, size: number, said: number) => {
+const writeConversation = async (i: number, file: string, size: number, said: number) => {
   const writer = Bun.file(file).writer()
   const output = Array.from({ length: Math.max(1, Math.round((1 - said) / said)) }, page).join("\n")
   let parent: string | null = null
 
   for (let written = 0, n = 0; written < size; n++) {
     const uuid = `u${n}`
-    const text = file.endsWith("/c7.jsonl") && n === 5 ? `${page()}\n${RARE}\n` : page()
+    const text = i === 7 && n === 5 ? `${page()}\n${RARE}\n` : page()
 
     const line: string = JSON.stringify({
       uuid,
       parentUuid: parent,
-      timestamp: new Date(Date.UTC(2026, 11, 1) + n * 1_000).toISOString(),
+      timestamp: new Date(Date.UTC(2026, 0, 1, i * 3) + n * 1_000).toISOString(),
       type: n % 2 === 0 ? "user" : "assistant",
       message: { content: contentOf(n, text, output) },
     })
@@ -98,9 +99,9 @@ const decodeAnswer = Schema.decodeUnknownSync(
 )
 
 const watch = (pid: number, socket: string) => {
+  const starting: Array<number> = []
   const pauses: Array<number> = []
   const began = performance.now()
-  let longest = { ms: 0, at: 0 }
   let memory = 0
   let on = true
 
@@ -111,10 +112,8 @@ const watch = (pid: number, socket: string) => {
       await answer.arrayBuffer()
 
       if (!answer.ok) throw new Error(`ping answered ${answer.status}`)
-      const ms = performance.now() - at
-      pauses.push(ms)
-
-      if (ms > longest.ms) longest = { ms, at: at - began }
+      const seen = at - began < STARTING_MS ? starting : pauses
+      seen.push(performance.now() - at)
       await Bun.sleep(5)
     }
   })()
@@ -131,7 +130,7 @@ const watch = (pid: number, socket: string) => {
     on = false
     await Promise.all([pinging, weighing])
 
-    return `longest_pause_ms=${longest.ms.toFixed(0)} longest_pause_at_s=${(longest.at / 1_000).toFixed(1)} pauses_over_50_ms=${pauses.filter((ms) => ms > 50).length} p99_pause_ms=${quantile(pauses, 99).toFixed(1)} most_memory_mb=${memory.toFixed(0)}`
+    return `longest_pause_while_starting_ms=${Math.max(...starting).toFixed(0)} longest_pause_after_ms=${Math.max(...pauses).toFixed(0)} pauses_over_50_ms=${pauses.filter((ms) => ms > 50).length} p99_pause_ms=${quantile(pauses, 99).toFixed(1)} most_memory_mb=${memory.toFixed(0)}`
   }
 }
 
@@ -150,8 +149,8 @@ await inWorld(SESSIONS, conversationOf, async ({ home, userHome, directory, env,
 
   await fs.mkdir(path.dirname(fileOf(0)), { recursive: true })
 
-  for (let i = 0; i < SESSIONS; i++) await writeConversation(fileOf(i), FILE, i === 0 ? SAID : 0.145)
-  await writeConversation(fileOf(0), LARGEST, SAID)
+  for (let i = 0; i < SESSIONS; i++) await writeConversation(i, fileOf(i), FILE, i === 0 ? SAID : 0.145)
+  await writeConversation(0, fileOf(0), LARGEST, SAID)
 
   const search = async (query: string) => {
     const at = performance.now()
@@ -170,7 +169,7 @@ await inWorld(SESSIONS, conversationOf, async ({ home, userHome, directory, env,
   await fs.writeFile(settings, '{ "search": false }')
   const without = watch(await start(), socket)
   await Bun.sleep(IDLE_MS)
-  console.log(`search_off ${await without()}`)
+  console.log(`search "switched off" ${await without()}`)
   await stop()
   await fs.rm(settings)
 
