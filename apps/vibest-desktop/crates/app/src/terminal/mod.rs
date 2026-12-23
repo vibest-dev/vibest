@@ -6,6 +6,10 @@ use std::borrow::Cow;
 use gpui_kit::App;
 use gpui_kit::component::Theme;
 
+use self::look::Look;
+use crate::settings::{self, Settings};
+use crate::style;
+
 #[rustfmt::skip]
 #[allow(clippy::all)]
 pub mod drag_paths;
@@ -27,13 +31,15 @@ pub mod vt;
 
 pub use view::{TerminalEvent, TerminalView};
 
-/// Loads the icon font, binds the terminal's keys, and keeps its colours in the mode Kit draws in.
+/// Loads the icon font, binds the terminal's keys, and lets it follow the window's colours and the person's settings.
 pub fn init(cx: &mut App) {
     cx.text_system()
         .add_fonts(vec![Cow::Borrowed(look::SYMBOLS_FONT_FILE)])
         .expect("the bundled icon font loads");
     keys::bind(cx);
-    look::set_dark(Theme::global(cx).is_dark());
-    cx.observe_global::<Theme>(|cx| look::set_dark(Theme::global(cx).is_dark()))
+    look::set_palette(style::palette(cx));
+    cx.observe_global::<Theme>(|cx| look::set_palette(style::palette(cx)))
+        .detach();
+    cx.observe_global::<Settings>(|cx| look::set(Look::from(settings::get(cx)), cx))
         .detach();
 }

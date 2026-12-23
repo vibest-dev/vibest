@@ -16,6 +16,7 @@ use gpui_kit::{
     point, px, size,
 };
 use serde_json::json;
+use vibest_desktop::settings;
 use vibest_desktop::terminal::look::{self, Look, OptionKey};
 use vibest_desktop::terminal::{self, TerminalView};
 use vibest_terminal::hc;
@@ -184,11 +185,7 @@ fn a_shown_terminal_takes_a_new_font_size_at_once(cx: &mut TestAppContext) {
     cx.simulate_resize(size(px(960.), px(640.)));
     cx.run_until_parked();
     let normal = grid(&core);
-    let large = Look {
-        font_size: 2. * Look::default().font_size,
-        ..Look::default()
-    };
-    cx.update(|_, cx| look::set(large, cx));
+    cx.update(|_, cx| settings::change(cx, |settings| settings.terminal_font_size *= 2.));
     cx.run_until_parked();
     let large = grid(&core);
     assert!(
