@@ -242,7 +242,7 @@ fn a_terminal_behind_the_full_panel_is_not_attached(cx: &mut TestAppContext) {
     }
     assert_eq!(asked(), 1, "nobody sees the second project's terminal");
 
-    click(cx, window, "panel-full");
+    click(cx, window, "panel-restore");
     until(cx, window, |_| asked() == 2);
     let attaches = attaches.lock().unwrap();
     assert_eq!(attaches[0].1, attaches[1].1, "both get the size of the same pane");
