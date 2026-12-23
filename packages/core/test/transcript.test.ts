@@ -102,23 +102,6 @@ describe("Transcript", () => {
       }).pipe(Effect.provide(transcript)),
   )
 
-  it.effect("since answers what follows a known message, that message first, and else the whole conversation", () =>
-    Effect.gen(function* () {
-      conversations.set("c1", ["one", "two", "three"])
-      state.conversation = "c1"
-      state.harness = "fake"
-      const service = yield* Transcript.Service
-
-      const since = (messageId: string | undefined) =>
-        Effect.map(service.since("ses_a", messageId), ({ messages, joined }) => [messages.length, joined])
-
-      assert.deepStrictEqual(yield* since(undefined), [3, false])
-      assert.deepStrictEqual(yield* since("c1:1"), [2, true])
-      assert.deepStrictEqual(yield* since("c1:7"), [3, false])
-      assert.deepStrictEqual(yield* since("c0:1"), [3, false])
-    }).pipe(Effect.provide(transcript)),
-  )
-
   it.effect("a new harness session id replaces the transcript: after answers its latest page, marked replaced", () =>
     Effect.gen(function* () {
       conversations.set("c1", ["old"])

@@ -22,7 +22,9 @@ const repoDir = path.resolve(cliDir, "../..")
 
 const GOARCH = { arm64: "arm64", x64: "amd64" } as const
 
-const ATTENTION_UI_WORKER = path.join(cliDir, "src/vibestd/attention-ui-worker.ts")
+const WORKERS = ["attention-ui-worker.ts", "search-index-worker.bun.ts"].map((name) =>
+  path.join(cliDir, "src/vibestd", name),
+)
 
 const webApp = path.join(repoDir, "apps/vibest-web")
 
@@ -221,7 +223,7 @@ const compileBinary = async (options: CompileOptions): Promise<number> => {
     PLATFORM_TARGETS.find((target) => target.bunTarget === options.target) ?? findTarget(detectPlatformTarget())!
 
   const result = await Bun.build({
-    entrypoints: [options.entry ?? path.join(cliDir, "src/main.ts"), ATTENTION_UI_WORKER],
+    entrypoints: [options.entry ?? path.join(cliDir, "src/main.ts"), ...WORKERS],
     naming: { entry: "[name].[ext]" },
     tsconfig: path.join(cliDir, "tsconfig.json"),
     plugins: [embeddedAssetsPlugin(options.archivePath), embeddedWebPlugin(options.webDir), irohAddonPlugin(platform)],

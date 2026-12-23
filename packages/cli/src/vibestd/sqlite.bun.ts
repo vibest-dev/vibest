@@ -1,50 +1,9 @@
-import fs from "node:fs"
-import fsPromises from "node:fs/promises"
-import url from "node:url"
-
-import { SqliteClient } from "@effect/sql-sqlite-bun"
-import { PRIVATE_FILE, SQL_NAMES } from "@vibest/core/database/database"
 import { knownMigrations } from "@vibest/core/database/migration"
 import { DatabaseOpenFailed, inspectSchema, SchemaMismatch } from "@vibest/core/database/schema.sql"
-import { SqliteFile } from "@vibest/plugin-builtins"
-import { messageOf } from "@vibest/schema/error"
 import { Effect, Layer, Predicate, Schedule } from "effect"
 import { SqlError } from "effect/sql"
 
-const sqliteLayer = (filename: string, readonly: boolean) =>
-  SqliteClient.layer({ filename, readonly, disableWAL: true, ...SQL_NAMES })
-
-const leavingNoFile = (filename: string) => `${url.pathToFileURL(filename).href}?immutable=1`
-
-export const sqliteFiles = Layer.succeed(SqliteFile.Service, (file) =>
-  Layer.suspend(() => {
-    const inUse = fs.existsSync(`${file}-wal`)
-
-    return SqliteClient.layer({ filename: inUse ? file : leavingNoFile(file), readonly: true, disableWAL: true })
-  }),
-)
-
-const privateDatabase = (filename: string) =>
-  Effect.tryPromise({
-    try: async () => {
-      if (process.platform === "win32") return
-
-      if (!fs.existsSync(filename)) fs.closeSync(fs.openSync(filename, "a", PRIVATE_FILE))
-      await fsPromises.chmod(filename, PRIVATE_FILE)
-
-      for (const suffix of ["-wal", "-shm"]) {
-        try {
-          await fsPromises.chmod(filename + suffix, PRIVATE_FILE)
-        } catch (error) {
-          if (!Predicate.hasProperty(error, "code") || error.code !== "ENOENT") throw error
-        }
-      }
-    },
-    catch: (e) => new DatabaseOpenFailed({ file: filename, message: messageOf(e) }),
-  })
-
-export const searchSqlite = (filename: string) =>
-  Layer.unwrap(Effect.as(privateDatabase(filename), sqliteLayer(filename, false)))
+import { privateDatabase, sqliteLayer } from "./sqlite-file.bun.ts"
 
 const INSPECT_RETRY = Schedule.spaced("10 millis").pipe(Schedule.upTo({ duration: "5 seconds" }))
 

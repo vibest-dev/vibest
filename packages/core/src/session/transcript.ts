@@ -14,13 +14,7 @@ export interface PageQuery {
   readonly limit: number
 }
 
-export interface Newer {
-  readonly messages: ReadonlyArray<T.Message>
-  readonly joined: boolean
-}
-
 export interface Interface {
-  readonly since: (sessionId: string, messageId: string | undefined) => Effect.Effect<Newer>
   readonly page: (sessionId: string, query: PageQuery) => Effect.Effect<T.Page, InvalidCursor>
   readonly part: (sessionId: string, ref: string) => Effect.Effect<T.PartContent, T.PartNotFound>
 }
@@ -97,20 +91,6 @@ export const layer = Layer.effect(
     })
 
     return Service.of({
-      since: Effect.fn("Transcript.since")(function* (sessionId, messageId) {
-        const { conversation } = yield* source(sessionId)
-
-        if (conversation === undefined) return { messages: [], joined: false }
-        const known = messageId === undefined ? undefined : parseRef(messageId)
-
-        if (known?.key === conversation.key) {
-          const tail = yield* conversation.read(known.at)
-
-          if (tail[0]?.id === messageId) return { messages: tail, joined: true }
-        }
-
-        return { messages: yield* conversation.read(0), joined: false }
-      }),
       page: Effect.fn("Transcript.page")(function* (sessionId, query) {
         const given = query.before ?? query.after
         const cursor = given === undefined ? undefined : parseRef(given)

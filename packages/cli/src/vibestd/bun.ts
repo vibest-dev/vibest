@@ -13,6 +13,7 @@ import { Mcp as CoreMcp } from "@vibest/core/mcp"
 import { Builtins, builtinsNode, Defaults, defaultsNode, pluginLoaderNode } from "@vibest/core/plugin"
 import { Processes } from "@vibest/core/runtime/processes"
 import { Runtimes } from "@vibest/core/runtime/registry"
+import { SearchIndex } from "@vibest/core/search/search-index"
 import { Mcp } from "@vibest/mcp/index"
 import { McpOAuthCallback } from "@vibest/mcp/oauth-callback"
 import * as McpOAuthCallbackNode from "@vibest/mcp/oauth-callback.node"
@@ -48,7 +49,8 @@ import { bind } from "./iroh.bun.ts"
 import { httpServer, services } from "./platform.bun.ts"
 import * as PluginLoaderBun from "./plugin-loader.bun.ts"
 import { processes } from "./processes.bun.ts"
-import { searchSqlite, sqlite } from "./sqlite.bun.ts"
+import * as SearchIndexWorker from "./search-index.bun.ts"
+import { sqlite } from "./sqlite.bun.ts"
 import { spawn } from "./ssh-spawn.bun.ts"
 import { webFiles } from "./web-files.ts"
 
@@ -70,15 +72,6 @@ export const replacements: LayerNode.Replacements = [
       name: "@vibest/cli/Sqlite",
       layer: Layer.unwrap(
         Effect.map(Layout, (layout) => Layer.succeed(PlatformNode.SqlClientLayer, sqlite(layout.database))),
-      ),
-      deps: [PlatformNode.layout],
-    }),
-  ),
-  PlatformNode.searchSqlLayer.replace(
-    LayerNode.make({
-      name: "@vibest/cli/SearchSqlite",
-      layer: Layer.unwrap(
-        Effect.map(Layout, (layout) => Layer.succeed(PlatformNode.SearchSqlLayer, searchSqlite(layout.searchDatabase))),
       ),
       deps: [PlatformNode.layout],
     }),
@@ -151,6 +144,9 @@ export const replacements: LayerNode.Replacements = [
   CoreMcp.node.replace(Mcp.node),
   CodeMode.hostNode.replace(Layer.succeed(CodeMode.Host, () => CodeModeRuntime.make())),
   AttentionUi.compilerNode.replace(AttentionUiWorker.layer),
+  SearchIndex.node.replace(
+    LayerNode.make({ service: SearchIndex.Service, layer: SearchIndexWorker.layer, deps: [PlatformNode.layout] }),
+  ),
   VibestApiTools.httpConnectorNode.replace(platformNode),
   CodeMode.builtinToolsNode.replace(VibestApiTools.node),
   HeapDump.snapshotNode.replace(

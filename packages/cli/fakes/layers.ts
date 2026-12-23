@@ -3,10 +3,13 @@ import { PlatformNode } from "@vibest/core/effect/platform"
 import { FakeGit } from "@vibest/core/fakes/fake-git"
 import { FakeProcesses } from "@vibest/core/fakes/fake-processes"
 import { memorySqlOnly, memorySqlite } from "@vibest/core/fakes/sqlite"
+import { Harnesses } from "@vibest/core/harness/registry"
 import { Builtins, builtinsNode } from "@vibest/core/plugin"
 import { PluginLoader, pluginLoaderNode } from "@vibest/core/plugin/sources"
 import { Projectors } from "@vibest/core/reactor"
 import { Processes } from "@vibest/core/runtime/processes"
+import { SearchIndex } from "@vibest/core/search/search-index"
+import { SearchStore } from "@vibest/core/search/store"
 import { Git } from "@vibest/core/worktree/git"
 import { FakeRuntime, type FakeRuntimeOptions } from "@vibest/plugin/fakes/fake-runtime"
 import { LayerNode } from "@vibest/util/layer-node"
@@ -54,9 +57,27 @@ const replayChecked = Layer.effectDiscard(
 
 export const checkedSqlite = replayChecked.pipe(Layer.provideMerge(memorySqlOnly))
 
+const searchSteps = Layer.effect(
+  SearchIndex.Steps,
+  Effect.map(Harnesses.Service, (harnesses) => (harness: string) => {
+    const transcript = harnesses.find(harness)?.transcript
+
+    return transcript && ((source, from) => Stream.fromEffect(transcript(source, from)))
+  }),
+)
+
+const searchIndex = LayerNode.make({
+  service: SearchIndex.Service,
+  layer: SearchIndex.layer.pipe(
+    Layer.provide([SearchStore.layer, searchSteps]),
+    Layer.provide(Layer.fresh(memorySqlOnly)),
+  ),
+  deps: [Harnesses.node],
+})
+
 export const base: LayerNode.Replacements = [
   PlatformNode.sqlClient.replace(checkedSqlite),
-  PlatformNode.searchSqlLayer.replace(Layer.succeed(PlatformNode.SearchSqlLayer, Layer.fresh(memorySqlOnly))),
+  SearchIndex.node.replace(searchIndex),
   Git.node.replace(fakeGit),
   builtinsNode.replace(Layer.succeed(Builtins, [])),
   pluginLoaderNode.replace(

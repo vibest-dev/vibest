@@ -29,13 +29,6 @@ export const sqlClient = LayerNode.make({
   deps: [sqlClientLayer],
 })
 
-export class SearchSqlLayer extends Context.Service<
-  SearchSqlLayer,
-  Layer.Layer<SqlClient.SqlClient, DatabaseOpenFailed | SqlError.SqlError>
->()("@vibest/SearchSqlLayer") {}
-
-export const searchSqlLayer = LayerNode.unbound(SearchSqlLayer)
-
 export const layout = LayerNode.unbound(Layout)
 export const httpClient = LayerNode.make({ service: HttpClient.HttpClient, layer: FetchHttpClient.layer, deps: [] })
 export const fetch = LayerNode.unbound(FetchHttpClient.Fetch)

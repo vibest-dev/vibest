@@ -1,26 +1,24 @@
 import { SessionId } from "@vibest/schema/id"
+import { Layout } from "@vibest/schema/layout"
 import type { Search as SearchSchema } from "@vibest/schema/search"
 import { SessionEvent } from "@vibest/schema/session-event"
 import { Text } from "@vibest/schema/text"
-import { Transcript as T } from "@vibest/schema/transcript"
 import { LayerNode } from "@vibest/util/layer-node"
-import { Context, Effect, Layer, Predicate, Ref, Semaphore } from "effect"
+import { Config as Env, Context, Effect, FileSystem, Layer, Ref } from "effect"
 
 import { Bus } from "./bus.ts"
+import { Config } from "./config.ts"
+import { PlatformNode } from "./effect/platform.ts"
 import { Identity } from "./identity.ts"
 import { Plugins } from "./plugin.ts"
 import { ProjectStore } from "./project/store.ts"
 import * as Reactor from "./reactor.ts"
-import { type Said, SearchStore } from "./search/store.ts"
-import { unwrapped } from "./session/replies.ts"
+import { SearchIndex } from "./search/search-index.ts"
 import { SessionStore } from "./session/store.ts"
-import { Transcript } from "./session/transcript.ts"
 
 export * as Search from "./search.ts"
 
 const SHOWN = 50
-
-const ROOM = 200
 
 export interface Answer {
   readonly data: ReadonlyArray<SearchSchema.Hit>
@@ -37,75 +35,62 @@ export const merged = (answers: ReadonlyArray<Answer>): Answer => ({
   unanswered: answers.flatMap((answer) => answer.unanswered),
 })
 
-const COMMAND_KEYS = ["command", "CommandLine"]
+export interface Interface {
+  readonly find: (query: string) => Effect.Effect<Answer>
+}
 
-const saidIn = (part: T.Part): ReadonlyArray<string> => {
-  switch (part.type) {
-    case "text":
-      return [unwrapped(part.text)]
-    case "dynamic-tool":
-      return [T.field(part.input, COMMAND_KEYS), part.state === "output-error" ? part.errorText : undefined].filter(
-        Predicate.isNotUndefined,
-      )
+export class Service extends Context.Service<Service, Interface>()("@vibest/Search") {}
+
+const switchedOff = Effect.gen(function* () {
+  const fs = yield* FileSystem.FileSystem
+  const layout = yield* Layout
+  const { id, name } = yield* Identity.Service
+
+  yield* Effect.forEach(["", "-wal", "-shm"], (suffix) =>
+    Effect.ignore(fs.remove(`${layout.searchDatabase}${suffix}`, { force: true })),
+  )
+
+  const answer: Answer = {
+    data: [],
+    unread: 0,
+    unanswered: [{ environmentId: id, name, message: `the search is switched off in ${layout.config} on ${name}` }],
   }
 
-  return []
-}
+  return Service.of({ find: () => Effect.succeed(answer) })
+})
 
-const speakerOf = ({ role, parts }: T.Message): SearchSchema.Speaker => {
-  if (role === "assistant") return "agent"
-  const text = parts.find((part) => part.type === "text")?.text ?? ""
-
-  return text.startsWith("<vibest-agent-message>") ? "session" : text.startsWith("<vibest-message>") ? "vibest" : "user"
-}
-
-const saidOf = (messages: ReadonlyArray<T.Message>): ReadonlyArray<Said> => {
-  let saidAt = 0
-
-  return messages.map((message) => {
-    saidAt = message.metadata.time ?? saidAt
-
-    return {
-      messageId: message.id,
-      saidBy: speakerOf(message),
-      saidAt,
-      text: message.parts.flatMap(saidIn).join("\n"),
-    }
-  })
-}
-
-const linesAround = (text: string, query: string) =>
-  Text.around(text, Math.max(0, text.toLowerCase().indexOf(query.toLowerCase())), query.length, ROOM)
-
-export const make = Effect.gen(function* () {
-  const store = yield* SearchStore.Service
-  const transcript = yield* Transcript.Service
+const switchedOn = Effect.gen(function* () {
+  const index = yield* SearchIndex.Service
   const sessionStore = yield* SessionStore.Service
   const projectStore = yield* ProjectStore.Service
   const plugins = yield* Plugins.Service
   const self = yield* Identity.Service
   const reactor = yield* Reactor.make
-  const lock = yield* Semaphore.make(1)
-
-  const known = new Set(yield* store.sessions)
+  const userHome = yield* Env.String("HOME").pipe(Env.withDefault(""))
   const ids = yield* sessionStore.newestSessions
-  const fresh = ids.filter((id) => !known.has(id))
-  const unread = yield* Ref.make(fresh.length)
+  const unread = yield* Ref.make(ids.length)
 
   const read = Effect.fn("Search.read")(function* (sessionId: string) {
-    const last = yield* store.last(sessionId)
-    const { messages, joined } = yield* transcript.since(sessionId, last?.messageId)
+    const row = yield* sessionStore.sessionIdentity(sessionId)
+    const { harness, directory, harnessSessionId = null } = row ?? {}
 
-    yield* store.replace(sessionId, joined && last !== undefined ? last.id : 0, saidOf(messages))
-  }, lock.withPermits(1))
+    yield* index.read(
+      sessionId,
+      harness === undefined || directory === undefined || harnessSessionId === null
+        ? undefined
+        : { harness, userHome, directory, harnessSessionId },
+    )
+  })
 
   const readAll = Effect.gen(function* () {
+    const known = new Set(yield* index.known(ids))
+    const fresh = ids.filter((id) => !known.has(id))
+    yield* Ref.set(unread, fresh.length)
+
     for (const id of [...fresh, ...ids.filter((id) => known.has(id))]) {
-      const [took] = yield* Effect.timed(Reactor.logFailure(`read ${id} for search`)(read(id)))
+      yield* Reactor.logFailure(`read ${id} for search`)(read(id))
 
       if (!known.has(id)) yield* Ref.update(unread, (left) => left - 1)
-
-      yield* Effect.sleep(took)
     }
   })
 
@@ -121,9 +106,9 @@ export const make = Effect.gen(function* () {
   )
   yield* Effect.forkIn(Effect.andThen(plugins.settled, readAll), yield* Effect.scope)
 
-  return {
+  return Service.of({
     find: Effect.fn("Search.find")(function* (query: string) {
-      const found = yield* store.newest(query, SHOWN)
+      const found = yield* index.newest(query, SHOWN)
 
       const data = yield* Effect.forEach(found, ({ sessionId, messageId, saidBy, saidAt, text }) =>
         Effect.gen(function* () {
@@ -141,7 +126,7 @@ export const make = Effect.gen(function* () {
               messageId,
               saidBy,
               saidAt,
-              text: linesAround(text, query),
+              text,
             },
           ]
         }),
@@ -149,21 +134,26 @@ export const make = Effect.gen(function* () {
 
       return { data: data.flat(), unread: yield* Ref.get(unread), unanswered: [] } satisfies Answer
     }),
-  }
+  })
 })
 
-export type Interface = Effect.Success<typeof make>
+export const layer = Layer.effect(
+  Service,
+  Effect.gen(function* () {
+    const { search } = yield* (yield* Config.Service).current
 
-export class Service extends Context.Service<Service, Interface>()("@vibest/Search") {}
-
-export const layer = Layer.effect(Service, make)
+    return yield* search ? switchedOn : switchedOff
+  }),
+)
 
 export const node = LayerNode.make({
   service: Service,
   layer,
   deps: [
-    SearchStore.node,
-    Transcript.node,
+    SearchIndex.node,
+    Config.node,
+    PlatformNode.fileSystem,
+    PlatformNode.layout,
     SessionStore.node,
     ProjectStore.node,
     Plugins.node,
