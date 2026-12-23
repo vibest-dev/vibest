@@ -331,7 +331,8 @@ pub(super) fn code(key: &str, before: impl IntoIterator<Item = Div>, text: &str,
         .text_size(scaled(CODE))
         .line_height(scaled(CODE_LINE))
         .children(before)
-        .when(!text.is_empty(), |el| el.child(text.to_string()));
+        .when(!text.is_empty(), |el| el.child(text.to_string()))
+        .test_support();
     framed(p).child(shown).into_any_element()
 }
 
