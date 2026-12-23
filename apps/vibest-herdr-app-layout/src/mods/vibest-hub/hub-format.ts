@@ -8,6 +8,7 @@ import {
   type SessionRef,
   type SessionReply,
 } from "@vibest/state/vibest-model"
+import cronstrue from "cronstrue"
 
 import { sessionName } from "../../shared/control-name.ts"
 import type { HubAutomation } from "../../shared/hub-data.ts"
@@ -30,10 +31,22 @@ export const durationText = (every: string): string => {
   return `${match[1]} ${unit}${match[1] === "1" ? "" : "s"}`
 }
 
+const DAILY_TIMES = /^At [\d:, and]+$/
+
+const cronLabel = (cron: string): string => {
+  try {
+    const text = cronstrue.toString(cron, { use24HourTimeFormat: true })
+
+    return DAILY_TIMES.test(text) ? `${text}, every day` : text
+  } catch {
+    return `Cron ${cron}`
+  }
+}
+
 export const triggerLabel = (trigger: typeof Automation.Trigger.Encoded): string => {
   if (trigger.type === "every") return `Every ${durationText(trigger.every)}`
 
-  if (trigger.type === "cron") return `Cron ${trigger.cron}`
+  if (trigger.type === "cron") return cronLabel(trigger.cron)
 
   if (trigger.type === "at") return `At ${trigger.at.replace("T", " ")}`
 

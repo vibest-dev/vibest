@@ -40,3 +40,6 @@ allowBuilds:
   # Transitive dependencies of @earendil-works/pi-coding-agent, which @vibest/harness-pi only uses for types: their scripts are not needed.
   "@google/genai": false
   protobufjs: false
+# herdr-app freezes the built-in prototypes, so a plain `x.toString = ...` throws there and the mod does not load.
+patchedDependencies:
+  cronstrue@3.71.0: patches/cronstrue@3.71.0.patch

@@ -733,6 +733,7 @@ export default class Hub extends View {
 
     const when = [
       `${triggerLabel(automation.trigger)} · ${automation.timeZone}`,
+      automation.trigger.type === "cron" ? `Cron ${automation.trigger.cron}` : null,
       automation.status === "active" && !disconnected
         ? `${automation.retryAt === undefined ? "Next run" : "Next retry"} ${nextRun(automation, now)}`
         : null,

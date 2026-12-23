@@ -135,7 +135,10 @@ describe("triggerLabel", () => {
   it("names each trigger the way a person says it", () => {
     expect(triggerLabel({ type: "every", every: "5m" })).toBe("Every 5 minutes")
     expect(triggerLabel({ type: "every", every: "2 hours" })).toBe("Every 2 hours")
-    expect(triggerLabel({ type: "cron", cron: "0 9 * * 1" })).toBe("Cron 0 9 * * 1")
+    expect(triggerLabel({ type: "cron", cron: "0 9 * * 1" })).toBe("At 09:00, only on Monday")
+    expect(triggerLabel({ type: "cron", cron: "0 9,18 * * *" })).toBe("At 09:00 and 18:00, every day")
+    expect(triggerLabel({ type: "cron", cron: "*/5 * * * *" })).toBe("Every 5 minutes")
+    expect(triggerLabel({ type: "cron", cron: "not cron" })).toBe("Cron not cron")
     expect(triggerLabel({ type: "at", at: "2026-10-27T09:00" })).toBe("At 2026-10-27 09:00")
     expect(triggerLabel({ type: "event", server: "github", event: "push" })).toBe("On github push")
   })
