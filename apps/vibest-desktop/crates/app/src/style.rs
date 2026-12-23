@@ -23,6 +23,9 @@ pub const MONO: &str = "Geist Mono";
 /// font by name.
 pub const MONO_FILE: &[u8] = include_bytes!("../assets/fonts/GeistMono-Medium.ttf");
 
+/// The text of a file and of its changes, as large as a terminal's usual text.
+pub const TERMINAL: f32 = 14.;
+
 /// The text size GPUI counts a rem as, without zoom.
 const REM: f32 = 16.;
 /// The size of code in a text, Kit's own.
