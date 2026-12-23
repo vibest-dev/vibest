@@ -79,7 +79,9 @@ struct ProjectPulls {
 /// The changes of a pull request.
 enum Patch {
     Unread,
-    Reading(Task<()>),
+    Reading {
+        _task: Task<()>,
+    },
     Read(Entity<DiffState>),
     /// GitHub gave none, and the files are listed.
     Missing,

@@ -7,7 +7,7 @@ use gpui_kit::component::{WindowExt as _, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
     App, AppContext as _, Bounds, Context, Image, InteractiveElement as _, IntoElement, MouseButton, MouseDownEvent,
-    MouseMoveEvent, ParentElement as _, PinchEvent, Pixels, Render, ScrollWheelEvent, SharedString,
+    MouseMoveEvent, ParentElement as _, PinchEvent, Pixels, Render, ScrollEvent, SharedString,
     StatefulInteractiveElement as _, Styled as _, Window, div, img, px,
 };
 use vibest_state::zoom::{Canvas, FIT, Point, Size, Zoomed, fit_in};
@@ -109,7 +109,7 @@ impl ImageWindow {
         }
     }
 
-    fn wheel(&mut self, event: &ScrollWheelEvent, window: &mut Window, cx: &mut Context<Self>) {
+    fn wheel(&mut self, event: &ScrollEvent, window: &mut Window, cx: &mut Context<Self>) {
         let delta = event.delta.pixel_delta(window.line_height());
         if event.modifiers.platform || event.modifiers.control {
             let factor = (f32::from(delta.y) * WHEEL).exp();
@@ -218,7 +218,7 @@ impl Render for ImageWindow {
                 .overflow_hidden()
                 .when(zoom > 1., |canvas| canvas.cursor_grab())
                 .on_prepaint(move |bounds, _, cx| this.update(cx, |this, cx| this.placed(bounds, cx)))
-                .on_scroll_wheel(cx.listener(|this, event, window, cx| this.wheel(event, window, cx)))
+                .on_scroll(cx.listener(|this, event, window, cx| this.wheel(event, window, cx)))
                 .on_pinch(cx.listener(|this, event: &PinchEvent, _, cx| {
                     this.zoom(1. + event.delta, Some(this.local(event.position)), cx);
                 }))
