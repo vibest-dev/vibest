@@ -7,6 +7,7 @@ import type {
   InputEvent,
   InputEventResult,
   MessageStartEvent,
+  MessageUpdateEvent,
   ProjectTrustContext,
   ProjectTrustEvent,
   ProjectTrustEventResult,
@@ -33,6 +34,7 @@ interface Events {
   readonly input: { readonly event: InputEvent; readonly result: InputEventResult | void }
   readonly tool_call: { readonly event: ToolCallEvent; readonly result: ToolCallEventResult | undefined }
   readonly message_start: { readonly event: MessageStartEvent; readonly result: void }
+  readonly message_update: { readonly event: MessageUpdateEvent; readonly result: void }
   readonly agent_end: { readonly event: AgentEndEvent; readonly result: void }
   readonly agent_settled: { readonly event: AgentSettledEvent; readonly result: void }
 }
@@ -53,6 +55,7 @@ const registrars = (api: Pick<ExtensionAPI, "on">): Registrars => ({
   input: (handler) => api.on("input", handler),
   tool_call: (handler) => api.on("tool_call", handler),
   message_start: (handler) => api.on("message_start", handler),
+  message_update: (handler) => api.on("message_update", handler),
   agent_end: (handler) => api.on("agent_end", handler),
   agent_settled: (handler) => api.on("agent_settled", handler),
 })

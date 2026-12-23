@@ -1,4 +1,5 @@
 import { hookRoute, isTaken, sessionHeaders, TAKE_ROUTE, WAIT_ROUTE } from "@vibest/protocol/protocol"
+import { liveText } from "@vibest/schema/live-text"
 import { formatDelivery, type Taken } from "@vibest/schema/session"
 import type { EngineInterface, On, Register, ToolCallInput } from "claude-code"
 import * as Predicate from "effect/Predicate"
@@ -129,6 +130,7 @@ export function register(on: On) {
   let lastSent = ""
   const steers = new WeakSet<Taken>()
   const asked = new Map<string, { readonly tool_name: string; readonly tool_input: unknown }>()
+  let live: ReturnType<typeof liveText> | undefined
   let initialPending: number | undefined
   let launchOpen = true
   let turnSeen = false
@@ -402,6 +404,16 @@ export function register(on: On) {
     void report(host, hookRoute("claude", "request"), { type: "settled", ...call })
   }
 
+  const liveFrom = (host: Host) =>
+    liveText(
+      async (written) => {
+        const { body } = await post(host, hookRoute("claude", "live"), written, REPORT_TRY_MS)
+
+        return { watched: member(body, "watched") === true }
+      },
+      (ms, wake) => void host.after(ms, wake),
+    )
+
   const keep = (line: string, taken: Taken) => {
     const list = full.get(line)
 
@@ -465,6 +477,25 @@ export function register(on: On) {
     return next(e)
   })
 
+  on("turn.step", async function* ($, event, next) {
+    const host = nativeHost($)
+
+    const written =
+      event.agentId === undefined && (await host.env("VIBEST_SESSION_ID")) ? (live ??= liveFrom(host)) : undefined
+
+    written?.clear()
+    const stream = next(event)
+
+    for await (const chunk of stream) {
+      if (chunk.kind === "text") written?.add("text", chunk.index, chunk.text)
+      else if (chunk.kind === "thinking") written?.add("reasoning", chunk.index, chunk.text)
+
+      yield chunk
+    }
+
+    return await stream.result
+  })
+
   on("ui.render", { component: "AbovePrompt" }, async ($, e, next) => {
     const batch = queue[0]
     const steer = batch !== undefined && steers.has(batch)
@@ -512,6 +543,7 @@ export function register(on: On) {
       const host = nativeHost($)
       const who = await identity(host).catch(() => undefined)
       running = undefined
+      live?.clear()
 
       if (interruptFor === bound) interruptFor = undefined
       queued.splice(
@@ -649,6 +681,8 @@ export function register(on: On) {
 
     if (!(await host.env("VIBEST_SESSION_ID"))) return next(event)
     const body = { tool_name: event.tool, tool_input: toolInput(event), cwd: await host.cwd() }
+
+    if (event.agentId === undefined) live?.clear()
 
     for (let n = 0; ; n++) {
       try {
