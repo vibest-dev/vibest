@@ -168,9 +168,9 @@ with the longest waiting first. A session waits since its oldest open question. 
 question can wait. A question that no session asks opens in Attention. What is on a machine that is not connected is
 left out, since it takes no answer. When nothing needs you a message says so.
 
-When an agent needs you or has finished, a sound plays and a message in the corner names it; a click opens its session.
-There is neither for a session you are looking at, nor for an agent that another agent started. A session behind a page
-over the whole window counts as one you do not see.
+When an agent needs you or has finished, a sound plays and a message in the corner names it; a click opens its session,
+and closes a look into another one. There is neither for a session you are looking at, nor for an agent that another
+agent started. A session behind a page over the whole window counts as one you do not see.
 
 ## Machines
 

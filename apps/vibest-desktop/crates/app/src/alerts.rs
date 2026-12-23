@@ -92,7 +92,9 @@ fn toast(news: News, session: &Session, store: &Entity<Store>, cx: &App) -> Noti
         News::Finished => Notification::success(project).title(format!("{name} finished")),
     };
     let store = store.clone();
-    toast.on_click(move |_, _, cx| {
+    toast.on_click(move |_, window, cx| {
+        // A look into another session would lie over it.
+        window.close_all_dialogs(cx);
         store.update(cx, |store, cx| store.open_session(&environment_id, &session_id, cx));
     })
 }
