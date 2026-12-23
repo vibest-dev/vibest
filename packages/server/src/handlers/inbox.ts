@@ -33,7 +33,7 @@ export const InboxHandler = HttpApiBuilder.group(VibestApi, "server.inbox", (han
 
           return {
             ready: false,
-            ...("interrupt" in waited ? { interruptExecutionId: waited.interrupt } : { control: waited.control }),
+            ...("interrupt" in waited ? { interruptExecutionId: waited.interrupt } : { controls: waited.controls }),
           }
         }),
       )

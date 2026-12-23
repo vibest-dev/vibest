@@ -1,53 +1,166 @@
 import { assert } from "@effect/vitest"
 import { asCli, asSession, client, failureTag, test } from "@vibest/cli/fakes/rpc-helpers"
-import { runWorking } from "@vibest/cli/fakes/sessions-helpers"
+import { nextProcess, runWorking } from "@vibest/cli/fakes/sessions-helpers"
 import { withHeaders } from "@vibest/client/unix-http"
 import { HARNESSES, PI } from "@vibest/core/fakes/harnesses"
+import { until } from "@vibest/core/fakes/observe"
 import { makeRepository } from "@vibest/core/fakes/repository"
+import { Inbox } from "@vibest/core/inbox"
+import { SessionStore } from "@vibest/core/session/store"
 import { sessionHeaders } from "@vibest/protocol/protocol"
 import type { Chat } from "@vibest/schema/chat"
-import { Effect } from "effect"
+import { Effect, Fiber } from "effect"
+import { TestClock } from "effect/testing"
 
 const FACTS: Chat.Facts = {
-  model: { provider: "zai", model: "glm-5.4" },
+  model: { provider: null, model: "fake-model" },
   effort: "high",
   efforts: ["low", "high"],
   context: { tokens: 4200, window: 200_000 },
-  commands: [{ name: "compact", description: "Compact the conversation" }],
+  commands: [{ name: "review", description: "Review the change" }],
+  terminalCommands: ["quit"],
 }
 
-test(
-  "the person sees what the harness runs with and changes it: the harness gets each change once, and one it does not offer is refused",
-  Effect.gen(function* () {
-    const repo = yield* makeRepository
-    const { id } = yield* runWorking(repo)
-    const api = yield* client
-    const user = (yield* asCli(api, repo))["server.session"]
-    const params = { sessionId: id }
-    const read = user["experimental.session.chat"]({ params })
-    const change = (payload: Chat.Control) => user["experimental.session.control"]({ params, payload })
-    const headers = sessionHeaders({ sessionId: id })
+const LOW = { type: "effort", effort: "low" } as const
 
-    assert.deepInclude(yield* read, { context: null, commands: [], changes: null })
+const REVIEW = { type: "command", name: "review", args: "the plan" } as const
+
+const chatting = Effect.gen(function* () {
+  const repo = yield* makeRepository
+  const { id } = yield* runWorking(repo)
+  const sessionStore = yield* SessionStore.Service
+  const inbox = yield* Inbox.Service
+  const api = yield* client
+  const user = (yield* asCli(api, repo))["server.session"]
+  const params = { sessionId: id }
+  const process = (yield* sessionStore.currentProcessId(id))!
+
+  const report = (payload: Chat.Report, from = process) =>
+    withHeaders(
+      api["server.hook"]["hook.chat"]({ params: { harness: "pi" }, payload }),
+      sessionHeaders({ sessionId: id, process: String(from) }),
+    )
+
+  const endTurn = Effect.gen(function* () {
+    const execution = (yield* sessionStore.openExecution(id))!
+    yield* sessionStore.closeExecution(id, execution, "completed", {})
+  })
+
+  return {
+    api,
+    id,
+    inbox,
+    process,
+    report,
+    endTurn,
+    read: user["experimental.session.chat"]({ params }),
+    change: (payload: Chat.Control) => user["experimental.session.control"]({ params, payload }),
+  }
+})
+
+const options = { harnesses: [{ ...PI, changes: "session" as const }, ...HARNESSES.filter(({ id }) => id !== "pi")] }
+
+test(
+  "the person sees what the harness runs with, changes it, and learns what became of the change",
+  Effect.gen(function* () {
+    const { api, id, inbox, process, report, read, change } = yield* chatting
+
+    assert.deepInclude(yield* read, { context: null, commands: [], changes: null, controls: [] })
     assert.strictEqual(
-      failureTag(yield* Effect.exit(change({ type: "effort", effort: "low" }))),
+      failureTag(yield* Effect.exit(change(LOW))),
       "ControlNotOffered",
       "the harness has reported nothing",
     )
 
-    yield* withHeaders(api["server.hook"]["hook.chat"]({ params: { harness: "pi" }, payload: FACTS }), headers)
-    assert.deepStrictEqual(yield* read, { ...FACTS, changes: "session" })
-    assert.strictEqual(failureTag(yield* Effect.exit(change({ type: "effort", effort: "max" }))), "ControlNotOffered")
+    yield* report(FACTS)
+    assert.deepStrictEqual(yield* read, { ...FACTS, efforts: ["low", "high"], changes: "session", controls: [] })
 
-    const compact = { type: "command", name: "compact", args: "keep the plan" } as const
-    yield* change({ type: "effort", effort: "low" })
-    yield* change(compact)
-    const wait = withHeaders(api["server.inbox"]["inbox.wait"](), headers)
-    assert.deepStrictEqual(yield* wait, { ready: false, control: { type: "effort", effort: "low" } })
-    assert.deepStrictEqual(yield* wait, { ready: false, control: compact })
+    for (const refused of [
+      { type: "effort", effort: "max" },
+      { type: "model", provider: null, model: "not-listed" },
+      { type: "command", name: "quit", args: "" },
+    ] as const)
+      assert.strictEqual(failureTag(yield* Effect.exit(change(refused))), "ControlNotOffered")
+
+    const effort = yield* change(LOW)
+    const model = yield* change({ type: "model", provider: null, model: "fake-strong" })
+    assert.deepStrictEqual([effort.state, model.state], ["waiting", "waiting"])
+    assert.deepStrictEqual(yield* inbox.wait(id, process), {
+      controls: [effort, model].map((asked) => ({ id: asked.id, control: asked.control })),
+    })
+
+    yield* report({ ...FACTS, effort: "low", outcome: { id: effort.id, state: "done", text: null } })
+    yield* report({ ...FACTS, effort: "low", outcome: { id: model.id, state: "failed", text: "No key" } })
+    assert.deepInclude(yield* read, {
+      model: FACTS.model,
+      effort: "low",
+      controls: [
+        { ...effort, state: "done" },
+        { ...model, state: "failed", text: "No key" },
+      ],
+    })
 
     const agent = (yield* asSession(api, id))["server.session"]
-    assert.strictEqual(failureTag(yield* Effect.exit(agent["experimental.session.chat"]({ params }))), "Forbidden")
+    assert.strictEqual(
+      failureTag(yield* Effect.exit(agent["experimental.session.chat"]({ params: { sessionId: id } }))),
+      "Forbidden",
+    )
   }),
-  { harnesses: [{ ...PI, changes: "session" }, ...HARNESSES.filter((harness) => harness.id !== "pi")] },
+  options,
+)
+
+test(
+  "a change belongs to the process it was asked of: the session's next start gets nothing of it",
+  Effect.gen(function* () {
+    const { id, inbox, process, report, read, change } = yield* chatting
+    yield* report(FACTS)
+    yield* change(LOW)
+    const next = yield* nextProcess(id)
+
+    const held = yield* Effect.forkChild(inbox.wait(id, next))
+    yield* TestClock.adjust("1 second")
+    assert.isUndefined(held.pollUnsafe())
+    yield* Fiber.interrupt(held)
+
+    yield* report(FACTS, process)
+    assert.deepInclude(yield* read, { changes: null, controls: [] }, "the ended process says nothing about this one")
+    yield* report(FACTS, next)
+    assert.deepInclude(yield* read, { changes: "session", controls: [] })
+  }),
+  options,
+)
+
+test(
+  "a command waits until the turn has ended, and a change that nobody takes has failed",
+  Effect.gen(function* () {
+    const { id, inbox, process, report, endTurn, read, change } = yield* chatting
+    yield* report(FACTS)
+    const review = yield* change(REVIEW)
+
+    const held = yield* Effect.forkChild(inbox.wait(id, process))
+    yield* TestClock.adjust("20 seconds")
+    assert.isUndefined(held.pollUnsafe())
+    assert.deepInclude(yield* read, { controls: [review] })
+    yield* endTurn
+    assert.deepStrictEqual(yield* Fiber.join(held), { controls: [{ id: review.id, control: REVIEW }] })
+
+    const low = yield* change(LOW)
+    yield* TestClock.adjust("11 seconds")
+
+    const { controls } = yield* until(read, (chat) => chat.controls.some(({ state }) => state === "failed"))
+    assert.deepStrictEqual(controls, [review, { ...low, state: "failed", text: "The agent did not take it" }])
+  }),
+  options,
+)
+
+test(
+  "the efforts of a harness that does not report them are those of the model in use, and none when it is not listed",
+  Effect.gen(function* () {
+    const { report, read } = yield* chatting
+    yield* report({ ...FACTS, efforts: null, model: { provider: null, model: "fake-strong-1" } })
+    assert.deepInclude(yield* read, { efforts: ["low", "max"], model: { provider: null, model: "fake-strong" } })
+    yield* report({ ...FACTS, efforts: null, model: { provider: null, model: "custom" } })
+    assert.deepInclude(yield* read, { efforts: [], model: { provider: null, model: "custom" } })
+  }),
+  options,
 )

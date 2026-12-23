@@ -217,7 +217,7 @@ describe("vibest.sock access and endpoint coverage", () => {
           "hook.chat",
           c["server.hook"]["hook.chat"]({
             params: { harness: "pi" },
-            payload: { model: null, effort: null, efforts: [], context: null, commands: [] },
+            payload: { model: null, effort: null, efforts: [], context: null, commands: [], terminalCommands: [] },
           }),
         ],
         ["hook.request", c["server.hook"]["hook.request"]({ params: { harness: "pi" }, payload: "{}" })],

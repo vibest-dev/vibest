@@ -217,7 +217,7 @@ export const Accepted = Schema.Struct({ executionId: Schema.Number })
 export const InboxSignal = Schema.Union([
   Schema.Struct({
     type: Schema.tag("wake"),
-    controls: Schema.optionalKey(Schema.Array(Chat.Control)).annotate({
+    controls: Schema.optionalKey(Schema.Array(Chat.Order)).annotate({
       description: "What the person changed in the chat, to do before the next take",
     }),
   }),
@@ -239,7 +239,7 @@ export const InboxTakeInput = Schema.Struct({
 export const InboxWaited = Schema.Struct({
   ready: Schema.Boolean,
   interruptExecutionId: Schema.optionalKey(Schema.Number),
-  control: Schema.optionalKey(Chat.Control),
+  controls: Schema.optionalKey(Schema.Array(Chat.Order)),
 })
 
 export type HarnessId = string

@@ -64,7 +64,7 @@ const endpoints = HttpApiGroup.make("server.hook").add(
     ),
   HttpApiEndpoint.post("hook.chat", "/api/hook/:harness/chat", {
     params: Schema.Struct({ harness: Schema.String }),
-    payload: Chat.Facts,
+    payload: Chat.Report,
     success: HttpApiSchema.NoContent,
     error: [Forbidden, HarnessUnavailable],
   })
@@ -72,7 +72,7 @@ const endpoints = HttpApiGroup.make("server.hook").add(
     .middleware(CallerMiddleware)
     .middleware(ProtocolMiddleware)
     .pipe(
-      described("Report the model, effort, context and commands of the running harness", "session", {
+      described("Report what the harness runs with, and what became of a change asked of it", "session", {
         here: "process",
         raw: false,
       }),

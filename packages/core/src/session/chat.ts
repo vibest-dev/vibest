@@ -1,39 +1,35 @@
 import { Chat } from "@vibest/schema/chat"
 import { Session, type SessionNotFound } from "@vibest/schema/session"
 import { LayerNode } from "@vibest/util/layer-node"
-import { Context, Effect, Layer, Schema } from "effect"
+import { Clock, Context, Effect, Layer, Schema } from "effect"
 
 import { Bus } from "../bus.ts"
 import { harnessIdOf, type SessionRow } from "../database/rows.ts"
+import { PlatformNode } from "../effect/platform.ts"
+import { Harness } from "../harness.ts"
 import { Harnesses } from "../harness/registry.ts"
+import { identifierSequence } from "../identifier.ts"
 import { Inbox } from "../inbox.ts"
 import { requireSession, SessionStore } from "./store.ts"
 
 export * as SessionChat from "./chat.ts"
 
 export interface Interface {
-  readonly report: (id: Session.Id, facts: Chat.Facts) => Effect.Effect<void>
+  readonly report: (id: Session.Id, process: number | undefined, report: Chat.Report) => Effect.Effect<void>
   readonly read: (id: Session.Id) => Effect.Effect<Chat.Info, SessionNotFound>
   readonly control: (
     id: Session.Id,
     control: Chat.Control,
-  ) => Effect.Effect<void, SessionNotFound | Chat.ControlNotOffered>
+  ) => Effect.Effect<Chat.Asked, SessionNotFound | Chat.ControlNotOffered>
 }
 
 export class Service extends Context.Service<Service, Interface>()("@vibest/SessionChat") {}
 
-const same = Schema.toEquivalence(Chat.Facts)
+const Known = Schema.Struct({ process: Schema.Number, facts: Chat.Facts, controls: Schema.Array(Chat.Asked) })
 
-const offers = (chat: Chat.Info, control: Chat.Control) => {
-  switch (control.type) {
-    case "model":
-      return chat.changes !== null
-    case "effort":
-      return chat.changes !== null && chat.efforts.includes(control.effort)
-    case "command":
-      return chat.commands.some(({ name }) => name === control.name)
-  }
-}
+type Known = typeof Known.Type
+
+const same = Schema.toEquivalence(Known)
 
 export const layer = Layer.effect(
   Service,
@@ -41,41 +37,121 @@ export const layer = Layer.effect(
     const bus = yield* Bus.Service
     const sessionStore = yield* SessionStore.Service
     const harnesses = yield* Harnesses.Service
+    const harness = yield* Harness.Service
     const inbox = yield* Inbox.Service
-    const reported = new Map<string, { readonly process: number; readonly facts: Chat.Facts }>()
+    const scope = yield* Effect.scope
+    const nextId = yield* identifierSequence("ascending")
+    const reported = new Map<string, Known>()
 
-    const chatOf = (session: SessionRow): Chat.Info => {
-      const known = reported.get(session.id)
-      const { process } = session
+    const knownOf = ({ id, process }: SessionRow) => {
+      const known = reported.get(id)
 
-      if (process !== null && process.endedAt === null && process.id === known?.process)
-        return { ...known.facts, changes: harnesses.find(harnessIdOf(session))?.changes ?? null }
-
-      return {
-        model: process === null || process.model === null ? null : { provider: process.provider, model: process.model },
-        effort: null,
-        efforts: [],
-        context: null,
-        commands: [],
-        changes: null,
-      }
+      return process !== null && process.endedAt === null && process.id === known?.process ? known : undefined
     }
 
-    const read = Effect.fn("SessionChat.read")((id: Session.Id) => Effect.map(requireSession(sessionStore, id), chatOf))
+    const listed = (session: SessionRow) =>
+      Effect.map(harness.models(harnessIdOf(session), session.process?.provider ?? null), ({ models }) => models)
+
+    const keep = (id: Session.Id, next: Known) =>
+      Effect.suspend(() => {
+        const before = reported.get(id)
+
+        if (before !== undefined && same(before, next)) return Effect.void
+        reported.set(id, next)
+
+        return bus.publish(Session.Event.ChatChanged, { sessionId: id })
+      })
+
+    const ended = (known: Known, outcome: Chat.Report["outcome"]) =>
+      known.controls.map((asked) => (asked.id === outcome?.id ? { ...asked, ...outcome } : asked))
+
+    const chatOf = Effect.fn("SessionChat.chatOf")(function* (session: SessionRow) {
+      const known = knownOf(session)
+      const { process } = session
+
+      if (known === undefined)
+        return {
+          model:
+            process === null || process.model === null ? null : { provider: process.provider, model: process.model },
+          effort: null,
+          efforts: [],
+          context: null,
+          commands: [],
+          terminalCommands: [],
+          changes: null,
+          controls: [],
+        } satisfies Chat.Info
+
+      const { facts, controls } = known
+      const used = facts.model?.model
+
+      const entry =
+        facts.efforts !== null || used === undefined
+          ? undefined
+          : (yield* listed(session)).find(({ model, resolved }) => [model, resolved].includes(used))
+
+      return {
+        ...facts,
+        model: entry === undefined ? facts.model : { provider: entry.provider, model: entry.model },
+        efforts: facts.efforts ?? entry?.efforts ?? [],
+        changes: harnesses.find(harnessIdOf(session))?.changes ?? null,
+        controls,
+      } satisfies Chat.Info
+    })
+
+    const offers = (session: SessionRow, control: Chat.Control) =>
+      Effect.gen(function* () {
+        const { changes, efforts, commands } = yield* chatOf(session)
+
+        switch (control.type) {
+          case "model":
+            return (
+              changes !== null &&
+              (yield* listed(session)).some(
+                ({ provider, model }) => provider === control.provider && model === control.model,
+              )
+            )
+          case "effort":
+            return changes !== null && efforts.includes(control.effort)
+          case "command":
+            return commands.some(({ name }) => name === control.name)
+        }
+      })
 
     return Service.of({
-      report: Effect.fn("SessionChat.report")(function* (id, facts) {
-        const process = yield* sessionStore.currentProcessId(id)
+      report: Effect.fn("SessionChat.report")(function* (id, process, { outcome, ...facts }) {
+        if (process === undefined || process !== (yield* sessionStore.currentProcessId(id))) return
         const known = reported.get(id)
 
-        if (process === undefined || (known?.process === process && same(known.facts, facts))) return
-        reported.set(id, { process, facts })
-        yield* bus.publish(Session.Event.ChatChanged, { sessionId: id })
+        yield* keep(id, { process, facts, controls: known?.process === process ? ended(known, outcome) : [] })
       }),
-      read,
+      read: Effect.fn("SessionChat.read")((id) => Effect.flatMap(requireSession(sessionStore, id), chatOf)),
       control: Effect.fn("SessionChat.control")(function* (id, control) {
-        if (!offers(yield* read(id), control)) return yield* new Chat.ControlNotOffered({ sessionId: id })
-        yield* inbox.control(id, control)
+        const session = yield* requireSession(sessionStore, id)
+        const offered = yield* offers(session, control)
+        const known = knownOf(session)
+
+        if (known === undefined || !offered) return yield* new Chat.ControlNotOffered({ sessionId: id })
+        const order: Chat.Order = { id: `ctl_${yield* nextId(yield* Clock.currentTimeMillis)}`, control }
+        const asked: Chat.Asked = { ...order, state: "waiting", text: null }
+
+        yield* keep(id, {
+          ...known,
+          controls: [...known.controls.filter(({ state }) => state === "waiting"), asked],
+        })
+        yield* inbox.hand(id, known.process, order).pipe(
+          Effect.flatMap((taken) => {
+            const now = reported.get(id)
+
+            if (taken || now?.process !== known.process) return Effect.void
+            const outcome = { id: order.id, state: "failed", text: "The agent did not take it" } as const
+
+            return keep(id, { ...now, controls: ended(now, outcome) })
+          }),
+          Effect.forkIn(scope),
+        )
+
+        return asked
       }),
     })
   }),
@@ -84,5 +160,5 @@ export const layer = Layer.effect(
 export const node = LayerNode.make({
   service: Service,
   layer,
-  deps: [Bus.node, SessionStore.node, Harnesses.node, Inbox.node],
+  deps: [Bus.node, SessionStore.node, Harnesses.node, Harness.node, Inbox.node, PlatformNode.secureRandom],
 })

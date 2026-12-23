@@ -127,7 +127,12 @@ export const HookHandler = HttpApiBuilder.group(VibestApi, "server.hook", (handl
         Effect.flatMap(checkedHarness("hook.live", harness), ({ row }) => writing.write(row.id, payload)),
       )
       .handle("hook.chat", ({ params: { harness }, payload }) =>
-        Effect.flatMap(checkedHarness("hook.chat", harness), ({ row }) => chat.report(row.id, payload)),
+        Effect.gen(function* () {
+          const { row } = yield* checkedHarness("hook.chat", harness)
+          const request = yield* HttpServerRequest.HttpServerRequest
+
+          yield* chat.report(row.id, processOf(reader(request.headers)), payload)
+        }),
       )
       .handleRaw("hook.request", ({ params: { harness }, request }) =>
         Effect.gen(function* () {
