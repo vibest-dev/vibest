@@ -44,7 +44,7 @@ run.
 
 ## Settings
 
-A page each for the look, the keyboard and the alerts. A change shows at once and is there after a restart. The files are
+A page each for the look, the keyboard, the alerts and the machines. A change shows at once and is there after a restart. The files are
 in `desktop` in the vibest home, and hold only what differs from the usual:
 
 - `settings.json`: colour mode, themes, single colours, zoom, fonts, the terminal, project marks and sounds.
@@ -60,3 +60,10 @@ them.
 
 When an agent needs you or has finished, a sound plays and a message in the corner names it; a click opens its session.
 There is no message about the session you are looking at, and none about an agent that another agent started.
+
+## Machines
+
+The Machines page of the settings lists every environment of vibestd with its state and, when it is not connected, the
+reason. There you connect a machine, remove it, and choose its icon. A machine is added over SSH or with an invite code
+from it. When it has no vibest or an older one, or needs a login, the page gives the command to run; the client starts no
+upgrade by itself.

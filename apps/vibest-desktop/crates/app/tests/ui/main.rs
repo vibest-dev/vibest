@@ -3,6 +3,7 @@
 
 mod hub;
 mod keys;
+mod machines;
 mod overlay;
 mod panel;
 mod saved;

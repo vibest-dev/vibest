@@ -4,9 +4,10 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
-use gpui_kit::TestAppContext;
+use gpui_kit::base::Root;
 use gpui_kit::component::WindowExt;
 use gpui_kit::test::TestWindowExt;
+use gpui_kit::{TestAppContext, WindowHandle};
 use vibest_desktop::alerts::{News, news};
 use vibest_desktop::keys::{self, TERMINAL};
 use vibest_desktop::live::Snapshot;
@@ -28,6 +29,20 @@ fn start(folder: &PathBuf, cx: &mut TestAppContext) {
         cx.set_global(Settings::default());
         files::start(Some(folder.clone()), cx);
     });
+}
+
+/// Opens a page of the settings.
+pub fn show_page(cx: &mut TestAppContext, window: WindowHandle<Root>, name: &str) {
+    click(cx, window, "settings");
+    cx.update_window(window.into(), |_, window, cx| {
+        window.render_frame(cx);
+        let pages = window.find_all("sidebar-item");
+        let page = pages.iter().find(|page| page.label() == Some(name)).unwrap();
+        let at = page.bounds().center();
+        window.drag(at, at, cx);
+    })
+    .unwrap();
+    frame(cx, window);
 }
 
 #[gpui_kit::test]
@@ -116,16 +131,7 @@ fn the_zoom_keys_change_the_size_of_everything(cx: &mut TestAppContext) {
 fn a_command_gets_the_keys_that_are_pressed(cx: &mut TestAppContext) {
     let (window, _) = open_window(cx, snapshot_of("machines"));
     let has = |key: &str, cx: &mut TestAppContext| cx.update(|cx| keys::bound(cx).get(key).cloned());
-    click(cx, window, "settings");
-    cx.update_window(window.into(), |_, window, cx| {
-        window.render_frame(cx);
-        let pages = window.find_all("sidebar-item");
-        let keyboard = pages.iter().find(|page| page.label() == Some("Keyboard")).unwrap();
-        let at = keyboard.bounds().center();
-        window.drag(at, at, cx);
-    })
-    .unwrap();
-    frame(cx, window);
+    show_page(cx, window, "Keyboard");
     click(cx, window, "add-key-session.new");
     press(cx, window, "cmd-j");
     assert_eq!(has("cmd-j", cx).as_deref(), Some("session.new"));

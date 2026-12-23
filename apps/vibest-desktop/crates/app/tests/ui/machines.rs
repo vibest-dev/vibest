@@ -1,0 +1,100 @@
+//! The machines: added, connected, removed, and their icons.
+
+use gpui_kit::TestAppContext;
+use gpui_kit::component::WindowExt;
+use gpui_kit::test::TestWindowExt;
+use serde_json::json;
+use vibest_api::types::{EnvironmentInfo, EnvironmentInfoKind, EnvironmentInfoStatus};
+use vibest_desktop::live::Snapshot;
+use vibest_desktop::ui::overlay::machine;
+use vibest_state::model::machine_kind;
+
+use crate::settings::show_page;
+use crate::{click, frame, no_start, open_on, open_window, press, snapshot_of, with_screens};
+
+const ADD: &str = "POST /api/environment";
+
+fn unreachable(snapshot: &Snapshot) -> &EnvironmentInfo {
+    let mut environments = snapshot.state.environments.iter();
+    let down = environments.find(|environment| environment.status == EnvironmentInfoStatus::Unreachable);
+    down.unwrap()
+}
+
+#[gpui_kit::test]
+fn a_machine_is_added_by_its_address(cx: &mut TestAppContext) {
+    let snapshot = snapshot_of("machines");
+    let vibestd = with_screens(&snapshot);
+    let old =
+        "vibest is not installed on box; vibest environment add box --ssh me@box --install installs this version there";
+    let refusal = json!({ "_tag": "EnvironmentIncompatible", "message": old });
+    vibestd.data().answers.insert(ADD.into(), refusal);
+    let added = json!({ "environment": unreachable(&snapshot), "notes": [] });
+    let (window, store) = open_on(cx, &vibestd, snapshot, no_start());
+    cx.update_window(window.into(), |_, window, cx| machine::open(store, window, cx))
+        .unwrap();
+    frame(cx, window);
+    let type_in = |text: &str, cx: &mut TestAppContext| {
+        cx.update_window(window.into(), |_, window, cx| window.input(text, cx))
+            .unwrap();
+    };
+    type_in("box", cx);
+    press(cx, window, "tab");
+    type_in("me@box", cx);
+    press(cx, window, "enter");
+    frame(cx, window);
+    click(cx, window, "copy-install");
+    let copied = cx.read_from_clipboard().and_then(|copied| copied.text());
+    assert_eq!(
+        copied.as_deref(),
+        Some("vibest environment add box --ssh me@box --install")
+    );
+
+    vibestd.data().answers.insert(ADD.into(), added);
+    click(cx, window, "ok");
+    frame(cx, window);
+    let asked = vibestd.asked(ADD);
+    let target = json!({ "type": "ssh", "destination": "me@box" });
+    assert_eq!(asked[1].body, Some(json!({ "name": "box", "target": target })));
+    cx.update_window(window.into(), |_, window, cx| {
+        assert!(!window.has_active_dialog(cx), "the dialog is gone");
+    })
+    .unwrap();
+}
+
+#[gpui_kit::test]
+fn a_machine_is_connected_and_removed(cx: &mut TestAppContext) {
+    let snapshot = snapshot_of("machines");
+    let vibestd = with_screens(&snapshot);
+    let down = unreachable(&snapshot).clone();
+    let id = down.environment_id.to_string();
+    let connect = format!("POST /api/environment/{id}/connect");
+    let remove = format!("DELETE /api/environment/{id}");
+    vibestd.data().answers.insert(connect.clone(), json!(down));
+    let removed = json!({ "environmentId": id, "name": "devbox", "notes": [] });
+    vibestd.data().answers.insert(remove.clone(), removed);
+    let (window, _) = open_on(cx, &vibestd, snapshot, no_start());
+    show_page(cx, window, "Machines");
+    click(cx, window, format!("connect-{id}"));
+    frame(cx, window);
+    assert_eq!(vibestd.asked(&connect).len(), 1);
+    click(cx, window, format!("remove-{id}"));
+    frame(cx, window);
+    assert!(vibestd.asked(&remove).is_empty(), "it asks first");
+    click(cx, window, "ok");
+    frame(cx, window);
+    assert_eq!(vibestd.asked(&remove).len(), 1);
+}
+
+#[gpui_kit::test]
+fn a_chosen_icon_stays_with_the_machine(cx: &mut TestAppContext) {
+    let snapshot = snapshot_of("machines");
+    let id = unreachable(&snapshot).environment_id.to_string();
+    let (_, store) = open_window(cx, snapshot.clone());
+    store.update(cx, |store, cx| {
+        store.choose_machine_kind(&id, EnvironmentInfoKind::Laptop, cx);
+        // vibestd says what it said before.
+        store.set(snapshot, cx);
+        assert_eq!(machine_kind(&store.snapshot().state, &id), EnvironmentInfoKind::Laptop);
+        assert_eq!(store.saved()["machineIcons"], json!({ (id): "laptop" }));
+    });
+}
