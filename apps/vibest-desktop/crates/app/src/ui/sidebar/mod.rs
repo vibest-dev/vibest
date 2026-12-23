@@ -14,6 +14,7 @@ use gpui_kit::{
 };
 use vibest_state::machine_links::machine_link_rows;
 
+use super::feedback::connection_note;
 use super::parts::{Reveal, color, drag_area, icon, icon_button, id};
 use super::shell::sidebar_toggle;
 use crate::store::{Page, Store};
@@ -141,7 +142,14 @@ fn heading(text: &'static str, note: String, add: Stateful<Div>, cx: &App) -> im
                 .text_color(color(p.muted))
                 .child(text),
         )
-        .child(div().flex_1().min_w_0().truncate().text_right().child(note))
+        .child(
+            div()
+                .flex_1()
+                .min_w_0()
+                .truncate()
+                .text_right()
+                .child(connection_note(&note)),
+        )
         .child(add.test_support())
 }
 
