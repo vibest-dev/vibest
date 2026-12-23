@@ -4,8 +4,10 @@ use std::collections::{HashMap, HashSet};
 
 use jiff::{Timestamp, tz::TimeZone};
 use serde::{Deserialize, Serialize};
+use vibest_api::types::{FileEntry, FileEntryType};
 
-use crate::model::locale_compare;
+use crate::file_meta::PROJECT_FILES;
+use crate::model::{locale_compare, millis};
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct LibraryEntry {
@@ -17,25 +19,19 @@ pub struct LibraryEntry {
     pub modified: i64,
 }
 
-/// The entries as the shell lists them: `f <size> <seconds> <path>`, or `d` for a folder.
-pub fn library_entries(output: &str) -> Vec<LibraryEntry> {
-    let entry = |line: &str| {
-        let mut fields = line.splitn(4, ' ');
-        let dir = match fields.next()? {
-            "d" => true,
-            "f" => false,
-            _ => return None,
-        };
-        let size = fields.next()?.parse().ok()?;
-        let seconds: i64 = fields.next()?.parse().ok()?;
-        Some(LibraryEntry {
-            path: fields.next()?.into(),
-            dir,
-            size,
-            modified: seconds * 1000,
-        })
+/// What a person reads in the folder of a project, of everything `fs.find` finds there.
+pub fn library_entries(found: Vec<FileEntry>) -> Vec<LibraryEntry> {
+    let read = |entry: &FileEntry| {
+        let root = entry.path.split('/').next().unwrap_or_default();
+        PROJECT_FILES.contains(&root)
     };
-    output.lines().filter_map(entry).collect()
+    let entry = |entry: FileEntry| LibraryEntry {
+        dir: entry.type_ == FileEntryType::Directory,
+        size: millis(&entry.size) as u64,
+        modified: millis(&entry.modified_at) as i64,
+        path: entry.path,
+    };
+    found.into_iter().filter(read).map(entry).collect()
 }
 
 pub fn recent_files(entries: &[LibraryEntry]) -> Vec<&LibraryEntry> {
@@ -134,4 +130,25 @@ pub fn file_size(bytes: u64) -> String {
     };
     let size = format!("{size:.1}");
     format!("{} {unit}", size.trim_end_matches(".0"))
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::*;
+
+    #[test]
+    fn the_library_holds_what_a_person_reads() {
+        let entry = |path: &str, kind: &str| json!({ "path": path, "type": kind, "size": 7, "modifiedAt": 12_000 });
+        let found = json!([
+            entry("artifacts", "directory"),
+            entry("artifacts/plan.md", "file"),
+            entry("sessions/ses_1/out.txt", "file"),
+        ]);
+        let entries = library_entries(serde_json::from_value(found).unwrap());
+        let read: Vec<_> = entries.iter().map(|entry| (entry.path.as_str(), entry.dir)).collect();
+        assert_eq!(read, [("artifacts", true), ("artifacts/plan.md", false)]);
+        assert_eq!((entries[1].size, entries[1].modified), (7, 12_000));
+    }
 }

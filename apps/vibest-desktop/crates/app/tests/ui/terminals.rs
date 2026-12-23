@@ -11,7 +11,7 @@ use fake_core::FakeCore;
 use gpui_kit::base::Root;
 use gpui_kit::component::{Theme, ThemeMode};
 use gpui_kit::test::TestWindowExt;
-use gpui_kit::{TestAppContext, Window, WindowHandle, px, size};
+use gpui_kit::{AppContext as _, TestAppContext, Window, WindowHandle, px, size};
 use serde_json::{Value, json};
 use vibest_api::types::EnvironmentInfoStatus;
 use vibest_desktop::live::{RETRY, Snapshot};
@@ -242,7 +242,7 @@ fn a_terminal_behind_the_full_panel_is_not_attached(cx: &mut TestAppContext) {
     }
     assert_eq!(asked(), 1, "nobody sees the second project's terminal");
 
-    click(cx, window, "panel-full");
+    click(cx, window, "panel-restore");
     until(cx, window, |_| asked() == 2);
     let attaches = attaches.lock().unwrap();
     assert_eq!(attaches[0].1, attaches[1].1, "both get the size of the same pane");

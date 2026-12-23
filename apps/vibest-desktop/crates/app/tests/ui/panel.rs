@@ -2,7 +2,7 @@
 
 use gpui_kit::base::Root;
 use gpui_kit::test::TestWindowExt;
-use gpui_kit::{App, Entity, TestAppContext, WindowHandle};
+use gpui_kit::{App, AppContext as _, Entity, TestAppContext, WindowHandle};
 use serde_json::{Value, json};
 use vibest_desktop::exec::{Command, Exec, Output};
 use vibest_desktop::fake::FakeVibestd;
