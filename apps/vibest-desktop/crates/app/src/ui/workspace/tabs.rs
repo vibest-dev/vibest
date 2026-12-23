@@ -4,7 +4,7 @@ use gpui_kit::base::{ElementExt as _, TestSupportExt as _};
 use gpui_kit::component::h_flex;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
-    AnyElement, App, Context, Entity, InteractiveElement, IntoElement, ParentElement, Render,
+    AnyElement, App, Context, Entity, InteractiveElement, IntoElement, MouseButton, ParentElement, Render,
     StatefulInteractiveElement, Styled, Window, div,
 };
 use vibest_state::groups::ProjectGroup;
@@ -12,7 +12,8 @@ use vibest_state::model::{environment_down, environment_place, shown_status, sta
 use vibest_state::project_tabs::TabEntry;
 
 use crate::store::{PanelMode, Store, session_of};
-use crate::style::{INLINE_ICON, TAB_HEIGHT, palette, scaled};
+use crate::style::{INLINE_ICON, RADIUS_SMALL, TAB_HEIGHT, palette, scaled};
+use crate::ui::overlay::confirm::rename;
 use crate::ui::parts::{
     Reveal, bar, card_tab, color, harness_label, harness_tile, icon, icon_button, id, machine_icon, tip, tone,
 };
@@ -20,13 +21,15 @@ use crate::ui::shell::first_bar;
 
 const TAB_WIDTH: f32 = 152.;
 const HARNESS_TILE: f32 = 18.;
-/// CLOSE_BOX.
-const TRAILING_SLOT: f32 = 18.;
+const CLOSE_BOX: f32 = 18.;
+const CLOSE_ICON: f32 = 12.;
 const DRAG_MIN_W: f32 = 24.;
 
 pub struct Tabs {
     store: Entity<Store>,
     strip: Reveal,
+    /// The key of the tab under the pointer.
+    hovered: Option<String>,
 }
 
 impl Tabs {
@@ -35,6 +38,7 @@ impl Tabs {
         Self {
             store,
             strip: Reveal::default(),
+            hovered: None,
         }
     }
 
@@ -47,7 +51,31 @@ impl Tabs {
         Some((key, at))
     }
 
-    fn tab(&self, group: &ProjectGroup, tab: &TabEntry, active: bool, cx: &App) -> AnyElement {
+    fn close_button(&self, project: &str, key: &str, cx: &App) -> AnyElement {
+        let p = palette(cx);
+        let (hover, foreground) = (color(p.hover), color(p.foreground));
+        let (project, tab) = (project.to_string(), key.to_string());
+        let button = h_flex()
+            .id(id(format!("close-tab-{key}")))
+            .flex_none()
+            .size(scaled(CLOSE_BOX))
+            .justify_center()
+            .rounded(scaled(RADIUS_SMALL))
+            .text_color(color(p.dim))
+            .hover(move |s| s.bg(hover).text_color(foreground))
+            .child(icon("x", CLOSE_ICON))
+            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+            .on_click({
+                let store = self.store.clone();
+                move |_, _, cx| {
+                    cx.stop_propagation();
+                    store.update(cx, |store, cx| store.close_tab(&project, &tab, cx));
+                }
+            });
+        tip(button, "Close tab").test_support().into_any_element()
+    }
+
+    fn tab(&self, group: &ProjectGroup, tab: &TabEntry, active: bool, cx: &Context<Self>) -> AnyElement {
         let p = palette(cx);
         let state = &self.store.read(cx).snapshot().state;
         let session = session_of(group, tab);
@@ -82,6 +110,15 @@ impl Tabs {
             None => icon("terminal", INLINE_ICON).into_any_element(),
         };
         let (project, key) = (group.key.clone(), tab.key());
+        let hovered = self.hovered.as_ref() == Some(&key);
+        // A tab that can close says so under the pointer, and when it is selected, unless its machine stands there.
+        let trailing = match machine {
+            _ if tab.closable() && hovered => self.close_button(&project, &key, cx),
+            Some(machine) => machine.into_any_element(),
+            None if tab.closable() && active => self.close_button(&project, &key, cx),
+            None => div().into_any_element(),
+        };
+        let under = key.clone();
         let el = card_tab(h_flex().id(id(format!("tab-{key}"))), active, p)
             .flex_none()
             .w(scaled(TAB_WIDTH))
@@ -103,11 +140,19 @@ impl Tabs {
             .child(
                 h_flex()
                     .flex_none()
-                    .size(scaled(TRAILING_SLOT))
+                    .size(scaled(CLOSE_BOX))
                     .justify_center()
                     .text_color(color(if active { p.muted } else { p.dim }))
-                    .children(machine),
+                    .child(trailing),
             )
+            .on_hover(cx.listener(move |this, hovered: &bool, _, cx| {
+                match hovered {
+                    true => this.hovered = Some(under.clone()),
+                    false if this.hovered.as_ref() == Some(&under) => this.hovered = None,
+                    false => return,
+                }
+                cx.notify();
+            }))
             .on_click(Store::on(&self.store, move |store, cx| {
                 store.select_tab(&project, &key, cx)
             }));
@@ -170,4 +215,19 @@ impl Render for Tabs {
         .child(div().flex_1().min_w(scaled(DRAG_MIN_W)))
         .children(show_panel)
     }
+}
+
+/// Asks for a name for the terminal on screen. A session has the title it gave itself.
+pub fn rename_shown(store: &Entity<Store>, window: &mut Window, cx: &mut App) {
+    let shown = store.read(cx);
+    let Some((group, tab @ TabEntry::Terminal { .. })) = shown.group().zip(shown.tab()) else {
+        return cx.propagate();
+    };
+    let (project, key, name) = (group.key.clone(), tab.key(), tab.label().to_string());
+    let store = store.clone();
+    let on_name = move |name: String, _: &mut Window, cx: &mut App| {
+        let name = Some(name).filter(|name| !name.is_empty());
+        store.update(cx, |store, cx| store.rename_tab(&project, &key, name, cx));
+    };
+    rename("Rename terminal", name, on_name, window, cx);
 }

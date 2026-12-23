@@ -22,7 +22,7 @@ use super::panel::{Panel, PanelTabs};
 use super::parts::{bar, color, divider, empty_state, icon_button, pane};
 use super::settings;
 use super::sidebar::Sidebar;
-use super::workspace::Workspace;
+use super::workspace::{Workspace, tabs};
 use crate::live::{Problem, Snapshot};
 use crate::store::{Page, PanelMode, Store};
 use crate::style::{
@@ -194,12 +194,15 @@ impl Shell {
                 };
                 store.set_panel_mode(mode, cx);
             }))
-            .on_action(Store::on::<keys::CloseTab, _>(store, |store, cx| {
-                let shown = store.group().zip(store.tab());
-                if let Some((project, tab)) = shown.map(|(group, tab)| (group.key.clone(), tab.key())) {
-                    store.close_tab(&project, &tab, cx);
-                }
+            .on_action(Store::on::<keys::CloseTab, _>(store, Store::close_shown_tab))
+            .on_action(Store::on::<keys::NextTab, _>(store, |store, cx| store.step_tab(1, cx)))
+            .on_action(Store::on::<keys::PreviousTab, _>(store, |store, cx| {
+                store.step_tab(-1, cx)
             }))
+            .on_action({
+                let store = store.clone();
+                move |_: &keys::RenameTab, window, cx| tabs::rename_shown(&store, window, cx)
+            })
             .on_action({
                 let store = store.clone();
                 move |select: &keys::SelectTab, _, cx| {

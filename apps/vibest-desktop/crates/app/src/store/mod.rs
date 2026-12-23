@@ -11,6 +11,9 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, LazyLock};
 
 use gpui_kit::{App, Context, Entity, EventEmitter, Window};
+use serde::de::DeserializeOwned;
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
 use tokio::sync::watch;
 use vibest_api::Client;
 use vibest_state::focus::OpenAsk;
@@ -25,12 +28,14 @@ use vibest_state::worktrees::{ProjectPlace, place_in};
 
 use crate::exec::Exec;
 use crate::live::Snapshot;
+use crate::saved::{self, Saved};
 use crate::style::{PANEL_WEIGHT, SIDEBAR_MAX, SIDEBAR_MIN, SIDEBAR_WIDTH};
 use crate::ui::live_terminal::Cores;
 
 pub use project::{AskKey, ProjectData, ask_key, open_asks, session_of};
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub enum Page {
     /// The first project.
     Home,
@@ -42,7 +47,8 @@ pub enum Page {
 }
 
 /// How a project page shares its room (layout-tree.ts panelMode).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub enum PanelMode {
     /// The conversation beside the panel.
     Split,
@@ -91,6 +97,8 @@ pub struct Store {
     main_share: f32,
     sidebar_open: bool,
     sidebar_width: f32,
+    /// What the views keep in state.json, by name.
+    kept: Saved,
 }
 
 impl EventEmitter<TerminalChosen> for Store {}
@@ -118,6 +126,7 @@ impl Store {
             main_share: 1. / (1. + PANEL_WEIGHT),
             sidebar_open: true,
             sidebar_width: SIDEBAR_WIDTH,
+            kept: Saved::new(),
         };
         store.derive();
         store
@@ -142,6 +151,58 @@ impl Store {
         })
         .detach();
         Self::new(first, client, cores, exec)
+    }
+
+    /// Shows the window as it was when `saved` was written.
+    pub fn restore(&mut self, mut saved: Saved) {
+        fn read<T: DeserializeOwned>(saved: &mut Saved, name: &str, into: &mut T) {
+            if let Some(value) = saved::take(saved, name) {
+                *into = value;
+            }
+        }
+        read(&mut saved, "page", &mut self.page);
+        read(&mut saved, "panels", &mut self.panels);
+        read(&mut saved, "panelMode", &mut self.panel_mode);
+        read(&mut saved, "mainShare", &mut self.main_share);
+        read(&mut saved, "sidebarOpen", &mut self.sidebar_open);
+        read(&mut saved, "sidebarWidth", &mut self.sidebar_width);
+        if let Some(tabs) = saved.remove("tabs") {
+            self.tabs = ProjectTabs::parse(&tabs.to_string());
+        }
+        self.kept = saved;
+        self.derive();
+    }
+
+    /// What `restore` needs to show the window as it is now.
+    pub fn saved(&self) -> Saved {
+        let mut saved = self.kept.clone();
+        let own = json!({
+            "page": self.page,
+            "tabs": self.tabs,
+            "panels": self.panels,
+            "panelMode": self.panel_mode,
+            "mainShare": self.main_share,
+            "sidebarOpen": self.sidebar_open,
+            "sidebarWidth": self.sidebar_width,
+        });
+        if let Value::Object(own) = own {
+            saved.extend(own);
+        }
+        saved
+    }
+
+    /// What a view kept under this name, also before the last restart.
+    pub fn kept<T: DeserializeOwned>(&self, name: &str) -> Option<T> {
+        T::deserialize(self.kept.get(name)?).ok()
+    }
+
+    /// Keeps a value of a view over a restart, under a name of its own.
+    pub fn keep(&mut self, name: &str, value: impl Serialize, cx: &mut Context<Self>) {
+        let value = json!(value);
+        if self.kept.get(name) != Some(&value) {
+            self.kept.insert(name.into(), value);
+            cx.notify();
+        }
     }
 
     /// An event listener that changes the store.
@@ -426,6 +487,36 @@ impl Store {
     pub fn select_tab(&mut self, project: &str, key: &str, cx: &mut Context<Self>) {
         if let Some(entry) = self.tabs(project).iter().find(|entry| entry.key() == key).cloned() {
             self.activate(project.into(), entry, cx);
+        }
+    }
+
+    /// Shows the tab that is `by` places further in the row, and goes on at its other end.
+    pub fn step_tab(&mut self, by: isize, cx: &mut Context<Self>) {
+        let Some(project) = self.group().map(|group| group.key.clone()) else {
+            return;
+        };
+        let keys: Vec<String> = self.tabs(&project).iter().map(TabEntry::key).collect();
+        let shown = self.tab().map(TabEntry::key);
+        let next = match keys.iter().position(|key| Some(key) == shown.as_ref()) {
+            Some(at) => (at as isize + by).rem_euclid(keys.len() as isize) as usize,
+            None => 0,
+        };
+        if let Some(key) = keys.get(next) {
+            self.select_tab(&project, key, cx);
+        }
+    }
+
+    /// Closes what the row of tabs shows: the start page, or the tab on screen.
+    pub fn close_shown_tab(&mut self, cx: &mut Context<Self>) {
+        if self.start().is_some() {
+            self.start = None;
+            self.derive_project();
+            cx.notify();
+            return;
+        }
+        let shown = self.group().zip(self.tab());
+        if let Some((project, tab)) = shown.map(|(group, tab)| (group.key.clone(), tab.key())) {
+            self.close_tab(&project, &tab, cx);
         }
     }
 
