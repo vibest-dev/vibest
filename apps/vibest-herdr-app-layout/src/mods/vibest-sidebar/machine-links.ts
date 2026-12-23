@@ -1,6 +1,5 @@
+import { isProjectSpace } from "@vibest/state/project-space"
 import { loginCommand, type VibestEnvironment } from "@vibest/state/vibest-model"
-
-import { isProjectSpace } from "../../shared/project-space.ts"
 
 type Shown = Exclude<VibestEnvironment["status"], "connected" | "unreachable">
 

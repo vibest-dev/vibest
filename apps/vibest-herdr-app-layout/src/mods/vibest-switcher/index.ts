@@ -1,3 +1,4 @@
+import { isProjectSpace } from "@vibest/state/project-space"
 import {
   type AsyncContext,
   type Context,
@@ -10,7 +11,6 @@ import {
 import { checking, closeOverlay, props, spaces } from "herdr"
 
 import { projectGroups } from "../../shared/hc-tabs.ts"
-import { isProjectSpace } from "../../shared/project-space.ts"
 import { currentPlace } from "../../shared/session-ui.ts"
 import { switcherClosed, switcherSteps } from "../../shared/switcher-signal.ts"
 import { themeColors } from "../../shared/theme-colors.ts"

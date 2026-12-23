@@ -8,7 +8,7 @@ import { liveLayout } from "../../shared/live-layout.ts"
 import { followView, openSpaceNewMenu, showTabs } from "../../shared/session-ui.ts"
 import { BAR_PAD, barInset } from "../../shared/sidebar-toggle.ts"
 import { themeColors } from "../../shared/theme-colors.ts"
-import { spaceTabsState } from "./space-tabs-state.ts"
+import { namedTabs } from "./named-tabs.ts"
 import { type SpaceTabsUi, spaceTabsView } from "./view.ts"
 
 export default class SpaceTabs extends View {
@@ -28,7 +28,7 @@ export default class SpaceTabs extends View {
     }
 
     const tree = liveLayout()
-    const state = spaceTabsState(spaces(), panes())
+    const state = namedTabs(spaces(), panes())
     const active = state.tabs.findIndex((tab) => tab.active)
 
     if (active !== this.selectedIndex) {

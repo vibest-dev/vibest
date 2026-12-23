@@ -7,6 +7,7 @@ import {
   type StartPlace,
   type StartRequest,
 } from "@vibest/state/project-page"
+import { isProjectSpace, local, projectSpace, TAB_PREFIX } from "@vibest/state/project-space"
 import {
   entryTabKey,
   findProjectForSession,
@@ -38,18 +39,7 @@ import {
   startPlaces,
   startRequest,
 } from "./project-selection.ts"
-import {
-  isProjectSpace,
-  tabSessionRef,
-  local,
-  moveCommand,
-  nativeTabTitle,
-  opensByPeek,
-  projectSpace,
-  spaceUpkeep,
-  TAB_PREFIX,
-  viewBelowHub,
-} from "./project-space.ts"
+import { moveCommand, nativeTabTitle, opensByPeek, spaceUpkeep, tabSessionRef, viewBelowHub } from "./project-space.ts"
 import {
   activeFocus,
   focusedVibestSession,

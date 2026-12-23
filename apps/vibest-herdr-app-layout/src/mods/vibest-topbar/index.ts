@@ -1,5 +1,6 @@
 import type { ProjectGroup } from "@vibest/state/project-groups"
 import { projectAfterLastTab, type ShownConversation } from "@vibest/state/project-page"
+import { isProjectSpace } from "@vibest/state/project-space"
 import { findProjectForSession, lastActiveProjectTab } from "@vibest/state/project-tabs"
 import { downEnvironments, environmentDown, hiddenTerminalNote, sameSession } from "@vibest/state/vibest-model"
 import { pendingEnvironments } from "@vibest/state/watch-state"
@@ -14,7 +15,7 @@ import { findNode } from "../../shared/layout-tree.ts"
 import { liveLayout } from "../../shared/live-layout.ts"
 import { togglePanel } from "../../shared/panel-tabs.ts"
 import { ProjectPage } from "../../shared/project-page.ts"
-import { isProjectSpace, tabSessionRef, viewBelowHub } from "../../shared/project-space.ts"
+import { tabSessionRef, viewBelowHub } from "../../shared/project-space.ts"
 import {
   activeFocus,
   readProjectTabs,

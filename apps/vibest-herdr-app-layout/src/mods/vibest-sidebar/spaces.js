@@ -5,6 +5,7 @@
 // switch, right-click for its menu, drag to reorder.
 
 import { projectMark } from "@vibest/state/project-mark"
+import { isProjectSpace } from "@vibest/state/project-space"
 import { v_flex, h_flex } from "gpui-base"
 import { div, svg } from "gpui-kit"
 import {
@@ -36,7 +37,6 @@ import {
 import { lettersOn } from "../../shared/mark-style.ts"
 import { markDot, spaceTile } from "../../shared/mark-tile.ts"
 import { openMenu } from "../../shared/menu-overlay.ts"
-import { isProjectSpace } from "../../shared/project-space.ts"
 import { selectSpace, showTabs, viewMode } from "../../shared/session-ui.ts"
 import { BODY, META, SECTION } from "../../shared/text-size.ts"
 import { CLEAR, RADIUS, RADIUS_SMALL } from "../../shared/tokens.ts"
