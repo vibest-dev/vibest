@@ -1,7 +1,8 @@
 # @vibest/harness-agy: the vibest Antigravity CLI plugin
 
-The [Antigravity CLI](https://antigravity.google/docs/cli) loads the plugin from `~/.vibest/harnesses/agy`,
-a versionless link to the installed bundle. `vibest/` holds `plugin.json`, `hooks.json`, `hook.sh` and the built-in skills.
+The [Antigravity CLI](https://antigravity.google/docs/cli) loads the plugin from `$VIBEST_HOME/harnesses/agy`
+(default `~/.vibest/harnesses/agy`). `harnesses` is the versionless link to the installed bundles.
+`agy/vibest/` holds `plugin.json`, `hooks.json`, `hook.sh` and the built-in skills.
 
 - **the conversation and the execution start**: `SessionStart` (after the first input) and `PreInvocation` (before each
   model call; vibestd reads only the first of a turn, `invocationNum` 0) post to `POST /api/hook/agy/prompt` on `$VIBEST_HOME/vibest.sock`; vibestd records the conversation id it resumes with
