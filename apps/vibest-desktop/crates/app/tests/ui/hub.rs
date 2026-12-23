@@ -138,19 +138,19 @@ fn a_disconnected_machines_request_stays_and_offers_no_answer(cx: &mut TestAppCo
 }
 
 #[gpui_kit::test]
-fn a_request_without_a_session_opens_the_start_page_of_its_project(cx: &mut TestAppContext) {
+fn a_request_without_a_session_has_none_to_open(cx: &mut TestAppContext) {
     let snapshot = snapshot_of("attention");
     let groups = groups_of(&snapshot);
     let asks = open_asks(&snapshot, &groups);
-    let first = &ask_sections(&asks)[0];
-    let id = first.asks[0].ask.info.attention_id.to_string();
-    let (window, store) = open_window(cx, snapshot.clone());
+    let id = ask_sections(&asks)[0].asks[0].ask.info.attention_id.to_string();
+    let (window, _) = open_window(cx, snapshot.clone());
     click(cx, window, "attention");
-    click(cx, window, format!("attention-open-{id}"));
-    store.read_with(cx, |store, _| {
-        assert_eq!(store.page(), &Page::Project(first.group.key.clone()));
-        assert!(store.start().is_some());
-    });
+    frame(cx, window);
+    cx.update_window(window.into(), |_, window, _| {
+        assert!(window.try_find(format!("ask-{id}")).is_some());
+        assert!(window.try_find(format!("attention-open-{id}")).is_none());
+    })
+    .unwrap();
 }
 
 /// The focus fixture, whose one request asks from a session and has this form, on a vibestd that answers for both.

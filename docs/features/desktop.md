@@ -126,8 +126,8 @@ minute while it is on screen, and says what to do when `gh` is missing or not si
 ## Attention and Automation
 
 Attention lists every open item of every project, with the issue, the session that asks, its last message and its form;
-an answer sent there resolves the item. "Open session" shows the session, or the project's start page when no session
-asks. An item of a disconnected machine stays, and takes no answer.
+an answer sent there resolves the item. "Open session" shows the session. An item of a disconnected machine stays, and
+takes no answer.
 
 Automation lists every automation: the active ones first, then the paused and the finished ones. Beside the list, the
 chosen one says when it runs, what it does and how its last run went. It can be paused, resumed and run at once there,
@@ -144,18 +144,20 @@ from the usual:
   in the terminal.
 - `themes/<name>.json`: colours laid over the light or the dark theme, by the names the vibest layout's themes use.
 
-A file that cannot be read stays as it is, and the window says what is wrong with it. `cmd-+`, `cmd--` and `cmd-0` zoom
-everything. On the Keyboard page a command takes the keys that are pressed next, and asks first when another command has
-them.
+A file with a mistake stays as it is, the window says what is wrong with it, and what could be read last stays in use.
+`cmd-+`, `cmd--` and `cmd-0` zoom everything. On the Keyboard page a command takes the keys that are pressed next, and
+asks first when another command has them.
 
 ## Alerts
 
 When an agent needs you or has finished, a sound plays and a message in the corner names it; a click opens its session.
-There is no message about the session you are looking at, and none about an agent that another agent started.
+There is no message about a session you are looking at, and none about an agent that another agent started. A session
+behind a page over the whole window counts as one you do not see.
 
 ## Machines
 
 The Machines page of the settings lists every environment of vibestd with its state and, when it is not connected, the
 reason. There you connect a machine, remove it, and choose its icon. A machine is added over SSH or with an invite code
 from it. When it has no vibest or an older one, or needs a login, a button runs the command for that in a terminal and
-another copies it; the client starts no upgrade by itself.
+another copies it. When this computer has the older vibest, the button says that it upgrades this computer. The client
+starts no upgrade by itself.
