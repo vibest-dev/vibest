@@ -64,9 +64,12 @@ The button beside the heading asks for a folder and makes it a project on this c
 mouse button on a project starts a session in it, copies its path, opens it in the Finder, closes the tabs that can be
 closed, or archives it on every machine it is on. With live sessions it asks first, and archives them too after a yes.
 
-`ctrl-tab` opens a card for each project, the ones opened last first, with who needs you, who works, the newest session
-and its last message. While Control is held another Tab goes on, and Shift goes back; letting go opens the chosen
-project, and Escape stays. A short `ctrl-tab` goes to the project before this one and shows no cards.
+`ctrl-tab` opens a card for each project, the ones opened last first, with who needs you, who is done, who works, the
+newest session and its last message. While Control is held another Tab goes on, and Shift goes back; letting go opens the
+chosen project, and Escape stays. A short `ctrl-tab` goes to the project before this one and shows no cards.
+
+At the foot stand the used limits of each harness on each machine, such as "5h 42%", and when a used-up one resets.
+Where vibest has no numbers there is nothing.
 
 Three lists open over the window from any place in it, and Escape closes them. `cmd-shift-p` finds a command by its
 name and runs it, and shows its keys. `cmd-p` goes to a project, a session or an open terminal by its name; the name of
@@ -136,7 +139,7 @@ restart. The files are in `desktop` in the vibest home, are read again when you 
 from the usual:
 
 - `settings.json`: colour mode, themes, single colours, zoom, fonts, the terminal, project marks and sounds.
-- `keys.json`: the command of a key, such as `"cmd-j": "sidebar.toggle"`; `"terminal"` gives a key back to the program
+- `keys.json`: the command of a key, such as `"cmd-e": "sidebar.toggle"`; `"terminal"` gives a key back to the program
   in the terminal.
 - `themes/<name>.json`: colours laid over the light or the dark theme, by the names the vibest layout's themes use.
 
@@ -144,10 +147,18 @@ A file that cannot be read stays as it is, and the window says what is wrong wit
 everything. On the Keyboard page a command takes the keys that are pressed next, and asks first when another command has
 them.
 
-## Alerts
+## What needs you
+
+Everywhere the client shows a session, you can tell three states apart: it needs an answer, it is done and nobody has
+looked at it yet, or it is idle. A project shows the most urgent state of its sessions. A session that is done turns idle
+once it is on screen in a window that has the focus, on your other devices too.
+
+`cmd-j` goes to what needs you next, over all projects: first the questions, then what is done and not looked at, each
+with the longest waiting first. Pressed again it goes on, so that a question can wait. A question that no session asks
+opens in Attention. When nothing needs you a message says so.
 
 When an agent needs you or has finished, a sound plays and a message in the corner names it; a click opens its session.
-There is no message about the session you are looking at, and none about an agent that another agent started.
+There is neither for the session you are looking at, nor for an agent that another agent started.
 
 ## Machines
 
