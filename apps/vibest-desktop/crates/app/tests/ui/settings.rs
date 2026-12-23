@@ -1,6 +1,6 @@
 //! The settings and what they change, and the alerts.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -23,11 +23,11 @@ fn folder(name: &str) -> PathBuf {
 }
 
 /// Reads the files as the next start of the app does.
-fn start(folder: &PathBuf, cx: &mut TestAppContext) {
+fn start(folder: &Path, cx: &mut TestAppContext) {
     cx.update(|cx| {
         gpui_kit::init(cx);
         cx.set_global(Settings::default());
-        files::start(Some(folder.clone()), cx);
+        files::start(Some(folder.to_path_buf()), cx);
     });
 }
 
