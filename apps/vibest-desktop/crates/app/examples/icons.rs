@@ -1,6 +1,7 @@
 //! The icon sheet: every app and some projects' letters at 16, 20, 24, 32 and 64 points, alone and with a badge, on a
-//! light and a dark ground; and below, in the window's own appearance, a tile that bounces when a click makes it wait
-//! for the person.
+//! light and a dark ground; every program a terminal can run, in the same way at 24 points; and below, in the window's
+//! own appearance, what a click moves: a tile that bounces when it waits for the person, a stack that puts its last
+//! card in front, and a terminal in which a program starts and ends.
 //! `printf 'wait 1500\nscreenshot /tmp/icons.png\nquit\n' | GPUI_KIT_DRIVER=stdin cargo run --example icons --features driver`
 //! With `-- 2` it is drawn as on a 2x screen, whatever the screen is.
 
@@ -13,13 +14,13 @@ use gpui_kit::{
     size,
 };
 use vibest_desktop::assets::AppAssets;
-use vibest_desktop::icons::{Face, PLACEHOLDER, ROOM, ROWS, Tile, badge, picture, row_of};
+use vibest_desktop::icons::{Card, Face, PLACEHOLDER, PROGRAMS, ROOM, ROWS, Row, Stack, Tile, badge, picture, row_of};
 use vibest_desktop::style::{self, META, color, hex, palette};
 use vibest_desktop::theme::{DARK, LIGHT, Palette};
 use vibest_state::mark::COLORS;
 
 const COLUMN: f32 = 82.;
-const SIZE: (f32, f32) = (23. * COLUMN + 24., 710.);
+const SIZE: (f32, f32) = (23. * COLUMN + 24., 1290.);
 const LETTERS: [&str; 6] = ["AP", "SP", "MV", "TL", "WM", "IL"];
 
 fn ground(dark: bool) -> &'static Palette {
@@ -74,36 +75,101 @@ fn half(dark: bool) -> impl IntoElement {
         }))
 }
 
+fn programs(dark: bool) -> impl IntoElement {
+    let p = ground(dark);
+    h_flex()
+        .flex_wrap()
+        .p(px(12.))
+        .bg(color(p.background))
+        .text_color(color(p.foreground))
+        .children(PROGRAMS.iter().map(|app: &'static Row| {
+            v_flex()
+                .w(px(COLUMN))
+                .h(px(52.))
+                .gap(px(6.))
+                .child(icon(&Face::App(app), 24., dark, false))
+                .child(div().w_full().truncate().child(app.name))
+        }))
+}
+
 struct Sheet {
     waits: bool,
+    /// How often the last card of the stack came to the front.
+    turns: usize,
+    runs: bool,
+}
+
+impl Sheet {
+    fn stack(&self) -> Vec<Card> {
+        let mut cards: [Card; 3] = ["claude", "vim", "vite"].map(|app| (app.into(), row_of(app)));
+        cards.rotate_right(self.turns % 3);
+        cards.into()
+    }
+
+    fn terminal(&self) -> Vec<Card> {
+        let runs = if self.runs { "vim" } else { "shell" };
+        vec![("terminal".into(), row_of(runs)), ("other".into(), row_of("git"))]
+    }
 }
 
 impl Render for Sheet {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let p = palette(cx);
         let state = color(if self.waits { p.blocked } else { p.working });
+        let ring = color(p.background);
+        let stack = |cards: Vec<Card>| Stack {
+            cards,
+            size: 32.,
+            badge: None,
+            ring,
+        };
         v_flex()
             .size_full()
             .text_size(px(META))
             .bg(color(p.background))
             .child(half(false))
             .child(half(true))
+            .child(programs(false))
+            .child(programs(true))
             .child(
-                div()
-                    .id("bounce")
-                    .m(px(12.))
-                    .size(px(32.))
-                    .child(Tile {
-                        app: row_of("claude"),
-                        size: 32.,
-                        badge: Some(state),
-                        ring: color(p.background),
-                    })
-                    .on_click(cx.listener(|this, _, _, cx| {
-                        this.waits = !this.waits;
-                        cx.notify();
-                    }))
-                    .test_support(),
+                h_flex()
+                    .p(px(12.))
+                    .gap(px(32.))
+                    .child(
+                        div()
+                            .id("bounce")
+                            .child(Tile {
+                                app: row_of("claude"),
+                                size: 32.,
+                                badge: Some(state),
+                                ring,
+                            })
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.waits = !this.waits;
+                                cx.notify();
+                            }))
+                            .test_support(),
+                    )
+                    .child(
+                        div()
+                            .id("move")
+                            .child(stack(self.stack()))
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.turns += 1;
+                                cx.notify();
+                            }))
+                            .test_support(),
+                    )
+                    .child(
+                        div()
+                            .id("change")
+                            .child(stack(self.terminal()))
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.runs = !this.runs;
+                                cx.notify();
+                            }))
+                            .test_support(),
+                    ),
             )
     }
 }
@@ -136,7 +202,11 @@ fn main() {
                     cx.observe_window_bounds(window, move |_, window, _| window.set_scale_factor(scale))
                         .detach();
                 }
-                Sheet { waits: false }
+                Sheet {
+                    waits: false,
+                    turns: 0,
+                    runs: false,
+                }
             })
         })
         .detach();
