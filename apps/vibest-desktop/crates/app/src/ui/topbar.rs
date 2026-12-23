@@ -2,7 +2,6 @@
 
 use gpui_kit::base::TestSupportExt as _;
 use gpui_kit::component::h_flex;
-use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
     AnyElement, Context, InteractiveElement, IntoElement, ParentElement, StatefulInteractiveElement, Styled, div, px,
 };
@@ -10,8 +9,8 @@ use vibest_state::groups::ProjectGroup;
 use vibest_state::model::{Session, shown_status, status_label_of};
 
 use super::Desktop;
-use super::parts::{bar, color, drag_area, harness_tile, icon_button, id, tip, tone};
-use crate::style::{RADIUS, TAB_HEIGHT, palette};
+use super::parts::{bar, card_tab, color, harness_tile, icon_button, id, tip, tone};
+use crate::style::{TAB_HEIGHT, palette};
 
 /// A session tab fits its title, up to herdr-app's tab width; the strip scrolls when the tabs do not fit.
 const TAB_WIDTH: f32 = 152.;
@@ -20,26 +19,15 @@ fn session_tab(session: &Session, group: &ProjectGroup, active: bool, cx: &mut C
     let p = palette(cx);
     let status = shown_status(session);
     let badge = status_label_of(status).map(|_| tone(status, cx));
-    let hover = color(p.hover);
     let (group_key, session_key) = (group.key.clone(), session.key());
-    let tab = h_flex()
-        .id(id(format!("session-tab-{session_key}")))
+    let tab = h_flex().id(id(format!("session-tab-{session_key}")));
+    let tab = card_tab(tab, active, p)
         .flex_none()
         .max_w(px(TAB_WIDTH))
         .h(px(TAB_HEIGHT))
         .pl(px(8.))
         .pr(px(4.))
         .gap(px(6.))
-        .items_center()
-        .rounded(px(RADIUS))
-        .border_1()
-        .border_color(if active {
-            color(p.border)
-        } else {
-            gpui_kit::transparent_black()
-        })
-        .when(active, |el| el.bg(color(p.selected)).text_color(color(p.foreground)))
-        .when(!active, |el| el.text_color(color(p.muted)).hover(move |s| s.bg(hover)))
         .cursor_pointer()
         .child(harness_tile(
             &session.session.harness,
@@ -87,7 +75,7 @@ pub fn topbar(desktop: &Desktop, group: &ProjectGroup, cx: &mut Context<Desktop>
             }))
             .test_support()
     });
-    bar(cx)
+    bar()
         .child(
             h_flex()
                 .id("session-tabs")
@@ -100,7 +88,7 @@ pub fn topbar(desktop: &Desktop, group: &ProjectGroup, cx: &mut Context<Desktop>
                 .children(tabs),
         )
         .child(add)
-        .child(drag_area().flex_1().min_w(px(24.)))
+        .child(div().flex_1().min_w(px(24.)))
         .children(show_panel)
         .into_any_element()
 }

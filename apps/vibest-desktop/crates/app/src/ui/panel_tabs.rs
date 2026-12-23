@@ -8,10 +8,10 @@ use gpui_kit::{
 };
 use vibest_state::groups::ProjectGroup;
 
-use super::parts::{bar, color, drag_area, icon, icon_button, tip};
+use super::parts::{bar, card_tab, color, icon, icon_button, tip};
 use super::{Desktop, Page, Tab};
 use crate::model::ProjectData;
-use crate::style::{INLINE_ICON, META, RADIUS, TAB_HEIGHT, palette};
+use crate::style::{INLINE_ICON, META, TAB_HEIGHT, palette};
 
 const PANEL_TAB_WIDTH: f32 = 128.;
 
@@ -27,24 +27,12 @@ fn panel_tab(
 ) -> AnyElement {
     let p = palette(cx);
     let on = this == current;
-    let hover = color(p.hover);
     let key = group.key.clone();
-    let tab = h_flex()
-        .id(name)
+    let tab = card_tab(h_flex().id(name), on, p)
         .flex_none()
         .h(px(TAB_HEIGHT))
         .gap(px(6.))
         .px(px(8.))
-        .items_center()
-        .rounded(px(RADIUS))
-        .border_1()
-        .border_color(if on {
-            color(p.border)
-        } else {
-            gpui_kit::transparent_black()
-        })
-        .when(on, |el| el.bg(color(p.selected)).text_color(color(p.foreground)))
-        .when(!on, |el| el.text_color(color(p.muted)).hover(move |s| s.bg(hover)))
         .cursor_pointer()
         .child(icon(glyph, INLINE_ICON))
         .when_some(label, |el, (label, count)| {
@@ -135,9 +123,9 @@ pub fn panel_tabs(
             cx.notify();
         }))
         .test_support();
-    bar(cx)
+    bar()
         .children(tabs)
-        .child(drag_area().flex_1())
+        .child(div().flex_1())
         .child(grow)
         .child(hide)
         .into_any_element()

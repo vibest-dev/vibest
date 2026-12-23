@@ -36,7 +36,7 @@ fn page(title: &'static str, description: &'static str, body: AnyElement, cx: &C
     pane(cx)
         .flex_1()
         .child(
-            bar(cx).px(px(PAGE_X)).child(
+            bar().px(px(PAGE_X)).child(
                 drag_area()
                     .flex_1()
                     .flex()

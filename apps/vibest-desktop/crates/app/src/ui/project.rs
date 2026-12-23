@@ -19,14 +19,17 @@ use super::overview::overview;
 use super::panel_tabs::panel_tabs;
 use super::parts::{color, icon, pane};
 use super::topbar::topbar;
-use super::{Desktop, Tab};
+use super::{Desktop, GAP, Tab};
 use crate::model::ProjectData;
 use crate::style::{
-    BODY, CARD_INSET_X, EDGE, EMPTY_STATE_ICON, INLINE_GAP, META, MONO, RADIUS, TERMINAL, TERMINAL_WEIGHT, palette,
+    BODY, CARD_INSET_X, EMPTY_STATE_ICON, INLINE_GAP, META, MONO, RADIUS, TERMINAL, TERMINAL_WEIGHT, palette,
 };
 use crate::theme::Palette;
 
-const PANEL_WIDTH: f32 = 480.;
+/// layouts/vibest.json: the least width of the conversation, and of the panel, which takes 1.4 times its share.
+const MAIN_MIN: f32 = 320.;
+const PANEL_MIN: f32 = 364.;
+const PANEL_WEIGHT: f32 = 1.4;
 const SCREEN_LINE: f32 = 18.;
 
 pub fn page(desktop: &mut Desktop, window: &mut Window, cx: &mut Context<Desktop>) -> AnyElement {
@@ -49,7 +52,7 @@ pub fn page(desktop: &mut Desktop, window: &mut Window, cx: &mut Context<Desktop
         .flex_1()
         .h_full()
         .min_w_0()
-        .gap(px(EDGE))
+        .gap(px(GAP))
         .children(terminal)
         .children(panel)
         .into_any_element()
@@ -94,7 +97,7 @@ fn terminal(desktop: &Desktop, group: &ProjectGroup, cx: &mut Context<Desktop>) 
     };
     pane(cx)
         .flex_1()
-        .min_w(px(320.))
+        .min_w(px(MAIN_MIN))
         .child(topbar(desktop, group, cx))
         .child(screen)
         .into_any_element()
@@ -146,8 +149,8 @@ fn panel(
         Tab::Issues => issues(desktop, data, cx),
     };
     pane(cx)
-        .when(full, |el| el.flex_1())
-        .when(!full, |el| el.w(px(PANEL_WIDTH)).flex_none())
+        .flex_1()
+        .when(!full, |el| el.flex_grow(PANEL_WEIGHT).min_w(px(PANEL_MIN)))
         .child(panel_tabs(desktop, group, tab, data, cx))
         .child(body)
         .into_any_element()

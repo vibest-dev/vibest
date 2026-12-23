@@ -18,7 +18,7 @@ use vibest_state::model::{AgentStatus, status_label_of, status_tone};
 use crate::assets::{self, harness_icon_path};
 pub use crate::style::color;
 use crate::style::{
-    BAR_HEIGHT, BAR_PAD, CARD_INSET_X, CARD_INSET_Y, CHROME_ICON, CONTROL_INSET_X, EDGE, HIT_BOX, INLINE_GAP,
+    BAR_HEIGHT, BAR_PAD, BODY, CARD_INSET_X, CARD_INSET_Y, CHROME_ICON, CONTROL_INSET_X, EDGE, HIT_BOX, INLINE_GAP,
     INLINE_GAP_TIGHT, META, RADIUS, ROW_HEIGHT, TITLE, hex, palette,
 };
 use crate::theme::Palette;
@@ -50,15 +50,34 @@ pub fn pane(cx: &App) -> Div {
         .overflow_hidden()
 }
 
-/// A pane's header row.
-pub fn bar(_cx: &App) -> Div {
-    h_flex()
+/// A pane's header row. All of it drags the window, but for the controls on it, which keep the press to themselves.
+pub fn bar() -> Div {
+    drag_area()
+        .flex()
         .flex_none()
-        .h(px(BAR_HEIGHT + BAR_PAD))
+        .items_center()
+        .h(px(BAR_HEIGHT))
         .pt(px(BAR_PAD))
         .px(px(EDGE))
         .gap(px(4.))
-        .items_center()
+        .text_size(px(BODY))
+}
+
+/// A tab's look (tokens.ts cardTab): a card while it is selected.
+pub fn card_tab(tab: Stateful<Div>, on: bool, p: &Palette) -> Stateful<Div> {
+    let (hover, foreground) = (color(p.hover), color(p.foreground));
+    tab.rounded(px(RADIUS))
+        .when(on, |el| {
+            el.bg(color(p.selected))
+                .border_1()
+                .border_color(color(p.border))
+                .text_color(foreground)
+        })
+        .when(!on, |el| {
+            el.text_color(color(p.muted))
+                .hover(move |s| s.bg(hover).text_color(foreground))
+        })
+        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
 }
 
 pub fn id(name: impl Into<String>) -> ElementId {
@@ -98,6 +117,7 @@ pub fn icon_button(name: impl Into<String>, glyph: &str, label: &str, on: bool, 
         .text_color(if on { foreground } else { color(p.muted) })
         .hover(move |s| s.bg(hover).text_color(foreground))
         .cursor_pointer()
+        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
         .child(icon(glyph, CHROME_ICON));
     tip(button, label.to_string())
 }
@@ -117,15 +137,15 @@ pub fn pill(
         .id(id(name))
         .flex()
         .flex_none()
-        .h(px(ROW_HEIGHT + 4.))
-        .px(px(CONTROL_INSET_X + 4.))
+        .h(px(ROW_HEIGHT))
+        .px(px(CONTROL_INSET_X))
         .items_center()
         .justify_center()
         .rounded(px(RADIUS))
         .border_1()
         .border_color(color(if solid { p.solid } else { p.border }))
         .bg(color(if solid { p.solid } else { p.background }))
-        .text_size(px(META + 1.))
+        .text_size(px(META))
         .text_color(color(match (disabled, primary) {
             (true, _) => p.dim,
             (false, true) => p.solid_foreground,
@@ -294,7 +314,7 @@ pub fn status_word(status: AgentStatus, cx: &App) -> Option<AnyElement> {
     Some(
         div()
             .flex_none()
-            .text_size(px(META + 1.))
+            .text_size(px(META))
             .text_color(tone(status, cx))
             .child(label)
             .into_any_element(),
@@ -331,7 +351,8 @@ pub fn empty_state(title: &'static str, description: impl Into<SharedString>, cx
 }
 
 pub fn section_label(text: &str, tone: Hsla) -> impl IntoElement {
-    div()
+    h_flex()
+        .h(px(ROW_HEIGHT))
         .px(px(CARD_INSET_X))
         .text_size(px(META))
         .font_weight(FontWeight::MEDIUM)
@@ -345,7 +366,7 @@ pub fn card(name: impl Into<String>, p: &Palette) -> Stateful<Div> {
         .flex_none()
         .gap(px(INLINE_GAP_TIGHT))
         .px(px(CARD_INSET_X))
-        .py(px(CARD_INSET_Y + 2.))
+        .py(px(CARD_INSET_Y))
         .rounded(px(RADIUS))
         .border_1()
         .border_color(color(p.border))

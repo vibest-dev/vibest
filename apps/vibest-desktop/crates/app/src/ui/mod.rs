@@ -22,10 +22,9 @@ use gpui_kit::component::alert::Alert;
 use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::input::InputState;
 use gpui_kit::component::{h_flex, v_flex};
-use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
-    AnyElement, Context, Entity, InteractiveElement, IntoElement, ParentElement, Render, Styled, Subscription, Window,
-    div, px,
+    AnyElement, Context, Entity, InteractiveElement, IntoElement, ParentElement, Pixels, Point, Render, Styled,
+    Subscription, Window, div, point, px,
 };
 use tokio::sync::watch;
 use vibest_api::types::AttentionResolveInput;
@@ -38,7 +37,6 @@ use crate::live::{Problem, Snapshot};
 use crate::model::{self, ProjectData, ask_key, open_asks, project_data};
 use crate::style::{BODY, EDGE, palette};
 
-pub use parts::drag_area;
 use parts::{color, empty_state, pane};
 
 /// Starts vibest (`$SHELL -lc 'vibest server start'`) and wakes the connection loop.
@@ -135,8 +133,11 @@ pub struct Desktop {
     favicons: HashMap<String, Option<PathBuf>>,
 }
 
-/// The sidebar's top row: the traffic lights sit in it (main.rs places them).
-pub const TITLE_BAR: f32 = 40.;
+/// Where main.rs puts AppKit's traffic lights (layouts/vibest.json traffic_lights): the sidebar's header, or with the
+/// sidebar hidden the page's first bar, leaves room for them.
+pub const TRAFFIC_LIGHTS: Point<Pixels> = point(px(15.), px(19.));
+/// Between the sidebar, a page's panes and the terminal beside its panel (layouts/vibest.json gap).
+const GAP: f32 = 4.;
 
 impl Desktop {
     pub fn new(snapshot: Arc<Snapshot>, start: Start, client: Client, cx: &mut Context<Self>) -> Self {
@@ -438,7 +439,7 @@ impl Desktop {
         };
         pane(cx)
             .flex_1()
-            .child(parts::bar(cx).child(drag_area().flex_1()))
+            .child(parts::bar())
             .child(div().flex_1().flex().items_center().justify_center().child(empty))
             .into_any_element()
     }
@@ -450,8 +451,11 @@ impl Render for Desktop {
         let body = self.body(window, cx);
         let banner = self.banner(cx);
         let sidebar = sidebar::sidebar(self, cx);
-        h_flex()
+        let window = h_flex()
+            .relative()
             .size_full()
+            .px(px(EDGE))
+            .gap(px(GAP))
             .bg(glass::chrome(cx))
             .text_size(px(BODY))
             .text_color(color(p.foreground))
@@ -462,10 +466,25 @@ impl Render for Desktop {
                     .min_w_0()
                     .h_full()
                     .py(px(EDGE))
-                    .pr(px(EDGE))
-                    .when(!self.sidebar_open, |content| content.pl(px(EDGE)))
                     .children(banner)
-                    .child(h_flex().flex_1().min_h_0().gap(px(EDGE)).child(body)),
-            )
+                    .child(h_flex().flex_1().min_h_0().child(body)),
+            );
+        #[cfg(feature = "driver")]
+        let window = window.child(traffic_lights());
+        window
     }
+}
+
+/// The driver draws the window's own scene, which has no AppKit buttons, so its pictures get discs where AppKit draws
+/// them: 12 px wide in the middle of a 14 px button.
+#[cfg(feature = "driver")]
+fn traffic_lights() -> impl IntoElement {
+    h_flex()
+        .absolute()
+        .left(TRAFFIC_LIGHTS.x + px(1.))
+        .top(TRAFFIC_LIGHTS.y + px(1.))
+        .gap(px(8.))
+        .children(
+            ["#ff5f57", "#febc2e", "#28c840"].map(|c| div().size(px(12.)).rounded_full().bg(crate::style::hex(c))),
+        )
 }

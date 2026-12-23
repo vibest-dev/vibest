@@ -14,13 +14,14 @@ use gpui_kit::{
 use vibest_state::groups::ProjectGroup;
 
 use super::parts::{color, drag_area, group_status, icon, icon_button, id, status_word, tile, tip};
-use super::{Desktop, Page, TITLE_BAR, Tab};
+use super::{Desktop, Page, Tab};
 use crate::model::elsewhere;
-use crate::style::{BODY, CHROME_ICON, EDGE, META, RADIUS, SECTION, palette, toggle_mode};
+use crate::style::{BAR_TOP, BODY, CHROME_ICON, HIT_BOX, LIGHTS_INSET, META, RADIUS, SECTION, palette, toggle_mode};
 
-pub const WIDTH: f32 = 226.;
-/// Room for AppKit's traffic lights (main.rs places them).
-const TRAFFIC_LIGHTS: f32 = 70.;
+/// layouts/vibest.json: the sidebar's width, and the heights of its header and footer.
+const WIDTH: f32 = 256.;
+const HEADER: f32 = 41.;
+const FOOTER: f32 = 32.;
 const ROW: f32 = 32.;
 const TILE: f32 = 22.;
 
@@ -136,13 +137,11 @@ fn heading(text: &'static str, add: Stateful<Div>, cx: &Context<Desktop>) -> imp
 /// The title-bar row: the traffic lights' room and the sidebar toggle.
 fn title_bar(open: bool, cx: &mut Context<Desktop>) -> impl IntoElement {
     h_flex()
-        .h(px(TITLE_BAR))
+        .h(px(HEADER))
         .flex_none()
-        .pt(px(EDGE))
-        .pr(px(8.))
-        .gap(px(4.))
-        .items_center()
-        .child(traffic_lights())
+        .pt(px(BAR_TOP))
+        .pr(px(16.))
+        .child(drag_area().w(px(LIGHTS_INSET)).flex_none())
         .child(
             icon_button(
                 "toggle-sidebar",
@@ -161,23 +160,12 @@ fn title_bar(open: bool, cx: &mut Context<Desktop>) -> impl IntoElement {
         .child(drag_area().flex_1())
 }
 
-/// Blank room that AppKit draws the traffic lights over. The driver renders the window's own scene, which has no
-/// AppKit buttons, so its screenshots draw them here in the same place.
-fn traffic_lights() -> impl IntoElement {
-    let room = drag_area().w(px(TRAFFIC_LIGHTS)).flex_none();
-    #[cfg(feature = "driver")]
-    let room = room.flex().items_center().pl(px(13.)).gap(px(8.)).children(
-        ["#ff5f57", "#febc2e", "#28c840"].map(|c| div().size(px(12.)).rounded_full().bg(crate::style::hex(c))),
-    );
-    room
-}
-
 pub fn sidebar(desktop: &Desktop, cx: &mut Context<Desktop>) -> AnyElement {
     if !desktop.sidebar_open {
         return v_flex()
             .flex_none()
             .h_full()
-            .w(px(TRAFFIC_LIGHTS + 32.))
+            .w(px(LIGHTS_INSET + HIT_BOX))
             .child(title_bar(false, cx))
             .into_any_element();
     }
@@ -231,7 +219,6 @@ pub fn sidebar(desktop: &Desktop, cx: &mut Context<Desktop>) -> AnyElement {
         .w(px(WIDTH))
         .h_full()
         .flex_none()
-        .px(px(EDGE - 4.))
         .child(title_bar(true, cx))
         .child(
             v_flex()
@@ -248,7 +235,7 @@ pub fn sidebar(desktop: &Desktop, cx: &mut Context<Desktop>) -> AnyElement {
         .child(
             h_flex()
                 .flex_none()
-                .h(px(40.))
+                .h(px(FOOTER))
                 .px(px(8.))
                 .items_center()
                 .child(settings),
