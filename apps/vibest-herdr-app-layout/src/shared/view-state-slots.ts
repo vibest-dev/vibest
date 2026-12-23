@@ -69,6 +69,11 @@ export const VIEW = {
   hubCounts: jsonSlot("vibest.hub-counts", noCounts),
   attention: jsonSlot("vibest.attention", noAttention),
   hub: jsonSlot<Pick<HubData, "automations"> | null>("vibest.hub", null),
+  refusingVersion: {
+    key: "vibest.refusing-version",
+    parse: text,
+    serialize: (value) => value,
+  } satisfies Slot<string>,
   foldedMachines: {
     key: "machines.folded",
     parse: (stored) => {

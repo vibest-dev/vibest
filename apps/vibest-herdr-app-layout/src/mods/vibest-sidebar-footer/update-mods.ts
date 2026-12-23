@@ -50,8 +50,6 @@ done
 echo "$tmp"
 ls "$tmp/tree/mods"`
 
-const versionOf = (stdout: string): string | null => /^vibest v(\S+)/.exec(stdout.trim())?.[1] ?? null
-
 const mergeIntoHome = async (host: UpdateHost, tree: string, mods: ReadonlySet<string>): Promise<void> => {
   const shipped = await host.readTextFile(`${tree}/keys.json`)
   const file = `${host.appHome()}/keys.json`
@@ -68,11 +66,8 @@ const mergeIntoHome = async (host: UpdateHost, tree: string, mods: ReadonlySet<s
   }
 }
 
-export const updateMods = async (host: UpdateHost, releases = RELEASES): Promise<ModsUpdate> => {
-  const said = await host.exec("vibest", ["--version"]).catch((): null => null)
-  const version = said === null ? null : versionOf(said.stdout)
-
-  if (version === null) return failed("vibest --version did not answer")
+export const updateMods = async (host: UpdateHost, version: string, releases = RELEASES): Promise<ModsUpdate> => {
+  if (version === "") return failed("vibest did not report its version")
 
   const asset = `vibest-herdr-app-layout-${version}.tar.gz`
 

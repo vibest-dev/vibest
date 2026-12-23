@@ -8,6 +8,7 @@ import { HIT_BOX, CHROME_ICON, iconButton } from "../../shared/icon-button.ts"
 import { META } from "../../shared/text-size.ts"
 import { themeColors } from "../../shared/theme-colors.ts"
 import { SharedVibestState } from "../../shared/vibest-source.ts"
+import { viewState } from "../../shared/view-state.ts"
 import { type ModsUpdate, updateMods } from "./update-mods.ts"
 
 const MODS_BUTTON = new Map<ModsUpdate["step"], string>([
@@ -32,7 +33,10 @@ export default class SidebarFooter extends View {
     this.modsUpdate = { step: "running", error: "" }
     cx.notify()
     this.cx.spawn(async (task) => {
-      this.modsUpdate = await updateMods({ exec, readTextFile, writeTextFile, appHome })
+      this.modsUpdate = await updateMods(
+        { exec, readTextFile, writeTextFile, appHome },
+        viewState.refusingVersion.get(),
+      )
       task.notify()
     })
   }

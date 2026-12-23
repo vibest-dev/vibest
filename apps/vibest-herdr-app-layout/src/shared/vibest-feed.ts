@@ -188,9 +188,13 @@ export class VibestFeed {
         if (this.stopped) return
 
         if (bytes === null) {
-          const note = sse.status === 200 ? RECONNECTING : refusalNote(sse.refusalTag())
+          if (sse.status === 200) return this.set({ ...this.state, note: RECONNECTING })
 
-          return this.set({ ...this.state, note })
+          const { tag, version } = sse.refusal()
+
+          this.host.write(VIEW.refusingVersion.key, version)
+
+          return this.set({ ...this.state, note: refusalNote(tag) })
         }
 
         const frames = sse.push(bytes)
