@@ -21,7 +21,11 @@ export const Permission = Schema.Struct({
   kind: ToolKind,
   title: Schema.String.annotate({ description: "One plain line, as in the transcript" }),
   detail: Schema.String.annotate({
-    description: "What would run: the command, the patch of an edit, else the tool's input as JSON",
+    description:
+      "What would run: the command or the patch of an edit, or the tool's whole input as JSON when they would not say all of it",
+  }),
+  facts: Schema.Array(Schema.String).annotate({
+    description: "What a yes allows beyond the detail, one plain line each: a client shows them all",
   }),
   options: Schema.Array(Option),
 }).annotate({ identifier: "SessionPermissionRequest" })

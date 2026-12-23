@@ -340,6 +340,7 @@ describe("Agent view", () => {
                 kind: "command",
                 title: "npm test",
                 detail: "npm test",
+                facts: ["Runs outside the sandbox"],
                 options: [
                   { optionId: "allow", label: "Yes", effect: "allow" },
                   { optionId: "deny", label: "No", effect: "deny" },
@@ -366,7 +367,8 @@ describe("Agent view", () => {
 
     const answered = () => app.calls.filter((c) => c.route.startsWith(ANSWER)).map((c) => c.body)
 
-    await userEvent.type(await screen.findByLabelText("What to do instead"), "Use bun")
+    await screen.findByText("Runs outside the sandbox")
+    await userEvent.type(screen.getByLabelText("What to do instead"), "Use bun")
     await userEvent.click(screen.getByRole("button", { name: "No" }))
     await waitFor(() => expect(answered()).toEqual([{ type: "option", optionId: "deny", text: "Use bun" }]))
 
