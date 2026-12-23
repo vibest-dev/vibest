@@ -51,9 +51,9 @@ pub fn note(text: impl Into<SharedString>, cx: &App) -> impl IntoElement + use<>
 }
 
 impl Pulls {
-    pub(super) fn list(&self, project: &str, many: bool, cx: &mut Context<Self>) -> AnyElement {
+    pub(super) fn list(&self, many: bool, cx: &mut Context<Self>) -> AnyElement {
         let none = ProjectPulls::default();
-        let pulls = self.lists.get(project).unwrap_or(&none);
+        let pulls = self.shown_list().unwrap_or(&none);
         let notice = pulls.list.notice.clone();
         let Some(list) = pulls.list.value.as_ref().filter(|list| !list.rows.is_empty()) else {
             return match (pulls.list.at, notice.is_empty()) {
@@ -287,10 +287,7 @@ impl Pulls {
         let choices: Vec<(Choice, String)> = match self.menu {
             None => return menu.into_any_element(),
             Some(Menu::All) => {
-                let filter = self
-                    .project
-                    .as_ref()
-                    .and_then(|(key, _)| Some(&self.lists.get(key)?.filter));
+                let filter = self.shown_list().map(|pulls| &pulls.filter);
                 let count = |of: fn(&vibest_state::pulls::PullFilter) -> usize| filter.map_or(0, of);
                 return menu
                     .child(self.section(Menu::Status, "Status", count(|filter| filter.states.len()), cx))
@@ -352,10 +349,7 @@ impl Pulls {
     }
 
     fn choice(&self, choice: Choice, label: String, cx: &mut Context<Self>) -> impl IntoElement + use<> {
-        let filter = self
-            .project
-            .as_ref()
-            .and_then(|(key, _)| Some(&self.lists.get(key)?.filter));
+        let filter = self.shown_list().map(|pulls| &pulls.filter);
         let on = filter.is_some_and(|filter| match &choice {
             Choice::State(state) => filter.states.contains(state),
             Choice::Blocker(blocker) => filter.blockers.contains(blocker),

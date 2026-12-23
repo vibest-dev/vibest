@@ -20,6 +20,7 @@ use vibest_state::pulls::{Folds, PullDetail, PullFilter, PullList, PullState, gi
 use self::github::GitHub;
 use self::list::Menu;
 use self::page::Section;
+use super::files::change_panel;
 use crate::exec::Exec;
 use crate::store::Store;
 use crate::style::{INLINE_GAP_TIGHT, INLINE_ICON, palette, themed};
@@ -138,7 +139,7 @@ impl Pulls {
             }),
         ];
         let mut pulls = Pulls {
-            exec: store.read(cx).exec(),
+            exec: store.read(cx).exec().clone(),
             store,
             project: None,
             pull: None,
@@ -192,6 +193,11 @@ impl Pulls {
             self.ask(false, cx);
         }
         cx.notify();
+    }
+
+    fn shown_list(&self) -> Option<&ProjectPulls> {
+        let (key, _) = self.project.as_ref()?;
+        self.lists.get(key)
     }
 
     fn list_mut(&mut self) -> Option<&mut ProjectPulls> {
@@ -267,11 +273,7 @@ impl Pulls {
 
     /// The tabs of the open pull requests show their state.
     fn tell(&self, states: HashMap<String, PullState>, cx: &mut Context<Self>) {
-        if let (false, Some((key, _))) = (states.is_empty(), self.project.clone()) {
-            self.store.update(cx, |store, cx| {
-                store.update_panel(&key, |panel| panel.set_pull_states(&states), cx);
-            });
-        }
+        change_panel(&self.store, |panel| panel.set_pull_states(&states), cx);
         cx.notify();
     }
 }
@@ -284,13 +286,12 @@ fn size(detail: &PullDetail) -> (usize, Option<String>, u64, u64) {
 
 impl Render for Pulls {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        match (&self.project, self.pull.clone()) {
-            (None, _) => list::note("Select a GitHub project to see pull requests", cx).into_any_element(),
-            (Some(_), Some(pull)) => self.page(&pull, window, cx),
-            (Some((key, github)), None) => {
-                let (key, many) = (key.clone(), github.repositories.len() > 1);
-                self.list(&key, many, cx)
-            }
+        let Some(repositories) = self.project.as_ref().map(|(_, github)| github.repositories.len()) else {
+            return list::note("Select a GitHub project to see pull requests", cx).into_any_element();
+        };
+        match self.pull.clone() {
+            Some(pull) => self.page(&pull, window, cx),
+            None => self.list(repositories > 1, cx),
         }
     }
 }
