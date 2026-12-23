@@ -6,6 +6,7 @@ use std::rc::Rc;
 use gpui_kit::base::TestSupportExt as _;
 use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::component::list::ListItem;
+use gpui_kit::component::menu::ContextMenuExt as _;
 use gpui_kit::component::tree::{TreeEntry, TreeEvent, TreeItem, TreeState, tree};
 use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
@@ -57,9 +58,8 @@ impl FileTree {
             }),
             cx.subscribe(&query, |this, _, event: &InputEvent, cx| match event {
                 InputEvent::Change => {
-                    if this.filter(cx).is_some() {
-                        this.folder.update(cx, |folder, cx| folder.find(cx));
-                    }
+                    let on = this.filter(cx).is_some();
+                    this.folder.update(cx, |folder, cx| folder.search(on, cx));
                     cx.notify();
                 }
                 InputEvent::PressEnter { .. } => {
@@ -105,6 +105,7 @@ impl FileTree {
     fn end_search(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.searching = false;
         self.query.update(cx, |query, cx| query.set_value("", window, cx));
+        self.folder.update(cx, |folder, cx| folder.search(false, cx));
         cx.notify();
     }
 
@@ -152,7 +153,8 @@ impl FileTree {
     fn header(&self, filtering: bool, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let p = palette(cx);
         let close = icon_button("files-filter-clear", "x", "Close search", false, cx)
-            .on_click(cx.listener(|this, _, window, cx| this.end_search(window, cx)));
+            .on_click(cx.listener(|this, _, window, cx| this.end_search(window, cx)))
+            .test_support();
         let close_all = icon_button("files-collapse-all", "minus", "Collapse all folders", false, cx)
             .on_click(cx.listener(|this, _, _, cx| this.folder.update(cx, |folder, cx| folder.close_all(cx))))
             .test_support();
@@ -214,6 +216,7 @@ impl FileTree {
         let none = found.is_empty();
         let rows = found.into_iter().map(|path| {
             let on = open_path.as_deref() == Some(path.as_str());
+            let menu = (self.store.clone(), folder.root().file(&path), path.clone());
             let (store, folder, target) = (self.store.clone(), self.folder.clone(), path.clone());
             let (parent, _) = path.rsplit_once('/').unwrap_or_default();
             ListItem::new(id(format!("filter-{path}")))
@@ -240,6 +243,10 @@ impl FileTree {
                         )
                         .children(self.folder.read(cx).mark(&path).map(|status| status_letter(status, cx))),
                 )
+                .context_menu(move |list, _, _| {
+                    let (store, file, path) = &menu;
+                    tree_actions(list, file.clone(), path, false, store)
+                })
         });
         v_flex()
             .id("files-found")
@@ -297,7 +304,7 @@ impl FileTree {
 
 impl Render for FileTree {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let filtering = self.filter(cx).is_some();
+        let filtering = self.filter(cx).is_some() && self.folder.read(cx).root().cwd.is_some();
         v_flex()
             .size_full()
             .min_h_0()
