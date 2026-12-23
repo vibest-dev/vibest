@@ -328,7 +328,7 @@ describe("Claude plugin requests", () => {
         {
           type: "execution.end",
           reply: "",
-          failure: "usage limit: a usage window is used up",
+          failure: "usage limit reached",
           rateLimits: [{ kind: "five_hour", percentUsed: 100, resetsAt }],
         },
       ],

@@ -529,7 +529,7 @@ export function register(on: On) {
             ...(event.reason === "refusal" && { failure: refusalFailure(event.refusal) }),
             ...(event.reason === "error" && {
               failure: rateLimits?.some((limit) => limit.percentUsed >= 100)
-                ? "usage limit: a usage window is used up"
+                ? "usage limit reached"
                 : "error: the execution ended on an API error",
             }),
             ...(executionId !== undefined && { executionId }),

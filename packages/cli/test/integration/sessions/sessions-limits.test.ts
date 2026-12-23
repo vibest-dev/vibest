@@ -212,7 +212,7 @@ describe.concurrent("Session", () => {
         JSON.stringify({
           type: "execution.end",
           reply: "",
-          failure: "usage limit: a usage window is used up",
+          failure: "usage limit reached",
           rateLimits: [
             { kind: "five_hour", percentUsed: 100, resetsAt: "2099-01-01T00:00:00Z" },
             { kind: "seven_day", percentUsed: 100, resetsAt: "2099-01-03T00:00:00Z" },
@@ -220,7 +220,10 @@ describe.concurrent("Session", () => {
         }),
       )
       assert.strictEqual(executionStateOf((yield* sessionStore.getSession(id))!), "failed")
-      assert.include((yield* sqlNotices(id)).at(-1), "(5h, 7d exhausted; resets 2099-01-03T00:00:00.000Z)")
+      assert.include(
+        (yield* sqlNotices(id)).at(-1),
+        "(claude) hit a usage limit: usage limit reached (5h, 7d exhausted; resets 2099-01-03T00:00:00.000Z)",
+      )
       assert.deepStrictEqual(
         (yield* (yield* Subscriptions.Service).list).map((row) => [
           row.harness,
