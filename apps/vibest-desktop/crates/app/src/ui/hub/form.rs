@@ -301,6 +301,7 @@ impl Ui<'_> {
                 ..
             } => {
                 let frame = div()
+                    .id(id(self.name(name)))
                     .rounded(scaled(RADIUS))
                     .text_size(scaled(BODY))
                     .text_color(color(p.foreground));
@@ -312,7 +313,7 @@ impl Ui<'_> {
                 grown(v_flex(), *grow)
                     .gap(scaled(INLINE_GAP_TIGHT))
                     .when(!label.is_empty(), |el| el.child(Self::small(label.clone(), p)))
-                    .child(field)
+                    .child(field.test_support())
                     .when_some(error.clone().filter(|e| !e.is_empty()), |el, e| {
                         el.child(Self::small(e, p))
                     })
