@@ -1,5 +1,5 @@
-import type { PullState } from "../../shared/github-pull.ts"
-import { PULL_STATES } from "../../shared/github-pull.ts"
+import { PULL_STATES, type PullState } from "@vibest/state/github-pull"
+
 import { ownsWorktree, type OwnerSession, type Worktree } from "../../shared/worktrees.ts"
 
 export type Blocker = "checks" | "conflicts" | "changes"

@@ -1,3 +1,4 @@
+import { githubPull } from "@vibest/state/github-pull"
 import { isClosedIssue, ISSUE_ORDER } from "@vibest/state/project-focus"
 import type { VibestIssue, VibestIssueStatus } from "@vibest/state/project-focus"
 import {
@@ -11,7 +12,6 @@ import {
 } from "@vibest/state/vibest-model"
 
 import { controlName, sessionName, withControlNames } from "../../shared/control-name.ts"
-import { githubPull } from "../../shared/github-pull.ts"
 import { artifactRelPath, type IssuesView } from "./panel-data.ts"
 
 export type IssueTarget =

@@ -1,4 +1,4 @@
-import type { PullState } from "./github-pull.ts"
+import type { PullState } from "@vibest/state/github-pull"
 
 export interface PanelFile {
   readonly path: string

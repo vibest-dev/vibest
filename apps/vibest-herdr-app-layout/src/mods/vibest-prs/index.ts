@@ -1,8 +1,8 @@
+import { githubPull, type PullState } from "@vibest/state/github-pull"
 import { InputState } from "gpui-base"
 import { type AsyncContext, type Context, type Element, type Task, View } from "gpui-kit"
 import { exec } from "herdr"
 
-import { githubPull, type PullState } from "../../shared/github-pull.ts"
 import { setPanelFocus } from "../../shared/panel-focus.ts"
 import { visibleDoc, withPullStates } from "../../shared/panel-state.ts"
 import { panelOpen, panelShows, readPanel, showPanelFile, updatePanel } from "../../shared/panel-tabs.ts"

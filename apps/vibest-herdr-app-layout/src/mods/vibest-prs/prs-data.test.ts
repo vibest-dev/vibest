@@ -1,7 +1,7 @@
+import { githubRepositories, type PullState } from "@vibest/state/github-pull"
 import type { exec } from "herdr"
 import { describe, expect, it } from "vitest"
 
-import { githubRepositories, type PullState } from "../../shared/github-pull.ts"
 import { parseWorktrees } from "../../shared/worktrees.ts"
 import { GitHub, type GitHubPlace } from "./github.ts"
 import {
