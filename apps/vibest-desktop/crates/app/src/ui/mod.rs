@@ -40,7 +40,7 @@ use live_terminal::LiveTerminal;
 pub use parts::drag_area;
 use parts::{color, empty_state, pane};
 
-/// Starts vibest (`$SHELL -lc 'vibest server start'`) and wakes the connection loop.
+/// Starts vibest (`$SHELL -lic 'vibest server start'`) and wakes the connection loop.
 pub type Start = Arc<dyn Fn() + Send + Sync>;
 
 /// The project panel's tabs.
