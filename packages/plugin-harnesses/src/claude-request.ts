@@ -1,0 +1,175 @@
+import type { Harness } from "@vibest/plugin/builtin"
+import type { Request } from "@vibest/schema/request"
+import { Transcript as T } from "@vibest/schema/transcript"
+import { Option, Schema } from "effect"
+
+import { CLAUDE_STEPS } from "./claude-transcript.ts"
+import { askedStep } from "./transcript.ts"
+
+const Place = { destination: Schema.String }
+
+const Suggestion = Schema.Union([
+  Schema.Struct({
+    type: Schema.Literal("addRules"),
+    behavior: Schema.Literal("allow"),
+    rules: Schema.Array(Schema.Struct({ toolName: Schema.String, ruleContent: Schema.optionalKey(Schema.String) })),
+    ...Place,
+  }),
+  Schema.Struct({ type: Schema.Literal("setMode"), mode: Schema.String, ...Place }),
+  Schema.Struct({ type: Schema.Literal("addDirectories"), directories: Schema.Array(Schema.String), ...Place }),
+])
+
+type Suggestion = typeof Suggestion.Type
+
+const Call = { tool_name: Schema.String, tool_input: Schema.Record(Schema.String, Schema.Json) }
+
+const decodeAsked = Schema.decodeUnknownOption(
+  Schema.Struct({
+    hook_event_name: Schema.Literal("PermissionRequest"),
+    agent_id: Schema.optional(Schema.String),
+    permission_mode: Schema.optional(Schema.String),
+    permission_suggestions: Schema.optional(Schema.Json),
+    ...Call,
+  }),
+)
+
+const decodeSettled = Schema.decodeUnknownOption(Schema.Struct({ type: Schema.Literal("settled"), ...Call }))
+
+const decodeSuggestions = Schema.decodeUnknownOption(Schema.NonEmptyArray(Suggestion))
+
+const decodeQuestions = Schema.decodeUnknownOption(
+  Schema.Array(
+    Schema.Struct({
+      question: Schema.String,
+      header: Schema.optional(Schema.String),
+      options: Schema.Array(Schema.Struct({ label: Schema.String, description: Schema.optional(Schema.String) })),
+      multiSelect: Schema.optional(Schema.Boolean),
+    }),
+  ),
+)
+
+const PLACES = new Map([
+  ["session", " in this session"],
+  ["localSettings", " in this folder"],
+  ["projectSettings", " in this folder, for everyone"],
+])
+
+const allowed = (suggestion: Suggestion) => {
+  switch (suggestion.type) {
+    case "addRules":
+      return `allow ${suggestion.rules.map((rule) => (rule.ruleContent === undefined ? rule.toolName : `${rule.toolName}(${rule.ruleContent})`)).join(", ")}`
+    case "setMode":
+      return suggestion.mode === "acceptEdits" ? "accept all edits" : `switch to ${suggestion.mode} mode`
+    case "addDirectories":
+      return `allow ${suggestion.directories.join(", ")}`
+  }
+}
+
+const alwaysLabel = (suggestions: ReadonlyArray<Suggestion>) =>
+  `Yes, and ${suggestions.map((each) => `${allowed(each)}${PLACES.get(each.destination) ?? " everywhere"}`).join(" and ")}`
+
+const YES: Request.Option = { optionId: "allow", label: "Yes", effect: "allow" }
+const NO: Request.Option = { optionId: "deny", label: "No", effect: "deny" }
+
+const decided = (decision: Schema.JsonObject): Schema.Json => ({
+  hookSpecificOutput: { hookEventName: "PermissionRequest", decision },
+})
+
+const denied = (text: string | undefined) =>
+  decided({ behavior: "deny", ...(text ? { message: text } : { interrupt: true }) })
+
+type Asks = NonNullable<Harness.HarnessRequest["asks"]>
+
+const questions = (input: Schema.JsonObject): Asks | undefined => {
+  const asked = Option.getOrUndefined(decodeQuestions(input.questions))
+
+  return (
+    asked && {
+      asked: {
+        type: "question",
+        questions: asked.map(({ question, header, options, multiSelect }) => ({
+          question,
+          ...(header !== undefined && { header }),
+          options: options.map(({ label, description }) => ({
+            label,
+            ...(description !== undefined && { description }),
+          })),
+          multiple: multiSelect === true,
+        })),
+      },
+      answer: (answer) =>
+        answer.type === "choices"
+          ? decided({
+              behavior: "allow",
+              updatedInput: {
+                ...input,
+                answers: Object.fromEntries(
+                  asked.map(({ question }, n) => [question, (answer.choices[n] ?? []).join(", ")]),
+                ),
+              },
+            })
+          : denied(answer.text),
+    }
+  )
+}
+
+const plan = (input: Schema.JsonObject): Asks => ({
+  asked: { type: "plan", plan: T.field(input, ["plan"]) ?? "", options: [YES, { ...NO, label: "No, keep planning" }] },
+  answer: (answer) =>
+    answer.type === "option" && answer.optionId === YES.optionId
+      ? decided({ behavior: "allow", updatedInput: input })
+      : denied(answer.type === "option" ? answer.text : undefined),
+})
+
+const permission = (step: ReturnType<typeof askedStep>, suggested: Schema.Json | undefined): Asks => {
+  const suggestions = Option.getOrUndefined(decodeSuggestions(suggested))
+
+  const always: ReadonlyArray<Request.Option> =
+    suggestions === undefined
+      ? []
+      : [{ optionId: "allow_always", label: alwaysLabel(suggestions), effect: "allow_always" }]
+
+  return {
+    asked: { type: "permission", ...step, options: [YES, ...always, NO] },
+    answer: (answer) => {
+      if (answer.type !== "option" || answer.optionId === NO.optionId)
+        return denied(answer.type === "option" ? answer.text : undefined)
+
+      return decided({
+        behavior: "allow",
+        ...(answer.optionId === "allow_always" && suggested !== undefined && { updatedPermissions: suggested }),
+      })
+    },
+  }
+}
+
+const requestOf = (toolName: string, input: Schema.JsonObject, suggested?: Schema.Json) => {
+  switch (toolName) {
+    case "AskUserQuestion":
+      return { toolName, detail: "", asks: questions(input) }
+    case "ExitPlanMode":
+      return { toolName, detail: "", asks: plan(input) }
+    default: {
+      const step = askedStep(CLAUDE_STEPS, toolName, input)
+
+      return { toolName, detail: step.detail, asks: permission(step, suggested) }
+    }
+  }
+}
+
+export const claudeRequest: NonNullable<Harness.HarnessDefinition["request"]> = (event) => {
+  const settled = Option.getOrUndefined(decodeSettled(event))
+
+  if (settled !== undefined) {
+    const { toolName, detail } = requestOf(settled.tool_name, settled.tool_input)
+
+    return { toolName, detail }
+  }
+
+  const asked = Option.getOrUndefined(decodeAsked(event))
+
+  if (asked === undefined || asked.agent_id !== undefined || asked.permission_mode === "dontAsk") return undefined
+  const { asks, ...call } = requestOf(asked.tool_name, asked.tool_input, asked.permission_suggestions)
+
+  return asks && { ...call, asks }
+}

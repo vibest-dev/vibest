@@ -118,6 +118,23 @@ const commandInput = (input: Schema.Json): Schema.Json => {
   return { command: T.field(input, ["command", "CommandLine"]) ?? "", ...(folder && { folder }) }
 }
 
+const factsOf = ({ kinds }: Pick<Dialect, "kinds">, toolName: string, given: Schema.Json) => {
+  const kind = kinds[toolName] ?? "other"
+  const input = kind === "command" ? commandInput(given) : given
+
+  return { kind, input, title: T.titleOf(input, TITLE_KEYS) }
+}
+
+const patchText = (edits: ReadonlyArray<FileChange>) => edits.map((edit) => edit.patch.replace(/\n$/, "")).join("\n")
+
+export const askedStep = (dialect: Pick<Dialect, "kinds" | "edits">, toolName: string, given: Schema.Json) => {
+  const { kind, input, title } = factsOf(dialect, toolName, given)
+  const patch = patchText(dialect.edits?.({ toolName, input, detail: undefined }) ?? [])
+  const command = kind === "command" ? T.field(input, ["command"]) : undefined
+
+  return { toolName, kind, title, detail: command ?? (patch || JSON.stringify(input, null, 2)) }
+}
+
 interface Call {
   readonly ref: string
   readonly toolCallId: string
@@ -153,20 +170,8 @@ export const transcriptBuilder = (dialect: Dialect) => {
     assistant.parts.push(part)
   }
 
-  const stepOf = ({ ref, toolCallId, toolName, input: given }: Call, at: At) => {
-    const kind = dialect.kinds[toolName] ?? "other"
-    const input = kind === "command" ? commandInput(given) : given
-
-    return T.toolCall({
-      ref,
-      toolCallId,
-      toolName,
-      kind,
-      title: T.titleOf(input, TITLE_KEYS),
-      input,
-      startedAt: timeOf(at).time,
-    })
-  }
+  const stepOf = ({ ref, toolCallId, toolName, input }: Call, at: At) =>
+    T.toolCall({ ref, toolCallId, toolName, ...factsOf(dialect, toolName, input), startedAt: timeOf(at).time })
 
   const call = (ref: string, at: At, made: Call) => add(ref, at, stepOf(made, at))
 
@@ -193,7 +198,6 @@ export const transcriptBuilder = (dialect: Dialect) => {
     const edits = dialect.edits?.(step) ?? []
     const todos = dialect.todos?.(step)
     const launch = launchOf(input, result.output)
-    const patch = edits.map((edit) => edit.patch.replace(/\n$/, "")).join("\n")
 
     const after: Array<T.Part> = [
       ...edits.map((edit): T.Part => ({
@@ -205,7 +209,12 @@ export const transcriptBuilder = (dialect: Dialect) => {
       ...files.map((file, n) => T.file(`${T.refOf(part)}.file${n}`, file.mediaType, file.url, file.filename)),
     ]
 
-    parts.splice(place, 1, T.toolResult(part, edits.length === 0 ? result : { output: patch }, ended), ...after)
+    parts.splice(
+      place,
+      1,
+      T.toolResult(part, edits.length === 0 ? result : { output: patchText(edits) }, ended),
+      ...after,
+    )
   }
 
   const ran = (ref: string, at: At, toolName: string, command: string) => {

@@ -129,6 +129,8 @@ const claudeEdits = (step: Step): ReadonlyArray<FileChange> => {
   return path === undefined || patch === undefined ? [] : [{ path, patch }]
 }
 
+export const CLAUDE_STEPS = { harness: "claude", kinds: KINDS, edits: claudeEdits }
+
 const Status = T.Todo.fields.status
 
 const isStatus = Schema.is(Status)
@@ -260,12 +262,7 @@ const filesOf = (content: Schema.Json | undefined) =>
 export const claudeTranscript: T.Decode = (lines) => {
   const tasks = taskList()
 
-  const transcript = transcriptBuilder({
-    harness: "claude",
-    kinds: KINDS,
-    edits: claudeEdits,
-    todos: tasks.todos,
-  })
+  const transcript = transcriptBuilder({ ...CLAUDE_STEPS, todos: tasks.todos })
 
   let shell = ""
   const shown = lines.filter((line) => line.text.trim() !== "")
