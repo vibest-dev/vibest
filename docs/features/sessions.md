@@ -307,6 +307,26 @@ S57 does, and names each path on a line of its own after the text, `<attachment>
 agent reads. The transcript and the queue show the files by name instead of those lines. An agent names a path in its
 text; `files` from a session is refused.
 
+## S96. Answering what the agent asks
+
+A harness that asks the person something in its terminal also asks it in the clients: Claude its permission dialogs, its
+questions and its plans, OpenCode its questions. The terminal and a client show the same request, and the first answer
+counts. `experimental.session.request.list` (the user only) lists what a session asks now, `session.request.changed` on the
+event stream says when to read it again, and `experimental.session.request.answer` answers one:
+
+- a permission: the tool, what would run (the command, the patch of an edit, else the tool's input) and the harness's own
+  choices. Claude's are "Yes", "No" and, when Claude suggests a rule, a yes that says which rule it adds and where.
+- a question: its choices, one or several, and the person's own words instead of or beside them.
+- a plan: its text, "Yes" and "No, keep planning".
+
+A "No" takes the person's words with it, and the agent goes on with them; without words the agent stops, as in its
+terminal. An answer that the request does not offer, or for a request that is closed, answers `RequestNotOpen`. vibest
+stores no request and answers none itself: a request is open only while the harness waits, and what may run without asking
+stays the harness's own setting.
+
+These stay in the terminal: what Claude's own subagents ask, and whatever Pi, Grok and agy ask. OpenCode runs with its
+permissions granted, so it asks for none.
+
 ## S89. A session's transcript
 
 `experimental.session.transcript` (the user only, as `fs.*`) reads a session's conversation as its harness recorded it,
