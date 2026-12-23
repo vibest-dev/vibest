@@ -20,14 +20,20 @@ problem in `vibest doctor` and an error from `experimental.generate.decisions`; 
 value, so signing in to an MCP server or another provider works. It does not discard the file's other keys or rewrite
 `vibest.json`. vibestd downloads the catalog only when a call needs it, keeps it in `~/.vibest/cache/models-dev.json` for five minutes
 (revalidating with its ETag after that), and runs no refresh loop. Working means two lists within five minutes fetch the
-catalog once, and a catalog provider shows a key method and its environment variables.
+catalog once, and a catalog provider shows a key method and the environment variables that can hold its key. A variable
+that the catalog puts in a provider's address, such as `CLOUDFLARE_ACCOUNT_ID`, is not a key and is not listed.
 
 ## PRV3. `experimental.generate.decisions`
 
 `POST /api/experimental/generate/decisions` takes OpenCode's `DecisionRequest` (a model ref, text, JSON or file input,
 and predicate, choice or score questions) and returns the `DecisionResult` bare: one answer per question, in order, with
 tokens, cost and provider metadata when the provider reports them. Nothing is stored. The saved key of the provider, or
-its environment variable, authenticates the call; failures carry OpenCode's errors (`ModelNotFound` 404,
+its environment variable, authenticates the call; a variable of the provider's address fills the address and is never sent
+as the key (Cloudflare: `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_GATEWAY_ID`, unless `vibest.json` sets `accountId` or
+`gatewayId`). Only vibest chooses the key: a saved key, else the first of the provider's variables that is set, else the
+`apiKey` in its settings. The variables are the ones `vibest auth ls` shows: the provider's `env` in `vibest.json`, else those
+of the catalog's provider with its `canonical` or its own id. Without one, the call carries only the configured
+`headers`, and the provider's package does not look for a key in the environment. Failures carry OpenCode's errors (`ModelNotFound` 404,
 `ModelUnsupported` 422, `InvalidRequest` 400, `ProviderRequestFailed` 502). Working means a decision model
 answers through a saved key, a chat model is refused as not a decision model, an unknown model is not found, and
 repeated question names are refused.
@@ -35,5 +41,7 @@ repeated question names are refused.
 ## PRV4. Working without models.dev
 
 A provider defined fully in `vibest.json` (its `package` and a model with `type: "decision"`) needs no catalog, and a
-catalog that cannot be downloaded falls back to the cached copy. Working means, with models.dev unreachable, a
+catalog that cannot be downloaded falls back to the cached copy. When such a provider has no saved key, no `env` and no
+credential in its settings, vibest asks the catalog only which variables hold its key; without a catalog the call goes out
+without one. Working means, with models.dev unreachable, a
 configured provider lists its saved key and answers `experimental.generate.decisions`.
