@@ -139,8 +139,8 @@ struct Look {
 }
 
 const LIGHT: Look = Look {
-    light: (3.0, 2.5, 0.30),
-    highlight: (2.0, 0.5),
+    light: (3.0, 2.5, 0.22),
+    highlight: (2.0, 0.25),
     border: 0.05,
     inner: ("#000000", 0.10, 1.0),
     shadow: (0.05, 2.0, 1.0),
