@@ -36,6 +36,8 @@ const PROVIDER_SETTINGS = new Set(Object.keys(ConfigProvider.Settings.schema.fie
 
 const CREDENTIAL_SETTINGS = ["accessToken", "apiKey", "authToken"]
 
+const NO_CATALOG: ModelsDev.Catalog = new Map()
+
 const decodeJson = Schema.decodeUnknownOption(Schema.Json)
 const decodeString = Schema.decodeUnknownOption(Schema.String)
 const decodeMediaInput = Schema.decodeUnknownOption(Schema.Literals(["assets", "state", "root"]))
@@ -50,6 +52,9 @@ const nativeSettings = (...layers: ReadonlyArray<ConfigProvider.Settings | undef
         return json === undefined ? [] : [[key, json] as const]
       }),
   )
+
+const hasCredential = (settings: Schema.JsonObject) =>
+  CREDENTIAL_SETTINGS.some((name) => Option.exists(decodeString(settings[name]), (value) => value !== ""))
 
 const plainJson = (metadata: NonNullable<DecisionResponse["native"]>): Schema.JsonObject =>
   Option.getOrElse(decodeJsonObject(JSON.parse(JSON.stringify(metadata))), (): Schema.JsonObject => ({}))
@@ -140,29 +145,34 @@ export const make = (aiLayer: AILayer) =>
         ),
       )
 
-    const apiKey = Effect.fn("Generate.apiKey")(function* (providerID: string, env: ReadonlyArray<string>) {
+    const apiKey = Effect.fn("Generate.apiKey")(function* (
+      providerID: string,
+      item: ConfigProvider.Info | undefined,
+      catalog: ModelsDev.Interface["catalog"],
+    ) {
       const active = (yield* credentials.list).find((entry) => entry.integrationID === providerID && entry.active)
 
       if (active?.value.type === "key") return active.value.key
 
-      return yield* envValue(env)
+      return yield* envValue(Provider.keyVariables(providerID, item, yield* catalog))
     })
 
     const runtimeInfo = Effect.fn("Generate.runtimeInfo")(function* (ref: Model.Ref) {
       const item = (yield* provider.configured)[ref.providerID]
       const config = item?.models?.[ref.id]
       const complete = config?.type === "decision" && (config.package ?? item?.package) !== undefined
-      const source = complete ? undefined : (yield* modelsDev.catalog).get(item?.canonical ?? ref.providerID)
+      const catalog = yield* Effect.cached(modelsDev.catalog)
+      const source = complete ? undefined : (yield* catalog).get(item?.canonical ?? ref.providerID)
       const base = source?.models.get(config?.modelID ?? ref.id) ?? source?.models.get(ref.id)
 
       if ((config === undefined && base === undefined) || config?.disabled === true) return yield* notFound(ref)
       const entry = DecisionPackages.packageName(config?.package ?? item?.package ?? base?.decision?.package ?? "")
-      const env = (item?.env ?? source?.env ?? []).filter((name) => name !== ModelsDev.CREDENTIALS_FILE)
-      const key = yield* apiKey(ref.providerID, env)
+      const settings = nativeSettings({ baseURL: base?.decision?.baseURL }, item?.settings, config?.settings)
+      const namesOwnKey = item?.env !== undefined || (complete && hasCredential(settings))
+      const key = yield* apiKey(ref.providerID, item, namesOwnKey ? Effect.succeed(NO_CATALOG) : catalog)
 
       if (item === undefined && key === undefined && !DecisionPackages.usesMachineCredentials(entry))
         return yield* notFound(ref)
-      const settings = nativeSettings({ baseURL: base?.decision?.baseURL }, item?.settings, config?.settings)
 
       return {
         key,

@@ -32,8 +32,9 @@ and predicate, choice or score questions) and returns the `DecisionResult` bare:
 tokens, cost and provider metadata when the provider reports them. Nothing is stored. The saved key of the provider, or
 its environment variable, authenticates the call; a variable of the provider's address fills the address and is never sent
 as the key (Cloudflare: `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_GATEWAY_ID`, unless `vibest.json` sets `accountId` or
-`gatewayId`). Only vibest chooses the key: a saved key, else the first of the provider's variables that is set (its `env` in
-`vibest.json`, else the catalog's), else the `apiKey` in its settings. Without one, the call carries only the configured
+`gatewayId`). Only vibest chooses the key: a saved key, else the first of the provider's variables that is set, else the
+`apiKey` in its settings. The variables are the ones `vibest auth ls` shows: the provider's `env` in `vibest.json`, else those
+of the catalog's provider with its `canonical` or its own id. Without one, the call carries only the configured
 `headers`, and the provider's package does not look for a key in the environment.
 
 Vibest calls every `providers/<name>/decisions` entry point of the installed `@opencode/ai`; the unit test
@@ -58,5 +59,7 @@ model is not found, and repeated question names are refused.
 ## PRV4. Working without models.dev
 
 A provider defined fully in `vibest.json` (its `package` and a model with `type: "decision"`) needs no catalog, and a
-catalog that cannot be downloaded falls back to the cached copy. Working means, with models.dev unreachable, a
+catalog that cannot be downloaded falls back to the cached copy. When such a provider has no saved key, no `env` and no
+credential in its settings, vibest asks the catalog only which variables hold its key; without a catalog the call goes out
+without one. Working means, with models.dev unreachable, a
 configured provider lists its saved key and answers `experimental.generate.decisions`.
