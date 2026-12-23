@@ -11,9 +11,13 @@ use vibest_api::types::EnvironmentInfoStatus;
 use vibest_desktop::fake::FakeVibestd;
 use vibest_desktop::live::Snapshot;
 use vibest_desktop::store::Page;
+use vibest_desktop::ui::live_terminal::Cores;
 use vibest_state::panel_tabs::PanelTab;
 
-use crate::{click, frame, groups_of, no_start, open_on, open_window, press, snapshot_of, until, with_screens};
+use crate::terminals::{asked, default_core, socket_of};
+use crate::{
+    click, frame, groups_of, no_start, open_on, open_on_core, open_window, press, snapshot_of, until, with_screens,
+};
 
 #[gpui_kit::test]
 fn the_sidebar_opens_a_project_merged_across_machines_and_its_tabs(cx: &mut TestAppContext) {
@@ -39,19 +43,40 @@ fn the_sidebar_opens_a_project_merged_across_machines_and_its_tabs(cx: &mut Test
 }
 
 #[gpui_kit::test]
-fn a_machine_that_needs_a_login_offers_the_command(cx: &mut TestAppContext) {
-    let mut snapshot = Snapshot::clone(&snapshot_of("machines"));
-    let machine = &mut snapshot.state.environments[0];
-    machine.status = EnvironmentInfoStatus::NeedsLogin;
-    let copy = format!("machine-login-copy-{}", machine.environment_id.as_str());
-    let login = format!("vibest environment login {}", machine.name.as_str());
-    let (window, _) = open_window(cx, Arc::new(snapshot));
-    cx.update_window(window.into(), |_, window, cx| {
-        window.render_frame(cx);
-        window.click(copy, cx);
-        assert_eq!(cx.read_from_clipboard().and_then(|item| item.text()), Some(login));
-    })
-    .unwrap();
+fn a_machine_logs_in_and_upgrades_in_a_terminal(cx: &mut TestAppContext) {
+    cx.executor().allow_parking();
+    let snapshot = snapshot_of("machines");
+    let (here, machines) = (&snapshot.state.local_environment_id, &snapshot.state.environments);
+    let mut ids = machines.iter().map(|machine| machine.environment_id.as_str());
+    let at = ids.position(|id| Some(id) != here.as_deref()).unwrap();
+    let name = machines[at].name.as_str();
+    let run = format!("machine-run-{}", machines[at].environment_id.as_str());
+    let needs = |status: EnvironmentInfoStatus, why: String| {
+        let mut snapshot = Snapshot::clone(&snapshot);
+        let machine = &mut snapshot.state.environments[at];
+        (machine.status, machine.why) = (status, Some(why));
+        Arc::new(snapshot)
+    };
+    let login = needs(EnvironmentInfoStatus::NeedsLogin, String::new());
+    let upgrade = format!("vibest environment upgrade {name}");
+    let upgrade = needs(EnvironmentInfoStatus::NeedsUpgrade, format!("Run {upgrade}."));
+
+    let (calls, _core) = default_core("machine", vec![]);
+    let cores = Cores::new(|name| (name == "HC_SOCKET").then(|| socket_of("machine")));
+    let (window, store) = open_on_core(cx, &with_screens(&login), login, no_start(), cores);
+    let runs = |cx: &mut TestAppContext, times: usize, command: &str| {
+        frame(cx, window);
+        click(cx, window, run.clone());
+        until(cx, window, |_| asked(&calls, "terminal.run").len() == times);
+        let line = asked(&calls, "terminal.run").pop().unwrap()["line"].to_string();
+        assert!(
+            line.contains(&format!("vibest environment {command} {name};")),
+            "{line}"
+        );
+    };
+    runs(cx, 1, "login");
+    store.update(cx, |store, cx| store.set(upgrade, cx));
+    runs(cx, 2, "upgrade");
 }
 
 /// Opens the menu of the right mouse button on a project, and presses these keys in it.

@@ -370,12 +370,12 @@ fn a_session_elsewhere_shows_its_last_screen_and_why_it_is_not_live(cx: &mut Tes
 
 const EVENTS: u32 = 100;
 
-fn socket_of(name: &str) -> String {
+pub fn socket_of(name: &str) -> String {
     let file = format!("vibest-{name}-{}.sock", std::process::id());
     std::env::temp_dir().join(file).to_string_lossy().into_owned()
 }
 
-fn shell(address: &str, labels: &Value) -> Value {
+pub fn shell(address: &str, labels: &Value) -> Value {
     json!({
         "address": address, "state": "live", "created_ms": 1, "cwd": "/", "labels": labels, "pid": 1, "title": "",
         "foreground": { "pid": 1, "name": "-zsh", "argv": ["-zsh"], "cwd": "/" }
@@ -385,7 +385,7 @@ fn shell(address: &str, labels: &Value) -> Value {
 /// What a core was asked for: the method and its parameters.
 type Calls = Arc<Mutex<Vec<(String, Value)>>>;
 
-fn asked(calls: &Calls, method: &str) -> Vec<Value> {
+pub fn asked(calls: &Calls, method: &str) -> Vec<Value> {
     let calls = calls.lock().unwrap();
     let of_method = calls.iter().filter(|(asked, _)| asked == method);
     of_method.map(|(_, params)| params.clone()).collect()
@@ -399,7 +399,7 @@ fn channel_of(calls: &Calls, address: &str) -> Option<u32> {
 }
 
 /// The herdr-core of this computer, at `socket_of(name)`. It has these terminals; those it is asked to run are t90, t91…
-fn default_core(name: &str, terminals: Vec<Value>) -> (Calls, mpsc::Receiver<FakeCore>) {
+pub fn default_core(name: &str, terminals: Vec<Value>) -> (Calls, mpsc::Receiver<FakeCore>) {
     let socket = socket_of(name);
     let _ = std::fs::remove_file(&socket);
     let listener = UnixListener::bind(&socket).unwrap();
