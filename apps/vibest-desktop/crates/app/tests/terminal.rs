@@ -134,7 +134,7 @@ fn a_programs_question_is_answered_apart_from_typing(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn a_resized_pane_resizes_the_terminal_and_a_closed_one_detaches(cx: &mut TestAppContext) {
     let (core, pane, cx) = attached(cx);
-    let mut resized = |width: f32, height: f32| {
+    let resized = |width: f32, height: f32| {
         cx.simulate_resize(size(px(width), px(height)));
         cx.run_until_parked();
         let grid = next(&core, hc::RESIZE);
