@@ -16,6 +16,12 @@ Keys work wherever the keyboard is, also in a terminal: `cmd-1` to `cmd-9` choos
 `cmd-shift-b` the panel. The menu bar has the same commands with their keys. A question that would lose something asks
 first.
 
+The plus button opens a terminal or an agent in the project, on this computer or on another of its machines; the letter
+and the numbers in the menu do the same. `cmd-t` opens the start page: a task, which agent gets it and on which machine.
+Its tab gives way to the session once that runs, and a start that fails says why and keeps the task. Each project keeps
+what was typed and not sent. A project without a tab opens on its start page. An agent that cannot start says why, and
+offers the command that helps when this computer can run it.
+
 A tab closes with its button or `cmd-w`; that of a running session stays. `f2` names a terminal.
 
 Closing the window hides the app and what runs in it goes on; `cmd-q` quits. The next start shows the same page, tabs,

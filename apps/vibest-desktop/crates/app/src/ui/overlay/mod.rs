@@ -5,7 +5,6 @@ pub mod confirm;
 pub mod go_to;
 pub mod image;
 pub mod machine;
-pub mod menu;
 pub mod palette;
 pub mod peek;
 pub mod shortcuts;

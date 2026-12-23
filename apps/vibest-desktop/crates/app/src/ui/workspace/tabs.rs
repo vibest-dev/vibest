@@ -2,10 +2,11 @@
 
 use gpui_kit::base::{ElementExt as _, TestSupportExt as _};
 use gpui_kit::component::h_flex;
+use gpui_kit::component::menu::{ContextMenuExt as _, DropdownMenu as _, PopupMenuItem};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
-    AnyElement, App, Context, Entity, InteractiveElement, IntoElement, MouseButton, ParentElement, Render,
-    StatefulInteractiveElement, Styled, Window, div,
+    AnyElement, App, ClickEvent, Context, Div, Entity, InteractiveElement, IntoElement, MouseButton, ParentElement,
+    Render, Stateful, StatefulInteractiveElement, Styled, Window, div,
 };
 use vibest_state::groups::ProjectGroup;
 use vibest_state::model::{environment_down, environment_place, shown_status, status_label_of};
@@ -15,15 +16,19 @@ use crate::store::{PanelMode, Store, session_of};
 use crate::style::{INLINE_ICON, RADIUS_SMALL, TAB_HEIGHT, palette, scaled};
 use crate::terminals;
 use crate::ui::parts::{
-    Reveal, bar, card_tab, color, harness_label, harness_tile, icon, icon_button, id, machine_icon, tip, tone,
+    Reveal, bar, card_tab, color, harness_label, harness_tile, icon, icon_button, id, machine_icon, menu_button, tip,
+    tone,
 };
 use crate::ui::shell::first_bar;
+use crate::ui::workspace::new_menu;
 
 const TAB_WIDTH: f32 = 152.;
 const HARNESS_TILE: f32 = 18.;
 const CLOSE_BOX: f32 = 18.;
 const CLOSE_ICON: f32 = 12.;
 const DRAG_MIN_W: f32 = 24.;
+/// The key of the start page's tab, which stands after the others.
+const START: &str = "start";
 
 pub struct Tabs {
     store: Entity<Store>,
@@ -45,34 +50,35 @@ impl Tabs {
     /// The tab on screen and its place in the row.
     fn selected(&self, cx: &App) -> Option<(String, usize)> {
         let store = self.store.read(cx);
+        let tabs = store.tabs(&store.group()?.key);
+        if store.start().is_some() {
+            return Some((START.into(), tabs.len()));
+        }
         let key = store.tab()?.key();
-        let mut tabs = store.tabs(&store.group()?.key).iter();
-        let at = tabs.position(|tab| tab.key() == key)?;
+        let at = tabs.iter().position(|tab| tab.key() == key)?;
         Some((key, at))
     }
 
     fn close_button(&self, project: &str, key: &str, cx: &App) -> AnyElement {
-        let p = palette(cx);
-        let (hover, foreground) = (color(p.hover), color(p.foreground));
-        let (project, tab) = (project.to_string(), key.to_string());
-        let button = h_flex()
-            .id(id(format!("close-tab-{key}")))
-            .flex_none()
-            .size(scaled(CLOSE_BOX))
-            .justify_center()
-            .rounded(scaled(RADIUS_SMALL))
-            .text_color(color(p.dim))
-            .hover(move |s| s.bg(hover).text_color(foreground))
-            .child(icon("x", CLOSE_ICON))
-            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-            .on_click({
-                let store = self.store.clone();
-                move |_, window, cx| {
-                    cx.stop_propagation();
-                    terminals::close(&store, &project, std::slice::from_ref(&tab), window, cx);
-                }
-            });
-        tip(button, "Close tab").test_support().into_any_element()
+        let (store, project, tab) = (self.store.clone(), project.to_string(), key.to_string());
+        let close = move |_: &ClickEvent, window: &mut Window, cx: &mut App| {
+            terminals::close(&store, &project, std::slice::from_ref(&tab), window, cx);
+        };
+        close_button(key, close, cx)
+    }
+
+    /// The tab of the start page, while that is on screen.
+    fn start_tab(&self, cx: &App) -> AnyElement {
+        let store = self.store.clone();
+        tab_card(START, true, cx)
+            .child(icon("plus", INLINE_ICON))
+            .child(div().flex_1().min_w_0().truncate().child("New session"))
+            .child(close_button(START, Store::on(&store, Store::close_start), cx))
+            .test_support()
+            .context_menu(move |menu, _, _| {
+                menu.item(PopupMenuItem::new("Close tab").on_click(Store::on(&store, Store::close_start)))
+            })
+            .into_any_element()
     }
 
     fn tab(&self, group: &ProjectGroup, tab: &TabEntry, active: bool, cx: &Context<Self>) -> AnyElement {
@@ -119,13 +125,7 @@ impl Tabs {
             None => div().into_any_element(),
         };
         let under = key.clone();
-        let el = card_tab(h_flex().id(id(format!("tab-{key}"))), active, p)
-            .flex_none()
-            .w(scaled(TAB_WIDTH))
-            .h(scaled(TAB_HEIGHT))
-            .pl(scaled(8.))
-            .pr(scaled(4.))
-            .gap(scaled(6.))
+        let el = tab_card(&key, active, cx)
             .cursor_pointer()
             .when(down.is_some(), |tab| tab.opacity(0.6))
             .child(program)
@@ -160,6 +160,37 @@ impl Tabs {
     }
 }
 
+/// The shape of a tab.
+fn tab_card(key: &str, active: bool, cx: &App) -> Stateful<Div> {
+    card_tab(h_flex().id(id(format!("tab-{key}"))), active, palette(cx))
+        .flex_none()
+        .w(scaled(TAB_WIDTH))
+        .h(scaled(TAB_HEIGHT))
+        .pl(scaled(8.))
+        .pr(scaled(4.))
+        .gap(scaled(6.))
+}
+
+fn close_button(key: &str, close: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static, cx: &App) -> AnyElement {
+    let p = palette(cx);
+    let (hover, foreground) = (color(p.hover), color(p.foreground));
+    let button = h_flex()
+        .id(id(format!("close-tab-{key}")))
+        .flex_none()
+        .size(scaled(CLOSE_BOX))
+        .justify_center()
+        .rounded(scaled(RADIUS_SMALL))
+        .text_color(color(p.dim))
+        .hover(move |s| s.bg(hover).text_color(foreground))
+        .child(icon("x", CLOSE_ICON))
+        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+        .on_click(move |event, window, cx| {
+            cx.stop_propagation();
+            close(event, window, cx);
+        });
+    tip(button, "Close tab").test_support().into_any_element()
+}
+
 impl Render for Tabs {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let selected = self.selected(cx);
@@ -175,13 +206,10 @@ impl Render for Tabs {
                 self.tab(group, tab, active, cx)
             })
             .collect();
-        let add = icon_button(
-            "new-session",
-            "plus",
-            "Start a session from a terminal in the project folder: vibest",
-            false,
-            cx,
-        );
+        let start = store.start().map(|_| self.start_tab(cx));
+        let add = store.group().map(|group| {
+            menu_button("new-session", "plus", "New session").dropdown_menu(new_menu::fill(&self.store, &group.key))
+        });
         let show_panel = (store.panel_mode() == PanelMode::Hidden).then(|| {
             icon_button("show-panel", "panel-right", "Show panel", false, cx)
                 .on_click(Store::on(&self.store, |store, cx| {
@@ -207,11 +235,12 @@ impl Render for Tabs {
                         .gap(scaled(4.))
                         .overflow_x_scroll()
                         .track_scroll(&self.strip.scroll)
-                        .children(tabs),
+                        .children(tabs)
+                        .children(start),
                 )
                 .on_prepaint(self.strip.measure(|size| size.width, cx)),
         )
-        .child(add)
+        .children(add)
         .child(div().flex_1().min_w(scaled(DRAG_MIN_W)))
         .children(show_panel)
     }

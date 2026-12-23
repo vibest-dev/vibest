@@ -208,6 +208,11 @@ impl Shell {
                 };
                 store.set_panel_mode(mode, cx);
             }))
+            .on_action(Store::on::<keys::NewSession, _>(store, |store, cx| {
+                if let Some(project) = store.group().map(|group| group.key.clone()) {
+                    store.open_start(&project, None, cx);
+                }
+            }))
             .on_action({
                 let store = store.clone();
                 move |_: &keys::CloseTab, window, cx| terminals::close_shown(&store, window, cx)
