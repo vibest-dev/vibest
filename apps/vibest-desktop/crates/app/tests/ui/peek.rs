@@ -1,7 +1,7 @@
 //! A look at a session without leaving the page.
 
-use gpui_kit::TestAppContext;
 use gpui_kit::test::TestWindowExt;
+use gpui_kit::{AppContext as _, TestAppContext};
 use vibest_desktop::ui::overlay::peek;
 
 use crate::{click, groups_of, no_start, open_on, read_of, snapshot_of, tab, until, with_screens};
